@@ -152,7 +152,10 @@ macro_rules! dip_asked {
             tol(),
         );
         describe_as_intersections(&mut body, tol());
-        let g = crate::geometric(&body, tol()).expect("tier 3 passes the dip");
+        // A cap whose dip comes within the band of its base stands so over
+        // its own edge, which tier 3's self-meeting arm refuses first.
+        let (g, near) = crate::validate::ConstructionFacts::geometric_but_self_near(&body, tol())
+            .expect("tier 3 passes the dip, or finds it near itself");
         // The base `(0, 0) → (2e-2, 0)` is side 0 and the dip's right wall
         // `(2e-2, 1e-2) → (1e-2, w)` side 2; mirrored, the profile runs the
         // other way and they are sides 3 and 1.
@@ -167,6 +170,10 @@ macro_rules! dip_asked {
             budgets(4_096),
         )
         .verdict;
+        assert!(
+            near.is_empty() || whole != Embedding::Embedded,
+            "embedded, and tier 3 refuses it: {near:?}"
+        );
         let alone = embedded(&g, vec![base, wall], band(), budgets(4_096)).verdict;
         let edge_faces: std::collections::BTreeMap<_, _> = body
             .edges()

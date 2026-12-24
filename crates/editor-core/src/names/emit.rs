@@ -420,16 +420,10 @@ pub enum NamingError {
     /// The N2 classification band could not be built from the ambient
     /// tolerance, so no discriminator below it can be decided.
     ///
-    /// The cause is NOT unique — a validated
-    /// [`Tolerance`](geom_core::tolerance::Tolerance) reaches
-    /// [`BandError::InvalidValue`] when K·ε overflows to infinity and
-    /// [`BandError::Empty`] when K·ε rounds back down onto ε, the two
-    /// arms [`Band::linear`](geom_core::Band::linear)'s `# Errors`
-    /// states with their conditions (stated there once, and not
-    /// restated here).
-    /// So the constructor's own diagnostic rides along rather than being
-    /// relabelled as an emission inconsistency, which this is not:
-    /// nothing about the result body is wrong here.
+    /// The condition is [`Band::linear`](geom_core::Band::linear)'s
+    /// `# Errors`, and the constructor's own diagnostic rides along: it
+    /// is no emission inconsistency, and nothing about the result body
+    /// is wrong here.
     Band(BandError),
     /// An N2 discriminator margin escalated in-band (typed, never a
     /// silent pick — spec D3).
@@ -2008,8 +2002,7 @@ mod display_tests {
         Indeterminate {
             margin: MarginDiag::INVALID,
             band: Band::new(1e-9, 1e-6).unwrap(),
-            // UNDECIDED-NAME: the invalid-margin cause escalation() wraps; its name is never routed
-            predicate: Some("side_of_plane"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }
     }
@@ -2203,7 +2196,7 @@ mod display_tests {
             (
                 NamingError::Escalated {
                     source: Indeterminate {
-                        predicate: Some(crate::names::NameRead::OnMemberEdge.key()),
+                        predicate: Some(crate::names::NameRead::OnMemberEdge.erased()),
                         ..escalation()
                     },
                 },

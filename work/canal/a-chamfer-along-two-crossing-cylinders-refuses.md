@@ -2,10 +2,11 @@
 id: a-chamfer-along-two-crossing-cylinders-refuses
 kind: issue
 title: a cross-hole in a shaft cannot be chamfered: the edge where two crossing cylinders meet has no chamfer
-status: open
+status: parked
 opened: 2026-12-23
 priority: P0
-cost: H
+cost: M
+blocked_on: [a-fillet-along-two-crossing-cylinders-refuses]
 refs: [a-fillet-along-two-crossing-cylinders-refuses, chamfer-ends-in-a-curved-end-face]
 ---
 

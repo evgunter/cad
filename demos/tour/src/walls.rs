@@ -124,17 +124,17 @@ pub struct JoinStop {
 /// the tracker's band rule (a parked row's blocker carries its band)
 /// reaches each stop the moment a probe is re-pinned onto it.
 pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
-    // The union is joined and stops describing a quarter of the neck's
-    // rim (`klein::wall3_pinned`); the subtract sorts its pieces and
-    // stops at the interior-loop guard (`klein::wall4_pinned`).
+    // Both are joined and gated, and stop at the interior-loop guard, on
+    // two torus walls whose whole tori cross near a tangency past both
+    // faces (`klein::join_pinned`).
     JoinStop {
         scene: "bottle",
         wall: 3,
-        rows: &["a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description"],
+        rows: &["the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart"],
     },
     JoinStop {
         scene: "bottle",
         wall: 4,
-        rows: &["the-interior-loop-guard-has-no-spline-by-curved-analytic-arm"],
+        rows: &["the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart"],
     },
 ];

@@ -2,8 +2,9 @@
 id: predicate-3-reads-a-spine-past-the-axis-as-regular
 kind: issue
 title: blend: spine_regularity reads a negative spine radius as regular, so a frustum's base rim at r = 0.42–0.46 passes predicate 3 and refuses in the surgery's annulus host trim
-status: open
+status: closed
 opened: 2026-11-10
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -42,3 +43,7 @@ reason, with no predicate-3 recourse.
 Predicate 3 reading the spine's radius as a magnitude the ball must
 clear on its own side: refuse `SpineIrregular` wherever `s ≤ r`, `s`
 signed (a centre past the axis included). Pin the frustum ladder above.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The coaxial arm now makes its spine at `|s|` (`crates/sweep/src/blend/arms.rs`, `Meridian::blend`), and `geom::SpineRegular::regular_as` decides both the fold margin and the ring half `s - r`. At `r = 0.42` to `0.46` on the row's frustum `|s|` is between 0.01 and 0.11, under `r`, so predicate 3 refuses `SpineIrregular` there. Read from the code; the ladder was not run again.

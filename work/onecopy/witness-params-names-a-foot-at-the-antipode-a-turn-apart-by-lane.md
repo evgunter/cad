@@ -49,3 +49,21 @@ site why no reader rests on a gap foot's witnesses. Probe it with the review's
 `heldrecords/review-mirrored-cross-build-a3f91c`), with a foot placed at
 the antipode. On main and on PR 9336 that probe parts 302 of its 1200
 meets, the same set; their cause is not traced here.
+
+## 2026-12-23: a span short of a turn meets it too (BOXFINISH)
+
+Read, not measured, while the same tie was taken out of `Span::place_param`.
+It needs no whole turn: a foot at the middle's antipode is held to the start
+on one copy and to the stop on the other, so the lanes read their witnesses at
+different ends and log what they read there. A half turn beside a quarter turn
+of one rim is enough, where the quarter ends opposite the half's middle.
+
+`Span::on_turn`, which cures `place_param`, does not cure this one: it is the
+naming that PR 9336 tried and took back, since a shared vertex's feet land at
+its cut.
+
+**What to try.** A foot past the span ends no overlap, so it needs no witness,
+and whether it is past is already asked: `pose::end_candidates` reads every end
+of either span against the other. One case to settle first is a foot past an
+end and within the zero of it, which that reading calls the end's: it does need
+a witness, and the witness is the end's own.

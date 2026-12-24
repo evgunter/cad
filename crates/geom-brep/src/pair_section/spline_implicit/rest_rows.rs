@@ -65,7 +65,7 @@ fn chart(wall: &Surface<f64>) -> &NurbsSurface<f64> {
 
 /// The edge certificate of `carrier` over `span` as the `Intersection` of
 /// `partner` and `wall`, its witness the carrier's own middle.
-fn at_rest(
+pub(super) fn at_rest(
     carrier: &Curve3<f64>,
     (t0, t1): (f64, f64),
     partner: &Surface<f64>,
@@ -132,7 +132,7 @@ fn witnessed(
 /// Red against: a resolver with no arm for the pair
 /// (`CertifyError::Unimplemented`); the wall's image built on a uniform
 /// chain of eight spans with no knot taken where it misses
-/// (`carrier_image::IMAGE_ROUNDS` 0), which misses the arc's bend in the
+/// (`carrier_image::UNBROKEN_ROUNDS` 0), which misses the arc's bend in the
 /// chart; limbs 1 and 2 read against one surface
 /// alone, which leaves an arc a thousand ε off the other to the tube.
 #[test]
@@ -643,7 +643,7 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
     let read = dipping(3.0 * eps);
     match &read {
         Err(CertifyError::Escalated { cause, .. })
-            if cause.predicate == Some(SectionLimbRead::HullValueChart.key()) =>
+            if cause.predicate == Some(SectionLimbRead::HullValueChart.erased()) =>
         {
             let margin = cause
                 .margin

@@ -25,12 +25,14 @@
 //!
 //! 1. **Substrate** ([`parse`]): Part 21 tokenization and entity
 //!    resolution. Reals parse with `str::parse::<f64>` — the writer's
-//!    printer round-trips to identical bits, so downstream exact `==`
-//!    comparisons are legitimate on own-corpus files.
+//!    printer round-trips every value but `-0.0` to identical bits, and
+//!    that one to `0.0`, so downstream exact `==` comparisons are
+//!    legitimate on own-corpus files.
 //! 2. **Interpretation** ([`entities`], [`interpret`], [`geometry`]):
 //!    each AP214 record is read as the kernel description it is evidence
 //!    of, at the file's band ([`interpret::file_band`]). A placement is
-//!    built from its ratio vectors by `build_axes`; a
+//!    built from its ratio vectors by `build_axes`, which keeps a frame
+//!    that it brings no nearer square as the file states it; a
 //!    cone placed at its base circle is moved to its apex; a NURBS
 //!    surface or carrier whose residual reads Zero is promoted; two
 //!    surface records of one locus become one
@@ -196,8 +198,8 @@
 //! what the reader is willing to BELIEVE:
 //!
 //! - **Lexical** ([`parse`]): a string literal folded across a raw
-//!   newline at column 72 splices back into one word; CRLF; comments
-//!   inside entity records. `\X2\` control directives stay refused.
+//!   newline at column 72; CRLF; comments inside entity records. A
+//!   string is kept undecoded (`parse::UndecodedString`).
 //! - **Units** ([`units`], [`entities`]): `CONVERSION_BASED_UNIT`
 //!   resolves through the conversion expression THE FILE states —
 //!   inch and degree both, never a table of what an inch is — and the
@@ -266,7 +268,8 @@ mod snap;
 mod units;
 
 pub use error::{
-    AdoptionAttempt, AdoptionCandidate, BuiltEntity, SingularityBand, StepImportError,
+    AdoptionAttempt, AdoptionCandidate, BuildQuestion, BuiltEntity, SingularityBand,
+    StepImportError,
 };
 pub use interpret::Reading as InterpretationReading;
 pub use interpret::Refusal as InterpretationRefusal;
@@ -944,6 +947,9 @@ impl StepImport {
 /// Imports a Part 21 exchange file (crate docs for subset and
 /// pipeline).
 ///
+/// `file` is the file's bytes, as [`std::fs::read`] gives them. They need
+/// not be UTF-8.
+///
 /// # Errors
 ///
 /// [`StepImportError`] — malformed syntax, dangling references,
@@ -965,7 +971,16 @@ impl StepImport {
 /// and two faces folded a few ε past the band along a shared edge
 /// (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`).
 pub fn import_step(
-    text: &str,
+    file: impl AsRef<[u8]>,
+    options: &ImportOptions,
+    tol: Tol,
+) -> Result<StepImport, StepImportError> {
+    import_bytes(file.as_ref(), options, tol)
+}
+
+/// [`import_step`], compiled once whatever its caller holds the bytes in.
+fn import_bytes(
+    bytes: &[u8],
     options: &ImportOptions,
     tol: Tol,
 ) -> Result<StepImport, StepImportError> {
@@ -974,7 +989,7 @@ pub fn import_step(
     {
         return Err(StepImportError::InvalidEpsOverride { value: eps });
     }
-    let file = parse::parse_file(text)?;
+    let file = parse::parse_file(bytes)?;
     let model = entities::resolve(&file, options.eps_in, tol)?;
     // What the import is reported as read at, and what the assembled body's
     // refusals are worded at: the coarsest of its parts'.
@@ -1099,6 +1114,7 @@ pub fn import_step(
                     StepImportError::Instance {
                         solid: spec.id,
                         source: Box::new(source),
+                        file,
                     }
                 })?;
                 // The A7 record, minted where the instance is: `index`

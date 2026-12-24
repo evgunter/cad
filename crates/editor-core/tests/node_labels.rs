@@ -11,10 +11,11 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::fixture::split_world as split;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, DocumentId, EditError, EvalOptions, InlineError, Label, Maintenance,
-    Node, PersistError, ProfileDoc, RecipeNodeId, SnapshotError, SplitError, content_pin, evaluate,
-    inline, load, save,
+    Node, PersistError, ProfileDoc, RecipeNodeId, SnapshotError, SplitError, content_pin, inline,
+    load, save,
 };
 use fixture::resolver::PartStore;
 use fixture::{die, insert, len, square, step};
@@ -1136,7 +1137,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
     assert_eq!(
         changed.spoken(&doc),
         format!(
-            "a structural parameter changed on the derivation path: slot {} of {plate}",
+            "a count changed on the derivation path: slot {} of {plate}",
             SlotId::VDegree.label()
         )
     );
@@ -1147,8 +1148,8 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
     };
     assert!(
         vanished.spoken(&doc, &ev).to_string().starts_with(&format!(
-            "the end cap of {plate} no longer resolves in this evaluation: a structural \
-             parameter changed on the derivation path: slot {} of {plate}",
+            "the end cap of {plate} no longer resolves in this evaluation: a count \
+             changed on the derivation path: slot {} of {plate}",
             SlotId::VDegree.label()
         )),
         "{}",

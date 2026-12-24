@@ -369,8 +369,6 @@ fn each_site_reads_its_exact_pose() {
     fn at<T: Real>(f: f64) -> T {
         T::from_f64(f)
     }
-    // sole-bounds: payload — a test's read of an exact pose's enclosure,
-    // asserted equal to the closed form at both scalars, never a decision.
     fn exact<T: RawEnds>(what: &str, got: T, want: f64) {
         assert!(
             got.lo() == want && got.hi() == want,
@@ -379,8 +377,6 @@ fn each_site_reads_its_exact_pose() {
             got.hi()
         );
     }
-    // sole-bounds: payload — the lane's exact poses, handed to `exact`
-    // alone, which reads their ends for an assertion.
     fn lane<T: RawEnds>() {
         // A torus R = 10, r = 2 against a sphere of radius 1: the levels
         // 3 and 1. A centre at ρ = 13, h = 4 stands 5 from the near core

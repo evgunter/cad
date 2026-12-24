@@ -249,7 +249,7 @@ use super::open::planar::{
     cut_off_plan, junction_plan, mixed_link_plans, planned_stations, turn_plan,
 };
 use super::open::ruled::{RuledPlan, ruled_phase};
-use super::reach::{RingOn, TakenRing, Unclear, sure};
+use super::reach::{Ask, RingOn, TakenRing, Unclear, sure};
 use super::{
     BlendDecision, BlendError, BlendKind, BlendSite, Breach, UnbuiltEnd, carrier_frame_refused,
     classify,
@@ -582,6 +582,7 @@ impl<T: Real> RimPlan<'_, T> {
 pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     operand: &T::Finished,
     verdict: &BatteryVerdict<T>,
+    ask: Ask,
     band: Band,
     tol: Tol,
 ) -> Result<Blended<T>, BlendError> {
@@ -842,7 +843,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         radius,
         kind,
         band,
-        unclear,
+        unclear.asked(ask),
     )?;
     // ---- A request whose verdict is inside takes each feature wholly
     // inside a straight band's material, whole, or refuses
@@ -3477,7 +3478,7 @@ fn strip_clearance<T: Decide + Bounds>(
             // The claim's room is the first term's, `lo_m`: the strip's
             // near side from the edge, against the setback `across`. Under
             // `size · (lo_m − escalate) / across` that term decides positive
-            // ([`super::battery::ClearanceClaim::bound`]); the other three
+            // ([`super::battery::ClearanceClaim::share`]); the other three
             // may still refuse there, so the bound is a candidate the blend
             // door tries just under before stating it.
             let claim = super::battery::ClearanceClaim {
@@ -3488,7 +3489,7 @@ fn strip_clearance<T: Decide + Bounds>(
             };
             screen.meter(
                 face_clearance_margin(face, margin, margin + across, Some(claim), false, band),
-                claim.bound(band),
+                claim.share(band),
             )?;
         }
     }
@@ -5212,7 +5213,9 @@ fn mef_trim<T: Decide + Bounds + topo::AtRestPolicy>(
 /// are taken so that the host's own cycle is what the trim enters:
 ///
 /// 1. `kemr` the strut, the rim side becoming a ring and the host's
-///    cycle (its outer/ring designation kept) the lone foot;
+///    cycle (its outer/ring designation kept) the lone foot. Where that
+///    cycle is the outer loop, the host is until step 2 a region whose
+///    outline is not drawn yet ([`topo::NoOutline`]);
 /// 2. a lone-vertex `mef` there: the host's cycle keeps the trim's plus
 ///    half, the new face — the strip — takes its minus half;
 /// 3. move the rim's ring onto the strip;
@@ -6626,7 +6629,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         if certified_lo(t1 - t0) > 0.0 {
             Some((curve, t0, t1))
         } else {
-            let back = curve.reversed()?;
+            let back = curve.reversed();
             let (t0, t1) = window(&back)?;
             Some((back, t0, t1))
         }

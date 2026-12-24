@@ -149,6 +149,9 @@ pub fn census_finding_solids<T: Real>(
         | E::RingNestingUndecided { .. }
         | E::CycleOffFaceSide { .. }
         | E::CycleSideUndecided { .. }
+        | E::RingWoundWithFace { .. }
+        | E::LoopsNotShownApart { .. }
+        | E::LoopPlaceUnread { .. }
         | E::EssentialCyclesUnpaired { .. }
         | E::RingMeetsRing { .. }
         | E::RingPairContactEscalated { .. }
@@ -157,6 +160,8 @@ pub fn census_finding_solids<T: Real>(
         | E::RingPairNestingUndecided { .. }
         | E::PinchCornerCrossed { .. }
         | E::PinchCornerEscalated { .. }
+        | E::LoopCrossesItself { .. }
+        | E::LoopSelfMeetingUndecided { .. }
         | E::TiedVertexUnread { .. }
         | E::ShellWinding { .. }
         | E::SolidOuterShells { .. }

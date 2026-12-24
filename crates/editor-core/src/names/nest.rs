@@ -483,6 +483,7 @@ fn sense_names_mut(sense: &mut Sense, f: &mut impl FnMut(HoldMut<'_>)) {
 impl StableName {
     /// The role path, owned (a name's fields cannot be moved out of
     /// it: its `Drop` is its own).
+    #[cfg(test)]
     pub(crate) fn into_path(mut self) -> super::RolePath {
         core::mem::take(&mut self.path)
     }
@@ -2397,7 +2398,7 @@ pub(super) mod tests {
             assert_eq!(
                 wrapped(piece, DEEP, 8, copy)
                     .spelled_outside(&|_| false)
-                    .steps,
+                    .steps(),
                 [StepId::new(0, 7)].into(),
                 "the step at the foot of a chain of members"
             );
@@ -2468,7 +2469,7 @@ pub(super) mod tests {
             3,
             vec![RoleSeg::Merged((0..WIDE).map(member).collect())],
         );
-        let (steps, asked, levels) = counted(|| wide.spelled_outside(&|_| false).steps);
+        let (steps, asked, levels) = counted(|| wide.spelled_outside(&|_| false).steps());
         assert_eq!(steps.len(), WIDE, "every member's step");
         assert_eq!(
             levels,

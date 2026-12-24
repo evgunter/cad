@@ -92,7 +92,7 @@ fn what_within_bounds_is_a_distance() {
 }
 
 /// What a run decided, in order: each verdict's predicate and sign.
-fn trail<R>(work: impl FnOnce() -> R) -> (R, Vec<(&'static str, Sign)>) {
+fn trail<R>(work: impl FnOnce() -> R) -> (R, Vec<(geom_core::Predicate, Sign)>) {
     let (out, rec) = geom_core::k_stats::detached(work);
     let verdicts = rec
         .recorded()
@@ -139,7 +139,7 @@ fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     assert!(
         base_trail
             .iter()
-            .any(|&(p, s)| p == WithinBandRead::Within.key() && s == Sign::Zero),
+            .any(|&(p, s)| p == WithinBandRead::Within.erased() && s == Sign::Zero),
         "the reader read the circle within the band: {base_trail:?}"
     );
     let iv = <Interval as Real>::from_f64;
@@ -230,7 +230,7 @@ fn a_crossing_conic_is_ruled_out_at_the_measured_miss() {
     );
     assert_eq!(
         decided,
-        [(WithinBandRead::Within.key(), Sign::Positive)],
+        [(WithinBandRead::Within.erased(), Sign::Positive)],
         "the trail is the reader's answer"
     );
     println!("the measured miss ruled the crossing circle out in {took:?}");
@@ -374,7 +374,7 @@ fn needed(o: Vec3<f64>, k: f64, thin: f64) -> Vec<Lying> {
 /// exactly those it names as neither, at each scalar. A closed form
 /// retires once no row keeps it; a row whose sets move goes red, either
 /// way. The torus's composite is posed per span
-/// (`geom_core::spline::compose::TorusPose`): its equators, read on
+/// (`geom_core::canonical_form::TorusPose`): its equators, read on
 /// quarter-turn spans, stay the closed forms'
 /// (`work/splice/the-torus-composite-on-a-long-span-is-anchored-far-from-its-points.md`).
 #[test]

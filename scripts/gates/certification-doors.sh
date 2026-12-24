@@ -206,6 +206,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/offset_fit.rs
   crates/geom-brep/src/offset_meters.rs
   crates/geom-brep/src/pair_section/spline_implicit/curved.rs
+  crates/geom-brep/src/pair_section/spline_implicit/faces.rs
   crates/geom-brep/src/pair_section/spline_implicit/sweep/critical.rs
   crates/geom-brep/src/patch_bound.rs
   crates/geom-brep/src/patch_carrier.rs
@@ -213,6 +214,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/props/bracket.rs
   crates/geom-brep/src/props/quad/area.rs
   crates/geom-brep/src/props/quad/cells.rs
+  crates/geom-brep/src/props/quad/cover.rs
   crates/geom-brep/src/props/quad/green.rs
   crates/geom-brep/src/props/quad/net.rs
   crates/geom-brep/src/props/quad/patch.rs

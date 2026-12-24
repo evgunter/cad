@@ -434,17 +434,19 @@ fn furthest(a: &pncad::geom_core::RigidMotion<f64>, b: &pncad::geom_core::RigidM
         .fold(0.0, f64::max)
 }
 
-/// **A layout saved and loaded over and over does not drift**: after a
-/// hundred rounds each frame is the first load's bit for bit, and the
-/// first load's axes stand within `1e-14` of the frame saved, its origin
-/// that frame's bit for bit, for turns drawn over the whole sphere.
-/// *Breaks if* the frame's own columns are written: some are then a
-/// little further off each time they are read.
+/// **A layout saved and loaded over and over does not drift**: three
+/// trips, for turns drawn over the whole sphere. The first load's axes
+/// stand within a few units of roundoff of the frame saved and its origin
+/// is that frame's bit for bit, and the second and third loads are the
+/// first's bit for bit, text and frame.
+/// *Breaks if* a load squares its frame whatever the file says: some
+/// frames then move by a last place each time that they are read.
 #[test]
-fn a_layout_saved_and_loaded_a_hundred_times_does_not_drift() {
+fn a_layout_saved_and_loaded_three_times_is_the_first_loads() {
     let mut rng = test_utils::fuzz::start("saved layout drift");
     let (layout, _) = Layout::parse(PINNED_LAYOUT).expect("parses");
-    for _ in 0..test_utils::fuzz::scaled(200) {
+    let mut held = 0;
+    for _ in 0..test_utils::fuzz::scaled(500) {
         let mut entry = || rng.range(-1.0, 1.0);
         let (axis, at) = ([entry(), entry(), entry()], [entry(), entry(), entry()]);
         let Ok(turned) =
@@ -452,30 +454,34 @@ fn a_layout_saved_and_loaded_a_hundred_times_does_not_drift() {
         else {
             continue;
         };
-        let mut held = layout.clone();
-        held.frames[0].frame = turned;
-        let round = |held: &Layout| {
-            let (back, skipped) = Layout::parse(&held.to_text()).expect("parses");
+        held += 1;
+        let mut saved = layout.clone();
+        saved.frames[0].frame = turned;
+        let trip = |saved: &Layout| {
+            let (back, skipped) = Layout::parse(&saved.to_text()).expect("parses");
             assert!(skipped.is_empty(), "{skipped:?}");
             back
         };
-        let first = round(&held);
-        let last = (1..100).fold(first.clone(), |held, _| round(&held));
-        let (first, last) = (first.frames[0].frame, last.frames[0].frame);
-        assert!(first.origin().same_bits(turned.origin()), "{first:?}");
+        let first = trip(&saved);
+        let second = trip(&first);
+        let third = trip(&second);
+        let loaded = first.frames[0].frame;
+        assert!(loaded.origin().same_bits(turned.origin()), "{loaded:?}");
         assert!(
-            furthest(&first, &turned) <= 1e-14,
-            "{} off what was saved, {turned:?}: {first:?}\n{}",
-            furthest(&first, &turned),
+            furthest(&loaded, &turned) <= 8.0 * f64::EPSILON,
+            "{} off what was saved, {turned:?}: {loaded:?}\n{}",
+            furthest(&loaded, &turned),
             test_utils::fuzz::replay()
         );
-        assert!(
-            first.bit_eq(&last),
-            "{} after a hundred rounds of {turned:?}: {last:?}\n{}",
-            furthest(&first, &last),
-            test_utils::fuzz::replay()
-        );
+        for (which, again) in [("second", &second), ("third", &third)] {
+            assert!(
+                loaded.bit_eq(&again.frames[0].frame) && first.to_text() == again.to_text(),
+                "the {which} load of {turned:?} moved: {again:?}\n{}",
+                test_utils::fuzz::replay()
+            );
+        }
     }
+    assert!(held > 0, "a turn was saved");
 }
 
 /// **The layout is read as the preferences are**: a key this viewer

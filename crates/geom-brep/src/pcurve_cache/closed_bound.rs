@@ -255,11 +255,11 @@ pub(super) fn focal_floor<T: Real>(beta: T) -> T {
 /// over every `t`, the floors the residual divides by.
 fn two_ovals<T: Decide>((big, small, d): (T, T, T), band: Band) -> Result<(), PcurveCertifyError> {
     for (name, margin) in [
-        (ClosedBoundRead::SpiricTube.key(), small),
-        (ClosedBoundRead::SpiricRing.key(), big - small - d.abs()),
+        (ClosedBoundRead::SpiricTube, small),
+        (ClosedBoundRead::SpiricRing, big - small - d.abs()),
     ] {
         match geom_core::k_stats::decide(name, Margin::of(margin), band)
-            .map_err(identity_escalated)?
+            .map_err(|e| identity_escalated(e.erased()))?
         {
             Sign::Positive => {}
             Sign::Zero | Sign::Negative => {

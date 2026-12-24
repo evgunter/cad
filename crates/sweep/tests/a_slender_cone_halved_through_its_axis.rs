@@ -35,6 +35,14 @@ type Op = fn(
     Tol,
 ) -> Result<topo::BooleanResult<f64>, topo::BooleanError>;
 
+/// The part of a half's volume its closed forms may miss by rounding. Every
+/// face here is read in closed form, whose pad is zero and says nothing of
+/// rounding (`topo::MassProperties`), so the pad alone holds nothing. The
+/// widest miss measured is 4e-12, the tank's, whose apex is 100,000 radii
+/// off; its taper is 1e-5 of its volume, so a wall read as a cylinder's
+/// still fails.
+const CLOSED_FORM_ROUNDING: f64 = 1e-9;
+
 /// `op` of the vessel and a brick on one side of a plane through its axis
 /// is a finished body of half its volume.
 fn halves((radius, taper, height): (f64, f64, f64), op: Op) {
@@ -51,11 +59,12 @@ fn halves((radius, taper, height): (f64, f64, f64), op: Op) {
         .enclosure;
     let (top, sum) = (radius - taper, 2.0 * radius - taper);
     let want = core::f64::consts::PI * height * (sum * sum - radius * top) / 6.0;
-    assert!(
-        (read.volume - want).abs() <= read.volume_pad + 1e-9 * want.max(1.0),
-        "volume {} ± {}, want {want}",
+    topo::test_support::assert_volume_near(
+        "the half",
         read.volume,
-        read.volume_pad
+        read.volume_pad,
+        want,
+        CLOSED_FORM_ROUNDING * want,
     );
 }
 
@@ -67,57 +76,63 @@ const TANK: (f64, f64, f64) = (10.0, 1e-4, 10.0);
 const TUBE: (f64, f64, f64) = (1.0, 1e-5, 10.0);
 const COLUMN: (f64, f64, f64) = (0.5, 2e-3, 5.0);
 
-/// Whether the run's box holds the wall of a vessel whose apex is 1,000 km
-/// off.
-fn reads_the_tank() -> bool {
-    test_utils::eps_row(Tol::witness().eps()) != "least"
+/// [`halves`] of [`TANK`], where the run's box holds its wall.
+fn halves_the_tank(row: &str, op: Op) {
+    if test_utils::eps_row(Tol::witness().eps()) == "least" {
+        test_utils::vacuity::stood_down(
+            row,
+            "the halved tank: its wall, whole, is past the box at the least ε",
+        );
+        return;
+    }
+    halves(TANK, op);
 }
 
-/// [`reads_the_tank`], where the tube's taper is also decided: at 1e-6 it
-/// is inside the band.
-fn reads_the_tube() -> bool {
-    test_utils::eps_row(Tol::witness().eps()) == "1e-9"
+/// [`halves`] of [`TUBE`], where the run's box holds its wall and its
+/// taper is decided.
+fn halves_the_tube(row: &str, op: Op) {
+    let why = match test_utils::eps_row(Tol::witness().eps()).as_str() {
+        "least" => "the halved tube: its wall, whole, is past the box at the least ε",
+        "1e-6" => "the halved tube: its 10 µm taper is inside the band at 1e-6",
+        _ => return halves(TUBE, op),
+    };
+    test_utils::vacuity::stood_down(row, why);
 }
 
 /// *Breaks if* a plane through a cone's apex stores its rulings there.
 #[test]
 fn a_tank_meets_half_a_space() {
-    if reads_the_tank() {
-        halves(TANK, topo::intersect);
-    }
+    halves_the_tank("a_tank_meets_half_a_space", topo::intersect);
 }
 
 /// *Breaks if* as [`a_tank_meets_half_a_space`].
 #[test]
 fn a_tank_less_half_a_space() {
-    if reads_the_tank() {
-        halves(TANK, topo::subtract);
-    }
+    halves_the_tank("a_tank_less_half_a_space", topo::subtract);
 }
 
 /// *Breaks if* as [`a_tank_meets_half_a_space`].
 #[test]
 fn a_tube_meets_half_a_space() {
-    if reads_the_tube() {
-        halves(TUBE, topo::intersect);
-    }
+    halves_the_tube("a_tube_meets_half_a_space", topo::intersect);
 }
 
 /// *Breaks if* as [`a_tank_meets_half_a_space`].
 #[test]
 fn a_tube_less_half_a_space() {
-    if reads_the_tube() {
-        halves(TUBE, topo::subtract);
-    }
+    halves_the_tube("a_tube_less_half_a_space", topo::subtract);
 }
 
-/// *Breaks if* as [`a_tank_meets_half_a_space`], at the least ε.
+/// *Breaks if* as [`a_tank_meets_half_a_space`], at the least ε alone: at
+/// a wider ε the box holds this column's apex, so the row builds there
+/// wherever the rulings are stored, and holds nothing of it.
 #[test]
 fn a_column_meets_half_a_space() {
     halves(COLUMN, topo::intersect);
 }
 
-/// *Breaks if* as [`a_tank_meets_half_a_space`], at the least ε.
+/// *Breaks if* as [`a_column_meets_half_a_space`], and like it holds
+/// nothing of the rulings' place at a wider ε.
 #[test]
 fn a_column_less_half_a_space() {
     halves(COLUMN, topo::subtract);

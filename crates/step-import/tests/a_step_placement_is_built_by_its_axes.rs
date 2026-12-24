@@ -1,5 +1,5 @@
 //! **A STEP placement is built by its axes** (ISO 10303-42's
-//! `build_axes` as `RigidMotion::from_axis_and_reference`). A cylinder of
+//! `build_axes` as `RigidMotion::from_stated_directions`). A cylinder of
 //! radius 2.5 m, exported at the origin in a file that declares a
 //! coincidence distance ε_in, is placed by an
 //! `ITEM_DEFINED_TRANSFORMATION` turning it about `z` and standing it at
@@ -152,5 +152,32 @@ fn a_placement_is_the_turn_its_two_directions_state() {
             }
         }
         assert_eq!(map.translation.to_array(), [700.0, 700.0, 0.0]);
+    }
+}
+
+/// **A placement whose reference lies along its axis refuses as it is
+/// read**, whichever way round and however long either is: its two
+/// directions name no frame, so none is stored as stated.
+#[test]
+fn a_placement_whose_reference_lies_along_its_axis_refuses() {
+    let text = placed(&exported(), 0.0, 0.0);
+    let reference = text
+        .lines()
+        .find(|l| l.starts_with("#9006 ="))
+        .expect("the placement's reference");
+    for along in [1.0, -1.0, 2.0, 1e-3] {
+        let parallel = format!("#9006 = DIRECTION('',(0.,0.,{along:.17e}));");
+        let refused = import_step(
+            text.replace(reference, &parallel),
+            &ImportOptions::default(),
+            tol(),
+        );
+        assert!(
+            matches!(
+                refused,
+                Err(step_import::StepImportError::MalformedRecord { id: 9003, .. })
+            ),
+            "a reference {along} along its axis: {refused:?}"
+        );
     }
 }

@@ -678,16 +678,34 @@ is stated through a point far away.
 |---|---|---|
 | a number | `Settle::Resolution(len)`, how far the boundary may be displaced on average. One finer than ε refuses | `met()`, the enclosure, or a typed `Unmet` |
 | whatever can be had | the same | `enclosure`, and `stop`, which says why it stopped |
-| a decision | `Settle::Sign`, `AtMost`, `AtLeast` or `Contains` | the verdict. One that cannot be decided refuses `Undecided`, with the bracket it reached |
+| a decision | `Settle::Sign`, `AtMost`, `AtLeast` or `Contains` | the verdict. One that cannot be decided refuses `Undetermined` or `Undecided`, with the bracket it reached |
 
-In Python, `Unmet` and `Undecided` are `ValidationError`s whose
-`measure_refusal` is `"unmet"` or `"undecided"`.
+In Python, `Unmet`, `Undetermined` and `Undecided` are
+`ValidationError`s whose `measure_refusal` is `"unmet"`,
+`"undetermined"` or `"undecided"`.
+
+**A claim on a volume says how much volume matters.** `AtMost` and
+`AtLeast` take a tolerance beside their bound, a volume that you state
+claim by claim: there is no default, and zero is allowed. ε says how far
+the boundary's points may be out. So the claim holds where no body
+within ε of this one has its volume past the bound by more than the
+tolerance, and fails where every one does. A plate of 100 × 100 × 10 mm
+is known to about 0.024 mm³ at ε = 1 nm. Held to at most 100 cm³ within
+0.1 cm³ it holds. Held to it exactly it refuses `Undetermined`, which
+names that 0.024 mm³ as the least tolerance it would hold with. No
+larger budget changes that verdict. The number named may be a little over
+the least, by two allowances that add: an eighth of `change`, the
+refusal's bound on what a move of the boundary's points changes (or the
+bracket's width, where the budget ran out first), and what that bound is
+itself over, up to some 15% on a spline face (far more on one whose
+neighbouring weights are ten times apart) and next to nothing on the
+others. `Contains` states its room as its two ends.
 
 **The budget is in readings**: `Budget::readings(k)` spends `k` times
 the work of reading the surface once, that reading included. The
 measurement refines where its enclosure is widest, until the question is
-settled, the budget is spent (`Stop::Wall`), or refining no longer helps
-(`Stop::Floor`, `Stop::Band`). After `Wall`, raise `k` and ask again.
+settled, no narrower enclosure could settle it, the budget is spent
+(`Stop::Wall`), or refining no longer helps (`Stop::Floor`). After `Wall`, raise `k` and ask again.
 After `Floor`, ask for a coarser resolution. A surface whose cells are
 all alike is refined in whole rounds, so a small `k`, around 4, may
 refine nothing. The examples pass 4096, which reaches a micrometre on
@@ -934,7 +952,10 @@ Two things differ from the Rust walk:
 - **`evaluate` never raises.** Each node has a value or has failed, and
   `succeeded(node)` says which. Reading a failed node raises
   `EvaluationError`. Its `through` names the node that really broke, if
-  that was one upstream.
+  that was one upstream. Its `capped` is set when the node ran out of
+  allowed work while its search was still narrowing: run again with a
+  larger `work_factor=`, which multiplies every such limit and never
+  changes an answer.
 - **You write the mesh cross-check yourself**, over the mesh's own
   triangles. The kernel's helpers are not bound, and a sum of your own
   is the better evidence.
@@ -1171,6 +1192,7 @@ from pncad import (
     NamePat,
     Node,
     Open,
+    Pose2Def,
     Placed,
     Selector,
     Start,
@@ -1204,15 +1226,13 @@ half = (
     .tangent_arc_to((0 * m, R * m))
     .line_to(Start)
 )
-# The axis of revolution is written in the profile's own two
-# coordinates — a point and a heading the revolve itself holds: its +y
-# through (0, 0), a quarter turn from its x. An axis written in the
-# profile's plane cannot leave the plane it turns.
-axis = (
-    (Formula.length_in(0, m), Formula.length_in(0, m)),
-    Formula.turn_over(4),
-)
-ball = doc.insert(Node.revolve(doc.insert(Node.profile(half)), *axis, Formula.angle_in(2 * math.pi, rad)))
+# The axis of revolution is a line in the profile's own coordinates, so
+# it cannot leave the plane it turns: here the profile's y axis.
+# `Pose2Def.moved` also takes slides and a spin, and
+# `Pose2Def.along(piece)` is the line along one of the profile's straight
+# pieces, which follows the piece when the profile is edited.
+axis = Pose2Def.moved("y")
+ball = doc.insert(Node.revolve(doc.insert(Node.profile(half)), axis, Formula.angle_in(2 * math.pi, rad)))
 # A revolve defines two outputs, its body and its axis, so a read of
 # it names which: `doc.output(ball, 0)` is the body. It stands in the
 # cube's space turned a quarter about x, so its +y — the pole axis — is
@@ -1300,7 +1320,7 @@ assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met(
 # it is asked as one: a deciding predicate settles it, where comparing
 # two midpoints would only compare two readings.
 rounded = ev.value(round_).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met()
-below = body.mass_properties(Settle.at_most(rounded.volume - rounded.volume_pad).within(4096.0))
+below = body.mass_properties(Settle.at_most(rounded.volume - rounded.volume_pad, 0.0).within(4096.0))
 assert below.verdict is True
 
 # The result is a NODE, so its faces are named and a downstream
@@ -1483,7 +1503,7 @@ hands back its step as `.step`. With `h = call.step`,
 `doc.piece(profile, loop, h.leg)` names the piece. Loop 0 is the outer
 one, and the holes follow in order. A leg has `.leg`. A fillet has
 `.run_in` and `.arc`, and `.run_out` where its arrival is an arc. A
-`circle`, `circle_split` or `rectangle` has `.piece(k)`. The straight
+`circle`, `circle_split`, `ellipse` or `rectangle` has `.piece(k)`. The straight
 run after a fillet is the `.leg` of the step that draws it.
 
 ```python
@@ -1498,6 +1518,7 @@ from pncad import (
     Open,
     SegPat,
     SegTag,
+    Pose2Def,
     Selector,
     Start,
     band,
@@ -1519,8 +1540,7 @@ profile = doc.insert(Node.profile(section))
 ring = doc.insert(
     Node.revolve(
         profile,
-        (Formula.length_in(0, m), Formula.length_in(0, m)),
-        Formula.turn_over(4),
+        Pose2Def.moved("y"),
         Formula.angle_in(2 * math.pi, rad),
     )
 )
@@ -1593,7 +1613,7 @@ doc = next;
 let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5) });
 doc = next;
 
-let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 assert_eq!(ev.recomputed, 2); // the profile, the plate
 assert_eq!(ev.reused, 0);
 
@@ -1611,6 +1631,10 @@ let expected = 4.0 * 2.0 * 0.5 - core::f64::consts::PI * 0.25 * 0.25 * 0.5;
 assert!((props.volume - expected).abs() < 1e-9);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
+
+`evaluate` hands back an `Evaluation` when every node has its result, a
+refused one included. A run that a cancel or its member budget stopped
+is the `Err`: an `Underway`, which says of each node whether it settled.
 
 Now change one number. `SetParam` names the **slot** it changes, never
 an index:
@@ -1630,7 +1654,7 @@ use pncad::prelude::*;
 # doc = next;
 # let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5) });
 # doc = next;
-# let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+# let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 // Make the plate twice as thick.
 let thicker = apply(&doc, &DocEdit::SetParam {
     node: plate,
@@ -1641,7 +1665,7 @@ let thicker = apply(&doc, &DocEdit::SetParam {
 
 // Pass the PRIOR evaluation: the profile is untouched, so its value
 // is reused by content key and only the extrude re-runs.
-let ev2 = evaluate::<f64>(&thicker, Some(&ev), &CancelToken::new(), &EvalOptions::default(), tol);
+let ev2 = evaluate::<f64>(&thicker, Some(&ev), &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 assert_eq!(ev2.recomputed, 1);
 assert_eq!(ev2.reused, 1);
 # Ok::<(), Box<dyn std::error::Error>>(())
@@ -1760,7 +1784,7 @@ let v = |r: f64| {
         - 2.0 * core::f64::consts::PI * r * r * 0.5
 };
 
-let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 assert!((volume(&ev, solid) - v(0.25)).abs() < 1e-6);
 
 // One `DefineVar` moves BOTH holes; the tab's own branch never
@@ -1771,7 +1795,7 @@ let bigger = apply(&doc, &DocEdit::DefineVar {
     def: VarDecl::Free(FreeVar::continuous(Dimension::Length, 0.4)),
     fresh: Vec::new(),
 }, tol)?.doc;
-let ev2 = evaluate::<f64>(&bigger, Some(&ev), &CancelToken::new(), &EvalOptions::default(), tol);
+let ev2 = evaluate::<f64>(&bigger, Some(&ev), &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 assert_eq!(ev2.recomputed, 3); // the profile, the plate, the union
 assert_eq!(ev2.reused, 3);     // the tab's profile, extrude and
                                // placement, by content key
@@ -1786,7 +1810,7 @@ let renamed = apply(&bigger, &DocEdit::RenameVar {
     name: Some(VarName::from_static("hole_radius")),
 }, tol)?.doc;
 assert_eq!(renamed.var_named("hole_radius"), Some(held));
-let ev3 = evaluate::<f64>(&renamed, Some(&ev2), &CancelToken::new(), &EvalOptions::default(), tol);
+let ev3 = evaluate::<f64>(&renamed, Some(&ev2), &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 assert_eq!(ev3.recomputed, 0);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
@@ -1797,9 +1821,10 @@ variable's readers unresolved, and evaluation refuses at each. The id is
 never used again.
 
 In Python the edit is `DocEdit.define_var(VarName(…),
-FreeVar.length(…))`. `circle`, `circle_split` and `rectangle` take a
-`Var` or a `Formula` wherever they take a length or an angle, so both
-holes can read `hole_r`:
+FreeVar.length(…))`. `circle`, `circle_split`, `ellipse` and `rectangle`
+take a `Var` or a `Formula` for a length, an angle or a component of
+`ellipse`'s direction (`circle_split`'s count is a plain integer), so
+both holes can read `hole_r`:
 
 ```python
 from pncad import Doc, DocEdit, FreeVar, Node, VarName, circle, m, rectangle

@@ -21,10 +21,11 @@ use editor_core::range::{
     CertifiedRange, DifferenceKind, RangeBudget, RangeField, RangeRefusal, RangeSearch, RangeSeed,
     Step, Unproven, admit, certified_range, derive,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SpokenNode,
-    StableName, VarName, evaluate,
+    StableName, VarName,
 };
 
 use fixture::{Recorder, len, scl, tol};
@@ -383,11 +384,11 @@ fn a_boundary_past_undecided_ground_is_proven_different() {
         })
         .collect();
     assert!(
-        named
-            .iter()
-            .any(|(p, from, to)| *p == profile::Gate::PathJunctionTurn.key()
+        named.iter().any(
+            |(p, from, to)| *p == profile::Gate::PathJunctionTurn.erased()
                 && *from == geom_core::Sign::Positive
-                && *to == geom_core::Sign::Negative),
+                && *to == geom_core::Sign::Negative
+        ),
         "the flip was not named: {named:?}"
     );
 }
@@ -466,7 +467,7 @@ fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
     assert!(
         named
             .iter()
-            .any(|(p, from, to)| *p == profile::Gate::SegmentGap.key()
+            .any(|(p, from, to)| *p == profile::Gate::SegmentGap.erased()
                 && *from == geom_core::Sign::Negative
                 && *to != geom_core::Sign::Negative),
         "the gap's flip was not named: {named:?}"
@@ -559,8 +560,8 @@ fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::resolve::VerdictVe
     let mut vector = editor_core::drive::certifying_vector(&derived.doc, &built)
         .expect("the evaluation is of the document");
     let representation = [
-        profile::Gate::CanonicalOrderX.key(),
-        profile::Gate::CanonicalOrderY.key(),
+        profile::Gate::CanonicalOrderX.erased(),
+        profile::Gate::CanonicalOrderY.erased(),
     ];
     for row in &mut vector.rows {
         row.verdicts
@@ -1330,6 +1331,18 @@ fn a_slot_the_rewrite_cannot_name_refuses_typed() {
             param: editor_core::SpokenVar::new(editor_core::VarId::new(0, 0), None)
         })
     );
+    // The defined variable itself, asked for by name, is told from an
+    // absent one: it has a recourse.
+    let defined = *driven
+        .node(extrude)
+        .and_then(|n| n.expr(SlotId::Distance))
+        .expect("the extrude reads its distance");
+    assert_eq!(
+        derive(&driven, &RangeField::Param(defined), seed, tol()),
+        Err(RangeRefusal::ParamIsDefined {
+            param: driven.spoken_var(defined)
+        })
+    );
 }
 
 /// **The door's read order**: whether THIS node carries the slot is
@@ -1402,7 +1415,7 @@ fn a_profile_step_argument_widens() {
     let doc = r.doc;
     let profile = doc.node(p).expect("the profile");
     let slot = profile
-        .slots()
+        .own_slots()
         .into_iter()
         .find(|s| matches!(s, SlotId::Profile { .. }) && doc.slot_value(p, *s).is_some())
         .expect("the square carries a literal step argument");

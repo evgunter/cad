@@ -2,8 +2,9 @@
 id: offset-circles-representation-floor-claim-is-false-at-the-box-edge
 kind: issue
 title: offset_circles claims its C·u·scale representation floor is below ε for any scene the session box admits; at 1 km it is 1.4e-11 m, above CI's 1e-12 row and ε_min
-status: open
+status: closed
 opened: 2026-10-12
+closed: 2026-12-24
 priority: P3
 cost: M
 parent: a-tangent-joint-is-a-point-of-both-curves-and-a-fillets-doors-read-its-centre
@@ -46,3 +47,7 @@ So at the box's scale and the smallest ε an accepted corner can carry a
 defect of a few ε that no gate sees. Where the offset circles cross near
 tangency the centre is coarser still:
 `work/profile/two-offset-circles-crossing-near-tangency-place-a-fillet-centre-unread-by-any-gate.md`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The sentence is gone from `crates/profile/src/sugar.rs`. PR 9017 answered the question by measurement, and what is left is on `work/profile/two-offset-circles-crossing-near-tangency-place-a-fillet-centre-unread-by-any-gate.md`.

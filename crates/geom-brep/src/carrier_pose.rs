@@ -194,7 +194,7 @@ pub enum CarrierPoseRefusal {
     Unpaired,
     /// The carriers are decidedly not parallel, as the named decision
     /// read them.
-    NotParallel(&'static str),
+    NotParallel(geom_core::Predicate),
     /// A round carrier's centre or axis lies on the other carrier, or on
     /// the larger of two: no side to read the configuration by.
     OnTheCarrier,
@@ -206,8 +206,8 @@ pub enum CarrierPoseRefusal {
 /// or dash of its own, for a refusal that quotes one; `None` for a name
 /// the pose does not decide.
 #[must_use]
-pub fn decision_words(predicate: &str) -> Option<&'static str> {
-    Some(match geom_core::decision::Decision::of_key(predicate)? {
+pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
+    Some(match geom_core::decision::Decision::of(predicate)? {
         PoseRead::PlanesParallel => "whether the two planes are parallel",
         PoseRead::AxesParallel => "whether the two axes are parallel",
         PoseRead::RoundSide => {
@@ -403,7 +403,7 @@ fn parallel<T: Decide>(
 ) -> Result<(), CarrierPoseRefusal> {
     match directions_parallel(what, a, b, arm, band) {
         Ok(true) => Ok(()),
-        Ok(false) => Err(CarrierPoseRefusal::NotParallel(what.name().key())),
+        Ok(false) => Err(CarrierPoseRefusal::NotParallel(what.name().erased())),
         Err(source) => Err(CarrierPoseRefusal::Escalated(source)),
     }
 }
@@ -469,7 +469,7 @@ fn plane_round<T: Decide>(
             Ok(Sign::Zero) => {}
             Ok(_) => {
                 return Err(CarrierPoseRefusal::NotParallel(
-                    PoseRead::AxisAlongPlane.key(),
+                    PoseRead::AxisAlongPlane.erased(),
                 ));
             }
             Err(source) => return Err(CarrierPoseRefusal::Escalated(source.erased())),
@@ -573,7 +573,7 @@ mod tests {
         assert_eq!(
             pose(&floor, &tilted).map(|_| ()),
             Err(CarrierPoseRefusal::NotParallel(
-                PoseRead::PlanesParallel.key()
+                PoseRead::PlanesParallel.erased()
             )),
             "tilted past the band"
         );
@@ -687,7 +687,7 @@ mod tests {
             )
             .map(|_| ()),
             Err(CarrierPoseRefusal::NotParallel(
-                PoseRead::AxesParallel.key()
+                PoseRead::AxesParallel.erased()
             )),
             "skew rods"
         );
@@ -743,7 +743,7 @@ mod tests {
             )
             .map(|_| ()),
             Err(CarrierPoseRefusal::NotParallel(
-                PoseRead::AxisAlongPlane.key()
+                PoseRead::AxisAlongPlane.erased()
             )),
             "a rod tilted off the plate"
         );

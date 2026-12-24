@@ -2,8 +2,9 @@
 id: the-torus-rows-door-answer-panics-on-a-ring-torus-convention-refusal
 kind: issue
 title: ellipse_torus's torus fuzz row panics at ε 1e-6 where the door refuses a torus whose ring convention is undecided in the band: the row's door_answer takes that typed refusal as outside the decision
-status: open
+status: closed
 opened: 2026-11-15
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -59,3 +60,7 @@ because the row loops ε itself, and it fails at its inner ε 1e-6 under every
 env row. Two of seven fresh-seed runs failed. This row and SPLICE's
 `an-ellipse-torus-fuzz-seed-draws-a-torus-whose-ring-convention-is-in-band`
 are the same defect.
+
+## Closed (2026-12-24, tracker clean-up): merged into `an-ellipse-torus-fuzz-seed-draws-a-torus-whose-ring-convention-is-in-band`
+
+One lane would do both in one change. What this row asks is carried there.

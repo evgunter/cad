@@ -2,8 +2,9 @@
 id: props-sphere-side-in-arc-is-levered-by-arc-length-not-the-roots-slope
 kind: issue
 title: props: the sphere side's in-arc reading is levered by arc length, so near a graze a root within its own error of a span end is read decided
-status: open
+status: closed
 opened: 2026-10-08
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -69,3 +70,7 @@ plane: a pole's membership in an arc is the chord to the nearer span
 end (`props_sphere_pole_on_arc`, `arc_point_margin`), and the side is
 the sign of a turning that sits a whole turn from zero. Nothing here
 reads a root near a graze. Close when that lands.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`side_on_meridian` and its two predicates, `props_sphere_side_in_arc` and `props_sphere_side_roots`, are no longer anywhere in the code. The sphere side is read by `sphere_loop_side` and `pole_side` (`crates/geom-brep/src/props/curved.rs`), which cross no edge with a meridian plane.

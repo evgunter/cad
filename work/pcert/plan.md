@@ -34,7 +34,6 @@ that datum once.
 **Incidence that is sampled, or read over the wrong span.**
 `a-closed-conics-and-a-spline-nets-incidence-on-an-analytic-chart-is-sampled`,
 `a-conics-incidence-is-read-over-its-full-turn-not-the-edges-span`,
-`a-face-limb-two-reading-clears-a-carrier-on-the-other-nappe`,
 `the-spline-incidence-read-dives-where-its-floors-already-decide`.
 
 **How a refusal ends.** `an-undecided-reading-at-rest-ends-as-a-defect` has an
@@ -45,15 +44,13 @@ open design question and is weighed first, since the others read its answer:
 `a-stored-foreign-rows-at-rest-ending-depends-on-the-scalar`,
 `a-minted-refusals-provenance-is-guarded-only-by-its-doc`,
 `a-non-ruling-class-reading-in-band-at-the-join-ends-not-yet`,
-`the-pose-gap-cannot-tell-through-the-singular-set-from-beside-it`. At P3,
-`recourse-chain-stops-at-pcurve-certify-error` and
-`pcurve-certify-escalation-renders-the-coincidence-menu-unlabelled` belong to
+`the-pose-gap-cannot-tell-through-the-singular-set-from-beside-it`. At P4,
+`pcurve-certify-escalation-renders-the-coincidence-menu-unlabelled` belongs to
 the same lane.
 
 **The projected lane's readers and its second spellings.**
 `a-ruling-read-in-band-meets-consumers-that-read-no-projected-image`,
 `the-projected-box-forms-spell-the-point-reading-apart`,
-`the-projected-frame-box-reads-an-uncharged-f64-restriction`,
 `harmonic-range-and-harmonic-span-box-are-two-ranges-of-one-harmonic`.
 
 The other P2 rows stand alone.

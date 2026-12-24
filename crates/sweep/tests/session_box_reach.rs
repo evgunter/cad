@@ -6,7 +6,7 @@
 //! diagonal once the box holds the body (the rows at the end).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom::StoredPoint::{AxisPoint, Centre};
+use geom::StoredPoint::Centre;
 use geom_core::{Affine3, Point2, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{brick, finished, revolved_about_y};
@@ -273,7 +273,7 @@ fn a_torus_whose_bulge_no_edge_rides_is_refused_past_the_box() {
     let turn = geom_core::RigidMotion::rotation(
         geom_core::UnitVec3::new(
             Vec3::new(0.0, 1.0, 0.0),
-            "y",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Band::linear(tol).unwrap(),
         )
         .unwrap(),
@@ -385,7 +385,12 @@ fn door_class(
 
 /// A unit direction.
 fn unit(v: Vec3<f64>, tol: Tol) -> geom_core::UnitVec3<f64> {
-    geom_core::UnitVec3::new(v, "a row's axis", geom_core::Band::linear(tol).unwrap()).unwrap()
+    geom_core::UnitVec3::new(
+        v,
+        geom_core::test_support::StandIn::Reading,
+        geom_core::Band::linear(tol).unwrap(),
+    )
+    .unwrap()
 }
 
 /// **A torus tilted however little off a world axis is refused past the
@@ -628,29 +633,26 @@ fn a_body_at_the_boxs_edge_is_in_it() {
 }
 
 /// **A ring-torus face a cut leaves is in the box where its points are,
-/// though its cover is its whole tube** (reviewers r1 and r2 of PR 7225's
-/// fix pass). The bar's cut of the `R = 700`, `r = 50` torus
-/// ([`bar_cut_torus`]) is bounded by spiric edges, whose chart images
-/// are not harmonic, so its torus faces read no chart window and cover
-/// the torus whole (`topo::cover`'s torus arm). Moved 300 m along `x` the
-/// piece reaches 743.3 m and the tube 1050 m: its support toward `+x` is
-/// its boundary's, and it is admitted, at the gate and at the placing
-/// door; moved 650 m it reaches 1050 m, and is refused as past by its
-/// true 50 m. The cut's plane faces, bounded by the same spiric edges,
-/// read within the bar: a spiric edge's cover is its arc's rectangle in
-/// its section plane met with the tube, and only the torus face's cover
-/// reads the tube whole. *Breaks if* stage 2 reads a face by its cover
-/// alone (a limit), a torus face's cover comes to read a window from such
-/// edges (the last loop is the measure of it), or a plane face bounded by
-/// them reads the tube.
+/// though its cover reaches past them.** The bar's cut of the `R = 700`,
+/// `r = 50` torus ([`bar_cut_torus`]) is bounded by spiric edges, and reaches
+/// `x = 400`. Its torus face's cover is the rectangle those edges' images
+/// span, which reaches `x = 461.5`. Moved 560 m along `x` the piece reaches
+/// 960 m and that cover 1021.5 m: the piece's support toward `+x` is its
+/// boundary's, and it is admitted, at the gate and at the placing door; moved
+/// 650 m it reaches 1050 m, and is refused as past by its true 50 m. The
+/// cut's plane faces, bounded by the same spiric edges, read within the bar: a
+/// spiric edge's cover is its arc's rectangle in its section plane met with
+/// the tube. *Breaks if* stage 2 reads a face by its cover alone (a limit), a
+/// torus face bounded by such edges reads its whole tube, or a plane face
+/// bounded by them does.
 #[test]
-fn a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_tube_pokes_out() {
+fn a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_cover_pokes_out() {
     let tol = Tol::witness();
     let Some(home) = bar_cut_torus(tol) else {
         return;
     };
     let band = geom_core::Band::linear(tol).unwrap();
-    verdicts_at(&home, Vec3::new(300.0, 0.0, 0.0), ("Ok", 0.0), tol);
+    verdicts_at(&home, Vec3::new(560.0, 0.0, 0.0), ("Ok", 0.0), tol);
     verdicts_at(&home, Vec3::new(650.0, 0.0, 0.0), ("Outside", 50.0), tol);
     let x = Vec3::new(1.0, 0.0, 0.0);
     for (face, _) in home.faces() {
@@ -658,8 +660,8 @@ fn a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_tube_pokes_out() {
         let (lo, hi) = topo::face_cover(&home, face, band).unwrap().range_along(x);
         match kind {
             geom::SurfaceKind::Torus => assert!(
-                (lo + 750.0).abs() < 1e-6 && (hi - 750.0).abs() < 1e-6,
-                "the torus face reads the whole tube: [{lo}, {hi}]"
+                (80.0..=100.0).contains(&lo) && (460.0..470.0).contains(&hi),
+                "the torus face reads its edges' rectangle: [{lo}, {hi}]"
             ),
             _ => assert!(
                 lo >= 100.0 - 1e-6 && hi <= 400.0 + 1e-6,
@@ -1217,12 +1219,12 @@ fn arc_slab(r: f64, c: f64, tol: Tol) -> Result<topo::Body<f64>, String> {
 /// **A round piece near the middle is asked its carrier's stored extent,
 /// at the scaled box's edge** (the geom-core README, "Stored lengths"):
 /// a slab 600 m across near the origin whose one side is an arc of
-/// radius `r`, its cylinder's stored extent reaching about `2r` along
+/// radius `r`, its stored extent reaching about `2r` along
 /// `y`. At the default ε, where the scaled box's half-extent is about
 /// 731 km, the slab of radius 365 km (reaching 730 km) builds and passes
 /// the finished-body gate, and the slab of radius 366 km (reaching
-/// 732 km) is refused, a limit of the kernel naming the cylinder's axis
-/// point; so is one of radius 2,400 km, whose every length the reach
+/// 732 km) is refused, a limit of the kernel naming its arc edge's
+/// centre, minted before the wall; so is one of radius 2,400 km, whose every length the reach
 /// would hold alone. At 1e-6 each builds. At the least ε the sketch
 /// refuses an arc of these radii before the door is asked, and the row
 /// stands down. *Breaks if* the door's bound moves by a part in 400 at
@@ -1240,7 +1242,7 @@ fn a_round_piece_near_the_middle_is_asked_its_carriers_extent() {
     }
     let b = bound(tol);
     for r in [365e3, 366e3, 2.4e6] {
-        let builds = extent_verdict(arc_slab(r, 300.0, tol), AxisPoint, tol).is_ok();
+        let builds = extent_verdict(arc_slab(r, 300.0, tol), Centre, tol).is_ok();
         assert_eq!(
             builds,
             2.0 * r < b,

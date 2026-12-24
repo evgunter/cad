@@ -5,6 +5,7 @@ title: A cone face whose spline edge crosses nappes is answered; its review shou
 status: open
 opened: 2026-12-23
 priority: P3
+cost: E
 ---
 
 EMBEDGATE and INSIDE built the same change at once: `ruled_face_region`
@@ -46,3 +47,5 @@ A cone less a ball of radius 0.05 whose section passes `d` from the apex,
 tilted rod's four ops answer every point asked.
 
 Found by EMBEDGATE, 2026-12-23.
+
+- 2026-12-24 — P3, from P3, no cost: the band stands. PR 9891 is merged, so what is left is the row on `cell_region::station_region` and the two-nappe body.

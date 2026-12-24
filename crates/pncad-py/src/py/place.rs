@@ -248,12 +248,11 @@ impl Frame {
         angle: &Angle,
         v: (Length, Length, Length),
     ) -> PyResult<Self> {
-        // The BAND is the run's tolerance configuration, not the
-        // axis: it crosses as the band refusal it is (`ChecksError`'s
-        // arm, the one door in this crate whose subject is a whole
-        // document's tolerance), never wearing the axis's words.
+        // The BAND is the run's tolerance configuration, not the axis:
+        // it crosses as the frame door's own band refusal, never wearing
+        // the axis's words.
         let band = pncad::geom_core::Band::linear(Tol::witness())
-            .map_err(|error| super::checks::checks_err(py, &d::ChecksError::Band { error }))?;
+            .map_err(|error| frame_err(py, &pncad::geom_core::FrameError::Band(error)))?;
         d::rotate_then_translate([axis.0, axis.1, axis.2], angle.0.radians(), meters(v), band)
             .map(Self)
             .map_err(|refusal| placement_err(py, refusal))
@@ -279,7 +278,7 @@ impl Frame {
             )
         })?;
         let band = pncad::geom_core::Band::linear(Tol::witness())
-            .map_err(|error| super::checks::checks_err(py, &d::ChecksError::Band { error }))?;
+            .map_err(|error| frame_err(py, &pncad::geom_core::FrameError::Band(error)))?;
         d::rotate_by_turns_then_translate([axis.0, axis.1, axis.2], turns, meters(v), band)
             .map(Self)
             .map_err(|refusal| placement_err(py, refusal))

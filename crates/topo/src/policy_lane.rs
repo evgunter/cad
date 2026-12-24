@@ -24,7 +24,7 @@
 //! certificate at one that does.
 
 use geom::Surface;
-use geom_brep::{Certificate, CertifyError, EdgeCurve, EdgeCurveSpec, StatedImage};
+use geom_brep::{Certificate, CertifyError, EdgeCurve, EdgeCurveSpec, Kept, StatedImage};
 use geom_core::{Band, Decide, Point3};
 
 use crate::geometry::{SurfaceKey, SurfaceMiss};
@@ -138,7 +138,7 @@ pub(crate) fn attach<T: Decide>(
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
     stated: Option<&StatedImage<T>>,
-    kept: &[&T::Carries<Certificate<T>>],
+    kept: &[Kept<T>],
 ) -> Result<EdgeCurve<T>, CertifyError> {
     EdgeCurve::attach(spec, start, end, surfaces, reach, band, stated, kept)
         .map_err(|error| origin.read(error))

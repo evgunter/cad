@@ -64,7 +64,10 @@ fn arc(a: f64, b: f64, tol: Tol) -> NurbsCurve3<f64> {
         side.push(x);
         x += x.signum() * x.abs().min(step);
     }
+    // The middle is a break, so the span that joins the two sides is no
+    // longer than the others.
     let mut breaks: Vec<f64> = side.iter().map(|x| a + x).collect();
+    breaks.push(a + half);
     breaks.extend(side.iter().rev().map(|x| b - x));
     let (mut control, mut knots) = (vec![at(a)], vec![0.0; 4]);
     for p in breaks.windows(2) {
@@ -101,7 +104,7 @@ fn stub(tol: Tol) -> Body<f64> {
         origin: Point3::new(0.0, 0.0, 0.5),
         normal: UnitVec3::new(
             Vec3::new(-FRAC_1_SQRT_2, 0.0, 1.0),
-            topo::PoseQueryRead::UnitNorm.key(),
+            topo::PoseQueryRead::UnitNorm,
             Band::linear(tol).unwrap(),
         )
         .unwrap(),

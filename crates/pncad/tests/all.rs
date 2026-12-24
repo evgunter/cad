@@ -412,7 +412,7 @@ fn classified_margin_is_matchable(margin: ClassifiedMargin) -> &'static str {
         band,
         sign,
     } = margin;
-    named::<&'static str>(predicate);
+    named::<pncad::geom_core::Predicate>(predicate);
     named::<MarginDiag>(reading);
     named::<Band>(band);
     match sign {
@@ -739,7 +739,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     );
     assert_eq!(
         blend_size_refusal_is_matchable(&BlendSizeRefusal::Band(ClassifiedMargin {
-            predicate: BlendDecision::Size.key(),
+            predicate: BlendDecision::Size.erased(),
             reading: MarginDiag::value(1e-12),
             band,
             sign: Sign::Zero,
@@ -749,7 +749,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     assert_eq!(
         pair_miss_and_knife_refusal_are_matchable(
             PairMiss::NotCoaxial(ClassifiedMargin {
-                predicate: BlendDecision::SupportCoaxiality.key(),
+                predicate: BlendDecision::SupportCoaxiality.erased(),
                 reading: MarginDiag::value(1e-3),
                 band,
                 sign: Sign::Positive,
@@ -800,11 +800,14 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::enclosure(-1e-9, 1e-9),
             band,
-            // UNDECIDED-NAME: an enclosure cause built to read its escalation sentence
-            predicate: Some("face_orientation"),
+            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }),
-        (band, Some("face_orientation"), "enclosure")
+        (
+            band,
+            Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            "enclosure"
+        )
     );
     assert_eq!(
         escalation_is_readable(&Indeterminate {
@@ -926,12 +929,18 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
 /// catches.
 #[test]
 fn a_tube_is_minted_and_built_from_prelude_names_alone() {
+    decisions! {
+        /// What this program decides itself.
+        enum TubeAsked {
+            TubeAxis,
+        }
+    }
     let tol = Tol::witness();
     let frame = RigidMotion::from_axis_and_reference(
         p3::<f64>(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 3.0),
         Vec3::new(2.0, 0.0, 1.0),
-        "pncad_prelude_tube_axis",
+        TubeAsked::TubeAxis,
         Band::linear(tol).expect("the witness tolerance forms a band"),
     )
     .expect("the spine axis has a direction and the reference radial is off it");
@@ -1025,7 +1034,7 @@ fn entity_and_geometry_sites_are_matchable(
 /// not recovering the sign the classifier refused.
 fn escalation_is_readable(
     escalation: &Indeterminate,
-) -> (Band, Option<&'static str>, &'static str) {
+) -> (Band, Option<pncad::geom_core::Predicate>, &'static str) {
     let Indeterminate {
         margin,
         band,
@@ -1126,9 +1135,7 @@ fn the_resolution_payloads_are_matchable_through_the_select_list() {
             NodeStanding::Failed { node } => ("target_failed", node),
             NodeStanding::Poisoned { through, .. } => ("target_poisoned", through),
             NodeStanding::Members { node } => ("target_members", node),
-            NodeStanding::NotEvaluated { node } | NodeStanding::NotInDocument { node } => {
-                ("target_not_evaluated", node)
-            }
+            NodeStanding::NotInDocument { node } => ("target_not_evaluated", node),
         }
     }
     assert_eq!(
@@ -2282,7 +2289,10 @@ fn lib_doors_vocabulary_is_nameable() {
     named::<Option<pncad::document::EditRecord>>(None);
     named::<Option<pncad::document::NodeValue<f64>>>(None);
     named::<Option<pncad::document::Stand<'static, f64>>>(None);
-    named::<Option<pncad::document::EvalOutcome>>(None);
+    named::<Option<pncad::document::Halted>>(None);
+    named::<Option<pncad::document::Owed>>(None);
+    named::<Option<pncad::document::NotStanding>>(None);
+    named::<Option<pncad::document::Underway<f64>>>(None);
     named::<Option<pncad::document::PersistError>>(None);
     named::<Option<pncad::document::NonFiniteSite>>(None);
     named::<Option<pncad::document::SnapshotError>>(None);
@@ -2537,6 +2547,7 @@ fn doors_evaluate(doc: &pncad::document::ProfileDoc) -> pncad::document::Evaluat
         &pncad::document::EvalOptions::default(),
         Tol::witness(),
     )
+    .expect("nothing stops the run")
 }
 
 /// The seam between the two authoring surfaces (LIB-PYG1 finding 1,
@@ -3033,7 +3044,8 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
             &CancelToken::new(),
             &EvalOptions::default(),
             Tol::witness(),
-        );
+        )
+        .expect("nothing stops the run");
         let mut found = pncad::select::select_where(
             &ev,
             plate,
@@ -3134,7 +3146,8 @@ fn plate_param_authors_facade_only_and_its_saved_text_is_pinned() {
         &CancelToken::new(),
         &EvalOptions::default(),
         Tol::witness(),
-    );
+    )
+    .expect("nothing stops the run");
     let value = ev.usable(solid).expect("plate_param evaluated");
     let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
         panic!("a union yields a body");
@@ -5744,6 +5757,7 @@ fn asm2a_eval(
         &opts,
         Tol::witness(),
     )
+    .expect("nothing stops the run")
 }
 
 /// Row 1 (E2E) — author a part, save it into a workspace, and let an
@@ -5938,7 +5952,7 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
             .filter(|v| {
                 pncad::geom::RadiusMint::ALL
                     .iter()
-                    .any(|m| m.key() == v.predicate)
+                    .any(|m| m.erased() == v.predicate)
             })
             .count(),
         Err(_) => 0,
@@ -5956,6 +5970,7 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
             &pncad::document::EvalOptions::default(),
             Tol::witness(),
         )
+        .expect("nothing stops the run")
     };
     let dir = WsDir::new("eps-seam-witness");
     let disc = Node::Profile(ProfileProgram {
@@ -8363,6 +8378,14 @@ mod unit_vector_witness_through_the_facade {
     use pncad::document::PoseValue;
     use pncad::geom_core::{Band, Point3, Tol, UnitVec3, UnitVec3Error, Vec3};
 
+    pncad::geom_core::decisions! {
+        /// Decisions a program of its own declares.
+        enum Asked {
+            Turned,
+            AnyName,
+        }
+    }
+
     fn bits(v: Vec3<f64>) -> [u64; 3] {
         [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()]
     }
@@ -8378,14 +8401,14 @@ mod unit_vector_witness_through_the_facade {
         let origin = Point3::new(1.0, 2.0, 3.0);
         let normal = UnitVec3::new(
             Vec3::new(0.0, 0.0, 2.5),
-            pncad::topo::PoseQueryRead::UnitNorm.key(),
+            pncad::topo::PoseQueryRead::UnitNorm,
             band,
         )
         .unwrap();
         let ao = Point3::origin();
         let dir = UnitVec3::new(
             Vec3::new(3.0, 4.0, 0.0),
-            pncad::topo::PoseQueryRead::UnitNorm.key(),
+            pncad::topo::PoseQueryRead::UnitNorm,
             band,
         )
         .unwrap();
@@ -8416,7 +8439,7 @@ mod unit_vector_witness_through_the_facade {
             .turned_onto(
                 dir,
                 pncad::geom_core::Lever::session_box(),
-                "facade_turned_onto",
+                Asked::Turned,
                 band,
                 Tol::witness(),
             )
@@ -8435,12 +8458,7 @@ mod unit_vector_witness_through_the_facade {
     #[test]
     fn any_site_name_mints_a_pose_direction() {
         let band = Band::linear(Tol::witness()).unwrap();
-        let n = UnitVec3::new(
-            Vec3::new(0.0, 0.0, 2.0),
-            "facade_probe_not_a_registered_site",
-            band,
-        )
-        .unwrap();
+        let n = UnitVec3::new(Vec3::new(0.0, 0.0, 2.0), Asked::AnyName, band).unwrap();
         let d = PoseValue::<f64>::Plane {
             normal: n,
             offset: 0.0,
@@ -8452,7 +8470,7 @@ mod unit_vector_witness_through_the_facade {
         assert_eq!(
             UnitVec3::new(
                 Vec3::new(0.0, 0.0, 0.0),
-                pncad::topo::PoseQueryRead::UnitNorm.key(),
+                pncad::topo::PoseQueryRead::UnitNorm,
                 band
             )
             .err(),
@@ -8519,6 +8537,7 @@ mod the_hollowed_box_through_the_facade {
                 &EvalOptions::default(),
                 Tol::witness(),
             )
+            .expect("nothing stops the run")
         };
     }
 
@@ -8572,7 +8591,8 @@ mod the_hollowed_box_through_the_facade {
             &CancelToken::new(),
             &EvalOptions::default().of_record(),
             Tol::witness(),
-        );
+        )
+        .expect("nothing stops the run");
         let ev: Evaluation<pncad::geom_core::Dual64> = pncad::document::evaluate_recorded(
             &doc,
             None,
@@ -8580,7 +8600,8 @@ mod the_hollowed_box_through_the_facade {
             &CancelToken::new(),
             &EvalOptions::default(),
             Tol::witness(),
-        );
+        )
+        .expect("nothing stops the run");
         let head = ev.stand(cup);
         let (Err(NodeStanding::Failed { .. }), Some(e)) = (head, ev.node_error(cup)) else {
             panic!("the shell did not refuse at a dual: {head:?}");
@@ -8628,15 +8649,15 @@ mod the_hollowed_box_through_the_facade {
 }
 
 /// The three consistency checks D1 puts on a stored arc.
-const CONSISTENCY: [&str; 4] = [
-    Gate::ArcRadius.key(),
-    Gate::ArcStartOnCarrier.key(),
-    Gate::ArcLanding.key(),
-    Gate::ArcSweepRange.key(),
+const CONSISTENCY: [pncad::geom_core::Predicate; 4] = [
+    Gate::ArcRadius.erased(),
+    Gate::ArcStartOnCarrier.erased(),
+    Gate::ArcLanding.erased(),
+    Gate::ArcSweepRange.erased(),
 ];
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
-fn consistency_asked(run: impl FnOnce()) -> Vec<&'static str> {
+fn consistency_asked(run: impl FnOnce()) -> Vec<pncad::geom_core::Predicate> {
     let bracket = pncad::geom_core::k_stats::Bracket::open();
     run();
     let recorded = bracket.finish();
@@ -8736,7 +8757,7 @@ fn validated_decides_no_consistency_check_on_a_lattice_built_loop() {
         let _ = Profile::new(SketchPlane::xy(), vec![far_d_shape(tol).into()]).validate(tol);
     });
     assert!(
-        asked.contains(&Gate::ArcStartOnCarrier.key()),
+        asked.contains(&Gate::ArcStartOnCarrier.erased()),
         "the table decides the checks: {asked:?}"
     );
 }
@@ -8778,7 +8799,7 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
         pncad::sweep::loft_parameters(&tables, &places, 1, tol).expect("the tables skin");
     });
     assert!(
-        asked.contains(&Gate::ArcStartOnCarrier.key()),
+        asked.contains(&Gate::ArcStartOnCarrier.erased()),
         "the tables decide the checks: {asked:?}"
     );
 }
@@ -8893,7 +8914,8 @@ fn moving_the_only_world_placement_moves_no_body_bit_and_moves_the_step_bytes() 
             &pncad::document::CancelToken::new(),
             &pncad::document::EvalOptions::default(),
             Tol::witness(),
-        );
+        )
+        .expect("nothing stops the run");
         let mut out: Vec<u64> = Vec::new();
         for id in doc.ids() {
             match ev.value(id).map(|v| &v.payload) {
@@ -8988,7 +9010,8 @@ fn a_far_turned_copy_refuses_at_its_placement_and_exports_nothing() {
         &pncad::document::CancelToken::new(),
         &pncad::document::EvalOptions::default(),
         Tol::witness(),
-    );
+    )
+    .expect("nothing stops the run");
     let refused = ev.node_error(placement).expect("the far copy refuses");
     assert!(
         matches!(
@@ -9247,6 +9270,8 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
         match s {
             StrangerPart::Edge(_) => "edge",
             StrangerPart::Vertex(_) => "vertex",
+            StrangerPart::Rest(_) => "rest",
+            StrangerPart::WholeEdge(_) => "whole edge",
             StrangerPart::Face(_) => "face",
         }
     }
@@ -9380,8 +9405,12 @@ fn the_nominal_clearance_door_answers_a_buried_block_with_its_point() {
         doc,
         Node::Revolve {
             profile: ring.into(),
-            axis_through: [len(0.0), len(0.0)],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [len(0.0), len(0.0)],
+                Formula::turn_over(4).expect("a quarter turn"),
+            )
+            .into(),
             angle: Formula::literal(std::f64::consts::TAU, Dimension::Angle).expect("a turn"),
         },
     );

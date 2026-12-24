@@ -24,10 +24,11 @@ use crate::fixture;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula,
     FreeValue, FreeVar, LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId,
-    VarName, evaluate,
+    VarName,
 };
 use fixture::resolver::{PartStore, with_resolver};
 use fixture::{insert, len, on_frame, run, square, step};
@@ -261,8 +262,14 @@ fn a_cancelled_run_leaves_the_next_runs_logs_and_the_frame_stack_intact() {
         };
         let token = CancelToken::new();
         token.cancel();
-        let canceled = evaluate::<f64>(&doc, None, &token, &opts, Tol::witness());
-        assert_eq!(canceled.outcome, editor_core::EvalOutcome::Canceled);
+        let canceled = editor_core::test_support::evaluate_to_a_stop::<f64>(
+            &doc,
+            None,
+            &token,
+            &opts,
+            Tol::witness(),
+        );
+        assert_eq!(canceled.halted(), Some(editor_core::Halted::Canceled));
         // What the next run's out-of-bracket decisions land in is a
         // fresh outer frame: a leaked frame would sit beneath it and
         // change nothing here, so the direct read is the node logs.
@@ -359,12 +366,12 @@ fn the_profile_nodes_log_at_f64_opens_with_the_pre_pass() {
         "the pre-pass, then the second pass's"
     );
     let log = &full[..PRE_PASS];
-    let mut histogram: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut histogram: BTreeMap<geom_core::Predicate, usize> = BTreeMap::new();
     for v in log {
         *histogram.entry(v.predicate).or_default() += 1;
     }
     assert!(
-        !histogram.contains_key(topo::PoseQueryRead::UnitNorm.key()),
+        !histogram.contains_key(&topo::PoseQueryRead::UnitNorm.erased()),
         "the plane's axes are the FRAME's decision, not the profile's: {histogram:?}"
     );
     // Seven from the replay's junctions (each read at its arriving
@@ -372,12 +379,12 @@ fn the_profile_nodes_log_at_f64_opens_with_the_pre_pass() {
     // shorter arm once it is stored), four from validation's joint
     // pass, which reads the same turn.
     assert_eq!(
-        histogram[profile::Gate::PathJunctionTurn.key()],
+        histogram[&profile::Gate::PathJunctionTurn.erased()],
         11,
         "{histogram:?}"
     );
     assert_eq!(
-        histogram[profile::Gate::ChordSide.key()],
+        histogram[&profile::Gate::ChordSide.erased()],
         20,
         "{histogram:?}"
     );
@@ -385,19 +392,19 @@ fn the_profile_nodes_log_at_f64_opens_with_the_pre_pass() {
     // reading asks about (`profile::seg`'s `line_line`); no other pair
     // has an end on a carrier.
     for unread in [
-        profile::Gate::LineSpan.key(),
-        profile::Gate::ContactAtSharedVertex.key(),
+        profile::Gate::LineSpan.erased(),
+        profile::Gate::ContactAtSharedVertex.erased(),
     ] {
-        assert!(!histogram.contains_key(unread), "{unread}: {histogram:?}");
+        assert!(!histogram.contains_key(&unread), "{unread}: {histogram:?}");
     }
     assert_eq!(
         log[0].predicate,
-        profile::Gate::PathJunctionTurn.key(),
+        profile::Gate::PathJunctionTurn.erased(),
         "the replay decides first"
     );
     assert_eq!(
         log[7].predicate,
-        profile::Gate::VertexSeparation.key(),
+        profile::Gate::VertexSeparation.erased(),
         "then the f64 validation"
     );
 }
@@ -433,13 +440,13 @@ fn the_lane_log_opens_with_the_pre_pass<T: editor_core::test_support::AnyEvaluat
     );
     assert_eq!(
         op[0].predicate,
-        profile::Gate::PathJunctionTurn.key(),
+        profile::Gate::PathJunctionTurn.erased(),
         "{}: then the op's own replay at the lane scalar",
         T::NAME
     );
     assert!(
         op.iter()
-            .any(|v| v.predicate == profile::Gate::VertexSeparation.key()),
+            .any(|v| v.predicate == profile::Gate::VertexSeparation.erased()),
         "{}: and its own validation",
         T::NAME
     );
@@ -642,13 +649,13 @@ fn a_pre_pass_that_escalates_before_failing_carries_the_escalation() {
     let ev = run(&doc, &EvalOptions::default());
     let outside = outer.finish();
     let err = crate::fixture::own_failure(&ev, profile).expect("the profile refuses");
-    let named: Vec<&str> = err.escalations.iter().map(|e| e.predicate()).collect();
+    let named: Vec<geom_core::Predicate> = err.escalations.iter().map(|e| e.predicate()).collect();
     assert_eq!(
         named,
         [
-            profile::Gate::SegmentGap.key(),
-            profile::Gate::SegmentGap.key(),
-            profile::Gate::ChordSide.key()
+            profile::Gate::SegmentGap.erased(),
+            profile::Gate::SegmentGap.erased(),
+            profile::Gate::ChordSide.erased()
         ],
         "the pre-pass's escalation rides the refusal: {}",
         err.kind

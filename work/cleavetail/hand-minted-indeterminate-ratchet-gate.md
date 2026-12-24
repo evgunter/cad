@@ -6,8 +6,7 @@ status: open
 opened: 2026-10-10
 priority: P3
 cost: E
-parent: topo-mints-indeterminates-outside-the-funnel
-refs: [the-indeterminate-seal]
+parent: the-indeterminate-seal
 ---
 
 Unit 7 of `topo-mints-indeterminates-outside-the-funnel`'s re-scope

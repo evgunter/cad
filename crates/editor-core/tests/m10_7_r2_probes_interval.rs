@@ -151,7 +151,7 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
     let bore_a = r.against(body, bore_a, &geom_core::RigidMotion::identity());
     let bore_b = r.against(body, bore_b, &geom_core::RigidMotion::identity());
     let refs = {
-        let ev: editor_core::Evaluation<f64> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,
             None,
             &editor_core::CancelToken::new(),
@@ -496,11 +496,17 @@ fn r2_collinear_walls_should_discharge_side_planes_cosurface() {
             },
             || {
                 let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Probe>> =
-                    editor_core::evaluate(&doc, None, &editor_core::CancelToken::new(), &opts, tol);
+                    editor_core::test_support::evaluate(
+                        &doc,
+                        None,
+                        &editor_core::CancelToken::new(),
+                        &opts,
+                        tol,
+                    );
                 ev
             },
         );
-        let mut rows: BTreeMap<&'static str, (u64, u64)> = BTreeMap::new();
+        let mut rows: BTreeMap<geom_core::Predicate, (u64, u64)> = BTreeMap::new();
         for s in geom_core::k_stats::take_samples() {
             let e = rows.entry(s.predicate).or_default();
             match s.outcome {

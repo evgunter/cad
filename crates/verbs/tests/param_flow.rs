@@ -321,6 +321,7 @@ fn the_shells_flow_is_empty_beside_a_real_record() {
     .run_shell(
         &finished("the cube", cube, tol()),
         tol(),
+        geom_core::WorkAllowance::ONE,
         <f64 as topo::AtRestPolicy>::shell_door().expect("f64 certifies"),
     )
     .expect("the sealed cube is inside the door");
@@ -353,8 +354,7 @@ fn the_shells_flow_is_empty_beside_a_real_record() {
 /// Nothing in the types stops a one-body verb from writing a
 /// `FlowSource::ProfileEdge` row, and the consequence would be silent
 /// rather than typed: the row would attach nothing — a blend's record
-/// has no swept walls, and `attach_swept` is reached only from the
-/// profile lowering — while still flipping the GLOBAL predicate
+/// has no swept walls — while still flipping the GLOBAL predicate
 /// `editor-core` reads to decide whether a profile edge's radius
 /// spelling enters a profile node's content key. Every profile in every
 /// document would key differently for a row that reaches no field

@@ -20,7 +20,10 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
         Ok(ChartOverlap::PositiveArea) => "PositiveArea".into(),
         Ok(ChartOverlap::Empty) => "Empty".into(),
         Err(ChartRegionError::Escalated(d)) => {
-            format!("Escalated({})", d.predicate.unwrap_or("?"))
+            format!(
+                "Escalated({})",
+                d.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+            )
         }
         Err(other) => format!("{other:?}")
             .split([' ', '{', '('])

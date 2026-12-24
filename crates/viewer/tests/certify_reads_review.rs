@@ -10,8 +10,8 @@
 use std::sync::{Arc, Mutex};
 
 use editor_core::{
-    AssertionVerdict, EvalOptions, EvalOutcome, Evaluation, ResolveFailure, ResolveFault, Stand,
-    ValuePayload, VarDecl, VarRef,
+    AssertionVerdict, EvalOptions, Evaluation, ResolveFailure, ResolveFault, Stand, ValuePayload,
+    VarDecl, VarRef,
 };
 use pncad::analysis::{ClearanceAnswer, ClearanceMemo, ClearanceOutcome, clearances_at_nominal};
 use pncad::document::{
@@ -81,8 +81,7 @@ fn whole(
         ..EvalOptions::default()
     };
     let ev: Evaluation<Interval> =
-        editor_core::evaluate(doc, None, &CancelToken::new(), &opts, tol);
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
+        editor_core::test_support::evaluate(doc, None, &CancelToken::new(), &opts, tol);
     asserted(doc)
         .into_iter()
         .map(|assertion| {
@@ -280,7 +279,7 @@ fn random_edit(
     let mm = |rng: &mut fuzz::Rng| (rng.below(30) + 1) as f64 * 0.001;
     let (what, edit): (_, DocEdit<ProfileProgram>) = match rng.below(12) {
         0..=2 => {
-            let slots = doc.node(node)?.slots();
+            let slots = doc.node(node)?.own_slots();
             let slot = slots.get(rng.below(slots.len().max(1))).copied()?;
             (
                 "slot",
@@ -488,7 +487,13 @@ fn an_undone_delete_answers_as_before_it() {
     let mut landed: Option<Evaluation<f64>> = None;
     let mut lands = |doc: &ProfileDoc, store: &crate::fixture::resolver::PartStore| {
         let opts = crate::fixture::resolver::with_resolver(store.clone());
-        let run = editor_core::evaluate(doc, landed.as_ref(), &CancelToken::new(), &opts, tol);
+        let run = editor_core::test_support::evaluate(
+            doc,
+            landed.as_ref(),
+            &CancelToken::new(),
+            &opts,
+            tol,
+        );
         let parts = run.parts_as_read();
         landed = Some(run);
         ask(doc, memo, parts, &Stop::default(), tol).expect("runs")
@@ -531,7 +536,7 @@ fn a_whole_run_keeps_a_verdict_over_a_part_whose_file_moved() {
         tol,
     );
     let run = |prior: Option<&Evaluation<Interval>>, opts: &EvalOptions| {
-        editor_core::evaluate::<Interval>(&doc, prior, &CancelToken::new(), opts, tol)
+        editor_core::test_support::evaluate::<Interval>(&doc, prior, &CancelToken::new(), opts, tol)
     };
     let violated = |ev: &Evaluation<Interval>| {
         matches!(

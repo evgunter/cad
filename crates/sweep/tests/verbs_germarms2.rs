@@ -376,12 +376,12 @@ fn same_door_matches_a_rejection_by_its_reading() {
             geom_core::Sign::Zero => SizedPass::NonZero,
             _ => SizedPass::Zero,
         };
-        BooleanError::Escalated {
-            decision: topo::BooleanDecision::Coincidence(
+        topo::BooleanError::escalated_on(
+            topo::BooleanDecision::Coincidence(
                 topo::Coincide::Sectors,
                 topo::DeclarationRead::Moot,
             ),
-            diag: gate_rejection(
+            gate_rejection(
                 topo::FanRead::Parallel,
                 Decided {
                     sign,
@@ -391,7 +391,7 @@ fn same_door_matches_a_rejection_by_its_reading() {
                 passes,
             )
             .erased(),
-        }
+        )
     };
     let (pos, zero) = (geom_core::Sign::Positive, geom_core::Sign::Zero);
     let off = 100.0 * band.escalate();
@@ -410,21 +410,23 @@ fn same_door_matches_a_rejection_by_its_reading() {
         ),
         "two rejected zeros within the zero band of each other are one door"
     );
-    let passing = |passes| BooleanError::Escalated {
-        decision: topo::BooleanDecision::Coincidence(
-            topo::Coincide::Sectors,
-            topo::DeclarationRead::Moot,
-        ),
-        diag: gate_rejection(
-            topo::FanRead::Parallel,
-            Decided {
-                sign: zero,
-                margin: MarginDiag::value(0.5 * band.zero()),
-            },
-            band,
-            passes,
+    let passing = |passes| {
+        topo::BooleanError::escalated_on(
+            topo::BooleanDecision::Coincidence(
+                topo::Coincide::Sectors,
+                topo::DeclarationRead::Moot,
+            ),
+            gate_rejection(
+                topo::FanRead::Parallel,
+                Decided {
+                    sign: zero,
+                    margin: MarginDiag::value(0.5 * band.zero()),
+                },
+                band,
+                passes,
+            )
+            .erased(),
         )
-        .erased(),
     };
     assert!(
         !same_door(&passing(SizedPass::NonZero), &passing(SizedPass::Positive)),

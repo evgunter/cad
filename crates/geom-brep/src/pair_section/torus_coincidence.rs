@@ -64,8 +64,6 @@ geom_core::decisions! {
     pub enum TorusCoincidenceRead {
         /// The displacement's upper bound is within the band.
         Coincident,
-        /// The displacement's lower bound is past the band.
-        Floor,
         /// The two bounds straddle the band.
         Straddle,
     }

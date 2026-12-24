@@ -742,7 +742,11 @@ fn the_closed_forms_are_the_sampled_sup() {
         ("scalar", harmonic_sup_scalar(fuzz, fuzz)),
     ] {
         assert_eq!(
-            decide("harmonic_sup_rows", Margin::of(value), band()),
+            decide(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(value),
+                band()
+            ),
             Ok(Sign::Zero),
             "{what}: a rounding-width pair decides Zero"
         );

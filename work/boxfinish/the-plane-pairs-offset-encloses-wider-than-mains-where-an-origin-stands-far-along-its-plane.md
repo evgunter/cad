@@ -2,8 +2,9 @@
 id: the-plane-pairs-offset-encloses-wider-than-mains-where-an-origin-stands-far-along-its-plane
 kind: issue
 title: The plane pair's offset encloses wider than the signed difference did where an origin stands far along its plane
-status: open
+status: closed
 opened: 2026-11-29
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -89,3 +90,7 @@ So a factor of two in rounding remains at the site. It decides a pose
 only where the coordinates' own rounding is the band's size, and it
 buys the identity proof under a sign factor. Not a box's re-spelling;
 no verdict is known to move on it.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The 2026-12-23 measurement found the defect gone over a box. What remains is a factor of about two in rounding on fixed planes, which buys the identity proof under a sign factor. It decides a pose only where the coordinates' own rounding is the size of the band, and no verdict is known to move on it.

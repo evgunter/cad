@@ -24,12 +24,8 @@ fn fixture(name: &str) -> String {
 
 #[test]
 fn a_sub_arc_of_the_spline_imports_and_its_complement_refuses() {
-    let semi = import_step(
-        &fixture("w_semi"),
-        &ImportOptions::default(),
-        Tol::witness(),
-    )
-    .expect("a rim inside its spline's arc imports");
+    let semi = import_step(fixture("w_semi"), &ImportOptions::default(), Tol::witness())
+        .expect("a rim inside its spline's arc imports");
     assert!(matches!(semi, StepImport::Solid { .. }), "a solid");
     assert!(
         semi.curve_promotions()
@@ -38,11 +34,7 @@ fn a_sub_arc_of_the_spline_imports_and_its_complement_refuses() {
         "the half-circle spline promotes: {:?}",
         semi.curve_promotions()
     );
-    let Err(err) = import_step(
-        &fixture("w_comp"),
-        &ImportOptions::default(),
-        Tol::witness(),
-    ) else {
+    let Err(err) = import_step(fixture("w_comp"), &ImportOptions::default(), Tol::witness()) else {
         panic!("a rim on the arc its spline does not cover must refuse");
     };
     let message = err.to_string();

@@ -419,7 +419,7 @@ fn a_matched_regions_area_is_read_less_the_gap() {
     );
     let got = overlap_of_regions(&a, &b, false, band());
     assert!(
-        matches!(got, Err(ChartRegionError::Escalated(d)) if d.predicate == Some(ChartRegionRead::Area.key())),
+        matches!(got, Err(ChartRegionError::Escalated(d)) if d.predicate == Some(ChartRegionRead::Area.erased())),
         "{got:?}"
     );
 }

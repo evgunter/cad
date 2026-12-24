@@ -2,11 +2,13 @@
 id: the-profile-editors-arc-menus-say-nothing-of-their-choices
 kind: issue
 title: The profile editor's arc and target menus say nothing of their choices
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
 branch: ux/easy-said
+closed: 2026-12-24
+pr: 10235
 ---
 
 
@@ -23,3 +25,7 @@ a step runs to (the `path_target` menu), all in
 
 One sentence on hover for each choice, or words in the menu that need
 none.
+
+## Closed (2026-12-24)
+
+PR 10235. The choices are in plain words, each with a sentence on hover.

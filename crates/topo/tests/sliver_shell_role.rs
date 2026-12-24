@@ -184,16 +184,13 @@ fn a_sliver_lump_six_bands_thick_refuses_at_the_strut_side_in_both_orders() {
         ("prism first", intersect(&prism, &cube, tol)),
         ("cube first", intersect(&cube, &prism, tol)),
     ] {
-        match result {
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::Coincidence(Coincide::Sectors, _),
-                diag,
-            }) => assert_eq!(
+        match result.as_ref().err().and_then(BooleanError::escalated) {
+            Some((BooleanDecision::Coincidence(Coincide::Sectors, _), diag)) => assert_eq!(
                 diag.predicate,
-                Some(topo::GermOrderRead::Side.key()),
+                Some(topo::GermOrderRead::Side.erased()),
                 "{order}: refused at the strut side"
             ),
-            other => panic!("{order}: the ∩ refuses in band at the strut side, got {other:?}"),
+            _ => panic!("{order}: the ∩ refuses in band at the strut side, got {result:?}"),
         }
     }
 }
@@ -376,7 +373,7 @@ const ABOVE_K: [f64; 6] = [10.5, 11.0, 11.5, 12.0, 15.0, 19.0];
 /// a root within the band of its end), whichever question the op asks of
 /// the wall first.
 fn assert_refuses_on_a_pair(what: &str, t: f64, refusal: Result<(), BooleanError>) -> f64 {
-    let Err(BooleanError::Escalated { decision, diag }) = &refusal else {
+    let Some((decision, diag)) = refusal.as_ref().err().and_then(BooleanError::escalated) else {
         panic!("{what}: refuses Escalated, got {refusal:?}");
     };
     assert!(

@@ -4,6 +4,8 @@ kind: issue
 title: Main red: the three m10_bulge split-at-the-nominal rows do not list PR 9136's pcurve_cylinder_chart_axial decisions, and the d-tab's second harmonic moved
 status: open
 opened: 2026-12-15
+priority: P2
+cost: E
 ---
 
 
@@ -33,3 +35,9 @@ tables do not list `contact_crossing` (`[0, 175]` on the boss, `[0, 203]`
 on the tab) or `contact_touch` (`[0, 104]`, `[0, 116]`) either. The
 literal tab reads the same as the parameter tab on PR 7948's branch
 (probe run 51292327687). Not bisected.
+
+**PR 10346 moves two entries of these tables and re-pins them:** a line
+against a plane is asked at its two ends. Boss: `HullSup` `[8, 0]` to
+`[2, 0]`, and a new `geom_brep::WithinBandRead::LineEnd` `[12, 0]`. Both
+tabs: `[18, 2]` to `[0, 2]`, and `[36, 0]`. The rows stay red for the
+causes above.

@@ -2124,14 +2124,14 @@ fn a_horn_at_the_kiss_is_a_tied_vertex_tier_3_keeps() {
 /// **Row: tier 3 keeps which ends a crease closes at.** On the top piece
 /// of `A ∖ B`, two equal cylinders with meeting axes, the walls are tangent
 /// at the nodes `(±r, 0, 0)`. One arc of their ellipses runs from node to
-/// node and closes at both ends, at order one; the other ellipse's is split
+/// node and closes at both ends; the other ellipse's is split
 /// midway, so of its two arcs one closes at its start alone and one at its
 /// end. The rim closes at neither, and the seam, no crease, has no ends
 /// read. Red if an end is not kept, is kept of an edge that does not close
 /// there, or is taken for the other.
 #[test]
 fn tier_3_keeps_the_ends_a_crease_closes_at() {
-    use geom_brep::contact::{CloseOrder, CreaseCloses};
+    use geom_brep::contact::CreaseCloses;
     let tol = Tol::witness();
     let r = 1.0;
     let body = crate::node_lens::node_lens(r, core::f64::consts::FRAC_PI_2, 0.0);
@@ -2148,14 +2148,14 @@ fn tier_3_keeps_the_ends_a_crease_closes_at() {
             body.edge(key).unwrap().certified().unwrap().carrier(),
             geom::Curve3::Ellipse(_)
         );
-        let end = |he| (ellipse && at_node(he)).then_some(CloseOrder::First);
+        let end = |he| ellipse && at_node(he);
         let want = CreaseCloses {
             start: end(edge.he_plus),
             end: end(edge.he_minus),
         };
         let crease = matches!(facts.class(key), Some(crate::EdgeClass::Crease(_)));
         assert_eq!(facts.closes(key), crease.then_some(want), "{key:?}");
-        closing.push((want.start.is_some(), want.end.is_some()));
+        closing.push((want.start, want.end));
     }
     closing.sort_unstable();
     assert_eq!(
@@ -2212,7 +2212,7 @@ fn the_ends_a_crease_closes_at_go_with_the_body() {
         for (edge, _) in body.edges() {
             let closes = kept.facts().closes(edge);
             assert_eq!(closes, derived.facts().closes(edge), "{what}, {edge:?}");
-            one_ended += usize::from(closes.is_some_and(|c| c.start.is_some() != c.end.is_some()));
+            one_ended += usize::from(closes.is_some_and(|c| c.start != c.end));
         }
         assert_eq!(one_ended, 2 * pieces, "{what}: arcs closing at one end");
     }
@@ -2402,7 +2402,7 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
                     ..
                 },
                 ..
-            } if *read == geom_brep::WedgeRead::SecondOrder.key())),
+            } if *read == geom_brep::WedgeRead::SecondOrder.erased())),
         "{in_band:?}"
     );
 }
@@ -2601,7 +2601,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         matches!(
             rule(r2),
             MustCarryVerdict::InBand(e) if e.rung() == MustCarryRung::Bend
-                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.key())
+                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.erased())
         ),
         "in band: the rule escalates second-order: {:?}",
         rule(r2)
@@ -2617,7 +2617,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
                         ..
                     },
                     ..
-                } if *read == geom_brep::WedgeRead::SecondOrder.key())),
+                } if *read == geom_brep::WedgeRead::SecondOrder.erased())),
         "in band: tier 3 escalates second-order: {tier3:?}"
     );
 }
@@ -3473,7 +3473,7 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
     let band = geom_core::Band::linear(tol).expect("a band");
     let probe = |shell, p: Point3<f64>| {
         let sel = SolidFaces::of_shell(&body, shell);
-        point_in_solid_faces(&body, &sel, p, band, tol).expect("the walk answers")
+        point_in_solid_faces(&sel, p, band, tol).expect("the walk answers")
     };
     let in_cavity = Point3::new(0.43, 0.41, 0.47);
     let in_wall = Point3::new(0.1, 0.13, 0.11);
@@ -3523,15 +3523,15 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
             .collect::<Vec<_>>()
     };
     assert!(
-        matches!(at(crate::side_reader::SideAtInfinityRead::Side.key())[..], [aim] if aim < 6)
-            && at(SolidPointRead::Read.key()) == [0],
+        matches!(at(crate::side_reader::SideAtInfinityRead::Side.erased())[..], [aim] if aim < 6)
+            && at(SolidPointRead::Read.erased()) == [0],
         "the far probe must be answered at infinity by an aimed ray, got {answered:?}"
     );
     assert_eq!(
         read.iter()
-            .filter(|&&p| p != SolidPointRead::OnPlane.key())
+            .filter(|&&p| p != SolidPointRead::OnPlane.erased())
             .collect::<Vec<_>>(),
-        [&SolidPointRead::Read.key()],
+        [&SolidPointRead::Read.erased()],
         "the log holds the point's side and nothing of a ray"
     );
     assert_eq!(validate_geometric(&body, tol), Ok(()));
@@ -3573,7 +3573,7 @@ fn check_10_reads_past_a_witness_where_two_shells_touch() {
         })
         .expect("the cube has vertices");
     assert_eq!(
-        point_in_solid_faces(&body, &sel, first, band, tol).expect("the walk answers"),
+        point_in_solid_faces(&sel, first, band, tol).expect("the walk answers"),
         SolidContainment::OnBoundary,
         "the premise: the first witness {first:?} touches the larger cavity"
     );

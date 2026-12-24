@@ -395,8 +395,8 @@ pub enum ChartRegionError {
         /// The loop.
         r#loop: LoopKey,
     },
-    /// A face's outer loop is a lone vertex: the face has no outline,
-    /// so no region to read ([`crate::NoOutline`]).
+    /// A face's outer loop is one point, or a loop of it is not drawn
+    /// yet: the face has no outline, so no region to read ([`crate::NoOutline`]).
     NoOutline(crate::NoOutline),
     /// A loop's chart image has fewer than three straight segments, so it
     /// is no polygon the area test reads. Mixed: a loop collapsed in its
@@ -686,7 +686,7 @@ impl ChartRegionError {
                     diag,
                     OVERLAP_SUBJECT,
                     // reads-at: build — an invalid margin is the build's construction, ended at a
-                    // build at every door
+                    // build at every run door
                     geom_brep::recourse::at_build(at)
                         .map(|at| geom_brep::recourse::defect_ending(at).to_owned()),
                 )
@@ -729,9 +729,19 @@ impl ChartRegionError {
             ),
             Self::NoOutline(_) => write!(
                 f,
-                "chart-region: a face's outline is a single vertex, so the face bounds no \
-                 region to read. {}",
-                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                "chart-region: a face's outline is a single point or not drawn yet, so \
+                 the face bounds no region to read{}",
+                geom_brep::recourse::defect_after(
+                    // reads-at: at_rest — a stored body is at rest at every run door
+                    geom_brep::recourse::at_rest(at)
+                )
+            ),
+            // No caller built a file's body, and at no door this is its payload.
+            Self::Corrupt if at.is_none_or(|at| at.is_file()) => write!(
+                f,
+                "chart-region: the pair's topology cannot be walked, or its crossing walk \
+                 contradicts itself{}",
+                geom_brep::recourse::defect_after(at)
             ),
             Self::Corrupt => write!(
                 f,
@@ -1458,15 +1468,15 @@ fn pair_cover<T: geom_brep::ScalarLanes>(
 
 /// Every boundary vertex of a face's region, outer loop then ring
 /// cycles, cycle order (fixed schedule, D9), one per half-edge as
-/// [`loop_uv_polygon`] images them: [`face_area`]'s cycles. A lone ring
-/// bounds no area and has no half-edge to pair.
+/// [`loop_uv_polygon`] images them: [`face_area`]'s cycles. A point ring
+/// bounds no area and pairs with nothing.
 fn face_boundary_points<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Result<Vec<geom_core::Point3<T>>, ChartRegionError> {
     Ok(face_area(body, face)?
         .cycles()
-        .flat_map(|(lp, _)| lp.edges().into_iter().map(|m| m.point))
+        .flat_map(|(lp, _)| lp.cycle_loop().edges().into_iter().map(|m| m.point))
         .collect())
 }
 
@@ -2867,7 +2877,7 @@ type LoopUv<T> = (Vec<Point2<T>>, Vec<Option<ChartAxis>>);
 fn loop_uv_polygon<T: Decide + Bounds>(
     body: &Body<T>,
     face: FaceKey,
-    lp: crate::CycleLoop<'_, T>,
+    lp: crate::AreaCycle<'_, T>,
     surface: &Surface<T>,
     read: ChartRead,
     band: Band,
@@ -2875,7 +2885,7 @@ fn loop_uv_polygon<T: Decide + Bounds>(
     let lk = lp.key();
     let mut poly = Vec::new();
     let mut axes = Vec::new();
-    let cycle = lp.cycle();
+    let cycle = lp.cycle_loop().cycle();
     // The minted rows as the loop's lift places them
     // ([`crate::Body::loop_lift`]); a loop with no lift reads as rowless
     // here, and each half refuses or derives below.
@@ -4425,8 +4435,7 @@ fn shared_width<T: Decide>(
 /// standing ([`ChartRegionError::refusal`]) and a later definite vertex
 /// answers. That is a premise about the input, not a theorem of the
 /// rule, so the ladder climbs under [`geom_core::ladder::Answering::First`] (a kept vertex
-/// ahead stays live on the record), pending 6592's `Alike`
-/// (`work/onecopy/side-at-infinity-aimed-rays-disagree.md`).
+/// ahead stays live on the record).
 fn polygon_relation<T: Decide>(
     of: &[Point2<T>],
     to: &[Point2<T>],
@@ -4513,7 +4522,7 @@ mod tests {
         let diag = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: band(),
-            predicate: Some(ChartRegionRead::Area.key()),
+            predicate: Some(ChartRegionRead::Area.erased()),
             terminal_sliver: false,
         };
         match kind {
@@ -4551,6 +4560,7 @@ mod tests {
                 face: FaceKey::default(),
                 r#loop: LoopKey::default(),
                 vertex: crate::entity::VertexKey::default(),
+                undescribed: None,
             }),
             ChartRegionErrorKind::Escalated => ChartRegionError::Escalated(diag),
             ChartRegionErrorKind::RayExhausted => ChartRegionError::RayExhausted,
@@ -4627,7 +4637,7 @@ mod tests {
         let diag = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-10),
             band: band(),
-            predicate: Some(geom_brep::ChartIncidence::Plane.key()),
+            predicate: Some(geom_brep::ChartIncidence::Plane.erased()),
             terminal_sliver: false,
         };
         let trim = |read| ChartRegionError::TrimOffFace {
@@ -4692,7 +4702,7 @@ mod tests {
         let diag = |margin| Indeterminate {
             margin,
             band: band(),
-            predicate: Some(ChartRegionRead::CylinderAxisSense.key()),
+            predicate: Some(ChartRegionRead::CylinderAxisSense.erased()),
             terminal_sliver: false,
         };
         let poisoned = ChartRegionError::Escalated(diag(geom_core::MarginDiag::INVALID));
@@ -4712,8 +4722,7 @@ mod tests {
         );
     }
 
-    /// **A ray read in band is set aside, and a later ray answers**
-    /// (`work/charttail/chart-region-polygon-walk-refuses-on-a-ray-level-margin`).
+    /// **A ray read in band is set aside, and a later ray answers.**
     /// The square's right side carries a vertex `3e-9` off the `+x` ray
     /// line from its centre — in the band of the first schedule member's
     /// `ChartRegionRead::Side` row — and `+y` reads the centre inside.
@@ -4889,7 +4898,7 @@ mod tests {
     pub(super) fn gate_rejected(
         what: &str,
         got: Result<ChartOverlap, ChartRegionError>,
-        predicate: &str,
+        predicate: geom_core::Predicate,
         sign: Sign,
         kind: geom_core::MarginKind,
     ) {
@@ -5044,7 +5053,7 @@ mod tests {
         gate_rejected(
             "a ring swallowing the band",
             band_overlap(&ringed, &thin, ba, bt, r, band()),
-            ChartRegionRead::CylinderBandArea.key(),
+            ChartRegionRead::CylinderBandArea.erased(),
             Sign::Negative,
             geom_core::MarginKind::Value,
         );
@@ -5456,7 +5465,7 @@ mod tests {
                 false,
                 band(),
             ),
-            ChartRegionRead::Area.key(),
+            ChartRegionRead::Area.erased(),
             Sign::Negative,
             geom_core::MarginKind::Value,
         );
@@ -5468,7 +5477,7 @@ mod tests {
                 false,
                 band(),
             ),
-            ChartRegionRead::Area.key(),
+            ChartRegionRead::Area.erased(),
             Sign::Negative,
             geom_core::MarginKind::Enclosure,
         );
@@ -5492,7 +5501,7 @@ mod tests {
                 CarrierPremise::Decided,
                 Band::new(10.0, 100.0).unwrap(),
             ),
-            ChartRegionRead::CylinderAxisSense.key(),
+            ChartRegionRead::CylinderAxisSense.erased(),
             Sign::Zero,
             geom_core::MarginKind::Value,
         );
@@ -6235,7 +6244,7 @@ mod tests {
             gate_rejected(
                 "a needle narrower than the zero band",
                 overlap_of_regions(&a, &needle, false, band()),
-                ChartRegionRead::CrossOrder.key(),
+                ChartRegionRead::CrossOrder.erased(),
                 Sign::Zero,
                 geom_core::MarginKind::Value,
             );
@@ -6548,7 +6557,7 @@ mod inf_arms {
             .finish()
             .verdicts
             .iter()
-            .filter(|v| v.predicate == crate::chart_region::ChartRegionRead::ArmInf.key())
+            .filter(|v| v.predicate == crate::chart_region::ChartRegionRead::ArmInf.erased())
             .count();
         assert_eq!(gates, 1, "the latitude arm alone is gated");
         assert!((arm_u - (-0.5 + 1.25 * 0.5_f64.cos())).abs() < 1e-15);
@@ -7322,14 +7331,16 @@ mod from_computed_rows {
         // The plane mint reads each trim's incidence before it images it,
         // and those reads re-value with the scale too: 12 kept. Each
         // edge's certification asks the session box of the edge first,
-        // and those decisions re-value with the scale: 36 kept. The two
+        // and those decisions re-value with the scale: 36 kept. It then
+        // asks the carrier's stored extent, against a bound that enters as
+        // the band's literal (`Band::stored_extent_width`): 36 kept. The two
         // outlines are read whole before the witness, in the trims' own
         // coordinates (302 decisions, and 100 of their rays'), and the walk
         // stops at its first clearance past an edge's end (7, for 10).
         assert_eq!(
             found,
             Revalued {
-                kept: 1616,
+                kept: 1652,
                 opaque: 117,
                 laundered: 0,
             },
@@ -7359,7 +7370,7 @@ mod period_fold_rows {
                         panic!("k = {k}: a gap of whole periods sits on no mark");
                     };
                     crate::validate::decide(
-                        "period_fold_row",
+                        geom_core::test_support::StandIn::Reading,
                         Margin::of(shift - Sym::from_f64(k) * Sym::tau()),
                         band,
                     )
@@ -7393,7 +7404,7 @@ mod lane_rows {
     type Asked = (
         Result<ChartOverlap, ChartRegionError>,
         Vec<String>,
-        Vec<Option<&'static str>>,
+        Vec<Option<geom_core::Predicate>>,
     );
 
     // bounds: chart-region — the door under test, at its own bound
@@ -7498,7 +7509,7 @@ mod lane_rows {
         }
         let nominal = flush(1.0 + 1e-3);
         assert_eq!(nominal.0, Ok(ChartOverlap::PositiveArea));
-        assert_eq!(nominal.2, Vec::<Option<&str>>::new());
+        assert_eq!(nominal.2, []);
         let zero = Band::linear(Tol::witness()).unwrap().zero();
         assert_eq!(nominal, flush(1.0 + 3.0 * zero), "f64, in band");
         for (lo, hi) in [(5e-4, 1.5e-3), (0.0, 2e-3), (5e-9, 2e-3)] {
@@ -7531,7 +7542,7 @@ mod lane_rows {
         let (a, b) = (over((0.0, 1.0), (0.0, 1.0)), over((0.2, 0.8), (near, 0.5)));
         let (got, log, escalated) = asked_on(&a, &b, CarrierPremise::Decided);
         assert_eq!(got, Ok(ChartOverlap::PositiveArea));
-        assert_eq!(escalated, Vec::<Option<&str>>::new(), "{log:?}");
+        assert_eq!(escalated, [], "{log:?}");
     }
 
     /// **A match no reading settles is an escalation, in the log and in the
@@ -7570,7 +7581,7 @@ mod lane_rows {
             );
             assert_eq!(
                 escalated,
-                [Some(ChartRegionRead::Shared.key())],
+                [Some(ChartRegionRead::Shared.erased())],
                 "{what}: {log:?}"
             );
         }
@@ -7732,7 +7743,7 @@ mod lane_rows {
             let nominal = pair(0.0_f64, starts);
             for asked in &nominal {
                 assert_eq!(asked.0, Err(ChartRegionError::TouchingBoundary));
-                assert_eq!(asked.2, Vec::<Option<&str>>::new());
+                assert_eq!(asked.2, []);
             }
             let w = 100.0 * zero;
             let leaf = symbolically(|| pair(over("lane_rows_beside", -w, w), starts));
@@ -7781,7 +7792,7 @@ mod lane_rows {
         for start in 0..6 {
             for touching in pair(0.0_f64, start) {
                 assert_eq!(touching.0, Err(ChartRegionError::TouchingBoundary));
-                assert_eq!(touching.2, Vec::<Option<&str>>::new());
+                assert_eq!(touching.2, []);
             }
             for lapped in pair(1e-3_f64, start) {
                 assert_eq!(lapped.0, Ok(ChartOverlap::PositiveArea));
@@ -7794,7 +7805,7 @@ mod lane_rows {
                 );
                 assert_eq!(
                     escalated,
-                    [Some(ChartRegionRead::Shared.key())],
+                    [Some(ChartRegionRead::Shared.erased())],
                     "start {start}, {first} first: {log:?}"
                 );
             }
@@ -7823,7 +7834,7 @@ mod lane_rows {
         for (a, b) in [(&square, &past), (&past, &square)] {
             let (got, log, escalated) = asked_on(a, b, CarrierPremise::Decided);
             assert_eq!(got, Ok(ChartOverlap::PositiveArea));
-            assert_eq!(escalated, Vec::<Option<&str>>::new(), "{log:?}");
+            assert_eq!(escalated, [], "{log:?}");
         }
     }
 

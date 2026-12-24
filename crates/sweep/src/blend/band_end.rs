@@ -26,8 +26,10 @@ pub enum EndSection<T: Real> {
     /// straight chord between the feet.
     Chord,
     /// The end face is perpendicular to the spine: the section is the
-    /// circle of the band's radius about the spine's crossing.
-    Circle,
+    /// circle of the band's radius about the spine's crossing, a circle
+    /// only where the cap's departure from perpendicular, held here, is
+    /// Zero.
+    Circle(geom_core::MarginDiag),
     /// The end face is oblique: the section is this ellipse, as
     /// [`geom::Curve3::ellipse`] admitted it — about the origin, its
     /// axis the end face's unit normal, its minor semi-axis the band's

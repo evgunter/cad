@@ -84,3 +84,5 @@ where it answers `None`), with `carve` also owing the whole proof
 above. Not measured.
 
 Moved from HONESPLIT to CLEAVETAIL on 2026-11-20, by `git mv`, when HONESPLIT merged into CLEAVETAIL: HONESPLIT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+- 2026-12-24 (tracker clean-up): mostly built, and still open for the rest. `topo::carve::carve` (`crates/topo/src/carve.rs`) walks each dropped face through proven cycles, and refuses a kept half-edge that starts at a dropped vertex or shares an edge with a dropped half-edge, and a kept lone-vertex loop that holds a dropped vertex; the two section walks read `boundary_by_loop`. It does not check the other links listed above: a kept face whose `shell` is dropped, a kept loop whose `face` is dropped, another solid that lists a dropped shell, or a kept record that names a dropped half-edge (`next`, `prev`, `first`, `emanating`). No body that reaches one is known.

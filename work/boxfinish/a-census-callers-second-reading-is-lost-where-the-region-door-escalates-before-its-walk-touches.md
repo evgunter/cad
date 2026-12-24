@@ -5,6 +5,7 @@ title: same_side_overlap's second reading waits for the region door's TouchingBo
 status: open
 opened: 2026-12-22
 priority: P3
+cost: M
 ---
 
 Found by PR 9751's review, measured at `f64` on two planar tops.

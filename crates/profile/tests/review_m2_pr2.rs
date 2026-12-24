@@ -88,6 +88,7 @@ fn dxf_quarter_arc_center_left_apex_right() {
             assert_eq!(turn, ArcSweep::Ccw, "positive bulge = CCW sweep");
         }
         SegmentKind::Line { .. } => panic!("quarter arc must classify as an arc"),
+        SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
     }
     // The apex bows RIGHT of the chord direction (+x travel => below):
     // interior of this loop contains (1, 1) but NOT (1, -0.2) if the
@@ -384,7 +385,7 @@ fn near_tangent_join_escalates() {
         ProfileError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::CarrierLineCircle.key())
+                Some(profile::Gate::CarrierLineCircle.erased())
             );
         }
         other => panic!("expected tangency escalation, got {other:?}"),
@@ -536,6 +537,7 @@ fn near_full_arc_with_chord_closure_validates() {
             assert!((radius - 1.0).abs() < 1e-9);
         }
         SegmentKind::Line { .. } => unreachable!(),
+        SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
     }
 }
 

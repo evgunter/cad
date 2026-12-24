@@ -1437,49 +1437,49 @@ impl MateFault {
 /// `decision::words`): each is decided where a placement's bundle is
 /// solved (`coset`, and the chart its values are read on), so a flip
 /// between two runs of a placement reads what turned.
-pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
+pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
     (
-        MateRead::AxesParallel.key(),
+        MateRead::AxesParallel.erased(),
         "whether a mate's two axes are parallel",
     ),
     (
-        MateRead::AxisNormalPerpendicular.key(),
+        MateRead::AxisNormalPerpendicular.erased(),
         "whether a mate's axis lies across its plane's normal",
     ),
     (
-        MateRead::AxisPointOffset.key(),
+        MateRead::AxisPointOffset.erased(),
         "whether a mate's point lies on its axis",
     ),
     (
-        MateRead::PointHeld.key(),
+        MateRead::PointHeld.erased(),
         "whether a pose the copy could stand at leaves a mated point where the mate holds it",
     ),
     (
-        MateRead::ChartPole.key(),
+        MateRead::ChartPole.erased(),
         "whether the mated direction lies opposite to where the orientation puts the copy's",
     ),
     (
-        MateRead::ChartNearest.key(),
+        MateRead::ChartNearest.erased(),
         "whether the mated direction lies opposite to where the orientation nearest the target puts the copy's",
     ),
     (
-        geom_core::LeastTurn::Conditioning.key(),
+        geom_core::LeastTurn::Conditioning.erased(),
         "whether a chart's least turn is determined at the tolerance by the two directions it turns between",
     ),
     (
-        MateRead::FaceSelectionPole.key(),
+        MateRead::FaceSelectionPole.erased(),
         "whether a face's chart's least turn has an answer over the session box, before what it carries is read",
     ),
     (
-        MateRead::DatumSelectionPole.key(),
+        MateRead::DatumSelectionPole.erased(),
         "whether a datum's least turn has an answer over the session box, before its readers decide it",
     ),
     (
-        MateRead::ReadSlideWithin.key(),
+        MateRead::ReadSlideWithin.erased(),
         "whether a placement's slide along a read direction stands off what its mates leave by no more than the tolerance",
     ),
     (
-        MateRead::SlidesIndependent.key(),
+        MateRead::SlidesIndependent.erased(),
         "whether a placement's slides, along the directions they name, are independent",
     ),
 ];

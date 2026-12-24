@@ -2,7 +2,9 @@
 id: a-vertex-inside-an-edge-its-face-is-tangent-along-reads-unreadable
 kind: issue
 title: A vertex resting inside an edge whose face is tangent to the vertex's faces along that edge reads its self-touch Unreadable
-status: open
+status: closed
+closed: 2026-12-23
+branch: embedgate/running-sheet-cut
 priority: P2
 cost: M
 opened: 2026-11-23
@@ -61,3 +63,14 @@ there as this limit.
 Those cells read SOUND, and their pin
 (`sound_or_unread_self_touch`) goes. The two-arc `B` cell reads SOUND
 too, though no row pins it yet.
+
+## Fixed (EMBEDGATE, 2026-12-23)
+
+`B`'s wall, held inside its seam edge, is two half planes whose fans are
+drawn off that edge; the crescent's two slivers end inside those fans, at
+`A`'s floor rim. `second_order::held` cuts the fan there, and each sliver
+reads as the lune `lens_rows`' `crescent` already rested on with the wall
+split at a vertex. The cells read SOUND and `sound_or_unread_self_touch`
+is gone. The two-arc `B` differs only in the two sides of its seam being
+two faces; `lens_rows::a_running_sheet_is_cut_where_its_partner_ends`
+reads the held wall as two sectors, and no body row pins it.

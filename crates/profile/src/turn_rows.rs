@@ -29,7 +29,7 @@ enum Outcome {
     /// Not short of a full turn (the path's).
     FullTurn,
     /// Escalated, under a name.
-    Escalated(Option<&'static str>),
+    Escalated(Option<geom_core::Predicate>),
 }
 
 fn band() -> Band {
@@ -55,17 +55,17 @@ fn multiples(band: Band) -> Vec<f64> {
 /// bare against the band, then the arc length short of a turn, each
 /// through `Margin::of`.
 fn old_gates<T: Decide>(r: T, angle: T, band: Band) -> Outcome {
-    match decide(Gate::PathArcSweep.key(), Margin::of(angle), band) {
-        Err(cause) => return Outcome::Escalated(cause.predicate),
+    match decide(Gate::PathArcSweep, Margin::of(angle), band) {
+        Err(cause) => return Outcome::Escalated(cause.source().predicate),
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero | Sign::Negative) => return Outcome::Refused,
     }
     match decide(
-        Gate::PathArcSweepFull.key(),
+        Gate::PathArcSweepFull,
         Margin::of(r * (T::tau() - angle)),
         band,
     ) {
-        Err(cause) => Outcome::Escalated(cause.predicate),
+        Err(cause) => Outcome::Escalated(cause.source().predicate),
         Ok(Sign::Positive) => Outcome::Admitted,
         Ok(Sign::Zero | Sign::Negative) => Outcome::FullTurn,
     }
@@ -136,11 +136,11 @@ fn old_range<T: Decide>(arc: Arc2<T>, range: Range, band: Band) -> Outcome {
         Range::FullTurn => (tau - span, Sign::Zero),
     };
     match decide(
-        Gate::ArcSweepRange.key(),
+        Gate::ArcSweepRange,
         Margin::metered(ratio, InfSpeed::new(arc.radius)),
         band,
     ) {
-        Err(cause) => Outcome::Escalated(cause.predicate),
+        Err(cause) => Outcome::Escalated(cause.source().predicate),
         Ok(sign) if sign == accept => Outcome::Admitted,
         Ok(_) => Outcome::Refused,
     }
@@ -192,12 +192,13 @@ fn the_arc_sweep_range_agrees_with_the_old_product() {
             new_range(arc(sweep), Range::Chord, band),
             old_range(arc(sweep), Range::Chord, band),
         );
-        if near_zero.contains(&sweep) && old == Outcome::Escalated(Some(Gate::ArcSweepRange.key()))
+        if near_zero.contains(&sweep)
+            && old == Outcome::Escalated(Some(Gate::ArcSweepRange.erased()))
         {
             renamed += 1;
             assert_eq!(
                 new,
-                Outcome::Escalated(Some(Gate::ArcSweepLength.key())),
+                Outcome::Escalated(Some(Gate::ArcSweepLength.erased())),
                 "Δθ = {sweep}: the listed delta"
             );
         } else {
@@ -236,7 +237,7 @@ fn each_reading_of_the_range_check_has_its_own_row() {
         let bracket = Bracket::open();
         let out = new_range(arc(sweep), range, band);
         let rec = bracket.finish();
-        let on = |name: &str| -> Vec<Sign> {
+        let on = |name: geom_core::Predicate| -> Vec<Sign> {
             rec.verdicts
                 .iter()
                 .filter(|v| v.predicate == name)
@@ -245,8 +246,8 @@ fn each_reading_of_the_range_check_has_its_own_row() {
         };
         (
             out,
-            on(Gate::ArcSweepLength.key()),
-            on(Gate::ArcSweepRange.key()),
+            on(Gate::ArcSweepLength.erased()),
+            on(Gate::ArcSweepRange.erased()),
         )
     };
     let want = |sign: Sign| vec![sign];

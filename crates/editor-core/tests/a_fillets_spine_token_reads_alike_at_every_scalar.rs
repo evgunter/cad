@@ -23,9 +23,10 @@ use std::sync::Arc;
 
 use editor_core::analysis::{BoxAxis, ParamBox};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar, Node, ProfileDoc,
-    RecipeNodeId, Stand, VarDecl, VarId, VarName, evaluate,
+    RecipeNodeId, Stand, VarDecl, VarId, VarName,
 };
 use geom_core::sym::with_session_rules;
 use geom_core::{Interval, Sym, SymBudget, SymRules, Tol};
@@ -220,13 +221,13 @@ fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair_row() {
             };
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::EnvelopeRead::MapResidual.key()),
+                Some(geom_brep::EnvelopeRead::MapResidual.erased()),
                 "{cause:?}"
             );
             assert!(
                 e.escalations
                     .iter()
-                    .any(|x| x.predicate() == geom_brep::EnvelopeRead::MapResidual.key()),
+                    .any(|x| x.predicate() == geom_brep::EnvelopeRead::MapResidual.erased()),
                 "and it is logged"
             );
         }

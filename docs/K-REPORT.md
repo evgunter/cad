@@ -3476,9 +3476,13 @@ now serves (`pcurves::loop_windings`). Five arrive from
 `cell_region_singular_gap`, a cell's clearance of one kind of boundary
 feature of its face, or of its carrier's singular set. Their dimensions
 are `docs/predicate-dimension-audit.md`'s rows of the same names. They
-are asked by the clearance sweep per (window, cell), so their
-populations are the sweep's cells times each face's features; they
-pool with nothing, and with each other not at all.
+are asked by the clearance sweep per (window, cell). The first four
+hold a second population: the stops at the band of a face's trim that a
+set of its carrier read about a piece is asked of
+(`cell_region::NearPiece::ball`), one ball a set. So their populations
+are the sweep's cells and those sets, times each face's features, and
+the singular row's is the cells' alone; they pool with nothing else, and
+with each other not at all.
 
 ## CARVE addendum (2026-10-31): the sweep frame is carried station to station
 
@@ -4123,6 +4127,6 @@ site's held face stands at the cone's point, so its slack is zero.
 motion is made by a construction, so no door asks whether twelve numbers
 are one, and no evaluation logs a rigidity margin. The suites' own door
 (`geom_core::test_support::rigid`) keeps the names, in test builds
-alone. **A STEP placement joins the axis door's names**: every placement
-is built from its axis and its reference, so each logs those decisions,
-where a placement that was already square logged none.
+alone. **A STEP placement joins the axis door's names** where its two
+directions are corrected: it then logs the axis's length and the
+reference's part square to it. One that stands as stated logs none.

@@ -1180,7 +1180,7 @@ fn an_overlap_along_shared_lines_inside_an_arrival_is_reported_once() {
 #[test]
 fn a_kept_verdict_is_reused_only_with_its_cone() {
     let evaluate = |doc: &ProfileDoc, prior: Option<&Evaluation<f64>>| {
-        editor_core::evaluate::<f64>(
+        editor_core::test_support::evaluate::<f64>(
             doc,
             prior,
             &editor_core::CancelToken::new(),
@@ -1356,7 +1356,9 @@ fn the_load_door_holds_the_slot_as_the_edit_doors_do() {
     let d = doc("dprime3-load-slot");
     let (d, p) = block(d, [0.0; 2], 0.5, 0.5);
     let (d, copy) = in_world(d, p);
+    let unset = d.clone();
     let d = set_product(&d, Some(Operand::Node(copy)));
+    assert!(!d.bit_eq(&unset), "the replay comparator reads the slot");
     let text = editor_core::persist::save(&d, Tol::witness()).unwrap();
     let ser = |v: VarId| serde_json::to_string(&v).unwrap();
     let product = ser(d.product().unwrap());

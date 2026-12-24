@@ -2,11 +2,11 @@
 id: line-roots-carry-no-root-slack-meter
 kind: issue
 title: Line x sphere and line x wall roots carry no root-position meter, where the circle doors refuse an unplaceable root
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2026-12-24
 priority: P3
 cost: M
-design: true
 refs: [3847]
 ---
 
@@ -66,3 +66,7 @@ because its quadratic is formed at the apex's distance
 (`line_quadric::ConeCharge`). What this row still asks is whether the
 circle doors' root meters (`bool_circle_*_root_slack`, `circle_roots`) go
 the wall's way, which is those doors' re-posing, not this one's.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The question is answered. DESIGN `[simple.conditioned]` (Ev's rule on PR 8299) has nothing at `f64` charge its rounding: an ill-conditioned formula is re-posed instead, and PR 9015 settled the wall and the sphere on it. The conic walks against a wall, a sphere and a torus dropped their root meters too (PR 9591, `conic_distance::walk`). What is left is the re-posing of the first-harmonic and cone doors, held by `work/oneround/site-rounding-charges-owed-a-re-posing.md` and `work/oneround/a-line-against-a-cone-forms-its-quadratic-from-the-apex.md`. `conic_crossing_roots`, the third instance named, no longer exists.

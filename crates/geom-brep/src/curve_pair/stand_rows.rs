@@ -20,7 +20,8 @@ use geom::Curve3;
 use geom_core::{Band, Interval, Point2, Point3, Vec3};
 use test_utils::fuzz;
 
-const ROW: &str = "test_stand_section";
+/// What these rows' side readings are decided under.
+const ROW: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 const BIG: f64 = 2.0;
 const SMALL: f64 = 0.5;
 /// How far each edge's own torus is moved, turned or resized.

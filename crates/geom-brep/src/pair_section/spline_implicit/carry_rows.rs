@@ -1,7 +1,7 @@
 //! **The carry rows**: a spline wall's section against a plane and a
-//! sphere, read whole and carried. A branch between two rim ends is
-//! carried as the reading fitted it, its pad in metres; a loop on the
-//! chart carries none, and a classification that reaches is not the
+//! sphere, read whole and carried. A branch between two rim ends, and a
+//! loop on the chart, is carried as the reading fitted it, its pad in
+//! metres, and a classification that reaches is not the
 //! listing the carry takes. Each row names the mutant that turns it red,
 //! and runs at the run's ε.
 
@@ -233,12 +233,14 @@ fn a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres() {
                 .as_ref()
                 .expect("the reading's certificate is carried");
             assert!(
-                comp.pad.is_finite() && comp.pad > 0.0 && comp.pad >= cert.hull_sup,
+                comp.pad.is_finite()
+                    && comp.pad > 0.0
+                    && comp.pad >= cert.limbs().unwrap().hull_sup,
                 "s = {s}, {what}: the pad {} holds the limb-2 bound {}",
                 comp.pad,
-                cert.hull_sup
+                cert.limbs().unwrap().hull_sup
             );
-            let crate::ssi::SsiTube::Chart { rung, .. } = cert.tube else {
+            let crate::ssi::SsiTube::Chart { rung, .. } = cert.limbs().unwrap().tube else {
                 panic!("s = {s}, {what}: a chart tube certifies the arc");
             };
             assert!(
@@ -488,8 +490,10 @@ fn two_arcs_a_ninth_of_a_rung_apart_on_a_quickening_wall_are_carried() {
         };
         let gap = (a.witness - b.witness).norm();
         for c in [a, b] {
-            let Some(crate::ssi::SsiTube::Chart { rung, .. }) =
-                c.certificate.as_ref().map(|cert| cert.tube)
+            let Some(crate::ssi::SsiTube::Chart { rung, .. }) = c
+                .certificate
+                .as_ref()
+                .map(|cert| cert.limbs().unwrap().tube)
             else {
                 panic!("s = {s}: a chart tube certifies the arc");
             };
@@ -580,27 +584,67 @@ fn two_arcs_the_carry_cannot_part_are_listed_refusing_and_carry_none() {
     );
 }
 
-/// **A loop on the wall's chart carries none, by name**: the reading
-/// lists it and fits its carrier, and no seat opens a loop certified on a
-/// chart, so the carry refuses it as [`NoCarrier::ChartLoop`] rather than
-/// hand the join a component it cannot open.
+/// **A loop on the wall's chart is carried whole**: a partner through the
+/// wall's middle, clear of every side, meets it in one closed branch, and
+/// the section carries it as a [`ComponentShape::Loop`] on a periodic
+/// carrier (C11), which holds every point of the carrier's own. It winds
+/// about a rod driven through the wall and not about a ball, nor about a
+/// rod that grazes the wall's bulge, whose loop stands on one side of it, in
+/// either operand order, and never about the wall it closes on. The listing
+/// claims what the carried loop does.
 ///
-/// Red against: a loop carried as a rim arc is.
+/// Red against: a loop with no carrier; one fitted clamped, whose carrier
+/// has a start; a loop that claims no winding, the partner's on the
+/// wall's side, or one about every partner that has an axis; a listing that
+/// claims none.
 #[test]
-fn a_loop_on_the_wall_carries_none_by_name() {
+fn a_loop_on_the_wall_is_carried_on_a_periodic_carrier() {
     let w = wall(1.0);
-    // A ball through the wall's middle, clear of every side: a loop.
-    let section = listed(&w, &ball(1.0, (0.0, 1.3, 1.0), 0.3));
-    let refused = section.carry(Some(SsiLane::marched()), band());
-    assert!(
-        matches!(
-            refused,
-            Err(CarryError::Refused(CarryRefusal::Unminted(
-                NoCarrier::ChartLoop
-            )))
-        ),
-        "{refused:?}"
-    );
+    let rod = Surface::Cylinder {
+        frame: geom::Frame::new(pt(0.03, 0.0, 1.0), Vec3::unit_y(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(0.2, Tol::witness()),
+    };
+    // The wall's bulge stands at `y = 1.15`, and the rod reaches 0.01 past it.
+    let grazing = Surface::Cylinder {
+        frame: geom::Frame::new(pt(0.03, 1.34, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(0.2, Tol::witness()),
+    };
+    for (what, partner, about) in [
+        ("a ball", ball(1.0, (0.0, 1.3, 1.0), 0.3), false),
+        ("a rod", rod, true),
+        ("a grazing rod", grazing, false),
+    ] {
+        for (a, b, winds) in [
+            (&w, &partner, [false, about]),
+            (&partner, &w, [about, false]),
+        ] {
+            let section = listed(a, b);
+            let c = one(&section);
+            assert_eq!(c.shape, ComponentShape::Loop, "{what}");
+            assert!(
+                matches!(c.carrier, geom::Curve3::Periodic(_)),
+                "{what}: {:?}",
+                c.carrier
+            );
+            assert_eq!(c.winds, winds, "{what}: how the loop winds");
+            let claimed: Vec<_> = section
+                .counted()
+                .expect("a counted section")
+                .iter()
+                .map(|c| c.winds)
+                .collect();
+            assert_eq!(claimed, [winds], "{what}: as the listing claims");
+            let (t0, t1) = c.span;
+            for k in 0..=16 {
+                let t = t0 + (t1 - t0) * f64::from(k) / 16.0;
+                let p = c.carrier.eval(t);
+                assert!(
+                    c.holds(p, band()).expect("the reading decides"),
+                    "{what}: the loop holds its carrier's point at {t}"
+                );
+            }
+        }
+    }
 }
 
 /// **A classification that reaches is not the listing the carry takes**:

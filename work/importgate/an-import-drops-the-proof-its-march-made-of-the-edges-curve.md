@@ -31,3 +31,11 @@ support, which SECT's
 `a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span`
 builds. See also `a-marched-section-edge-across-its-loops-start-refuses-at-import`,
 which the loop's own carrier may close.
+
+## 2026-12-23: the certificate names its support
+
+`geom_brep::CarriedComponent::certificate` is a `LocusCertificate`, which
+holds the curve, the span, the pair and the band, and answers what it
+covers. A door hands it to `EdgeCurve::attach` as `Kept::Component`, as
+the join does (`chord_join::carried_chord_spec`). What is left is this
+row's own: keep the component's carrier, and hand its certificate on.

@@ -188,7 +188,7 @@ fn every_closed_form_kind_owes_limb_2_through_the_lane() {
     let equator = circle(0.0, 1.05);
     let (ecyl, eplane, ellipse) = ellipse_pair(PI / 5.0);
     // A ruling of the cone from its apex, where the cone's metre lever
-    // vanishes: the parts near the apex read `√|f|` instead.
+    // vanishes: the parts near the apex read without it.
     let (sin, cos) = (PI / 6.0).sin_cos();
     let apex_ruling = Curve3::line(
         Point3::origin(),

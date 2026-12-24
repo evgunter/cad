@@ -57,11 +57,26 @@ apex is past 731 km, in a file declaring 1e-7 m or looser: a 100 m tank
 narrowing 0.3 mm over 10 m, and a 200 mm tube narrowing 0.1 µm over 1 m.
 At the least ε it refused a 200 mm tube narrowing 0.05 mm over 1 m.
 
-`step-import`'s `generators_through` now holds a cylinder's and a cone's
-line at the foot of the point it runs through, and never at the frame's
-origin. With that,
-over ten sizes, three declared coincidences and both ε, every seamed
-frustum main imports imports, and so do some that main refuses.
+`step-import`'s `anchored_by_its_surfaces` now stores such a line at the point its
+surfaces give where the session box holds that, as main does, and otherwise
+at the line's point nearest the world's origin, of those the box holds. It
+reads no printed anchor and no vertex. An earlier form held a ruling at the
+foot of the vertex it runs through and two planes' line at the foot of the
+edge's middle, and neither was a fixed point: `cone_apex`'s ruling and two
+of `swept_elbow`'s lines moved by a rounding at every round trip.
+
+Over 588 seamed frusta (ten radii from 1 mm to 400 m, four heights, five
+tapers, three declared coincidences), none is refused for a stored point:
+
+| ε | main imports | this branch | main alone |
+|---|---|---|---|
+| 1e-9 | 389 | 465 | 2, one frustum, its apex 5,000 km off |
+| 1.37e-12 | 183 | 261 | 6, two frusta, their apexes 10 km and 6.7 km off |
+
+The last column is rounding at the size of ε. A ruling held at a far apex
+rounds as the cone's own chart does from there, and one held in the box does
+not. Six families of 200 frusta with apexes 1 to 240 km off, at the least ε:
+main imports 504 of the 1,200, this branch 313.
 
 ## The slender cone cut in half
 
@@ -89,7 +104,7 @@ other carriers, by where its stored point comes from:
 | plane × cylinder, the ellipse | a point of it level with the reach's foot | no |
 | two equal cylinders crossing, the ellipses | the crossing, a point of both axes | not found: at crossing angles of 1e-6 to 0.5 both trees answer alike |
 | plane × plane | the foot of a point of the edge it is asked for | no |
-| plane × plane in the importer | was the foot from the world's origin, now the foot of the edge's middle | **fixed; below** |
+| plane × plane in the importer | the foot from the world's origin, now brought into the box where that is outside it | **fixed; below** |
 | plane, sphere, cone or torus circles | the circle's own centre, on the axis or level with the piece | only as far as its own radius |
 | edges between two known points: chords, crescents, seams, spline columns | an end of the edge | no |
 | extrusions and revolves | the profile's own point, or its foot on the axis | no |
@@ -102,8 +117,9 @@ world's origin. A block 1.98 km across with a corner cut off askew has two
 edges whose lines, run on past their ends, come nearest the origin 1,133 m
 out along an axis: main imports it at the least ε and this branch refused
 it. Of 16 such blocks 1.8 to 2.0 km across, main imports all, this branch
-imported 4, and now imports all
-(`crates/step-import/tests/a_line_two_planes_meet_in_is_anchored_at_its_edge.rs`).
+imported 4, and with the line held at the edge's middle imported all. Of 25
+more, 1.8 to 2.0 km across, the line held in the box imports the same ones
+(`crates/step-import/tests/a_line_two_planes_meet_in_is_stored_in_the_box.rs`).
 
 **The ellipse on a slender cone** was measured on both trees: 1,680 splits
 of ten tanks at each ε, leaning 1.02 to 10 times as much as the wall. The
@@ -111,7 +127,7 @@ two trees finish the same pieces, 956 at 1e-9 and 266 at the least ε. The
 door names the ellipse's anchor in 259 and 392 of the rest, and main
 refuses each of those a step later. Moving the anchor to the piece loosens
 the certificate its chart image is read by, so it is filed and not changed
-(`work/oneround/a-slender-cones-ellipse-is-held-at-its-vertex-by-the-apex.md`).
+(`work/conic/a-slender-cones-ellipse-is-held-at-its-vertex-by-the-apex.md`).
 A further 740 cuts and splits of tanks, rods and blocks agree too: 355 and
 210 built by both.
 

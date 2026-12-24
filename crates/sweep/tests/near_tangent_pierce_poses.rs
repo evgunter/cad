@@ -685,12 +685,7 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
         ];
         for (op, r) in runs {
             let in_band = match &r {
-                Err(
-                    e @ BooleanError::Escalated {
-                        decision: BooleanDecision::EdgeOnFaces,
-                        ..
-                    },
-                ) => {
+                Err(e) if matches!(e.escalated(), Some((BooleanDecision::EdgeOnFaces, _))) => {
                     let text = e.render(geom_brep::recourse::Reading::Build);
                     if !text.ends_with(
                         "Recourse: move the geometry so each edge and vertex that meets a face lies \
@@ -789,11 +784,11 @@ fn the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face() {
             let v = door(name, edge, a, d, op);
             assert!(
                 matches!(
-                    v,
-                    Err(BooleanError::Escalated {
-                        decision: BooleanDecision::Coincidence(topo::Coincide::VertexOnFace, _),
-                        ..
-                    })
+                    v.as_ref().err().and_then(BooleanError::escalated),
+                    Some((
+                        BooleanDecision::Coincidence(topo::Coincide::VertexOnFace, _),
+                        _
+                    ))
                 ),
                 "{name} e{edge} a{a} d{d:e} {op}: a pose past ε read {v:?}"
             );

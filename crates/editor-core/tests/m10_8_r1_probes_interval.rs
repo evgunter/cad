@@ -97,8 +97,8 @@ fn slow_variants() -> Vec<(&'static str, SymRules)> {
     ]
 }
 
-fn theorems_by_predicate(shapes: &[DecisionShape]) -> BTreeMap<&'static str, (u64, u64)> {
-    let mut out: BTreeMap<&'static str, (u64, u64)> = BTreeMap::new();
+fn theorems_by_predicate(shapes: &[DecisionShape]) -> BTreeMap<geom_core::Predicate, (u64, u64)> {
+    let mut out: BTreeMap<geom_core::Predicate, (u64, u64)> = BTreeMap::new();
     for s in shapes {
         let e = out.entry(s.predicate).or_default();
         match s.outcome {
@@ -301,7 +301,7 @@ pub(crate) fn annulus(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, Recipe
     // The bore joins the disc's space where it is drawn.
     let bore = r.against(disc, bore, &geom_core::RigidMotion::identity());
     let refs = {
-        let ev: editor_core::Evaluation<f64> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,
             None,
             &editor_core::CancelToken::new(),

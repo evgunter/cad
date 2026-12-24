@@ -134,7 +134,7 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         let read = sel
             .as_ref()
             .map_err(Clone::clone)
-            .and_then(|sel| point_in_solid_faces(other, sel, q, band, tol));
+            .and_then(|sel| point_in_solid_faces(sel, q, band, tol));
         Ok(
             match Witness::of(read).map_err(|e| match e {
                 PointInSolidError::InsideOut => {
@@ -180,7 +180,7 @@ pub(super) fn inside_out_operand<T: Decide + crate::props::AtRestPolicy>(
             ),
         };
         if matches!(
-            point_in_solid_faces(body, &sel, q, band, tol),
+            point_in_solid_faces(&sel, q, band, tol),
             Err(PointInSolidError::InsideOut)
         ) {
             errors.push(crate::ValidationError::SliverInsideOut { solid });
@@ -234,8 +234,8 @@ pub enum ShellOrientation {
 /// # Errors
 ///
 /// [`BooleanError::Containment`] when a probe refuses about the other
-/// operand, or when no witness decides and one met a face the door
-/// cannot read or a volume that could not side its rays;
+/// operand, or when no witness decides and one reached a cap, met a face
+/// the door cannot read or a volume that could not side its rays;
 /// [`BooleanError::ShellWitnessExhausted`] when no witness decides and
 /// one read in-band; [`BooleanError::CoincidentShell`]
 /// when every witness lies on the other boundary and the settled pairs
@@ -259,7 +259,7 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
         Reading::Undecided(t) => t,
     };
     match t.kept.ranked() {
-        Ranked::Blocked(e) => Err(BooleanError::Containment(e)),
+        Ranked::Capped(e) | Ranked::Blocked(e) => Err(BooleanError::Containment(e)),
         Ranked::InBand(e) | Ranked::Unsettled(e) => Err(BooleanError::ShellWitnessExhausted {
             operand,
             shell,
@@ -564,8 +564,7 @@ mod tally_rows {
                 diag: geom_core::Indeterminate {
                     margin: geom_core::MarginDiag::INVALID,
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    // UNDECIDED-NAME: a hand-built escalation the tally passes over
-                    predicate: Some("test_tally"),
+                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                     terminal_sliver: false,
                 },
             },

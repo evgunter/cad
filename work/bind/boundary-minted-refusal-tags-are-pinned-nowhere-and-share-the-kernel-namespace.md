@@ -2,8 +2,9 @@
 id: boundary-minted-refusal-tags-are-pinned-nowhere-and-share-the-kernel-namespace
 kind: issue
 title: pncad-py — tags minted at the boundary are outside TAG_INVENTORY's reach, so nothing pins their values or sees them collide with a kernel word
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -111,3 +112,7 @@ last of which is the file a Python caller actually reads.
 - `crates/pncad-py/src/py/value.rs` — the `Wireframe` disposition.
 - `work/lib/python-refusal-tag-values-pinned-nowhere.md` — the closed
   row this one sits beside; its fence is why this is a separate item.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The boundary words (`name_serialize`, `not_utf8`, `wireframe`) are minted in `crates/pncad-py/src/tags.rs` now, through `BoundaryEdit`, `StlRefusal` and `STEP_IMPORT_WIREFRAME`. So `TAG_INVENTORY` pins their values, and `SHARED_TAG_WORDS` lists a word two maps share.

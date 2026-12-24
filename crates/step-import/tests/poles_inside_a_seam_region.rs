@@ -256,6 +256,7 @@ fn a_ball_of_two_lunes_imports_finished_and_hollows() {
         &topo::test_support::finished("the lunes", body, tol),
         0.001,
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the ball of two lunes hollows");
     let out = topo::Body::clone(&shelled.body);

@@ -1,7 +1,7 @@
 ---
 id: embedded-python-readers-are-copied-between-gates-and-unlinted
 kind: issue
-title: Three gates embed a python reader in a heredoc: copied rather than shared, and outside ruff.toml's population
+title: Twenty-one gates embed a python reader in a heredoc, which ruff never lints and which copies its TOML preamble
 status: open
 opened: 2026-09-15
 priority: P4
@@ -122,3 +122,14 @@ remain: each still carries one blind `except Exception`.
 Moved from GUARD to CIW on 2026-11-20, by `git mv`, when GUARD merged into CIW: GUARD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
 
 - 2026-11-22 — **Re-banded P3 → P4 by CIW triage.** Code-quality work; it does not touch the gates step's runtime. `except Exception` is still at kernel-serde-free.sh:131 and test-features-dev-only.sh:220.
+
+## Re-read (2026-12-24)
+
+- `msrv-floor-equals-channel.sh` is gone. The TOML preamble (import guard,
+  "does not parse" death) still stands in `kernel-serde-free.sh`,
+  `test-features-dev-only.sh` and `test-support-self-edge.sh`.
+- The unlinted population has grown: twenty-one gates embed a heredoc now
+  (`rg -l "<<'?PY" scripts/gates`).
+- The convention that fixes both halves is already in the directory: fourteen
+  gates keep their reader in a `scripts/gates/*.py` file, which ruff lints.
+  Moving the heredocs there is the change.

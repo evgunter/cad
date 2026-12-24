@@ -48,7 +48,7 @@ enum Read {
     Touch(usize),
     /// The first segment's pair with either other, or the first two's
     /// joint, escalated on this predicate.
-    Undecided(&'static str),
+    Undecided(geom_core::Predicate),
     Other(String),
 }
 
@@ -87,7 +87,7 @@ fn verdict<T: geom_core::Decide>(p: &Profile<T>) -> Read {
             source,
             ..
         }) if [pair, (sref(1), sref(0)), (sref(0), sref(2))].contains(&(first, second)) => {
-            Read::Undecided(source.predicate.unwrap_or("none"))
+            Read::Undecided(source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE))
         }
         Err(e) => Read::Other(format!("{e}")),
     }
@@ -125,23 +125,29 @@ fn two_arcs_over_one_chord_are_a_loop_by_their_gap() {
         (0.2, Some(Read::Overlap)),
         (
             0.3,
-            Some(Read::Undecided(profile::Gate::PathJunctionTurn.key())),
+            Some(Read::Undecided(profile::Gate::PathJunctionTurn.erased())),
         ),
         (
             0.98,
-            Some(Read::Undecided(profile::Gate::PathJunctionTurn.key())),
+            Some(Read::Undecided(profile::Gate::PathJunctionTurn.erased())),
         ),
         (
             1.02,
-            Some(Read::Undecided(profile::Gate::CarrierCirclesInternal.key())),
+            Some(Read::Undecided(
+                profile::Gate::CarrierCirclesInternal.erased(),
+            )),
         ),
         (
             5.0,
-            Some(Read::Undecided(profile::Gate::CarrierCirclesInternal.key())),
+            Some(Read::Undecided(
+                profile::Gate::CarrierCirclesInternal.erased(),
+            )),
         ),
         (
             9.8,
-            Some(Read::Undecided(profile::Gate::CarrierCirclesInternal.key())),
+            Some(Read::Undecided(
+                profile::Gate::CarrierCirclesInternal.erased(),
+            )),
         ),
         (10.2, None),
         (12.0, None),
@@ -299,8 +305,8 @@ fn a_third_corner_on_the_arc_opposite_is_a_touch() {
     for (gap, want) in [
         (0.2, Read::Touch(2)),
         (-0.2, Read::Touch(2)),
-        (5.0, Read::Undecided(profile::Gate::CircleSide.key())),
-        (-5.0, Read::Undecided(profile::Gate::CircleSide.key())),
+        (5.0, Read::Undecided(profile::Gate::CircleSide.erased())),
+        (-5.0, Read::Undecided(profile::Gate::CircleSide.erased())),
         (12.0, Read::Valid { reversed: true }),
         (-12.0, Read::Valid { reversed: false }),
     ] {
@@ -328,7 +334,7 @@ fn an_arc_and_its_chord_are_a_loop_by_the_bow() {
             Err(ProfileError::Escalated { source, .. }) => {
                 assert_eq!(
                     source.predicate,
-                    Some(profile::Gate::SegmentStraightness.key())
+                    Some(profile::Gate::SegmentStraightness.erased())
                 );
             }
             other => panic!("bow {bow}ε: {:?}", other.map(|_| "valid")),
@@ -434,6 +440,7 @@ impl Drawn {
                                     centre.y + u.x * sin + u.y * cos,
                                 )
                             }
+                            profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
                         }
                     })
                     .collect()
@@ -513,6 +520,7 @@ fn distance_to(&(a, b, segment): &(Point2<f64>, Point2<f64>, Segment<f64>), q: P
                 ends
             }
         }
+        profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
     }
 }
 
@@ -578,6 +586,7 @@ fn beside_an_arc(rng: &mut fuzz::Rng) -> Profile<f64> {
                             sweep,
                         }),
                     ),
+                    profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
                 })
                 .collect::<Vec<_>>(),
         ),

@@ -40,9 +40,10 @@ use crate::m10_8_harness::head;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeVar, Node, ProfileDoc, RecipeNodeId, RoleSeg, UnitSym, VarName, evaluate,
+    FreeVar, Node, ProfileDoc, RecipeNodeId, RoleSeg, UnitSym, VarName,
 };
 use geom_core::{Interval, SymRules, Tol};
 
@@ -395,7 +396,7 @@ fn measured_replay(label: &str, doc: &ProfileDoc, box_: &ParamBox, rules: SymRul
     }
     println!("unnoted {}", profile.unnoted());
     // The first blocked residual of each predicate, with its chain.
-    let mut seen: std::collections::BTreeSet<&str> = Default::default();
+    let mut seen: std::collections::BTreeSet<geom_core::Predicate> = Default::default();
     for s in &shapes {
         if matches!(
             s.outcome,
@@ -709,7 +710,7 @@ fn sym10_phase1_the_derived_frame_rows_refusal_rendered() {
         for f in &fails {
             println!("      {}", head(f, 400));
         }
-        let mut seen: std::collections::BTreeSet<&str> = Default::default();
+        let mut seen: std::collections::BTreeSet<geom_core::Predicate> = Default::default();
         for s in &shapes {
             if matches!(
                 s.outcome,

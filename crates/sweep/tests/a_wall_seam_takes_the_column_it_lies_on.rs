@@ -239,11 +239,11 @@ fn a_circle_stated_as_an_iso_line_on_a_spline_chart_is_refused_at_the_door() {
     let mut spec = geom.restated_spec();
     spec.description = EdgeDescriptionSpec::Chart {
         surface: wall_key,
-        image: Some(Pcurve::IsoLine {
+        image: Some(Box::new(Pcurve::IsoLine {
             line: geom_brep::ChartLine::row(0.0),
             at0: -slope * t0,
             rate: slope,
-        }),
+        })),
         wrap: false,
         declared: None,
     };

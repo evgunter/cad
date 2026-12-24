@@ -1,7 +1,7 @@
 ---
 id: disabled-reasons-still-pass-as-strings-through-gated-button
 kind: issue
-title: Disabled reasons still pass as strings through widgets::gated_button and commit_row, which take &str
+title: A control disabled for a reason has one door, widgets::gated_button, but it takes the reason as a string and a dozen sites spell the shape beside it
 status: open
 opened: 2026-11-22
 priority: P3
@@ -45,3 +45,16 @@ disabled reason is also drawn in plain view, as the creation commits
 now are (`work/chrome/a-disabled-pane-control-says-why-only-on-hover.md`
 is the per-control half of that). `work/chrome/a-disabled-controls-reason-has-one-home.md`
 is the README clause the result would state.
+
+## Merged from `a-gated-button-with-a-reason-is-spelled-five-ways` (2026-12-24)
+
+That row counted five spellings of one shape: a button enabled where nothing blocks it, with its reason on the disabled hover. `widgets::gated_button` is now the door for most of them, `app::refusable_button` included. Some sites still write `ui.add_enabled(…)` and `on_disabled_hover_text(…)` out:
+
+- `crates/viewer/src/pane/create.rs`: `all_edges_row`, `clear_picks_button`, the new-datum buttons, and the "use the picked datum" button.
+- `crates/viewer/src/pane/profile.rs`: the step glyphs and the clear button.
+- `crates/viewer/src/pane/properties.rs`: the buttons that wait on a valid name, and the dimension options.
+- `crates/viewer/src/pane/view.rs`: the hidden-space toggle.
+
+What the shared door has to keep: an optional live hover, and at a glyph, a disabled hover that names the action as well as the reason, since the glyph is its only label. A reason read off a `Refusal` and one written at the control should stay distinguishable where the door is called.
+
+Also carried over: `pane::headless`'s private `frame` is one drive of a test frame (`run_ui`, then `textures_delta.clear()`), and test rows elsewhere in the crate still spell the pair inline.

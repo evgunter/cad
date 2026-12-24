@@ -5,6 +5,7 @@ title: A line edge's cover is as wide as its carrier read over its span, not as 
 status: open
 opened: 2026-11-09
 priority: P2
+cost: M
 ---
 
 

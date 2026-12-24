@@ -973,8 +973,9 @@ enum Grazed {
     PierceEscalated,
     /// Refuses where the edge's pierce of the wall has no lane.
     PierceUnsupported,
-    /// Refuses where a face's volume escalates at the result gate
-    /// (`measuredoor/a-wall-grazing-a-plane-face-leaves-its-volume-uncomputable-at-1e-12`).
+    /// Refuses where a face's volume escalates at the result gate. No
+    /// pinned pose does: the class is
+    /// `nearpoint/a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude`.
     VolumeUncomputable,
     /// Refuses where the join cannot certify a minted edge's
     /// description
@@ -1016,11 +1017,11 @@ fn refuses_as(want: Grazed, got: &topo::BooleanError) -> bool {
             matches!(got, E::Join(_)) && format!("{got:?}").contains("DescriptionUncertified")
         }
         Grazed::SectionEscalated => matches!(
-            got,
-            E::Escalated {
-                decision: topo::BooleanDecision::Coincidence(topo::Coincide::Section, _),
-                ..
-            }
+            got.escalated(),
+            Some((
+                topo::BooleanDecision::Coincidence(topo::Coincide::Section, _),
+                _
+            ))
         ),
         Grazed::Decided(_) | Grazed::Built(_) => false,
     }

@@ -2,7 +2,7 @@
 id: a-document-and-python-draft-a-parts-walls
 kind: unit
 title: A draft is a document node: a selection of walls, a neutral plane, a pull direction and an angle, with its Python door
-status: dispatched
+status: review
 opened: 2026-12-23
 priority: P0
 cost: M

@@ -18,9 +18,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::fixture;
+use editor_core::test_support::evaluate;
 use editor_core::{
     BooleanValue, CancelToken, ComputingTwist, DocumentId, EvalCounters, EvalOptions, Evaluation,
-    Framed, Node, NodeStanding, ProfileDoc, RecipeNodeId, SplitSide, Stand, ValuePayload, evaluate,
+    Framed, Node, NodeStanding, ProfileDoc, RecipeNodeId, SplitSide, Stand, ValuePayload,
     names::EntityKey, names::Entry,
 };
 use fixture::{len, on_frame, square};
@@ -255,7 +256,7 @@ fn reading(ev: &Evaluation<f64>, node: RecipeNodeId) -> Option<Reading> {
     // A family of bodies: the bodies its read gathers, in member order.
     let mut gathered: Vec<Framed<f64>> = Vec::new();
     let value = match ev.stand(node) {
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+        Err(NodeStanding::NotInDocument { .. }) => {
             return None;
         }
         Ok(Stand::Value(value)) => Some(value),
@@ -999,7 +1000,7 @@ fn a_mirror_past_the_box_refuses_at_the_mirror() {
 /// The `⊔`'s own ask is not this row's lever: a gather asks of each
 /// image read into its computing frame (`Framed::read_in`), a frame
 /// artefact that refuses two copies at +900 m and −900 m, a valid
-/// document (`work/onehome/a-gathers-box-ask-reads-each-image-in-its-computing-frame.md`).
+/// document (`work/onehome/an-operation-over-far-apart-copies-has-no-conditioned-computing-frame.md`).
 ///
 /// *Breaks if* the placement asks relative to an operand's frame, or no
 /// placement asks (then no node refuses, as on main before the door).

@@ -54,7 +54,7 @@ mod tests {
         let band = Band::linear(Tol::witness()).expect("the witnessed band");
         let up = UnitVec3::new(
             Vec3::new(0.0, 0.0, 1.0),
-            topo::PoseQueryRead::UnitNorm.key(),
+            topo::PoseQueryRead::UnitNorm,
             band,
         )
         .expect("a unit direction");

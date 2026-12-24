@@ -136,7 +136,8 @@
 //!   face side at the closest crossing, at the sphere's radius.
 //! - `SphereRegionRead::Component`: which curve of what an arc is read
 //!   across along a leg a root lies on, and an arc's offset from a ray's
-//!   plane it is parallel to: on the leg's circle, or apart from it.
+//!   plane it is parallel to: on the leg's circle, or apart from it; and the
+//!   distance of a circle about a leg's own axis from the leg, less the band.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: where an arc crosses
 //!   a ray's plane or the surface square to the sphere along a parallel,
 //!   the curve × face pose's and crossing's rows.
@@ -245,9 +246,8 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 
 /// `face`'s region on its own sphere, or `None` when an edge of it is
 /// neither a circle nor a spline — a line, an ellipse or a spiric, none
-/// of which lies on a sphere — or has no certified carrier and is no
-/// placeholder ([`crate::null::is_placeholder`]). A placeholder bounds
-/// nothing and is left out ([`region::boundary`]). A spline is read on
+/// of which lies on a sphere — or is a gap in the boundary
+/// ([`region::boundary`]). A spline is read on
 /// its certified carrier (a periodic cubic's clamped view over the
 /// edge's span), which tier 3 places on the face's sphere, as every
 /// edge of the face, and crossed by the curve × face table's ring
@@ -256,7 +256,8 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 /// # Errors
 ///
 /// [`PointInSolidError::CorruptFace`] for a key that does not resolve, a
-/// surface that is not a sphere, or an outer loop with no cycle.
+/// surface that is not a sphere; a face with no outline as
+/// [`region::boundary`] refuses it.
 ///
 /// # Panics
 ///
@@ -454,7 +455,7 @@ impl<T: Decide> SphereFaceRegion<T> {
                 // cover-reader: prunes — a spline arc's cover's nearest distance from the aim's foot bounds the room its step keeps off that arc: a looser cover shortens the step, and the aim only steers the side reader's ray, whose count reads the side wherever it lands, so it costs where the ray goes, never an answer
                 _ => crate::cover::arc_cover(&arc.carrier, span).map_or_else(
                     |_| T::zero(),
-                    |cover| cover.distance_range(&geom::cover::Site::Point(m)).0,
+                    |cover| cover.nearest_from(&geom::cover::Site::Point(m)),
                 ),
             };
             least = Some(least.map_or(gap, |l| l.min(gap)));
@@ -557,7 +558,7 @@ impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
         let corner = self.center + (a * cos + side * sin) * self.radius;
         let end = End {
             place: leg.arc(corner),
-            row: SphereRegionRead::Corner.key(),
+            row: SphereRegionRead::Corner.erased(),
             open: false,
         };
         // The parallel about `a` through the corner, starting along
@@ -769,7 +770,7 @@ mod tests {
                         matches!(
                             region.contains(at(rim + off, az), band),
                             Err(RegionRefusal::Escalated(diag))
-                                if diag.predicate == Some(geom::CarrierRead::Gap.key())
+                                if diag.predicate == Some(geom::CarrierRead::Gap.erased())
                         ),
                         "in the band: forward {forward}, azimuth {az}, {off:e} off"
                     );
@@ -1119,7 +1120,7 @@ mod tests {
                     matches!(
                         region.contains(off_meridian(theta, off), band),
                         Err(RegionRefusal::Escalated(diag))
-                            if diag.predicate == Some(geom::CarrierRead::Gap.key())
+                            if diag.predicate == Some(geom::CarrierRead::Gap.erased())
                     ),
                     "in band: theta {theta}, {off:e}"
                 );
@@ -1519,7 +1520,7 @@ mod tests {
                 matches!(
                     &got,
                     Err(crate::contain::ContainError::Escalated { diag, .. })
-                        if diag.predicate == Some(SphereRegionRead::Order.key())
+                        if diag.predicate == Some(SphereRegionRead::Order.erased())
                             && !diag.margin.is_invalid()
                 ),
                 "the {pole} pole is undecided on the order row: {got:?}"
@@ -1539,7 +1540,7 @@ mod tests {
                         reading: Undecided::Side(SideUnread::Banded(diag)),
                     } if *f == zone
                         && *point == pole
-                        && diag.predicate == Some(SphereRegionRead::Order.key())
+                        && diag.predicate == Some(SphereRegionRead::Order.erased())
                         && !diag.margin.is_invalid()
                 )),
                 "tier 3 refuses {pole:?} undecided on the order row: {errors:?}"

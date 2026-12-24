@@ -80,9 +80,7 @@ keeps a charge of its own outside the rule's form).
   (`solid_contain`'s plane incidence and its sphere carrier's rise,
   clearance and terms).
 
-Every family row passes at the three ε rows (fast-set effort). The
-rows are in the slow set: 4.3–4.7 s for geom-brep's, 0.38–0.43 s for
-profile's, 1.3–1.6 s for topo's (ci profile, local).
+Every family row passes at the three ε rows (fast-set effort). geom-brep's and topo's are in the slow set (4.3–4.7 s and 1.3–1.6 s, ci profile, local); profile's, 0.38–0.43 s here, is well under the bar on the gate's machine.
 
 Printed and not held, at the corners:
 
@@ -140,7 +138,9 @@ as `work/oneround/the-ray-torus-quartic-readings-have-no-admission-family.md`.
     kernel bug worth reporting" (`[tolerance.recourse]`). The words stay
     within the 75-word standard on every route
     (`refusal_concision_at_rest`).
-  - `eps_admitting_extent` names the ε whose bound holds the extent.
+  - `eps_admitting_extent` names the ε whose bound holds the extent, and
+    the sentence prints it rounded up, so a run at the ε as printed reads
+    the extent.
 - **Order.** The doors ask the box first and the extent only after it,
   so a body past the box keeps the box's refusal.
 - **Rows at the door** (`crates/geom-brep/src/session_box.rs`):
@@ -203,15 +203,18 @@ its size and shape. In short:
   bodies need: a tank of radius 10 m tapering 0.1 mm over 10 m halves at
   1e-9, and a column of radius 0.5 m tapering 2 mm over 5 m at the least ε.
   The sweep of every place the kernel makes a carrier is in `COUNT.md`. It
-  found one more, the importer's line between two planes, fixed the same
-  way; and one left as it is because no body that main finishes needs it,
+  found one more, the importer's line between two planes, now stored in the
+  box; and one left as it is because no body that main finishes needs it,
   a slender cone's ellipse
-  (`work/oneround/a-slender-cones-ellipse-is-held-at-its-vertex-by-the-apex.md`).
+  (`work/conic/a-slender-cones-ellipse-is-held-at-its-vertex-by-the-apex.md`).
 - **Slender cones from STEP files** were refused at both, through the
-  seam line the importer anchored at the apex. The importer now holds
-  a cone's and a cylinder's ruling at the foot of the point it runs
-  through (`step-import`'s `generators_through`), and every seamed frustum
-  of the sweep that main imports imports.
+  seam line the importer anchored at the apex. The importer now stores
+  such a line in the session box, at a point its surfaces alone fix
+  (`step-import`'s `anchored_by_its_surfaces`), so a second round trip prints what
+  the first did. Of 588 seamed frusta it imports 465 at 1e-9 (main 389) and
+  261 at the least ε (main 183). Main alone imports one at 1e-9 and two at
+  the least ε, each lost to rounding at the size of ε; `COUNT.md` has where
+  that costs more.
 
 ### For the body, under "What it costs"
 
@@ -259,13 +262,25 @@ Rust reads it through `test_utils::least_eps()`; the workflows
 the file. Rows and goldens key it as `least`, not by its digits, so the
 next change of floor moves one file.
 
+A suite told to run at an ε the kernel refuses would fall back to the
+default ε and pass. So nextest runs `scripts/admitted-eps.py` before the
+tests of every run (`.config/nextest.toml`), and it stops one whose
+`CAD_TOLERANCE_EPS` is no number or lies below the least ε. `cargo test`,
+the Python tests and the demos do not start from that file and are not
+covered.
+
 Every 1e-12 row and job moved to it. Goldens and pins that moved:
 
 - `m10_6_accounting_1e-12.txt` became `m10_6_accounting_least.txt`,
   re-blessed. `perf12_census_1e-12.txt` became
   `perf12_census_least.txt`, unchanged.
 - `m10_6_certifying_keys.txt` was re-blessed: it gains
-  `session_box_stored_reach`.
+  `SessionBoxRead::StoredReach`. The vectors less those rows alone give
+  main's four keys.
+- The steep ellipse at `k = 60` stops on another census read than at
+  1e-12 (`PierceCurveClear` for `PierceSpanStraddle`), and
+  `revalue_boss_union`, pinned red at 1e-12, passes at the least ε, so
+  its pin is at 1e-6 alone.
 - Decision-count pins gain the new decision's records: EXTRUDE_LOG
   905→929, INSTANCE_LOG 1→7, asm2a 1→7 (direct_total 1012→1036), drive
   482→517, m10_8 520→544, finish boxed 5→6, and the nested-part log
@@ -273,9 +288,7 @@ Every 1e-12 row and job moved to it. Goldens and pins that moved:
 - Least-ε pins: asm2b's digest; `fillet_stored_tangency`'s count 28→27
   and `GOLDEN_LEAST`; the chord schedule's pin at δ 1e-5; the tilted
   sphere pair's pinned-red order; `arc_held_rows`'s `REFUSING` table,
-  rekeyed by band (fix pass 1 removed 61 exact duplicates the earlier
-  rekey had written; 242 entries remain, and a row now holds each pose
-  named once); the far-walls pins; the tongue
+  rekeyed by band (242 entries, each pose named once by a row); the far-walls pins; the tongue
   censuses; `tier_gate`'s ambient cells. Main gives the same values at
   1.37e-12 for the moves that check against main; offers differ,
   because below ε_min they are withheld (D4 ¶4).
@@ -321,8 +334,7 @@ Every 1e-12 row and job moved to it. Goldens and pins that moved:
     1e-7 wall's apex is 1e7 m out, past the reach.
 - pncad-py's `test_validate` child ran at a committed ε of 1e-12. It
   now runs at `.config/least-eps`, with its resolution derived from that ε.
-- The fast-set bar: four sweep rows the head puts over 0.25 s on the
-  hosted runner (0.26–0.29 s) join `.config/nextest.toml`'s slow set.
+- The fast-set bar: sixteen of main's rows over 0.25 s, in files this PR edits, join `.config/nextest.toml`'s slow set: four by the hosted runner's reading, twelve by this container's, scaled to the runner's speed.
 - geom-core's own `test_support::at_the_frame_cost_band` reads
   `.config/least-eps` directly. A test-utils edge from geom-core would
   put test-utils in the python seed set, which `ci-filter.py
@@ -358,7 +370,7 @@ function; the rest on `c11e6f26e8`.
 | cone apex asked | `a_cones_apex_is_not_asked` |
 | arc-held ellipse asked its radii | `a_carrier_held_about_a_point_of_its_piece_is_asked_that_point_alone` |
 | eps_admitting_extent wrong | `the_eps_an_extent_names_is_the_one_whose_bound_holds_it` |
-| the refusal names its ε from the margin's nearer end; from its opposite sign | `the_eps_a_refusal_names_reads_the_whole_extent` |
+| the refusal names its ε from the margin's nearer end; from its opposite sign; rounded to the nearest | `the_eps_a_refusal_names_reads_the_whole_extent` |
 | certify classes it definite | `a_finding_stands_as_its_ending_reads` |
 | validation classes it definite | `a_finding_stands_as_its_ending_reads` |
 | recourse loosens without the last resort | `the_refusal_is_a_kernel_limit_naming_a_looser_eps_last` |
@@ -369,9 +381,6 @@ function; the rest on `c11e6f26e8`.
 | move asks the stored surface | `a_faces_carrier_carried_past_the_reach_by_a_move_is_refused` |
 | move asks the stored edge | `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` |
 | edges never asked | `an_edges_carrier_carried_past_the_reach_is_refused_naming_the_edge` |
-
-The door that asks each length alone (the approved text's first form) is
-red on the family row `every_family_holds_its_reading_within_the_floor_at_the_diagonal`.
 | one recourse for every kind | `the_recourse_names_radii_only_where_the_point_keeps_some` |
 | the point's `z` unread; its `y` unread | `every_carrier_kinds_stored_extent_is_asked_against_the_scaled_box` |
 | the gate asks no face | `a_face_alone_past_the_scaled_box_is_refused_by_the_gate` |
@@ -382,10 +391,22 @@ red on the family row `every_family_holds_its_reading_within_the_floor_at_the_di
 | the node's rays parted at `t = 0` | `every_plane_cone_pose_lists_its_components` (1e-9) |
 | the importer's plane–plane line held at the world origin's foot | `a_big_block_with_a_skew_corner_cut_imports` (at the least ε) |
 
+The door that asks each length alone (the approved text's first form) is
+red on the family row `every_family_holds_its_reading_within_the_floor_at_the_diagonal`.
+
 ## Per-decision differential against main
 
-The meter (`analysis/oneround/verdict-use/apply-meter.py`) ran on main
-`55017e23b` and on this head. It covered topo, sweep, editor-core and
+**Measured on an earlier head of this PR**, whose door asked each stored
+length alone against the run's reach; the constant, the reach and every
+reader of them are as they are now. It has not been run again since the
+door asks each point's extent. What today's door refuses, against main, is
+section 4's count, which was taken on it. The later door
+refuses no less than that one, save a cone's apex, which it does not ask: a
+point it admits lies within `R/2√3` along each axis, so within `R/2` of the
+centre, and the radii it admits are under `R`. It refuses more, an arc of
+radius 366 km at 1e-9 among them.
+
+The meter (`analysis/oneround/verdict-use/apply-meter.py`) ran on main `55017e23b` and on that head. It covered topo, sweep, editor-core and
 step-import under the ci profile, at the default ε and at 1.37e-12. Main
 admits 1.37e-12 (its ε_min is 2.0e-13), so the least-ε columns compare
 the same tolerance.
@@ -397,10 +418,10 @@ the same tolerance.
 | least ε: decisions | 217 633 929 | 220 003 730 |
 | least ε: Indeterminate | 4 329 329 | 4 335 911 |
 
-- **The new decision**, `session_box_stored_reach`, is 2 134 984 Positive
+- **The new decision**, `SessionBoxRead::StoredReach` (its log then named
+  it `session_box_stored_reach`), is 2 134 984 Positive
   and 2 Negative at the default ε, and 2 114 991 Positive and 45 Negative
-  at the least ε. Each Negative is a refusal: the N1–N3 classes of
-  section 4.
+  at the least ε. Each Negative is a refusal by that door.
 - **Verdicts moved on tests green on both trees.** At the default ε the
   net Indeterminate change is +45:
   - +88 `link_wedge` in `datum_carriage::a_mirror_split_and_measure_near_a_datums_origin_are_levered_about_it`;
@@ -418,7 +439,7 @@ the same tolerance.
   Each traces to a fixture, not to a reading:
   - `datum_carriage` and `face_chart_and_signed_depth` place their bodies
     at the band's meeting height, `√(K·ε·rounding_reach/2)`, which moves
-    with the reach (`face_chart_and_signed_depth.rs:752`), so the input
+    with the reach (`face_chart_and_signed_depth.rs`'s `meet`), so the input
     moved, not the verdict on it.
   - The apex-ruling rows stood down at 1.37e-12 on main and run at the
     least ε here.
@@ -429,13 +450,73 @@ the same tolerance.
   - rows keyed to the least ε run here and stood down on main;
   - 28 tests fail on main at 1.37e-12 (rows it pins at 1e-12), so their
     decisions are cut short there.
-- **Failures in these runs.** Head at the default ε: `revolve_axis_gaps`
-  (N1, refused at the reach, awaiting the ruling). At both ε:
+- **Failures in these runs.** That head at the default ε: `revolve_axis_gaps`, a cone's far apex refused, which the door no longer asks. At both ε:
   `review_copy_out_1::three_dual_interval_bodies_copy_out_to_their_interval_builds`,
   a stack overflow that main shows too. It passes at CI's
   `RUST_MIN_STACK=8388608`, so it is local only. In the full ci-profile
   runs, `enclosure_mints` is red on main and filed
   (`work/splice/held-gained-located-and-the-named-mints-test-was-not-told.md`).
+
+## Runs on the branch merged with main
+
+Local, dev profile, `--profile ci`, whole workspace, 22,227 tests in the
+fast set. Not hosted runs.
+
+| ε | head | passed | red |
+|---|---|---|---|
+| 1e-9 | `010f168327` | 22,225 | two, both green since `3ef5bd35ea`: `session_box_reach`'s pin and the certifying keys' golden |
+| 1e-6 | `3ef5bd35ea` | 22,225 | main's two one-band cover rows (`work/green/main-red-two-one-band-cover-rows-hold-a-flat-slack-at-1e-6.md`) |
+| 1.37e-12 | `3ef5bd35ea` | 22,225 | `arcs_crossing_at_unequal_radii_never_read_no_contact`, whose pin named its decision by its old text; and one seed of `a_gap_of_twenty_zeros_reads_transverse_for_each_partner`, red on main alone on that seed (`work/green/main-red-a-torus-gap-of-twenty-zeros-reads-undecided-on-one-seed.md`) |
+
+The rows edited since `010f168327` pass at 1e-9 on `3ef5bd35ea`, slow ones
+included (58 of 58). With the profile pin re-aimed, all of profile's fast
+set passes at the three ε (855 of 855). Clippy (whole workspace, all
+targets, all features) and every gate are clean on `3ef5bd35ea`.
+
+Before the merge, on main `d110898afe`: at `2e1984c8c7` the tour (104 of 104 at 1e-9, 103 at the least ε) and the wild corpus ran;
+the tour's red there, the impeller's digest, main has too, and so with the six reds of 221 slow cone rows at 1e-9.
+
+On `44813f8f4d`, which merges main `0e1abbc94e`: the whole fast set at
+1e-9 is 22,433 of 22,433, and the fast rows of the files that both sides
+changed are 3,017 of 3,017 at 1e-6 and at 1.37e-12. The rows that the
+merge touched, slow ones included (390), leave these red:
+
+- at every ε, `m10_bulge_interval`'s three splits at the nominal, main's
+  (`work/green/main-red-three-m10-bulge-rows-miss-the-cylinder-axial-gates-decisions.md`);
+- at 1e-6, two that are red on main alone with the same readings
+  (`work/green/main-red-a-cone-apex-chord-row-refuses-otherwise-at-1e-6.md`,
+  `work/green/main-red-the-spline-past-the-seam-row-holds-a-flat-slack-at-1e-6.md`);
+- at 1.37e-12, two pins of `near_circular_sections`, whose margins are
+  re-aimed since as measured; the file passes at the three ε (11 of 11).
+
+The whole step-import set, slow rows included, passes on that merge with the
+importer's line stored where its surfaces alone fix it, at 1e-9 and 1.37e-12
+(552 of 552); at 1e-6 one row is red, and red on main alone
+(`work/green/main-red-a-section-edge-in-either-sense-misses-its-volume-pad-at-1e-6.md`).
+The same on `53017dd329`, after the change below.
+
+**The slow set's decision counts, on `eacb689e54`.** The stored extent's
+bound now enters the margin as the band's own width
+(`Band::stored_extent_width`), a literal at `Sym`, where an `f64` allowance
+was an unknown. So the decision re-values with the scale, as the session
+box's does: topo's interior witness keeps 1652 decisions (1616) with 117
+opaque, as before. The washers of
+`a_revolves_latitude_identity_is_symbolic_without_a_registration` read 590
+and 896 numeric (570 and 872), one ask for each certification of an edge.
+Both rows pass at the three ε, and the fast sets of geom-core, geom-brep,
+topo, step-import and sweep at 1e-9 (14,671 of 14,671). Red there at every
+ε, and on main:
+
+- eight rows of `revalue_corpus`, whose `ContactRead` margins do not
+  re-value (main's row
+  `work/embedsmooth/revalue-declared-tangency-reads-a-contacts-touch-that-does-not-re-value.md`,
+  with the table of the eight);
+- `sym_9_the_drive_writes_the_ladders_receipt`, its symbolic count 1574
+  for 1638.
+
+On `b2cf6aaf74`, which merges the pins the slow set found at the least ε,
+the slow and fast rows of the six files they are in pass at 1e-9 and at
+1.37e-12 (64 of 64).
 
 ## The rows keyed to 1e-12, and what stands down
 
@@ -536,7 +617,7 @@ In addition to section 2:
   at effort 200, over two chains, where the frames' own term is 91–99
   u·D. The README has no sentence on readings composed over two chains:
   that is an open point, and no README text is added for it here.
-- **The eleventh site**, `Window::along_b` (`window.rs:417`, hand charges
+- **The eleventh site**, `Window::along_b` (`curve_pair/pose/window.rs`, hand charges
   16ε and 2ε|m|), has no family: filed as
   `work/oneround/window-along-b-skew-term-has-no-admission-family.md`.
 
@@ -548,19 +629,13 @@ In addition to section 2:
   approximated offset (`SurfaceDescription::Offset { base: NURBS, d }`)
   stores `d`:
   `work/oneround/splines-and-approx-surfaces-list-no-stored-lengths.md`.
-  `stored_lengths.rs`'s module doc now cites that row in place of its
+  `cover/stored.rs`'s module doc now cites that row in place of its
   claim that the control net is the cover's hull.
 - `step-import`'s `tier_gate` reads an interpretation ε of 1e-12, below
   the floor: `work/oneround/step-import-tier-gate-reads-an-interpretation-eps-below-the-floor.md`.
 
 ### Docs
 
-- The kink row matches the filed defect's text whole ("the unified
-  conventional residual at sample … definitely exceeds the tolerance
-  band", and not `PastRoundingReach`), so the edge door's reach
-  refusal cannot pass as it. Sections 4 and "What newly refuses" now
-  say the row is pinned and green at the default ε, and that at the
-  least ε it says nothing about the door.
 - Section 1: the reach halved (5.07e6 → 2.53e6 m at 1e-9); the floor
   grew 6.93×.
 - Readers of the reach that predate this unit, and now refuse at half
@@ -580,8 +655,7 @@ In addition to section 2:
     0.425; they stand down), `path_property::the_new_arc_carrier_gates_decide_outside_the_band`
     (its other assertions stand), and `fillet_centre::the_coincident_carrier_recourse_is_followed_to_a_build`
     (the halving chain ends near a half turn).
-  Their own rows pass at the default ε, 1e-6 and the least ε on this
-  head (the topo, geom-core and editor-core runs below); the least turn's
+  Their own rows pass at the default ε, 1e-6 and the least ε; the least turn's
   `least_turn_conditioning` decisions fell by 28 in the differential
   above.
 - The two doc comments that said the reach is asked before the box now
@@ -627,8 +701,8 @@ case where its reading is given:
 
 - `topo/src/validate.rs` (the ring-nesting row, "in the spiric's band"):
   either of two predicates may name the undecided point,
-  `bool_contact_spiric` or the clearance's own
-  `bool_contact_spiric_clear`. Its margin is 1.358e-11, just inside the
+  `ContainRead::SpiricOn` or the clearance's own
+  `ContainRead::SpiricClear`. Its margin is 1.358e-11, just inside the
   escalate edge.
 - `topo/src/census.rs` (a point near an arc's end): accepts a point
   decided on the arc, at the least ε and at 1e-6, where the other ε read
@@ -652,7 +726,7 @@ case where its reading is given:
   looked up by 1e-12 and so were absent at the least ε. Both are keyed by
   row, measured at 1.37e-12, and fail at a row their table lacks.
 
-- `analytic_image_rows.rs:1051`'s `assert_eq!(levers, 0)` stays: its
+- `analytic_image_rows.rs`'s `assert_eq!(levers, 0)` stays: its
   comment gives the reason. The one in-band reading (600 m out) was in
   band only at 1e-12; at the least ε it is decided, as at 1e-9 and 1e-6,
   so the lever's half reads nothing at any admitted ε, and the zero is
@@ -666,7 +740,7 @@ case where its reading is given:
 
 Done: PastReach's and the validation error's field docs name their
 fields; the module headers no longer say the box never reads stored
-terms; the `stored_lengths` count is asserted (at most four). Left,
+terms. Left,
 with reasons:
 
 - the reach's three spellings (`rounding_reach`, `Tol::rounding_reach`,
@@ -676,7 +750,6 @@ with reasons:
   keys a band, not the run;
 - k-lint's and `ci-filter.py`'s prose still say 1e-12 in places that
   describe history;
-- `census.rs:22810`, `d2_past_the_reach`'s 0.5·reach, and the doors'
+- a row's pose in `census.rs`, `d2_past_the_reach`'s 0.5·reach, and the doors'
   hand-written kinds list are left as they read: each is a row's own
   choice of pose, and changing them moves no verdict.
-
