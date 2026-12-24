@@ -675,3 +675,37 @@ mod rows {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::all, clippy::print_stdout, clippy::unwrap_used, clippy::panic)]
+mod random_rows {
+    use super::*;
+    use geom_core::Vec2;
+    /// Random harmonic stretches: the area from the chord lies within the
+    /// slack, and every sampled place in the stretch's window.
+    #[test]
+    fn a_random_harmonic_stretch_is_within_its_slack_and_window() {
+        let mut x = 0x1234_5678_9abc_def1u64;
+        let mut n = || { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 11) as f64 / (1u64 << 53) as f64 };
+        for _ in 0..20_000 {
+            let mut c = || (n() * 2.0 - 1.0) * 10f64.powf(n() * 3.0 - 2.0);
+            let (a, b, l) = ((c(), c()), (c(), c()), (c(), c()));
+            let image = Pcurve::<f64>::free_harmonic(Point2::new(c(), c()), Vec2::new(a.0, a.1), Vec2::new(b.0, b.1), Vec2::new(l.0, l.1));
+            let t0 = c();
+            let dt = 10f64.powf(n() * 4.0 - 3.0);
+            let s = Stretch::of(&image, (t0, t0 + dt), (image.eval(t0), image.eval(t0 + dt)));
+            let (slack, w) = (s.slack().unwrap(), s.window(&image));
+            let (m, o) = (400, image.eval(t0));
+            let (mut p, mut tw) = (o, 0.0);
+            for k in 1..=m {
+                let q = image.eval(t0 + dt * k as f64 / m as f64);
+                tw += (p.x - o.x) * (q.y - o.y) - (q.x - o.x) * (p.y - o.y);
+                for past in [w.u_min - q.x, q.x - w.u_max, w.v_min - q.y, q.y - w.v_max] {
+                    assert!(past <= 1e-12 * (1.0 + q.x.abs() + q.y.abs()), "window {past:e}");
+                }
+                p = q;
+            }
+            assert!(tw.abs() <= slack * (1.0 + 1e-3) + 1e-11, "{tw} {slack}");
+        }
+    }
+}
