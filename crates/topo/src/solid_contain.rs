@@ -235,7 +235,7 @@ use crate::pcurves::PIECE_VISITS;
 use crate::region::RegionRefusal;
 use crate::ruled_region::{RuledFaceRegion, ruled_face_region};
 use crate::sphere_region::{SphereFaceRegion, sphere_face_region};
-use crate::spline_trim::{Patch, Rect, Trim, bezier_cells};
+use crate::spline_trim::{Patch, Rect, Trim, trim_cells};
 use crate::surface_group::surface_group;
 use crate::torus_region::{TorusFaceRegion, torus_face_region};
 use geom::Surface;
@@ -1275,7 +1275,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
             let Some(chart) = s.spline_chart() else {
                 unreachable!("a spline surface has a spline chart")
             };
-            let trim = bezier_cells(&chart.value_view()).and_then(|cells| {
+            let trim = trim_cells(s, chart).and_then(|cells| {
                 Trim::of(body, face, chart, &cells, PIECE_VISITS, band).map(|t| (cells, t))
             });
             match trim {

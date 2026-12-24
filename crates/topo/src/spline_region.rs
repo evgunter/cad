@@ -43,6 +43,7 @@
 use std::collections::VecDeque;
 
 use geom::NurbsSurface;
+use geom_brep::screw_stand::screw_rows_near;
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 
 use crate::Escalation;
@@ -51,7 +52,9 @@ use crate::chain_parity::{ChainSideUnread, Side};
 use crate::contain::{ContainDecision, ContainError, CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
 use crate::pcurves::PIECE_VISITS;
-use crate::spline_trim::{ChartBands, Patch, Rect, Trim, bezier_cells};
+use crate::spline_trim::{
+    ChartBands, Patch, Rect, Trim, bezier_cells, bezier_cells_near, trim_cells,
+};
 use crate::validate::{decide, decide_reported};
 // What this arm's rows read of the trim beside what the arm itself does.
 #[cfg(test)]
@@ -162,7 +165,7 @@ pub(super) fn spline_chart_placement<T: Decide>(
     let Some(chart) = linked.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
-    let Some(cells) = bezier_cells(&chart.value_view()) else {
+    let Some(cells) = trim_cells(linked, chart) else {
         return Ok(None);
     };
     let Some(trim) = Trim::of(body, face, chart, &cells, PIECE_VISITS, bands.chart) else {
@@ -234,9 +237,23 @@ fn read_capped<T: Decide>(
     caps: Caps,
 ) -> Reading {
     let on_chart = chart.value_view();
-    let Some(cells) = bezier_cells(&on_chart) else {
+    // A point is near a screw's wall at the rows of its own height alone,
+    // and a trim of one reads no cell ([`trim_cells`]).
+    let near = body
+        .proven_face(face)
+        .surface()
+        .ok()
+        .and_then(|s| screw_rows_near(s, q, band));
+    let cells = match near {
+        Some(near) => bezier_cells_near(&on_chart, near),
+        None => bezier_cells(&on_chart),
+    };
+    let Some(cells) = cells else {
         return Reading::Unsettled(None);
     };
+    if cells.is_empty() {
+        return Reading::OffCarrier;
+    }
     let Some(trim) = Trim::of(body, face, chart, &cells, caps.pieces, band) else {
         return Reading::Unsettled(None);
     };

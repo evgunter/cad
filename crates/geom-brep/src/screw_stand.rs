@@ -17,8 +17,10 @@
 use geom::Surface;
 use geom::surfaces::screw::SweptByScrew;
 use geom::surfaces::screw_fit::ScrewNet;
+use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
-use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign};
+use geom_core::lift::InclusionTarget;
+use geom_core::{Band, Decide, Indeterminate, Interval, Lever, Margin, Point3, Real, Sign};
 
 use crate::ssi::ChartEnd;
 
@@ -91,6 +93,36 @@ pub fn screw_stand<T: Decide>(
         | Surface::Nurbs(_)
         | Surface::Approx(_) => Ok(ScrewStand::Crosses),
     })
+}
+
+/// **The rows of a screw's wall that a point may stand within the band
+/// of**, as a run of the chart's `v`, which may run past its ends: the rows
+/// at the point's height, within twice the band's escalation and what the
+/// wall's points are off their rows' heights. Past them every point of the
+/// wall is farther from it than the band. `None` where `wall` is no screw's
+/// wall that reads as one, or a number of it or of `q` is not a point.
+#[must_use]
+pub fn screw_rows_near<T: Decide>(
+    wall: &Surface<T>,
+    q: Point3<T>,
+    band: Band,
+) -> Option<(f64, f64)> {
+    let approx = wall.approx()?;
+    let stated = approx.screw()?;
+    let net = approx.screw_net()?;
+    let read = |x: T| Some(Interval::point(x.point_value()?));
+    let frame = &stated.screw.frame;
+    let (from, axis) = (q - frame.origin(), frame.axis());
+    let height = read(from.x)? * read(axis.x)?
+        + read(from.y)? * read(axis.y)?
+        + read(from.z)? * read(axis.z)?;
+    let room = Interval::point(band.escalate()) * Interval::integer(2)
+        + Interval::point(net.height_slack());
+    let rows = |h: Interval| Some(h / read(stated.rise)? * Interval::point(net.chart_end()));
+    let ends = |h: Interval| Some((certified_lo(rows(h)?), certified_hi(rows(h)?)));
+    let (a, b) = (ends(height - room)?, ends(height + room)?);
+    let (lo, hi) = (min_bound(a.0, b.0), max_bound(a.1, b.1));
+    (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
 }
 
 struct Standing<'a, T: Real> {

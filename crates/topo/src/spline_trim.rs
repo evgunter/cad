@@ -439,6 +439,50 @@ fn refined_by_plans<T: Decide<Value = T>, const N: usize>(
 /// generic over [`Decide`]. `geom_brep`'s spline incidence test cuts the
 /// same way (`work/splice/the-spline-chart-cell-walk-is-written-twice.md`).
 pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Option<Vec<Patch<T>>> {
+    cells_over(chart, None)
+}
+
+/// **The cells of [`bezier_cells`] whose `v` spans meet `near`**, each cut
+/// out of its own span's control points ([`span_points`]) and no other
+/// cell cut; empty where none does.
+pub(crate) fn bezier_cells_near<T: Decide<Value = T>>(
+    chart: &NurbsSurface<T>,
+    near: (f64, f64),
+) -> Option<Vec<Patch<T>>> {
+    cells_over(chart, Some(near))
+}
+
+/// The control points of the Bézier piece of `row` over the knot span
+/// `span`, both ends of it among them: point `k` is the row's blossom with
+/// `k` of its arguments the span's end and the rest its start, each step a
+/// [`blend`] at a ratio of knots in `[0, 1]`.
+fn span_points<T: Decide, const N: usize>(
+    knots: &Knots<T>,
+    row: &[Control<T, N>],
+    span: usize,
+) -> Vec<Control<T, N>> {
+    let (p, t) = (knots.degree(), knots.values());
+    let first = span - p;
+    (0..=p)
+        .map(|k| {
+            let mut points = row[first..=span].to_vec();
+            for r in 1..=p {
+                let at = if r <= p - k { t[span] } else { t[span + 1] };
+                for j in (r..=p).rev() {
+                    let (lo, hi) = (t[first + j], t[first + j + p + 1 - r]);
+                    points[j] = blend(points[j - 1], points[j], (at - lo) / (hi - lo));
+                }
+            }
+            points[p]
+        })
+        .collect()
+}
+
+/// [`bezier_cells`] over every `v` span, or those that meet `near`.
+fn cells_over<T: Decide<Value = T>>(
+    chart: &NurbsSurface<T>,
+    near: Option<(f64, f64)>,
+) -> Option<Vec<Patch<T>>> {
     let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
     let (pu, pv) = (ku.degree(), kv.degree());
     let (nu, nv) = chart.control_counts();
@@ -469,15 +513,36 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
         let at = |x: T, c: T| (x - c) * w;
         [at(p.x, centre.x), at(p.y, centre.y), at(p.z, centre.z), w]
     };
-    let rows: Vec<Vec<Control<T, 4>>> = (0..nu)
-        .map(|i| {
-            refined(
-                kv,
-                (0..nv).map(|j| homogeneous(i * nv + j)).collect(),
-                &bezier_insertions(kv)?,
-            )
-        })
-        .collect::<Option<_>>()?;
+    let (bu, mut bv) = (ku.breakpoint_values()?, kv.breakpoint_values()?);
+    let row =
+        |i: usize| -> Vec<Control<T, 4>> { (0..nv).map(|j| homogeneous(i * nv + j)).collect() };
+    let rows: Vec<Vec<Control<T, 4>>> = match near {
+        None => (0..nu)
+            .map(|i| refined(kv, row(i), &bezier_insertions(kv)?))
+            .collect::<Option<_>>()?,
+        Some((lo, hi)) => {
+            let t: Vec<f64> = kv.values().iter().map(|x| x.value_channel()).collect();
+            let spans: Vec<usize> = (pv..nv)
+                .filter(|&k| t[k] < t[k + 1] && t[k] <= hi && lo <= t[k + 1])
+                .collect();
+            let (Some(&first), Some(&last)) = (spans.first(), spans.last()) else {
+                return Some(Vec::new());
+            };
+            bv.retain(|&b| t[first] <= b && b <= t[last + 1]);
+            (0..nu)
+                .map(|i| {
+                    let row = row(i);
+                    let mut points: Vec<Control<T, 4>> = Vec::new();
+                    for &span in &spans {
+                        // A span starts where the one before it ends.
+                        points.truncate(points.len().saturating_sub(1));
+                        points.extend(span_points(kv, &row, span));
+                    }
+                    points
+                })
+                .collect()
+        }
+    };
     let nv = rows.first()?.len();
     let add_u = bezier_insertions(ku)?;
     let columns: Vec<Vec<Control<T, 4>>> = (0..nv)
@@ -489,7 +554,6 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
     if !columns.iter().flatten().all(|h| h[3].structure_positive()) {
         return None;
     }
-    let (bu, bv) = (ku.breakpoint_values()?, kv.breakpoint_values()?);
     let (cu, cv) = (bu.len() - 1, bv.len() - 1);
     if nu != cu * pu + 1 || nv != cv * pv + 1 {
         return None;
@@ -2780,6 +2844,20 @@ fn screw_stretch<T: Decide>(surface: &Surface<T>) -> Option<geom_brep::ChartStre
         sup_v: read.sup_v.without_tangent(),
         area_inf: read.area_inf.without_tangent(),
     })
+}
+
+/// **The cells that a trim's readings of `surface` are handed**
+/// ([`Trim::of`], [`Trim::place`]), on its `chart`: every one, or none
+/// where one stretch bounds every window and no reading asks for a cell
+/// ([`screw_stretch`]).
+pub(crate) fn trim_cells<T: Decide>(
+    surface: &Surface<T>,
+    chart: &NurbsSurface<T>,
+) -> Option<Vec<Patch<T::Value>>> {
+    match screw_stretch(surface) {
+        Some(_) => Some(Vec::new()),
+        None => bezier_cells(&chart.value_view()),
+    }
 }
 
 /// What a window's arms are ([`window_arms`]), the in-band one where one
