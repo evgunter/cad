@@ -1716,7 +1716,7 @@ pub(crate) mod tests {
     /// escalation and said loudly, `None` for the row to pass over: at
     /// ε `10⁻⁶` a circle `d = 10⁻⁶` from the pole puts the second ball's
     /// vertex `1.4·10⁻⁶` from the first's face, inside the band
-    /// (`topo::ReduceRead::VertexFaceSide`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
+    /// (`topo::VertexFaceRead::Curved`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
     /// edge's azimuth period `1.25·10⁻¹²` from a full turn, inside the
     /// band (`geom_brep::ProjectedRead::AzimuthPeriod`,
     /// `work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`);
@@ -1745,7 +1745,7 @@ pub(crate) mod tests {
         let eps = tol.get().eps;
         #[allow(clippy::float_cmp)]
         let refused = if d <= 1e-6 && at_row(eps, &[1e-6]) {
-            Some(topo::ReduceRead::VertexFaceSide.erased())
+            Some(topo::VertexFaceRead::Curved.erased())
         } else if d == 1e-5 && spin == 0.0 && at_row(eps, &[test_utils::least_eps()]) {
             Some(geom_brep::ProjectedRead::AzimuthPeriod.erased())
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {

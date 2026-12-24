@@ -448,7 +448,7 @@ fn a_circle_round_a_torus_tube_comes_near_a_parallel_once() {
     let about = |r: f64, h: f64| geom::Curve3::Circle(about_z(r, h));
     let top = about(2.0, 0.5);
     let once = |c: &geom::Curve3<f64>, locus: &geom::Curve3<f64>| {
-        super::one_approach_a_meeting(c, &on, locus, band())
+        super::one_approach_a_meeting(c, &on, locus, band()).unwrap()
     };
     for azimuth in [0.0, 0.7, 3.0] {
         assert!(once(&tube(azimuth, 0.0), &top), "the tube's at {azimuth}");
@@ -462,6 +462,11 @@ fn a_circle_round_a_torus_tube_comes_near_a_parallel_once() {
         );
     }
     assert!(!once(&about(2.5, 0.0), &top), "one about the axis");
+    let gap = 2.0 * (band().zero() * band().escalate()).sqrt();
+    assert!(
+        super::one_approach_a_meeting(&tube(0.7, gap), &on, &top, band()).is_err(),
+        "one leaned by the band's gap is undecided"
+    );
 }
 
 /// **An ellipse in a torus's tangent plane that comes near the tangent
