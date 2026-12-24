@@ -1,0 +1,20 @@
+[package]
+name = "rvh"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[features]
+pins = ["geom-brep/read-pins-testing"]
+[[bin]]
+name = "rvh"
+path = "../src/main.rs"
+[dependencies]
+sweep = { path = "/home/user/rv-base/crates/sweep", features = ["test-support"] }
+topo = { path = "/home/user/rv-base/crates/topo", features = ["test-support"] }
+geom = { path = "/home/user/rv-base/crates/geom" }
+geom-core = { path = "/home/user/rv-base/crates/geom-core", features = ["test-support"] }
+geom-brep = { path = "/home/user/rv-base/crates/geom-brep" }
+profile = { path = "/home/user/rv-base/crates/profile", features = ["test-support"] }
+[profile.release]
+debug-assertions = true
+debug = "line-tables-only"

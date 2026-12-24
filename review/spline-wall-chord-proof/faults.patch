@@ -1,0 +1,92 @@
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 1a9871f31c..6194eab798 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -422,3 +422,9 @@ pub use within_band::WithinBandRead;
+ pub use within_band::{
+     BandReading, BandRefusal, Reader, ScalarLanes, distance_within, edge_operand,
+ };
++
++/// Reviewer's planted faults, one at a time by `RV_FAULT`.
++pub(crate) fn rv_fault(n: u32) -> bool {
++    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *F.get_or_init(|| std::env::var("RV_FAULT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == n
++}
+diff --git a/crates/geom-brep/src/locus_certificate.rs b/crates/geom-brep/src/locus_certificate.rs
+index 6546a19522..89cd68ef23 100644
+--- a/crates/geom-brep/src/locus_certificate.rs
++++ b/crates/geom-brep/src/locus_certificate.rs
+@@ -335,7 +335,7 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
+             back,
+             turn: self.whole_turn(),
+         };
+-        if held.same_content_by(carrier, T::same_value) {
++        if held.same_content_by(carrier, T::same_value) && !(crate::rv_fault(12) && matches!(carrier, Curve3::Periodic(_))) {
+             return self.proved_over((lo, hi)).then_some(run(false));
+         }
+         (held.reversed().same_content_by(carrier, T::same_value) && self.proved_over((-hi, -lo)))
+@@ -531,7 +531,7 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
+             .filter(|c| c.0.recorded.here().is_some() && c.covers(stored, params, pair, band))
+             .find_map(|c| Some((*c, c.images()?, c.run_of(stored, params)?)));
+         if let Some((certificate, images, run)) = found {
+-            let sides = sides(&certificate.0.pair);
++            let sides = if crate::rv_fault(1) { let [a, b] = pair; SplinePair::of([a, b]).unwrap() } else { sides(&certificate.0.pair) };
+             lane.spline_crossing((params, run), sides, images, extent, band)?;
+         }
+         read_or_derive(
+@@ -557,7 +557,9 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
+                     extent: whole,
+                 };
+                 let pair = pair.map(Surface::clone);
+-                Ok(Self::of(stored.clone(), span, pair, band, by, recorded))
++                let recorded = if crate::rv_fault(11) { Replayable::default() } else { recorded };
++                let kept = if crate::rv_fault(10) { read } else { stored };
++                Ok(Self::of(kept.clone(), span, pair, band, by, recorded))
+             },
+             |held| held.prove_again(lane),
+         )
+@@ -1615,4 +1617,5 @@ mod tests {
+         assert!(!read, "Sym reads its own support");
+         assert!(!0.0_f64.same_value(-0.0), "f64 compares bits");
+     }
++    include!("/home/user/rv-probes/locus_probe.rs");
+ }
+diff --git a/crates/geom-brep/src/props/quad/trimmed.rs b/crates/geom-brep/src/props/quad/trimmed.rs
+index 4e6039d1c2..ceb4d9ae63 100644
+--- a/crates/geom-brep/src/props/quad/trimmed.rs
++++ b/crates/geom-brep/src/props/quad/trimmed.rs
+@@ -2451,7 +2451,7 @@ fn knot_met(vbreaks: &[f64], middle: Interval, slack: f64) -> Option<(f64, f64)>
+         .windows(2)
+         .map(|w| (w[0], w[1]))
+         .filter(|&(k0, k)| k0 < k && reach.lo() <= k && k <= reach.hi())
+-        .min_by(|a, b| off(a.1).total_cmp(&off(b.1)))
++        .min_by(|a, b| if crate::rv_fault(4) { off(b.1).total_cmp(&off(a.1)) } else { off(a.1).total_cmp(&off(b.1)) })
+ }
+ 
+ /// **A piece whose chord runs along a `v`-knot**, tilted across it by a
+@@ -2483,7 +2483,10 @@ fn knot_piece(
+     let g_uu = integrand.column_uu(inner, column, cu_piece, top);
+     let over_u = Collapse::Over(ParamRange::certified(piece)?);
+     let strip = Collapse::Over(ParamRange::certified(Interval::hull(top, band))?);
++    let strip = if crate::rv_fault(5) { Collapse::Over(ParamRange::certified(top)?) } else { strip };
++    let g_uu = if crate::rv_fault(2) { pt(0.0) } else { g_uu };
+     let off = ((band - top) * integrand.f(over_u, strip)).mag();
++    let off = if crate::rv_fault(7) { 0.0 } else { off };
+     Some(Piece::Rule {
+         value: h * (g + Interval::from_bounds(-off, off)),
+         remainder: h.sqr() * h / pt(24.0) * g_uu + h * inner_rem,
+@@ -2522,7 +2525,7 @@ fn composite_piece(
+                 inner,
+                 &Column::under(vbreaks, cell),
+                 cell.1,
+-                band,
++                if crate::rv_fault(3) { chord.ell(pt(m)) } else { band },
+                 (p, q),
+             );
+         }
+@@ -9394,4 +9397,5 @@ mod tests {
+             }
+         }
+     }
++    include!("/home/user/rv-probes/trimmed_probe.rs");
+ }
