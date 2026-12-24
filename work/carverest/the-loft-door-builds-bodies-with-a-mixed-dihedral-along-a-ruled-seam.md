@@ -123,3 +123,11 @@ key Enter
 settle
 dump
 ```
+
+**Radius 0.7 no longer avoids it** (2026-12-24, PR 10499's lane).
+`three_sections_of_different_counts_come_to_one`, with its hexagon at 0.7 as
+written, fails on main at `d29b9aae7` (`:801`): the order rectangle, circle,
+hexagon, drawn as outlines and followed as worded, is refused at rest, with
+four edges convex on one side and concave on the other. So the statement
+above that every order builds at 0.7 is false there. The row is in the slow
+set. The cause is unknown and it is not bisected.
