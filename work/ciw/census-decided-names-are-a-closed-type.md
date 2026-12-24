@@ -41,9 +41,17 @@ From PR 8965 (Q7b, Ev: direction approved, no `[ev]` PR needed unless the design
 
 **2026-12-24, step 2 is on main, and the close-out's plan.** geom-brep's and topo's conversions landed together (PRs 10061 and 10065, merge `b55a07373e`), and with them went the last two rosters that ran the source-reading census. Until the string arm goes, a new `decide("a_name", …)` in any crate compiles and nothing reports it. The close-out lands in pieces: (1) `scripts/gates/decision-enums-named-once.sh`, which refuses two decision enums of one name in one crate; (2) geom-core's token accessor and test stand-ins; (3) each crate's readers compare the token; (4) `Indeterminate::predicate` holds the token and the string arm goes, which makes every string name left a compile error; (5) the census code in `test_utils::source`, which has no caller, is deleted.
 
-What the rosters caught and the closed type does not, to settle in the close-out or leave here:
+**2026-12-24, the string arm goes.** `Indeterminate::predicate`, the K stream, the verdict channel and every table hold `geom_core::Predicate`, a token of the variant's key and its enum's type. A decide door takes a variant, or `geom_core::Handed` where the decision comes from outside the reader (a measurement's question, or the record of an earlier verdict). A string does not compile at any of them. `decision.rs` holds that as a `compile_fail` example.
 
-- a declared variant that no site decides (`decisions!` lists every variant in `ALL`, so rustc's `dead_code` does not report one);
-- an old name inside a longer expected string, such as `contains("pm_census_…")`: it compiles and matches nothing;
-- a decision that a `_` arm of topo's `decision_words` leaves without words;
-- an `Indeterminate` built by hand under a real decision that no door took. In topo's Boolean code `BooleanError::Escalated` has public fields, so a site there can raise one decision under another's key until `work/ciw/census-a-witness-yields-its-own-decision.md` lands.
+What the rosters caught, and what holds it now:
+
+- *a name no module declares*: a compile error;
+- *two decisions under one name*: `scripts/gates/decision-enums-named-once.sh`, which compares the tree with itself and keeps no list;
+- *a decision left without words by a `_` arm of topo's `decision_words`*: the function denies `clippy::wildcard_enum_match_arm`, and its 27 wildcards are written out (169 variants).
+
+What nothing holds:
+
+- **a declared variant that no site decides.** `decisions!` builds every variant in `ALL`, so rustc's `dead_code` does not report one, whatever the enum's visibility: on a copy of the macro the lint fires without `ALL` and is silent with it. One scan of 1,905 variants found one, `TorusCoincidenceRead::Floor`, now deleted;
+- **an old name inside a longer expected string**, such as `contains("pm_census_…")`: it compiles and matches nothing. The tree was searched for every retired name before the arm went, and none is left where a kernel decision is compared;
+- **an `Indeterminate` built by hand under a real decision that no door took**, since its fields are public;
+- **a Boolean refusal under another question's key.** `BooleanError::Escalated` has public fields, so a site in `crates/topo/src/boolean` can still raise one decision under another's key, until `work/ciw/census-a-witness-yields-its-own-decision.md` lands.
