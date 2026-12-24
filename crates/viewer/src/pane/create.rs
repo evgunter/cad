@@ -3635,6 +3635,10 @@ impl ViewerBehavior<'_> {
                 }),
         };
         let heard = offers.heard.into_iter().find(|_| edit && lead.is_none());
+        // Only at a press: the tool is set aside for the editor there.
+        if lead.is_none() && heard.is_none() {
+            return;
+        }
         let drafts = &mut *self.drafts;
         let news = self.tools.edit_in_the_way(|tools| {
             lead.and_then(|lead| drafts.take_lead(lead, tools, doc))
