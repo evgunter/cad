@@ -76,8 +76,10 @@ face.
 ## DM3 — A member is read by index; a split's halves are ports
 
 - **A split defines two `Body` outputs**, `above` and `below`, each a
-  variable with its own table of names. A name is scoped by the variable
-  that holds its body (N1), so a half's names do not spell the half.
+  variable with its own table of names. What the split only passes on
+  keeps its name, and the variable says which half it is read in. What
+  the split makes or divides says its half (N1), since the halves can
+  meet again in one body.
   Reading the split as a whole names no one output, and refuses.
 - **A member of a family is read as `xs[i]`**, one `Count` expression
   per index, inside a binder or outside one, and that is the only way to

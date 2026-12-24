@@ -1512,11 +1512,11 @@ operand stays a first-class value after a boolean reads it.
 result is its operand except where the operation changed it: the cells it
 made, divided, trimmed or removed. Everything else that the result holds
 is the operand's (its cells, its names, and the facts that its finish
-kept), and is neither computed nor decided again. So an operation's work grows with what it
-changes and with what lies near that, and not with the body that it is
-applied to, and a run of small operations costs the sum of them. A first
-finish, and an operation that alters the whole body, cost the whole body.
-The means:
+kept), and is neither computed nor decided again. So an operation's work
+grows with what it changes and with what lies near that, and not with the
+body that it is applied to, and a run of small operations costs the sum of
+them. A first finish, and an operation that alters the whole body, cost
+the whole body. The means:
 
 - a fact is kept with its support ([one-way.places]);
 - a finished body carries a spatial index, so that a search starts at
@@ -2097,9 +2097,10 @@ The rules here bind every component. How `editor-core` keeps them is
   into a document of its own, and back, is a pair of refactors that
   compute no frame and return values plus edit lists.
   Split-then-evaluate equals the unsplit evaluation at structural
-  identity, and at name-resolution identity up to the instance's mark. Inline-of-split, with the identity placement
-  it lands flattened into its target, returns the document split was
-  given, up to minted ids and order.
+  identity, and at name-resolution identity up to the instance's mark.
+  Inline-of-split, with the identity placement it lands flattened into
+  its target, returns the document split was given, up to minted ids and
+  order.
 
 ### Units `[units]`
 
