@@ -1701,7 +1701,8 @@ pub(crate) mod margin_rows {
     /// ([`super::Near`]) whose station is the piece's middle:
     /// - the feet of a segment `0.6` long beside the edge at `y = ∓3ε`
     ///   (the set read at no reach): `Outside`, `Inside`, where the cell
-    ///   spanning the same segment, read by its ball, is `Undecided`;
+    ///   spanning the same segment, whose ball meets the edge and whose
+    ///   side does not, is `Inside`;
     /// - at `y = ∓ε/2`: `Undecided`, within the stop's error;
     /// - a segment across the edge: `Undecided`;
     /// - a segment leaving the edge's line at a thousandth of a radian,
@@ -1807,8 +1808,8 @@ pub(crate) mod margin_rows {
                 (v0.min(v1), v0.max(v1)),
                 band()
             ),
-            CellRegion::Undecided,
-            "the cell spanning the 3ε segment, by its ball"
+            CellRegion::Inside,
+            "the cell spanning the 3ε segment, by its side, though its ball meets the edge"
         );
     }
 
@@ -3498,9 +3499,10 @@ pub(crate) mod margin_rows {
     /// thousandth off its apex out to `0.5` over two radians, a ball and a drum
     /// over as much. Every point of a 41×41 lattice of the cell, its sides
     /// included, stands within the slab's half width, at a point carrier and one
-    /// whose numbers are a millionth wide. On each the partials at the centre
-    /// alone would leave some point out, by over a hundredth of that width. Red
-    /// where the partials are read at the centre.
+    /// whose numbers are a millionth wide. On all but the drum the partials at
+    /// the centre alone would leave some point out, by over a hundredth of that
+    /// width (a drum's chord is shorter than its arc). Red where the partials are
+    /// read at the centre.
     #[test]
     fn a_slab_holds_the_whole_of_a_strongly_bent_cell() {
         let at = |x: f64| Interval::from_bounds(x, x);
@@ -3572,7 +3574,11 @@ pub(crate) mod margin_rows {
                         }
                     }
                 }
-                assert!(missed, "{what}: its bend leaves a slab read at the centre");
+                assert_eq!(
+                    missed,
+                    what != "a drum",
+                    "{what}: whether its bend leaves a slab read at the centre"
+                );
             }
         }
     }
