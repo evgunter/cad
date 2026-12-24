@@ -147,18 +147,24 @@ fn orders(
     [topo::union(a, b, tol), topo::union(b, a, tol)]
 }
 
-/// A refusal that says a reading was undecided, that the boolean doesn't
-/// split a spline edge at a point, or that a strip some zeros wide can't be
-/// described, and no fault.
-fn undecided(e: &BooleanError) -> bool {
-    matches!(
-        e,
+/// Whether `pose`, `zeros` from the trim, may refuse as `e`: at any pose
+/// where a reading is undecided. Along the trim within half a zero of it,
+/// also where a spline edge would be split at a point, which the boolean
+/// doesn't do. And 30 zeros inside it, where the strip left between the
+/// brick and the rim has no description.
+fn may_refuse(pose: &str, zeros: f64, e: &BooleanError) -> bool {
+    match e {
         BooleanError::Escalated { .. }
-            | BooleanError::CurvedPierceEscalated { .. }
-            | BooleanError::SplineCrossingUnsettled { .. }
-            | BooleanError::PointSplitCarrierUnsupported { .. }
-            | BooleanError::CrossingInsertion { .. }
-    )
+        | BooleanError::CurvedPierceEscalated { .. }
+        | BooleanError::SplineCrossingUnsettled { .. } => true,
+        BooleanError::PointSplitCarrierUnsupported { .. } => {
+            pose.contains("along") && zeros.abs() <= 0.5
+        }
+        BooleanError::CrossingInsertion { .. } => {
+            pose == "along, out" && (zeros + 30.0).abs() < 0.5
+        }
+        _ => false,
+    }
 }
 
 /// The square loft kept at `kept`, united with `brick`, each order right.
@@ -229,7 +235,11 @@ fn an_upright_edge_through_the_corner_meets_it_where_it_is_still_there() {
 
 /// **An edge that lies in a wall still there, or grazes it, refuses**: the
 /// same bricks on the whole lofts. Its boxes are the face's own, so none is
-/// left out. Red where one builds: hold it to its volume then.
+/// left out. On the square loft it lies in the wall
+/// (`work/sectarms/an-edge-lying-in-a-spline-wall-along-a-stretch-refuses.md`),
+/// and on the round one it grazes the wall
+/// (`work/splice/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses.md`).
+/// Red where one builds: hold it to its volume then.
 #[test]
 fn an_edge_lying_in_a_wall_still_there_refuses() {
     let tol = Tol::witness();
@@ -285,12 +295,11 @@ fn an_edge_beside_the_trim_refuses_or_is_right() {
             continue;
         };
         for (name, at) in BY_THE_CORNER {
-            let name = format!("{name}, {zeros} zeros");
+            let (pose, name) = (name, format!("{name}, {zeros} zeros"));
             let want = kept.square_within(ALL) + volume(at) - kept.square_within(at);
             for united in orders(&body, &a_brick(at, tol), tol) {
                 if let Err(e) = right(&name, united, want, tol) {
-                    println!("{name}: {e:?}");
-                    assert!(undecided(&e), "{name}: {e:?}");
+                    assert!(may_refuse(pose, zeros, &e), "{name}: {e:?}");
                 }
             }
         }
@@ -327,12 +336,11 @@ fn an_edge_ending_on_the_trim_or_along_it_refuses_or_is_right() {
                 [(-0.5, 2.0), (-0.2, 1.3 + d), (0.5, 1.5)],
             ),
         ] {
-            let name = format!("{name}, {zeros} zeros");
+            let (pose, name) = (name, format!("{name}, {zeros} zeros"));
             let want = kept.square_within(ALL) + volume(at) - kept.square_within(at);
             for united in orders(body, &a_brick(at, tol), tol) {
                 if let Err(e) = right(&name, united, want, tol) {
-                    println!("{name}: {e:?}");
-                    assert!(undecided(&e), "{name}: {e:?}");
+                    assert!(may_refuse(pose, zeros, &e), "{name}: {e:?}");
                 }
             }
         }
