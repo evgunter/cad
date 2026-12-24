@@ -1477,11 +1477,12 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
 }
 
 /// **What a drawn piece lies on**: a straight segment's line, through
-/// its ends, or an arc's circle.
+/// its ends, an arc's circle, or an ellipse arc's ellipse.
 #[derive(Clone, Copy, Debug)]
 enum Carrier {
     Line(Point2<f64>, Point2<f64>),
     Circle(Point2<f64>, f64),
+    Ellipse(geom_core::Ellipse2<f64>),
 }
 
 impl Carrier {
@@ -1489,7 +1490,7 @@ impl Carrier {
         match segment {
             Segment::Line => Self::Line(from, to),
             Segment::Arc(a) => Self::Circle(a.centre, a.radius),
-            &profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
+            Segment::Ellipse(e) => Self::Ellipse(*e),
         }
     }
 
@@ -1507,6 +1508,12 @@ impl Carrier {
             }
             (Self::Circle(c, r), Self::Circle(d, q)) => {
                 c.distance(d) + (r - q).abs() <= 1e-9 * (1.0 + r)
+            }
+            (Self::Ellipse(e), Self::Ellipse(f)) => {
+                let turn = (e.principal.get() - f.principal.get()).norm();
+                let size = (e.semi_u - f.semi_u).abs() + (e.semi_v - f.semi_v).abs();
+                e.centre.distance(f.centre) + size + turn * e.semi_max()
+                    <= 1e-9 * (1.0 + e.semi_max())
             }
             _ => false,
         }

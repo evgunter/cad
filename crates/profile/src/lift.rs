@@ -700,30 +700,31 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
         worst_ulps: 0,
         worst_abs: 0.0,
     };
-    // Each vertex with its leaving segment's stored fields: a line
-    // stores none, an arc its centre, radius and sweep, an ellipse arc
-    // its carrier's numbers and sweep. Two loops whose
-    // segments differ in kind do not correspond. Each value goes with
-    // how far the lift may move it: nothing, but for an ellipse arc's
-    // size and sweep ([`ellipse_slack`]).
+    // Each vertex with its leaving segment's stored fields, and the
+    // values that say whether two are equal: a line stores none, an arc
+    // its centre, radius and sweep, an ellipse arc its carrier's numbers
+    // and sweep. The stored fields are what is compared, except that an
+    // ellipse arc's size and sweep are compared as the points they give
+    // ([`ellipse_values`]). Two loops whose segments differ in kind do
+    // not correspond.
     let rows = |vertices: &[Point2<f64>], segments: &mut dyn Iterator<Item = Segment<f64>>| {
         vertices
             .iter()
-            .zip(vertices.iter().cycle().skip(1))
             .zip(segments)
-            .map(|((p, next), segment)| match segment {
-                Segment::Line => [p.x, p.y].map(|x| (x, 0.0)).to_vec(),
-                Segment::Arc(arc) => [p.x, p.y, arc.centre.x, arc.centre.y, arc.radius, arc.sweep]
-                    .map(|x| (x, 0.0))
-                    .to_vec(),
+            .map(|(p, segment)| match segment {
+                Segment::Line => (vec![p.x, p.y], vec![p.x, p.y]),
+                Segment::Arc(arc) => {
+                    let row = vec![p.x, p.y, arc.centre.x, arc.centre.y, arc.radius, arc.sweep];
+                    (row.clone(), row)
+                }
                 Segment::Ellipse(e) => {
                     let u = e.principal.get();
-                    let (size, turn) = ellipse_slack(*p, *next, e);
-                    let mut row = [p.x, p.y, e.centre.x, e.centre.y, u.x, u.y]
-                        .map(|x| (x, 0.0))
-                        .to_vec();
-                    row.extend([(e.semi_u, size), (e.semi_v, size), (e.sweep, turn)]);
-                    row
+                    let shared = vec![p.x, p.y, e.centre.x, e.centre.y, u.x, u.y];
+                    let mut stored = shared.clone();
+                    stored.extend([e.semi_u, e.semi_v, e.sweep]);
+                    let mut values = shared;
+                    values.extend(ellipse_values(*p, e));
+                    (stored, values)
                 }
             })
             .collect::<Vec<_>>()
@@ -741,22 +742,23 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
     if want_rows
         .iter()
         .zip(&got_rows)
-        .any(|(w, g)| w.len() != g.len())
+        .any(|((w, _), (g, _))| w.len() != g.len())
     {
         return Verdict::incomparable();
     }
-    for (w, g) in want_rows.into_iter().zip(got_rows) {
-        for ((x, slack), (y, _)) in w.into_iter().zip(g) {
+    for ((w, w_values), (g, g_values)) in want_rows.into_iter().zip(got_rows) {
+        for (x, y) in w.into_iter().zip(g) {
             if x.to_bits() != y.to_bits() {
                 verdict.bit_identical = false;
             }
-            let gap = ulps(x, y);
+            verdict.worst_ulps = verdict.worst_ulps.max(ulps(x, y));
             let abs = (x - y).abs();
-            verdict.worst_ulps = verdict.worst_ulps.max(gap);
             if abs > verdict.worst_abs {
                 verdict.worst_abs = abs;
             }
-            if gap > VALUE_EQUAL_ULPS && abs > VALUE_EQUAL_ABS.max(slack) {
+        }
+        for (x, y) in w_values.into_iter().zip(g_values) {
+            if ulps(x, y) > VALUE_EQUAL_ULPS && (x - y).abs() > VALUE_EQUAL_ABS {
                 verdict.equal = false;
             }
         }
@@ -764,34 +766,21 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
     verdict
 }
 
-/// **How far writing an ellipse arc back moves its semi-axes, in
-/// metres, and its sweep, in radians**, at most, from its ends `a` and
-/// `b`.
+/// **An ellipse arc's size and sweep, as what they do to the loop**: the
+/// ratio of its semi-axes, the way round it runs from `from`, and the
+/// point it ends at. With its centre and direction these fix it: one
+/// ellipse of that shape passes through that point, and its sweep is
+/// under a turn.
 ///
-/// `ellipse_to` states a ratio and no size, so the replay reads the size
-/// off the start, whose offset from the centre is rounded at the greatest
-/// coordinate. Undoing a stretch by `factor` divides that rounding by it,
-/// so a semi-axis moves by the rounding times the ellipse's aspect ratio.
-/// Each end's foot moves along the ellipse by no more than the ellipse
-/// moved, which is an angle at the ellipse's speed there. The loop holds
-/// its own size no better than its vertices do, so a difference inside
-/// this is no defect of the lift.
-fn ellipse_slack(a: Point2<f64>, b: Point2<f64>, e: geom_core::Ellipse2<f64>) -> (f64, f64) {
-    let far = [a, b, e.centre]
-        .into_iter()
-        .flat_map(|p| [p.x, p.y])
-        .chain([e.semi_u, e.semi_v])
-        .fold(0.0, |far: f64, x| far.max(x.abs()));
-    let size = ELLIPSE_SLACK_ULPS * f64::EPSILON * far * (e.semi_max() / e.semi_min());
-    let slowness = |p| 1.0 / e.conjugate(e.phase_at(p)).norm();
-    (size, size * (slowness(a) + slowness(b)))
+/// `ellipse_to` states a ratio and no size, so a replay reads the size
+/// off the start, and undoing a stretch by `factor` divides that vertex's
+/// rounding by it. The loop holds its semi-axes no better than that, so
+/// they are ill-conditioned to compare, and these are not: a point of the
+/// arc is held as well as a vertex is.
+fn ellipse_values(from: Point2<f64>, e: geom_core::Ellipse2<f64>) -> [f64; 4] {
+    let end = e.landing(from);
+    [e.semi_u / e.semi_v, e.sweep.signum(), end.x, end.y]
 }
-
-/// The rounding of an ellipse arc's start and end read about its centre,
-/// in ulps of the greatest coordinate: the offset's two components, the
-/// products and sum that turn each into the principal frame, the quotient
-/// by the factor and the length, each half an ulp, at both ends.
-const ELLIPSE_SLACK_ULPS: f64 = 16.0;
 
 /// Distance in representable doubles, via the standard monotone
 /// total-order key (no casts, no overflow).
@@ -880,5 +869,48 @@ mod tests {
         assert!(!dropped.equal, "dropped: a joint the replay lost");
         let kept = compare(&source(vec![2]), &replay(vec![2]));
         assert!(kept.equal && kept.bit_identical, "kept: one loop");
+    }
+
+    /// **Two ellipse arcs compare equal only where they are one arc**: a
+    /// replay whose ellipse arc has another width, another size, runs
+    /// further or runs the other way round to the same end is another
+    /// loop.
+    ///
+    /// Red if the comparator leaves out an ellipse arc's ratio, its end
+    /// or its way round.
+    #[test]
+    fn an_ellipse_arc_compares_by_its_size_and_its_sweep() {
+        use core::f64::consts::{FRAC_PI_2, PI, TAU};
+        let of = |(semi_u, semi_v, sweep): (f64, f64, f64)| {
+            let arc = Segment::Ellipse(geom_core::Ellipse2 {
+                centre: Point2::new(0.0, 0.0),
+                principal: geom_core::UnitVec2::exact_x(),
+                semi_u,
+                semi_v,
+                sweep,
+            });
+            ProfileLoop::from_chain([
+                (Point2::new(2.0, 0.0), arc),
+                (Point2::new(0.0, 1.0), Segment::Line),
+            ])
+        };
+        let compared = |drawn, replayed| {
+            let drawn = Source {
+                loop_: of(drawn),
+                tangent: vec![],
+            };
+            compare(&drawn, &ConstructedLoop::fixture(of(replayed), vec![]))
+        };
+        let quarter = (2.0, 1.0, FRAC_PI_2);
+        assert!(compared(quarter, quarter).bit_identical);
+        for (what, drawn, replayed) in [
+            // A half ellipse's two ends say nothing of its width.
+            ("its width", (2.0, 1.0, PI), (2.0, 1.0 + 1e-6, PI)),
+            ("its size", quarter, (2.0 + 2e-6, 1.0 + 1e-6, FRAC_PI_2)),
+            ("its sweep", quarter, (2.0, 1.0, FRAC_PI_2 + 1e-6)),
+            ("its way round", quarter, (2.0, 1.0, FRAC_PI_2 - TAU)),
+        ] {
+            assert!(!compared(drawn, replayed).equal, "{what}");
+        }
     }
 }

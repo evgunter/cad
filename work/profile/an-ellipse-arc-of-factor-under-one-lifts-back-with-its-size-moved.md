@@ -22,9 +22,11 @@ Of 1000 random legs at each distance from the origin, reversed and lifted:
 | 1 km | 0.5 | 975 | 1 | 1.4e-12 |
 | 1 km | a circle | 982 | 0 | 1.4e-12 |
 
-The lift no longer calls such a loop a mismatch: it allows what this
-rounding can do (`ellipse_slack`, `crates/profile/src/lift.rs`), and
-answers `ValueEqual`. The movement itself is what this row is for.
+The lift no longer calls such a loop a mismatch. It compares an ellipse
+arc's size and sweep by the points that they give (`ellipse_values`,
+`crates/profile/src/lift.rs`), which the loop does hold, and answers
+`ValueEqual`. The movement
+itself is what this row is for.
 
 **Writing the stretch along the longer axis, by a factor over 1, does not
 do it as things stand.** The leg stores the axis that it was written along
