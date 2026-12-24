@@ -1225,12 +1225,27 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
             return Ok(None);
         };
         self.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)?;
+        self.rest_plane_on(token.kept, margin);
         Ok(Some(crate::OwnRow::of_faces(
             [first, second],
             crate::Relation::SameOriented,
             crate::DecisionSite::SmoothJoin,
             margin,
         )))
+    }
+
+    /// **The plane at `kept` as the record both faces wear while `join`
+    /// is zero** ([`Decide::resting_on`]): it is the moved face's own only
+    /// then. The recorded row's site is one the coincidence lint does not
+    /// read ([`crate::DecisionSite::SmoothJoin`]), so the record itself
+    /// carries the Zero to whatever reads the plane.
+    fn rest_plane_on(&mut self, kept: SurfaceKey, join: MarginDiag) {
+        let Some(slot) = self.surfaces.get_mut(kept) else {
+            return;
+        };
+        if let Ok(plane @ geom::Surface::Plane { .. }) = slot.described() {
+            *slot = crate::euler::plain_resolved(geom_core::scalar_map::resting_on(plane, join));
+        }
     }
 }
 

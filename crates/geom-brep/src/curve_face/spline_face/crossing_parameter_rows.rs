@@ -146,7 +146,7 @@ fn settle_answers_one_way_or_refuses_on_the_boxes_that_hold_one_meeting() {
     for t in [early, at_end, in_gap] {
         let got = settled((a, b), vec![holding_cell(t)]);
         assert!(
-            matches!(got, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootAtEnd.key())),
+            matches!(got, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootAtEnd.erased())),
             "the end lies within the reach of the box about {t}: {got:?}"
         );
     }
@@ -187,7 +187,7 @@ fn a_box_past_the_end_refuses_wherever_its_middle_is() {
     ] {
         let got = boxed(lo, hi);
         assert!(
-            matches!(got, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootAtEnd.key())),
+            matches!(got, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootAtEnd.erased())),
             "the box ({lo}, {hi}) holds the end: {got:?}"
         );
     }
@@ -216,7 +216,7 @@ fn two_meetings_are_parted_with_their_boxes_lengths() {
     };
     let refused = read(10.0 * ZERO);
     assert!(
-        matches!(refused, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootsApart.key())),
+        matches!(refused, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootsApart.erased())),
         "the boxes' reaches overlap: {refused:?}"
     );
     let found = read(0.5 * ZERO).unwrap();
@@ -343,7 +343,7 @@ fn at_interval_the_leaf_places_its_meeting_as_its_witness_does_or_refuses() {
     );
     let of_leaf = settle(&fat_line, &fat, &ended(&leaf, near), band());
     assert!(
-        matches!(of_leaf, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootAtEnd.key())),
+        matches!(of_leaf, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootAtEnd.erased())),
         "the near end lies within the leaf's reach: {of_leaf:?}"
     );
 }

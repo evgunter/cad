@@ -421,11 +421,8 @@ fn an_in_band_closed_form_gives_way_to_the_measured_row_at_interval() {
 /// The whole turn in four sub-arcs, the `u` boundaries one ruling. A rim
 /// clear of the seam reads its row over the branch the edge lies on, and
 /// clears limbs 1 and 2; one across the seam lies on no single arc of
-/// the row, so no exact image holds it, and its derived image refuses
-/// typed: the carrier crosses a side the wall closes across, and its
-/// path continues in the chart's cover, which the image does not follow
-/// yet
-/// (`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`).
+/// the row, so no exact image holds it: its derived image runs on past the
+/// seam in the chart's cover, and clears the same two limbs.
 #[test]
 fn a_closed_ring_reads_the_arc_its_rim_lies_on() {
     let tau = core::f64::consts::TAU;
@@ -443,12 +440,8 @@ fn a_closed_ring_reads_the_arc_its_rim_lies_on() {
     );
     let across = limbs(&carrier, (-0.2, 0.4), &a, &b);
     assert!(
-        matches!(
-            across,
-            Err(PlaneNurbsRefusal::WallImage(geom_brep::WallImageStop::ClosedSide { t }))
-                if t.abs() < 1e-3
-        ),
-        "a rim across the seam crosses a closed side of its chart: {across:?}"
+        tube_along_row(&across, 0),
+        "a rim across the seam clears limbs 1 and 2 in the chart's cover: {across:?}"
     );
 }
 

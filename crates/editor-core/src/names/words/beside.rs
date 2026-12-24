@@ -15,9 +15,12 @@
 //!   Extrude 1 in left", "… in Split 1's above").
 //! - Two features shown alike are one and another: "the end cap of one
 //!   Extrude", "the end cap of another Extrude".
+//! - An entity that came in through an instance is said as that instance's
+//!   copy of it ([`super::LeafRole`]), so copies of one part read apart by
+//!   their instances: "pin 1's copy of the end cap of Extrude 1".
 //! - Two entities of one body still alike are one and "another such face".
 
-use crate::spoken::Speaker;
+use crate::spoken::{SiteSpeaker, Speaker};
 use crate::var::VarId;
 use crate::{RecipeNodeId, Sentence, StableName, sentence};
 
@@ -25,7 +28,7 @@ use crate::{RecipeNodeId, Sentence, StableName, sentence};
 /// off, as the read and which member of it.
 #[derive(Clone, Copy)]
 pub(crate) struct Entity<'n> {
-    /// The read.
+    /// The read, a variable of the document the name is spelled in.
     pub(crate) read: VarId,
     /// Which member of what the read holds.
     pub(crate) member: u32,
@@ -47,14 +50,18 @@ struct Held {
 /// **`entities` in words, told apart** (module docs), in their order.
 ///
 /// `part` is the instance they entered through where they are a part's
-/// own: their names are then spelled in the part's document, which holds
-/// features this speaker does not, so each is said as a piece of the
-/// instance.
+/// own: their names and reads are then the part's document's, whatever
+/// this one holds under the same ids.
 pub(crate) fn told_apart(
     entities: &[Entity<'_>],
     part: Option<RecipeNodeId>,
     by: Speaker<'_>,
 ) -> Vec<Sentence> {
+    // Each is said where it is read; a part's own, at its instance.
+    let said_by: Vec<SiteSpeaker<'_>> = entities
+        .iter()
+        .map(|e| part.map_or_else(|| by.through(e.read), |instance| by.at(instance)))
+        .collect();
     let held: Vec<Held> = entities
         .iter()
         .map(|e| Held {
@@ -64,40 +71,36 @@ pub(crate) fn told_apart(
             carried: super::carried(e.name),
         })
         .collect();
-    let feature = |of: &Held| match part {
-        Some(instance) if by.spoken(of.feature).kind().is_none() => {
-            (sentence!(by.node(instance)), true)
-        }
-        _ => (sentence!(by.node(of.feature)), false),
-    };
-    let features: Vec<(Sentence, bool)> = held.iter().map(feature).collect();
+    // The node that made each, and what tells it from another's as shown.
+    let features: Vec<(Sentence, String)> = entities
+        .iter()
+        .zip(&said_by)
+        .map(|(entity, &by)| super::made_by(entity.name, by))
+        .collect();
     let mut said: Vec<Sentence> = entities
         .iter()
         .enumerate()
         .map(|(i, entity)| {
-            let (feature, piece) = &features[i];
-            let shown = feature.shown();
+            let (feature, shown) = &features[i];
             // The bodies whose feature is shown as this one's is, each once.
             let mut alike: Vec<&Held> = Vec::new();
-            for (other, (theirs, _)) in held.iter().zip(&features) {
-                if theirs.shown() == shown && !alike.contains(&other) {
+            for (other, (_, theirs)) in held.iter().zip(&features) {
+                if theirs == shown && !alike.contains(&other) {
                     alike.push(other);
                 }
             }
             let which = alike.iter().position(|&h| *h == held[i]).unwrap_or(0);
             let copies = alike.iter().all(|h| h.feature == held[i].feature);
-            let of = match (alike.len(), piece) {
-                (1, false) => feature.clone(),
-                (1, true) => sentence!("a piece of ", feature),
-                (_, true) => sentence!(ordinal(which), " piece of ", feature),
-                (_, false) if copies && named_apart(&alike, by) => {
-                    let own = super::own(entity.name, by, feature.clone());
+            let of = match alike.len() {
+                1 => feature.clone(),
+                _ if copies && part.is_none() && named_apart(&alike, by) => {
+                    let own = super::own(entity.name, said_by[i], feature.clone());
                     return sentence!(own, " in ", by.read(entity.read));
                 }
-                (_, false) if copies => sentence!(ordinal(which), " copy of ", feature),
-                (_, false) => sentence!(ordinal(which), " ", feature),
+                _ if copies => sentence!(ordinal(which), " copy of ", feature),
+                _ => sentence!(ordinal(which), " ", feature),
             };
-            super::own(entity.name, by, of)
+            super::own(entity.name, said_by[i], of)
         })
         .collect();
     let same = |i: usize, j: usize| held[i] == held[j] && entities[i].name == entities[j].name;

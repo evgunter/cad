@@ -19,3 +19,4 @@
   and `a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`
   move to REACHHOLD at P0, as one unit: the census at the Boolean's door
   waits on them.
+- 2026-12-23 (from EMBEDGATE, `embedgate/running-sheet-cut`): `the-lune-reading-depends-on-the-corner-fans-quarter-turn-split` is fixed and closed. `link/second_order.rs`: `pair` takes its wedge from the new `held`, which cuts the running sector's fan where its partner ends. No other reading of the link changes.

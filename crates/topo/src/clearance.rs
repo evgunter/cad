@@ -2087,9 +2087,10 @@ pub enum CertificateArm {
     /// plane, parted at second order: across a wedge-0/2π edge (tier 3's
     /// `EdgeClass::End`), and at a vertex two faces share alone with an
     /// edge of each tied there. A pair it does not decide splits, or
-    /// refuses naming it where no depth decides it: no analytic carrier,
-    /// no run, a stuck face, or the vertex of a lens its pencil does not
-    /// read.
+    /// refuses naming it where no smaller cell would decide it: no run, a
+    /// stuck face, two faces with no analytic carrier that the quadric
+    /// between them does not part or read, or the vertex of a lens its
+    /// pencil does not read.
     SecondOrder,
     /// Within one spline face, at a side its chart collapses to a
     /// vertex: the blow-up `S − x = t·D`, a plane through the side's point

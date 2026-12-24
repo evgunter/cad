@@ -12,7 +12,7 @@
 //! class is the one reading of the faces' contact over the whole edge
 //! ([`crate::contact`]), the identity of two analytic charts' gradients
 //! along a line or conic row, or of two spline charts' nets along a row
-//! they share.
+//! they share, straight or an arc.
 //!
 //! An analytic row is read clear of its chart's singular points first
 //! (`row_clear_of_singularities`): a cone's normal flips across its apex,

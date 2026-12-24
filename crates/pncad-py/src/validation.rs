@@ -138,9 +138,9 @@ fn stale_declaration(err: &ValidationError) -> Option<&StaleDeclaration> {
 /// The word for the contact a ring arm carries, if it carries one:
 /// against the outer loop, or against another ring.
 ///
-/// The escalated siblings (`RingContactEscalated`,
-/// `RingPairContactEscalated`) carry no contact to name: an
-/// undecidable separation is a margin, not a shape, so this answers
+/// The undecided siblings (`RingContactEscalated`, `RingContactUnread`,
+/// `RingPairContactEscalated`, `RingPairContactUnread`) carry no contact
+/// to name: a separation not decided is no shape, so this answers
 /// `None` there and the finding's word is the arm's.
 fn ring_contact_word(err: &ValidationError) -> Option<&'static str> {
     match err {

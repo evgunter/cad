@@ -529,7 +529,7 @@ fn mesh_faces<'m>(
         // so neither can arise here.
         let (((memo_work, answer), meter), decided) = k_stats::detached(|| {
             budget::record(arming, || {
-                let surface = match face_surface(body, fk) {
+                let surface = match bounds.surface(body, fk) {
                     Ok(surface) => surface,
                     Err(error) => return (None, Answer::Placed(Err(error))),
                 };
@@ -779,6 +779,9 @@ fn read_once(
             _ => None,
         })
         .collect();
+    for (fk, lift) in &lifts {
+        bounds.lay(body, *fk, lift, band)?;
+    }
     let vertices = positions.len();
     // Chord pass: per-edge polylines, computed once (crate docs), with
     // each run's one division of the turn laid into its rims

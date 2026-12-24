@@ -118,3 +118,30 @@ PR 10107 places each name that it *says* by the node, variable or sentence
 that reads it. Of the two readings above, that is the first, and it is what
 a name scoped by its read (DM4) asks for: a door asks where the name is
 read, and never whether its id is one the host has minted.
+
+## Sentences that say a part's name without where it was read
+
+`Doc::spelled_at` (`crates/editor-core/src/doc.rs`) answers whose ids a
+name is in from where it is read, and only a `SiteSpeaker` says a name: a
+`Speaker` told the node (`at`) or the variable (`through`) it was read at,
+the enclosing sentence (`here`), or that it was read nowhere (`unread`). A
+name nothing places is said by its kind alone, of no node.
+
+The doors that have read nothing yet answer from the mint log
+(`Speaker::minted`), which a part's id that this document also minted
+passes, so there a part's name can still be said as the host's:
+
+- `Doc::spoken_name`'s callers, the refusals of the edit, split and
+  inline, and load doors (`edit.rs`, `refactor.rs`, `persist/check.rs`),
+  and `outer` of a crossing that did not verify (`eval/mod.rs`).
+
+These carry no site of their own. Inside a `NodeError` they are said at
+the node that failed; anywhere else, in a document that holds a part, they
+say "a face" where one that carried its site would say which:
+
+- the clearance errors (`clearance.rs`), the resolve refusals
+  (`resolve/mod.rs`), the naming errors (`names/emit.rs`) and
+  `SelectRefusal` (`names/geompred.rs`).
+
+A pick's refusal carries the node of each hit (`resolve/hit.rs`) and says
+each name there.

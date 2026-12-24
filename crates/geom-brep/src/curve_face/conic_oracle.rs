@@ -537,7 +537,7 @@ impl CrossReading {
             Self::Refused => Err(Unsettled::Tangency),
             Self::Lies => Ok(Roots::On(OnCarrier)),
             Self::Roots(roots) => Roots::of(roots).ok_or(Unsettled::Meter {
-                row: "cross_reading_count",
+                row: geom_core::UNNAMED_PREDICATE,
             }),
         }
     }

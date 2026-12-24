@@ -587,7 +587,7 @@ fn a_carried_level_says_the_parts_labels_where_the_outer_document_holds_its_ids(
         .node_error(level.node)
         .expect("the part's own tree draws the level's node failed")
         .spoken(&inner, &inner_ev);
-    let in_outer = level.line_in(&outer);
+    let in_outer = level.line_in(editor_core::Speaker::of(&outer).within(&ev));
     assert_eq!(
         in_outer, inner_own,
         "a frame holding only the outer document draws the level as the part's own tree does"

@@ -53,16 +53,27 @@ pub const WASM_STACK: usize = 1 << 20;
 ///
 /// # Panics
 ///
+/// As [`on_a_stack_of`].
+pub fn on_the_smallest_stack<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+    on_a_stack_of(WASM_STACK, f)
+}
+
+/// Runs `f` on a thread whose stack is `bytes`, whatever
+/// `RUST_MIN_STACK` says, and returns what it produced. A row that holds
+/// a door to part of the smallest stack states that part here.
+///
+/// # Panics
+///
 /// When the thread cannot start, or when `f` panics: the row's own
 /// assertion, carried out. A subject that overflows the stack aborts the
 /// process rather than panicking, which a test runner reports as the
 /// row's failure.
 #[allow(clippy::expect_used)]
-pub fn on_the_smallest_stack<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+pub fn on_a_stack_of<R: Send + 'static>(bytes: usize, f: impl FnOnce() -> R + Send + 'static) -> R {
     std::thread::Builder::new()
-        .stack_size(WASM_STACK)
+        .stack_size(bytes)
         .spawn(f)
-        .expect("a thread with the wasm32 stack starts")
+        .expect("a thread with the stated stack starts")
         .join()
         .unwrap_or_else(|payload| std::panic::resume_unwind(payload))
 }

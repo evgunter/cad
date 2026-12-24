@@ -58,7 +58,7 @@ fn msg_of(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> String {
         Tol::witness(),
     );
     match crate::fixture::own_failure(&ev, node) {
-        Some(e) => e.kind_spoken(doc).to_string(),
+        Some(e) => e.kind_spoken(doc, &ev).to_string(),
         None => panic!("expected a refusal, got {:?}", ev.stand(node)),
     }
 }

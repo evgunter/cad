@@ -117,7 +117,7 @@ fn the_f64_seam_answers_every_public_door() {
             .filter(|c| {
                 matches!(c.description(), geom_brep::EdgeDescription::Chart(chart)
                     if chart.surface == key
-                        && matches!(chart.pcurve, geom_brep::Pcurve::IsoLine { .. }))
+                        && matches!(*chart.pcurve, geom_brep::Pcurve::IsoLine { .. }))
             })
             .count()
     };

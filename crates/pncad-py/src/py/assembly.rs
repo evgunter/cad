@@ -34,8 +34,8 @@ use super::value::{Body, Evaluation};
 /// document below it came from, for that row's own body.
 #[derive(Clone)]
 enum SpokenFrom {
-    /// The evaluated document, as it holds its nodes now.
-    Doc(Arc<d::ProfileDoc>),
+    /// The document the checks ran over.
+    Checked(super::checks::Checked),
     /// A carried row's nodes, as the document they are numbered in
     /// held them.
     Held(Arc<d::HeldNodes>),
@@ -44,7 +44,7 @@ enum SpokenFrom {
 impl SpokenFrom {
     fn say<T: d::Say>(&self, value: &T) -> String {
         match self {
-            Self::Doc(doc) => d::spoken_by(value, doc).to_string(),
+            Self::Checked(checked) => d::Said(value, checked.speaker()).sentence().to_string(),
             Self::Held(held) => d::Said(value, d::Speaker::held(held))
                 .sentence()
                 .to_string(),
@@ -243,9 +243,9 @@ pub(super) fn route_fields(py: Python<'_>, route: &d::Route) -> (Py<PyAny>, Py<P
 pub(crate) struct AtRestEvidence(d::AtRestEvidence, SpokenFrom);
 
 impl AtRestEvidence {
-    /// This document's own evidence, said as `doc` holds its nodes.
-    pub(crate) fn of(evidence: d::AtRestEvidence, doc: &Arc<d::ProfileDoc>) -> Self {
-        Self(evidence, SpokenFrom::Doc(Arc::clone(doc)))
+    /// This document's own evidence, said from `checked`.
+    pub(crate) fn of(evidence: d::AtRestEvidence, checked: &super::checks::Checked) -> Self {
+        Self(evidence, SpokenFrom::Checked(checked.clone()))
     }
 
     fn payload(&self) -> crate::check_payload::AtRestPayload {

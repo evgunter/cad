@@ -57,4 +57,8 @@ the offset door through the constructors it passes. The pair's surfaces are the
 ones the re-attach certifies against (unmoved here, since the edge
 does not lie on the replaced face's boundary).
 
+`read_ends`, in the same file, is a second site: it ends a transported
+edge at its moved corners and restates a `TangentIntersection`'s witness at
+the new middle, and does not ask the rule either.
+
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).

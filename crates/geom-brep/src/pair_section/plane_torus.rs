@@ -169,7 +169,7 @@ impl<T: Decide> PlaneTorusPose<T> {
                 Ok((_, Some(margin))) => (
                     PtStance::Closed,
                     TorusGap::Tangent {
-                        row: SectionPoseRead::PlaneTorusCap.key(),
+                        row: SectionPoseRead::PlaneTorusCap.erased(),
                         margin: *margin,
                         at: None,
                     },
@@ -330,7 +330,7 @@ pub enum PtPinch {
     /// along the plane's pass between them where `None`.
     Zero {
         /// The row.
-        row: &'static str,
+        row: geom_core::Predicate,
         /// Its `Zero` margin.
         margin: MarginDiag,
         /// Which tube circle.
@@ -376,7 +376,7 @@ impl<T: Decide> PlaneTorusMeridian<T> {
             band,
         ) {
             Ok(d) if d.sign == Sign::Zero => Err(PtPinch::Zero {
-                row: row.key(),
+                row: row.erased(),
                 margin: d.margin,
                 near,
             }),

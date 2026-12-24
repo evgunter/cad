@@ -1028,6 +1028,10 @@ mod rational;
 /// stayed numeric, what blocked it.
 #[path = "sym/report.rs"]
 pub mod report;
+/// The Zeros a value's form was chosen on: the mark a deferring
+/// session's values carry.
+#[path = "sym/resting.rs"]
+pub mod resting;
 /// The re-valuation instrument: a decision's DAG evaluated at another
 /// parameter point, against the build there (test-only).
 #[cfg(feature = "sym-revalue-testing")]
@@ -2516,7 +2520,7 @@ struct Session {
     /// **The Zeros a deferring session left for later**
     /// ([`with_deferred_session`](self::deferred::with_deferred_session)): `None` in every other session, which
     /// discharges each decision as it is taken.
-    deferred: Option<std::collections::HashMap<u32, deferred::Pending>>,
+    deferred: Option<deferred::Deferred>,
     /// Which table this session's nodes are in ([`table`]): the
     /// drive's, or one of its own.
     table: u64,
@@ -5774,6 +5778,16 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_quartic(p, q_hat, s)
     }
 
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> crate::AxisFoot<Self> {
+        Self::posed_axis_foot(at, by, o, k, r)
+    }
+
     fn abs(self) -> Self {
         Self::of(SymOp::Abs, 0, [self])
     }
@@ -5971,9 +5985,12 @@ impl<T: Decide> Sym<T> {
         note_witness(T::WITNESS);
         // read-door: value — the value's own reading, asked first and never past
         let numeric = self.own_number().sign_within(band);
-        if let Some(deferred) =
-            deferred::defer(self.node(), numeric, self.own_number().enclosure_probe())
-        {
+        if let Some(deferred) = deferred::defer(
+            self.node(),
+            self.rests(),
+            numeric,
+            self.own_number().enclosure_probe(),
+        ) {
             count_decision(false);
             return deferred;
         }
@@ -6066,6 +6083,13 @@ mod tests {
     use crate::predicate::Margin;
     use crate::tolerance::Tol;
 
+    crate::decisions! {
+        /// What this module's rows decide.
+        enum SymAsked {
+            SymTest,
+        }
+    }
+
     /// **The SHIPPED budget**, so these rows exercise the dials a drive
     /// actually runs at. They used to use `max_degree: 16` while the
     /// shipped value was 128 — a unit test that never touched the
@@ -6087,7 +6111,7 @@ mod tests {
     }
 
     fn decides_zero(m: Sym<f64>) -> bool {
-        crate::k_stats::decide("sym_test", Margin::of(m), band()) == Ok(Sign::Zero)
+        crate::k_stats::decide(SymAsked::SymTest, Margin::of(m), band()) == Ok(Sign::Zero)
     }
 
     /// **Sine, cosine and tangent of a rational multiple of π fold where
@@ -8548,6 +8572,13 @@ mod reading_rows {
         }
     }
 
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum SymReadAsked {
+            SymTest,
+        }
+    }
+
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the witness tolerance has a linear band")
     }
@@ -8556,7 +8587,7 @@ mod reading_rows {
     /// moves.
     fn proven_zero(m: Sym<f64>) -> bool {
         let before = session_counts().expect("a session").symbolic;
-        let _ = crate::k_stats::decide("sym_test", Margin::of(m), band());
+        let _ = crate::k_stats::decide(SymReadAsked::SymTest, Margin::of(m), band());
         session_counts().expect("a session").symbolic > before
     }
 

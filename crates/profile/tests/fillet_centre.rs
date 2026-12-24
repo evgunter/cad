@@ -258,7 +258,7 @@ fn a_nested_run_shorter_than_its_window_ends_the_fillet_at_the_anchor() {
     );
     match nested(rho_in, rho_out, r, 2e4 * eps).built {
         Err(PathError::Escalated { source, .. }) => {
-            assert_eq!(source.predicate, Some(profile::Gate::FilletLegFit.key()));
+            assert_eq!(source.predicate, Some(profile::Gate::FilletLegFit.erased()));
         }
         other => panic!("a run inside the window's band escalates at the fit, got {other:?}"),
     }
@@ -568,7 +568,7 @@ fn an_offset_radius_in_its_band_escalates_and_past_it_is_decided() {
         Err(PathError::Escalated { source, .. }) => {
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::FilletEnclosingCarrier.key())
+                Some(profile::Gate::FilletEnclosingCarrier.erased())
             );
         }
         other => panic!("ρ = 5ε escalates its classification, got {other:?}"),
@@ -576,7 +576,7 @@ fn an_offset_radius_in_its_band_escalates_and_past_it_is_decided() {
     let past = arc_arc(case, 0.2 - 2.0 * tol().k() * eps);
     if let Err(e) = &past {
         assert!(
-            !matches!(e, PathError::Escalated { source, .. } if source.predicate == Some(profile::Gate::FilletEnclosingCarrier.key()))
+            !matches!(e, PathError::Escalated { source, .. } if source.predicate == Some(profile::Gate::FilletEnclosingCarrier.erased()))
                 && !crate::common::any_reason(e, |r| matches!(
                     r,
                     CornerReason::CoincidesWithLegCarrier { .. }
@@ -987,7 +987,7 @@ fn an_undecided_candidate_the_selection_ranks_first_refuses() {
     .map_err(|e: PathError<f64>| e.refusal().clone());
     match built {
         Err(PathError::Escalated { source, .. }) => {
-            assert_eq!(source.predicate, Some(profile::Gate::FilletLegFit.key()));
+            assert_eq!(source.predicate, Some(profile::Gate::FilletLegFit.erased()));
             let shown = format!("{source:?}");
             assert!(
                 shown.contains("-8.0867"),

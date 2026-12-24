@@ -95,7 +95,7 @@ fn band() -> Band {
 }
 
 fn unit_at<T: geom_core::Decide>(v: Vec3<T>) -> UnitVec3<T> {
-    UnitVec3::new(v, "cover_test_axis", band()).unwrap()
+    UnitVec3::new(v, geom_core::test_support::StandIn::Reading, band()).unwrap()
 }
 
 /// The angle of `p·cos t + q·sin t`'s crest, and its trough's.

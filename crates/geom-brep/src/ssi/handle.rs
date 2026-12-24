@@ -261,6 +261,8 @@ impl<T: Copy> Banked<T> {
         S: SectionSystem<M, N>,
         T: TubeCell<N>,
     {
+        #[cfg(test)]
+        super::enclose::ARCS_CERTIFIED.with(|n| n.set(n.get() + 1));
         let branch = ends.finish(states, end)?;
         let tube = (self.tube_of)(&branch);
         if !tube.iter().any(|c| c.holds_state(&x)) {

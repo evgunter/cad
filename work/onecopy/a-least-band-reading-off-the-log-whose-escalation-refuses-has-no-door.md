@@ -4,6 +4,8 @@ kind: issue
 title: A least-band reading taken off the log whose escalation is a refusal has no door: prove logs, choose ties
 status: open
 opened: 2026-11-22
+priority: P4
+cost: E
 ---
 
 

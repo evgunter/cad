@@ -182,6 +182,7 @@ pub use certify::{
     schedule_param,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
+pub use chart_cover::repeated::{ChartOver, chart_over};
 pub use chart_cover::{eval_in_cover, placed_on_net};
 pub use chart_singularity::ChartSingularityRead;
 pub use conic_bend::ConicBendRead;
@@ -391,15 +392,15 @@ pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
     ChartLayout, ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane,
     Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection,
-    ReachBound, SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionReading, SectionRoot,
-    SettlingRefusal, SsiBoundaryContact, SsiBranch, SsiCertificate, SsiDecision, SsiDomain,
-    SsiError, SsiLimb, SsiOperand, SsiOutcome, SsiTube, StepFault, StepperMode, TangentPair,
-    TorusPair, TraceDecision, TubeDegeneracy, boundary_section, certify_rung3, cone_torus_ssi,
-    cylinder_sphere_ssi, cylinder_torus_ssi, idealized_trace_r3, march_cone_torus,
-    march_cylinder_torus, march_torus_torus, plane_nurbs_ssi, sphere_torus_ssi, torus_torus_ssi,
-    trace_plane_nurbs_uncertified,
+    JetFrame, ReachBound, SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionReading,
+    SectionRoot, SettlingRefusal, SplineRect, SsiBoundaryContact, SsiBranch, SsiCertificate,
+    SsiDecision, SsiDomain, SsiError, SsiLimb, SsiOperand, SsiOutcome, SsiTube, StepFault,
+    StepperMode, TangentPair, TorusPair, TraceDecision, TubeDegeneracy, boundary_section,
+    certify_rung3, cone_torus_ssi, cylinder_sphere_ssi, cylinder_torus_ssi, idealized_trace_r3,
+    march_cone_torus, march_cylinder_torus, march_torus_torus, plane_nurbs_ssi, sphere_torus_ssi,
+    spline_is_c1_in, spline_jet, torus_torus_ssi, trace_plane_nurbs_uncertified,
 };
-pub use ssi::{BoundaryRead, MarchRead, PartnerZeroRead, SectionLimbRead};
+pub use ssi::{BoundaryRead, MarchRead, PairTangency, PartnerZeroRead, SectionLimbRead};
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub use ssi::{charted_nurbs_mints, implicit_pair_marches};

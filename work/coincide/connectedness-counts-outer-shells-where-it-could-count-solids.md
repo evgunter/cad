@@ -4,7 +4,7 @@ kind: issue
 title: The Connectedness check counts decided Outer shells by a sign walk, where a solid is now one piece and it could count solids
 status: open
 opened: 2026-10-03
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -41,3 +41,12 @@ runs `topo::classify_shells` once per counted body, only to say whether
 its pieces can be counted: a role it cannot read is still an `Escalated`
 or `Unsupported` finding, as CHECKS DS6 words it. What stays open is
 that walk and the two arms, which go together or not at all.
+
+## 2026-12-24: what the walk costs (NEWVERBS orchestrator)
+
+On a lofted spring of 1,544 control points the walk takes 8 to 9 s, for
+each copy in the document, and the viewer asks this check after each
+evaluation (measured on `newverbs/thread-scale-probe`, the check alone and
+not in the app). Everything else that is checked takes under 5 ms. So an
+advisory check costs more than the rest of an edit, and I raised this row
+from P3. The time is the certified volume integral.

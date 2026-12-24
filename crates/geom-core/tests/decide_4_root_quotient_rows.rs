@@ -38,6 +38,13 @@ use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::sym::with_session_rules;
 use geom_core::{Decide, Interval, ParamSymbol, Real, Sym, SymBudget, SymCounts, SymRules, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        Decide4RootQuotientRows,
+    }
+}
+
 fn budget() -> SymBudget {
     SymBudget {
         max_terms: 4096,
@@ -71,7 +78,7 @@ fn over(name: &str, lo: f64, hi: f64) -> Sym<Interval> {
 
 /// How the tier answered, as one word. `refused` is the tier ASKED and
 /// declining: the value channel could not classify the residual.
-fn label(out: Result<Sign, geom_core::predicate::Indeterminate>, c: SymCounts) -> String {
+fn label(out: Result<Sign, geom_core::Escalation<Asked>>, c: SymCounts) -> String {
     match out {
         Ok(Sign::Zero) if c.symbolic > 0 => "proven".to_owned(),
         Ok(s) => format!("numeric {s:?}"),
@@ -117,7 +124,7 @@ fn decide(what: &str, rules: SymRules, shape: Shape) -> String {
 fn decide_under(what: &str, budget: SymBudget, rules: SymRules, shape: Shape) -> String {
     let (out, counts) = with_session_rules(budget, rules, || {
         geom_core::k_stats::decide(
-            "decide_4_root_quotient_rows",
+            Asked::Decide4RootQuotientRows,
             Margin::of(shape(&over)),
             band(),
         )

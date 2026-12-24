@@ -36,6 +36,13 @@ use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::sym::with_session_rules;
 use geom_core::{ParamSymbol, Real, Sym, SymBudget, SymRules};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        SymRuleFRow,
+    }
+}
+
 pub(crate) fn budget() -> SymBudget {
     SymBudget {
         max_terms: 4096,
@@ -55,8 +62,8 @@ pub(crate) fn one() -> Sym<f64> {
     Sym::from_f64(1.0)
 }
 
-pub(crate) fn label(
-    out: Result<Sign, geom_core::predicate::Indeterminate>,
+pub(crate) fn label<D: geom_core::Decision>(
+    out: Result<Sign, geom_core::Escalation<D>>,
     counts: geom_core::SymCounts,
 ) -> String {
     // `> 0`, never `== 1`: a row that discharges TWICE would read
@@ -66,7 +73,7 @@ pub(crate) fn label(
     match out {
         Ok(Sign::Zero) if counts.symbolic > 0 => "proven".to_owned(),
         Ok(s) => format!("numeric {s:?}"),
-        Err(e) => format!("refused {:?}", e.margin),
+        Err(e) => format!("refused {:?}", e.source().margin),
     }
 }
 
@@ -75,7 +82,7 @@ pub(crate) fn how(rules: SymRules, build: impl FnOnce() -> Sym<f64>) -> (String,
     let ((out, value), counts) = with_session_rules(budget(), rules, || {
         let m = build();
         (
-            geom_core::k_stats::decide("sym_rule_f_row", Margin::of(m), band()),
+            geom_core::k_stats::decide(Asked::SymRuleFRow, Margin::of(m), band()),
             m.value(),
         )
     });
@@ -91,7 +98,7 @@ pub(crate) fn how_counted(
     let ((out, value), counts) = with_session_rules(budget(), rules, || {
         let m = build();
         (
-            geom_core::k_stats::decide("sym_rule_f_row", Margin::of(m), band()),
+            geom_core::k_stats::decide(Asked::SymRuleFRow, Margin::of(m), band()),
             m.value(),
         )
     });

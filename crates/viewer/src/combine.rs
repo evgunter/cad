@@ -2817,7 +2817,7 @@ impl PairRead {
         let read = |measure| {
             let read = pair_measured(eval, measure, [&pair[0], &pair[1]], tol)?;
             Some(read.map_err(|kind| {
-                let said = pncad::document::Said(&kind, Speaker::of(doc)).sentence();
+                let said = pncad::document::Said(&kind, Speaker::of(doc).within(eval)).sentence();
                 crate::nodes::said_in(doc, &said)
             }))
         };
@@ -2997,7 +2997,7 @@ impl From<AssertedClaim> for Asserting {
 /// variable as `by` reads it.
 fn minted_said(reference: &pncad::document::QuietingRef, by: Speaker<'_>) -> Sentence {
     match reference.name() {
-        Some(name) => pncad::document::sentence!(by.name(name)),
+        Some(name) => pncad::document::sentence!(by.through(reference.read()).name(name)),
         None => by.read(reference.read()),
     }
 }

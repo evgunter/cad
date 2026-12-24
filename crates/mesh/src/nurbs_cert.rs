@@ -540,7 +540,104 @@ pub(crate) fn nurbs_cell_bounds(
 ///
 /// So the map needs no lock and no per-face split of this type: the
 /// only mutation is the chord pass's, and it has finished.
-pub(crate) type FaceBounds = std::collections::HashMap<FaceKey, NurbsCellGrid>;
+///
+/// Beside the tables it holds the nets of the faces past a seam
+/// ([`Self::surface`]), written before the chord pass.
+#[derive(Default)]
+pub(crate) struct FaceBounds {
+    grids: std::collections::HashMap<FaceKey, NurbsCellGrid>,
+    covers: std::collections::HashMap<FaceKey, Laid>,
+    lifted: std::collections::HashMap<topo::HalfEdgeKey, geom_brep::LiftedImage<f64>>,
+}
+
+/// A face laid on its chart's net repeated past a seam.
+struct Laid {
+    chart: NurbsSurface<f64>,
+    over: geom_brep::ChartOver,
+    surface: geom::Surface<f64>,
+}
+
+impl FaceBounds {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// **Lays chart face `fk`, over its domain `lift`, on one net**: where
+    /// its boundary runs past a seam of its closed spline chart, the
+    /// chart's net repeated over the laps it touches
+    /// ([`geom_brep::chart_over`]), and any other face on the chart itself.
+    ///
+    /// # Errors
+    ///
+    /// [`TessellateError::UnsupportedNurbsFace`] where the net does not
+    /// repeat.
+    pub(crate) fn lay(
+        &mut self,
+        body: &topo::Body<f64>,
+        fk: FaceKey,
+        lift: &topo::pcurves::FaceLift<f64>,
+        band: geom_core::Band,
+    ) -> Result<(), TessellateError> {
+        let Some(chart) = crate::tessellate::face_surface(body, fk)?.spline_chart() else {
+            return Ok(());
+        };
+        let rows = || {
+            let rings = lift.rings().iter().map(topo::pcurves::PlacedRing::lift);
+            rings.chain([lift.outer()]).flat_map(|l| l.iter())
+        };
+        let mut window = [(f64::INFINITY, f64::NEG_INFINITY); 2];
+        for row in rows() {
+            let Some(cache) = body.pcurve(row.half_edge) else {
+                continue;
+            };
+            let (t0, t1) = cache.params();
+            let b = row.image.chart_box(t0, t1);
+            for (w, (lo, hi)) in window
+                .iter_mut()
+                .zip([(b.u_min, b.u_max), (b.v_min, b.v_max)])
+            {
+                *w = (w.0.min(lo), w.1.max(hi));
+            }
+        }
+        let over = geom_brep::chart_over(chart, window, band)
+            .map_err(|note| TessellateError::UnsupportedNurbsFace { face: fk, note })?;
+        if let Some(net) = over {
+            let laid = Laid {
+                chart: chart.clone(),
+                surface: geom::Surface::Nurbs(std::sync::Arc::new(net.net().clone())),
+                over: net,
+            };
+            self.covers.insert(fk, laid);
+            self.lifted
+                .extend(rows().map(|row| (row.half_edge, row.image.clone())));
+        }
+        Ok(())
+    }
+
+    /// The surface face `fk` is meshed on: the net it was laid on
+    /// ([`Self::lay`]), or its own.
+    pub(crate) fn surface<'a>(
+        &'a self,
+        body: &'a topo::Body<f64>,
+        fk: FaceKey,
+    ) -> Result<&'a geom::Surface<f64>, TessellateError> {
+        match self.covers.get(&fk) {
+            Some(laid) => Ok(&laid.surface),
+            None => crate::tessellate::face_surface(body, fk),
+        }
+    }
+
+    /// The image of half-edge `he` on its face's sheet, where the face is
+    /// laid on a net past its chart's seam.
+    pub(crate) fn lifted(&self, he: topo::HalfEdgeKey) -> Option<&geom_brep::LiftedImage<f64>> {
+        self.lifted.get(&he)
+    }
+
+    /// Face `fk`'s cell table, where the chord pass has assembled it.
+    pub(crate) fn grid(&self, fk: FaceKey) -> Option<&NurbsCellGrid> {
+        self.grids.get(&fk)
+    }
+}
 
 /// The certified cell table of a described NURBS face, **as the chord
 /// pass left it** — the lane's door onto [`FaceBounds`], and a plain
@@ -570,7 +667,7 @@ pub(crate) fn face_cells(
     bounds: &FaceBounds,
     fk: FaceKey,
 ) -> Result<&NurbsCellGrid, TessellateError> {
-    bounds.get(&fk).ok_or(TessellateError::MissingEntity {
+    bounds.grid(fk).ok_or(TessellateError::MissingEntity {
         what: "face NURBS cell table",
     })
 }
@@ -615,9 +712,14 @@ pub(crate) fn face_bound(
     // untouched and refuses identically on every later ask — the
     // "refuses on the first ask and (from the memo's absence) on every
     // later one" contract above, made structural.
-    let grid = match memo.entry(fk) {
+    let grid = match memo.grids.entry(fk) {
         std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-        std::collections::hash_map::Entry::Vacant(e) => e.insert(nurbs_cell_grid(payload, fk)?),
+        std::collections::hash_map::Entry::Vacant(e) => {
+            // A face past a seam is bounded lap by lap by its chart's own
+            // cells: no bound reads a net across the crease at the seam.
+            let laid = memo.covers.get(&fk).map(|l| (&l.chart, &l.over));
+            e.insert(nurbs_cell_grid(payload, laid, fk)?)
+        }
     };
     Ok(grid.patch())
 }
@@ -828,7 +930,8 @@ impl NurbsCellGrid {
 /// The shipped lane's entry to per-cell sizing: [`nurbs_cell_bounds`]
 /// finite-checked cell by cell (the whole-patch refusal,
 /// applied where the shipped consumer now reads) and assembled into a
-/// [`NurbsCellGrid`].
+/// [`NurbsCellGrid`]. A face `laid` past its chart's seam is on `n`, the
+/// chart's net repeated, whose cells are the chart's own in each lap.
 ///
 /// # Errors
 ///
@@ -836,10 +939,21 @@ impl NurbsCellGrid {
 /// any single cell's bound fails the finite check.
 pub(crate) fn nurbs_cell_grid(
     n: &NurbsSurface<f64>,
+    laid: Option<(&NurbsSurface<f64>, &geom_brep::ChartOver)>,
     fk: FaceKey,
 ) -> Result<NurbsCellGrid, TessellateError> {
     crate::budget::note_assembly();
-    let cells = nurbs_cell_bounds(n, fk)?;
+    let cells = match laid {
+        None => nurbs_cell_bounds(n, fk)?,
+        Some((chart, over)) => nurbs_cell_bounds(chart, fk)?
+            .iter()
+            .flat_map(|c| {
+                over.copies([c.u, c.v])
+                    .into_iter()
+                    .map(|[u, v]| CellBound { u, v, ..*c })
+            })
+            .collect(),
+    };
     for c in &cells {
         let b = c.bound;
         if !(b.muu.is_finite()
@@ -1247,7 +1361,7 @@ pub(crate) mod tests {
         n: &NurbsSurface<f64>,
         fk: FaceKey,
     ) -> Result<NurbsFaceBound, TessellateError> {
-        Ok(nurbs_cell_grid(n, fk)?.patch())
+        Ok(nurbs_cell_grid(n, None, fk)?.patch())
     }
 
     use geom_core::Point3;
@@ -1458,6 +1572,54 @@ pub(crate) mod tests {
         }
     }
 
+    /// **A chart laid over two laps is bounded in each by its own cells**: a
+    /// loop bending more on one side than the other has, a lap on, the same
+    /// certificate at every triangle. *Breaks if* a lap has no cells of its
+    /// own, or another part's.
+    #[test]
+    fn a_net_past_its_seam_is_bounded_lap_by_lap() {
+        let ring = [
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (-4.0, 3.0),
+            (-2.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 0.0),
+        ];
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0], 2);
+        let chart = NurbsSurface::new(
+            knots.unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            (ring.iter())
+                .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+                .collect(),
+            vec![1.0; 12],
+        )
+        .unwrap();
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let window = [(0.5, 1.75), (0.0, 1.0)];
+        let over = geom_brep::chart_over(&chart, window, band)
+            .unwrap()
+            .unwrap();
+        let fk = FaceKey::default();
+        let own = nurbs_cell_grid(&chart, None, fk).unwrap();
+        let laid = nurbs_cell_grid(over.net(), Some((&chart, &over)), fk).unwrap();
+        let mut bounds = Vec::new();
+        for k in 0..8 {
+            let u = f64::from(k) / 8.0;
+            let at = |u: f64| [[u, 0.0], [u + 0.125, 0.0], [u, 0.5]];
+            let want = own.cert(at(u));
+            assert_eq!(
+                [laid.cert(at(u)), laid.cert(at(u + 1.0))],
+                [want; 2],
+                "at {u}"
+            );
+            bounds.push(want);
+        }
+        assert!(bounds.iter().any(|b| b != &bounds[0]), "{bounds:?}");
+        let across = [[0.9, 0.0], [1.1, 0.0], [1.0, 0.5]];
+        assert!(laid.cert(across).is_infinite(), "the seam is a crease");
+    }
     /// The message is the deliverable, so it is pinned on the case that
     /// needs it most: the SMALLEST escape this row can report, one just
     /// outside the sampler's allowance, in one component of three. At
@@ -2219,7 +2381,7 @@ pub(crate) mod tests {
         let mut walls = 0;
         for wall in &sweep::test_support::lofted_cylinder_walls(1.0, Tol::witness()) {
             walls += 1;
-            let grid = nurbs_cell_grid(wall, fk).expect("the creased wall is covered");
+            let grid = nurbs_cell_grid(wall, None, fk).expect("the creased wall is covered");
             assert_eq!(grid.creases(), (&[0.5][..], &[][..]));
             let uncreased = NurbsCellGrid::from_cells(
                 &nurbs_cell_bounds(wall, fk).unwrap(),
@@ -2740,7 +2902,7 @@ pub(crate) mod tests {
     #[test]
     fn cell_grid_cert_is_the_covered_cells_componentwise_sup() {
         for (name, s) in [("wavy", wavy()), ("wavy_rational", wavy_rational())] {
-            let grid = nurbs_cell_grid(&s, FaceKey::default()).expect("covered");
+            let grid = nurbs_cell_grid(&s, None, FaceKey::default()).expect("covered");
             let cells = nurbs_cell_bounds(&s, FaceKey::default()).expect("covered");
             let whole = nurbs_face_bound(&s, FaceKey::default()).expect("covered");
             assert!(

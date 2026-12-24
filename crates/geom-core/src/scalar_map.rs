@@ -551,6 +551,16 @@ pub fn numbers<T: Real, X: MapScalar<T>>(x: &X) -> Vec<T> {
     seen.into_inner()
 }
 
+/// **`x` as the data of a form chosen on `zero`**: every number it holds
+/// marked with that Zero ([`crate::Decide::resting_on`]), and none moved.
+#[must_use]
+pub fn resting_on<T: crate::Decide, X: MapScalar<T, At<T> = X>>(
+    x: &X,
+    zero: crate::MarginDiag,
+) -> X {
+    x.walked(&crate::lift::Resting(zero))
+}
+
 /// **Every scalar `x` holds, in its map's order, each as its `Debug`**
 /// (an `f64`'s round-trips its bits but for a NaN's payload): a typed
 /// reading of a record's stored numbers, total as the map is, for a row

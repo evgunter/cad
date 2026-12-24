@@ -383,6 +383,23 @@ impl<T: Real> Walk<T> for Listing<'_, T> {
     type To = T;
 }
 
+/// **Each number marked as resting on one Zero**
+/// ([`crate::Decide::resting_on`]): the walk of a form's data
+/// ([`crate::scalar_map::resting_on`]). It moves no number.
+pub(crate) struct Resting(pub(crate) crate::MarginDiag);
+
+impl sealed::Sealed for Resting {}
+
+impl<T: crate::Decide> Lift<T, T> for Resting {
+    fn of(&self, x: T) -> T {
+        x.resting_on(self.0)
+    }
+}
+
+impl<T: crate::Decide> Walk<T> for Resting {
+    type To = T;
+}
+
 /// **A test's own map as a lift**: the row states the map and answers
 /// for what it keeps. A size it does not take to a size panics where it
 /// is lifted ([`Size::lifted`](crate::Size::lifted)).

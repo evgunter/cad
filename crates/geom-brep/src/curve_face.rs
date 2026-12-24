@@ -195,9 +195,9 @@ const PERIODIC_READS_ITS_VIEW: &str = "a periodic cubic's span is read on its cl
 /// its doors in this crate: a name of a family declared in this module
 /// or under it.
 #[must_use]
-pub fn decided_by_curve_face(predicate: &str) -> bool {
-    fn of<D: Decision>(predicate: &str) -> bool {
-        D::of_key(predicate).is_some()
+pub fn decided_by_curve_face(predicate: geom_core::Predicate) -> bool {
+    fn of<D: Decision>(predicate: geom_core::Predicate) -> bool {
+        D::of(predicate).is_some()
     }
     [
         of::<WindowRead>,
@@ -222,7 +222,7 @@ pub fn decided_by_curve_face(predicate: &str) -> bool {
         // The pose's re-reading of a spiric's regime, whose sites `geom`
         // names.
         || matches!(
-            geom::SpiricSite::of_key(predicate),
+            geom::SpiricSite::of(predicate),
             Some(geom::SpiricSite::CurveFaceOffAxis | geom::SpiricSite::CurveFaceTwoOvals)
         )
 }

@@ -34,7 +34,8 @@ pub(super) fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
 }
 
-pub(super) const ROW: &str = "test_section_side";
+/// What these rows' side readings are decided under.
+pub(super) const ROW: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 
 pub(super) fn key() -> SurfaceKey {
     let mut keys = slotmap::SlotMap::<SurfaceKey, ()>::with_key();
@@ -163,7 +164,7 @@ pub(super) fn straddled<T: geom_core::Real>(got: &Result<Met<T>, MeetRefusal<T>>
     matches!(
         &m[..],
         [CoMeeting { side: MeetSide::Unread(Unreached::Straddle(d)), .. }]
-            if d.predicate == Some(ROW)
+            if d.predicate == Some(ROW.erased())
     )
 }
 

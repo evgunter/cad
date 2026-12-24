@@ -2451,6 +2451,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             crate::validate::RingOuterVerdict::Escalated(source) => {
                 return Err(ShellError::Escalated { source });
             }
+            crate::validate::RingOuterVerdict::Unread(_) => {
+                return Err(ShellError::OpenFaceRimNotExpressible {
+                    face: designated,
+                    what: "whether the cavity counterpart's boundary meets the designated \
+                           face's own boundary could not be read",
+                });
+            }
         }
 
         // The SPLIT path's promoted pair, checked the same way and
@@ -2471,6 +2478,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 }
                 crate::validate::RingOuterVerdict::Escalated(source) => {
                     return Err(ShellError::Escalated { source });
+                }
+                crate::validate::RingOuterVerdict::Unread(_) => {
+                    return Err(ShellError::OpenFaceRimNotExpressible {
+                        face: designated,
+                        what: "whether a promoted rim face's own boundary meets the hole it \
+                               would carry could not be read",
+                    });
                 }
             }
         }

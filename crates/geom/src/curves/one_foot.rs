@@ -888,6 +888,23 @@ pub trait StoresFoot: Decide + sealed::Sealed {
         base: Jet<'_, Self::Value>,
         band: Band,
     ) -> Result<(Self, Reach), FootRefusal>;
+
+    /// **`found` with the tangents of the equations it solves**, each value
+    /// bit for bit: `step` reads a step to the solution from `found` held
+    /// fixed, whose own value is dropped and whose tangent is `found`'s. A
+    /// scalar that carries no tangent gives `found` back and never calls
+    /// `step`.
+    ///
+    /// Nothing refuses: a step with no bound, over a divisor that is zero or
+    /// straddles it, gives a tangent that is not real (ERROR-DESIGN E9).
+    #[must_use]
+    fn carried<const N: usize>(
+        found: [Self; N],
+        step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        let _ = step;
+        found
+    }
 }
 
 /// **The admitting door at a scalar that certifies** (module docs): the
@@ -1015,6 +1032,14 @@ where
             Ok(Sign::Zero) => Err(FootRefusal::FlatSlope(None)),
             Err(diag) => Err(FootRefusal::FlatSlope(Some(diag.erased()))),
         }
+    }
+
+    fn carried<const N: usize>(
+        found: [Self; N],
+        step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        let steps = step(found.map(|x| Self::still(x.value)));
+        core::array::from_fn(|k| Self::new(found[k].value, steps[k].deriv))
     }
 }
 

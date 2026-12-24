@@ -7,7 +7,6 @@ opened: 2026-12-23
 priority: P0
 cost: X
 points: 20
-design: true
 refs: [a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written, the-klein-loop-sweep-has-no-document-spelling]
 ---
 
@@ -48,3 +47,14 @@ and export.
 20 points: the design, with the cosmetic question first since it may
 defer the rest (4), the held frame and the helix path if their rows have
 not landed (8), and the cut with its run-outs and cost (8).
+
+## The design, and its units (2026-12-24)
+
+Designed in `crates/sweep/README.md` `[sweep.screw]` (PR 10203). Whether a
+thread may be written without its geometry is left open
+(`a-thread-may-be-written-without-its-geometry`), and holds none of these up.
+In order: `a-section-sweeps-along-a-screw`,
+`a-screw-wall-cut-square-keeps-its-screw`,
+`a-document-and-python-sweep-along-a-screw` and
+`a-thread-is-written-by-its-standard-size` make the job possible. After
+them come the mouth, the clearance, the ray and the mesh.

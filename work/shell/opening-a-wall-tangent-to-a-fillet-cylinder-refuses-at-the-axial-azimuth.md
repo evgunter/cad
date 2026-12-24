@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-06
 priority: P0
 cost: H
-branch: shell/rounded-box
+branch: shell/tangent-rim
 ---
 
 
@@ -57,3 +57,21 @@ other refusal, and it says no reaching row exists.
 should build, and either build it or refuse it with a class whose
 words name the tangent blend, rather than the azimuth. Once the test
 evaluates the shell, it gains the assertion.
+
+## What the refusal was
+
+The refusal above names `ShellError::Face`, which is the closed cavity's
+step and not the opening's: with no wall open the same block was refused
+too. A solid with one round is axial about it, and the azimuth step now
+reads a wall that touches the round along the corner's own edge as keeping
+its azimuth, so the closed shell of a block with one vertical edge round
+builds, and so does opening a face that touches no round
+(`one_vertical_edge_rounded_shells_open` in
+`crates/sweep/tests/shell_rounded_box.rs`).
+
+What is left is the item: the opened wall itself. The lift puts the cavity's
+wall back at `x = 2`, where the round's offset, radius `r - t` about the same
+axis, tops out `t` short of it, and refuses as a moved surface that only
+touches its neighbour. A side of a box with all four vertical edges round,
+and the top of a box with all twelve, are the same case
+(`a-box-with-rounded-bottom-edges-cannot-be-shelled-open`, "What is left").

@@ -113,7 +113,7 @@ fn the_mate_row_names_the_direction_and_not_a_dangling_head() {
     assert_eq!(
         error.spoken(&doc, &ev),
         format!(
-            "Place {} failed: the member at k = 0 refused: the expression at slot slide value \
+            "Place {} failed: the member at k = 0 refused: the expression at slot slide along x value \
              failed to evaluate: the evaluated result is not finite — the arithmetic overflowed or hit a pole (1/0, \
              0/0). Recourse: fix the expression or the values feeding it",
             test_utils::refusal::tag(pattern.0.digest()),

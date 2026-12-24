@@ -314,7 +314,7 @@ fn only_curve(b: &Body<f64>) -> EdgeCurve<f64> {
 }
 
 fn image_of(c: &EdgeCurve<f64>) -> Pcurve<f64> {
-    c.description().chart().unwrap().pcurve.clone()
+    (*c.description().chart().unwrap().pcurve).clone()
 }
 
 /// **The other image kinds a plane can carry, at the body.** An

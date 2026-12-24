@@ -410,10 +410,16 @@ fn heads_hold(name: &str, body: &Body<f64>, lines: &[RestLine]) -> usize {
         });
         in_face
             || arcs[&f].iter().any(|(c, (t0, t1))| {
-                [0.0, 0.5, 1.0].iter().any(|x| {
-                    let start = t0 + (t1 - t0) * x;
-                    within(c.foot_within(p, (*t0, *t1), start, band()).gap())
-                })
+                // A line's or a circle's foot runs on past the arc.
+                c.distance_within(p, (*t0, *t1)).map_or_else(
+                    || {
+                        [0.0, 0.5, 1.0].iter().any(|x| {
+                            let start = t0 + (t1 - t0) * x;
+                            within(c.foot_within(p, (*t0, *t1), start, band()).gap())
+                        })
+                    },
+                    within,
+                )
             })
     };
     let mut read = 0;

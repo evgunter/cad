@@ -603,7 +603,7 @@ fn wall_charted(body: &topo::Body<f64>) -> Vec<(topo::Pcurve<f64>, geom::NurbsSu
                 return None;
             };
             match surfaces.get(&chart.surface) {
-                Some(geom::Surface::Nurbs(n)) => Some((chart.pcurve.clone(), (**n).clone())),
+                Some(geom::Surface::Nurbs(n)) => Some(((*chart.pcurve).clone(), (**n).clone())),
                 _ => None,
             }
         })

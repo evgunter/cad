@@ -48,19 +48,13 @@ at (0.5e-9, 1e-9) and not at (1e-9, 1e-8).
 the leg (`SurfaceCurve::square`), and not across the leg's plane: a point
 off the torus has its foot down the torus's normal, so such a surface is
 met where the edge's foot meets the leg, however far off the edge stands.
-No reach is owed, and the edge's certified error is not asked.
 
-- By the crests it is the coaxial sphere through the leg, square to the
-  torus there. It leaves `m²/2P` at `m` off, `P` its radius.
-- By the equators it is the cone of the torus's normals, exact. Within 8
-  bands of an equator the cone's nappes merge and the leg's plane stands
-  for both, `m·|sin v|` from them.
-- Between that plane and about `√band` from the equator the crossing
-  reading cannot tell the cone's nappes apart (its past-the-band reading
-  divides by the edge's greatest distance from the apex), so a parallel
-  leg there gives no reading. The meridians and the aimed paths place
-  every station of the rows all the same, and leave a few of others:
-  `work/embed/a-parallel-leg-near-an-equator-is-refused-where-its-own-plane-reads-it.md`.
+- It is the coaxial sphere through the leg, square to the torus there. It
+  leaves `m²/2P` at `m` off, `P` its radius, and no reach is owed.
+- By the equators, where the torus's normals climb out of the leg's plane
+  by less than one in 8, that sphere grows without bound and the leg's own
+  plane stands for it. What the plane leaves, up to `m/8`, is in the
+  meeting's reach (`Square::reach`).
 
 **Review tier: dual, letter M** (EMBED orchestrator, 2026-12-23, before
 any draw): a wrong side is a silent wrong verdict, on a short argument

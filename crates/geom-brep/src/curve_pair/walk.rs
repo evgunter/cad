@@ -537,7 +537,7 @@ fn window<T: Decide>(
     let curvature =
         ra.curvature_near(s, span, Arcs::Around) + rb.curvature_near(t, span, Arcs::Around);
     let two = super::polish::bound(
-        (PairWalkRead::Basin.key(), None),
+        (PairWalkRead::Basin, None),
         super::polish::Along::two_sided(ra.curve().ders1(s), rb.curve().ders1(t)),
         curvature,
         (e, span),
@@ -562,13 +562,32 @@ fn window<T: Decide>(
         let curvature = ra.curvature_near(s, span, Arcs::Toward(side_a))
             + rb.curvature_near(t, span, Arcs::Toward(side_b));
         super::polish::bound(
-            (PairWalkRead::BasinHeld.key(), None),
+            (PairWalkRead::BasinHeld, None),
             super::polish::Along::one_sided(into(ra, s, side_a), into(rb, t, side_b)),
             curvature,
             (e, span),
         )
     };
     super::polish::two_or_one_sided(two, one).unwrap_or_else(super::polish::undecided)
+}
+
+/// **How far past their own turning two curves stand at an angle at the
+/// pair `(s, t)`**: the sine there, less the turn both can make within the
+/// band's escalation of the pair either way, on the carriers' curvature
+/// there. What a meeting whose reading decided no angle selects its tangent
+/// on (`super::tangent`). It is selected on and never decided, so nothing
+/// about a tangent is logged as a question of the body.
+pub(super) fn angle_past_turning<T: Decide>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    (s, t): (T, T),
+    band: Band,
+) -> T {
+    let e = band.escalate_width().at::<T>();
+    let (ra, rb) = (Read::of(a), Read::of(b));
+    let (da, db) = (ra.curve().ders1(s).1, rb.curve().ders1(t).1);
+    let curvature = ra.curvature_near(s, e, Arcs::Around) + rb.curvature_near(t, e, Arcs::Around);
+    da.normalize().cross(db.normalize()).norm() - T::from_f64(2.0) * curvature * e
 }
 
 /// **A polished parameter at its span's end is that end**: where the
@@ -633,6 +652,7 @@ fn read_polished<T: geom::StoresFoot>(
         ta: s,
         tb: t,
         bound: Some(window((ra, pa, s), (rb, pb, t), band)),
+        root: super::Root::Unread,
     };
     found.read_pair(ra.span, rb.span, candidate, (on_a, on_b), band);
 }
@@ -930,6 +950,7 @@ fn one_spline_run<T: geom::StoresFoot>(
         ta: t,
         tb: t,
         bound: None,
+        root: super::Root::Own,
     };
     let places = (
         super::PlaceRead::of(a, t, band),
@@ -1201,7 +1222,7 @@ fn return_in<T: geom::StoresFoot>(
                 })
             }
             OnCarrier::On { .. } | OnCarrier::Off => Err(MeetFault::Unsettled(Unsettled::Meter {
-                row: PairWalkRead::Return.key(),
+                row: PairWalkRead::Return.erased(),
             })),
         };
     }
@@ -1256,7 +1277,8 @@ fn walked<T: geom::StoresFoot>(
                 return Err(exhausted(found));
             };
             found.offer(
-                q,
+                (a, b),
+                (q, super::Root::Own),
                 || {
                     if first {
                         read_both((a, &[t]), (b, &feet), q, band)
@@ -1278,7 +1300,12 @@ fn walked<T: geom::StoresFoot>(
         };
         let own = vec![t];
         let (ta, tb) = if first { (own, feet) } else { (feet, own) };
-        found.offer(q, || read_both((a, &ta), (b, &tb), q, band), band);
+        found.offer(
+            (a, b),
+            (q, super::Root::Beside),
+            || read_both((a, &ta), (b, &tb), q, band),
+            band,
+        );
     }
     let floor = Some(floor(&ra, &rb, band));
     let walk = bisect(
@@ -1324,7 +1351,7 @@ fn walked<T: geom::StoresFoot>(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::unwrap_used, clippy::panic)]
 
     use geom::Curve3;
     use geom_core::k_stats::decide;
@@ -1552,6 +1579,55 @@ mod tests {
         );
     }
 
+    /// **A stop decides its polished pair no angle**: the lowest point of
+    /// `y = x²` against a line half the band's zero under it, read through
+    /// the stop's own composition ([`read_polished`]), is one meeting whose
+    /// tangent is not real. Red where the pair is marked a crossing: the gap
+    /// holds a crossing's divisor positive, and the slope is then a number.
+    #[test]
+    fn a_stops_pair_at_no_angle_has_no_tangent() {
+        use crate::curve_pair::{Found, Hit};
+        use geom_core::{Dual, Real, TangentSlot};
+        let c = |x: f64| Dual::<f64>::from_f64(x);
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let knots = geom_core::spline::Knots::from(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+        )
+        .fixture_at(c);
+        let points = [(-1.0, 1.0), (0.0, -1.0), (1.0, 1.0)]
+            .map(|(x, y)| Point3::new(c(x), c(y), c(0.0)))
+            .to_vec();
+        let bow = Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(knots, points, vec![c(1.0); 3]).unwrap(),
+        ));
+        let under = Curve3::Line(geom::Line {
+            origin: Point3::new(Dual::variable(0.0), c(-5e-10), c(0.0)),
+            dir: geom_core::UnitVec3::squared(Vec3::unit_x()),
+        });
+        let (a, b) = (
+            Span::new(&bow, (c(0.0), c(1.0))),
+            Span::new(&under, (c(-1.0), c(1.0))),
+        );
+        let (ra, rb) = (Read::of(&a), Read::of(&b));
+        let mut found = Found::default();
+        read_polished(
+            &mut found,
+            (&ra, Piece::whole(a.params())),
+            (&rb, Piece::whole(b.params())),
+            (c(0.5), c(0.0)),
+            band,
+        );
+        let [m] = found.points.as_slice() else {
+            panic!("one meeting: {:?}", found.points)
+        };
+        for hit in [m.on_a, m.on_b] {
+            let Hit::On { t, .. } = hit else {
+                panic!("inside both spans: {m:?}")
+            };
+            assert!(!t.slot(TangentSlot(0)).unwrap().is_finite(), "{t:?}");
+        }
+    }
+
     /// **A mid-span parameter whose point is an end's is snapped by
     /// parameter, and its place is the end it snaps to.** A degree-1
     /// polyline through `(0, 0)`, `(1, 0)`, `(1, 1)`, back through `(0, 0)`
@@ -1649,7 +1725,7 @@ mod tests {
     }
 
     /// The escalations a reading left on its frame, by predicate.
-    fn escalated<R>(read: impl FnOnce() -> R) -> Vec<&'static str> {
+    fn escalated<R>(read: impl FnOnce() -> R) -> Vec<geom_core::Predicate> {
         let (_, record) = geom_core::k_stats::detached(read);
         record
             .recorded()
@@ -1689,7 +1765,7 @@ mod tests {
     fn a_pair_read_carries_the_escalation_its_outcome_rests_on() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let ta = 1.0 - 5e-9;
-        let chord = crate::curve_pair::span::SpanRead::EndChord.key();
+        let chord = crate::curve_pair::span::SpanRead::EndChord.erased();
         for (lift, carried) in [(0.0, true), (1e-6, false)] {
             let (x, cross) = axis_and_cross(ta, lift);
             let (a, b) = (Span::new(&x, (0.0, 1.0)), Span::new(&cross, (-1.0, 1.0)));
@@ -1698,6 +1774,7 @@ mod tests {
                 ta,
                 tb: 0.0,
                 bound: None,
+                root: crate::curve_pair::Root::Own,
             };
             let mut read = None;
             let left = escalated(|| {
@@ -1750,6 +1827,7 @@ mod tests {
                 ta: 1.5,
                 tb,
                 bound: Some(bound),
+                root: crate::curve_pair::Root::Unread,
             };
             let places = (at_end(&a, 1.5, band).1, at_end(&b, tb, band).1);
             let mut found = crate::curve_pair::Found::default();
@@ -1789,6 +1867,7 @@ mod tests {
             ta: 0.5,
             tb: 0.5,
             bound: Some(crate::curve_pair::polish::undecided()),
+            root: crate::curve_pair::Root::Unread,
         };
         let places = (at_end(&a, 0.5, band).1, at_end(&b, 0.5, band).1);
         let mut found = crate::curve_pair::Found::default();
@@ -1822,6 +1901,7 @@ mod tests {
             ta: 1.5,
             tb: 0.0,
             bound: None,
+            root: crate::curve_pair::Root::Own,
         };
         let places = (at_end(&a, 1.5, band).1, at_end(&b, 0.0, band).1);
         let (read, _) = crate::curve_pair::pair_both(&a, &b, candidate, places, band);
@@ -2017,8 +2097,13 @@ mod tests {
             .into_iter()
             .map(|(q, _, _)| q)
             .collect();
-        let off =
-            |q: &Point3<f64>| decide("test_witness", Margin::norm3(*q - Point3::origin()), band);
+        let off = |q: &Point3<f64>| {
+            decide(
+                geom_core::test_support::StandIn::Reading,
+                Margin::norm3(*q - Point3::origin()),
+                band,
+            )
+        };
         assert!(
             points.iter().any(|q| off(q) == Ok(Sign::Zero)),
             "a witness at the joint: {points:?}"

@@ -14,7 +14,10 @@
 //!
 //! No mass pin: the body is revolved, so its volume is `π`-valued.
 
-use editor_core::{Coord, DocEdit, Formula, Node, ProgramStep, ProgramTarget, SlotId, TargetAxis};
+use editor_core::{
+    Coord, Dimension, DocEdit, Formula, FreeVar, Node, ProgramStep, ProgramTarget, SlotId,
+    TargetAxis, VarDecl, VarName,
+};
 
 use crate::fixture::{ang, len, len2};
 
@@ -38,21 +41,55 @@ pub const SLIDE: f64 = 1.0;
 /// revolve starts at.
 pub const SPIN: f64 = 0.3;
 
+/// The variable [`one_bore`]'s bore reads at both its ends.
+pub const BORE: &str = "bore";
+
 /// The axis-projection corpus document.
 pub fn document() -> CorpusDoc {
+    bored(
+        "axis_projection",
+        (len(BORE_R), len(BORE_R)),
+        Recorder::new(),
+    )
+}
+
+/// **The scene with the bore's upper end `top_r` wide**, its lower end
+/// where it was. Beside the registry.
+pub fn with_the_bore_open_to(top_r: f64) -> CorpusDoc {
+    bored(
+        "axis_projection_open_bore",
+        (len(BORE_R), len(top_r)),
+        Recorder::new(),
+    )
+}
+
+/// **The scene with the bore's two ends reading one variable**
+/// ([`BORE`]). Beside the registry.
+pub fn one_bore() -> CorpusDoc {
     let mut r = Recorder::new();
+    r.push(DocEdit::DeclareVar {
+        name: VarName::from_static(BORE),
+        def: VarDecl::Free(FreeVar::continuous(Dimension::Length, BORE_R)),
+    });
+    let bore = || Formula::named(VarName::from_static(BORE), Dimension::Length);
+    bored("axis_projection_one_bore", (bore(), bore()), r)
+}
+
+/// The scene with the bore's lower and upper ends at `foot` and `mouth`
+/// from the axis.
+fn bored(name: &'static str, (foot, mouth): (Formula, Formula), mut r: Recorder) -> CorpusDoc {
     let to = |x, y| ProgramTarget::Point(len2([x, y]));
     let bushing = revolved(
         &mut r,
         vec![
-            ProgramStep::At(len2([BORE_R, 0.0])),
+            ProgramStep::At([foot, len(0.0)]),
             ProgramStep::LineTo(to(SPIGOT_R, 0.0)),
             ProgramStep::LineTo(to(SPIGOT_R, SPIGOT_L)),
             ProgramStep::LineTo(to(BODY_R, SPIGOT_L)),
             ProgramStep::LineTo(to(BODY_R, HEIGHT)),
             ProgramStep::LineTo(to(SPIGOT_R, HEIGHT)),
             ProgramStep::LineTo(to(SPIGOT_R, HEIGHT - SPIGOT_L)),
-            ProgramStep::LineTo(to(BORE_R, HEIGHT - SPIGOT_L)),
+            ProgramStep::LineTo(ProgramTarget::Point([mouth, len(HEIGHT - SPIGOT_L)])),
             ProgramStep::LineTo(ProgramTarget::Start),
         ],
     );
@@ -73,7 +110,7 @@ pub fn document() -> CorpusDoc {
     r.place_part(whole);
 
     CorpusDoc {
-        name: "axis_projection",
+        name,
         about: "two copies of one bushing stacked spigot in socket along its own axis, unioned",
         edits: Some(r.edits),
         doc: r.doc,

@@ -647,7 +647,7 @@ mod tests {
     fn a_declared_line_rims_description_runs_along_its_carrier_either_way() {
         let dir = geom_core::UnitVec3::new(
             geom_core::Vec3::new(0.48, -0.6, 0.64),
-            "test_dir",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Band::least(),
         )
         .expect("a unit direction");

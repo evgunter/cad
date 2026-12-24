@@ -148,7 +148,7 @@ fn drum_reverted_plane_circle_image_is_the_one_a_fresh_derivation_gives() {
         let spec_with = |image: Option<geom_brep::Pcurve<f64>>| geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::Chart {
                 surface: c.surface,
-                image,
+                image: image.map(Box::new),
                 wrap: c.wrap,
                 declared: None,
             },
@@ -167,7 +167,7 @@ fn drum_reverted_plane_circle_image_is_the_one_a_fresh_derivation_gives() {
                 geom_brep::NurbsLane::certified(),
             )
         };
-        let verbatim = certify(spec_with(Some(c.pcurve.clone())));
+        let verbatim = certify(spec_with(Some((*c.pcurve).clone())));
         let rederived = certify(spec_with(None));
         assert!(
             verbatim.is_ok(),

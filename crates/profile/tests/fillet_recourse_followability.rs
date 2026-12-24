@@ -146,7 +146,7 @@ fn carries_its_own_recourse(err: &PathError<f64>, sentence: &str, what: &str) {
 }
 
 /// The escalation's predicate name, or a panic naming what came instead.
-fn escalating_predicate(err: &PathError<f64>, what: &str) -> &'static str {
+fn escalating_predicate(err: &PathError<f64>, what: &str) -> geom_core::Predicate {
     match err.refusal() {
         PathError::Escalated { source, .. } => source
             .predicate
@@ -327,7 +327,7 @@ fn every_fillet_gate_has_its_own_sentence_and_never_the_shared_one() {
             source: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(-5.0 * tol().eps()),
                 band: geom_core::Band::linear(tol()).expect("the run's band forms"),
-                predicate: Some(gate.key()),
+                predicate: Some(gate.erased()),
                 terminal_sliver: false,
             },
         };
@@ -401,7 +401,7 @@ fn the_offset_clearance_recourse_reaches_the_caller_and_reduces() {
         line_arc_internal(1.0 - 2.5 * eps).expect_err("the offset carriers' clearance is in band");
     assert_eq!(
         escalating_predicate(&line_circle, "the line x circle clearance"),
-        profile::Gate::FilletOffsetLineCircle.key()
+        profile::Gate::FilletOffsetLineCircle.erased()
     );
     carries_its_own_recourse(
         &line_circle,
@@ -414,7 +414,7 @@ fn the_offset_clearance_recourse_reaches_the_caller_and_reduces() {
         two_lobes(0.5 - 2.5 * eps).expect_err("the offset carriers' clearance is in band");
     assert_eq!(
         escalating_predicate(&circles, "the circle x circle clearance"),
-        profile::Gate::FilletOffsetCirclesExternal.key()
+        profile::Gate::FilletOffsetCirclesExternal.erased()
     );
     carries_its_own_recourse(
         &circles,
@@ -426,7 +426,7 @@ fn the_offset_clearance_recourse_reaches_the_caller_and_reduces() {
     let mixed = mixed_corner(1.0 - 2.5 * eps).expect_err("the internal clearance is in band");
     assert_eq!(
         escalating_predicate(&mixed, "the mixed corner's internal clearance"),
-        profile::Gate::FilletOffsetCirclesInternal.key()
+        profile::Gate::FilletOffsetCirclesInternal.erased()
     );
     carries_its_own_recourse(
         &mixed,
@@ -494,7 +494,7 @@ fn the_enclosing_recourse_endorses_a_bound_that_builds() {
     let inband = two_lobes(1.0 + 5.0 * tol().eps()).expect_err("rho inside the band");
     assert_eq!(
         escalating_predicate(&inband, "the enclosing gate in band"),
-        profile::Gate::FilletEnclosingCarrier.key()
+        profile::Gate::FilletEnclosingCarrier.erased()
     );
     carries_its_own_recourse(
         &inband,
@@ -557,7 +557,7 @@ fn the_turn_in_band_recourse_names_both_of_its_situations() {
         .expect_err("the levered turn margin is in band");
     assert_eq!(
         escalating_predicate(&short, "a real angle on a short leg"),
-        profile::Gate::FilletCornerTurn.key()
+        profile::Gate::FilletCornerTurn.erased()
     );
     carries_its_own_recourse(
         &short,

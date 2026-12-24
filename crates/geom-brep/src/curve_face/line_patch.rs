@@ -1382,7 +1382,12 @@ mod rows {
     fn line(o: [f64; 3], d: [f64; 3]) -> geom::Line<f64> {
         geom::Line {
             origin: Point3::new(o[0], o[1], o[2]),
-            dir: UnitVec3::new(Vec3::new(d[0], d[1], d[2]), "row", band()).unwrap(),
+            dir: UnitVec3::new(
+                Vec3::new(d[0], d[1], d[2]),
+                geom_core::test_support::StandIn::Reading,
+                band(),
+            )
+            .unwrap(),
         }
     }
 
@@ -1476,7 +1481,12 @@ mod rows {
         let on = |x: f64| <Interval as Real>::from_f64(x);
         let l = geom::Line {
             origin: Point3::new(on(0.0), on(0.5), on(0.4)),
-            dir: UnitVec3::new(Vec3::new(on(1.0), on(0.0), on(0.0)), "row", band()).unwrap(),
+            dir: UnitVec3::new(
+                Vec3::new(on(1.0), on(0.0), on(0.0)),
+                geom_core::test_support::StandIn::Reading,
+                band(),
+            )
+            .unwrap(),
         };
         let chart = quarter().fixture_at(on);
         let found = read(&l, (on(0.0), on(3.0)), &chart, band()).expect("a transverse crossing");
@@ -1493,7 +1503,12 @@ mod rows {
         );
         let l = geom::Line {
             origin: Point3::new(on(o[0]), on(o[1]), on(o[2])),
-            dir: UnitVec3::new(Vec3::new(on(d[0]), on(d[1]), on(d[2])), "row", band()).unwrap(),
+            dir: UnitVec3::new(
+                Vec3::new(on(d[0]), on(d[1]), on(d[2])),
+                geom_core::test_support::StandIn::Reading,
+                band(),
+            )
+            .unwrap(),
         };
         let chart = twisted().fixture_at(on);
         let found = read(&l, (on(0.0), on(5.85)), &chart, band()).expect("two crossings");

@@ -4,8 +4,8 @@ What a second reviewer buys beside a Fable 5.2 one on a dual-tier unit,
 and whether it matters that the second is Opus 5.5 or another Fable 5.2
 (opened 2026-12-04), was concluded by Ev on 2026-12-22, on readout 1.
 Dual-tier units keep two reviewers, one Opus and one Fable, and are
-measured from now on by the reviewer comparison
-(`docs/REVIEWER-COMPARE-PROTOCOL.md`). Its protocol
+measured from then on by the reviewer comparison (since concluded,
+`docs/doc-ledger/reviewer-compare-experiment-concludes.md`). Its protocol
 (`docs/SECOND-REVIEWER-PROTOCOL.md`), its log of dated entries
 (`docs/SECOND-REVIEWER-LOG.md`) and its rows
 (`docs/second-reviewer-log/rows/`, one file per unit) are deleted.

@@ -18,10 +18,6 @@ geom_core::decisions! {
     pub enum QuadRead {
         /// The face has an area.
         FaceExtent,
-        /// A trimming image stays short of its closed chart's seam.
-        ///
-        /// How far it runs past the seam, in metres.
-        TrimPastSeam,
     }
 }
 

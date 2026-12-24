@@ -80,7 +80,7 @@ BoundaryCrossesItselfUndecided { witness: "(1.0, …, …)", why: Curved(Unreada
 as built and re-posed. With the rim's tangent along `ŷ` (`c = 0`) the
 same cells pass 3′. Pinned as found in
 `crates/sweep/tests/rim_star_nodes.rs`,
-`a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime`. The
+`a_rim_through_one_node_touching_itself_is_read_off_the_seams`. The
 reverse (rod ∖ end) is two solids, valence 2 and 3 on one key, at the
 cross-solid frontier
 (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
@@ -102,3 +102,11 @@ re-posed, every rod as extruded:
 With the seams off the nodes the first passes tier 3′, and the second
 has no vertex left at either node. Pinned in
 `sweep/tests/rim_star_nodes.rs`, `unread_at_seams`.
+
+## 2026-12-23: the rim through one node is read (EMBEDGATE)
+
+That pose has no seam at the touch: the end's wall runs on past the rod's
+edge at a direction its fan held no ray for, so the lune between them was
+not found. `second_order::held` cuts the fan there, and the body passes
+tier 3′ with every seam off the nodes. With the seams at the nodes it is
+unread still, as the seam poses above are.

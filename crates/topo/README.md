@@ -238,7 +238,9 @@ four.
 **A pair is decided once, where it is glued**, on both faces and every
 face that would move with them (`[topo.one-record.boolean]`). Its class
 is that record, and every later step reads it from there and measures
-nothing. Two faces that no glue decided are never read as one surface. A
+nothing. So an edge that bounds a face glued to F as one surface lies on
+F's surface, at every later step. Where it lies in F is still read. Two
+faces that no glue decided are never read as one surface. A
 corner that meets such a pair refuses on its own reading. No node of a
 document can declare a contact, a mate included, so no glue lacks its
 record.
@@ -549,14 +551,27 @@ promises. Here is how each is checked.
   that stopped half way (`JoinableVertexAtRest`,
   `MergeableFacesAtRest`). One that cannot be decided refuses too. The
   period cut of a curved wall stays, and so does a curved run that the
-  merge records as skipped. Two splines are never decided equal from
-  their values.
+  merge records as skipped. Two faces on splines are asked what any two
+  are: whether one record that one of them wears holds both
+  ([coincidence.door]). *Today's means*: one does where the two control
+  nets, on one basis up to reversing, swapping or rescaling the
+  parameters, are decided to lie within ε of each other at every control
+  point; none does where each face has a point decided to be past the
+  band from the other's whole patch. Any other pair is undecided. *Not
+  yet*, nor nets that a knot must be inserted in, or a degree raised, to
+  compare
+  (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
 - **A pole or an apex in a face is a vertex of it**, so that a reader in
   the chart meets a singular point only at a vertex. One function reads
   whether a vertex is there
   (`geom_brep::chart_singularity::vertex_at_singular_point`), and STEP
   import goes through it too.
-- **A face is one region** (`one_region.rs`).
+- **A face is one region** (`one_region.rs`), and its cycles do not
+  meet. *Not yet*: two cycles that meet where neither has a vertex pass
+  on a spiric, spline or periodic edge
+  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
+  and on any edge off the plane
+  (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
 - **A solid's outside is outside it.** Each shell's role is read, outer
   or void, by a ray aimed at one of its faces, or by the sign of its
   volume where no ray reads. There must be one outer shell. This is read
@@ -884,7 +899,10 @@ comes from structure is one record already.
   each face's own description over the face's region. The cells are read
   with the readings of the write gate, so what passes here passes there.
   The reading mints a token (`one_record::mint`), and there is no other
-  way to get one. Where no bound exists, as for a spline, it refuses.
+  way to get one. Where no bound is found, it refuses. *Today's means*
+  for a spline record is the distance between the control nets, for a
+  face on a net of the same basis. *Not yet*
+  (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
 - **`[topo.one-record.kept]` The first listed record that holds is
   kept.** The order is the act's own: a boolean lists A's before B's, a
   merge its first face's, an n-ary operation its members in order, a

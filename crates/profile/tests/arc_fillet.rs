@@ -43,9 +43,11 @@ fn s3() -> f64 {
 
 /// The named predicate an escalation came from (panics with the actual
 /// error when it is not an escalation).
-fn escalated_predicate(err: &PathError<f64>) -> &'static str {
+fn escalated_predicate(err: &PathError<f64>) -> geom_core::Predicate {
     match err {
-        PathError::Escalated { source, .. } => source.predicate.unwrap_or("<unnamed>"),
+        PathError::Escalated { source, .. } => {
+            source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+        }
         other => panic!("expected an escalation, got {other:?}"),
     }
 }
@@ -1123,7 +1125,7 @@ fn corner_advance_trio() {
         .expect_err("an in-band advance must escalate");
     assert_eq!(
         escalated_predicate(&err),
-        profile::Gate::PathCornerAdvance.key()
+        profile::Gate::PathCornerAdvance.erased()
     );
     // The two-tolerance discipline: the escalation renders the shared
     // sub-ε_input recourse, one situation, one sentence. Named, not
@@ -1157,7 +1159,7 @@ fn carrier_meet_trio() {
         .expect_err("a hairline-crossing carrier pair must escalate");
     assert_eq!(
         escalated_predicate(&err),
-        profile::Gate::PathCarrierMeet.key()
+        profile::Gate::PathCarrierMeet.erased()
     );
     assert!(
         err.to_string().contains(geom_core::COINCIDENCE_RECOURSE),
@@ -1183,7 +1185,7 @@ fn fillet_offset_line_circle_trio() {
         .expect_err("an in-band offset clearance must escalate");
     assert_eq!(
         escalated_predicate(&err),
-        profile::Gate::FilletOffsetLineCircle.key()
+        profile::Gate::FilletOffsetLineCircle.erased()
     );
     // A fillet gate's in-band verdict renders the corner-existence
     // recourse, not the shared coincidence one: the caller asked for a
@@ -1211,7 +1213,7 @@ fn fillet_offset_circles_external_trio() {
         .expect_err("an in-band external clearance must escalate");
     assert_eq!(
         escalated_predicate(&err),
-        profile::Gate::FilletOffsetCirclesExternal.key()
+        profile::Gate::FilletOffsetCirclesExternal.erased()
     );
 }
 
@@ -1229,7 +1231,7 @@ fn fillet_offset_circles_internal_trio() {
         .expect_err("an in-band internal clearance must escalate");
     assert_eq!(
         escalated_predicate(&err),
-        profile::Gate::FilletOffsetCirclesInternal.key()
+        profile::Gate::FilletOffsetCirclesInternal.erased()
     );
 }
 

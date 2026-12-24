@@ -604,7 +604,7 @@ fn rectangle_refuses_a_nonpositive_side() {
     match profile::rectangle(o, 5.0 * eps, 1.0, Tol::witness()) {
         Err(PathError::Escalated { source, .. }) => assert_eq!(
             source.predicate,
-            Some(profile::Gate::PathRectangleSide.key()),
+            Some(profile::Gate::PathRectangleSide.erased()),
             "an f64 width inside the band escalates on the rectangle's row"
         ),
         other => panic!("an f64 width inside the band must escalate, got {other:?}"),
@@ -622,7 +622,7 @@ fn rectangle_refuses_a_nonpositive_side() {
     ) {
         Err(PathError::Escalated { source, .. }) => assert_eq!(
             source.predicate,
-            Some(profile::Gate::PathRectangleSide.key()),
+            Some(profile::Gate::PathRectangleSide.erased()),
             "a height straddling zero escalates on the rectangle's row"
         ),
         other => panic!("a height straddling zero must escalate, got {other:?}"),

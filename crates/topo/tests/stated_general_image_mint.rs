@@ -240,7 +240,7 @@ fn refuses_at_check_4_without_the_door<T: AtRestPolicy>(carrier: Carrier) {
     let geom_brep::EdgeDescription::Chart(chart_curve) = curve.description() else {
         panic!("the lamina's edges are chart images");
     };
-    let Pcurve::General(image) = &chart_curve.pcurve else {
+    let Pcurve::General(image) = &*chart_curve.pcurve else {
         panic!("the lamina's images are General");
     };
     let surface = body.get_surface(chart_curve.surface).unwrap().clone();
@@ -380,7 +380,7 @@ fn a_jogged_stated_general_image_is_restated() {
             let geom_brep::EdgeDescription::Chart(chart) = c.description() else {
                 return None;
             };
-            let Pcurve::General(image) = &chart.pcurve else {
+            let Pcurve::General(image) = &*chart.pcurve else {
                 return None;
             };
             let (t0, t1) = c.params();

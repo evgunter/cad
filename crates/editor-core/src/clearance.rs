@@ -1038,11 +1038,11 @@ impl crate::spoken::Say for SelectionRefusal {
             Self::Unresolved { name } => say!(
                 f,
                 "nothing in the selected node's name table answers to ",
-                by.name(name)
+                by.here().name(name)
             ),
             Self::NotAFace { name, found } => say!(
                 f,
-                by.name(name),
+                by.here().name(name),
                 format_args!(
                     " denotes {} {}, and a clearance is measured between faces",
                     found.article(),
@@ -1053,7 +1053,7 @@ impl crate::spoken::Say for SelectionRefusal {
                 say!(
                     f,
                     format_args!("{} faces answer to ", candidates.len()),
-                    by.name(name),
+                    by.here().name(name),
                     " equally well ("
                 )?;
                 for (n, c) in candidates.iter().enumerate() {
@@ -1071,12 +1071,12 @@ impl crate::spoken::Say for SelectionRefusal {
             }
             Self::OtherBody { name, body } => say!(
                 f,
-                by.name(name),
+                by.here().name(name),
                 format_args!(" denotes a face of body {body}, not of the selected body")
             ),
             Self::KeyOfAnotherKind { name, found } => say!(
                 f,
-                by.name(name),
+                by.here().name(name),
                 format_args!(
                     " names a face, and its row in the name table holds {} {} — the table seated a \
                  row against its name's kind. {}",

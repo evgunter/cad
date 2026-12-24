@@ -2986,13 +2986,41 @@ impl<T: Decide, R: Picture<T>> Link<T, R> {
         })
     }
 
+    /// **Where the ray `r` cuts the wedge `(a, b)` of sector `s`**: where it
+    /// meets the wedge's far side ([`picture::Picture::cut`]), a real point
+    /// of the face for points, the direction at the wedge's far side along
+    /// it for directions. `None` where it is off the plane, on one of the
+    /// wedge's rays or outside it. One in band of the plane or of either
+    /// ray, and not decided outside, is [`TouchUnread::InBand`].
+    fn cut_at(
+        &self,
+        s: &Sector<T, R>,
+        (a, b): (R, R),
+        r: R,
+        rd: Reading<T>,
+    ) -> Result<Option<R>, TouchUnread> {
+        use Sign::{Negative, Positive, Zero};
+        let (p, m) = (self.cone.p, s.outward);
+        let sides = (
+            a.turn(p, m, r, rd.into()).ok(),
+            b.turn(p, m, r, rd.into()).ok(),
+        );
+        if matches!(sides, (Some(Negative), _) | (_, Some(Positive))) {
+            return Ok(None);
+        }
+        match (self.cone.side(s, r, rd.into()), sides) {
+            (Some(Positive | Negative), _)
+            | (Some(Zero), (Some(Zero), Some(Negative)) | (Some(Positive), Some(Zero))) => Ok(None),
+            (Some(Zero), (Some(Positive), Some(Negative))) => {
+                r.cut(p, m, (a, b)).map(Some).ok_or(TouchUnread::InBand)
+            }
+            _ => Err(TouchUnread::InBand),
+        }
+    }
+
     /// **Sector `s`'s pieces**: each wedge cut at every ray in `rays`
-    /// lying strictly inside it, each piece as its two bounding rays
-    /// where they meet the wedge's far side ([`picture::Picture::cut`]):
-    /// real points of the face for points, directions at the wedge's far
-    /// side along them for directions. A ray on the
-    /// plane is decided inside the wedge, on one of its rays, or outside;
-    /// one in band of the plane, outside the wedge or the piece refuses.
+    /// lying strictly inside it ([`Self::cut_at`]), each piece as its two
+    /// bounding rays.
     fn pieces(
         &self,
         s: &Sector<T, R>,
@@ -3005,27 +3033,8 @@ impl<T: Decide, R: Picture<T>> Link<T, R> {
         for &(a, b) in &s.wedges {
             let mut cuts: Vec<R> = Vec::new();
             for &r in rays {
-                let sides = (
-                    a.turn(p, m, r, rd.into()).ok(),
-                    b.turn(p, m, r, rd.into()).ok(),
-                );
-                let outside = matches!(sides, (Some(Negative), _) | (_, Some(Positive)));
-                let inside = match self.cone.side(s, r, rd.into()) {
-                    Some(Zero) => match sides {
-                        (Some(Positive), Some(Negative)) => true,
-                        (Some(Zero), Some(Negative)) | (Some(Positive), Some(Zero)) => false,
-                        _ if outside => false,
-                        _ => return Err(TouchUnread::InBand),
-                    },
-                    Some(_) => false,
-                    None if outside => false,
-                    None => return Err(TouchUnread::InBand),
-                };
-                if !inside {
+                let Some(c) = self.cut_at(s, (a, b), r, rd)? else {
                     continue;
-                }
-                let Some(c) = r.cut(p, m, (a, b)) else {
-                    return Err(TouchUnread::InBand);
                 };
                 // In turn from `a`: after every cut it is left of.
                 let mut slot = cuts.len();
@@ -5487,7 +5496,8 @@ pub(crate) mod rest {
     /// with two planar faces on each other refuses then ([`slit`]), and
     /// is otherwise held to its first order ([`first_order`]); one whose
     /// sheets pair into lenses or lunes is read over the rest of it, its
-    /// horns but the lunes' caps among it ([`lensed`]), and any other
+    /// horns but the lunes' caps among it ([`lensed`]), or where that does
+    /// not read, a crossing (1) still reads there, and any other
     /// holds its horns to the thorns they bound, a thorn its sectors'
     /// material holds (or a needle outside it) a [`TouchVerdict::Crossing`]
     /// where the sectors read one material ([`super::second_order::thorns`]).
@@ -5524,11 +5534,21 @@ pub(crate) mod rest {
             return TouchVerdict::Unread(why);
         }
         // A link with lenses or lunes reads its horns against its
-        // remainder, which their doubled sheets do not cloud.
+        // remainder, which their doubled sheets do not cloud. Where they do
+        // not read, a crossing decided elsewhere in the link is one still.
+        let or_crossing = |unread: TouchVerdict| match sectors_material(link, rd) {
+            TouchVerdict::Crossing => TouchVerdict::Crossing,
+            _ => unread,
+        };
         match super::second_order::lenses(link, rd) {
             Ok(lenses) if lenses.is_empty() => {}
-            Ok(lenses) => return lensed(link, &lenses, band, rd),
-            Err(why) => return TouchVerdict::Unread(why),
+            Ok(lenses) => {
+                return match lensed(link, &lenses, band, rd) {
+                    unread @ TouchVerdict::Unread(_) => or_crossing(unread),
+                    decided => decided,
+                };
+            }
+            Err(why) => return or_crossing(TouchVerdict::Unread(why)),
         }
         // A thorn read inside the sectors' material, or a needle outside
         // it, winds a third value beside the two of a rest: a crossing

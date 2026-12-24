@@ -70,6 +70,18 @@ pub struct Stride<T: Real> {
     length: T,
 }
 
+impl<T: geom_core::Decide> Stride<T> {
+    /// This stride, of a line that is one only where `zero` holds
+    /// ([`geom_core::Decide::resting_on`]): no number moves.
+    #[must_use]
+    pub fn resting_on(self, zero: geom_core::MarginDiag) -> Self {
+        Self {
+            director: geom_core::scalar_map::resting_on(&self.director, zero),
+            length: self.length.resting_on(zero),
+        }
+    }
+}
+
 impl<T: Real> Stride<T> {
     /// The pair, as its mint made it (type docs): the one constructor,
     /// beside the test-support doors (`fixture_chord`, `lifted`).

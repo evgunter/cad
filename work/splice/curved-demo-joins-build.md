@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-03
 priority: P0
 cost: C
-blocked_on: [a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description, the-interior-loop-guard-has-no-spline-by-curved-analytic-arm]
+blocked_on: [a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section, a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12, the-interior-loop-guard-has-no-spline-by-curved-analytic-arm]
 ---
 
 
@@ -38,7 +38,7 @@ the same change.
 
 | join | pin | stops today at | then, as far as is known |
 |---|---|---|---|
-| **klein wall 3**: the swept loop ∪ the revolved bulb | `demos/tour/src/klein.rs` `wall3_pinned` | past the join, describing the result: `EdgeUndescribed { edge: 59v3, Escalated { TransversalityTube, ssi_tube_transversality_straddle } }`, a quarter of the neck's rim whose spline wall is tangent to the neck's cylinder at one end, at ε 1e-6, 1e-9 and 1e-12 (measured 2026-12-22 on `sectarms/nurbs-cone-arm`, PR 9817), `sectarms/a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description`. Its stop before, `GermFrameUnsupported { a_face: 6v1 Cone, b_face: 3v3 Nurbs }`, is taken by that PR's cone partner | not known |
+| **klein wall 3**: the swept loop ∪ the revolved bulb | `demos/tour/src/klein.rs` `wall3_pinned` | at ε 1e-6 and 1e-9 past the join and the descriptions, at the interior-loop guard: `CurvedPairUnsupported { site: InteriorLoopGuard, face: 4v1 Cylinder, other_face: 3v3 Nurbs }`, the whole section of the neck's cylinder and a spline wall whose side touches it past the neck's end, `sectarms/a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section`; at 1e-12 describing a quarter of the neck's inner rim, `EdgeUndescribed { edge: 59v3, TubeNotOneArc }`, `sectarms/a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12` (measured 2026-12-23 on `sectarms/nurbs-cone-arm-3`). Its stop before, that edge's straddling transversality tube at every ε, is taken by that branch's node end on a chart's corner | not known |
 | **klein wall 4**: bulb ∖ loop, the self-intersection cut | `demos/tour/src/klein.rs` `wall4_pinned` | past the join, the descriptions and the piece sort, at the interior-loop guard: `CurvedPairUnsupported { op: Subtract, site: InteriorLoopGuard, A 4v1 Cylinder, B 3v3 Nurbs }`, `splice/the-interior-loop-guard-has-no-spline-by-curved-analytic-arm`, at ε 1e-6 and 1e-9 (measured 2026-12-23 on `inside/ruled-face-spline-bounds`, PR 9891) and at 1e-12 (measured 2026-12-23 on `sectarms/first-reading-unbudgeted`, PR 10039, with PR 9891 in it). At 1e-12 PR 9891 measured it built as two solids, the bulb with its hole and the disc loose inside the loop's bore, each refused at its volume past the trimmed lane's span limit. That limit is gone, and the cut meets the guard there too. Its stops before were the piece sort's `PartialConeFace`, which PR 9891 takes, and wall 3's cone × spline germ frame | not known |
 
 Not joins, so not on this row: the tour's other walls are other verbs

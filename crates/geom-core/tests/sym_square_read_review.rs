@@ -16,6 +16,13 @@ use geom_core::predicate::{Band, Margin};
 use geom_core::sym::with_session_rules;
 use geom_core::{Interval, ParamSymbol, Real, Sym, SymBudget, SymRules, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        SymSquareReadReview,
+    }
+}
+
 fn over(name: &str, lo: f64, hi: f64) -> Sym<Interval> {
     Sym::param_over(
         ParamSymbol::new(test_utils::symbol_id(name)),
@@ -59,7 +66,7 @@ fn arm(
         let hi = p.select_le_zero(a, a + Sym::from_f64(1.0)) - (a + Sym::from_f64(1.0));
         let is_zero = |m: Sym<Interval>| {
             matches!(
-                geom_core::k_stats::decide("sym_square_read_review", Margin::of(m), band),
+                geom_core::k_stats::decide(Asked::SymSquareReadReview, Margin::of(m), band),
                 Ok(geom_core::predicate::Sign::Zero)
             )
         };

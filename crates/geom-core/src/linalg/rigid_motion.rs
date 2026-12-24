@@ -2657,7 +2657,7 @@ mod tests {
     use crate::tolerance::Tol;
     use geom_core::scalar_map::Included as _;
 
-    pub(super) const SITE: &str = "rigid_motion_test_axis";
+    pub(super) const SITE: crate::test_support::StandIn = crate::test_support::StandIn::Reading;
 
     /// **A frame's image under a reflection is the frame `negated`
     /// reverses, bit for bit, and right-handed**: a turned frame across a
@@ -3887,7 +3887,7 @@ mod motion_rows {
         }
         let axis = UnitVec3::new(
             Vec3::new(0.3, -0.7, 0.2).map(Interval::from_f64),
-            "rigid_motion_test_axis",
+            crate::test_support::StandIn::Reading,
             band(),
         )
         .unwrap();
@@ -4208,7 +4208,7 @@ mod motion_rows {
     fn a_widened_angle_mints_where_its_entries_cannot_be_decided() {
         let z = UnitVec3::new(
             Vec3::unit_z().map(Interval::from_f64),
-            "rigid_motion_test_axis",
+            crate::test_support::StandIn::Reading,
             band(),
         )
         .unwrap();

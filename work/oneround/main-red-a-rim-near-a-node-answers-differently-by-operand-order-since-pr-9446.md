@@ -2,10 +2,11 @@
 id: main-red-a-rim-near-a-node-answers-differently-by-operand-order-since-pr-9446
 kind: issue
 title: Main red (slow set): bisector_nodes' rim near a node answers differently in the two operand orders since PR 9446
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P1
 cost: M
+branch: oneround/rim-near-a-node
 ---
 
 

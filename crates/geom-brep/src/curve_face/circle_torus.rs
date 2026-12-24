@@ -555,7 +555,7 @@ pub(super) fn parallel_roots<T: Decide>(
             Ok(Sign::Zero | Sign::Negative) => {}
             Ok(Sign::Positive) | Err(_) => {
                 return Err(Unsettled::Meter {
-                    row: CircleTorusRead::RootSlack.key(),
+                    row: CircleTorusRead::RootSlack.erased(),
                 }
                 .into());
             }
@@ -1314,7 +1314,7 @@ mod tests {
                 ) && got.as_ref().err().is_none_or(|refused| matches!(
                         refused,
                         DoorRefusal::Escalated(diag)
-                            if diag.predicate == Some(crate::EdgeFacePose::ContourResidual.key())
+                            if diag.predicate == Some(crate::EdgeFacePose::ContourResidual.erased())
                 )),
                 "tilt {tilt}: the in-band bump is not two crossings, got {got:?}"
             );
@@ -1541,7 +1541,7 @@ mod tests {
                 && got.as_ref().err().is_none_or(|refused| matches!(
                         refused,
                         DoorRefusal::Escalated(diag)
-                            if diag.predicate == Some(crate::EdgeFacePose::ContourResidual.key())
+                            if diag.predicate == Some(crate::EdgeFacePose::ContourResidual.erased())
                 )),
             "the charged bump is inside the band: {got:?}"
         );

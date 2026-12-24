@@ -256,7 +256,10 @@ pub fn clearances_at_nominal(
             let answer = match ev.stand(assertion) {
                 Ok(Stand::Value(value)) => match &value.payload {
                     ValuePayload::Assertion(AssertionVerdict::Clearance(report)) => {
-                        ClearanceOutcome::of(report.verdict(), crate::document::Speaker::of(doc))
+                        ClearanceOutcome::of(
+                            report.verdict(),
+                            crate::document::Speaker::of(doc).within(&*ev),
+                        )
                     }
                     other => ClearanceOutcome::Unanswered {
                         sentence: editor_core::sentence!(
@@ -279,7 +282,7 @@ pub fn clearances_at_nominal(
                                 " did not evaluate"
                             )
                         },
-                        |e| e.kind_spoken(doc),
+                        |e| e.kind_spoken(doc, &*ev),
                     ),
                 },
             };

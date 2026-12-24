@@ -14,15 +14,31 @@ use geom_core::k_stats::{
 };
 use geom_core::{Band, Margin, Sign, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+    T,
+    TIn,
+    TAfterInner,
+    TOut,
+    TJob,
+    TChoice,
+    TOuterBefore,
+    TOuterAfter,
+        TAnswer,
+        TInner,
+    }
+}
+
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
-fn one(name: &'static str) {
+fn one(name: Asked) {
     let _ = decide(name, Margin::of(1.0), band());
 }
 
-fn roles(r: &Recorded) -> Vec<(&'static str, Role)> {
+fn roles(r: &Recorded) -> Vec<(geom_core::Predicate, Role)> {
     r.verdicts.iter().map(|v| (v.predicate, v.role)).collect()
 }
 
@@ -33,23 +49,23 @@ fn a_check_scope_is_not_reopened_and_unwinds() {
     let b = Bracket::open();
     checking(|| {
         checking(one_in);
-        one("t_after_inner");
+        one(Asked::TAfterInner);
     });
     let _ = std::panic::catch_unwind(|| checking(|| panic!("inside a check")));
-    one("t_out");
+    one(Asked::TOut);
     let r = b.finish();
     assert_eq!(
         roles(&r),
         [
-            ("t_in", Role::Check),
-            ("t_after_inner", Role::Check),
-            ("t_out", Role::Choice),
+            (Asked::TIn.erased(), Role::Check),
+            (Asked::TAfterInner.erased(), Role::Check),
+            (Asked::TOut.erased(), Role::Choice),
         ]
     );
 }
 
 fn one_in() {
-    one("t_in");
+    one(Asked::TIn);
 }
 
 /// `map_detached` hands its caller's role to every job, and a job
@@ -57,22 +73,22 @@ fn one_in() {
 #[test]
 fn map_detached_hands_the_check_role() {
     let b = Bracket::open();
-    for (_, rec) in checking(|| map_detached(&[0, 1, 2, 3], |_| one("t_job"))) {
+    for (_, rec) in checking(|| map_detached(&[0, 1, 2, 3], |_| one(Asked::TJob))) {
         splice(rec);
     }
-    for (_, rec) in map_detached(&[0, 1], |_| one("t_choice")) {
+    for (_, rec) in map_detached(&[0, 1], |_| one(Asked::TChoice)) {
         splice(rec);
     }
     let r = b.finish();
     assert_eq!(
         roles(&r),
         [
-            ("t_job", Role::Check),
-            ("t_job", Role::Check),
-            ("t_job", Role::Check),
-            ("t_job", Role::Check),
-            ("t_choice", Role::Choice),
-            ("t_choice", Role::Choice),
+            (Asked::TJob.erased(), Role::Check),
+            (Asked::TJob.erased(), Role::Check),
+            (Asked::TJob.erased(), Role::Check),
+            (Asked::TJob.erased(), Role::Check),
+            (Asked::TChoice.erased(), Role::Choice),
+            (Asked::TChoice.erased(), Role::Choice),
         ]
     );
 }
@@ -94,7 +110,7 @@ fn a_stolen_job_runs_in_its_spawners_role() {
     let inner: Vec<usize> = (0..16).collect();
     let mismarked = pool.install(|| {
         map_detached(&outer, |_| {
-            one("t_outer_before");
+            one(Asked::TOuterBefore);
             for (_, rec) in checking(|| {
                 map_detached(&inner, |_| {
                     // Enough work that the inner collect waits, and its
@@ -103,16 +119,16 @@ fn a_stolen_job_runs_in_its_spawners_role() {
                     for k in 0..2_000 {
                         x += f64::from(k).sqrt();
                     }
-                    let _ = decide("t_inner", Margin::of(1.0 + x * 0.0), band());
+                    let _ = decide(Asked::TInner, Margin::of(1.0 + x * 0.0), band());
                 })
             }) {
                 splice(rec);
             }
-            one("t_outer_after");
+            one(Asked::TOuterAfter);
         })
         .into_iter()
         .flat_map(|(_, rec)| rec.recorded().verdicts.clone())
-        .filter(|v| (v.predicate == "t_inner") != (v.role == Role::Check))
+        .filter(|v| (v.predicate == Asked::TInner.erased()) != (v.role == Role::Check))
         .count()
     });
     assert_eq!(
@@ -128,16 +144,19 @@ const T_SITE: geom_core::k_stats::QuerySite =
 #[test]
 fn an_answer_and_a_mark_take_the_scopes_role() {
     let b = Bracket::open();
-    answered("t_answer", Sign::Positive);
+    answered(Asked::TAnswer, Sign::Positive);
     mark_candidates(T_SITE, [3]);
     checking(|| {
-        answered("t_answer", Sign::Negative);
+        answered(Asked::TAnswer, Sign::Negative);
         mark_candidates(T_SITE, [4]);
     });
     let r = b.finish();
     assert_eq!(
         roles(&r),
-        [("t_answer", Role::Choice), ("t_answer", Role::Check)]
+        [
+            (Asked::TAnswer.erased(), Role::Choice),
+            (Asked::TAnswer.erased(), Role::Check)
+        ]
     );
     assert_eq!(
         r.marks.iter().map(|m| (m.item, m.role)).collect::<Vec<_>>(),
@@ -155,7 +174,7 @@ fn an_answer_and_a_mark_take_the_scopes_role() {
 #[test]
 fn extend_places_marks_after_the_prefix() {
     let v = Verdict {
-        predicate: "t",
+        predicate: Asked::T.erased(),
         sign: Sign::Positive,
         role: Role::Choice,
     };

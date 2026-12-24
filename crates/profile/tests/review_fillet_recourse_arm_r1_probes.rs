@@ -26,7 +26,7 @@ fn tol() -> Tol {
 type Built = Result<ProfileLoop<f64>, PathError<f64>>;
 
 /// The escalation's predicate, or a panic naming what came instead.
-fn escalates_under(err: &PathError<f64>, what: &str) -> &'static str {
+fn escalates_under(err: &PathError<f64>, what: &str) -> geom_core::Predicate {
     match err {
         PathError::Escalated { source, .. } => source.predicate.expect("a named predicate"),
         other => panic!("{what}: expected an in-band escalation, got {other:?}"),
@@ -171,7 +171,7 @@ fn the_four_reachable_gates_render_their_own_sentence_on_other_fixtures() {
     let e = line_arc_r3(1.5 - 2.5 * eps).expect_err("line x circle in band");
     assert_eq!(
         escalates_under(&e, "line x circle"),
-        profile::Gate::FilletOffsetLineCircle.key()
+        profile::Gate::FilletOffsetLineCircle.erased()
     );
     reads_its_own_sentence(&e, FILLET_NO_CORNER_RECOURSE, "line x circle");
     builds_and_validates(line_arc_r3(0.75), "the smaller radius");
@@ -179,7 +179,7 @@ fn the_four_reachable_gates_render_their_own_sentence_on_other_fixtures() {
     let e = lobes_06(0.4 - 2.5 * eps).expect_err("external clearance in band");
     assert_eq!(
         escalates_under(&e, "external"),
-        profile::Gate::FilletOffsetCirclesExternal.key()
+        profile::Gate::FilletOffsetCirclesExternal.erased()
     );
     reads_its_own_sentence(&e, FILLET_NO_CORNER_RECOURSE, "external");
     builds_and_validates(lobes_06(0.3), "the smaller radius");
@@ -187,7 +187,7 @@ fn the_four_reachable_gates_render_their_own_sentence_on_other_fixtures() {
     let e = mixed_08(0.8 - 2.5 * eps).expect_err("internal clearance in band");
     assert_eq!(
         escalates_under(&e, "internal"),
-        profile::Gate::FilletOffsetCirclesInternal.key()
+        profile::Gate::FilletOffsetCirclesInternal.erased()
     );
     reads_its_own_sentence(&e, FILLET_NO_CORNER_RECOURSE, "internal");
     builds_and_validates(mixed_08(0.4), "the smaller radius");
@@ -195,7 +195,7 @@ fn the_four_reachable_gates_render_their_own_sentence_on_other_fixtures() {
     let e = lobes_06(1.0 + 5.0 * eps).expect_err("enclosing in band");
     assert_eq!(
         escalates_under(&e, "enclosing"),
-        profile::Gate::FilletEnclosingCarrier.key()
+        profile::Gate::FilletEnclosingCarrier.erased()
     );
     reads_its_own_sentence(&e, FILLET_ENCLOSING_RECOURSE, "enclosing");
     builds_and_validates(lobes_06(0.3), "the radius moved clearly downward");
@@ -220,7 +220,7 @@ fn the_turn_gate_is_reachable_in_band_with_a_short_leg_and_a_real_angle() {
     let err = short_leg_at_angle(500.0 * eps, 1e-4, 0.05).expect_err("the turn margin is in band");
     assert_eq!(
         escalates_under(&err, "short leg"),
-        profile::Gate::FilletCornerTurn.key()
+        profile::Gate::FilletCornerTurn.erased()
     );
     reads_its_own_sentence(&err, FILLET_TURN_INBAND_RECOURSE, "short leg");
     // The corner turns 179.4°: at 1e-12 every radius lies in the
@@ -319,7 +319,7 @@ fn the_arm_gate_is_pre_empted_by_the_advance_gate_on_the_same_margin() {
         let err = short_leg_at_angle(k * eps, 1e-2, 0.05).expect_err("the advance is in band");
         assert_eq!(
             escalates_under(&err, "arm in band"),
-            profile::Gate::PathCornerAdvance.key()
+            profile::Gate::PathCornerAdvance.erased()
         );
     }
 }

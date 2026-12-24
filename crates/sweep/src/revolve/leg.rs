@@ -7,7 +7,10 @@
 //! ring the previous leg left rather than from a lamina.
 
 use geom_core::decision::Escalation;
-use geom_core::{ArcSweep, Band, Decide, Indeterminate, Margin, Point3, RigidMotion, Sign, Tol};
+use geom_core::scalar_map::resting_on;
+use geom_core::{
+    ArcSweep, Band, Decide, Indeterminate, Margin, MarginDiag, Point3, RigidMotion, Sign, Tol,
+};
 use profile::ValidatedProfile;
 use topo::Body;
 
@@ -132,9 +135,10 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
     /// section's reach along this axis, where the turns carry it, plus
     /// the sine between the two directions read at the profile's widest
     /// radius about this axis, together decided zero
-    /// (`PathTurnRead::Coaxial`). The distance between two lines is
-    /// linear along either, so the two ends bound it over the whole
-    /// section; an axis point authored far from the section levers its
+    /// (`PathTurnRead::Coaxial`). The answer is that Zero, `None` where
+    /// the axes are two. The distance between two lines is linear along
+    /// either, so the two ends bound it over the whole section; an axis
+    /// point authored far from the section levers its
     /// tilt over that distance, not at the point. The section
     /// coordinates of a turn's axis are the same at both its ends, since
     /// the turn fixes its axis and carries the section, so the two axes
@@ -143,21 +147,26 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
     /// # Errors
     ///
     /// The decision's escalation, in band.
-    pub(crate) fn coaxial(&self, next: &Self, band: Band) -> Result<bool, Indeterminate> {
+    pub(crate) fn coaxial(
+        &self,
+        next: &Self,
+        band: Band,
+    ) -> Result<Option<MarginDiag>, Indeterminate> {
         let (a, b) = (&self.frame, &next.frame);
         let (lo, hi) = self.axial;
         let off = b.r(a.origin_sk + a.dir_sk * lo).abs() + b.r(a.origin_sk + a.dir_sk * hi).abs();
         let tilt = a.dir_sk.perp_dot(b.dir_sk).abs() * self.r_max;
-        let decided = crate::swept::decide(PathTurnRead::Coaxial, Margin::of(off + tilt), band)
-            .map_err(Escalation::erased)?;
-        Ok(decided == Sign::Zero)
+        crate::swept::decide_reported(PathTurnRead::Coaxial, Margin::of(off + tilt), band)
+            .map(|decided| decided.at_zero())
+            .map_err(Escalation::erased)
     }
 
     /// **This turn continued by `next`**, which turns about the same axis
     /// ([`Self::coaxial`]) the same way, both carrying the profile
     /// forward: one turn by the two angles summed, about this one's axis
     /// as it built (the profile at `r ≥ 0` of it), from this one's
-    /// station.
+    /// station. `next`'s walls are read about this one's axis only where
+    /// `coaxial` is Zero, so the axis rests on it.
     ///
     /// # Errors
     ///
@@ -166,12 +175,13 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
     pub(crate) fn continued(
         &self,
         next: &Self,
+        coaxial: MarginDiag,
         profile: &ValidatedProfile<T>,
         band: Band,
     ) -> Result<Self, RevolveError> {
         let axis = RevolveAxis {
-            origin: self.frame.origin_sk,
-            dir: self.frame.dir_sk,
+            origin: resting_on(&self.frame.origin_sk, coaxial),
+            dir: resting_on(&self.frame.dir_sk, coaxial),
         };
         Self::new(
             profile,

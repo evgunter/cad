@@ -280,7 +280,7 @@ pub enum IdAnswer {
 
 impl Say for IdAnswer {
     /// Each arm in the words of the layer that raised it: a name in
-    /// its words ([`Speaker::name`]), a refused id in the index's
+    /// its words ([`pncad::document::SiteSpeaker::name`]), a refused id in the index's
     /// ([`PatchNameFault`]), and a hidden part's id as the picture's own
     /// fact, since the index does name it. The id is `id N` in every
     /// arm that carries one, because it is one `u32` read out of the id

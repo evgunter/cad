@@ -105,7 +105,7 @@ fn the_seam_against_its_column_is_carried_on_the_reflected_column() {
     );
     assert_eq!(seam.params(), (-1.0, 0.0), "over the whole column");
 
-    let Pcurve::IsoLine { line, at0, rate } = &chart.pcurve else {
+    let Pcurve::IsoLine { line, at0, rate } = &*chart.pcurve else {
         panic!("a column's image is an iso line: {:?}", chart.pcurve)
     };
     let (u0, u1) = wall.knot_values_u().domain();

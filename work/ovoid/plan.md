@@ -4,6 +4,23 @@ The build spec is each unit's own body; the ruling is the parent row's
 (`an-ovoid-cannot-be-authored`, "Weighed" and "Cut") and `docs/DESIGN.md`
 `[surfaces]`.
 
+## The planar reader that unit 4 waits on
+
+The build is `work/planar/plan.md`'s, and these four of its units are
+here, with the touch kind:
+
+- **`a-pose-proves-two-spans-apart-from-their-covers`** (H, dual)
+  and **`a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point`**
+  (H, dual), beside each other: the pose's stages against the
+  meeting's type.
+- **`two-curves-in-one-plane-meet-by-the-in-plane-arms`** (H, on the
+  first, dual).
+- **`the-seg-differential-agrees-with-the-plane-instance`** (H, on both,
+  single FULL).
+- **`profile-validation-reads-its-pairs-through-the-plane-instance`** (H,
+  on the differential, dual). How a reader's refusal becomes a profile
+  refusal is open, and is settled before it is dispatched.
+
 ## The slate, in dependency order
 
 1. **`a-spheroid-is-a-surface-kind-that-nothing-mints-yet`** (H, open):
@@ -16,7 +33,7 @@ The build spec is each unit's own body; the ruling is the parent row's
 3. **`ellipse-to-draws-the-stretched-circle-from-a-point-tip`** (H, on
    2): the leg, the lift back, the program form.
 4. **`profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader`**
-   (M, on 2 and on PROFILE's planar-reader build): wiring the segment to
+   (M, on 2 and on the planar reader above): wiring the segment to
    the reader Ev ruled on PR 7290. This is the critical path.
 5. **`the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis`**
    (H, on 1 and 4): the mint and the at-rest readers.

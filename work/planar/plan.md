@@ -15,9 +15,13 @@ state only; the story is in `log.md`.
 | 6 | `profile-validation-reads-its-pairs-through-the-plane-instance` | H | 5 | dual |
 | 7 | `both-planar-ray-walks-share-one-driver-beside-the-reader` | H | 5 | single FULL |
 
-ONECOPY's `a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point`
+OVOID's `a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point`
 (P1) puts the kind on `curve_pair::Meeting`; it can run beside units 1
 and 2, and unit 5 waits on it.
+
+Units 1, 2, 5 and 6 and the touch kind are in `work/ovoid/` since
+2026-12-24, with the rows that units 1 and 6 carry. Units 3, 4 and 7 are
+this program's, and each waits on one of those.
 
 ## Parallelism
 

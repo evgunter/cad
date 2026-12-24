@@ -1272,7 +1272,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         geom_brep::EdgeDescription::Chart(ref c) if c.surface == own => Ok(ChartImage::Stated {
             pcurve: geom_brep::placed_on_net(&c.pcurve, (t0, t1), surface, band)
                 .map_err(|error| PcurveMintError::Certify { half_edge, error })?
-                .unwrap_or_else(|| c.pcurve.clone()),
+                .unwrap_or_else(|| (*c.pcurve).clone()),
             t0,
             t1,
         }),
@@ -1307,10 +1307,9 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         // image in another chart, read as a column of this one: the
         // stated `v` map is a candidate only, since nothing here says
         // the two charts share the seam's parameterization.
-        geom_brep::EdgeDescription::Chart(geom_brep::ChartCurve {
-            pcurve: Pcurve::IsoLine { line, at0, rate },
-            ..
-        }) => {
+        geom_brep::EdgeDescription::Chart(ref c)
+            if let Pcurve::IsoLine { line, at0, rate } = *c.pcurve =>
+        {
             let stated = if line.axis == geom_brep::ChartAxis::U {
                 seam_columns(at0, rate)
             } else {

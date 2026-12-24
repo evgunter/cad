@@ -1707,13 +1707,13 @@ geom_core::decisions! {
 
 /// What each of this layer's decisions decides, in words
 /// (`crate::decision::words` reads them).
-pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
+pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
     (
-        EvalRead::DirectionNorm.key(),
+        EvalRead::DirectionNorm.erased(),
         geom_core::DIRECTION_LENGTH_SUBJECT,
     ),
     (
-        EvalRead::RevolveFullTurn.key(),
+        EvalRead::RevolveFullTurn.erased(),
         "whether the revolve makes a full turn",
     ),
 ];
@@ -1894,7 +1894,7 @@ fn pose_unit<T: Decide>(
     role: &'static str,
     band: Band,
 ) -> Result<UnitVec3<T>, DirectionRefusal> {
-    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band)
+    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm, band)
         .map_err(|error| DirectionRefusal { role, error })
 }
 
@@ -1913,20 +1913,15 @@ pub(crate) fn frame_axes<T: Decide>(
     v_raw: Vec3<T>,
     band: Band,
 ) -> Result<RigidMotion<T>, DirectionRefusal> {
-    RigidMotion::gram_schmidt(
-        origin,
-        u_raw,
-        v_raw,
-        topo::PoseQueryRead::UnitNorm.key(),
-        band,
-    )
-    .map_err(|e| DirectionRefusal {
-        role: match e.axis {
-            OrthoAxis::U => FRAME_X_ROLE,
-            OrthoAxis::V => FRAME_Y_ROLE,
+    RigidMotion::gram_schmidt(origin, u_raw, v_raw, topo::PoseQueryRead::UnitNorm, band).map_err(
+        |e| DirectionRefusal {
+            role: match e.axis {
+                OrthoAxis::U => FRAME_X_ROLE,
+                OrthoAxis::V => FRAME_Y_ROLE,
+            },
+            error: e.error,
         },
-        error: e.error,
-    })
+    )
 }
 
 /// The program-order coordinates of a profile's `n` loops, as the
@@ -2148,7 +2143,8 @@ fn kernel_loops_named(error: &profile::ProfileError) -> Vec<usize> {
 /// ([`profile::validate::PINNED_UNDER_GUIDANCE`]), each mark kept in its place
 /// among the verdicts that stay.
 fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded {
-    let pinned = |name: &str| profile::validate::PINNED_UNDER_GUIDANCE.contains(&name);
+    let pinned =
+        |name: geom_core::Predicate| profile::validate::PINNED_UNDER_GUIDANCE.contains(&name);
     let kept_before = |k: usize| {
         all.verdicts[..k.min(all.verdicts.len())]
             .iter()

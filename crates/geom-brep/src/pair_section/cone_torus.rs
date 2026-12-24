@@ -106,10 +106,8 @@ pub enum Unmarched {
 }
 
 /// The apex-on-torus row, read across its rounding.
-const APEX_ON_TORUS: [&str; 2] = [
-    ConeTorusRead::ApexOnTorus.key(),
-    ConeTorusRead::ApexOnTorusFloor.key(),
-];
+const APEX_ON_TORUS: [ConeTorusRead; 2] =
+    [ConeTorusRead::ApexOnTorus, ConeTorusRead::ApexOnTorusFloor];
 
 /// **Which question of a cone × torus pose was left undecided.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -384,20 +382,20 @@ fn aperture<T: Decide>(
 ) -> Result<(), ConeTorusRefusal> {
     for (name, margin, at_edge, outside) in [
         (
-            ConeTorusRead::ApertureSin.key(),
+            ConeTorusRead::ApertureSin,
             sin,
             "the cone's half-angle is zero within the tolerance",
             "the cone's half-angle is negative, outside its convention 0 < α < π/2",
         ),
         (
-            ConeTorusRead::ApertureCos.key(),
+            ConeTorusRead::ApertureCos,
             cos,
             "the cone's half-angle is a right angle within the tolerance",
             "the cone's half-angle is past a right angle, outside its convention 0 < α < π/2",
         ),
     ] {
         match decide(name, Margin::levered(margin, lever(apex, ball)), band)
-            .map_err(|diag| undecided(KtQuestion::Aperture, diag))?
+            .map_err(|diag| undecided(KtQuestion::Aperture, diag.erased()))?
         {
             Sign::Positive => {}
             Sign::Zero => {
@@ -438,7 +436,7 @@ fn apex_on_torus<T: Decide>(
         rounding_charge(ring.size() + q.norm()),
         band,
     )
-    .map_err(|diag| undecided(KtQuestion::Apex, diag))?;
+    .map_err(|diag| undecided(KtQuestion::Apex, diag.erased()))?;
     if sign != Sign::Zero {
         return Ok((None, off.abs()));
     }

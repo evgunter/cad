@@ -139,7 +139,7 @@ pub(super) fn section(
     ) {
         Sweep::Declined(Declined::InBand(_, why)) => Err(SectionError::Escalated(why)),
         Sweep::Declined(Declined::Apex) => Err(SectionError::Pinched {
-            predicate: crate::ssi::residual::SingularPointRead::AtApex.key(),
+            predicate: crate::ssi::residual::SingularPointRead::AtApex.erased(),
         }),
         Sweep::Declined(declined) => {
             let out = super::Whole::read(reading, |r| {

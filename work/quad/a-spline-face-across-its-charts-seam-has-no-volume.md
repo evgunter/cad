@@ -2,7 +2,8 @@
 id: a-spline-face-across-its-charts-seam-has-no-volume
 kind: issue
 title: The trimmed quadrature lane reads a closed net on its knot domain, so a spline face whose boundary runs past the seam refuses its volume and no body holding it finishes
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-12-23
 priority: P2
 ---
@@ -19,8 +20,8 @@ hands the lifted images to `quad::trimmed_patch_face_rounds`, whose
 `span_reads` (`geom-brep/src/props/quad/trimmed.rs`) clamps every range to
 the knot domain, and whose point reads past it are the boundary cell's
 extension. Read so, a barrel of true volume 3.8084 cut at `u` 0.3 and
-0.95 measured 3.8191, certified. `quad::trim_past_seam` now refuses the
-face by name, at `props_trim_past_seam`.
+0.95 measured 3.8191, certified. The lane was then made to refuse
+the face by name, at a decision `props_trim_past_seam`, since retired.
 
 So the body does not finish: the door's one finding is
 `VolumeUncomputable`. Row:
@@ -48,3 +49,14 @@ boundary rows differ in the band, the gap is charged. The mesher has the
 same gap behind this one:
 `the-meshers-spline-lane-reads-a-face-past-its-charts-seam-on-the-extension`
 goes first or with it, since finishing such a body opens the mesher to it.
+
+## Closed
+
+A face past a seam is read on the chart's own net repeated over the laps it
+touches (`geom-brep/src/props/quad/cover.rs`), the seam's gap and the moved
+knots' rounding charged. That reads a closed `u` and a closed `v` alike,
+where the Fix above would have cut the chords. The barrel measures its
+closed form wherever it is cut
+(`topo/tests/a_face_across_its_walls_seam_at_rest.rs`). A wall with unequal
+weights whose knots do not move a lap exactly still refuses, by name
+(`a-rational-wall-whose-knots-round-a-lap-on-has-no-volume-across-its-seam`).

@@ -307,11 +307,11 @@ mod tests {
                     // image is derived on analytic charts alone.
                     description: geom_brep::EdgeDescriptionSpec::Chart {
                         surface: wall,
-                        image: Some(geom_brep::Pcurve::IsoLine {
+                        image: Some(Box::new(geom_brep::Pcurve::IsoLine {
                             line: geom_brep::ChartLine::column(0.0),
                             at0: 0.0,
                             rate: 1.0,
-                        }),
+                        })),
                         wrap: true,
                         declared: None,
                     },

@@ -384,7 +384,9 @@ fn a_face_seat_reads_as_the_face_the_document_names() {
     let row = cleared(&session, id);
     let doc = session.doc();
     let wall = viewer::nodes::said(&pncad::document::sentence!(
-        pncad::document::Speaker::of(doc).name(&face.name)
+        pncad::document::Speaker::of(doc)
+            .at(face.node)
+            .name(&face.name)
     ));
     assert_eq!(
         row.equation(IN_MM),

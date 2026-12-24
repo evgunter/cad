@@ -126,7 +126,7 @@ pub(super) enum ArmRefusal {
     /// `Zero` ([`Pinch::undecided`]).
     Unordered {
         /// The reading.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// The diagnostics, where the side was undecided.
         undecided: Option<Indeterminate>,
     },
@@ -143,7 +143,7 @@ impl From<Pinch> for ArmRefusal {
 #[derive(Clone, Copy, Debug)]
 pub struct Pinch {
     /// The row, or the predicate left undecided.
-    pub name: &'static str,
+    pub name: geom_core::Predicate,
     /// The margin's place in the list [`signs_as`] decided.
     pub index: usize,
     /// The diagnostics, where the margin was undecided.
@@ -406,7 +406,7 @@ pub(super) fn sphere_touch<T: Decide>(
     band: Band,
 ) -> Option<Point3<T>> {
     let [d_near, d_far] = m.d;
-    let (sigma, d) = match geom_core::decision::Decision::of_key(tan.name)? {
+    let (sigma, d) = match geom_core::decision::Decision::of(tan.name)? {
         TorusArmRead::SphereNearTube => (T::one(), d_near),
         TorusArmRead::SphereFarTube => (-T::one(), d_far),
         _ => return None,
@@ -424,7 +424,7 @@ pub(super) fn sphere_touch<T: Decide>(
         Sign::Zero => return None,
     };
     // The nearest point of `T₋` and the farthest of `T₊` are the saddles.
-    if nearest != (tan.name == TorusArmRead::SphereNearTube.key()) {
+    if nearest != (tan.name == TorusArmRead::SphereNearTube.erased()) {
         return None;
     }
     // T_σ's point along ±(cs − C_σ), C_σ = (σR, 0): toward the centre
@@ -549,8 +549,8 @@ pub(super) fn parallel_cylinder_touch<T: Decide>(
     band: Band,
 ) -> Option<Point3<T>> {
     if tan.undecided.is_some()
-        || !(tan.name == TorusArmRead::WallNearOuter.key()
-            || tan.name == TorusArmRead::WallFarInner.key())
+        || !(tan.name == TorusArmRead::WallNearOuter.erased()
+            || tan.name == TorusArmRead::WallFarInner.erased())
     {
         return None;
     }
@@ -573,7 +573,7 @@ pub(super) fn parallel_cylinder_touch<T: Decide>(
     let toward = perp / e_wall;
     // Beside the torus or in the hole the touch is the minimum, on the
     // core point toward the wall; about it, the maximum, opposite.
-    let about = tan.name == TorusArmRead::WallNearOuter.key()
+    let about = tan.name == TorusArmRead::WallNearOuter.erased()
         && sign_as(TorusArmRead::WallTouchSide, Margin::of(rc - e_wall), band)? == Sign::Positive;
     let core = if about {
         c - toward * big_r

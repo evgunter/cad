@@ -8,9 +8,10 @@
 //! angle, solved for.
 
 use super::*;
-use crate::region::{Path, QueryFoot, fixture_spline_of_arc, read_path};
+use crate::region::{LegFamily, Path, QueryFoot, fixture_spline_of_arc, read_path};
+use crate::stand_rows::{self, Tally};
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
-use geom_core::{Interval, Point2, Real};
+use geom_core::{Interval, Point2};
 
 const BIG: f64 = 2.0;
 const SMALL: f64 = 0.5;
@@ -185,43 +186,8 @@ fn strip(circles: [geom::Curve3<f64>; 2]) -> (TorusFaceRegion<f64>, [geom::Curve
 
 /// The region at `Interval`, every number a point.
 fn enclosed(region: &TorusFaceRegion<f64>) -> TorusFaceRegion<Interval> {
-    let edges = region.edges.iter().map(|e| RegionEdge {
-        edge: e.edge,
-        r#loop: e.r#loop,
-        cycle: e.cycle,
-        carrier: e.carrier.fixture_at(geom_core::lift::Embed),
-        t0: Interval::from_f64(e.t0),
-        t1: Interval::from_f64(e.t1),
-        turn: None,
-        forward: e.forward,
-        slit: e.slit,
-    });
-    TorusFaceRegion::on(
-        Charted::record(
-            crate::SurfaceKey::default(),
-            &torus().fixture_at(geom_core::lift::Embed),
-        ),
-        region.sense,
-        edges.collect(),
-    )
-}
-
-/// Readings that name the right side, the wrong one, and none.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Tally {
-    right: usize,
-    wrong: usize,
-    unread: usize,
-}
-
-impl Tally {
-    fn note(&mut self, got: Option<bool>, want: bool) {
-        match got {
-            Some(got) if got == want => self.right += 1,
-            Some(_) => self.wrong += 1,
-            None => self.unread += 1,
-        }
-    }
+    let (charted, edges) = stand_rows::enclosed(&region.charted, &region.edges);
+    TorusFaceRegion::on(charted, region.sense, edges)
 }
 
 /// The two bands a region is handed: the trim's, whose top is the
@@ -254,31 +220,14 @@ fn stations(circles: &[geom::Curve3<f64>; 2], vs: &[f64], band: Band) -> Vec<((f
     out
 }
 
-/// One region's stations, read by the door, and by each of the two
-/// parallel legs alone.
+/// One region's stations ([`stand_rows::read`]).
 fn read<T: geom::StoresFoot + geom_brep::ScalarLanes>(
     region: &TorusFaceRegion<T>,
     stations: &[((f64, f64), bool)],
     band: Band,
 ) -> [Tally; 2] {
-    let [mut door, mut legs] = [Tally::default(); 2];
-    let surface = region.charted.surface();
-    for &((u, v), want) in stations {
-        let (u, v) = (T::from_f64(u), T::from_f64(v));
-        door.note(
-            region.contains(surface.eval(u, v), band).ok().flatten(),
-            want,
-        );
-        let foot = QueryFoot::of_chart(surface, Point2::new(u, v));
-        for forward in [true, false] {
-            let path = Path::Single {
-                parallel: true,
-                forward,
-            };
-            legs.note(read_path(region, foot, path, band).ok(), want);
-        }
-    }
-    [door, legs]
+    let door = |p| region.contains(p, band).ok().flatten();
+    stand_rows::read(region, door, stations, band)
 }
 
 /// The tube angles `off` from each crest, on either side.
@@ -344,9 +293,8 @@ fn by_the_crests_every_station_reads_its_side_at_interval() {
     all_right(enclosed, &[FACES, out, inward], &vs);
 }
 
-/// **Away from the crests too**: where the sphere gives way to the cone,
-/// and by an equator while the cone's nappes stand apart, on both sides of
-/// the tube, the other nappe's crossings none of the leg's.
+/// **Away from the crests too**, on both sides of the tube, down to where
+/// the parallel's own plane stands for the sphere.
 #[test]
 fn between_the_crests_and_the_equators_every_station_reads_its_side() {
     let off = [1e-3, 0.05, 0.3, FRAC_PI_4 - 1e-3, FRAC_PI_4 + 1e-3];
@@ -356,33 +304,15 @@ fn between_the_crests_and_the_equators_every_station_reads_its_side() {
     all_right(enclosed, &some[..1], &vs[4..8]);
 }
 
-/// **By an equator no station reads a wrong side, and the door reads every
-/// one**: on it each leg does, across its own plane, and close by it a leg
-/// may read none.
+/// **By an equator every station reads its side**, at the door and along
+/// each parallel leg, on it and however near it: the leg's own plane stands
+/// for the torus's normals there, and no tube angle beside it is left
+/// unread.
 #[test]
-fn by_an_equator_no_station_reads_a_wrong_side() {
-    for v in [0.0, PI] {
-        all_right(Clone::clone, &moved(), &[v]);
-    }
-    let vs = [
-        1e-9,
-        1e-8,
-        1e-7,
-        -1e-6,
-        1e-5,
-        PI - 1e-9,
-        PI - 1e-7,
-        1e-5 - PI,
-    ];
-    for band in bands() {
-        for own in moved() {
-            let (region, circles) = own.strip();
-            let stations = stations(&circles, &vs, band);
-            let [door, legs] = read(&region, &stations, band);
-            assert_eq!(door.right, stations.len(), "{door:?} at {band:?}, {own:?}");
-            assert_eq!(legs.wrong, 0, "{legs:?} at {band:?}, {own:?}");
-        }
-    }
+fn by_an_equator_every_station_reads_its_side() {
+    let near = [0.0, 1e-9, 1e-7, -1e-6, 1e-5, -1e-4];
+    let vs: Vec<f64> = near.iter().flat_map(|&v| [v, PI - v]).collect();
+    all_right(Clone::clone, &moved(), &vs);
 }
 
 /// **A leg crosses a strip narrower than its edges' stands in order**: the
@@ -416,45 +346,20 @@ fn a_leg_crosses_a_strip_narrower_than_its_edges_stands_in_order() {
     }
 }
 
-/// **Where one surface gives way to the next, no station is lost between
-/// them**: at `|sin v| = |cos v|`, the sphere on one side and the cone on
-/// the other; and at the last tube angle read across the leg's own plane,
-/// 8 bands from an equator. Just past that the cone's nappes are no
-/// farther apart than the reading can tell, and a leg may read none, but
-/// none reads a wrong side and the door reads every station.
-///
-/// Which of the sphere and the cone a tube angle whose enclosure straddles
-/// `|sin v| = |cos v|` takes is not held here. Both are square to the torus
-/// along the leg, so either crosses an edge where its foot meets the leg,
-/// and a poor choice only loses the reading: the sphere's radius grows
-/// without bound toward an equator, and the cone's apex goes off toward a
-/// crest.
+/// **Where a parallel's plane gives way to the sphere no station is
+/// lost**: at the tube angles whose tangent is an eighth, on them and just
+/// to either side.
 #[test]
-fn at_each_border_between_the_surfaces_no_station_is_lost() {
-    let turn = [0.0, 1e-15, -1e-15, 1e-12, -1e-12];
+fn at_the_border_between_the_plane_and_the_sphere_no_station_is_lost() {
+    let border = 0.125_f64.atan();
+    let turn = [0.0, 1e-15, -1e-15, 1e-3, -1e-3];
     let vs: Vec<f64> = turn
         .iter()
-        .flat_map(|d| [FRAC_PI_4 + d, 3.0 * FRAC_PI_4 + d, d - FRAC_PI_4])
+        .flat_map(|d| [border + d, PI - border + d, d - border])
         .collect();
     let some: Vec<Own> = moved().into_iter().step_by(5).collect();
     all_right(Clone::clone, &some, &vs);
     all_right(enclosed, &some[..1], &vs[..3]);
-    for band in bands() {
-        // The outer equator's parallels are `BIG + SMALL` from the axis.
-        let last = 8.0 * band.escalate() / (BIG + SMALL);
-        for own in &some {
-            let (region, circles) = own.strip();
-            for (v, plane) in [(0.999 * last, true), (1.001 * last, false)] {
-                for v in [v, -v] {
-                    let stations = stations(&circles, &[v], band);
-                    let [door, legs] = read(&region, &stations, band);
-                    let n = stations.len();
-                    assert_eq!((door.right, legs.wrong), (n, 0), "{v:e} {band:?} {own:?}");
-                    assert!(!plane || legs.right == 2 * n, "{legs:?} at {v:e} {band:?}");
-                }
-            }
-        }
-    }
 }
 
 /// **A spindle sheet's parallels read the same way**, by its crest and in
@@ -512,7 +417,7 @@ fn a_sheets_parallels_read_an_edge_off_it_on_its_side() {
                                 QueryFoot::of_chart(region.charted.surface(), Point2::new(u, v));
                             for forward in [true, false] {
                                 let path = Path::Single {
-                                    parallel: true,
+                                    family: LegFamily::Parallels,
                                     forward,
                                 };
                                 assert_eq!(
