@@ -29265,8 +29265,9 @@ mod presentation_rows {
             }
         };
         let on = |b: &Boundary, u: (f64, f64)| {
+            let cell = (u, (0.2, 0.3));
             matches!(
-                sheets(&s, b, (u, (0.2, 0.3)), band()).expect("read"),
+                sheets(&s, b, cell, Strips::of(&s, cell, band()), band()).expect("read"),
                 Sheets::On(_)
             )
         };
