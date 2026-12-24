@@ -887,6 +887,36 @@ fn a_corner_no_smaller_cell_cuts_is_refused_at_once() {
     }
 }
 
+/// **Rims `1e14·ε` m in radius hide no common run**: the corner is parted
+/// from the face on its other side, and refused against that face turned
+/// into its sector, or slid into it by `1.5ε`, `2ε` or `5ε`, each time a run
+/// both faces hold in closed form. The rims' ends are then enclosed about
+/// `0.8ε` wide ([`quadrant`]). Red if the start of a rim is not asked for
+/// what stands past `ε`, or the enclosure's width is taken off the slide.
+#[test]
+fn rims_wide_enough_to_blur_their_ends_hide_no_common_run() {
+    let eps = Tol::witness().eps();
+    let (f, g) = about_x(1.5 * PI, 1e-14 / eps);
+    assert!(certified(&f, &g), "on its other side");
+    let turned = Face::beside([0.0, 0.8, 0.6], 1.0, (0.2, 0.2));
+    let slid = |by: f64| g.moved(by * eps);
+    for (what, g) in [
+        ("turned into it", turned),
+        ("slid 1.5ε", slid(1.5)),
+        ("slid 2ε", slid(2.0)),
+        ("slid 5ε", slid(5.0)),
+    ] {
+        let run = Pair {
+            f: &f,
+            g: &g,
+            half: 0.01,
+        }
+        .common();
+        assert!(!run.is_empty(), "{what}: the faces share a run");
+        assert!(!certified_in(&f, &g, 0.01), "{what}: {run:?}");
+    }
+}
+
 /// **What [`present_cut_corner`] does not cut it names**: a corner under a
 /// straight angle, two lines, two arcs leaving along one ray, an edge of
 /// the two off the cell. An edge near the corner that does not end at it is
