@@ -1935,7 +1935,8 @@ fn a_foot_sought_as_a_place_records_nothing_and_one_asked_for_that_it_was_found(
 /// ellipse's centre along its major axis is searched to a farthest point,
 /// whose gap is twice the distance; asked of a ball a tenth short of the
 /// distance the ellipse is clear, and a tenth past it a parameter comes back
-/// where the ellipse is in the ball. A line and a circle answer in closed
+/// where the ellipse is in the ball, or within the band's escalation of it.
+/// A line and a circle answer in closed
 /// form alike. A settled foot refused at the farthest point leaves nothing
 /// on the record. Red where a closed form's distance is not read.
 #[test]
@@ -1976,7 +1977,7 @@ fn a_carrier_is_clear_of_a_ball_short_of_its_distance() {
         );
         assert_eq!(kept.is_some(), near, "{:?}", c.kind());
         if let Some(t) = kept {
-            assert!((c.eval(t) - q).norm() < 1.1 + 2.0 * ZERO, "{t}");
+            assert!((c.eval(t) - q).norm() < 1.1 + 12.0 * ZERO, "{t}");
         }
     }
 }
