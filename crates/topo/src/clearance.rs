@@ -135,7 +135,10 @@
 //! `Reading::Clear` on that alone. What it concedes there, all of it
 //! within the band in metres, is that function's to say ("What it
 //! concedes"). A touching pair of those faces that the departure splits is
-//! certified on the same reading.
+//! certified on the same reading. Two faces that wear one torus record have a
+//! reading of their own there: a pair the departure splits is certified where
+//! the two cells' tube angles alone put them past the band apart
+//! ([`one_torus`]), at `ClearanceRead::SelfGap`.
 //!
 //! # No ε here, and the funnelled compares
 //!
@@ -1337,6 +1340,58 @@ impl<T: Real> Windows<'_, T> {
     }
 }
 
+/// **Which reading beside a tangent contact failed** at its point
+/// ([`EngineRefusal::TangentContact`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TangentReading {
+    /// The relative curvature across the contact has no certified
+    /// enclosure there: no sign was read.
+    Unread,
+    /// Its enclosure holds zero: it is not one sign there.
+    NotOneSign,
+    /// It is one sign, decided against the way the faces part (a tie's
+    /// bend against the parting tier 3 read).
+    AgainstTheParting,
+    /// It is one sign the faces part by, and the depth they could cross
+    /// beside the contact is not within ε.
+    Deep,
+}
+
+impl TangentReading {
+    /// The reading's stable name, for the refusal's payload.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Unread => "unread",
+            Self::NotOneSign => "not_one_sign",
+            Self::AgainstTheParting => "against_the_parting",
+            Self::Deep => "deep",
+        }
+    }
+
+    /// What failed at the contact's point, in words, `radius` the
+    /// refusal's recourse in metres.
+    #[must_use]
+    pub fn clause(self, radius: f64) -> String {
+        match self {
+            Self::Unread => "their relative curvature across it has no certified enclosure, so \
+                             no sign was read there"
+                .to_owned(),
+            Self::NotOneSign => "their relative curvature across it is not one sign, so its \
+                                 radius there is unbounded"
+                .to_owned(),
+            Self::AgainstTheParting => format!(
+                "their relative curvature across it bends against the way they part, its \
+                 radius there {radius:e} m"
+            ),
+            Self::Deep => format!(
+                "they could cross beside it deeper than ε, their relative curvature's radius \
+                 there {radius:e} m"
+            ),
+        }
+    }
+}
+
 /// Why the engine has no answer. Typed and named, never a silent
 /// partial.
 ///
@@ -1495,26 +1550,30 @@ pub enum EngineRefusal {
         /// The arm that failed.
         arm: CertificateArm,
     },
-    /// **A corner whose opening every lever below the pair reads within
-    /// the band**: two plane faces share `vertex` and an edge from it.
-    /// `edge`, the one face's other edge at `vertex`, and the other
-    /// face's other edge there run on at a chord between their unit
-    /// directions that, levered at both faces' runs across the shared
-    /// edge, lies within the band, and no reading at the shared edge's
-    /// far end parts them in a cell holding `vertex` either. The faces
-    /// do not cross at `vertex`, and no first-order separator parts them
-    /// in a cell pair holding it, so the walk is ended there
-    /// ([`crate::injective`]'s `opens_within_band`). A refusal, not a
-    /// finding that they meet: a reading past first order may part them.
-    OpensWithinBand {
+    /// **A reading beside a tangent contact failed at a point of it**
+    /// (`crates/topo/README.md`, "The embedding question", a side read at
+    /// second order): where two faces leave what
+    /// they share along one tangent ray (an edge's end, a tied vertex),
+    /// the relative curvature across the contact has no certified
+    /// enclosure there, is not one sign, is decided against the way the
+    /// faces part, or the depth the two could cross beside it is not
+    /// within ε ([`TangentReading`] says which). A reading that fails at a
+    /// point of the contact fails on every cell that holds the point, so
+    /// the pair is refused at once, never split to the depth floor.
+    TangentContact {
         /// The pair's face on the first side.
         a: FaceKey,
         /// Its face on the second side.
         b: FaceKey,
-        /// The vertex the corner opens at.
-        vertex: VertexKey,
-        /// The edge that leaves the other face there.
-        edge: EdgeKey,
+        /// The contact: the shared edge or the tied vertex.
+        shared: SharedCell,
+        /// The recourse: the relative curvature's reciprocal at that
+        /// point, metres, from the least magnitude of its enclosure, so
+        /// the largest radius the enclosure allows; infinite where the
+        /// enclosure holds zero (the contact may be flat there).
+        radius: f64,
+        /// Which reading failed there.
+        failed: TangentReading,
     },
     /// A face whose chart collapses a side to a point (a null edge's
     /// vertex, or one tier 3 placed on the chart's singular set) near a
@@ -1680,9 +1739,17 @@ impl EngineRefusal {
                     arm.name()
                 )
             }
-            Self::OpensWithinBand { a, b, vertex, edge } => {
-                format!("first={a:?} second={b:?} {vertex:?} {edge:?}")
-            }
+            Self::TangentContact {
+                a,
+                b,
+                shared,
+                radius,
+                failed,
+            } => format!(
+                "first={a:?} second={b:?} {} {} {radius:e}",
+                shared.payload(),
+                failed.name()
+            ),
             Self::CollapsedChart { face, side, vertex } => {
                 format!("{}={face:?} {vertex:?}", side.name())
             }
@@ -1708,7 +1775,7 @@ impl EngineRefusal {
             Self::PoisonEnclosure { .. } => "poison_enclosure",
             Self::EmptyScope { .. } => "empty_scope",
             Self::Uncertified { .. } => "uncertified",
-            Self::OpensWithinBand { .. } => "opens_within_band",
+            Self::TangentContact { .. } => "tangent_contact",
             Self::CollapsedChart { .. } => "collapsed_chart",
             Self::TurnContradicted { .. } => "turn_contradicted",
             Self::MaterialUnread { .. } => "material_unread",
@@ -2037,17 +2104,22 @@ impl EngineRefusal {
                     arm.name()
                 )
             }
-            Self::OpensWithinBand { a, b, vertex, edge } => {
+            Self::TangentContact {
+                a,
+                b,
+                shared,
+                radius,
+                failed,
+            } => {
                 write!(f, "face {a:?} of ")?;
                 first(f)?;
                 write!(f, " and face {b:?} of ")?;
                 second(f)?;
                 write!(
                     f,
-                    " share {vertex:?} and an edge from it, where edge {edge:?} and the other \
-                     face's other edge there part at a chord that, levered, reads within the \
-                     band, and no reading at the shared edge's far end parts them in a cell \
-                     holding it"
+                    " leave {} along one tangent ray, and at a point of it {}",
+                    shared.payload(),
+                    failed.clause(*radius)
                 )
             }
             Self::CollapsedChart { face, side, vertex } => {
@@ -4128,6 +4200,14 @@ where
                             other => other,
                         }
                     };
+                    // Two faces on one torus record none of that parts may
+                    // still stand apart round its tube.
+                    let read = match read {
+                        Outcome::Split { .. } if !same && one_torus(&task, (x, y), band) => {
+                            Outcome::Certified { corner: false }
+                        }
+                        other => other,
+                    };
                     // A pair its own cells do not part may be parted on
                     // cells grown to a vertex its faces share alone.
                     let read = match read {
@@ -4939,6 +5019,68 @@ fn one_sphere<T: Real>(
         (radius.get(), band),
         &mut off,
     )
+}
+
+/// **Whether two faces on one torus record stand apart round its tube in the
+/// pair's cells**: the least distance [`tube_chord`] gives the two cells' tube
+/// angles is past the band, decided at `ClearanceRead::SelfGap` as every
+/// separation of the strict question is.
+///
+/// Its case is a thin tube's two halves, which share both seams. A cell off the
+/// seams and the partner's cell on one stand a good part of the tube's width
+/// apart, but on a tube a band or so wide no plane shows it: the plane through the
+/// seams has the cell off them at `r·sin(3π/8)` ([`shared_cut`]), and a cell along
+/// the tube bends off any plane leaned between the two by more than the gap. The
+/// chord reads the whole gap, and nothing along the tube loosens it.
+///
+/// It is asked last, of a pair the departure and the strip leave to be split, and
+/// it concedes nothing: the two cells are apart, whatever they hold. `false` for
+/// one face, two records (two surfaces, whatever their values, as
+/// [`one_sphere`] has it), a window read through a motion, a capped cell, whose
+/// enclosure holds a cap the chart does not, and a record that is no ring torus.
+///
+/// **Over a parameter box** the record is one torus at each realization, and the
+/// radius is read from below over them all, so the gap holds for each.
+fn one_torus<T: Real>(task: &Task, (x, y): (&Window<'_, T>, &Window<'_, T>), band: Band) -> bool {
+    let (a, b) = (task.pair.a, task.pair.b);
+    if x.face == y.face || a.capped || b.capped || x.placed.is_some() || y.placed.is_some() {
+        return false;
+    }
+    if !Body::one_surface_record((x.body, x.record), (y.body, y.record)) {
+        return false;
+    }
+    let Some(gap) = tube_chord(&x.surface, a.v, b.v) else {
+        return false;
+    };
+    let apart = Ask::Below {
+        bound: Interval::from_f64(0.0),
+        strict: true,
+    };
+    apart.cleared_from_below(ClearanceRead::SelfGap, gap, band)
+}
+
+/// **How far apart two points of the ring torus `surface` stand at least, their
+/// tube angles in `a` and in `b`**, from below: `2r·|sin(Δ/2)|` at the least it
+/// takes over the angles' differences `Δ`. `None` where `surface` is no ring
+/// torus.
+///
+/// **Why.** Let `ρ = R + r·cos v` be a point's distance from the axis and
+/// `z = r·sin v` its height. Two points whose azimuths differ by `Δu` stand apart
+/// by the root of `(ρ₁ − ρ₂)² + (z₁ − z₂)² + 2ρ₁ρ₂·(1 − cos Δu)`. On a ring torus
+/// `ρ > 0`, so the last term is never negative and drops out; the first two are
+/// the chord of the tube's circle between the two angles, `(2r·sin(Δ/2))²`. A
+/// spindle's sheet has `ρ ≤ 0` where its two sheets meet, and is another
+/// [`Surface`].
+///
+/// Angles that meet by whole turns give zero: `Δ`'s range then holds a multiple
+/// of `τ`, where the sine vanishes.
+fn tube_chord(surface: &Surface<Interval>, a: (f64, f64), b: (f64, f64)) -> Option<Interval> {
+    let Surface::Torus { ring, .. } = surface else {
+        return None;
+    };
+    let angles = |(lo, hi): (f64, f64)| Interval::from_bounds(lo, hi);
+    let half = (angles(a) - angles(b)) * Interval::from_f64(0.5);
+    Some(ring.minor_radius() * Interval::from_f64(2.0) * half.sin().abs())
 }
 
 /// One window's cell, as the injectivity arms read it.
@@ -9302,8 +9444,9 @@ const SHARED_SPAN: f64 = 4.0;
 /// and `67°` read both.
 const SHARED_TURN: f64 = 3.0 * core::f64::consts::FRAC_PI_8;
 
-/// [`split`], with the cell chosen by `refine`: the one side a smaller
-/// cell would help ([`injective::Outcome::Split`]), halved within
+/// [`split`], with the cell chosen by `refine`: the side a smaller cell
+/// would help, or one that names an axis where it would help both
+/// ([`injective::Outcome::Split`]), halved within
 /// [`LEAN`] and while its cell bisects, on the axis its reading names
 /// where it names one; else the cell with the larger enclosure, on the
 /// axis `axes` chooses. A named axis that does not bisect its cell goes
@@ -10697,6 +10840,10 @@ mod cylinder_window_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod bound_tie_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod one_torus_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
@@ -16403,8 +16550,7 @@ mod part_support_rows {
 /// **The lens's pencil, one cell pair about its node** (`injective`'s
 /// `pencil`): a lens's two faces through the node `(r, 0, 0)`, each
 /// face's cell the square of side `2·10⁻³·r` about the node in its chart,
-/// asked of the departure at `band`, each face's run from every edge
-/// stated where `runs` says. The lens: the top piece of two equal rods'
+/// asked of the departure at `band`. The lens: the top piece of two equal rods'
 /// difference, axes meeting at `θ`, by hand, `B`'s radius moved by `δ`
 /// (`node_lens::node_lens`).
 #[cfg(test)]
@@ -16432,7 +16578,6 @@ mod lens_pencil_rows {
         done: &crate::AtRestBody<f64>,
         r: f64,
         band: Band,
-        runs: Option<f64>,
         read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near, (&FacePoses, &FacePoses)) -> R,
     ) -> R {
         let h = 1e-3;
@@ -16442,7 +16587,6 @@ mod lens_pencil_rows {
             r,
             node,
             band,
-            runs,
             [[-h, h], [-h, h]],
             [[-h, h], [-h, h]],
             read,
@@ -16458,7 +16602,6 @@ mod lens_pencil_rows {
         r: f64,
         node: Point3<f64>,
         band: Band,
-        runs: Option<f64>,
         a: [[f64; 2]; 2],
         b: [[f64; 2]; 2],
         read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near, (&FacePoses, &FacePoses)) -> R,
@@ -16466,7 +16609,7 @@ mod lens_pencil_rows {
         let of = done.geometric();
         let body = of.body();
         let faces = body.faces().map(|(k, _)| k).collect();
-        let mut windows = Side::windows_of(&of, faces, Which::First).unwrap();
+        let windows = Side::windows_of(&of, faces, Which::First).unwrap();
         let gap = |w: &super::Window<'_, f64>, u: f64, v: f64| {
             let p = w.surface.point_eval(u, v);
             let m = |c: geom_core::interval::Interval| geom::mid_param(c.lo(), c.hi());
@@ -16516,15 +16659,6 @@ mod lens_pencil_rows {
         let Some(((i, ui, vi), (j, uj, vj))) = pair else {
             panic!("two walls through the node sharing it: {through:?}");
         };
-        if let Some(metres) = runs {
-            for k in [i, j] {
-                let keys: Vec<_> = windows.of[k].boundary.edges.iter().map(|e| e.key).collect();
-                windows.of[k].boundary = windows.of[k]
-                    .boundary
-                    .clone()
-                    .with_stated_runs(&keys, metres);
-            }
-        }
         let cell = |w: &super::Window<'_, f64>, u: f64, v: f64, d: [[f64; 2]; 2]| {
             let clamp = |(lo, hi): (f64, f64), (a, b): (f64, f64)| (lo.max(a), hi.min(b));
             Cell::on(
@@ -16546,8 +16680,8 @@ mod lens_pencil_rows {
         )
     }
 
-    fn ask(done: &crate::AtRestBody<f64>, r: f64, band: Band, runs: Option<f64>) -> Outcome {
-        on_node(done, r, band, runs, |x, y, near, poses| {
+    fn ask(done: &crate::AtRestBody<f64>, r: f64, band: Band) -> Outcome {
+        on_node(done, r, band, |x, y, near, poses| {
             injective::certify_pair_in(x, y, near, band, poses)
         })
     }
@@ -16811,7 +16945,6 @@ mod lens_pencil_rows {
                 1.0,
                 node,
                 band(),
-                None,
                 [[0.0, s], [0.0, s]],
                 [[-s, 0.0], [0.0, s]],
                 |x, y, near, poses| {
@@ -16885,8 +17018,8 @@ mod lens_pencil_rows {
     #[test]
     fn the_pencil_parts_a_lens_at_its_node() {
         let done = node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
-        certified("the lens at its node", &ask(&done, 1.0, band(), None));
-        let (side, wall_first) = on_node(&done, 1.0, band(), None, |x, y, near, poses| {
+        certified("the lens at its node", &ask(&done, 1.0, band()));
+        let (side, wall_first) = on_node(&done, 1.0, band(), |x, y, near, poses| {
             let about_z = |p: &Piece<'_>| match p.surface {
                 Surface::Cylinder { frame, .. } => {
                     let a = frame.axis_unit().get();
@@ -16917,7 +17050,7 @@ mod lens_pencil_rows {
     #[test]
     fn each_plane_is_read_on_its_own_arc_and_decided() {
         let done = node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
-        let reads = on_node(&done, 1.0, band(), None, |x, y, near, poses| {
+        let reads = on_node(&done, 1.0, band(), |x, y, near, poses| {
             let read = |which, across| {
                 injective::pencil_plane_side(x, y, near, which, across, band(), poses.0)
             };
@@ -16931,35 +17064,37 @@ mod lens_pencil_rows {
         );
     }
 
-    /// **The relative curvature is read from below, at any angle and
+    /// **The lens is read with no length of its faces, at any angle and
     /// radius**: the lens with `B`'s axis turned `θ` from `A`'s, radius
-    /// `r`, whose relative curvature at the node is greatest,
-    /// `sin θ / r`, along the bisector of the arcs. At the run's band the
-    /// lens is certified. With each face's run stated so that the greatest
-    /// curvature's sagitta is 0.99 of the band's escalation, it refuses: a
-    /// curvature read above the greatest would pass it. With the run so
-    /// that the curvature the pencil reads, `(2/3)·sin θ / r`, gives a
-    /// sagitta of 1.05 of the escalation, it is certified: a curvature
-    /// read low by more, or with the radius dropped, would not. Red if the
-    /// curvature is read above its greatest, scaled, or off its radius.
+    /// `r`, certified at its node at the run's band, and the whole body
+    /// embedded. The pencil's relative curvature, read from below along
+    /// the bisector, is decided one sign; no depth is read at the node,
+    /// the pencil's residual holding the crossing beside it within ε, and
+    /// the curvature's lower bound sets only the ball that routes an
+    /// unparted cell to refuse at once or to split. Red if the curvature
+    /// is read so low that the ball swallows a cell a split would part
+    /// (the body refuses).
     #[test]
-    fn the_curvature_is_read_from_below_at_any_angle_and_radius() {
-        let esc = band().escalate();
+    fn the_lens_is_read_with_no_length_at_any_angle_and_radius() {
         for (theta, r) in [(0.5_f64, 0.7_f64), (0.7, 1.3)] {
             let done = node_lens(r, theta, 0.0);
             let what = format!("θ = {theta}, r = {r}");
-            certified(&what, &ask(&done, r, band(), None));
-            let greatest = theta.sin() / r;
-            let short = (2.0 * 0.99 * esc / greatest).sqrt();
-            refuses_at_the_node(
-                &format!("{what}, a run short of the greatest's sagitta"),
-                &ask(&done, r, band(), Some(short)),
-            );
-            let read = 2.0 / 3.0 * greatest;
-            let long = (2.0 * 1.05 * esc / read).sqrt();
-            certified(
-                &format!("{what}, a run past the read curvature's sagitta"),
-                &ask(&done, r, band(), Some(long)),
+            certified(&what, &ask(&done, r, band()));
+            let of = done.geometric();
+            let faces = of.body().faces().map(|(k, _)| k).collect();
+            let got = super::embedded(
+                &of,
+                faces,
+                band(),
+                super::Budgets {
+                    max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            )
+            .verdict;
+            assert!(
+                matches!(got, super::Embedding::Embedded),
+                "{what}: the body embedded: {got:?}"
             );
         }
     }
@@ -16979,16 +17114,13 @@ mod lens_pencil_rows {
     fn a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it() {
         let (r, delta) = (1.3, eps() / 4.0);
         let done = node_lens(r, core::f64::consts::FRAC_PI_2, delta);
-        certified(
-            "moved by ε/4, at the run's band",
-            &ask(&done, r, band(), None),
-        );
+        certified("moved by ε/4, at the run's band", &ask(&done, r, band()));
         let wide = Band::new(2.3 * delta, 10.0 * delta).unwrap();
-        certified("moved by ε/4, within 2.3δ", &ask(&done, r, wide, None));
+        certified("moved by ε/4, within 2.3δ", &ask(&done, r, wide));
         let past = Band::new(delta / 100.0, delta / 10.0).unwrap();
-        refuses_at_the_node("moved past the band", &ask(&done, r, past, None));
+        refuses_at_the_node("moved past the band", &ask(&done, r, past));
         let straddle = Band::new(delta, 4.0 * delta).unwrap();
-        refuses_at_the_node("moved into the band", &ask(&done, r, straddle, None));
+        refuses_at_the_node("moved into the band", &ask(&done, r, straddle));
     }
 }
 
@@ -18808,6 +18940,17 @@ mod one_chart_rows {
         )
     }
 
+    /// The two faces' cells at the south pole, `[1.8, 2.0]` and
+    /// `[1.85, 2.0]` from the window's south end: both hold the pole and
+    /// the meridian `u = 1.9` into it, so no plane parts them and the
+    /// departure splits them.
+    fn pole_cells(x: &Window<'_, f64>, y: &Window<'_, f64>) -> (Cell, Cell) {
+        (
+            Cell::on(x, (1.8, 2.0), (south_end(), -1.4)),
+            Cell::on(y, (1.85, 2.0), (south_end(), -1.45)),
+        )
+    }
+
     /// Whether every datum of the sphere `surface` is one point.
     fn is_one_point(surface: &Surface<Interval>) -> bool {
         let Surface::Sphere { frame, radius } = surface else {
@@ -18819,9 +18962,9 @@ mod one_chart_rows {
             .all(|x| x.lo() == x.hi())
     }
 
-    /// The walk on the meridian pair, each window given empty tier-3
-    /// facts where `facts`.
-    fn walk_meridian(facts: bool) -> (bool, CellReceipt) {
+    /// The walk on the pair at the shared pole ([`pole_cells`]), each
+    /// window given empty tier-3 facts where `facts`.
+    fn walk_at_the_pole(facts: bool) -> (bool, CellReceipt) {
         let (body, face, other) = lune();
         let (mut w, (i, j)) = sides(&body, (face, other));
         if facts {
@@ -18829,7 +18972,7 @@ mod one_chart_rows {
                 window.boundary.facts = Some(crate::injective::Facts::default());
             }
         }
-        let cells = meridian_cells(&w.of[i], &w.of[j]);
+        let cells = pole_cells(&w.of[i], &w.of[j]);
         let (went_on, r, _) = walk_one(&w, (i, j), cells);
         (went_on, r)
     }
@@ -18838,9 +18981,8 @@ mod one_chart_rows {
     /// the pole they share.**
     /// - The meridian cells ([`meridian_cells`]): each column beside the
     ///   meridian holds one face only.
-    /// - The two faces' cells at the south pole, `[1.8, 2.0]` and
-    ///   `[1.85, 2.0]` from the window's south end, both hold the pole
-    ///   and the meridian into it.
+    /// - The two faces' cells at the south pole ([`pole_cells`]) both
+    ///   hold the pole and the meridian into it.
     ///
     /// *Breaks if* two faces on one sphere record across a shared
     /// meridian, or at a shared pole, are not read through their one chart.
@@ -18854,12 +18996,8 @@ mod one_chart_rows {
             read(&x, &y, meridian_cells(&x, &y), &mut place),
             "the meridian pair"
         );
-        let pole = (
-            Cell::on(&x, (1.8, 2.0), (south_end(), -1.4)),
-            Cell::on(&y, (1.85, 2.0), (south_end(), -1.45)),
-        );
         assert!(
-            read(&x, &y, pole, &mut place),
+            read(&x, &y, pole_cells(&x, &y), &mut place),
             "the pair at the shared pole"
         );
     }
@@ -18949,10 +19087,12 @@ mod one_chart_rows {
         }
     }
 
-    /// **The walk certifies the meridian pair unsplit, on the touching
-    /// path.** The meridian cells asked of the injectivity walk as one
-    /// task: the departure splits them, and the one-chart reading
-    /// certifies them, nothing split.
+    /// **The walk certifies the pair at the shared pole unsplit, on the
+    /// touching path.** The pole cells ([`pole_cells`]) asked of the
+    /// injectivity walk as one task: the departure splits them, and the
+    /// one-chart reading certifies them, nothing split. That the
+    /// departure splits them is
+    /// [`two_records_of_equal_values_are_not_read`]'s to show.
     ///
     /// The walk runs with empty tier-3 facts (`Facts::default()`) on each
     /// window: the departure refuses a face with none read
@@ -18963,8 +19103,8 @@ mod one_chart_rows {
     /// *Breaks if* the touching path does not read a pair the departure
     /// splits through the one chart.
     #[test]
-    fn the_walk_certifies_the_meridian_pair_unsplit() {
-        let (went_on, r) = walk_meridian(true);
+    fn the_walk_certifies_the_pair_at_the_shared_pole_unsplit() {
+        let (went_on, r) = walk_at_the_pole(true);
         assert!(went_on, "the walk goes on");
         assert!(
             r.splits == 0 && r.certified == 1,
@@ -18972,7 +19112,7 @@ mod one_chart_rows {
         );
     }
 
-    /// **The departure's refusal stands.** The meridian pair with no
+    /// **The departure's refusal stands.** The pair at the pole with no
     /// tier-3 facts on its windows: the departure refuses it
     /// (`Unsupported`), and the one-chart reading, which would read it,
     /// is not asked.
@@ -18981,7 +19121,7 @@ mod one_chart_rows {
     /// a split.
     #[test]
     fn the_departures_refusal_stands() {
-        let (_, r) = walk_meridian(false);
+        let (_, r) = walk_at_the_pole(false);
         assert!(
             r.refused == 1 && r.certified == 0,
             "refused, not certified: {r:?}"
@@ -19263,10 +19403,10 @@ mod one_chart_rows {
     /// **Two faces on two records are not read, whatever their values**,
     /// on the meridian pair: the rest of the sphere re-charted onto a
     /// second record of the lune's own stored sphere, its rows, edges and
-    /// cells as they were. Asked of the walk as one task the pair is
-    /// split, neither certified nor refused, where the lune sheet's one
-    /// record is certified unsplit
-    /// ([`the_walk_certifies_the_meridian_pair_unsplit`]). Back on the one
+    /// cells as they were. Asked of the walk as one task the pair at the
+    /// shared pole is split, neither certified nor refused, where the lune
+    /// sheet's one record is certified unsplit
+    /// ([`the_walk_certifies_the_pair_at_the_shared_pole_unsplit`]). Back on the one
     /// record the same two faces are read. A clone of the body holds the
     /// same keys and is another body, so a face of it is not read either.
     ///
@@ -19292,7 +19432,7 @@ mod one_chart_rows {
         for window in &mut w.of {
             window.boundary.facts = Some(crate::injective::Facts::default());
         }
-        let cells = meridian_cells(&w.of[i], &w.of[j]);
+        let cells = pole_cells(&w.of[i], &w.of[j]);
         let (went_on, r, queued_none) = walk_one(&w, (i, j), cells);
         assert!(
             went_on && !queued_none && r.splits == 1,
