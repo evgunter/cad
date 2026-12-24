@@ -1623,8 +1623,7 @@ mod tests {
         let diag = |margin| Indeterminate {
             margin,
             band,
-            // UNDECIDED-NAME: the margin's cause an escalation's ending is read for
-            predicate: Some("a_margin"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let above = diag(MarginDiag::value(5e-9));
@@ -1965,7 +1964,7 @@ mod tests {
             assert_eq!(
                 log.verdicts
                     .iter()
-                    .filter(|v| v.predicate == ContainRead::ArcEndVertex.key())
+                    .filter(|v| v.predicate == ContainRead::ArcEndVertex.erased())
                     .count(),
                 4,
                 "{what}: each end decided once against each corner"
@@ -1995,7 +1994,7 @@ mod tests {
             matches!(
                 contfp(&body, cap, Vec3::unit_z(), q, narrow),
                 Err(ContainError::Escalated { diag, .. })
-                    if diag.predicate == Some(geom_brep::SpanRead::EndStraddle.key())
+                    if diag.predicate == Some(geom_brep::SpanRead::EndStraddle.erased())
             ),
             "the band's own parting escalates on the end's straddle"
         );
@@ -2012,7 +2011,7 @@ mod tests {
                         decision: Some(ContainDecision::Loop(LoopDecision::Boundary)),
                         escalation: Escalation::Margin,
                         diag,
-                    }) if diag.predicate == Some(ContainRead::Vertex.key())
+                    }) if diag.predicate == Some(ContainRead::Vertex.erased())
                 ),
                 "at the run's K the corner gap is in band, and escalates"
             );

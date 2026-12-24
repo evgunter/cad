@@ -2920,6 +2920,108 @@ mod tests {
         }
     }
 
+    /// **A circle's seam lies in its plane from however near the axis the
+    /// circle starts**: every family that is a circle, on a frame turned and
+    /// `0.3` to `1e3` from the origin, its start from `1` down to `1e-15`
+    /// off a cone's apex, a sheet's apex, a sphere's pole or the pole a
+    /// small circle is about, as built and as started from the start's own
+    /// foot ([`SurfaceCurve::starting_at`]). The start less the centre is
+    /// mostly rounding there, and its part along the axis is taken out of it
+    /// as the frame is squared, so the seam is square to the plane to
+    /// rounding, its azimuth alone the start's rounding. A start on the axis
+    /// refuses. Red where the start less the centre is a seam as it stands
+    /// and the axis is squared about it.
+    #[test]
+    fn a_circle_started_near_its_axis_has_its_seam_in_its_plane() {
+        let axis = Vec3::new(2.0, 3.0, 6.0) * (1.0 / 7.0);
+        let seam = Vec3::new(6.0, 2.0, -3.0) * (1.0 / 7.0);
+        let (u, tol) = (0.7, geom_core::Tol::witness());
+        let mut built = 0;
+        for far in [0.3, 40.0, 1e3] {
+            let frame = geom::Frame::new(
+                Point3::origin() + Vec3::new(0.6, -0.7, 0.4) * far,
+                axis,
+                seam,
+            );
+            let cone = geom::Surface::Cone {
+                frame,
+                half_angle: geom::HalfAngle::fixture(0.5),
+            };
+            let sheet = geom::Surface::Spindle {
+                frame,
+                sheet: geom::SpindleSheet::fixture(0.4, 1.0, tol),
+            };
+            let ring = geom::Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture(3.0, 1.0, tol),
+            };
+            let ball = geom::Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(1.0, tol),
+            };
+            let across = frame.tangential(u) + axis * 0.3;
+            let apex = (-0.4_f64).acos();
+            for k in 0..=15 {
+                let near = 10_f64.powi(-k);
+                let at = |v: f64| Point2::new(u, v);
+                let (polar, tip) = (at(FRAC_PI_2 - near), at(apex - near));
+                let (pole, by) = (at(0.4), at(0.4 + near));
+                let (cone, sheet, ring, ball) = (on(&cone), on(&sheet), on(&ring), on(&ball));
+                for (what, chart, uv, curve) in [
+                    ("a cone's parallel", &cone, at(near), {
+                        SurfaceCurve::parallel(&cone, at(near), true)
+                    }),
+                    ("its mirror's", &cone, at(-near), {
+                        SurfaceCurve::parallel(&cone, at(-near), false)
+                    }),
+                    ("a sheet's parallel", &sheet, tip, {
+                        SurfaceCurve::parallel(&sheet, tip, true)
+                    }),
+                    ("a sheet's meridian", &sheet, tip, {
+                        SurfaceCurve::meridian(&sheet, tip, true)
+                    }),
+                    ("a ring's parallel", &ring, polar, {
+                        SurfaceCurve::parallel(&ring, polar, true)
+                    }),
+                    ("a ring's meridian", &ring, polar, {
+                        SurfaceCurve::meridian(&ring, polar, true)
+                    }),
+                    ("a sphere's meridian", &ball, polar, {
+                        SurfaceCurve::meridian(&ball, polar, true)
+                    }),
+                    ("a great circle", &ball, polar, {
+                        SurfaceCurve::great_circle(&ball, polar, across)
+                    }),
+                    ("a small circle", &ball, by, {
+                        SurfaceCurve::about(&ball, pole, by, true)
+                    }),
+                ] {
+                    let what = format!("{what}, {near:e} off, {far} out");
+                    let start = chart.surface().eval(uv.x, uv.y);
+                    let foot = chart.surface().foot(start).unwrap_or(start);
+                    let started = curve.clone().and_then(|c| c.starting_at(foot));
+                    for curve in [curve, started] {
+                        let curve = match curve {
+                            Ok(curve) => curve,
+                            Err(FamilyRefusal::PointCircle { .. }) if near < 1e-10 => continue,
+                            Err(FamilyRefusal::Escalated { .. }) if near < 1e-10 => continue,
+                            Err(refused) => panic!("{what}: {refused:?}"),
+                        };
+                        let (_, normal) = curve.plane();
+                        let Shape::Circle(circle) = curve.shape() else {
+                            unreachable!("{what}: a circle")
+                        };
+                        let out = circle.u_ref().dot(normal) / normal.norm();
+                        assert!(out.abs() < 1e-15, "{what}: {out:e} out of its plane");
+                        curve.plane_surface();
+                        built += 1;
+                    }
+                }
+            }
+        }
+        assert!(built > 700, "{built} of 864 circles built");
+    }
+
     /// **A torus's parallel crosses a meridian's plane twice**: a parallel
     /// of the outer equator crosses the meridian plane at azimuth `0` at
     /// `±x`, the root at `+x` on the meridian's own half-plane and the one

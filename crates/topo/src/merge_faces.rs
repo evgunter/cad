@@ -4237,9 +4237,14 @@ mod tests {
                     b'c' => Err(R::Copies { ring }),
                     _ => {
                         let margin = Margin::of(0.5 * (band.zero() + band.escalate()));
-                        let cause = crate::validate::decide("test_outline_slot", margin, band)
-                            .map(|sign| panic!("in band, read {sign:?}"))
-                            .unwrap_err();
+                        let cause = crate::validate::decide(
+                            geom_core::test_support::StandIn::Reading,
+                            margin,
+                            band,
+                        )
+                        .map_err(geom_core::Escalation::erased)
+                        .map(|sign| panic!("in band, read {sign:?}"))
+                        .unwrap_err();
                         Err(R::Undecided {
                             ring,
                             cause: crate::pcurves::ChainSideUnread::InBand(cause),
@@ -4253,7 +4258,7 @@ mod tests {
                 .verdicts
                 .iter()
                 .map(|v| {
-                    assert_eq!(v.predicate, RingPlaceRead::Outline.key());
+                    assert_eq!(v.predicate, RingPlaceRead::Outline.erased());
                     v.sign == Sign::Positive
                 })
                 .collect();
@@ -4267,13 +4272,21 @@ mod tests {
         assert_eq!(read(b"unp"), (vec![Some(1)], vec![no, no, yes], vec![]));
         assert_eq!(
             read(b"un"),
-            (vec![], vec![no], vec![Some(RingPlaceRead::Outline.key())])
+            (
+                vec![],
+                vec![no],
+                vec![Some(RingPlaceRead::Outline.erased())]
+            )
         );
         assert_eq!(read(b"nn"), (vec![], vec![no, no], vec![]));
         assert_eq!(read(b"cp"), (vec![Some(0)], vec![no, yes], vec![]));
         assert_eq!(
             read(b"cn"),
-            (vec![], vec![no], vec![Some(RingPlaceRead::Outline.key())])
+            (
+                vec![],
+                vec![no],
+                vec![Some(RingPlaceRead::Outline.erased())]
+            )
         );
     }
 
