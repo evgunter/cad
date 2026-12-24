@@ -174,8 +174,10 @@ fn a_wall_tangent_to_its_meridian_is_not_read_as_leaving_it() {
 /// ([`leaves_line`], [`leaving`]): from `0.3` short of an equator, the outer and
 /// the inner, it leaves its meridian, turns at the equator and is back `0.3` past
 /// it, where its arc stops a hair short. Cells that stop short of the turn read
-/// the corner; one that reaches over it is left to be split. Red if only the
-/// piece at the vertex is asked.
+/// the corner; one that reaches over it is left to be split. Red if the corner is
+/// read from either edge by nothing. A cell over the turn is refused by more than
+/// the rate: with only the piece at the vertex asked, this row stays green, and
+/// `a_wall_tangent_to_its_meridian_is_not_read_as_leaving_it` is red.
 #[test]
 fn a_wall_that_turns_back_over_its_meridian_is_not_read_there() {
     let cut = Cut {
@@ -198,7 +200,7 @@ fn a_wall_that_turns_back_over_its_meridian_is_not_read_there() {
         let mut b = c.face();
         b.sense = geom_brep::FaceSense::of_same_sense(c.turns() < PI);
         for shared in [MERIDIAN, WALL] {
-            for (size, reads) in [(1e-4, true), (1e-3, true), (0.35, false), (0.5, false)] {
+            for (size, reads) in [(1e-4, true), (1e-3, true), (0.28, false), (0.5, false)] {
                 let got = read(&b, shared, about(c.at(), size));
                 let what = format!("equator {equator}, shared {shared}, a cell {size}");
                 assert_eq!(cornered(&got), reads, "{what}: {:?}", got.as_ref().err());
