@@ -1,0 +1,48 @@
+window 1500 1000
+settle
+click "Add"
+settle
+click "New path"
+settle
+click "Add step"
+settle
+click "Add step"
+settle
+click "line of length"
+settle
+click "continue smoothly"
+settle
+click "Add step"
+settle
+click "Add step"
+settle
+echo ==P
+dump
+picture p.png
+click "Add"
+settle
+click "New profile"
+settle
+click "Add rectangle loop"
+settle
+click "Sweep…"
+settle
+click "Path 1"
+settle
+click "Commit sweep"
+settle
+click "Zoom to fit"
+settle
+echo ==SW
+dump
+click "Path 1"
+settle
+click "0.01 m"
+type "0.05"
+key Enter
+settle
+click "Zoom to fit"
+settle
+echo ==E
+dump
+picture e.png

@@ -1,0 +1,46 @@
+window 1500 1000
+settle
+click "Add"
+settle
+click "New path"
+settle
+click "Add step"
+settle
+click "Add step"
+settle
+click "line of length"
+settle
+click "arc"
+settle
+click "Add step"
+settle
+click "Add"
+settle
+click "New profile"
+settle
+click "Add rectangle loop"
+settle
+click "Sweep…"
+settle
+click "Path 1"
+settle
+click "Commit sweep"
+settle
+click "Zoom to fit"
+settle
+echo ==SW
+dump
+picture s.png
+click "Path 1"
+settle
+click "☰" 1
+settle
+click "Insert step after"
+settle
+click "pick a verb"
+settle
+click "continue smoothly"
+settle
+echo ==R
+dump
+picture r.png

@@ -1,0 +1,27 @@
+   Compiling editor-core v0.0.0 (crates/editor-core)
+   Compiling pncad v0.0.0 (crates/pncad)
+   Compiling viewer v0.0.0 (crates/viewer)
+error: rustc interrupted by SIGSEGV, printing backtrace
+
+/root/.rustup/toolchains/1.97.0-x86_64-unknown-linux-gnu/lib/librustc_driver-a39fc8bf9e61dbb9.so(+0x3c7a77c)[0x7fab8aa7a77c]
+/lib/x86_64-linux-gnu/libc.so.6(+0x45330)[0x7fab86a45330]
+/root/.rustup/toolchains/1.97.0-x86_64-unknown-linux-gnu/lib/libLLVM.so.22.1-rust-1.97.0-stable(+0x8d9a1ac)[0x7fab84f9a1ac]
+
+### cycle encountered after 3 frames with period 4
+/root/.rustup/toolchains/1.97.0-x86_64-unknown-linux-gnu/lib/libLLVM.so.22.1-rust-1.97.0-stable(+0x9b196f2)[0x7fab85d196f2]
+/root/.rustup/toolchains/1.97.0-x86_64-unknown-linux-gnu/lib/libLLVM.so.22.1-rust-1.97.0-stable(+0x9b196f2)[0x7fab85d196f2]
+/root/.rustup/toolchains/1.97.0-x86_64-unknown-linux-gnu/lib/libLLVM.so.22.1-rust-1.97.0-stable(+0x9b196f2)[0x7fab85d196f2]
+/root/.rustup/toolchains/1.97.0-x86_64-unknown-linux-gnu/lib/libLLVM.so.22.1-rust-1.97.0-stable(+0x9b196f2)[0x7fab85d196f2]
+### recursed 63 times
+
+/root/.rustup/toolchains/1.97.0-x86_64-unknown-linux-gnu/lib/libLLVM.so.22.1-rust-1.97.0-stable(+0x9b196f2)[0x7fab85d196f2]
+
+note: rustc unexpectedly overflowed its stack! this is a bug
+note: maximum backtrace depth reached, frames may have been lost
+note: we would appreciate a report at https://github.com/rust-lang/rust
+help: you can increase rustc's stack size by setting RUST_MIN_STACK=134217728
+error: could not compile `editor-core` (lib)
+
+Caused by:
+  process didn't exit successfully: `/root/.rustup/toolchains/1.97.0-x86_64-unknown-linux-gnu/bin/rustc --crate-name editor_core --edition=2024 crates/editor-core/src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type lib --emit=dep-info,metadata,link -C opt-level=3 -C embed-bitcode=no '--warn=clippy::unwrap_used' --forbid=unsafe_code --warn=unreachable_pub '--warn=clippy::unimplemented' --warn=unexpected_cfgs '--warn=clippy::todo' '--warn=clippy::panic' --warn=missing_docs '--warn=clippy::expect_used' '--allow=clippy::disallowed_methods' '--warn=clippy::dbg_macro' --check-cfg 'cfg(any_first_mutant)' -C debug-assertions=on -C overflow-checks=off --cfg 'feature="test-support"' --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("probe", "test-support"))' -C metadata=d6b8aa00988fc576 -C extra-filename=-fd9956acae776317 --out-dir target/release/deps -C strip=debuginfo -L dependency=target/release/deps --extern bvh=target/release/deps/libbvh-4900c3d264318e89.rmeta --extern geom=target/release/deps/libgeom-ca14618e7969d8b9.rmeta --extern geom_brep=target/release/deps/libgeom_brep-560af592e31f5364.rmeta --extern geom_core=target/release/deps/libgeom_core-63e3a89181e829b5.rmeta --extern libm=target/release/deps/liblibm-4375b1d9f02f2703.rmeta --extern mesh=target/release/deps/libmesh-1dc3f14734d80f4f.rmeta --extern profile=target/release/deps/libprofile-09193dc6e84d9a26.rmeta --extern quantity=target/release/deps/libquantity-0264001876bf2906.rmeta --extern rayon=target/release/deps/librayon-fe27c075827361fb.rmeta --extern serde=target/release/deps/libserde-1e41a8ea1aafc5a4.rmeta --extern serde_json=target/release/deps/libserde_json-8cf6111e389fe34f.rmeta --extern sha2=target/release/deps/libsha2-48feff16f41986ea.rmeta --extern sweep=target/release/deps/libsweep-32a5837d017fd796.rmeta --extern topo=target/release/deps/libtopo-a402200c9ec1f9d7.rmeta --extern verbs=target/release/deps/libverbs-6957d2fefeb7d603.rmeta` (signal: 11, SIGSEGV: invalid memory reference)
+warning: build failed, waiting for other jobs to finish...
