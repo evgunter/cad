@@ -63,5 +63,5 @@ there by tier 3's fact that the edge lies on both its faces' surfaces
 Both bodies are embedded, in every op
 (`sweep::all a_corner_of_two_section_splines_is_embedded`, one op of each).
 Without either reading every op of both refuses, `Departure`. The tilted rod
-needs the second; the balls across the rim need the first, and half their ops
-both.
+needs the second, but for its intersection, which either frees; the balls across
+the rim need the first, and half their ops both.

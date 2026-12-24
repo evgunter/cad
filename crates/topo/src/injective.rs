@@ -59838,6 +59838,50 @@ mod presentation_rows {
         }
     }
 
+    /// **A row the carrier arm is not asked of is refused at once**
+    /// ([`signing_carrier`]): the pair of
+    /// [`a_convex_corner_on_a_row_is_parted_by_a_surface_whose_face_is_unread`],
+    /// asked as one face against itself, or with its edge a seam. The
+    /// surface holds the row, and no arm reads it. Red if the exemption from
+    /// [`unsigned_by_row`] is wider than the arm: the pair would split for an
+    /// arm that never runs.
+    #[test]
+    fn a_corner_on_a_row_the_carrier_arm_does_not_read_is_refused_at_once() {
+        let (phi, half) = (0.3_f64, 0.5_f64.sqrt());
+        let (px, py, v) = (phi.cos(), phi.sin() / half, phi.sin());
+        let local = at_the_corner();
+        let convex = crate::EdgeClass::Crease(geom_brep::Convexity::Convex);
+        for (what, class, two, read) in [
+            ("the control", convex, true, true),
+            ("one face", convex, false, false),
+            ("a seam", crate::EdgeClass::Seam, true, false),
+        ] {
+            let (s, wall) = steep((phi, true), 2.0);
+            let (plane, disc) = chorded((phi, true), 60.0_f64.to_radians());
+            let (wall, disc) = (
+                wall.with_class(edge(1), class),
+                disc.with_class(edge(1), class),
+            );
+            let h = 1e-3;
+            let x = lean_piece(1, &s, &wall, &local, ((phi - h, phi + h), (v - h, v + h)));
+            let cell = ((px - h, px + h), (py - h, py + h));
+            let y = lean_piece(2, &plane, &disc, &local, cell);
+            let near = Near {
+                edges: vec![(0, 0)],
+                vertices: vec![vertex(1)],
+            };
+            let none = FacePoses::default();
+            for (p, q) in [(&x, &y), (&y, &x)] {
+                let got = departure(p, q, &near, band(), two, (&none, &none));
+                let as_said = match read {
+                    true => matches!(got, Outcome::Certified { .. }),
+                    false => matches!(got, Outcome::Refuse(_)),
+                };
+                assert!(as_said, "{what}: {got:?}");
+            }
+        }
+    }
+
     /// **The fact is of the shared edge alone** ([`edges_on_its_surface`]):
     /// the plane's obtuse corner of [`chorded`] read as one run on along its
     /// chord has no zero by it, as the chord is not on the cylinder; its
@@ -63898,6 +63942,32 @@ mod presentation_rows {
             &bad[..bad.len().min(5)],
             test_utils::fuzz::replay()
         );
+    }
+
+    /// **A cell that reaches the rest of the loop is not read along the
+    /// next edge** ([`along_the_next_edge`], step 2): a short arc whose far
+    /// end is `0.14` from the vertex, and the loop on from it inside the
+    /// cell, where the face has points before the columns. A cell short of
+    /// the far end is read. Red if other boundary in reach is let by.
+    #[test]
+    fn a_cell_reaching_the_rest_of_the_loop_is_not_read_along_the_next_edge() {
+        let re = 0.5;
+        let o = NextConic {
+            a: 0.223_6,
+            b: 0.296_7,
+            u_ref: (0.0, 1.0),
+            cw: true,
+            sweep: 0.487_9,
+        };
+        let (b, poly) = two_conics(re, o);
+        assert!(simple_loop(&poly), "a simple loop");
+        for (cell, read) in [
+            (((0.99, 1.01), (-0.01, 0.01)), true),
+            (((0.886, 1.053), (-0.116, 0.008)), false),
+        ] {
+            let got = missed_along_the_next_edge((&b, &poly), (re, &o), cell, 1);
+            assert_eq!(got, read.then_some(None), "{cell:?}");
+        }
     }
 
     /// **The graph does not run on along an edge that turns back along
