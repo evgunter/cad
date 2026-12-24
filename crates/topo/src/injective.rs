@@ -29642,6 +29642,39 @@ mod presentation_rows {
         );
     }
 
+    /// **A cell another line cuts short of the strip is not read.** A
+    /// face with a step: `u < 19/20` below `v = 1/2`, and `u < 1` above.
+    /// The cell a few ulps inside `u = 1`, that the upper line reaches by
+    /// no more than the reach concedes, is widened over the strip up to it,
+    /// and the lower line clips the rectangle short of that again: it
+    /// splits. Cut off at `v = 1/2`, it is presented to the lower line.
+    ///
+    /// *Breaks if* the clip is let cut the strip off.
+    #[test]
+    fn a_cell_a_clip_cuts_short_of_a_strip_splits() {
+        let b = Boundary {
+            edges: vec![
+                rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (0.95, 0.0)),
+                rim(2, [2, 3], Axis::U, 0.95, (0.95, 0.0), (0.95, 0.5)),
+                rim(3, [3, 4], Axis::V, 0.5, (0.95, 0.5), (1.0, 0.5)),
+                rim(4, [4, 5], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0)),
+                rim(5, [5, 6], Axis::V, 1.0, (1.0, 1.0), (0.0, 1.0)),
+                rim(6, [6, 1], Axis::U, 0.0, (0.0, 1.0), (0.0, 0.0)),
+            ],
+            extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+            ..l_shape()
+        }
+        .with_runs();
+        let t = 1.5e-15;
+        let read = |top| chart_near(&cylinder(), &b, &[1, 3], &[], ((0.7, 1.0 - t), (0.2, top)));
+        assert_eq!(read(0.5 + t), Read::Local);
+        let below = read(0.5);
+        assert!(
+            matches!(below, Read::Of((_, hi), (_, top)) if hi == 0.95 && top == 0.5),
+            "{below:?}"
+        );
+    }
+
     /// **Each other reader of a strip takes the share itself**, asked with
     /// one edge in reach, a strip a fifth within its share and a quarter
     /// past it: a cell short of the line it is past, by the touch
