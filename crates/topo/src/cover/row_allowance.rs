@@ -30,6 +30,13 @@ impl<T: Real> RowAllowance<T> {
         Self(width.at())
     }
 
+    /// None: the face where its stored rows put it, and no strip beside
+    /// it. Only the cover's own code can ask for a window so narrow, since
+    /// one holds no point of the face that a row sits off its carrier by.
+    pub(super) fn as_stored() -> Self {
+        Self(T::zero())
+    }
+
     /// The allowance, in metres.
     pub(super) fn metres(self) -> T {
         self.0

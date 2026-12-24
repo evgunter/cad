@@ -74,11 +74,11 @@ fn a_ribbon_far_from_its_torus_centre_is_read_about_its_vertex_as_stored() {
     let about = loops[0][0].traversal_start();
     let off = |area: f64| (area / stored.area - 1.0).abs();
 
-    let read = closed_form_about(&surface, &loops, &[], sense, band(), about, None).unwrap();
+    let read = closed_form_about(&surface, &loops, &[], sense, band(), about).unwrap();
     assert!(off(read.area) <= 1e-15, "{:e}", off(read.area));
 
     let (moved, moved_loops) = quad_lane::moved_by(&surface, &loops, about).unwrap();
-    let carried = closed_form_of(&moved, &moved_loops, &[], sense, band(), None).unwrap();
+    let carried = closed_form_of(&moved, &moved_loops, &[], sense, band()).unwrap();
     assert!(
         off(carried.area) > 1e-9,
         "the ribbon must be one a carried record misses: {:e}",
