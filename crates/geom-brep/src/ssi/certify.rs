@@ -1495,7 +1495,9 @@ impl ChartEscape {
 /// only for an escape. A bound, where `chart_cover`'s `Past::over` is a
 /// scalar for the band to decide.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: the metre of limb 2's hold
-fn escape_meter<T: Decide + Bounds>(chart: &NurbsSurface<T>) -> impl Fn((f64, f64)) -> f64 {
+pub(crate) fn escape_meter<T: Decide + Bounds>(
+    chart: &NurbsSurface<T>,
+) -> impl Fn((f64, f64)) -> f64 {
     let at = |x: f64| Interval::from_bounds(x, x);
     let arms = core::cell::OnceCell::new();
     move |(over_u, over_v)| {
@@ -5430,37 +5432,37 @@ mod tests {
         for (clearance, predicate, margin, undecided) in [
             (
                 clear(5e-10, 0.5),
-                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key(),
+                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased(),
                 Some(MarginDiag::enclosure(5e-10, 0.5)),
                 true,
             ),
             (
                 straddle(-0.5, 0.5),
-                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key(),
+                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased(),
                 Some(MarginDiag::enclosure(-0.5, 0.5)),
                 true,
             ),
             (
                 straddle(-1e-10, 5e-9),
-                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key(),
+                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
                 Some(MarginDiag::value(5e-9)),
                 true,
             ),
             (
                 straddle(-5e-9, 0.5),
-                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key(),
+                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
                 Some(MarginDiag::value(-5e-9)),
                 true,
             ),
             (
                 clear(5e-10, 5e-9),
-                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key(),
+                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
                 None,
                 true,
             ),
             (
                 clear(5e-9, 0.5),
-                crate::ssi::certify::SectionLimbRead::TubeTransversality.key(),
+                crate::ssi::certify::SectionLimbRead::TubeTransversality.erased(),
                 None,
                 false,
             ),
@@ -5522,7 +5524,7 @@ mod tests {
             assert_eq!(at_interval, at_f64, "{clearance:?}");
             assert_eq!(
                 at_interval.predicate,
-                Some(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key()),
+                Some(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased()),
                 "{clearance:?}"
             );
             assert_eq!(
@@ -7229,7 +7231,7 @@ mod tests {
             (cause.margin, cause.predicate, cause.terminal_sliver),
             (
                 MarginDiag::enclosure(-0.5, 0.5),
-                Some(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key()),
+                Some(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased()),
                 false
             ),
             "the escalation carries the straddling enclosure: {cause:?}"
@@ -8258,7 +8260,7 @@ mod tests {
         };
         assert_eq!(
             cause.predicate,
-            Some(crate::ssi::certify::SectionLimbRead::ChartDomain.key())
+            Some(crate::ssi::certify::SectionLimbRead::ChartDomain.erased())
         );
         assert!(
             matches!(
@@ -8358,7 +8360,7 @@ mod tests {
                 Err(SsiError::CertificateEscalated { limb, cause }) => {
                     *limb == SsiLimb::HullSupChart
                         && cause.predicate
-                            == Some(crate::ssi::certify::SectionLimbRead::ChartDomain.key())
+                            == Some(crate::ssi::certify::SectionLimbRead::ChartDomain.erased())
                 }
                 Err(SsiError::CertificateLimb { limb, margin }) => {
                     let reach = MarginDiag::diagnostic_f64_for_error_text(*margin);
@@ -8414,15 +8416,15 @@ mod tests {
             )
             .expect_err("a bound in the band escalates");
             let SsiError::CertificateEscalated { ref cause, .. } = err else {
-                panic!("{}: not the escalation: {err:?}", arm.sup.key());
+                panic!("{}: not the escalation: {err:?}", arm.sup.erased());
             };
-            assert_eq!(cause.predicate, Some(arm.sup.key()));
+            assert_eq!(cause.predicate, Some(arm.sup.erased()));
             let ErrorTextReading::Enclosure { lo, hi } =
                 MarginDiag::diagnostic_f64_for_error_text(cause.margin)
             else {
                 panic!(
                     "{}: limb 2's margin at Interval must read as an enclosure: {:?}",
-                    arm.sup.key(),
+                    arm.sup.erased(),
                     cause.margin
                 );
             };
@@ -8430,19 +8432,19 @@ mod tests {
                 (lo.to_bits(), hi.to_bits()),
                 (sup.to_bits(), sup.to_bits()),
                 "{}: the escalation must carry the bound's own ends",
-                arm.sup.key()
+                arm.sup.erased()
             );
             let shown = err.to_string();
             assert!(
                 shown.contains("enclosure [") && !shown.contains("NaN"),
                 "{}: the text must render the enclosure: {shown}",
-                arm.sup.key()
+                arm.sup.erased()
             );
             assert_eq!(
                 at.spans.len(),
                 1,
                 "{}: the uncleared span is located",
-                arm.sup.key()
+                arm.sup.erased()
             );
         }
     }
