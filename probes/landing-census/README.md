@@ -44,6 +44,10 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   2026-12-23: `0df9d83fea` (merge-main-2) with PRs 9967, 10091, 10055, 10028 and
   10076, default ε. One row a test: its cause, who holds it, what it reads, the
   first refusal, and what freed it where that is plain. `raw/trialtab.py` writes it.
+- `rest.tsv`: the census's other tests on the same trial merge: each red or
+  undecided one, each passing one with a refused body inside, and each that was
+  red or undecided before and passes there. Its last column is the same test on
+  main where the table has it as red on main too (`raw/resttab.py`).
 - `witnesses.md`: solids to ask that no test builds.
 - `raw/buckets.py`: counts the refused tests by arm, shared cell and face kinds.
 - `raw/kinds.py <test>...`: runs tests under the pair logger, which re-asks

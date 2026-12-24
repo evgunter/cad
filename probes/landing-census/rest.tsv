@@ -1,0 +1,168 @@
+test	class and cause in reds.tsv	on the trial merge, default eps	stop	bodies refused in it	CPU s	on main f53fdb898f
+sweep::all a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width	b GRAZE-CYL	red	not printed	1	1.8	
+sweep::all near_tangent_pierce_poses::the_edge_and_twin_witnesses_build	b TIE-in-band	passes		0	0.0	
+sweep::all a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling::a_plane_grazing_a_convex_cones_short_ruling_reads_the_ruling	b SINGLE	passes		0	13.4	
+sweep::all reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt	b SINGLE	passes		0	13.7	
+sweep::all section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation		passes		1	6.6	
+sweep::all self_intersection_proves_injectivity::the_crossing_lofts_refuse_at_their_door_naming_their_faces		passes		4	10.7	
+sweep::all self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds	c	red	BoundaryMeetsItself	1	2.6	
+sweep::all review_d2_adv_probes::d2_no_input_reaches_a_panic	t UNTRACED	no verdict in 900 CPU s		18	901.7	
+sweep::all review_d2_adv_probes::d2_reached_variants	t UNTRACED	no verdict in 900 CPU s		17	902.1	
+step-import::all tier_gate::every_corpus_import_passes_the_shared_gate	b LUNES-SIDECUT	passes		0	48.6	
+sweep::all self_intersection_proves_injectivity::a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap	t UNTRACED	passes		0	478.8	
+mesh trimmed::collapsed_rows::a_collapsed_side_walls_samples_stay_under_their_certificates	b COLLAPSED	no test of this name		0	0	
+sweep::all a_cylinder_split_just_off_its_rim_vertex::at_1e_12_the_sliver_builds_and_its_wall_stops_at_its_floor	b GRAZE-CYL	passes		0	0.0	
+topo finish::standing_tests::a_finding_stands_as_its_ending_reads	c	red	BoundaryMeetsItself	0	0.0	
+topo narrow_faces_rows::a_face_narrower_than_the_band_is_refused_by_tier_3_or_a_distance	d	red	not printed	0	0.2	
+sweep::all a_profile_swept_along_a_chain_is_one_body::a_chain_whose_legs_meet_refuses_at_its_finish	c	red	not printed	1	0.2	
+topo live::tests::the_public_surface_door_is_read_only_outside_the_crate	c	red	not printed	0	0.6	
+topo revolved_notch_bodies::at_f64::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold	c	red	BoundaryMeetsItself	1	0.4	
+topo::all a_doubled_line_does_not_revert::a_sliver_corner_refuses_unrecorded_on_one_line_and_finishes_at_an_in_band_angle	c	red	Sliver	1	0.3	
+topo::all a_face_inside_an_edges_wedge_refuses_at_tier_3_prime::the_keel_in_the_floor_refuses_at_tier_3_prime	c	red	BoundaryMeetsItself	1	0.1	
+topo revolved_notch_bodies::at_interval::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold	c	red	BoundaryMeetsItself	1	0.5	
+sweep::all review_4831_probes::p6_the_nested_aligned_touch_by_membership	c	red	text: undecided (SecondOrder)	1	0.5	
+sweep::all review_4831_probes::p2_a_bore_inside_a_bigger_bore	c	red	text: undecided (SecondOrder)	1	0.6	
+sweep::all review_4831_probes::p10_the_sliver_family	d	red	not printed	1	0.7	
+sweep::all a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one	c	red	BandGap	1	0.7	
+sweep::all review_4831_probes::p1_a_bore_inside_a_disc_touching_its_wall	c	red	text: undecided (SecondOrder)	1	0.7	
+sweep::all a_closed_conic_in_the_partners_face::a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends	d	red	Uncertified	1	1.0	
+step-import::all a_smooth_join_imports_by_the_must_carry_rule::thin_tangent_joins_round_trip	b HORN	passes		0	0.8	
+sweep::all review_4831_probes::p15_a_bore_inside_a_disc_staggered	c	red	text: undecided (SecondOrder)	1	1.4	
+topo::all contact9_side_codes::a_near_coincident_pair_at_a_corner_refuses_typed	b V-NEAR	passes		0	1.3	
+sweep::all review_4831_probes::p1_a_bore_inside_a_tall_disc_touching_its_wall	c	red	text: undecided (SecondOrder)	1	1.1	
+sweep::all review_4831_probes::p8_a_long_thin_disc_nested_in_a_fat_one	c	red	text: undecided (SecondOrder)	1	1.2	
+editor-core::all the_lanes_record_alike_at_the_nominal_interval::cup	c	red	not printed	0	0.7	
+sweep::all reach_cone_root_lane::a_ring_on_a_cone_wall_whose_winding_sums_to_rounding_answers	b SINGLE	passes		0	1.0	
+sweep::all review_4831_probes::p11_the_new_rows_in_the_other_order	c	red	text: undecided (SecondOrder)	1	1.3	
+sweep::all band_turn_overrun_fillet::a_fillet_turn_builds_at_the_chamfers_band_and_escalates_in_its_own	b FILLET-TURN	passes		0	0.6	
+topo live::tests::production_reads_an_edges_curve_only_through_the_view	c	red	not printed	0	1.5	
+step-import::all poles_inside_a_seam_region::the_side_cut_ball_flipped_whole_names_each_face_by_its_side_and_its_pole	b LUNES-SIDECUT	passes		0	1.4	
+step-import::all poles_inside_a_seam_region::a_flipped_sphere_face_is_named_by_its_regions_side	b LUNES-SIDECUT	passes		0	1.4	
+sweep::all a_wall_against_itself_at_its_collapsed_side::a_loft_turning_past_a_full_turn_crosses_itself	c	red	text: undecided	1	2.6	
+step-import::all poles_inside_a_seam_region::the_cover_census_reads_a_seam_region_holding_a_wrap_tip	b LUNES-SIDECUT	passes		0	1.4	
+editor-core::all sym_9_retry_interval::sym_9_the_brackets_leaf_needs_no_rung	c	red	not printed	0	1.8	
+topo::all a_doubled_line_does_not_revert::bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds	c	red	Budget/Pairs	1	2.3	
+step-import::all poles_inside_a_seam_region::a_side_cut_ball_holding_its_poles_inside_its_faces_imports_and_measures	b LUNES-SIDECUT	passes		0	2.8	
+sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval	c	red	BandGap	1	3.7	
+sweep::all a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta::a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta	b PINCHED-WALL	passes		0	3.0	
+editor-core::all witness_premises_rows::a_point_replay_states_the_witnesss_vector_on_curved_documents	c	red	not printed	0	4.3	
+editor-core::all sym_9_retry_interval::sym_9_the_drive_writes_the_ladders_receipt	c	red	not printed	0	6.2	
+sweep::all the_door_reads_seam_regions_as_tier_3_does::a_corrupt_body_does_not_finish_and_the_raw_door_panics_only_where_it_did	b LUNES	passes		0	4.3	
+editor-core::all revalue_corpus::revalue_boss_union_apart_to_its_parting	c	red	not printed	0	6.2	
+editor-core::all revalue_corpus::revalue_plate_param_apart_to_its_parting	c	red	not printed	0	6.9	
+topo::all the_fin_crown_winds_as_a_solid::the_fin_crown_is_a_solid_where_the_old_crown_crossed_itself	c	red	not printed	1	6.2	
+editor-core::all witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named	b BOX-DOC	red	not printed	0	7.3	
+editor-core::all revalue_corpus::revalue_boss_union	c	red	not printed	0	7.9	
+editor-core::all revalue_corpus::revalue_plate_param	c	red	not printed	0	8.5	
+step-import::all chart_singularity_vertex::every_chart_singularity_a_file_puts_in_a_face_imports_as_a_vertex_of_it	b LUNES-SIDECUT	passes		0	7.3	
+topo::all recourse_roster::every_decided_name_has_its_door_and_every_site_is_read	c	red	not printed	0	14.2	
+sweep::all the_door_reads_seam_regions_as_tier_3_does::an_over_cover_whose_region_encodes_its_side_is_refused_by_the_census	b LUNES	passes		0	10.8	
+sweep::all rest_zip_admission::the_reflex_site_off_the_pins_poses_never_ships_the_overlap_twice	d	red	Sliver	1	33.7	
+editor-core::all the_lanes_record_alike_at_the_nominal_interval::vessel	c	red	not printed	0	37.6	
+editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume	b BOX-DOC	over 4.7 GB; with 13 GB: red		0	42.6	
+sweep::all torus_doors_join::a_rod_across_the_outer_equator_builds_at_its_volume	b JUNCTION	passes		0	65.1	
+mesh chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks	b BALL-WALL	passes		0	96.2	
+editor-core::all a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair	d	over 4.7 GB; with 13 GB: over 4.7 GB		0	110.8	
+editor-core::all a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal	d	over 4.7 GB; with 13 GB: over 4.7 GB		0	150.0	
+step-import build::tests::the_folded_lid_imports_whole_where_the_file_tells_its_lids_apart	b SINGLE	passes		0	0.3	
+sweep::all germ_torus_components::a_ball_round_the_donuts_axis_passes_the_germ_mint	b JUNCTION	passes		0	202.6	
+step-export::all periodic_loop_edge::a_lens_between_a_cylinder_and_a_ball_writes_its_loop_as_one_clamped_spline	b BALL-WALL	red	Budget/Decisions	1	485.6	
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order	t UNTRACED	no verdict in 900 CPU s		0	898.6	
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_moved_turned_rod_crossing_a_moved_cones_side_builds_in_every_order	t UNTRACED	no verdict in 900 CPU s		1	898.6	
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_narrow_cone_crossing_the_cones_side_builds_with_k_first	t UNTRACED	no verdict in 900 CPU s		1	899.9	
+sweep::all degree1_loft_slabs::the_output_stage_merge_keeps_every_slab_wall	t UNTRACED	red	Departure at Edge	1	415.9	
+sweep::all a_torus_wall_corner_against_its_cutting_plane::the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose	t UNTRACED	passes		0	754.7	
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_near_the_generator_builds_in_every_order	t UNTRACED	no verdict in 900 CPU s		1	899.7	
+sweep::all ellipse_torus::a_torus_crossing_the_rim_builds_every_op	t UNTRACED	red	Departure at Edge	4	355.9	
+sweep::all review_5956_r1_probes::r1_other_half_angles	t UNTRACED	passes		4	543.6	
+sweep::all review_6020_seam_probes::review_6020_seam_poses	t UNTRACED	passes		0	503.5	
+sweep::all torus_doors_join::a_rod_across_the_inner_bound_builds_at_its_volume	t UNTRACED	red	Budget/Decisions	1	359.3	
+sweep::all verbs_cylsph_opening::a_flipped_curved_face_of_the_transversal_difference_is_refused	t UNTRACED	red	Budget/Decisions	1	350.5	
+mesh::all d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest	a	red	not printed	0	96.1	
+sweep::all verbs_cylsph_opening::a_flipped_curved_face_of_the_transversal_intersection_is_refused	t UNTRACED	red	Budget/Decisions	1	357.1	
+sweep offer_rows::every_sphere_offer_passes_just_below_it	a	red	Pass	0	5.5	
+sweep::all a_cone_apex_meets_a_vertex::an_hourglass_touches_at_the_apex_alone	a	red	ClassUnheld	0	0.2	red: 30° against 30° turned over, tilted 0, tipped, a ∪ b: ClassUnheld { refusal: ClassUnheld { kept: FaceKey(2v1), cell: Face(FaceKey(1v3)), rea
+sweep::all a_cone_apex_meets_a_vertex::the_body_two_tipped_cones_share_is_refused_within_a_few_splits	a	red	not printed	0	1.4	red: refused at Departure: Embedded
+mesh::all d9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads	a	red	not printed	0	98.8	
+sweep::all torus_touch_off_faces::near_misses_answer_by_the_closed_form_distance	t UNTRACED	no verdict in 900 CPU s		1	899.8	
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_cones_apex_builds_in_every_order	t UNTRACED	no verdict in 900 CPU s		1	899.5	
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_moved_cones_apex_builds_in_every_order	t UNTRACED	no verdict in 900 CPU s		1	899.6	
+sweep::all a_pierce_held_in_a_curved_face::a_tool_face_grazing_the_holding_face_decides_or_refuses_and_never_ships_a_wrong_body	a	red	not printed	0	16.9	red: β = 79.9°, φ = 89.9°: union, held first: true: want Some(Built(Findings { undecidable: 0, dropped_lines: 0, escalated: 0 })), got Err(Escala
+sweep::all a_plane_moved_to_a_cone_apex::a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge	a	red	not printed	0	2.0	red: FaceKey(1v1) by 9.000000000000001e-10: the offset refused Escalated { source: Indeterminate { margin: MarginDiag(Value(1.7999998991324873e-9
+sweep::all a_plane_through_a_cones_apex::a_plane_through_a_30_degree_cones_apex_cuts_its_closed_forms	a	red	Budget/Pairs	1	129.3	red: α = 30°, θ = 0, tilt 0.001, normal 1·n: landed, where SectionGermsEscalated was measured
+sweep::all a_plane_through_a_cones_apex::a_plane_through_a_45_degree_cones_apex_cuts_its_closed_forms	a	red	Budget/Pairs	1	134.8	red: α = 45°, θ = 0, tilt 0.001, normal 1·n: landed, where SectionGermsEscalated was measured
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order	t UNTRACED	no verdict in 900 CPU s		1	899.6	
+sweep::all a_plane_through_a_pole_cuts_a_cap::a_plane_through_the_pole_cuts_each_hemisphere_at_its_cap	a	red	text: not finished	0	1.7	red: the plain hemisphere ∖ the half-space along Vec3 { x: 1.0, y: 1.0, z: 0.0 }: the face left with a zero-angle corner at the rim refuses its m
+sweep::all a_plane_through_a_cones_apex::a_plane_through_a_60_degree_cones_apex_cuts_its_closed_forms	a	red	Budget/Pairs	1	136.1	red: α = 60°, θ = 0, tilt 0.001, normal 1·n: landed, where SectionGermsEscalated was measured
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_narrow_cone_crossing_the_cones_side_builds_with_k_second_but_its_difference	t UNTRACED	red	Departure at Edge	2	130.1	
+sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_brick_inside_a_lofted_walls_face_closes_a_ring_on_the_wall	t UNTRACED	passes		2	834.1	
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_moved_rod_crossing_a_moved_cones_side_builds_in_every_order	t UNTRACED	red	Departure at Edge	2	719.3	
+sweep::all an_aimed_ray_from_far_reads_a_split_side_right::a_seam_split_a_hair_off_tangency_reads_no_side_inside_out	a	red	Budget/Pairs	1	135.2	passes
+sweep::all bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order	a	red	not printed	1	4.4	red: assertion `left == right` failed: the rim's vertex beyond B's cap, 30000 zeros off: the cells that refuse the arc
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_a_cones_side_builds_in_every_order	t UNTRACED	no verdict in 900 CPU s		1	899.8	
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_turned_in_the_tangent_plane_builds_in_every_order	t UNTRACED	no verdict in 900 CPU s		1	899.8	
+sweep::all germ_sphere_torus_placements::the_rings_solid_is_embedded_through_its_sections_join	t UNTRACED	passes		0	95.1	
+sweep::all germ_plane_torus_chord::a_comb_across_a_torus_of_one_face_pair_builds_its_true_body	t UNTRACED	passes		0	460.0	
+sweep::all pi_seam_and_kiss_through_the_boolean::a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders	a	red	not printed	0	1.4	passes
+sweep::all pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates	a	red	Departure at Edge	1	3.5	red: Lbot cyl fib4 psi=0.9 seam cp S: tessellate refuses: Triangulation { face: FaceKey(7v5) }
+sweep::all review_4781_r1_probes::review_4781_touch_pairs_every_op	a	red	not printed	0	12.1	red: eps 1e-9 box on seam, full height s=3e2 ab coarse=false past_headroom=false | Union: REFUSED CurvedPierceUnsupported CurvedPierceUnsupported
+sweep::all review_arm_vs_reach_probes::review_curved_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor	a	red	not printed	0	3.1	red: lb=0.04: A ∪ B: the solid SolidKey(1v1) refuses at the departure arm at a shared edge past the depth floor; it now reads Embedded, so re-pin
+sweep::all encl_curved_loft_shell::shelling_the_curved_loft_refuses_at_a_walls_fit_or_at_tier_three	t UNTRACED	no verdict in 900 CPU s		0	899.5	
+sweep::all spheres_crossing_off_every_edge::a_ball_near_tangency_builds_at_the_default_band	t UNTRACED	passes		0	427.8	
+sweep::all spline_spiric_operands::a_slab_through_the_lofted_cylinders_wall::b_meet_o_and_b_less_o	t UNTRACED	passes		4	368.0	
+sweep::all germ_tilted_rod::other_spins_and_steeper_tilts_refuse_at_their_germs	a	red	not printed	0	835.5	
+sweep::all split_cylindrical_feature_box::a_box_with_a_round_standoff_along_z_splits_on_the_cutaway_plane	a	red	not printed	0	5.0	
+sweep::all spline_spiric_operands::no_spline_or_spiric_operand_builds_wrong	t UNTRACED	no verdict in 900 CPU s		1	899.7	
+sweep::all spline_subtract_intersect_census::every_op_of_a_spline_operand_refuses_typed_or_builds_right	t UNTRACED	no verdict in 900 CPU s		1	899.8	
+sweep::all two_new_walls_crossing_refuse_beside_an_operand::two_new_walls_crossing_refuse_beside_an_operand		passes		1	1.7	
+sweep::all wedge_end_doors::a_nested_aligned_touch_answers_every_op		passes		1	0.4	
+sweep::all torus_region_probe::random_queries_read_the_truth		passes		8	286.3	
+topo boolean::holdings_rows::every_brick_booleans_face_holds_only_member_faces_on_its_plane		passes		3	49.5	
+topo boolean::refusal_routes::offer_rows::every_withdrawn_tolerance_stays_withdrawn	a	red	not printed	0	5.4	
+topo boolean::refusal_routes::offer_rows::every_offered_tolerance_passes_just_below_it		passes		8	421.2	
+topo carry::tests::a_crossing_of_a_carried_curved_face_with_a_new_one_refuses		passes		2	0.8	
+sweep::all verbs_cylsph_opening::a_ball_scraping_the_wall_refuses_at_the_section_pass	a	red	Budget/Decisions	1	455.5	
+topo contain::reach_rows::a_shallow_crossings_containment_answers_one_way_or_refuses		no test of this name		0	0	
+topo record_ties::a_recorded_slit_is_shared_and_only_there		passes		1	17.3	
+topo record_ties::a_recorded_vertex_on_a_face_is_shared_and_only_there		passes		1	1.3	
+topo record_ties::a_recorded_vertex_on_an_edge_is_shared_and_only_there		passes		1	0.7	
+topo record_ties::an_answer_given_beside_a_crossing_tie_is_not_carried_to_a_body_without_it		passes		2	0.5	
+topo record_ties::an_answer_given_beside_a_tie_is_not_carried_at_interval		passes		2	0.9	
+topo record_ties::an_answer_given_beside_a_tie_is_not_carried_to_a_body_without_it		passes		4	1.7	
+topo record_ties::a_recorded_span_is_shared_and_only_there		passes		1	34.4	
+topo revolved_notch_bodies::at_f64::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses		passes		1	0.3	
+topo revolved_notch_bodies::at_f64::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose		passes		5	17.1	
+topo revolved_notch_bodies::at_interval::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses		passes		1	0.5	
+topo revolved_notch_bodies::at_interval::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose		passes		5	28.8	
+topo::all a_keel_on_the_floor_subtracts_as_a_slit::every_door_s_slit_reads_crossing_its_floor	a	red	not printed	0	32.8	
+topo::all a_keel_on_the_floor_subtracts_as_a_slit::the_slit_reads_crossing_its_floor_at_interval	a	red	not printed	0	31.0	
+topo::all a_thin_faces_middle_is_read_as_its_strip::the_corners_bodies_read_their_thin_faces_middles_just_under_its_offer	a	red	Departure at Vertex	2	2.8	
+topo::all coincident_line_wedges::asymmetric_keels_subtract_as_a_valid_slit	a	red	not printed	0	30.3	
+topo::all review_cleave_nurbs_lane::a_disjoint_union_with_the_m7_8_cube_grafts_its_carriers	a	red	Departure at Edge	1	4.1	
+topo::all review_cleave_nurbs_lane::subtracting_an_enclosed_m7_8_cube_refuses_before_the_void_door	a	red	Departure at Edge	1	4.5	
+topo::all shell_role_reader::a_needle_cavity_builds_at_every_definite_width_and_holds_it_as_a_void	a	red	not printed	0	2.3	
+sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs	t UNTRACED	red	Budget/Pairs	1	420.3	
+mesh::all reach_probes::crossing_rods_mesh_manifold	t UNTRACED	passes		0	465.0	
+topo::all the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded		no verdict in 900 CPU s		0	899.8	
+mesh::all spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes	t UNTRACED	no verdict in 900 CPU s		1	899.9	
+mesh::all spline_section_trims::a_thin_rod_round_a_balls_pole_meshes	t UNTRACED	no verdict in 900 CPU s		1	899.9	
+mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes	t UNTRACED	no verdict in 900 CPU s		0	900.0	
+mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis	t UNTRACED	no verdict in 900 CPU s		1	899.9	
+sweep::all germ_plane_torus_frame::a_band_pose_under_the_tubes_top_reaches_the_donuts_door	b TORUS-FITTED	no verdict in 900 CPU s		8	900.0	
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order	t BALL-WALL	no verdict in 900 CPU s		0	900.0	
+editor-core::all a_cut_through_a_conventional_vertex_reads_its_edge::a_cut_through_the_circles_vertex_names_as_one_a_hair_beside_it	t GRAZE-CYL	no verdict in 900 CPU s		0	899.9	
+mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops	t BALL-WALL	no verdict in 900 CPU s		1	900.0	
+mesh::all quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin	t BALL-WALL	no verdict in 900 CPU s		1	899.8	
+mesh::all quadric_pair_sections::a_loop_with_no_site_takes_one_from_a_cut_in	t BALL-WALL	no verdict in 900 CPU s		1	899.9	
+sweep::all a_ringed_wall_divided_by_a_carried_chord::a_wall_holding_one_balls_ring_is_divided_by_the_others_chord	t BALL-WALL	no verdict in 900 CPU s		1	900.0	
+mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders	t BALL-WALL	no verdict in 900 CPU s		2	900.0	
+sweep::all a_closed_conic_in_the_partners_face::a_tube_through_a_ball_across_its_wrap_edge_builds_every_op	t BALL-WALL	no verdict in 900 CPU s		2	899.6	
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_on_the_wall	t BALL-WALL	no verdict in 900 CPU s		1	899.6	
+sweep::all germ_sphere_no_crossings::a_ball_against_a_cone_face_is_the_section_passs	t BALL-WALL	no verdict in 900 CPU s		0	899.3	
+sweep::all bisector_nodes::a_seam_near_a_node_answers_alike_in_either_operand_order	t NODE	red	not printed	32	35.8	
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_outside	t BALL-WALL	no verdict in 900 CPU s		1	899.3	
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_turned_chart	t BALL-WALL	no verdict in 900 CPU s		1	899.4	
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall	t BALL-WALL	no verdict in 900 CPU s		1	899.7	
+mesh::all reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause	t SINGLE	passes		0	572.1	
+sweep::all germ_torus_rods::random_rods_through_the_tube_never_answer_a_wrong_body	t BALL-WALL	no verdict in 900 CPU s		45	899.8	
+editor-core::all e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers	d	no verdict in 900 CPU s		0	900.3	
