@@ -16,7 +16,7 @@
 //!
 //! *Not yet*: at the other three corners of the first case a leaf stays
 //! undecided
-//! (`work/boxfinish/a-flush-union-parts-at-three-of-the-four-corners-that-move-along-their-edge.md`).
+//! (`work/boxfinish/a-flush-unions-record-parts-where-an-edges-end-moves-along-its-own-line.md`).
 //!
 //! The blocks are off centre: centred, the middles of their long edges meet
 //! at the nominal alone, and the record parts on whether they are one point.
