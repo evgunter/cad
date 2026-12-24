@@ -24,7 +24,7 @@
 use std::collections::HashMap;
 
 use super::resting::{Rests, Zero};
-use super::{SESSION, SymBudget, SymCounts, SymId, SymRetry, SymRules};
+use super::{Beside, SESSION, SymBudget, SymCounts, SymId, SymRetry, SymRules};
 use crate::predicate::{Decided, Indeterminate, MarginDiag, Sign};
 
 /// One entry of a deferring session's list: a Zero's margin, a proof
@@ -32,11 +32,10 @@ use crate::predicate::{Decided, Indeterminate, MarginDiag, Sign};
 /// ([`MarginDiag::jointly`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Pending {
-    /// A margin the numeric channel called `Zero`, with its certified
-    /// enclosure where the lane reads one (`Decide::enclosure_probe`),
-    /// for the check its discharge passes, and what the margin's value
-    /// rests on.
-    Zero(SymId, Option<(f64, f64)>, Rests),
+    /// A margin the numeric channel called `Zero`, with what its number
+    /// says of its node, for the check its discharge passes, and what the
+    /// margin's value rests on.
+    Zero(SymId, Beside, Rests),
     /// A decision that already carried its proof.
     Proven,
     /// Both entries.
@@ -67,7 +66,7 @@ impl Deferred {
         while let Some(next) = stack.pop() {
             match next {
                 Pending::Proven => {}
-                Pending::Zero(node, enclosure, rests) => zeros.push(((node, enclosure), rests)),
+                Pending::Zero(node, beside, rests) => zeros.push(((node, beside), rests)),
                 Pending::Both(a, b) => {
                     stack.extend([*self.entries.get(&a)?, *self.entries.get(&b)?]);
                 }
@@ -96,7 +95,7 @@ pub fn with_deferred_session<R>(
 }
 
 /// The hook `Sym`'s decisions call with the numeric channel's answer
-/// and the margin's enclosure: `None` outside a deferring session, where
+/// and what the margin's number says of its node: `None` outside a deferring session, where
 /// the decision goes on to the tier; inside one, that answer, a `Zero`'s
 /// margin stamped with its place on the list. A claim's `Zero`
 /// ([`Against`](crate::predicate::Against)) is listed as any other and
@@ -106,7 +105,7 @@ pub(super) fn defer(
     node: SymId,
     rests: Rests,
     numeric: Result<Decided, Indeterminate>,
-    enclosure: Option<(f64, f64)>,
+    beside: Beside,
 ) -> Option<Result<Decided, Indeterminate>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
@@ -117,7 +116,7 @@ pub(super) fn defer(
                 margin,
             }) => Ok(Decided {
                 sign: Sign::Zero,
-                margin: match push(&mut list.entries, Pending::Zero(node, enclosure, rests)) {
+                margin: match push(&mut list.entries, Pending::Zero(node, beside, rests)) {
                     Some(index) => margin.deferred_at(index),
                     None => margin,
                 },
@@ -223,8 +222,8 @@ pub fn rests_or_why(rests: Rests) -> Result<(), Undischarged> {
 }
 
 /// Whether a Zero does not discharge.
-fn open(&(node, enclosure): &Zero) -> bool {
-    super::discharge_checked(node, enclosure).is_none()
+fn open(&(node, beside): &Zero) -> bool {
+    super::discharge_checked(node, beside).is_none()
 }
 
 /// The first Zero `margin` stands on that does not discharge; `Err`
