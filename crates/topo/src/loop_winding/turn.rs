@@ -154,6 +154,20 @@ pub enum LoopTurnEdge {
 }
 
 /// **Why a loop's turn is not read** ([`self`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph), as
+/// `SelfMeetingUnread` is not: `pncad` re-exports `topo` whole, so a Rust
+/// caller can match it, and the prelude row and the Python word are the
+/// façade crate's to write
+/// (`work/bind/payload-rungs-behind-struct-payloads.md`).
+///
+/// **The falsifier is a Python caller who must tell a loop that crosses
+/// itself from a thin one**: the first is a defect and the others end in a
+/// lever, and today that caller reads which out of the sentence. When the
+/// façade carries it, delete this paragraph and the disposition row with
+/// it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoopTurnWhy {
     /// Two of its edges stand so near each other that a movement by less

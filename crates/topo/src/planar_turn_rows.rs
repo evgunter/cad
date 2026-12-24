@@ -243,8 +243,10 @@ fn a_touch_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
 
 /// **A slit is the gate's**: a loop that runs back along itself on other
 /// edges in the same place, in two edges and in four, has no turn, and
-/// tier 3 hands every one of its runs on instead. Red where a slit refuses
-/// here, and where it passes with nothing handed on.
+/// tier 3 hands every one of its runs on instead; a loop that is thin with
+/// a slit for a tail is not one, and refuses. Red where a slit refuses
+/// here, where it passes with nothing handed on, and where one touch takes
+/// the whole loop for a slit.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
 // at f64, Interval and a dual, calling the arm at its own bound
 fn a_slit_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
@@ -262,6 +264,11 @@ fn a_slit_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
             );
         }
     }
+    let [a, b, apex] = thin(1.5);
+    let tailed = sheet::<T>(&[a, b, (3.0, 0.0), b, apex], false).body;
+    let found = of_the_turn(tier_3(&tailed).0);
+    let undecided = |e: &ValidationError| matches!(e, ValidationError::LoopTurnUndecided { .. });
+    assert!(found.len() == 2 && found.iter().all(undecided), "{found:?}");
 }
 
 /// **A loop on an edge read by its enclosure alone is read at every

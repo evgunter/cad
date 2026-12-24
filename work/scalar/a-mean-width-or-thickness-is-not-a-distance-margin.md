@@ -343,3 +343,16 @@ Counted once, at `ed2ecfdbd8f`, by an instrument that is not in the tree: every 
 An equilateral triangle of side 3.4ε refuses: its centre is 0.98ε from its edges, so a movement within ε takes its turn away (`turn.rs`, "What is asked"). The points moved are all of the loop's and not its corners alone, so an edge may bend.
 
 What is refused beyond the rule is a loop whose point the search misses (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`).
+
+## What check 6 passed unread, measured (2026-12-24)
+
+Check 6 on a plane now refuses a turn that it does not read (`ValidationError::LoopTurnUndecided`). It is unit 3's last site but the copies of the sum.
+
+Counted before it was built, by an instrument that is not in the tree, on main at `5bda9cfde`: every loop of a planar face that the arm read in the fast suites of `topo`, `sweep`, `verbs`, `editor-core`, `step-import` and `step-export` (13,464 tests, about 260,000 loops), at ε 1e-6, 1e-9 and 1.37e-12, the least that is admitted. The three runs have the same bodies.
+
+| Answer | Bodies that passed | What becomes of them |
+|---|---|---|
+| `Together`, a slit | 10 tests of a keel (2 of `editor-core`, 8 of `topo`), each an inner ring of two edges in one place, 0 to 2e-16 m apart | they pass: every edge of a slit lies in an overlap that tier 3 hands to the gate, which asks a record of it |
+| `Together`, thin | one, the hair of `a_hair_is_not_held_within_a_multiple_of_its_area`: a tetrahedron a few ε across, four faces, gaps of 0.79ε to 1.2ε | it refuses, and its row now measures it with no gate |
+| `Thin`, `Crosses`, `Uncertified`, `Undescribed` | none | they refuse; an undescribed loop is tier 2's |
+| `EnclosesNothing` | none but loops of one point, which tier 2 refuses | a loop that runs each edge both ways refuses |
