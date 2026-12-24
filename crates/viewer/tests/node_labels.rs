@@ -291,8 +291,8 @@ fn labelled_as_one_undo(session: &mut DocSession, op: SessionOp, text: &str) -> 
 
 /// **A refused creation applies no label**, whether the door refuses
 /// before its run (an extrude of a node that is no profile) or the run
-/// refuses inside it (a profile of a zero-radius circle, which the edit
-/// door refuses): nothing is committed, the label included, no history state
+/// refuses inside it (a profile of a circle split into one arc, which the
+/// edit door refuses): nothing is committed, the label included, no history state
 /// is recorded and no evaluation is requested.
 #[test]
 fn a_refused_creation_applies_no_label() {
@@ -307,7 +307,7 @@ fn a_refused_creation_applies_no_label() {
             distance: common::len(0.01),
         },
         SessionOp::AddProfile {
-            loops: vec![common::unclosed_loop()],
+            loops: vec![common::one_arc_circle()],
         },
     ];
     for op in refused {
