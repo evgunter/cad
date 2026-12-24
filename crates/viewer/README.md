@@ -482,7 +482,7 @@ A file may be under more than one decision.
 | G1 layer 3: values and operations | `src/camera.rs`, `src/g1.rs` (the preview and commit rules that both drags obey), `src/session.rs` (`DocSession::perform`) and `session::{select, refuse, op, author, delete, range, product}`, `src/history.rs` (undo as a tree), `src/input.rs`, `src/tools.rs` and one module for each tool |
 | G3: hiding and free moves | `src/display.rs`, `src/layout.rs` (the saved positions) |
 | G3: mates | `src/placement.rs`, `src/one_mate.rs`, `src/offer.rs` (an editor's draft over the document) |
-| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/group.rs` (which bodies are mated together) |
+| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/lists.rs` (what an entry of a list of bodies shows, and how a list is rewritten), `src/group.rs` (which bodies are mated together) |
 | Where a body stands, in words | `src/spaces.rs`, `src/pane/captions.rs` |
 | Failures and what is said (G4, GQ2) | `src/frame.rs`, `src/recourse.rs`, `src/marks.rs`, `src/pane/status.rs` |
 | Colour and preferences (G5) | `src/theme.rs`, `src/prefs.rs` |
@@ -1501,6 +1501,15 @@ when it goes, nothing is said, unless a person has moved the part since.
   each source that copies the old one at it. The offer stands as long as
   it is true. Not pressing it is declining it. A source for which it
   would refuse is not offered.
+- **An operation takes its place in every list that shows what it
+  reads**: a `⊔`'s operands, and the product. It takes every entry whose
+  bodies it reads, however the entry spells them: the body, a family
+  spliced in, a member by its index, a source, a piece of a copy. Every
+  other entry stays as it was written, and so does one that shows more
+  than the operation reads, so no member that was not read is dropped.
+- **An operation written once per member takes the family's place** where
+  its results are the members changed, as a cut's and a split's are. A
+  mirror's images are bodies beside the family's.
 - **A split takes over by `above ⊔ below`**, so its halves stand where
   the body stood. In a `⊔`'s own list each half is an entry, as each new
   body is, so no gesture writes a `⊔` inside a `⊔`.
@@ -1527,6 +1536,9 @@ adding a feature and deleting it leaves the document as it was. The
 button says what goes and which names it strands.
 
 ### The product
+
+**A press that adds or removes one body leaves the rest of the list as it
+was written** (`src/lists.rs`).
 
 **A body reaches the product through one door**, **Add to the product**,
 and nothing joins unasked, a document's first body included. A copy in

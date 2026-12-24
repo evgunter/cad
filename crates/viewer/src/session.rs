@@ -8833,7 +8833,6 @@ fn held_out_of(
     operands: &[pncad::document::BodyRead<Formula>],
     home: VarId,
 ) -> bool {
-    let product = crate::world::product_reads(doc);
     operands
         .iter()
         .filter(|operand| {
@@ -8845,7 +8844,7 @@ fn held_out_of(
                 target_change_held(doc, placement, PlaceTarget::space(home)).is_err()
                     || home != VarId::WORLD
                         && crate::world::read_var(doc, &operand.read)
-                            .is_some_and(|read| product.contains(&read))
+                            .is_some_and(|read| crate::world::product_read_of(doc, read).is_some())
             }
             Combined::Body | Combined::Unread => false,
         })
@@ -8971,8 +8970,7 @@ fn combined(doc: &Doc<ProfileProgram>, operand: &pncad::document::BodyRead<Formu
 fn in_the_product(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> StillReads {
     let held: Vec<RecipeNodeId> = crate::world::product_reads(doc)
         .into_iter()
-        .filter_map(|var| doc.defined_by(var))
-        .map(|(held, _)| held)
+        .filter_map(|var| doc.operation_of(var))
         .collect();
     let built = if held.contains(&node) {
         None

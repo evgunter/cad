@@ -671,6 +671,119 @@ fn the_last_entry_left_stays_as_it_was() {
     });
 }
 
+/// **A piece of a copy is that piece, and a feature on the copy takes its
+/// place**: the product reading one of two is seen to read that copy, and
+/// is made of the one it names. Red if the read is of no body's node, or
+/// of the copy whole.
+#[test]
+fn a_piece_in_the_product_is_the_piece_it_names() {
+    let stage = stage();
+    let (doc, list, _) = mixed(&stage);
+    let piece = viewer::lists::entries(&doc, list)[2].clone();
+    let shows = viewer::lists::shows(&doc, list, &piece.reads).expect("a body");
+    let copy = shows.node;
+    let pair = pncad::document::Doc::operation_of(
+        &doc,
+        doc.through_sources(doc.copied_read(copy).expect("a copy"))
+            .read,
+    );
+    let listed_there = viewer::lists::entries(&doc, pair.expect("the pair"));
+    let named = shows.piece.expect("one piece").of;
+    assert_eq!(
+        named,
+        [listed_there[0].var()],
+        "the first and not the other"
+    );
+    let mut session = making(&doc, piece.written.afresh.read().read.clone());
+    assert!(viewer::world::is_seen(session.committed_doc(), copy));
+    assert!(near(product_volume(&session, "a piece"), volume(D)));
+    let op = row(copy.into(), TargetAxis::Z, 2, 0.05);
+    let twice = 4.0 * volume(D);
+    pressed(
+        &mut session,
+        op,
+        "the copy",
+        twice,
+        Out::Nothing,
+        |doc, made| {
+            assert_eq!(listed(doc), [whole(made.expect("a row"))]);
+        },
+    );
+}
+
+/// **A delete hands one entry back and leaves the rest**: a chamfer of a
+/// listed body, deleted, leaves the list as the chamfer found it. Red if
+/// either gesture writes another entry.
+#[test]
+fn deleting_a_feature_puts_its_entry_back_alone() {
+    let stage = stage();
+    let (doc, list, held) = mixed(&stage);
+    let mut session = making(&doc, list.into());
+    let reads = |session: &DocSession| -> Vec<_> {
+        let entries = viewer::lists::product(session.committed_doc()).into_iter();
+        entries.map(|entry| entry.reads).collect()
+    };
+    let before = reads(&session);
+    let shell = SessionOp::AddShell {
+        target: stage.beside,
+        thickness: len(0.001),
+        open: Vec::new(),
+    };
+    let shell = session_insert(&mut session, shell);
+    session.pump();
+    let hollowed = reads(&session);
+    let last = before.len() - 1;
+    assert_eq!(hollowed[..last], before[..last], "the others stand");
+    assert_eq!(listed(session.committed_doc())[last], whole(shell));
+    let delete = SessionOp::DeleteNode { node: shell };
+    let out = Out::Nothing;
+    pressed(&mut session, delete, "deleted", held, out, |doc, _| {
+        let entries = viewer::lists::product(doc).into_iter();
+        let after: Vec<_> = entries.map(|entry| entry.reads).collect();
+        assert_eq!(after, before, "the body is back, and the others stand");
+    });
+}
+
+/// **A body taken out of a group the product holds leaves the group's
+/// other entries**: a member read and a spliced family, in a `⊔` of their
+/// own space whose copy the product reads. Red if the member is written
+/// back as its family.
+#[test]
+fn a_member_taken_out_of_a_group_leaves_its_other_entries() {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("group", tol), tol);
+    let a = common::xy_box_in(&mut session, A);
+    let across = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+    let up = session_insert(&mut session, row(a.into(), TargetAxis::Y, 2, 0.05));
+    let hollow = SessionOp::AddShell {
+        target: a,
+        thickness: len(0.002),
+        open: Vec::new(),
+    };
+    let hollow = session_insert(&mut session, hollow);
+    let entries = vec![Spell::One(member(across, 1)), all(up), one(hollow)];
+    let (doc, list) = listing(session.committed_doc(), Bodies::Spelled(entries));
+    let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), tol);
+    let tol = Tol::witness();
+    let edit = DocEdit::SetProduct {
+        product: Some(copy.into()),
+    };
+    let doc = pncad::document::apply(&doc, &edit, tol)
+        .expect("the slot")
+        .doc;
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    let before = viewer::lists::entries(session.committed_doc(), list);
+    let op = SessionOp::TakeFromProduct {
+        node: hollow,
+        body: None,
+    };
+    let left = 3.0 * volume(A);
+    pressed(&mut session, op, "a group", left, Out::Nothing, |doc, _| {
+        assert_eq!(viewer::lists::entries(doc, list), before[..2]);
+    });
+}
+
 /// **Members listed one by one come back into the world one by one**, by
 /// the button that answers a product reading bodies outside it, where
 /// their family cannot be moved there. Red if a copy of the family stands
