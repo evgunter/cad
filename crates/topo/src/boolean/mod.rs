@@ -742,7 +742,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::boolean::sectors::SectorPairRead as R;
         return Some(match read {
             R::DepartureSense => Coincide::SectorSide.subject(),
-            R::Wall | R::CutOnRay | R::DividerSection | R::RunsIntoBend | R::OnGluedCarrier => {
+            R::Wall | R::CutOnRay | R::DividerSection | R::RunsIntoBend => {
                 Coincide::Sectors.subject()
             }
             R::EntersRise
@@ -2543,6 +2543,9 @@ enum CornerOn {
     /// slack hid, or a charge's Zero whose jet read the bound back on the
     /// face ([`sectors::OnReading`]).
     Tie(sectors::OnReading),
+    /// The glue's record that the corner's edge is on the face, through
+    /// the edge's other face ([`sectors::Rides`]).
+    Recorded,
     /// A bound's side reading that refused, reading no side: its refusal
     /// (a line cone's representative handed to the face on it).
     Refused(BooleanError),
@@ -2562,10 +2565,25 @@ enum CornerOn {
 ///   and up by the slack straddling the band
 ///   ([`crate::bound_side::Hidden::Across`]).
 /// - A side reading that refused: that refusal.
-fn unglued_corner(on: CornerOn, band: Band) -> BooleanError {
+/// - The glue's record: [`BooleanError::RecordedEdgeUngluedFace`], which
+///   quotes no margin, since nothing was measured.
+///
+/// `(operand, face, other)` is the corner's face and the other solid's.
+fn unglued_corner(
+    on: CornerOn,
+    (operand, face, other): (Operand, FaceKey, FaceKey),
+    band: Band,
+) -> BooleanError {
     use crate::bound_side::{Hidden, TiedBy};
     let diag = match on {
         CornerOn::Refused(refusal) => return refusal,
+        CornerOn::Recorded => {
+            return BooleanError::RecordedEdgeUngluedFace {
+                operand,
+                face,
+                other,
+            };
+        }
         CornerOn::Tie(sectors::OnReading {
             by: TiedBy::Slack(Hidden::Moved(diag)),
             ..
@@ -5723,6 +5741,21 @@ pub enum BooleanError {
         /// The edge it lies on both sides of.
         edge: crate::entity::EdgeKey,
     },
+    /// An edge of plane face `face` lies on the other operand's plane face
+    /// `other` by the glue of the edge's other face to it, a flank there
+    /// is read on `other` by that edge, and `face` and `other` are not
+    /// glued: whether they are one plane is the glue door's to say
+    /// ([`unglued_corner`]). Nothing was measured, so no margin is quoted.
+    ///
+    /// A limit: an unglued corner on a recorded edge is not read (row 2).
+    RecordedEdgeUngluedFace {
+        /// The operand `face` belongs to.
+        operand: Operand,
+        /// The corner's face.
+        face: FaceKey,
+        /// The other operand's face the edge lies on.
+        other: FaceKey,
+    },
     /// A chart cut's piece parts a sphere face bounded by section circles
     /// alone, and neither part has the chart's pole beyond one of its
     /// circles, so which part keeps the face's outline is not decided
@@ -6006,6 +6039,8 @@ pub enum BooleanErrorKind {
     SlitFaceGlued,
     /// [`BooleanError::CurvedFaceClosesAcrossSlit`].
     CurvedFaceClosesAcrossSlit,
+    /// [`BooleanError::RecordedEdgeUngluedFace`].
+    RecordedEdgeUngluedFace,
     /// [`BooleanError::CutOutlineUndecided`].
     CutOutlineUndecided,
     /// [`BooleanError::SlitFaceClosesMidSlit`].
@@ -6266,6 +6301,7 @@ impl BooleanError {
             Self::SlitLineCrossed { .. } => BooleanErrorKind::SlitLineCrossed,
             Self::SlitFaceGlued { .. } => BooleanErrorKind::SlitFaceGlued,
             Self::CurvedFaceClosesAcrossSlit { .. } => BooleanErrorKind::CurvedFaceClosesAcrossSlit,
+            Self::RecordedEdgeUngluedFace { .. } => BooleanErrorKind::RecordedEdgeUngluedFace,
             Self::CutOutlineUndecided { .. } => BooleanErrorKind::CutOutlineUndecided,
             Self::SlitFaceClosesMidSlit { .. } => BooleanErrorKind::SlitFaceClosesMidSlit,
             Self::LineWedges { .. } => BooleanErrorKind::LineWedges,
@@ -6388,6 +6424,7 @@ impl BooleanError {
             | Self::SlitLineCrossed { .. }
             | Self::SlitFaceGlued { .. }
             | Self::CurvedFaceClosesAcrossSlit { .. }
+            | Self::RecordedEdgeUngluedFace { .. }
             | Self::CutOutlineUndecided { .. }
             | Self::SlitFaceClosesMidSlit { .. }
             | Self::LineWedges { .. }
@@ -7618,6 +7655,18 @@ impl BooleanError {
                 "the result keeps curved face {face} on both sides of edge {edge}, where an \
                  operand's slit or zero-area ring lay, so the face closes across it, and \
                  deleting such an edge with a free end from a curved face is not built. {}",
+                geom_core::NOT_YET_ENDING
+            ),
+            Self::RecordedEdgeUngluedFace {
+                operand,
+                face,
+                other,
+            } => write!(
+                f,
+                "an edge of {}'s face {face} lies on the other solid's face {other}, because \
+                 the edge's other face is glued to it, and {face} and {other} are not glued to \
+                 each other: a corner there is not read. {}",
+                operand_word(*operand),
                 geom_core::NOT_YET_ENDING
             ),
             Self::CutOutlineUndecided { face } => write!(
@@ -13729,6 +13778,7 @@ mod tests {
                 BooleanErrorKind::SlitLineCrossed => "SlitLineCrossed",
                 BooleanErrorKind::SlitFaceGlued => "SlitFaceGlued",
                 BooleanErrorKind::CurvedFaceClosesAcrossSlit => "CurvedFaceClosesAcrossSlit",
+                BooleanErrorKind::RecordedEdgeUngluedFace => "RecordedEdgeUngluedFace",
                 BooleanErrorKind::CutOutlineUndecided => "CutOutlineUndecided",
                 BooleanErrorKind::SlitFaceClosesMidSlit => "SlitFaceClosesMidSlit",
                 BooleanErrorKind::LineWedges => "LineWedges",
