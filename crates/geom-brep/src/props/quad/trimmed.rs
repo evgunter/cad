@@ -15,8 +15,8 @@ use super::cells::{
 };
 use super::net::{
     Collapse, PatchGrid, PatchNet, PatchRect, RVec3, certified_box, grid_column, grid_slice,
-    grid_slice_at, grid_vec, knots_inside, newton_cotes_weights, norm, norm_hi, normal_partials,
-    range_spans, refused_vec, rv_add, widen,
+    grid_slice_at, grid_vec, knots_inside, newton_cotes_weights, norm, norm_hi, normal_partial,
+    normal_partials, range_spans, refused_vec, rv_add, widen,
 };
 use super::run::{
     Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
@@ -1927,35 +1927,11 @@ impl OuterRule<'_> {
     }
 }
 
-/// Enclosures of the chord integrand and its first partials at one
-/// collapse pair, `(f, (f_u, f_v))`: `f_u = ⟨S, ∂_u(S_u×S_v)⟩` and `f_v = ⟨S, ∂_v(S_u×S_v)⟩` (the
-/// `⟨S_u, S_u×S_v⟩` and `⟨S_v, S_u×S_v⟩` terms vanish).
-fn flux_slopes(
-    s: &PatchGrid,
-    su: Option<&PatchGrid>,
-    sv: Option<&PatchGrid>,
-    k: &Curvature<'_>,
-    u: Collapse<'_>,
-    v: Collapse<'_>,
-) -> (Interval, (Interval, Interval)) {
-    let (hs, h_su, h_sv) = (s.vec(u, v), grid_vec(su, u, v), grid_vec(sv, u, v));
-    let (d_u, d_v) = normal_partials(
-        &h_su,
-        &h_sv,
-        &grid_vec(k.suu, u, v),
-        &grid_vec(k.suv, u, v),
-        &grid_vec(k.svv, u, v),
-    );
-    (
-        dot(&hs, &cross(&h_su, &h_sv)),
-        (dot(&hs, &d_u), dot(&hs, &d_v)),
-    )
-}
-
 /// Enclosure of `f_uu = ⟨S_u, S_uu×S_v⟩ + ⟨S, S_uuu×S_v + 2·S_uu×S_uv +
 /// S_u×S_uuv⟩` (`⟨S_u, S_u×S_uv⟩` vanishes) from the chart's vectors `[S,
-/// S_u, S_v, S_uu, S_uv, S_uuu, S_uuv]` at a point; with `u` and `v` exchanged in both the vectors and
-/// the result's sign, `f_vv` (the exchange negates `S_u×S_v`).
+/// S_u, S_v, S_uu, S_uv, S_uuu, S_uuv]` at a point; with `u` and `v`
+/// exchanged in both the vectors and the result's sign, `f_vv` (the
+/// exchange negates `S_u×S_v`).
 fn flux_uu_of([s, su, sv, suu, suv, suuu, suuv]: [RVec3; 7]) -> Interval {
     let twice = cross(&suu, &suv).map(|c| c + c);
     dot(&su, &cross(&suu, &sv))
@@ -2200,19 +2176,26 @@ impl<'a> PolyIntegrand<'a> {
             let [s, su, sv, suu, suv, ..] = vecs;
             [
                 dot(&s, &cross(&su, &sv)),
-                dot(&s, &rv_add(cross(&suu, &sv), cross(&su, &suv))),
+                dot(&s, &normal_partial([&su, &sv], [&suu, &suv])),
                 flux_uu_of(vecs),
             ]
         })
     }
 
-    /// `(f, (f_u, f_v))` at one collapse pair, each grid read once.
+    /// `(f, (f_u, f_v))` at one collapse pair, each grid read once:
+    /// `f_u = ⟨S, ∂_u(S_u×S_v)⟩` and `f_v = ⟨S, ∂_v(S_u×S_v)⟩` (the
+    /// `⟨S_u, S_u×S_v⟩` and `⟨S_v, S_u×S_v⟩` terms vanish).
     fn flux_and_slopes(
         &self,
         u: Collapse<'_>,
         v: Collapse<'_>,
     ) -> (Interval, (Interval, Interval)) {
-        flux_slopes(self.s, self.su, self.sv, &self.k, u, v)
+        let k = &self.k;
+        let s = self.s.vec(u, v);
+        let [su, sv, suu, suv, svv] =
+            [self.su, self.sv, k.suu, k.suv, k.svv].map(|g| grid_vec(g, u, v));
+        let (d_u, d_v) = normal_partials(&su, &sv, &suu, &suv, &svv);
+        (dot(&s, &cross(&su, &sv)), (dot(&s, &d_u), dot(&s, &d_v)))
     }
 
     /// What [`flux_uu_of`] reads, `[S, S_u, S_v, S_uu, S_uv, S_uuu,
@@ -2354,7 +2337,7 @@ impl QuotientIntegrand<'_> {
             &|v| {
                 let [a, au, av, auv, avv, auvv, avvv] = core::array::from_fn(|k| at(k, v));
                 let n = dot(&a, &cross(&au, &av));
-                let nv = dot(&a, &rv_add(cross(&auv, &av), cross(&au, &avv)));
+                let nv = dot(&a, &normal_partial([&au, &av], [&auv, &avv]));
                 let nvv = -flux_uu_of([a, av, au, avv, auv, avvv, auvv]);
                 Self::second(n, [nv, nvv], [at(7, v)[0], at(8, v)[0], at(9, v)[0]])
             },
@@ -2390,7 +2373,7 @@ impl QuotientIntegrand<'_> {
             let vecs: [RVec3; 7] = core::array::from_fn(|k| at(k, v));
             let [a, au, av, auu, auv, ..] = vecs;
             let n = dot(&a, &cross(&au, &av));
-            let nu = dot(&a, &rv_add(cross(&auu, &av), cross(&au, &auv)));
+            let nu = dot(&a, &normal_partial([&au, &av], [&auu, &auv]));
             Self::second(
                 n,
                 [nu, flux_uu_of(vecs)],
@@ -8036,6 +8019,98 @@ mod tests {
             KnotVector::clamped(chart.kv.clone(), chart.pv).unwrap(),
             chart.net(),
         )
+    }
+
+    /// **The remainder's column and the slopes are the bits of the reads
+    /// they gather**, and the value's two orders of collapse meet: on drawn
+    /// polynomial and rational charts, at a piece's box in `u` from wide to
+    /// thin, `∫ f`, `∫ f_u` and `∫ f_uu` are what the same nodes read one
+    /// integrand at a time through [`flux_at`] and [`grid_vec`], `v` first.
+    /// Red where a held read is another grid's or another order's.
+    #[test]
+    fn a_columns_gathered_reads_are_the_bits_of_each_read_alone() {
+        let mut rng = test_utils::fuzz::start("column-reads");
+        for round in 0..test_utils::fuzz::scaled(24) {
+            let (p, q) = (1 + rng.below(3), 1 + rng.below(3));
+            let ws: Vec<f64> = (0..12).map(|_| rng.range(0.4, 2.5)).collect();
+            let rational = round % 2 == 1;
+            let chart = curved_rational((p, q), (&[0.5], &[0.3, 0.6]), &|i, _| {
+                if rational { ws[i] } else { 1.0 }
+            });
+            let (ku, kv, control) = net_of(&chart);
+            let net = patch(&ku, &kv, &control, &chart.weights);
+            let whole = Interval::hull(pt(0.0), pt(1.0));
+            let read = Chart::of(&net, whole, whole).unwrap();
+            let poly = match &read {
+                Chart::Polynomial(c) => c.integrand(),
+                Chart::Rational(q) => q.integrand().homogeneous,
+            };
+            let nc = exact_inner(q).unwrap();
+            let vbreaks: Vec<f64> = kv.breakpoints().collect();
+            let mid = rng.range(0.05, 0.45);
+            let half = rng.log_uniform(1e-9, 0.04);
+            for wide in [0.0, half] {
+                let bu = Interval::from_bounds(mid - wide, mid + wide);
+                let u = Collapse::AtSpan { mid, t: &bu };
+                let column = Column::under(&vbreaks, (vbreaks[1], vbreaks[2]));
+                let top = pt(rng.range(0.31, 0.59));
+                let (s, su, sv, k) = (poly.s, poly.su, poly.sv, &poly.k);
+                let alone =
+                    |f: &dyn Fn(Collapse<'_>) -> Interval| column_integral(&nc, &column, top, f);
+                let want = [
+                    alone(&|v| flux_at(s, su, sv, u, v)),
+                    alone(&|v| {
+                        let (d, _) = normal_partials(
+                            &grid_vec(su, u, v),
+                            &grid_vec(sv, u, v),
+                            &grid_vec(k.suu, u, v),
+                            &grid_vec(k.suv, u, v),
+                            &grid_vec(k.svv, u, v),
+                        );
+                        dot(&s.vec(u, v), &d)
+                    }),
+                    alone(&|v| {
+                        flux_uu_of(
+                            [
+                                Some(s),
+                                su,
+                                sv,
+                                k.suu,
+                                k.suv,
+                                k.suuu.as_ref(),
+                                k.suuv.as_ref(),
+                            ]
+                            .map(|g| grid_vec(g, u, v)),
+                        )
+                    }),
+                ];
+                let got = poly.column_partials(u, &nc, &column, top);
+                let bits = |x: Interval| x.ends().map(|e| (e.lo().to_bits(), e.hi().to_bits()));
+                assert_eq!(
+                    got.map(bits),
+                    want.map(bits),
+                    "{}",
+                    test_utils::fuzz::replay()
+                );
+                let v = Collapse::At(rng.range(0.31, 0.59));
+                let [h_su, h_sv, suu, suv, svv] =
+                    [su, sv, k.suu, k.suv, k.svv].map(|g| grid_vec(g, u, v));
+                let (d_u, d_v) = normal_partials(&h_su, &h_sv, &suu, &suv, &svv);
+                let (f, (f_u, f_v)) = poly.flux_and_slopes(u, v);
+                let h = s.vec(u, v);
+                assert_eq!(
+                    [f, f_u, f_v].map(bits),
+                    [flux_at(s, su, sv, u, v), dot(&h, &d_u), dot(&h, &d_v)].map(bits),
+                    "{}",
+                    test_utils::fuzz::replay()
+                );
+                let value = flux_column([Some(s), su, sv], u, &nc, &column, top);
+                assert!(
+                    value.lo() <= want[0].hi() && want[0].lo() <= value.hi(),
+                    "two enclosures of one integral meet"
+                );
+            }
+        }
     }
 
     /// **A column's nodes read each grid once, and `∫ f`'s share one `u`

@@ -909,9 +909,14 @@ impl ChartArmCells {
     /// [`ChartArmRefusal::PatchBound`] where the patch bound refuses the
     /// chart.
     pub fn of(net: &geom::surfaces::NurbsSurface<Interval>) -> Result<Self, ChartArmRefusal> {
-        // Not the span cells alone: an integral chart's raw spans are
-        // coarser than the schedule a turning span needs.
-        let cells = chart_arm_cells(net, ArmCells::Refined).ok_or(ChartArmRefusal::PatchBound)?;
+        // An integral chart's raw spans are coarser than the schedule a
+        // turning span needs; a rational chart's are cut to it already.
+        let cut = if net.constant_weight().is_some() {
+            ArmCells::Refined
+        } else {
+            ArmCells::Spans
+        };
+        let cells = chart_arm_cells(net, cut).ok_or(ChartArmRefusal::PatchBound)?;
         Ok(Self::on(net, cells))
     }
 
@@ -1262,30 +1267,44 @@ fn chart_key(net: &geom::surfaces::NurbsSurface<Interval>) -> Vec<u64> {
     key
 }
 
-/// How finely [`chart_arm_cells`] cuts an integral chart's spans. A
-/// rational chart's are cut to
-/// [`crate::patch_bound::RATIONAL_CERT_SPLITS`] under either.
+/// How finely [`chart_arm_cells`] cuts a chart.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ArmCells {
-    /// Its spans whole ([`ChartArmCells::spans`]).
+    /// As [`crate::patch_bound::cells_across_creases`]: an integral
+    /// chart's spans whole, and a rational chart's in
+    /// [`crate::patch_bound::RATIONAL_CERT_SPLITS`] pieces a direction.
     Spans,
-    /// [`crate::patch_bound::RATIONAL_CERT_SPLITS`] pieces a direction
-    /// ([`ChartArmCells::of`]).
+    /// Every span in that many pieces a direction.
     Refined,
 }
 
-/// The most cells [`chart_arm_cells`]' memo holds on a thread: 512
-/// rational span cells, about 110 MB.
-const ARM_CELLS_HELD: usize = 1 << 17;
+/// A chart's cells held under a key, `None` where the patch bound refused
+/// it.
+type HeldCells = Option<std::rc::Rc<Vec<PatchCell>>>;
 
-// What the limit's size in bytes rests on.
-const _: () = assert!(size_of::<PatchCell>() * ARM_CELLS_HELD < 112 << 20);
+type CellMemo = core::cell::RefCell<crate::memo::Memo<Vec<u64>, HeldCells>>;
 
-type HeldArmCells = Option<std::rc::Rc<Vec<PatchCell>>>;
+/// The bytes each memo of a chart's cells holds on a thread: a thousand
+/// or so rational span cells, at 256 [`PatchCell`]s each. The map's own
+/// table is not weighed, a sixteenth more under the lightest entries.
+const CELLS_ROOM: usize = 256 << 20;
+
+/// An empty memo of [`CELLS_ROOM`]. An entry weighs its key and its cells,
+/// so a chart that refuses, or has one cell, weighs its numbers.
+fn cell_memo() -> CellMemo {
+    core::cell::RefCell::new(crate::memo::Memo::weighing(CELLS_ROOM, |key, cells| {
+        let held = |cells: &std::rc::Rc<Vec<PatchCell>>| {
+            size_of::<(usize, usize, Vec<PatchCell>)>() + cells.capacity() * size_of::<PatchCell>()
+        };
+        size_of::<(Vec<u64>, HeldCells)>()
+            + key.capacity() * size_of::<u64>()
+            + cells.as_ref().map_or(0, held)
+    }))
+}
 
 std::thread_local! {
-    static ARM_CELLS: core::cell::RefCell<crate::memo::Memo<Vec<u64>, HeldArmCells>> =
-        core::cell::RefCell::new(crate::memo::Memo::new());
+    static ARM_CELLS: CellMemo = cell_memo();
+    static SPAN_CELL_CELLS: CellMemo = cell_memo();
 }
 
 /// A chart's cells cut as `cut` says, `None` where the patch bound
@@ -1293,21 +1312,20 @@ std::thread_local! {
 /// ([`chart_key`]) and the cut, so a chart read at each of its vertices
 /// and beside each of its edges is bounded once. A pure function of the
 /// key ([`crate::memo`]): the bound reads the chart's numbers and no
-/// tolerance, and every scalar reads it at the chart's brackets. A number
-/// that does not certify is one key whatever its ends, and no cell that
-/// it reaches certifies. A chart
-/// is heavy (a rational span cell is 256 cells), so the memo is held to a
-/// weight of cells, [`ARM_CELLS_HELD`].
-fn chart_arm_cells(net: &geom::surfaces::NurbsSurface<Interval>, cut: ArmCells) -> HeldArmCells {
-    let refined = cut == ArmCells::Refined && net.constant_weight().is_some();
+/// tolerance, and every scalar reads it at the chart's brackets. Two
+/// things of a number are not in the key, and neither reaches an answer:
+/// the ends of one that does not certify, since no cell it reaches
+/// certifies, and the decoration of one that does, since a cell is asked
+/// only whether it certifies.
+fn chart_arm_cells(net: &geom::surfaces::NurbsSurface<Interval>, cut: ArmCells) -> HeldCells {
     let mut key = chart_key(net);
-    key.push(u64::from(refined));
-    let weigh = |cells: &HeldArmCells| cells.as_ref().map_or(1, |cells| cells.len().max(1));
-    crate::memo::read_weighed(&ARM_CELLS, key, (ARM_CELLS_HELD, weigh), || {
-        if refined {
-            crate::patch_bound::cells_refined(net, crate::patch_bound::RATIONAL_CERT_SPLITS)
-        } else {
-            crate::patch_bound::cells_across_creases(net)
+    key.push(u64::from(cut == ArmCells::Refined));
+    crate::memo::read(&ARM_CELLS, key, || {
+        match cut {
+            ArmCells::Spans => crate::patch_bound::cells_across_creases(net),
+            ArmCells::Refined => {
+                crate::patch_bound::cells_refined(net, crate::patch_bound::RATIONAL_CERT_SPLITS)
+            }
         }
         .ok()
         .map(std::rc::Rc::new)
@@ -1326,15 +1344,10 @@ fn span_cell_cells(
     chart: &[u64],
     resolution: CellResolution,
     cell: (usize, usize),
-) -> Option<std::rc::Rc<Vec<PatchCell>>> {
-    type Cells = Option<std::rc::Rc<Vec<PatchCell>>>;
-    std::thread_local! {
-        static MEMO: core::cell::RefCell<crate::memo::Memo<Vec<u64>, Cells>> =
-            core::cell::RefCell::new(crate::memo::Memo::new());
-    }
+) -> HeldCells {
     let mut key = vec![resolution.splits() as u64, cell.0 as u64, cell.1 as u64];
     key.extend_from_slice(chart);
-    crate::memo::read(&MEMO, key, || {
+    crate::memo::read(&SPAN_CELL_CELLS, key, || {
         crate::patch_bound::span_cell_quotients_of(net, resolution.splits(), cell)
             .ok()
             .map(std::rc::Rc::new)
@@ -2100,6 +2113,51 @@ mod tests {
             ChartArmCells::of(&chart(middle, 0.2_f64.next_up())).unwrap();
             assert_eq!(derived(before).1, cuts + 1, "{what}: another chart");
         }
+    }
+
+    /// **A held chart weighs its cells, and its weights are in its key**:
+    /// one rational span cell weighs its 256 cells, and a refused chart its
+    /// key's numbers, and a chart apart in one weight's last bit is bounded
+    /// for itself. Red where an entry weighs as one whatever it holds, so
+    /// that nothing bounds the memo, where its key is not weighed, and where
+    /// the weights are left out of the key.
+    #[test]
+    fn a_held_chart_weighs_its_cells_and_is_keyed_by_its_weights() {
+        let kv = |knots: Vec<f64>| geom_core::spline::KnotVector::clamped(knots, 1).unwrap();
+        let point = |u: usize, v: usize| geom_core::Point3::new(u as f64, v as f64, 0.0);
+        let ruled = |weight: f64| {
+            let k = || kv(vec![0.0, 0.0, 1.0, 1.0]);
+            let control = (0..4).map(|k| point(k / 2, k % 2)).collect();
+            geom::surfaces::NurbsSurface::new(k(), k(), control, vec![1.0, 1.0, 1.0, weight])
+                .unwrap()
+                .included()
+        };
+        crate::memo::clear(&ARM_CELLS);
+        ChartArmCells::of(&ruled(0.8)).unwrap();
+        let one = crate::memo::weight(&ARM_CELLS);
+        let cells = 256 * size_of::<PatchCell>();
+        assert!(cells < one && one < cells + 4096, "{one} against {cells}");
+        let before = crate::memo::counts(&ARM_CELLS).1;
+        ChartArmCells::of(&ruled(0.8_f64.next_up())).unwrap();
+        assert_eq!(crate::memo::counts(&ARM_CELLS).1 - before, 1);
+        let two = crate::memo::weight(&ARM_CELLS);
+        assert_eq!(two, 2 * one);
+        // A degree-1 chart's interior knot is a crease, which refuses it.
+        let creased = geom::surfaces::NurbsSurface::new(
+            kv(vec![0.0, 0.0, 0.5, 1.0, 1.0]),
+            kv(vec![0.0, 0.0, 1.0, 1.0]),
+            (0..6).map(|k| point(k / 2, k % 2)).collect(),
+            vec![1.0; 6],
+        )
+        .unwrap()
+        .included();
+        assert!(ChartArmCells::of(&creased).is_err());
+        let refused = crate::memo::weight(&ARM_CELLS) - two;
+        let numbers = chart_key(&creased).len() * size_of::<u64>();
+        assert!(
+            numbers < refused && refused < 4 * numbers,
+            "{refused} against {numbers}"
+        );
     }
 
     /// **A moving cell is no farther than its nearest member's**: the chart
