@@ -47,7 +47,7 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use editor_core::appearance::Rgba8;
@@ -432,6 +432,16 @@ fn button_width(ui: &egui::Ui, text: &str) -> f32 {
     galley.size().x + 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x
 }
 
+/// **Room for what was drawn on a line since `from`**, at least `least`
+/// points of it and, while `holds`, no less than the `kept` it had: the
+/// rest is left empty. How wide it stands.
+fn keep_room(ui: &mut egui::Ui, from: f32, least: f32, kept: f32, holds: bool) -> f32 {
+    let drawn = ui.cursor().left() - from;
+    let wide = drawn.max(least).max(if holds { kept } else { 0.0 });
+    ui.add_space(wide - drawn);
+    wide
+}
+
 /// **One toolbar row: a rect `width` by `height`, whatever it holds**,
 /// its content laid left to right and centred on the line.
 ///
@@ -706,6 +716,10 @@ pub struct ViewerApp {
     /// comes from [`scene::scene_of`], whose corners all carry
     /// [`crate::pickindex::IdMap::NOTHING`].
     scene_key: Option<PictureKey>,
+    /// **What the checks said of each run that may be drawn**: from the
+    /// one the picture is of to the landed one, whose picture may be on its
+    /// way ([`ViewerApp::checks_of_the_picture`]).
+    runs_checks: BTreeMap<crate::generation::Generation, ChecksSaid>,
     /// The display-state revision `scene` was built under — hide and
     /// free-move are scene inputs too, so a display change owes a
     /// rebuild exactly as a new evaluation does.
@@ -1146,6 +1160,27 @@ fn prover() -> Result<Box<dyn crate::evalseam::DoorService>, StartupError> {
     }
 }
 
+/// The check seam: [`prover`]'s shape over a landing's product and the
+/// checks at rest over it.
+///
+/// # Errors
+///
+/// [`StartupError::Worker`] if the OS refuses the thread; the wasm arm
+/// is infallible. Every landing's checks would otherwise read pending
+/// forever.
+fn checker() -> Result<Box<dyn crate::evalseam::CheckService>, StartupError> {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        Ok(Box::new(
+            crate::evalseam::ThreadChecker::spawn().map_err(StartupError::Worker)?,
+        ))
+    }
+    #[cfg(target_family = "wasm")]
+    {
+        Ok(Box::new(crate::evalseam::InlineChecker::new()))
+    }
+}
+
 /// The certify seam: [`prover`]'s shape over a landing's clearance
 /// requirements at the certifying scalar.
 ///
@@ -1243,6 +1278,11 @@ pub(crate) struct DocumentDerived {
     /// document was read at says nothing about this one: it is a
     /// length, and the new document may be a different size.
     fit_delta: bool,
+    /// The landing the budget was last asked about; `None` once the user
+    /// has set δ. A landing is asked about before its product is known
+    /// to gather ([`crate::session::DocSession::fit_request`]), so one
+    /// that has none hands the ask back, for a later landing.
+    fit_asked: Option<crate::generation::Generation>,
     /// The budget's verdict, while the δ it chose is still the δ in
     /// force. `None` once the user has moved δ themselves
     /// ([`ViewerApp::set_delta`] clears it), because from there the
@@ -1256,6 +1296,10 @@ pub(crate) struct DocumentDerived {
     /// the same node and slot. Owed to the frame because the focus is
     /// egui's, reached through the context a frame hands in.
     release_focus: bool,
+    /// How wide the at-rest badge and the checks badge stood when the
+    /// landing's checks were last in: the room they keep while a newer
+    /// landing's are not, so that what comes after them stays.
+    checks_room: [f32; 2],
 }
 
 impl DocumentDerived {
@@ -1265,6 +1309,8 @@ impl DocumentDerived {
         Self {
             fit_camera: true,
             fit_delta: true,
+            fit_asked: None,
+            checks_room: [0.0; 2],
             budget_delta: None,
             release_focus: true,
         }
@@ -1282,6 +1328,16 @@ impl DocumentDerived {
             ..Self::owed()
         }
     }
+}
+
+/// **What the toolbar says of one run's product and checks**: words, and
+/// nothing to act on.
+#[derive(Clone, Debug, PartialEq)]
+struct ChecksSaid {
+    /// The at-rest badge, where one is taken.
+    at_rest: Option<frame::Badge>,
+    /// The checks badge.
+    checks: frame::Badge,
 }
 
 /// **What the scene drawn shows of the copy whose placement is edited**,
@@ -1492,6 +1548,7 @@ impl ViewerApp {
         egui_ctx.options_mut(|options| options.max_passes = crate::pane::hold::PASSES);
 
         let mut session = DocSession::new(document, tol, evaluator()?)
+            .with_checker(checker()?)
             .with_door(prover()?)
             .with_certifier(certifier()?)
             .with_trials(trier()?)
@@ -1507,6 +1564,7 @@ impl ViewerApp {
             id_log: IdQueryLog::new(),
             revision: 1,
             scene_key: None,
+            runs_checks: BTreeMap::new(),
             scene_display: None,
             scene_focus: BTreeSet::new(),
             scene_site: BTreeSet::new(),
@@ -1588,6 +1646,13 @@ impl ViewerApp {
     /// typed refusal, and two opinions about that would be one too many.
     fn take_fit(&mut self) {
         while let Some(done) = self.fit.poll() {
+            // No product to price: a later landing may have one, and may
+            // be in already.
+            if matches!(done.fit, Err(crate::scene::SceneError::NoProduct(..)))
+                && self.derived.fit_asked == Some(done.generation)
+            {
+                self.derived.fit_delta = true;
+            }
             if Some(done.generation) != self.session.landed_generation()
                 || done.requested != self.delta
             {
@@ -1613,6 +1678,50 @@ impl ViewerApp {
         )
     }
 
+    /// The run the picture drawn is of.
+    fn drawn_generation(&self) -> Option<crate::generation::Generation> {
+        self.scene_key.as_ref().map(PictureKey::generation)
+    }
+
+    /// What the landed run's product and checks say.
+    fn checks_said(&self) -> ChecksSaid {
+        let refused = self
+            .session
+            .checks_refusal()
+            .zip(self.session.landed_pair())
+            .map(|(refusal, (doc, _))| crate::nodes::said_in(doc, &refusal.spoken(doc)));
+        ChecksSaid {
+            at_rest: frame::at_rest_badge(self.session.at_rest()),
+            checks: frame::checks_badge(
+                self.session.checks(),
+                refused.as_deref(),
+                frame::RequirementCount::of(&self.requirements),
+            ),
+        }
+    }
+
+    /// **What the checks said of the picture drawn, while the landed run's
+    /// picture is on its way**: a run lands a frame or more before it is
+    /// drawn, and a check of a millisecond would otherwise read pending in
+    /// between, at every edit. A run whose checks a newer one stopped keeps
+    /// saying that they are pending. `None` once the picture is the landed run's
+    /// or none is coming (refused, nothing to draw, everything replaced),
+    /// where the badges say the landed run's own.
+    ///
+    /// Words alone: whatever acts on a finding reads the landed run
+    /// ([`DocSession`]).
+    fn checks_of_the_picture(&self) -> Option<&ChecksSaid> {
+        let drawn = self.drawn_generation()?;
+        let landed = self.session.landed_generation()?;
+        let coming = matches!(
+            self.picks.index_seam(self.fit.as_ref()),
+            pickcache::IndexSeam::Building
+        );
+        self.runs_checks
+            .get(&drawn)
+            .filter(|_| coming && landed != drawn)
+    }
+
     /// Take whatever the seam finished and, if the picture is behind
     /// the document, rebuild it.
     ///
@@ -1623,6 +1732,14 @@ impl ViewerApp {
         // Found again below wherever a focus is built: a frame that
         // builds none over a current index has nothing to say about it.
         self.step_note = None;
+        // What the checks said of the landed run is taken before a newer
+        // one lands in its place: its picture may be drawn after that.
+        self.session.settle_checks();
+        if let Some(landed) = self.session.landed_generation() {
+            self.runs_checks.insert(landed, self.checks_said());
+            let drawn = self.drawn_generation().unwrap_or(landed);
+            self.runs_checks.retain(|&run, _| run >= drawn);
+        }
         self.session.pump();
         self.requirements = std::rc::Rc::new(self.session.requirement_rows());
         // What the landings' prunes withdrew (DI5: a placement that pins
@@ -1658,9 +1775,11 @@ impl ViewerApp {
         // the user types in the meantime disarms it
         // ([`ViewerApp::set_delta`]), so it stays a default.
         if self.derived.fit_delta
+            && self.derived.fit_asked != self.session.landed_generation()
             && let Some(request) = self.session.fit_request(self.delta)
         {
             self.derived.fit_delta = false;
+            self.derived.fit_asked = Some(request.generation);
             self.fit.submit(request);
         }
         // **The index seam answers here.** A build that finished is
@@ -1683,6 +1802,8 @@ impl ViewerApp {
                 // toolbar draws. Announcing it once put a read on a
                 // line the next acting batch sweeps.
                 pickcache::IndexLanding::Refused => {}
+                // Taken below, where it is newer than the picture.
+                pickcache::IndexLanding::Superseded => {}
                 pickcache::IndexLanding::Stale => {}
             }
         }
@@ -1713,7 +1834,15 @@ impl ViewerApp {
         // record of what the seam already holds, for a window under a
         // second on the frames just after a document opens.
         let settled = (!self.fit.busy()).then_some(self.delta);
-        match self.picks.sync(self.session.index_inputs(), settled) {
+        let step = self.picks.sync(self.session.index_inputs(), settled);
+        // **An index that a newer run overtook is drawn where it is newer
+        // than the picture**, so that a drag whose runs land faster than
+        // their indexes are built draws at the pace of the index, and not
+        // first when it pauses. No pick reads it: the cache holds none
+        // until the landed run's is in.
+        let earlier = self.picks.take_superseded(self.drawn_generation());
+        rebuilt |= earlier.is_some();
+        match step {
             pickcache::CacheStep::Held => {
                 // The index's badge says it; a scene fault about the
                 // picture this replaces is no longer true of any.
@@ -1721,17 +1850,22 @@ impl ViewerApp {
                 self.scene_fault = None;
                 return;
             }
-            pickcache::CacheStep::Nothing
-            | pickcache::CacheStep::Submitted
-            | pickcache::CacheStep::Indexing => return,
-            pickcache::CacheStep::Current => {}
+            pickcache::CacheStep::Nothing => return,
+            pickcache::CacheStep::Submitted | pickcache::CacheStep::Indexing
+                if earlier.is_none() =>
+            {
+                return;
+            }
+            pickcache::CacheStep::Submitted
+            | pickcache::CacheStep::Indexing
+            | pickcache::CacheStep::Current => {}
         }
         // The scene is a function of (index, display state, focus): a
         // display or selection change over a current index still owes
         // exactly one rebuild.
         let display_revision = self.session.display().revision();
         let placing = self.placement_preview();
-        let Some(index) = self.picks.index() else {
+        let Some(index) = self.picks.index().or(earlier.as_ref()) else {
             self.site = marks::SiteMark::default();
             return;
         };
@@ -1773,9 +1907,14 @@ impl ViewerApp {
             return;
         }
         let (stands, from) = self.followed_in(index, &view);
-        // The first picture of a part just added: the index is the landed
-        // run's, which holds it where its frame puts it.
-        let added = index.corners_in_spaces(&view, &self.session.take_landed_inserts());
+        // The first picture of a part just added: the landed run's index
+        // holds it where its frame puts it, and an earlier one may not have
+        // it yet.
+        let added = if self.picks.index().is_some() {
+            index.corners_in_spaces(&view, &self.session.take_landed_inserts())
+        } else {
+            Vec::new()
+        };
         match index.scene_marked(&view, &focus, &site) {
             Ok(mesh) => {
                 // The key is set ONLY on success: a refused build
@@ -2057,6 +2196,7 @@ impl ViewerApp {
         // difference between a default and a cap.
         self.derived.budget_delta = None;
         self.derived.fit_delta = false;
+        self.derived.fit_asked = None;
         self.sync_scene();
     }
 
@@ -2152,6 +2292,10 @@ impl ViewerApp {
     fn document_replaced(&mut self) {
         self.derived = DocumentDerived::owed();
         self.scene_stands = SceneStands::default();
+        // Its last picture stands until this one's first, and no index of it
+        // is drawn any more.
+        self.runs_checks.clear();
+        self.picks.forget();
         self.pending_added.clear();
         // Another document's graph is fitted afresh, as its picture is.
         self.graph = crate::pane::graph::GraphView::default();
@@ -3483,7 +3627,8 @@ impl ViewerApp {
         // a reader consults, so a badge** — the line beside it
         // carries what just happened and is cleared by the next
         // acting batch, while "the product on screen does not
-        // gather" is true until another pair lands.
+        // gather" is true until another pair lands. Nothing while
+        // the product is being gathered: the checks badge says so.
         //
         // Which faults reach it is `frame::badge_site`'s.
         let product_badge = self
@@ -3602,9 +3747,23 @@ impl ViewerApp {
         // The at-rest badge, when the session took one
         // (`DocSession::at_rest`): the verification verdict
         // living past the commit.
-        if let Some(badge) = frame::at_rest_badge(self.session.at_rest()) {
-            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+        //
+        // **Both badges speak of the picture drawn**: while a newer run's
+        // is on its way, in the words of the run it is of
+        // (`checks_of_the_picture`).
+        let said = self
+            .checks_of_the_picture()
+            .cloned()
+            .unwrap_or_else(|| self.checks_said());
+        // Until the landed run's checks are in, the checks badge alone says
+        // that they run, and this one's room stands empty.
+        let checking = self.session.checking();
+        let from = ui.cursor().left();
+        if let Some(badge) = &said.at_rest {
+            draw_badge(ui, &self.theme, badge, self.session.doc(), ops);
         }
+        self.derived.checks_room[0] =
+            keep_room(ui, from, 0.0, self.derived.checks_room[0], checking);
         // The advisory checks. It REPORTS: the scene below is
         // drawn either way, because a product whose copies
         // interpenetrate renders a picture that looks almost
@@ -3612,17 +3771,19 @@ impl ViewerApp {
         // otherwise. The badge OPENS the window the findings'
         // own sentences live in, and what a click means is
         // this call site's — which is why the draw hands the
-        // response back rather than naming a window.
-        let refused = self
-            .session
-            .checks_refusal()
-            .zip(self.session.landed_pair())
-            .map(|(refusal, (doc, _))| crate::nodes::said_in(doc, &refusal.spoken(doc)));
-        let requirements = frame::RequirementCount::of(&self.requirements);
-        let checks = frame::checks_badge(self.session.checks(), refused.as_deref(), requirements);
+        // response back rather than naming a window. The window
+        // reads the landed run, whatever the badge speaks of.
+        let checks = said.checks;
+        let from = ui.cursor().left();
         if draw_badge(ui, &self.theme, &checks, self.session.doc(), ops).clicked() {
             self.checks_shown = !self.checks_shown;
         }
+        // Never narrower than it stands while it is pending.
+        let said = crate::nodes::said_in(self.session.doc(), checks.said());
+        let short = button_width(ui, frame::CHECKS_PENDING) - button_width(ui, &said);
+        let pending = ui.cursor().left() - from + short.max(0.0);
+        self.derived.checks_room[1] =
+            keep_room(ui, from, pending, self.derived.checks_room[1], checking);
         // The product, standing beside the checks, quiet; the red
         // badge above stands in its place while the product is broken.
         // No wider than its empty form, so a long product is cut with an
@@ -3723,6 +3884,11 @@ impl ViewerApp {
         if self.session.proving() || self.session.certifying() || self.session.ranging() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(250));
+        }
+        // The checks badge says pending until these are in, which for most
+        // documents is the next frame.
+        if self.session.checking() {
+            ui.ctx().request_repaint();
         }
         // A greyed control under the pointer waits for these, a few to a
         // job, so they are collected each frame.
@@ -6641,7 +6807,7 @@ mod properties_pane_tests {
     #![allow(clippy::expect_used, clippy::panic)]
 
     use eframe::egui;
-    use pncad::document::{Axis3, Node, RecipeNodeId, SlotId};
+    use pncad::document::{Node, RecipeNodeId, SlotId};
 
     use super::{DocumentDerived, OFFER_OUTRUN, ViewerApp};
     use crate::session::{Selection, SessionOp};
@@ -8339,9 +8505,10 @@ mod properties_pane_tests {
 
     /// **The plate fixture with a revolve added, then `then`'s ops**:
     /// a circle off its profile's own y axis turned a full turn about
-    /// it. The revolve's axis point is a vector (`SlotId::Origin`, its x
-    /// and y), which is what the vector rows below are about. Answers
-    /// the pane and the revolve.
+    /// it. The revolve reads its axis line's numbers
+    /// (`SlotId::AxisLine`) beside its own angle, which is what the rows
+    /// below about several numbers of one node read. Answers the pane
+    /// and the revolve.
     fn with_revolve(then: impl FnOnce(RecipeNodeId) -> Vec<SessionOp>) -> (Driven, RecipeNodeId) {
         let mut pane = Driven::with(vec![SessionOp::AddProfile {
             loops: vec![
@@ -8366,8 +8533,11 @@ mod properties_pane_tests {
         let at = || crate::test_support::len(0.001);
         pane.app.perform_batch(vec![SessionOp::AddRevolve {
             profile,
-            axis_through: [at(), at()],
-            axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [at(), at()],
+                pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: crate::test_support::ang(core::f64::consts::TAU),
         }]);
         let revolve = *of_kind(&pane, "Revolve")
@@ -8922,7 +9092,7 @@ mod properties_pane_tests {
             vec![
                 SessionOp::SetSlot {
                     node: revolve,
-                    slot: SlotId::Origin(pncad::document::Axis3::X),
+                    slot: SlotId::AxisLine(pncad::document::LineMove::SlideX),
                     value: crate::props::SlotValue::Continuous(value),
                 },
                 SessionOp::SetSlot {
@@ -8936,7 +9106,7 @@ mod properties_pane_tests {
         pane.quiet();
         let doc = pane.app.session.committed_doc();
         let origin = doc
-            .slot(revolve, SlotId::Origin(pncad::document::Axis3::X))
+            .slot(revolve, SlotId::AxisLine(pncad::document::LineMove::SlideX))
             .expect("the revolve reads its axis point x");
         assert!(doc.var_name(origin).is_none(), "the premise: it is unnamed");
         let offered = pane.app.session.offered(extrude(), SlotId::Distance);
@@ -9294,7 +9464,7 @@ mod properties_pane_tests {
     }
 
     /// **A driven slot's row stays inside the Properties pane however
-    /// long its expression** — drawn by the real `slot_group_ui`. The
+    /// long its expression** — drawn by the real `slot_row_ui`. The
     /// field says the expression ahead of its value, cut short to the
     /// field's room, and the value whole; the whole expression is never
     /// painted on the row.
@@ -9341,12 +9511,15 @@ mod properties_pane_tests {
         );
     }
 
-    /// **Each component of a driven vector opens its edit on its OWN
-    /// source**, and clicking away from it writes nothing — over a
-    /// revolve's axis point, the vector a document holds.
+    /// **Each driven row of one node opens its edit on its OWN source**,
+    /// and clicking away from it writes nothing — over a revolve's two
+    /// slides, two lengths that stand one under the other.
     #[test]
-    fn each_driven_vector_component_edits_its_own_source() {
-        let axes = [Axis3::X, Axis3::Y];
+    fn each_driven_slide_edits_its_own_source() {
+        let axes = [
+            pncad::document::LineMove::SlideX,
+            pncad::document::LineMove::SlideY,
+        ];
         let sources = ["1.5 mm + 0.5 mm", "2.5 mm + 0.5 mm"];
         let (mut pane, pattern) = with_revolve(|_| Vec::new());
         let mut ops: Vec<SessionOp> = axes
@@ -9354,7 +9527,7 @@ mod properties_pane_tests {
             .zip(sources)
             .map(|(axis, source)| SessionOp::SetSlotExpression {
                 node: pattern,
-                slot: SlotId::Origin(*axis),
+                slot: SlotId::AxisLine(*axis),
                 text: source.to_owned(),
             })
             .collect();
@@ -9364,7 +9537,7 @@ mod properties_pane_tests {
         let history = pane.app.session.history().len();
         for (axis, source) in axes.iter().zip(sources) {
             let shown = crate::props::field_text(
-                &pane.row(pattern, SlotId::Origin(*axis)),
+                &pane.row(pattern, SlotId::AxisLine(*axis)),
                 pane.app.session.notation(),
             )
             .expect("a driven row shows its reading");
@@ -11042,7 +11215,7 @@ mod properties_pane_tests {
         assert_eq!(driven.app.session.selection(), &Selection::Node(made));
         assert_eq!(driven.app.session.history().len(), steps + 1);
         // The circle spans x ∈ [0.015, 0.025] m: the axis is a width
-        // left of it, rounded outward to a hundredth, up its +y.
+        // left of it, rounded outward to a hundredth: the y axis, slid.
         let read = |driven: &Driven, slot| {
             driven
                 .row(made, slot)
@@ -11052,8 +11225,30 @@ mod properties_pane_tests {
                 .expect("one value")
                 .as_f64()
         };
-        assert_eq!(read(&driven, SlotId::Origin(Axis3::X)), 0.0);
-        assert!((read(&driven, SlotId::AxisHeading) - core::f64::consts::FRAC_PI_2).abs() < 1e-12);
+        assert_eq!(
+            read(&driven, SlotId::AxisLine(pncad::document::LineMove::SlideX)),
+            0.0
+        );
+        for still in [
+            pncad::document::LineMove::SlideY,
+            pncad::document::LineMove::Spin,
+        ] {
+            assert_eq!(read(&driven, SlotId::AxisLine(still)), 0.0, "{still:?}");
+        }
+        let doc = driven.app.session.doc();
+        let line = doc
+            .axis_line(doc.node(made).expect("the revolve"))
+            .map(|(_, line)| line.clone());
+        assert!(
+            matches!(
+                line,
+                Some(pncad::document::Pose2Def::Moved {
+                    axis: pncad::document::SketchAxis::Y,
+                    ..
+                })
+            ),
+            "the profile's y axis, slid clear: {line:?}"
+        );
         // Pappus: the disc's area swept along its centre's path.
         let ring =
             |angle: f64, radius: f64| core::f64::consts::PI * 0.005_f64.powi(2) * angle * radius;
@@ -11078,7 +11273,7 @@ mod properties_pane_tests {
             Dimension::Length,
             0.005,
             made,
-            SlotId::Origin(Axis3::X),
+            SlotId::AxisLine(pncad::document::LineMove::SlideX),
             "offset",
         ));
         driven.app.perform_batch(ops);
@@ -11120,7 +11315,7 @@ mod properties_pane_tests {
         );
     }
 
-    /// **The revolve's default axis point is written as a person would
+    /// **The revolve's default slide is written as a person would
     /// type it** in the working unit: the circle of the row above, in
     /// inches, gets its axis at a tenth of an inch, not at the
     /// 0.19685… a width to its left converts to.
@@ -11143,7 +11338,7 @@ mod properties_pane_tests {
         let at = sweep_button(&mut driven, REVOLVE);
         driven.click_at(at);
         let made = the_new_node(&driven, &before);
-        let row = driven.row(made, SlotId::Origin(Axis3::X));
+        let row = driven.row(made, SlotId::AxisLine(pncad::document::LineMove::SlideX));
         assert_eq!(
             crate::test_support::literal_field_text(&row, driven.app.session.notation()),
             "0.1"
@@ -15050,6 +15245,417 @@ mod properties_pane_tests {
             }
         }
         assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// A check seam that keeps the last job it was asked for until it is
+    /// let go, and then answers it as the inline one does.
+    #[derive(Clone, Default)]
+    struct Withheld(std::sync::Arc<std::sync::Mutex<WithheldJob>>);
+
+    #[derive(Default)]
+    struct WithheldJob {
+        asked: Option<crate::evalseam::CheckRequest>,
+        let_go: bool,
+    }
+
+    impl Withheld {
+        fn job(&self) -> std::sync::MutexGuard<'_, WithheldJob> {
+            self.0.lock().expect("an unpoisoned lock")
+        }
+    }
+
+    impl crate::evalseam::CheckService for Withheld {
+        fn submit(&mut self, request: crate::evalseam::CheckRequest) {
+            self.job().asked = Some(request);
+        }
+        fn poll(&mut self) -> Option<crate::evalseam::CheckDone> {
+            let mut job = self.job();
+            let request = if job.let_go { job.asked.take() } else { None };
+            let mut inline = crate::evalseam::InlineChecker::new();
+            inline.submit(request?);
+            inline.poll()
+        }
+        fn busy(&self) -> bool {
+            self.job().asked.is_some()
+        }
+    }
+
+    /// Two blocks that overlap 2 mm, the one overlap's finding in the
+    /// checks badge; the seam that checks them, holding from here on; and
+    /// the first block's extrude.
+    fn overlapping_and_withheld() -> (Driven, Withheld, RecipeNodeId) {
+        let withheld = Withheld::default();
+        withheld.job().let_go = true;
+        let mut first = None;
+        let mut driven = Driven::with_seams(Vec::new(), |app| {
+            let tol = pncad::tolerance::witness();
+            let mut doc = pncad::document::Doc::<pncad::document::ProfileProgram>::empty_derived(
+                "overlap-withheld",
+                tol,
+            );
+            for x in [0.0, 0.018] {
+                let section = crate::test_support::rectangle([x, 0.0], 0.02, 0.02);
+                let (with, profile) = crate::test_support::inserted(&doc, section, tol);
+                let (with, block) = crate::test_support::inserted(
+                    &with,
+                    Node::Extrude {
+                        profile: profile.into(),
+                        distance: crate::test_support::len(0.01),
+                    },
+                    tol,
+                );
+                first.get_or_insert(block);
+                doc = crate::test_support::placed(&with, block, tol).0;
+            }
+            app.session = crate::session::DocSession::inline(doc, tol)
+                .with_checker(Box::new(withheld.clone()));
+        });
+        driven.settle();
+        withheld.job().let_go = false;
+        (driven, withheld, first.expect("two blocks"))
+    }
+
+    impl crate::evalseam::CheckService for Late<crate::evalseam::InlineChecker> {
+        fn submit(&mut self, request: crate::evalseam::CheckRequest) {
+            self.polls = 0;
+            self.inner.submit(request);
+        }
+        fn poll(&mut self) -> Option<crate::evalseam::CheckDone> {
+            if self.holds() {
+                None
+            } else {
+                self.inner.poll()
+            }
+        }
+        fn busy(&self) -> bool {
+            self.inner.busy()
+        }
+    }
+
+    /// A check seam whose answer is in a frame after it was asked for, as
+    /// a quick check on its own thread has it: the poll of the frame that
+    /// asks finds nothing.
+    fn quick_checker() -> Late<crate::evalseam::InlineChecker> {
+        Late::new(crate::evalseam::InlineChecker::new(), 1)
+    }
+
+    /// **The badges speak of the picture drawn, for as long as it is
+    /// drawn.** The checks are held back, so a new run's are pending: while
+    /// its picture is on its way, however many frames that takes, the
+    /// badges say what the checks said of the one there, and from the
+    /// frame that has the new picture, or none because the index was
+    /// refused, they say pending, and never the old counts.
+    #[test]
+    fn the_checks_badges_speak_of_the_picture_drawn() {
+        for refused in [false, true] {
+            let (mut driven, _withheld, node) = overlapping_and_withheld();
+            let said = |painted: &[(String, egui::Rect)]| -> Vec<String> {
+                painted
+                    .iter()
+                    .map(|(run, _)| run.clone())
+                    .filter(|run| run.starts_with("checks:") || run.starts_with("at rest:"))
+                    .collect()
+            };
+            let old = said(&driven.quiet());
+            assert_eq!(old.len(), 2, "the premise, both badges: {old:?}");
+            let before = driven.app.drawn_generation();
+            // The index that is held goes with the cache, so the picture
+            // is built again: its own first, then the edit's.
+            let late = Late::new(crate::evalseam::InlineIndexer::new(), 3);
+            driven.app.picks = if refused {
+                let inline = crate::evalseam::InlineIndexer::new();
+                crate::pickcache::PickCache::new(Box::new(
+                    crate::test_support::RefusingIndexer::new(inline).0,
+                ))
+            } else {
+                crate::pickcache::PickCache::new(Box::new(late))
+            };
+            driven.app.perform_batch(vec![SessionOp::SetSlot {
+                node,
+                slot: SlotId::Distance,
+                value: crate::props::SlotValue::Continuous(0.011),
+            }]);
+            let (mut waited, mut pending) = (0, 0);
+            for frame in 0..8 {
+                let now = said(&driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]));
+                if driven.app.drawn_generation() == before {
+                    waited += 1;
+                    assert_eq!(now, old, "refused {refused}, frame {frame}");
+                } else {
+                    pending += 1;
+                    assert_eq!(
+                        now,
+                        [crate::frame::CHECKS_PENDING],
+                        "refused {refused}, frame {frame}"
+                    );
+                }
+            }
+            assert!(waited > 0 && pending > 0, "{refused}: {waited}, {pending}");
+        }
+    }
+
+    /// An index seam as the threaded one is where a build takes `frames`
+    /// frames: one build at a time, the newest request waiting, and every
+    /// finished one handed up.
+    struct Building {
+        frames: usize,
+        polls: usize,
+        running: Option<crate::evalseam::IndexRequest>,
+        waiting: Option<crate::evalseam::IndexRequest>,
+    }
+
+    impl crate::evalseam::IndexService for Building {
+        fn submit(&mut self, request: crate::evalseam::IndexRequest) {
+            if self.running.is_some() {
+                self.waiting = Some(request);
+            } else {
+                (self.running, self.polls) = (Some(request), 0);
+            }
+        }
+        fn poll(&mut self) -> Option<crate::evalseam::IndexDone> {
+            self.running.as_ref()?;
+            self.polls += 1;
+            if self.polls < self.frames {
+                return None;
+            }
+            let mut inline = crate::evalseam::InlineIndexer::new();
+            inline.submit(self.running.take()?);
+            (self.running, self.polls) = (self.waiting.take(), 0);
+            inline.poll()
+        }
+        fn busy(&self) -> bool {
+            self.running.is_some()
+        }
+    }
+
+    /// **A drag is drawn at the pace of the index.** A run lands on every
+    /// frame and an index takes three, so each is overtaken before it is
+    /// in: it is drawn all the same, the picture only ever moves to a later
+    /// run, the badge never reads pending, and no pick is answered from it.
+    #[test]
+    fn a_drag_is_drawn_at_the_pace_of_the_index() {
+        let mut extrude = None;
+        let mut driven = Driven::with_seams(Vec::new(), |app| {
+            let tol = pncad::tolerance::witness();
+            let (doc, blocks, _) = crate::test_support::two_blocks_apart(tol);
+            extrude = Some(blocks[0]);
+            app.session = crate::session::DocSession::inline(doc, tol)
+                .with_checker(Box::new(quick_checker()));
+            app.picks = crate::pickcache::PickCache::new(Box::new(Building {
+                frames: 3,
+                polls: 0,
+                running: None,
+                waiting: None,
+            }));
+        });
+        driven.quiet();
+        let (node, slot) = (extrude.expect("a block"), SlotId::Distance);
+        driven
+            .app
+            .perform_batch(vec![SessionOp::BeginGesture { node, slot }]);
+        let mut pictures = vec![driven.app.drawn_generation()];
+        let moves: u16 = 20;
+        for step in 0..moves {
+            driven.app.perform_batch(vec![SessionOp::PreviewGesture {
+                node,
+                slot,
+                value: 0.01 + 0.0005 * f64::from(step),
+            }]);
+            let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+            assert!(
+                !painted
+                    .iter()
+                    .any(|(run, _)| run == crate::frame::CHECKS_PENDING),
+                "{step}"
+            );
+            assert!(driven.app.picks.index().is_none(), "{step}");
+            let drawn = driven.app.drawn_generation();
+            if pictures.last() != Some(&drawn) {
+                pictures.push(drawn);
+            }
+        }
+        assert!(pictures.is_sorted(), "{pictures:?}");
+        assert!(pictures.len() > usize::from(moves / 3), "{pictures:?}");
+        driven
+            .app
+            .perform_batch(vec![SessionOp::CommitGesture { node, slot }]);
+        driven.quiet();
+        assert_eq!(
+            driven.app.drawn_generation(),
+            driven.app.session.landed_generation(),
+            "and the last run is drawn once the drag ends"
+        );
+    }
+
+    /// **A quick check never reads pending over a drag**, whether a run
+    /// lands on every frame or on every second one: the badge says what the
+    /// checks said of the picture drawn, until the next picture and its own
+    /// answer are up together.
+    #[test]
+    fn a_quick_check_never_reads_pending_over_a_drag() {
+        for every in [1, 2] {
+            let mut extrude = None;
+            let mut driven = Driven::with_seams(Vec::new(), |app| {
+                let tol = pncad::tolerance::witness();
+                let (doc, blocks, _) = crate::test_support::two_blocks_apart(tol);
+                extrude = Some(blocks[0]);
+                app.session = crate::session::DocSession::inline(doc, tol)
+                    .with_checker(Box::new(quick_checker()));
+                app.picks = crate::pickcache::PickCache::inline();
+            });
+            driven.quiet();
+            let (node, slot) = (extrude.expect("a block"), SlotId::Distance);
+            driven
+                .app
+                .perform_batch(vec![SessionOp::BeginGesture { node, slot }]);
+            let mut pictures = std::collections::BTreeSet::new();
+            let moves: u16 = 12;
+            for step in 0..moves {
+                driven.app.perform_batch(vec![SessionOp::PreviewGesture {
+                    node,
+                    slot,
+                    value: 0.01 + 0.0005 * f64::from(step),
+                }]);
+                for _ in 0..every {
+                    let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+                    let badge = painted
+                        .iter()
+                        .find(|(run, _)| run.starts_with("checks:"))
+                        .expect("the checks badge");
+                    assert_ne!(badge.0, crate::frame::CHECKS_PENDING, "{every}: {step}");
+                    pictures.extend(driven.app.drawn_generation());
+                }
+            }
+            assert!(
+                pictures.len() >= usize::from(moves) - 1,
+                "a move every {every} frames: {} pictures",
+                pictures.len()
+            );
+        }
+    }
+
+    /// **Every run of a drag is drawn while the checks are held back**: as
+    /// many pictures as steps, over an overlap whose checks never come in,
+    /// and the badge says that they run. They come in once let go.
+    #[test]
+    fn every_step_of_a_drag_is_drawn_while_the_checks_run() {
+        let (mut driven, withheld, node) = overlapping_and_withheld();
+        let slot = SlotId::Distance;
+        driven
+            .app
+            .perform_batch(vec![SessionOp::BeginGesture { node, slot }]);
+        let mut drawn = std::collections::BTreeSet::new();
+        let steps: u16 = 8;
+        for step in 1..=steps {
+            driven.app.perform_batch(vec![SessionOp::PreviewGesture {
+                node,
+                slot,
+                value: 0.01 + 0.0005 * f64::from(step),
+            }]);
+            let wanted = driven.app.session.generation();
+            let painted = driven.settled(
+                |app| app.drawn_generation() == Some(wanted),
+                Some(Driven::ELSEWHERE),
+            );
+            assert!(driven.app.session.checking(), "step {step}");
+            Driven::only(&painted, crate::frame::CHECKS_PENDING);
+            drawn.insert(wanted);
+        }
+        assert_eq!(drawn.len(), usize::from(steps), "one picture for each step");
+        driven
+            .app
+            .perform_batch(vec![SessionOp::CommitGesture { node, slot }]);
+        withheld.job().let_go = true;
+        let painted = driven.quiet();
+        assert!(
+            !painted
+                .iter()
+                .any(|(run, _)| run == crate::frame::CHECKS_PENDING),
+            "the checks are in"
+        );
+        assert_eq!(
+            driven
+                .app
+                .session
+                .checks()
+                .expect("the registry ran")
+                .findings
+                .len(),
+            1
+        );
+    }
+
+    /// **The checks badge keeps its place while the checks run, and so
+    /// does what follows it**, under a resting pointer: the at-rest badge
+    /// before it says nothing meanwhile, and its room stands.
+    #[test]
+    fn the_checks_badge_and_what_follows_it_keep_their_place_while_the_checks_run() {
+        let (mut driven, withheld, node) = overlapping_and_withheld();
+        let before = driven.quiet();
+        let badge = before
+            .iter()
+            .find(|(run, _)| run.starts_with("checks:"))
+            .expect("the checks badge")
+            .clone();
+        let at = badge.1.center();
+        let before = driven.hovered(at);
+        // The runs of the badge's line from its left edge on.
+        let after = |painted: &[(String, egui::Rect)]| -> Vec<(String, egui::Rect)> {
+            painted
+                .iter()
+                .filter(|(_, rect)| {
+                    (rect.center().y - at.y).abs() < 4.0 && rect.left() > badge.1.left() + 1.0
+                })
+                .cloned()
+                .collect()
+        };
+        let stood = after(&before);
+        assert!(!stood.is_empty(), "something follows the badge: {before:?}");
+        driven.app.perform_batch(vec![SessionOp::SetSlot {
+            node,
+            slot: SlotId::Distance,
+            value: crate::props::SlotValue::Continuous(0.011),
+        }]);
+        let wanted = driven.app.session.generation();
+        driven.settled(|app| app.drawn_generation() == Some(wanted), Some(at));
+        let during = driven.hovered(at);
+        assert!(driven.app.session.checking(), "the premise");
+        let (_, now) = during
+            .iter()
+            .find(|(run, _)| run == crate::frame::CHECKS_PENDING)
+            .expect("the badge says that they run");
+        assert_eq!(now.left(), badge.1.left(), "the badge's place");
+        assert_eq!(after(&during), stood, "and what follows it");
+        withheld.job().let_go = true;
+        driven.settled(quiescent, Some(at));
+        assert_eq!(after(&driven.hovered(at)), stood, "once they are in");
+    }
+
+    /// **A document that opens with no product to gather keeps its display
+    /// budget for the landing that has one**, though the fit is asked
+    /// before the checks say so.
+    #[test]
+    fn a_fit_refused_for_want_of_a_product_is_asked_again_of_the_next_landing() {
+        let (mut driven, withheld, node) = overlapping_and_withheld();
+        let slot = SlotId::Distance;
+        let set = |to: f64| SessionOp::SetSlot {
+            node,
+            slot,
+            value: crate::props::SlotValue::Continuous(to),
+        };
+        driven.app.derived = DocumentDerived::owed();
+        driven.app.perform_batch(vec![set(0.0)]);
+        let fitted = |app: &ViewerApp| !app.fit.busy() && !app.session.busy();
+        driven.settled(fitted, Some(Driven::ELSEWHERE));
+        let derived = driven.app.derived;
+        assert!(
+            derived.fit_delta && derived.fit_asked == driven.app.session.landed_generation(),
+            "asked of a landing that has none, and owed still: {derived:?}"
+        );
+        driven.app.perform_batch(vec![set(0.01)]);
+        driven.settled(fitted, Some(Driven::ELSEWHERE));
+        assert!(!driven.app.derived.fit_delta, "the next landing spends it");
+        drop(withheld);
     }
 
     /// Two blocks 10 mm apart, `clearance(left, right) ≥ 20 mm` asked of
@@ -24875,13 +25481,16 @@ mod properties_pane_tests {
         }
 
         /// The revolve selected; refused text standing at the upper of
-        /// its angle and heading rows; answers the pane, the revolve,
+        /// its angle and spin rows; answers the pane, the revolve,
         /// the lower row's field and its slot.
         fn standing_above() -> (Driven, pncad::document::RecipeNodeId, egui::Pos2, SlotId) {
             let (mut driven, revolve) =
                 with_revolve(|revolve| vec![SessionOp::Select(Selection::Node(revolve))]);
             let painted = driven.quiet();
-            let slots = [SlotId::RevolveAngle, SlotId::AxisHeading];
+            let slots = [
+                SlotId::RevolveAngle,
+                SlotId::AxisLine(pncad::document::LineMove::Spin),
+            ];
             let mut at: Vec<(egui::Pos2, SlotId)> = slots
                 .iter()
                 .map(|&slot| (field(&painted, &driven.row(revolve, slot).label), slot))
@@ -24926,7 +25535,7 @@ mod properties_pane_tests {
         }
 
         /// The revolve selected with a length `w` declared; refused
-        /// text standing at its axis heading; answers the pane, `w`,
+        /// text standing at its axis' spin; answers the pane, `w`,
         /// and where `w`'s field is.
         fn standing_above_w() -> (Driven, pncad::document::VarId, egui::Pos2) {
             let (mut driven, revolve) = with_revolve(|revolve| {
@@ -24942,7 +25551,12 @@ mod properties_pane_tests {
                 ]
             });
             let painted = driven.quiet();
-            let at = field(&painted, &driven.row(revolve, SlotId::AxisHeading).label);
+            let at = field(
+                &painted,
+                &driven
+                    .row(revolve, SlotId::AxisLine(pncad::document::LineMove::Spin))
+                    .label,
+            );
             driven.click_at(at);
             driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
             driven.frame(vec![egui::Event::Text("5 furlongs".to_owned())]);
@@ -26391,11 +27005,14 @@ mod properties_pane_tests {
             .expect("the profile was added");
         driven.perform(SessionOp::AddRevolve {
             profile,
-            axis_through: [
-                pncad::document::Formula::zero(pncad::document::Dimension::Length),
-                pncad::document::Formula::zero(pncad::document::Dimension::Length),
-            ],
-            axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    pncad::document::Formula::zero(pncad::document::Dimension::Length),
+                    pncad::document::Formula::zero(pncad::document::Dimension::Length),
+                ],
+                pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: crate::test_support::ang(core::f64::consts::TAU),
         });
         driven.settle();
@@ -28824,8 +29441,12 @@ mod properties_pane_tests {
                     &doc,
                     Node::Revolve {
                         profile: ring.into(),
-                        axis_through: [len(0.0), len(0.0)],
-                        axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+                        axis: pncad::document::Pose2Def::moved(
+                            pncad::document::SketchAxis::X,
+                            [len(0.0), len(0.0)],
+                            Formula::turn_over(4).expect("a quarter turn"),
+                        )
+                        .into(),
                         angle: ang(core::f64::consts::TAU),
                     },
                     witness(),
@@ -33493,11 +34114,14 @@ mod properties_pane_tests {
             let mut driven = Driven::with(vec![
                 SessionOp::AddRevolve {
                     profile,
-                    axis_through: [
-                        pncad::document::Formula::zero(pncad::document::Dimension::Length),
-                        pncad::document::Formula::zero(pncad::document::Dimension::Length),
-                    ],
-                    axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+                    axis: pncad::document::Pose2Def::moved(
+                        pncad::document::SketchAxis::X,
+                        [
+                            pncad::document::Formula::zero(pncad::document::Dimension::Length),
+                            pncad::document::Formula::zero(pncad::document::Dimension::Length),
+                        ],
+                        pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+                    ),
                     angle: crate::test_support::ang(1.0),
                 },
                 SessionOp::AddDatum {

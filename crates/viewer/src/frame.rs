@@ -1751,7 +1751,7 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // The reading node's own row refuses `UnresolvedRead` at the
         // next evaluation, before any poison from upstream, naming the
         // operand.
-        Maintenance::StrandedRead { .. } => Retold::Again,
+        Maintenance::StrandedRead { .. } | Maintenance::StrandedAxis { .. } => Retold::Again,
         // The reader's own row refuses `SpaceMismatch` at the next
         // evaluation, naming both spaces.
         Maintenance::StrandedSpace { .. } => Retold::Again,
@@ -2723,6 +2723,10 @@ pub fn check_severity(finding: &CheckFinding) -> CheckSeverity {
     }
 }
 
+/// What [`checks_badge`] says while nothing is found and a check still
+/// runs.
+pub const CHECKS_PENDING: &str = "checks: pending";
+
 /// **How many requirements stand where** ([`crate::nodes::Judged`]), of
 /// those that are not met: what [`checks_badge`] counts ahead of the
 /// findings.
@@ -2807,6 +2811,10 @@ impl RequirementCount {
 /// not a finding, and nor is a requirement whose answer is owed: alone
 /// the badge says pending, and alongside anything counted it says more
 /// may come.
+///
+/// A landing's own checks run at rest too, and until they are in, every
+/// one of them is pending, so the badge says the same of them as of the
+/// coincidence door that follows them.
 pub fn checks_badge(
     report: Option<&ChecksReport>,
     refused: Option<&str>,
@@ -2837,7 +2845,7 @@ pub fn checks_badge(
     };
     let more = if pending { ", more pending" } else { "" };
     let words = match (found.is_empty(), unmade) {
-        (true, None) if pending => "checks: pending".to_owned(),
+        (true, None) if pending => CHECKS_PENDING.to_owned(),
         (true, None) => "checks: clear".to_owned(),
         (true, Some(unmade)) => format!("checks: {unmade}{more}"),
         (false, None) => format!("checks: {found}{more}"),
@@ -3768,7 +3776,7 @@ fn badge_site(kind: ProductErrorKind) -> BadgeSite {
 /// when there is nothing to say. Its nodes are said as `doc` holds
 /// them: the landed document the gather was taken of.
 ///
-/// The gather's verdict is a READ: computed once when a pair lands,
+/// The gather's verdict is a READ: computed once for a landed pair,
 /// held by the session, and consulted by a reader deciding what to do
 /// about the product on screen. It is not the outcome of anything the
 /// reader just did — the frame an Open lands on is exactly the frame
@@ -4000,7 +4008,7 @@ pub fn projection_badge(error: Option<&CameraError>) -> Option<Badge> {
 /// (`<crate::app::ViewerApp as eframe::App>::ui`) before the panes
 /// draw whether or not the viewport is one of them. So it needs no
 /// sweeper, which is the defect
-/// `work/view/projection-fault-has-no-sweeper.md` records against the
+/// `work/vseam/projection-fault-has-no-sweeper.md` records against the
 /// field beside it. It outlives the view it describes by exactly one
 /// frame: the toolbar draws BEFORE the panes, so on the frame the
 /// viewport stops drawing this badge paints the count the previous

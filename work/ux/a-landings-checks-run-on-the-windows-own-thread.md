@@ -2,9 +2,12 @@
 id: a-landings-checks-run-on-the-windows-own-thread
 kind: issue
 title: The window freezes while a finished result is checked: once for a slow body, and after every edit where two bodies overlap
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
+closed: 2026-12-24
+pr: 10425
+branch: ux/checks-off-the-window
 ---
 
 ## What a person sees

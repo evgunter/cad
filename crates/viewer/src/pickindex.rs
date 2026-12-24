@@ -1364,6 +1364,14 @@ impl PictureKey {
         &self.shown
     }
 
+    /// Whether this is the picture `later` is, of an earlier run: the same
+    /// tessellation and shows.
+    #[must_use]
+    pub fn is_before(&self, later: &Self) -> bool {
+        self.generation < later.generation
+            && Self::of(later.generation, self.delta, self.shown.clone()) == *later
+    }
+
     /// The run half — what the index was built from.
     #[must_use]
     pub fn generation(&self) -> Generation {

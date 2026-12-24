@@ -145,6 +145,12 @@ mod lane_seal {
     pub struct BaseRoles(
         pub(crate) Vec<Result<crate::props::ShellRole, crate::props::RoleWalkRefusal>>,
     );
+
+    /// The claim [`crate::AtRestPolicy::claim_at_base`] is asked.
+    pub struct BaseClaimed<T: geom_core::Real>(pub(crate) crate::props::settle::Claim<T>);
+
+    /// What [`crate::AtRestPolicy::claim_at_base`] answers.
+    pub struct BaseClaim(pub(crate) Result<crate::props::Stop, crate::props::MassPropsError>);
     impl Sealed for geom_core::NoLane {}
     impl<T: geom_core::Certifies> Sealed for crate::QuadLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::RegionLane<T> {}
@@ -222,6 +228,7 @@ mod surface_stratum_rows;
 pub(crate) mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
+pub use loop_crossing::SelfMeetingUnread;
 pub use tied_vertex::{TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]
@@ -250,6 +257,7 @@ pub(crate) mod line_runs;
 pub(crate) mod lineage;
 pub mod link;
 pub(crate) mod live;
+pub(crate) mod loop_crossing;
 pub mod loop_points;
 pub(crate) mod loop_side;
 pub(crate) mod loop_winding;
@@ -789,7 +797,8 @@ pub mod test_support {
     }
     pub use crate::star::with_ring_root;
     pub use crate::test_support_closed_wall::{
-        barrel, barrel_solid, barrel_solid_split_on_the_seam, barrel_volume,
+        barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam, barrel_volume,
+        straight_barrel,
     };
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::restate_geometry;
@@ -841,7 +850,9 @@ pub mod test_support {
             | V::RingInsideRing { face, .. }
             | V::RingPairNestingUndecided { face, .. }
             | V::PinchCornerCrossed { face, .. }
-            | V::PinchCornerEscalated { face, .. } => Some(*face),
+            | V::PinchCornerEscalated { face, .. }
+            | V::LoopCrossesItself { face, .. }
+            | V::LoopSelfMeetingUndecided { face, .. } => Some(*face),
             _ => None,
         }
     }
@@ -1874,11 +1885,11 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
     pcurves::mint_pcurves_of(body, faces, tol)
 }
 pub use props::{
-    AtRestPolicy, Budget, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError,
-    QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification, ShellClassifyError,
-    ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, Stop,
-    Unmet, VolumeEnclosure, classify_shells, classify_shells_of, classify_shells_structural,
-    mass_properties, mass_properties_structural,
+    AtRestPolicy, Budget, CertifiedPolicy, HoldsAt, MassMeasurement, MassProperties,
+    MassPropsError, QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification,
+    ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate,
+    SignLimit, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
+    classify_shells_structural, mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
@@ -2003,6 +2014,8 @@ pub use validate::{
 };
 pub use vertex_section::VertexSectionRead;
 pub use wedge_reach::WedgeReachRead;
+#[cfg(test)]
+mod loop_crossing_rows;
 #[cfg(test)]
 mod narrow_faces_rows;
 #[cfg(test)]

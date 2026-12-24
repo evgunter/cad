@@ -1,9 +1,9 @@
 //! The seams a landing is built across — where a document
-//! becomes a result DAG and its product is gathered and checked
-//! ([`ProductRead`]), where the display budget prices that result
+//! becomes a result DAG, where the display budget prices that result
 //! to choose the δ it is drawn at, where the DAG becomes the pick
 //! index the viewport draws and picks against, where the landing's
-//! checks report gets the coincidence door's answer at rest
+//! product is gathered and checked ([`CheckService`]), where that checks
+//! report gets the coincidence door's answer at rest
 //! ([`DoorService`]), and where its clearance requirements get the
 //! certifying scalar's ([`CertifyService`]) — and, beside the landing,
 //! where an act a control offers is tried before it is pressed
@@ -98,8 +98,10 @@
 //! and the triangle BVH — has neither to be checked between and takes
 //! no token at all. So the
 //! policy is **restart without cancel**: a submit while a build is in
-//! flight lets that build run to completion and drops its answer
-//! inside the seam. The cost is one wasted build, and on a document
+//! flight lets that build run to completion. Its answer is the picture
+//! of an earlier run, which may still be drawn and answers no pick
+//! ([`crate::pickcache::PickCache::take_superseded`]). At worst the cost
+//! is one wasted build, and on a document
 //! whose index takes 13 s a δ change made during it costs about 27 s
 //! before the picture is right. The trait therefore offers no cancel
 //! door rather than one that would quietly do nothing.
@@ -110,7 +112,7 @@
 //! for it — which is exactly the cancel-and-restart promise the
 //! evaluation seam makes above. A seam cannot keep that promise behind
 //! a queue it does not control, so the two runs are concurrent and the
-//! superseded one is discarded by its key rather than stopped.
+//! superseded one is told by its key rather than stopped.
 //!
 //! **Its key is the picture** ([`PictureKey`]: generation, δ and the
 //! bodies the author shows), because δ and the shows are inputs to the
@@ -200,120 +202,19 @@ impl Seed {
 }
 
 /// A finished run.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct EvalDone {
     /// The generation the request carried.
     pub generation: Generation,
     /// The result DAG, shared rather than cloned: the panels, the
     /// scene and the memo all read the same value.
     pub evaluation: Arc<Evaluation<f64>>,
-    /// What the run's product is and what the checks at rest found of
-    /// it; `None` where the run stopped before it had read both.
-    pub product: Option<ProductRead>,
 }
 
 impl EvalDone {
-    /// **The run's answer to `generation`**: `evaluation`, and what is
-    /// read off it before it lands ([`ProductRead::of`]).
-    pub fn of(
-        generation: Generation,
-        doc: &Doc<ProfileProgram>,
-        evaluation: Arc<Evaluation<f64>>,
-        cancel: &CancelToken,
-        tol: Tol,
-    ) -> Self {
-        let product = ProductRead::of(doc, &evaluation, cancel, tol);
-        Self {
-            generation,
-            evaluation,
-            product,
-        }
-    }
-
-    /// Whether this run reached every scheduled node and read its
-    /// product: the runs that land.
+    /// Whether this run reached every scheduled node.
     pub fn completed(&self) -> bool {
-        self.product.is_some()
-    }
-}
-
-/// **The last stage of a run**: the document's product, gathered once,
-/// and the checks at rest over it. It runs where the evaluation runs, so
-/// the window's thread takes the answers and computes none, and the run
-/// lands whole.
-///
-/// One gather feeds every reader: the product's own verdict reads its
-/// refusal, the checks borrow it, and the body is kept for the display
-/// fit.
-#[derive(Debug)]
-pub struct ProductRead {
-    /// **The product's body**, in the world's coordinates
-    /// ([`crate::scene::product_in_world`]), or why the document has
-    /// none.
-    pub body: Result<Arc<AtRestBody<f64>>, ProductError>,
-    /// The checks at rest over it, and the coincidence door's job where a
-    /// row asks for one, or the registry's own refusal; `None` where the
-    /// product gives the registry no subject.
-    pub checks: Option<Result<(ChecksReport, Option<DoorJob>), ChecksError>>,
-}
-
-impl ProductRead {
-    /// Reads the product of `evaluation`, a run of `doc`; `None` where
-    /// the run did not complete, or `cancel` was raised. The token is
-    /// looked at before the gather, between it and the checks, and after
-    /// them: neither can be stopped part-way, and what either decided is
-    /// kept with the values it is about, so the run that replaces this
-    /// one does not decide it again.
-    fn of(
-        doc: &Doc<ProfileProgram>,
-        evaluation: &Evaluation<f64>,
-        cancel: &CancelToken,
-        tol: Tol,
-    ) -> Option<Self> {
-        let go_on = || (!cancel.is_canceled()).then_some(());
-        if evaluation.outcome != EvalOutcome::Completed {
-            return None;
-        }
-        go_on()?;
-        // It REPORTS: a document with findings still draws, and a product
-        // whose copies interpenetrate renders a picture that looks almost
-        // right, which the finding alone says it is not.
-        let check = |subject: Subject<'_, f64>| {
-            // standing-read: admitted — the registry's refusal is kept beside the report, and
-            // drawn as its own words
-            run_checks_at_rest_on(doc, evaluation, subject, &ChecksConfig::default(), tol)
-        };
-        // standing-read: admitted — the landing keeps the typed refusal (`product_fault`), and
-        // `frame::badge_site` sends a placement's refusal to its node's row, so no surface draws
-        // its standing
-        let read = match product_recorded(doc, evaluation, tol) {
-            Ok(product) => {
-                go_on()?;
-                let checks = check(Subject::Product(&product));
-                Self {
-                    // Composed by the scene's door, never kept in the
-                    // gather's computing frame.
-                    body: crate::scene::product_in_world(product, tol).map(Arc::new),
-                    checks: Some(checks),
-                }
-            }
-            Err(fault) => {
-                // A refusal that reads as an absence is the one the
-                // registry still runs over, on the subject that says so.
-                // Every other refusal leaves the report absent, which is
-                // "not checked".
-                let checks = fault
-                    .kind()
-                    .means_no_body()
-                    .then(|| check(Subject::EmptyProduct));
-                Self {
-                    body: Err(fault),
-                    checks,
-                }
-            }
-        };
-        go_on()?;
-        Some(read)
+        self.evaluation.outcome == EvalOutcome::Completed
     }
 }
 
@@ -355,20 +256,6 @@ pub(crate) fn options(resolver: &Option<Arc<dyn PartResolver>>) -> EvalOptions {
     }
 }
 
-/// One run: the document evaluated, then its product read. The nodes are
-/// the next run's memo as soon as the evaluation is made, so a run
-/// stopped while it reads its product hands them on.
-fn run_once(request: &EvalRequest, prior: &mut Option<PriorRun>, cancel: &CancelToken) -> EvalDone {
-    let evaluation = evaluated(request, prior, cancel);
-    EvalDone::of(
-        request.generation,
-        &request.doc,
-        evaluation,
-        cancel,
-        request.tol,
-    )
-}
-
 /// Run the evaluation, priming the memo from `prior` and leaving this
 /// run there for the next.
 ///
@@ -391,7 +278,7 @@ fn run_once(request: &EvalRequest, prior: &mut Option<PriorRun>, cancel: &Cancel
 /// `Evaluation::prior_refused`. This function does not re-check it:
 /// the kernel's check is the authority, and the run that refused its
 /// prior replaces it here.
-fn evaluated(
+fn run_once(
     request: &EvalRequest,
     prior: &mut Option<PriorRun>,
     cancel: &CancelToken,
@@ -454,7 +341,11 @@ impl EvalService for InlineEvaluator {
 
     fn poll(&mut self) -> Option<EvalDone> {
         let request = self.pending.take()?;
-        Some(run_once(&request, &mut self.prior, &self.cancel))
+        let evaluation = run_once(&request, &mut self.prior, &self.cancel);
+        Some(EvalDone {
+            generation: request.generation,
+            evaluation,
+        })
     }
 
     fn busy(&self) -> bool {
@@ -561,7 +452,8 @@ impl MemoReport {
 /// and a submit while a build is in flight is how it is spelled.
 pub trait IndexService {
     /// Ask for `request`. A build already in flight runs to completion
-    /// and its answer is dropped; a request only WAITING is replaced.
+    /// and its answer, which carries its own key, may still be handed up;
+    /// a request only WAITING is replaced.
     fn submit(&mut self, request: IndexRequest);
 
     /// Take a finished build, if one is ready. Never blocks.
@@ -678,11 +570,11 @@ pub struct FitRequest {
 /// session.
 #[derive(Clone, Debug)]
 pub enum FitSubject {
-    /// The landing's own body, shared rather than copied: the gather
-    /// that produced it was paid once, where the result became the
-    /// session's (`crate::session::DocSession::land`).
+    /// The landing's own body, shared rather than copied: the check
+    /// seam's gather produced it, once ([`ProductRead::body`]).
     Landed(Arc<AtRestBody<f64>>),
-    /// A pair whose product nobody holds. There is no body to share,
+    /// A pair whose product nobody holds, which a landing's is while its
+    /// check runs. There is no body to share,
     /// so the fit gathers one — **here, on the worker**: a gather is
     /// unbounded per-document work, and the frame is no place for it.
     Ungathered {
@@ -773,6 +665,159 @@ impl FitService for InlineFitter {
     fn poll(&mut self) -> Option<FitDone> {
         let request = self.pending.take()?;
         Some(run_fit(&request))
+    }
+
+    fn busy(&self) -> bool {
+        self.pending.is_some()
+    }
+}
+
+/// **What the check seam was asked**: a landing's product, gathered, and
+/// the checks at rest over it.
+///
+/// **Keyed by generation alone**, as [`DoorRequest`] is: the answer is
+/// about the landing.
+#[derive(Clone, Debug)]
+pub struct CheckRequest {
+    /// The landing.
+    pub generation: Generation,
+    /// Its document, shared: nothing edits a landed copy.
+    pub doc: Arc<Doc<ProfileProgram>>,
+    /// Its run, shared.
+    pub evaluation: Arc<Evaluation<f64>>,
+    /// The ε the checks decide at.
+    pub tol: Tol,
+}
+
+/// A finished check job.
+#[derive(Debug)]
+pub struct CheckDone {
+    /// The generation the request carried.
+    pub generation: Generation,
+    /// What was read; `None` where the job was stopped first.
+    pub read: Option<ProductRead>,
+}
+
+/// **A landing's product and what the checks at rest found of it.**
+///
+/// One gather feeds every reader: the product's own verdict reads its
+/// refusal, the checks borrow it, the at-rest badge reads their report,
+/// and the body is kept for the display fit.
+#[derive(Debug)]
+pub struct ProductRead {
+    /// **The product's body**, in the world's coordinates
+    /// ([`crate::scene::product_in_world`]), or why the document has
+    /// none.
+    pub body: Result<Arc<AtRestBody<f64>>, ProductError>,
+    /// The checks at rest over it, and the coincidence door's job where a
+    /// row asks for one, or the registry's own refusal; `None` where the
+    /// product gives the registry no subject.
+    pub checks: Option<Result<(ChecksReport, Option<DoorJob>), ChecksError>>,
+}
+
+/// **The configuration a landing is checked under**: the default, always.
+pub(crate) fn checks_config() -> ChecksConfig {
+    ChecksConfig::default()
+}
+
+/// Gathers and checks `request`'s landing; `None` where `cancel` was
+/// raised. The token is looked at before the gather, between it and the
+/// checks, and after them: neither can be stopped part-way, and what
+/// either decided of a body is kept with the body, so the next landing's
+/// job does not decide it again.
+fn run_check(request: &CheckRequest, cancel: &CancelToken) -> CheckDone {
+    CheckDone {
+        generation: request.generation,
+        read: read_product(request, cancel),
+    }
+}
+
+/// [`run_check`]'s answer.
+fn read_product(request: &CheckRequest, cancel: &CancelToken) -> Option<ProductRead> {
+    let (doc, evaluation, tol) = (&*request.doc, &*request.evaluation, request.tol);
+    let go_on = || (!cancel.is_canceled()).then_some(());
+    go_on()?;
+    // It REPORTS: a document with findings still draws, and a product
+    // whose copies interpenetrate renders a picture that looks almost
+    // right, which the finding alone says it is not.
+    let check = |subject: Subject<'_, f64>| {
+        // standing-read: admitted — the registry's refusal is kept beside the report, and
+        // drawn as its own words
+        run_checks_at_rest_on(doc, evaluation, subject, &checks_config(), tol)
+    };
+    // standing-read: admitted — the landing keeps the typed refusal (`product_fault`), and
+    // `frame::badge_site` sends a placement's refusal to its node's row, so no surface draws
+    // its standing
+    let read = match product_recorded(doc, evaluation, tol) {
+        Ok(product) => {
+            go_on()?;
+            let checks = check(Subject::Product(&product));
+            ProductRead {
+                // Composed by the scene's door, never kept in the
+                // gather's computing frame.
+                body: crate::scene::product_in_world(product, tol).map(Arc::new),
+                checks: Some(checks),
+            }
+        }
+        Err(fault) => {
+            // A refusal that reads as an absence is the one the registry
+            // still runs over, on the subject that says so. Every other
+            // refusal leaves the report absent, which is "not checked".
+            let checks = fault
+                .kind()
+                .means_no_body()
+                .then(|| check(Subject::EmptyProduct));
+            ProductRead {
+                body: Err(fault),
+                checks,
+            }
+        }
+    };
+    go_on()?;
+    Some(read)
+}
+
+/// **The check seam's vocabulary**: [`DoorService`]'s, without a cancel.
+/// A landing is drawn at once and its checks follow it, so the job of a
+/// landing goes on while the next document is evaluated, and it is the
+/// next LANDING that stops it. While landings come faster than their
+/// checks, as in a drag beside an overlap, none is finished, and the last
+/// landing's is.
+pub trait CheckService {
+    /// Ask for `request`. Cancels a job in flight and replaces any
+    /// waiting one.
+    fn submit(&mut self, request: CheckRequest);
+
+    /// Take a finished job, if one is ready. Never blocks.
+    fn poll(&mut self) -> Option<CheckDone>;
+
+    /// Whether a job is in flight or waiting.
+    fn busy(&self) -> bool;
+}
+
+/// The check seam with no thread behind it: `submit` records the request
+/// and `poll` runs it — [`InlineEvaluator`]'s standing. A session polls it
+/// in the pump that lands, so there a landing is never seen unchecked.
+#[derive(Debug, Default)]
+pub struct InlineChecker {
+    pending: Option<CheckRequest>,
+}
+
+impl InlineChecker {
+    /// A seam that has checked nothing.
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl CheckService for InlineChecker {
+    fn submit(&mut self, request: CheckRequest) {
+        self.pending = Some(request);
+    }
+
+    fn poll(&mut self) -> Option<CheckDone> {
+        let request = self.pending.take()?;
+        Some(run_check(&request, &CancelToken::new()))
     }
 
     fn busy(&self) -> bool {
@@ -1321,6 +1366,8 @@ const _: fn() = || {
     assert_send::<IndexDone>();
     assert_send::<FitRequest>();
     assert_send::<FitDone>();
+    assert_send::<CheckRequest>();
+    assert_send::<CheckDone>();
     assert_send::<DoorRequest>();
     assert_send::<DoorDone>();
     assert_send::<CertifyRequest>();
@@ -1335,8 +1382,8 @@ const _: fn() = || {
 
 #[cfg(not(target_family = "wasm"))]
 pub use threaded::{
-    SpawnError, ThreadCertifier, ThreadEvaluator, ThreadFitter, ThreadIndexer, ThreadProver,
-    ThreadRanger, ThreadTrier, Worker,
+    SpawnError, ThreadCertifier, ThreadChecker, ThreadEvaluator, ThreadFitter, ThreadIndexer,
+    ThreadProver, ThreadRanger, ThreadTrier, Worker,
 };
 
 /// The native seam: one worker thread, a request channel, a result
@@ -1354,11 +1401,11 @@ mod threaded {
     use pncad::document::CancelToken;
 
     use super::{
-        CertifyDone, CertifyRequest, CertifyService, ClearanceMemo, DoorDone, DoorRequest,
-        DoorService, EvalDone, EvalRequest, EvalService, FitDone, FitRequest, FitService,
-        IndexDone, IndexRequest, IndexService, PickMemo, PriorRun, RangeReport, RangeRequest,
-        RangeService, TrialDone, TrialRequest, TrialService, build_index, run_certify, run_fit,
-        run_once, run_trial, start_range, step_range,
+        CertifyDone, CertifyRequest, CertifyService, CheckDone, CheckRequest, CheckService,
+        ClearanceMemo, DoorDone, DoorRequest, DoorService, EvalDone, EvalRequest, EvalService,
+        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, PickMemo, PriorRun,
+        RangeReport, RangeRequest, RangeService, TrialDone, TrialRequest, TrialService,
+        build_index, run_certify, run_check, run_fit, run_once, run_trial, start_range, step_range,
     };
 
     /// Which of this module's workers a refusal is about (D4 ¶3:
@@ -1372,6 +1419,8 @@ mod threaded {
         Index,
         /// The display budget's fit worker ([`ThreadFitter`]).
         Fit,
+        /// The gather-and-check worker ([`ThreadChecker`]).
+        Check,
         /// The coincidence door's worker ([`ThreadProver`]).
         Door,
         /// The clearance certify worker ([`ThreadCertifier`]).
@@ -1388,6 +1437,7 @@ mod threaded {
                 Self::Evaluation => "evaluation",
                 Self::Index => "index",
                 Self::Fit => "display fit",
+                Self::Check => "check",
                 Self::Door => "coincidence door",
                 Self::Certify => "clearance certify",
                 Self::Trial => "act trial",
@@ -1447,6 +1497,11 @@ mod threaded {
         /// seam that keys on a generation differ here and nowhere
         /// else.
         fn supersedes(&self, done: &Self::Done) -> bool;
+
+        /// Whether an answer that a waiting job supersedes is handed up
+        /// all the same, for a caller that has a use for it: the waiting
+        /// job goes to the worker either way.
+        const SUPERSEDED_IS_HANDED_UP: bool = false;
     }
 
     /// **The coalescing machine, written once.** Every threaded seam in
@@ -1651,14 +1706,20 @@ mod threaded {
         /// Take a finished answer, if one is ready. Never blocks.
         ///
         /// An answer a waiting job supersedes dies HERE rather than
-        /// travelling up to be discarded by key.
+        /// travelling up to be discarded by key, except where the seam
+        /// hands it up ([`Job::SUPERSEDED_IS_HANDED_UP`]).
         fn poll(&mut self) -> Option<J::Done> {
             loop {
                 match self.from_worker.try_recv() {
                     Ok(done) => {
                         self.running = false;
                         match self.waiting.take() {
-                            Some(next) if next.supersedes(&done) => self.dispatch(next),
+                            Some(next) if next.supersedes(&done) => {
+                                self.dispatch(next);
+                                if J::SUPERSEDED_IS_HANDED_UP {
+                                    return Some(done);
+                                }
+                            }
                             _ => return Some(done),
                         }
                     }
@@ -1751,6 +1812,10 @@ mod threaded {
         fn supersedes(&self, done: &IndexDone) -> bool {
             self.key != done.key
         }
+
+        /// The window draws it where it is newer than the picture it has
+        /// ([`crate::pickcache::PickCache::take_superseded`]).
+        const SUPERSEDED_IS_HANDED_UP: bool = true;
     }
 
     impl Job for FitRequest {
@@ -1805,7 +1870,13 @@ mod threaded {
                 Worker::Evaluation,
                 "viewer-eval",
                 None::<PriorRun>,
-                |prior, job: EvalJob| run_once(&job.request, prior, &job.cancel),
+                |prior, job: EvalJob| {
+                    let evaluation = run_once(&job.request, prior, &job.cancel);
+                    EvalDone {
+                        generation: job.request.generation,
+                        evaluation,
+                    }
+                },
             )?;
             Ok(Self {
                 inner,
@@ -1859,8 +1930,8 @@ mod threaded {
     /// [`Coalescing`]'s machine with no token at all: at most one build
     /// is ever with the worker, a submit while it holds one replaces
     /// the waiting request rather than queueing, and
-    /// [`IndexService::poll`] drops an answer a waiting request has
-    /// already superseded by key ([`Job::supersedes`]).
+    /// [`IndexService::poll`] hands up an answer that a waiting request
+    /// has superseded as well, by its own key.
     ///
     /// **Its own thread, not the evaluator's.** Sharing one worker
     /// would put an uninterruptible index build in front of the next
@@ -1868,7 +1939,7 @@ mod threaded {
     /// during a run cancels that run and starts the new document at
     /// once. It cannot keep that promise from behind a queue, so the
     /// two runs are concurrent: an index for a generation the session
-    /// has moved past finishes into a `poll` that discards it.
+    /// has moved past finishes into a `poll` that hands it up by its key.
     #[derive(Debug)]
     pub struct ThreadIndexer {
         inner: Coalescing<IndexRequest>,
@@ -1902,7 +1973,7 @@ mod threaded {
         fn submit(&mut self, request: IndexRequest) {
             // Restart WITHOUT cancel: the build the worker holds has no
             // token to stop it, so it runs to completion and `poll`
-            // throws its answer away. Latest wins for the one that has
+            // hands its answer up. Latest wins for the one that has
             // not started — that one costs nothing to drop.
             self.inner.submit(request);
         }
@@ -2090,6 +2161,73 @@ mod threaded {
         fn drop(&mut self) {
             self.cancel.cancel();
             self.inner.close_and_join();
+        }
+    }
+
+    /// A background-thread check seam: a landing's product gathered and
+    /// checked.
+    ///
+    /// **Its own thread.** On the evaluator's, the checks of one landing
+    /// would sit in front of the next run, and where each takes longer
+    /// than the next edit no run would ever land.
+    #[derive(Debug)]
+    pub struct ThreadChecker {
+        inner: Coalescing<Tokened<CheckRequest, CheckDone>>,
+        /// The token of the most recently submitted job.
+        cancel: CancelToken,
+    }
+
+    impl ThreadChecker {
+        /// Spawn the worker. Nothing survives between jobs: what one
+        /// decided is kept with the values it is about.
+        ///
+        /// # Errors
+        ///
+        /// [`SpawnError::Thread`] if the OS refuses the thread: every
+        /// landing's checks would otherwise read pending forever.
+        pub fn spawn() -> Result<Self, SpawnError> {
+            Ok(Self {
+                inner: Coalescing::spawn(
+                    Worker::Check,
+                    "viewer-check",
+                    (),
+                    |(), job: Tokened<CheckRequest, CheckDone>| {
+                        run_check(&job.request, &job.cancel)
+                    },
+                )?,
+                cancel: CancelToken::new(),
+            })
+        }
+    }
+
+    impl CheckService for ThreadChecker {
+        fn submit(&mut self, request: CheckRequest) {
+            self.cancel.cancel();
+            let cancel = CancelToken::new();
+            self.cancel = cancel.clone();
+            self.inner.submit(Tokened {
+                request,
+                cancel,
+                done: core::marker::PhantomData,
+            });
+        }
+
+        fn poll(&mut self) -> Option<CheckDone> {
+            self.inner.poll()
+        }
+
+        fn busy(&self) -> bool {
+            self.inner.busy()
+        }
+    }
+
+    impl Drop for ThreadChecker {
+        /// **Not waited for**, for [`ThreadIndexer`]'s reason: the token
+        /// is looked at between the gather and the checks, and neither
+        /// half is bounded.
+        fn drop(&mut self) {
+            self.cancel.cancel();
+            self.inner.close();
         }
     }
 
@@ -2502,52 +2640,5 @@ mod threaded {
                 "an orderly shutdown drops the job that will never be sent"
             );
         }
-    }
-}
-
-#[cfg(test)]
-mod last_stage {
-    use pncad::document::{CancelToken, DocumentId, EvalOutcome, ProfileDoc};
-    use pncad::geom_core::Tol;
-    use std::sync::Arc;
-
-    use super::{EvalDone, EvalRequest, evaluated, run_once};
-    use crate::generation::Generation;
-    use crate::test_support::{insert_into, rectangle};
-
-    /// **A run stopped after its last node, before its product is read,
-    /// answers no product and hands its nodes on**: the token is raised
-    /// between the two halves of [`run_once`]. Red if the reading looks at
-    /// no token, or if the next run is not primed with what this one
-    /// built.
-    #[test]
-    fn a_run_stopped_before_its_checks_hands_its_nodes_on() {
-        let tol = Tol::witness();
-        let mut doc = ProfileDoc::empty(DocumentId::derive("last-stage"), tol);
-        insert_into(&mut doc, rectangle([0.0, 0.0], 0.01, 0.01), tol);
-        let request = |generation| EvalRequest {
-            generation,
-            doc: doc.clone(),
-            tol,
-            resolver: None,
-            seed: None,
-        };
-        let mut prior = None;
-        let stop = CancelToken::new();
-        let first = request(Generation::FIRST);
-        let evaluation = evaluated(&first, &mut prior, &stop);
-        stop.cancel();
-        let stopped = EvalDone::of(first.generation, &doc, Arc::clone(&evaluation), &stop, tol);
-        assert_eq!(stopped.evaluation.outcome, EvalOutcome::Completed);
-        assert!(!stopped.completed(), "its product was not read");
-
-        let next = run_once(
-            &request(Generation::FIRST.next()),
-            &mut prior,
-            &CancelToken::new(),
-        );
-        assert!(next.completed());
-        assert_eq!(next.evaluation.reused, evaluation.recomputed);
-        assert_eq!(next.evaluation.recomputed, 0);
     }
 }

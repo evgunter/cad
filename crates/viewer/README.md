@@ -683,13 +683,33 @@ compile until its empty value is written there.
 
 `LandedRun` is the same rule for one run: the evaluation, the document
 that it answers, and all that was gathered from the pair. As one value
-they cannot come from two runs. **The product is gathered and checked as
-the last stage of the run, where the evaluation runs**
-(`evalseam::ProductRead`), so a run lands whole and the landing computes
-neither on the window's thread. What is certified later settles into it
+they cannot come from two runs. What is answered later settles into it
 by its generation, and an answer for a run since replaced is dropped. It
 keeps the gathered body, so that the display fit need not gather it
 again.
+
+**The picture lands when it is worked out, and its checks follow it.** A
+picture reads the evaluation and nothing of the checks, so a run lands
+and is drawn, and its product is gathered and checked at rest by a worker
+of its own (`evalseam::CheckService`), beside the run that comes next.
+The next landing stops that job. While landings come faster than their
+checks, as in a drag beside an overlap, no checks are finished, and the
+last landing's are. Until they are in, the report reads every check
+pending, as it reads the coincidence door that follows them, and a reader
+of the product says nothing of it (`DocSession::checking`) or, where it
+cannot do without, gathers for itself.
+
+**An index that a newer run overtakes is drawn where it is newer than
+the picture** (`PickCache::take_superseded`), so a drag whose runs land
+faster than their indexes are built draws at the pace of the index. It
+answers no pick: the cache holds an index only of the landed run.
+
+**The two badges speak of the picture drawn.** A run lands a frame or
+more before its picture is up, and until then they say what the checks
+said of the picture still there (`ViewerApp::checks_of_the_picture`), so
+a check of a millisecond is never seen pending. Once the new picture is
+up they say its own, or that it is pending. That is words alone: all that
+acts on a finding reads the landed run.
 
 Three things are not in it, since each is about something else:
 
@@ -1140,8 +1160,7 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   away from each other says so, and that a distance says how far apart
   they are, in the tool and beside the number.
 - **Each choice in a tool says on hover what a person would use it for**,
-  in one sentence. *Not yet* in the profile editor's arc menus
-  ([their row](../../work/ux/the-profile-editors-arc-menus-say-nothing-of-their-choices.md)).
+  in one sentence.
 - **A hollow tube** has buttons of its own, since it is another kind of
   node. So do a ring and an elbow, since no edit changes one into the
   other.

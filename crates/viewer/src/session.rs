@@ -75,9 +75,10 @@ use crate::combine::{self, PatternOutputChoice, StepClearFault};
 use crate::display::{DisplayFault, DisplayState, DisplayView};
 use crate::docio::{self, DirResolver, HandedDocument, NoFile};
 use crate::evalseam::{
-    CertifyDone, CertifyRequest, CertifyService, DoorDone, DoorRequest, DoorService, EvalRequest,
-    EvalService, InlineCertifier, InlineEvaluator, InlineProver, InlineRanger, InlineTrier,
-    ProductRead, RangeReport, RangeRequest, RangeRun, RangeService, RangeState, TrialService,
+    CertifyDone, CertifyRequest, CertifyService, CheckDone, CheckRequest, CheckService, DoorDone,
+    DoorRequest, DoorService, EvalRequest, EvalService, InlineCertifier, InlineChecker,
+    InlineEvaluator, InlineProver, InlineRanger, InlineTrier, ProductRead, RangeReport,
+    RangeRequest, RangeRun, RangeService, RangeState, TrialService,
 };
 use crate::g1;
 use crate::generation::{Generation, Moment, RunMemo, Settled, Waits};
@@ -409,7 +410,7 @@ fn carry_unmoved(
         ids: Vec::new(),
         on: None,
     });
-    for slot in old.slots() {
+    for slot in old.own_slots() {
         let SlotId::Profile { loop_, step, arg } = slot else {
             unreachable!(
                 "a profile node lists only profile slots, and {} is not one",
@@ -422,7 +423,7 @@ fn carry_unmoved(
         };
         let Some(&committed) = old.expr(slot) else {
             unreachable!(
-                "`Node::slots` is the domain of `Node::expr`, and {} was listed by it",
+                "`Node::own_slots` is the domain of `Node::expr`, and {} was listed by it",
                 slot.label()
             )
         };
@@ -546,6 +547,9 @@ pub struct DocSession {
     tol: Tol,
     gesture: g1::Slot<Gesture, SlotValue>,
     eval: Box<dyn EvalService>,
+    /// **The check seam**: each landing's product is gathered and checked
+    /// here, and the next landing stops it ([`DocSession::land`]).
+    checker: Box<dyn CheckService>,
     /// **The coincidence door's seam**: the landed report's door runs
     /// here, at rest, and the next request cancels it
     /// ([`DocSession::request_eval`]).
@@ -1136,7 +1140,7 @@ impl<'a> Current<'a> {
     /// **The run's gather refusal, as a failure it reports**: `None`
     /// where the product gathers.
     pub fn gather_refusal(self) -> Option<crate::recourse::Ran<'a>> {
-        let fault = self.run.gather.as_ref().err()?;
+        let fault = self.run.gather.as_ref()?.as_ref().err()?;
         Some(crate::recourse::Ran::gather_refusal(self, fault))
     }
 
@@ -1161,10 +1165,9 @@ impl<'a> Current<'a> {
 /// verdict taken for that pair.
 ///
 /// **These move together or not at all.** Each is a statement about
-/// ONE (document, evaluation) pair, taken from that pair's single
-/// gather, which the run made before it landed
-/// ([`crate::evalseam::ProductRead`]), or, for an answer the landing owes,
-/// settled into it later under its generation ([`DocSession::settle`]);
+/// ONE (document, evaluation) pair, taken in [`DocSession::land`] or, for
+/// an answer the landing owes (its product and checks first), settled
+/// into it later under its generation ([`DocSession::settle`]);
 /// one field of this value read beside
 /// another run's would describe a run that never happened. As one
 /// value, `land` writes exactly what [`Derived::none`] clears, and a
@@ -1195,10 +1198,12 @@ struct LandedRun {
     /// it against the one the session is waiting on).
     generation: Generation,
     /// What the gather left this pair ([`Gathered`]), or its refusal
-    /// ([`DocSession::product_fault`]).
-    gather: Result<Gathered, ProductError>,
+    /// ([`DocSession::product_fault`]); `None` while the check seam is
+    /// reading it ([`DocSession::checking`]).
+    gather: Option<Result<Gathered, ProductError>>,
     /// The advisory-check report for this pair
-    /// ([`DocSession::checks`]); `None` when the registry itself
+    /// ([`DocSession::checks`]), every check pending in it while the check
+    /// seam runs them ([`owed_report`]); `None` when the registry itself
     /// refused, or did not run. It sits outside [`LandedRun::gather`]
     /// because one refusal still has a report: the one
     /// `ProductErrorKind::means_no_body` reads as an absence.
@@ -1310,14 +1315,14 @@ struct Gathered {
     /// The at-rest badge for this pair ([`DocSession::at_rest`]);
     /// `None` where [`AtRestBadge`] says none is taken.
     at_rest: Option<AtRestBadge>,
-    /// **The aggregate the run's own gather produced**, in the
+    /// **The aggregate the check seam's gather produced**, in the
     /// world's coordinates ([`crate::scene::product_in_world`]), kept so
     /// that a consumer which needs the product does not gather it a
     /// second time ([`DocSession::landed_body`]).
     ///
     /// `viewer/tests/landing_gathers.rs` counts the gathers of every
     /// path that must not pay one, so a change that made
-    /// [`DocSession::landed_body`] gather, or that stopped `land`
+    /// [`DocSession::landed_body`] gather, or that stopped `settle`
     /// keeping the body, reds there.
     body: Arc<AtRestBody<f64>>,
 }
@@ -1351,10 +1356,11 @@ impl core::fmt::Debug for LandedRun {
         let mut out = f.debug_struct("LandedRun");
         out.field("generation", generation);
         match gather {
-            Ok(Gathered { at_rest, body: _ }) => out
+            None => out.field("gather", &format_args!("<owed>")),
+            Some(Ok(Gathered { at_rest, body: _ })) => out
                 .field("at_rest", at_rest)
                 .field("body", &format_args!("<Body>")),
-            Err(fault) => out.field("fault", fault),
+            Some(Err(fault)) => out.field("fault", fault),
         };
         out.field("names_parts", names_parts);
         out.field("clearances", clearances);
@@ -1379,6 +1385,8 @@ impl core::fmt::Debug for LandedRun {
 /// into the landing under its generation ([`DocSession::settle`]).
 #[derive(Debug)]
 pub enum Owed {
+    /// The product, and the checks at rest over it.
+    Checks(CheckDone),
     /// The coincidence door's findings.
     Door(DoorDone),
     /// The certifying scalar's clearance answers.
@@ -1556,6 +1564,7 @@ impl DocSession {
             tol,
             gesture: g1::Slot::closed(),
             eval,
+            checker: Box::new(InlineChecker::new()),
             door: Box::new(InlineProver::new()),
             certifier: Box::new(InlineCertifier::new()),
             ranger: Box::new(InlineRanger::new()),
@@ -1615,6 +1624,16 @@ impl DocSession {
             self.reread_store(None);
             self.request_eval();
         }
+    }
+
+    /// This session with each landing's product gathered and checked
+    /// through `checker`, in place of the inline seam [`DocSession::new`]
+    /// gives it, which does both inside [`DocSession::pump`]. Taken before
+    /// the first pump: a job the replaced seam holds is dropped with it.
+    #[must_use]
+    pub fn with_checker(mut self, checker: Box<dyn CheckService>) -> Self {
+        self.checker = checker;
+        self
     }
 
     /// This session with its coincidence door run through `door`, in
@@ -2091,20 +2110,40 @@ impl DocSession {
     /// not — every class, whichever channel reports it
     /// (`frame::badge_site` decides that).
     ///
-    /// `None` both when the product is well formed and when nothing
-    /// has landed yet; [`DocSession::landed_pair`] distinguishes those.
+    /// `None` when the product is well formed, when nothing has landed
+    /// yet ([`DocSession::landed_pair`]) and while it is being gathered
+    /// ([`DocSession::checking`]).
     pub fn product_fault(&self) -> Option<&ProductError> {
-        self.derived.landed.as_ref()?.gather.as_ref().err()
+        self.derived
+            .landed
+            .as_ref()?
+            .gather
+            .as_ref()?
+            .as_ref()
+            .err()
+    }
+
+    /// **Whether the landed run's product is still being gathered and
+    /// checked** ([`crate::evalseam::CheckService`]): until it is,
+    /// [`Self::product_fault`], [`Self::at_rest`] and [`Self::landed_body`]
+    /// answer `None` for want of an answer, and [`Self::checks`] reads
+    /// every check pending.
+    pub fn checking(&self) -> bool {
+        self.derived
+            .landed
+            .as_ref()
+            .is_some_and(|run| run.gather.is_none())
     }
 
     /// The at-rest badge for the landed pair ([`AtRestBadge`]),
-    /// when [`AtRestBadge`] says one is taken. `None` otherwise, and
-    /// before anything lands.
+    /// when [`AtRestBadge`] says one is taken. `None` otherwise, before
+    /// anything lands, and while it is being checked.
     pub fn at_rest(&self) -> Option<&AtRestBadge> {
         self.derived
             .landed
             .as_ref()?
             .gather
+            .as_ref()?
             .as_ref()
             .ok()?
             .at_rest
@@ -2147,7 +2186,7 @@ impl DocSession {
     /// tessellated from.
     ///
     /// **Handed over rather than re-derived**, and **free to ask**:
-    /// this is a borrow of what the landing already gathered, never a
+    /// this is a borrow of what the check seam gathered, never a
     /// gather of its own. On this lane's 165-body, 990-face
     /// measurement a gather is 87 ms; handing this body on is an
     /// `Arc` clone.
@@ -2160,17 +2199,19 @@ impl DocSession {
     /// work has filed against this probe. A read that a background
     /// thread cannot make is a read that forecloses its own future.
     ///
-    /// `None` has two causes and they are not the same question:
-    /// nothing has landed, or the gather REFUSED, so no product exists
-    /// ([`DocSession::product_fault`] says so).
+    /// `None` has three causes and they are not the same question:
+    /// nothing has landed, the product is still being gathered
+    /// ([`DocSession::checking`]), or the gather REFUSED, so no product
+    /// exists ([`DocSession::product_fault`] says so).
     pub fn landed_body(&self) -> Option<&AtRestBody<f64>> {
-        Some(&self.derived.landed.as_ref()?.gather.as_ref().ok()?.body)
+        let gather = self.derived.landed.as_ref()?.gather.as_ref()?;
+        Some(&gather.as_ref().ok()?.body)
     }
 
     /// The advisory-check report for the landed pair — findings in
     /// deterministic order, the residents that were configured `Off`,
-    /// and the coincidence door while it runs at rest
-    /// ([`ChecksReport::pending`]). `None` before anything lands, or
+    /// and what still runs at rest ([`ChecksReport::pending`]): every check
+    /// until the landing's are in, then the coincidence door. `None` before anything lands, or
     /// when the registry refused (which is distinct from an empty
     /// report: "not checked" and "checked and fine" are different
     /// answers).
@@ -2811,16 +2852,13 @@ impl DocSession {
         }
     }
 
-    /// The property rows as the panel LAYS THEM OUT — [`Self::slot_rows`]
-    /// folded so that the three components of a 3-vector arrive as one
-    /// group ([`crate::props::group_rows`]).
-    ///
-    /// A second door rather than a replacement because the two answer
-    /// different questions: a test asserting what a node's slots are
-    /// wants the flat list, and a panel deciding how many lines to draw
-    /// wants this. Both are the same rows — the grouping only bundles.
-    pub fn slot_groups(&self) -> Vec<props::SlotGroup> {
-        props::group_rows(self.slot_rows())
+    /// Settle the landed run's product and checks, where they are in.
+    /// [`DocSession::pump`] does it for the run it lands; a reader that
+    /// wants the run before that one's calls this first.
+    pub fn settle_checks(&mut self) {
+        while let Some(done) = self.checker.poll() {
+            self.settle(Owed::Checks(done));
+        }
     }
 
     /// Take whatever the seam has finished, discarding results for
@@ -2834,6 +2872,8 @@ impl DocSession {
             landings.push(self.land(done));
         }
         self.judge_selection();
+        // The checks before the door, whose job they hand on.
+        self.settle_checks();
         while let Some(done) = self.door.poll() {
             self.settle(Owed::Door(done));
         }
@@ -2847,14 +2887,15 @@ impl DocSession {
         landings
     }
 
-    /// **Settles an answer the landing owed into it** — the coincidence
-    /// door's into the checks report it was split from, the certified
-    /// clearances into the landing's rows — and only into that landing:
-    /// an answer for a landing since replaced, or one the next request
+    /// **Settles an answer the landing owed into it** — its product and
+    /// its checks report, the coincidence door's findings into the report
+    /// they were split from, the certified clearances into the landing's
+    /// rows — and only into that landing: an answer for a landing since replaced, or one the next request
     /// canceled, is dropped, and a second answer for one already settled
     /// is dropped too.
     pub fn settle(&mut self, owed: Owed) {
         let generation = match &owed {
+            Owed::Checks(done) => done.generation,
             Owed::Door(done) => done.generation,
             Owed::Certify(done) => done.generation,
         };
@@ -2867,6 +2908,41 @@ impl DocSession {
             return;
         };
         match owed {
+            Owed::Checks(done) => {
+                let Some(ProductRead { body, checks }) = done.read.filter(|_| run.gather.is_none())
+                else {
+                    return;
+                };
+                // A refusal of the registry itself leaves no report rather
+                // than a clean one — "not checked" is not "checked and
+                // fine" — and is kept, so the chrome can say the checks
+                // refused rather than that they did not run.
+                let (ran, refused) = match checks {
+                    Some(Ok(ran)) => (Some(ran), None),
+                    Some(Err(refusal)) => (None, Some(refusal)),
+                    None => (None, None),
+                };
+                let (report, door) =
+                    ran.map_or((None, None), |(report, door)| (Some(report), door));
+                run.gather = Some(body.map(|body| Gathered {
+                    at_rest: report.as_ref().map(AtRestBadge::of),
+                    body,
+                }));
+                run.checks = report;
+                run.checks_refused = refused;
+                // **The door runs at rest**: the report reads it pending
+                // until its job settles. A newer request has canceled
+                // this landing's door already ([`Self::request_eval`]).
+                if let Some(job) = door
+                    && generation == self.generation
+                {
+                    self.door.submit(DoorRequest {
+                        generation,
+                        doc: Arc::clone(&run.doc),
+                        job,
+                    });
+                }
+            }
             Owed::Door(done) => {
                 if let (Some(report), Ok(findings)) = (run.checks.as_mut(), done.findings)
                     && report.pending.contains(&CheckId::UnprovenCoincidence)
@@ -2929,9 +3005,9 @@ impl DocSession {
             self.exhausted = Some(out);
             return Landing::Exhausted(out);
         }
-        let Some(ProductRead { body, checks }) = done.product else {
+        if !done.completed() {
             return Landing::Canceled;
-        };
+        }
         // The run resolved against the folder as it is now, which may be
         // later than the read: where it contradicts the read, the read is
         // stale, and is taken again before anything is read off it.
@@ -2941,29 +3017,15 @@ impl DocSession {
         let doc: &Doc<ProfileProgram> = &self.requested_doc;
         // Only a document that instantiates a part has a part to name.
         let names_parts = instantiates_a_part(doc);
-        // **The door runs at rest**: the report reads it pending until
-        // the job lands ([`DocSession::settle`]).
-        // A refusal of the registry itself leaves no report rather than
-        // a clean one — "not checked" is not "checked and fine" — and is
-        // kept, so the chrome can say the checks refused rather than
-        // that they did not run.
-        let (checks, checks_refused) = match checks {
-            Some(Ok(ran)) => (Some(ran), None),
-            Some(Err(refusal)) => (None, Some(refusal)),
-            None => (None, None),
-        };
-        let (checks, door) = checks.map_or((None, None), |(report, door)| (Some(report), door));
-        let gather = body.map(|body| Gathered {
-            at_rest: checks.as_ref().map(AtRestBadge::of),
-            body,
+        // **The picture lands and its checks follow it**: the product is
+        // gathered and checked at rest, and until that settles the report
+        // reads every check pending ([`DocSession::settle`]).
+        self.checker.submit(CheckRequest {
+            generation: done.generation,
+            doc: Arc::clone(&self.requested_doc),
+            evaluation: Arc::clone(&done.evaluation),
+            tol: self.tol,
         });
-        if let Some(job) = door {
-            self.door.submit(DoorRequest {
-                generation: done.generation,
-                doc: Arc::clone(&self.requested_doc),
-                job,
-            });
-        }
         // **A clearance is certified at rest**: at `f64` it reads the
         // third state, so the landing owes the certifying scalar's
         // answer, and until it settles its rows read the answer the
@@ -2999,9 +3061,9 @@ impl DocSession {
             evaluation: done.evaluation,
             doc: Arc::clone(&self.requested_doc),
             generation: done.generation,
-            gather,
-            checks,
-            checks_refused,
+            gather: None,
+            checks: Some(owed_report(&self.requested_doc)),
+            checks_refused: None,
             names_parts,
             clearances,
             kept,
@@ -3506,10 +3568,9 @@ impl DocSession {
             SessionOp::AddExtrude { profile, distance } => self.add_extrude(profile, distance),
             SessionOp::AddRevolve {
                 profile,
-                axis_through,
-                axis_heading,
+                axis,
                 angle,
-            } => self.add_revolve(profile, axis_through, axis_heading, angle),
+            } => self.add_revolve(profile, axis, angle),
             SessionOp::AddTube {
                 major_radius,
                 window,
@@ -3644,12 +3705,16 @@ impl DocSession {
     /// The arm is the LANDING's shape, and it is read here because
     /// here is where that shape is known.
     /// [`crate::evalseam::FitSubject::Landed`] hands on the body the
-    /// landing already gathered — an `Arc` clone, per
+    /// check seam gathered — an `Arc` clone, per
     /// [`DocSession::landed_body`] — so this costs this thread nothing.
+    /// **The picture does not wait for the checks**, so while that gather
+    /// is not in the fit makes one of its own
+    /// ([`crate::evalseam::FitSubject::Ungathered`]).
     ///
-    /// `None` before anything lands, and for a landing whose gather
-    /// REFUSED ([`DocSession::product_fault`]): the budget prices the
-    /// gathered product, and there is none. The index still draws the
+    /// `None` before anything lands, for a document that names no
+    /// product, and for a landing whose gather REFUSED
+    /// ([`DocSession::product_fault`]): the budget prices the gathered
+    /// product, and there is none. The index still draws the
     /// copies that have a value, unbudgeted
     /// (`work/vgeom/a-document-with-one-failed-copy-opens-with-no-display-budget.md`).
     pub fn fit_request(
@@ -3658,8 +3723,15 @@ impl DocSession {
     ) -> Option<crate::evalseam::FitRequest> {
         let run = self.derived.landed.as_ref()?;
         let subject = match &run.gather {
-            Err(_) => return None,
-            Ok(Gathered { body, .. }) => crate::evalseam::FitSubject::Landed(Arc::clone(body)),
+            Some(Err(_)) => return None,
+            Some(Ok(Gathered { body, .. })) => {
+                crate::evalseam::FitSubject::Landed(Arc::clone(body))
+            }
+            None if run.doc.product().is_none() => return None,
+            None => crate::evalseam::FitSubject::Ungathered {
+                doc: Arc::clone(&run.doc),
+                evaluation: Arc::clone(&run.evaluation),
+            },
         };
         Some(crate::evalseam::FitRequest {
             generation: run.generation,
@@ -5247,20 +5319,18 @@ impl DocSession {
         Ok(creating(move |run| run.insert(node)))
     }
 
-    /// Insert one revolve of an existing profile about an axis line in
-    /// its own plane ([`SessionOp::AddRevolve`]).
+    /// Insert one revolve of an existing profile about a line in
+    /// its coordinates ([`SessionOp::AddRevolve`]).
     fn add_revolve(
         &self,
         profile: RecipeNodeId,
-        axis_through: [Formula; 2],
-        axis_heading: Formula,
+        axis: pncad::document::Pose2Def<Formula>,
         angle: Formula,
     ) -> Result<Creating, Refusal> {
         self.require_kind(profile, NodeKindWanted::Profile)?;
         let node = Node::Revolve {
             profile: profile.into(),
-            axis_through,
-            axis_heading,
+            axis: axis.into(),
             angle,
         };
         Ok(creating(move |run| run.insert(node)))
@@ -7566,12 +7636,16 @@ impl DocSession {
         let Some(landed) = &self.derived.landed else {
             return crate::placement::Raised::default();
         };
-        let gather = landed.gather.as_ref().err().map(ProductError::kind);
-        product::Faults::of(doc, ev, self.tol).raised_since(&product::Faults::landed(
-            &landed.doc,
-            &landed.evaluation,
-            gather,
-        ))
+        let was = match &landed.gather {
+            Some(gather) => product::Faults::landed(
+                &landed.doc,
+                &landed.evaluation,
+                gather.as_ref().err().map(ProductError::kind),
+            ),
+            // Its own gather is not in yet, so it is made here.
+            None => product::Faults::of(&landed.doc, &landed.evaluation, self.tol),
+        };
+        product::Faults::of(doc, ev, self.tol).raised_since(&was)
     }
 
     /// The landed evaluation, what a scratch run starts from.
@@ -9595,6 +9669,21 @@ fn face_named(
     Some((read, entity, name))
 }
 
+/// **The report of a landing whose checks are not in**: no finding, and
+/// every check that is not off pending.
+fn owed_report(doc: &Doc<ProfileProgram>) -> ChecksReport {
+    let cfg = crate::evalseam::checks_config();
+    let (skipped, pending) = CheckId::ALL
+        .into_iter()
+        .partition(|&check| cfg.severity(check) == pncad::document::Severity::Off);
+    ChecksReport {
+        document: doc.id(),
+        findings: Vec::new(),
+        skipped,
+        pending,
+    }
+}
+
 /// **Whether a landed run holds a clearance requirement the certifying
 /// scalar answers**: a clearance verdict `evaluation` holds — at `f64`,
 /// the third state the certifying scalar decides. One whose seats did
@@ -9712,7 +9801,7 @@ pub enum Backing {
 /// a second time here.
 ///
 /// The `_` arms, one reason each: `tol` is `Tol(())`, a ZST with
-/// no content to print; `eval`, `door`, `certifier` and `ranger` are `dyn`
+/// no content to print; `eval`, `checker`, `door`, `certifier` and `ranger` are `dyn`
 /// services and implement no `Debug`; `requested_doc` is a whole recipe
 /// DAG; and `display` is
 /// not derived from the document, is as large as the document's hidden
@@ -9732,6 +9821,7 @@ impl core::fmt::Debug for DocSession {
             tol: _,
             gesture,
             eval: _,
+            checker: _,
             door: _,
             certifier: _,
             ranger: _,
