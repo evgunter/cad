@@ -409,6 +409,58 @@ fn a_side_along_an_edge_the_pair_does_not_share_is_no_seam_of_it() {
     assert_eq!(seam_of(&x, &near, &px, &read(&other)), None, "another edge");
 }
 
+/// The face points beside `v` at azimuth `at`, past both arcs of the row's
+/// parallel, have no arc by them: `0.19` and more from every point of both.
+/// The parallel's radius is 2 at the tube's top, and of the arcs' points the
+/// one at 1.5 is the nearest to azimuth 1.6; a face point `0.1` rad of the
+/// tube off the parallel is no nearer to it.
+fn no_arc_beside(at: f64, v: f64) {
+    for off in [0.0, 0.05, 0.1] {
+        let gap = (on_ring(at, v + off) - on_ring(1.5, v)).norm();
+        assert!(certified_lo(gap) > 0.19, "no arc is there: {gap:?}");
+    }
+}
+
+/// The cell `ulps` of one wide from azimuth `at`, `0.1` rad either side of
+/// `v`.
+fn narrow(at: f64, ulps: u32, v: f64) -> ChartRect {
+    let wide = f64::from(ulps) * f64::EPSILON;
+    ((at, at + wide), (v - 0.1, v + 0.1))
+}
+
+/// **A cell past both arcs wide enough for their reach to be read claims no
+/// side** ([`meets`], [`reaching_ranges`]): neither arc reaches into its
+/// azimuths, so their line is no line of the cell, and it is presented with
+/// no zero, over every face point it holds and none outside itself. That is
+/// what holds there: the face runs on, and no point of an arc is by it
+/// ([`no_arc_beside`]). Red if every range is read as reaching the cell: the
+/// line then cuts it, on a side no arc covers.
+#[test]
+fn a_wide_cell_past_both_arcs_claims_no_side() {
+    let s = ring(2.0);
+    let v = FRAC_PI_2;
+    let b = along_both([((0.2, 0.7), [2, 1]), ((0.7, 1.5), [1, 3])], v, true);
+    let local = at_the_corner();
+    no_arc_beside(1.6, v);
+    let cell = narrow(1.6, 40, v);
+    let read = on_wall(&s, &b, &local, (&[0, 1], &[vertex(1)]), cell);
+    let Ok(Presentation::Of(q)) = read else {
+        panic!("not read: {:?}", read.err());
+    };
+    assert!(matches!(q.zero, Zero::None), "{:?}", q.zero);
+    assert_eq!(q.x, cell.0, "the cell's azimuths");
+    assert!(
+        q.y.0 <= v && v + 0.1 <= q.y.1,
+        "the face's points: {:?}",
+        q.y
+    );
+    assert!(
+        cell.1.0 <= q.y.0 && q.y.1 <= cell.1.1,
+        "the cell: {:?}",
+        q.y
+    );
+}
+
 /// **A side of no width has no parameters** ([`has_width`]): in a cell
 /// sixteen ulps of one wide [`covered`] reads the side's middle alone, so the
 /// side on the two arcs is said to lie on them and nothing is said of its ends.
@@ -417,27 +469,17 @@ fn a_side_along_an_edge_the_pair_does_not_share_is_no_seam_of_it() {
 /// side's width is not asked. As thin a cell a tenth of a radian past the arcs
 /// has no side on them, and is a cell not read, [`Unpresented::Local`] and no
 /// axis named ([`sides_are_the_faces`]), so it certifies nothing: the face runs
-/// on there, its points in the cell `0.19` and more from every point of both
-/// arcs.
+/// on there with no arc by it ([`no_arc_beside`]).
 #[test]
 fn a_side_of_no_width_has_no_parameters() {
     let s = ring(2.0);
     let v = FRAC_PI_2;
     let b = along_both([((0.2, 0.7), [2, 1]), ((0.7, 1.5), [1, 3])], v, true);
     let local = at_the_corner();
-    // The parallel's radius is 2 at the tube's top, and of the arcs' points
-    // the one at 1.5 is the nearest to azimuth 1.6. A face point within the
-    // cell, `0.1` rad of the tube off the parallel, is no nearer to it.
-    for off in [0.0, 0.05, 0.1] {
-        let gap = (on_ring(1.6, v + off) - on_ring(1.5, v)).norm();
-        assert!(certified_lo(gap) > 0.19, "no arc is there: {gap:?}");
-    }
+    no_arc_beside(1.6, v);
     let read = |at: f64, ulps: u32| {
-        let cell = (
-            (at, at + f64::from(ulps) * f64::EPSILON),
-            (v - 0.1, v + 0.1),
-        );
-        on_wall(&s, &b, &local, (&[0, 1], &[vertex(1)]), cell)
+        let near: (&[usize], &[VertexKey]) = (&[0, 1], &[vertex(1)]);
+        on_wall(&s, &b, &local, near, narrow(at, ulps, v))
     };
     let past = read(1.6, 16);
     assert!(
