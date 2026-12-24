@@ -3269,6 +3269,10 @@ pub(crate) struct CollinearOverlap<T: Real> {
 /// # Errors
 ///
 /// The escalation of whether they overlap.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F54): the pose's route parts the lanes' vectors, so its verdicts stay off; where the overlap is undecided its escalations are the node's cue, where it is decided, by the pose or by the chain's definite none, they were superseded by the decision"
+)]
 fn edges_overlap<T: geom::StoresFoot>(
     body: &Body<T>,
     ea: &EdgeGeo<T>,
@@ -3332,6 +3336,7 @@ pub(crate) fn collinear_overlaps<T: geom::StoresFoot + Bounds>(
                 let met = read.as_ref().ok().map(Option::as_ref);
                 (met_or_clear(met).0, read)
             });
+            // question-mark: not-a-search — every overlap is listed, so every pair is needed
             if let Some(span) = read.map_err(|why| (edges, why))? {
                 found.push(CollinearOverlap {
                     edges,

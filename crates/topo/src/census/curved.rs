@@ -809,7 +809,7 @@ pub(super) fn segments_meeting<T: geom::StoresFoot>(
 /// **Whether two line edges share a run of positive length**, by the reading
 /// [`segments_meeting`] makes of the pair, with nothing asked about where
 /// else they meet. The pose of the two lines answers
-/// ([`geom_brep::curve_pair::pose`]), and it reads no span's end against the
+/// ([`geom_brep::curve_pair::pose()`]), and it reads no span's end against the
 /// other edge, so an end in the band's gap refuses a meeting and nothing
 /// here. Only of two edges on one line that overlap by no definite length do
 /// the ends say whether there is a run, and there the whole meeting is read.
@@ -831,7 +831,7 @@ pub(super) fn segments_share_a_run<T: geom::StoresFoot>(
     );
     match pose(&a, &b, band) {
         Ok(Pose::Run { .. }) => Ok(true),
-        Ok(Pose::Coincident { .. }) => geom_brep::curve_pair::meet(&a, &b, band)
+        Ok(Pose::Coincident { .. }) => meet_unlogged(&a, &b, MeetingAsked::Whether, band)
             .map(|met| met.shares_a_run())
             .map_err(|refusal| refusal.fault),
         Ok(Pose::Tangent(_) | Pose::Generic(_) | Pose::Apart) => Ok(false),
