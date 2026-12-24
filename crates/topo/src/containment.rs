@@ -1512,7 +1512,7 @@ pub(crate) fn conic_floor(
 ) -> Option<Interval> {
     let (carrier, &span) = edge.parts();
     carrier.conic()?;
-    let hi = geom::carrier_speed::speed_range(carrier).1;
+    let hi = geom::carrier_speed::speed_sup(carrier);
     let whole = carrier.point_walk(q, span, hi, |p| geom::PieceStep::Stop(p.gap - p.reach));
     whole.ok().flatten()
 }
