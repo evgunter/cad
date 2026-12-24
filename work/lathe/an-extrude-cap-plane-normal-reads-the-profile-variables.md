@@ -9,6 +9,7 @@ cost: M
 refs: [5587]
 closed: 2026-12-24
 branch: lathe/extrude-cap-is-the-frames-plane
+pr: 10334
 ---
 
 ## What

@@ -8,6 +8,7 @@ priority: P1
 cost: M
 closed: 2026-12-24
 branch: lathe/extrude-cap-is-the-frames-plane
+pr: 10334
 ---
 
 Found by the designer pair on MSOLVE's `a-plane-poses-foot-outgrows-the-coincidence-doors-budget` (record on `analysis/design-fork/msolve-plane-foot-sym-budget`), and filed by its implementer on PR 5624.
