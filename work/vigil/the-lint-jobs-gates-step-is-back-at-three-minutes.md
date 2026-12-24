@@ -2,10 +2,11 @@
 id: the-lint-jobs-gates-step-is-back-at-three-minutes
 kind: issue
 title: The lint job's gates step is back at three minutes, from one in November
-status: open
+status: review
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: M
+branch: vigil/gates-step-1224
 ---
 
 PR 7439 took `gates (scripts/gates)` from about seven minutes to 1:06
