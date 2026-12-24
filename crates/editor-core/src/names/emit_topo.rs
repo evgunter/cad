@@ -1325,15 +1325,16 @@ fn name_split_edges_vertices<T: Decide>(
             }
             // A vertex the split minted: the original's record lives in
             // whichever side kept it.
+            // Where neither did, its kill recorded it.
             let parent_edge = through_conventional.or_else(|| {
                 sides
                     .iter()
                     .find_map(|sb| match sb.body.vertex_provenance_of(src) {
-                        Some(Provenance::SplitEdge { edge }) => {
-                            Some(chase_split_edge_to_table(sides, target_table, *edge))
-                        }
+                        Some(Provenance::SplitEdge { edge }) => Some(*edge),
                         _ => None,
                     })
+                    .or_else(|| naming.killed_crossings.get(&src).copied())
+                    .map(|e| chase_split_lineage(sides, target_table, &naming.joined_lineage, e))
             });
             let Some(parent_edge) = parent_edge else {
                 unreachable!(
@@ -2383,8 +2384,78 @@ fn name_boolean_edges<T: Decide>(
         .map(|j| naming.joined_edge(j.kept))
         .filter(|&e| body.get_edge(e).is_some())
         .collect();
+    // A GRAFTED B side chases in the result body — the graft forwards
+    // every record into result keys — stopping at the first key whose B
+    // preimage B's table names, and reads the root back to B. A B
+    // ancestor that died before the graft is a dead result key with a
+    // `graft_dead_edges` row, so the walk still reaches it; where the
+    // chain breaks at a fragment killed PRE-graft (the middle of a
+    // doubly-pierced edge), the walk goes on in B's keys through the
+    // hops the kill dropped (`KilledSplits`). A walk that leaves the
+    // graft rows is a record the graft did not forward, and refuses.
+    let killed = KilledSplits::of(naming);
+    let chase_b = |e: EdgeKey| -> Result<EdgeKey, NamingError> {
+        let named_in_b = |k: &EdgeKey| b.table.name_of(&ent(0, EntityKey::Edge(*k))).is_some();
+        let root = body.split_root(e, |r| lineage_inv.get(&r).is_none_or(named_in_b))?;
+        let kb = lineage_inv
+            .get(&root)
+            .copied()
+            .ok_or(bug("a grafted edge's split lineage left the graft rows"))?;
+        Ok(chase_edge_to_table(b.body, b.table, &killed.graft_b, kb))
+    };
+    // The operand edge `e` was split off, a join's kills read through the
+    // record they left, and whether its operand's table names it. The
+    // chase is decided by where the side's keys live, not by which side it
+    // is: an operand whose clone IS the arena has its lineage in the
+    // arena's own provenance, so its edge chases there — A in an A-clone or
+    // grafted result, B in a B-clone one. Only a grafted side needs
+    // `chase_b`'s bridge.
+    let root_of = |e: EdgeKey| -> Result<(OpSide<EdgeKey>, bool), NamingError> {
+        let mut at = e;
+        while body.get_edge(at).is_none()
+            && let Some(&from) = naming.killed_lineage.get(&at)
+        {
+            at = from;
+        }
+        let (side, space) = operand_key(naming, inv_edges, at);
+        let (op, k) = side.of(a, b);
+        let root = side.with(match space {
+            KeySpace::Arena => chase_edge_to_table(body, op.table, &killed.arena, k),
+            KeySpace::Graft => chase_b(at)?,
+        });
+        let (op, k) = root.of(a, b);
+        Ok((
+            root,
+            op.table.name_of(&ent(0, EntityKey::Edge(k))).is_some(),
+        ))
+    };
+    let covers = topo::join_covers(&naming.edge_joins);
     for &e in &joined {
-        match joined_cover(e, body, a, b, inc, descend_face, held_faces, bnd)? {
+        // A spline places no point to read the operand edges along: what the
+        // join covers is read off its record.
+        let cover = if let EdgeCarrier::Unread = EdgeCarrier::of_edge(body, e)? {
+            let pieces = covers.get(&e).map_or(&[][..], Vec::as_slice);
+            let mut roots = BTreeSet::new();
+            let mut whole = true;
+            for &p in pieces {
+                let (root, named) = root_of(p)?;
+                whole &= named && !seam_set.contains(&p);
+                roots.insert(root);
+            }
+            match (whole, roots.len()) {
+                (true, 1) => JoinedCover::One(
+                    roots
+                        .into_iter()
+                        .next()
+                        .ok_or(bug("one operand edge covers a joined edge and is none"))?,
+                ),
+                (true, 2..) => JoinedCover::Set(roots.into_iter().collect()),
+                _ => JoinedCover::Faces,
+            }
+        } else {
+            joined_cover(e, body, a, b, inc, descend_face, held_faces, bnd)?
+        };
+        match cover {
             JoinedCover::Faces => {
                 joined_faces.insert(e);
             }
@@ -2424,42 +2495,12 @@ fn name_boolean_edges<T: Decide>(
     }
 
     // ---- Operand-descended edges, grouped by (side, root). ----
-    // A GRAFTED B side chases in the result body — the graft forwards
-    // every record into result keys — stopping at the first key whose B
-    // preimage B's table names, and reads the root back to B. A B
-    // ancestor that died before the graft is a dead result key with a
-    // `graft_dead_edges` row, so the walk still reaches it; where the
-    // chain breaks at a fragment killed PRE-graft (the middle of a
-    // doubly-pierced edge), the walk goes on in B's keys through the
-    // hops the kill dropped (`KilledSplits`). A walk that leaves the
-    // graft rows is a record the graft did not forward, and refuses.
-    let killed = KilledSplits::of(naming);
-    let chase_b = |e: EdgeKey| -> Result<EdgeKey, NamingError> {
-        let named_in_b = |k: &EdgeKey| b.table.name_of(&ent(0, EntityKey::Edge(*k))).is_some();
-        let root = body.split_root(e, |r| lineage_inv.get(&r).is_none_or(named_in_b))?;
-        let kb = lineage_inv
-            .get(&root)
-            .copied()
-            .ok_or(bug("a grafted edge's split lineage left the graft rows"))?;
-        Ok(chase_edge_to_table(b.body, b.table, &killed.graft_b, kb))
-    };
     let mut groups: BTreeMap<OpSide<EdgeKey>, Vec<EdgeKey>> = BTreeMap::new();
     for (e, _) in body.edges() {
         if seam_set.contains(&e) || joined_named(&e) {
             continue;
         }
-        // The split-lineage chase is decided by where the side's keys
-        // live, not by which side it is: an operand whose clone IS the
-        // arena has its lineage in the arena's own provenance, so its
-        // edge chases there — A in an A-clone or grafted result, B in a
-        // B-clone one. Only a grafted side needs `chase_b`'s bridge.
-        let (side, space) = operand_key(naming, inv_edges, e);
-        let (op, k) = side.of(a, b);
-        let root_key = match space {
-            KeySpace::Arena => chase_edge_to_table(body, op.table, &killed.arena, k),
-            KeySpace::Graft => chase_b(e)?,
-        };
-        let root = side.with(root_key);
+        let (root, named) = root_of(e)?;
         // The chase reads every split the reduction made, a killed
         // piece's included, so a root no operand table names was not
         // split off an operand edge: a join-minted crossing chord that
@@ -2467,10 +2508,7 @@ fn name_boolean_edges<T: Decide>(
         // operand's own faces) — a DERIVED seam edge, named by its
         // adjacent faces' descent like any seam. So is an edge a join
         // made that its operand edges do not cover (`joined_cover`).
-        let (op, k) = root.of(a, b);
-        let resolves =
-            op.table.name_of(&ent(0, EntityKey::Edge(k))).is_some() && !joined_faces.contains(&e);
-        if resolves {
+        if named && !joined_faces.contains(&e) {
             groups.entry(root).or_default().push(e);
         } else {
             match chord_kind(e)? {
@@ -2775,8 +2813,8 @@ fn name_boolean_vertices<T: Decide>(
     // The operand edges of a joined edge's set that hold vertex `v`, each
     // with its name in its operand's table: A's where any does, else
     // B's. A vertex cites an edge it lies on, never the whole set (N2).
-    // On a spline the vertex is placed as the end of the joined edge `e` it
-    // is, by the spans the pieces state.
+    // On a spline, which places no point, the vertex is read as the end of
+    // the joined edge `e` it is ([`end_holder`]).
     let set_holding = |v: VertexKey,
                        e: EdgeKey,
                        set: &[OpSide<EdgeKey>]|
@@ -2786,21 +2824,7 @@ fn name_boolean_vertices<T: Decide>(
             (r, op.body, k)
         });
         let held = match EdgeCarrier::of_edge(body, e)? {
-            EdgeCarrier::Unread => {
-                let track = Track::of_edge(body, e)?;
-                let at = if edge_ends(body, e).0 == v {
-                    EdgeEnd::Start
-                } else {
-                    EdgeEnd::Finish
-                };
-                let mut held = Vec::new();
-                for (r, source, k) in sources {
-                    if track.end_on(&carrier_arc(source, k), at, NameRead::OnMemberEdge, bnd)? {
-                        held.push(r);
-                    }
-                }
-                held
-            }
+            EdgeCarrier::Unread => vec![end_holder(body, (v, e), sources, bnd)?],
             EdgeCarrier::Straight(_) | EdgeCarrier::Curved(_) => {
                 edges_holding(vertex_point(body, v), sources, bnd)?
             }
@@ -4108,9 +4132,6 @@ pub(super) struct CarrierArc<T: Decide> {
     pub(super) mid: Point3<T>,
     pub(super) p1: Point3<T>,
     pub(super) closed: bool,
-    /// On a carrier that places no point (a spline), the carrier and the
-    /// edge's span on it.
-    pub(super) stored: Option<(geom::Curve3<T>, (T, T))>,
 }
 
 /// **An edge's span along its certified carrier** — [`Segment`]'s twin
@@ -4292,52 +4313,6 @@ impl<T: Decide> Track<T> {
         }))
     }
 
-    /// **Where `arc` lies along a carrier that places no point** (a
-    /// spline): by its own span, where it states this very carrier
-    /// ([`geom::Curve3::same_content`]), as two pieces of one stored edge
-    /// do. `None` where its carrier is of another kind, which runs along no
-    /// spline ([`EdgeCarrier::runs_with_as`]).
-    ///
-    /// # Errors
-    ///
-    /// [`NamingError::CarrierUnplaced`] where it states another spline:
-    /// whether the two run together is not read.
-    fn stored_span(&self, arc: &CarrierArc<T>) -> Result<Option<(T, T)>, NamingError> {
-        match &arc.stored {
-            None => Ok(None),
-            Some((carrier, (a, b))) if carrier.same_content(&self.carrier) => {
-                Ok(Some((*a - self.t0, *b - self.t0)))
-            }
-            Some(_) => Err(NamingError::CarrierUnplaced {
-                edge: self.edge,
-                carrier: self.carrier.kind(),
-            }),
-        }
-    }
-
-    /// Whether `arc`, on this edge's very carrier, holds the end of this
-    /// edge at `at` ([`Track::stored_span`]).
-    fn end_on(
-        &self,
-        arc: &CarrierArc<T>,
-        at: EdgeEnd,
-        read: NameRead,
-        bnd: geom_core::Band,
-    ) -> Result<bool, NamingError> {
-        let u = match at {
-            EdgeEnd::Start => T::zero(),
-            EdgeEnd::Finish => self.len,
-        };
-        for (lo, hi) in self.stretches_as(arc, read, bnd)?.unwrap_or_default() {
-            if self.sign_as(u - lo, read, bnd)? != Sign::Negative
-                && self.sign_as(hi - u, read, bnd)? != Sign::Negative
-            {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
     /// The stretches of offsets `arc` holds ([`Track::span_as`]): one on
     /// an open carrier; on a periodic one the arc and that arc a period
     /// back, so a stretch through the start reads whole on one side or
@@ -4349,16 +4324,8 @@ impl<T: Decide> Track<T> {
         read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Option<Vec<(T, T)>>, NamingError> {
-        let (lo, hi) = if places_points(&self.carrier) {
-            let Some((lo, hi, _)) = self.span_as(arc, read, bnd)? else {
-                return Ok(None);
-            };
-            (lo, hi)
-        } else {
-            let Some(span) = self.stored_span(arc)? else {
-                return Ok(None);
-            };
-            span
+        let Some((lo, hi, _)) = self.span_as(arc, read, bnd)? else {
+            return Ok(None);
         };
         Ok(Some(match self.period {
             None => vec![(lo, hi)],
@@ -4413,13 +4380,6 @@ impl<T: Decide> Track<T> {
             Ok(self.sign_as(p - q, read, bnd)? == Sign::Positive)
         })
     }
-}
-
-/// An end of an edge along its carrier.
-#[derive(Clone, Copy)]
-enum EdgeEnd {
-    Start,
-    Finish,
 }
 
 /// **An edge's line for the flush readings**: its [`Segment`] where it
@@ -4970,6 +4930,62 @@ pub(super) fn joined_along<T: Decide, K>(
     }
 }
 
+/// **Which of `set`, the operand edges a joined spline edge `e` lies
+/// along, holds its end `v`**: the one that ends there, else the one `e`
+/// ends inside, which is the one whose own ends are neither an end of `e`
+/// nor both joints with others of the set.
+///
+/// # Errors
+///
+/// [`NamingError::CarrierUnplaced`] where `e` ends inside two of them: a
+/// spline places no point, so which end is in which is not read.
+fn end_holder<'b, T: Decide + 'b, K: Copy>(
+    body: &Body<T>,
+    (v, e): (VertexKey, EdgeKey),
+    set: impl IntoIterator<Item = (K, &'b Body<T>, EdgeKey)>,
+    bnd: geom_core::Band,
+) -> Result<K, NamingError> {
+    let one = |p: Point3<T>, q: Point3<T>| {
+        decide(NameRead::OnMemberEdge, Margin::of((p - q).norm()), bnd)
+            .map(|s| s == Sign::Zero)
+            .map_err(NamingError::escalated)
+    };
+    let (e0, e1) = edge_ends(body, e);
+    let ends = [vertex_point(body, e0), vertex_point(body, e1)];
+    let at = vertex_point(body, v);
+    let set: Vec<(K, [Point3<T>; 2])> = set
+        .into_iter()
+        .map(|(k, source, r)| {
+            let (r0, r1) = edge_ends(source, r);
+            (k, [vertex_point(source, r0), vertex_point(source, r1)])
+        })
+        .collect();
+    let mut inside = Vec::new();
+    for (i, (k, [p0, p1])) in set.iter().enumerate() {
+        if one(*p0, at)? || one(*p1, at)? {
+            return Ok(*k);
+        }
+        let mut free = 2;
+        for p in [p0, p1] {
+            let mut met = one(*p, ends[0])? || one(*p, ends[1])?;
+            for (j, (_, qs)) in set.iter().enumerate() {
+                met |= i != j && (one(*p, qs[0])? || one(*p, qs[1])?);
+            }
+            free -= usize::from(met);
+        }
+        if free > 0 {
+            inside.push(*k);
+        }
+    }
+    match inside[..] {
+        [k] => Ok(k),
+        _ => Err(NamingError::CarrierUnplaced {
+            edge: e,
+            carrier: certified_curve(body, e).carrier().kind(),
+        }),
+    }
+}
+
 /// The edges of `set`, each with its source's body, that hold point
 /// `p` ([`edge_holds_as`] through [`NameRead::OnMemberEdge`]), in `set`'s order: a
 /// vertex of a joined edge cites the edges of its set it lies on, never
@@ -5006,10 +5022,6 @@ pub(super) fn carrier_arc<T: Decide>(body: &Body<T>, e: EdgeKey) -> CarrierArc<T
         mid,
         p1: vertex_point(body, v1),
         closed: v0 == v1,
-        stored: (!is_straight(body, e))
-            .then(|| certified_curve(body, e))
-            .filter(|c| !places_points(c.carrier()))
-            .map(|c| (c.carrier().clone(), c.params())),
     }
 }
 
@@ -7654,7 +7666,6 @@ mod track_cover {
             mid: c.eval(0.5 * (t0 + t1)),
             p1: c.eval(t1),
             closed: (t1 - t0 - TAU).abs() < 1e-12,
-            stored: None,
         }
     }
 
@@ -7681,7 +7692,6 @@ mod track_cover {
             mid: Point3::new(0.0, 2.0, 0.0),
             p1: Point3::new(-2.0, 0.0, 0.0),
             closed: false,
-            stored: None,
         };
         for vertex in [2.0, 5.5, 1.0, 4.0] {
             let t = track(vertex, vertex + TAU);
