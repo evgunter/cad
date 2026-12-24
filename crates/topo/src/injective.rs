@@ -49860,10 +49860,10 @@ mod presentation_rows {
     /// `a_rim_run_through_a_vertex_alone_…` against the plane `x = 1`, which it
     /// touches at the vertex, a wall there from the ray `+y`, along which the
     /// disc's upper arc is tied to it, round to a second edge at an angle.
-    /// Upright, or leaning over the disc's lower arc by sixty degrees, it is
-    /// certified. Leaning to four degrees off the lower arc's ray, to a hair
-    /// less than the band tells, or to that ray, it is not, for all the upper
-    /// arc's tie: red if the lower half is taken as parted with no reading.
+    /// Upright, or leaning over the disc's lower arc to as near as four degrees
+    /// off its ray, it is certified: it leaves the disc's plane there at order
+    /// one. Leaning to that ray, or to within what the band tells of it, it is
+    /// not, for all the upper arc's tie: red if the lower half is taken as parted with no reading.
     #[test]
     fn a_wall_that_leans_to_the_far_half_of_a_rim_is_not_parted_from_it() {
         let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
@@ -49891,7 +49891,7 @@ mod presentation_rows {
         for (angle, apart) in [
             (straight / 2.0, true),
             (straight * 2.0 / 3.0, true),
-            (straight - 0.07, false),
+            (straight - 0.07, true),
             (straight - 0.5 * band().zero(), false),
             (straight, false),
         ] {
