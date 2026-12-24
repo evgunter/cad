@@ -2124,3 +2124,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 11:50Z **`Crosses(Coincidence)` on cones, first facts:** the four equal-angle differences read it on the gate without any open PR (1e-12). The two near-coaxial ones are still open; the trace on 2d1d2417a8 and on main is building. 10264 and 10438 stay held for that.
 
 2026-12-24 11:53Z **PR 10466: both reviews in, coded, one list out.** Both approve with fixes; no false certificate in some 20,000 oracle cases at three ε. The fixes are rows: with the derivative read at a stretch's middle only, every row stays green, and one reviewer's tent wall is then held 29 ε off its plane. PR 10468's local pair starts.
+
+2026-12-24 11:54Z **Plane against cylinder at a node needs no unit of its own:** PR 10402 reads it in every tee, capped pair and tangent-rod `B ∖ A` traced. What it leaves is wall against wall: the ruling separator finishes the four tangent-rod `B ∖ A`, the `arc_pencil` call the tee's `A ∖ B`. Lens-node lane's order: 10175's push, one shared arc (M), ruling separator (H), cone chart, rod against a cone. 10402 goes up behind 10363.
