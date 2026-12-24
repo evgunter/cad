@@ -4552,7 +4552,7 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
 /// runs past the edge, and the two rows are compared, so both are read by
 /// their coefficients, which no joint's rounding is in.
 fn seam_params(e: &Rim, o: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
-    let ((ce, se), (co, so)) = (e.arc.as_ref()?, o.arc.as_ref()?);
+    let ((ce, se), (co, so)) = (e.over()?, o.over()?);
     let same = |a: Interval, b: Interval| {
         a.ends()
             .zip(b.ends())
