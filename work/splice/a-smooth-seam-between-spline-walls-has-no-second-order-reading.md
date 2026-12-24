@@ -89,3 +89,23 @@ With the interior-loop guard that reads a side two spline walls share (PR
 10458), the difference and the intersection of the pair build at 1e-9; the
 union stops here all the same. On main those two refuse at that guard
 (`FallbackExtentUnsupported`).
+
+## A pose of the side read at a smooth seam (from the touch lane; not re-run here)
+
+- The loft: degree 2 in v, circles of radius 1, 1.4, 1 at z = 0, 1, 2 on
+  the axis, each of two half circles from (r, 0) to (−r, 0). Its walls meet
+  at smooth seams at x = ±r and y = ±r.
+- The block: y from 1.4 to 3, x from −3 to 3, z from −1 to 5. Its face
+  touches the seam at (0, 1.4, 1), where the seam turns back from it.
+- All three ops at ε 1e-9: `Escalated { BisectorSide }` on
+  `EntersRead::Enters`, margin −6.0e-17. A bisector of a spline face has no
+  bend (`topo::bound_side`, `BoundSupport::Bisector`), so its tie with the
+  plane is not read one order down.
+- On main the seam edge refuses first, on `CompositeRead::PastTheBand`: a
+  spline edge that touches a plane has no reading. The touch lane has one,
+  not yet on a branch.
+- The answer: the loft stands on the block's face at one point. The
+  intersection is empty, the difference is the loft (volume about 10.1704),
+  and the union is two solids that touch there.
+
+Certifying a shared row in the describer does not reach this pose.
