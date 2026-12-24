@@ -2317,3 +2317,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 15:09Z **TIE-curve (nine tests), TIE-in-band (two) and PIERCE-WIDE pass on the gate at a644385f3ea:** off the landing list (census lane, 8589d68adaf). `a_parted_edges_crossing…` was never one of the nine; it goes to the two-cylinder-walls lane.
 
 2026-12-24 15:09Z **PR 10663 beside PR 10264, ruled local:** both readings stay (10264's alone frees 0 of the 84 tied unions, 10663's 82, both together 82). When 10264 reaches the gate with a merge of main, the two share one helper, with 10663's check of the ends in it, 10264's asked first. The vertex-inside-an-edge branch does not free the two bodies left over; being traced.
+
+2026-12-24 15:10Z **BOX-DOC's re-pin on main:** GREEN has an open P2 row on that test (its answer once differed by optimisation level). The last two nightlies build the body at three epsilon. The census lane pushes the one-assertion change with that evidence, if runs at opt 0 and 2 agree.
