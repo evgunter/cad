@@ -3453,7 +3453,9 @@ fn cone_cap_section<T: Decide>(
 ) -> Result<ConeCapSection<T>, ReplaceFaceError<T>> {
     let section = geom_brep::plane_cone_section(&cap.new, &cone.new, reach, band).map_err(
         |error| match error {
-            geom_brep::SectionError::Escalated(source) => ReplaceFaceError::Escalated { source },
+            geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
+                source: margin.reading(),
+            },
             geom_brep::SectionError::Spent(cap) => unreachable!(
                 "{edge:?}: a plane's section with a cone is a closed form, which spends no \
                  counted work, and {cap}"

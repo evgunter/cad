@@ -1133,7 +1133,9 @@ fn served_pair(
                 Err(geom_brep::SectionError::Escalated(source)) if at_file => {
                     Err(ambiguous(id, &source, file))
                 }
-                Err(geom_brep::SectionError::Escalated(source)) => Err(escalated(file, id, source)),
+                Err(geom_brep::SectionError::Escalated(margin)) => {
+                    Err(escalated(file, id, margin.reading()))
+                }
                 Err(geom_brep::SectionError::CoincidentSurfaces) => Err(unbuilt(
                     file,
                     id,
@@ -1200,7 +1202,7 @@ fn served_pair(
                 },
                 cause,
             ),
-            Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source),
+            Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source.reading()),
             Err(e) => match e.ran_out() {
                 Some(out) => spent(
                     file,
@@ -1303,8 +1305,8 @@ fn tangent(
                     crate::snap::UNCATALOGUED_LANE,
                 ));
             }
-            Err(geom_brep::TangentLocusError::Escalated(source)) => {
-                return Err(untouched(file, id, source));
+            Err(geom_brep::TangentLocusError::Escalated(margin)) => {
+                return Err(untouched(file, id, margin.reading()));
             }
             Err(geom_brep::TangentLocusError::Unsupported { what }) => {
                 return Err(unbuilt(
@@ -1327,7 +1329,7 @@ fn tangent(
             Ok(None) => geom_brep::shared_section_circle(sa, sb, band)
                 .map(|circle| circle.map(|circle| (Description::SharedRow, circle)))
                 .map_err(Err),
-            Err(geom_brep::SectionError::Escalated(source)) => Err(Err(source)),
+            Err(geom_brep::SectionError::Escalated(margin)) => Err(Err(margin.reading())),
             Err(e) => Err(Ok(e)),
         };
         match circle_at(eps_band) {

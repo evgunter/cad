@@ -113,7 +113,10 @@ fn every_carry_error_arm_ends_on_its_own_recourse() {
                 CarryError::Refused(refusal.clone()),
                 refusal.render(Reading::Build),
             ),
-            CarryErrorKind::Escalated => (CarryError::Escalated(diag), diag.to_string()),
+            CarryErrorKind::Escalated => (
+                CarryError::Escalated(geom_brep::CarryMargin::fixture(diag)),
+                diag.to_string(),
+            ),
             CarryErrorKind::Desync => (
                 CarryError::Desync("a component's tube pads no band"),
                 geom_core::KERNEL_DEFECT_ENDING.to_owned(),
