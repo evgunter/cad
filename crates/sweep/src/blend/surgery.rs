@@ -243,6 +243,7 @@ use super::open::planar::{
 };
 use super::open::ruled::{RuledPlan, ruled_phase};
 use super::reach::{Ask, RingOn, TakenRing, Unclear, sure};
+use super::trihedron::faces_of;
 use super::{
     BlendDecision, BlendError, BlendKind, BlendSite, Breach, UnbuiltEnd, carrier_frame_refused,
     classify,
@@ -379,14 +380,15 @@ pub(super) fn op(site: &'static str, source: topo::EulerOpError) -> BlendError {
 ///   or through a ring that is its own rim whole ([`RimShape::Ladder`]);
 /// - **each edge running off one of its vertices** (a seam, a meridian, an
 ///   edge between two mates), cut at the foot. Where the far end is a
-///   vertex of a second rim, as on a wall between two rims, that rim's
-///   walk splits the piece that is left: the ladder and the mixed rim
-///   read it off the vertex, and the annulus off the record of splits
-///   ([`live_fragment`]).
+///   vertex of a second rim, as on a wall between two rims, the piece
+///   that is left meets that vertex, and every walk reads it there.
 ///
 /// That the two bands' strips are apart on the shared face is geometry,
-/// and [`support_boundary_clearance`] reads it before any carve: each rim
-/// against the other at its trim.
+/// read before any carve by two meters: predicate 2's screen
+/// ([`super::battery::face_clearance`]) takes both setbacks off the gap
+/// between the two rims at its stations, which is what refuses bands
+/// that have passed one another, and [`support_boundary_clearance`]
+/// reads each rim's strip against the other rim's trim, exactly.
 ///
 /// Both sides are per-arc. On a LADDER rim the host side repeats ONE
 /// planar face while the mate arrives as one face per arc — a
@@ -4028,13 +4030,13 @@ type OwnedPiece<T> = (Curve3<T>, (T, T));
 ///   circle on `face`,
 ///   in the closed forms every circle takes here. The whole circle
 ///   contains the part of it that bounds `face`, so the read bounds
-///   that part's whatever the circle's frame. It is decisive only
-///   where predicate 2's screen misses the closest approach: two rims'
-///   arcs on one support with no vertex on a common azimuth. On every
-///   shared support the revolve and boolean doors mint, a seam meridian
-///   joins a vertex of each rim, a station of both, so the screen reads
-///   that pair exactly and no row reaches this arm; it stays because
-///   nothing checks that a co-surface split IS a meridian.
+///   that part's whatever the circle's frame. It decides where predicate
+///   2's screen misses the closest approach: two rims on one support with
+///   no vertex on a common azimuth there, as a cap's outer rim and an
+///   off-centre hole's
+///   (`band_rims_sharing_a_face::an_off_centre_holes_rim_is_read_at_its_trim`).
+///   On a wall between two rims a seam joins a vertex of each, a station
+///   of both, and the screen reads the pair exactly.
 /// - A MIXED rim's link reads its own trim on `face` between its feet,
 ///   as its carve mints it ([`junction::mixed_trims`]); a straight link's over
 ///   the stored window projected onto it. A corner arc's whole trim
@@ -4353,25 +4355,39 @@ pub(super) struct SplitFragments {
 }
 
 /// **The source a caller already knows its split must recover** — a
-/// junction's plan key, resolved against the body the caller handed in,
-/// where the split runs on the edge read live off the vertex — and the
-/// chain a disagreement refuses.
+/// junction's or an annulus crossing's plan key, resolved against the
+/// body the caller handed in, where the split runs on the edge read live
+/// off the vertex — and the chain a disagreement refuses.
 pub(super) struct ExpectedSource {
     pub(super) source: EdgeKey,
     pub(super) chain: EdgeKey,
 }
 
-/// **What the bands carved so far have left of `source`**, an edge
-/// running off a rim's vertex: itself, or the piece its last split
-/// recorded. Each split cuts an edge beside a vertex of the rim being
-/// carved and records the piece holding the other end
-/// ([`split_fragment`]), so the piece is the one that reaches a rim still
-/// to be carved.
-fn live_fragment(rec: &BlendNaming, source: EdgeKey) -> EdgeKey {
-    rec.meridian_remnants
-        .iter()
-        .find(|(_, of)| *of == source)
-        .map_or(source, |(piece, _)| *piece)
+/// **An annulus crossing's seam on one side of the rim**, read live off
+/// its vertex: the one edge off the `chain` that bounds a face of that
+/// side's `supports`. An earlier band of the call may have cut the seam
+/// from its other end; what is left of it still meets this vertex.
+fn crossing_seam<T: Decide>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    chain: &[EdgeKey],
+    supports: &[FaceKey],
+) -> Result<EdgeKey, BlendError> {
+    let orbit = fan_at(body.edges_of_vertex(vertex))
+        .ok_or_else(|| unwalked(EntityId::Vertex(vertex), "a rim vertex's edge orbit"))?;
+    let mut seams = Vec::with_capacity(1);
+    for edge in orbit.into_iter().filter(|e| !chain.contains(e)) {
+        if faces_of(body, edge)?.iter().any(|f| supports.contains(f)) {
+            seams.push(edge);
+        }
+    }
+    let [seam] = seams[..] else {
+        return Err(invariant_broken(
+            EntityId::Vertex(vertex),
+            "an annulus rim's vertex carries other than one seam on one side of the rim",
+        ));
+    };
+    Ok(seam)
 }
 
 /// **Split a source edge beside `vertex`, recording the far piece as a
@@ -4402,7 +4418,7 @@ fn live_fragment(rec: &BlendNaming, source: EdgeKey) -> EdgeKey {
 ///
 /// **A caller that already knows the source passes it as `expected`**,
 /// and a lookup that disagrees refuses BEFORE the split, naming the
-/// sequential recourse. A junction's split does: its plan key is the
+/// sequential recourse. A junction's and an annulus's do: the plan key is the
 /// edge resolved against the caller's body, so a lookup that disagrees
 /// recovers some other key — one this call minted, where no earlier row
 /// covers the piece (which [`blend_surgery`]'s postcondition catches at
@@ -5269,9 +5285,8 @@ struct ArcPlan<T: Real> {
 /// their rings; the surviving strip is the band. The trim arcs' and
 /// the slit's carriers are attached in the caller's description pass,
 /// once the band's torus exists.
-/// A crossing's seams are split on the piece that earlier bands of the
-/// call left of them ([`live_fragment`]), and every naming row names the
-/// source the split recovers.
+/// A crossing's seams are read live off its vertex ([`crossing_seam`]),
+/// and every naming row names the source the split recovers.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
 // only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
@@ -5386,28 +5401,32 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
     // EXISTING geometry; the piece still touching the crossing vertex is
     // the rim-side one. ----
     //
-    // The plan's key names the seam of the body the caller handed in;
-    // the piece an earlier band left of it is what is split
-    // ([`live_fragment`]), and every row of this band names the source
-    // that the split reads back.
+    // The seam is read off the crossing ([`crossing_seam`]), and the
+    // split must recover the plan's key as its source, which is what
+    // every row of this band names.
+    let link_edges: Vec<EdgeKey> = rim.chain.links().map(|l| l.edge()).collect();
     let split = |body: &mut Body<T>,
                  rec: &mut BlendNaming,
-                 seam: EdgeKey,
+                 (plan, supports): (EdgeKey, &[FaceKey]),
                  ix: usize,
                  target: Point3<T>,
                  site: &'static str|
      -> Result<SplitFragments, BlendError> {
-        let live = live_fragment(rec, seam);
         let vertex = ann.crossings[ix].vertex;
+        let seam = crossing_seam(body, vertex, &link_edges, supports)?;
         let named = feet_targets[ix].named;
-        junction::split_at(body, live, vertex, named, target, None, rec, site, tol)
+        let expected = Some(ExpectedSource {
+            source: plan,
+            chain: link_edges[0],
+        });
+        junction::split_at(body, seam, vertex, named, target, expected, rec, site, tol)
     };
     let mut mate_feet: Vec<SplitFragments> = Vec::with_capacity(n);
     for (ix, c) in ann.crossings.iter().enumerate() {
         mate_feet.push(split(
             body,
             rec,
-            c.mate_seam,
+            (c.mate_seam, &rim.mates),
             ix,
             feet_targets[ix].mate,
             "annulus mate seam split",
@@ -5430,7 +5449,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
                 let frag = split(
                     body,
                     rec,
-                    seam,
+                    (seam, &rim.hosts),
                     ix,
                     feet_targets[ix].host,
                     "annulus host seam split",
@@ -5662,7 +5681,6 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         ));
     }
 
-    let link_edges: Vec<EdgeKey> = rim.chain.links().map(|l| l.edge()).collect();
     for (i, link) in link_edges.iter().enumerate() {
         described.push((
             host_trims[i].edge,

@@ -28,5 +28,9 @@ So the enclosures at these radii are a little wider than the band. Which
 terms carry the width is not measured. The mixed rim's own refusal there is
 `every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12`.
 
-`band_rims_sharing_a_face::stops_as_alone` lets a pair refuse there where
-one of its rims refuses alone, for this row and for `SeamUnspanned`.
+**What it leaves out.** `band_rims_sharing_a_face::left_out` stands a pair
+down there where one of its rims refuses alone, holding only that the
+pair does not build either. So at `Interval` at ε = 1e-12 no chamfer pair
+is asserted: not the boss, the counterbore's step, the disc of radius 1.5
+with the rounded window through it, the boss over the lug, nor the discs
+of the tight rows. Of the fillets, only the tight rows' disc is left out.

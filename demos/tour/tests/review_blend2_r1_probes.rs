@@ -130,8 +130,8 @@ const ROLL: f64 = 0.05;
 /// on a fixture with no relation to the zone, the lantern or the bud.
 /// One call must build every band, stay tier-3 valid, and land on the
 /// same volume as the sequential composition — checked in TWO
-/// sequential orders (bottom-up and top-down), since the refresh runs
-/// against a differently-carved body in each.
+/// sequential orders (bottom-up and top-down), since each rim is
+/// then carved on a differently-carved body.
 #[test]
 fn p1_four_chained_rims_carve_in_one_call_through_the_facade() {
     let (src, rims) = vase();

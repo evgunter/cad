@@ -415,9 +415,9 @@ no condition on the request. A definite turn at a curved link refuses
 - **Every strip is metered within its own link's window**, so an edge
   that only passes the window does not refuse.
 - **Closed rims of one request share faces freely**, whatever their
-  shapes: a carve changes only its own rim, and the edges that run off
-  it. Whether two bands are apart on a shared face is read before
-  either is carved, each rim against the other's trim.
+  shapes and in whatever order they are asked for. Two whose bands meet,
+  or have passed one another, on a shared face refuse before anything is
+  carved.
 
 **A band end that is not built refuses as one type**,
 `BlendError::UnbuiltEnd`, whose tag is the reason and carries only its

@@ -53,17 +53,18 @@ rim's carve changes three things on a support:
 - each edge that runs off one of its vertices, cut at the foot. **This is
   all that another rim's plan can find changed**, where the edge's far end
   is that rim's vertex (the boss's wall seams). The ladder and the mixed
-  rim already read that edge live. The annulus now does so too, off the
-  record of splits (`surgery::live_fragment`).
+  rim already read that edge off the vertex. The annulus now does so too
+  (`surgery::crossing_seam`).
 
 So no arm of the gate had a reason left, and `shared_support_gate`,
-`rims_share_support`, `LiveSeams` and `refresh_annulus_seams` went. That
-the two bands do not overlap is read before any carve: by
-`support_boundary_clearance`, each rim against the other at its trim, and
-where the bands have passed one another entirely by predicate 2's screen.
+`rims_share_support`, `LiveSeams` and `refresh_annulus_seams` went. The
+argument is on `surgery::RimPlan`. Whether the two bands overlap is read
+before any carve, by predicate 2's screen and by
+`support_boundary_clearance`.
 
-Rows: `band_rims_sharing_a_face` (boss, counterbore, disc, and a boss
-over a teardrop lug, which is the annulus and the mixed rim on one wall).
-The counterbore answers
+Rows: `band_rims_sharing_a_face` (boss, counterbore, disc, a boss over a
+teardrop lug, which is the annulus and the mixed rim on one wall, and an
+off-centre hole). The counterbore answers
 `the-shared-support-gates-annulus-beside-a-ladder-arm-has-no-fixture`.
-Filed: `the-reach-refuses-two-bands-a-little-apart-that-are-not-coaxial`.
+Filed: `the-reach-refuses-two-bands-a-little-apart-on-a-plane` and
+`some-closed-rims-refuse-at-interval-at-eps-1e-12`.

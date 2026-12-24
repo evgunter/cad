@@ -20,8 +20,7 @@
 //!   vertex, not carve half a band.
 //! - **`two_rims_sharing_a_wall_in_one_call_carve_both_bands`** — the
 //!   lantern's neck and shoulder share the sphere wall; all four arcs
-//!   in one request carve both bands (FLIPPED at #935 — the reviewer
-//!   pinned the refusal this request met at BLEND-1's merge).
+//!   in one request carve both bands.
 //! - **`arcs_of_two_different_rims_refuse_typed`** — a closed-looking
 //!   request whose arcs are not one rim.
 //! - **`a_seam_split_bands_birth_rows_key_uniquely`** — no two rows of
@@ -253,13 +252,9 @@ fn the_same_hand_quadrature_holds_for_the_one_edge_twin() {
 // Planted violations of the seam-split resolution checks.
 // ------------------------------------------------------------------
 
-/// **Two rims sharing a wall, in ONE call, carve** — FLIPPED
-/// DELIBERATELY at #935 (BLEND-2). The reviewer pinned the upfront
-/// refusal this request met at BLEND-1's merge; the seam-key refresh
-/// now serves it, and what the row keeps of the reviewer's claim is
-/// the half that is still true: nothing is half-built — the request
-/// carves BOTH bands to a tier-3-valid solid. The widened door's own
-/// rows (equality with the sequential composition to the bit, naming
+/// **Two rims sharing a wall, in ONE call, carve**: nothing is
+/// half-built, and the request carves BOTH bands to a tier-3-valid
+/// solid. The door's own rows (equality with the sequential composition to the bit, naming
 /// totality, the colliding-band boundary) live in `blend_tworims.rs`.
 #[test]
 fn two_rims_sharing_a_wall_in_one_call_carve_both_bands() {
@@ -274,7 +269,7 @@ fn two_rims_sharing_a_wall_in_one_call_carve_both_bands() {
         0.05,
         tol(),
     )
-    .unwrap_or_else(|e| panic!("the shared-wall pair carves in one call (#935), got {e:?}"));
+    .unwrap_or_else(|e| panic!("the shared-wall pair carves in one call, got {e:?}"));
     assert_eq!(out.band_faces.len(), 2, "one band per rim");
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("tier 3, got {e:?}"));
 }
@@ -449,8 +444,8 @@ fn the_one_edge_annulus_fingerprint_is_stable() {
 /// **A capped cylinder — two seam-split rims, sequential calls.**
 /// A profile touching the axis at BOTH ends: base disk, cylinder wall,
 /// top disk. Each rim is two arcs over two half-disc supports and two
-/// half-cylinder supports, and the two rims do share the cylinder wall,
-/// so they go in separate calls.
+/// half-cylinder supports, and the two rims share the cylinder wall;
+/// here they go in separate calls.
 #[test]
 fn a_cylinder_capped_both_ends_carves_both_seam_split_rims() {
     let capped = keyed::revolved_about_y(

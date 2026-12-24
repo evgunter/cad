@@ -17,6 +17,7 @@ use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendDecision, BlendError, BlendRefusal, Blended, chamfer_edges, fillet_edges};
 use sweep::test_support::{assert_naming_totality, at_rest, extruded, finished};
+use test_utils::vacuity::stood_down;
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, EdgeKey, FinishedBody as _, validate_geometric};
 
@@ -205,29 +206,35 @@ fn same_cells<T: Decide + Bounds>(what: &str, a: &Body<T>, b: &Body<T>) {
     }
 }
 
-/// Whether `e` is what stops one of `rims` blended by itself: at
-/// `Interval` at ε = 1e-12, where some rims do not certify, whatever rim
-/// is beside them
+/// Whether the pair is left out at `Interval` at ε = 1e-12, because one
+/// of its rims refuses there blended by itself
 /// (`work/band/some-closed-rims-refuse-at-interval-at-eps-1e-12.md`,
 /// `work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
-fn stops_as_alone<T: Decide + Bounds + topo::AtRestPolicy>(
+/// What is still held is that the pair does not build either.
+fn left_out<T: Decide + Bounds + topo::AtRestPolicy>(
+    what: &str,
     verb: Verb,
     body: &Body<T>,
     rims: [&[EdgeKey]; 2],
     size: f64,
-    e: &BlendError,
 ) -> bool {
-    tightest_interval::<T>()
-        && rims.iter().any(|rim| {
-            verb.run(body, rim, size).is_err_and(|alone| {
-                core::mem::discriminant(&alone.error) == core::mem::discriminant(e)
-            })
-        })
+    if !tightest_interval::<T>() || rims.iter().all(|rim| verb.run(body, rim, size).is_ok()) {
+        return false;
+    }
+    assert!(
+        verb.run(body, &rims.concat(), size).is_err(),
+        "{what}: built, though one of its rims refuses alone"
+    );
+    stood_down(
+        what,
+        "that the two rims blend in one call: one of them refuses alone",
+    );
+    true
 }
 
 /// **The two rims `a` and `b` blend in one call**, requested in either
-/// order, as in two calls in either order, each at `dv`; or the call
-/// stops as one of the rims does alone ([`stops_as_alone`]).
+/// order, as in two calls in either order, each at `dv`, or the pair is
+/// [`left_out`].
 fn composes<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     verb: Verb,
@@ -236,12 +243,13 @@ fn composes<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     (size, dv): (f64, f64),
 ) {
     let what = format!("{what}, {verb:?} at {}", core::any::type_name::<T>());
+    if left_out(&what, verb, body, [a, b], size) {
+        return;
+    }
     let edges = [a, b].concat();
-    let one = match verb.run(body, &edges, size) {
-        Ok(one) => one,
-        Err(e) if stops_as_alone(verb, body, [a, b], size, &e.error) => return,
-        Err(e) => panic!("{what}: one call builds, got {:?}", e.error),
-    };
+    let one = verb
+        .run(body, &edges, size)
+        .unwrap_or_else(|e| panic!("{what}: one call builds, got {:?}", e.error));
     let (v1, w1) = check(&what, body, &edges, &one, dv);
     let turned = verb
         .run(body, &[b, a].concat(), size)
@@ -308,6 +316,17 @@ fn a_bosss_top_and_base_blend_in_one_call() {
     }
     row::<f64>(3);
     row::<Interval>(2);
+}
+
+/// **The boss's fillet alone, at `f64`**, quick enough for every run.
+#[test]
+fn a_bosss_top_and_base_fillet_in_one_call_at_f64() {
+    let (body, base, top) = boss::<f64>(2, 1.0);
+    let edges = [base, top].concat();
+    let out = Fillet
+        .run(&body, &edges, SIZE)
+        .unwrap_or_else(|e| panic!("one call builds, got {:?}", e.error));
+    check("a boss", &body, &edges, &out, boss_dv(Fillet));
 }
 
 /// **Every edge of a plate with a boss fillets in one call.** The
@@ -484,11 +503,11 @@ fn met_at_a_meter(what: &str, e: &BlendError) {
 /// and across a disc's cap where the window's corners come nearest its
 /// rim, off every vertex. Past one another entirely, they still refuse.
 ///
-/// The boss's bands are read apart down to the band of ε. The disc's are
-/// not coaxial, and the reach's bound between such bands runs out of
-/// cells before they touch, in one call as in two
-/// (`work/band/the-reach-refuses-two-bands-a-little-apart-that-are-not-coaxial.md`),
-/// so the disc's gap that builds is a tenth of the blend's size.
+/// The disc's bands build a tenth of the blend's size apart and not
+/// nearer: the reach's bound between two bands on a plane runs out of
+/// cells before they touch
+/// (`work/band/the-reach-refuses-two-bands-a-little-apart-on-a-plane.md`).
+/// On the boss's wall they build down to the band of ε.
 #[test]
 fn two_bands_that_meet_on_their_shared_face_refuse_at_a_meter() {
     fn row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
@@ -504,17 +523,18 @@ fn two_bands_that_meet_on_their_shared_face_refuse_at_a_meter() {
                     "{what}, {verb:?}, {gap:e} between the bands, at {}",
                     core::any::type_name::<T>()
                 );
+                if gap > 0.0 && left_out(&what, verb, &body, [&a, &b], SIZE) {
+                    continue;
+                }
                 match verb.run(&body, &edges, SIZE) {
                     Ok(out) => {
                         assert!(gap > 0.0, "{what}: built");
                         check(&what, &body, &edges, &out, dv);
                     }
-                    Err(e) if gap > 0.0 => assert!(
-                        stops_as_alone(verb, &body, [&a, &b], SIZE, &e.error),
-                        "{what}: refused, {:?}",
-                        e.error
-                    ),
-                    Err(e) => met_at_a_meter(&what, &e.error),
+                    Err(e) => {
+                        assert!(gap <= 0.0, "{what}: refused, {:?}", e.error);
+                        met_at_a_meter(&what, &e.error);
+                    }
                 }
             }
         }
@@ -534,4 +554,35 @@ fn two_bands_that_meet_on_their_shared_face_refuse_at_a_meter() {
     let eps = tol().eps();
     both::<f64>(&[0.0, -5.0 * eps, -0.01, -1.5 * SIZE]);
     both::<Interval>(&[0.0, -0.01]);
+}
+
+/// **An off-centre hole is read at its rim's trim, off every station**:
+/// a cylinder of radius 20 mm with a hole of radius 10 mm about
+/// `x = 3 mm`, the two rims nearest where neither has a vertex. The gap
+/// between them is 7 mm, so bands of 3.5 mm touch, and the screen, which
+/// reads the gap at stations, reads it a little wide. The exact read of
+/// each rim's strip against the other's trim refuses.
+#[test]
+fn an_off_centre_holes_rim_is_read_at_its_trim() {
+    let (rho, r, x) = (0.020, 0.010, 0.003);
+    let outer = circle((0.0, 0.0), rho, 2, 0.4);
+    let hole = reversed(&circle((x, 0.0), r, 2, 0.4));
+    let body = solid::<f64>(&[outer, hole], 0.0, 0.02);
+    let cap = rim_where(&body, 0.02, |_| true);
+    assert_eq!(cap.len(), 4, "the cap's two rims");
+    for verb in [Fillet, Chamfer] {
+        let Err(e) = verb.run(&body, &cap, 0.0035) else {
+            panic!("{verb:?}: bands that touch built");
+        };
+        assert!(
+            matches!(e.error, BlendError::RingClearance { bounded: false, .. }),
+            "{verb:?}: refuses at the exact read of the trim, got {:?}",
+            e.error
+        );
+        let clear = verb
+            .run(&body, &cap, 0.003)
+            .unwrap_or_else(|e| panic!("{verb:?}: bands 1 mm apart build, got {:?}", e.error));
+        let dv = -verb.circle(rho, true, 0.003) - verb.circle(r, false, 0.003);
+        check("an off-centre hole", &body, &cap, &clear, dv);
+    }
 }

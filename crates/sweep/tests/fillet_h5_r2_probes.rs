@@ -684,8 +684,8 @@ fn two_hostless_rims_on_a_shared_mate_wall_compose_in_one_call() {
 }
 
 /// **Two hostless rims of one body sharing NO wall, in one call** — the
-/// repaired lantern's neck (plane×sphere) and lip (plane×cone). Nothing
-/// is refreshed; the plan's own keys carry both.
+/// repaired lantern's neck (plane×sphere) and lip (plane×cone). Neither
+/// carve cuts an edge that the other's reads.
 #[test]
 fn two_hostless_rims_sharing_no_wall_compose_in_one_call() {
     let source = repaired(keyed::lantern(tol()));

@@ -16,9 +16,7 @@
 //!   gates or the `h = depth + r` arm only hold at the equator, or if
 //!   a filleted body stops being fillet-able.
 //! - **The one-call pair on a shared wall BUILDS and IS the sequential
-//!   composition** to the bit (#935's seam refresh; AMENDED twice —
-//!   the reviewer's stale-seam finding, then the upfront gate, now the
-//!   served door) — red if it refuses again, dies mid-carve, or drifts
+//!   composition** to the bit — red if it refuses again, dies mid-carve, or drifts
 //!   from the sequential result.
 //! - **The unbored hemisphere refuses typed**: a profile touching the
 //!   axis mints half-walls (two seam azimuths), so its equator is a
@@ -275,7 +273,7 @@ fn both_zone_rims_in_one_call_match_the_sequential_composition() {
         zone_rim(&zone, &body, SPHERE_HI),
     ];
     let one = fillet_edges(&body, &rims, r, tol())
-        .unwrap_or_else(|e| panic!("the one-call shared-wall pair builds (#935), got {e:?}"));
+        .unwrap_or_else(|e| panic!("the one-call shared-wall pair builds, got {e:?}"));
     validate_geometric(&one.body, tol()).unwrap_or_else(|e| panic!("tier 3, got {e:?}"));
     assert_eq!(one.band_faces.len(), 2, "one band per rim");
     let props = topo::mass_properties(
