@@ -560,7 +560,8 @@ promises. Here is how each is checked.
   meet. *Not yet*: two cycles that meet where neither has a vertex pass
   on a spiric, spline or periodic edge
   (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
-  and on any edge off the plane
+  and on any edge off the plane, on a spline chart only where a loop
+  winds it
   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
 - **A solid's outside is outside it.** Each shell's role is read, outer
   or void, by a ray aimed at one of its faces, or by the sign of its

@@ -2,10 +2,11 @@
 id: no-gate-reads-a-rings-nesting-or-winding-on-a-spline-face
 kind: issue
 title: No gate reads a ring's nesting or winding on a spline face, where the analytic arms refuse RingWoundWithFace
-status: open
+status: closed
 opened: 2026-12-20
-priority: P3
+priority: P1
 cost: M
+closed: 2026-12-24
 ---
 
 
@@ -37,3 +38,21 @@ A per-ring reading on a spline chart: each ring's own signed chart area
 against the outer loop's (the sign `chart_side` already computes per
 chain), and its place through the spline trim's ring rule
 (`spline_trim::Trim::ring_shift`).
+
+## Closed: tier 3 asks the volume's proof
+
+`one_region::region_errors` asks a spline face with a ring for
+`spline_trim::loops::one_region`, the proof that the face's volume rests
+on: a ring wound as its outer loop is refused `RingWoundWithFace`, one
+outside it `RingOutsideOuter`, one inside another `RingInsideRing`, and two
+loops not shown apart `LoopsNotShownApart`. Built bodies hold each
+(`crates/sweep/tests/one_region_on_a_spline_sheet.rs`). A face one of whose
+loops winds the chart is still not read:
+`the-region-arm-is-silent-on-spline-faces-and-off-admits-edges`.
+
+**No public verb was found to make such a body**, so it was no P0. Cuts of
+a lofted wall by bricks, at 1e-9 and 1e-6, placed each ring rightly or
+refused: a brick 0.1 m down to -1e-6 m from the wall's rim, a second one as
+near an earlier window, one round it and one inside it. `shell` refuses two
+windows whose walls would meet (`WallClearance`), and STEP import refuses a
+ring on a curved patch. The construction tier makes them.

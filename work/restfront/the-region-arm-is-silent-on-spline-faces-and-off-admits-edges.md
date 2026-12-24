@@ -1,10 +1,10 @@
 ---
 id: the-region-arm-is-silent-on-spline-faces-and-off-admits-edges
 kind: issue
-title: Tier 3's region arm is silent on spline faces, on edges its doors do not admit, and on a torus cycle with no stored joint
+title: Tier 3's region arm is silent on a spline face whose loops wind its chart, on edges its doors do not admit, and on a torus cycle with no stored joint
 status: open
 opened: 2026-10-31
-priority: P3
+priority: P1
 cost: M
 refs: [validate-tier3-curved-boundary-containment]
 ---
@@ -18,13 +18,11 @@ point-in-face doors cut to one cycle. Where no door reads the face, the
 face is exempt, silently, as validate's not-yet-checked list says
 (`validate_geometric`'s "Face-boundary containment" bullet):
 
-- **A spline chart** (`Nurbs`, `Approx`): `cycle_side` answers `None`.
-  The spline door reads a face's whole trim at once
-  (`topo::spline_trim`, `Trim::of` and `Trim::with_rings`): it lifts
-  each loop, refuses a loop that winds, and places each ring in the outer
-  loop's cover. A ring it cannot place inside makes the trim unreadable,
-  so a spline face's ring outside its outer loop is unread rather than
-  refused, and there is no one-cycle entry to give the arm.
+- **A spline face with a ring, one of whose loops winds the chart or has
+  no lift** (a seamless tube with a window). The other spline faces are
+  read by `spline_trim::loops::one_region`, the proof their volume rests
+  on, which places every loop in one sheet and so has no reading of these.
+  The volume refuses such a face, so no finished body holds one.
 - **An edge its door does not admit** (each door's `admits`, read by
   `region::boundary`): a cylinder or cone edge other than a line, circle
   or ellipse (`ruled_region::ruled_face_region`); a sphere edge other than
@@ -55,8 +53,7 @@ face is exempt, silently, as validate's not-yet-checked list says
 
 ## Owed
 
-A one-cycle reading of a spline face's trim (the chart's own cycle
-placement, one loop at a time), and the doors' carrier inventories
+A reading of a wound spline face's loops against each other, and the doors' carrier inventories
 widened where a body the kernel makes carries such an edge. Filed by the
 region arm's implementer lane (unit 2 of
 `validate-tier3-curved-boundary-containment`).

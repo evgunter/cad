@@ -26,9 +26,19 @@
 //!   of which is placed refuses as undecided where a reading was in band
 //!   ([`ValidationError::CycleSideUndecided`], D4 ¶1), and is exempt
 //!   otherwise.
+//! - **A spline face** is read whole, and by no door: by the proof its
+//!   volume rests on ([`crate::spline_trim::loops::one_region`]), so the
+//!   two never differ. It shows the loops wound apart, every two of them
+//!   apart along their whole length, and every ring in the outer loop and
+//!   in no other ring, and names the first that is not shown. Loops not
+//!   shown apart need not cross
+//!   ([`ValidationError::LoopsNotShownApart`]). It says nothing of a loop
+//!   that crosses itself, nor of a face with no ring.
 //! - **What is exempt** (validate's not-yet-checked list): a face no door
-//!   reads (a spline chart, or an edge of a kind its door does not admit,
-//!   the doors' `admits`), a torus face one of whose cycles has no stored
+//!   reads (an edge of a kind its door does not admit, the doors'
+//!   `admits`), a spline face with a ring whose loops have no one lift (one
+//!   that winds the chart among them) or are in pieces the trim does not
+//!   read, a torus face one of whose cycles has no stored
 //!   joint element to read its winding from, a reading that does not
 //!   place the vertex (no path settled, an arc its door reads as wound
 //!   past a turn, or an edge its carrier's reading cannot cross), and a
@@ -137,10 +147,7 @@ fn spline_region_error<T: Decide>(
 ) -> Option<ValidationError> {
     use crate::pcurves::RingPlacementError as P;
     use crate::spline_trim::loops::LoopsUnread as L;
-    let area = body.proven_face(face).area_loops().ok()?;
-    let keys: Vec<LoopKey> = core::iter::once(area.outer().key())
-        .chain(area.rings().map(|(_, ring)| ring.key()))
-        .collect();
+    let keys: Vec<LoopKey> = body.faces.get(face)?.loop_keys().collect();
     if keys.len() < 2 {
         return None;
     }
