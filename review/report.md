@@ -174,3 +174,106 @@ I exercised Q1 to Q7, and Q8 for `seg.rs` and `validate.rs`. The first two matte
 - The mutants saw only the rows whose names hold "ellipse". I started the wider `profile` suite, and stopped it after one mutant because it was slow.
 - `Sym` was tried on 12 rows only, with the principal direction along x.
 - Nothing was cut short by a limit or an outage.
+
+
+---
+
+# Second read, at `3851567ec53f80cbdef67f9f2050cea3d001723c`
+
+I read the fix by commit (`ab2f8a505`, `a6362db88`, `57bcc781f`, `e1247e100`, `3851567ec`) and the two merges of main by their conflict resolutions, which touch one tracker file. Probes are in `review/probes/probes2.patch`, which applies to this head. It holds the first read's probes and the new ones, P1 to P12. `mut2.py` and `mut2.log` are the mutants.
+
+## Verdict: APPROVE-WITH-FIXES
+
+0 MAJOR, 3 MINOR, 3 NOTE, all new. Both MAJORs are fixed, and I could not break either fix. R1 is the one to settle in this PR: it is a false refusal that the fix itself brought in.
+
+## The two fixes
+
+| | Result | Evidence |
+|---|---|---|
+| **M1** | **Fixed** | Every table of A that validated now refuses, for ε 1e-9, 1e-6 and 1e-12 at `f64`, and at 1e-9 at `Interval` and `Sym` too (G, I). At ε 1e-6 the shortest sweep (1e-5) is undecided instead, by its length, as a circle's is. The table that extruded to a body (H) is refused at validate |
+| **M2** | **Fixed** | B: at every aspect the far end now lands on the carrier. P5: 150 000 tables with both ends jittered to 1.5 ε, aspects to 1e4, at each of the three ε. A table and its reverse never got different verdicts. Over the 110 478 accepted at 1e-9, each vertex stood within 1.0 ε of the ellipse by an independent distance, and each landing within 1.0 ε, both ways |
+
+The claims that you named:
+
+- **Never under the true distance: held.** P1 compared 1.5 million points with the exact distance, for aspects to 8e7 and offsets from 1e-12 to 100 m. The least ratio is 0.998, at a distance of 1e-13, which is rounding. No accepted vertex is more than 1.0 ε off. By construction the foot is on the carrier, so this holds for every point.
+- **A vertex on a principal axis stays on it: held.** P3: five ellipses, eight offsets each, inside, outside and far. The other component is exactly 0 at `f64` and `[0, 0]` at `Interval`. At `Sym` a vertex on either axis validates, over boxes of semi-axes too (P7, P8).
+- **It holds over boxes: sound, but less decisive than before (R2).** P4: 300 000 boxes of vertices, three points drawn from each. No reading or phase fell outside its enclosure, and none was unbounded.
+- **Every reader of the phase agrees: held.** An accepted table's start phase, turned through the sweep, meets its end phase within 1.9 ε as a length (P5). The lift agrees with the arc to 5.6e-14 (K). All six joint pairings read right at both ends (J). The reach bound holds (M). The area takes the stored sweep and semi-axes and the vertices, and no phase. Containment still refuses, and reads none. `profile` has no centroid door.
+
+Lines and arcs are unchanged. The 12 000-loop digests are equal on this head and on the main that it merged (`458085c7a`), at `f64`, `Interval` and `Dual`.
+
+## MINOR, new
+
+### R1. Beside a needle's tip the reading is far over the true distance, and a sound arc is called inconsistent
+
+DEMONSTRATED (P2, P9, P10). `crates/geom-core/src/arc/ellipse.rs`, `step` and `off_carrier`; the comment is on `check_ellipse_ends` in `crates/profile/src/seg.rs`.
+
+One step does not reach the foot where the tip's radius of curvature, `b²/a`, is small beside the offset. A vertex beside the tip by `r` reads about `a·(r/b)²/8`.
+
+| ε | Ellipse | Vertex | True | Read | Now | First read's head |
+|---|---|---|---|---|---|---|
+| 1e-9 | 1 by 1e-6 | (1, 0.5 ε) | 0.49 ε | 31 ε | `InconsistentEllipse` | VALID |
+| 1e-9 | 1 by 1e-5 | (1, 0.9 ε) | 0.72 ε | 1.13 ε | undecided | VALID |
+| 1e-6 | 1 by 1e-4 | (1, 0.9 ε) | 0.86 ε | 10.1 ε | `InconsistentEllipse` | not run |
+| 1e-6 | 1 by 1e-5 | (1, 0.1 ε) | 0.10 ε | 12.5 ε | `InconsistentEllipse` | not run |
+
+It can refuse outright a vertex that is within ε once `b` is under about `√(ε·a/80)`: 3.5e-6 at ε 1e-9, and 1.1e-4 at 1e-6. Such a semi-axis is well clear of its own gate.
+
+Rounding alone reaches it. In P9, 851 of 200 000 sound arcs refuse `InconsistentEllipse`, check `OnCarrier`. All have `b` under 1e-5 and a centre of 1e5 m or more, most of them 1e6 m or more. One example has its centre at (−470324, 583774), semi-axes 1 by 3.3e-7. None did at ε 1e-6 or 1e-12.
+
+So three sentences are not true as they stand:
+
+- the comment that "the foot is read in metres, so the first check carries it as it is";
+- "**A sound arc is never called inconsistent**, however slender and however far out", the row's header, whose sweep stops at centres of 1e4 m;
+- the README's list of what the resolution gate counts, which has the landing's growth only.
+
+It errs on the safe side, and it takes a needle, so it is not a MAJOR.
+
+### R2. Over a box of semi-axes, a vertex a metre off is now undecided
+
+DEMONSTRATED (P8, P12). At `Sym`, `semi_u` in [1.75, 2.25], `semi_v` in [0.75, 1.25], a whole ellipse, and a vertex at `(semi_u + 1, 0)`. Every ellipse in the box misses it by exactly 1 m. The first read's head refused `InconsistentEllipse`. This head escalates, on an enclosure of [0, 10.2]. With `semi_u` in [1.5, 6] the upper end is 6e8, though that box was undecided before as well. A circle over the same box refuses.
+
+`off_carrier` adds the step and what the step leaves, which nearly cancel, and the box cannot see that. No wrong answer comes of it. What is lost is the definite refusal, and `a_whole_ellipse_validates_at_every_lane` covers sound boxes only.
+
+### R3. The refusal's sentence is false where only the way back misses
+
+DEMONSTRATED (P11). `crates/profile/src/validate.rs`, `Display` for `EllipseCheck::Landing`. A 1 by 1e-3 quarter from the flat end `(0, 1e-3)` to `(1, 0.5 ε)`. The start lands 0.5 ε from the end vertex, and the reversed arc lands 500 ε from the start. The refusal says "its sweep does not carry its start vertex onto its end vertex". It does. The gate's own text and the variant's doc were changed to "one vertex onto the other", and this sentence was not.
+
+The verdict is right: that vertex is 500 ε out in anomaly at the fast end.
+
+## NOTE, new
+
+- **R4. A wide box can still split an arc from its reverse.** DEMONSTRATED (P8). `Sym`, `semi_u` in [1, 100], `semi_v` in [0.01, 0.02], a quarter. One direction is undecided at `SegmentStraightness`, and the other passes, since `classify_ellipse` takes its phase from the start alone. The first read's head passed both. The README's "one verdict" is said of the facts, and holds for them.
+- **R5. An end placed by `landing` from a start with slack can refuse.** DEMONSTRATED (B). A start 0.9 ε above the flat end and its own `landing` refuse from aspect 1e2 up, because the end is then 0.9 ε beside the sharp tip. That follows from reading both ways and I think it is right. It binds the next unit: a verb that builds an ellipse arc has to place its end from the exact phase, not from a slack vertex.
+- **R6. The PR body is behind the code.** BY-INSPECTION. As fetched during this read, it still gives the start-only margin `(n − 1)/‖∇n‖`, the lever as "how far the leg reaches", and its checks on `71c621122c`.
+
+## The first read's findings
+
+| Finding | State |
+|---|---|
+| M1, M2 | **Settled** |
+| m1, past the tip | **Settled.** The 300 ε vertex reads 375 ε and the 30 000 ε one 37 499 ε. Both refuse |
+| m2, sound flat arcs called inconsistent | **Settled for the landing**: none in C at any ε, nor in P9. A narrow part is left at the other check, which is R1 |
+| m3, the lever's comment | **Settled.** The new comment states the lower bound and the aspect·ε, and its argument is right |
+| m4, mutants | **Settled.** 21 mutants written for the new code: 19 red. The two that pass change nothing observable today (a chord arc's phases, and the recorded turn), as before |
+| m5, "only a whole ellipse" | **Settled** in all three places |
+| n1, the arc's own hole | **Settled as a row**, `a-flat-circular-arc-is-a-line-before-its-end-is-held-to-its-landing`. Its numbers match mine |
+| n2, a point inside a sharp tip | **Unchanged**, and now part of R1, which is wider |
+| n3, the pair refusal comes first | **Open in the PR body** only, which still says the refusal "says that the profile is valid" |
+| n4, two arcs of one ellipse | **Settled**, as a *Not yet* on `JointClass::Tangent` |
+| n5, unbuilt sentences name no row | **Unchanged.** I ask for nothing |
+| n6, `EllipseNearCircle` | Not mine: PR 10422 |
+| n7, `raw_door_census` | **Gone.** The row passes on this head |
+
+Style:
+
+- **Settled**: the circle's arguments carried to an ellipse in comments (but R1's sentence is a new one of the kind), `honest()`, `stored_scalars`, `JointClass::Tangent`'s doc, and the repeated panics, now one helper.
+- **Partly**: the closures of `classify` (the ellipse's struct of them is gone, the arc's stays), the second `resolves` tail (now shared through `unresolved`), and the `NO_FIXTURE` gates (the straddle is driven, seven are left).
+- **Unchanged**: `ArcCheck` beside `EllipseCheck`, the several `EllipseUnbuilt` types in `sweep`, `ellipse_pair_reached`'s `unreachable!`, `sweep_in_range`'s eight arguments, and the 0.3346 in the PR body. None blocks.
+
+## What I ran, and did not
+
+- `profile`: unit tests 99 passed, 1 ignored; `--test all` 805 passed, 1 failed, 1 ignored. The failure is the suite-listing guard, and it names only my two probe files. `geom-core` `arc::` 21 passed. `geom-brep` rows named "ellipse" 33 passed. `editor-core` `mate::reach` 3 passed. `sweep` `an_ellipse_arc_refuses` 6 passed. `work.py lint` ok.
+- P1 and P5 at all three ε, P9 too, the first read's `profile` probes too. The other new probes at 1e-9, and P10 at 1e-6 as well.
+- `sweep` rows named "ellipse": 64 passed, 3 ignored, 1 failed. The failure is my probe H, which unwraps the validation that now refuses.
+- Not run: the rest of `sweep`, `geom-brep` and `editor-core`, all of `topo`, `viewer`, `pncad` and `pncad-py`, the slow tests, the demos, clippy and the gate scripts. The mutants saw only rows whose names hold "ellipse" or "followed", with `geom-core`'s ellipse rows.
