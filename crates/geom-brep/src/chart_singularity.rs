@@ -1981,7 +1981,9 @@ mod refusal_rows {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
-        let chart = super::ChartInverse::of(&s).expect("an analytic chart");
+        let Ok(chart) = super::ChartInverse::of(&s) else {
+            panic!("a spheroid is an analytic chart")
+        };
         assert!(super::Shape::of(&chart, Vec::new(), 1e-8).is_none());
     }
 

@@ -84,6 +84,7 @@ pub(crate) fn chart<U: Real, S: Real>(
 }
 
 #[cfg(test)]
+#[allow(clippy::panic)]
 mod tests {
     use super::{CompositeRefusal, Point3, Vec3, chart};
 

@@ -5165,7 +5165,7 @@ pub(crate) fn classify_point_in_solid(
                 },
                 at,
             );
-            (read.why.into(), read.recourse, read.standing)
+            (read.why, read.recourse, read.standing)
         }
         S::Loop(L::LoneLoop { .. }) => (LONE_LOOP.into(), defect_ending(at).into(), Err(Aborts)),
         S::Loop(L::Uncrossable(u)) | S::EdgeCarrierUnsupported { cause: u, .. } => {
