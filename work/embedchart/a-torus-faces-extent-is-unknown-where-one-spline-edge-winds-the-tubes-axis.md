@@ -2,9 +2,12 @@
 id: a-torus-faces-extent-is-unknown-where-one-spline-edge-winds-the-tubes-axis
 kind: issue
 title: A torus face whose section edge is one closed spline round the axis has no known extent, so a parallel it shares with the next face is placed by nothing
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
+closed: 2026-12-24
+pr: 10438
+branch: embedgate/edge-on-its-surfaces
 ---
 
 
@@ -49,3 +52,11 @@ sides of the cut.
 branch and `embedgate/edge-on-its-surfaces` lands second closes this row, once
 the whole body has been asked: its torus and plane pairs were not asked with the
 guard gone.
+
+## Closed
+
+2026-12-24, with PR 10438, which lands after PR 10208. PR 10208 took the
+guard out. The whole body, its torus and plane pairs included, is then
+`Embedded` in 1,205 splits, and in 1,309 without the fact that an edge lies on
+the other face's surface. Before PR 10208 was merged in, PR 10438 alone
+refused it at the same edge as above, after 1,487.
