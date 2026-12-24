@@ -266,3 +266,10 @@ ball's distance from the edge, and the section runs up to twice as far. A
 fillet over a loose bar built and passed tier 3 and the mesh check. Back to
 the author, who is also to put every bound that still rests on an argument
 alone through the script that checked the others.
+
+PR 10442's first confirmation (cb28e7d467a): the three MAJORs are cured and
+no bad fit certifies, but the fix pass's own stop rule for the spine solve
+refuses about 1 in 100 random crossings that the old rule took. Back to the
+author, with a random sweep as the row. Its hosted gate passed every kernel
+test and was red on doc links and time bars, cured in b3e27d1ae4e. PR 10443's
+was red on one row over its time bar and a stale slow-set name of main's.
