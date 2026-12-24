@@ -10,6 +10,7 @@ use geom_core::{Band, Point3, Tol, Vec3};
 use super::implicit_fuzz::{Face, cleared, moved, traced, upright};
 use super::patch::Patch;
 use super::{FaceEnds, FacesDeclined, FacesRead, read_implicit};
+use crate::pair_section::ChartReach;
 use crate::ssi::boundary::ChartEnd;
 use crate::ssi::{ChartAxis, ChartSide};
 
@@ -573,5 +574,52 @@ fn a_face_held_a_rounding_short_of_a_pole_reaches_it() {
                 "{what}, {short:e} short"
             );
         }
+    }
+}
+
+/// **An answer that rests on the gap of a turn puts it on the record, and no
+/// other does**: a gap in the band sends the reading to a decline, as one
+/// escalation and not one a side; one shown is why no loop crosses there;
+/// and a side that no loop is free to reach asks nothing.
+#[test]
+fn a_gap_is_on_the_record_where_the_answer_rests_on_it() {
+    let (zero, outer) = (band().zero_width().get(), band().escalate());
+    let tube = Surface::Cylinder {
+        frame: upright(),
+        radius: radius(1.0),
+    };
+    let side = |fixed| {
+        [ChartEnd::Low, ChartEnd::High]
+            .map(|end| ChartReach::side(ChartSide { fixed, end }))
+            .into_iter()
+            .fold(ChartReach::default(), ChartReach::or)
+    };
+    let (seam, rims) = (side(ChartAxis::U), side(ChartAxis::V));
+    for (what, gap, reach, held, verdicts, escalations) in [
+        ("in the band", 0.5 * (zero + outer), seam, false, 0, 1),
+        ("a whole turn", 0.0, seam, false, 1, 0),
+        ("shown", 1.0, seam, true, 1, 0),
+        (
+            "in the band, not reached",
+            0.5 * (zero + outer),
+            rims,
+            true,
+            0,
+            0,
+        ),
+        ("nothing reached", 1.0, ChartReach::default(), true, 0, 0),
+    ] {
+        let chart = face(tube.clone(), (0.0, TAU - gap), (0.0, 1.0))
+            .read()
+            .chart;
+        let (answer, record) = geom_core::k_stats::detached(|| {
+            Patch::of(&tube, &chart, band())
+                .expect("it reads")
+                .holds(reach)
+        });
+        assert_eq!(answer, held, "{what}");
+        let record = record.recorded();
+        assert_eq!(record.verdicts.len(), verdicts, "{what}: verdicts");
+        assert_eq!(record.escalations.len(), escalations, "{what}: escalations");
     }
 }

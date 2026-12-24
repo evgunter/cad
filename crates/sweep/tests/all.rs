@@ -154,6 +154,8 @@ mod a_finished_revolved_body_moved_rigidly_stays_finished;
 mod a_flank_touch_at_a_shared_corner;
 #[path = "a_flat_frustum_revolves.rs"]
 mod a_flat_frustum_revolves;
+#[path = "a_flat_on_a_round_rimmed_disc_moves.rs"]
+mod a_flat_on_a_round_rimmed_disc_moves;
 #[path = "a_flipped_shallow_dimple.rs"]
 mod a_flipped_shallow_dimple;
 #[path = "a_form_names_the_zero_it_was_chosen_on.rs"]
@@ -520,6 +522,8 @@ mod offset_doors_end_with_the_join;
 mod offset_restates_a_neighbour_chart_rim;
 #[path = "one_door_for_coincident_sections.rs"]
 mod one_door_for_coincident_sections;
+#[path = "one_region_on_a_spline_sheet.rs"]
+mod one_region_on_a_spline_sheet;
 #[path = "one_region_rows.rs"]
 mod one_region_rows;
 #[path = "one_segment_loop.rs"]

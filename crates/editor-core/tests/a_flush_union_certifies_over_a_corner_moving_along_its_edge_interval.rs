@@ -1,0 +1,148 @@
+//! **A union certifies over a corner that slides along its own edge.** Two
+//! blocks a metre high, through extrusions, one corner of the first one's
+//! profile boxed. The union takes the `f64` build's record whole over the box
+//! and leaves nothing open.
+//!
+//! What moves along an edge leaves its direction, though the vertices' chord
+//! over the box is wide. The two cases need the two readings of that
+//! direction, one each:
+//!
+//! - **A corner on an edge that both blocks lie on.** The edge's two planes do
+//!   not move, and the chord does. Red with the bare chord read.
+//! - **A corner sliding along a slanted side.** The slanted wall takes its
+//!   normal from its own profile edge, so the planes' cross product holds the
+//!   box, and the chord is an identity where a point's distance from it is
+//!   asked. Red with the edge's line drawn along the planes' direction.
+//!
+//! *Not yet*: at the other three corners of the first case a leaf stays
+//! undecided
+//! (`work/boxfinish/a-flush-unions-record-parts-where-an-edges-end-moves-along-its-own-line.md`).
+//!
+//! The blocks are off centre: centred, the middles of their long edges meet
+//! at the nominal alone, and the record parts on whether they are one point.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use editor_core::analysis::{BoxAxis, ParamBox};
+use editor_core::drive::SymbolicDials;
+use editor_core::eval::NodeValue;
+use editor_core::test_support::evaluate;
+use editor_core::{
+    Bodies, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
+    LoopProgram, Node, ProfileDoc, ProfileProgram, UnitSym, VarDecl, VarName,
+};
+use geom_core::decision::Predicate;
+use geom_core::k_stats::Role;
+use geom_core::{Decide, Interval, Sign, Sym, Tol};
+
+use crate::blocks::block_on;
+use crate::fixture::{insert, len, step};
+
+/// A node's record: each decision's name, sign and role, in order.
+fn record<T: Decide + topo::AtRestPolicy>(node: &NodeValue<T>) -> Vec<(Predicate, Sign, Role)> {
+    node.verdicts
+        .iter()
+        .map(|v| (v.predicate, v.sign, v.role))
+        .collect()
+}
+
+/// The dimension that the profile's moving corner is written in.
+fn moving() -> Formula {
+    Formula::named(VarName::from_static("corner"), Dimension::Length)
+}
+
+/// The union of the extruded `profile` and the block over `xs` and `ys`
+/// takes the `f64` record at `corner = value` whole over `value ± half`.
+fn certifies(
+    profile: Vec<[Formula; 2]>,
+    (value, half): (f64, f64),
+    (xs, ys): ((f64, f64), (f64, f64)),
+) {
+    let doc = ProfileDoc::empty_derived("union-over-a-sliding-corner", Tol::witness());
+    let def = VarDecl::Free(FreeVar::Continuous {
+        dim: Dimension::Length,
+        value,
+        display_unit: UnitSym::canonical_for(Dimension::Length),
+        distribution: None,
+    });
+    let name = VarName::from_static("corner");
+    let (doc, _) = step(doc, DocEdit::DeclareVar { name, def });
+    let profile = ProfileProgram {
+        loops: vec![LoopProgram::polygon_expr(profile)],
+        ids: Vec::new(),
+        on: None,
+    };
+    let (doc, profile) = insert(doc, Node::Profile(profile));
+    let (doc, a) = insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.0),
+        },
+    );
+    let (doc, b) = block_on(doc, a, xs, ys, 0.0, 1.0);
+    let members = Bodies::spelled(vec![a.into(), b.into()]);
+    let (doc, union) = insert(doc, Node::Union { members });
+    let (tol, cancel) = (Tol::witness(), CancelToken::new());
+    let witness: Evaluation<f64> = evaluate(&doc, None, &cancel, &EvalOptions::default(), tol);
+    // The axis is offsets from the variable's value.
+    let axis = BoxAxis::Varying {
+        lo: -half,
+        hi: half,
+    };
+    let corner = doc.var_named("corner").expect("the corner's variable");
+    let opts = EvalOptions {
+        param_box: Some(Arc::new(ParamBox::from_axes(BTreeMap::from([(
+            corner, axis,
+        )])))),
+        ..EvalOptions::default()
+    };
+    let dials = SymbolicDials::default();
+    let (boxed, _) =
+        geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
+            evaluate::<Sym<Interval>>(&doc, None, &cancel, &opts, tol)
+        });
+    let got = boxed
+        .usable(union)
+        .unwrap_or_else(|standing| panic!("{standing}: {:?}", boxed.node_error(union)));
+    let at_f64 = record(witness.usable(union).expect("the f64 build"));
+    let over_box = record(got);
+    let at = at_f64.iter().zip(&over_box).position(|(a, b)| a != b);
+    assert!(
+        at_f64 == over_box && got.escalations.is_empty(),
+        "{} open, first {:?}; parts at {at:?}, {:?} against {:?}",
+        got.escalations.len(),
+        got.escalations.first().map(|e| e.source.predicate),
+        at.map(|i| at_f64[i]),
+        at.map(|i| over_box[i]),
+    );
+}
+
+#[test]
+fn a_flush_union_certifies_over_a_corner_moving_along_its_edge() {
+    let profile = vec![
+        [len(0.0), len(0.0)],
+        [len(2.0), len(0.0)],
+        [len(2.0), len(1.0)],
+        [moving(), len(1.0)],
+    ];
+    certifies(profile, (0.0, 1e-2), ((0.375, 1.5), (0.0, 1.0)));
+}
+
+#[test]
+fn a_union_across_a_slanted_wall_certifies_over_a_corner_sliding_along_it() {
+    // The side from (1 + 3k, 1 + 4k) back to (1, 1) runs one way for any k.
+    let slid = |by: f64| {
+        let along = Formula::mul(Formula::scalar(by).unwrap(), moving()).unwrap();
+        Formula::add(along, len(1.0)).unwrap()
+    };
+    let profile = vec![
+        [len(1.0), len(1.0)],
+        [len(5.0), len(1.0)],
+        [slid(3.0), slid(4.0)],
+    ];
+    certifies(profile, (1.0, 1e-4), ((1.0, 3.0), (2.5, 3.0)));
+}

@@ -13,13 +13,14 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom::{Frame, NurbsSurface, Surface};
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{OneSided, Wanting, one_sided};
 use geom_core::period::Period;
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Margin, Real, Sign};
+use geom_core::{Band, Margin, Real};
 
 use super::ImplicitPatch;
 use super::ends::FaceChart;
+use crate::pair_section::ChartReach;
 use crate::ssi::boundary::ChartEnd;
 use crate::ssi::{ChartAxis, ChartSide};
 
@@ -40,6 +41,10 @@ pub(super) struct Patch {
     /// partner, the cell that holds the place is not regular, and the sweep
     /// has declined.
     bounds: [[bool; 2]; 2],
+    /// The gap that each angle leaves of a whole turn, `[about the axis,
+    /// along the meridian]`, the second a torus's alone. It is off the
+    /// record until an answer rests on it ([`Self::holds`]).
+    gaps: [Option<OneSided>; 2],
 }
 
 /// A rational curve's clamped net of equal pieces: its degree, and its
@@ -116,10 +121,16 @@ impl Patch {
         let whole = Period::<f64>::angle().length();
         let part = |(a, b): (f64, f64), r: f64| {
             let gap = Margin::of((whole - (b - a)) * r);
-            matches!(decide(ImplicitPatch::Gap, gap, band), Ok(Sign::Positive))
+            one_sided(
+                ImplicitPatch::Gap,
+                gap,
+                band,
+                "a gap not shown leaves the sides there no edge of the face, and a loop free to cross them",
+            )
         };
         let (lo, hi) = (chart.along.0 - slack, chart.along.1 + slack);
         // The meridian as `(distance off the axis, height)`.
+        let mut tube = None;
         let (frame, meridian, along): (Frame<f64>, Net, _) = match *surface {
             Surface::Cylinder { frame, radius } => {
                 let r = radius.get();
@@ -172,7 +183,10 @@ impl Patch {
                     *out = major + *out * minor;
                     *up *= minor;
                 }
-                (frame, arc, [part(chart.along, ring.minor_radius()); 2])
+                let gap = part(chart.along, ring.minor_radius());
+                let shown = gap.shows_positive();
+                tube = Some(gap);
+                (frame, arc, [shown; 2])
             }
             _ => return None,
         };
@@ -194,8 +208,31 @@ impl Patch {
         let wall = NurbsSurface::new(turn.knots()?, meridian.knots()?, control, weights).ok()?;
         Some(Self {
             wall,
-            bounds: [[turns; 2], along],
+            bounds: [[turns.shows_positive(); 2], along],
+            gaps: [Some(turns), tube],
         })
+    }
+
+    /// **Whether every side of `reach` bounds the face**, `reach` those that
+    /// the sweep leaves a loop free to cross. The answer rests on the gaps
+    /// at those sides, and on no other, so they go on the record here: one
+    /// shown is why no loop crosses there, and those not shown are why the
+    /// reading declines, the undecided ones as one escalation.
+    pub(super) fn holds(self, reach: ChartReach) -> bool {
+        let held = reach.sides().all(|side| self.bounds(side));
+        let mut wanting = Wanting::default();
+        for (axis, gap) in [ChartAxis::U, ChartAxis::V].into_iter().zip(self.gaps) {
+            let Some(gap) = gap.filter(|_| reach.sides().any(|side| side.fixed == axis)) else {
+                continue;
+            };
+            if gap.undecided().is_some() {
+                wanting.note(&gap);
+            } else {
+                let _ = gap.rests();
+            }
+        }
+        let _ = wanting.rests();
+        held
     }
 
     /// Whether `side` of the patch's rectangle bounds the face.

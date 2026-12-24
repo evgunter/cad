@@ -525,7 +525,7 @@ fn patched(
     let spline = Surface::Nurbs(Arc::new(patch.wall.clone()));
     let pose = SplineImplicitPose::of(partner, &spline).ok_or(FacesDeclined::Unread)?;
     match swept(&pose, ends, false, band)? {
-        FacesRead::Clear(reach) if reach.sides().all(|s| patch.bounds(s)) => {
+        FacesRead::Clear(reach) if patch.holds(reach) => {
             Ok(FacesRead::Clear(ChartReach::default()))
         }
         FacesRead::Clear(_) => Err(FacesDeclined::Crosses),
