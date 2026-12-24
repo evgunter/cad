@@ -117,19 +117,16 @@ import functools, glob, os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
-from rust_strip import matching  # noqa: E402
+from rust_strip import matching, whole_word  # noqa: E402
 from measure_door_census import marker_line  # noqa: E402
 
 live_path, production = sys.argv[1], sys.argv[2:]
 RUNNING, LIB = "crates/geom-core/src/running.rs", "crates/geom-core/src/lib.rs"
-# A word is tested for its start after it is found (`use(?<!\wuse)` is
-# `\buse`): the search then jumps from one spelling to the next, where a
-# leading `\b` stops it at every character.
-FIXED = (re.compile(r"f64::EPSILON(?<!\wf64::EPSILON)\b"),
-         re.compile(r"carrier_resolution::resolution(?<!\wcarrier_resolution::resolution)\s*\("))
-USE = re.compile(r"use(?<!\wuse)\s+([^;]*);")
-EXTERN = re.compile(r"extern(?<!\wextern)\s+crate\s+geom_core\s+as\s+(\w+)")
-ALIAS = re.compile(r"type(?<!\wtype)\s+(\w+)\s*(?:<[^=]*>)?\s*=\s*((?:\w+\s*::\s*)*\w+)")
+FIXED = (re.compile(whole_word("f64::EPSILON") + r"\b"),
+         re.compile(whole_word("carrier_resolution::resolution") + r"\s*\("))
+USE = re.compile(whole_word("use") + r"\s+([^;]*);")
+EXTERN = re.compile(whole_word("extern") + r"\s+crate\s+geom_core\s+as\s+(\w+)")
+ALIAS = re.compile(whole_word("type") + r"\s+(\w+)\s*(?:<[^=]*>)?\s*=\s*((?:\w+\s*::\s*)*\w+)")
 CLASSES = ("re-pose", "pose", "far-centre", "exact-arith")
 MARKER = "// bare-rounding:"
 MARKED = re.compile(r"//\s*bare-rounding:\s*(\S+)\s+—\s*\S")

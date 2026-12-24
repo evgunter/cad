@@ -71,9 +71,11 @@ sites_path, lines_path, files_path = sys.argv[1:4]
 MINT = "crates/topo/src/pcurves.rs"
 MINT_DIR = "crates/topo/src/pcurves/"
 DECISION = "crates/topo/src/pcurves/decision.rs"
-MOVERS = ("shift_v_branch", "sphere_twin", "lever_periods", "branches_astride_as", "unwrap_tie")
-MOVER = re.compile(r"\.(shift_branch)\(|(?<![\w])(" + "|".join(MOVERS) + r")\(")
-MAKER = re.compile(r"(?<![\w])(?<!struct )(JointElement)\(")
+METHOD = "shift_branch"
+FNS = ("shift_v_branch", "sphere_twin", "lever_periods", "branches_astride_as", "unwrap_tie")
+MOVER = re.compile(r"\.(" + METHOD + r")\(|(?<![\w])(" + "|".join(FNS) + r")\(")
+ELEMENT = "JointElement"
+MAKER = re.compile(r"(?<![\w])(?<!struct )(" + ELEMENT + r")\(")
 CFG_TEST_MOD = re.compile(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
 FN = re.compile(r"\bfn\s+(\w+)[^{;]*\{")
 
@@ -98,9 +100,9 @@ with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", enc
         lines = code.split("\n")
         in_mint = path == MINT or path.startswith(MINT_DIR)
         found = []
-        if not in_mint and any(name in code for name in ("shift_branch", *MOVERS)):
+        if not in_mint and any(name in code for name in (METHOD, *FNS)):
             found += [(m, "mover", m.group(1) or m.group(2)) for m in MOVER.finditer(code)]
-        for m in MAKER.finditer(code) if "JointElement" in code else ():
+        for m in MAKER.finditer(code) if ELEMENT in code else ():
             if path == DECISION:
                 fns = [(f.group(1), f.end() - 1, matching(code, f.end() - 1)) for f in FN.finditer(code)]
                 inside = [f for f in fns if f[1] < m.start() <= f[2]]
@@ -111,7 +113,7 @@ with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", enc
                 continue
             if in_mint:
                 continue
-            found.append((m, "maker", "JointElement"))
+            found.append((m, "maker", ELEMENT))
         for m, kind, word in found:
             # A site as `site_markers.py` reads it: the file, its line, the
             # spelling's name, its ordinal among that name's words on the
@@ -183,8 +185,11 @@ plant_mover() {
   printf 'pub fn moved(i: Image) -> Image {\n    i.shift_branch(1, p)\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
-plant_retired_mover() {
-  printf 'pub fn tied(i: Image) -> Image {\n    unwrap_tie(i)\n}\n' >> "$1/crates/clean/src/lib.rs"
+# Each free mover, called alone in its file.
+FREE_MOVERS=(shift_v_branch sphere_twin lever_periods branches_astride_as unwrap_tie)
+plant_free_mover() {
+  mkdir -p "$2/crates/planted/src"
+  printf 'pub fn tied(i: Image) -> Image {\n    %s(i)\n}\n' "$1" > "$2/crates/planted/src/lib.rs"
 }
 
 plant_maker() {
@@ -210,13 +215,16 @@ plant_maker_outside_decide_joint() {
 gate_selftest() {
   gate_selftest_clean
   gate_selftest_case "with no marker" plant_mover
-  gate_selftest_case "with no marker" plant_retired_mover
+  local mover
+  for mover in "${FREE_MOVERS[@]}"; do
+    gate_selftest_case --also "UNMARKED crates/planted/src/lib.rs:2 (mover)" "with no marker" plant_free_mover "$mover"
+  done
   gate_selftest_case "with no marker" plant_maker
   gate_selftest_case "where the site is a maker" plant_wrong_kind
   gate_selftest_case "covers no mover or maker" plant_stale
   gate_selftest_case "not in \`decide_joint\`" plant_maker_outside_decide_joint
   gate_selftest_passes "a marked mover and a marked maker" plant_marked
-  printf '%s selftest OK: passes a clean fixture (the mint'"'"'s movers, decide_joint'"'"'s construction, the type'"'"'s declaration and the mint'"'"'s rows) and a marked mover and maker; fires on an unmarked mover, a retired mover, an unmarked maker, a marker of the wrong kind, a stale marker and a construction in the mint outside decide_joint\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture (the mint'"'"'s movers, decide_joint'"'"'s construction, the type'"'"'s declaration and the mint'"'"'s rows) and a marked mover and maker; fires on an unmarked mover (the method, and each free one alone in its file), an unmarked maker, a marker of the wrong kind, a stale marker and a construction in the mint outside decide_joint\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

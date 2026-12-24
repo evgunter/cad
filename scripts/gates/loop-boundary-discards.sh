@@ -164,11 +164,19 @@ DEFER='(continue|break|return)([^A-Za-z0-9_]|$)'
 # of two variants by its shape alone; the marker is the declaration's
 # promise, and a reviewer reads it.
 #
-# It also sets `SPELLED`, what every text the matchers accept holds: the
-# name of one of the enums, or, for `Self::`, of one of the two variants.
+# It also sets `SPELLED`, the words the files to read are found by
+# (`gate_files_spelling`): `match_enum` adds a pattern and what each text
+# it takes spells together. A `LoopBoundary` pattern is found by its
+# variant, which `Self::` has too, so the enum's own name adds no file.
+match_enum() {
+  ENUM="${ENUM:+$ENUM|}$1"
+  SPELLED="${SPELLED:+$SPELLED|}$2"
+}
 gate_build_matchers() {
-  local mirrors='' name variants marked=()
-  SPELLED='LoopBoundary|BoundaryMember|Cycle|Empty'
+  local name variants marked=()
+  ENUM='' SPELLED=''
+  match_enum "(${PATH_PREFIX}LoopBoundary|Self)::(Cycle|Empty)" 'Cycle|Empty'
+  match_enum "${PATH_PREFIX}BoundaryMember::(Isolated|Edge)" BoundaryMember
   mapfile -t marked < <(gate_grep -lF '[loop-boundary-mirror]' "${GATE_SOURCE_FILES[@]}")
   # Each marked enum's name and variants, `name|v1|v2…` a line: a doc or
   # attribute run holding the marker, then the `enum` line it heads.
@@ -177,8 +185,7 @@ gate_build_matchers() {
     variants=${name#*|}
     name=${name%%|*}
     [ -n "$variants" ] || continue
-    mirrors="${mirrors}|${PATH_PREFIX}${name}::(${variants})"
-    SPELLED="$SPELLED|$name"
+    match_enum "${PATH_PREFIX}${name}::(${variants})" "$name"
   done < <([ "${#marked[@]}" -eq 0 ] || awk '
     /^[[:space:]]*([/][/]|#[[])/ { if (index($0, "[loop-boundary-mirror]")) marked = 1; next }
     marked && match($0, /enum [A-Z][A-Za-z0-9_]*/) {
@@ -190,7 +197,7 @@ gate_build_matchers() {
       v = substr($0, RSTART, RLENGTH); gsub(/[^A-Za-z0-9_]/, "", v)
       vs = (vs == "" ? v : vs "|" v)
     }' "${marked[@]}" 2>/dev/null | sort -u)
-  ENUM="((${PATH_PREFIX}LoopBoundary|Self)::(Cycle|Empty)|${PATH_PREFIX}BoundaryMember::(Isolated|Edge)${mirrors})"
+  ENUM="($ENUM)"
   local pat="${ENUM} ?([{][^;{}]*[}]|[(][^;()]*[)])"
   LET_RE="^let (${pat}|[A-Za-z_][A-Za-z0-9_:]*[(]${pat}[)]) = [^;]*else *[{] *${DEFER}"
   # An arm's pattern, bare or under one layer of wrapping (`Ok(…)`,
@@ -524,6 +531,15 @@ plant_unmarked_mirror() {
   gate_plant_site "$1/crates/planted/src/lib.rs" arrived_on_a_mirror mirror-arm
 }
 
+# One discard in a file that spells one of the words the scan finds its
+# files by, and no other. The mirror's declaration stands in another file.
+plant_one_word() {
+  mkdir -p "$2/crates/planted/src"
+  gate_plant_mirror "$2/crates/planted/src/mirror.rs"
+  printf 'fn alone() {\n    match x {\n        %s => continue,\n        other => use_it(other),\n    }\n}\n' "$1" \
+    > "$2/crates/planted/src/lib.rs"
+}
+
 # An unmarked discard under one layer of wrapping (`Ok(…)`): red.
 plant_unmarked_wrapped_arm() {
   mkdir -p "$1/crates/planted/src"
@@ -677,6 +693,10 @@ gate_selftest() {
   gate_selftest_without_tool awk "could not build the code-only"
   gate_selftest_case "$want" plant_unmarked_let
   gate_selftest_case "$want" plant_unmarked_arm
+  local pattern
+  for pattern in 'Self::Cycle { .. }' 'Self::Empty { .. }' 'BoundaryMember::Edge { .. }' 'UncheckedLoop::Torn(_)'; do
+    gate_selftest_case "UNMARKED crates/planted/src/lib.rs:3 in alone" plant_one_word "$pattern"
+  done
   gate_selftest_case "UNMARKED crates/planted/src/lib.rs:" plant_unmarked_mirror
   gate_selftest_case "UNMARKED crates/planted/src/lib.rs:" plant_unmarked_wrapped_arm
   gate_selftest_case "in outer_holder" plant_nested_helper_fn
@@ -691,7 +711,7 @@ gate_selftest() {
   gate_selftest_passes "a discard on an enum of the same shape that carries no mirror marker" plant_unmarked_lookalike
   gate_selftest_passes "a LoopBoundary value BOUND and used, not discarded" plant_bound_and_used
   gate_selftest_passes "the spelling in prose, in a doc comment, in a string literal and inside matches!" plant_prose_and_predicate
-  printf '%s selftest OK: passes a tree whose every discard is marked, across every spelling the matchers accept (mirror variants included) and with every site under a comment-only line, which the shared reader must not make a record of; fires on an unmarked let-else, an unmarked match arm, an unmarked discard on a variant only a marked mirror type declaration names, an unmarked arm under one layer of wrapping, an unmarked discard in a file whose PATH carries a colon — named whole in the line that reports it — a second discard in the statement under another one'"'"'s marker, a stale marker, a marker of no class and one with no reason; names the ENCLOSING fn rather than a closed helper; stays quiet on another enum, on an unmarked enum shaped like a mirror, on a bound-and-used value and on prose; and stays RED, with a diagnosis, when the reader itself cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a tree whose every discard is marked, across every spelling the matchers accept (mirror variants included) and with every site under a comment-only line, which the shared reader must not make a record of; fires on an unmarked let-else, an unmarked match arm, a file whose one word of a boundary is Cycle, Empty, BoundaryMember or a mirror declared elsewhere, an unmarked discard on a variant only a marked mirror type declaration names, an unmarked arm under one layer of wrapping, an unmarked discard in a file whose PATH carries a colon — named whole in the line that reports it — a second discard in the statement under another one'"'"'s marker, a stale marker, a marker of no class and one with no reason; names the ENCLOSING fn rather than a closed helper; stays quiet on another enum, on an unmarked enum shaped like a mirror, on a bound-and-used value and on prose; and stays RED, with a diagnosis, when the reader itself cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

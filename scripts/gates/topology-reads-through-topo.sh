@@ -247,10 +247,10 @@ gate() {
   done
   local lines_view shaped
   lines_view=$GATE_VIEW_FILE.lines
-  # Shape 4 reads only a file that spells an edge's `he_plus` or its
-  # `plus.half_edge`.
+  # Every shape 4 site reads a half-edge's start through `get_half_edge`,
+  # whatever its `he_plus` is spelled.
   local spelled=()
-  mapfile -t spelled < <(gate_files_spelling 'he_plus|half_edge' "${files[@]}")
+  mapfile -t spelled < <(gate_files_spelling get_half_edge "${files[@]}")
   if ! (gate_rust_code ${spelled[@]+"${spelled[@]}"}) > "$lines_view"; then
     gate_error "$(gate_name): the shared Rust reader could not build the line view — that is not a pass"
     exit 1
@@ -346,6 +346,18 @@ plant_ends_split_twin() {
     printf '    let s1 = body.get_half_edge(e.he_plus).unwrap().start;\n'
     printf '    let s2 = body.get_half_edge(e.he_minus).unwrap().start;\n'
     printf '    s1 == s2\n'
+    printf '}\n'
+  } > "$1/crates/planted/tests/a.rs"
+}
+
+# The edge's end named by its `plus.half_edge`, with no `he_plus` in the
+# file.
+plant_ends_plus_half_edge() {
+  mkdir -p "$1/crates/planted/tests"
+  {
+    printf 'fn e(body: &B, k: K) -> [V; 2] {\n'
+    printf '    let he = body.edge(k).unwrap().plus.half_edge;\n'
+    printf '    [body.get_half_edge(he).unwrap().start, body.half_edge_end(he).unwrap()]\n'
     printf '}\n'
   } > "$1/crates/planted/tests/a.rs"
 }
@@ -447,6 +459,7 @@ gate_selftest() {
   gate_selftest_case "$want" plant_ends_in_topo
   gate_selftest_case "$want" plant_ends_halves
   gate_selftest_case "$want" plant_ends_local
+  gate_selftest_case "$want" plant_ends_plus_half_edge
   gate_selftest_case "$want" plant_ends_split_twin
   gate_selftest_case "$want" plant_ends_local_wrapped
   gate_selftest_case "$want" plant_ends_destructured

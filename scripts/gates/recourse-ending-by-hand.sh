@@ -126,7 +126,7 @@ for record in sys.stdin:
     files.setdefault(path, []).append((int(line), text))
 for path, lines in files.items():
     blob = "".join(text + "\n" for _, text in lines)
-    if "Recourse" not in blob:
+    if "Recourse" not in blob:  # each of `shapes` opens with it
         continue
     starts, at = [], 0
     for line, text in lines:
@@ -165,7 +165,7 @@ for record in sys.stdin:
     files.setdefault(path, []).append((int(line), text))
 for path, lines in files.items():
     blob = "".join(text + "\n" for _, text in lines)
-    if "geometry" not in blob:
+    if "geometry" not in blob:  # the last word of `arm`
         continue
     starts, at = [], 0
     for line, text in lines:

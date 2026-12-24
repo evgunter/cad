@@ -93,6 +93,16 @@ for g in "$(dirname "$0")"/gates/*.sh; do
   [ "$(basename "$g" .sh)" = lib ] && continue
   gates+=("$g")
 done
+# The gates in the order they start, which is by name but for the one that
+# reads the whole tree by both routes: it takes longest, and started by
+# name it would run on alone after the rest.
+starting=()
+for g in "${gates[@]}"; do
+  case "$g" in
+    */view-cache-agrees.sh) starting=("$g" ${starting[@]+"${starting[@]}"}) ;;
+    *) starting+=("$g") ;;
+  esac
+done
 
 # The payload-rung sweep reads the façade's curated lists against every
 # crate they carry, and has readers of its own, so it is not a gate file.
@@ -106,14 +116,9 @@ start() {
   run_one "$@" &
 }
 
-# The gate that reads the whole tree by both routes takes longer than any
-# other several times over, so it starts first: started in name order it
-# would run on alone after the rest.
-longest=$(dirname "$0")/gates/view-cache-agrees.sh
-start view-cache-agrees bash "$longest" ${flag[@]+"${flag[@]}"}
 start payload-rung-sweep python3 "$sweep" "$ask"
-for g in "${gates[@]}"; do
-  [ "$g" = "$longest" ] || start "$(basename "$g" .sh)" bash "$g" ${flag[@]+"${flag[@]}"}
+for g in "${starting[@]}"; do
+  start "$(basename "$g" .sh)" bash "$g" ${flag[@]+"${flag[@]}"}
 done
 wait
 

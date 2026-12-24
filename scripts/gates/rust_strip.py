@@ -17,9 +17,11 @@ literal as `' '`. `blank(text)` writes every character of every span
 but a newline as a space, so an offset still names its line and column.
 `matching(text, at)` is where the bracket opened at `at` closes, and
 `records(path, rows)` a file's code lines as `site_markers.py` reads them.
+`whole_word(name)` is a regex for a name that starts a word.
 
-The scan jumps from one place a span can open to the next rather than
-walking every character.
+The scan takes one token a match: the code up to the next place a span
+can open is stepped over together with that span, so no character is
+looked at from Python.
 
 `python3 rust_strip.py --selftest` checks both views against a table;
 `scripts/run-gates.sh --selftest` runs it.
@@ -143,6 +145,14 @@ def records(path, rows):
     LINES `site_markers.py` reads, which asks only for the files a site
     stands in."""
     return "".join(f"{path}:{n}:{row}\n" for n, row in enumerate(rows, 1) if row and not row.isspace())
+
+
+def whole_word(name):
+    """A regex for `name`, a word or a path, that starts a word. The name
+    is found first and its start tested after (`fn(?<!\\wfn)` is `\\bfn`),
+    so a search jumps from one to the next where a leading `\\b` stops at
+    every character."""
+    return name + r"(?<!\w" + name + ")"
 
 
 _BRACKETS = {pair: re.compile(f"[{re.escape(pair)}]") for pair in ("{}", "()", "[]", "<>")}

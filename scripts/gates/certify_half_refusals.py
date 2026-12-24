@@ -87,7 +87,7 @@ def read(path, lines):
     """The calls in one file: `(line, why)` for each that does not
     propagate, and the number read."""
     text = '\n'.join(code for _, code in lines)
-    if 'certified' not in text:
+    if 'certified' not in text:     # the method CALL names
         return [], 0
     starts, at = [], 0
     for _, code in lines:

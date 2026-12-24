@@ -52,6 +52,11 @@ LOGGED_DOORS = (
     "gate_measured", "check_residual", "require_zero", "require_extent",
     "gap_is_zero", "signed_is_zero",
 )
+# The items clippy holds by name.
+NAMED_ITEMS = ("check_unlogged", "unlogged_but_escalations", "unlogged", "detached", "map_detached")
+# The carriers of an unanswered question: the path a pattern goes through,
+# and the variants it names there.
+UNANSWERED = (("Unanswered::", r"\w+"), ("SideUnread::", r"(?:InBand|Fallback)\b"))
 # The funnel's own home and the ladder's: the door and the ladders are
 # where these shapes are meant to live.
 HOMES = ("crates/geom-core/src/k_stats.rs", "crates/geom-core/src/ladder.rs")
@@ -251,17 +256,17 @@ def main(argv):
             continue
         files.setdefault(parts[0], []).append((int(parts[1]), parts[2]))
     sites = 0
-    items = ("unlogged", "detached")    # what every named item's name holds
+    items = "|".join(NAMED_ITEMS)
+    unanswered = "|".join(r"\b" + path + variant for path, variant in UNANSWERED)
     named = re.compile(
-        r"(?<![\w.])(?:[\w:]+::)?(check_unlogged|unlogged_but_escalations|unlogged|detached|map_detached)\s*(?:::<[^()]*>)?\s*\("
+        r"(?<![\w.])(?:[\w:]+::)?(" + items + r")\s*(?:::<[^()]*>)?\s*\("
     )
-    aliased = re.compile(r"\b(check_unlogged|unlogged_but_escalations|unlogged|detached|map_detached)\s+as\s+\w+")
+    aliased = re.compile(r"\b(" + items + r")\s+as\s+\w+")
     # As a value: after `=`, `(` or `,` and before `;`, `)` or `,`, not a
     # call (an import list is `{a, b}` and is not matched: no `=`/`(`
     # stands before it on a `use` line's name).
     valued = re.compile(
-        r"(?:=|\(|,)\s*(?:[\w:]+::)?(check_unlogged|unlogged_but_escalations|unlogged|detached|map_detached)"
-        r"\s*(?:::<[^()]*>)?\s*(?=[;),])"
+        r"(?:=|\(|,)\s*(?:[\w:]+::)?(" + items + r")\s*(?:::<[^()]*>)?\s*(?=[;),])"
     )
     for path, numbered in files.items():
         starts, at = [], 0
@@ -269,7 +274,7 @@ def main(argv):
             starts.append((at, n))
             at += len(line) + 1
         text = "\n".join(line for _, line in numbered)
-        held = text if spells(text, items) else ""
+        held = text if spells(text, NAMED_ITEMS) else ""
         for m in named.finditer(held):
             if re.search(r"fn\s+$", text[max(0, m.start() - 8) : m.start()]):
                 continue
@@ -290,9 +295,8 @@ def main(argv):
             continue
         hits = []
         hits += [("cast", o, w) for o, w in pattern_catches(text, r"RayFault::InBand\b")]
-        if spells(text, ("Unanswered::", "SideUnread::")):
-            hits += [("unanswered", o, w) for o, w in pattern_catches(
-                text, r"\bUnanswered::\w+|\bSideUnread::(InBand|Fallback)\b")]
+        if spells(text, [path for path, _ in UNANSWERED]):
+            hits += [("unanswered", o, w) for o, w in pattern_catches(text, unanswered)]
         hits += [("unanswered", m.start(), "into_attempts")
                  for m in re.finditer(r"\.\s*into_attempts\s*\(", text)]
         hits += [("logged", o, w) for o, w in door_catches(text, LOGGED_DOORS)]

@@ -84,7 +84,8 @@ for record in sys.stdin:
         continue
     if of != path:
         path, live = of, {}
-    # With no length in scope, only a statement that takes one matters.
+    # With no length in scope, only a statement that takes one matters, and
+    # each form NORM reads spells `norm`.
     if not live and "norm" not in text:
         continue
     if FN.search(text):

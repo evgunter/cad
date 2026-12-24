@@ -107,6 +107,8 @@ import gc
 import re
 import sys
 
+from rust_strip import whole_word
+
 
 COVER_HOMES = re.compile(r'^crates/(geom/src/cover\.rs|geom/src/cover/|topo/src/cover\.rs)')
 READER_HOMES = ('crates/topo/src/boxes.rs', 'crates/topo/src/cover.rs')
@@ -144,15 +146,6 @@ REGION_WORDS = {'aabb', 'bbox', 'box', 'ball', 'reach', 'extent', 'support', 'hu
 REGION_IDENTS = {'speed_lo', 'speed_hi', 'speed_range', 'speed_floor', 'speed_upper_bound',
                  'semi_axes', 'distance_range', 'range_along', 'range_about', 'control'}
 FN_WORDS = REGION_WORDS | {'foot', 'floor', 'pivot', 'lever'}
-
-
-def whole_word(name):
-    """A regex for `name` that starts a word. The name is found first and
-    its start tested after (`fn(?<!\\wfn)` is `\\bfn`), so a search jumps
-    from one to the next where a leading `\\b` stops at every character."""
-    return name + r'(?<!\w' + name + ')'
-
-
 FN = re.compile(whole_word('fn') + r'\s+([A-Za-z_]\w*)')
 IMPL = re.compile(whole_word('impl') + r'\b')
 USE = re.compile(whole_word('use') + r'\b[^;]*;')
@@ -398,8 +391,6 @@ def fn_spans(text):
         if tok == '{':
             spans.append((m.start(), k + len(block(text, k)), m.group(1)))
     return spans
-
-
 
 
 def impl_type(header):

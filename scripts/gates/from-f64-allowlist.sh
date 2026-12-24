@@ -530,6 +530,11 @@ plant_unit_span_station() { printf 'pub fn g<T: Real>(i: u32, n: u32) -> T {\n  
 plant_unit_span_station_wrapped() {
   printf 'pub fn g<S: Real>(i: u32, n: u32) -> S {\n    S::station(\n        S::zero(),\n        S::one(),\n        i,\n        n,\n    )\n}\n' >> "$1/$fixture_file"
 }
+# The unit span in a file with no `from_f64`.
+plant_unit_span_alone() {
+  mkdir -p "$1/crates/topo/src"
+  printf 'pub fn g<T: Real>(i: u32, n: u32) -> T {\n    T::station(T::zero(), T::one(), i, n)\n}\n' > "$1/crates/topo/src/lib.rs"
+}
 plant_generic_beside_concrete() { sed -i 's/^fn hull(lo: f64) -> Interval {$/&\n    let _ = T::from_f64(lo);/' "$1/$fixture_file"; }
 plant_test_door_in_every_build() { sed -i '/^#\[cfg(any(test, feature = "test-support"))\]$/d' "$1/$support_mod"; }
 plant_test_door_under_another_cfg() { sed -i 's/^#\[cfg(any(test, feature = "test-support"))\]$/#[cfg(not(test))]/' "$1/$support_mod"; }
@@ -595,6 +600,7 @@ gate_selftest() {
   from_f64_case CLASS plant_relabel_fixture
   from_f64_case CLASS plant_retired_caller
   from_f64_case UNITSPAN plant_unit_span_station
+  gate_selftest_case "FROM-F64 UNITSPAN: crates/topo/src/lib.rs:" plant_unit_span_alone
   from_f64_case UNITSPAN plant_unit_span_station_wrapped
   from_f64_case TESTDOOR plant_test_door_in_every_build
   from_f64_case TESTDOOR plant_test_door_under_another_cfg

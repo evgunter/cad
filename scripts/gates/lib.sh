@@ -254,15 +254,27 @@ gate_base_tree() {
 
 # gate_base_same REF PATHSPEC... — whether the working tree holds, under the
 # paths a census reads, exactly what REF does: no tracked file differs and
-# no file, ignored or not, is there that git does not track. A git that
-# cannot say answers no.
+# no file, ignored or not, is there that git does not track. Where git does
+# not look, the answer is no: a file it is told to leave alone
+# (assume-unchanged, skip-worktree), and a directory under a PATHSPEC's
+# fixed part that is a repository of its own, which git names whole, as
+# `crates/d/`, and no PATHSPEC matches. So it is where git cannot say.
 gate_base_same() {
-  local ref=$1 p specs=() others
+  local ref=$1 p top specs=() tops=() found
   shift
-  for p in "$@"; do specs+=(":(glob)$p"); done
+  for p in "$@"; do
+    specs+=(":(glob)$p")
+    top=${p%%[*?[]*}
+    case "$top" in "$p") ;; */*) top=${top%/*} ;; *) top=. ;; esac
+    tops+=(":(literal)$top")
+  done
   git diff --quiet "$ref" -- "${specs[@]}" 2>/dev/null || return 1
-  others=$(git ls-files --others -- "${specs[@]}" 2>/dev/null) || return 1
-  [ -z "$others" ]
+  found=$(git ls-files --others -- "${specs[@]}" 2>/dev/null) || return 1
+  [ -z "$found" ] || return 1
+  found=$(git ls-files -v -- "${specs[@]}" 2>/dev/null) || return 1
+  ! grep -q '^[[:lower:]S] ' <<<"$found" || return 1
+  found=$(git ls-files --others -- "${tops[@]}" 2>/dev/null) || return 1
+  ! grep -qE '/"?$' <<<"$found"
 }
 
 # gate_base_renames REF PATH... — `OLD NEW` for every file git's rename
@@ -463,8 +475,12 @@ gate_grep() {
 # word the code view holds stands whole in the file. (The view closes up
 # `fo/**/o`, which `rustc` reads as two words.) That is an argument about
 # words alone, so an ERE with a space, a bracket or a path in it is not one
-# to narrow by. The self-test is what holds the words to the matcher: a
-# spelling the matcher takes and these words do not reads as clean.
+# to narrow by.
+#
+# A word left out reads as clean, so each word is held to the matcher: for
+# every word of its ERE (and for one, where words are read off the tree) a
+# caller's self-test plants a site in a file that spells no other of them,
+# and that file must red. A new word comes with its plant.
 gate_files_spelling() {
   local ere=$1; shift
   gate_grep -lE -e "$ere" -- "$@"
@@ -717,10 +733,12 @@ gate_rust_code() {
 
 # gate_rust_read KEYS DIR FILE... — the reader itself: one lexing of each
 # FILE, and every view KEYS names built from it. A key is the one
-# `gate_view_cache_key` files a view under (`c1l0-statements0`), and all
-# of them keep literals or none does, and at most one is a window. With DIR empty KEYS is one key and
-# its records go to stdout. Otherwise DIR is a view cache being built, and
-# a file's records go to the entry its index names for it: `DIR/KEY/N`.
+# `gate_view_cache_key` files a view under (`c1l0-statements0`). With DIR
+# empty KEYS is one key and its records go to stdout. Otherwise DIR is a
+# view cache being built, and a file's records go to the entry its index
+# names for it: `DIR/KEY/N`. The views share one stripped line and one
+# window buffer, so keys that differ in keeping literals, and two windows,
+# are refused.
 gate_rust_read() {
   local status=0 keys=$1 dir=$2; shift 2
   GATE_CFG_TEST_RE="$GATE_CFG_TEST_RE" GATE_CFG_TEST_NOT_RE="$GATE_CFG_TEST_NOT_RE" \
@@ -736,9 +754,14 @@ gate_rust_read() {
         }
         SKIPS[v] = substr(KEY[v], 2, 1) + 0; if (SKIPS[v]) SKIPTEST = 1
         KEEPLIT = substr(KEY[v], 4, 1) + 0
+        if (KEEPLIT != substr(KEY[1], 4, 1) + 0) mixed = 1
         MODE[v] = substr(KEY[v], 6); match(MODE[v], /[0-9]+$/)
-        WIN = substr(MODE[v], RSTART) + 0; MODE[v] = substr(MODE[v], 1, RSTART - 1)
+        if (MODE[v] ~ /^window/) { WIN = substr(MODE[v], RSTART) + 0; windows++ }
+        MODE[v] = substr(MODE[v], 1, RSTART - 1)
         DEST[v] = "/dev/stdout"
+      }
+      if (mixed || windows > 1 || (DIR == "" && views != 1)) {
+        print "ERROR: the shared Rust reader cannot build these views in one reading: " KEYS > "/dev/stderr"; failed = 1; exit 2
       }
       if (DIR != "")
         while ((getline entry < (DIR "/index")) > 0) { split(entry, column, "\t"); id[column[3]] = column[1] }
@@ -1027,16 +1050,15 @@ gate_rust_read() {
 # directly). Each file's path is the string the caller passed, matched
 # exactly, so `./crates/x.rs` beside an indexed `crates/x.rs` is a miss,
 # not a guess. Each file's `stat` (device, inode, size, mtime and ctime
-# to the nanosecond) is the one taken when its view was cut, so a file
-# written after the build is a miss. A path carrying a `:`, a tab or a
-# newline is not indexed, so the cut at the first `:` of a record is
-# where its file column ends. The same file named twice in a row is a
+# to the nanosecond) is the one taken before it was read, so a file
+# written after the build is a miss. A path carrying a tab or a newline is
+# not indexed, since the index is one tab-separated line per file. The same file named twice in a row is a
 # miss too: the reader carries a statement or window across that seam,
 # and the concatenation would not.
 #
 # `view-cache-agrees.sh` is the evidence: plain, every cached view of
 # the tree against the reader's own; under `--selftest`, the same over a
-# fixture built to break the cut, and each refusal above.
+# fixture built to break the reader, and each refusal above.
 GATE_VIEW_CACHE_VIEWS=(
   ''
   '--skip-cfg-test'
@@ -1119,7 +1141,7 @@ gate_view_cache_build() {
   local -a paths=() pids=() parts=() keys=()
   unset GATE_VIEW_CACHE
   mapfile -t paths < <(find . \( -name '.?*' -o -name target \) -prune -o -type f -name '*.rs' \
-      ! -path '*:*' ! -path "*"$'\t'"*" ! -path "*"$'\n'"*" -print | sed 's#^\./##' | LC_ALL=C sort)
+      ! -path "*"$'\t'"*" ! -path "*"$'\n'"*" -print | sed 's#^\./##' | LC_ALL=C sort)
   pwd -P > "$dir/root"
   if [ "${#paths[@]}" -gt 0 ]; then
     paste -d '\t' <(seq "${#paths[@]}") \
@@ -2470,7 +2492,42 @@ gate_selftest_main_merge() {
   gate_selftest_case --also "$raised" "$want" gate_plant_main_merge_raised "$add"
   GATE_FORK=refs/no-such-commit
   gate_selftest_case "named by GATE_MERGED_MAIN or GATE_FORK, is not a commit" gate_plant_main_merge "$add"
+  gate_selftest_base_same
   printf '%s selftest OK (a merge of main): sites main and the branch each added are a rise from the branch alone and none once main'"'"'s commit and the fork are named, one more is a rise from their sum, and a commit it cannot read is refused\n' "$(gate_name)"
+}
+
+# `gate_base_same`'s own cases, beside the ratchet they stand under: a
+# census that skipped the base's half over trees that differ would read any
+# rise as none.
+gate_selftest_base_same() {
+  local tmp case want got
+  for case in same:yes outside:yes edited:no untracked:no nested:no unwatched:no; do
+    want=${case#*:} case=${case%:*} got=no
+    tmp=$(mktemp -d)
+    mkdir -p "$tmp/crates/a/src" "$tmp/docs"
+    printf 'fn a() {}\n' > "$tmp/crates/a/src/lib.rs"
+    git -C "$tmp" init -q
+    git -C "$tmp" add -A
+    git -C "$tmp" -c user.name=gate -c user.email=gate@localhost commit -qm base
+    case $case in
+      outside) printf 'x\n' > "$tmp/crates/a/notes" ;;
+      untracked) printf 'fn b() {}\n' > "$tmp/crates/a/src/b.rs" ;;
+      nested)
+        mkdir -p "$tmp/crates/d/src"
+        printf 'fn d() {}\n' > "$tmp/crates/d/src/lib.rs"
+        git -C "$tmp/crates/d" init -q
+        git -C "$tmp/crates/d" add -A
+        git -C "$tmp/crates/d" -c user.name=gate -c user.email=gate@localhost commit -qm own ;;
+      unwatched) git -C "$tmp" update-index --assume-unchanged crates/a/src/lib.rs ;;&
+      edited|unwatched) printf 'fn b() {}\n' >> "$tmp/crates/a/src/lib.rs" ;;
+    esac
+    if (cd "$tmp" && gate_base_same HEAD 'crates/*/src/**'); then got=yes; fi
+    rm -rf "$tmp"
+    if [ "$got" != "$want" ]; then
+      printf 'SELFTEST FAILED: gate_base_same says %s, wanted %s, of a tree that is: %s\n' "$got" "$want" "$case" >&2
+      exit 1
+    fi
+  done
 }
 
 # The fixture's tree committed as refs/gate-fork, the branch from it as
