@@ -99,14 +99,12 @@ fn a_plane_turned_in_band_off_a_torus_axis_refuses_its_pose() {
     let refused = topo::intersect(&torus(tol), &slab(30.0, 5e-10, tol), tol).err();
     assert!(
         matches!(
-            refused,
-            Some(topo::BooleanError::Escalated {
-                decision: topo::BooleanDecision::Coincidence(topo::Coincide::TangentLocus, _),
-                diag: geom_core::Indeterminate {
-                    predicate: Some(read),
-                    ..
-                },
-            }) if read == geom_brep::SectionPoseRead::PlaneTorusAxisIn.erased()),
+            refused.as_ref().and_then(topo::BooleanError::escalated),
+            Some((
+                topo::BooleanDecision::Coincidence(topo::Coincide::TangentLocus, _),
+                diag,
+            )) if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneTorusAxisIn.erased())
+        ),
         "half 30, tilt 5e-10: the pose in band refuses typed: {refused:?}"
     );
 }

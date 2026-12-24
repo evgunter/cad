@@ -188,10 +188,15 @@ pub fn f64_only_corpus() -> Vec<(String, Body<f64>)> {
     let vessel = vessel(0.5, 0.4);
     let t = 0.05;
     for (what, body, y) in [("raw_glue_on_the_vessel_cap", vessel, 0.4)] {
-        let mut sealed = topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-            .expect("sealed shell")
-            .body
-            .into_body();
+        let mut sealed = topo::shell(
+            &finished("the operand", body.clone(), tol),
+            t,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect("sealed shell")
+        .body
+        .into_body();
         let mouth = plane_chart_at_y(&sealed, y);
         let counterpart = plane_chart_at_y(&sealed, y - t);
         let plane_of = |b: &Body<f64>, f: topo::FaceKey| match b.face_surface(f) {
@@ -204,7 +209,14 @@ pub fn f64_only_corpus() -> Vec<(String, Body<f64>)> {
         let (o_from, n_from) = plane_of(&sealed, counterpart[0]);
         let (o_onto, _) = plane_of(&sealed, mouth[0]);
         let back = (o_onto - o_from).dot(n_from);
-        topo::replace_faces_offset(&mut sealed, &counterpart, back, tol).unwrap();
+        topo::replace_faces_offset(
+            &mut sealed,
+            &counterpart,
+            back,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap();
         for (&rim, &source) in mouth.iter().zip(&counterpart) {
             let carried = sealed.kfmrh_carried_redescriptions(rim, source).unwrap();
             sealed.kfmrh_describing(rim, source, &carried, tol).unwrap();

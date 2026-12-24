@@ -140,7 +140,7 @@ impl<T: crate::props::AtRestPolicy> Describing<'_, T> {
             origin,
             EdgeSubject::Keyed(edge),
             Some(edge),
-            None,
+            &[],
             curve,
             p_start,
             p_end,

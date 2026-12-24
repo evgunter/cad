@@ -372,14 +372,15 @@ impl<T: Decide> Body<T> {
         let origin =
             crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::SplitChild);
         // The first child keeps the parent's key and the second is
-        // minted; both read the parent's stored image and certificate.
+        // minted; both read the parent's stored image, and its locus
+        // certificate, which covers each piece of its interval.
         let points = crate::wedge_reach::FacePoints::of(self);
         let child = |subject, spec, start, end| {
             self.certify_edge_spec(
                 origin,
                 subject,
                 Some(edge),
-                None,
+                &[],
                 spec,
                 start,
                 end,
