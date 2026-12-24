@@ -95,22 +95,138 @@ const SEARCHES: [&str; 7] = [
 fn a_unions_searches_name_the_candidates_that_stand() {
     let unit = || block(UNIT, UNIT, UNIT);
     let inner = (0.25, 0.75);
-    let rows = [
-        ("resting", unit(), block(inner, inner, (1.0, 2.0))),
-        ("touching", unit(), ball(0.5, (0.5, 0.5, 1.5))),
-        ("crossing", unit(), block((-1.0, 2.0), inner, (0.5, 2.0))),
-        ("a ridge in a face", unit(), tent(1.0, inner)),
-        ("a ridge past a face", tent(1.0, (-0.25, 1.25)), unit()),
-        ("rods", rod(true), rod(false)),
-        ("apart", unit(), block((5.0, 6.0), UNIT, UNIT)),
-        ("inside", unit(), block(inner, inner, inner)),
+    type Names = &'static [(&'static str, &'static [[u32; 2]])];
+    let rows: [(&str, _, _, Names); 8] = [
+        (
+            "resting",
+            unit(),
+            block(inner, inner, (1.0, 2.0)),
+            &[
+                ("bool_glue_pairs", &[[0, 1]]),
+                (
+                    "bool_reduce_edge_faces",
+                    &[
+                        [0, 0],
+                        [1, 0],
+                        [2, 0],
+                        [3, 0],
+                        [4, 0],
+                        [5, 0],
+                        [6, 0],
+                        [7, 0],
+                    ],
+                ),
+            ],
+        ),
+        (
+            "touching",
+            unit(),
+            ball(0.5, (0.5, 0.5, 1.5)),
+            &[
+                ("bool_point_touch_pairs", &[[0, 0]]),
+                ("bool_reduce_edge_faces", &[[0, 0], [0, 3]]),
+            ],
+        ),
+        (
+            "crossing",
+            unit(),
+            block((-1.0, 2.0), inner, (0.5, 2.0)),
+            &[(
+                "bool_reduce_edge_faces",
+                &[
+                    [9, 2],
+                    [11, 2],
+                    [13, 4],
+                    [14, 4],
+                    [0, 3],
+                    [2, 3],
+                    [12, 5],
+                    [15, 5],
+                ],
+            )],
+        ),
+        (
+            "a ridge in a face",
+            unit(),
+            tent(1.0, inner),
+            &[
+                (
+                    "bool_reduce_edge_faces",
+                    &[[0, 0], [2, 0], [3, 0], [6, 0], [8, 0]],
+                ),
+                ("bool_settle_in_face", &[[3, 0]]),
+            ],
+        ),
+        (
+            "a ridge past a face",
+            tent(1.0, (-0.25, 1.25)),
+            unit(),
+            &[
+                (
+                    "bool_reduce_edge_faces",
+                    &[
+                        [3, 2],
+                        [9, 4],
+                        [8, 2],
+                        [8, 4],
+                        [10, 2],
+                        [10, 4],
+                        [12, 2],
+                        [12, 4],
+                        [13, 2],
+                        [13, 4],
+                    ],
+                ),
+                ("bool_reduce_lying_in", &[[3, 0], [3, 0]]),
+                ("bool_settle_in_face", &[[3, 0]]),
+            ],
+        ),
+        (
+            "rods",
+            rod(true),
+            rod(false),
+            &[
+                ("bool_node_pairs", &[[0, 1], [1, 0]]),
+                (
+                    "bool_reduce_edge_faces",
+                    &[
+                        [2, 2],
+                        [3, 3],
+                        [6, 2],
+                        [7, 2],
+                        [8, 3],
+                        [9, 3],
+                        [10, 2],
+                        [11, 2],
+                        [12, 3],
+                        [13, 3],
+                        [2, 2],
+                        [3, 2],
+                        [6, 2],
+                        [6, 3],
+                        [7, 2],
+                        [8, 2],
+                        [8, 3],
+                        [9, 2],
+                        [10, 3],
+                        [11, 3],
+                        [12, 3],
+                        [13, 3],
+                    ],
+                ),
+                ("bool_section_pairs", &[[2, 2], [2, 3], [3, 2], [3, 3]]),
+            ],
+        ),
+        ("apart", unit(), block((5.0, 6.0), UNIT, UNIT), &[]),
+        ("inside", unit(), block(inner, inner, inner), &[]),
     ];
-    for (label, a, b) in &rows {
+    for (label, a, b, stand) in &rows {
         let mut names = standing(|| {
             topo::union(a, b, tol()).unwrap_or_else(|e| panic!("{label}: {e}"));
         });
         names.retain(|site, _| SEARCHES.contains(site));
-        println!("== {label}: {names:?}");
+        let stand: BTreeMap<_, _> = stand.iter().map(|(s, p)| (*s, p.to_vec())).collect();
+        assert_eq!(names, stand, "{label}");
     }
 }
 
