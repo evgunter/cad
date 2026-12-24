@@ -88,8 +88,8 @@ A live instance found on the way is filed:
 Every production site under `crates/topo/src/boolean` that raises a
 `BooleanError::Escalated` was read (about 110), before any was
 converted. Converted since: `zip.rs`, `insert.rs`,
-`ops/interior_cuts.rs`, `node.rs`, `factored_crossing.rs`, `fate.rs`
-and `slit.rs`. Until
+`ops/interior_cuts.rs`, `node.rs`, `factored_crossing.rs`, `fate.rs`,
+`slit.rs` and `vtxfac.rs`. Until
 this unit lands, `BooleanError::Escalated { decision, diag }` has public
 fields, so a Boolean site can raise a reading under any
 `BooleanDecision`: the typed `Escalation<D>` guarantees its key only
@@ -150,8 +150,8 @@ and `MintedRefusal::InBand` erase it before its site.
 |---|---|
 | `NodeRead::Ray` (now `NodeUnraisedRead`) | not the ray looked for; no single match is a desync |
 | `NodeRead::Side` (now `NodeUnraisedRead`) | `ClassificationInvariant` |
-| `VertexGlueRead::HeldCarrierDatum` | the two carriers are not one |
-| `VertexGlueRead::PierceApexPlane` | `ClassificationInvariant` |
+| `VertexGlueRead::HeldCarrierDatum` (now `VertexGlueUnraisedRead`) | the two carriers are not one |
+| `VertexGlueRead::PierceApexPlane` (now `VertexGlueUnraisedRead`) | `ClassificationInvariant` |
 | `SectorPairRead::DividerSection` | no bound curve |
 | `GermJoinRead::PlaneNormal`, `ConeApexPlane` | a desync |
 | `GermJoinRead::SeamGermSide` | no side code |
@@ -161,7 +161,9 @@ and `MintedRefusal::InBand` erase it before its site.
 Four of them become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
 `DividerSection` and `SeamGermSide`. `Ray`'s site argues it: in the bisector
 pose a node's four rays are two square pairs of opposite ones, so one at most
-is along the ray, and no one match refuses. For the other three, the PR that moves one reads whether its
+is along the ray, and no one match refuses. `HeldCarrierDatum`'s argues it too: an
+undecided carrier is "not this one", which reads the face rather than passing
+it over. For the other two, the PR that moves one reads whether its
 site argues that this is sound, and files an issue where it does not.
 
 **3. The reading is a lower home's and arrives as a bare

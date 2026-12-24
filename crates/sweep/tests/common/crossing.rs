@@ -47,6 +47,7 @@ const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[
     of::<topo::SlitRead>,
     of::<topo::StretchReadingRead>,
     of::<topo::VertexGlueRead>,
+    of::<topo::VertexGlueUnraisedRead>,
     of::<topo::ZipRead>,
 ];
 

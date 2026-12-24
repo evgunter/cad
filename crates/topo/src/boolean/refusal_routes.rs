@@ -3873,6 +3873,30 @@ pub(in crate::boolean) mod tests {
         }
     }
 
+    /// The pierce's readings ask two questions, each reading one.
+    #[test]
+    fn a_pierce_reading_raises_under_its_own_question() {
+        use crate::VertexGlueRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        for (reading, question) in [
+            (R::NodeCapLine, sectors),
+            (R::NodeEdgeSector, sectors),
+            (R::NodeRimWedge, sectors),
+            (R::GermLine, sectors),
+            (R::HeldPierceCurved, BooleanDecision::PierceCurvature),
+        ] {
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+    }
+
     /// A reading whose question carries the site's read of the declaration
     /// raises under its own coincidence with that read, and with none
     /// where the site takes no declaration.
