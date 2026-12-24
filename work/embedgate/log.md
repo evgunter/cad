@@ -2089,3 +2089,5 @@ Order: plane against cylinder at a node, traced; the two-curve corner; walls tan
 
 2026-12-24 11:11Z **A rim through a vertex, read in two halves, is built** (`embedgate/a-rim-through-a-vertex-in-two-halves`, stacked on 10518): with 10468 the crescent's boss test passes at three ε. The other two boss tests stop at two later causes: **a vertex a record ties inside an edge keeps no tie** (raised to P1, the same lane, H, argument first), and one `A ∩ B` pinched along a ruling that spends the whole budget (being traced).
 Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both known.
+
+2026-12-24 11:13Z **Merge 5 (PR 10524) goes to its two reviewers at e3995c3746, first in the host's queue** (H, dual; brief 14b61552f0d: the hand-resolved hunks and nine rulings, not main's reviewed work). Default ε: 20,645 run, 25 red, 22 known and three re-read rows that pass as changed; seven of 10498's reds pass now. Two bodies main finishes are refused. The three re-valuation reds are main's, count for count. Rerun on the final head and 1e-12 to come.
