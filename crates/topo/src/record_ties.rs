@@ -4280,7 +4280,12 @@ fn drum_and_shells(parts: &[Part], cavities: bool) -> (Body<f64>, Vec<VertexKey>
 fn drum_wall(body: &Body<f64>) -> crate::FaceKey {
     body.faces()
         .map(|(f, _)| f)
-        .find(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+        .find(|&f| {
+            matches!(
+                body.proven_face(f).surface(),
+                Ok(geom::Surface::Cylinder { .. })
+            )
+        })
         .expect("the drum's wall")
 }
 
@@ -4539,7 +4544,11 @@ fn a_vertex_inside_a_sphere_a_cone_or_a_torus_is_no_tie() {
             [cos, sin, 0.0],
         ),
     ] {
-        let on = body.face_surface(face).expect("the face's surface").kind();
+        let on = body
+            .proven_face(face)
+            .surface()
+            .expect("the face's surface")
+            .kind();
         assert_eq!(on, kind);
         // Three edges out, turned about the normal by thirds.
         let across = [-out[1], out[0], 0.0];
