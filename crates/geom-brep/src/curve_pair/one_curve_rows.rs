@@ -624,6 +624,26 @@ fn an_end_in_the_gap_is_not_passed_over_for_another() {
     }
 }
 
+/// **A run is one whatever an end of it is left at**: a line's span `[0, 1]`
+/// and one from a little inside or before its start, 1.1 to 9.9 times the
+/// zero, to past its stop. Their run is a metre long, and which of the two
+/// starts bounds it is left undecided, on the record. Red where an end's
+/// undecided reading refuses a pair whose run is found.
+#[test]
+fn a_run_is_read_beside_an_end_in_the_gap() {
+    let l = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
+    let z = band().zero();
+    for off in [1.1, 2.1, 5.0, 9.9].into_iter().flat_map(|k| [k, -k]) {
+        let bracket = geom_core::k_stats::Bracket::open();
+        for met in either_way(&Span::new(&l, (0.0, 1.0)), &Span::new(&l, (off * z, 2.0))) {
+            let met = met.unwrap_or_else(|r| panic!("{off}: {r:?}"));
+            assert!(met.shares_a_run(), "{off}: {met:?}");
+        }
+        let left = bracket.finish().escalations;
+        assert!(!left.is_empty(), "{off}: the end is on the record");
+    }
+}
+
 /// **A shared vertex joins two ends that lie either side of it**, up to
 /// twice the zero apart, whichever way they pass: one touch, in either
 /// order. Red where a held witness is read against the carrier's own end.
