@@ -4311,3 +4311,144 @@ mod scripted_rounds {
         }
     }
 }
+
+/// Review probes (r1) of the reached-cap unit: what the real loop's rounds
+/// read on the fits the refusals' classes turn on.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod reached_cap_r1_probes {
+    use super::{
+        OffsetFitError, WorkAllowance, interpolate_offset_grid, measure, meter_patch,
+        refine_rounds_at, seed_params,
+    };
+    use core::num::NonZeroU32;
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol};
+
+    fn times(factor: u32) -> WorkAllowance {
+        WorkAllowance::times(NonZeroU32::new(factor).unwrap())
+    }
+
+    /// One round as the loop saw it: the grid, the bound, the cells, and
+    /// the cells it marked (with an infinite sup, the cells with no finite
+    /// bound).
+    type Round = ((usize, usize), f64, u32, usize);
+
+    fn trace(
+        base: &geom::NurbsSurface<f64>,
+        d: f64,
+        tolerance: f64,
+        factor: u32,
+    ) -> (Vec<Round>, Result<usize, OffsetFitError>) {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (reg, _) = meter_patch(base, d, band).unwrap();
+        let mut rounds = Vec::new();
+        let end = refine_rounds_at(
+            seed_params(base),
+            (reg.speed_u.get(), reg.speed_v.get()),
+            d,
+            tolerance,
+            times(factor),
+            |us, vs| {
+                let fit = interpolate_offset_grid(base, d, us, vs)?;
+                let report = measure(base, &fit, d, reg.floor)?;
+                rounds.push((
+                    (us.len(), vs.len()),
+                    report.hull_sup,
+                    report.cells,
+                    report.failing.len(),
+                ));
+                Ok(((), report))
+            },
+        )
+        .map(|(_, _, round)| round);
+        (rounds, end)
+    }
+
+    fn quarter_cylinder() -> geom::NurbsSurface<f64> {
+        let s = (core::f64::consts::FRAC_PI_2 * 0.5).cos();
+        let kv2 = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let kv1 = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = vec![
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 1.0),
+            Point3::new(1.0, 1.0, 0.0),
+            Point3::new(1.0, 1.0, 1.0),
+            Point3::new(0.0, 1.0, 0.0),
+            Point3::new(0.0, 1.0, 1.0),
+        ];
+        geom::NurbsSurface::new(kv2, kv1, control, vec![1.0, 1.0, s, s, 1.0, 1.0]).unwrap()
+    }
+
+    fn kind(e: &Result<usize, OffsetFitError>) -> String {
+        match e {
+            Ok(round) => format!("Ok({round})"),
+            Err(OffsetFitError::WallReached { capped, best, .. }) => format!(
+                "WallReached({}, best {:e})",
+                capped.ran_out().cap().name(),
+                best.bound
+            ),
+            Err(OffsetFitError::IdleAtWall { out, best, .. }) => {
+                format!("IdleAtWall({}, best {:e})", out.cap().name(), best.bound)
+            }
+            Err(OffsetFitError::RefinementStalled { best, .. }) => {
+                format!("Stalled(best {:e})", best.bound)
+            }
+            Err(OffsetFitError::BoundNotFinite { best, .. }) => {
+                format!("BoundNotFinite(best {best:?})")
+            }
+            Err(other) => format!("{other:?}"),
+        }
+    }
+
+    /// **The never-finite quarter cylinder was narrowing when its cap
+    /// stopped it.** At `d = 1e-8` every cell of rounds 0 to 4 has no
+    /// finite bound. Round 5, the last a factor of 1 admits, is the first
+    /// to bound any: 468 of its 1196 cells. With an infinite sup the
+    /// round's marking is exactly the cells with no finite bound, so the
+    /// loop holds that count. A factor of 2 admits two more rounds, which
+    /// leave 50 of 3850 and then none, and the fit certifies.
+    ///
+    /// The refusal at 1 is `BoundNotFinite`: no cap claimed, no token
+    /// carried, and "no refinement of the offset surface's fit could
+    /// bound its error".
+    #[test]
+    fn the_never_finite_fits_last_admitted_round_is_the_first_to_bound_a_cell() {
+        let base = quarter_cylinder();
+        let (rounds, end) = trace(&base, 1e-8, 1e-3, 1);
+        assert_eq!(kind(&end), "BoundNotFinite(best None)");
+        let unbounded: Vec<(u32, usize)> = rounds.iter().map(|r| (r.2, r.3)).collect();
+        assert_eq!(
+            unbounded,
+            [(1, 1), (4, 4), (16, 16), (80, 80), (308, 308), (1196, 728)]
+        );
+        assert!(rounds.iter().all(|r| r.1 == f64::INFINITY));
+
+        let (rounds, end) = trace(&base, 1e-8, 1e-3, 2);
+        assert_eq!(kind(&end), "Ok(7)");
+        assert_eq!((rounds[6].2, rounds[6].3), (3850, 50));
+        assert!(rounds[6].1 == f64::INFINITY && rounds[7].1 < 4e-8);
+    }
+
+    /// **A bound lower by one rounding counts as narrowing.** The quarter
+    /// cylinder at `d = 0.1`: round 2 repeats round 1's bound to fourteen
+    /// digits and is lower in the last two, so it is no idle round, the
+    /// next marking is directional again, and a cap met here would be a
+    /// cap reached on the strength of 2e-17 m. Round 3 then lowers the
+    /// bound twentyfold, and the loop falls for six more rounds.
+    #[test]
+    fn a_bound_lower_by_one_rounding_counts_as_narrowing() {
+        let (rounds, end) = trace(&quarter_cylinder(), 0.1, 1e-15, 1);
+        let bounds: Vec<f64> = rounds.iter().map(|r| r.1).collect();
+        assert!(
+            bounds[2] < bounds[1] && bounds[1] - bounds[2] < 1e-13 * bounds[1],
+            "{bounds:?}"
+        );
+        assert!(bounds[3] < bounds[2] / 15.0, "{bounds:?}");
+        assert!(
+            bounds.len() == 10 && bounds[9] < bounds[3] / 1000.0,
+            "{bounds:?}"
+        );
+        assert!(kind(&end).starts_with("WallReached"), "{}", kind(&end));
+    }
+}

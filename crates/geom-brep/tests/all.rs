@@ -247,6 +247,8 @@ mod cert10r2_probes;
 
 #[path = "offset_fit.rs"]
 mod offset_fit;
+#[path = "reached_cap_r1_probes.rs"]
+mod reached_cap_r1_probes;
 #[path = "offset_fit_band_probes.rs"]
 mod offset_fit_band_probes;
 #[path = "ring2_r2_probes.rs"]
