@@ -208,6 +208,9 @@ const GROWTH: [f64; 5] = [4096.0, 512.0, 64.0, 8.0, 1.0];
 /// narrowing at least halves a box the operator contracts, so 64 reach
 /// `f64` resolution from any box; a narrowing that stops sooner leaves a
 /// wider box holding the same one solution.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the crossing's stored parameter is read off the box it reached.
 const NARROWINGS: u32 = 64;
 
 /// How far a box at the floor is grown, in its own sides, for the test
