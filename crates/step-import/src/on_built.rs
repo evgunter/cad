@@ -85,7 +85,11 @@ use crate::stand_off::{StandOff, settled, stand_off};
 /// every pair and is run where the closed form does not settle the reading
 /// alone. Both are bounds over the whole trim, so the lesser is one.
 pub(crate) fn printed_on(spec: &EdgeSpec, built: &Curve3<f64>, file: FileBand) -> StandOff {
-    let zero = file.band().zero();
+    printed_within(spec, built, file.band().zero())
+}
+
+/// [`printed_on`], read for a band of `zero`.
+pub(crate) fn printed_within(spec: &EdgeSpec, built: &Curve3<f64>, zero: f64) -> StandOff {
     let closed = StandOff {
         sup: closed_form(spec, built)
             .filter(|sup| !sup.is_nan())

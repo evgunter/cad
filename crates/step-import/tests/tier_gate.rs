@@ -372,9 +372,18 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
     // runs within the band along the boundary of the ball its section is
     // swept in
     // (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`).
-    (CUSTOM_SHAFT, "1e-9", "file", Pass(1, 1, 15, 33, 22)),
+    // At the finer ones its holes' edges are printed past ten times the
+    // 1e-8 m it declares off their cylinders; it imports at the ε_in that
+    // refusal names (`wild.rs`'s
+    // `a_file_less_exact_than_it_declares_names_the_uncertainty_that_reads_it`).
+    (CUSTOM_SHAFT, "1e-9", "file", Refused(PRINTED_PAST_ITS_BAND)),
     (CUSTOM_SHAFT, "1e-6", "file", Refused(SECTION_IN_BAND)),
-    (CUSTOM_SHAFT, "least", "file", Pass(1, 1, 15, 33, 22)),
+    (
+        CUSTOM_SHAFT,
+        "least",
+        "file",
+        Refused(PRINTED_PAST_ITS_BAND),
+    ),
     (HOLE_GRAZING_THE_POLE, "1e-9", "file", Pass(1, 1, 2, 4, 4)),
     (
         HOLE_GRAZING_THE_POLE,
@@ -386,6 +395,8 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
 ];
 
 const CUSTOM_SHAFT: &str = "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step";
+/// A printed curve proved past the file's band off the edge built for it.
+const PRINTED_PAST_ITS_BAND: &str = "(step_import::Reading::EdgeOnDescription), past the band";
 /// An edge whose surfaces' section escalates at the band it is read at.
 const SECTION_IN_BAND: &str = "(step_import::Reading::EdgeSection) lies in the band";
 const GRIPPER_TRIGGER: &str = "tests/fixtures/wild/low_cost_robot/gripper_trigger.step";

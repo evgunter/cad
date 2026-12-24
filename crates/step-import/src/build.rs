@@ -288,9 +288,33 @@ pub(crate) fn build<'a>(
 ) -> Result<Shell<'a>, StepImportError> {
     let sides = edge_faces(solid)?;
     let mut chosen = BTreeMap::new();
+    // The first edge whose printed curve misses its description, and the
+    // least ε_in at which every edge's lies on it: the file is imported at
+    // one ε_in, so the first edge's own would only bring the next refusal.
+    let mut missed: Option<(StepImportError, f64)> = None;
     for (&id, spec) in &solid.edges {
         let (plus, minus) = sides[&id];
-        chosen.insert(id, choose(solid, id, spec, (plus, minus), tol, file)?);
+        match choose(solid, id, spec, (plus, minus), tol, file) {
+            Ok(choice) => {
+                chosen.insert(id, choice);
+            }
+            Err(mut refused) => match (&mut missed, printed_agrees_at(&mut refused)) {
+                (Some((_, widest)), Some(at)) => *widest = max_bound(*widest, *at),
+                (None, Some(at)) => {
+                    let at = *at;
+                    missed = Some((refused, at));
+                }
+                // The miss is the first refusal, and stays the one said.
+                (Some(_), None) => {}
+                (None, None) => return Err(refused),
+            },
+        }
+    }
+    if let Some((mut refused, widest)) = missed {
+        if let Some(at) = printed_agrees_at(&mut refused) {
+            *at = widest;
+        }
+        return Err(refused);
     }
     let vertices = build_vertices(solid, &sides, &mut chosen, tol, file, moves)?;
     let mut edges = BTreeMap::new();
@@ -661,31 +685,22 @@ fn choose(
     // Where the build finds no curve between two faces undecided as one
     // locus, what would decide the edge is whether they are one. A printed
     // curve off the one it found keeps its own refusal.
-    analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band)).map_err(|refused| {
-        if off_its_description(&refused) {
+    analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band)).map_err(|mut refused| {
+        if printed_agrees_at(&mut refused).is_some() {
             return refused;
         }
         crate::one_record::undecided(solid, (plus, minus), file).unwrap_or(refused)
     })
 }
 
-/// Whether `refused` is [`on_description`]'s: the build found the edge's
-/// curve, and the printed one does not lie on it.
-fn off_its_description(refused: &StepImportError) -> bool {
-    use crate::interpret::Refusal;
-    matches!(
-        refused,
-        StepImportError::Interpretation {
-            refusal: Refusal::MissInBand {
-                reading: Reading::EdgeOnDescription,
-                ..
-            } | Refusal::EvidenceMiss {
-                reading: Reading::EdgeOnDescription,
-                ..
-            },
-            ..
-        }
-    )
+/// Where `refused` is [`on_description`]'s (the build found the edge's
+/// curve, and the printed one does not lie on it), the ε_in at which it
+/// does.
+fn printed_agrees_at(refused: &mut StepImportError) -> Option<&mut f64> {
+    match refused {
+        StepImportError::Interpretation { refusal, .. } => refusal.printed_agrees_at(),
+        _ => None,
+    }
 }
 
 /// [`topo::section_near`] of the pair at `band`, through the printed
@@ -1060,7 +1075,12 @@ fn section_circle(
         .map_err(|source| uncrossed(file, id, source))?;
     // An edge the file leaves undecided on it is refused only on a circle
     // that the walls share.
-    shared.map(|circle| on_it.map(|_| circle)).transpose()
+    shared
+        .map(|circle| match on_it {
+            Ok(_) => Ok(circle),
+            Err(_) => on_description(id, spec, &circle, file).map(|_| circle),
+        })
+        .transpose()
 }
 
 /// The two normals of a pair of planes; `None` for any other pair.
@@ -1189,9 +1209,12 @@ fn served_pair(
                 let nearest = carried
                     .components()
                     .iter()
-                    .map(|c| distance_to(c.carrier(), mid, file).lower)
-                    .fold(f64::INFINITY, geom_core::interval::min_bound);
-                file.agree_at(id, Reading::EdgeOnDescription, nearest)?;
+                    .map(|c| distance_to(c.carrier(), mid, file))
+                    .fold([f64::INFINITY; 2], |[lower, upper], found| {
+                        let nearer = geom_core::interval::min_bound;
+                        [nearer(lower, found.lower), nearer(upper, found.upper)]
+                    });
+                proved_off(id, nearest, file)?;
                 unbuilt(
                     file,
                     id,
@@ -1208,7 +1231,12 @@ fn served_pair(
     // A marched loop is periodic; its edge is an arc of the loop, read on
     // a clamped spline of one turn.
     let carrier = match running_with(id, component, spec, file)? {
-        Curve3::Periodic(p) => Curve3::Nurbs(std::sync::Arc::new(opened(id, &p, spec, file)?)),
+        Curve3::Periodic(p) => Curve3::Nurbs(std::sync::Arc::new(opened(
+            id,
+            &p,
+            spec,
+            (file, crate::stand_off::tubes),
+        )?)),
         other => other,
     };
     let off = on_description(id, spec, &carrier, file)?;
@@ -1230,11 +1258,11 @@ fn opened(
     id: u64,
     p: &geom::PeriodicNurbs3<f64>,
     spec: &EdgeSpec,
-    file: FileBand,
+    (file, tubes): (FileBand, fn() -> geom_core::work::Counter),
 ) -> Result<geom::NurbsCurve3<f64>, StepImportError> {
     let turn = p.base_opening();
     let foot = |t: f64| {
-        spline_param(&turn, spec.carrier.eval(t), file.band())
+        foot_within(&turn, spec.carrier.eval(t), file.band(), &mut tubes())
             .map_err(|FootRanOut| unbuilt(file, id, FOOT_RAN_OUT.to_owned(), FOOT_LANE))
     };
     let period = p.period();
@@ -1650,11 +1678,8 @@ fn running_with(
             // A printed middle proved to stand off the built carrier is the
             // file's miss; one that is not, with no foot read, is the
             // projection's.
-            file.agree_at(
-                id,
-                Reading::EdgeOnDescription,
-                distance_to(&built, mid, file).lower,
-            )?;
+            let off = distance_to(&built, mid, file);
+            proved_off(id, [off.lower, off.upper], file)?;
             return Err(match read {
                 Err(FootRanOut) => unbuilt(file, id, FOOT_RAN_OUT.to_owned(), FOOT_LANE),
                 _ => unbuilt(
@@ -1743,13 +1768,18 @@ fn spline_param(
     p: Point3<f64>,
     band: geom_core::Band,
 ) -> Result<Option<f64>, FootRanOut> {
+    foot_within(n, p, band, &mut crate::stand_off::tubes())
+}
+
+/// [`spline_param`], its search allowed `tubes`.
+fn foot_within(
+    n: &geom::NurbsCurve3<f64>,
+    p: Point3<f64>,
+    band: geom_core::Band,
+    tubes: &mut geom_core::work::Counter,
+) -> Result<Option<f64>, FootRanOut> {
     let whole = Curve3::Nurbs(std::sync::Arc::new(n.clone()));
-    let near = geom::NearestOn::whole(&whole).nearest(
-        included(p),
-        None,
-        band.zero() / 64.0,
-        &mut crate::stand_off::tubes(),
-    );
+    let near = geom::NearestOn::whole(&whole).nearest(included(p), None, band.zero() / 64.0, tubes);
     if near.ran_out {
         return Err(FootRanOut);
     }
@@ -1830,7 +1860,7 @@ fn covered(
     let past = file.band().escalate();
     let back = crate::stand_off::stand_off(built, &spec.carrier, window, past);
     if back.proved > past {
-        file.agree_at(id, Reading::EdgeOnDescription, back.proved)?;
+        proved_off(id, [back.proved, back.sup], file)?;
     }
     if back.sup > past {
         return Err(unbuilt(
@@ -1862,7 +1892,62 @@ fn on_description(
     built: &Curve3<f64>,
     file: FileBand,
 ) -> Result<f64, StepImportError> {
-    standing_on(id, printed_on(spec, built, file), file)
+    let off = printed_on(spec, built, file);
+    standing_on(id, off, file).map_err(|mut refused| {
+        // A proof stops at the miss, so what ε_in the curve does lie within
+        // at is read once more, at a band about the miss.
+        if let Some(at) = printed_agrees_at(&mut refused) {
+            *at = offered(lies_within(spec, built, off));
+        }
+        refused
+    })
+}
+
+/// A bound on how far the printed curve stands off `built`, read for a band
+/// about what `off` proves of it; infinite where none settles.
+fn lies_within(spec: &EdgeSpec, built: &Curve3<f64>, off: StandOff) -> f64 {
+    /// How many times the band is widened to hold the curve: each doubles
+    /// it, and the first is a quarter past the proof.
+    const WIDER: usize = 4;
+    let mut zero = off.proved * 1.25;
+    for _ in 0..WIDER {
+        let read = crate::on_built::printed_within(spec, built, zero);
+        if read.sup <= zero {
+            return read.sup;
+        }
+        zero = 2.0 * max_bound(read.proved, zero);
+    }
+    f64::INFINITY
+}
+
+/// An ε_in to offer for a curve certified within `sup`: past it by the share
+/// the certificate leaves undecided about a band's zero, and rounded up to
+/// two figures.
+fn offered(sup: f64) -> f64 {
+    let past = sup * (1.0 + 1.0 / 32.0);
+    if !(past.is_finite() && past > 0.0) {
+        return sup;
+    }
+    let read = |text: &str| text.parse::<f64>().ok();
+    // Read as a decimal, so it is the number it is said as.
+    let text = format!("{past:.1e}");
+    let next = || {
+        let (figures, decade) = text.split_once('e')?;
+        let tenths = read(&figures.replace('.', ""))? + 1.0;
+        read(&format!("{tenths}e{}", decade.parse::<i32>().ok()? - 1))
+    };
+    read(&text)
+        .filter(|&near| near >= past)
+        .or_else(next)
+        .unwrap_or(past)
+}
+
+/// Refuses edge `id` as the file's where its printed curve is proved to
+/// stand `[at least, at most]` off its description and the least is past the
+/// band's zero.
+fn proved_off(id: u64, [least, most]: [f64; 2], file: FileBand) -> Result<(), StepImportError> {
+    file.agree_within(Reading::EdgeOnDescription, least, offered(most))
+        .map_err(|refusal| file.refused(id, refusal))
 }
 
 /// [`on_description`], of the two bounds already read.
@@ -1870,7 +1955,7 @@ fn standing_on(id: u64, off: StandOff, file: FileBand) -> Result<f64, StepImport
     if file.read(Reading::EdgeOnDescription, off.sup) == Read::Zero {
         return Ok(off.sup);
     }
-    file.agree_at(id, Reading::EdgeOnDescription, off.proved)?;
+    proved_off(id, [off.proved, off.sup], file)?;
     Err(unbuilt(
         file,
         id,
@@ -3205,6 +3290,71 @@ mod tests {
             reversed: false,
             curve: None,
         }
+    }
+
+    /// **A marched loop is cut clear of its edge, and not at all where the
+    /// search for the edge's ends ran out**: the turn that holds an arc
+    /// across the loop's start starts half round from it. Red if a search
+    /// that ran out leaves the loop its own start, which such an edge
+    /// crosses.
+    #[test]
+    fn a_loop_is_opened_off_its_edge_or_refused_unread() {
+        fn few() -> geom_core::work::Counter {
+            use geom_core::work::{Allowed, Cap, Counted, Counter};
+            const FEW: Counted = Counted {
+                name: "few",
+                unit: "tubes",
+            };
+            Counter::new(Allowed::fixed(Cap::new(&FEW, 1)))
+        }
+        let round = |k: u32| {
+            let (y, x) = (core::f64::consts::TAU * f64::from(k) / 64.0).sin_cos();
+            Point3::new(x, y, 0.0)
+        };
+        let points: Vec<_> = (0..64).map(round).collect();
+        let ring = geom::PeriodicNurbs3::interpolate(&points).unwrap();
+        // From one fitted point before the loop's start to one after it.
+        let mut spec = arc_edge(0.0, 1.0);
+        let step = core::f64::consts::TAU / 64.0;
+        (spec.t0, spec.t1) = (-step, step);
+        let file = FileBand::test(1e-9);
+        let turn = opened(7, &ring, &spec, (file, crate::stand_off::tubes)).unwrap();
+        let (lo, hi) = turn.domain();
+        let foot = |t: f64| {
+            spline_param(&turn, spec.carrier.eval(t), file.band())
+                .unwrap()
+                .unwrap()
+        };
+        let (from, to) = (foot(spec.t0), foot(spec.t1));
+        let clear = 0.4 * (hi - lo);
+        assert!(
+            lo + clear < from && from < to && to < hi - clear,
+            "{lo} {from} {to} {hi}"
+        );
+        let refused = opened(7, &ring, &spec, (file, few))
+            .map(|_| ())
+            .unwrap_err();
+        assert!(
+            matches!(&refused, StepImportError::NotYetSupported { .. }),
+            "{refused}"
+        );
+    }
+
+    /// **The ε_in offered is past the bound, at two figures**, across a
+    /// decade too; a bound that is no length is offered as it is.
+    #[test]
+    fn an_offered_uncertainty_is_two_figures_past_the_bound() {
+        for (sup, want) in [
+            (1.76e-7, 1.9e-7),
+            (1.0, 1.1),
+            (9.8e-3, 1.1e-2),
+            (9.65e-3, 1.0e-2),
+            (160.0, 170.0),
+        ] {
+            let got = offered(sup);
+            assert!(got == want && got > sup * 1.02, "{sup:e}: {got:e}");
+        }
+        assert!(offered(0.0) == 0.0 && offered(f64::INFINITY).is_infinite());
     }
 
     /// **A printed middle off the curve built for it is the file's miss, by
