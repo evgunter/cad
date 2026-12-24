@@ -14,9 +14,10 @@
 //! phase builds the loops with their runs collapsed ([`Collapsed`]), so
 //! a station inside a run has no entity.
 
+use crate::swept::SweptKind;
 use geom_brep::WedgeRefusal;
 use geom_core::{ArcSweep, Band, Decide, Point2, Point3, Real};
-use profile::{RegionLoops, SegmentKind};
+use profile::RegionLoops;
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MevSite};
 use topo::{Body, EdgeKey, FaceKey};
@@ -771,14 +772,14 @@ pub(super) fn sweep_loop<T: Decide + topo::AtRestPolicy>(
 /// (`work/lathe/a-partial-revolves-joint-centre-is-contingent-on-the-loops-cuts.md`).
 pub(super) fn section_centre<T: Real>(segs: &[SweptSeg<T>]) -> Point2<T> {
     if let [seg] = segs
-        && let SegmentKind::Arc { arc, .. } = seg.kind.get()
+        && let SweptKind::Arc { arc, .. } = seg.kind.get()
     {
         return arc.centre;
     }
     let mut points = Vec::with_capacity(segs.len() * 2);
     for s in segs {
         points.push(s.a);
-        if let SegmentKind::Arc { arc, .. } = s.kind.get() {
+        if let SweptKind::Arc { arc, .. } = s.kind.get() {
             points.push(arc.apex(s.a, s.b));
         }
     }

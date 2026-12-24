@@ -388,13 +388,18 @@ impl<T: Decide> Piece<T> {
 }
 
 /// Section `i`'s segments as [`clearance`] reads them.
+///
+/// # Errors
+///
+/// [`LoftError::Skin`] of an ellipse arc, whose section curve the skin
+/// refuses first.
 fn pieces<T: Decide>(
     strips: &Strips<T>,
     canonical: &ValidatedProfile<T>,
     place: &SketchPlane<T>,
     i: usize,
     tol: Tol,
-) -> Vec<Piece<T>> {
+) -> Result<Vec<Piece<T>>, LoftError> {
     strips
         .iter()
         .zip(canonical.loops())
@@ -403,9 +408,10 @@ fn pieces<T: Decide>(
             lp.iter().enumerate().map(move |(j, strip)| {
                 let c = &strip[i];
                 let ends = (c[0], c[c.len() - 1]);
-                let seg = SweptSeg::forward(profile_loop, j);
+                let seg = SweptSeg::forward(profile_loop, j)
+                    .map_err(|unbuilt| LoftError::Skin(crate::skin::section_ellipse(i, unbuilt)))?;
                 let spec = placed_segment_spec(&seg, place.frame(), ends.0, tol);
-                Piece {
+                Ok(Piece {
                     at: LoopSegment {
                         loop_index: l,
                         segment: j,
@@ -413,7 +419,7 @@ fn pieces<T: Decide>(
                     ends,
                     carrier: spec.carrier,
                     span: (spec.param_start, spec.param_end),
-                }
+                })
             })
         })
         .collect()
@@ -472,14 +478,14 @@ fn clearance<T: geom::StoresFoot>(
     tol: Tol,
 ) -> Result<(), LoftError> {
     let (base, far) = (
-        pieces(strips, &canonical[slab], &places[slab], slab, tol),
+        pieces(strips, &canonical[slab], &places[slab], slab, tol)?,
         pieces(
             strips,
             &canonical[slab + 1],
             &places[slab + 1],
             slab + 1,
             tol,
-        ),
+        )?,
     );
     for x in &base {
         for y in &far {

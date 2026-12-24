@@ -60,6 +60,7 @@ fn turns_ccw(lp: &profile::ValidatedLoop<f64>) -> bool {
                     arc.radius * arc.radius * (arc.sweep - arc.sweep.sin())
                 }
                 profile::SegmentKind::Line { .. } => 0.0,
+                profile::SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
             };
             s.start.x * s.end.y - s.start.y * s.end.x + bow
         })

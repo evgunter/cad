@@ -218,59 +218,31 @@ fn both_sweeps_evaluate_in_one_document() {
 /// judgment: the pin holds it still so the next move reds, and says
 /// nothing about the body being right.
 ///
-/// **Pinned, unjudged** in
+/// Each document of
 /// [`the_sweep_documents_evaluate_to_their_committed_digests`]:
-/// `boss_union`, on
-/// `work/onecopy/boss-unions-body-moved-at-6710-and-is-pinned-unjudged.md`.
-/// PR 7354's move of it is judged: only the boss rim's arcs on the top
-/// plane moved. One is re-seated a whole turn lower (`[2π/3, 4π/3]`
-/// reads `[-4π/3, -2π/3]`, the same points), so the rim's three arcs
-/// now run on one unbroken parameter span; its neighbour's start at
-/// `−2π/3`, which it now shares, moved an ulp, and so did that arc's
-/// extent. Every vertex, face, edge and description reads as it did, and
-/// the two arcs' largest residual rose from `1.39e-16` to `4.44e-16`.
-/// `cut_cylinder`, `boss_union` and `kitchen_sink` moved again when conic
-/// radii became minted sizes, on
-/// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
-/// `kitchen_sink`'s earlier pin was blessed without that move, on
-/// `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`.
-/// All three moved again at PR 9108, judged right: it renamed the type of an
-/// edge's `turn` from `CertifiedTurn` to `SpanTurn`, a type name
-/// `fixture::digest::canonical` keeps, and no stored value or cell
-/// moved, on
-/// `work/boxfinish/the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged.md`.
-/// `cut_cylinder` moved once more at PR 9159, on
-/// `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`,
-/// and at PR 9006, on
-/// `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
-/// `die` and `corner_table` are judged. `corner_table`'s body is the
-/// table's exact point set (volume 4, area 35.5, the oracles in
-/// `corpus/table.rs`), and each of its four merged side faces wears the
-/// top's plane, the first-written operand's (`[coincidence.booleans]`).
-///
-/// `boss_union` moved again when an arc's carrier and wall frames turned
-/// onto the radial its construction recorded
-/// (`sweep::swept::Placing::frame_onto`): the boss's bulge arc records
-/// the lowering's rational radial, which differs from its start
-/// vertex's normalized offset in the last bits, so every frame entry
-/// that reads it moves by rounding. The other four documents' arcs are
-/// circles, whose recorded radial is the axis the normalized offset
-/// already was, bit for bit. Pinned unjudged with its row above.
+/// - `die` and `corner_table`: judged;
+/// - `boss_union`: judged, but for its move at PR 8072, pinned unjudged on
+///   `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
+/// - `cut_cylinder`: pinned, unjudged, on that row and on
+///   `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`
+///   and
+///   `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`;
+/// - `kitchen_sink`: pinned, unjudged, on PR 8072's row and on
+///   `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`.
 ///
 /// RE-PINNED when a cap's name came to say its region (`Cap(end,
 /// region)`): with the region left out of the names and of the mint's
-/// preimage,
-/// this gives the value it held before, at every ε row, so nothing else
-/// moved.
+/// preimage, this gives the value it held before, at every ε row, so
+/// nothing else moved.
 #[test]
 fn the_sweep_documents_evaluate_to_their_committed_digests() {
     let rows: [(&str, u64); 5] = [
-        ("die", 0x489b_e2d0_31f4_2e78),
-        ("corner_table", 0x51f6_a3f5_df2a_01c1),
-        // This and the two below: pinned unjudged (the doc's `Pinned, unjudged` paragraph).
-        ("cut_cylinder", 0x3855_698e_f883_ad89),
-        ("boss_union", 0x2934_ea82_50db_dae7),
-        ("kitchen_sink", 0x9411_933e_30b6_3261),
+        ("die", 0xb452_9986_25d0_1cab),
+        ("corner_table", 0x79a8_e5ee_1be4_a914),
+        // This and the two below: pinned unjudged, on the rows the doc lists.
+        ("cut_cylinder", 0xf03d_a07d_3174_c8c9),
+        ("boss_union", 0x9af2_d73e_091f_b731),
+        ("kitchen_sink", 0x839c_73b9_6345_e555),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {

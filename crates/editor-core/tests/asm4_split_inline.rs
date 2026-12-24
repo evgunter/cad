@@ -1220,7 +1220,7 @@ fn split_name_refusals_fire_typed_and_name_their_subjects() {
 /// A's block, and A's block is named.
 #[test]
 fn a_reaching_name_names_the_earliest_node_outside_the_cut_in_document_order() {
-    use editor_core::{EntityKind, resolve::derivation_nodes};
+    use editor_core::{EntityKind, test_support::derivation_nodes};
     let doc = ProfileDoc::empty_derived("asm4-reach-earliest", Tol::witness());
     let (doc, a) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, b) = crate::blocks::block_on(doc, a, (0.5, 1.5), (0.25, 0.75), 0.25, 0.5);
@@ -1310,7 +1310,7 @@ fn fillet_of(doc: &ProfileDoc, cut: &BTreeSet<RecipeNodeId>) -> RecipeNodeId {
 /// deleted node that sorts first.
 #[test]
 fn a_reaching_name_names_a_live_node_before_a_deleted_one() {
-    use editor_core::{EntityKind, resolve::derivation_nodes};
+    use editor_core::{EntityKind, test_support::derivation_nodes};
     let doc = ProfileDoc::empty_derived("asm4-reach-deleted", Tol::witness());
     let (doc, a) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, b) = crate::blocks::block_on(doc, a, (0.5, 1.5), (0.25, 0.75), 0.25, 0.5);
@@ -1407,7 +1407,13 @@ fn inline_param_epsilon_and_metadata_refusals_fire_typed() {
     let mut store = PartStore::default();
     let part_doc = part("asm4-min2-eps-part", 0.0, 1.0);
     let host = ProfileDoc::empty(DocumentId::derive("asm4-min2-eps-host"), Tol::witness());
-    let moved_eps = host.epsilon() * 0.5;
+    // Halved, but doubled at the least ε a run admits, where half of it
+    // is below the floor and SetTolerance refuses it.
+    let moved_eps = if test_utils::eps_row(host.epsilon()) == "least" {
+        host.epsilon() * 2.0
+    } else {
+        host.epsilon() * 0.5
+    };
     let (part_doc, _) = step(part_doc, DocEdit::SetTolerance { eps: moved_eps });
     let part_doc = crate::fixture::assemble_world_copies(part_doc);
     let doc_ref = store.insert(part_doc, Tol::witness());

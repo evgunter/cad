@@ -499,7 +499,7 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
             "a selected name failed to resolve: the side wall over piece 7 of the profile \
              step {step} of node {blank} no longer resolves in this evaluation: the recorded \
              reference disagrees with the recipe as it stands on the derivation path (node \
-             {blank}'s payload differs). Recourse: rebind it"
+             {blank}'s definition differs). Recourse: rebind it"
         )
     );
 
@@ -612,7 +612,12 @@ fn the_shell_door_keeps_designation_order_and_drops_repeats() {
         vec![b.clone(), a.clone()],
         "order kept, first occurrence kept"
     );
-    assert_eq!(node.selected_names(), vec![&b, &a]);
+    let names: Vec<_> = node
+        .selected_names()
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect();
+    assert_eq!(names, vec![&b, &a]);
     assert_eq!(node.own_slots(), vec![SlotId::ShellThickness]);
     assert_eq!(
         SlotId::ShellThickness.dimension(),

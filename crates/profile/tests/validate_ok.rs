@@ -33,6 +33,7 @@ fn kinds(vp: &ValidatedProfile<f64>, li: usize) -> Vec<char> {
             SegmentKind::Arc {
                 turn: ArcSweep::Cw, ..
             } => '-',
+            SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
         })
         .collect()
 }
@@ -96,6 +97,7 @@ fn circle_as_two_arcs_is_the_minimal_closed_carrier() {
                 assert_eq!(turn, ArcSweep::Ccw);
             }
             SegmentKind::Line { .. } => panic!("circle segments must classify as arcs"),
+            SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
         }
     }
 }
@@ -161,6 +163,7 @@ fn rounded_rectangle_alternates_lines_and_ccw_arcs() {
             assert!((radius - 0.5).abs() < 1e-12);
         }
         SegmentKind::Line { .. } => panic!("corner must classify as an arc"),
+        SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
     }
 }
 
