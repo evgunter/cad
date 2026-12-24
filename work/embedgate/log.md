@@ -1848,3 +1848,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 07:54Z **PR 10436 reviewed** (single, on the host): APPROVE-WITH-FIXES, 0 MAJOR, 2 MINOR, ratings 5/4/3; the override is right at both bases. List of 8 sent, docs and tests but for a poisoned value's tangent.
 
 2026-12-24 07:55Z **PR 10452's gap, looked for on a body: none** in 336 built poses of a toothed block (every one refused by a distance reading; one family only, no proof). The patch is ε-wide only on a face some 90 m by 560 m at 1e-12. **Ruled:** it freezes now with the gap stated and pinned, is reviewed, and merges only after the pole-joints lane's strip fix is in main.
+
+2026-12-24 07:56Z **PR 10457 merged** (tracker). **The edge along a ruling becomes H, dual:** its body needs a slit that ends on the rod's rim, which cuts a cylinder's visit in two as on a plane; before any byte. Stacked on PR 10376, whose final head (4e4ab8d9dc, unpushed) waits on sweep's fast set.
