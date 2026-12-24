@@ -2442,7 +2442,7 @@ impl<'a> Feet<'a> {
         };
         let (inside, neither) = (says([foot.off; 2]), says([foot.off, sides]));
         let near = sides <= self.level;
-        if inside == outside && (!near || neither == inside) {
+        if !crate::cell_region::rmut("askalways") && inside == outside && (!near || neither == inside || crate::cell_region::rmut("skipneither")) {
             return inside;
         }
         let mut side = region.side(w, foot.at);
@@ -2522,7 +2522,7 @@ impl<'a> Feet<'a> {
         });
         self.across(t, foot.at)
             .into_iter()
-            .chain(about.map(|at| self.foot_at(t, at)))
+            .chain(about.filter(|_| !crate::cell_region::rmut("noabout")).map(|at| self.foot_at(t, at)))
             .chain(
                 held.into_iter()
                     .flatten()
@@ -2577,6 +2577,7 @@ impl<'a> Feet<'a> {
     /// each is read, to its first order at the point: from every place across
     /// that a seed has, and from between each two.
     fn off_a_point(&self, held: (f64, f64), p: &Point3<Interval>) -> Option<(f64, f64)> {
+        if crate::cell_region::rmut("nostart") { return None; }
         let (side, point) = point_side(self.surface, held, self.level)?;
         let [us, vs] = spline_domain(self.surface)?;
         let mut places: Vec<f64> = self
@@ -2616,7 +2617,7 @@ impl<'a> Feet<'a> {
         };
         places
             .into_iter()
-            .chain(between)
+            .chain(between.into_iter().filter(|_| !crate::cell_region::rmut("nobetween")))
             .map(ray)
             .filter(|(left, at)| left.is_finite() && *at != held)
             .min_by(|(a, _), (b, _)| a.total_cmp(b))
@@ -2723,7 +2724,7 @@ fn point_side(
     }
     let jet = surface.point_jet(at.0, at.1);
     let still = |rate: geom_core::Vec3<Interval>, (lo, hi): (f64, f64)| {
-        place_mid(rate.norm()) * (hi - lo) < 0.01 * level
+        place_mid(rate.norm()) * (hi - lo) < level * if crate::cell_region::rmut("side1") { 1.0 } else if crate::cell_region::rmut("side1e-6") { 1e-6 } else { 0.01 }
     };
     let side = if ends(at.0, us) && still(jet.dv, vs) {
         Axis::U

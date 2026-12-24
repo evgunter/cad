@@ -255,7 +255,7 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
     (u, v): (f64, f64),
     band: Band,
 ) -> CellRegion {
-    if stored.spline_chart().is_some() {
+    if stored.spline_chart().is_some() && !(rmut("olddoor") && chart_clearance(body, face, (stored, boundary), band).is_none()) {
         return side_of_station(body, face, (stored, boundary), (u, v), band);
     }
     let at = placement_band(stored, boundary, band);
@@ -1331,6 +1331,18 @@ fn open_range(surface: &Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) ->
 /// along the side goes to nothing with the distance from it, and a path a band
 /// from that point is placed only by a station some hundred thousand bands out.
 const LEADS: i32 = 32;
+/// Review mutants, by `RMUT`.
+pub(crate) fn rmut(k: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("RMUT").unwrap_or_default()) == k
+}
+fn leads() -> i32 {
+    if let Some(n) = std::env::var("NLEADS").ok().and_then(|x| x.parse().ok()) { return n; }
+    for (k, n) in [("leads8", 8), ("leads16", 16), ("leads20", 20), ("leads24", 24), ("leads28", 28), ("leads0", 0)] {
+        if rmut(k) { return n; }
+    }
+    LEADS
+}
 
 /// **Whether a path of a face's chart lies in the face** ([`FacePath`]):
 /// the cell reading's two steps with the path in place of a cell's patch.
@@ -1399,7 +1411,7 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
         return false;
     };
     let in_domain = |(u, v): (f64, f64)| (us.0..=us.1).contains(&u) && (vs.0..=vs.1).contains(&v);
-    let first = (band.escalate() / long).max(1.0);
+    let first = (band.escalate() / long).max(1.0) * if rmut("first100") { 100.0 } else { 1.0 };
     // Beside a side that is a point the two ends may lie nearer than rounding
     // tells a direction by, and far out a lead then leaves its ray: so it is
     // tried along either axis of the chart by itself as well.
@@ -1407,18 +1419,18 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     [(from, to), (to, from)].into_iter().any(|(from, to)| {
         along.into_iter().any(|[along_u, along_v]| {
             let step = (along_u * (to.0 - from.0), along_v * (to.1 - from.1));
-            if step == (0.0, 0.0) {
+            if step == (0.0, 0.0) || rmut("noaxis") && along_u * along_v == 0.0 {
                 return false;
             }
             let mut last = to;
-            (0..LEADS)
+            (0..leads())
                 .map(|k| {
                     let on = first * 2.0_f64.powi(k);
                     (to.0 + step.0 * on, to.1 + step.1 * on)
                 })
                 .take_while(|&end| in_domain(end))
                 .map(|end| {
-                    let link = [core::mem::replace(&mut last, end), end];
+                    let link = [if rmut("onelong") { to } else { core::mem::replace(&mut last, end) }, end];
                     (end, FacePath::between(surface, link))
                 })
                 .take_while(|(_, lead)| clear(lead))

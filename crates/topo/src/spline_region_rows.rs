@@ -143,7 +143,7 @@ fn sheet_of_turns(
 ) -> (Body<f64>, FaceKey) {
     let tol = Tol::witness();
     let (u_lo, u_hi) = chart.knot_values_u().domain();
-    let within = |(u, v): (f64, f64)| (u_lo + (u - u_lo).rem_euclid(u_hi - u_lo), v);
+    let within = |(u, v): (f64, f64)| (if u > u_hi { u_lo + (u - u_lo).rem_euclid(u_hi - u_lo) } else { u }, v);
     let at = |p: (f64, f64)| {
         let (u, v) = within(p);
         chart.eval(u, v)
@@ -160,7 +160,10 @@ fn sheet_of_turns(
     let side = |body: &Body<f64>, face, a: (f64, f64), b: (f64, f64)| {
         let line = EdgeCurveSpec::line_between(at(a), at(b));
         let to = at(b);
-        let (a, b) = if a.0.min(b.0) >= u_hi {
+        // Review: from another place of a side that is a point.
+        let a = [(a.0, b.1), (b.0, a.1)].into_iter()
+            .find(|&q| a.0 != b.0 && a.1 != b.1 && (at(q) - at(a)).norm() == 0.0).unwrap_or(a);
+        let (a, b) = if a.0.min(b.0) >= u_hi && a.0.max(b.0) > u_hi {
             let p = u_hi - u_lo;
             ((a.0 - p, a.1), (b.0 - p, b.1))
         } else {
@@ -2474,4 +2477,23 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
             "{what}"
         );
     }
+}
+
+pub(crate) fn turned_sheet(c: &NurbsSurface<f64>, turn: &[(f64, f64)], ring: Option<&[(f64, f64)]>) -> (Body<f64>, FaceKey) {
+    let r: Vec<&[(f64, f64)]> = ring.into_iter().collect();
+    sheet_of_turns(c, turn, &r)
+}
+pub(crate) fn ringed_sheet(c: &NurbsSurface<f64>, uv: &[(f64, f64)], ring: Option<&[(f64, f64)]>) -> (Body<f64>, FaceKey) {
+    let r: Vec<&[(f64, f64)]> = ring.into_iter().collect();
+    holed_sheet(c, uv, &r)
+}
+/// A sheet with a side at each end that is a point.
+pub(crate) fn lens_sheet(c: &NurbsSurface<f64>, turn: &[(f64, f64)]) -> (Body<f64>, FaceKey) {
+    // The side along the far point has no edge: drop its second place.
+    let mut t: Vec<(f64, f64)> = vec![];
+    for &p in turn {
+        let same = t.last().is_some_and(|&q| (c.eval(p.0, p.1) - c.eval(q.0, q.1)).norm() == 0.0);
+        if !same { t.push(p); }
+    }
+    sheet_of_turns(c, &t, &[])
 }
