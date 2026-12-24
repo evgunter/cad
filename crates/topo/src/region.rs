@@ -11,21 +11,20 @@
 //! co-surface arm: the edge against the leg's
 //! plane or the surface square to the face along it, or the leg against
 //! the edge's plane, as the arm's direction table fixes, and the root then
-//! on both section curves. A spline
-//! edge is crossed with the leg's plane, or on a torus with the surface
-//! square to it along a parallel leg, by the curve × face table's ring
-//! composite, the table's own arm at the door's scalar.
+//! on both section curves. A spline edge is crossed by the curve × face
+//! table's ring composite, the table's own arm at the door's scalar.
 //!
 //! # Co-surface carriers
 //!
 //! A leg and an edge of one face lie on one surface, so their gap is
 //! zero in the model, and a reading of it reads only the construction's
 //! rounding. Where they meet is instead a crossing of the leg's plane, or
-//! for a torus's parallel leg beside a spline, of a sphere or cone square
-//! to the torus along it. Either cuts the surface in the leg and a few
-//! other curves (a cylinder's meridian plane in two rulings, a cone's in
-//! four half-generators, a torus's planes in two circles), so a root of
-//! the edge against it is a meeting where it lies on the leg's own curve
+//! for a parallel leg whose plane does not hold the face's normals, of the
+//! surface square to the face along it. Either cuts the surface in the leg
+//! and a few other curves (a cylinder's meridian plane in two rulings, a
+//! cone's in four half-generators, a torus's planes in two circles), so a
+//! root of the edge against it is a meeting where it lies on the leg's own
+//! curve
 //! ([`Section`](geom_brep::curve_pair::on_surface::Section)). A leg read across an edge's plane crosses the
 //! surface's section by that plane, and how far along the leg the edge
 //! may be from there is the meeting's reach. That is `geom_brep`'s co-surface arm
@@ -36,8 +35,7 @@
 //! off the surface.
 
 use geom_brep::curve_pair::on_surface::{
-    Charted, FamilyRefusal, MeetRefusal, MeetingReach, Met, OnSurface, Reached, Read, Shape,
-    SurfaceCurve,
+    Charted, FamilyRefusal, MeetRefusal, MeetingReach, Met, OnSurface, Reached, Shape, SurfaceCurve,
 };
 use geom_core::solved::{Unreached, decide_reaching_signed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
@@ -424,14 +422,14 @@ impl<T: Decide> QueryFoot<T> {
 /// aside on its margin, or as a graze where it has none, and a fault
 /// among the windows is a kernel fault ([`set_aside_unless`]). The one exception
 /// is a root in band of the edge's end that lies off the leg's own section
-/// of its plane, or past the leg's own end, which is no meeting of the two
+/// of what the edge is read across, or past the leg's own end, which is no meeting of the two
 /// however near the edge's end it lies (a first leg ends at its corner
 /// short of a vertex every edge's root lies in band of).
 ///
 /// A window's root past the leg's end, or at an open one, is dropped
 /// before its section is asked, every point of the window alike: an open
 /// end is where the leg stops on its surface's
-/// axis (a sheet's or a cone's apex), and there no curve of the plane is
+/// axis (a sheet's or a cone's apex), and there no curve of the section is
 /// told from another, so asking first would graze a path its end already
 /// settles. A root the section cannot tell anywhere short of the end
 /// grazes.
@@ -473,7 +471,7 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     };
     // A point decided past the leg's end, or at an open one, before its
     // section is asked: where the leg stops (a sheet's or a cone's apex)
-    // no curve of the plane is told from another.
+    // no curve of the section is told from another.
     let values = leg.values();
     let off_leg = |y, reach| off_leg(&values, y, reach, D::AT, band);
     // An edge in the surface it is read across, the leg's plane or the one
@@ -495,12 +493,11 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
         Ok(Met::Touch) => return Err(RayFault::Graze),
         Ok(Met::Meets(meetings)) => meetings,
         Err(MeetRefusal::Windows {
-            read,
-            section,
+            across,
             found,
             windows,
         }) => {
-            set_aside_unless(&windows, |w| match (read, w.why) {
+            set_aside_unless(&windows, |w| match (&across, w.why) {
                 // A reading in band, of an edge's end or of a touch: no
                 // meeting where it is off the leg's own section of what the
                 // edge is read across, or off the leg, at every point it
@@ -509,21 +506,24 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                 // The window holds them all (the ring composite's at an
                 // end it could not place is the end's run, past the band's
                 // escalation into the edge), so it is read with a reach that covers it,
-                // never at its middle alone.
+                // never at its middle alone. Where it lies along the leg is
+                // where the edge's foot may be, which what the surface
+                // leaves of the edge's stand moves.
                 (
-                    Read::EdgeOverLeg,
+                    Some(square),
                     CrossWhy::Method {
                         fault: MeetFault::Escalated(diag) | MeetFault::Touch(diag),
                         ..
                     },
                 ) => {
                     let (y, reach) = window_middle(edge, w.window);
-                    let at = (
-                        y.map(T::without_tangent),
-                        Some(MeetingReach::Space(reach.without_tangent())),
-                    );
+                    let mid = geom::mid_param(w.window.0, w.window.1);
+                    let run = edge.carrier.deriv(mid).map(T::without_tangent);
+                    let middle = y.map(T::without_tangent);
+                    let foot = square.reach(middle, run, reach.without_tangent());
+                    let at = (middle, Some(MeetingReach::Space(foot)));
                     if !off_leg(at.0, at.1) {
-                        let fault = match on_leg(*section, y, Some(reach)) {
+                        let fault = match on_leg(square.section(), y, Some(reach)) {
                             Ok(false) => return Ok(true),
                             Ok(true) => in_band(diag),
                             Err(fault) => fault,
@@ -573,11 +573,9 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             found
         }
         Err(MeetRefusal::Place(diag) | MeetRefusal::Grazes(diag)) => return Err(in_band(diag)),
-        // The leg is all but a point; or its tube angle is enclosed too
-        // loosely to build a surface square to the torus along it, or
-        // straddles the border between the cone and the plane, as over a
-        // box a leg of any size may. The refusal hands on no margin, so
-        // the path grazes.
+        // The leg is all but a point, or enclosed too loosely to build a
+        // surface square to the face along it, as over a box a leg of any
+        // size may be. The refusal hands on no margin, so the path grazes.
         Err(MeetRefusal::NoSquare) => return Err(RayFault::Graze),
         Err(MeetRefusal::Unsolved) => unreachable!(
             "a leg is a line or a circle, its crossing of an edge's plane is solved, and a \
@@ -1310,18 +1308,26 @@ pub(crate) trait Legs<T: Decide>: Region<T> {
     fn outward_value(&self, y: Point3<T::Value>) -> Vec3<T::Value>;
 }
 
+/// **A surface's two families of legs** ([`Paths`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LegFamily {
+    /// Its circles about the axis.
+    Parallels,
+    /// The curves that cross them: meridians, rulings, or the great circles
+    /// through a sphere's query.
+    Crossing,
+}
+
 /// A path to read: a leg from `p`, or two through a corner.
 #[derive(Clone, Copy)]
 pub(crate) enum Path<T: geom_core::Real> {
-    /// `p`'s parallel (`parallel`) or its leg of the other family, run
-    /// `forward` or back.
-    Single { parallel: bool, forward: bool },
-    /// A first leg from `p` — its parallel where `parallel_first` — to a
-    /// corner, then the other family's leg through the corner, which
-    /// passes `target`.
+    /// `p`'s leg of the `family`, run `forward` or back.
+    Single { family: LegFamily, forward: bool },
+    /// A first leg from `p`, of the family `first`, to a corner, then the
+    /// other family's leg through the corner, which passes `target`.
     Aimed {
         target: Point3<T>,
-        parallel_first: bool,
+        first: LegFamily,
         first_forward: bool,
         then_forward: bool,
     },
@@ -1330,6 +1336,12 @@ pub(crate) enum Path<T: geom_core::Real> {
 /// **A region read along paths of legs**: a surface's two families of
 /// curves through a point, its parallels and one other.
 pub(crate) trait Paths<T: Decide>: Legs<T> {
+    /// The families in the order `p`'s own legs are read in: the one an
+    /// edge is read across at the least cost first.
+    fn families(&self) -> [LegFamily; 2] {
+        [LegFamily::Parallels, LegFamily::Crossing]
+    }
+
     /// `p`'s own leg of a family ([`Path::Single`]).
     ///
     /// # Errors
@@ -1338,7 +1350,7 @@ pub(crate) trait Paths<T: Decide>: Legs<T> {
     fn single(
         &self,
         p: QueryFoot<T>,
-        parallel: bool,
+        family: LegFamily,
         forward: bool,
         band: Band,
     ) -> Result<Leg<T, Self::Course>, Fault>;
@@ -1356,7 +1368,7 @@ pub(crate) trait Paths<T: Decide>: Legs<T> {
         &self,
         p: QueryFoot<T>,
         target: Point3<T>,
-        parallel_first: bool,
+        first: LegFamily,
         first_forward: bool,
         then_forward: bool,
         band: Band,
@@ -1370,8 +1382,8 @@ pub(crate) trait Paths<T: Decide>: Legs<T> {
     >;
 }
 
-/// **The path walk** ([`ray_walk::walk`]): `p`'s parallel forward and
-/// back and its other leg forward and back, then, at every target
+/// **The path walk** ([`ray_walk::walk`]): `p`'s own legs, a family at a
+/// time ([`Paths::families`]), each forward and back, then, at every target
 /// ([`targets`]), the aimed paths turning at a corner on either family
 /// first, each with its legs run each way. Whether `p` is in the face.
 ///
@@ -1385,20 +1397,25 @@ pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
     band: Band,
 ) -> Result<bool, RegionRefusal> {
     let both = [(true, true), (true, false), (false, true), (false, false)];
-    let singles = both.map(|(parallel, forward)| Path::Single { parallel, forward });
+    let singles = door
+        .families()
+        .into_iter()
+        .flat_map(|family| [true, false].map(|forward| Path::Single { family, forward }));
     let aimed = targets(door.edges()).flat_map(move |target| {
-        [true, false].into_iter().flat_map(move |parallel_first| {
-            both.map(move |(first_forward, then_forward)| Path::Aimed {
-                target,
-                parallel_first,
-                first_forward,
-                then_forward,
+        [LegFamily::Parallels, LegFamily::Crossing]
+            .into_iter()
+            .flat_map(move |first| {
+                both.map(move |(first_forward, then_forward)| Path::Aimed {
+                    target,
+                    first,
+                    first_forward,
+                    then_forward,
+                })
             })
-        })
     });
     ray_walk::walk(
         D::READ,
-        singles.into_iter().chain(aimed),
+        singles.chain(aimed),
         |path| read_path(door, p, path, band).map(Strict::of_inside),
         || RegionRefusal::RayExhausted,
     )
@@ -1413,17 +1430,17 @@ pub(crate) fn read_path<T: geom_brep::ScalarLanes, D: Paths<T>>(
     band: Band,
 ) -> Result<bool, Fault> {
     match path {
-        Path::Single { parallel, forward } => {
-            read_leg(door, &door.single(p, parallel, forward, band)?, band)
+        Path::Single { family, forward } => {
+            read_leg(door, &door.single(p, family, forward, band)?, band)
         }
         Path::Aimed {
             target,
-            parallel_first,
+            first,
             first_forward,
             then_forward,
         } => {
             let (first, corner, then) =
-                door.aimed(p, target, parallel_first, first_forward, then_forward, band)?;
+                door.aimed(p, target, first, first_forward, then_forward, band)?;
             let first = Leg {
                 course: first,
                 end: Some(corner),
@@ -1500,10 +1517,13 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
             };
             // The heading and the face's side are read at the point and
             // the edge's parameter alone, and stand for the whole reach.
-            // An edge read across the leg's plane, or the surface square to
-            // a torus along it: the side's sign is the edge's side of that
-            // surface, which the crossing's door proved one-signed over its
-            // bracket.
+            // An edge read across the leg's plane, or the sphere square to
+            // the face along it: the side's sign is the edge's side of that
+            // surface, which stands along the face's normals on the leg, or
+            // within one in 8 of them, and which the crossing's door proved
+            // one-signed over its bracket. From the root to where the foot
+            // crosses the edge does not turn along the leg
+            // ([`geom_brep::curve_pair::on_surface::Square::reach`]).
             //
             // A leg read across the edge's plane: the sine at which the two
             // cross keeps its sign from the root to the edge's own crossing.

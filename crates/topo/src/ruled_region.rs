@@ -5,8 +5,8 @@
 //! ([`crate::contain::curved_face_containment`]). It is
 //! [`crate::torus_region`]'s method on the two ruled quadrics, and their
 //! easy case: every edge of such a face is a line, a circle or a planar
-//! section, which lies in a plane, or a spline, which is crossed with a
-//! leg's plane piece by piece.
+//! section, which lies in a plane, or a spline, which is crossed piece by
+//! piece.
 //!
 //! # Method: the closest crossing along a path of rulings and parallels
 //!
@@ -29,15 +29,21 @@
 //!    ([`region::Course::clear_of`]): two rulings of a cone cross at its
 //!    apex at a small angle, where no crossing's place is told, and an edge
 //!    that stands clear crosses nothing. Every other edge meets a leg where
-//!    it crosses the leg's plane
-//!    ([`region::meetings`], through the plane door): a parallel's plane
-//!    cuts the surface in the parallel alone; a ruling's, through the
-//!    axis, cuts a cylinder in two rulings, the leg's and the opposite
-//!    one, and a cone in two lines through the apex, each a generator on
-//!    either nappe: four half-generators, of which the leg runs on one.
-//!    So a root counts where it lies on the leg's own half-plane and
-//!    nappe, read through the chart's channels. A cone's apex lies on every generator, and a generator
-//!    toward it ends there ([`region::End::open`]), so a root at the apex
+//!    it crosses a surface through the leg square to the face
+//!    ([`region::meetings`]), so an edge that stands off the face is met
+//!    where its foot meets the leg. For a cylinder's parallel that is the
+//!    parallel's plane, which cuts the surface in it alone; for a cone's it
+//!    is the sphere about the apex, which cuts the cone in the parallel and
+//!    its mirror on the other nappe (on a cone slender enough that its
+//!    parallels' planes are all but square to it, the plane, what it leaves
+//!    of the edge's stand held in the meeting's reach). A ruling's is
+//!    its plane, through the axis, which cuts a cylinder in two rulings,
+//!    the leg's and the opposite one, and a cone in two lines through the
+//!    apex, each a generator on either nappe: four half-generators, of
+//!    which the leg runs on one. So a root counts where it lies on the
+//!    leg's own half-plane and nappe, read through the chart's channels. A
+//!    cone's apex lies on every generator, and a generator toward it ends
+//!    there ([`region::End::open`]), so a root at the apex
 //!    is no crossing of it. A root within the band of an edge's end reads
 //!    no side there. The legs start at `p`'s foot ([`region::QueryFoot`]).
 //! 3. At the closest crossing along the path, the leg's heading against
@@ -104,10 +110,11 @@
 //! - `RuledRegionRead::Order`: two crossings' places along the path.
 //! - `RuledRegionRead::Cross`: the sine between the leg and the edge's
 //!   face side at the closest crossing, at the face's scale.
-//! - `RuledRegionRead::Component`: which curve of a leg's plane a root
-//!   lies on, and an edge's offset from that plane: anywhere on an edge
-//!   parallel to it, and beside a ruling leg a line edge's at its two ends
-//!   and at the two ends of its stretch along the leg.
+//! - `RuledRegionRead::Component`: which of the curves a leg's square
+//!   surface cuts from the face a root lies on, and an edge's offset from
+//!   the leg's plane: anywhere on an edge parallel to it, and beside a
+//!   ruling leg a line edge's at its two ends and at the two ends of its
+//!   stretch along the leg.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: the roots, the
 //!   plane door's class and their places (the curve × face pose's and
 //!   crossing's rows).
@@ -119,7 +126,7 @@
 //! A verdict is read only off a path whose every decision is definite;
 //! every `Zero` below abandons the path and is never read as an answer,
 //! and so does an edge on the leg's own line or circle. Where a leg meets
-//! an edge is the plane door's root, sound under its own rows, on the
+//! an edge is the crossing reading's root, sound under its own rows, on the
 //! curve the component reads. That a line edge does not meet a ruling leg
 //! at all is the component's offset, sound by the band's top: along the
 //! edge the offset is affine, so past the band on one side at both ends of
@@ -139,8 +146,8 @@ use crate::containment::ConicRows;
 use crate::entity::FaceKey;
 use crate::ray_walk::{self, RayFault, SegmentRows};
 use crate::region::{
-    self, End, Fault, Legs, Line, Paths, QueryFoot, Region, RegionEdge, RegionRefusal, Round,
-    circle_edge_hit, in_band, spline_edge_hit, targets,
+    self, End, Fault, LegFamily, Legs, Line, Paths, QueryFoot, Region, RegionEdge, RegionRefusal,
+    Round, circle_edge_hit, in_band, spline_edge_hit, targets,
 };
 use crate::solid_contain::PointInSolidError;
 use crate::spline_arc::SplineArc;
@@ -415,8 +422,8 @@ type Leg<T> = region::Leg<T, LegShape<T>>;
 /// is not a line, a circle, an ellipse or a spline: a spiric.
 /// A line, circle or ellipse is taken as a ruling, a parallel or a plane
 /// section of the surface, and a spline as a curve on it, unchecked; a
-/// spline is crossed with a leg's plane by the curve × face table's ring
-/// composite ([`region::meetings`]). The premise is that every edge lies on the face's
+/// spline is crossed by the curve × face table's ring composite
+/// ([`region::meetings`]). The premise is that every edge lies on the face's
 /// surface, as a line on a cylinder or a cone is then a ruling and a
 /// conic a plane section: tier 3 places each edge on both its faces'
 /// carriers at rest (at a dual, [`crate::OverBase`]'s "A tier-3 premise at a dual"), and on the
@@ -744,23 +751,32 @@ impl<T: geom::StoresFoot> Region<T> for RuledFaceRegion<T> {
 }
 
 impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
+    /// A cone's rulings first: a conic edge is read across a ruling's
+    /// plane in closed form, and across the sphere square to the cone
+    /// along a parallel by a walk.
+    fn families(&self) -> [LegFamily; 2] {
+        match self.surface {
+            Ruled::Cylinder { .. } => [LegFamily::Parallels, LegFamily::Crossing],
+            Ruled::Cone { .. } => [LegFamily::Crossing, LegFamily::Parallels],
+        }
+    }
+
     /// `p`'s parallel, or its ruling run `forward` outward.
     fn single(
         &self,
         p: QueryFoot<T>,
-        parallel: bool,
+        family: LegFamily,
         forward: bool,
         band: Band,
     ) -> Result<Leg<T>, Fault> {
-        if parallel {
-            self.parallel(p, forward)
-        } else {
-            self.ruling(p, self.opening(p, band)?, forward)
+        match family {
+            LegFamily::Parallels => self.parallel(p, forward),
+            LegFamily::Crossing => self.ruling(p, self.opening(p, band)?, forward),
         }
     }
 
     /// A first leg from `p` to a corner on `target`'s ruling
-    /// (`parallel_first`, round `p`'s parallel) or parallel (along `p`'s
+    /// (`first` the parallels, round `p`'s) or parallel (along `p`'s
     /// ruling), then the other family's leg through the corner: the
     /// corner at `target`'s azimuth and `p`'s height, or `p`'s azimuth
     /// and `target`'s height (a cone's on `p`'s nappe at `target`'s reach
@@ -769,7 +785,7 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
         &self,
         p: QueryFoot<T>,
         target: Point3<T>,
-        parallel_first: bool,
+        first: LegFamily,
         first_forward: bool,
         then_forward: bool,
         band: Band,
@@ -780,7 +796,7 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
         let ((up, vp), (ut, vt)) = ((p.uv().x, p.uv().y), (target.uv().x, target.uv().y));
         // Both corners lie on `p`'s nappe, so the path does too, wherever
         // the target lies: it only steers.
-        let (first, end, corner) = if parallel_first {
+        let (leg, end, corner) = if first == LegFamily::Parallels {
             let corner = QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp));
             let LegShape::Parallel(round) = self.parallel(p, first_forward)?.course else {
                 unreachable!("a parallel leg is round")
@@ -811,15 +827,12 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
             // The corner lies short of the apex: the leg ends there.
             (self.ruling(p, opening, outward)?.course, gap.abs(), corner)
         };
-        let then = move || {
-            if parallel_first {
-                self.ruling(corner, opening, then_forward)
-            } else {
-                self.parallel(corner, then_forward)
-            }
+        let then = move || match first {
+            LegFamily::Parallels => self.ruling(corner, opening, then_forward),
+            LegFamily::Crossing => self.parallel(corner, then_forward),
         };
         Ok((
-            first,
+            leg,
             End {
                 place: end,
                 row: RuledRegionRead::End.erased(),
@@ -876,3 +889,8 @@ impl<T: geom::StoresFoot> Legs<T> for RuledFaceRegion<T> {
 #[cfg(test)]
 #[path = "ruled_region_rows.rs"]
 mod ruled_region_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+#[path = "cone_stand_rows.rs"]
+mod cone_stand_rows;
