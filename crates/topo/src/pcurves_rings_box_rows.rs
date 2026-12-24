@@ -254,7 +254,7 @@ fn no_member_of_a_random_spline_chain_parts_from_its_side() {
             .collect();
         let arm = InfSpeed::new(Interval::one());
         let inside = match ray_parity_as(
-            "test_ring_side",
+            geom_core::test_support::StandIn::Reading,
             &chain,
             rect,
             (arm, arm),
@@ -505,7 +505,7 @@ fn a_box_with_no_bracket_is_not_filled_in_by_its_ends_places() {
     }];
     let arm = InfSpeed::new(1.0);
     let side = ray_parity_as(
-        "test_ring_side",
+        geom_core::test_support::StandIn::Reading,
         &chain,
         [5.0, 2.0],
         (arm, arm),
@@ -677,7 +677,7 @@ fn every_shape_drawn_is_decided_on_both_sides_over_real_width() {
         };
         let arm = InfSpeed::new(Interval::one());
         let side = ray_parity_as(
-            "test_ring_side",
+            geom_core::test_support::StandIn::Reading,
             &chain,
             rect,
             (arm, arm),

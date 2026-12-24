@@ -74,13 +74,29 @@ pub fn at_the_frame_cost_band(tol: Tol) -> bool {
     tol.eps() <= 1e-12
 }
 
+crate::decisions! {
+    /// **A fixture's stand-in decision**: what a row hands a door, or
+    /// writes in a hand-built cause, where which decision it is does not
+    /// matter. No production site decides under it.
+    pub enum StandIn {
+        /// A reading.
+        Reading,
+        /// A second reading, told from the first.
+        Another,
+    }
+}
+
 /// **Whether `cause` escalated `predicate` with its margin's upper end in
 /// `(lo, hi]`**: the window a frame-cost row
 /// ([`at_the_frame_cost_band`]) pins its refusal to.
 #[must_use]
-pub fn escalated(cause: &Indeterminate, predicate: &str, (lo, hi): (f64, f64)) -> bool {
+pub fn escalated(
+    cause: &Indeterminate,
+    predicate: impl crate::decision::Names,
+    (lo, hi): (f64, f64),
+) -> bool {
     let m = upper(cause.margin);
-    cause.predicate == Some(predicate) && m > lo && m <= hi
+    cause.predicate == Some(predicate.predicate()) && m > lo && m <= hi
 }
 
 /// The lower end of a reporting margin: the point margin, or the
@@ -274,11 +290,12 @@ pub fn least_turn_band_edge(tol: Tol, arm: f64) -> f64 {
 #[cfg(feature = "probe")]
 pub mod twins {
     use crate::Sign;
+    use crate::decision::Predicate;
     use crate::k_stats::{MarginSample, SampleOutcome};
     use std::collections::BTreeMap;
 
     /// One run's samples by predicate, each list in recording order.
-    pub type Streams = BTreeMap<&'static str, Vec<MarginSample>>;
+    pub type Streams = BTreeMap<Predicate, Vec<MarginSample>>;
 
     /// `samples` grouped by predicate, in recording order.
     #[must_use]
@@ -306,7 +323,7 @@ pub mod twins {
     #[derive(Clone, Copy, Debug)]
     pub struct Twins<'a> {
         /// The predicate both streams are of, for the messages.
-        pub predicate: &'a str,
+        pub predicate: Predicate,
         /// The smaller twin's samples, in recording order.
         pub small: &'a [MarginSample],
         /// The larger twin's samples, in recording order.
@@ -317,8 +334,8 @@ pub mod twins {
         /// `predicate`'s streams in both runs; an empty stream where a run
         /// did not fire it.
         #[must_use]
-        pub fn of(predicate: &'a str, small: &'a Streams, large: &'a Streams) -> Self {
-            let read = |s: &'a Streams| s.get(predicate).map_or(&[][..], Vec::as_slice);
+        pub fn of(predicate: Predicate, small: &'a Streams, large: &'a Streams) -> Self {
+            let read = |s: &'a Streams| s.get(&predicate).map_or(&[][..], Vec::as_slice);
             Twins {
                 predicate,
                 small: read(small),
@@ -396,9 +413,16 @@ pub mod twins {
         use super::*;
         use crate::Band;
 
+        crate::decisions! {
+            /// What these samples were taken under.
+            enum SupportAsked {
+                P,
+            }
+        }
+
         fn sample(margin: f64, band: (f64, f64), outcome: SampleOutcome) -> MarginSample {
             MarginSample {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 margin,
                 band_zero: band.0,
                 band_escalate: band.1,
@@ -428,7 +452,7 @@ pub mod twins {
                 sample(0.0, linear, SampleOutcome::Definite(Sign::Zero)),
             ];
             let twins = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             };
@@ -447,7 +471,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(2e-3, linear, POS)];
             let large = [sample(2.0, linear, POS), sample(1.0, linear, POS)];
             let twins = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             };
@@ -470,7 +494,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(5e-7, least(), POS)];
             let large = [sample(1.0, linear, POS), sample(9.0, linear, POS)];
             let _ = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             }
@@ -484,7 +508,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(2e-3, linear, POS)];
             let large = [sample(1.0, linear, POS), sample(2.0, linear, POS)];
             let _ = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             }

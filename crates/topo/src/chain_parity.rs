@@ -47,12 +47,12 @@ impl<T: Decide> Gap<T> {
     /// The gap crossed to metres at the channel's `arm`, decided under
     /// `name`: a gap read in `T` through [`Margin::metered`], a bound
     /// through [`Margin::metered_bound`].
-    fn decide(
+    fn decide<N: geom_core::decision::Names>(
         self,
-        name: &'static str,
+        name: N,
         arm: InfSpeed<T>,
         band: Band,
-    ) -> Result<Sign, Indeterminate> {
+    ) -> Result<Sign, N::Escalation> {
         match self {
             Self::Read(gap) => decide(name, Margin::metered(gap, arm), band),
             Self::Bound(gap) => decide(name, Margin::metered_bound(gap, arm), band),
@@ -250,7 +250,7 @@ fn stopped<P>(own: Pending, left: Vec<Left<P>>, stop: ChainSideStop) -> Side {
 /// holds none where it answers, or stops with every one of them decided
 /// past. One it left there is recorded beside the answer, which the door
 /// does not certify, or names the side undecided on it.
-pub(crate) fn read_side(question: &'static str, read: impl FnOnce() -> Side) -> Side {
+pub(crate) fn read_side(question: impl geom_core::Names, read: impl FnOnce() -> Side) -> Side {
     let read: Result<_, core::convert::Infallible> = read_in_turn(question, [read], |read| {
         Ok(match read() {
             Side::In => Ok(Sign::Negative),
@@ -319,8 +319,8 @@ pub(crate) fn gap((a0, a1): (f64, f64), (b0, b1): (f64, f64)) -> f64 {
 /// `ray_walk`, the chart region's parity, reads a polygon's straight
 /// segments vertex by vertex and sets a grazing ray aside; these pieces
 /// are curved and read off their boxes.
-pub(crate) fn ray_parity_as<T: Decide, P: ChainPiece<T>>(
-    name: &'static str,
+pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPiece<T>>(
+    name: N,
     pieces: &[P],
     q: P::Query,
     (au, av): (InfSpeed<T>, InfSpeed<T>),
@@ -354,7 +354,10 @@ pub(crate) fn ray_parity_as<T: Decide, P: ChainPiece<T>>(
         };
         let mut pending = Pending::default();
         let channels = pending.read(
-            || [(b.gap[0], au), (b.gap[1], av)].map(|(g, arm)| g.decide(name, arm, band)),
+            || {
+                [(b.gap[0], au), (b.gap[1], av)]
+                    .map(|(g, arm)| g.decide(name, arm, band).map_err(N::erase))
+            },
             |channels| channels.iter().find_map(|read| read.err()),
         );
         let clear = channels.contains(&Ok(Sign::Positive));
@@ -466,7 +469,7 @@ mod tests {
             let read = |q: [f64; 2]| {
                 let arm = InfSpeed::new(1.0);
                 ray_parity_as(
-                    "test_ray_parity_clear",
+                    geom_core::test_support::StandIn::Reading,
                     &chain,
                     q,
                     (arm, arm),
@@ -507,7 +510,14 @@ mod tests {
         let read = |visits: usize| {
             let arm = InfSpeed::new(1.0);
             let bracket = geom_core::k_stats::Bracket::open();
-            let side = ray_parity_as("test_ray_parity_clear", &chain, q, (arm, arm), visits, band);
+            let side = ray_parity_as(
+                geom_core::test_support::StandIn::Reading,
+                &chain,
+                q,
+                (arm, arm),
+                visits,
+                band,
+            );
             let raised = bracket.finish().escalations.len();
             let word = match side {
                 Side::In => "in",
@@ -535,7 +545,13 @@ mod tests {
             let mut pending = Pending::default();
             for _ in 0..2 {
                 let margin = Margin::of(0.5 * (band.zero() + band.escalate()));
-                let _ = pending.read(|| decide("test_step", margin, band), |r| r.err());
+                let _ = pending.read(
+                    || {
+                        decide(geom_core::test_support::StandIn::Reading, margin, band)
+                            .map_err(geom_core::Escalation::erased)
+                    },
+                    |r| r.err(),
+                );
             }
             end(pending);
             bracket.finish().escalations.len()

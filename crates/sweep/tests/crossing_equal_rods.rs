@@ -287,7 +287,7 @@ fn offsetting_the_mitred_wall_refuses_typed() {
 /// answers it as lying on that wall, as the curved lane answers an arc
 /// lying on a face's carrier, and `A ∪ B` at spins `(0, 0)` builds. The
 /// row reads the decision the op took: the bisector plane's offset
-/// (`curve_face_pose_plane_offset`).
+/// (`geom_brep::EdgeFacePose::PlaneOffset`).
 #[test]
 fn the_mitred_rim_lies_on_the_crossing_wall_through_its_bisector_plane() {
     let tol = Tol::witness();
@@ -297,9 +297,10 @@ fn the_mitred_rim_lies_on_the_crossing_wall_through_its_bisector_plane() {
         matches!(r, Ok(BooleanResult::Body(_))),
         "A ∪ B builds: {r:?}"
     );
-    let decided = |name: &str| rec.recorded().verdicts.iter().any(|v| v.predicate == name);
+    let decided =
+        |name: geom_core::Predicate| rec.recorded().verdicts.iter().any(|v| v.predicate == name);
     assert!(
-        decided("curve_face_pose_plane_offset"),
+        decided(geom_brep::EdgeFacePose::PlaneOffset.erased()),
         "the bisector plane's offset is decided"
     );
 }
@@ -375,7 +376,7 @@ fn a_rim_lying_in_the_bisector_plane_within_the_band_of_the_partner_builds() {
 /// pose reads the rim lying in the plane (its farthest point `0.9ζ` off),
 /// but that point stands `√2 · 0.9ζ = 1.27ζ` off the partner wall, in the
 /// gap: the read decides "in the plane" on the partner, in metres
-/// (`bool_factored_in_bisector`), and escalates the edge's coincidence with
+/// (`topo::FactoredCrossingRead::InBisector`), and escalates the edge's coincidence with
 /// the partner's face.
 ///
 /// Red where "in the plane" is the plane's pose alone, unlevered: the rim
@@ -396,7 +397,7 @@ fn a_rim_in_the_band_of_the_bisector_plane_but_off_the_partner_escalates() {
             Err(BooleanError::Escalated {
                 decision: topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
                 diag,
-            }) if diag.predicate == Some("bool_factored_in_bisector")
+            }) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.erased())
         ),
         "A ∪ B: the rim off the partner wall escalates on the lever, got {r:?}"
     );
@@ -467,14 +468,14 @@ fn pair_tilted(theta: f64, eta: f64, shift: f64) -> (AtRestBody<f64>, AtRestBody
 }
 
 /// Whether `r` is the lever's escalation: the edge's coincidence with
-/// the partner's face, decided by `bool_factored_in_bisector`.
+/// the partner's face, decided by `topo::FactoredCrossingRead::InBisector`.
 fn escalates_on_the_lever(r: &Result<BooleanResult<f64>, BooleanError>) -> bool {
     matches!(
         r,
         Err(BooleanError::Escalated {
             decision: topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
             diag,
-        }) if diag.predicate == Some("bool_factored_in_bisector")
+        }) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.erased())
     )
 }
 
@@ -551,7 +552,7 @@ fn sloped_off(shift: f64) -> AtRestBody<f64> {
 /// joined to it by a run on the plane, so it is that end's meeting (C5's
 /// end rule), and the endpoint posture reads the end on the partner wall:
 /// its distance from the plane times the plane's lever, about `1.1ζ`, in
-/// the gap (`bool_factored_end_on_partner`). The factored read refuses on
+/// the gap (`topo::FactoredCrossingRead::EndOnPartner`). The factored read refuses on
 /// it, typed.
 ///
 /// Red where the joined root is read at its own place (a window on the
@@ -574,7 +575,7 @@ fn a_rim_whose_bisector_window_is_refused_escalates_on_it() {
                         _
                     ),
                     diag,
-                }) if diag.predicate == Some("bool_factored_end_on_partner")
+                }) if diag.predicate == Some(topo::FactoredCrossingRead::EndOnPartner.erased())
             ),
             "shift {shift:e}: A ∪ B escalates on the rim's end on the partner wall, got {r:?}"
         );

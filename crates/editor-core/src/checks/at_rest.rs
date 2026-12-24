@@ -311,7 +311,7 @@ geom_core::decisions! {
 /// lines, zero where they coincide or meet. A coaxial row is said by it
 /// only where the reading takes the parallel arm: the rule decides the
 /// two cells' axes parallel at the measure's own site
-/// (`carrier_cyl_axis_parallel`, levered by the faces' reach), so a
+/// (`geom_brep::CarrierEqRead::CylAxisParallel`, levered by the faces' reach), so a
 /// `Distance = 0` over two axes that only meet quiets no coaxial row.
 /// The kernel records a coaxial row only over axes it decided one, so
 /// this costs a document nothing; after an edit that tilts the axes
@@ -827,7 +827,7 @@ fn pose_kind<T: Decide + topo::AtRestPolicy>(
 }
 
 /// **Whether two cells' axes read parallel**, at the site and lever the
-/// measure's own two-axes arm decides them (`carrier_cyl_axis_parallel`):
+/// measure's own two-axes arm decides them (`geom_brep::CarrierEqRead::CylAxisParallel`):
 /// the reading a coaxial row is said by. `None` where an axis does not
 /// read or the decision escalates.
 fn axes_parallel<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
@@ -1308,6 +1308,16 @@ impl CopyRef {
     #[must_use]
     pub fn pair_through(a: Self, b: Self) -> Option<crate::RecipeNodeId> {
         a.through.or(b.through)
+    }
+
+    /// `by`, saying a name of this copy's as it is read: through its
+    /// variable, or, for a part's piece, at the instance it entered
+    /// through.
+    pub(crate) fn said_by(self, by: crate::spoken::Speaker<'_>) -> crate::spoken::SiteSpeaker<'_> {
+        match self.through {
+            Some(instance) => by.at(instance),
+            None => by.through(self.var),
+        }
     }
 }
 

@@ -24,7 +24,7 @@ pub enum Settle<T: Real> {
     /// positive is [`ShellRole::Outer`], negative [`ShellRole::Void`].
     Sign {
         /// The funnel predicate the decision is recorded under.
-        name: &'static str,
+        name: geom_core::Predicate,
     },
     /// The volume at most a bound of the body's scalar, as an assertion
     /// states it. The margin `bound − V` is a volume, metered over the
@@ -34,7 +34,7 @@ pub enum Settle<T: Real> {
         /// The bound, a volume.
         bound: T,
         /// The funnel predicate the decision is recorded under.
-        name: &'static str,
+        name: geom_core::Predicate,
     },
     /// The volume at least a bound of the body's scalar: the mirror of
     /// [`Settle::AtMost`].
@@ -42,7 +42,7 @@ pub enum Settle<T: Real> {
         /// The bound, a volume.
         bound: T,
         /// The funnel predicate the decision is recorded under.
-        name: &'static str,
+        name: geom_core::Predicate,
     },
     /// The volume within `[lo, hi]`: both ends of the claim at once, a
     /// [`Settle::AtLeast`] of `lo` and a [`Settle::AtMost`] of `hi` under
@@ -53,7 +53,7 @@ pub enum Settle<T: Real> {
         /// The greatest volume claimed.
         hi: T,
         /// The funnel predicate the decisions are recorded under.
-        name: &'static str,
+        name: geom_core::Predicate,
     },
     /// The mean boundary displacement the enclosure may span over the
     /// measured surface as a whole: the measurement refines until the
@@ -78,7 +78,9 @@ impl<T: Real> Settle<T> {
 /// **What a measurement may spend** (`[tolerance.measure]`): a multiple
 /// of the work of reading the measured surface once, that reading
 /// included, in one unit for every lane. There is no default: a caller
-/// states it with its predicate ([`Settle::within`]).
+/// states it with its predicate ([`Settle::within`]). The kernel's own
+/// questions state a fixed constant instead, for what they spend refining
+/// past that reading. No budget refuses the reading.
 ///
 /// The reading is every measured face's first round, counted in weighted
 /// cell evaluations (`geom_brep::props::quad::KERNEL_QUESTION_WORK`'s
@@ -97,7 +99,8 @@ pub struct Budget(Spendable);
 enum Spendable {
     /// A multiple of the reading: the public doors' form.
     Readings(f64),
-    /// A fixed amount of work: the kernel's own questions' constant.
+    /// A fixed amount of work past the reading: the kernel's own
+    /// questions' constant.
     Work(usize),
 }
 
@@ -117,8 +120,8 @@ impl Budget {
         geom_brep::props::quad::KERNEL_QUESTION_WORK,
     ));
 
-    /// A fixed amount of `work`: the kernel's form, for the rows that
-    /// measure as the kernel's own questions do.
+    /// A fixed amount of `work` past the reading: the kernel's form, for
+    /// the rows that measure as the kernel's own questions do.
     #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     #[must_use]
@@ -140,8 +143,21 @@ impl Budget {
             .map_err(|readings| super::MassPropsError::Budget { readings })
     }
 
-    /// **The work this budget allows a question whose reading cost
-    /// `reading`**, or the multiple the door refuses.
+    /// **The work this budget allows a question that reads the surface
+    /// itself**, that reading, which cost `reading`, included: the
+    /// multiple of it, or the fixed work past it. The multiple the door
+    /// refuses is the error.
+    pub(crate) fn with_reading(self, reading: usize) -> Result<usize, f64> {
+        let work = self.of_reading(reading)?;
+        Ok(match self.0 {
+            Spendable::Work(_) => work.saturating_add(reading),
+            Spendable::Readings(_) => work,
+        })
+    }
+
+    /// **The work this budget allows a question on a surface already
+    /// read**, whose reading cost `reading`, or the multiple the door
+    /// refuses.
     pub(crate) fn of_reading(self, reading: usize) -> Result<usize, f64> {
         match self.0 {
             Spendable::Work(work) => Ok(work),
@@ -324,12 +340,12 @@ pub(crate) fn relation_step<T: Decide>(
     e: VolumeEnclosure<T>,
     op: RelOp,
     bound: T,
-    name: &'static str,
+    name: geom_core::Predicate,
     band: Band,
 ) -> Step {
     let at_volume = |volume: T| {
         geom_core::k_stats::decide_reported(
-            name,
+            geom_core::Handed(name),
             Margin::over_lever(bound - volume, e.surface_area),
             band,
         )
@@ -389,13 +405,13 @@ pub(crate) fn contains_step<T: Decide>(
     e: VolumeEnclosure<T>,
     lo: T,
     hi: T,
-    name: &'static str,
+    name: geom_core::Predicate,
     band: Band,
 ) -> Step {
     // `hi − lo`, metered over the surface area as the relations' margins
     // are: definitely negative, and no volume lies in the claim.
     match geom_core::k_stats::decide_reported(
-        name,
+        geom_core::Handed(name),
         Margin::over_lever(hi - lo, e.surface_area),
         band,
     ) {
@@ -463,12 +479,24 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                relation_step(enclosure, RelOp::Le, b, "t", band),
+                relation_step(
+                    enclosure,
+                    RelOp::Le,
+                    b,
+                    geom_core::test_support::StandIn::Reading.erased(),
+                    band
+                ),
                 le,
                 "{what}: ≤"
             );
             assert_eq!(
-                relation_step(enclosure, RelOp::Ge, b, "t", band),
+                relation_step(
+                    enclosure,
+                    RelOp::Ge,
+                    b,
+                    geom_core::test_support::StandIn::Reading.erased(),
+                    band
+                ),
                 ge,
                 "{what}: ≥"
             );
@@ -480,7 +508,15 @@ mod tests {
     #[test]
     fn a_containment_reads_both_ends() {
         let band = band();
-        let read = |lo, hi| contains_step(e(lo, hi), 1.0, 2.0, "t", band);
+        let read = |lo, hi| {
+            contains_step(
+                e(lo, hi),
+                1.0,
+                2.0,
+                geom_core::test_support::StandIn::Reading.erased(),
+                band,
+            )
+        };
         assert_eq!(read(1.2, 1.8), Step::Settled(true), "inside");
         assert_eq!(read(2.2, 2.4), Step::Settled(false), "above");
         assert_eq!(read(0.2, 0.4), Step::Settled(false), "below");
@@ -492,7 +528,13 @@ mod tests {
     #[test]
     fn a_poisoned_enclosure_is_no_answer() {
         assert!(matches!(
-            relation_step(e(f64::NAN, f64::NAN), RelOp::Le, 1.0, "t", band()),
+            relation_step(
+                e(f64::NAN, f64::NAN),
+                RelOp::Le,
+                1.0,
+                geom_core::test_support::StandIn::Reading.erased(),
+                band()
+            ),
             Step::Poisoned(_)
         ));
     }

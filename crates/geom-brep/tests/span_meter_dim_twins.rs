@@ -88,7 +88,7 @@ fn axis_segment(length: f64, domain: f64) -> Curve3<Probe> {
 
 /// Certifies the segment against the axis planes through `Probe`'s
 /// certified NURBS lane (the door a spline carrier between two
-/// analytic surfaces needs) and returns the `nurbs_span_meter` sample
+/// analytic surfaces needs) and returns the `geom_brep::CertifyRead::NurbsSpanMeter` sample
 /// alongside the certification's own verdict.
 /// Exactly one such sample fires per certification — the row asserts
 /// that too.
@@ -125,7 +125,7 @@ fn span_meter_sample(
     let samples = k_stats::take_samples();
     let mut hits: Vec<MarginSample> = samples
         .into_iter()
-        .filter(|s| s.predicate == "nurbs_span_meter")
+        .filter(|s| s.predicate == geom_brep::CertifyRead::NurbsSpanMeter.erased())
         .collect();
     assert_eq!(
         hits.len(),
@@ -160,7 +160,7 @@ fn the_span_meter_margin_scales_linearly_with_the_model() {
     a.expect("mm twin certifies");
     b.expect("metre twin certifies");
     let twins = Twins {
-        predicate: "nurbs_span_meter",
+        predicate: geom_brep::CertifyRead::NurbsSpanMeter.erased(),
         small: &[mm],
         large: &[m],
     };
@@ -233,7 +233,7 @@ fn a_sub_band_carrier_escalates_on_its_meter_not_its_span() {
         Err(CertifyError::Escalated { cause, .. }) => {
             assert_eq!(
                 cause.predicate,
-                Some("nurbs_span_meter"),
+                Some(geom_brep::CertifyRead::NurbsSpanMeter.erased()),
                 "the escalation must name the METER: {cause:?}"
             );
             assert!(

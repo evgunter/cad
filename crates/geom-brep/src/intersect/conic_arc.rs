@@ -84,7 +84,7 @@
 //! # The window
 //!
 //! Each minted end is metered against the end it was given
-//! (`pn_conic_window_on`), and the window refuses where they stand
+//! (`ConicArcRead::WindowOn`), and the window refuses where they stand
 //! apart. The meter reads an absolute gap in metres, so a window so far
 //! down a branch that the closed form's rounding there exceeds the band
 //! refuses too, although its ends are on the section.
@@ -108,6 +108,20 @@ use geom_core::{
 
 use crate::dihedral::{decide, decide_reported};
 use geom_core::Decide;
+
+geom_core::decisions! {
+    /// Where a plane section of a cone runs.
+    pub enum ConicArcRead {
+        /// Which branch a seed is on.
+        Branch,
+        /// A window's ends stand within the ratio its spans hold.
+        SpanRatio,
+        /// A window's end is on the conic.
+        WindowOn,
+        /// A window has a length.
+        WindowSpan,
+    }
+}
 
 /// The most a hyperbolic span's middle weight comes to over the
 /// geometric mean of its end weights (module docs): `(1 + 4)/(2·√4)`,
@@ -445,7 +459,9 @@ impl<T: Decide> OpenConicSection<T> {
         // copysign-mint: asked — the seed's side of the centre, signed by δσ and decided after the
         // transfer: a δσ that straddles zero hulls the side and refuses rather than naming a branch
         let side = (self.frame.in_plane(seed).0 - centre) * self.delta_sigma.unit_sign();
-        match decide("pn_conic_branch", Margin::of(side), band).map_err(ConicArcError::Escalated)? {
+        match decide(ConicArcRead::Branch, Margin::of(side), band)
+            .map_err(|e| ConicArcError::Escalated(e.erased()))?
+        {
             Sign::Positive => Ok(self.near()),
             Sign::Negative => Ok(self.far()),
             Sign::Zero => Err(ConicArcError::SeedBetweenBranches),
@@ -769,7 +785,7 @@ fn spans_to_settle<T: Decide>(mut ratio: T) -> Result<usize, ConicArcError> {
     let settled = |ratio: T| {
         use geom_core::k_stats::Pick;
         match geom_core::k_stats::choose(
-            "pn_conic_span_ratio",
+            ConicArcRead::SpanRatio,
             Margin::of(ratio - T::from_f64(SPAN_RATIO)),
             "F36",
         ) {
@@ -799,8 +815,8 @@ fn window_on<T: Decide>(
         (WindowEnd::From, given.0, read.0),
         (WindowEnd::To, given.1, read.1),
     ] {
-        match decide_reported("pn_conic_window_on", Margin::of(q.distance(p)), band)
-            .map_err(ConicArcError::Escalated)?
+        match decide_reported(ConicArcRead::WindowOn, Margin::of(q.distance(p)), band)
+            .map_err(|e| ConicArcError::Escalated(e.erased()))?
         {
             Decided {
                 sign: Sign::Zero, ..
@@ -811,11 +827,11 @@ fn window_on<T: Decide>(
         }
     }
     match decide(
-        "pn_conic_window_span",
+        ConicArcRead::WindowSpan,
         Margin::of(read.0.distance(read.1)),
         band,
     )
-    .map_err(ConicArcError::Escalated)?
+    .map_err(|e| ConicArcError::Escalated(e.erased()))?
     {
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(ConicArcError::EmptyWindow),
