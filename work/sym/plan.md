@@ -7,16 +7,12 @@ cuts (`work/README.md`, Track size).
 
 ## The slate
 
-**20 budget points** of dispatchable work against a ceiling of 30,
-after the 2026-10-06 priority-seam cut (Ev, in chat): SYM keeps its P0
-and P1 rows; its P2, P3 and unbanded rows went to RULES
-(`work/sym/`), since TIER stood at 25/30.
+After the 2026-10-06 priority-seam cut (Ev, in chat) SYM kept its P0
+and P1 rows, and its P2, P3 and unbanded rows went to RULES
+(`work/sym/`). SYM's own rows are all closed; what is live is RULES'
+slate, below, and the rows on the board.
 
-| pri | item | cost | title |
-|---|---|---|---|
-
-Nothing in flight. `SYM-17` merged 2026-10-13 (#4197), closing
-`a-widened-rotation-angle-refuses-on-the-plain-interval-lane`.
+Nothing in flight.
 
 ## SYM-14 — requested by Ev (2026-09-22, P1), MERGED
 
@@ -34,22 +30,8 @@ certified half blocked on CLEAR's `symbolic-tier-and-clearance-engine`).
 
 ## Order
 
-The 2026-10-02 triage (`work/sym/log.md`) set the order, and SYM-15
-(#3804) and SYM-16 took its first two rows. What remains:
-1. ~~the rotation-angle readout~~: SYM-17, merged 2026-10-13 (#4197);
-2. ~~a re-take of `derived-frame-placement-freezes-on-the-symbolic-lane`~~:
-   re-taken 2026-10-13 and closed, with the revolved-cap P0. Its
-   successors are the spin regression (P1, next: a bisect) and the
-   Guided residue (P2);
-3. the arm straddle (`a-chain-of-three-joints-straddles-dihedral-arm`),
-   now that SYM-15 has named the wedge wall in front of it;
-4. the chain's self-intersection, Phase 1 only until CLEAR's engine
-   lands.
-
-`a-face-frame-on-a-revolved-cap-refuses-on-pcurve-loop-continuity`
-closed 2026-10-13. PCERT retired the pcurve loop check it refused on,
-and the boss refusal left behind is the tier's, in the Guided residue
-row.
+The rows that the 2026-10-02 triage (`work/sym/log.md`) put in order are
+closed. What remains follows RULES' order, below.
 
 ## Review posture
 
@@ -86,29 +68,20 @@ Opened 2026-10-06 by SYM's second priority-seam cut
 
 ### The slate
 
-**25 budget points** of dispatchable work against a ceiling of 30
-(three rows unpriced, charged 2.5 each).
+The board lists every row.
 
 | pri | item | cost | title |
 |---|---|---|---|
-| P2 | `a-taint-induced-freeze-under-a-hit-still-reads-by-order` | D | A taint-induced freeze under a memo hit is still read by order |
-| P2 | `signed-rs-ring-helpers-hand-roll-interval-ops-with-different-semantics` | M | sym/signed.rs's ring helpers keep RingInterval vocabulary and hand-roll Interval's ops |
-| P2 | `sym-tier-reach-depends-on-symbol-order` | — | The symbolic tier's reach depends on symbol order |
-| P2 | `the-negative-arm-lost-its-document-consumer` | M +design | Rule F's negative arm has no document consumer |
-| P3 | `registrations-sealed-inside-frozen-compounds` | M | A registration cannot reach an identity sealed inside a frozen compound |
-| P3 | `rule-d-leaves-tan-of-atan-opaque-and-the-cap-apex-mints-it` | M | Rule D folds sin/cos of q·atan X but not tan, and the cap apex mints that atom |
-| P3 | `the-substituted-numerator-is-built-before-the-quotients-pre-bound-refuses-it` | — | a per-node reduction builds the substituted numerator before the quotient's pre-bound refuses it |
-| — | `a-dispute-names-no-predicate-on-the-receipt` | — | a theorems_disputed count names no predicate |
-| — | `a-retrys-zero-has-no-cross-check-against-the-numeric-channel` | — | a retry attempt's zero is never cross-checked against a definite numeric sign |
-| — | `the-pads-nominal-replay-is-not-takeable-on-a-four-core-box` | — | R2's rounded pad's nominal replay does not finish in a lane's budget on a four-core box |
+| P3 | `signed-rs-ring-helpers-hand-roll-interval-ops-with-different-semantics` | E | sym/signed.rs's ring helpers keep RingInterval vocabulary and hand-roll Interval's ops |
+| P2 | `sym-tier-reach-depends-on-symbol-order` | M | The symbolic tier's reach depends on symbol order |
+| P4 | `the-negative-arm-lost-its-document-consumer` | M +design | Rule F's negative arm has no document consumer |
+| P3 | `the-rule-substitution-of-a-square-is-not-refused-on-its-term-pairs` | E | algebra's square substitution is bounded on its running sum's size, not on the term pairs it forms |
+| P4 | `the-pads-nominal-replay-is-not-takeable-on-a-four-core-box` | M | R2's rounded pad's nominal replay does not finish in a lane's budget on a four-core box |
 
 ### Order
 
-The first orchestrator bands and prices the three unbanded rows before
-anything else, since the band and the cost are what order a slate. Then
-the two order-dependence rows together
-(`a-taint-induced-freeze-under-a-hit-still-reads-by-order`,
-`sym-tier-reach-depends-on-symbol-order`): a tier whose answer depends
+The order-dependence row first
+(`sym-tier-reach-depends-on-symbol-order`): a tier whose answer depends
 on evaluation or symbol order is the class `work/README.md` puts first.
 
 ### Review posture

@@ -5,6 +5,7 @@ title: A turned rim that crosses its wall at a shallow slope certifies at 1e-10 
 status: closed
 opened: 2026-12-24
 closed: 2026-12-24
+cost: M
 priority: P2
 ---
 
