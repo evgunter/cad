@@ -352,7 +352,14 @@ Counted before it was built, by an instrument that is not in the tree, on main a
 
 | Answer | Bodies that passed | What becomes of them |
 |---|---|---|
-| `Together`, a slit | 10 tests of a keel (2 of `editor-core`, 8 of `topo`), each an inner ring of two edges in one place, 0 to 2e-16 m apart | they pass: every edge of a slit lies in an overlap that tier 3 hands to the gate, which asks a record of it |
+| `Together`, a slit | 10 tests of a keel (2 of `editor-core`, 8 of `topo`), each an inner ring of two edges in one place, 0 to 2e-16 m apart | they pass: the whole of every edge of a slit lies along others that run the other way, in overlaps that tier 3 hands to the gate, which asks a record of each |
 | `Together`, thin | one, the hair of `a_hair_is_not_held_within_a_multiple_of_its_area`: a tetrahedron a few ε across, four faces, gaps of 0.79ε to 1.2ε | it refuses, and its row now measures it with no gate |
 | `Thin`, `Crosses`, `Uncertified`, `Undescribed` | none | they refuse; an undescribed loop is tier 2's |
 | `EnclosesNothing` | none but loops of one point, which tier 2 refuses | a loop that runs each edge both ways refuses |
+
+The slow suites, met later and only in part, add to that:
+
+- slits of four and eight edges, and on arcs, which pass as the others do;
+- a pillow of two described faces, refused already for other reasons, whose plane face has its two edges along one segment (`Together`), and the same body split, with a circle that its plane sees edge-on (`Thin`). `euler::tests::a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it` says what each is refused for.
+
+What the refusal reaches beyond its purpose, and where each is kept: a thin face with a point that the search misses (`the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`), and a wide loop beside a torus's pinch (`a-loop-on-an-oval-beside-its-pinch-is-refused-as-thin-by-its-area.md`). A slit on a spiric, spline or periodic edge refuses too, and `TiedVertexUnread` refuses the one on a spline at its tips whatever check 6 says.

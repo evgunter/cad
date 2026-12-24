@@ -704,7 +704,16 @@ fn a_run_covers_an_edge_in_every_place<T: Scalar>() {
     ];
     assert!(covered(&folded, 0, &[1]));
     assert!(!covered(&folded, 0, &[1, 3]));
-    let leaning = |from: f64, to: f64| [(0.0, 0.0), (2.0, 0.0), (2.0, to * eps), (0.0, from * eps)];
-    assert!(covered(&leaning(0.5, 0.9), 0, &[2]));
-    assert!(!covered(&leaning(0.5, 1.4), 0, &[2]));
+    let leaning = |from: f64, to: f64| {
+        [
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (3.0, 1.0),
+            (2.0, to * eps),
+            (0.0, from * eps),
+            (-1.0, 1.0),
+        ]
+    };
+    assert!(covered(&leaning(0.5, 0.9), 0, &[3]));
+    assert!(!covered(&leaning(0.5, 1.4), 0, &[3]));
 }
