@@ -492,3 +492,13 @@ Nothing dispatched.
   settlement that it already records: what is left on it after our document
   form is its comparison cell. I had moved it here at the same time, and
   that move is dropped.
+- 2026-12-24 — **The screw sweep's two reviews are in** (PR 10374), each
+  APPROVE-WITH-FIXES, and its fix pass is out. The certificate held against
+  two oracles. Both found that a gap between turns is decided in the
+  section's plane, where the walls of a steep screw stand far closer, so
+  bodies came back with turns under ε apart. The kernel's own at-rest
+  self-crossing question catches those bodies, which is one more reason for
+  `the-self-crossing-check-reads-a-screw-wall-turn-by-turn` to land no later
+  than EMBEDGATE's gate: today it gives up on rods of ten turns.
+- 2026-12-24 — **The first tap cuts** (PR 10724, one turn), at 18.6 s, with
+  the time in one read of a wall's least stretch that walks the whole net.
