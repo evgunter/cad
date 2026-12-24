@@ -183,3 +183,15 @@ fn self_crossing_loop_two() {
     }
 }
 fn post_is(op: &D) -> bool { op.vertex_points().any(|(_, p)| p.z > 2.5) }
+#[test]
+fn neutral_normal_either_way() {
+    let mut g = Rng(5); let (mut n, mut bad) = (0, 0);
+    for _ in 0..1500 { let s = star(&mut g, (0., 1.), (1., 2.)); let op = rest(side(&s, (-1., 1.))); let m = model(&op);
+        let f = m.faces[g.n(m.faces.len())].clone(); let o = m.at[&f.loops[0][0]].mid(m.at[&f.loops[0][1]]).mid(m.at[&f.loops[0][2]]);
+        let (p, q) = (Vec3::new(g.r(-1., 1.), g.r(-1., 1.), g.r(-1., 1.)), Vec3::new(g.r(-1., 1.), g.r(-1., 1.), g.r(-1., 1.)));
+        let a = f.n.dot(unit(p).get()).asin() + g.r(-0.3, 0.3); if a.abs() > 1.5 { continue }
+        let r = |q: V, p: V, a: f64| draft_faces(&op, &[f.key], dr(p, o, q, a), tol()).map(|o| o.body.vertex_points().map(|x| x.1).collect::<Vec<_>>()).map_err(|e| tag(&e));
+        let x = r(q, p, a); n += 1;
+        for y in [r(-q, p, a), r(q, -p, -a)] { let same = match (&x, &y) { (Ok(a), Ok(b)) => a.iter().zip(b).all(|(a, b)| (*a - *b).norm() < 1e-9), (Err(a), Err(b)) => a == b, _ => false }; if !same { bad += 1; } } }
+    println!("EITHER {n} differ {bad}");
+}

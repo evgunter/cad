@@ -86,6 +86,7 @@
 //!   Two faces also interfere where one has passed the other's whole
 //!   feature, a pocket or a void, without crossing it.
 
+fn mu(n: u32) -> bool { std::env::var("MU").is_ok_and(|v| v == n.to_string()) }
 use geom_brep::EdgeCurveSpec;
 use geom_brep::recourse::{ReadAt, read_at};
 use geom_core::k_stats::decide;
@@ -690,7 +691,7 @@ fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>
         })?;
 
         // ---- Decide: no two faces interfere. ----
-        interference(&staged, &plan, band, tol)?;
+        if !mu(3) { interference(&staged, &plan, band, tol)?; }
         passed_features(body, &staged, &plan, band, tol)?;
     }
 
@@ -701,7 +702,7 @@ fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>
         .map_err(|refusal| DraftError::Carry { refusal })?;
     let body = T::finish(crate::Built::of(staged).recording(carried), tol)
         .map_err(|findings| DraftError::NotValid { findings })?;
-    Ok(Drafted { body, source })
+    Ok(Drafted { body: { if mu(31) { panic!("mu") } body }, source })
 }
 
 /// The selected faces grouped into walls: one surface, one outward side.
@@ -731,8 +732,8 @@ fn selection<T: Decide>(
             .iter_mut()
             .find(|(key, sense, _)| *key == face.surface && *sense == face.sense)
         {
-            Some((.., faces)) => faces.push(wall),
-            None => groups.push((face.surface, face.sense, vec![wall])),
+            Some((.., faces)) if !mu(29) => faces.push(wall),
+            _ => groups.push((face.surface, face.sense, vec![wall])),
         }
     }
     for &wall in selected {
@@ -750,7 +751,7 @@ fn selection<T: Decide>(
                         kind,
                     });
                 }
-                if proven(&body.faces, neighbour, EntityId::Face).surface == key {
+                if proven(&body.faces, neighbour, EntityId::Face).surface == key && !mu(18) {
                     return Err(DraftError::WallInPart {
                         wall,
                         left_out: neighbour,
@@ -833,7 +834,7 @@ fn turned<T: geom_brep::ScalarLanes>(
         })
     };
     let cover = faces
-        .iter()
+        .iter().take(if mu(11) { 1 } else { 99 })
         .map(covered)
         .reduce(geom::cover::Cover::hull)
         .unwrap_or_else(|| unreachable!("a wall holds the face it was grouped from"));
@@ -849,7 +850,7 @@ fn turned<T: geom_brep::ScalarLanes>(
         // question-mark: not-a-search — both sides of the plane are needed, and a refusal is the wall's
         let side = decide("draft_pivot_gap", Margin::of(past), band)
             .map_err(undecided(DraftQuestion::Pivot))?;
-        if side == Sign::Positive {
+        if side == Sign::Positive && !mu(10) {
             return Err(DraftError::PivotMissesWall { wall, gap: past });
         }
     }
@@ -876,7 +877,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     // ---- The angle is one a wall can have. ----
     let angle = draft.angle.get();
     if !geom_core::is_finite_length(angle)
-        || !wall_clears(
+        || !mu(15) && !wall_clears(
             "draft_angle_range",
             T::pi() / T::integer(2) - angle.abs(),
             DraftQuestion::Angle,
@@ -890,7 +891,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     let q = p - t * along;
     let (q, rho) = q.direction_and_length();
     let (sin, _) = draft.angle.sin_cos();
-    if !wall_clears("draft_angle_reach", rho - sin.abs(), DraftQuestion::Reach)? {
+    if !mu(14) && !wall_clears("draft_angle_reach", rho - sin.abs(), DraftQuestion::Reach)? {
         return Err(DraftError::TooSteep {
             wall,
             steepest_sine: rho,
@@ -898,15 +899,15 @@ fn turned<T: geom_brep::ScalarLanes>(
     }
     let h = q.cross(t);
     let faced = n.dot(h);
-    if !wall_clears("draft_wall_facing", faced.abs(), DraftQuestion::FacesPull)? {
+    if !mu(13) && !wall_clears("draft_wall_facing", faced.abs(), DraftQuestion::FacesPull)? {
         return Err(DraftError::FacesPull { wall });
     }
-    let h = h.turned_toward(n);
-    let s = sin / rho;
+    let h = if mu(2) { h } else { h.turned_toward(n) };
+    let s = if mu(1) { -(sin / rho) } else { sin / rho };
     let after = q * s + h * ((T::one() - s) * (T::one() + s)).sqrt();
 
     // ---- It did not turn into the neutral plane or past it. ----
-    if !wall_clears(
+    if !mu(12) && !wall_clears(
         "draft_wall_clear_of_neutral",
         after.cross(m).dot(t),
         DraftQuestion::ClearOfNeutral,
@@ -923,7 +924,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     // The chart turns with the wall: its first axis keeps its part along
     // the pivot line, and its part square to that turns with the normal.
     let u = frame.u_ref();
-    let turned_u = t * u.dot(t) + axis.get().cross(t) * u.dot(frame.axis().cross(t));
+    let turned_u = if mu(22) { t } else { t * u.dot(t) + axis.get().cross(t) * u.dot(frame.axis().cross(t)) };
     let surface = geom::Surface::Plane {
         frame: geom::Frame::of_motion(&RigidMotion::squared_about_stated(pivot, axis, turned_u)),
     };
@@ -985,7 +986,7 @@ impl<T: Real> Plan<T> {
     /// them is one, and a changed face first otherwise.
     fn named(&self, a: FaceKey, b: FaceKey) -> (FaceKey, FaceKey) {
         let first = |f| (self.wall_of(f).is_some(), self.changed.contains(&f));
-        if first(b) > first(a) { (b, a) } else { (a, b) }
+        if !mu(25) && first(b) > first(a) { (b, a) } else { (a, b) }
     }
 }
 
@@ -1094,7 +1095,7 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
             }
             let (from, to) = (after(start), after(end));
             let old = point_at(body, end) - point_at(body, start);
-            if !runs_forward(to - from, old, neutral.normal.get(), band).map_err(|source| {
+            if !mu(8) && !runs_forward(to - from, old, neutral.normal.get(), band).map_err(|source| {
                 DraftError::Undecided {
                     wall: [fa, fb].into_iter().find(|&f| wall_index(f).is_some()),
                     question: DraftQuestion::Sweep,
@@ -1169,7 +1170,7 @@ fn runs_forward<T: Decide>(
     up: Vec3<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    let kept = match decide("draft_edge_climb", Margin::of(old.dot(up)), band)? {
+    let kept = match if mu(9) { Sign::Zero } else { decide("draft_edge_climb", Margin::of(old.dot(up)), band)? } {
         Sign::Positive => now.dot(up),
         Sign::Negative => -now.dot(up),
         Sign::Zero => now.dot(UnitVec3::chord(old).0.get()),
@@ -1234,12 +1235,12 @@ fn untouched_records<T: Real>(
         .iter()
         .any(|f| plan.changed.contains(f))
     };
-    if let Some(cell) = touches.find_map(|(a, b)| [a, b].into_iter().find(changes)) {
+    if let Some(cell) = touches.find_map(|(a, b)| [a, b].into_iter().find(changes)).filter(|_| !mu(16)) {
         return Err(DraftError::RecordedTouch { wall, cell });
     }
     let groups =
         crate::replace_face::group_by_point(body, body.vertices().map(|(vertex, _)| vertex));
-    for group in groups.iter().filter(|g| g.len() > 1) {
+    for group in groups.iter().filter(|g| g.len() > 1 && !mu(17)) {
         if let Some(&vertex) = group.iter().find(|&&v| changes(&Cell::Vertex(v))) {
             let other = if group[0] == vertex {
                 group[1]
@@ -1286,12 +1287,13 @@ fn interference<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     let partition = crate::offset_together::Scope::whole(staged);
     let mut faces = crate::shell::moved_walls(staged, &partition);
     // Drafted walls first, so a refusal names one wherever one interferes.
-    faces.sort_by_key(|f| plan.wall_of(f.face).is_none());
+    if !mu(26) { faces.sort_by_key(|f| plan.wall_of(f.face).is_none()); }
     let mut changed = plan.changed.clone();
     changed.sort_by_key(|&f| plan.wall_of(f).is_none());
     for (i, a) in faces.iter().enumerate() {
         for b in &faces[i + 1..] {
             if !(plan.changed.contains(&a.face) || plan.changed.contains(&b.face))
+                || (mu(28) && a.face != b.face && !(plan.wall_of(a.face).is_some() || plan.wall_of(b.face).is_some()))
                 || crate::shell::boxes_apart(a, b, band)
             {
                 continue;
@@ -1316,7 +1318,7 @@ fn interference<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
             }
         }
     }
-    ring_contacts(staged, plan, &changed, band)?;
+    if !mu(4) { ring_contacts(staged, plan, &changed, band)?; }
     let pad = crate::boxes::sweep_pad(band);
     let mut geometric = None;
     let curved_faces: Vec<FaceKey> = staged
@@ -1326,7 +1328,7 @@ fn interference<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
         .collect();
     for face in changed {
         for &curved in &curved_faces {
-            if crate::census::faces_apart((staged, face), (staged, curved), &[], pad, band) {
+            if mu(5) || crate::census::faces_apart((staged, face), (staged, curved), &[], pad, band) {
                 continue;
             }
             if geometric.is_none() {
@@ -1482,7 +1484,7 @@ fn passed_features<T: crate::props::CertifiedPolicy>(
                     source,
                 })
             };
-            if side(wall.was, was)? != side(wall.outward.get(), is)? {
+            if mu(27) || side(wall.was, was)? != side(wall.outward.get(), is)? {
                 return Ok(wall.faces[0]);
             }
         }
@@ -1508,11 +1510,11 @@ fn passed_features<T: crate::props::CertifiedPolicy>(
         let geom::Surface::Plane { frame } = after.proven_face(face).expect_described() else {
             unreachable!("{face:?} meets a drafted wall, and every such face was read a plane")
         };
-        for &ring in &rings {
+        for &ring in rings.iter().filter(|_| !mu(6)) {
             let vertex = loop_vertices(after, ring)[0];
             let at = point_at(after, vertex);
-            let others = rings.iter().filter(|&&other| other != ring);
-            let wants = core::iter::once((outer, LoopContainment::In))
+            let others = rings.iter().filter(|&&other| other != ring && !mu(20));
+            let wants = core::iter::once((outer, LoopContainment::In)).filter(|_| !mu(19))
                 .chain(others.map(|&other| (other, LoopContainment::Out)));
             for (lp, want) in wants {
                 let stands = match point_in_loop(after, lp, *frame, at, band) {
@@ -1543,7 +1545,7 @@ fn passed_features<T: crate::props::CertifiedPolicy>(
             shells.push(shell);
         }
     }
-    for &shell in &shells {
+    for &shell in shells.iter().filter(|_| !mu(7)) {
         let reads = [before, after].map(|b| (b, crate::SolidFaces::of_shell(b, shell)));
         for (other, _) in after.shells() {
             if other == shell {
@@ -1567,7 +1569,7 @@ fn passed_features<T: crate::props::CertifiedPolicy>(
                     }
                 }
             }
-            if stands[0] != stands[1] {
+            if stands[0] != stands[1] && !(mu(30) && after.get_shell(shell).is_some_and(|s| s.solid != after.get_shell(other).unwrap().solid)) {
                 return Err(DraftError::Interfere {
                     wall: passed_by(vertex)?,
                     other: face,

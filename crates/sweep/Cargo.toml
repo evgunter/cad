@@ -132,3 +132,7 @@ path = "tests/all.rs"
 [[test]]
 name = "rdraft"
 path = "tests/rdraft.rs"
+
+[[test]]
+name = "dmut"
+path = "tests/dmut.rs"
