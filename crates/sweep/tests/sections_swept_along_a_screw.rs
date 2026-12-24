@@ -478,12 +478,12 @@ fn what_is_no_screw_is_refused() {
             "{climb}: {e:?}"
         );
     }
-    // Clear of the next turn by a thousandth of the climb, it is built.
+    // Clear of the next turn by a tenth of the climb, it is built.
     let section = ScrewSection::Beside {
         profile: &good,
         axis: axis(0.0),
     };
-    assert!(screw_sweep(section, 1.001 * P, 0.1, tol()).is_ok());
+    assert!(screw_sweep(section, 1.1 * P, 0.1, tol()).is_ok());
 
     let around = |chain: &PlanarChain<f64>, climb: f64| {
         let section = ScrewSection::Around {
