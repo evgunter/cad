@@ -1,6 +1,7 @@
 //! **The trimmed-region lane** ([`trimmed_patch_face_rounds`]): Green's
-//! theorem on the trim loop's own chart image — its chords, lunes and
-//! pads, and the chord polygon's exact and composite rules.
+//! theorem on the trim loops' own chart images — their chords, lunes and
+//! pads, and the chord polygons' exact and composite rules. A ring is more
+//! chords of the same sum.
 
 use geom::NurbsCurve2;
 use geom_core::interval::certification::Certification;
@@ -857,6 +858,49 @@ const TRIM_OPEN_WALK: &str = "the trim loop's chord walk does not close — some
                               Green's theorem has no winding number for an open curve; a \
                               loop assembled from one face's half-edges always closes, so \
                               this is a caller handing the door a walk it did not walk";
+
+/// The typed refusal of a loop that bounds no region.
+const TRIM_NO_REGION: &str = "a trim loop of fewer than three straight sides — a region with \
+                              no interior for Green's theorem to bound";
+
+/// **A face's loops as the engine reads them**: every loop's chords in one
+/// list, the outer loop's first, and where each loop's run lies in it.
+struct Trim {
+    chords: Vec<TrimChord>,
+    loops: Vec<core::ops::Range<usize>>,
+}
+
+impl Trim {
+    fn of(loops: &[&[TrimChord]]) -> Self {
+        let mut trim = Self {
+            chords: Vec::new(),
+            loops: Vec::with_capacity(loops.len()),
+        };
+        for l in loops {
+            let start = trim.chords.len();
+            trim.chords.extend_from_slice(l);
+            trim.loops.push(start..trim.chords.len());
+        }
+        trim
+    }
+
+    /// The same loops on the transposed chart ([`TrimChord::transposed`]).
+    fn transposed(&self) -> Self {
+        Self {
+            chords: self.chords.iter().map(TrimChord::transposed).collect(),
+            loops: self.loops.clone(),
+        }
+    }
+
+    /// `cells` loop by loop: the runs of cells whose edges are each loop's.
+    /// [`trim_cells`] keeps the chords' order.
+    fn runs<'c>(&self, cells: &'c [TrimCell]) -> Vec<&'c [TrimCell]> {
+        let at = |edge: usize| cells.partition_point(|c| c.edge < edge);
+        (self.loops.iter())
+            .map(|l| &cells[at(l.start)..at(l.end)])
+            .collect()
+    }
+}
 
 /// The typed refusal a chart outside the INNER rule's node window
 /// earns. The outer rule has a composite arm past its own window; the
@@ -2774,6 +2818,13 @@ impl Winding {
 /// rational patch lane's quotient statement per hull block
 /// ([`QuotientBlocks`]).
 ///
+/// **`loops` is the face's outer loop and then its rings**, each in its
+/// traversal's order. Green's sum runs over every chord of every loop, so a
+/// ring, walked against the outer loop, takes its region off the outer
+/// loop's. **That the loops bound one region is the caller's to have
+/// shown**, and nothing here asks it: no two of them meet, and each ring
+/// winds against the outer loop, inside it and inside no other ring.
+///
 /// `held` is the face's area as an earlier call on it left it
 /// ([`LaneRun::held`]), `None` on the face's first call: the area is the
 /// face's state, not the window's ([`HeldArea`]).
@@ -2786,23 +2837,26 @@ impl Winding {
 /// inner Newton–Cotes window.
 pub fn trimmed_patch_face_rounds<T: Decide>(
     net: &PatchNet<'_>,
-    chords: &[TrimChord],
+    loops: &[&[TrimChord]],
     band: Band,
     window: RoundWindow,
     held: Option<HeldArea>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
-    if chords.len() < 3 {
+    // One or two net images bound a region (a disc, a lens); one or two
+    // straight ones do not.
+    let bounds = |l: &&[TrimChord]| l.len() >= 3 || l.iter().any(|c| c.piece.is_some());
+    if loops.is_empty() || !loops.iter().all(bounds) {
         return Err(PropsError::QuadratureUnsupported {
-            what: "a trim loop of fewer than three chart images — a region with no \
-                   interior for Green's theorem to bound",
+            what: TRIM_NO_REGION,
         });
     }
-    if reads_transposed(net, chords) {
-        let chords: Vec<TrimChord> = chords.iter().map(TrimChord::transposed).collect();
-        trimmed_rounds::<T>(&net.transposed(), &chords, band, window, held, accept)
+    let trim = Trim::of(loops);
+    if reads_transposed(net, &trim.chords) {
+        let trim = trim.transposed();
+        trimmed_rounds::<T>(&net.transposed(), &trim, band, window, held, accept)
     } else {
-        trimmed_rounds::<T>(net, chords, band, window, held, accept)
+        trimmed_rounds::<T>(net, &trim, band, window, held, accept)
     }
 }
 
@@ -2839,12 +2893,13 @@ fn column_spans(kv: &KnotVector, tb: Interval) -> usize {
 #[allow(clippy::too_many_lines)] // one engine, kept whole like the cylinder lane
 fn trimmed_rounds<T: Decide>(
     net: &PatchNet<'_>,
-    chords: &[TrimChord],
+    trim: &Trim,
     band: Band,
     window: RoundWindow,
     held: Option<HeldArea>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
+    let chords = &trim.chords[..];
     let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
     let (p_u, p_v) = (kv_u.degree(), kv_v.degree());
     let (tb_u, tb_v) = trim_box(chords);
@@ -2927,7 +2982,7 @@ fn trimmed_rounds<T: Decide>(
     let vbreaks: Vec<f64> = kv_v.breakpoints().collect();
     let polygon = |m: usize| {
         Polygon::at(
-            chords,
+            trim,
             m,
             &chart,
             (rate_u, rate_v),
@@ -3073,32 +3128,32 @@ struct Polygon {
 
 impl Polygon {
     fn at(
-        chords: &[TrimChord],
+        trim: &Trim,
         m: usize,
         chart: &Chart,
         (rate_u, rate_v): (f64, f64),
         vbreaks: &[f64],
         crossing: CrossingCut,
     ) -> Result<Self, PropsError> {
+        let chords = &trim.chords[..];
         let cells = trim_cells(chords, m)?;
-        if cells.len() < 3 {
+        let loops = trim.runs(&cells);
+        if loops.iter().any(|l| l.len() < 3) {
             return Err(PropsError::QuadratureUnsupported {
-                what: "a trim loop of fewer than three chart images — a region with no \
-                       interior for Green's theorem to bound",
+                what: TRIM_NO_REGION,
             });
         }
-        // **The walk must close.** Each chord's end has to meet the
+        // **Each loop's walk must close.** Each chord's end has to meet the
         // next chord's start inside their brackets; the disagreement
         // that survives INSIDE them is real (two pcurves read one
         // shared vertex) and is paid at `|Δu|·sup|G_f|`, which is
         // exactly what the closing segment would contribute.
         let (mut gap_u, mut gap_v) = (0.0f64, 0.0f64);
-        for i in 0..cells.len() {
-            let end = cells[i].b;
-            let next = &cells[(i + 1) % cells.len()];
-            let (gu, gv) = (end.0 - next.a.0, end.1 - next.a.1);
+        let steps = (loops.iter()).flat_map(|l| l.iter().zip(l.iter().cycle().skip(1)));
+        for (cell, next) in steps {
+            let (gu, gv) = (cell.b.0 - next.a.0, cell.b.1 - next.a.1);
             let d = (gu.powi(2) + gv.powi(2)).sqrt();
-            if d.is_nan() || d > cells[i].slack + next.slack {
+            if d.is_nan() || d > cell.slack + next.slack {
                 return Err(PropsError::QuadratureUnsupported {
                     what: TRIM_OPEN_WALK,
                 });
@@ -3959,7 +4014,7 @@ mod tests {
             let mut seen = None;
             let run = trimmed_patch_face_rounds::<f64>(
                 &net,
-                &chords,
+                &[&chords],
                 Band::linear(Tol::witness()).unwrap(),
                 RoundWindow {
                     first: 0,
@@ -4047,7 +4102,7 @@ mod tests {
         ];
         let out = trimmed_patch_face_rounds::<f64>(
             &net,
-            &chords,
+            &[&chords],
             Band::linear(Tol::witness()).unwrap(),
             RoundWindow {
                 first: 0,
@@ -4200,7 +4255,7 @@ mod tests {
     ) -> Result<LaneRun, PropsError> {
         trimmed_patch_face_rounds::<f64>(
             net,
-            chords,
+            &[chords],
             Band::linear(Tol::witness()).unwrap(),
             window,
             None,
@@ -4289,7 +4344,7 @@ mod tests {
         let (ku, kvv, control, w) = flat_chart(1.0);
         trimmed_patch_face_rounds::<f64>(
             &patch(&ku, &kvv, &control, &w),
-            chords,
+            &[chords],
             Band::linear(Tol::witness()).unwrap(),
             RoundWindow::schedule(CALIBRATING_FACE_WORK),
             None,
@@ -4364,6 +4419,111 @@ mod tests {
             (LaneEnd::Floor, whole.rounds),
             "a window at the floor's round stops there too: {at:?}"
         );
+    }
+
+    /// A disc about `c` of radius `r` as `n` quadratic arcs, walked
+    /// counter-clockwise, and the area the arcs bound: the chord polygon's
+    /// and, under each arc, two thirds of its control triangle.
+    fn disc_of_parabolas(c: (f64, f64), r: f64, n: usize) -> (Vec<TrimChord>, f64) {
+        let at = |k: f64, r: f64| {
+            let (s, co) = (core::f64::consts::TAU * k / n as f64).sin_cos();
+            (c.0 + r * co, c.1 + r * s)
+        };
+        let half = core::f64::consts::PI / n as f64;
+        // Two arcs' end tangents are parallel: their control points stand at
+        // `2r`, a lens.
+        let ctrl = if n == 2 { 2.0 * r } else { r / half.cos() };
+        let arcs: Vec<[(f64, f64); 3]> = (0..n)
+            .map(|k| {
+                let k0 = k as f64;
+                [at(k0, r), at(k0 + 0.5, ctrl), at((k0 + 1.0) % n as f64, r)]
+            })
+            .collect();
+        let twice =
+            |p: (f64, f64), q: (f64, f64)| (p.0 - c.0) * (q.1 - c.1) - (p.1 - c.1) * (q.0 - c.0);
+        let area = arcs
+            .iter()
+            .map(|[a, m, b]| {
+                0.5 * twice(*a, *b) + (twice(*a, *m) + twice(*m, *b) - twice(*a, *b)) / 3.0
+            })
+            .sum();
+        (arcs.iter().map(|a| general(a, 0.0)).collect(), area)
+    }
+
+    /// The same loop walked the other way.
+    fn reversed(chords: &[TrimChord]) -> Vec<TrimChord> {
+        chords
+            .iter()
+            .rev()
+            .map(|c| TrimChord {
+                a: c.b,
+                b: c.a,
+                forward: !c.forward,
+                ..c.clone()
+            })
+            .collect()
+    }
+
+    fn unit_square() -> Vec<TrimChord> {
+        let c = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        (0..4).map(|i| iso(c[i], c[(i + 1) % 4])).collect()
+    }
+
+    /// The lane over `loops` on the flat chart at height 1, whose flux is
+    /// its area.
+    fn loops_run(loops: &[&[TrimChord]]) -> Result<LaneRun, PropsError> {
+        let (ku, kvv, control, w) = flat_chart(1.0);
+        trimmed_patch_face_rounds::<f64>(
+            &patch(&ku, &kvv, &control, &w),
+            loops,
+            Band::linear(Tol::witness()).unwrap(),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            None,
+            &mut to_target(1e-6),
+        )
+    }
+
+    /// **A ring's region comes off the outer loop's.** On the flat chart at
+    /// height 1 the area is the regions' own and the flux the same number
+    /// (`∫∫ S·n`, the height being 1): the unit square less one disc,
+    /// less two, and less a disc bounded by two arcs, walked either way
+    /// round, hold their closed forms; and a disc of two arcs alone, or of
+    /// one closed image, is a region.
+    ///
+    /// Red against: a lane that reads one loop; a loop of two images
+    /// refused as bounding no region.
+    #[test]
+    fn a_ringed_face_measures_its_outer_loop_less_its_rings() {
+        let outer = unit_square();
+        let (a, area_a) = disc_of_parabolas((0.3, 0.4), 0.2, 4);
+        let (b, area_b) = disc_of_parabolas((0.75, 0.7), 0.15, 2);
+        let (ra, rb) = (reversed(&a), reversed(&b));
+        let back = reversed(&outer);
+        for (what, loops, want) in [
+            ("one ring", vec![&outer[..], &ra], 1.0 - area_a),
+            (
+                "two rings",
+                vec![&outer[..], &ra, &rb],
+                1.0 - area_a - area_b,
+            ),
+            ("clockwise", vec![&back[..], &a, &b], 1.0 - area_a - area_b),
+            ("two arcs alone", vec![&b[..]], area_b),
+        ] {
+            let run = loops_run(&loops).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            encloses(run.bounds.area, want, what);
+            assert!(
+                run.bounds.area.width() < 0.1 * want,
+                "{what}: {:?}",
+                run.bounds.area
+            );
+            let way = if what == "clockwise" { -1.0 } else { 1.0 };
+            encloses(run.bounds.flux, way * want, what);
+            assert!(
+                run.bounds.flux.width() < 1e-2,
+                "{what}: {:?}",
+                run.bounds.flux
+            );
+        }
     }
 
     /// **Q2 — a flat patch with an ARC trim, and its lune pad.**
@@ -5228,7 +5388,7 @@ mod tests {
         let (ku, kvv, control, w, truth) = cubic_by_quadratic(CUBIC_HEIGHTS);
         let run = trimmed_patch_face_rounds::<f64>(
             &patch(&ku, &kvv, &control, &w),
-            &the_triangle(),
+            &[&the_triangle()],
             Band::linear(Tol::witness()).unwrap(),
             RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             None,
@@ -5647,7 +5807,7 @@ mod tests {
                     let mut rounds = Vec::new();
                     let run = trimmed_patch_face_rounds::<f64>(
                         &patch(&ku, &kvv, &net, &w),
-                        &chords,
+                        &[&chords],
                         Band::linear(Tol::witness()).unwrap(),
                         RoundWindow {
                             first: 0,
@@ -5824,7 +5984,7 @@ mod tests {
                 let mut flux = Interval::refused();
                 let run = trimmed_patch_face_rounds::<f64>(
                     &net,
-                    &chords,
+                    &[&chords],
                     Band::linear(Tol::witness()).unwrap(),
                     RoundWindow {
                         first: 0,
@@ -5923,7 +6083,7 @@ mod tests {
                 let mut flux = Interval::refused();
                 let run = trimmed_patch_face_rounds::<f64>(
                     &net,
-                    &chords,
+                    &[&chords],
                     Band::linear(Tol::witness()).unwrap(),
                     RoundWindow {
                         first: 0,
@@ -6150,7 +6310,7 @@ mod tests {
                 let mut rounds = Vec::new();
                 let run = trimmed_patch_face_rounds::<f64>(
                     &net,
-                    &chords,
+                    &[&chords],
                     Band::linear(Tol::witness()).unwrap(),
                     RoundWindow {
                         first: 0,
@@ -6218,7 +6378,7 @@ mod tests {
             let mut rounds = Vec::new();
             let run = trimmed_patch_face_rounds::<f64>(
                 &net,
-                &chords,
+                &[&chords],
                 Band::linear(Tol::witness()).unwrap(),
                 RoundWindow {
                     first: 0,
@@ -6488,7 +6648,7 @@ mod tests {
             ];
             trimmed_patch_face_rounds::<f64>(
                 &net,
-                &chords,
+                &[&chords],
                 band,
                 RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
                 None,
@@ -6594,7 +6754,7 @@ mod tests {
             ];
             let out = trimmed_patch_face_rounds::<f64>(
                 &net,
-                &chords,
+                &[&chords],
                 band,
                 RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
                 None,
@@ -6648,7 +6808,7 @@ mod tests {
         let (kv, control) = flat_unit();
         let net = patch(&kv, &kv, &control, &[1.0; 4]);
         let band = Band::linear(Tol::witness()).unwrap();
-        trimmed_patch_face_rounds::<f64>(&net, chords, band, window, held, &mut |_, _| Ok(false))
+        trimmed_patch_face_rounds::<f64>(&net, &[chords], band, window, held, &mut |_, _| Ok(false))
             .unwrap_or_else(|e| panic!("a closed walk on a flat chart reads: {e:?}"))
     }
 
@@ -6806,7 +6966,7 @@ mod tests {
         let read = |budget: usize| {
             trimmed_patch_face_rounds::<f64>(
                 &net,
-                &chords,
+                &[&chords],
                 Band::linear(Tol::witness()).unwrap(),
                 RoundWindow {
                     first: 0,
@@ -6896,7 +7056,7 @@ mod tests {
             }
             let vbreaks: Vec<f64> = net.knots_v().breakpoints().collect();
             let polygon = Polygon::at(
-                &chords,
+                &Trim::of(&[&chords]),
                 IMAGE_INIT_PIECES,
                 &read,
                 (1.8, 1.0),
@@ -7017,7 +7177,7 @@ mod tests {
         let mut against = 0;
         for level in 0..6 {
             let polygon = Polygon::at(
-                &chords,
+                &Trim::of(&[&chords]),
                 IMAGE_INIT_PIECES << level,
                 &read,
                 (steep, 1.0),
@@ -7048,7 +7208,7 @@ mod tests {
         let mut last = None;
         trimmed_patch_face_rounds::<f64>(
             &net,
-            &chords,
+            &[&chords],
             band,
             RoundWindow {
                 first: 0,
@@ -7215,7 +7375,7 @@ mod tests {
         let vbreaks: Vec<f64> = net.knots_v().breakpoints().collect();
         let polygon = |m: usize| {
             Polygon::at(
-                &chords,
+                &Trim::of(&[&chords]),
                 m,
                 &read,
                 (1.0, 1.0),
@@ -7248,7 +7408,7 @@ mod tests {
             };
             let mut run = Run::enter(window, &|_| 0);
             let entering = Polygon::at(
-                &chords,
+                &Trim::of(&[&chords]),
                 3,
                 &read,
                 (1.0, 1.0),
@@ -7319,7 +7479,7 @@ mod tests {
         ];
         let band = Band::linear(Tol::witness()).unwrap();
         let call = |window: RoundWindow, held: Option<HeldArea>| {
-            trimmed_patch_face_rounds::<f64>(&net, &chords, band, window, held, &mut |_, _| {
+            trimmed_patch_face_rounds::<f64>(&net, &[&chords], band, window, held, &mut |_, _| {
                 Ok(false)
             })
             .expect("the face is ordinary")
@@ -7558,7 +7718,7 @@ mod tests {
                 let (run, recorded) = geom_core::k_stats::detached(|| {
                     trimmed_patch_face_rounds::<f64>(
                         &net,
-                        &chords,
+                        &[&chords],
                         Band::linear(Tol::witness()).unwrap(),
                         RoundWindow {
                             first: 0,
@@ -7968,7 +8128,7 @@ mod tests {
             };
             let vbreaks: Vec<f64> = net.knots_v().breakpoints().collect();
             let polygon = Polygon::at(
-                &chords,
+                &Trim::of(&[&chords]),
                 IMAGE_INIT_PIECES,
                 &read,
                 (10.0, 10.0),
@@ -7986,7 +8146,7 @@ mod tests {
             let mut rounds = Vec::new();
             let run = trimmed_patch_face_rounds::<f64>(
                 &net,
-                &chords,
+                &[&chords],
                 Band::linear(Tol::witness()).unwrap(),
                 RoundWindow {
                     first: 0,
@@ -8187,7 +8347,7 @@ mod tests {
                 let mut rounds = Vec::new();
                 let run = trimmed_patch_face_rounds::<f64>(
                     &net,
-                    &chords,
+                    &[&chords],
                     Band::linear(Tol::witness()).unwrap(),
                     RoundWindow {
                         first: 0,
@@ -8273,7 +8433,7 @@ mod tests {
         let mut widths = Vec::new();
         trimmed_patch_face_rounds::<f64>(
             &net,
-            &chords,
+            &[&chords],
             Band::linear(Tol::witness()).unwrap(),
             RoundWindow {
                 first: 0,
@@ -8339,7 +8499,7 @@ mod tests {
             let mut rounds = Vec::new();
             trimmed_patch_face_rounds::<f64>(
                 &patch(&ku, &kvv, &net, &chart.weights),
-                &chords,
+                &[&chords],
                 Band::linear(Tol::witness()).unwrap(),
                 RoundWindow {
                     first: 0,
@@ -8761,7 +8921,7 @@ mod tests {
                 let mut rounds = Vec::new();
                 let run = trimmed_patch_face_rounds::<f64>(
                     &net,
-                    &chords,
+                    &[&chords],
                     Band::linear(Tol::witness()).unwrap(),
                     RoundWindow {
                         first: 0,
@@ -8904,7 +9064,7 @@ mod tests {
             let mut rounds = Vec::new();
             trimmed_patch_face_rounds::<f64>(
                 &patch(&ku, &kvv, &control, &chart.weights),
-                &chords,
+                &[&chords],
                 Band::linear(Tol::witness()).unwrap(),
                 RoundWindow {
                     first: 0,
