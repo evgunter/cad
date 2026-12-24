@@ -1623,20 +1623,20 @@ fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
 
 /// **A witness is taken from a foot inside its span and from no other**
 /// ([`Span::witness_params`]): one at an end, past either, in the band's
-/// gap of one or poisoned gives none beside the middle, and no escalation is
-/// left on the record. Red where a foot is held to the span.
+/// gap of one or poisoned gives none beside the span's own middle and ends,
+/// and no escalation is left on the record. Red where a foot is held to the span.
 #[test]
 fn a_witness_is_taken_from_a_foot_inside_its_span() {
     let l = line();
     let span = Span::new(&l, (1.0, 3.0));
     for (foot, want) in [
-        (1.5, vec![2.0, 1.25, 2.25]),
-        (9.0, vec![2.0]),
-        (-9.0, vec![2.0]),
-        (1.0, vec![2.0]),
-        (3.0, vec![2.0]),
-        (1.0 + 3.0 * ZERO, vec![2.0]),
-        (f64::NAN, vec![2.0]),
+        (1.5, vec![2.0, 1.0, 3.0, 1.25, 2.25]),
+        (9.0, vec![2.0, 1.0, 3.0]),
+        (-9.0, vec![2.0, 1.0, 3.0]),
+        (1.0, vec![2.0, 1.0, 3.0]),
+        (3.0, vec![2.0, 1.0, 3.0]),
+        (1.0 + 3.0 * ZERO, vec![2.0, 1.0, 3.0]),
+        (f64::NAN, vec![2.0, 1.0, 3.0]),
     ] {
         let (got, log) = lane_log(|| span.witness_params([foot], band()));
         assert_eq!(got, want, "the foot {foot}");

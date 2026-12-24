@@ -1063,24 +1063,24 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// **The parameters a shared run of this span and another is read
-    /// at**: this span's middle, and halfway between each of its ends and
-    /// each of `feet` that lies inside it ([`Self::place_param`]), the feet
-    /// on this carrier of the other span's ends. A positive-length overlap
-    /// of two spans of one curve ends at ends of this span and at feet
-    /// inside it, so it holds one of either span's.
+    /// at**: this span's middle, its two ends, and halfway between each of
+    /// those and each of `feet` that lies inside it ([`Self::place_param`]),
+    /// the feet on this carrier of the other span's ends.
     ///
-    /// Whichever ends bound it, one lies halfway along it: `[t0, foot]`
-    /// and `[foot, t1]` have theirs, and an overlap between two feet is all
-    /// of the other span and one between `t0` and `t1` all of this one, whose
-    /// middles are read. A foot at an end of this span bounds what that end
-    /// bounds.
+    /// **An overlap of positive length holds one inside it**, read on this
+    /// span or on the other. It ends at ends of this span and at feet inside
+    /// it. `[t0, foot]` and `[foot, t1]` have their halfway points; an
+    /// overlap between two feet is all of the other span, and one between
+    /// `t0` and `t1` all of this one, and their middles are read. A foot at
+    /// an end of this span bounds what that end bounds. They find a run and
+    /// no more: an overlap too short to be read inside, its ends within the
+    /// band of each other, is read by its ends (`Found::finish`).
     ///
-    /// They find a run and no more: one at an end is a point, and an
-    /// overlap too short to be read inside, its ends within the band of each
-    /// other, is read by its ends (`Found::finish`). So a foot at an end or
-    /// past it gives none. Halfway from it to one end of the span is the
-    /// middle, or lies on the span only by accident, and to the other is
-    /// that end, which the pair has read already.
+    /// **The ends are there for a halfway point beside one.** A foot just
+    /// inside this span is just past an end of the other, and halfway to it
+    /// lies in the band's gap of both. That is no second meeting, and the
+    /// end's own ring says so. They are read whatever the feet are: a foot
+    /// past the span is held to neither, so no naming of it shows.
     ///
     /// **No answer rests on a foot whose place is undecided**, so it gives
     /// none and its escalation is superseded. It is the foot of an end that
@@ -1092,10 +1092,11 @@ impl<'a, T: Decide> Span<'a, T> {
     /// An endless span has its middle alone, since an ended one's overlap
     /// with it is that span.
     pub fn witness_params(&self, feet: impl IntoIterator<Item = T>, band: Band) -> Vec<T> {
-        let mut ts = vec![geom::mid_param(self.t0, self.t1)];
+        let mid = geom::mid_param(self.t0, self.t1);
         if !self.ended {
-            return ts;
+            return vec![mid];
         }
+        let mut ts = vec![mid, self.t0, self.t1];
         for t in feet {
             let place = k_stats::step(
                 "a run that a foot in the band's gap would witness is read by its ends",
