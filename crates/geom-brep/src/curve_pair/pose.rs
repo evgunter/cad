@@ -3272,12 +3272,17 @@ pub(super) fn one_curve<T: Decide>(
     f: &dyn Conic<T>,
     band: Band,
 ) -> Result<bool, MeetFault> {
-    let gap = e.pairing_gap(f);
-    let read = |gap: T| definite_as(EdgePairPose::OneCurve, Margin::of(gap), band);
-    if gap.sign_within(band).is_ok_and(|d| d.margin.proven()) {
-        return Ok(!read(gap)?);
+    let proven = first_road(true, || {
+        let gap = Margin::of(e.pairing_gap(f));
+        geom_core::k_stats::decide_reported(EdgePairPose::OneCurve, gap, band)
+            .map(|read| read.margin.proven())
+            .map_err(geom_core::decision::Escalation::erased)
+    });
+    if proven {
+        return Ok(true);
     }
-    Ok(!read(one_curve_gap(e, f))?)
+    let gap = Margin::of(one_curve_gap(e, f));
+    Ok(!definite_as(EdgePairPose::OneCurve, gap, band)?)
 }
 
 /// **The one-curve reading's margin** (module docs): the conics' bound
@@ -3285,7 +3290,7 @@ pub(super) fn one_curve<T: Decide>(
 /// plane included ([`Conic::pairing_gap`]), its rounding charged.
 ///
 /// **The gap carries the rounding its conics' stored semi-axes
-/// amplify**, so no reading of it is bare: carrier terms, which the run's
+/// amplify**, so no computed reading of it is bare: carrier terms, which the run's
 /// admission rule (`geom_core::tolerance::admissible`) does not cover,
 /// read here on the chain's own derived count. With `m` a conic's larger
 /// semi-axis magnitude and `g` the gap, the computed semi-axis vectors
