@@ -1,8 +1,9 @@
 //! **A solid whose spline wall closes, asked whether it is embedded**
 //! (`topo::clearance::embedded` on `topo::test_support::barrel_solid_closed_in`).
-//! A face across its wall's seam, or beside it, is read in the one lap of the
-//! wall's cover it lies in, on the net the volume is read on, so the seam's
-//! two sides are one place and no pair asks how far apart they are.
+//! A face across its wall's seam is read in the one lap of the wall's cover it
+//! lies in, on the net the volume is read on, and one beside the seam stops
+//! short of its other side: the seam's two sides are one place, and no pair
+//! asks how far apart they are.
 //!
 //! The two faces of one wall meet smoothly along the generators that cut it,
 //! and the pair of them is refused there
@@ -81,6 +82,34 @@ fn a_face_across_its_walls_seam_is_embedded() {
     );
 }
 
+/// **A station past the seam is placed by its copy in the knot domain**: the
+/// face over `[0.95, 1.3]` holds `u = 1.1` as it holds `0.1`, and `1.5` no
+/// more than `0.5`.
+///
+/// *Breaks if* a station past the domain is read on the boundary cell's
+/// extension, which is no point of the wall.
+#[test]
+fn a_station_past_the_seam_is_placed_by_its_copy() {
+    use topo::FaceContainment::{In, Out};
+    let band = Band::linear(tol()).unwrap();
+    for axis in AXES {
+        let body = solid(&barrel(1.0, 0.0), axis, (0.3, 0.95));
+        let ([_, across], _) = walls(&body);
+        let placed = [0.1, 1.1, 0.5, 1.5].map(|u| {
+            let at = match axis {
+                ChartAxis::U => (u, 0.4),
+                ChartAxis::V => (0.4, u),
+            };
+            topo::cell_region::station_region(&body, across, at, band)
+        });
+        assert_eq!(
+            placed,
+            [Some(In), Some(In), Some(Out), Some(Out)],
+            "{axis:?}"
+        );
+    }
+}
+
 /// **Each face of a closed wall is embedded beside the caps, wherever it is
 /// cut**: across the seam, beside it, and along it on either side; closed in
 /// either channel; with a quarter of ε between the seam's two rows; and with
@@ -101,6 +130,23 @@ fn each_face_of_a_closed_wall_is_embedded_beside_the_caps() {
         ] {
             each_wall_holds(&format!("{axis:?} {cuts:?}"), &solid(&wall, axis, cuts));
         }
+    }
+}
+
+/// **A face nearly a whole turn wide is embedded**: its lap's two ends lie in
+/// what is left of the turn, half a thousandth of it from the face.
+///
+/// *Breaks if* the lap is laid off the face's middle.
+#[test]
+fn a_face_nearly_a_whole_turn_wide_is_embedded() {
+    for axis in AXES {
+        let body = solid(&barrel(1.0, 0.0), axis, (0.3, 0.301));
+        let ([_, across], _) = walls(&body);
+        assert_eq!(
+            asked("wide", &body, vec![across]),
+            Embedding::Embedded,
+            "{axis:?}"
+        );
     }
 }
 
@@ -182,6 +228,32 @@ fn a_closed_wall_that_crosses_itself_beside_its_seam_is_read_crossing() {
             assert!(
                 0.9 < at[0] && at[0] < 0.96 && 1.04 < at[1] && at[1] < 1.1,
                 "{axis:?}, period {period}: {at:?}"
+            );
+        }
+    }
+}
+
+/// The columns of a wall that turns a corner at its closing line, about 77°
+/// at mid-height, and crosses itself nowhere.
+const CORNERED: [(usize, (f64, f64)); 2] = [(1, (0.4, -0.8)), (16, (0.4, 0.8))];
+
+/// **A face that ends on a corner its wall turns at the seam is embedded**,
+/// on either side of it: the wall is cut along the seam, so the corner is
+/// the two faces' edge and lies inside neither.
+///
+/// *Breaks if* a face beside the seam is read past it: the corner then runs
+/// along the face's edge inside its window, where no cell across it is one to
+/// one, and two points of it a part of ε apart read `Crosses`.
+#[test]
+fn a_face_beside_a_corner_at_the_seam_is_embedded() {
+    for axis in AXES {
+        let body = solid(&barrel_moved(1.0, &CORNERED), axis, (0.0, 0.5));
+        for wall in walls(&body).0 {
+            let what = format!("{axis:?}: {wall:?}");
+            assert_eq!(
+                asked(&what, &body, vec![wall]),
+                Embedding::Embedded,
+                "{what}"
             );
         }
     }
