@@ -1,0 +1,41 @@
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index 65a5b530086..a2824c2377a 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -13108,6 +13108,36 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+                 })
+             })
+             .collect();
++        // MEASUREMENT ONLY: a line for each solid refused, to $CAD_REFUSAL_LOG:
++        // the test's binary and name, the scalar, the number of faces, the kinds
++        // of the faces the finding names, the finding.
++        if let Some(path) = std::env::var_os("CAD_REFUSAL_LOG") {
++            use std::io::Write as _;
++            for finding in &findings {
++                let text = format!("{finding:?}").replace(['\n', '\t'], " ");
++                let mut kinds: Vec<String> = body
++                    .faces()
++                    .filter(|(f, _)| text.contains(&format!("{f:?}")))
++                    .map(|(f, _)| {
++                        let kind = body.face_surface(f).map(|s| format!("{:?}", s.kind()));
++                        format!("{f:?}={}", kind.unwrap_or_else(|_| "none".to_owned()))
++                    })
++                    .collect();
++                kinds.sort();
++                let line = format!(
++                    "{} {}\t{}\t{}\t{}\t{text}\n",
++                    std::env::var("NEXTEST_BINARY_ID").unwrap_or_default(),
++                    std::env::var("NEXTEST_TEST_NAME").unwrap_or_default(),
++                    std::any::type_name::<T>(),
++                    body.faces().count(),
++                    kinds.join(" "),
++                );
++                let file = std::fs::OpenOptions::new().create(true).append(true).open(&path);
++                if let Ok(mut file) = file {
++                    let _ = file.write_all(line.as_bytes());
++                }
++            }
++        }
+         if findings.is_empty() {
+             Ok(())
+         } else {

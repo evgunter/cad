@@ -1,0 +1,4 @@
+# The cap for the census's run of the whole slow set, for nextest's
+# --tool-config-file: a test is killed after 900 s of wall time.
+[profile.ci]
+slow-timeout = { period = "900s", terminate-after = 1 }
