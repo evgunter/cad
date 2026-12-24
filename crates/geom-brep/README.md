@@ -647,7 +647,7 @@ cusp along both its long edges.
 of equal spheres along a circle or a line. A cone belongs to a varying
 radius. *Not yet*: any other spine, which needs an approximating surface
 (O2) and refuses `SpineUnsupported`
-(`work/band/a-blend-along-a-general-spine-refuses.md`). A fillet's
+(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`). A fillet's
 trimlines are stored as `TangentIntersection`, since that is what they
 are (C7).
 
@@ -888,7 +888,7 @@ stores the intent, which is the base and the distance, beside a fit
   its own, and the closed enum makes every such place answer.
 
 *Not yet*: any other description. The blend along a general spine would
-be the next (C8; `work/band/a-blend-along-a-general-spine-refuses.md`).
+be the next (C8; `work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
 
 **O3 — The fit is certified as an edge's carrier is, over a surface.**
 What is claimed is that at every `(u, v)` the fit is within ε of the
