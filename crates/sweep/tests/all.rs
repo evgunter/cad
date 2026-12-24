@@ -815,6 +815,10 @@ mod contfp_reads_arcs_on_their_carriers;
 mod copied_carriers_at_interval;
 #[path = "corner_patch_chart_poles.rs"]
 mod corner_patch_chart_poles;
+#[path = "draft_fuzz.rs"]
+mod draft_fuzz;
+#[path = "draft_plane_walls.rs"]
+mod draft_plane_walls;
 #[path = "edges_lying_in_a_face_part_wherever_they_lie.rs"]
 mod edges_lying_in_a_face_part_wherever_they_lie;
 #[path = "ellipse_torus.rs"]
@@ -1732,6 +1736,8 @@ mod the_football_revolves;
 mod a_ball_with_no_room_at_its_rim_refuses_typed;
 #[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
+#[path = "a_curved_pinned_wall_cut_at_its_rim_holds_its_volume.rs"]
+mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
@@ -1744,6 +1750,8 @@ mod a_partner_across_a_lofted_wall_is_joined_on_its_section_value;
 mod a_peg_in_a_two_segment_bore_moves_only_its_wall;
 #[path = "a_pending_end_face_is_refused_as_scaffolding.rs"]
 mod a_pending_end_face_is_refused_as_scaffolding;
+#[path = "a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume.rs"]
+mod a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_rest_on_a_cut_in_piece_lands_on_it.rs"]
 mod a_rest_on_a_cut_in_piece_lands_on_it;
 #[path = "a_rod_through_a_lofted_wall.rs"]
