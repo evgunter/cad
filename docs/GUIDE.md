@@ -1610,7 +1610,7 @@ doc = next;
 let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5) });
 doc = next;
 
-let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 assert_eq!(ev.recomputed, 2); // the profile, the plate
 assert_eq!(ev.reused, 0);
 
@@ -1628,6 +1628,10 @@ let expected = 4.0 * 2.0 * 0.5 - core::f64::consts::PI * 0.25 * 0.25 * 0.5;
 assert!((props.volume - expected).abs() < 1e-9);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
+
+`evaluate` hands back an `Evaluation` when every node has its result, a
+refused one included. A run that a cancel or its member budget stopped
+is the `Err`: an `Underway`, which says of each node whether it settled.
 
 Now change one number. `SetParam` names the **slot** it changes, never
 an index:
@@ -1647,7 +1651,7 @@ use pncad::prelude::*;
 # doc = next;
 # let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5) });
 # doc = next;
-# let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+# let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 // Make the plate twice as thick.
 let thicker = apply(&doc, &DocEdit::SetParam {
     node: plate,
@@ -1658,7 +1662,7 @@ let thicker = apply(&doc, &DocEdit::SetParam {
 
 // Pass the PRIOR evaluation: the profile is untouched, so its value
 // is reused by content key and only the extrude re-runs.
-let ev2 = evaluate::<f64>(&thicker, Some(&ev), &CancelToken::new(), &EvalOptions::default(), tol);
+let ev2 = evaluate::<f64>(&thicker, Some(&ev), &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 assert_eq!(ev2.recomputed, 1);
 assert_eq!(ev2.reused, 1);
 # Ok::<(), Box<dyn std::error::Error>>(())
@@ -1777,7 +1781,7 @@ let v = |r: f64| {
         - 2.0 * core::f64::consts::PI * r * r * 0.5
 };
 
-let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 assert!((volume(&ev, solid) - v(0.25)).abs() < 1e-6);
 
 // One `DefineVar` moves BOTH holes; the tab's own branch never
@@ -1788,7 +1792,7 @@ let bigger = apply(&doc, &DocEdit::DefineVar {
     def: VarDecl::Free(FreeVar::continuous(Dimension::Length, 0.4)),
     fresh: Vec::new(),
 }, tol)?.doc;
-let ev2 = evaluate::<f64>(&bigger, Some(&ev), &CancelToken::new(), &EvalOptions::default(), tol);
+let ev2 = evaluate::<f64>(&bigger, Some(&ev), &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 assert_eq!(ev2.recomputed, 3); // the profile, the plate, the union
 assert_eq!(ev2.reused, 3);     // the tab's profile, extrude and
                                // placement, by content key
@@ -1803,7 +1807,7 @@ let renamed = apply(&bigger, &DocEdit::RenameVar {
     name: Some(VarName::from_static("hole_radius")),
 }, tol)?.doc;
 assert_eq!(renamed.var_named("hole_radius"), Some(held));
-let ev3 = evaluate::<f64>(&renamed, Some(&ev2), &CancelToken::new(), &EvalOptions::default(), tol);
+let ev3 = evaluate::<f64>(&renamed, Some(&ev2), &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 assert_eq!(ev3.recomputed, 0);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
