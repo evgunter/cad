@@ -7482,9 +7482,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///     edge on the loop read against, or a `Spiric` edge every ray from
 ///     the point was abandoned on;
 ///   - a loop crossing itself away from a shared point key off a plane
-///     (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`),
-///     and along a `Spiric`, NURBS or periodic edge
-///     (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`);
+///     (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`);
 ///   - check 9's CONTACT half off a plane
 ///     (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
 ///     and on a `Spiric`, NURBS or periodic edge
@@ -10837,7 +10835,7 @@ fn orientation_refused(errors: &[ValidationError]) -> impl Iterator<Item = FaceK
 ///   which has none, and a NURBS or `Approx` face; a point off the
 ///   chart is check 3's, and a torus outside the ring convention check
 ///   1's;
-/// - a side on a NURBS edge, which has no departure read here.
+/// - a side whose edge has no departure ([`side`]).
 ///
 /// Corners are grouped by point key ([`crate::loop_points`]), so a loop
 /// passing one place at two keys within band is not read here either.
@@ -11392,10 +11390,9 @@ pub(crate) fn mate<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<HalfEdgeK
 }
 
 /// `he`'s edge and how it leaves `he`'s start, as its departure record
-/// says ([`crate::star::Departure::of`]): a line by its chord, a conic or
-/// spiric arc by its walk tangent there, each with its reach from that
-/// start and its bend. `None` for the departure of a NURBS edge, the
-/// residue.
+/// says ([`crate::star::Departure::of`]): a line by its chord, a curved
+/// carrier by its walk tangent there, each with its reach from that
+/// start and its bend. No departure where that record refuses the edge.
 pub(crate) fn side<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<CornerSide<T>> {
     let h = body.half_edges.get(he)?;
     certified_carrier(body, h.edge)?;
@@ -12167,12 +12164,12 @@ fn ring_outer_meeting<T: geom::StoresFoot>(
     }))
 }
 
-/// **The carriers check 9 hands to [`geom_brep::curve_pair::meet`]**. An
-/// edge on another is not read: its method is a walk, which gives out on
-/// two long edges close beside each other
-/// (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`,
-/// two loops of a face; one against itself,
-/// `work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
+/// **The carriers check 9's ring arms hand to
+/// [`geom_brep::curve_pair::meet`]**. An edge on another is not read
+/// against another loop's: its method is a walk, which gives out on two
+/// long edges close beside each other
+/// (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
+/// One loop against itself reads every carrier ([`crate::loop_crossing`]).
 pub(crate) fn reads_carrier(kind: geom::CurveKind) -> bool {
     use geom::CurveKind;
     match kind {

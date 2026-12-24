@@ -377,3 +377,40 @@ fn a_wall_bowed_through_the_outline_on_a_flat_cap_is_found() {
         }
     }
 }
+
+/// **A side bowed through its own outline's far side is refused**, on a
+/// circle and on a spline: each cap's one loop crosses itself, and tier 3
+/// says so of the two caps and of nothing else. Bowed short of it the plate
+/// finishes, down to a skin a tenth of a millimetre thick on a plate ten
+/// metres long. Red where the arm that reads a loop against itself leaves
+/// out a spline.
+#[test]
+fn a_side_bowed_through_its_own_outline_is_refused() {
+    let plate = |top: f64| {
+        let corners = [
+            (-5.0, 0.0),
+            (-1.0, 0.0),
+            (1.0, 0.0),
+            (5.0, 0.0),
+            (5.0, top),
+            (-5.0, top),
+        ];
+        let sides = corners.map(|(x, y)| {
+            let bulge = if (x, y) == (-1.0, 0.0) { -0.3 } else { 0.0 };
+            (Point2::new(x, y), bulge)
+        });
+        extruded(vec![bulge_loop(sides.to_vec())], 0.5)
+    };
+    for sheet in [|| Sheet::Cylinder, || Sheet::Spline] {
+        for top in [1.4, 1.0001] {
+            let got = bowed(&plate(top), sheet(), 0.0);
+            assert!(got.is_ok(), "far side at {top}: {got:?}");
+        }
+        let refused = bowed(&plate(0.6), sheet(), 0.0).unwrap_err();
+        let crosses = |e: &ValidationError| matches!(e, ValidationError::LoopCrossesItself { .. });
+        assert!(
+            refused.as_slice().len() == 2 && refused.as_slice().iter().all(crosses),
+            "{refused:?}"
+        );
+    }
+}

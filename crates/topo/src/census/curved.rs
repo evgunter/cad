@@ -643,7 +643,10 @@ type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], geom_core::Vec3<T>);
 /// two spans, in the plane of the normal beside `ends`, stand apart past
 /// the ends `ends` they share, everywhere
 /// where they share none ([`geom_brep::curve_pair::apart_past_ends`],
-/// not asked where `ends` is `None`). Its escalations are on the log only
+/// not asked where `ends` is `None`). A pair whose method is a walk is asked
+/// that first, and where it stands apart has no meeting: the walk spends its
+/// budget on two edges close beside each other, and names points beside a
+/// shared end that are the corner's. Its escalations are on the log only
 /// where it does: a reader whose corner arm reads a shared end (tier 3's
 /// loop arm, `crate::loop_crossing`) rests no answer on a refusal about
 /// that end alone, so it is no cue to refine.

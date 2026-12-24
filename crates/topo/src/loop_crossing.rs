@@ -46,10 +46,20 @@
 //! into it on the side it left on, and nothing refuses: neither is a
 //! crossing by the band (`curve_pair::beside`'s module docs and rows).
 //!
-//! **The residue.** An edge on a `Spiric`, NURBS or periodic carrier is
-//! not read against another (`validate::reads_carrier`, the list both of
-//! check 9's meeting arms take)
-//! (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
+//! **An edge against itself.** An edge that may meet itself is read as the
+//! parts of it that run on ([`parts_that_run_on`]), each against the
+//! others. Two parts beside each other share a cut, which is no corner and
+//! no meeting. An edge with no such parts is undecided.
+//!
+//! **A pair the reader walks** ([`Method::Walk`]: a spiric, NURBS or
+//! periodic carrier) is asked first whether it stands apart, which the
+//! walk cannot show of two long edges close beside each other. Where it
+//! meets, the sectors are read where the two edges run level
+//! ([`beside_a_touch`]), since the walk names a point beside a touch and
+//! the sides there cross. A touch the walk names as several points is
+//! undecided: it does not say that they are one
+//! (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
+//!
 //! Two loops of one face meeting are check 9's ring arms'.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -94,9 +104,8 @@ pub enum SelfMeetingUnread {
     /// The two parts meet and leave along one ray, and how they part one
     /// order down is not decided.
     Tied(crate::TieRefused),
-    /// The two parts meet where the side of one is not read: an edge with
-    /// no departure (a NURBS edge), or a corner whose own two sides leave
-    /// along one carrier.
+    /// The two parts meet where the side of one is not read: a corner
+    /// whose own two sides leave along one carrier.
     Unsided,
 }
 

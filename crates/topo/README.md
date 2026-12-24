@@ -570,11 +570,12 @@ promises. Here is how each is checked.
   no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
-  handed over. *Not yet*, on a spiric, spline or periodic edge: two cycles
-  that meet where neither has a vertex
-  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
-  and a loop against itself
-  (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
+  handed over. *Not yet*, where two smooth splines of the loop, or two
+  parts of one, touch inside both: tier 3 refuses the loop undecided
+  (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
+  *Not yet*, on a spiric, spline or periodic edge: two cycles that meet
+  where neither has a vertex
+  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
   *Not yet*, off the plane: two cycles that meet so
   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
   and a curved face's loop against itself
