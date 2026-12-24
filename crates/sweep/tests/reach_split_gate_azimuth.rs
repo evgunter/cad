@@ -700,3 +700,101 @@ fn every_cut_into_a_partial_turn_sphere_face_refuses_at_the_gate() {
         }
     }
 }
+
+/// Whether every finding is a half-edge's image escalated at its curve's
+/// radius.
+fn radius_in_band(findings: topo::NotFinished) -> bool {
+    findings.into_findings().iter().all(|f| {
+        matches!(
+            f,
+            topo::ValidationError::Pcurve {
+                finding: topo::PcurveMintError::Certify {
+                    error: geom_brep::PcurveCertifyError::Escalated {
+                        check: geom_brep::PcurveCheck::EnvelopeTerm(
+                            geom_brep::EnvelopeTerm::Radius
+                        ),
+                        ..
+                    },
+                    ..
+                },
+            }
+        )
+    })
+}
+
+/// **Two flat faces on a line that ends at an arc of each are embedded**:
+/// the ball cut at both ends, turned through a radian, at the far scale, cut
+/// again by a plane that leaves a side cap and the lower end a shared edge
+/// 2.2 cm long, from the cut to the ball's two rim arcs. Every pair of flat
+/// faces of each half, asked alone. Red where the corner at the arcs is read
+/// in one piece: each face's zero then runs on along its own arc, which no
+/// plane holds.
+#[test]
+fn flat_faces_on_a_line_that_ends_at_two_arcs_are_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tol = Tol::witness();
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let ball = match revolved(&fixtures()[2], FAR) {
+        Ok(ball) => ball.body.into_body(),
+        // The ball's radius rounds past ε there; nothing else is passed over.
+        Err(sweep::RevolveError::NotFinished { findings })
+            if tol.eps() < 1e-11 && radius_in_band(findings.clone()) =>
+        {
+            eprintln!(
+                "nothing asked at ε = {:e}: the revolve refuses the ball's radius",
+                tol.eps()
+            );
+            return;
+        }
+        Err(e) => panic!("the ball builds: {e:?}"),
+    };
+    let ball = topo::finish(topo::Built::of(ball), tol).expect("the ball finishes");
+    // Through (0, −116.506…, 0) and (189.093…, −175, z).
+    let (sin, cos) = 0.3_f64.sin_cos();
+    let cut = SplitPlane {
+        origin: Point3::new(0.0, -116.506_382_497, 0.0),
+        normal: UnitVec3::new(
+            Vec3::new(sin, cos, 0.0),
+            topo::PoseQueryRead::UnitNorm.key(),
+            band(),
+        )
+        .unwrap(),
+    };
+    let halves = split(&ball, &cut, tol).expect("the cut clears the ball's face");
+    let mut short = 0;
+    for part in [&halves.above, &halves.below] {
+        let SplitPart::Body(half) = part else {
+            panic!("the cut has two sides")
+        };
+        let at = |v| half.vertex_points().find(|&(k, _)| k == v).unwrap().1;
+        short += half
+            .edges()
+            .filter_map(|(e, _)| half.edge_vertices(e))
+            .filter(|&(a, b)| a != b && (at(a) - at(b)).norm() < 0.1)
+            .count();
+        let flat: Vec<_> = half
+            .faces()
+            .filter(|(_, face)| {
+                matches!(
+                    half.get_surface(face.surface),
+                    Ok(geom::Surface::Plane { .. })
+                )
+            })
+            .map(|(f, _)| f)
+            .collect();
+        let mut not = Vec::new();
+        for (i, &f) in flat.iter().enumerate() {
+            for &g in &flat[i + 1..] {
+                let got = embedded(&half.geometric(), vec![f, g], band(), budgets).verdict;
+                if got != Embedding::Embedded {
+                    not.push(format!("{f:?} and {g:?}: {got:?}"));
+                }
+            }
+        }
+        assert!(not.is_empty(), "{not:#?}");
+    }
+    assert!(short > 0, "the short shared edge is there");
+}
