@@ -35,13 +35,17 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
+/// An uneven factor's coefficients, in turn, so that no elevation alone
+/// gives the net.
+const UNEVEN: [f64; 3] = [1.0, 1.25, 0.875];
+
 /// The quarter wall at bidegree `(p, q)`, `p ≥ 2`, `q ≥ 1`: `u` along the
-/// arc, `v` up it, both over `[0, 1]`.
-fn wall(p: usize, q: usize) -> NurbsSurface<f64> {
+/// arc, `v` up it, both over `[0, 1]`, its net the arc's times factors of
+/// the coefficients `factor` in turn.
+fn wall((p, q): (usize, usize), factor: [f64; 3]) -> NurbsSurface<f64> {
     let mul = |a: &[f64], b: &[f64]| row_product(a, b).unwrap();
     let s = core::f64::consts::FRAC_1_SQRT_2;
-    // Uneven, so no elevation alone gives the net.
-    let factor = |n: usize| -> Vec<f64> { (0..=n).map(|i| [1.0, 1.25, 0.875][i % 3]).collect() };
+    let factor = |n: usize| -> Vec<f64> { (0..=n).map(|i| factor[i % 3]).collect() };
     let (gu, gv) = (factor(p - 2), factor(q - 1));
     let [x, y, wu] = [[1.0, s, 0.0], [0.0, s, 1.0], [1.0, s, 1.0]].map(|r| mul(&r, &gu));
     let (z, wv) = (mul(&[0.0, H], &gv), mul(&[1.0, 1.0], &gv));
@@ -178,12 +182,12 @@ fn segment<T: Decide + AtRestPolicy>(net: &NurbsSurface<f64>) -> Body<T> {
 
 /// The solid of the `(p, q)` wall finishes at `T`, and its volume's
 /// certified enclosure holds the closed form.
-fn holds<T>(scalar: &str, (p, q): (usize, usize))
+fn holds<T>(scalar: &str, (p, q): (usize, usize), factor: [f64; 3])
 where
     T: Decide + CertifiedPolicy<Finished = AtRestBody<T>> + CertifiedBounds,
 {
     let at = format!("({p}, {q}) at {scalar}");
-    let body = segment::<T>(&wall(p, q)).finished(&at, tol());
+    let body = segment::<T>(&wall((p, q), factor)).finished(&at, tol());
     let m = topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol()))
         .unwrap_or_else(|e| panic!("{at}: {e}"));
     let volume = Interval::from_certified(m.enclosure.volume);
@@ -204,7 +208,7 @@ where
 #[test]
 fn a_degree_13_and_a_degree_21_walls_solids_hold_their_volume() {
     for degree in [(2, 1), (13, 2), (21, 1)] {
-        holds::<f64>("f64", degree);
+        holds::<f64>("f64", degree, UNEVEN);
     }
 }
 
@@ -213,6 +217,15 @@ fn a_degree_13_and_a_degree_21_walls_solids_hold_their_volume() {
 #[test]
 fn at_interval_a_degree_13_and_a_degree_21_walls_solids_hold_their_volume() {
     for degree in [(13, 2), (21, 1)] {
-        holds::<Interval>("Interval", degree);
+        holds::<Interval>("Interval", degree, UNEVEN);
     }
+}
+
+/// **A volume is measured to its resolution however wide the area reads.**
+/// A degree-5 wall whose weights differ by a factor of over a thousand: the
+/// wall's area reads as anything up to 10¹⁰ m², and a resolution metered at
+/// the middle of that is met by a volume of `9.4 ± 19.9` for 0.57.
+#[test]
+fn a_volume_beside_a_wide_area_is_measured_to_its_resolution() {
+    holds::<f64>("f64, steep weights", (5, 1), [1.0, 200.0, 0.01]);
 }

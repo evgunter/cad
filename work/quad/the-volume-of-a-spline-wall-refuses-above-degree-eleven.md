@@ -72,5 +72,5 @@ bidegree, `(5p, 5q)`, so a wall of 11 by 2 is read as 11 by 2.
 Held by `crates/topo/tests/a_spline_walls_volume_holds_at_every_degree.rs`
 (the solid finished at `f64` and at `Interval`, walls of bidegree (13, 2) and
 (21, 1)). What it costs at each degree is on the PR. What stops a wall
-next is time: past degree 64 the reader refuses, typed
-(`a-rational-wall-past-degree-64-refuses-its-volume-for-its-cost`).
+next is time: past about ten seconds of work the reader refuses, typed
+(`a-rational-wall-past-ten-seconds-of-work-refuses-for-its-cost`).
