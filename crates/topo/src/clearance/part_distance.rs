@@ -5698,6 +5698,78 @@ pub(super) mod rows {
         }
     }
 
+    /// **An edge whose head ran out of cuts within the band refuses by that
+    /// budget, and not as an edge found in the band** ([`super::ask_rest`]).
+    /// A half circle of radius 0.4 over the described unit cube's top face,
+    /// from a point of the face, tilted to stand 13 `ε` off it at its far end:
+    /// it leaves the head's level, 11 `ε`, some two radians round, so it has a
+    /// rest. A path of the face is straight and the arc is not, so each piece
+    /// of the head is some `√ε` long, and at `ε` 1e-9 or finer there are more
+    /// of them than a head may cut: it stops where the arc is still in the
+    /// band, which says nothing of whether the arc comes back into it. At `ε`
+    /// 1e-6 they are few, and the edge clears. So does the arc tilted
+    /// by a thousandth at any `ε`, whose head is short.
+    ///
+    /// Red where the ask does not look at whether the head was short
+    /// ([`super::short_head`]).
+    #[test]
+    fn an_arc_whose_head_runs_out_of_cuts_in_the_band_refuses_by_the_head() {
+        use super::super::{FaceRead, RegionAnswer, RegionAsk, Regions};
+        use crate::clearance::{CellBudget, EngineRefusal, SharedCell, Which};
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let (cube, top) = cube_top(tol);
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let key = crate::EdgeKey::default();
+        let read = |tilt: f64| {
+            let (n, u) = (Vec3::new(-tilt, 0.0, 1.0), Vec3::new(-1.0, 0.0, -tilt));
+            let long = tilt.hypot(1.0);
+            let arc = circle([0.5, 0.5, 1.0 + 0.4 * tilt], n / long, u / long, 0.4);
+            let held = RunEdge::new(arc, (at(0.0), at(core::f64::consts::PI)));
+            let rest = crate::injective::near_run::Rest {
+                key,
+                edge: &held,
+                on: [true, false],
+            };
+            let pair = super::AskedPair {
+                shared: SharedCell::Face(top),
+                a: top,
+                b: top,
+            };
+            on_body(&cube, top, None, band, |face, square, regions| {
+                // The arc is over the square's inside, so every path beside it
+                // lies in the square: the door is not asked some thousands of
+                // times.
+                let mut read = |w: &FaceRead<'_>, ask: RegionAsk| match ask {
+                    RegionAsk::Path(_) => RegionAnswer::Path(true),
+                    ask => (regions.read)(w, ask),
+                };
+                let mut door = Regions { read: &mut read };
+                super::ask_rest(pair, Which::First, &rest, (face, square), &mut door, band)
+            })
+        };
+        assert_eq!(read(1e-3), None, "an arc that leaves at once clears");
+        let got = read(13.0 * band.zero() / 0.8);
+        if tol.eps() > 1e-8 {
+            assert_eq!(got, None, "few pieces to its leave");
+            return;
+        }
+        assert!(
+            matches!(
+                got,
+                Some(EngineRefusal::Budget {
+                    stop: CellBudget::HeadCuts {
+                        edge,
+                        reached,
+                        max_run_cuts: super::RUN_CUTS,
+                    },
+                    ..
+                }) if edge == key && reached > 0.0 && reached < 0.8
+            ),
+            "{got:?}"
+        );
+    }
+
     /// **An edge's heads end where it leaves the level of a face, and its
     /// rest runs between them.** Against the described unit cube's top
     /// face, the unit square in `z = 1`, read through the engine's region
