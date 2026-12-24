@@ -5,6 +5,7 @@ title: A piece of an edge on the face's own carrier is read far off it, the more
 status: closed
 opened: 2026-12-23
 closed: 2026-12-24
+pr: 10569
 priority: P1
 cost: M
 branch: embed/a-piece-on-its-own-carrier-is-read-in-closed-form
