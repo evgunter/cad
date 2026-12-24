@@ -24952,7 +24952,21 @@ fn planes_through(
             _ => None,
         }
     };
-    plane().into_iter().collect()
+    let mut held: Vec<(Psi, On)> = plane().into_iter().collect();
+    // MEASUREMENT ONLY: `ONELINE` offers, beside the plane two shared lines
+    // span, the plane through the one both pieces rest on.
+    if rims.len() == 2 && std::env::var_os("ONELINE").is_some() {
+        for r in &rims {
+            if px.zero.along(r.key) && py.zero.along(r.key)
+                && let Some(q0) = anchor(x, near).map(pmid)
+                && let (Some(hx), Some(hy)) = (heading(px, q0), heading(py, q0))
+                && let Some(pl) = anchored::Anchored::through(r, |d| Some(lift(bisector(hx, hy, unit(vmid(d))?)?)))
+            {
+                held.push((Psi::Anchored(pl), through(&[*r])));
+            }
+        }
+    }
+    held
 }
 
 /// **A plane separator that holds a piece of the boundary by its
