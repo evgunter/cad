@@ -821,14 +821,16 @@ fn a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge() {
 }
 
 /// **Two faces that share a run whose end is in band share area as their
-/// sides say**: the unit square, and one longer by `3ε`, along whose sides
-/// no piece is strictly inside, so the run's middle is the only witness.
+/// sides say**: the unit square, and one longer by `3ε` at both ends. No
+/// piece of either is strictly inside the other, and the two short sides are
+/// in band, so the middle of a long side is the only witness.
 /// Red where an end left undecided beside a run leaves the middle unread.
 #[test]
 fn a_run_with_an_end_in_band_is_read_by_its_middle() {
+    let past = 3.0 * tol().eps();
     let (short, long) = (
         rect((0.0, 1.0), (0.0, 1.0)),
-        rect((0.0, 1.0 + 3.0 * tol().eps()), (0.0, 1.0)),
+        rect((-past, 1.0 + past), (0.0, 1.0)),
     );
     let read = overlaps(&short, &long);
     assert!(matches!(read, Ok(true)), "{read:?}");
