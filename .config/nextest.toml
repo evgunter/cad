@@ -46,9 +46,8 @@ failure-output = "immediate-final"
 #    1 to 27 s  sweep::all a_body_with_a_ringed_spline_face_is_usable (five rows)
 #   64 s  topo::all a_face_across_its_walls_seam_at_rest::a_face_across_its_walls_seam_with_a_ring_has_its_volume
 # A nearly osculating sphere read, carried and certified at rest at its node
-# (this box, opt 1, alone; at ε 1e-12 its refusal takes 80 s), and the same
-# node a millimetre from the wall's side, carried to at two sizes and refused
-# at three:
+# (this box, opt 1, alone; 4.2 s at ε 1e-12), and the same node a millimetre
+# from the wall's side, carried to at five sizes and refused at two:
 #    1.6 s  geom-brep pair_section::spline_implicit::node_rows::a_nearly_osculating_node_is_carried_to_and_certified_at_rest
 #    4.3 s  geom-brep pair_section::spline_implicit::node_rows::a_nearly_osculating_node_against_a_side_is_carried_to
 #    5.9 s  geom-brep pair_section::spline_implicit::node_rows::a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost
