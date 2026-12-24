@@ -32,7 +32,8 @@ pub(super) struct FarPoints<T: Real> {
     points: Vec<Point3<T>>,
     /// The balls over the blocks: the first level's each hold [`BLOCK`]
     /// points, and a ball of each level after holds two of the level
-    /// before, up to one ball. Empty for points read whole.
+    /// before, up to one ball. Empty for points read whole: few, or any
+    /// of them more than its number ([`plain`]).
     levels: Vec<Vec<ExtentBall<T>>>,
 }
 
@@ -40,7 +41,7 @@ impl<T: SpanLocate> FarPoints<T> {
     /// `points`, their blocks' balls read.
     pub(super) fn of(points: Vec<Point3<T>>) -> Self {
         let mut levels = Vec::new();
-        if points.len() > WHOLE {
+        if points.len() > WHOLE && points.iter().all(plain) {
             let mut boxes: Vec<_> = points
                 .chunks(BLOCK)
                 .map(|block| hull(block.iter().map(|&p| (p, p))))
@@ -117,6 +118,15 @@ impl<T: SpanLocate> FarPoints<T> {
     }
 }
 
+/// Whether `p` is its three numbers and nothing beside them. Passing over
+/// a point leaves out what else it would bring to the greatest: at a
+/// symbolic scalar its place in the expression, at a dual its tangent
+/// where two points tie, and at an interval a high end that a reading of
+/// a wide box can put past every distance the box holds.
+fn plain<T: SpanLocate>(p: &Point3<T>) -> bool {
+    [p.x, p.y, p.z].iter().all(|c| c.plain_constant().is_some())
+}
+
 /// The box, as its low and high corners, of at least one box.
 fn hull<T: Real>(boxes: impl Iterator<Item = (Point3<T>, Point3<T>)>) -> (Point3<T>, Point3<T>) {
     boxes
@@ -137,8 +147,8 @@ mod rows {
 
     use super::super::locus_fuzz::carrier;
     use super::*;
-    use geom_core::Interval;
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Sym};
     use test_utils::fuzz;
 
     fn whole<T: SpanLocate>(stations: &[Point3<T>], locus: &Locus<T>) -> T {
@@ -223,6 +233,26 @@ mod rows {
                 fuzz::replay()
             );
         }
+    }
+
+    /// **Points that carry more than their numbers are read whole**: at the
+    /// symbolic scalar and at a dual with a tangent the greatest is every
+    /// point's, so no block is held. *Breaks if* a block is made of them.
+    #[test]
+    fn points_that_carry_more_than_numbers_make_no_blocks() {
+        fn blocked<T: SpanLocate>(at: impl Fn(f64) -> T) -> bool {
+            let point = |i: u32| Point3::new(at(f64::from(i)), T::zero(), T::zero());
+            !FarPoints::of((0..100).map(point).collect())
+                .levels
+                .is_empty()
+        }
+        assert!(blocked(|x| x), "bare numbers are held in blocks");
+        let sum = |x: f64| Sym::<f64>::from_f64(x) + Sym::<f64>::one();
+        assert!(!blocked(sum), "a symbolic sum");
+        let wide = |x: f64| Interval::from_bounds(x, x + 0.5);
+        assert!(!blocked(wide), "a box");
+        let moving = |x: f64| geom_core::Dual::variable(x);
+        assert!(!blocked(moving), "a dual with a tangent");
     }
 
     /// **A run from a hole's rim reads few of a plate's stations**, and
