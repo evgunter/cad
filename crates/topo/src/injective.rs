@@ -17922,6 +17922,9 @@ enum Uncut {
     /// no ray is decided between them, or none stands off the edge whose
     /// corner is moved by a certified amount.
     OneRay,
+    /// The curve's piece has its corner more than ε from the shared line's
+    /// end, or not decided within it.
+    Apart,
     /// A quadrant is not presented over this cell: it holds more of the
     /// face's boundary than the corner, or an edge bends out of its
     /// quadrant here. A smaller cell about the corner, at this chart point,
@@ -18013,10 +18016,12 @@ fn present_cut_corner<'a>(
 ///
 /// **The strip between the two edges' ends** goes to the curve's piece,
 /// whose corner is moved back along its tangent, so the line's piece never
-/// reaches past the edge the pair shares. The curve must start within ε of
-/// that corner ([`leaves_line`]) and a separator reads it within ε of `V`
-/// ([`sign_on`]), so what is conceded is a corner's error at `V` and
-/// nothing along the edge.
+/// reaches past the edge the pair shares. The corner so placed is decided
+/// within ε of the line's own end, all of the distance and not its part
+/// across a separator: a plane through the line holds every point of the
+/// line, so it sees nothing of a corner standing off `V` along it, and two
+/// faces whose curves both start past `V` would meet there unread. So what
+/// is conceded is a corner's error at `V`, and nothing along the edge.
 fn present_cut_on_an_edge<'a>(
     piece: &Piece<'a>,
     shared: usize,
@@ -18031,6 +18036,11 @@ fn present_cut_on_an_edge<'a>(
     }
     let ray = cut_ray(&e, &f)?;
     f.onto(ray, &e)?;
+    // A plane's chart is an isometry: the chart distance is metres.
+    let slid = [0, 1].map(|k| f.corner[k] - e.corner[k]);
+    if !one_vertex((slid[0].powi(2) + slid[1].powi(2)).sqrt(), band) {
+        return Err(Uncut::Apart);
+    }
     let walls = [e.wall, f.wall];
     let mut own = e.half(piece, v, walls, ray, band)?;
     // The quadrant's reach holds no vertex but `V`, so its side stops short

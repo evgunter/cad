@@ -1005,13 +1005,16 @@ mod on_an_edge {
     }
 
     /// How far past the vertex, off the shared edge, the two faces have a
-    /// point in common, zero where they have none.
+    /// point in common, zero where they have none. An arc tangent to the
+    /// line crosses it at the vertex to a rounding over its bend, so
+    /// `1e-14` m or less is none.
     fn past([f, g]: &[Face; 2], half: f64) -> f64 {
-        Pair { f, g, half }
+        let far = Pair { f, g, half }
             .common()
             .iter()
             .flat_map(|r| [-r.from[0], -r.to[0]])
-            .fold(0.0, f64::max)
+            .fold(0.0, f64::max);
+        if far > 1e-14 { far } else { 0.0 }
     }
 
     /// **A shared line that ends at an arc of the face's own is parted from a
@@ -1102,17 +1105,26 @@ mod on_an_edge {
         assert!(2 * parted >= clear, "{parted} of {clear} parted");
     }
 
-    /// **A corner more than ε off the shared line's end is not read there**:
-    /// the first face slid back along the line past the vertex by half of ε
-    /// is certified, and by 3 ε is not. Red where the curve's piece takes the
-    /// corner it was moved to unread.
+    /// **Two arcs that start past the shared line's end are read within ε of
+    /// it**: each starts on the line's continuation, both faces holding the
+    /// stretch between, which is all they share past the vertex. Half of ε is
+    /// certified, and 1.2 and 3 ε are not. Red where the curve's piece takes
+    /// its corner unread: a plane through the line sees nothing of the slide.
     #[test]
-    fn a_corner_slid_past_the_shared_lines_end_is_read_within_the_band() {
+    fn arcs_starting_past_the_shared_lines_end_are_read_within_the_band() {
         let eps = Tol::witness().eps();
-        for (slide, reads) in [(0.0, true), (0.5, true), (3.0, false)] {
-            let [f, g] = hinged((PI, 0.5), FRAC_PI_2, (FRAC_PI_2, 0.0));
-            let faces = [f.posed([-slide * eps, 0.0], 0.0), g];
-            assert_eq!(certified(&faces, 1e-3), [reads; 2], "slid {slide} ε");
+        for (slide, reads) in [(0.0, true), (0.5, true), (1.2, false), (3.0, false)] {
+            let [mut f, mut g] = hinged((0.7 * PI, 0.5), FRAC_PI_2, (0.7 * PI, 0.5));
+            f.apart = [-slide * eps, 0.0];
+            // The second face's arc is its `out` arm, which ends at `shift`,
+            // and its line ends `apart` from there.
+            g.shift = [-slide * eps, 0.0, 0.0];
+            g.apart = [slide * eps, 0.0];
+            assert_eq!(
+                certified(&[f, g], 1e-3),
+                [reads; 2],
+                "started {slide} ε past"
+            );
         }
     }
 }
