@@ -2,11 +2,13 @@
 id: a-profiles-outline-covers-the-held-edges-it-lies-on
 kind: issue
 title: A profile's outline is drawn over the held edges it lies on
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
 branch: ux/easy-picks
+closed: 2026-12-24
+pr: 10254
 ---
 
 
@@ -60,3 +62,7 @@ hover "Controls"
 settle
 picture held.png
 ```
+
+## Closed (2026-12-24)
+
+PR 10254. A selected or hovered outline has a lane of its own under every mark of an edge.

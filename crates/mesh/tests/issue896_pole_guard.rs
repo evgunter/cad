@@ -17,7 +17,7 @@
 //! * `rho = 5ε` — inside the K band: `SliverRadius`, the
 //!   `geom::RadiusMint::RevolveVertex` certification's indeterminate arm.
 //! * larger `rho` — the pcurve certification lane (`MapResidual`,
-//!   `pcurve_loop_continuity`, `LoopDiscontinuity` shapes at 20ε …
+//!   `topo::PcurveJointRead::Continuity`, `LoopDiscontinuity` shapes at 20ε …
 //!   1e6·ε depending on the leg) keeps refusing until the rim is
 //!   macroscopic; `rho = 0.1` m builds and meshes watertight at every
 //!   leg — the nearest-the-pole body the door admits.
