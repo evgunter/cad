@@ -2780,7 +2780,8 @@ Flagged, NOT fixed here (dispositions):
   `geom_brep::OneNetRead::Support` — `geom-brep/src/one_net.rs`
   `hull_clearance`: which control point of a patch bounds the direction a
   point is parted from it along, and which few of them bear the next
-  direction (`nearest`). A length, or a product of up to four, so no one
+  direction (`nearest`), and whether a span is halved to read it closer
+  (`Piece::clearance`). A length, or a product of up to four, so no one
   dimension fits it.
   - What keeps it off the logged doors is that **every direction gives a
     true lower bound** of the point's distance from the patch, read over
