@@ -47,3 +47,23 @@
   - The pair raised one f64 regression, now fixed. A small rim far from the origin read its azimuth at the world origin's distance: 4.0e-8 placed, against main's 4.6e-13.
   - It also raised two unpinned mechanisms, `(q − p)·A⃗` and topo's routing. Both are pinned now.
   - Next: `nearpoint/cylinder-axis` (PR 10382) folds its cylinder door into the torus's `curved_face_about`.
+- 2026-12-24 — **Design fork: a curved face whose stored boundary stands off its surface** (`[ev]` PR 10638). The reviews of PRs 10179, 10189 and 10193 found that on such a face the arms read different reals:
+  - **Sphere:** the small-face and wide forms part by up to about (R/h)·δ·Area on a cap of height h, and about 2δ·Area once that part is gone. A face growing across the threshold steps by about 15·δ·Area. One form's enclosure excluded the other's real, and on a thin cap it excluded the volume the stored surfaces bound.
+  - **Cone:** the slant read by height and by radius are two reals once an ellipse stands about 1e-13 off. The merged enclosure holds both.
+  - **Torus:** the point a loop is read about moves the flux by 4e-10 of the area on loops ±2e-10 off, with disjoint enclosures.
+  - **Cylinder:** the near and far forms part by about δ·Area.
+
+  Two designers (draw on the analysis branch, protocol `254b47a1c79`) agreed on first reports. Their measurements, at 50–60 digits:
+  - **Sphere, against the stored surfaces' solid (R 1, rim grown 5e-10):** the strip reading is within 3e-9·δ·Area at h 1e-2, against 33·δ·Area for a reading that ignores the feet, and 3,300·δ·Area at h 1e-4. The strip reading sits within 2.5e-19 of the area, against −1.7e-8 by height and +6.7e-12 by radius.
+  - **Plane, on main:** a unit square whose loop tilts off its record by z = δ·x reads flux −0.5·δ. With one vertex added mid-edge, on its carrier, it reads −0.6·δ. The strip reading is −1.5·δ for both. So `.closed`'s "a new vertex on an edge changes nothing" fails today on a face off its plane.
+  - **Cylinder, on main:** a band R 1, height 1, top rim at radius 1 + δ, reads 2π − πδ wherever the anchor stands. The strip reading is 2π − 2πδ.
+  - **A unit box whose top rim is stored δ high:** the stored surfaces bound 1. The strip reading gives 1, and the plane's ratified reading 1 + 2δ/3.
+
+  Their probes are under `/home/user/scratch-design-{A,B}` on the orchestrator's machine and are not kept.
+- 2026-12-24 — **PR 10382 merged** (`nearpoint/cylinder-axis`, `6104e7b6ef`). A cylinder face reads its stored axis origin, never a slid one, and topo slides no record before its closed form. The cylinder now reads through the torus's `curved_face_about`, so there is one door. The PR closed three rows:
+  - `a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12` (P1; the oblique-axis rods measure at the new least ε);
+  - `a-cylinder-face-is-re-anchored-before-its-parse-because-the-parse-reads-its-axis-point`;
+  - `an-interval-cylinder-reads-its-anchors-offset-at-the-axis-origins-distance`.
+
+  It went through a concurrent pair, no MAJOR. One finding was an unsound corner of the narrowed `Interval::axis_foot` below 2^-100, fixed. Then a fix pass and a confirming read, CONFIRMED-WITH-NITS: 49,000 adversarial boxes against exact rationals, all three mutants red, and the 990 m margins reproduced. Its cost is 1.3–1.8× on whole bodies (row P3).
+- 2026-12-24 — **Ev approved `[geom-brep.face-anchored.strip]`** on `[ev]` PR 10638, with one condition: the uniform reading is worth having only if it is not much harder to compute than more ad hoc definitions. Rows filed for the plane, cylinder, cone and torus. Each asks the lane to measure the strip's cost first and to bring it back if it is clearly harder. The sphere's existing row (`a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings`, on PR 10193's branch) becomes its row when that PR lands.

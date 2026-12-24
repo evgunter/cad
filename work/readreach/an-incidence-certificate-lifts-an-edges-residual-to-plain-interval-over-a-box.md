@@ -52,7 +52,7 @@ So the urgency question above is answered for these populations: nothing is refu
 
 Signed: (BOXFINISH orchestrator)
 
-**`line_plane_ends`, since PR 10346:** the within-band reader first asks a line's two ends against a plane at the pair (`within_band.rs`, `line_ends_lie`), each end's height read with its expression. The lifted pair is read after it, only where an end does not pass. It is still computed, and thrown away, where the enclosure passes. The counts above predate this.
+**`line_plane_ends` is gone.** The within-band reader asks a line's two ends against a plane and nothing else (`within_band.rs`, `line_on_plane`), each end's height read at the pair with its expression at an enclosure scalar, so no lifted pair is read there. The counts above predate this.
 
 ## Decided (2026-12-06, Ev on `[ev]` PR 8421)
 

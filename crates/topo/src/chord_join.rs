@@ -50,9 +50,8 @@
 //! **Role resolution and side-specific certification are the callers'**
 //! — that is what makes this core side-agnostic. The split lane
 //! resolves roles by membership of its null edges' above-end set, reads
-//! a slit trace from the loops' topology, and certifies every other
-//! section's area (`SplitJoinRead::SectionArea`, refusing a zero-area polygon
-//! as [`JoinError::DegenerateSection`]); the
+//! a slit trace and a polygon that bounds nothing
+//! ([`JoinError::DegenerateSection`]) from the loops' topology; the
 //! boolean lane resolves them from its own germ records.
 //!
 //! The [`JoinLane::BoolPlanar`] arm exists because the planar side of a
@@ -305,15 +304,17 @@ pub enum JoinError {
         /// Diagnostics (named predicate inside).
         diag: Indeterminate,
     },
-    /// The section-area or containment machinery escalated.
+    /// The machinery that pairs a section's ends, or places a ring by
+    /// containment, escalated.
     Escalated {
         /// The site face (the null face or the ring's face).
         face: FaceKey,
         /// Diagnostics.
         diag: Indeterminate,
     },
-    /// A completed section polygon bounds zero area: no degenerate body
-    /// is ever emitted.
+    /// A completed section polygon bounds nothing, read from its topology
+    /// (`splitting::join`'s `section_kind` and `loops_have_extent`): no
+    /// degenerate body is ever emitted.
     ///
     /// A section loop that closes on one vertex bounds nothing however
     /// large the section it should be
@@ -323,7 +324,7 @@ pub enum JoinError {
     /// meeting there do not share one. A pinch along an edge in the
     /// plane, wrapped round at both ends by the other side's material,
     /// would: its trace is a polygon of its own, which the split reads as
-    /// a slit trace from its topology before its area, and builds. A
+    /// a slit trace from its topology first, and builds. A
     /// plane tangent to a curved wall does not reach it either: rule (b)
     /// classifies a convex graze with its material, and rule (a) refuses
     /// a concave one ([`crate::SplitReduceError::KnifeEdge`]).
@@ -612,14 +613,12 @@ pub enum JoinError {
         /// Why it names none.
         cause: geom_core::UnitVec3Error,
     },
-    /// An edge on a section's loop is a spiric or a spline, which the
-    /// join has no row for: a run edge between two chords on a plane
-    /// face, whether it lies in the cut's plane (its midpoint's side says
-    /// nothing of the rest); a section edge, the area it bounds past its
-    /// chord.
+    /// A run edge between two chords on a plane face is a spiric or a
+    /// spline that meets the cut's plane at its middle and is not shown to
+    /// ride it: whether it lies in the plane, which its midpoint's side
+    /// does not say, has no reading.
     RunEdgeCarrierUnsupported {
-        /// The face whose loop holds the edge: the plane face the run is
-        /// on, or the section face whose area is certified.
+        /// The plane face the run is on.
         face: FaceKey,
         /// The edge: its split pieces' root.
         edge: EdgeKey,
@@ -901,7 +900,10 @@ impl OrderDecision {
 impl From<(FaceKey, geom_brep::SiteRefusal)> for JoinError {
     fn from((face, refused): (FaceKey, geom_brep::SiteRefusal)) -> Self {
         match refused {
-            geom_brep::SiteRefusal::Escalated(diag) => Self::Escalated { face, diag },
+            geom_brep::SiteRefusal::Escalated(margin) => Self::Escalated {
+                face,
+                diag: margin.reading(),
+            },
             geom_brep::SiteRefusal::Desync(what) => Self::SectionInvariant { face, what },
             geom_brep::SiteRefusal::Unwalked(why) => Self::SectionUnwalked(why),
         }
@@ -956,7 +958,7 @@ impl JoinError {
             // reaches it, so its ending is the kernel's, not a lever.
             Self::DegenerateSection { .. } => write!(
                 f,
-                "a section is degenerate: it bounds zero area, which no section the \
+                "a section is degenerate: its loops bound nothing, which no section the \
                  reduction admits does. {}",
                 geom_core::KERNEL_DEFECT_ENDING
             ),
@@ -1180,8 +1182,7 @@ impl JoinError {
             Self::RunEdgeCarrierUnsupported { .. } => write!(
                 f,
                 "a cut meets a spiric or spline (NURBS) edge on a face's boundary, and the \
-                 join cannot yet read such an edge there: whether it lies in the cut, or the \
-                 area it bounds in the section. Recourse: {}",
+                 join cannot yet read whether such an edge lies in the cut. Recourse: {}",
                 crate::meeting::CONIC_EDGES_RECOURSE
             ),
             Self::TangentChordEscalated { diag, .. } => write!(
@@ -1948,7 +1949,10 @@ fn plane_wall_case<T: Decide>(
 ) -> Result<SectionCase<T>, JoinError> {
     let invariant = |what: &'static str| JoinError::SectionInvariant { face, what };
     let table = |e: geom_brep::SectionError| match e {
-        geom_brep::SectionError::Escalated(diag) => JoinError::Escalated { face, diag },
+        geom_brep::SectionError::Escalated(margin) => JoinError::Escalated {
+            face,
+            diag: margin.reading(),
+        },
         other => JoinError::Section {
             face,
             source: other,
@@ -2891,7 +2895,10 @@ pub(crate) fn cone_apex_plane_section<T: geom_brep::ScalarLanes>(
     };
     let plane_s = geom_brep::PlaneSite::new(origin, normal);
     geom_brep::plane_cone_section(&plane_s, &wall, &reach, band).map_err(|e| match e {
-        geom_brep::SectionError::Escalated(diag) => JoinError::Escalated { face, diag },
+        geom_brep::SectionError::Escalated(margin) => JoinError::Escalated {
+            face,
+            diag: margin.reading(),
+        },
         other => JoinError::Section {
             face,
             source: other,
@@ -3863,8 +3870,12 @@ impl<T: Decide> SegmentEdge<'_, T> {
 /// two points and both endpoints are ON, so the interior is
 /// sign-constant. Zero pins the whole arc in-plane; a definite midpoint
 /// is a belly arc, whose chord MUST be minted or the section face
-/// inherits an off-plane boundary edge. A boolean match reads the
-/// segment's locus instead ([`SegmentEdge::Locus`]).
+/// inherits an off-plane boundary edge. A spline or a spiric asks the
+/// same of its middle: definite, it is not the segment. On the plane, a
+/// point says nothing of the rest of it, so its whole reach along the
+/// normal must be on the plane too ([`rides_plane`]); one that is not
+/// refuses ([`JoinError::RunEdgeCarrierUnsupported`]). A boolean match
+/// reads the segment's locus instead ([`SegmentEdge::Locus`]).
 ///
 /// Past `he`, the split's join's key, its edge and curve are links,
 /// mid-operation ([`crate::live::OPERATORS_KEEP_LINKS`]): a miss panics,
@@ -3882,29 +3893,66 @@ fn between_edge_is_section<T: Decide>(
     };
     match curve.carrier() {
         geom::Curve3::Line(_) => Ok(Some(true)),
-        geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
-            Err(JoinError::RunEdgeCarrierUnsupported {
-                face: body
-                    .get_loop(he_data.parent_loop)
-                    .map(|l| l.face)
-                    .ok_or_else(|| corrupt_loop(he_data.parent_loop))?,
-                edge: body
-                    .split_root(he_data.edge, |_| false)
-                    .map_err(|_| corrupt_edge(he_data.edge))?,
-            })
-        }
-        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => {
+        geom::Curve3::Spiric { .. }
+        | geom::Curve3::Nurbs(_)
+        | geom::Curve3::Periodic(_)
+        | geom::Curve3::Circle(..)
+        | geom::Curve3::Ellipse(..) => {
             let margin = Margin::of(geom::plane_offset(
                 ctx.origin,
                 ctx.normal.get(),
                 curve.mid_point(),
             ));
-            match decide(ChordJoinRead::ConicInPlaneMid, margin, band) {
-                Ok(Sign::Zero) => Ok(Some(true)),
-                Ok(Sign::Positive | Sign::Negative) => Ok(Some(false)),
+            let conic = matches!(
+                curve.carrier(),
+                geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..)
+            );
+            let rides = decide(ChordJoinRead::ConicInPlaneMid, margin, band).and_then(|middle| {
+                let rides =
+                    middle == Sign::Zero && (conic || rides_plane(body, ctx, he_data.edge, band)?);
+                Ok((middle, rides))
+            });
+            match rides {
+                Ok((Sign::Zero, true)) => Ok(Some(true)),
+                Ok((Sign::Zero, false)) => Err(JoinError::RunEdgeCarrierUnsupported {
+                    face: body
+                        .get_loop(he_data.parent_loop)
+                        .map(|l| l.face)
+                        .ok_or_else(|| corrupt_loop(he_data.parent_loop))?,
+                    edge: body
+                        .split_root(he_data.edge, |_| false)
+                        .map_err(|_| corrupt_edge(he_data.edge))?,
+                }),
+                Ok((Sign::Positive | Sign::Negative, _)) => Ok(Some(false)),
                 Err(_) => Ok(None),
             }
         }
+    }
+}
+
+/// Whether `edge`'s whole reach along the plane's normal is on the plane,
+/// both bounds within the zero band.
+///
+/// # Errors
+///
+/// A bound's own escalation, where the band cannot tell and the other
+/// bound is not off the plane.
+fn rides_plane<T: Decide>(
+    body: &Body<T>,
+    ctx: &SectionCtx<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> Result<bool, geom_core::Escalation<ChordJoinRead>> {
+    // cover-reader: refuses — an in-plane spline edge's cover along the plane's normal: a looser box reads it off the plane and refuses the join
+    let Ok(cover) = crate::cover::edge_cover(body, edge) else {
+        return Ok(false);
+    };
+    let (lo, hi) = cover.range_along(ctx.origin, ctx.normal.get());
+    let on = |bound: T| decide(ChordJoinRead::ConicInPlaneMid, Margin::of(bound), band);
+    match (on(lo), on(hi)) {
+        (Ok(sign), _) | (_, Ok(sign)) if sign != Sign::Zero => Ok(false),
+        (Err(e), _) | (_, Err(e)) => Err(e),
+        (Ok(_), Ok(_)) => Ok(true),
     }
 }
 
@@ -8778,42 +8826,49 @@ mod run_edge_carrier_rows {
     use crate::test_support_fixtures::{bezier_arc_sheet, spiric_cap};
     use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
+    /// **A curved edge between two ON vertices is the section only where the
+    /// whole of it is on the plane.** Off the plane by its middle it is not
+    /// the section, and one whose middle alone is on refuses, naming the
+    /// face and the edge. A spline in the plane is the section.
     #[test]
-    fn a_curved_run_edge_refuses_naming_itself() {
+    fn a_curved_run_edge_is_read_by_its_middle_and_its_reach() {
         let band = Band::linear(Tol::witness()).unwrap();
+        let (y, z) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let half_turn = core::f64::consts::FRAC_PI_2;
         let cuts = [
-            (
-                "spline",
-                bezier_arc_sheet(1.0, 1.0, Tol::witness()),
-                Vec3::new(0.0, 1.0, 0.0),
-            ),
+            ("spline", bezier_arc_sheet(1.0, 1.0, Tol::witness())),
             (
                 "spiric",
-                spiric_cap(
-                    2.0,
-                    1.0,
-                    0.5,
-                    (-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2),
-                    Tol::witness(),
-                ),
-                Vec3::new(0.0, 1.0, 0.0),
+                spiric_cap(2.0, 1.0, 0.5, (-half_turn, half_turn), Tol::witness()),
             ),
         ];
-        for (name, (body, edge), normal) in cuts {
+        for (name, (body, edge)) in cuts {
             let he = body.get_edge(edge).unwrap().he_plus;
             let face = body.face_of_linked(he);
-            let origin = body.half_edge_start_point(he).unwrap();
-            let ctx = SectionCtx {
-                origin: Point3::new(origin.x, origin.y, origin.z),
-                normal: UnitVec3::new(normal, geom_core::test_support::StandIn::Reading, band)
-                    .unwrap(),
-                plane_key: None,
+            let start = body.half_edge_start_point(he).unwrap();
+            let middle = body.stored_curve(edge).unwrap().mid_point();
+            let read = |origin: Point3<f64>, normal: Vec3<f64>| {
+                let ctx = SectionCtx {
+                    origin,
+                    normal: UnitVec3::new(normal, geom_core::test_support::StandIn::Reading, band)
+                        .unwrap(),
+                    plane_key: None,
+                };
+                between_edge_is_section(&body, &ctx, he, band)
             };
-            match between_edge_is_section(&body, &ctx, he, band) {
+            assert_eq!(
+                read(start, y).unwrap(),
+                Some(false),
+                "{name}: off by its middle"
+            );
+            match read(middle, y) {
                 Err(JoinError::RunEdgeCarrierUnsupported { face: f, edge: e }) => {
                     assert_eq!((f, e), (face, edge), "{name}: the face and the edge");
                 }
                 other => panic!("{name}: expected the run-edge refusal, got {other:?}"),
+            }
+            if name == "spline" {
+                assert_eq!(read(start, z).unwrap(), Some(true), "{name}: in the plane");
             }
         }
     }

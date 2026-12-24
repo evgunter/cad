@@ -2,7 +2,7 @@
 id: arc-to-gains-the-end-mode
 kind: unit
 title: arc_to gains the End{p} mode at every Directed tip, on tangent_arc_to's kernel, with ProgramArcData::End and the Python End spec
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: M

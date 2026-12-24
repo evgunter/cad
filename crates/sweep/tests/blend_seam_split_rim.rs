@@ -394,10 +394,9 @@ fn a_seam_split_rim_removes_what_its_one_edge_twin_removes() {
     }
 }
 
-/// **The three rims compose.** Two rims of one request share a wall, so
-/// they are filleted in SEQUENTIAL calls — each on the last one's
-/// result, which is the recourse the shared-support gate names — and
-/// the lantern comes out with three bands and tier-3 valid.
+/// **The three rims compose in SEQUENTIAL calls**, each on the last
+/// one's result, though two of them share a wall: the lantern comes out
+/// with three bands and tier-3 valid. (One call is `blend_tworims`'s.)
 #[test]
 fn the_three_rims_fillet_in_sequence_to_one_valid_solid() {
     let r = 0.05;

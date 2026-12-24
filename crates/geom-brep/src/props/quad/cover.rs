@@ -419,6 +419,32 @@ mod tests {
         }
     }
 
+    /// **A wall closed along `v` is read as its transpose is along `u`**:
+    /// the same net and the same charge on the chord, over a period whose
+    /// knots move exactly and over ones where they round. *Breaks if* a
+    /// channel's drift is charged in one of the two alone.
+    #[test]
+    fn a_wall_closed_along_v_reads_as_its_transpose() {
+        for (period, rounds) in [(1.0, false), (1.1, true), (0.3, true)] {
+            let wall = wall(period, 0.0, 1.0);
+            let run = chord(0.9 * period, 1.4 * period);
+            let mut turned = run.clone();
+            (turned.a, turned.b) = ((run.a.1, run.a.0), (run.b.1, run.b.0));
+            let (along_u, net) = trim_in_cover(vec![run], &wall, band()).unwrap();
+            let (along_v, over) = trim_in_cover(vec![turned], &wall.transposed(), band()).unwrap();
+            let (u, v) = (along_u[0].env.hi(), along_v[0].env.hi());
+            assert_eq!(v > 0.0, rounds, "period {period}: {v:e} charged");
+            assert_eq!(u, v, "period {period}");
+            assert_eq!(laid(&net), laid(&over.transposed()), "period {period}");
+            let at = (1.2 * period, 0.3);
+            assert_eq!(
+                format!("{:?}", point(&net, at)),
+                format!("{:?}", point(&over.transposed(), at)),
+                "period {period}"
+            );
+        }
+    }
+
     /// **A bent image lays the laps its curve runs over**, its two ends in
     /// the knot domain. *Breaks if* an image's reach is its ends'.
     #[test]
