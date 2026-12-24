@@ -4,7 +4,7 @@ kind: issue
 title: A union of two bodies that placed lists share gives a different product by which is picked first
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 ---
 
