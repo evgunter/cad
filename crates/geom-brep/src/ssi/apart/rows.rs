@@ -306,8 +306,8 @@ fn a_sides_cover_reaches_the_rows_end() {
 }
 
 /// **A row that ends short of its side to ε covers to the side's end, and is
-/// charged what it is short**: the sides overlap by `gap`, and the row ends
-/// `short` before both do. The two together clear to ε, and a row short past
+/// charged what it is short**, at either end and at both: the sides overlap by
+/// `gap`, and the row ends `short` before both do. The two together clear to ε, and a row short past
 /// ε leaves the rest unread.
 #[test]
 fn a_row_that_ends_short_is_charged_what_it_is_short() {
@@ -321,10 +321,20 @@ fn a_row_that_ends_short_is_charged_what_it_is_short() {
         let (e, d) = (gap * eps(), short * eps());
         let a = wall(height(&[((0, 2), 0.1)]), FULL, (0.0, -1.0));
         let b = wall(height(&[((0, 2), -0.3)]), FULL, (-e, 1.0));
-        for (order, x, y) in [("ab", &a, &b), ("ba", &b, &a)] {
-            let shared = row([(x, FULL), (y, FULL)], (0.0, 1.0 - d), -0.5 * e).unwrap();
-            let got = read((x, y), (vec![shared], Vec::new()));
-            assert_eq!(alone(&got, 1), clears, "{gap} {short} {order}: {got:?}");
+        // Short at the end, at the start and at both, and as two rows that
+        // meet at one point, each short at its far end.
+        let whole = [(0.0, 1.0 - d), (d, 1.0), (d, 1.0 - d)].map(|s| vec![s]);
+        let two = vec![(d, 0.6), (0.6, 1.0 - d)];
+        for spans in whole.into_iter().chain([two]) {
+            for (order, x, y) in [("ab", &a, &b), ("ba", &b, &a)] {
+                let rows: Vec<_> = spans
+                    .iter()
+                    .map(|&s| row([(x, FULL), (y, FULL)], s, -0.5 * e).unwrap())
+                    .collect();
+                let got = read((x, y), (rows, Vec::new()));
+                let all = alone(&got, spans.len());
+                assert_eq!(all, clears, "{gap} {short} {spans:?} {order}: {got:?}");
+            }
         }
     }
 }

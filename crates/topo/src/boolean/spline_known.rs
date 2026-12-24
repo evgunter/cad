@@ -38,8 +38,11 @@
 //!   corner of its wall's rectangle that the operation decided inside an
 //!   edge of the other's ([`super::Mints::landed`]), that edge's image a
 //!   side of its wall's, as a boss's corner stands on part of a wall's
-//!   rim. Where on the side is that image, read at the vertex; what the
-//!   landing leaves between the two is the reading's to charge.
+//!   rim. Where on the side is that image, read at the vertex. It is
+//!   handed in only where the vertex, its wall's corner and the side's
+//!   point are proved one point to within the band's zero
+//!   (`SplineKnownRead::StandsOn`); what is left between the walls there
+//!   is the reading's to charge.
 //!
 //! A row or corner not handed in is the boundary pass's to read, where
 //! the section running along a side or through a corner refuses.
@@ -68,6 +71,8 @@ geom_core::decisions! {
         StretchEnd,
         /// That point is inside the edge.
         StretchInside,
+        /// A vertex on an edge is on both walls there.
+        StandsOn,
     }
 }
 
@@ -205,9 +210,9 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
     }
     for landed in settled.landed {
         // The corner's wall, and the edge's.
-        let (of, corners, (body, images, wall)) = match landed.edge_of {
-            Operand::B => (BoundaryChart::First, &corners_f, (b, &rows_g, sg)),
-            Operand::A => (BoundaryChart::Second, &corners_g, (a, &rows_f, sf)),
+        let (of, (body_of, corners), (body, images, wall, theirs)) = match landed.edge_of {
+            Operand::B => (BoundaryChart::First, (a, &corners_f), (b, &rows_g, sg, nb)),
+            Operand::A => (BoundaryChart::Second, (b, &corners_g), (a, &rows_f, sf, na)),
         };
         for corner in corners.iter().filter(|c| c.vertex == landed.vertex) {
             for (he, image) in images {
@@ -227,6 +232,16 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
                     continue;
                 };
                 let q = image.pcurve().eval(t);
+                // The vertex, its wall's corner and the side's own point
+                // are one point to within the band's zero, or the corner is
+                // not handed in and the walk meets it.
+                let on_side = theirs.eval(q.x, q.y);
+                let on = |p| within(SplineKnownRead::StandsOn, p, corner.point, band);
+                if !(on(on_side)
+                    && crate::readback::vertex_point(body_of, landed.vertex).is_ok_and(on))
+                {
+                    continue;
+                }
                 known.stands.push(PairStand {
                     of,
                     corner: corner.corner,
@@ -680,16 +695,25 @@ mod known_row_rows {
 
     /// A sheet over the heights `face` whose wall is the ring over `wall`.
     fn sheet_over(face: (f64, f64), wall: (f64, f64)) -> (Body<f64>, FaceKey, Surface<f64>) {
+        sheet_from(0.0, face, wall)
+    }
+
+    /// [`sheet_over`] from the azimuth `from`.
+    fn sheet_from(
+        from: f64,
+        face: (f64, f64),
+        wall: (f64, f64),
+    ) -> (Body<f64>, FaceKey, Surface<f64>) {
         let mut body = Body::<f64>::new();
         let (key, cyl) = cyl_wall_sheet_keyed(
             &mut body,
             CylFrame::canonical(1.0),
             CylKey::Bare,
-            (0.0, TURN),
+            (from, from + TURN),
             face,
             Tol::witness(),
         );
-        let net = Surface::Nurbs(Arc::new(ring_over(0.0, 0.0, wall)));
+        let net = Surface::Nurbs(Arc::new(ring_over(from, 0.0, wall)));
         let body = body.with_surface_moved_for_tests(cyl, net.clone()).unwrap();
         (body, key, net)
     }
@@ -716,6 +740,116 @@ mod known_row_rows {
         )
         .expect("shared");
         assert_eq!((ab.rows.len(), ba.rows.len()), (1, 1), "the rim at z = 1");
+    }
+
+    /// How many corners are handed in on `F`'s sides, for `G`'s vertex at
+    /// the azimuth 0.25 of its bottom rim, said to have landed on each of
+    /// `F`'s edges in turn, and in which order the pair is read.
+    fn stands(
+        (a, f, sf): &(Body<f64>, FaceKey, Surface<f64>),
+        (b, g, sg): &(Body<f64>, FaceKey, Surface<f64>),
+        foot: f64,
+    ) -> Vec<usize> {
+        let at = Point3::new(0.25_f64.cos(), 0.25_f64.sin(), foot);
+        let (vertex, _) = b
+            .vertex_points()
+            .find(|(_, p)| p.distance(at) < 1e-6)
+            .expect("the sheet's corner");
+        let mut edges: Vec<_> = a.half_edges().map(|(_, he)| he.edge).collect();
+        edges.sort_unstable();
+        edges.dedup();
+        let mut handed = Vec::new();
+        for edge in edges {
+            let landed = |edge_of| {
+                [crate::boolean::Landed {
+                    edge_of,
+                    vertex,
+                    edge,
+                }]
+            };
+            let read = |x, y, landed: &[crate::boolean::Landed]| {
+                let settled = super::SplineSettled {
+                    coincident: &[],
+                    landed,
+                };
+                super::shared(x, y, settled, band())
+                    .expect("reads")
+                    .stands
+                    .len()
+            };
+            let ab = read((a, *f, sf), (b, *g, sg), &landed(super::Operand::A));
+            let ba = read((b, *g, sg), (a, *f, sf), &landed(super::Operand::B));
+            assert_eq!(ab, ba, "either order");
+            handed.push(ab);
+        }
+        handed
+    }
+
+    /// **A corner is handed in on the one side it is proved to stand on**:
+    /// on the rim it stands on to within the band's zero, and on no other
+    /// edge it is said to have landed on. Off the rim in the band or past
+    /// it, or on an edge that is no side of its wall, it is handed in
+    /// nowhere.
+    #[test]
+    fn a_corner_is_handed_in_on_the_side_it_is_proved_on_alone() {
+        let low = sheet_over((0.0, 1.0), (0.0, 1.0));
+        let (zero, past) = (band().zero(), band().escalate());
+        for (off, handed) in [
+            (0.0, 1),
+            (0.5 * zero, 1),
+            (-0.5 * zero, 1),
+            (2.0 * zero, 0),
+            (-2.0 * zero, 0),
+            (3.0 * past, 0),
+        ] {
+            let high = sheet_from(0.25, (1.0 + off, 2.0), (1.0 + off, 2.0));
+            let got = stands(&low, &high, 1.0 + off);
+            assert_eq!(got.iter().sum::<usize>(), handed, "{off:e} off: {got:?}");
+        }
+        let short = sheet_over((0.0, 0.5), (0.0, 1.0));
+        let high = sheet_from(0.25, (0.5, 1.5), (0.5, 1.5));
+        let got = stands(&short, &high, 0.5);
+        assert_eq!(got.iter().sum::<usize>(), 0, "no side: {got:?}");
+    }
+
+    /// **A line's image on part of a side is certified or it is no row**,
+    /// whichever way the line runs: on a side run at an even speed it is
+    /// offered and certifies, and on one run unevenly it is not offered, or
+    /// its certificate refuses.
+    #[test]
+    fn a_line_on_part_of_a_side_run_unevenly_gives_no_row() {
+        let wall = |middle: f64| {
+            let net = |v: f64| [0.0, middle, 1.0].map(|x| Point3::new(x, v, 0.3 * v * x));
+            let control = (0..3).flat_map(|j| [net(0.0)[j], net(1.0)[j]]).collect();
+            Surface::Nurbs(Arc::new(
+                NurbsSurface::new(
+                    KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                    KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                    control,
+                    vec![1.0; 6],
+                )
+                .unwrap(),
+            ))
+        };
+        for (from, to) in [(0.2, 0.6), (0.6, 0.2), (0.0, 0.6), (0.6, 0.0)] {
+            let dir = geom_core::Vec3::new(f64::signum(to - from), 0.0, 0.0);
+            let line = geom::Curve3::line(
+                Point3::new(from, 0.0, 0.0),
+                geom_core::UnitVec3::chord(dir).0,
+            );
+            let span = (0.0, f64::abs(to - from));
+            let row = |middle: f64| {
+                let wall = wall(middle);
+                let pcurve = crate::pcurves::side_image_of(&line, span, &wall, band())?;
+                let (t0, t1) = span;
+                let image = geom_brep::ChartImage::Image { pcurve, t0, t1 };
+                geom_brep::certify_side_row(&wall, &image, (&line, span), band()).ok()
+            };
+            assert!(row(0.5).is_some(), "{from} to {to}: an even side");
+            for middle in [0.3, 0.45, 0.5 + 1e-4] {
+                assert!(row(middle).is_none(), "{from} to {to}: middle {middle}");
+            }
+        }
     }
 
     /// The refusal's standing is its payload's: a certificate that read

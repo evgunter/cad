@@ -265,6 +265,41 @@ fn a_boss_flush_with_a_corner_unites() {
     }
 }
 
+/// **A boss whose edge ends near the plinth's corner unites to the right
+/// volume or refuses**, inside the corner and past it, at half a zero of the
+/// band, 3 and 30, in either order.
+#[test]
+fn a_boss_nearly_flush_with_a_corner_is_right_or_refused() {
+    let low = plinth();
+    let read = |what, b: &AtRestBody<f64>| pinned_volume(what, b, tol());
+    let l = read("low", &low);
+    for k in [0.5, -0.5, 3.0, -3.0, 30.0, -30.0] {
+        let high = boss(0.2, 1.0 + k * tol().eps());
+        let h = read("high", &high);
+        for (order, a, b) in [("low ∪ high", &low, &high), ("high ∪ low", &high, &low)] {
+            let Ok(whole) = topo::union(a, b, tol()) else {
+                println!("{k} zeros, {order}: refused");
+                continue;
+            };
+            println!("{k} zeros, {order}: built");
+            let v = read(order, &body(order, Ok(whole)));
+            let pad = v.volume_pad + l.volume_pad + h.volume_pad + 1e-12;
+            let off = (v.volume - l.volume - h.volume).abs();
+            assert!(
+                off <= pad,
+                "{k} zeros, {order}: {off:e} off, within {pad:e}"
+            );
+        }
+    }
+}
+
+/// **Two bosses on one side unite**, one after the other.
+#[test]
+fn two_bosses_on_one_side_unite() {
+    let one = body("one", topo::union(&plinth(), &boss(-0.8, -0.2), tol()));
+    unite_as("two", &one, &boss(0.1, 0.7), 16);
+}
+
 /// **Two square lofts slid along a side unite**: each has a corner on a side
 /// of the other.
 #[test]
