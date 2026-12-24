@@ -8042,6 +8042,54 @@ mod pending_ring_tests {
         );
     }
 
+    /// **A joined ring is read by the vertex that decides**, whichever
+    /// stands first: on the sheet of
+    /// [`a_strut_ring_on_a_curved_face_is_read_by_its_point_in_the_new_face`],
+    /// a chord up a ruling from the sheet's edge, whose vertex there reads
+    /// nothing, to a point inside it or past it. Red where the ring's
+    /// first vertex alone is read.
+    #[test]
+    fn a_joined_ring_on_a_curved_face_is_read_past_its_vertex_on_the_run() {
+        let band = Band::linear(tol()).unwrap();
+        let mut body = Body::<f64>::new();
+        let [sheet, holder] = [(0.2, 1.4), (3.0, 4.0)].map(|azimuths| {
+            crate::test_support_fixtures::cyl_wall_sheet(
+                &mut body,
+                crate::test_support_fixtures::CylFrame::canonical(1.0),
+                azimuths,
+                (0.0, 1.0),
+                tol(),
+            )
+        });
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            sheet,
+            geom_brep::FaceSense::ALONG,
+            tol(),
+        );
+        let at = |u: f64, z: f64| Point3::new(u.cos(), u.sin(), z);
+        for (edge, off, inside) in [
+            (at(0.8, 1.0), at(0.8, 0.5), true),
+            (at(0.8, 1.0), at(0.8, 1.5), false),
+        ] {
+            for (p, q) in [(edge, off), (off, edge)] {
+                let ring = empty_ring(&mut body, holder, p);
+                body.mev(
+                    MevSite::Lone { r#loop: ring },
+                    q,
+                    EdgeCurveSpec::line_between(p, q),
+                    tol(),
+                )
+                .unwrap();
+                let got = super::ring_in_run(&body, ring, sheet, band);
+                assert!(
+                    matches!(got, Ok(Some(g)) if g == inside),
+                    "{p:?} to {q:?}: {got:?}"
+                );
+            }
+        }
+    }
+
     /// **A pending ring is moved only by its own join**: a later
     /// division that reads it strictly inside its run is a kernel defect
     /// and refuses as one ([`ChordJoiner::rehome_rings`]), rather than

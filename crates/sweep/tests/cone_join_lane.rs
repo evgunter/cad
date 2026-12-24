@@ -1006,3 +1006,64 @@ fn a_hex_nuts_chamfer_builds_on_six_hyperbolas() {
     };
     builds_its_closed_form(&nut, Meshes::Yes);
 }
+
+/// **A cut near a cone's axis builds as one at a distance does.** The
+/// cone of radius and height 1 against the half-space brick whose face
+/// stands `d` off its axis, down to a tenth of a millimetre: the
+/// hyperbola turns within `d` of the apex and runs a metre down either
+/// side, its speed ranging over eight orders, and stays one smooth edge.
+/// Each op's volume holds the closed form, the integral of the section
+/// `√(1 − t²) − t²·acosh(1/t)` over `t ∈ [d, 1]`, inside its enclosure,
+/// which is tight. A pose within a thousand times the run's ε of the apex
+/// is not asked: the band reads it.
+#[test]
+fn a_cut_near_a_cones_axis_builds_as_one_far_from_it_does() {
+    let tol = Tol::witness();
+    let cone = {
+        let lp = ProfileLoop::polygon(
+            [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)].map(|(x, y)| Point2::new(x, y)),
+        );
+        let body = revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol)
+            .unwrap()
+            .body;
+        finished("the cone", body, tol)
+    };
+    let whole = std::f64::consts::FRAC_PI_3;
+    for d in [1e-2, 1e-4] {
+        if d < 1e3 * tol.eps() {
+            println!("SKIPPED d {d:e}: in reach of the band at ε {:e}", tol.eps());
+            continue;
+        }
+        let other = brick_at((d, 2.0), (-0.5, 1.5), (-2.0, 2.0));
+        let chord = d * (1.0 - d * d).sqrt();
+        let past = whole / 2.0 - (chord + d.asin()) / 2.0
+            + d.powi(3) / 3.0 * (1.0 / d).acosh()
+            + (d.asin() - chord) / 6.0;
+        for (op, want) in [
+            (BooleanOp::Intersect, past),
+            (BooleanOp::Subtract, whole - past),
+            (BooleanOp::Union, (2.0 - d) * 8.0 + whole - past),
+        ] {
+            let built = front_door(op, &cone, &other, tol)
+                .unwrap_or_else(|e| panic!("d {d:e} {op:?}: {e:?}"));
+            let volume = topo::mass_properties(
+                &built.body().expect("a body").body,
+                tol,
+                topo::test_support::pinned_resolution(tol),
+            )
+            .unwrap_or_else(|e| panic!("d {d:e} {op:?}: {e:?}"))
+            .enclosure;
+            println!(
+                "[measured] d {d:e} {op:?}: {} ± {:e} against {want}",
+                volume.volume, volume.volume_pad
+            );
+            assert!(
+                (volume.volume - want).abs() <= volume.volume_pad + 1e-13 * want
+                    && volume.volume_pad < 1e-5,
+                "d {d:e} {op:?}: {} ± {:e} against {want}",
+                volume.volume,
+                volume.volume_pad
+            );
+        }
+    }
+}

@@ -2,10 +2,11 @@
 id: an-interval-rebuilt-from-endpoint-reads-outside-topo-is-not-swept-for-its-ask
 kind: issue
 title: An Interval rebuilt with from_bounds from another enclosure's endpoint reads launders its decoration, and the shape is swept nowhere outside topo's injective and clearance
-status: open
+status: closed
 opened: 2026-12-06
 priority: P3
 cost: E
+closed: 2026-12-22
 ---
 
 Filed by PR 8539 (`embedchart/endpoint-census-repin`) at its review's request, for routing. Not fixed there.
@@ -25,3 +26,7 @@ PR 8539 fixed three of these in `crates/topo/src/injective.rs` (`plane_reading`,
 ## Owed
 
 Sweep every `crates/*/src` production `from_bounds(` whose arguments are another enclosure's endpoint reads, either spelled in the call or bound just before it, and disposition each hit: asked, argued by construction, or fixed. State the sweep's blind spot (a rebuild through a helper).
+
+## Closed 2026-12-22
+
+`Bounds::lo`/`hi` and `certified_endpoint_census` are gone: `Bounds::ends` answers `None` for a value that does not certify, at every scalar, and the one read that does not ask (`SpanLocate::unasked_ends`) is listed in `clippy.toml`, each production use giving its reason. An interval can no longer be rebuilt from the ends of a refused one without naming the listed read; `Ends` turned back into an `Interval` is capped at `Def`.

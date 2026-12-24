@@ -2,10 +2,11 @@
 id: doors-that-read-the-plane-cone-section-do-not-carry-its-open-conic
 kind: issue
 title: the Boolean germ, the split chord and the per-chart and general offset doors refuse the plane×cone parabola or hyperbola the axial door now rests
-status: open
+status: dispatched
 opened: 2026-10-28
 priority: P1
 cost: H
+branch: shell/open-conic
 ---
 
 
@@ -60,14 +61,17 @@ parabola and hyperbola", PR 5652) bears on how far to spread it.
     `ConicBranch::arc_over`), the carried lane chords it as it does any
     spline component. The earlier reading here, that the Boolean lacked
     one for a NURBS carrier, was wrong.
-  - **An arc of more than one span does not rest as an edge.** Two spans
-    meet at a double knot, and tier 3 reads an edge's `C¹` off its knots
-    (`[topology]`, `CreasedCurve`). No quadratic spline with simple knots
-    holds a hyperbola in pieces. So the span weight's bound moved from
-    `√2` to `2¹⁰` (`SPAN_WEIGHT_MAX`): one span is the arc at any length,
-    and what a heavy one costs is its parameter's resolution. Any
-    door minting a longer arc by the old bound would have met it. Past the bound:
-    `a-cone-arc-past-the-span-weight-holds-a-break-an-edge-may-not`.
+  - **An arc of several quadratic spans rested on no edge.** Two spans
+    met at a double knot, and tier 3 reads an edge's `C¹` off its knots
+    (`[topology]`, `CreasedCurve`). The branch is one homogeneous
+    quadratic, so simple knots put into it leave it the same curve: the
+    arc is one spline on simple knots at any length, each span weighing
+    at most 5/4 (`conic_arc.rs`, "The arc").
+  - **A long arc's speed ranges over many orders**, so a reader that
+    bounds it by the whole carrier's least or greatest speed refuses or
+    runs out of pieces. The point walk and the curvature bound read the
+    knot spans they meet (`geom::carrier_speed::window_speed`). A cone a
+    metre high cut a micrometre off its axis builds.
   - **A second bite through one cone wall refused `RingHomingAmbiguous`.**
     The first bite's run borders the piece it leaves on every side, so no
     path had an end off the run. A ring no path places is now read by its

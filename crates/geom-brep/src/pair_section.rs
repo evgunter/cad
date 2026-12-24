@@ -3634,11 +3634,11 @@ fn parts(b: crate::ssi::enclose::Box3) -> Vec<crate::ssi::enclose::Box3> {
 fn farthest(b: crate::ssi::enclose::Box3, p: Point3<geom_core::Interval>) -> f64 {
     use geom_core::{Bounds as _, Interval};
     let gap = |s: Interval, q: Interval| {
-        if s.is_certified() && q.is_certified() {
-            (0.0, (s.hi() - q.lo()).max(q.hi() - s.lo()))
-        } else {
-            (0.0, f64::NAN)
-        }
+        let far = s
+            .ends()
+            .zip(q.ends())
+            .map_or(f64::NAN, |(s, q)| (s.hi() - q.lo()).max(q.hi() - s.lo()));
+        (0.0, far)
     };
     let gaps = [gap(b.x, p.x), gap(b.y, p.y), gap(b.z, p.z)];
     crate::carrier_net::diagonal(&gaps) * (1.0 + 1e-12)
@@ -3962,9 +3962,8 @@ pub struct CarriedComponent<T: Real> {
     /// The certificate of the fitted carrier: the general rung's, or the
     /// spline × implicit whole reading's ([`ClassCarrier::Fitted`]);
     /// `None` for a closed form, which lies on both surfaces to rounding.
-    /// A closed form whose carrier is a spline is a smooth arc cut into
-    /// rational spans, its direction continuous at every knot: today a
-    /// plane × cone parabola's or hyperbola's
+    /// A closed form whose carrier is a spline is an exact smooth arc:
+    /// a plane × cone parabola's or hyperbola's
     /// ([`crate::ConicBranch::arc`]).
     pub certificate: Option<SsiCertificate>,
     /// Whether it winds about each surface's carrier, in the order the
@@ -4095,8 +4094,7 @@ impl PadBox {
 /// side of it is not a certified interval.
 fn box_corners(b: crate::ssi::enclose::Box3) -> Option<([f64; 3], [f64; 3])> {
     use geom_core::Bounds;
-    let side = |i: geom_core::Interval| i.is_certified().then(|| (i.lo(), i.hi()));
-    let [x, y, z] = [side(b.x)?, side(b.y)?, side(b.z)?];
+    let [x, y, z] = [b.x.ends()?.pair(), b.y.ends()?.pair(), b.z.ends()?.pair()];
     Some(([x.0, y.0, z.0], [x.1, y.1, z.1]))
 }
 
@@ -4324,7 +4322,7 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
-        use geom::carrier_speed::{curvature_hi_over, speed_range};
+        use geom::carrier_speed::{curvature_hi_over, speed_between, speed_range};
         let (t, reach) = self.polished(p, witness, band)?;
         use geom_core::SizedPass;
         use geom_core::k_stats::{
@@ -4336,7 +4334,10 @@ impl<T: Decide> CarriedComponent<T> {
         let arc = band.escalate_width().at::<T>();
         // The parameter run the arc spans at most: over the speed's inf,
         // which over-states it, the side a curvature bound over it needs.
-        let w = arc / speed_range(&self.carrier).0.get();
+        // The arc stays inside the run the whole carrier's inf gives it,
+        // so the inf over that run alone bounds it too.
+        let run = arc / speed_range(&self.carrier).0.get();
+        let w = arc / speed_between(&self.carrier, t - run, t + run).0.get();
         // Raised to the least positive normal it is still a bound on the
         // curvature, and its reciprocal a finite radius at every scalar: a
         // straight carrier's `κ = 0` is a radius past any reach, where
@@ -4429,11 +4430,7 @@ impl<T: Decide> CarriedComponent<T> {
         if self.pad <= 0.0 {
             return Ok((t, reach));
         }
-        let place = |x: T| {
-            x.without_tangent()
-                .structure_bracket()
-                .map_or(f64::NAN, geom_core::bracket_mid)
-        };
+        let place = |x: T| x.without_tangent().middle().unwrap_or(f64::NAN);
         let ascending = place(self.span.0) <= place(self.span.1);
         let hold = (!self.closed()).then_some(if ascending {
             (self.span.0, self.span.1)
@@ -6565,7 +6562,8 @@ mod wiring {
     /// The farthest a corner or centre of any of `boxes` stands from
     /// the nearest of `dense`, carrier points.
     fn farthest_sampled(boxes: &[super::winds::Piece], dense: &[geom_core::Point3<f64>]) -> f64 {
-        use geom_core::{Bounds as _, Point3};
+        use geom_core::Point3;
+        use geom_core::test_support::RawEnds as _;
         let mut worst = 0.0f64;
         for (bx, _, _) in boxes {
             let [x, y, z] = [bx.x, bx.y, bx.z].map(|s| [s.lo(), s.hi()]);
@@ -6603,7 +6601,7 @@ mod wiring {
     /// A box's sides as bounds, with its span: what two chains are
     /// compared by.
     fn sides(l: &super::winds::Piece) -> ([(f64, f64); 3], (f64, f64)) {
-        use geom_core::Bounds as _;
+        use geom_core::test_support::RawEnds as _;
         ([l.0.x, l.0.y, l.0.z].map(|s| (s.lo(), s.hi())), l.2)
     }
 
@@ -6625,7 +6623,8 @@ mod wiring {
         use super::{CarryError, Tube};
         use crate::ssi::certify::counted_chain;
         use crate::ssi::{NarrowRung, SsiTube};
-        use geom_core::Bounds as _;
+
+        use geom_core::test_support::RawEnds as _;
         for (what, (a, b)) in [
             (
                 "two rings round the wall",

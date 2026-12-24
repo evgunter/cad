@@ -454,7 +454,7 @@ fn open_rows(
         let ruling = at.vec(Vec3::new(s * cos, s * sin, c));
         let q =
             apex + ruling * ((frame.origin() - apex).dot(frame.axis()) / ruling.dot(frame.axis()));
-        if !(region.stand_off(q) < 0.0) {
+        if region.stand_off(q) >= 0.0 {
             continue;
         }
         let on: Vec<usize> = arcs
