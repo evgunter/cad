@@ -719,7 +719,7 @@ fn leans_as<T: topo::AtRestPolicy + Decide>(
         (Some(held), _) => Ok(held),
         (None, [Err(source), _] | [Ok(_), Err(source)]) => Err(SelectRefusal::InBand {
             name: Box::new(name.clone()),
-            read: if source.predicate == Some(SelectionRead::FaceLeanStraddle.key()) {
+            read: if source.predicate == Some(SelectionRead::FaceLeanStraddle.erased()) {
                 SelectionRead::FaceLeanStraddle
             } else {
                 SelectionRead::FaceLean

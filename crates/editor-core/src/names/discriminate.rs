@@ -83,11 +83,11 @@ pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
         "which side of a selection's stated distance from a plane a point lies on",
     ),
     (
-        crate::pose::SelectionRead::FaceLean.key(),
+        crate::pose::SelectionRead::FaceLean.erased(),
         "which way a face leans against a pull direction",
     ),
     (
-        crate::pose::SelectionRead::FaceLeanStraddle.key(),
+        crate::pose::SelectionRead::FaceLeanStraddle.erased(),
         "which way a face leans against a pull direction",
     ),
 ];
