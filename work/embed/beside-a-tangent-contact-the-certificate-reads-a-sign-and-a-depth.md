@@ -2,8 +2,10 @@
 id: beside-a-tangent-contact-the-certificate-reads-a-sign-and-a-depth
 kind: unit
 title: beside a tangent contact the certificate reads the relative curvature's sign and a depth decided within ε, with no length of the faces (decisions 2, 4 and 5 of PR 8533)
-status: dispatched
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
+pr: 8634
 priority: P1
 cost: H
 branch: embed/contact-depth

@@ -2,8 +2,10 @@
 id: a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run
 kind: issue
 title: A face bounded by one closed spline edge reads no run from it
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-24
+pr: 8634
 priority: P2
 cost: M
 ---
@@ -150,3 +152,8 @@ with the switch.
 last column stands in for: a switch on `embedgate/budget-runs-measure`
 (`PROTO_NOLEVER`) that skips `parts`' test, not a run of those branches. The
 rod's test pins today's refusal of that pose, and turns with them.
+
+## Closed (2026-12-24)
+
+The certificate reads no run, so a face with none loses nothing. The bodies
+tabled above read `Embedded` with PRs 8537 and 8634 in.

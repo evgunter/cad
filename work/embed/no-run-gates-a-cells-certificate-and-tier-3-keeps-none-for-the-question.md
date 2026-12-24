@@ -2,8 +2,10 @@
 id: no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question
 kind: unit
 title: no run gates a cell's certificate, and tier 3 keeps no run for the embedding question
-status: dispatched
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
+pr: 8537
 priority: P0
 cost: H
 blocked_on: [the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band]
