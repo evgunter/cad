@@ -6,11 +6,11 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::{Curve3, Frame, Surface};
-use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
+use geom_core::{Band, Interval, Point3, Real, Tol, UnitVec3, Vec3};
 
 use super::carrier_distance::{Between, EndRunRead, Run, RunReading, between, run_on, run_reading};
 use super::pose::{PoseRefusal, PoseRung};
-use super::{CrossWhy, OnSpan, Pose, cross, ends_agree};
+use super::{CrossRefusal, CrossWhy, Crossings, OnSpan, Pose, cross, ends_agree};
 use crate::curve_pair::{MeetFault, Span, SpanEnd};
 
 const HALF_ANGLES: [f64; 3] = [0.2, 0.7, 1.3];
@@ -898,6 +898,71 @@ fn a_run_on_a_cone_to_an_end_in_the_gap_joins_neither_way() {
                         );
                     }
                 }
+            }
+        }
+    }
+}
+
+/// **A span's end at the apex is held by the apex the pose names**
+/// (`cross`'s end pass), with no meeting beside it, at `f64` and at
+/// `Interval`: lines through the apex at 0.3, 0.1 and 0.01 rad off a
+/// ruling, whose near end stands at it or `0.9ε` short of it or past it.
+/// Farther past it a run on the cone still holds the end (0.01 rad off a
+/// ruling, `50ε` past the apex, `0.5ε` off the cone). An end in the band's
+/// gap (`500ε` past, `5ε` off) owns no meeting (C5) and refuses, and one
+/// decided off (`5000ε` past) is owed none.
+///
+/// Mutants: the pose's apex holding no end, red; holding every end, red.
+#[test]
+fn an_end_at_the_apex_is_held_by_the_poses_apex() {
+    /// Whether the pose names the apex, and how many meetings; or whether
+    /// an end's own reading is all that refused.
+    fn seen<T: Real>(got: Result<Crossings<T>, CrossRefusal<T>>) -> Result<(bool, usize), bool> {
+        got.map(|got| (matches!(got.pose, Pose::Through(_)), got.meetings.len()))
+            .map_err(|got| {
+                got.windows.iter().all(|w| {
+                    matches!(
+                        w.why,
+                        CrossWhy::Method { fault: MeetFault::Escalated(diag), .. }
+                            if diag.predicate == Some(EndRunRead::At.erased())
+                    )
+                })
+            })
+    }
+    let eps = band().zero();
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let steep = [0.3, -0.1].map(|angle: f64| (angle, &[0.0, 0.9, -0.9][..]));
+    let near = [0.01, -0.01].map(|angle| (angle, &[0.0, 0.9, -0.9, 50.0, 500.0, 5e3][..]));
+    for half_angle in HALF_ANGLES {
+        let surface = cone(half_angle);
+        let boxed = surface.fixture_at(geom_core::lift::Stated(&point));
+        let (ruling, normal, _) = at_ruling(half_angle, 1.0);
+        for (angle, ends) in steep.into_iter().chain(near) {
+            let (sin, cos) = angle.sin_cos();
+            for (&past, way) in ends.iter().flat_map(|past| [(past, 1.0), (past, -1.0)]) {
+                let dir = (ruling * cos + normal * sin) * way;
+                let c = Curve3::line(frame().origin(), UnitVec3::squared(dir));
+                let (lo, hi) = Run {
+                    root: -past * eps * way,
+                    end: way,
+                }
+                .ascending();
+                let lifted = c.fixture_at(geom_core::lift::Stated(&point));
+                let over = Span::new(&lifted, (point(lo), point(hi)));
+                let got = (
+                    seen(cross(&Span::new(&c, (lo, hi)), &surface, band())),
+                    seen(cross(&over, &boxed, band())),
+                );
+                let owed = if past == 500.0 {
+                    Err(true)
+                } else {
+                    Ok((true, 0))
+                };
+                assert_eq!(
+                    got,
+                    (owed, owed),
+                    "{half_angle} rad, {angle} off, {past}ε past, {way}"
+                );
             }
         }
     }

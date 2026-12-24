@@ -1478,14 +1478,22 @@ pub fn cross<T: crate::ScalarLanes>(
                     },
                 });
             }
-            owed_ends(span, (surface, &on), door, &meetings, &mut windows, band);
+            owed_ends(
+                span,
+                (surface, &on),
+                door,
+                (&meetings, None),
+                &mut windows,
+                band,
+            );
             return finish(span, pose, meetings, windows, band);
         }
         Pose::Through(apex) => match door {
             Door::ConicQuadric => super::conic_quadric::through_the_apex(span, surface, apex, band)
                 .unwrap_or_else(fault),
             // A line through the apex meets the cone there alone: its
-            // residual is `A·(t − t_apex)²`.
+            // residual is `A·(t − t_apex)²`. The pose names that meeting,
+            // to a reader and to [`owed_ends`].
             Door::LineRoots => Walked::found(Vec::new()),
             Door::PlaneCrossing
             | Door::ConicTorus
@@ -1535,7 +1543,18 @@ pub fn cross<T: crate::ScalarLanes>(
     let beside = placed.beside_ends(door, &walked.held, windows.len());
     let (meetings, placed) = placed.read(door, None, &walked.held);
     let mut windows: Vec<_> = windows.into_iter().chain(placed).collect();
-    owed_ends(span, (surface, &on), door, &meetings, &mut windows, band);
+    let apex = match pose {
+        Pose::Through(apex) => Some(apex),
+        Pose::Lies(_) | Pose::Apart | Pose::Tangent(_) | Pose::Isolated(_) => None,
+    };
+    owed_ends(
+        span,
+        (surface, &on),
+        door,
+        (&meetings, apex),
+        &mut windows,
+        band,
+    );
     finish_tracked(span, pose, meetings, windows, band)
         .map_err(|(refusal, sources)| carrying(refusal, &sources, beside))
 }
@@ -1557,6 +1576,10 @@ pub fn cross<T: crate::ScalarLanes>(
 ///   is held at the other end or its run to it reads on, and its run to
 ///   this end reads on. An end in the gap is never held so: a run with a
 ///   point in the gap joins neither way;
+/// - decided on, and joined by a run to `apex`, the pose's singular point
+///   ([`Pose::Through`]): the span meets the surface there, and the pose,
+///   not a meeting, says so. An end between the band's zero and its
+///   escalation from the apex never comes here: the pose refuses it;
 /// - otherwise the end is refused, a window of the escalation about it:
 ///   escalated on its own reading where it is in the gap, and where it
 ///   is decided on, on the meter `CrossRead::EndOwed` (a meeting owed
@@ -1575,12 +1598,13 @@ pub fn cross<T: crate::ScalarLanes>(
 /// An end a window holds is not read: the window already refuses there,
 /// and a reader that sets it aside as off the face sets the end aside
 /// with it. The other end is read on its own. A surface with no distance
-/// here (a cone, a spline) reads no end, and nothing is owed.
+/// here (a spline, and a cone but for a line's end) reads no end, and
+/// nothing is owed.
 fn owed_ends<T: Decide>(
     span: &Span<'_, T>,
     (surface, on): (&geom::Surface<T>, &RunReader<'_, T>),
     door: Door,
-    meetings: &[(Meeting<T>, T)],
+    (meetings, apex): (&[(Meeting<T>, T)], Option<super::pose::Singular<T>>),
     windows: &mut Vec<Undecided<T, CrossWhy>>,
     band: Band,
 ) {
@@ -1642,6 +1666,10 @@ fn owed_ends<T: Decide>(
             RunReading::On => true,
             RunReading::Uncertified(_) => false,
         };
+        let from_apex = |root: T| on(Run { root, end: t }) == RunReading::On;
+        if apex.is_some_and(|apex| from_apex(apex.at)) {
+            continue;
+        }
         let held = |m: &Meeting<T>| m.on_span.end() == Some(end) || rings(m, point);
         let joined_to_both =
             |m: &Meeting<T>| (m.on_span.end() == Some(other) || run_on(m, t_other)) && run_on(m, t);
@@ -2749,7 +2777,7 @@ mod owed_ends_rows {
             &span_,
             (&plane(), on),
             Door::PlaneCrossing,
-            meetings,
+            (meetings, None),
             &mut windows,
             band(),
         );
