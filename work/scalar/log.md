@@ -2556,3 +2556,17 @@ input is known past 10. **Ruled: not in that PR.** `Span` has several causes,
 and check 4 passes all of them on purpose, so it is a row of its own (P2, by the
 lane, with a count of the causes if it is cheap). The stackup's worst case, whose
 hull widens with a larger cap, goes to CERTREAD as a question.
+
+## 2026-12-24 18:38Z: a nightly red of ours is mended (PR 10769)
+
+`rim_dim_boolean_twins`, which only the nightly builds, went red with PR 10435
+(and with ONEROUND's 9580). No kernel defect: the loop reader's area is read for
+its sign alone, and the twins' helper knew one of the two bands that hold a
+margin against no tolerance. It knows both now, and `StoredReach`, a length
+against a fixed extent, is on the list beside `Reach`. EMBED's row is closed.
+
+**PR 10672 is landed from here.** Its lane's disk filled at 17:49Z with part of
+its runs not started, and main conflicted with it, in the numbered list of
+`ssi.rs`. The fix pass is read and accepted: each door that swallowed a spent
+cap (the import, both edge doors, the SSI door, the Boolean's guard, fallback
+and cut-ins) keeps its token. Clippy is green on the merge; its rows run here.
