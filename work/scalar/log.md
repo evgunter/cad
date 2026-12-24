@@ -2847,3 +2847,7 @@ step, that the dual has no such door at all.
 - `geom-core`, `geom`, `geom-brep` and `topo` on main at `10a73c176ad`: 13,103 fast tests, all pass. The crates that stand on them run now.
 - **PR 10886** merged: the P1 row on upper bounds, the bound decision on its rows, and the log.
 - **Dispatched**: `scalar/check-4s-envelope-is-a-bound`, from the branch where `Held<T>` stands (`68f3278d2c0`). The P1 row's fault is held by a red row on `scalar/a-bound-answers-the-side-it-bounds` (`6503f01466c`): check 4 at the pair refuses, at a box of 1e-2, a pair that certifies at every member.
+
+## 2026-12-24 23:40Z: PR 10875's three slow reds are main's
+
+The lane ran the 54 slow `editor-core` rows on its merge base's own tree: the same three `revalue` rows fail there with the same records. I had compared two of its counts with an older row and called them its own. The row carries the new counts now.
