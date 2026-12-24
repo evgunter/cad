@@ -52,7 +52,7 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   undecided one, each passing one with a refused body inside, and each that was
   red or undecided before and passes there. Its last column is the same test on
   main where the table has it as red on main too (`raw/resttab.py`).
-- `pair-readings.tsv`: for 23 tests that refused a body without printing its
+- `pair-readings.tsv`: for 25 tests that refused a body without printing its
   pair, every refused pair, where it stops, and which lane holds the shape.
   `raw/pair-stops.txt` and `raw/pair-cells.tsv` are the logs it is read from.
 - `no-verdict.tsv`: the 34 of them with no verdict, and whether a refused body

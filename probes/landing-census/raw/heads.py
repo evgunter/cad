@@ -27,7 +27,7 @@ def head(run):
     return 'not known'
 # tests that pass while a valid body in them is refused
 T0='trial merge'
-HID={'sweep::all torus_region_probe::random_queries_read_the_truth':'TORUS-MERIDIAN','sweep::all review_5956_r1_probes::r1_other_half_angles':'CONE-APEX','sweep::all spline_spiric_operands::a_slab_through_the_lofted_cylinders_wall::b_meet_o_and_b_less_o':'SPLINE-WALL-CORNER','sweep::all a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume':'GRAZE-CYL'}
+HID={'sweep::all torus_region_probe::random_queries_read_the_truth':'TORUS-MERIDIAN','sweep::all review_5956_r1_probes::r1_other_half_angles':'CONE-APEX','sweep::all spline_spiric_operands::a_slab_through_the_lofted_cylinders_wall::b_meet_o_and_b_less_o':'SPLINE-WALL-CORNER','sweep::all a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume':'GRAZE-CYL','topo boolean::holdings_rows::every_brick_booleans_face_holds_only_member_faces_on_its_plane':'V-NEAR'}
 def fix(name,key,first):
     rows=[r for r in csv.reader(open(P+name),delimiter='\t',quoting=csv.QUOTE_NONE) if not r[0].startswith('#')]; h=rows[0]
     n=h.index('head') if 'head' in h else len(h); h=h[:n]; i=h.index('test'); o=open(P+name,'w')
