@@ -58,6 +58,7 @@ use crate::entity::FaceKey;
 use crate::ray_walk::RayFault;
 use crate::side_reader::MarkKind;
 use crate::validate::decide;
+use geom_core::k_stats::{one_sided, step};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
 /// The alternate feet that carry a crossing's point to the ray's closest
@@ -366,15 +367,21 @@ fn passes<T: geom::StoresFoot>(
     // The carrier's closed-form lower bound on the point's distance from
     // it, as its on-carrier reading decides off (a spline's is that
     // reading's own walk): a point far off the carrier asks no foot.
+    // One not shown clear is carried on, and what is read at the ray's
+    // closest approach holds wherever the point it came from lies.
+    let why = "a point not shown clear is read where the ray passes nearest";
     let clear = match carrier.clearance(seed) {
-        // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-        Some(lower) => matches!(
-            decide(geom::CarrierRead::Clear, Margin::of(lower), band),
-            Ok(Sign::Positive)
-        ),
-        None => matches!(
-            carrier.foot(seed, near, band).on_carrier(band),
-            Ok(geom::OnCarrier::Off)
+        Some(lower) => {
+            let off = one_sided(geom::CarrierRead::Clear, Margin::of(lower), band, why);
+            off.shows_positive()
+        }
+        None => step(
+            why,
+            || {
+                let read = carrier.foot(seed, near, band).on_carrier(band);
+                matches!(read, Ok(geom::OnCarrier::Off))
+            },
+            |_| true,
         ),
     };
     if clear {
