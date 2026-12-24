@@ -2245,3 +2245,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 13:42Z **A vertex tied inside an edge: what decides "apart" approved.** The foot is the edge's point at the computed parameter; the parting is the sagitta at the shorter arm less the measured distance, past the escalation; anything undecided keeps no tie and refuses; ties that disagree refuse as `Departure`. The turn of the ray at a displaced foot must be accounted for in the doc. **Host:** 10603's reviewer started 13:41Z; 10363's took 42 min (8 waiting, held 13); 39 GB free there after clean-up.
 
 2026-12-24 13:44Z **PR 10395 merged into main** (d0d8d5f7cb), by hand: 6,162 of 6,162 hosted tests pass, the reds are main's own, clippy and rustdoc run here on the merge. A cell beside a vertex that two plane faces share is read grown to it.
+
+2026-12-24 13:48Z **PR 10464: one of its two reviews is in**, with points about how much is conceded and what the body rows guard; held until the other is in and both are coded.
