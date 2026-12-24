@@ -2423,3 +2423,7 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - The nightly that passed `a_cone_cut_a_millionth_past_a_graze_…` in 1,051 s ran at `b5f71c32d3e`, which **does not hold PR 10173** (merged 07:18Z). So it says nothing about our change, and the factor between this box and the nightly was taken across the change as well. The row was stopped here at 7,199 s without an end, and PR 10173 moved `topo/src/clearance.rs`, the walk that this row spends its budget in.
 - Now measured: the same binary built with optimisation at PR 10173's first parent and at its merge, side by side.
+
+## 2026-12-24 11:23Z: PR 10435's fixes are read
+
+- **PR 10435** (which way a planar loop turns): I read `518a6847c02` to `675426b4687`, the merge's hand edits and slow list included, and accept it. The reader asks the area first and then makes one search; a curve is sampled once; the merge takes the one certain outline again; every door says why a turn is not read, in one spelling; and what the search misses has a row (`the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge`) and a *Not yet*. One DESIGN sentence goes back to the lane. Then its list ends, it merges main and reports, and the PR lands with its experiment row as the last commit.
