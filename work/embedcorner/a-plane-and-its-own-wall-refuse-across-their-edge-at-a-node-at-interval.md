@@ -48,3 +48,7 @@ at each node here too.
 
 Pinned: `ACROSS_THE_PLANES_EDGE` names the bodies and poses that refuse, and
 the body row is red when that list is not exact.
+
+**On main `309ecd214c` that row is red**: the same body turned about a
+generic axis now refuses as well (2026-12-24, ε 1e-9; seen from PR 10411 and
+again on plain main).

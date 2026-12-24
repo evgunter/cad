@@ -2695,7 +2695,7 @@ failure-output = "immediate-final"
 #    0.32 s  topo injective::presentation_rows::cut_corner_rows::a_reflex_corner_of_two_arcs_is_parted_from_a_face_in_the_open_sector
 # A notch with a bowed wall less two cubes meeting at a corner, asked the
 # injectivity question whole (local, opt 1, alone):
-#    0.35 s  sweep::all curved_notch_pinch::the_curved_notch_less_a_corner_pinch_is_embedded
+#    1.8 s  sweep::all curved_notch_pinch::the_curved_notch_less_a_corner_pinch_is_embedded
 # Drawn faces that pass a shared vertex two or three times, held to the same
 # points (local, opt 1, alone, the fastest of three):
 #    0.87 s  topo injective::presentation_rows::visit_rows::drawn_visits_moved_within_eps_meet_only_inside_one_visits_grant
