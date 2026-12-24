@@ -1196,7 +1196,7 @@ fn a_list_read_elsewhere_is_not_emptied_by_a_combine_of_it() {
                 &session,
                 spec,
                 what,
-                |why| matches!(why, Listed::ReadBy(by) if by.id() == reader),
+                |why| matches!(why, Listed::ReadBy { reader: by, .. } if by.id() == reader),
             );
         }
     }
@@ -1251,6 +1251,86 @@ fn a_list_picked_with_all_it_lists_is_refused() {
         held(&session, joined(&picks), "all of it", |why| {
             *why == Listed::Emptied
         });
+    }
+}
+
+/// **A refusal advises only a step that there is**: a member of a group in
+/// the product can be taken out of it, and then the combine lands; where a
+/// feature reads the list there is no such press, and the reader is named
+/// alone. A list whose every body is a tool is said to be cut away. Red if
+/// the words send a person to a control that is not there.
+#[test]
+fn a_held_list_advises_only_what_can_be_done() {
+    let (doc, [_, b, c, d]) = four();
+    let (doc, list) = listing(&doc, Bodies::Spelled(vec![one(b), one(c)]));
+    let (group, copy) = placed(&doc, list, [0.0; 3]);
+    let said = |session: &DocSession, spec: BooleanSpec| {
+        let held = session.combine_offer(&spec).op;
+        held.err().expect("it is held").to_string()
+    };
+    let mut session = making(&group, copy.into());
+    let why = said(&session, joined(&[list, b]));
+    assert!(why.ends_with("out of the product first"), "{why}");
+    let taken = session.perform(SessionOp::TakeFromProduct {
+        node: b,
+        body: None,
+    });
+    assert!(taken.refusal.is_none(), "{:?}", taken.refusal);
+    session.pump();
+    let offered = session.combine_offer(&joined(&[list, b])).op;
+    assert!(offered.is_ok(), "the step advised is enough: {offered:?}");
+
+    let feature = Node::Union {
+        members: Bodies::Spelled(vec![one(list), one(d)]),
+    };
+    let (feature_doc, feature) = common::inserted(&doc, feature, Tol::witness());
+    let (feature_doc, shown) = placed(&feature_doc, feature, [0.0; 3]);
+    let session = making(&feature_doc, shown.into());
+    let why = said(&session, joined(&[list, b]));
+    assert!(why.ends_with("with it"), "{why}");
+
+    let session = common::inline_without_door(doc, Tol::witness());
+    let every = BooleanSpec::Subtract {
+        from: list.into(),
+        tool: vec![b.into(), c.into()],
+    };
+    held(&session, every, "all of it cut", |why| {
+        *why == Listed::CutAway
+    });
+}
+
+/// **A list that is a tool of a cut gives no body up without a result in
+/// its place**, itself or through a union: the cut would be filled where
+/// the body was. Red if the press lands and the product gains what was cut
+/// away.
+#[test]
+fn a_tool_of_a_cut_keeps_its_bodies() {
+    let tol = Tol::witness();
+    let (doc, [a, b, c, d]) = four();
+    let (doc, list) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
+    for through_a_union in [false, true] {
+        let (doc, tool) = if through_a_union {
+            let members = Bodies::Spelled(vec![one(list)]);
+            common::inserted(&doc, Node::Union { members }, tol)
+        } else {
+            (doc.clone(), list)
+        };
+        let cut_by = Node::Subtract {
+            from: BodyRead::plain(Operand::Node(a)),
+            tool: Bodies::Spelled(vec![one(tool)]),
+        };
+        let (doc, made) = common::inserted(&doc, cut_by, tol);
+        let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(made), one(c)]));
+        let (doc, copy) = placed(&doc, top, [0.0; 3]);
+        let session = making(&doc, copy.into());
+        for spec in [joined(&[c, b]), joined(&[b, c]), cut(c, b)] {
+            held(
+                &session,
+                spec,
+                "a tool",
+                |why| matches!(why, Listed::ReadBy { reader, out: false } if reader.id() == made),
+            );
+        }
     }
 }
 

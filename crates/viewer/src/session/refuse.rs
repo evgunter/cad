@@ -453,12 +453,20 @@ pub enum Listed {
     Built(Box<SpokenNode>),
     /// The list is a tool that holds the whole body it would cut.
     Cuts,
-    /// This reads the list too, and would lose the body with it.
-    ReadBy(Box<SpokenNode>),
+    /// `reader` reads the list too, and would lose the body with it.
+    ReadBy {
+        /// What reads it.
+        reader: Box<SpokenNode>,
+        /// Whether a press takes the body out of the list first: "Take out
+        /// of the product", on a member of a group it shows.
+        out: bool,
+    },
     /// The product reads the list too.
     ReadByTheProduct,
     /// The list is an operand, and every body in it is picked beside it.
     Emptied,
+    /// Every body in the list to be cut is a tool.
+    CutAway,
 }
 
 /// Why an operation did not happen. Every arm is a value the chrome
@@ -1003,8 +1011,14 @@ impl Refusal {
                 list: Box::new(again(*list)),
                 why: match why {
                     Listed::Built(built) => Listed::Built(Box::new(again(*built))),
-                    Listed::ReadBy(reader) => Listed::ReadBy(Box::new(again(*reader))),
-                    why @ (Listed::Cuts | Listed::ReadByTheProduct | Listed::Emptied) => why,
+                    Listed::ReadBy { reader, out } => Listed::ReadBy {
+                        reader: Box::new(again(*reader)),
+                        out,
+                    },
+                    why @ (Listed::Cuts
+                    | Listed::ReadByTheProduct
+                    | Listed::Emptied
+                    | Listed::CutAway) => why,
                 },
             },
             Self::OperandInAnotherSpace {
@@ -1897,30 +1911,40 @@ impl Refusal {
                     node(held),
                     ", so cutting by it would leave nothing"
                 ),
-                Listed::ReadBy(reader) => say!(
-                    out,
-                    node(reader),
-                    " reads ",
-                    node(list),
-                    ", and would lose ",
-                    node(held),
-                    " with it: take ",
-                    node(held),
-                    " out of ",
-                    node(list),
-                    " first, or combine without it"
-                ),
+                Listed::ReadBy { reader, out: step } => {
+                    let step = if *step {
+                        pncad::document::sentence!(
+                            ": take ",
+                            node(held),
+                            " out of the product first"
+                        )
+                    } else {
+                        Sentence::default()
+                    };
+                    say!(
+                        out,
+                        node(reader),
+                        " reads ",
+                        node(list),
+                        ", and would lose ",
+                        node(held),
+                        " with it",
+                        step
+                    )
+                }
                 Listed::ReadByTheProduct => say!(
                     out,
                     "The product reads ",
                     node(list),
                     ", and would lose ",
                     node(held),
-                    " with it: take ",
-                    node(held),
-                    " out of ",
+                    " with it"
+                ),
+                Listed::CutAway => say!(
+                    out,
+                    "Cutting every body in ",
                     node(list),
-                    " first, or combine without it"
+                    " away would leave nothing"
                 ),
                 Listed::Emptied => say!(
                     out,

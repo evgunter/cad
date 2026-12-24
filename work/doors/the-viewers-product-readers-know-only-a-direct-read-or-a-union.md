@@ -2,10 +2,12 @@
 id: the-viewers-product-readers-know-only-a-direct-read-or-a-union
 kind: issue
 title: the viewer's product readers (product_reads, is_seen, Takeover::of_var) read the slot by hand and know only a direct read or a ⊔, not a pick or a source
-status: open
+status: closed
 opened: 2026-11-17
 priority: P3
 cost: M
+closed: 2026-12-24
+pr: 10530
 ---
 
 

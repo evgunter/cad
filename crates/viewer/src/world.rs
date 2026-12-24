@@ -186,17 +186,27 @@ pub fn half_body(member: u32, port: u8) -> u32 {
     member * 2 + u32::from(port)
 }
 
+/// **Which member's half `body` of a split is, and its port**: the inverse
+/// of [`half_body`].
+pub fn half_at(body: u32) -> (u32, u8) {
+    (body / 2, u8::from(body % 2 == 1))
+}
+
 /// **The port that body `body` of `node` is read by**: for a split its
-/// half ([`half_body`]).
+/// half ([`half_at`]).
 fn port_of_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> Option<u8> {
     let split = matches!(doc.node(node), Some(Node::Split { .. }));
-    u8::try_from(if split { body % 2 } else { body }).ok()
+    if split {
+        Some(half_at(body).1)
+    } else {
+        u8::try_from(body).ok()
+    }
 }
 
 /// Whether `covers`, of a split's bodies, covers a half at `port`.
 pub(crate) fn covers_half(covers: &Covers, port: u8) -> bool {
     match covers {
-        Covers::Only(bodies) => bodies.iter().any(|body| body % 2 == u32::from(port)),
+        Covers::Only(bodies) => bodies.iter().any(|&body| half_at(body).1 == port),
         Covers::AllBut(_) => true,
     }
 }
@@ -1517,7 +1527,7 @@ pub fn seat_member(
 ) -> Option<(RecipeNodeId, Vec<i64>)> {
     let (family, _) = seat_read(doc, node, Some(body));
     let split = matches!(doc.node(family), Some(Node::Split { .. }));
-    let place = if split { body / 2 } else { body };
+    let place = if split { half_at(body).0 } else { body };
     let at = members_of(doc, family)?
         .into_iter()
         .nth(usize::try_from(place).ok()?)?;

@@ -2,11 +2,13 @@
 id: a-takeover-passes-over-a-family-a-list-shows-whole
 kind: issue
 title: Combining a whole pattern that a list in the product shows leaves the pattern drawn and the result outside the product
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P0
 branch: doors/lists-keep-their-entries
 cost: M
+closed: 2026-12-24
+pr: 10530
 ---
 
 

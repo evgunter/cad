@@ -6390,6 +6390,9 @@ impl DocSession {
             && let Some(held) = doc.operation_of(read)
         {
             use crate::lists::Why;
+            // The one press that takes a body out of a list: on a member of
+            // a group that the product shows.
+            let out = crate::group::listed_in_product(doc, read).is_some_and(|(at, _)| at == list);
             let spoken = |node| Box::new(doc.spoken(node));
             return Err(Refusal::ListedInOperand {
                 held: doc.spoken(held),
@@ -6397,9 +6400,13 @@ impl DocSession {
                 why: match why {
                     Why::Built(built) => refuse::Listed::Built(spoken(built)),
                     Why::Cuts => refuse::Listed::Cuts,
-                    Why::ReadBy(reader) => refuse::Listed::ReadBy(spoken(reader)),
+                    Why::ReadBy(reader) => refuse::Listed::ReadBy {
+                        reader: spoken(reader),
+                        out,
+                    },
                     Why::ReadByTheProduct => refuse::Listed::ReadByTheProduct,
                     Why::Emptied => refuse::Listed::Emptied,
+                    Why::CutAway => refuse::Listed::CutAway,
                 },
             });
         }

@@ -2,11 +2,13 @@
 id: adding-a-body-to-the-product-widens-a-member-read-to-its-family
 kind: issue
 title: Adding or removing any body rewrites a product that lists some members of a pattern to list all of them
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P0
 branch: doors/lists-keep-their-entries
 cost: M
+closed: 2026-12-24
+pr: 10530
 ---
 
 

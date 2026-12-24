@@ -293,6 +293,8 @@ pub enum Why {
     ReadByTheProduct,
     /// The list is an operand, and every body it lists is another.
     Emptied,
+    /// Every body of the list to be cut is a tool.
+    CutAway,
 }
 
 /// One body: a node, and its place in the node's value. `None` for the
@@ -408,7 +410,7 @@ fn readers(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Vec<RecipeNodeId> {
 }
 
 /// The node that `list` is a tool of, or an operand of an intersection of,
-/// itself or in a list or a copy: one that a body going out of the list
+/// itself or in a list, a union or a copy: one that a body going out of the list
 /// would change in another way than by losing it.
 fn shapes(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Option<RecipeNodeId> {
     let mut seen = BTreeSet::new();
@@ -424,7 +426,10 @@ fn shapes(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Option<RecipeNodeId>
                 Some(Node::Subtract { .. }) if held.iter().all(|read| read.node != at) => {
                     return Some(reader);
                 }
-                Some(node) if matches!(node, Node::Assemble { .. }) || node.makes_a_copy() => {
+                Some(node)
+                    if matches!(node, Node::Assemble { .. } | Node::Union { .. })
+                        || node.makes_a_copy() =>
+                {
                     next.push(reader);
                 }
                 _ => {}
@@ -669,7 +674,13 @@ impl Planning<'_> {
                     .iter()
                     .all(|(_, left)| left.as_ref().is_some_and(Vec::is_empty))
                 {
-                    return Err(held(Why::Emptied));
+                    let cut = matches!(self.makes, Makes::Cut | Makes::EachMember);
+                    let why = if cut && !self.tools.contains(&list) {
+                        Why::CutAway
+                    } else {
+                        Why::Emptied
+                    };
+                    return Err(held(why));
                 }
             }
         }
@@ -759,7 +770,12 @@ fn member_of(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Entry) -> Op
         return None;
     };
     let split = matches!(doc.node(read.node), Some(Node::Split { .. }));
-    let at = bodies.first()? / if split { 2 } else { 1 };
+    let at = *bodies.first()?;
+    let at = if split {
+        crate::world::half_at(at).0
+    } else {
+        at
+    };
     if bodies.len() != 1 {
         return None;
     }
