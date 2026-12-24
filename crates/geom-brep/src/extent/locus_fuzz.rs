@@ -44,7 +44,7 @@ fn band() -> geom_core::Band {
 pub(super) fn run_by_covers<T: SpanLocate>(
     stations: &BoundaryStations<T>,
     carrier: &Curve3<T>,
-) -> Lever<T> {
+) -> T {
     let Locus::Pieces { on, .. } = Locus::of(carrier) else {
         panic!("a {:?} is read in no pieces", carrier.kind())
     };
@@ -64,7 +64,7 @@ pub(super) fn run_by_covers<T: SpanLocate>(
             .unwrap_or_else(T::zero)
     };
     let all = stations.points().iter();
-    Lever::of_consumed_extent(all.fold(T::zero(), |far, &p| far.max(below(p))))
+    all.fold(T::zero(), |far, &p| far.max(below(p)))
 }
 
 /// A carrier of `kind` (an ellipse held at its centre, one held on its
@@ -202,7 +202,7 @@ fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
             let one = BoundaryStations(FarPoints::of(vec![*at]));
             let (run, reference) = (
                 one.run_from_edge(&c, span).length(),
-                run_by_covers(&one, &c).length(),
+                run_by_covers(&one, &c),
             );
             assert_eq!(
                 run.to_bits(),
@@ -225,7 +225,7 @@ fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
                     BoundaryStations(FarPoints::of(vec![Point3::new(b(at.x), b(at.y), b(at.z))]));
                 let (run, reference) = (
                     one.run_from_edge(&lifted, ispan).length(),
-                    run_by_covers(&one, &lifted).length(),
+                    run_by_covers(&one, &lifted),
                 );
                 assert_eq!(
                     ends(run),

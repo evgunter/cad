@@ -4088,7 +4088,7 @@ mod tests {
                 let one = BoundaryStations(FarPoints::of(vec![*at]));
                 let (run, reference) = (
                     one.run_from_edge(carrier, *span).length(),
-                    run_by_covers(&one, carrier).length(),
+                    run_by_covers(&one, carrier),
                 );
                 assert_eq!(
                     run.to_bits(),
@@ -4111,7 +4111,7 @@ mod tests {
             )]));
             let (run, reference) = (
                 one.run_from_edge(&lifted, span).length(),
-                run_by_covers(&one, &lifted).length(),
+                run_by_covers(&one, &lifted),
             );
             assert_eq!(
                 ends(run),
