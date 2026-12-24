@@ -193,7 +193,7 @@ pub use chart_singularity::ChartSingularityRead;
 pub use conic_bend::ConicBendRead;
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use conic_distance::ConicDistanceRead;
-pub use contact::ContactRead;
+pub use contact::{ContactRead, EdgeOnRow};
 pub use curvature_arm::{
     chart_curvature_arm, circle_curvature_arm, curvature_lever_arm, parallel_curvature_arm,
     uniform_curvature_arm, within_carrier_bend,
@@ -231,12 +231,12 @@ pub use dihedral_side::{
 pub use dihedral_side::{SideRead, WedgeChartRead};
 pub use edge_nurbs::NurbsTransversality;
 pub use edge_nurbs::{
-    AnalyticRung3Refusal, ArcRimRefusal, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
-    CarrierDomainRefusal, HullStop, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal,
-    Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3, arc_rim_candidates,
-    arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic, nurbs_pair_limbs,
-    pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs, probe_pick, sub_arc_angle_at_fraction,
-    sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
+    AnalyticRung3Refusal, ArcRimRefusal, BoundStop, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
+    CarrierDomainRefusal, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal, Rung3Limb,
+    TouchMargin, analytic_edge_limbs, analytic_rung3, arc_rim_candidates, arc_rim_measured,
+    curved_nurbs_limbs, first_within, is_analytic, nurbs_pair_limbs, pick_arc_rim,
+    plane_nurbs_incidence, plane_nurbs_limbs, probe_pick, sub_arc_angle_at_fraction, sub_arc_at,
+    sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
 };
 pub use edge_wedge::{
     Bend, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over,
@@ -364,7 +364,7 @@ pub use pcurve_cache::{
     chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of, harmonic_range,
     incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
     read_edge_incidence_held, read_incidence, read_point_incidence, read_point_incidence_held,
-    reads_singular_ends, ruling_miss, span_piece, spline_net_closes,
+    reads_singular_ends, ruling_miss, span_piece, spline_net_closes, spline_net_opens,
 };
 pub use pcurve_cache::{
     ChartClass, ChartClosure, ChartIncidence, ClosedBoundRead, EnvelopeRead, FocalSectionRead,

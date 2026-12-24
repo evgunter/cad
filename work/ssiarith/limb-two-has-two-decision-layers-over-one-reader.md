@@ -20,8 +20,9 @@ size, the uncleared parts). Two layers decide it, though:
   margin over `[floor, upper]` (`limb2_enclosure_as`) with the
   free-parameter residual as its identity at a family scalar; at a
   point scalar, a measured miss first, then the bound, which clears
-  or is the kernel's approximation limit (`KernelLimit`), and a line
-  against a plane decided on its measured ends (`measured_ends`);
+  or is the kernel's approximation limit (`KernelLimit`). A line against
+  a plane does not reach it: the within-band reader asks the line's two
+  ends (`within_band.rs`, `line_on_plane`);
 - the search's `ssi::certify::analytic_limbs`: the miss's floor at
   `ssi_hull_value`, then `Margin::of(sup)` at `ssi_hull_sup`, with no
   kernel-limit story, no `[floor, upper]` enclosure margin and no

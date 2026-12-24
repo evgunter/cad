@@ -906,7 +906,7 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             operand: geom::SurfaceKind::Plane,
             bound: 7.5e-5,
             margin: MarginDiag::value(7.5e-5),
-            stop: geom_brep::HullStop::Stall,
+            stop: geom_brep::BoundStop::Stall,
             width: 1e-6,
             extent: 2.0,
         },
@@ -914,15 +914,23 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             operand: geom::SurfaceKind::Torus,
             bound: 7.5e-5,
             margin: MarginDiag::value(7.5e-5),
-            stop: geom_brep::HullStop::Work,
+            stop: geom_brep::BoundStop::Work,
             width: 1e-15,
+            extent: 2.0,
+        },
+        A::KernelLimit {
+            operand: geom::SurfaceKind::Plane,
+            bound: 7.5e-5,
+            margin: MarginDiag::value(7.5e-5),
+            stop: geom_brep::BoundStop::End,
+            width: 7.5e-5,
             extent: 2.0,
         },
         A::KernelLimit {
             operand: geom::SurfaceKind::Sphere,
             bound: 1e-6,
             margin: MarginDiag::value(1e-6),
-            stop: geom_brep::HullStop::Cleared,
+            stop: geom_brep::BoundStop::Cleared,
             width: 1e-6,
             extent: 2.0,
         },
@@ -1857,6 +1865,14 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             face,
             r#loop: loop_,
         },
+        ValidationError::LoopTurnUncertified {
+            face,
+            r#loop: loop_,
+        },
+        ValidationError::LoopEnclosesNothing {
+            face,
+            r#loop: loop_,
+        },
         ValidationError::CurvedSenseInverted { face },
         ValidationError::SeamRegionOvercovered { face, times: 2 },
         ValidationError::SeamRegionCoverUnresolved { face },
@@ -2122,6 +2138,39 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     r#loop: loop_,
                     parts: [crate::Cell::Edge(edge); 2],
                     why: crate::SelfMeetingUnread::Escalated(cause),
+                },
+            ),
+            (
+                "LoopTurnUndecided/Together",
+                ValidationError::LoopTurnUndecided {
+                    face,
+                    r#loop: loop_,
+                    unread: crate::LoopTurnUnread {
+                        why: crate::LoopTurnWhy::Together([crate::LoopTurnEdge::Edge(edge); 2]),
+                        gap: cause,
+                    },
+                },
+            ),
+            (
+                "LoopTurnUndecided/Thin",
+                ValidationError::LoopTurnUndecided {
+                    face,
+                    r#loop: loop_,
+                    unread: crate::LoopTurnUnread {
+                        why: crate::LoopTurnWhy::Thin,
+                        gap: cause,
+                    },
+                },
+            ),
+            (
+                "LoopTurnUndecided/Crosses",
+                ValidationError::LoopTurnUndecided {
+                    face,
+                    r#loop: loop_,
+                    unread: crate::LoopTurnUnread {
+                        why: crate::LoopTurnWhy::Crosses,
+                        gap: cause,
+                    },
                 },
             ),
             (
@@ -3770,14 +3819,18 @@ mod tests {
                     AK::KernelLimit => match &refusal {
                         A::KernelLimit { stop, .. } => {
                             let stopped = match stop {
-                                geom_brep::HullStop::Stall => {
+                                geom_brep::BoundStop::Stall => {
                                     "Halving the curve's spans stopped lowering the bound."
                                 }
-                                geom_brep::HullStop::Work => {
+                                geom_brep::BoundStop::Work => {
                                     "The rounds that halve the curve's spans ran out of work \
                                      before they stalled."
                                 }
-                                geom_brep::HullStop::Cleared => {
+                                geom_brep::BoundStop::End => {
+                                    "The line is read at its two ends, and rounding leaves one \
+                                     of them this wide."
+                                }
+                                geom_brep::BoundStop::Cleared => {
                                     "The bound cleared on the curve's spans but not as read \
                                      over the edge."
                                 }
