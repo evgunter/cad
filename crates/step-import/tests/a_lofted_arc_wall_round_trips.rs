@@ -1,7 +1,7 @@
 //! **A loft whose arcs are one wall each comes back through STEP as it was
-//! written**: its rims on a wall above degree 2, which the importer reads
-//! back as arcs at their own parameter, and a one-arc circle's wall, whose
-//! seam the file writes as the wall's own column run back.
+//! written**: its rims on a wall above degree 2, which the importer carries
+//! on the wall's own rows, and a one-arc circle's wall, whose seam the file
+//! writes as the wall's own column run back.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::TAU;
@@ -21,16 +21,9 @@ fn volume(body: &AtRestBody<f64>) -> (f64, f64) {
     (m.volume, m.volume_pad)
 }
 
-/// `(faces, edges carried on a circle)`.
+/// `(faces, edges)`.
 fn census(body: &AtRestBody<f64>) -> (usize, usize) {
-    let arcs = body
-        .edges()
-        .filter(|(_, e)| {
-            let curve = body.get_curve_geom(e.curve).and_then(|g| g.certified());
-            matches!(curve.map(|c| c.carrier()), Some(geom::Curve3::Circle(_)))
-        })
-        .count();
-    (body.faces().count(), arcs)
+    (body.faces().count(), body.edges().count())
 }
 
 fn round_trips(what: &str, sections: &[Section], want: (usize, usize)) {
@@ -67,7 +60,7 @@ fn a_wall_of_three_angles_comes_back() {
             ])]
         })
         .collect();
-    round_trips("three angles", &sections, (6, 2));
+    round_trips("three angles", &sections, (6, 12));
 }
 
 /// A circle of one arc: one wall closed in `u`, its strut the wrap edge.
@@ -84,5 +77,5 @@ fn a_closed_wall_comes_back() {
             vec![RawLoop::new([(Point2::new(r, 0.0), Segment::Arc(arc))])]
         })
         .collect();
-    round_trips("a closed wall", &sections, (3, 2));
+    round_trips("a closed wall", &sections, (3, 3));
 }

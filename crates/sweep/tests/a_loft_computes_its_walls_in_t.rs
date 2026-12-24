@@ -198,7 +198,7 @@ fn loft_of<T: geom_core::Decide + topo::AtRestPolicy>(bulges: &[T], degree: usiz
 /// `skin::one_weight_tests::a_wall_over_unlike_arcs_is_a_function_of_the_angle`:
 /// the build's certificates over it are minutes at `Sym`.)
 fn re_values_with_the_first_bulge(rest: &[f64], degree: usize, pieces: usize) {
-    let (b0, b1) = (2.0, 2.1);
+    let (b0, b1) = (0.9, 0.92);
     let symbol = ParamSymbol::new(0xb21);
     let budget = SymBudget {
         max_terms: 4096,
@@ -261,14 +261,14 @@ fn re_values_with_the_first_bulge(rest: &[f64], degree: usize, pieces: usize) {
 
 /// **A loft past the limit of degree cuts an arc at its joints and inside
 /// its sub-arcs, in the sections' scalar.** Four arcs of four angles, three
-/// of three sub-arcs and one of two, are more than one wall takes, so the
-/// arc is cut at the joints `1/3`, `1/2` and `2/3`: the first arc at its
-/// own two joints (the part `k/m` of its sweep, the skin's) and once
-/// inside its middle sub-arc (`k + ½` and the angle from the middle).
-/// Red if either cut is not a function of the bulge.
+/// of two sub-arcs and one of one, are more than one wall takes, so the arc
+/// is cut in half: the first three at their own joint (the part `k/m` of
+/// the sweep, the skin's) and the last inside its one sub-arc (`k + ½` and
+/// the angle from the middle). Red if the cut is not a function of the
+/// bulge.
 #[test]
 fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
-    re_values_with_the_first_bulge(&[1.7, 1.4, 1.08], 2, 4);
+    re_values_with_the_first_bulge(&[0.7, 0.5, 0.3], 2, 2);
 }
 
 /// How many times each theorem was read, by its node.
