@@ -66,11 +66,11 @@ fn across(w: f64) -> Section {
 #[test]
 fn a_lofts_plane_walls_come_back_as_planes() {
     let tol = Tol::witness();
-    let rows: [(&str, Vec<Section>, &[f64], usize, (usize, usize, usize)); 4] = [
+    let rows = [
         (
             "box",
             vec![pinned_square(); 3],
-            &[0.0, 1.0, 2.0],
+            &[0.0, 1.0, 2.0][..],
             1,
             (6, 0, 0),
         ),

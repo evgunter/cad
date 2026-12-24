@@ -521,16 +521,18 @@ fn an_enclosure_reads_the_same_kinds() {
     );
 }
 
-/// **Slab walls glue beside a net at every scalar.** A square with one
-/// side an arc, through three sections at degree 1: each flat side's two
-/// slab walls are one plane, and the arc's stay nets, so the two
-/// planes beside the arc are bounded by seams on its nets. A dual has no
-/// spline lane to read such a seam's dihedral by, and the glued plane's
-/// boundary keeps the description the loft gave it.
+/// **Slab walls glue beside a net at every scalar.** Three squares whose
+/// one corner stands further out in the middle one, at degree 1: the two
+/// sides that meet there twist in each slab and stay nets, and each other
+/// side's two slab walls are one plane, bounded by seams on those nets. A
+/// dual has no spline lane to read such a seam's dihedral by, and an
+/// enclosure no certificate that the plane and the net cross along it, so
+/// there the seam keeps the description the loft gave it.
 #[test]
 fn slab_walls_glue_beside_a_net_at_every_scalar() {
     fn kinds<T: geom_core::Decide + topo::AtRestPolicy>() -> (usize, usize) {
-        let sections: Vec<Section> = (0..3).map(|_| bulged(0.5)).collect();
+        let sections = [1.0, 1.25, 1.0]
+            .map(|far| polygon(&[(-1.0, -1.0), (1.0, -1.0), (far, far), (-1.0, 1.0)]));
         let lofted = sweep::test_support::loft_body_construction::<T>(
             &sweep::test_support::lift_sections::<T>(&sections),
             &sweep::test_support::lift_places::<T>(&stacked_at(&[0.0, 1.0, 2.0]), tol()),
@@ -548,10 +550,10 @@ fn slab_walls_glue_beside_a_net_at_every_scalar() {
         };
         (on(true), on(false))
     }
-    // Two caps and three sides; the arc's two spans in each slab.
-    assert_eq!(kinds::<f64>(), (5, 4));
-    assert_eq!(kinds::<geom_core::Dual64>(), (5, 4));
-    assert_eq!(kinds::<geom_core::Interval>(), (5, 4));
+    // Two caps and two sides; two nets in each slab.
+    assert_eq!(kinds::<f64>(), (4, 4));
+    assert_eq!(kinds::<geom_core::Dual64>(), (4, 4));
+    assert_eq!(kinds::<geom_core::Interval>(), (4, 4));
 }
 
 /// **A plane wall with spline edges is read by every reader.** Rectangles
@@ -648,7 +650,7 @@ fn two_plane_walls_a_sliver_apart_refuse_typed() {
         1,
         tol(),
     );
-    let sides = sides.err().expect("a turn of three widths is not decided");
+    let sides = sides.expect_err("a turn of three widths is not decided");
     assert!(
         matches!(
             sides,
