@@ -201,7 +201,7 @@ fn a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume() {
             ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
         };
         assert_eq!(
-            geom_brep::analytic_rung3(&spline, spline.domain(), &plane, &torus, band),
+            geom_brep::analytic_rung3(&spline, spline.domain(), &plane, &torus, band).map(|_| ()),
             Ok(()),
             "the rim's spline certifies as the plane × torus intersection"
         );
