@@ -2977,6 +2977,7 @@ Flagged, NOT fixed here (dispositions):
   **Carried as `k_stats::choose(.., "F68")`**, its tie reading the
   stretch. Its K samples reach the sink under `contact_row_span_kept`. Not
   a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
 - **F69** (added by ONEROUND's cone run) `EndRunRead::Apex` —
   `geom-brep/src/curve_face/carrier_distance.rs` `ConeLine::run`: the
   height of a run's end over the plane through a cone's apex square to
