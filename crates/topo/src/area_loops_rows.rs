@@ -25,9 +25,9 @@ fn a_lone_ring_is_a_boundary_point_that_bounds_no_area() {
     let (body, top, lone) = box_with_a_lone_ring(Tol::witness());
     let area = body.proven_face(top).area_loops().expect("an outline");
     assert_eq!(area.cycles().count(), 1, "the square alone bounds area");
-    let rings = area.lone_rings();
+    let rings = area.point_rings();
     assert_eq!(rings.len(), 1, "one lone ring");
-    assert_eq!(rings[0].vertex, lone, "the ring's vertex");
+    assert_eq!(rings[0].vertices, [lone], "the ring's vertex");
     let p = rings[0].point;
     assert_eq!([p.x, p.y, p.z], [0.5, 0.5, 1.0], "its point");
 }

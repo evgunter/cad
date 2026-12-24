@@ -426,6 +426,11 @@ fn verb_spelling(verb: Verb) -> Spelling {
             "PathDirectedPoint.arc_to",
             "PathDirected.arc_to",
         ]),
+        Verb::EllipseTo => Bound(&[
+            "PathPoint.ellipse_to",
+            "PathDirectedPoint.ellipse_to",
+            "PathDirected.ellipse_to",
+        ]),
         Verb::TangentArcTo => Bound(&["PathDirected.tangent_arc_to"]),
         Verb::ArcOnto => Bound(&["PathPoint.arc_onto", "PathDirectedPoint.arc_onto"]),
         Verb::Fillet => Bound(&["PathDirected.fillet", "PathDirectedPoint.fillet"]),
@@ -648,6 +653,7 @@ fn options_doors() -> Vec<Roster> {
         #[cfg(feature = "test-support")]
             computing_twist: _,
         member_budget: _,
+        allowance: _,
         remedies: _,
     } = &eval;
 
@@ -769,6 +775,10 @@ fn options_doors() -> Vec<Roster> {
                     },
                 ),
                 ("member_budget", Bound(&["member_budget"])),
+                // The Rust field is the opaque allowance; what a caller
+                // states is its factor, the word the refusal's recourse
+                // says.
+                ("allowance", Bound(&["work_factor"])),
                 (
                     "remedies",
                     Spelling::NotBound {

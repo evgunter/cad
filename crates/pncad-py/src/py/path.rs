@@ -37,7 +37,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyString;
 
 use pncad::document as d;
-use pncad::geom_core::Point2;
+use pncad::geom_core::{Point2, Vec2};
 use pncad::profile as pf;
 use pncad::profile::path::{HasAng, HasPos, NoAng, NoPos, Plain, WithIncoming};
 
@@ -301,8 +301,8 @@ pub(crate) struct OpenPath(pub(crate) pf::OpenPath<f64>);
 
 #[pymethods]
 impl OpenPath {
-    /// How many legs the lowered chain has: each line and arc drawn, a
-    /// fillet's arc among them.
+    /// How many legs the lowered chain has: each line, arc and ellipse
+    /// arc drawn, a fillet's arc among them.
     #[getter]
     fn leg_count(&self) -> usize {
         self.0.chain.legs().count()
@@ -374,7 +374,9 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
     use d::NodeErrorKind as K;
     match kind {
         K::PathSweep(refusal) => match refusal {
-            d::PathSweepRefusal::Cusp { leg } => Some(d::PathPlace::Leg { leg: *leg }),
+            d::PathSweepRefusal::Cusp { leg } | d::PathSweepRefusal::EllipseLeg { leg } => {
+                Some(d::PathPlace::Leg { leg: *leg })
+            }
             d::PathSweepRefusal::Corner { after, .. } => {
                 Some(d::PathPlace::CornerAfter { after: *after })
             }
@@ -565,6 +567,52 @@ impl Center {
             c: pt(c),
             winding,
             p: Tgt::of(p),
+        }
+    }
+}
+
+/// `ellipse_to`'s spec, `Stretched(c, along, factor, winding, p)`: the
+/// circle about `c` through the tip, stretched by `factor` along
+/// `along`, ending at `p`. `along` may have any length but zero.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct Stretched {
+    c: Point2<f64>,
+    along: Vec2<f64>,
+    factor: f64,
+    winding: ArcSweep,
+    p: Tgt,
+}
+
+#[pymethods]
+impl Stretched {
+    #[new]
+    fn new(
+        c: (Length, Length),
+        along: (f64, f64),
+        factor: f64,
+        winding: ArcSweep,
+        p: PyTarget,
+    ) -> Self {
+        Self {
+            c: pt(c),
+            along: Vec2::new(along.0, along.1),
+            factor,
+            winding,
+            p: Tgt::of(p),
+        }
+    }
+}
+
+impl Stretched {
+    /// The kernel's spec, ending at `p`.
+    fn ending<P>(self, p: P) -> pf::Stretched<f64, P> {
+        pf::Stretched {
+            c: self.c,
+            along: self.along,
+            factor: self.factor,
+            winding: self.winding.to_kernel(),
+            p,
         }
     }
 }
@@ -1092,6 +1140,21 @@ macro_rules! tangent_incoming {
     };
 }
 
+/// `ellipse_to` from the tip `$path`, in either of its rows.
+macro_rules! ellipse_leg {
+    ($py:expr, $path:expr, $spec:expr) => {{
+        let (path, spec, tol) = ($path, $spec, Tol::witness());
+        match spec.p {
+            Tgt::Point(p) => out_point($py, path.ellipse_to(spec.ending(p), tol)),
+            Tgt::Start => out_closed($py, path.ellipse_to(spec.ending(pf::Start), tol)),
+            Tgt::StartArriving => out_closed(
+                $py,
+                path.ellipse_to(spec.ending(pf::Start.arrives_tangent()), tol),
+            ),
+        }
+    }};
+}
+
 /// A `Point` state = {position}: the two flavors Rust distinguishes by
 /// type, written once.
 ///
@@ -1198,6 +1261,12 @@ macro_rules! point_state {
                     ),
                 ),
             }
+        }
+
+        /// An arc of an ellipse, a circle stretched along one direction:
+        /// `Stretched(c, along, factor, winding, p)`. `p=Start` closes.
+        fn ellipse_to(&self, py: Python<'_>, spec: Stretched) -> PyResult<Py<PyAny>> {
+            ellipse_leg!(py, self.0.clone(), spec)
         }
 
         /// The arc to `target` known by how it ARRIVES — `tangent_arc_to`'s
@@ -1741,6 +1810,16 @@ impl PathDirected {
             ),
         }
     }
+
+    /// The ellipse arc `spec` draws, its own departure checked against
+    /// the bound direction: `.tangent().ellipse_to(...)` is a smooth
+    /// joint into one.
+    fn ellipse_to(&self, py: Python<'_>, spec: Stretched) -> PyResult<Py<PyAny>> {
+        match &self.0 {
+            Directed::Plain(p) => ellipse_leg!(py, p.clone(), spec),
+            Directed::WithIncoming(p) => ellipse_leg!(py, p.clone(), spec),
+        }
+    }
 }
 
 // ------------------------------------------------------------------
@@ -1907,6 +1986,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Bulge>()?;
     m.add_class::<Via>()?;
     m.add_class::<Center>()?;
+    m.add_class::<Stretched>()?;
     m.add_class::<Radius>()?;
     m.add_class::<Sweep>()?;
     m.add_class::<ArcLen>()?;

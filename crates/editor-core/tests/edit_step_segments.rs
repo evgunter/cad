@@ -54,10 +54,11 @@ use std::collections::BTreeSet;
 use crate::corpus;
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CanonicalSegment, CapEnd, EvalOptions, Evaluation, Formula, LoopProgram, Node,
     ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
-    StepSegmentsError, ValuePayload, WrittenAt, evaluate, names::EntityKey, names::Entry,
+    StepSegmentsError, ValuePayload, WrittenAt, names::EntityKey, names::Entry,
 };
 use fixture::{insert, len, len2, on_frame, tol};
 use geom_core::Point2;
@@ -1208,9 +1209,11 @@ fn claim(j: usize, step: &Step<f64>) -> Claim {
         | Step::Turn(_) => Claim::Binds,
         Step::Fillet { .. } => Claim::Rounds,
         Step::Line(len) => Claim::Straight(*len),
-        Step::LineTo(t) | Step::ContinueTo(t) | Step::TangentArcTo(t) | Step::ArcOnto(t) => {
-            of_target(t)
-        }
+        Step::LineTo(t)
+        | Step::ContinueTo(t)
+        | Step::EllipseTo { target: t, .. }
+        | Step::TangentArcTo(t)
+        | Step::ArcOnto(t) => of_target(t),
         Step::ArcTo(spec) => of_spec(spec),
         Step::FarEndTo(p) => Claim::EndsAt(*p),
         Step::CloseTo => Claim::Closes,

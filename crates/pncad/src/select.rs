@@ -95,16 +95,17 @@
 pub use editor_core::{
     At, BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
     CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
-    EntityKind, EntityNamed, GeomPred, InterrogateError, JoinShape, KindMismatch, LeafRole,
+    EntityKind, EntityNamed, GeomPred, InterrogateError, JoinShape, KindMismatch, LeafRole, Level,
     MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NamingError, OpGroup, PieceRole,
-    PieceRun, ProfileEdgeRef, ProfilePieces, ProfileVertexRef, RimShare, RimSupport, RolePath,
-    RoleSeg, RunLine, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat,
-    SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, Spelled, SplitHalf,
-    StepId, SurfaceKindSet, TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces,
-    all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
-    edge_carrier_kind, edge_frame, edge_name, entity_measure, entity_pose, face_carrier_kind,
-    face_frame, face_name, family_entity, leaf_role, member_entity, member_table, meridian_vertex,
-    one_body, role_leaf, select, select_member, select_where, select_where_member, vertex_position,
+    PieceRun, ProfileEdgeRef, ProfilePieces, ProfileVertexRef, ReadIn, RimShare, RimSupport,
+    RolePath, RoleSeg, RunLine, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle,
+    SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, Spelled,
+    SplitHalf, StepId, SurfaceKindSet, TagPat, UnionNameShape, WayShape, Whose, all_bodies,
+    all_edges, all_faces, all_vertices, attribute, band, band_rim, boundary_corners, carried,
+    denotation, edge_carrier_kind, edge_frame, edge_name, entity_measure, entity_pose,
+    face_carrier_kind, face_frame, face_name, family_entity, leaf_role, member_entity,
+    member_table, meridian_vertex, one_body, role_leaf, select, select_member, select_where,
+    select_where_member, vertex_position,
 };
 /// The kernel contact FINDING — "this face pair would verify as this
 /// class" — the last part of a vocabulary this list already carried the
@@ -233,5 +234,5 @@ pub use editor_core::{
 // type.
 pub use editor_core::{
     AboutReference, ReadEdit, Resolution, ResolutionFailure, ResolveError, ResolveIndeterminate,
-    ResolveRefusal, RunCtx, resolve, stranded_at,
+    ResolveRefusal, RunCtx, resolve, resolve_underway, stranded_at,
 };
