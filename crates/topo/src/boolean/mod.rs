@@ -477,6 +477,13 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
             R::RowRegular => "whether a face leaves its edge in some direction all along it",
+            R::RowOrder => {
+                "whether an edge's faces meet alike whichever order their spline pieces end in at \
+                 one place on it"
+            }
+            R::RowPairings => {
+                "whether an edge's faces are read where many of their spline pieces end together"
+            }
             R::RowWay | R::RowSpan | R::RowSpanKept => return None,
         });
     }
@@ -3679,7 +3686,9 @@ pub enum PairRefusalSite {
     /// undecided witness, or a face whose boundary walk could not be
     /// read (R-unread). The site carries no refusal reason; the
     /// no-crossings path's [`BooleanError::FallbackExtentUnsupported`]
-    /// does.
+    /// does. A pair whose section's reading ran out of a cap is not
+    /// raised here: it refuses as its section does
+    /// ([`BooleanError::GermSectionUnbuilt`]).
     InteriorLoopGuard,
 }
 
@@ -4043,8 +4052,9 @@ pub fn forget_branches(on: bool) {
     strum_discriminants(name(SectionUnbuiltKind), derive(strum::EnumIter))
 )]
 pub enum SectionUnbuilt {
-    /// The pair's section refused at the glue door, decided: an operand
-    /// whose radius is not definitely positive.
+    /// The pair's section refused at the glue door with no margin in the
+    /// band: an operand whose radius is not definitely positive, say, or a
+    /// sweep out of the cells it may read.
     Refused(geom_brep::SectionError),
     /// The section's carry refused, decided. A carry that escalated or
     /// desynced is not this: it refuses as the decision and as the join's
@@ -4053,6 +4063,16 @@ pub enum SectionUnbuilt {
 }
 
 impl SectionUnbuilt {
+    /// The cap of the kernel's that ran out reading the section or
+    /// marching it, or `None` where no cap stopped it.
+    const fn ran_out(&self) -> Option<geom_core::work::RanOut> {
+        match self {
+            Self::Refused(geom_brep::SectionError::Spent(cap)) => Some(*cap),
+            Self::Refused(_) => None,
+            Self::Carry(refusal) => refusal.ran_out(),
+        }
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
@@ -5246,9 +5266,13 @@ pub enum BooleanError {
     /// refused at the glue door (an operand's radius not definitely
     /// positive) or it did not carry: a tangent component, which C7
     /// constructs and the section only classifies; a scalar at which the
-    /// general rung is not marched; or the march's own refusal.
+    /// general rung is not marched; or the march's own refusal. A face pair
+    /// whose section the certificates could not read whole for a cap of the
+    /// kernel's refuses so too, germs or none (`boolean::section_cert`'s
+    /// R-spent).
     ///
-    /// A limit: a section not built (row 2).
+    /// A limit: a section not built (row 2); or the kernel's own, where a
+    /// cap ran out ([`Self::refusal`]).
     GermSectionUnbuilt {
         /// The A-side germ face.
         a_face: FaceKey,
@@ -6461,6 +6485,12 @@ impl BooleanError {
             } => crate::merge_faces::undescribed_standing(cause.as_deref()),
             Self::EdgeInFace { gap, .. } if gap.is_defect() => Err(Aborts),
             Self::EdgeInFace { .. } => Ok(Refusal::Limit),
+            // A cap reached reading the section is never "not yet".
+            Self::GermSectionUnbuilt { why, .. } => Ok(if why.ran_out().is_some() {
+                Refusal::Unsettled
+            } else {
+                Refusal::Limit
+            }),
             Self::CrossingAtConeApex { .. }
             | Self::NormalAtConeApex { .. }
             | Self::VertexNearConeAxis { .. } => Ok(Refusal::of_apex()),
@@ -6490,7 +6520,6 @@ impl BooleanError {
             | Self::FallbackExtentUnsupported { .. }
             | Self::SpheresMeet { .. }
             | Self::GermFrameUnsupported { .. }
-            | Self::GermSectionUnbuilt { .. }
             | Self::GermSectionOpenConic { .. }
             | Self::NodeUnbuilt { .. }
             | Self::JoinCarrierUnsupported { .. }
@@ -9785,6 +9814,21 @@ pub(crate) enum RestTangent<T: Real> {
         /// The extent the touch along it is read over ([`touch_reach_of`]).
         reach: contact_verify::TouchReach<T>,
     },
+}
+
+/// What a search for tangent lines makes of the pair: clear where the two
+/// faces are decided to share no span of one, standing where one may lie in
+/// both, and unread where no reading of the two carriers is built.
+impl<T: Real> From<RestTangent<T>> for geom_core::k_stats::CandidateRead {
+    fn from(rest: RestTangent<T>) -> Self {
+        match rest {
+            RestTangent::Apart
+            | RestTangent::NotTangent(_)
+            | RestTangent::NoLocus { skew: true } => Self::Clear,
+            RestTangent::Locus { .. } => Self::Stands,
+            RestTangent::NoLocus { skew: false } => Self::Unread,
+        }
+    }
 }
 
 /// **A face–face record on two carriers, read at rest** (C3): the
