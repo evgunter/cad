@@ -111,9 +111,6 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             .collect();
         let largest = |q: &Point3<T>| mid(q.x).abs().max(mid(q.y).abs()).max(mid(q.z).abs());
         let size = (self.control().iter().map(largest)).fold(largest(&p), f64::max);
-        if !off.is_finite() {
-            return (run, read);
-        }
         let wanted = |off: f64| off * NEARER_SHARE - RESOLVED * size;
         let degrees = [self.knot_values_u().degree(), self.knot_values_v().degree()];
         let (_, nv) = self.control_counts();
