@@ -14,7 +14,7 @@ use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::k_stats::check_unlogged;
 use geom_core::{Band, Interval, Sign};
 
-use super::sweep::{EXCLUDED, certified_metres, in_band};
+use super::sweep::{CellRead, certified_metres, in_band};
 use crate::intersect::SectionError;
 use crate::ssi::boundary::{ChartEnd, SIDES};
 use crate::ssi::enclose::{ChartPhi, NurbsBoxes, UvWindow};
@@ -131,7 +131,7 @@ fn stretches(
 )]
 fn steers_past(metres: Interval, band: Band) -> bool {
     matches!(
-        check_unlogged(EXCLUDED, metres, band, "F58"),
+        check_unlogged(CellRead::Excluded, metres, band, "F58"),
         Ok(Sign::Positive | Sign::Negative)
     )
 }

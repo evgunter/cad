@@ -72,57 +72,47 @@
 
 use std::borrow::Cow;
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, NonzeroSign, Real, Sign, Vec3};
 
 use geom::{Curve3, Surface};
 
-/// The name each piece's crossing is decided under: the sine bounded off
-/// zero, levered over the least arm over its piece.
-pub const CONTACT_CROSSING: &str = "contact_crossing";
-
-/// The name each piece's touch is decided under: the sine bounded within
-/// the band, levered over the greatest arm over its piece.
-pub const CONTACT_TOUCH: &str = "contact_touch";
-
-/// The decision of which side of a cone's apex plane an end of a ruling
-/// keeps ([`along`]).
-pub const CONTACT_APEX: &str = "contact_ruling_apex";
-
-/// The decision of whether a spindle's carrier is one of its meridians
-/// ([`Field::Meridian`]).
-pub const CONTACT_MERIDIAN: &str = "contact_meridian";
-
-/// The row a touch is refused under where its readings at the reach's
-/// bounds from below and from above disagree ([`crate::decide_at_reach`]).
-pub const CONTACT_TOUCH_STRADDLE: &str = "contact_touch_straddle";
+geom_core::decisions! {
+    /// How two faces meet along an edge, over the whole of it.
+    pub enum ContactRead {
+        /// A piece crosses: the sine is off zero, at the edge's least
+        /// arm.
+        Crossing,
+        /// A piece touches: the sine is zero, at the edge's greatest
+        /// arm.
+        Touch,
+        /// Which side of a cone's apex plane an end of a ruling
+        /// keeps.
+        RulingApex,
+        /// A spindle's carrier is one of its meridians.
+        Meridian,
+        /// A touch's readings at the reach's two bounds disagree.
+        TouchStraddle,
+        /// An end piece's first order is not zero.
+        EndOrder,
+        /// A spline wall's row lies on the plane it meets.
+        RowOnPlane,
+        /// Which way a spline wall's row runs.
+        RowWay,
+        /// Where a knot of the row lies against the edge's span.
+        RowSpan,
+        /// A row, and each chart that leaves it, has a direction over a
+        /// knot span: how far each runs.
+        RowRegular,
+    }
+}
 
 /// A touch's rows at the reach: a touch and a crossing are two actions.
-const CONTACT_TOUCH_ROWS: crate::ReachRows<crate::EverySign> = crate::ReachRows {
-    name: CONTACT_TOUCH,
-    straddle: CONTACT_TOUCH_STRADDLE,
+const CONTACT_TOUCH_ROWS: crate::ReachRows<ContactRead, crate::EverySign> = crate::ReachRows {
+    name: ContactRead::Touch,
+    straddle: ContactRead::TouchStraddle,
     acts: crate::EverySign,
 };
-
-/// The decision of an end piece's first order not zero ([`end_read`]):
-/// the sine's quotient by that order at the end, bounded off zero.
-pub const CONTACT_END_ORDER: &str = "contact_end_order";
-
-/// The decision that a spline wall's row lies on the plane it meets
-/// ([`plane_cover`]): its distance from the plane, bounded over each knot
-/// span, within the band.
-pub const CONTACT_ROW_ON_PLANE: &str = "contact_row_on_plane";
-
-/// The decision of which way an edge runs along a spline wall's row
-/// ([`net_cover`]): the length it runs, signed.
-pub const CONTACT_ROW_WAY: &str = "contact_row_way";
-
-/// The decision of a knot span's place against an end of the edge
-/// ([`net_cover`]): the length along the row between them.
-pub const CONTACT_ROW_SPAN: &str = "contact_row_span";
-
-/// The decision that a row, and each chart that leaves it, has a direction
-/// over a knot span ([`Regular`]): how far each runs, past the band.
-pub const CONTACT_ROW_REGULAR: &str = "contact_row_regular";
 
 /// How many times the cover halves a piece it cannot decide.
 const DEPTH: u8 = 10;
@@ -755,7 +745,7 @@ enum Regular {
 }
 
 impl Regular {
-    /// Decided past the band ([`CONTACT_ROW_REGULAR`]) in metres: how far
+    /// Decided past the band ([`ContactRead::RowRegular`]) in metres: how far
     /// the row runs over the span, and how far each chart leaves it square
     /// to it, `|Bn × Dn| / |Bn|`, from the squares `run` and `normals` of
     /// `Bn` and each `Bn × Dn`, over the row's `weight`². The greatest
@@ -772,16 +762,20 @@ impl Regular {
             .map(|n| (top(n) / along).sqrt())
             .fold(along.sqrt(), T::min);
         let read = read_in_turn(
-            CONTACT_ROW_REGULAR,
+            ContactRead::RowRegular,
             [least / top(weight).powi(2)],
             |length| {
                 Ok::<_, core::convert::Infallible>(
-                    crate::dihedral::decide_positive(CONTACT_ROW_REGULAR, Margin::of(length), band)
-                        .map(|_| Sign::Positive)
-                        .map_err(|cause| Ended {
-                            ending: cause.into(),
-                            report: (),
-                        }),
+                    crate::dihedral::decide_positive(
+                        ContactRead::RowRegular,
+                        Margin::of(length),
+                        band,
+                    )
+                    .map(|_| Sign::Positive)
+                    .map_err(|cause| Ended {
+                        ending: cause.erased().into(),
+                        report: (),
+                    }),
                 )
             },
         );
@@ -792,7 +786,7 @@ impl Regular {
             Err(Unanswered::Escalated { escalation, .. }) => Self::Undecided(escalation),
             // reader_door: refusal — as above, with no margin to hand on
             Err(Unanswered::Unrecorded { .. }) => {
-                Self::Undecided(crate::dihedral_side::unread(CONTACT_ROW_REGULAR, band))
+                Self::Undecided(crate::dihedral_side::unread(ContactRead::RowRegular, band))
             }
         }
     }
@@ -1200,7 +1194,8 @@ fn touch<T: Decide>(
         crate::Levered::first_hull_bound(magnitude),
         touching,
         band,
-    )?;
+    )
+    .map_err(Escalation::erased)?;
     Ok(match decided.sign {
         Sign::Zero => geom_core::k_stats::Magnitude::Zero,
         Sign::Positive | Sign::Negative => geom_core::k_stats::Magnitude::Positive,
@@ -1235,9 +1230,11 @@ fn factor_crosses<T: Decide>(
     let arm = f
         .crossing
         .get()
-        .ok_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band))?;
+        .ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))?;
     let margin = Margin::levered(x, arm).hull_bound();
-    crate::dihedral::decide_positive(CONTACT_CROSSING, margin, band)
+    crate::dihedral::decide_positive(ContactRead::Crossing, margin, band)
+        .map(|_| ())
+        .map_err(Escalation::erased)
 }
 
 /// **The crossing's sign over `factors`**: positive, then negative, each
@@ -1252,7 +1249,7 @@ fn crossing_sign<T: Decide>(
     band: Band,
 ) -> Option<NonzeroSign> {
     let read = geom_core::k_stats::read_in_turn(
-        CONTACT_CROSSING,
+        ContactRead::Crossing,
         [Sign::Positive, Sign::Negative],
         |sign| {
             Ok::<_, core::convert::Infallible>(
@@ -1306,7 +1303,7 @@ fn classify<T: Decide>(
         return PieceRead::Crossing(sign);
     }
     PieceRead::Undecided(
-        cause.unwrap_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band)),
+        cause.unwrap_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band)),
     )
 }
 
@@ -1315,7 +1312,7 @@ fn classify<T: Decide>(
 /// band, as a distance within ε of the vertex (their part of the form
 /// bounded over the piece and decided a touch at `conceding`),
 /// and the quotient by the next order decided off zero
-/// (`"contact_end_order"`), with the crease's sign. Order one, then two.
+/// (`geom_brep::ContactRead::EndOrder`), with the crease's sign. Order one, then two.
 /// In Bernstein form the quotient is exact:
 /// `Bᵢⁿ(x) = C(n,i)/C(n−k,i−k)·xᵏ·Bᵢ₋ₖⁿ⁻ᵏ(x)` for `i ≥ k`. Answers the
 /// sign and the order it was read at; `None` where the lower orders are not
@@ -1357,22 +1354,22 @@ fn end_read_factor<T: Decide>(
         let (lo, hi) = quotient.hull();
         // The quotient's sign, tried positive (its least bounded off zero)
         // and then negative (its greatest): the reader door's question,
-        // which records its answer once. Every `CONTACT_END_ORDER`
+        // which records its answer once. Every `ContactRead::EndOrder`
         // decision is one of its attempts, so the door's name is the
         // decision's.
         let read = geom_core::k_stats::read_in_turn(
-            CONTACT_END_ORDER,
+            ContactRead::EndOrder,
             [(Sign::Positive, lo), (Sign::Negative, -hi)],
             |(sign, x)| {
                 Ok::<_, core::convert::Infallible>(
                     crate::dihedral::decide_positive(
-                        CONTACT_END_ORDER,
+                        ContactRead::EndOrder,
                         Margin::levered(x * norms.least, arm).hull_bound(),
                         band,
                     )
                     .map(|_| sign)
                     .map_err(|cause| geom_core::k_stats::Ended {
-                        ending: cause.into(),
+                        ending: cause.erased().into(),
                         report: (),
                     }),
                 )
@@ -1573,7 +1570,7 @@ pub(crate) fn decide_cover<T: Decide>(
 ) -> Result<Contact<T>, Indeterminate> {
     let origins = first.iter().map(|p| p.origin);
     let (Some(first_origin), Some(last_origin)) = (origins.clone().min(), origins.max()) else {
-        return Err(crate::dihedral_side::unread(CONTACT_TOUCH, band));
+        return Err(crate::dihedral_side::unread(ContactRead::Touch, band));
     };
     // The ends of the edge a piece touches, in the cover's order.
     let ends = |p: &Piece<T>| {
@@ -1659,7 +1656,7 @@ pub(crate) fn decide_cover<T: Decide>(
         return Err(cause);
     }
     let Some((_, verdict)) = read.first() else {
-        return Err(crate::dihedral_side::unread(CONTACT_TOUCH, band));
+        return Err(crate::dihedral_side::unread(ContactRead::Touch, band));
     };
     // The verdict's closest call: the least crossing, or the greatest
     // touch. Each piece was decided at its own arms, so recording it
@@ -1863,7 +1860,7 @@ fn runs_over<T: Real>(breaks: &[T], speeds: &[T], (u0, u1): (T, T)) -> Vec<T> {
 ///
 /// # Errors
 ///
-/// A length in band ([`CONTACT_ROW_SPAN`]), which a bound far above its
+/// A length in band ([`ContactRead::RowSpan`]), which a bound far above its
 /// length can be; and an edge every span of which is left out.
 fn spans_within<T: Decide>(
     breaks: &[T],
@@ -1873,8 +1870,9 @@ fn spans_within<T: Decide>(
 ) -> Result<[(usize, T); 2], Indeterminate> {
     use geom_core::Sign;
     let past = |x: T| {
-        crate::dihedral::decide(CONTACT_ROW_SPAN, Margin::of(x), band)
+        crate::dihedral::decide(ContactRead::RowSpan, Margin::of(x), band)
             .map(|sign| sign == Sign::Positive)
+            .map_err(Escalation::erased)
     };
     let inside = runs_over(breaks, speeds, (ua, ub));
     // The first span, in `order`, that the edge runs past the band to.
@@ -1886,12 +1884,12 @@ fn spans_within<T: Decide>(
                 return Ok(j);
             }
         }
-        Err(crate::dihedral_side::unread(CONTACT_ROW_SPAN, band))
+        Err(crate::dihedral_side::unread(ContactRead::RowSpan, band))
     };
     let first = reached(&mut (0..inside.len()))?;
     let last = reached(&mut (0..inside.len()).rev())?;
     if first > last {
-        return Err(crate::dihedral_side::unread(CONTACT_ROW_SPAN, band));
+        return Err(crate::dihedral_side::unread(ContactRead::RowSpan, band));
     }
     // How much of span `j`, a parameter, lies outside the edge before `ua`
     // and after `ub`.
@@ -2113,7 +2111,7 @@ enum Field<T: Real> {
 /// carrier is its meridian where the carrier is a circle whose plane holds
 /// the axis, whose centre lies off the centre square to the axis by `|R|`,
 /// and whose radius is `r`, each decided within the band
-/// (`"contact_meridian"`, one decision on the greatest of the four
+/// (`geom_brep::ContactRead::Meridian`, one decision on the greatest of the four
 /// departures); one decided off it reads `∇F`, signed, whatever the
 /// others read.
 ///
@@ -2156,7 +2154,9 @@ fn field<T: Decide>(
     ]
     .into_iter()
     .fold(T::zero(), |m, x| m.max(x.abs()));
-    match crate::dihedral::decide_magnitude(CONTACT_MERIDIAN, Margin::of(departure), band)? {
+    match crate::dihedral::decide_magnitude(ContactRead::Meridian, Margin::of(departure), band)
+        .map_err(Escalation::erased)?
+    {
         geom_core::k_stats::Magnitude::Zero => Ok(Field::Meridian(centre)),
         geom_core::k_stats::Magnitude::Positive => Ok(signed),
     }
@@ -2169,7 +2169,7 @@ fn field<T: Decide>(
 /// the parameter and vanishes at the apex. The cone's normal there is held
 /// as the sum of the gradients at the line's two ends, each a
 /// non-negative multiple of it unless the apex lies inside the piece: the
-/// ends' heights along the axis from the apex (`"contact_ruling_apex"`)
+/// ends' heights along the axis from the apex (`geom_brep::ContactRead::RulingApex`)
 /// decided of one sign, or one of them zero, the end at the apex. The
 /// sum is as long as the longer of the two, the end farther from the
 /// apex. The piece has no gradient (`Ok(None)`) where they are of
@@ -2213,8 +2213,12 @@ fn along<T: Decide>(
     // The side of the apex plane each end of the line keeps.
     let side = |k: usize| -> Result<Sign, Indeterminate> {
         let p = geom_core::Point3::new(h.x[0].0[k], h.x[1].0[k], h.x[2].0[k]);
-        let decided =
-            crate::dihedral::decide_reported(CONTACT_APEX, Margin::of((p - apex).dot(axis)), band)?;
+        let decided = crate::dihedral::decide_reported(
+            ContactRead::RulingApex,
+            Margin::of((p - apex).dot(axis)),
+            band,
+        )
+        .map_err(Escalation::erased)?;
         Ok(decided.sign)
     };
     let apex = match (side(0)?, side(last)?) {
@@ -2534,8 +2538,8 @@ struct Forms<T> {
 /// # Errors
 ///
 /// Where the edge is not decided to run past the band along the row
-/// ([`CONTACT_ROW_WAY`]), or a knot span's place against its ends is in
-/// band ([`CONTACT_ROW_SPAN`]).
+/// ([`ContactRead::RowWay`]), or a knot span's place against its ends is in
+/// band ([`ContactRead::RowSpan`]).
 pub(crate) fn net_cover<T: Decide>(
     [(plus, image_plus), (minus, image_minus)]: [(&geom::NurbsSurface<T>, &crate::Pcurve<T>); 2],
     (t0, t1): (T, T),
@@ -2591,7 +2595,7 @@ enum Partner<'a, T: Real> {
 /// the plus face's where `plane_plus`. A plane's normal is one vector
 /// everywhere, so this is the dihedral's sine at the wall's own points of
 /// the edge, where the row is decided within the band of the plane on
-/// each knot span (`"contact_row_on_plane"`), so the plane holds them
+/// each knot span (`geom_brep::ContactRead::RowOnPlane`), so the plane holds them
 /// within the band too.
 ///
 /// `None` where the image is no iso row ([`RowRun`]) along a domain side of the
@@ -2631,16 +2635,17 @@ fn net_pieces<T: Decide>(
     band: Band,
 ) -> Result<Vec<Piece<T>>, Indeterminate> {
     let knots = plus.chart.knot_values_u();
-    let unread = || crate::dihedral_side::unread(CONTACT_CROSSING, band);
+    let unread = || crate::dihedral_side::unread(ContactRead::Crossing, band);
     let plus_rows = [plus.row(0), plus.row(1)];
     let spans = plus
         .row_curve()
         .and_then(|row| RowSpans::of(&row))
-        .ok_or_else(|| crate::dihedral_side::unread(CONTACT_ROW_WAY, band))?;
+        .ok_or_else(|| crate::dihedral_side::unread(ContactRead::RowWay, band))?;
     // Which way the edge runs along the row, read as the length it runs.
     let ends = (run.at(t0), run.at(t1));
     let way =
-        crate::dihedral::decide_nonzero(CONTACT_ROW_WAY, Margin::of(spans.length(ends)), band)?;
+        crate::dihedral::decide_nonzero(ContactRead::RowWay, Margin::of(spans.length(ends)), band)
+            .map_err(Escalation::erased)?;
     // The sine is read as `(N₊ × N₋)·C′`: the posed charts' normals
     // turned back to the faces' own, and `C′` along the carrier. A plane
     // that is the plus face swaps the order.
@@ -2685,10 +2690,11 @@ fn net_pieces<T: Decide>(
             let gap = lo.abs().max(hi.abs()) / least;
             let gap = Margin::of(gap).hull_bound();
             // question-mark: not-a-search — every span of the row must lie on the plane.
-            if crate::dihedral::decide_magnitude(CONTACT_ROW_ON_PLANE, gap, band)?
+            if crate::dihedral::decide_magnitude(ContactRead::RowOnPlane, gap, band)
+                .map_err(Escalation::erased)?
                 != geom_core::k_stats::Magnitude::Zero
             {
-                return Err(crate::dihedral_side::unread(CONTACT_ROW_ON_PLANE, band));
+                return Err(crate::dihedral_side::unread(ContactRead::RowOnPlane, band));
             }
         }
         // The span's forms, `None` past the degree a product is exact at.
@@ -3895,7 +3901,7 @@ mod tests {
     }
 
     /// **Each margin of a cover is decided as what it is**: a bound over
-    /// its piece, or a quantity ([`CONTACT_ROW_REGULAR`], a quotient of two
+    /// its piece, or a quantity ([`ContactRead::RowRegular`], a quotient of two
     /// bounds from above). Three walls on the floor along the `x` axis, one
     /// flat, one leaning, one leaning up from the floor at the edge's
     /// start, the reach's two bounds unequal. The instrument counts the
@@ -3939,15 +3945,18 @@ mod tests {
                 }
             });
             for (name, asks) in [
-                (CONTACT_TOUCH, Asks::HullBound),
-                (CONTACT_CROSSING, Asks::HullBound),
-                (CONTACT_END_ORDER, Asks::HullBound),
-                (CONTACT_ROW_ON_PLANE, Asks::HullBound),
-                (CONTACT_ROW_REGULAR, Asks::Value),
+                (ContactRead::Touch, Asks::HullBound),
+                (ContactRead::Crossing, Asks::HullBound),
+                (ContactRead::EndOrder, Asks::HullBound),
+                (ContactRead::RowOnPlane, Asks::HullBound),
+                (ContactRead::RowRegular, Asks::Value),
             ] {
-                let mut of = decisions.iter().filter(|d| d.predicate == name).peekable();
-                assert!(of.peek().is_some(), "{name}: no wall decided it");
-                assert!(of.all(|d| d.asks == asks), "{name}: not {asks:?}");
+                let mut of = decisions
+                    .iter()
+                    .filter(|d| d.predicate == name.key())
+                    .peekable();
+                assert!(of.peek().is_some(), "{name:?}: no wall decided it");
+                assert!(of.all(|d| d.asks == asks), "{name:?}: not {asks:?}");
             }
             let bounds: Vec<_> = decisions
                 .into_iter()
@@ -3969,7 +3978,7 @@ mod tests {
     #[test]
     fn a_cover_records_the_piece_closest_to_the_band() {
         let within = 0.1 * band().zero();
-        for (lean, name) in [(1.0, CONTACT_CROSSING), (within, CONTACT_TOUCH)] {
+        for (lean, name) in [(1.0, ContactRead::Crossing), (within, ContactRead::Touch)] {
             // The closest call on the first span, and on the second. The
             // verdict's record is the last decision: nothing follows it.
             for lean in [[lean, lean, 0.5 * lean], [0.5 * lean, lean, lean]] {
@@ -3985,18 +3994,22 @@ mod tests {
                 };
                 let ((got, decisions), _) =
                     geom_core::sym::with_session(budget, || geom_core::sym::revalue::record(run));
-                assert!(got.is_ok(), "{name}: {got:?}");
+                assert!(got.is_ok(), "{name:?}: {got:?}");
                 let read: Vec<f64> = decisions
                     .iter()
-                    .filter(|d| d.predicate == name && d.sign != Some(Sign::Negative))
+                    .filter(|d| d.predicate == name.key() && d.sign != Some(Sign::Negative))
                     .filter_map(|d| d.value)
                     .collect();
                 let (least, most) = read
                     .iter()
                     .fold((f64::MAX, f64::MIN), |(l, m), &x| (l.min(x), m.max(x)));
-                assert!(least < most, "{name}: the two spans read apart");
-                let closest = if name == CONTACT_TOUCH { most } else { least };
-                assert_eq!(read.last(), Some(&closest), "{name}, {lean:?}: {read:?}");
+                assert!(least < most, "{name:?}: the two spans read apart");
+                let closest = if name == ContactRead::Touch {
+                    most
+                } else {
+                    least
+                };
+                assert_eq!(read.last(), Some(&closest), "{name:?}, {lean:?}: {read:?}");
             }
         }
     }
@@ -4352,7 +4365,11 @@ mod tests {
                 let cause = Row::of(&knots, &x, ends)
                     .crease::<T>()
                     .expect_err("an edge within the band along the row");
-                assert_eq!(cause.predicate, Some(CONTACT_ROW_WAY), "{x:?}: {cause:?}");
+                assert_eq!(
+                    cause.predicate,
+                    Some(ContactRead::RowWay.key()),
+                    "{x:?}: {cause:?}"
+                );
             }
         }
         case::<f64>();

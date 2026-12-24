@@ -14,12 +14,12 @@ A margin that bounds a form over a stretch is a maximum over many coefficients, 
 
 **The other hull bounds are decided as values:**
 
-- `ssi_hull_sup` (`crates/geom-brep/src/edge_nurbs.rs`, `crates/geom-brep/src/ssi/certify.rs`), and `ssi_hull_sup_chart` beside it
-- `tangent_gap_hull_sup` (`crates/geom-brep/src/certify.rs`)
-- `section_nurbs_plane_hull` (`crates/geom-brep/src/pair_section/spline_implicit.rs`)
-- `wedge_chart_span` (`crates/geom-brep/src/edge_wedge.rs`)
+- `SectionLimbRead::HullSup` (`crates/geom-brep/src/edge_nurbs.rs`, `crates/geom-brep/src/ssi/certify.rs`), and `SectionLimbRead::HullSupChart` beside it
+- `CertifyRead::TangentGapHullSup` (`crates/geom-brep/src/certify.rs`)
+- `NurbsSectionRead::PlaneHull` (`crates/geom-brep/src/pair_section/spline_implicit.rs`)
+- `WedgeChartRead::Span` (`crates/geom-brep/src/edge_wedge.rs`)
 
-They were left because some of their readers use the mark: `Recorded::of` (`crates/geom-brep/src/recorded.rs`) counts a proven residual as nothing, and `edge_nurbs.rs`'s tests hold a proven `ssi_hull_sup`. Each has to be read before it moves. None was timed.
+They were left because some of their readers use the mark: `Recorded::of` (`crates/geom-brep/src/recorded.rs`) counts a proven residual as nothing, and `edge_nurbs.rs`'s tests hold a proven `SectionLimbRead::HullSup`. Each has to be read before it moves. None was timed.
 
 The contact reader's own touch over a wide parameter is `a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes`.
 

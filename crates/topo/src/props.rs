@@ -478,7 +478,7 @@ impl std::error::Error for MassPropsError {}
 /// moves no geometry and conserves χ, and running it on a body whose
 /// cylindrical walls are authored as rectangular sub-faces produces a
 /// structurally valid body carrying a plus-shaped iso domain, which
-/// the closed forms refuse (`props_rim_level`, S58). A refusal here is
+/// the closed forms refuse (`geom_brep::RimRead::Level`, S58). A refusal here is
 /// D2-addendum row 2 for that arm — valid input, lane not built — not
 /// a claim about the body's integrity. See
 /// [`ValidationError::VolumeUncomputable`](crate::ValidationError)'s
@@ -3048,7 +3048,7 @@ mod face_walk_composition_tests {
     }
 
     /// A detached run that records exactly one verdict, under `name`.
-    fn one_verdict_as(name: &'static str) -> Detached {
+    fn one_verdict_as<N: geom_core::decision::Names>(name: N) -> Detached {
         detached(|| {
             let _ = crate::validate::decide(name, Margin::of(1.0f64), band());
         })
@@ -5101,7 +5101,7 @@ impl<T: Real> FaceRun<T> {
     }
 
     /// **The face's extent gate where a resolution is met**
-    /// (`props_quad_face_extent`, [`geom_brep::props::quad::cell_face_extent`]):
+    /// (`geom_brep::QuadRead::FaceExtent`, [`geom_brep::props::quad::cell_face_extent`]):
     /// a rectangle face's area, read with its reading, metered over its
     /// boundary. A one-cell lane's face asks it of a round it accepts,
     /// which no walk does (`work/quad/no-walk-asks-the-face-extent-gate.md`).
@@ -7110,7 +7110,7 @@ pub enum ShellClassifyError {
 }
 
 /// The side read off a ray aimed at one of a shell's or a solid's faces
-/// (`side_at_infinity_order`): its margin is the gap along the ray
+/// (`SideAtInfinityRead::Order`): its margin is the gap along the ray
 /// between the two faces it met first, a magnitude, and it passes on a
 /// definite gap. One decision and one lever, at rest and at a boolean's
 /// door alike (`BooleanDecision::ShellRole`).
@@ -7682,7 +7682,7 @@ pub(crate) enum RoleWalkRefusal {
 /// - point containment's side at infinity (`solid_contain`'s
 ///   `at_infinity_side`): the selection's faces, measured in closed form
 ///   only (at a dual, at its base through its lane), under its own name
-///   (`bool_point_in_solid_infinity_enclosure`), so its refusals read apart.
+///   (`SolidPointRead::AtInfinityEnclosure`), so its refusals read apart.
 ///
 /// What the certificate it hands back claims, beside the role:
 ///
@@ -12023,7 +12023,7 @@ mod lifted_pass_rows {
     ///
     /// Red where the lifted pass runs on the log (`unlogged` taken out
     /// of `lifted_closed_form`): the wall's premises are recorded,
-    /// `props_circle_axis_class` first.
+    /// `geom_brep::FaceRead::CircleAxisClass` first.
     #[test]
     fn the_lifted_pass_records_nothing_on_the_log() {
         let tol = Tol::witness();

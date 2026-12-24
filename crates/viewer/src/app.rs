@@ -20435,10 +20435,10 @@ mod properties_pane_tests {
     /// **Delta-4: a reader stranded by a delete is said without its
     /// read's id**: the plate's profile deleted by the document's door
     /// (the viewer's delete cascades) and the file opened leaves the extrude
-    /// reading a variable no live operation defines, refused
-    /// `NodeErrorKind::UnresolvedRead`, whose words format the read's
-    /// `VarId` through `Display` (`#<ordinal>:<16 hex>`). The extrude
-    /// selected, every frame is read by the harness's tag check; the
+    /// reading a profile that was deleted, refused
+    /// `NodeErrorKind::UnresolvedRead`, whose words with no document
+    /// format the read's `VarId` through `Display` (`#<ordinal>:<16
+    /// hex>`). The extrude selected, every frame is read by the harness's tag check; the
     /// status line and the node's error as the viewer speaks it are read
     /// here too.
     #[test]
@@ -20474,7 +20474,7 @@ mod properties_pane_tests {
         assert!(
             painted
                 .iter()
-                .any(|(run, _)| run.contains("no live operation defines")),
+                .any(|(run, _)| run.contains("reads a profile that was deleted")),
             "premise: the stranded extrude's refusal is said in plain view: {painted:?}"
         );
         let id = |text: &str| {
