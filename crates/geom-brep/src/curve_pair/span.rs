@@ -875,7 +875,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// The gap is `t − t0` from the start and `t1 − t` from the stop, so it
     /// is positive inside the span and negative past that end. It is
     /// metered at a bound on the carrier's speed over the gap itself
-    /// ([`geom::carrier_speed::speed_between`]), never at the speed at `t`
+    /// ([`geom::carrier_speed::speed_inf_between`] and its twin above), never at the speed at `t`
     /// alone, which bounds no arc over the gap. Which bound is the reader's
     /// to name:
     /// - [`GapMeter::Clear`] meters at the inf: it under-reads the arc, so
@@ -920,10 +920,10 @@ impl<'a, T: Decide> Span<'a, T> {
                 (at, at - t)
             }
         };
-        let (inf, sup) = geom::carrier_speed::speed_between(self.carrier, t, at);
+        use geom::carrier_speed::{speed_inf_between, speed_sup_between};
         match meter {
-            GapMeter::Clear => Margin::metered(gap, inf),
-            GapMeter::Within => Margin::metered_sup(gap, sup),
+            GapMeter::Clear => Margin::metered(gap, speed_inf_between(self.carrier, t, at)),
+            GapMeter::Within => Margin::metered_sup(gap, speed_sup_between(self.carrier, t, at)),
         }
     }
 

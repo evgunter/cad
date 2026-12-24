@@ -4621,7 +4621,7 @@ impl<T: Decide> CarriedComponent<T> {
             Ok(Sign::Negative) => self.span.0,
             _ => return None,
         };
-        let sup = geom::carrier_speed::speed_between(&self.carrier, t, end).1;
+        let sup = geom::carrier_speed::speed_sup_between(&self.carrier, t, end);
         matches!(
             decide(
                 SectionSiteRead::SiteFootAtEnd,

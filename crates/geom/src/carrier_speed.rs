@@ -47,9 +47,9 @@ pub fn speed_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<T> {
 /// at `f64` they are the same expressions in round-to-nearest, not a
 /// bound at extreme weights.
 ///
-/// **For a reader of both.** On a spline each half is a pass over its
-/// whole net on the first read, so a reader of one half asks
-/// [`speed_inf`] or [`speed_sup`].
+/// **A reader of one half asks [`speed_inf`] or [`speed_sup`]**: on a
+/// spline each half is a pass over the whole net, taken where the curve
+/// does not hold it yet.
 pub fn speed_range<T: SpanLocate>(carrier: &crate::Curve3<T>) -> (InfSpeed<T>, SupSpeed<T>) {
     Kind::of(carrier).range()
 }
@@ -124,8 +124,9 @@ const DEFECT_ROUNDING: f64 = 1.0 / (1u64 << 46) as f64;
 
 /// **Bounds on `|C′|` over the window of parameters within `reach` of
 /// `m`**: the one home of the window bound, which [`turn_defect_speed_hi`]
-/// and [`turn_defect_speed_lo`] read over a turn's defect and a span's
-/// end gap reads over the gap (`geom_brep::curve_pair::Span::end_gap`).
+/// and [`turn_defect_speed_lo`] read over a turn's defect and
+/// [`speed_inf_between`] and [`speed_sup_between`] over a stretch. This
+/// is its inf, and [`window_sup`] its sup.
 ///
 /// On a conic [`accel_hi`] (the larger semi-axis) bounds `|C″|`, so how
 /// fast `|C′|` moves: the speed at `m`, less or plus it times `reach`, held within
@@ -138,42 +139,53 @@ const DEFECT_ROUNDING: f64 = 1.0 / (1u64 << 46) as f64;
 ///
 /// `reach` is the caller's, rounding included: a reader whose `m` is
 /// itself rounded widens it, as [`turn_defect`] does.
-pub fn window_speed<T: SpanLocate>(
-    carrier: &crate::Curve3<T>,
-    m: T,
-    reach: T,
-) -> (InfSpeed<T>, SupSpeed<T>) {
+fn window_inf<T: SpanLocate>(carrier: &crate::Curve3<T>, (m, reach): (T, T)) -> InfSpeed<T> {
     let kind = Kind::of(carrier);
     match kind {
-        Kind::Conic(c) => (
-            InfSpeed::new((c.speed_at(m) - kind.accel_hi() * reach).max(c.speed_lo())),
-            SupSpeed::new((c.speed_at(m) + kind.accel_hi() * reach).min(c.speed_hi())),
-        ),
+        Kind::Conic(c) => {
+            InfSpeed::new((c.speed_at(m) - kind.accel_hi() * reach).max(c.speed_lo()))
+        }
+        kind => kind.inf(),
+    }
+}
+
+/// [`window_inf`]'s twin above.
+fn window_sup<T: SpanLocate>(carrier: &crate::Curve3<T>, (m, reach): (T, T)) -> SupSpeed<T> {
+    let kind = Kind::of(carrier);
+    match kind {
+        Kind::Conic(c) => {
+            SupSpeed::new((c.speed_at(m) + kind.accel_hi() * reach).min(c.speed_hi()))
+        }
         Kind::Spiric {
             major,
             minor,
             offset,
-        } => (
-            InfSpeed::new(minor),
-            SupSpeed::new(crate::spiric_window_rate_bounds((major, minor, offset), m, reach).0),
-        ),
-        kind => kind.range(),
+        } => SupSpeed::new(crate::spiric_window_rate_bounds((major, minor, offset), m, reach).0),
+        kind => kind.sup(),
     }
 }
 
-/// **Bounds on `|C′|` over every parameter between `a` and `b`**, in
-/// either order: [`window_speed`] about their middle, over half their gap
-/// with [`DEFECT_ROUNDING`]'s allowance for the middle's rounding, as
-/// [`turn_defect`] widens its own.
-pub fn speed_between<T: SpanLocate>(
-    carrier: &crate::Curve3<T>,
-    a: T,
-    b: T,
-) -> (InfSpeed<T>, SupSpeed<T>) {
+/// The window from `a` to `b`, in either order, as its middle and its
+/// reach: half their gap, with [`DEFECT_ROUNDING`]'s allowance for the
+/// middle's rounding, as [`turn_defect`] widens its own.
+fn between<T: Real>(a: T, b: T) -> (T, T) {
     let half = T::from_f64(0.5);
     let m = (a + b) * half;
     let reach = (b - a).abs() * half + (T::one() + m.abs()) * T::from_f64(DEFECT_ROUNDING);
-    window_speed(carrier, m, reach)
+    (m, reach)
+}
+
+/// **A bound from below on `|C′|` over every parameter between `a` and
+/// `b`**, in either order: a conic's over that stretch, every other
+/// carrier's over the whole of it ([`speed_inf`]).
+pub fn speed_inf_between<T: SpanLocate>(carrier: &crate::Curve3<T>, a: T, b: T) -> InfSpeed<T> {
+    window_inf(carrier, between(a, b))
+}
+
+/// [`speed_inf_between`]'s twin above: a conic's and a spiric's over the
+/// stretch, every other carrier's over the whole of it ([`speed_sup`]).
+pub fn speed_sup_between<T: SpanLocate>(carrier: &crate::Curve3<T>, a: T, b: T) -> SupSpeed<T> {
+    window_sup(carrier, between(a, b))
 }
 
 /// How many equal pieces [`length_hi`] sums a line's, a conic's or a
@@ -185,7 +197,7 @@ const LENGTH_PIECES: usize = 32;
 /// order), in metres: the speed's sup summed piece by piece over the
 /// stretch itself, so it is not charged for a faster stretch elsewhere on
 /// the carrier. A line's and a circle's are their length. A conic's and a
-/// spiric's are [`speed_between`]'s sup on each of [`LENGTH_PIECES`] equal
+/// spiric's are [`speed_sup_between`] on each of [`LENGTH_PIECES`] equal
 /// pieces: an ellipse arc at its slow end reads its own speed plus
 /// `max(a, b)` times half a piece, not the larger semi-axis. A spline's
 /// is [`crate::NurbsCurve3::length_upper_bound`], over the knot spans'
@@ -202,12 +214,12 @@ pub fn length_hi<T: SpanLocate>(carrier: &crate::Curve3<T>, a: T, b: T) -> T {
     let at = |i: usize| T::station(a, b, i, LENGTH_PIECES);
     let width = (b - a).abs() / T::integer(LENGTH_PIECES);
     (0..LENGTH_PIECES)
-        .map(|i| speed_between(carrier, at(i), at(i + 1)).1.to_meters(width))
+        .map(|i| speed_sup_between(carrier, at(i), at(i + 1)).to_meters(width))
         .fold(T::zero(), |acc, x| acc + x)
 }
 
 /// A sup on `|C′|` over the turn defect of the window that starts at `t0`
-/// and spans `extent` ([`turn_defect`]): [`window_speed`]'s sup about the
+/// and spans `extent` ([`turn_defect`]): [`window_sup`] about the
 /// defect's middle, over its reach. Never less than the speed anywhere on
 /// the defect, never above the larger semi-axis on a conic, and finite on
 /// a spiric's defect clear of a tangent pinch.
@@ -216,13 +228,12 @@ pub fn turn_defect_speed_hi<T: SpanLocate>(
     t0: T,
     extent: Extent<T>,
 ) -> SupSpeed<T> {
-    let (m, reach) = turn_defect(t0, extent);
-    window_speed(carrier, m, reach).1
+    window_sup(carrier, turn_defect(t0, extent))
 }
 
 /// An inf on `|C′|` over the turn defect of the window that starts at
 /// `t0` and spans `extent` ([`turn_defect`]), [`turn_defect_speed_hi`]'s
-/// twin: [`window_speed`]'s inf about the defect's middle, over its reach.
+/// twin: [`window_inf`] about the defect's middle, over its reach.
 /// Never more than the speed anywhere on the defect, and tight as it
 /// shrinks.
 pub fn turn_defect_speed_lo<T: SpanLocate>(
@@ -230,8 +241,7 @@ pub fn turn_defect_speed_lo<T: SpanLocate>(
     t0: T,
     extent: Extent<T>,
 ) -> InfSpeed<T> {
-    let (m, reach) = turn_defect(t0, extent);
-    window_speed(carrier, m, reach).0
+    window_inf(carrier, turn_defect(t0, extent))
 }
 
 /// **The rate a turn is read at over its defect**: [`turn_defect_speed_lo`]

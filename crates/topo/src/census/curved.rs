@@ -138,7 +138,7 @@ fn read<T: Decide>(
     // never below its global floor, so a short arc on a steep ellipse's
     // flank meters at its own speed and not the minor semi-axis; every
     // other kind's whole-carrier floor, as `speed_range`'s.
-    let lo = geom::carrier_speed::speed_between(&carrier, span.0, span.1).0;
+    let lo = geom::carrier_speed::speed_inf_between(&carrier, span.0, span.1);
     let span_reach = Margin::metered_sup((span.1 - span.0).abs(), hi);
     if decided_as(CensusSpeedRead::Highest, span_reach, band, errors)? != Sign::Positive {
         refuse(edge, crate::validate::EdgeTangentUnread::NoReach, errors);

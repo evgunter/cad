@@ -28,7 +28,7 @@
 //! no along-section slack. Both poses take the true neighbour and run on
 //! to the finish, where the merge's pcurve span check meters the
 //! finger's arc at the ellipse's speed over the arc itself, about `k/√2`
-//! there (`geom::carrier_speed::speed_between`), so the `24ε` arc at
+//! there (`geom::carrier_speed::speed_inf_between`), so the `24ε` arc at
 //! `k = 10` and the `12ε` arc at `k = 60` read forward and every op
 //! builds at its closed form. The tier-3′ census reads the arc's length
 //! at the same speed (`topo::CensusSpeedRead::Floor`), so at `k = 10`
