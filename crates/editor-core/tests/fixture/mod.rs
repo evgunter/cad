@@ -4110,7 +4110,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
 
 /// **A run on a rayon pool of exactly `threads` workers** — `install`
 /// binds the pool for the closure, so every `par_iter` under it (the
-/// evaluator's level map, the driver's leaf map) runs on that pool.
+/// evaluator's steps, the driver's leaf map) is as wide as that pool.
 /// A width-blind row cannot tell an ordered fold from a lucky
 /// schedule; a row that names the width can.
 pub fn on_pool<R: Send>(threads: usize, run: impl Fn() -> R + Send + Sync) -> R {
@@ -4122,7 +4122,8 @@ pub fn on_pool<R: Send>(threads: usize, run: impl Fn() -> R + Send + Sync) -> R 
 }
 
 /// **Two overlapping unit blocks on two frames, and their union** — the
-/// smallest document whose level schedule and serial order DISAGREE,
+/// smallest document that a schedule can run in another order than the
+/// serial one,
 /// which is what a row about the parallel node map needs.
 ///
 /// The blocks overlap in all three axes and share no plane, so the union

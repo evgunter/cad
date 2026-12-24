@@ -348,7 +348,13 @@ pub(crate) fn sliver_text(
     write!(
         f,
         "{}",
-        source.undecided(question, source.ending(geom_core::COINCIDENCE_RECOURSE))
+        source.undecided(
+            question,
+            match escalation.ran_out() {
+                Some(_) => geom_core::KERNEL_LIMIT_RECOURSE.to_owned(),
+                None => source.ending(geom_core::COINCIDENCE_RECOURSE).to_string(),
+            }
+        )
     )
 }
 
@@ -3319,6 +3325,11 @@ pub(crate) mod must_carry_fixtures {
                 terminal_sliver: false,
             },
         )
+    }
+
+    /// [`span`], where the walk's halvings ran out.
+    pub(crate) fn spent_span() -> geom_brep::WedgeEscalation {
+        geom_brep::WedgeEscalation::spent(span().diag(), geom_brep::SpanCap::Halvings)
     }
 
     fn z_axis() -> Curve3<f64> {

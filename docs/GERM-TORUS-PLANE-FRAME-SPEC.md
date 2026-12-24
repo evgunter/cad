@@ -394,7 +394,7 @@ bodies, measured in §0.1:
   lane needs a segment whose two germs lie on one ring of the face,
   which only an island's closing segment has, and every op stops at its
   first segment's chord. Read in-crate, the lane would refuse: the
-  torus face took `RingFace::Wall`, and `chart_island_winding` reads
+  torus face took `RingFace::Wall`, and `chart_island_region` reads
   only a cylinder's chart (`RingIslandUnread { Torus }`). A chart
   winding on the torus would need closed-form chart integrals of every
   edge image, spiric ones included. The closure built instead is the
