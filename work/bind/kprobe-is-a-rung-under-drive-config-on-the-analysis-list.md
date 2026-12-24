@@ -2,8 +2,9 @@
 id: kprobe-is-a-rung-under-drive-config-on-the-analysis-list
 kind: issue
 title: KProbe is a payload rung under DriveConfig, now that the sweep reads the analysis list
-status: open
+status: closed
 opened: 2026-09-09
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -58,3 +59,7 @@ the general question the analysis list newly raises — whether a curated
 list owes payloads that exist only in a feature unification the shipped
 artifact is not built with. `crates/pncad-py` is that artifact and it
 answers no for `interval`; nothing has answered for `probe`.
+
+## Closed (2026-12-24, tracker clean-up): merged into `payload-rungs-behind-struct-payloads`
+
+The finding is carried in `payload-rungs-behind-struct-payloads` under "Merged from"; one lane would do both.
