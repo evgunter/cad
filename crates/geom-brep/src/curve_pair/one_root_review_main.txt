@@ -1,0 +1,37 @@
+# NEVER MERGE: the scratch crate of the review of PR 10287, uncompiled here.
+# src/main.rs, Cargo.toml, and how it was run, in that order.
+
+mod fuzz;
+mod mine;
+fn main() {
+    match std::env::args().nth(1).as_deref() {
+        Some("fuzz") => fuzz::fuzz_dump(),
+        Some("boxes") => fuzz::boxed::boxes(),
+        Some("two_gaps") => fuzz::two_gaps(),
+        Some(x) => mine::run(x),
+        None => {}
+    }
+}
+
+# ---- Cargo.toml (crate outside the checkout; copy the repo Cargo.lock beside it)
+[package]
+name = "probe"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+geom-brep = { path = "/home/user/cad/crates/geom-brep", features = ["test-support"] }
+geom = { path = "/home/user/cad/crates/geom", features = ["test-support"] }
+geom-core = { path = "/home/user/cad/crates/geom-core", features = ["test-support"] }
+test-utils = { path = "/home/user/cad/crates/test-utils" }
+
+[profile.dev]
+opt-level = 2
+debug = false
+
+[workspace]
+
+# ---- run
+# RUST_MIN_STACK=8388608 AG_N=8000 AG_SEED=3 AG_OUT=lc3.txt probe lc    (lc cc ee lx co; fuzz = the arc-gap harness; tip; boxes)
+# AG_SEED=3 AG_DBG=5060,5744,6162 probe lc    prints each meeting with its distance from each span, in zeros
+# The three reads off a span: seed 3, lc, draws 5060 5744 6162.

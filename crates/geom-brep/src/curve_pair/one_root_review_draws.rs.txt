@@ -1,0 +1,276 @@
+#![allow(warnings)]
+use core::f64::consts::{PI, TAU};
+use crate::fuzz::{Arc, ellipse, judge};
+use geom::Curve3;
+use geom_core::{Point3, UnitVec3, Vec3};
+use test_utils::fuzz::Rng;
+use std::io::Write;
+
+const E: f64 = 1e-9;
+
+fn sgn(r: &mut Rng) -> f64 { if r.below(2) == 0 { 1.0 } else { -1.0 } }
+
+fn frame(r: &mut Rng) -> (Vec3<f64>, Vec3<f64>, Vec3<f64>) {
+    if r.below(4) == 0 { return (Vec3::new(1.0,0.0,0.0), Vec3::new(0.0,1.0,0.0), Vec3::new(0.0,0.0,1.0)); }
+    let (al, be, ga) = (r.range(0.0, TAU), r.range(-1.5, 1.5), r.range(0.0, TAU));
+    let u = Vec3::new(al.cos() * be.cos(), al.sin() * be.cos(), be.sin());
+    let h = Vec3::new(-al.sin(), al.cos(), 0.0);
+    let v = h * ga.cos() + u.cross(h) * ga.sin();
+    (u, v, u.cross(v))
+}
+
+/// A metre offset along a curve near a special point.
+fn near(r: &mut Rng) -> f64 {
+    match r.below(8) {
+        0 => 0.0,
+        1 | 2 => r.range(-1.5, 1.5) * E,
+        3 => sgn(r) * r.log_uniform(1.0, 30.0) * E,
+        4 | 5 => sgn(r) * r.log_uniform(10.0, 1e5) * E,
+        _ => sgn(r) * r.log_uniform(1e-4, 1.0),
+    }
+}
+
+fn conic_arc(o: Point3<f64>, p: Vec3<f64>, q: Vec3<f64>, a: f64, b: f64, span: (f64, f64)) -> Arc {
+    Arc { c: ellipse(o, p.cross(q), a, b, p), span, kind: 1, dat: (o, p, q, a, b) }
+}
+
+/// A span on a conic with its ends near the angles `at` (specials).
+fn arc_span(r: &mut Rng, at: &[f64], speed: &dyn Fn(f64) -> f64) -> (f64, f64) {
+    let pick = |r: &mut Rng| { let t = at[r.below(at.len())]; t + (near(r) / speed(t)).clamp(-1.0, 1.0) };
+    let t0 = pick(r);
+    let t1 = match r.below(6) {
+        0 | 1 => { let g = (r.log_uniform(0.1, 1e5) * E / speed(t0)).min(1.0); t0 + TAU - g }
+        2 => t0 + r.range(0.2, 6.0),
+        _ => { let mut t = pick(r); while t <= t0 + 1e-12 { t += TAU; } while t > t0 + TAU { t -= TAU; } if t <= t0 + 1e-12 { t0 + 1.0 } else { t } }
+    };
+    (t0, t1.min(t0 + TAU - 1e-13))
+}
+
+pub fn line_conic(seed: u64, i: u64) -> String {
+    let mut g = Rng::from_seed(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ i.wrapping_mul(0xd134_2543_de82_ef95));
+    let r = &mut g; for _ in 0..4 { r.next_u64(); }
+    let (p, q, n) = frame(r);
+    let a = match r.below(4) { 0 => r.log_uniform(3e-8, 1e-5), 1 => r.log_uniform(1e-5, 0.05), 2 => r.log_uniform(0.05, 5.0), _ => r.log_uniform(5.0, 1e3) };
+    let b = match r.below(3) { 0 => a, 1 => a * r.range(0.3, 1.0), _ => a * r.log_uniform(0.02, 0.5) };
+    let o = if r.below(2) == 0 { Point3::origin() } else { Point3::new(r.range(-10.0, 10.0), r.range(-10.0, 10.0), r.range(-10.0, 10.0)) };
+    let pt = |t: f64| o + p * (a * t.cos()) + q * (b * t.sin());
+    let speed = |t: f64| (a * t.sin()).hypot(b * t.cos());
+    // Two roots.
+    let th1 = r.range(0.0, TAU);
+    let sag_mode = r.below(6);
+    let th2 = match sag_mode {
+        0 | 1 | 2 => { // a chord whose bulge is a few zeros
+            let sag = r.log_uniform(0.05, 300.0) * E;
+            let kappa = a * b / speed(th1).powi(3);
+            let chord = (8.0 * sag / kappa).sqrt();
+            th1 + (chord / speed(th1)).min(1.0)
+        }
+        3 => th1 + r.log_uniform(1e-3, 3.0),
+        _ => th1 + r.range(0.1, 6.0),
+    };
+    let (p1, p2) = (pt(th1), pt(th2));
+    let w = (p2 - p1); let len = w.norm(); let w = w * (1.0 / len);
+    let m = n.cross(w);
+    let lean = match r.below(4) { 0 | 1 => 0.0, 2 => sgn(r) * r.log_uniform(0.01, 3.0) * E / len.max(1e-7), _ => sgn(r) * r.log_uniform(1e-9, 1e-3) };
+    let off = if r.below(3) == 0 { m * (r.range(-1.5, 1.5) * E) + n * (r.range(-1.0, 1.0) * E * (r.below(2) as f64)) } else { Vec3::new(0.0, 0.0, 0.0) };
+    let dir = { let x = w + n * lean; x * (1.0 / x.norm()) };
+    let lo = p1 + off;
+    let line = Curve3::line(lo, UnitVec3::squared(dir));
+    // Line ends near the roots (params 0 and len) or far.
+    let end = |r: &mut Rng, lowside: bool| -> f64 {
+        match r.below(5) {
+            0 | 1 => (if lowside { -1.0 } else { 1.0 }) * r.log_uniform(0.01, 10.0) * len.max(1e-6) + if lowside { 0.0 } else { len },
+            2 => near(r),
+            3 => len + near(r),
+            _ => r.range(0.0, 1.0) * len,
+        }
+    };
+    let (mut s0, mut s1) = (end(r, true), end(r, false));
+    if s0 > s1 { core::mem::swap(&mut s0, &mut s1); }
+    if s1 - s0 < 1e-12 { s1 = s0 + 1e-3; }
+    let span = arc_span(r, &[th1, th2, 0.5 * (th1 + th2)], &speed);
+    let arc = conic_arc(o, p, q, a, b, span);
+    let run = Arc { c: line, span: (s0, s1), kind: 0, dat: (lo, dir, m, 0.0, 0.0) };
+    let (s, n1, n2, r0, r1) = judge(&arc, &run, i);
+    format!("{i}|lc a={a:.3e} b/a={:.3} sagm={sag_mode} dth={:.3e} lean={lean:.1e} off={} arc={:?} line={:?}|{s} {n1} {n2}|{r0}|{r1}\n", b / a, th2 - th1, off.norm() > 0.0, span, (s0, s1))
+}
+
+pub fn circles(seed: u64, i: u64) -> String {
+    let mut g = Rng::from_seed(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ i.wrapping_mul(0xd134_2543_de82_ef95) ^ 77);
+    let r = &mut g; for _ in 0..4 { r.next_u64(); }
+    let (p, q, n) = frame(r);
+    let ra = match r.below(4) { 0 => r.log_uniform(3e-8, 1e-5), 1 => r.log_uniform(1e-5, 0.05), 2 => r.log_uniform(0.05, 5.0), _ => r.log_uniform(5.0, 300.0) };
+    let rb = match r.below(4) { 0 => ra * (1.0 + sgn(r) * r.log_uniform(1e-9, 1e-2)), 1 => ra * r.log_uniform(0.01, 1.0), 2 => ra * r.log_uniform(1.0, 100.0), _ => ra * r.range(0.5, 2.0) };
+    let o = if r.below(2) == 0 { Point3::origin() } else { Point3::new(r.range(-10.0, 10.0), r.range(-10.0, 10.0), r.range(-10.0, 10.0)) };
+    // Centre distance: between |ra-rb| and ra+rb, near a touch often.
+    let (dmin, dmax) = ((ra - rb).abs(), ra + rb);
+    let mode = r.below(6);
+    let d = match mode {
+        0 => dmax - r.log_uniform(0.05, 300.0) * E,   // outer near-touch, crossing by a few zeros
+        1 => dmin + r.log_uniform(0.05, 300.0) * E,   // inner near-touch
+        2 => dmax - r.log_uniform(1e-7, 1e-2) * dmax,
+        3 => dmin + r.log_uniform(1e-7, 1e-2) * dmax,
+        _ => r.range(dmin, dmax),
+    };
+    if !(d > 30.0 * E && d > dmin && d < dmax) { return String::new(); }
+    let phi = r.range(0.0, TAU);
+    let cdir = p * phi.cos() + q * phi.sin();
+    let ob = o + cdir * d + if r.below(4) == 0 { n * (r.range(-1.2, 1.2) * E) } else { Vec3::new(0.0, 0.0, 0.0) };
+    // B's frame: own p axis rotated, maybe flipped normal.
+    let psi = r.range(0.0, TAU);
+    let pb = p * psi.cos() + q * psi.sin();
+    let flip = sgn(r);
+    let qb = (n * flip).cross(pb);
+    // Crossing angles on A: phi ± alpha, cos alpha = (ra^2 + d^2 - rb^2) / (2 ra d).
+    let ca = ((ra * ra + d * d - rb * rb) / (2.0 * ra * d)).clamp(-1.0, 1.0);
+    let alpha = ca.acos();
+    let on_b = |x: Point3<f64>| { let v = x - ob; v.dot(qb).atan2(v.dot(pb)) };
+    let pa = |t: f64| o + p * (ra * t.cos()) + q * (ra * t.sin());
+    let (a1, a2) = (phi + alpha, phi - alpha);
+    let (b1, b2) = (on_b(pa(a1)), on_b(pa(a2)));
+    let sa = arc_span(r, &[a1, a2, phi, phi + PI], &|_| ra);
+    let sb = arc_span(r, &[b1, b2, on_b(pa(phi)), on_b(pa(phi)) + PI], &|_| rb);
+    let arc = conic_arc(o, p, q, ra, ra, sa);
+    let run = conic_arc(ob, pb, qb, rb, rb, sb);
+    let (s, n1, n2, r0, r1) = judge(&arc, &run, i);
+    format!("{i}|cc ra={ra:.3e} rb/ra={:.6} mode={mode} d={d:.6e} alpha={alpha:.3e} flip={flip} sa={sa:?} sb={sb:?}|{s} {n1} {n2}|{r0}|{r1}\n", rb / ra)
+}
+
+/// Two conics in one plane through one point, their ends near it.
+pub fn conics(seed: u64, i: u64) -> String {
+    let mut g = Rng::from_seed(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ i.wrapping_mul(0xd134_2543_de82_ef95) ^ 991);
+    let r = &mut g; for _ in 0..4 { r.next_u64(); }
+    let (p, q, n) = frame(r);
+    let a1 = r.log_uniform(1e-3, 5.0);
+    let b1 = match r.below(3) { 0 => a1, 1 => a1 * r.range(0.3, 1.0), _ => a1 * r.log_uniform(0.05, 0.5) };
+    let a2 = a1 * r.log_uniform(0.2, 5.0);
+    let b2 = match r.below(3) { 0 if a1 != b1 => a2, 1 => a2 * r.range(0.3, 0.999), _ => a2 * r.log_uniform(0.05, 0.5) };
+    let o = Point3::origin();
+    let t1 = r.range(0.0, TAU);
+    let x = o + p * (a1 * t1.cos()) + q * (b1 * t1.sin());
+    let tan1 = { let v = p * (-a1 * t1.sin()) + q * (b1 * t1.cos()); v * (1.0 / v.norm()) };
+    // The second: its tangent at t2 turned by `turn` from the first's.
+    let turn = match r.below(4) { 0 => 0.0, 1 => sgn(r) * r.log_uniform(1e-7, 1e-3), 2 => sgn(r) * r.log_uniform(1e-3, 0.3), _ => r.range(0.0, TAU) };
+    let t2 = r.range(0.0, TAU);
+    let want = tan1 * turn.cos() + n.cross(tan1) * turn.sin();
+    // p2*tx + q2*ty = want, q2 = n2 x p2.
+    let flip = sgn(r);
+    let n2 = n * flip;
+    let (tx, ty) = { let (x, y) = (-a2 * t2.sin(), b2 * t2.cos()); let l = x.hypot(y); (x / l, y / l) };
+    let p2 = want * tx - n2.cross(want) * ty;
+    let q2 = n2.cross(p2);
+    let off = if r.below(3) == 0 { n.cross(tan1) * (r.range(-1.5, 1.5) * E) + n * (r.range(-1.0, 1.0) * E * (r.below(2) as f64)) } else { Vec3::new(0.0, 0.0, 0.0) };
+    let o2 = x + off - p2 * (a2 * t2.cos()) - q2 * (b2 * t2.sin());
+    let sp1 = |t: f64| (a1 * t.sin()).hypot(b1 * t.cos());
+    let sp2 = |t: f64| (a2 * t.sin()).hypot(b2 * t.cos());
+    let sa = arc_span(r, &[t1], &sp1);
+    let sb = arc_span(r, &[t2], &sp2);
+    let arc = conic_arc(o, p, q, a1, b1, sa);
+    let run = conic_arc(o2, p2, q2, a2, b2, sb);
+    let (s, n1, nn2, r0, r1) = judge(&arc, &run, i);
+    format!("{i}|ee a1={a1:.3e} b1/a1={:.3} a2={a2:.3e} b2/a2={:.3} turn={turn:.2e} flip={flip} off={} sa={sa:?} sb={sb:?}|{s} {n1} {nn2}|{r0}|{r1}\n", b1 / a1, b2 / a2, off.norm() > 0.0)
+}
+
+/// A line that leans well out of a conic's plane through a point of it.
+pub fn across(seed: u64, i: u64) -> String {
+    let mut g = Rng::from_seed(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ i.wrapping_mul(0xd134_2543_de82_ef95) ^ 4242);
+    let r = &mut g; for _ in 0..4 { r.next_u64(); }
+    let (p, q, n) = frame(r);
+    let a = r.log_uniform(1e-4, 50.0);
+    let b = match r.below(3) { 0 => a, 1 => a * r.range(0.3, 1.0), _ => a * r.log_uniform(0.03, 0.5) };
+    let o = Point3::origin();
+    let t1 = r.range(0.0, TAU);
+    let x = o + p * (a * t1.cos()) + q * (b * t1.sin());
+    let tan = { let v = p * (-a * t1.sin()) + q * (b * t1.cos()); v * (1.0 / v.norm()) };
+    let m = n.cross(tan);
+    let turn = match r.below(3) { 0 => 0.0, 1 => sgn(r) * r.log_uniform(1e-6, 1e-2), _ => r.range(0.0, TAU) };
+    let lean = sgn(r) * match r.below(4) { 0 => r.log_uniform(1e-9, 1e-6), 1 => r.log_uniform(1e-6, 1e-3), 2 => r.log_uniform(1e-3, 0.1), _ => r.log_uniform(0.1, 3.0) };
+    let dir = { let v = tan * turn.cos() + m * turn.sin() + n * lean; v * (1.0 / v.norm()) };
+    let off = if r.below(3) == 0 { m * (r.range(-1.5, 1.5) * E) } else { Vec3::new(0.0, 0.0, 0.0) };
+    let lo = x + off;
+    let line = Curve3::line(lo, UnitVec3::squared(dir));
+    let s0 = match r.below(4) { 0 => 0.0, 1 => r.range(-1.5, 1.5) * E, 2 => -r.log_uniform(1.0, 1e5) * E, _ => -r.log_uniform(1e-3, 1.0) * a };
+    let s1 = match r.below(4) { 0 => s0 + r.log_uniform(1.0, 1e5) * E, _ => r.log_uniform(1e-3, 3.0) * a };
+    let sp = |t: f64| (a * t.sin()).hypot(b * t.cos());
+    let span = arc_span(r, &[t1], &sp);
+    let arc = conic_arc(o, p, q, a, b, span);
+    let run = Arc { c: line, span: (s0, s1.max(s0 + 1e-12)), kind: 0, dat: (lo, dir, m, 0.0, 0.0) };
+    let (s, n1, n2, r0, r1) = judge(&arc, &run, i);
+    format!("{i}|lx a={a:.3e} b/a={:.3} turn={turn:.2e} lean={lean:.1e} off={} arc={span:?} line={:?}|{s} {n1} {n2}|{r0}|{r1}\n", b / a, off.norm() > 0.0, run.span)
+}
+
+/// Circles nearly on one axis: centres, radii and planes within tens of zeros.
+pub fn coaxial(seed: u64, i: u64) -> String {
+    let mut g = Rng::from_seed(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ i.wrapping_mul(0xd134_2543_de82_ef95) ^ 31337);
+    let r = &mut g; for _ in 0..4 { r.next_u64(); }
+    let (p, q, n) = frame(r);
+    let ra = r.log_uniform(1e-3, 30.0);
+    let small = |r: &mut Rng| match r.below(4) { 0 => 0.0, 1 => r.range(-1.5, 1.5) * E, 2 => sgn(r) * r.log_uniform(1.0, 40.0) * E, _ => sgn(r) * r.log_uniform(40.0, 1e5) * E };
+    let rb = ra + small(r);
+    let phi = r.range(0.0, TAU);
+    let ob = Point3::origin() + (p * phi.cos() + q * phi.sin()) * small(r).abs() + n * (if r.below(2) == 0 { 0.0 } else { small(r) });
+    let psi = r.range(0.0, TAU);
+    let pb = p * psi.cos() + q * psi.sin();
+    let flip = sgn(r);
+    let qb = (n * flip).cross(pb);
+    let sa = arc_span(r, &[0.0, phi, phi + PI], &|_| ra);
+    let sb = arc_span(r, &[0.0, flip * (phi - psi), flip * (sa.0 - psi), flip * (sa.1 - psi)], &|_| rb);
+    let arc = conic_arc(Point3::origin(), p, q, ra, ra, sa);
+    let run = conic_arc(ob, pb, qb, rb, rb, sb);
+    let (s, n1, n2, r0, r1) = judge(&arc, &run, i);
+    format!("{i}|co ra={ra:.3e} drb={:.2e} dc={:.2e} flip={flip} sa={sa:?} sb={sb:?}|{s} {n1} {n2}|{r0}|{r1}\n", rb - ra, (ob - Point3::origin()).norm())
+}
+
+pub fn tip() {
+    use geom_brep::curve_pair::{Span, meet};
+    use geom_core::{Size, Band};
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let boss = Curve3::circle(Point3::origin(), Vec3::unit_z(), Size::fixture(0.3), Vec3::unit_x());
+    let hole = Curve3::circle(Point3::new(0.2, 0.0, 0.0), Vec3::unit_z(), Size::fixture(0.1), Vec3::unit_x());
+    let s = 1e-5;
+    let cut = [(-s, 0.0), (0.0, s), (s, PI), (PI, TAU - s)];
+    let whole = [(0.0, PI), (PI, TAU)];
+    let show = |x: &Span<f64>, y: &Span<f64>| match meet(x, y, band) {
+        Ok(m) => format!("OK {}", m.points.len()),
+        Err(e) => format!("NO {} found {}", crate::fuzz::why(&e.fault), e.found.len()),
+    };
+    for (b, h) in [((0.0, s), (-1.0, 1.0)), ((-s, 0.0), (-1.0, 1.0)), ((0.0, s), (-PI, PI)), ((-s, 0.0), (-PI, PI)), ((0.0, s), (-0.5 * PI, 0.5 * PI)), ((s, PI), (-1.0, 1.0)), ((1e-7, s), (-1.0, 1.0)), ((0.0, 0.1 * s), (-1.0, 1.0))] {
+        let (x, y) = (Span::new(&boss, b), Span::new(&hole, h));
+        println!("boss {b:?} hole {h:?}: {} | swapped {}", show(&x, &y), show(&y, &x));
+        let (x, y) = (Span::new(&hole, (b.0 * 3.0, b.1 * 3.0)), Span::new(&boss, h));
+        println!("hole {:?} boss {h:?}: {} | swapped {}", (b.0 * 3.0, b.1 * 3.0), show(&x, &y), show(&y, &x));
+    }
+    for (name, bs, hs) in [("boss cut", &cut[..], &whole[..]), ("hole cut", &whole[..], &cut[..])] {
+        // the hole's cut is 3e-5 in the row
+        for &b in bs { for &h in hs {
+            let h = if name == "hole cut" { (h.0 * 3.0f64.min(if h.0.abs() < 1e-3 {3.0} else {1.0}), if h.1.abs() < 1e-3 { h.1 * 3.0 } else if (h.1 - TAU).abs() < 1e-3 { TAU - 3.0 * s } else { h.1 }) } else { h };
+            let (x, y) = (Span::new(&boss, b), Span::new(&hole, h));
+            println!("{name}: boss {b:?} hole {h:?}: {} | swapped {}", show(&x, &y), show(&y, &x));
+        } }
+    }
+}
+
+pub fn run(which: &str) {
+    if which == "tip" { return tip(); }
+    let f: fn(u64, u64) -> String = match which { "lc" => line_conic, "cc" => circles, "ee" => conics, "lx" => across, "co" => coaxial, _ => panic!() };
+    let n: u64 = std::env::var("AG_N").ok().and_then(|s| s.parse().ok()).unwrap_or(2000);
+    let seed: u64 = std::env::var("AG_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    if let Ok(w) = std::env::var("AG_DBG") { for i in w.split(',') { print!("{}", f(seed, i.parse().unwrap())); } return; }
+    let out = std::env::var("AG_OUT").unwrap();
+    let workers = 4u64;
+    let parts: Vec<String> = std::thread::scope(|sc| {
+        let hs: Vec<_> = (0..workers).map(|w| {
+            std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(sc, move || {
+                let mut s = String::new();
+                for i in (w..n).step_by(workers as usize) {
+                    let r = std::panic::catch_unwind(|| f(seed, i));
+                    s += &r.unwrap_or_else(|_| format!("{i}|PANIC\n"));
+                }
+                s
+            }).unwrap()
+        }).collect();
+        hs.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let mut fo = std::fs::File::create(out).unwrap();
+    for p in parts { fo.write_all(p.as_bytes()).unwrap(); }
+}
