@@ -976,10 +976,13 @@ fn a_wall_in_band_of_the_partner_clears_only_off_its_face() {
 
 /// The hard cases (`cases.txt`): walls of degree 5 × 3 about the unit
 /// cylinder and the unit sphere, each a loop inside both faces, most beside
-/// a twin with none. A line a case, tab-parted: its name, its ε, the knots
-/// along `u` and `v`, the points, the weights, the partner, and the range of
-/// its face's heights. They are rounded from 60 digits, where each name's
-/// `loop` or `twin` was checked.
+/// a twin with none. A line a case, tab-parted: its name, the ε it is read
+/// at ([`test_utils::eps_row`]), the knots along `u` and `v`, the points, the
+/// weights, the partner, and the range of its face's heights. They are
+/// rounded from 60 digits, where each name's `loop` or `twin` was checked.
+/// A name's depths are multiples of the ε in it: those read at the least ε
+/// are made at 1e-12, a little under it. Whether a wall has a loop is the
+/// same at every ε.
 const CASES: &str = include_str!("cases.txt");
 
 /// Reads the cases of `families` at this band: no loop clears, and `clear`
@@ -1002,15 +1005,14 @@ fn cases(families: &[&str], clear: usize) {
 /// band.
 fn each_case(families: &[&str], mut row: impl FnMut(&str, FacesRead)) {
     let numbers = |s: &str| -> Vec<f64> { s.split(' ').map(|x| x.parse().unwrap()).collect() };
-    let e = band().zero();
+    let at = test_utils::eps_row(band().zero());
     for line in CASES.lines() {
         let field: Vec<&str> = line.split('\t').collect();
         let [name, eps, ku, kv, points, weights, partner, face] = field[..] else {
             panic!("a case of eight fields")
         };
         let family = name.split('|').next().unwrap();
-        #[allow(clippy::float_cmp)] // the band's own ε, or another's
-        if !families.contains(&family) || eps.parse::<f64>().unwrap() != e {
+        if !families.contains(&family) || eps != at {
             continue;
         }
         let points = numbers(points);

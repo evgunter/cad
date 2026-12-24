@@ -68,7 +68,7 @@ fn blade(
         let vk = v * ca - d * sa;
         sections.push(lens(section(s)));
         places.push(SketchPlane::from_frame(
-            RigidMotion::gram_schmidt(p, u, vk, "sheath_blade", band)
+            RigidMotion::gram_schmidt(p, u, vk, geom_core::test_support::StandIn::Reading, band)
                 .expect("the station's two directions span a plane"),
         ));
     }
@@ -109,7 +109,7 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
     // (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`)
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the sheath on its blade reads each arc rim's on-row checks once",
         &[
             "blade ∪ sheath: each arc rim's on-row checks are read once",
@@ -160,7 +160,7 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row() {
             read.recorded()
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == geom_brep::IsoImageRead::Boundary.key())
+                .filter(|v| v.predicate == geom_brep::IsoImageRead::Boundary.erased())
                 .filter(|v| v.sign == geom_core::Sign::Zero)
                 .count(),
             52,

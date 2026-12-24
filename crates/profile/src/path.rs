@@ -409,6 +409,7 @@ pub mod program;
 pub mod schedule;
 pub mod shape;
 pub(crate) mod verbs;
+pub mod words;
 
 pub use arc_fillet::ArcCarrierScalar;
 #[doc(hidden)]
@@ -428,7 +429,7 @@ pub use program::{circle, circle_split, rectangle};
 pub use schedule::{Schedule, Scheduled, Settles};
 pub use shape::{
     ArcForm, ChainShape, FormLowered, FormTarget, ShapeFault, ShapeFaultKind, StepForm,
-    chain_shape, chain_states, path_shape,
+    chain_shape, chain_so_far, chain_states, path_shape,
 };
 pub use verbs::{ArcLen, ArcSide, Bulge, Center, Radius, Sweep, Via};
 #[doc(hidden)]
@@ -6656,8 +6657,8 @@ impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
         // cannot flip accept ↔ refuse while K > 3, because crossing from
         // one definite verdict to the other takes the band's whole
         // width, `(K − 1)·ε`, which passes `2ε` only there. The ambiguity
-        // multiplier admits any K > 1 (`CAD_AMBIGUITY_K`), and at K ≤ 3 a
-        // seam within the band's width of its boundary can flip: that is
+        // multiplier's floor is lower (`geom_core::tolerance::K_FLOOR`),
+        // and at an admitted K ≤ 3 a seam within the band's width of its boundary can flip: that is
         // the argument's limit. Escalation is the honest outcome for a
         // junction that close to the edge, so where the argument holds
         // the direction of the error is the safe one.
@@ -8370,6 +8371,7 @@ mod fillet_stored_form {
         let sweep = match &arc.kind {
             SegKind::Arc(g) => g.arc.sweep,
             SegKind::Line => 0.0,
+            SegKind::Ellipse(_) => panic!("no verb draws an ellipse arc"),
         };
         Seg {
             kind: SegKind::Arc(seg::ArcGeom {
@@ -8521,6 +8523,7 @@ mod fillet_stored_form {
                 "arc",
             ),
             SegKind::Line => ("stored as a line".to_string(), "-".to_string(), "line"),
+            SegKind::Ellipse(_) => panic!("no verb draws an ellipse arc"),
         };
         (
             format!(

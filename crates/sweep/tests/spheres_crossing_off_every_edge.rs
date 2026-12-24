@@ -291,7 +291,7 @@ fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
                             topo::ValidationError::Pcurve { finding }
                                 if crate::common::frame_cost::pcurve_escalates(
                                     finding,
-                                    geom_brep::EnvelopeRead::Envelope.key(),
+                                    geom_brep::EnvelopeRead::Envelope.erased(),
                                     PLAIN_ENVELOPE,
                                 )
                         ))
@@ -390,8 +390,8 @@ fn a_depth_in_band_of_a_tangency_escalates() {
         let out = topo::union(&unit(), &ball(0.3, Vec3::new(0.0, 0.0, d)), Tol::witness());
         assert!(
             matches!(
-                out,
-                Err(BooleanError::Escalated { decision: BooleanDecision::Sphere(q), .. })
+                out.as_ref().err().and_then(BooleanError::escalated),
+                Some((BooleanDecision::Sphere(q), _))
                     if q == question
             ),
             "d {d}: wanted {question:?} escalated, got {:?}",

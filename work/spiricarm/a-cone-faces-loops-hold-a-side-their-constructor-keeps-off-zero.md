@@ -4,6 +4,8 @@ kind: issue
 title: ConeLoops.side is a Sign its one constructor keeps off Zero
 status: open
 opened: 2026-12-05
+priority: P4
+cost: E
 ---
 
 
@@ -32,3 +34,5 @@ construction: every factor is a definite `classify` outcome — the
 `Zero` arms refuse typed before a sign is minted". The same row-0
 answer holds: a two-valued payload (`geom_core::NonzeroSign`) minted at
 those refusals.
+
+(2026-12-24) Banded P4: a narrower type for a value that its constructor already keeps definite.

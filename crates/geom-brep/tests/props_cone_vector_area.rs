@@ -1,19 +1,20 @@
-//! **A cone face is measured by its boundary's vector area, whatever
-//! the boundary's shape** (`cone_face_closed_form`).
+//! **A cone face is measured off its boundary, whatever the boundary's
+//! shape** (`cone_face_contribution`).
 //!
-//! The flux `apex·A⃗` and the area `|axis·A⃗|/sin α` read nothing but
-//! `A⃗`, so they are exact for any region on one nappe: a notched wall,
-//! an L-shaped wall, a wall with a hole, and a sector whose closure holds
-//! the apex. These rows measure such faces against Gauss–Legendre over
-//! the chart, `∫∫ p·(p_u × p_v)` and `∫∫ |p_u × p_v|`, which never forms
-//! `A⃗`; and they pin what the form does need, each refused by name: one
-//! nappe (`geom_brep::ConeFaceRead::Nappe`), loops that close (`geom_brep::SphereFaceRead::LoopClosed`)
-//! and bound their region once (`props_cone_loop_winding`), and a side
-//! (`geom_brep::ConeFaceRead::AreaSide`).
+//! The area is the boundary's chart area, and the flux its vector area at
+//! an anchor on the face with a shape term beside it
+//! (`props::cone_shape`), so both hold for any region on one nappe: a
+//! notched wall, an L-shaped wall, a wall with a hole, and a sector whose
+//! closure holds the apex. These rows measure such faces against
+//! Gauss–Legendre over the chart, `∫∫ p·(p_u × p_v)` and `∫∫ |p_u × p_v|`,
+//! which reads no boundary integral; and they pin what the form does need,
+//! each refused by name: one nappe (`geom_brep::ConeFaceRead::Nappe`), loops that close
+//! (`geom_brep::SphereFaceRead::LoopClosed`) and bound their region once
+//! (`props_cone_loop_winding`), and a side (`geom_brep::ConeFaceRead::AreaSide`).
 //!
 //! The cone has an off-origin apex and a half-angle that is not 45°, so
-//! a dropped or mis-signed component of `A⃗` moves the flux. This file
-//! is on CI's `eps ∈ {default, 1e-6, 1e-12}` matrix.
+//! a dropped or mis-signed component of the vector area moves the flux.
+//! This file is on CI's `eps ∈ {default, 1e-6, 1e-12}` matrix.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::shared::point::{p3, v3};
@@ -392,9 +393,9 @@ fn verdicts(loops: &[Vec<LoopEdge<f64>>]) -> Vec<(String, Sign)> {
 }
 
 /// **A face crossing the apex onto the other nappe refuses**, named
-/// `geom_brep::ConeFaceRead::Nappe`: `n·axis` changes sign at the apex, so
-/// `|axis·A⃗|/sin α` is no area there. The quad `[0, 1] × [−1, 2]` runs
-/// its generators through the apex.
+/// `geom_brep::ConeFaceRead::Nappe`: the chart's area element changes sign at the
+/// apex, so the boundary's integral is no area there. The quad
+/// `[0, 1] × [−1, 2]` runs its generators through the apex.
 #[test]
 fn a_face_crossing_the_apex_refuses_by_name() {
     let quad = [(0.0, -1.0), (1.0, -1.0), (1.0, 2.0), (0.0, 2.0)];
@@ -407,10 +408,10 @@ fn a_face_crossing_the_apex_refuses_by_name() {
         let v = verdicts(&loops);
         assert!(
             v.contains(&(
-                geom_brep::ConeFaceRead::Nappe.key().to_string(),
+                geom_brep::ConeFaceRead::Nappe.erased().to_string(),
                 Sign::Negative
             )) && v.contains(&(
-                geom_brep::ConeFaceRead::Nappe.key().to_string(),
+                geom_brep::ConeFaceRead::Nappe.erased().to_string(),
                 Sign::Positive
             )),
             "the refusal is geom_brep::ConeFaceRead::Nappe's, both ends decided: {v:?}"
@@ -928,18 +929,20 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
             continue;
         }
         let (v0, v1) = (k, 2.0 * k);
-        let area = alpha.sin() * (v1 * v1 - v0 * v0) / 2.0;
         let (surface, edges) = wall_on::<f64>(alpha, a, ax, v0, v1);
+        let area = stored_wall_area(&surface, &edges);
+        let nominal = alpha.sin() * (v1 * v1 - v0 * v0) / 2.0;
+        let reach = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt() + 2.0 * k;
+        assert!(
+            (area - nominal).abs() <= 4.0 * f64::EPSILON * nominal * (1.0 + reach / k),
+            "alpha {alpha} apex {a:?} axis {ax:?} scale {k}: the record holds {area:e}, not {nominal:e}"
+        );
         let got = curved_face_loops(&surface, &[&edges], geom_brep::FaceSense::ALONG, band())
             .unwrap_or_else(|e| {
                 panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: f64 refused {e:?}")
             });
-        // `axis·A⃗` rounds at the ulps of the points' reach times `k`,
-        // and the area divides it by `sin α`.
-        let reach = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt() + 2.0 * k;
-        let tol = 1e-9 * area + 256.0 * f64::EPSILON * k * reach / alpha.sin();
         assert!(
-            (got.area - area).abs() <= tol,
+            (got.area - area).abs() <= 16.0 * f64::EPSILON * area,
             "alpha {alpha} apex {a:?} axis {ax:?} scale {k}: area {:e} against {area:e}",
             got.area
         );
@@ -954,12 +957,37 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
             .unwrap_or_else(|e| {
                 panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval refused {e:?}")
             });
+        // The slack is the reference's own rounding.
+        let slack = 16.0 * f64::EPSILON * area;
         assert!(
-            got.area.lo() <= area * (1.0 + 1e-12) && area * (1.0 - 1e-12) <= got.area.hi(),
-            "alpha {alpha}: interval area {:?} misses {area:e}",
+            got.area.lo() <= area + slack
+                && area - slack <= got.area.hi()
+                && got.area.hi() - got.area.lo() <= 1e-12 * area,
+            "alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval area {:?} misses {area:e}",
             got.area
         );
     }
+}
+
+/// The area of the [`wall_on`] a record holds, off its two rims as stored:
+/// their centres round at the coordinates' reach, so it is not the one the
+/// wall was asked for. Each centre less the apex is of the wall's size and
+/// loses nothing, and its slant is read by height on a cone no flatter than
+/// 45° and by radius on a flatter one, as a face's is.
+fn stored_wall_area(cone: &Surface<f64>, edges: &[LoopEdge<f64>]) -> f64 {
+    let Surface::Cone { frame, half_angle } = cone else {
+        unreachable!("a wall's surface is a cone")
+    };
+    let (s, c) = half_angle.get().sin_cos();
+    let mut slants = edges.iter().filter_map(|e| match &e.carrier {
+        Curve3::Circle(rim) if s <= c => {
+            Some((rim.frame().origin() - frame.origin()).dot(frame.axis()) / c)
+        }
+        Curve3::Circle(rim) => Some(rim.radius() / s),
+        _ => None,
+    });
+    let (v0, v1) = (slants.next().unwrap(), slants.next().unwrap());
+    s * (v1 - v0) * (v1 + v0) / 2.0
 }
 
 /// **The material sign refuses what the flux lane refuses**: the gate

@@ -7,7 +7,8 @@
 //! its own rows. Where a leg meets an edge is read once for every door
 //! ([`meetings`]): the leg's course is asked first whether the edge stands
 //! clear of it ([`Course::clear_of`], which a straight leg answers of a
-//! line edge from the band's top), and any other pair is read by the
+//! line edge from the band's top, and a round one of a circle edge by the
+//! distance between the two circles), and any other pair is read by the
 //! co-surface arm: the edge against the leg's
 //! plane or the surface square to the face along it, or the leg against
 //! the edge's plane, as the arm's direction table fixes, and the root then
@@ -654,10 +655,6 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
 /// leg, so either answer is true. At `Interval` each cut is an enclosure,
 /// and the offset is read over all of it, so the stretch is taken from
 /// outside.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, superseded: a stretch read past undecided ends, and the crossing reading past an undecided stretch"
-)]
 fn one_side_along<N: geom_core::Names, T: Decide>(
     offset: [T; 2],
     place: [T; 2],
@@ -678,15 +675,26 @@ fn one_side_along<N: geom_core::Names, T: Decide>(
         let f = (s - place[0]) / (place[1] - place[0]);
         offset[0] + (offset[1] - offset[0]) * f.max(T::zero()).min(T::one())
     };
-    let (clear, log) = geom_core::k_stats::detached(|| {
+    decided_clear(|| {
         matches!(one_side(offset), Ok(true))
             || matches!(one_side([T::zero() - past, far].map(at)), Ok(true))
-    });
-    // What is undecided here decides nothing: the pair is then read by its
-    // crossing, which answers it, a graze included, or refuses on its own
-    // margin. So the escalations are superseded, and what was decided stays
-    // on every record, `Sym`'s included. `k_stats::trial` is for a run whose
-    // decisions are nobody's, and would drop an answer's own.
+    })
+}
+
+/// **What `clear` decides of an edge beside a leg, its undecided readings
+/// superseded** ([`Course::clear_of`]).
+///
+/// What is undecided here decides nothing: the pair is then read by its
+/// crossing, which answers it, a graze included, or refuses on its own
+/// margin. So the escalations are superseded, and what was decided stays on
+/// every record, `Sym`'s included. `k_stats::trial` is for a run whose
+/// decisions are nobody's, and would drop an answer's own.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: the crossing reading past an edge not decided clear"
+)]
+fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
+    let (clear, log) = geom_core::k_stats::detached(clear);
     geom_core::k_stats::splice_superseded(log);
     clear
 }
@@ -852,7 +860,9 @@ fn traversal<T: Decide>(carrier: &geom::Curve3<T>, forward: bool, t: T) -> Vec3<
 /// carrier's kind of any edge of its loops is not one of `admits`, or
 /// where such an edge has no certified curve and is no placeholder
 /// ([`crate::null::is_placeholder`]): that is a gap in the boundary no
-/// reading may step over. A placeholder bounds nothing and is left out.
+/// reading may step over. A placeholder in a loop with extent is left
+/// out; a loop of them alone is a point loop
+/// ([`crate::FaceView::area_loops`]).
 ///
 /// # Errors
 ///
@@ -875,7 +885,7 @@ pub(crate) fn boundary<T: Decide>(
     let area = f.area_loops().map_err(crate::solid_contain::no_outline)?;
     let mut null = Vec::new();
     for (lp, _) in area.cycles() {
-        for crate::live::EdgeMember { edge, .. } in lp.edges() {
+        for crate::live::EdgeMember { edge, .. } in lp.cycle_loop().edges() {
             let edge_key = edge.key();
             let Some(curve) = edge.certified() else {
                 if crate::null::is_placeholder(body, edge_key) {
@@ -1124,7 +1134,7 @@ pub(crate) trait Course<T: Decide>: Placing<T> {
 #[derive(Clone, Copy, geom_core::MapScalar)]
 pub(crate) struct End<T: geom_core::Real> {
     pub(crate) place: T,
-    pub(crate) row: &'static str,
+    pub(crate) row: geom_core::Predicate,
     pub(crate) open: bool,
 }
 
@@ -1175,13 +1185,19 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
         // alone first because the door would call this case a straddle.
         if let (true, Some(image)) = (end.open, image)
             && matches!(
-                decide(end.row, Margin::of(end.place - s + image), band),
+                decide(
+                    geom_core::Handed(end.row),
+                    Margin::of(end.place - s + image),
+                    band
+                ),
                 Ok(Sign::Zero | Sign::Negative)
             )
         {
             return Ok(false);
         }
-        match decide_reaching_signed(end.row, end.place - s, image, band).map_err(reached)? {
+        match decide_reaching_signed(geom_core::Handed(end.row), end.place - s, image, band)
+            .map_err(reached)?
+        {
             Sign::Positive => Ok(true),
             Sign::Negative => Ok(false),
             Sign::Zero if end.open => Ok(false),
@@ -1282,7 +1298,8 @@ pub(crate) trait Legs<T: Decide>: Region<T> {
     /// ([`Section`](geom_brep::curve_pair::on_surface::Section)), and an
     /// edge's offset from the plane: anywhere on an edge parallel to it,
     /// and beside a ruling leg a line edge's at its two ends and at the two
-    /// ends of its stretch along the leg.
+    /// ends of its stretch along the leg; and a circle edge's distance from a
+    /// round leg, less the band ([`Course::clear_of`]).
     const COMPONENT: Self::Row;
 
     /// The lever of the closest crossing's sine.
@@ -1390,6 +1407,19 @@ pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
     p: QueryFoot<T>,
     band: Band,
 ) -> Result<bool, RegionRefusal> {
+    ray_walk::walk(
+        D::READ,
+        schedule(door),
+        |path| read_path(door, p, path, band).map(Strict::of_inside),
+        || RegionRefusal::RayExhausted,
+    )
+    .map(|side| side == Strict::In)
+}
+
+/// The paths [`walk`] tries, in order.
+pub(crate) fn schedule<T: geom_brep::ScalarLanes, D: Paths<T>>(
+    door: &D,
+) -> impl Iterator<Item = Path<T>> + '_ {
     let both = [(true, true), (true, false), (false, true), (false, false)];
     let singles = door
         .families()
@@ -1407,13 +1437,7 @@ pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
                 })
             })
     });
-    ray_walk::walk(
-        D::READ,
-        singles.chain(aimed),
-        |path| read_path(door, p, path, band).map(Strict::of_inside),
-        || RegionRefusal::RayExhausted,
-    )
-    .map(|side| side == Strict::In)
+    singles.chain(aimed)
 }
 
 /// One path from `p`: whether `p` is in the face.
@@ -1790,6 +1814,66 @@ impl<T: Decide> Course<T> for Round<T> {
     fn span(&self) -> ((T, T), bool) {
         ((T::zero(), geom::conic_period::<T>().length()), true)
     }
+
+    /// A circle edge about the leg's own axis, by the distance between the
+    /// two circles ([`circles_apart`]), whatever `end` the leg has: clear past
+    /// twice the band.
+    ///
+    /// A leg's plane cannot say it by a torus's top or bottom circle: there
+    /// a parallel well off another lies in its plane to second order, and
+    /// would be read as running along it.
+    ///
+    /// **Why twice.** A leg slips through a corner only where the next edge is
+    /// decided past it, its end more than the band to the other side. Two ends
+    /// at one vertex are at most twice the band apart, so this edge's end would
+    /// stand less than the band to its own side, and it is at most the band off
+    /// the surface: less than twice the band from the leg, and what
+    /// [`circles_apart`] says with it. No such edge is called clear.
+    fn clear_of<N: geom_core::Names>(
+        &self,
+        edge: &RegionEdge<T>,
+        _end: Option<T>,
+        row: N,
+        band: Band,
+    ) -> bool {
+        let geom::Curve3::Circle(edge) = &*edge.carrier.value_view() else {
+            return false;
+        };
+        let Places::Round(leg) = self.values() else {
+            unreachable!("a round leg's places are round")
+        };
+        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band: its top, what
+        // the edge may stand off the surface
+        let off = <T::Value as geom_core::Real>::from_f64(band.escalate());
+        let aside = circles_apart(&leg, edge) - off;
+        decided_clear(|| matches!(decide(row, Margin::of(aside), band), Ok(Sign::Positive)))
+    }
+}
+
+/// **The distance between two circles, from below**, sharp where they share
+/// an axis: every point of `b` is this far or farther from `a`. It says
+/// nothing, by being negative, of circles about axes far apart.
+///
+/// Turn `b` onto `a`'s axis about its own centre, the shorter way, and slide
+/// it square to that axis until the two share it. A point of it moves by at
+/// most its radius times `2·sin(θ/2) ≤ √2·sin θ`, `θ ≤ π/2` the angle turned,
+/// and then by how far its centre stood off the axis. Two circles about one
+/// axis are as far apart as their radii and their heights together say. For
+/// `√2` the reading has 3/2, over it and exact.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
+fn circles_apart<V: Decide>(a: &geom::Circle<V>, b: &geom::Circle<V>) -> V {
+    let axis = a.axis();
+    let between = b.frame().origin() - a.frame().origin();
+    let height = between.dot(axis);
+    let aside = (between - axis * height).norm();
+    let tilt = axis.cross(b.axis()).norm();
+    let wider = b.radius() - a.radius();
+    (wider.powi(2) + height.powi(2)).sqrt()
+        - aside
+        - V::lit(geom_core::lit!(1.5)) * b.radius() * tilt
 }
 
 /// A leg along a ruling of the door's surface ([`SurfaceCurve`]), from
@@ -2022,7 +2106,7 @@ mod beside_rows {
                 offset.map(at),
                 place.map(at),
                 end.map(at),
-                "test_beside",
+                geom_core::test_support::StandIn::Reading,
                 band,
             );
             assert_eq!(
@@ -2165,15 +2249,15 @@ pub(crate) fn fixture_spline_of_conic(
 }
 
 /// **A door's answer as a frame pin compares it**: the answer itself,
-/// or its refusal's predicate (`Some("another refusal")` for a refusal
-/// that names none), so two frames agree where they refuse alike.
+/// or its refusal's predicate ([`geom_core::UNNAMED_PREDICATE`] for a
+/// refusal that names none), so two frames agree where they refuse alike.
 #[cfg(test)]
 pub(crate) fn refusal_class(
     r: Result<Option<bool>, RegionRefusal>,
-) -> Result<Option<bool>, Option<&'static str>> {
+) -> Result<Option<bool>, Option<geom_core::Predicate>> {
     r.map_err(|e| match e {
         RegionRefusal::Escalated(diag) => diag.predicate,
-        _ => Some("another refusal"),
+        _ => Some(geom_core::UNNAMED_PREDICATE),
     })
 }
 
@@ -2188,7 +2272,7 @@ mod tests {
         Band::new(1e-9, 1e-8).unwrap()
     }
 
-    const AT: &str = "test_region_at";
+    const AT: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 
     /// **What pairs as a slit** ([`mark_slits`]): two edges of one cycle,
     /// one carrier and one span, run opposite ways. Run the same way, on
@@ -2251,13 +2335,69 @@ mod tests {
         );
     }
 
+    /// **[`super::circles_apart`] is never over the distance between two
+    /// circles, and is that distance where they share an axis**, however the
+    /// second's axis is turned, a half turn among them, and its centre moved.
+    /// The distance is the least from 720 points of the second to the first.
+    ///
+    /// Three poses more spend a turn whole: the second circle's nearest point
+    /// comes toward the first along the very way that the turn moves it.
+    #[test]
+    fn two_circles_are_never_nearer_than_they_are_said_to_be() {
+        let circle = |centre: Point3<f64>, axis: Vec3<f64>, radius: f64| {
+            let aside = Vec3::new(0.0, 1.0, 0.0);
+            geom::Circle::new(
+                geom::Frame::new(centre, axis, aside),
+                geom_core::Size::fixture(radius),
+            )
+        };
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let a = circle(Point3::origin(), up, 1.0);
+        let whole = [0.3, 0.6, 0.9].map(|turn: f64| {
+            let radius = 1.0 + 1.2 * geom_core::Real::tan(0.5 * turn);
+            (turn, (0.0, 1.2, radius))
+        });
+        let mut poses = whole.to_vec();
+        for turn in [0.0, 1e-8, 1e-3, 0.4, 1.2, 0.5 * PI, 2.8, PI - 1e-3, PI] {
+            for place in [
+                (0.0, 0.0, 1.01),
+                (0.0, 0.3, 1.0),
+                (0.0, -0.2, 0.7),
+                (0.05, 0.3, 1.2),
+                (0.4, 0.0, 0.5),
+            ] {
+                poses.push((turn, place));
+            }
+        }
+        for (turn, (aside, height, radius)) in poses {
+            let (sin, cos) = geom_core::Real::sin_cos(turn);
+            let b = circle(
+                Point3::new(aside, 0.0, height),
+                Vec3::new(sin, 0.0, cos),
+                radius,
+            );
+            let least = (0..720)
+                .map(|k| {
+                    let y = geom::Curve3::Circle(b).eval(PI * f64::from(k) / 360.0);
+                    (y.x.hypot(y.y) - 1.0).hypot(y.z)
+                })
+                .fold(f64::INFINITY, f64::min);
+            let said = super::circles_apart(&a, &b);
+            let what = (turn, aside, height, radius);
+            assert!(said <= least + 1e-12, "{what:?}: {said} over {least}");
+            if aside == 0.0 && (turn == 0.0 || turn == PI) {
+                assert!((said - least).abs() < 1e-12, "{what:?}: {said}, {least}");
+            }
+        }
+    }
+
     /// A leg ending at `end`, or running its whole course.
     fn leg<C>(course: C, end: Option<f64>) -> Leg<f64, C> {
         Leg {
             course,
             end: end.map(|place| End {
                 place,
-                row: "test_region_end",
+                row: geom_core::test_support::StandIn::Reading.erased(),
                 open: false,
             }),
         }
@@ -2535,7 +2675,7 @@ mod tests {
                 course: x_line(),
                 end: Some(End {
                     place: 1.0,
-                    row: "test_region_end",
+                    row: geom_core::test_support::StandIn::Reading.erased(),
                     open,
                 }),
             }
@@ -2638,8 +2778,7 @@ mod tests {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: b(),
-            // UNDECIDED-NAME: a fixture diag; the pin reads its standing, not the name
-            predicate: Some("test_region_in_band"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }
     }
@@ -2709,8 +2848,7 @@ mod standing_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            // UNDECIDED-NAME: a fixture diag; the pin reads its standing, not the name
-            predicate: Some("test_region_standing"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let every = [

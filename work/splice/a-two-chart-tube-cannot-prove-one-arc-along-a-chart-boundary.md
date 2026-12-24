@@ -4,9 +4,9 @@ kind: issue
 title: "The two-chart tube's one-arc walk is undecided where a cut box holds a solution that is no isolated root of one face: a rim along a chart's boundary row, or a carrier ending on the domain sides of both charts (the sheath grafted on its blade hits both)"
 status: open
 opened: 2026-10-28
-priority: P0
+priority: P3
 cost: H
-refs: [a-plane-section-along-a-fits-window-edge-proves-no-one-arc, a-rim-between-two-spline-walls-is-certified-against-a-fitted-image-not-its-exact-one, a-pair-walk-end-at-a-domain-corner-refuses-undecided]
+refs: [plane-nurbs-certificate-refuses-at-rest-rows-of-lofts-and-sweeps, a-rim-between-two-spline-walls-is-certified-against-a-fitted-image-not-its-exact-one]
 ---
 
 Lily wall 8's next stop, found by SPLICE's rim-exact-image lane once
@@ -38,12 +38,12 @@ reach it:
 2. **The carrier ends on the domain sides of both charts.** The end
    state lies on two or more faces of the first or last box at once,
    on their shared edge (`u_a = 0` with `u_b = 0`, or a corner). This is
-   `nurbs/a-pair-walk-end-at-a-domain-corner-refuses-undecided`'s shape,
-   which that row records as having no consumer; lily is one.
+   `a-pair-walk-end-at-a-domain-corner-refuses-undecided`'s shape (merged
+   below), which it recorded as having no consumer; lily is one.
 
 It is conservative, not unsound. Its siblings are
-`a-plane-section-along-a-fits-window-edge-proves-no-one-arc` (the chart
-tube along a fit's window edge) and the corner row above.
+`plane-nurbs-certificate-refuses-at-rest-rows-of-lofts-and-sweeps` (the chart
+tube along a fit's window edge) and the corner case above.
 
 ## Measured (2026-10-28)
 
@@ -182,6 +182,15 @@ carrier, so it stays open at P3 until one does.
 
 From `splice/rim-sector-clearance` (PR 6157), via its review's sweep. `ssi/four.rs` reads an end lying on two or more domain sides only by box walk and `end_box`, and names the failure `Shortfall::EndOnSides` (`one_arc_pair`, `sides_at`). It has no departure reading. The curve × face arm had the same gap at an end on a chart's domain edge, and now clears it with a sector (`geom_brep::curve_face::spline_face`, `Pair::sector`). The mean value theorem over a one-sided box at the end bounds every solution within the band of the end wherever the departure is certified to leave on the far side of each side. The two-chart tube's analogue would be the section's departure at the end against each side's inward direction on both charts: a box one-sided in each held coordinate, its solutions bounded by `F`'s value at the end alone. This is one candidate certificate for this row's corner case, not a ruling on it. See `an-end-on-a-rim-inside-its-carrier-reads-no-sector` for the arm's other residue.
 
+## Merged from `a-pair-walk-end-at-a-domain-corner-refuses-undecided` (2026-12-24, tracker clean-up)
+
+Shape 2 above, in its simplest pose. `one_arc_pair` asks each box for two boundary roots; a locus entering through a corner of a chart has its root on two faces' shared edge, which no single face's Krawczyk test isolates. It refuses typed (`OneArcRefusal::EndOnSides { sides }`) and is conservative.
+
+- **One chart's corner.** The bilinears `(0, u, v)` and `(u − ½, 2v − ½, 2v − ½)` cross on `u₁ = v₁` from corner to corner of the first, with ends `[0, 0, ½, ¼]` and `[1, 1, ½, ¾]`.
+- **A corner of both.** The sheet `z = 0.2xy` against `z = x − y/2`, `y ∈ [0, 1.5]`, sharing the corner `(0, 0)`: `section_cert_spline_pair_rows::a_shared_corner_the_section_leaves_is_a_region_and_one_it_enters_refuses`. The corner reading (`ssi/pair.rs` `PairCorner`) already holds that cell's section to one monotone arc, which may serve as the end's box.
+
+On the shared edge two coordinates are held, which leaves three equations in two unknowns, so a root there wants a test of its own.
+
 ## 2026-12-24: two straight lofts stacked on each other stop here
 
 An ordinary union reaches shape 1. Two lofts of square sections, one
@@ -217,3 +226,20 @@ of one, refuses the same way at 1e-9 (`rungs` 18 and 17). The same lofts with ro
 corners have no straight edge at the rim, and unite
 (`crates/sweep/tests/walls_that_share_a_side.rs`,
 `a_round_loft_stacked_on_another_unites`).
+
+**They no longer stop here (2026-12-24).** The describer asks for the
+shared row over the edge's own carrier and interval, whatever the
+carrier's shape (`IntersectionDraft::shared_row`), so the straight rim is
+certified as a row of both walls and the tube is not asked. The first pose
+unites at ε 1e-6, 1e-9 and 1e-12 in both orders, and so does the second
+(`crates/sweep/tests/straight_lofts_stacked_on_a_shared_rim.rs`). The
+second is a shallow crease and not smooth: the walls' slopes at the rim are
+0.118 and 0.093. This row is P3 again: what is left of it is the rim that is
+a row of one wall only, and the end on two charts' sides, and neither has a
+consumer.
+
+A boss on part of a side is certified the same way
+(`a_shared_row_is_certified_per_wall.rs`,
+`a_straight_rim_on_both_walls_rows_is_a_certified_shared_row`), but its
+union, past the describer now, stops at the interior-loop guard
+(`CurvedPairUnsupported { site: InteriorLoopGuard }`).

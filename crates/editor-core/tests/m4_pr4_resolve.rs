@@ -87,7 +87,7 @@ fn twin(doc: ProfileDoc, extrude: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     };
     let mut doc = doc;
     for id in [profile, extrude] {
-        let slots = doc.node(id).expect("held").slots();
+        let slots = doc.node(id).expect("held").own_slots();
         for slot in slots {
             let var = doc.slot(id, slot).expect("a slot reads a variable");
             if doc.var_name(var).is_none() {
@@ -1276,7 +1276,7 @@ fn grandparent_repoint_rederives_the_grandchild_names() {
     let mentions = |m: RecipeNodeId| {
         table
             .iter()
-            .any(|(name, _)| editor_core::resolve::derivation_nodes(name).contains(&m))
+            .any(|(name, _)| editor_core::test_support::derivation_nodes(name).contains(&m))
     };
     assert!(
         mentions(twin),

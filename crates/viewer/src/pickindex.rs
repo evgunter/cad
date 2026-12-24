@@ -1049,6 +1049,15 @@ impl<K: DrawnKind> PartWindows<K> {
         self.names[flat] = Err(error);
     }
 
+    /// **A layout that disagrees with its part, planted**: the first
+    /// window is one entity short.
+    #[cfg(test)]
+    fn cut_short(&mut self) {
+        for window in self.windows.iter_mut().take(1) {
+            window.len -= 1;
+        }
+    }
+
     /// Every entity a name is drawn as, across every part.
     fn of_name(&self, name: &StableName) -> &[K::Id] {
         self.by_name.get(name).map_or(&[], Vec::as_slice)
@@ -1238,13 +1247,14 @@ impl Outline {
             // callout stands on the place its refusal names.
             // A lit point is picked as a segment of no length, which
             // measures as the point.
-            OutlineDrawing::StandIn(mark) => {
+            OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => {
                 let mut loops: Vec<Vec<Point3<f64>>> = drawn(&profile);
                 loops.extend(mark.points().map(|[x, y]| {
                     let at = profile.plane.to_world(pncad::geom_core::Point2::new(x, y));
                     vec![at, at]
                 }));
-                (loops, mark.site_on(&profile.plane))
+                let failed = matches!(profile.kind, OutlineDrawing::StandIn(_));
+                (loops, mark.site_on(&profile.plane).filter(|_| failed))
             }
             // A datum's loops are sized where it is measured, so none
             // are kept in metres here.
@@ -1361,6 +1371,14 @@ impl PictureKey {
     #[must_use]
     pub fn shown(&self) -> &Shown {
         &self.shown
+    }
+
+    /// Whether this is the picture `later` is, of an earlier run: the same
+    /// tessellation and shows.
+    #[must_use]
+    pub fn is_before(&self, later: &Self) -> bool {
+        self.generation < later.generation
+            && Self::of(later.generation, self.delta, self.shown.clone()) == *later
     }
 
     /// The run half — what the index was built from.
@@ -2412,6 +2430,13 @@ impl PickIndex {
             },
         };
         self.patches.unname(node, body, patch, error);
+    }
+
+    /// **An index that no scene can be made of, planted**: a part draws a
+    /// patch that has no id.
+    #[cfg(test)]
+    pub(crate) fn cut_a_patch(&mut self) {
+        self.patches.cut_short();
     }
 
     /// The drawn edges an edge selection denotes: the edges of its own
@@ -3949,7 +3974,7 @@ fn best_segment(
 /// scaled by `ViewportSize`, which nothing bounds above. The caller
 /// admits on the answer rather than on the inputs for exactly that
 /// reason ([`best_segment`]).
-fn segment_distance_px(cursor: [f64; 2], a: [f64; 2], b: [f64; 2]) -> (f64, [f64; 2]) {
+pub(crate) fn segment_distance_px(cursor: [f64; 2], a: [f64; 2], b: [f64; 2]) -> (f64, [f64; 2]) {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let length2 = dx.powi(2) + dy.powi(2);
     // A segment whose endpoints project to one pixel is a point.

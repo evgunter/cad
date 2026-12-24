@@ -121,7 +121,7 @@ pub(super) fn spline_face_placement<T: Decide>(
         Reading::Unsettled(Some(diag)) => {
             // The carrier rows are the carrier decision's; the trim's and
             // the arm's have no decision of the door's to name.
-            let decision = (diag.predicate == Some(SplineRegionRead::Carrier.key()))
+            let decision = (diag.predicate == Some(SplineRegionRead::Carrier.erased()))
                 .then_some(ContainDecision::Carrier);
             return Err(ContainError::Escalated {
                 decision,
@@ -156,7 +156,8 @@ pub(super) fn spline_chart_placement<T: Decide>(
     bands: ChartBands,
 ) -> Result<Option<FaceContainment>, ContainError> {
     // Reached on a finished body's spline face: a boolean operand's, or one
-    // the clearance engine reads a path of (`cell_region::path_on_face`).
+    // the clearance engine places a station of (`cell_region::witness`,
+    // `cell_region::path_on_face`).
     let linked = body.proven_face(face).expect_described();
     let Some(chart) = linked.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")

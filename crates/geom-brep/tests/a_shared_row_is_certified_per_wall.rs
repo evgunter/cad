@@ -139,6 +139,18 @@ impl Pair {
         carrier: &Curve3<f64>,
         (t0, t1): (f64, f64),
     ) -> Result<EdgeCurve<f64>, CertifyError> {
+        let ends = [carrier.eval(t0), carrier.eval(t1)];
+        self.certify_between(selector, carrier, (t0, t1), ends)
+    }
+
+    /// [`Pair::certify`] for an edge whose vertices stand at `ends`.
+    fn certify_between(
+        &self,
+        selector: CurveSelector<f64>,
+        carrier: &Curve3<f64>,
+        (t0, t1): (f64, f64),
+        [start, end]: [Point3<f64>; 2],
+    ) -> Result<EdgeCurve<f64>, CertifyError> {
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
                 pair: self.pair(),
@@ -150,8 +162,8 @@ impl Pair {
         };
         EdgeCurve::certify(
             spec,
-            carrier.eval(t0),
-            carrier.eval(t1),
+            start,
+            end,
             |k| {
                 self.arena
                     .get(k)
@@ -189,6 +201,25 @@ impl Pair {
         (t0, t1): (f64, f64),
         images: [Pcurve<f64>; 2],
     ) -> Option<CurveSelector<f64>> {
+        let [ia, ib] = images.map(|pcurve| geom_brep::ChartImage::Image { pcurve, t0, t1 });
+        self.draft(description, carrier, (t0, t1)).shared_row(
+            self.pair(),
+            [
+                (self.keys[0], self.wall(0), ia),
+                (self.keys[1], self.wall(1), ib),
+            ],
+            band(),
+        )
+    }
+
+    /// The draft of the edge over `carrier` on `params`, certified as
+    /// `description`.
+    fn draft(
+        &self,
+        description: EdgeDescriptionSpec<f64>,
+        carrier: &Curve3<f64>,
+        (t0, t1): (f64, f64),
+    ) -> IntersectionDraft<f64> {
         let spec = EdgeCurveSpec {
             description,
             carrier: carrier.clone(),
@@ -211,16 +242,7 @@ impl Pair {
             NurbsLane::certified(),
         )
         .expect("the draft's edge certifies");
-        let (t0, t1) = edge.params();
-        let [ia, ib] = images.map(|pcurve| geom_brep::ChartImage::Image { pcurve, t0, t1 });
-        IntersectionDraft::of(Some(&edge), p0, p1).shared_row(
-            self.pair(),
-            [
-                (self.keys[0], self.wall(0), ia),
-                (self.keys[1], self.wall(1), ib),
-            ],
-            band(),
-        )
+        IntersectionDraft::of(Some(&edge), p0, p1)
     }
 }
 
@@ -496,8 +518,7 @@ fn bilinear(corners: [Point3<f64>; 4]) -> Surface<f64> {
 }
 
 /// **A line row: on both walls' sides, a shared row; inside one wall, no
-/// rim.** A straight degree-1 spline carrier (a line carrier is a chord to
-/// the boolean, which states no row over one). The floor `z = 0` over `[0, 1]²` (its chart `u = x`, `v = y`)
+/// rim.** A straight degree-1 spline carrier. The floor `z = 0` over `[0, 1]²` (its chart `u = x`, `v = y`)
 /// and an upright wall in the plane `x = c`, rising from the floor (its
 /// chart `u = y`, `v = z`), meet along the line `x = c` on the floor, the
 /// upright's `v = 0` row and the floor's `u = c` column. At `c = 1` that
@@ -567,6 +588,186 @@ fn a_line_row_is_shared_only_on_both_walls_sides() {
                 .expect("the line on both walls' sides certifies as their shared row");
         }
     }
+}
+
+/// A wall standing on the line `y = 0` of the plane `z = offset`, over
+/// `x` from `x.0` to `x.1`: its `v = 0` row runs along that line, its
+/// chart's `u` from `x.0`, and it leaves through `(y, z)` = `out[0]` to
+/// `out[1]`, quadratic along `v`.
+fn standing((x0, x1): (f64, f64), offset: f64, out: [(f64, f64); 2]) -> Surface<f64> {
+    let row = |x: f64| [(0.0, 0.0), out[0], out[1]].map(|(y, z)| Point3::new(x, y, z + offset));
+    let control: Vec<_> = [x0, x1].into_iter().flat_map(row).collect();
+    Surface::Nurbs(Arc::new(
+        NurbsSurface::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            k2(),
+            control,
+            vec![1.0; 6],
+        )
+        .unwrap(),
+    ))
+}
+
+/// The `v = 0` row of a [`standing`] wall over `x`, as the line through
+/// `from + t·dir` along `x` reads it over `params`.
+fn straight_row((x0, x1): (f64, f64), (from, dir): (f64, f64), params: (f64, f64)) -> Pcurve<f64> {
+    let u = |t: f64| (from + dir * t - x0) / (x1 - x0);
+    Pcurve::iso_row(0.0, (u(params.0), u(params.1)), params)
+}
+
+/// The line `y = z = 0` through `x = from` along `±x`.
+fn straight(from: f64, dir: f64) -> Curve3<f64> {
+    let along = geom_core::UnitVec3::exact_x();
+    Curve3::line(
+        Point3::new(from, 0.0, 0.0),
+        if dir > 0.0 { along } else { -along },
+    )
+}
+
+/// **A straight rim on both walls' rows is their shared row, as a round
+/// one is.** Two walls stand on one line, above and below it, at a crease
+/// and running on smoothly. The rim is a line carrier over an interval of
+/// its own (`[−2, 0]`), walked with the walls and against them, over the
+/// whole of both sides, over part of both, and over the whole of one and
+/// part of the other (at a crease alone: walls that touch along a row are
+/// certified where they hold one net along it). D2's question recovers the
+/// shared row, and it certifies over that interval. Red where a straight
+/// carrier is asked for no row.
+#[test]
+fn a_straight_rim_on_both_walls_rows_is_a_certified_shared_row() {
+    let wide = (-1.0, 1.0);
+    let crease = [(0.3, -0.5), (0.0, -1.0)];
+    let smooth = [(-0.2, -0.5), (0.0, -1.0)];
+    let lowers = [wide, (1.0, -1.0), (-3.0, 1.5)];
+    for (how, below, lowers) in [
+        ("crease", crease, &lowers[..]),
+        ("smooth", smooth, &lowers[..2]),
+    ] {
+        for (dir, params) in [(1.0, (-2.0, 0.0)), (-1.0, (-2.0, 0.0)), (1.0, (-1.5, -0.7))] {
+            for lower in lowers.iter().copied() {
+                let what = format!("{how}, along {dir}, over {params:?}, lower wall {lower:?}");
+                let pair = Pair::of(
+                    standing(wide, 0.0, [(0.2, 0.5), (0.0, 1.0)]),
+                    standing(lower, 0.0, below),
+                );
+                let carrier = straight(dir, dir);
+                let images = [wide, lower].map(|x| straight_row(x, (dir, dir), params));
+                let selector = pair
+                    .recover(&carrier, params, images)
+                    .unwrap_or_else(|| panic!("{what}: the rim is recovered as a shared row"));
+                let edge = pair
+                    .certify(selector, &carrier, params)
+                    .unwrap_or_else(|e| panic!("{what}: the shared row certifies: {e}"));
+                assert_eq!(edge.params(), params, "{what}: over the rim's own interval");
+                let certificate = edge.certificate();
+                assert!(
+                    certificate.max_residual.max(certificate.limb_sup) <= eps(),
+                    "{what}: within ε"
+                );
+            }
+        }
+    }
+}
+
+/// **A straight rim's row is held to ε on each wall.** The lower wall's
+/// side half an ε below the rim is within ε of it, and the row certifies;
+/// 1.5 ε and 200 ε below it is picked, and its certificate refuses it on
+/// the lower wall.
+#[test]
+fn a_straight_rim_off_one_walls_row_by_more_than_eps_refuses_on_it() {
+    let (x, params) = ((-1.0, 1.0), (-2.0, 0.0));
+    for (off, holds) in [(0.5, true), (1.5, false), (200.0, false)] {
+        let pair = Pair::of(
+            standing(x, 0.0, [(0.2, 0.5), (0.0, 1.0)]),
+            standing(x, -off * eps(), [(0.3, -0.5), (0.0, -1.0)]),
+        );
+        let carrier = straight(1.0, 1.0);
+        let images = [x, x].map(|x| straight_row(x, (1.0, 1.0), params));
+        let picked = pair
+            .recover(&carrier, params, images)
+            .unwrap_or_else(|| panic!("{off} ε: both images are rows on their walls' sides"));
+        let got = pair.certify(picked, &carrier, params);
+        if holds {
+            got.unwrap_or_else(|e| panic!("{off} ε: within ε, the row certifies: {e}"));
+        } else {
+            assert!(
+                matches!(got, Err(CertifyError::Row { surface, .. }) if surface == pair.keys[1]),
+                "{off} ε: the lower wall refuses: {got:?}"
+            );
+        }
+    }
+}
+
+/// **A straight rim's row is pinned at the edge's vertices.** The row over
+/// the rim's own interval certifies between vertices half an ε off the
+/// carrier's ends, and refuses at the end that stands 200 ε past it along
+/// the rim, though the row itself runs on there.
+#[test]
+fn a_straight_rims_row_is_pinned_at_the_edges_vertices() {
+    let (x, params) = ((-3.0, 3.0), (-2.0, 0.0));
+    let pair = Pair::of(
+        standing(x, 0.0, [(0.2, 0.5), (0.0, 1.0)]),
+        standing(x, 0.0, [(0.3, -0.5), (0.0, -1.0)]),
+    );
+    let carrier = straight(1.0, 1.0);
+    let images = [x, x].map(|x| straight_row(x, (1.0, 1.0), params));
+    let along = |t: f64, off: f64| Point3::new(1.0 + t + off * eps(), 0.0, 0.0);
+    for (off, holds) in [
+        ([0.5, -0.5], true),
+        ([200.0, 0.0], false),
+        ([0.0, 200.0], false),
+    ] {
+        let ends = [along(params.0, off[0]), along(params.1, off[1])];
+        let row = shared(&pair, images.clone());
+        let got = pair.certify_between(row, &carrier, params, ends);
+        assert_eq!(
+            got.is_ok(),
+            holds,
+            "ends {off:?} ε off the carrier's: {got:?}"
+        );
+    }
+}
+
+/// **A straight edge that is a row of one wall only is no shared row, and
+/// is drawn as its chord.** The upright stands on the line; the floor under
+/// it is flat and wide, and holds the line inside its chart. D2's question
+/// finds no row, and the draft states the chord between the edge's ends,
+/// over `[0, 1.5]` rather than the line's own `[−2, −0.5]`.
+#[test]
+fn a_straight_row_of_one_wall_is_its_chord() {
+    let (x, params) = ((-1.0, 1.0), (-2.0, -0.5));
+    let p = Point3::new;
+    let floor = bilinear([
+        p(-1.0, -1.0, 0.0),
+        p(-1.0, 1.0, 0.0),
+        p(1.0, -1.0, 0.0),
+        p(1.0, 1.0, 0.0),
+    ]);
+    let pair = Pair::of(standing(x, 0.0, [(0.2, 0.5), (0.0, 1.0)]), floor);
+    let carrier = straight(1.0, 1.0);
+    let row = straight_row(x, (1.0, 1.0), params);
+    let inside = Pcurve::iso_row(0.5, (0.0, 0.75), params);
+    for (i, image) in [&row, &inside].into_iter().enumerate() {
+        PcurveCache::certify(
+            image.clone(),
+            params.0,
+            params.1,
+            &carrier,
+            pair.wall(i),
+            band(),
+        )
+        .unwrap_or_else(|e| panic!("wall {i} holds the line there: {e:?}"));
+    }
+    let on_floor = || EdgeDescriptionSpec::chart(pair.plane);
+    let got = pair.recover_on(on_floor(), &carrier, params, [row, inside]);
+    assert!(got.is_none(), "a row of one wall only: {got:?}");
+    let drafted = pair
+        .draft(on_floor(), &carrier, params)
+        .into_intersection(pair.pair());
+    let geom_brep::DraftedIntersection::Chord(chord) = drafted else {
+        panic!("a straight edge that is no shared row is drawn: {drafted:?}");
+    };
+    assert_eq!((chord.param_start, chord.param_end), (0.0, 1.5));
 }
 
 /// **The sheet: a closed chart, where a picked row's certificate
@@ -665,7 +866,7 @@ fn a_shared_row_between_tangent_walls_holding_one_net_certifies_as_a_touch() {
         got.is_ok(),
         "tangent walls holding one net touch along the whole row: {got:?}"
     );
-    let decided = |name: &str| {
+    let decided = |name: geom_core::Predicate| {
         let verdicts = read.recorded().verdicts.iter();
         verdicts
             .filter(|v| v.predicate == name)
@@ -673,8 +874,8 @@ fn a_shared_row_between_tangent_walls_holding_one_net_certifies_as_a_touch() {
             .collect::<Vec<_>>()
     };
     let (touch, crossing) = (
-        decided(geom_brep::ContactRead::Touch.key()),
-        decided(geom_brep::ContactRead::Crossing.key()),
+        decided(geom_brep::ContactRead::Touch.erased()),
+        decided(geom_brep::ContactRead::Crossing.erased()),
     );
     assert!(
         !touch.is_empty() && touch.iter().all(|&sign| sign == geom_core::Sign::Zero),
