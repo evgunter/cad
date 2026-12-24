@@ -36,7 +36,6 @@
 //! names. Arena keys are the default (null) keys.
 #![allow(clippy::expect_used)] // one fixed band, well-formed by construction
 
-use crate::census::CensusRead;
 use geom_brep::certify::{CertCheck, CertifyError};
 use geom_brep::curve_pair::MeetFault;
 use geom_brep::edge_nurbs::PlaneNurbsRefusal;
@@ -257,6 +256,7 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             face: FaceKey::default(),
             r#loop: crate::entity::LoopKey::default(),
             vertex: crate::entity::VertexKey::default(),
+            undescribed: None,
         }),
     ];
     v.push(ChartRegionError::ChartDivergence {
@@ -1265,6 +1265,7 @@ fn mass_props_errors() -> Vec<MassPropsError> {
             face,
             r#loop: crate::entity::LoopKey::default(),
             vertex: crate::entity::VertexKey::default(),
+            undescribed: None,
         }),
         MassPropsError::ResolutionFinerThanEps {
             resolution: 1e-10,
@@ -1897,6 +1898,15 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             other: edge,
             source: diag(),
         },
+        ValidationError::RingWoundWithFace { face, ring: loop_ },
+        ValidationError::LoopsNotShownApart {
+            face,
+            loops: [loop_, other_loop],
+        },
+        ValidationError::LoopPlaceUnread {
+            face,
+            boundary: loop_,
+        },
         ValidationError::EssentialCyclesUnpaired { face, essential: 1 },
         ValidationError::PinchCornerCrossed { face, vertex, edge },
         ValidationError::LoopCrossesItself {
@@ -2362,15 +2372,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             },
         ));
     }
-    s.push((
-        "CensusEscalated/SpanRounding".to_owned(),
-        ValidationError::CensusEscalated {
-            cause: Indeterminate {
-                predicate: Some(CensusRead::SpanRounding.erased()),
-                ..diag()
-            },
-        },
-    ));
     for refusal in [
         crate::merge_faces::MergeCoplanarError::InputNotClosed { errors: Vec::new() },
         crate::merge_faces::MergeCoplanarError::ResultNotClosed { errors: Vec::new() },

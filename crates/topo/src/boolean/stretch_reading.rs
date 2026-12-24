@@ -22,7 +22,10 @@
 //!   no other meeting (one strictly inside the span, or one at the other
 //!   end) lies inside that end's reach: a second meeting in one stretch,
 //!   which C5 escalates, leaves the piece no end's, and the reading holds
-//!   it.
+//!   it. A span that lies in a boundary edge's zero from end to end has one
+//!   meeting there, named at one end, and the whole span is that end's: it is
+//!   in the zero of the face's boundary, and no point of it is the face's
+//!   beside that meeting.
 //! - **Every other piece** is cut at each meeting's stretch and read by
 //!   the walk: a piece clear of the carrier past the band holds no
 //!   meeting ([`Side::Clear`]); a piece inside a meeting's `within` is
@@ -38,11 +41,12 @@
 //!
 //! Let `d(q)` be a point's distance from the carrier `S`, `∂` the face's
 //! boundary curves, `ε` the band's zero and `Kε` its escalation, `ρ` the
-//! carrier's reach. **A point within the band of the carrier, and past the
-//! band from every boundary curve, keeps its side of the trim**: where
-//! `d(q) + ε < dist(q, ∂)` and `d(q) < ρ`, the foot of `q` on `S` is
-//! unique and lies farther than `ε` from every boundary curve, so off the
-//! face's trim on `S`, which every boundary curve stands within `ε` of.
+//! carrier's reach over the run. **A point within the band of the carrier,
+//! and past the band from every boundary curve, keeps its side of the
+//! trim**: where `d(q) + ε < dist(q, ∂)` and `d(q) < ρ`, the foot of `q` on
+//! `S` is unique and lies farther than `ε` from every boundary curve, so
+//! off the face's trim on `S`, which every boundary curve stands within `ε`
+//! of.
 //! Along a run every point of which satisfies it, the foot moves
 //! continuously on `S` and never meets the trim, so it stays on one side:
 //! one foot's placement is the run's.
@@ -79,8 +83,18 @@
 //! span or at a vertex of the boundary on the span, whose meeting's `within`
 //! parts the pieces past it into another run.
 //!
-//! A carrier with no closed-form distance and foot (a cone, a spline)
-//! reads no run, and the reading holds.
+//! **On a cone `ρ` is read for the run**
+//! ([`geom_brep::curve_face::carrier_distance::reach_over`]): its reach
+//! varies along the run, and the step asks of each point only that `d(q)`
+//! is under the reach at its own foot. The length read is no greater than
+//! that at any of them, so one number serves them all. It is no positive
+//! length where the run may come to the apex, and the reading holds there.
+//! So a run read stands on one nappe. Where that is the one the face does
+//! not hold, its foot is on the cone's carrier all the same and the face's
+//! region places it `Out` ([`crate::contain`]), as it is.
+//!
+//! A carrier with no closed-form distance and foot (a spline) reads no
+//! run, and the reading holds.
 //!
 //! **A run held, and a run no piece of which places, carry why**, by type
 //! ([`MeetFault`]): a surface or a band the reading is not built for is a
@@ -100,7 +114,7 @@ use geom_core::{Band, Decide, Margin, Sign};
 
 use super::BooleanError;
 use super::carrier_touch::{Piece, Visit};
-use super::face_reading::{MedialDistance, distance};
+use super::face_reading::{MedialDistance, foot};
 use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
@@ -354,7 +368,7 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
                 pose: "a run beside a face with an edge that has no certified curve",
             })));
         };
-        let (spans, lone) = (boundary.spans(), boundary.lone_points());
+        let (spans, lone) = (boundary.courses(), boundary.lone_points());
         let located = geom_brep::curve_face::located_stretched(span, &spans, &lone, band);
         if let Some(u) = located.undecided_over(span, window, band) {
             return match u.why {
@@ -490,7 +504,7 @@ fn run_side<T: geom_brep::ScalarLanes>(
     let run = proved_order(run, |p| -(p.1 - p.0).abs());
     let mut kept = Evidence::default();
     for (a, b) in run.into_iter().take(PLACEMENT_TRIES) {
-        let Some((_, foot, _)) = distance(surface, carrier.eval(geom::mid_param(a, b))) else {
+        let Some((_, foot, _)) = foot(surface, carrier.eval(geom::mid_param(a, b))) else {
             kept.keep(Refusal::Limit, NO_NEAREST_POINT);
             continue;
         };
@@ -571,7 +585,8 @@ impl<T: Decide> Cut<T> {
             }
             // Any other meeting the end's reach runs to, strictly inside
             // the span or at its other end, the reach's own end included, is
-            // a second meeting of its stretch: no end's piece.
+            // a second meeting of its stretch: no end's piece. (Two that a run
+            // in the zero joins are one, and are listed once.)
             let second = stretched.iter().any(|(m, _)| {
                 !matches!(m.on_span, Hit::End(e) if e == which)
                     && !outside_reach(at, span.at(m.on_span), reach)

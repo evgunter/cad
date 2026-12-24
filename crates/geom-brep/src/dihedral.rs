@@ -2825,7 +2825,7 @@ pub fn gradient_alignment<N: geom_core::decision::Names, T: Decide>(
     [sense1, sense2]: [crate::FaceSense; 2],
     lever: geom_core::Lever<T>,
     band: Band,
-) -> Result<AlignmentReading<N>, Indeterminate> {
+) -> Result<AlignmentReading<N>, AlignmentUnread<N::Escalation>> {
     normals_alignment(
         name,
         OutwardNormal::from_chart(implicit_gradient(s1, p).normalize(), sense1),
@@ -2833,6 +2833,27 @@ pub fn gradient_alignment<N: geom_core::decision::Names, T: Decide>(
         lever,
         band,
     )
+}
+
+/// **Why two normals' alignment did not read** ([`gradient_alignment`]):
+/// which of its two margins is undecided.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AlignmentUnread<E> {
+    /// The normals' cosine, under the caller's decision.
+    Cosine(E),
+    /// The cosine decided zero over a lever not decided to have any
+    /// length, which reads every pair of normals square.
+    Lever(Escalation<WedgeRead>),
+}
+
+impl<E> AlignmentUnread<E> {
+    /// The undecided reading, the caller's own through `erase`.
+    pub fn erased(self, erase: impl FnOnce(E) -> Indeterminate) -> Indeterminate {
+        match self {
+            Self::Cosine(why) => erase(why),
+            Self::Lever(why) => why.erased(),
+        }
+    }
 }
 
 /// **The one reading of two faces' outward normals against each other**:
@@ -2854,24 +2875,24 @@ pub fn gradient_alignment<N: geom_core::decision::Names, T: Decide>(
 ///
 /// # Errors
 ///
-/// [`Indeterminate`] under `name` in band or poisoned, or under
-/// `WedgeRead::AlignmentLever` where the cosine decided zero over a
-/// lever not decided positive.
+/// [`AlignmentUnread`]: the cosine under `name`, in band or poisoned, or
+/// the lever where the cosine decided zero over one not decided positive.
 pub(crate) fn normals_alignment<N: geom_core::decision::Names, T: Decide>(
     name: N,
     n1: OutwardNormal<T>,
     n2: OutwardNormal<T>,
     lever: geom_core::Lever<T>,
     band: Band,
-) -> Result<AlignmentReading<N>, Indeterminate> {
+) -> Result<AlignmentReading<N>, AlignmentUnread<N::Escalation>> {
     let cosine = n1.vec().dot(n2.vec());
-    let decided = decide_reported(name, Margin::levered(cosine, lever), band).map_err(N::erase)?;
+    let decided = decide_reported(name, Margin::levered(cosine, lever), band)
+        .map_err(AlignmentUnread::Cosine)?;
     let alignment = match decided.sign {
         Sign::Positive => GradientAlignment::Same,
         Sign::Negative => GradientAlignment::Reversed,
         Sign::Zero => {
             decide_positive(WedgeRead::AlignmentLever, Margin::of(lever.length()), band)
-                .map_err(Escalation::erased)?;
+                .map_err(AlignmentUnread::Lever)?;
             GradientAlignment::Perpendicular
         }
     };
@@ -2897,6 +2918,7 @@ fn smooth_pairing<T: Decide>(
     // reach reads it, so it is levered at the bound from below the class
     // was read on, alone ([`crate::gate_at_reach`]).
     normals_alignment(WedgeRead::MaterialSide, n_plus, n_minus, arm, band)
+        .map_err(|why| why.erased(Escalation::erased))
         .and_then(|reading| reading.pairing().map_err(Escalation::erased))
         .map_err(|refusal| {
             let (a, b) = (n_plus.vec(), n_minus.vec());
@@ -4107,9 +4129,8 @@ mod tests {
                 lever,
             )
             .expect_err("a lever not decided positive");
-            assert_eq!(
-                refused.predicate,
-                Some(WedgeRead::AlignmentLever.erased()),
+            assert!(
+                matches!(refused, AlignmentUnread::Lever(_)),
                 "the lever {lever:e} refuses on its gate"
             );
         }
