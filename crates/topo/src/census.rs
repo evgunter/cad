@@ -8285,7 +8285,7 @@ fn side_points<T: geom::StoresFoot>(
 }
 
 /// **Curved edge `edge` as [`wedge`] reads it at the parameter `t`** of what
-/// [`crate::straight_edge::carrier_read`] hands ([`curved::read`]'s own):
+/// [`crate::straight_edge::carrier_read`] hands (`curved::read` takes the same):
 /// its faces, its carrier's unit tangent there, which its plus half runs
 /// along (the carrier's parameters run `he_plus` forward), and its
 /// extent from below as the arm. An edge with no certified curve, or a
