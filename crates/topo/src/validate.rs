@@ -20272,6 +20272,51 @@ mod tests {
         );
     }
 
+    /// **Two arcs that are shown apart are disjoint, though the reader of
+    /// their meetings gives out on them**: an ellipse arc of a ring twenty
+    /// of the band's zeros inside the outer loop's. The arcs are a
+    /// hundredth as long as the give-out row's, so they are shown apart at
+    /// every ε. Red where the reader's refusal is the answer.
+    #[test]
+    fn a_pair_the_reader_gives_out_on_is_disjoint_where_it_is_shown_apart() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let g = 20.0 * band.zero();
+        let s = 1e6 * band.zero();
+        let corner = |x: f64, y: f64| (Point3::new(s * x, s * y, 0.0), None);
+        let wide = Conic::flat((0.0, 0.0), [4.0 * s, 2.0 * s]);
+        let inside = Conic::flat((0.0, 0.0), [4.0 * s - g, 2.0 * s - g]);
+        let outer = vec![
+            (wide.at(20.0), Some(wide)),
+            (wide.at(160.0), None),
+            corner(-5.0, -3.0),
+            corner(5.0, -3.0),
+        ];
+        let ring = vec![
+            corner(-1.0, -1.0),
+            corner(1.0, -1.0),
+            (inside.at(60.0), Some(inside)),
+            (inside.at(120.0), None),
+        ];
+        let (body, _, loops) = conic_lamina(&[outer, ring], tol);
+        let arcs = loops.iter().map(|&l| {
+            loop_cycle_of(&body, l)
+                .unwrap()
+                .into_iter()
+                .map(|he| RingEdge::of(&body, he, band).unwrap())
+                .find(|e| matches!(e.span.carrier(), geom::Curve3::Ellipse(_)))
+                .unwrap()
+        });
+        let [o, r] = arcs.collect::<Vec<_>>().try_into().ok().unwrap();
+        let read = geom_brep::curve_pair::meet(&r.span, &o.span, band);
+        assert!(
+            read.is_err(),
+            "the reader answers, so this row needs another pair"
+        );
+        let words = check_9_words(&body, tol);
+        assert!(words.is_empty(), "{words:?}");
+    }
+
     /// **A meeting reading that refused is no "disjoint"**: with no
     /// meeting decided before it, its margin or its reason is the answer,
     /// and with one, that meeting is.
