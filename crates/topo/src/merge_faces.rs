@@ -1164,10 +1164,8 @@ mod continuation {
         pub(super) fn read(
             verdict: PairVerdict<T>,
         ) -> Result<Option<Self>, geom_brep::one_net::NetsUndecided> {
-            if let PairVerdict::NetsUndecided(why) = verdict {
-                return Err(why);
-            }
             Ok(verdict
+                .settled()?
                 .one()
                 .filter(SameCarrier::aligned)
                 .map(|same| Self(Grounds::Read(same))))

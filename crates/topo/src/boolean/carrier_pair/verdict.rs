@@ -373,6 +373,19 @@ impl<T: ScalarLanes> PairVerdict<T> {
         }
     }
 
+    /// This verdict where it says anything of the pair.
+    ///
+    /// # Errors
+    ///
+    /// Why not, where two splines' nets and points decide nothing
+    /// ([`Self::NetsUndecided`]).
+    pub fn settled(self) -> Result<Self, NetsUndecided> {
+        match self {
+            Self::NetsUndecided(why) => Err(why),
+            verdict => Ok(verdict),
+        }
+    }
+
     /// The one-carrier verdict; none for every other.
     #[must_use]
     pub fn one(self) -> Option<SameCarrier<T>> {
