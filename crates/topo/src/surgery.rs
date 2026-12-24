@@ -88,7 +88,7 @@
 //!
 //! `Body::enter_surgery` and its two closes — `leave_surgery_and_sweep`
 //! and `leave_surgery` — are the sweeping and the non-sweeping close
-//! without the guard, for the two sites in this crate where a borrow
+//! without the guard, for the sites in this crate where a borrow
 //! forbids one; the guardless path has no gated close. They are
 //! `pub(crate)` and their obligation is the caller's; the method docs
 //! carry it.
@@ -108,7 +108,7 @@
 //!   reads text: two opens against one close, or a close on one path
 //!   only, read as closed.
 //! - **A runtime read** — [`Body::open_surgery_scopes`], which any
-//!   crate can call — is what the two guardless sites have, in the
+//!   crate can call — is what the guardless sites have, in the
 //!   shape of a `debug_assert` at the next phase boundary
 //!   (`boolean::finish`, `splitting::finish`) plus
 //!   `surgery::tests::every_door_returns_with_its_scopes_closed`.
@@ -425,14 +425,16 @@ impl<T: Real> Body<T> {
     /// to drop it or to consume it in a close. **This pair exists for
     /// the one shape that borrow forbids** — a scope on a body that is
     /// a FIELD OF A STRUCT the next call takes whole, where a guard
-    /// borrowing the field would deny the call the struct. Two sites
+    /// borrowing the field would deny the call the struct. Three sites
     /// in this crate are that shape and there are no others:
-    /// `boolean::ops`' reduction operands across `bool_connect`, and
-    /// `splitting`'s reduced body across `split_connect`.
+    /// `boolean::ops`' reduction operands across `bool_connect`,
+    /// `splitting`'s reduced body across `split_connect`, and the graft
+    /// a `⊔`'s arrivals join ([`crate::Assembling`]).
     ///
     /// **The obligation, and it is on the caller**: the open and its
-    /// close sit in one function, and the body they are about is a
-    /// LOCAL VALUE THE FAILURE PATH DROPS. That is what makes an early
+    /// close sit in one function, or in the two ends of a type that
+    /// shows its body to nobody between them (`Assembling`), and the
+    /// body they are about is a LOCAL VALUE THE FAILURE PATH DROPS. That is what makes an early
     /// `?` between them harmless — the scope dies with the body it was
     /// open on, and no later call can reach a body a scope was left
     /// open on. A scope left open on a body that SURVIVES silences
@@ -440,7 +442,7 @@ impl<T: Real> Body<T> {
     ///
     /// **Nothing checks that obligation**, and that is why this is
     /// `pub(crate)` and takes `&mut self`. A deleted close at one of
-    /// the two surviving sites is undetected — the residue is sized in
+    /// the sites is undetected — the residue is sized in
     /// `work/perf/door-scopes-outside-topo-are-unguarded`. `&mut self`
     /// is not needed by the mechanism (the depth is interior-mutable
     /// for the operators, which hold `&self`); it is here so that

@@ -67,6 +67,7 @@ pub mod program;
 /// build. A query that fell back to `f64` would be a sampler.
 pub mod range;
 mod ratio;
+mod shared_map;
 mod space_index;
 pub use space_index::{SpaceIndex, SpaceOf};
 pub mod refactor;
@@ -258,6 +259,7 @@ pub use resolve::{
     ResolveIndeterminate, ResolveRefusal, RunCtx, UnnamedEntity, edge_name, face_name, resolve,
     resolve_underway, stranded_at,
 };
+pub use shared_map::SharedMap;
 
 pub use step_handle::{
     ArcShape, AuthoredStep, PenRun, PenStep, StepHandleRefusal, StepShape, TargetShape, keep_grid,

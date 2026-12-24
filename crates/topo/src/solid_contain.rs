@@ -2851,9 +2851,17 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
     rows: RayRows<N>,
 ) -> Result<EdgeMeets<T>, RayFault<PointInSolidError>> {
     let geom::Line { origin: q, dir: d } = ray.line();
-    let crossed = |f: FaceKey| planes.iter().any(|c| c.face == f);
+    let crossed: std::collections::BTreeSet<FaceKey> = planes.iter().map(|c| c.face).collect();
     let top = reach * T::from_f64(2.0);
-    let passes = crate::census::line_passes(body, (q, d, top), |_, a, b| crossed(a) && crossed(b));
+    // In key order, so the readings are asked in the arena's order
+    // whichever face an edge was found on.
+    let edges: std::collections::BTreeSet<crate::EdgeKey> = crossed
+        .iter()
+        .flat_map(|&f| body.proven_face(f).edges())
+        .filter(|e| crossed.contains(&e.across))
+        .map(|e| e.edge)
+        .collect();
+    let passes = crate::census::line_passes(body, (q, d, top), edges);
     let mut meets = EdgeMeets {
         met: Vec::new(),
         lines: std::collections::BTreeSet::new(),

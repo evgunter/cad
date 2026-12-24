@@ -6422,7 +6422,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     members: &[(RecipeNodeId, crate::VarId, &View<'_, T>, Option<u8>)],
     tol: Tol,
 ) -> OpResult<T> {
-    let mut fused = topo::Assembled::new();
+    let mut fused = topo::Assembling::new();
     // Each operand's bodies, read once, with its table and what it
     // carries: a yield is the family of bodies its port yields (the one
     // door, [`super::FamilyResult::bodies`]), each at its place; any
@@ -6524,6 +6524,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         });
         named.push((read, table, bridges));
     }
+    let fused = fused.close();
     let table = names::name_assemble(id, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
     let arrivals = Arrivals::of(&fused, &citing);
     // The graft of its members is its scalar's leaf

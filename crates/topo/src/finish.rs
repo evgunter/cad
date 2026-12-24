@@ -413,6 +413,67 @@ impl<T: AtRestPolicy> CompletedAssembled<T> {
     }
 }
 
+/// **An [`Assembled`] still being grafted**: the door a `⊔` of many
+/// arrivals grafts them through. It shows its body to nobody, so tier 1
+/// is swept once, over the whole graft, as [`Self::close`] hands it over
+/// (`[topology.operators]`), and not once an arrival: a sweep reads the
+/// whole body, so a sweep at each arrival costs the square of them.
+#[derive(Debug)]
+pub struct Assembling<T: AtRestPolicy> {
+    /// Its body is in a surgery scope from [`Self::new`] to
+    /// [`Self::close`]. A graft that refuses leaves the scope open on a
+    /// body nobody reads again: this is the one hold on it.
+    into: Assembled<T>,
+}
+
+impl<T: AtRestPolicy> Assembling<T> {
+    /// No arrival yet.
+    #[must_use]
+    #[allow(clippy::new_without_default)] // one spelling: `new`
+    pub fn new() -> Self {
+        let mut into = Assembled::new();
+        into.body.enter_surgery();
+        Self { into }
+    }
+}
+
+impl<T: geom_core::Decide + AtRestPolicy> Assembling<T> {
+    /// [`Assembled::graft_finished`].
+    ///
+    /// # Errors
+    ///
+    /// [`AssembleError`].
+    pub fn graft_finished(
+        &mut self,
+        arrival: &T::Finished,
+        motion: Option<geom_core::RigidMotion<T>>,
+        tol: Tol,
+    ) -> Result<crate::GraftKeys, AssembleError> {
+        self.into.graft_finished(arrival, motion, tol)
+    }
+
+    /// [`Assembled::graft_leaf`].
+    ///
+    /// # Errors
+    ///
+    /// [`AssembleError`].
+    pub fn graft_leaf(
+        &mut self,
+        arrival: &T::Leaf,
+        motion: Option<geom_core::RigidMotion<T>>,
+        tol: Tol,
+    ) -> Result<crate::GraftKeys, AssembleError> {
+        self.into.graft_leaf(arrival, motion, tol)
+    }
+
+    /// Every arrival grafted: the graft, tier 1 swept over it.
+    #[must_use]
+    pub fn close(mut self) -> Assembled<T> {
+        self.into.body.leave_surgery_and_sweep();
+        self.into
+    }
+}
+
 /// **Why an arrival did not join an [`Assembled`]**.
 #[derive(Debug)]
 pub enum AssembleError {

@@ -56,7 +56,7 @@ fn block(doc: &Doc<ProfileProgram>, x: f64, tol: Tol) -> (Doc<ProfileProgram>, R
 }
 
 /// `n` bodies of their own, each placed once.
-fn bodies(n: u8, tol: Tol) -> Doc<ProfileProgram> {
+pub(crate) fn bodies(n: u8, tol: Tol) -> Doc<ProfileProgram> {
     let mut doc = Doc::empty_derived("frame-steps", tol);
     for i in 0..n {
         let (next, body) = block(&doc, 0.02 * f64::from(i), tol);
@@ -66,7 +66,7 @@ fn bodies(n: u8, tol: Tol) -> Doc<ProfileProgram> {
 }
 
 /// One body placed `n` times.
-fn copies(n: u8, tol: Tol) -> Doc<ProfileProgram> {
+pub(crate) fn copies(n: u8, tol: Tol) -> Doc<ProfileProgram> {
     let (doc, body) = block(&Doc::empty_derived("frame-steps", tol), 0.0, tol);
     // A body placed again is read by its source's name.
     let part = DocEdit::DeclareVar {
@@ -83,7 +83,7 @@ fn copies(n: u8, tol: Tol) -> Doc<ProfileProgram> {
 
 /// One family of `n` bodies, and `n` unions each reading a member of it
 /// by an index spelled for it, placed once.
-fn members(n: u8, tol: Tol) -> Doc<ProfileProgram> {
+pub(crate) fn members(n: u8, tol: Tol) -> Doc<ProfileProgram> {
     let (doc, body) = block(&Doc::empty_derived("frame-steps", tol), 0.0, tol);
     let along = (TargetAxis::X, 0.02);
     let (mut doc, row) = row_of_copies(&doc, body, i64::from(n), along, tol);
@@ -96,8 +96,18 @@ fn members(n: u8, tol: Tol) -> Doc<ProfileProgram> {
     assemble_world_copies(doc, tol)
 }
 
+/// `n` bodies of their own, each written three times over in a row.
+pub(crate) fn patterns(n: u8, tol: Tol) -> Doc<ProfileProgram> {
+    let mut doc = Doc::empty_derived("frame-steps", tol);
+    for i in 0..n {
+        let (next, body) = block(&doc, 0.02 * f64::from(i), tol);
+        doc = row_of_copies(&next, body, 3, (TargetAxis::Y, 0.02), tol).0;
+    }
+    assemble_world_copies(doc, tol)
+}
+
 /// One body, and `n` variables each defined from the one before.
-fn variables(n: u8, tol: Tol) -> Doc<ProfileProgram> {
+pub(crate) fn variables(n: u8, tol: Tol) -> Doc<ProfileProgram> {
     let (doc, body) = block(&Doc::empty_derived("frame-steps", tol), 0.0, tol);
     let mut doc = placed(&doc, body, tol).0;
     let mut before = None;
@@ -178,6 +188,11 @@ fn derives_nothing(name: &str, shape: fn(u8, Tol) -> Doc<ProfileProgram>) {
 #[test]
 fn a_frame_derives_nothing_over_many_bodies() {
     derives_nothing("bodies", bodies);
+}
+
+#[test]
+fn a_frame_derives_nothing_over_many_patterns() {
+    derives_nothing("patterns", patterns);
 }
 
 #[test]

@@ -1370,6 +1370,28 @@ mod pre_filter_tests {
         (body, faces)
     }
 
+    /// **A ray aimed at some faces reads the edges of those faces, and no
+    /// other edge of the body**: beside a brick, another whose every edge
+    /// names a curve that is gone, which a read of the edge panics on.
+    /// Red for a pass over the body's edges, which costs a body of many
+    /// solids the square of them.
+    #[test]
+    fn an_aimed_ray_reads_no_edge_off_its_selection() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness band");
+        let (mut body, faces) = brick_and_faces(tol);
+        let beside = brick::<f64>((5.0, 6.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let grafted = crate::graft_disjoint_all_keyed(&mut body, &beside).expect("grafts");
+        for (edge, _) in beside.edges() {
+            let edge = grafted.edge(edge).expect("a graft maps every edge");
+            let record = body.get_edge_mut(edge).expect("the edge resolves");
+            record.curve = crate::geometry::CurveKey::default();
+        }
+        let sel = SolidFaces::select(&body, faces).expect("the faces select");
+        let read = side_at_infinity(&sel, band, || Err::<Strict, _>(VolumeUnasked));
+        assert!(matches!(read, Ok(Ok(Strict::Out))), "{read:?}");
+    }
+
     /// The predicates an aimed ray logs.
     fn aimed(log: &geom_core::k_stats::Recorded) -> Vec<geom_core::Predicate> {
         log.verdicts

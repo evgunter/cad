@@ -676,6 +676,28 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
         self.kept.reaches.get_or_init(|| Reaches::of(self))
     }
 
+    /// **The definitions reaching the index `index`**, each with its
+    /// place in the document's definition order, in that order: what a
+    /// member binds again ([`Doc::bind_member`]). Kept, so a member costs
+    /// what its own index reaches, and not the document.
+    pub(crate) fn definitions_reaching(&self, index: VarId) -> &[(usize, VarId)] {
+        let reaching = self.kept.reaching.get_or_init(|| {
+            crate::kept::derived();
+            let reaches = &self.kept_reaches().vars;
+            let mut reaching: BTreeMap<VarId, Vec<(usize, VarId)>> = BTreeMap::new();
+            for (place, id) in self.definition_order().into_iter().enumerate() {
+                if self.var(id).and_then(|v| v.def().defined()).is_none() {
+                    continue;
+                }
+                for &index in reaches.get(&id).into_iter().flatten() {
+                    reaching.entry(index).or_default().push((place, id));
+                }
+            }
+            reaching
+        });
+        reaching.get(&index).map_or(&[], Vec::as_slice)
+    }
+
     /// **The indices `expr` reaches**, ordered outermost first: those the
     /// variables it reads reach, a yield's excepted.
     #[must_use]

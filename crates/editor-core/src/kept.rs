@@ -51,8 +51,8 @@ std::thread_local! {
     static DERIVED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
-/// One pass over the whole document began: a kept table built, or an
-/// environment bound. Counted for [`crate::test_support::derivations`],
+/// One pass over the whole document began: a kept table built, its
+/// definitions ordered, or an environment bound. Counted for [`crate::test_support::derivations`],
 /// and nothing otherwise.
 #[inline]
 pub(crate) fn derived() {
@@ -82,6 +82,9 @@ pub(crate) struct Kept<P> {
     /// The indices each variable and each operation reaches
     /// ([`Doc::var_reach`], [`Doc::node_reach`]).
     pub(crate) reaches: OnceLock<Reaches>,
+    /// The definitions reaching each index, each with its place in the
+    /// definition order ([`Doc::definitions_reaching`]).
+    pub(crate) reaching: OnceLock<BTreeMap<VarId, Vec<(usize, VarId)>>>,
     /// The space each node's body is in ([`Doc::node_space`]).
     pub(crate) spaces: OnceLock<BTreeMap<RecipeNodeId, VarId>>,
     /// Who reads each node ([`Doc::read_index`]).
@@ -110,6 +113,7 @@ impl<P> Default for Kept<P> {
             outputs: OnceLock::new(),
             binders: OnceLock::new(),
             reaches: OnceLock::new(),
+            reaching: OnceLock::new(),
             spaces: OnceLock::new(),
             reads: OnceLock::new(),
             copied: OnceLock::new(),
@@ -320,6 +324,52 @@ mod tests {
             let now = answers(&doc);
             assert_eq!(now, answers(&doc.clone()), "{table}: a fresh document's");
             assert_ne!(now, before, "{table}: the write moved an answer");
+        }
+    }
+
+    /// **A member's environment holds of its own what it binds**, and
+    /// shares the rest with the member before it: two members are compared
+    /// by the index and the one variable defined from it, off each, at
+    /// eight other variables as at sixteen. Red for a member that binds a
+    /// definition its index does not reach, and for one that copies the
+    /// environment whole.
+    #[test]
+    fn a_member_binds_what_its_index_reaches() {
+        for others in [8, 16] {
+            let mut doc = document(1);
+            let index = VarDecl::Index {
+                count: Formula::count(3),
+                after: None,
+            };
+            doc = declare(&doc, "k", index);
+            let k = doc.var_named("k").expect("declared");
+            let read = Formula::var(k, Dimension::Count);
+            doc = declare(&doc, "over", VarDecl::defined(read));
+            for i in 0..others {
+                let read = Formula::var(doc.var_named("free").expect("free"), Dimension::Length);
+                doc = declare(&doc, &format!("other{i}"), VarDecl::defined(read));
+            }
+            let chain = [k];
+            let members: Vec<_> = doc
+                .member_envs::<f64>(&chain)
+                .map(|member| member.expect("binds").env)
+                .collect();
+            for pair in members.windows(2) {
+                let asked = core::cell::Cell::new(0);
+                let ask = || {
+                    asked.set(asked.get() + 1);
+                    true
+                };
+                let [a, b] = pair else {
+                    unreachable!("a window of two")
+                };
+                a.bindings.same_by(&b.bindings, |_, _| ask());
+                a.refused.same_by(&b.refused, |_, _| ask());
+                a.written.same_by(&b.written, |(), ()| ask());
+                a.turns.same_by(&b.turns, |_, _| ask());
+                assert_eq!(asked.get(), 4, "{others} others");
+            }
+            assert_eq!(members.len(), 3);
         }
     }
 

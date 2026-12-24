@@ -227,8 +227,8 @@ fn a_dual_seed_on_a_profile_parameter_now_carries_a_tangent() {
     let mut env = doc.doc.var_env::<Dual64>();
     let seeded = env
         .bindings
-        .iter_mut()
-        .filter_map(|(_, v)| match v {
+        .values_mut()
+        .filter_map(|v| match v {
             ParamValue::Continuous { value, .. } => Some(value),
             ParamValue::Count(_) => None,
         })

@@ -153,7 +153,7 @@ pub(super) struct Of<T: topo::AtRestPolicy + Decide> {
     /// What each node the run is asked for reads, itself in the document.
     pub(super) upstream: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>,
     pub(super) env: crate::expr::VarEnv<T>,
-    pub(super) reads: Arc<BTreeMap<crate::VarId, (RecipeNodeId, u8)>>,
+    pub(super) reads: Arc<super::OutputPorts>,
     pub(super) sourced: Arc<BTreeMap<crate::VarId, (RecipeNodeId, u8)>>,
     pub(super) spaces: Arc<BTreeMap<RecipeNodeId, crate::VarId>>,
     pub(super) sym_table: Option<u64>,

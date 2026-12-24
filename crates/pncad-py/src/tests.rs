@@ -1629,7 +1629,8 @@ fn expression_evaluation_tags_are_stable() {
     let count = counts
         .var_env::<f64>()
         .bindings
-        .into_values()
+        .iter()
+        .map(|(_, &value)| value)
         .next()
         .expect("counts binds its variable");
     let mut wrong = lengths.var_env::<f64>();
