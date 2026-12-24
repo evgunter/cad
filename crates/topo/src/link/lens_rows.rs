@@ -1919,6 +1919,40 @@ fn a_seam_across_a_lens_is_no_edge_of_its_sheet_interval() {
     a_seam_across_a_lens_is_no_edge_of_its_sheet::<Interval>();
 }
 
+/// **Two sides of one edge that leaves the point twice are joined only
+/// along one ray** ([`super::second_order::joined`]). An edge closed at
+/// `p` bounds two faces of one carrier there, one ending where it leaves
+/// and the other beginning where it comes back, 0.6 apart: between them
+/// the carrier holds no face, so nothing joins, though the edge and the
+/// key are one. On one ray they are a seam's two sides and join. Red where
+/// the edge alone is asked for.
+#[test]
+fn an_edge_that_leaves_twice_is_no_seam_between_its_two_rays() {
+    let p = Point3::<f64>::origin();
+    let mut keys = slotmap::SlotMap::<crate::SurfaceKey, ()>::with_key();
+    let wall = keys.insert(());
+    let k = edges(3);
+    let arc = |e| curve(e, v::<f64>(-0.5, 0.0, 0.0));
+    let (d0, d1) = quarter::<f64>([0.0, 0.0, 2.0]);
+    let (rod, bore) = rod_and_bore(p, 1.0);
+    let joins = |leans: [f64; 2]| {
+        let [out, back] = leans.map(|a| v::<f64>(0.0, 2.0 * a.sin(), 2.0 * a.cos()));
+        let half = |dirs, ends| {
+            corner_along(p, (bore.clone(), false), v(-1.0, 0.0, 0.0), dirs, ends).on_carrier(wall)
+        };
+        let whole = (rod.clone(), true);
+        let pieces = vec![
+            corner(p, whole, v(1.0, 0.0, 0.0), (d0, d1), [k[0], k[1]]),
+            half((d1, out), [arc(k[1]), arc(k[2])]),
+            half((back, d0), [arc(k[2]), arc(k[0])]),
+        ];
+        let link = Link::of_tangent(p, pieces).expect("a link");
+        second_order::joined(&link, Reading::plain(band())).is_some()
+    };
+    assert!(joins([0.0, 0.0]), "a seam on one ray");
+    assert!(!joins([-0.3, 0.3]), "an edge that leaves twice");
+}
+
 /// **A seam reads as if it were not there, wherever it stands**
 /// ([`slot`]). It is joined where the lens's other sheet runs over it, and
 /// where that sheet ends along it by an edge of its own that only leaves
@@ -2055,8 +2089,8 @@ fn two_seams_round_a_whole_turn_leave_one() {
 /// ends, above the rod's wall and below it, up to two seams on the rod and
 /// one on the bore, each half the time on another edge's ray, and half the
 /// time a plane across. Where the same pose without a seam is decided, the
-/// seamed one answers the same. Red where a join loses a sheet, or bounds
-/// it by the wrong edge.
+/// seamed one answers the same, and where it is not read, nor is that. Red
+/// where a join loses a sheet, or bounds it by the wrong edge.
 #[test]
 fn random_seams_never_change_an_answer() {
     let p = Point3::<f64>::origin();
@@ -2095,6 +2129,13 @@ fn random_seams_never_change_an_answer() {
             bore_seam: (unit() < 0.5).then_some(on_bore),
             ..plain
         };
+        // A corner within a degree of half a turn may not read at a coarse
+        // band, seam or none, so no face of the rod is drawn as one.
+        let rod = [Some(45.0), at.seams[0], at.seams[1], Some(end)];
+        let edges = || rod.into_iter().flatten();
+        if edges().any(|a| edges().any(|b| (b - a - 180.0).abs() < 1.0)) {
+            continue;
+        }
         met += usize::from(at.seams[0] == Some(mouth));
         let across = (unit() < 0.5).then(|| unit() * core::f64::consts::PI);
         let answer = |at| {
@@ -2106,8 +2147,6 @@ fn random_seams_never_change_an_answer() {
         match want {
             TouchVerdict::Rest(_) => rests += 1,
             TouchVerdict::Crossing => crossings += 1,
-            // A corner near half a turn may read in band, and its parts not.
-            TouchVerdict::Unread(TouchUnread::InBand) => continue,
             TouchVerdict::Unread(_) => {
                 assert!(
                     matches!(got, TouchVerdict::Unread(_)),
