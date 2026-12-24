@@ -2,9 +2,11 @@
 id: a-trim-whose-edge-has-no-locus-certificate-is-read-at-the-whole-band
 kind: issue
 title: A trim whose edge has no locus certificate is read at the whole band, though its carrier's distance from the face can be certified
-status: dispatched
+status: closed
 branch: embed/trim-error-without-locus
 opened: 2026-12-23
+closed: 2026-12-24
+pr: 9992
 priority: P1
 cost: M
 ---

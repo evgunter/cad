@@ -107,7 +107,7 @@ pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
     GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct,
-    SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
+    Saved, SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -309,7 +309,15 @@ pub(crate) fn driven_refusal(
 ///
 /// [`ParseRefusal`], carrying `parse_formula`'s own refusal.
 pub(crate) fn parse_text(doc: &Doc<ProfileProgram>, text: &str) -> Result<Formula, ParseRefusal> {
-    parse_formula(text, &doc.var_scope()).map_err(|error| ParseRefusal(Box::new(error)))
+    parse_in(&doc.var_scope(), text)
+}
+
+/// [`parse_text`] over the names `scope` holds.
+pub(crate) fn parse_in(
+    scope: &std::collections::BTreeMap<VarName, Dimension>,
+    text: &str,
+) -> Result<Formula, ParseRefusal> {
+    parse_formula(text, scope).map_err(|error| ParseRefusal(Box::new(error)))
 }
 
 /// [`parse_text`], as it reads once a variable `name` of `dimension` is
@@ -4884,6 +4892,10 @@ impl DocSession {
                 self.bind_file(path);
                 self.reread_store(None);
                 OpOutcome {
+                    saved: Some(Saved {
+                        file: refuse::file_name(path).into_owned(),
+                        as_new: false,
+                    }),
                     layout: self.save_layout(path),
                     ..OpOutcome::default()
                 }
@@ -4931,6 +4943,10 @@ impl DocSession {
                 }
                 self.reread_store(None);
                 OpOutcome {
+                    saved: Some(Saved {
+                        file: refuse::file_name(path).into_owned(),
+                        as_new: true,
+                    }),
                     layout: self.save_layout(path),
                     ..OpOutcome::default()
                 }
@@ -9014,6 +9030,7 @@ fn target_change_held(
         placement,
         space: Box::new(doc.spoken_space(space)),
         reading,
+        button: crate::spaces::remove_readers(doc, reading, space).into(),
         into: match target {
             PlaceTarget::Space(into) => Some(Box::new(doc.spoken_space(into))),
             PlaceTarget::NewSpace => None,
