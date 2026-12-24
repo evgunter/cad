@@ -4,7 +4,7 @@ kind: issue
 title: A tilted cut's tip within its arcs' reach of the drum's seam is read from neither face, so the bigger side refuses Departure
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -39,3 +39,12 @@ left of it at the left one, so each half could be read towards its own arc. That
 needs the gap between the arcs shown to be off the face at every height of the
 cell. Both arcs on one line would do as well: `ψ` is then
 `½ψ″(u − u₀)(u − u₁)`, on the bend's side outside them.
+
+## On a later gate the four finish (2026-12-24)
+
+On the gate's tip `be8ea023f5` all 70 cuts finish both sides with `bowed`, and
+these four finish without it too, so something the gate took in since
+`ac6cd8c0a6` reads them, and not this reading. Which change was not looked for.
+
+Left open for the turned body alone: a split asks its sides as built, and the
+refusal at φ 0.4 above shows once turned. It was not asked again on that tip.
