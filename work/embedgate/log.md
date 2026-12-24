@@ -2449,3 +2449,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:35Z **PR 10376's delta read and accepted** (5313f527fd): it goes into the gate after PR 10524, on one merge and one run. Known loss for the landing PR: two unions whose solid touches itself at a tilt of exactly ε, which main returns with tier 3′ undecided and the gate refuses. PR 10524's push is expected by about 18:20Z.
 
 2026-12-24 17:36Z **Main's P0 (an edge's direction read off its faces): merged with PR 10384 before its reviews**, since that PR changed the same function and added two readers of the direction. The candidate without it is 43a644f393. Two reviews start as soon as the merged head is frozen.
+
+2026-12-24 17:37Z **PR 10609 merged locally with the gate's tip:** sweep's fast set has 18 reds, none new. It stays frozen for its reviews. The cap circle's draft waits for two rows in band at 1e-12.
