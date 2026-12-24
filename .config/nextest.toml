@@ -28,6 +28,12 @@ fail-fast = false
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
+# The font readers' tests that compile a reader or run it many times (the hosted
+# gate, alone, scaled to the median runner):
+#   0.53 s  text-outlines tests::a_damaged_font_never_panics
+#   0.34 s  text-outlines tests::rules::the_newest_reader_says_what_harfbuzz_says
+#   0.31 s  text-outlines tests::the_real_caps_stop_a_reader
+#   0.28 s  text-outlines tests::rules::what_gives_no_glyph_is_in_a_range
 # A nearly osculating sphere read, carried and certified at rest at its node
 # (this box, opt 1, alone; at ε 1e-12 its refusal takes 80 s), and the same
 # node a millimetre from the wall's side, carried to at two sizes and refused
@@ -2939,6 +2945,7 @@ failure-output = "immediate-final"
 #    8.8 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_toleranced_slide_is_sampled_and_stacked_up
 default-filter = """
 not (
+  (binary_id(text-outlines) & (test(=tests::a_damaged_font_never_panics) | test(=tests::rules::the_newest_reader_says_what_harfbuzz_says) | test(=tests::the_real_caps_stop_a_reader) | test(=tests::rules::what_gives_no_glyph_is_in_a_range))) |
   (binary_id(topo) & (test(=clearance::part_distance::spline_rows::a_part_across_a_closed_splines_seam_is_read_on_both_its_sides) | test(=clearance::part_distance::spline_rows::a_part_beside_a_cylinder_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance) | test(=clearance::part_distance::spline_rows::a_part_beside_a_folded_spline_is_read_against_every_sheet) | test(=clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::a_part_on_the_carrier_past_an_inner_trim_clears) | test(=clearance::part_distance::spline_rows::a_line_over_a_saddles_middle_is_read_to_its_distance))) |
   (binary_id(topo) & (test(=chord_join::sphere_island_rows::a_re_homing_no_path_decides_escalates_with_the_first_reading) | test(=link::dir_fuzz::a_decision_at_both_bounds_holds_at_every_length_between))) |
   (binary_id(topo) & test(=rest_rows::oracle::no_head_of_a_neck_or_a_tongue_claims_a_point_past_the_level)) |
