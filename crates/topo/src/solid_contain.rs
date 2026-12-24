@@ -3690,9 +3690,8 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
 /// **A stretch near no point of the face says nothing about the face.**
 /// The door reads the carrier, which runs on past the face's trim: a ray
 /// that starts on the carrier off the face, or grazes it there, has a
-/// stretch the door cannot read. Such a stretch, or a meeting held at the
-/// ray's start or its reach's end, is dropped where `clear` proves that
-/// the ball about it holds no point of the face
+/// stretch the door cannot read. Such a stretch is dropped where `clear`
+/// proves that the ball about it holds no point of the face
 /// ([`none_within`]): a crossing of the face in the stretch would be such
 /// a point. The ball is widened by the band, so an edge of the face the
 /// ray passes within the band of, beside the stretch, keeps it.
@@ -3712,7 +3711,7 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
     clear: impl Fn((Value<T>, Value<T>)) -> bool,
 ) -> Result<Vec<SplineRoot<T>>, RayFault<PointInSolidError>> {
     use geom_brep::curve_face::{CrossWhy, OnSpan, Place, cross};
-    use geom_brep::curve_pair::{MeetFault, Span, SpanEnd};
+    use geom_brep::curve_pair::{MeetFault, Span};
     let carrier = geom::Curve3::Line(ray.line());
     let span = Span::new(&carrier, (ray.start(), reach));
     let meetings = match cross(&span, surface, band) {
@@ -3738,10 +3737,6 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
             refusal.found
         }
     };
-    let end = |end: SpanEnd| match end {
-        SpanEnd::Start => value(ray.start()),
-        SpanEnd::Stop => value(reach),
-    };
     let mut roots = Vec::with_capacity(meetings.len());
     for m in meetings {
         match (m.on_span, m.place, m.chart) {
@@ -3759,8 +3754,6 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
                     },
                 ));
             }
-            (OnSpan::End(at), _, _) if clear((end(at), end(at))) => {}
-            (OnSpan::Joined { run, .. }, _, _) if clear(run) => {}
             // A crossing within the band of the ray's start or of its
             // reach's end, which reads no side.
             (OnSpan::End(_) | OnSpan::Joined { .. }, _, _) => return Err(RayFault::Graze),
