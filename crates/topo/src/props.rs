@@ -3244,8 +3244,9 @@ impl<T: AtRestPolicy> KeptSign<T> {
     /// **This certificate in the keys of the graft its body was grafted
     /// into** with `keys` ([`crate::Assembled::graft_finished`]): each run
     /// re-keyed to the face the graft minted for its face, so
-    /// [`SignCertificate::assembled`] reads the arrivals' runs over the
-    /// aggregate and checks they partition its face arena.
+    /// [`SignCertificate::assembled`] reads the arrivals' runs
+    /// ([`Self::join`]) over the aggregate and checks they partition its
+    /// face arena.
     ///
     /// # Panics
     ///
@@ -3271,6 +3272,24 @@ impl<T: AtRestPolicy> KeptSign<T> {
             tol: self.tol,
             quad: self.quad,
         }
+    }
+
+    /// **`arrival`'s runs after these**: two arrivals of one graft, both
+    /// in its keys ([`Self::grafted`]).
+    ///
+    /// # Panics
+    ///
+    /// Where the two were taken at another band or tolerance, or one of
+    /// them through no lane: every arrival was finished by one scalar's
+    /// gate at the run's one tolerance, so that is a kernel bug.
+    pub(crate) fn join(&mut self, arrival: Self) {
+        assert!(
+            self.band == arrival.band
+                && self.tol == arrival.tol
+                && self.quad.is_some() == arrival.quad.is_some(),
+            "two arrivals of one graft hold certificates taken at another band, tolerance or lane"
+        );
+        self.runs.extend(arrival.runs);
     }
 
     /// Each run's reference point, in run order: where the face's flux is

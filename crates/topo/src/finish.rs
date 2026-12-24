@@ -121,18 +121,32 @@ pub struct Assembled<T: AtRestPolicy> {
 }
 
 /// **What a `⊔` knows of its arrivals, about its body**: which arrival
-/// each solid came by, and what tier 3 kept of the arrivals, in the
-/// body's keys and frame. An [`Assembled`] holds it beside the graft it is about; a `⊔`'s replay
+/// each solid came by, and what tier 3 kept of them, in the body's keys
+/// and frame. An [`Assembled`] holds it beside the graft it is about; a `⊔`'s replay
 /// ([`Replay`]) holds it, unread, for its taker's gate
 /// ([`Replay::assembled`]), and moves it with its body
 /// ([`Self::moved`]).
 #[derive(Clone)]
 pub(crate) struct Arrivals<T: AtRestPolicy> {
     pub(crate) by_solid: Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
-    /// The arrivals' tier-3 verdicts, each moved with its arrival and
-    /// re-keyed into the graft, while every arrival so far came finished;
-    /// `None` from the first that did not ([`Self::carries`]).
-    pub(crate) kept: Option<KeptArrivals<T>>,
+    pub(crate) kept: KeptArrivals<T>,
+}
+
+/// **What tier 3 kept of a graft's arrivals** ([`Assembled::keep`]).
+#[derive(Clone)]
+pub(crate) enum KeptArrivals<T: AtRestPolicy> {
+    /// No arrival yet.
+    Empty,
+    /// Every arrival so far came finished: their verdicts, each moved
+    /// through its arrival's motion and re-keyed through its graft's key
+    /// bridge, as one verdict of the graft. `sign` holds the runs in the
+    /// order the arrivals came, which the gate puts in arena order.
+    Kept {
+        sign: crate::props::KeptSign<T>,
+        facts: Box<crate::Tier3Facts<T>>,
+    },
+    /// An arrival came that holds no verdict, so the gate derives.
+    Derived,
 }
 
 impl<T: AtRestPolicy> Arrivals<T> {
@@ -144,32 +158,33 @@ impl<T: AtRestPolicy> Arrivals<T> {
     /// and the gate (`AtRestBody::validate_assembled`, through
     /// [`Self::into_parts`]) read it.
     pub(crate) fn carries(&self) -> bool {
-        self.kept
-            .as_ref()
-            .is_some_and(|kept| !kept.signs.is_empty())
+        matches!(self.kept, KeptArrivals::Kept { .. })
     }
 
-    /// **These given up to the gate**: the arrival map, and the
-    /// arrivals' kept verdicts where [`Self::carries`] holds (`None` where
-    /// the gate derives).
+    /// **These given up to the gate**: the arrival map, and the graft's
+    /// verdict where [`Self::carries`] holds (`None` where the gate
+    /// derives).
     #[allow(clippy::type_complexity)] // two parts the gate reads apart
     pub(crate) fn into_parts(
         self,
     ) -> (
         Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
-        Option<KeptArrivals<T>>,
+        Option<(crate::props::KeptSign<T>, crate::Tier3Facts<T>)>,
     ) {
-        let carried = if self.carries() { self.kept } else { None };
+        let carried = match self.kept {
+            KeptArrivals::Kept { sign, facts } => Some((sign, *facts)),
+            KeptArrivals::Empty | KeptArrivals::Derived => None,
+        };
         (self.by_solid, carried)
     }
 
     /// **These, about `source`'s image under `iso`**: the arrival map is
-    /// keys, which a move keeps; the kept verdicts move with the body
-    /// ([`KeptArrivals::moved`]).
+    /// keys, which a move keeps; the kept verdict moves with the body
+    /// ([`moved_kept`]).
     ///
     /// # Errors
     ///
-    /// As [`KeptArrivals::moved`].
+    /// As [`moved_kept`].
     pub(crate) fn moved(
         &self,
         source: &Body<T>,
@@ -178,10 +193,17 @@ impl<T: AtRestPolicy> Arrivals<T> {
         let Self { by_solid, kept } = self;
         Ok(Self {
             by_solid: Arc::clone(by_solid),
-            kept: kept
-                .as_ref()
-                .map(|kept| kept.moved(source, iso))
-                .transpose()?,
+            kept: match kept {
+                KeptArrivals::Empty => KeptArrivals::Empty,
+                KeptArrivals::Kept { sign, facts } => {
+                    let (sign, facts) = moved_kept(sign, facts, source, iso)?;
+                    KeptArrivals::Kept {
+                        sign,
+                        facts: Box::new(facts),
+                    }
+                }
+                KeptArrivals::Derived => KeptArrivals::Derived,
+            },
         })
     }
 }
@@ -196,46 +218,12 @@ impl<T: AtRestPolicy> fmt::Debug for Arrivals<T> {
     }
 }
 
-/// **The finished arrivals' tier-3 verdicts, in the graft's keys**
-/// ([`Assembled::graft_finished`]), each moved through its arrival's
-/// motion and re-keyed through its graft's key bridge: check 7's kept
-/// certificate of each arrival, in the order they came, and tier 3's
-/// per-entity facts, one table over the graft
-/// ([`crate::Tier3Facts::graft_in`]).
-#[derive(Clone)]
-pub(crate) struct KeptArrivals<T: AtRestPolicy> {
-    pub(crate) signs: Vec<crate::props::KeptSign<T>>,
-    pub(crate) facts: crate::Tier3Facts<T>,
-}
-
-impl<T: AtRestPolicy> KeptArrivals<T> {
-    /// **These on their graft's image under `iso`**, as [`moved_kept`]
-    /// moves one body's; `source` is the graft they are kept about, in
-    /// its keys.
-    ///
-    /// # Errors
-    ///
-    /// As [`moved_kept`].
-    fn moved(
-        &self,
-        source: &Body<T>,
-        iso: &crate::Isometry<T>,
-    ) -> Result<Self, crate::TransformError> {
-        let Self { signs, facts } = self;
-        let map = iso.to_affine();
-        let reflected = matches!(iso, crate::Isometry::Improper(_));
-        Ok(Self {
-            signs: signs.iter().map(|sign| sign.moved(&map)).collect(),
-            facts: facts.moved(source, &map, reflected)?,
-        })
-    }
-}
-
-/// **What tier 3 kept about a body, moved with it**
-/// ([`crate::AtRestBody::moved_by`], and [`moved_kept_by_motion`] for an
-/// arrival grafted at its motion; [`Replay::moved_by`] moves a graft's,
-/// one certificate an arrival, through [`KeptArrivals::moved`]), so the
-/// verdict and the body it is about stand in one frame. Check 7's runs are read about points that move with the
+/// **What tier 3 kept about a body, moved with it**: the one door every
+/// mover of a value holding kept verdicts moves them through
+/// ([`crate::AtRestBody::moved_by`], [`Replay::moved_by`] through
+/// [`Arrivals::moved`], and [`moved_kept_by_motion`] for an arrival
+/// grafted at its motion), so the verdict and the body it is about stand
+/// in one frame. Check 7's runs are read about points that move with the
 /// body ([`crate::props::KeptSign::moved`]); tier 3's facts move their
 /// directions and, under a reflection, swap each tie's sides to their
 /// mates on `source` ([`crate::Tier3Facts::moved`]), which keeps its keys
@@ -272,12 +260,6 @@ pub(crate) fn moved_kept_by_motion<T: AtRestPolicy>(
 ) -> (crate::props::KeptSign<T>, crate::Tier3Facts<T>) {
     let map = crate::Isometry::Proper(*motion).to_affine();
     (sign.moved(&map), facts.turned(&map))
-}
-
-impl<T: AtRestPolicy> fmt::Debug for KeptArrivals<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("KeptArrivals").finish_non_exhaustive()
-    }
 }
 
 /// **A finished body's tier-3 verdict, as the kernel reads it**
@@ -351,10 +333,7 @@ impl<T: AtRestPolicy> Assembled<T> {
             carried: ContactRecords::default(),
             arrivals: Arrivals {
                 by_solid: Arc::default(),
-                kept: Some(KeptArrivals {
-                    signs: Vec::new(),
-                    facts: crate::Tier3Facts::default(),
-                }),
+                kept: KeptArrivals::Empty,
             },
         }
     }
@@ -369,7 +348,7 @@ impl<T: AtRestPolicy> Assembled<T> {
             carried: ContactRecords::default(),
             arrivals: Arrivals {
                 by_solid: Arc::new(arrivals),
-                kept: None,
+                kept: KeptArrivals::Derived,
             },
         }
     }
@@ -484,9 +463,9 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         Ok(keys)
     }
 
-    /// The arrival's verdict kept beside the others, moved through
-    /// `motion` and re-keyed through `keys`; or none kept from here on,
-    /// where it holds none.
+    /// The arrival's verdict, moved through `motion` and re-keyed through
+    /// `keys`, kept into the graft's; or none kept from here on, where it
+    /// holds none.
     fn keep(
         &mut self,
         arrival: &Body<T>,
@@ -494,16 +473,28 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         motion: Option<geom_core::RigidMotion<T>>,
         keys: &crate::GraftKeys,
     ) {
-        let (Some(kept), Some(verdict)) = (self.arrivals.kept.as_mut(), verdict) else {
-            self.arrivals.kept = None;
-            return;
-        };
-        let (sign, facts) = match motion {
+        let placed = |verdict: KeptVerdict<T>| match motion {
             None => ((*verdict.sign).clone(), (*verdict.facts).clone()),
             Some(motion) => moved_kept_by_motion(&verdict.sign, &verdict.facts, &motion),
         };
-        kept.signs.push(sign.grafted(keys));
-        kept.facts.graft_in(&facts, arrival, &self.body, keys);
+        match (&mut self.arrivals.kept, verdict) {
+            (KeptArrivals::Derived, _) => {}
+            (kept, None) => *kept = KeptArrivals::Derived,
+            (kept @ KeptArrivals::Empty, Some(verdict)) => {
+                let (sign, facts) = placed(verdict);
+                let mut table = Box::<crate::Tier3Facts<T>>::default();
+                table.graft_in(&facts, arrival, &self.body, keys);
+                *kept = KeptArrivals::Kept {
+                    sign: sign.grafted(keys),
+                    facts: table,
+                };
+            }
+            (KeptArrivals::Kept { sign, facts: table }, Some(verdict)) => {
+                let (joining, facts) = placed(verdict);
+                table.graft_in(&facts, arrival, &self.body, keys);
+                sign.join(joining.grafted(keys));
+            }
+        }
     }
 
     /// `body`, an arrival where it stands (its placed image, or the
@@ -1381,9 +1372,8 @@ impl<T: AtRestPolicy> Replay<T> {
     /// ([`asked_after_isometry`]), the session box: a move asks the box
     /// whatever it moves. Its tier 2 is topology, which no map moves; what
     /// a `⊔`'s replay holds of its arrivals is moved with the body
-    /// ([`Arrivals::moved`]: the arrival map as it is,
-    /// the kept verdicts as [`moved_kept`] moves one, a reflection's side
-    /// swap included).
+    /// ([`Arrivals::moved`]: the arrival map as it is, the kept verdict
+    /// through [`moved_kept`], a reflection's side swap included).
     ///
     /// **Two logs, and which one this ask reaches.** A node's VERDICT log
     /// (`geom_core::k_stats`' record of the decisions a node made, which a
