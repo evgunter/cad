@@ -3657,7 +3657,8 @@ pub fn placed_step(
 /// - A direction (`angle`, `toward`, `turn`): along the leg the row
 ///   splits, so the step after it still runs along it; off an open
 ///   end, the way a placed leg would aim. A side or a bulge: to the
-///   left.
+///   left. An `arc_to`'s shape after such a step: the one that leaves
+///   along what it binds.
 ///
 /// Each placing is previewed in the loop, and the first that adds no
 /// refusal to it is the one written: bent the other way (into a
@@ -3890,6 +3891,17 @@ impl Grid {
     }
 }
 
+/// **An arc known by its end and the direction it leaves along**, in what
+/// each arc mode writes of it ([`Site::aimed`]).
+#[derive(Clone, Copy, Debug)]
+struct Aimed {
+    bulge: f64,
+    /// The point halfway along it.
+    through: [f64; 2],
+    centre: [f64; 2],
+    winding: ArcSweep,
+}
+
 /// **What is drawn around a row** ([`placed`]): where the chain before
 /// it ends and heads, where the leg after it ends, where the chain
 /// starts, which way the loop winds, and how much room there is.
@@ -4083,6 +4095,11 @@ impl Site {
             ]
         };
         let around = winding_to(side);
+        // An arc leg off a bound direction leaves along it, so its shape
+        // is what its end says, off the grid, whose nearest point would
+        // turn the departure.
+        let leaves = matches!(shape, Step::ArcTo(_));
+        let aimed = |target| self.aimed(target).filter(|_| leaves);
         let spec = |nth: usize, spec: &mut ArcData<f64>| match spec {
             ArcData::Radius { r, side: s } => {
                 *r = size;
@@ -4098,20 +4115,26 @@ impl Site {
                 *s = side;
             }
             ArcData::Bulge { target: at, b } => {
-                point(nth, at);
-                *b = placing.side * b.abs();
+                let target = point(nth, at);
+                *b = aimed(target).map_or(placing.side * b.abs(), |arc| arc.bulge);
             }
             ArcData::Via { q, target: at } => {
                 let target = point(nth, at);
-                *q = self.landing(grid, self.bulge(target, placing.side));
+                *q = aimed(target).map_or_else(
+                    || self.landing(grid, self.bulge(target, placing.side)),
+                    |arc| Point2::from_array(arc.through),
+                );
             }
             ArcData::Center {
                 c,
                 target: at,
                 winding,
             } => {
-                *c = self.landing(grid, middle(point(nth, at)));
-                *winding = around;
+                let target = point(nth, at);
+                (*c, *winding) = aimed(target).map_or_else(
+                    || (self.landing(grid, middle(target)), around),
+                    |arc| (Point2::from_array(arc.centre), arc.winding),
+                );
             }
         };
         let corner = grid.size(placing.share * self.corner());
@@ -4214,6 +4237,30 @@ impl Site {
         let pen = self.pen();
         let at = self.target(placing, false);
         unit([at[0] - pen[0], at[1] - pen[1]]).unwrap_or([1.0, 0.0])
+    }
+
+    /// **The arc that leaves along the bound direction to `to`**, in what
+    /// each mode writes of it. `None` where no direction is bound, or `to`
+    /// stands on its line, where no arc does.
+    fn aimed(&self, to: [f64; 2]) -> Option<Aimed> {
+        let ([x, y], [hx, hy]) = (self.pen?, self.heading.filter(|_| self.bound)?);
+        let (dx, dy) = (to[0] - x, to[1] - y);
+        let (along, across) = (hx * dx + hy * dy, hx * dy - hy * dx);
+        // Half the sweep is the turn from the direction to the chord.
+        let bulge = across / (libm::hypot(dx, dy) + along);
+        let off = 0.5 * along / across;
+        let arc = Aimed {
+            bulge,
+            through: [x + 0.5 * (dx + bulge * dy), y + 0.5 * (dy - bulge * dx)],
+            centre: [x + 0.5 * dx - off * dy, y + 0.5 * dy + off * dx],
+            winding: if across > 0.0 {
+                ArcSweep::Ccw
+            } else {
+                ArcSweep::Cw
+            },
+        };
+        let numbers = arc.through.iter().chain(&arc.centre).chain([&arc.bulge]);
+        numbers.copied().all(f64::is_finite).then_some(arc)
     }
 
     /// Where the step starts: the chain's end, else where a loop starts.
@@ -5420,6 +5467,75 @@ mod tests {
             "placed with a new refusal:\n{}",
             refused.join("\n")
         );
+    }
+
+    /// **An arc switched to any mode leaves along the direction bound
+    /// before it**, at an open end, home, and turning either way, so the
+    /// switch refuses nothing.
+    #[test]
+    fn an_arc_off_a_bound_direction_is_placed_along_it_in_every_mode() {
+        use super::Standing;
+        use pncad::profile::{ArcSide, TargetKind};
+        let tol = Tol::witness();
+        let p = |x, y| Point2::new(x, y);
+        let turned = [Step::At(p(0.0, 0.0)), line_to(0.013, 0.0), Step::Turn(0.7)];
+        let tangent = [&turned[..2], &[Step::Tangent]].concat();
+        let home = [
+            Step::At(p(0.0, 0.0)),
+            line_to(0.013, 0.0),
+            line_to(0.013, 0.007),
+            Step::Toward { dx: -1.0, dy: 0.0 },
+        ];
+        let mut placed = 0;
+        for (before, shut) in [(&turned[..], false), (&tangent, false), (&home, true)] {
+            let state = super::tip_state_at(before, before.len(), tol).expect("a tip");
+            let forms = super::arc_specs_at(Verb::ArcTo, state)[0].forms();
+            let kind = if shut {
+                TargetKind::Start
+            } else {
+                TargetKind::Point
+            };
+            let modes = forms.iter().filter(|(_, k)| k.is_none_or(|k| k == kind));
+            for (&(mode, k), side) in
+                modes.flat_map(|m| [ArcSide::Left, ArcSide::Right].map(|s| (m, s)))
+            {
+                if shut && k.is_none() {
+                    continue;
+                }
+                let was = Step::ArcTo(ArcData::Sweep {
+                    r: 0.004,
+                    side,
+                    angle: 1.1,
+                });
+                let mut spec = super::fresh_arc(mode);
+                if shut {
+                    match &mut spec {
+                        ArcData::Bulge { target, .. }
+                        | ArcData::Via { target, .. }
+                        | ArcData::Center { target, .. } => *target = Target::Start,
+                        _ => continue,
+                    }
+                }
+                // Home is on one side alone, whichever way the arc turned.
+                let was = (!shut).then_some(&was);
+                let now = super::placed(
+                    Step::ArcTo(spec),
+                    was,
+                    (before, &[]),
+                    None,
+                    Notation::DEFAULT,
+                    tol,
+                );
+                let steps = [before, &[now]].concat();
+                assert_eq!(
+                    Standing::of(&steps, tol, 1.0e-4),
+                    Standing::Clean,
+                    "{now:?} after {before:?}"
+                );
+                placed += 1;
+            }
+        }
+        assert!(placed >= 16, "{placed} arcs placed");
     }
 
     /// **Every verb's hover is its meaning, then the states it
