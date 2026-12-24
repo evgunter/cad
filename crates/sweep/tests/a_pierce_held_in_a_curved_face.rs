@@ -687,7 +687,7 @@ fn a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order() {
 /// square hole's corner lies on**: the plate less the joined rod and square,
 /// the hole running on below the bore. The wall holds the two edges on that
 /// ruling, tied into one, and the embedding question reads it on either
-/// side of them (`topo::injective`'s `present_tied`). The bore's floor is
+/// side of them (`topo::injective`'s `present_two_sides`). The bore's floor is
 /// one circle from the ruling round to it, and, with a notch cut across the
 /// floor's rim on the far side, two arcs that end there. Each body builds,
 /// with the volume.

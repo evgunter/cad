@@ -58,23 +58,23 @@ Rows it needs:
 
 ## Closed
 
-`injective::present_tied` reads a cylinder face beside an edge that it uses twice, where
-the pair shares that edge, as several parts: one for each use, and at the edge's end one for each visit
-the loops make there. The body above builds at three bearings, with the bore's floor
-rim a full circle and with it cut into two arcs
+`injective::present_two_sides` reads a chart face beside an edge that it uses twice and
+the pair shares, with a different edge behind each use, as several parts: one for each
+use, and at the edge's end one for each visit the loops make there. The body above builds
+at three bearings, with the bore's floor rim a full circle and with it cut into two arcs
 (`a_pierce_held_in_a_curved_face::a_bore_closing_on_a_square_holes_corner_builds`).
 
 - **What parts the two at the edge's end** is the hole's wall's own plane, which signs the
   bore's two parts, one on either side. The side that runs on past the vertex is not read.
 - **A full circle's two ends** are both at the vertex, and a corner there is read at its
   start alone, so on one side of the ruling. Each part names the end its visit passes.
-- **A tied ruling that stops inside a wall** reaches the question from no Boolean known:
-  the parting refuses it before, `EdgeInFace { gap: CurvedFace }`. The one visit at its tip
-  passes both uses, and is read as before.
-- A cell about two such edges with no end in common, or about both ends of one, splits.
-- The readers that take an edge used twice for a seam and leave it out are unchanged. A
-  block through the wall beside the ruling, which shares no edge with it, still reads
-  `Crosses` (`record_ties::a_wall_on_both_sides_of_a_shared_ruling_is_read_on_each`).
+- **A wall's own seam tied to a partner's edge** is one edge used twice, and is left out as
+  before. The wall's carrier reads the pair, at the seam's ends too
+  (`record_ties::a_wall_on_both_sides_of_a_shared_ruling_is_read_on_each`).
+- **A tied ruling that stops inside a cylinder's wall** reaches the question from no Boolean
+  known: the parting refuses it before, `EdgeInFace { gap: CurvedFace }`. On a cone's wall it
+  is a slit's tip, and is read.
+- The readers that take an edge used twice for a seam and leave it out are unchanged.
 
 `a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order` stays red on
 `EdgeFaceOffPlanes`, the edge along a ruling

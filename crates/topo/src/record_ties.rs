@@ -4247,10 +4247,13 @@ fn part_on_a_drums_seam([b, c]: [[f64; 3]; 2], beside: Option<Part>) -> Embeddin
     verdict_tied(&body, ties)
 }
 
-/// **A cylinder's wall on both sides of a ruling it shares is read on
-/// either side of it** (`injective::present_tied`), the ruling here the
-/// wall's own seam, and both its rims full circles that start and end there.
-/// A part standing off the wall: embedded. Then what must not pass:
+/// **A part tied to a cylinder wall's own seam is read by the wall's
+/// carrier**, which signs the part's faces off it, at the seam's ends too:
+/// the seam is one edge used twice, so the wall is read across it
+/// (`injective::two_wedged`), and both the wall's rims are full circles that
+/// start and end there. These rows hold the verdicts, and pass with
+/// `injective::present_two_sides` taken out. A part standing off the wall:
+/// embedded. Then what must not pass:
 ///
 /// - a part one of whose faces stands off and whose other cuts a chord of
 ///   the drum, so that it crosses the wall on one side of the ruling only,
