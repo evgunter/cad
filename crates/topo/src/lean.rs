@@ -354,6 +354,27 @@ impl<T: geom_brep::ScalarLanes> Ruled<T> {
         }
     }
 
+    /// **As [`Self::slant`], over the part that leans along `e`** of the
+    /// nappe that `spot` is on, where `ruling` runs through it.
+    ///
+    /// The sine there is `cos γ·(o·e) + (n·a)(a·e)`, with `o` the way out
+    /// from the axis `a`, so it is no less than zero only where `o·e` is
+    /// at least `-(n·a)(a·e)/cos γ`. What a line runs is read no farther
+    /// than its sine stays above zero, so this holds over all of it.
+    fn slant_leaning(&self, e: Vec3<T>, spot: &Spot<T>, ruling: Vec3<T>) -> Slant<T> {
+        let round = off_axis(self.axis, e).norm();
+        let up = e.dot(self.axis);
+        let least = (-spot.normal.dot(self.axis) * up / self.cos).max(-round);
+        let climb = |out: T| out * self.sin + ruling.dot(self.axis) * up;
+        let climb = climb(least).max(-climb(round)).max(T::zero());
+        let aside = (round.powi(2) - least.max(T::zero()).powi(2)).max(T::zero());
+        Slant {
+            round: aside.sqrt(),
+            climb,
+            turning: quotient(aside, aside + climb.powi(2)).unwrap_or(T::one()),
+        }
+    }
+
     /// A line `long` from a point `off` the axis, and the most the surface
     /// bends over it: no nearer the axis than straight along the ruling.
     fn whole(&self, off: T, long: T) -> Option<(T, T)> {
@@ -511,20 +532,14 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
         });
         let off_edges = self.rim.iter().flat_map(move |rim| {
             // No strip along the edge leans here where the edge does not.
-            let strip = leaning(&rim.spot).map(|sine| (sine, self.room(rim)));
-            strip.into_iter().flat_map(move |(sine, room)| {
-                [T::one(), -T::one()].into_iter().filter_map(move |side| {
-                    // Turned by `x` this way, the sine is
-                    // `sine + slope·x − x²/2` to second order, whose zero
-                    // this is. An edge along the crest has no slope, and
-                    // the strip beside it is as wide as the root of its
-                    // sine.
-                    let slope = rim.inward.dot(e) * side;
-                    let turn = slope + (slope.powi(2) + sine + sine).sqrt();
-                    let off = quotient(room * turn, turn + (room + room) * rim.spot.bends)?;
-                    Some(rim.spot.at + rim.inward * (off * side))
-                })
-            })
+            let strip = leaning(&rim.spot).and_then(|sine| {
+                let room = self.room(rim);
+                quotient(room * sine, sine + (room + room) * rim.spot.bends)
+            });
+            strip
+                .into_iter()
+                .flat_map(|off| [off, -off])
+                .map(|off| rim.spot.at + rim.inward * off)
         });
         across.chain(crest).chain(off_corners).chain(off_edges)
     }
@@ -589,7 +604,7 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
                     round,
                     climb,
                     turning,
-                } = ruled.slant(e);
+                } = ruled.slant_leaning(e, spot, ruling);
                 let reach = |ruling| {
                     self.along(spot.at, ruling, clear, |advanced| {
                         // The steepest line leaves the ruling by at most
