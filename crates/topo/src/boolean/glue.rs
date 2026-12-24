@@ -978,6 +978,98 @@ mod region_rows {
         let far = brick::<f64>((5.0, 6.0), (0.0, 1.0), (0.0, 1.0), tol);
         assert!(region(&far).is_none(), "apart: no region");
     }
+
+    /// **A surface pair is read over where its own faces' covers meet,
+    /// within the band, held as a cover** (C3, `[ev]` PR 10628): a
+    /// frustum of the cone of half-angle π/4 about `z`, its apex at
+    /// `z = −0.3` and its band over `z ∈ [0.25, 1]`, against a box whose
+    /// `x = 0` face is a plane through the axis and so through the apex.
+    /// The operation's region holds the apex; the plane × cone pair's
+    /// own region is the cone band's cover met with the box face's,
+    /// widened by the sweep's pad, and the cone reads it as the window
+    /// `[0.55 − pad, 1.3 + pad]` along its axis from the apex. So the held
+    /// section is the line pair through the apex cut to that window, two
+    /// generators each cut to it, and no node at the apex no face reaches.
+    /// Both member orders. Red against a table that reads the pair over
+    /// the operation's region (a ball: a node at the apex, four rays),
+    /// against a region not widened by the band (the window's ends move
+    /// in by the pad), against an apex held where the ball holds it and
+    /// the cover stands clear (a node), and against generators cut by the
+    /// ball alone (their ends run past the window).
+    #[test]
+    fn a_pair_is_read_over_where_its_faces_meet_within_the_band() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let pad = crate::boxes::sweep_pad(band);
+        let (frustum, cone_face) =
+            crate::test_support_fixtures::seamless_cone_band_on((-0.3, 1.0), 0.25, 1.0, tol);
+        let boxed = brick::<f64>((0.0, 3.0), (-3.0, 3.0), (-3.0, 3.0), tol);
+        let apex = Point3::new(0.0, 0.0, -0.3);
+        let plane_face = boxed
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                matches!(boxed.face_surface(f).unwrap(), geom::Surface::Plane { frame }
+                    if frame.axis().x.abs() > 0.5 && frame.origin().x.abs() < 1e-12)
+            })
+            .expect("the box's x = 0 face");
+        for frustum_first in [true, false] {
+            let what = format!("frustum first {frustum_first}");
+            let (a, b) = if frustum_first {
+                (&frustum, &boxed)
+            } else {
+                (&boxed, &frustum)
+            };
+            let (table, _) = super::section_door(a, b, &super::Glue::none(), None, band).unwrap();
+            let plane = boxed.face_surface(plane_face).unwrap().clone();
+            let whole = table
+                .region_for(&plane, &plane)
+                .expect("the operands overlap");
+            assert!(
+                (whole.center() - apex).norm() < whole.radius(),
+                "{what}: the operation's region holds the apex, {whole:?}"
+            );
+            let held = if frustum_first {
+                table.held((a, cone_face), (b, plane_face))
+            } else {
+                table.held((a, plane_face), (b, cone_face))
+            };
+            let Some(Ok(section)) = held else {
+                panic!("{what}: the pair is held, got {held:?}");
+            };
+            let geom_brep::PairPose::PlaneCone(pose) = section.pose() else {
+                panic!("{what}: a plane × cone pose");
+            };
+            let geom_brep::Reach::Region(cover) = pose.reach() else {
+                panic!("{what}: read over a cover, got {:?}", pose.reach());
+            };
+            let (lo, hi) = cover.range_along(apex, geom_core::Vec3::unit_z());
+            assert!(
+                (lo - (0.55 - pad)).abs() < 1e-12 && (hi - (1.3 + pad)).abs() < 1e-12,
+                "{what}: the window from the apex, [{lo}, {hi}], against [0.55, 1.3] within {pad}"
+            );
+            assert!(
+                section.nodes().is_empty(),
+                "{what}: no node at the apex no face reaches"
+            );
+            let listed = section.counted().expect("listed in closed form");
+            assert_eq!(listed.len(), 2, "{what}: two cut generators, {listed:?}");
+            for c in listed {
+                let geom_brep::ClassCarrier::Span { curve, span } = &c.carrier else {
+                    panic!("{what}: each a span of its generator, got {:?}", c.carrier);
+                };
+                // Each generator is cut to the window: its ends stand
+                // within it along the axis.
+                for t in [span.0, span.1] {
+                    let h = (curve.eval(t) - apex).z;
+                    assert!(
+                        lo - 1e-12 <= h && h <= hi + 1e-12,
+                        "{what}: a generator's end {h} along the axis, outside [{lo}, {hi}]"
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
