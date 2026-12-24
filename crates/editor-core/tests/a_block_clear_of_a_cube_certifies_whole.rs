@@ -10,6 +10,10 @@
 //!
 //! Over a box that reaches down to where the block is in the gap over the
 //! cube, the drive divides and certifies the part that is clear.
+//!
+//! An end that slides out of the gap is decided at the nominal and not over
+//! the box. The pair is clear in both runs and leaves nothing in either, so
+//! their records agree and the whole box certifies.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -22,8 +26,13 @@ use editor_core::{
 };
 use geom_core::{Band, Tol};
 
-/// The far end's height, in ε, at which every member is clear.
-const CLEAR: (f64, f64) = (31.0, 60.0);
+/// The heights of the block's two ends over the plane of the cube's top, in
+/// ε: the one a metre before the cube and the one a metre past it, `None` for
+/// the end that slides over the range beside them.
+type Ends = ([Option<f64>; 2], (f64, f64));
+
+/// The near end in the gap, and the far end clear at every member.
+const CLEAR: Ends = ([Some(5.0), None], (31.0, 60.0));
 
 /// `outline` extruded by `by`, and placed in the world at `at`, turned about
 /// its `x` by a quarter where `upright`.
@@ -56,14 +65,13 @@ fn square(side: f64) -> LoopProgram<Formula> {
     LoopProgram::polygon(vec![(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)]).unwrap()
 }
 
-/// The cube and the block, assembled: the block's underside is `5ε` over the
-/// plane of the cube's top a metre before the cube, and from `lo` to `hi`, in
-/// ε, over it a metre past it.
-fn assembled(r: &mut Recorder, (lo, hi): (f64, f64)) -> RecipeNodeId {
+/// The cube and the block, assembled: the block's underside is over the plane
+/// of the cube's top by `ends`.
+fn assembled(r: &mut Recorder, (ends, (lo, hi)): Ends) -> RecipeNodeId {
     let eps = Band::linear(Tol::witness()).unwrap().zero();
-    let far = || VarName::from_static("far");
+    let slid = || VarName::from_static("slid");
     r.push(DocEdit::DeclareVar {
-        name: far(),
+        name: slid(),
         def: VarDecl::Free(FreeVar::Continuous {
             dim: Dimension::Length,
             value: 1.0 + 0.5 * (lo + hi) * eps,
@@ -75,9 +83,13 @@ fn assembled(r: &mut Recorder, (lo, hi): (f64, f64)) -> RecipeNodeId {
         }),
     });
     let cube = solid(r, square(1.0), 1.0, [0.0; 3], false);
+    let [near, far] = ends.map(|end| match end {
+        Some(up) => len(1.0 + up * eps),
+        None => Formula::named(slid(), Dimension::Length),
+    });
     let leaning = LoopProgram::polygon_expr([
-        [len(-1.0), len(1.0 + 5.0 * eps)],
-        [len(2.0), Formula::named(far(), Dimension::Length)],
+        [len(-1.0), near],
+        [len(2.0), far],
         [len(2.0), len(2.0)],
         [len(-1.0), len(2.0)],
     ]);
@@ -102,11 +114,12 @@ fn driven(r: &Recorder, max_depth: u32) -> ParamBoxVerdict {
     .expect("the drive runs")
 }
 
-fn certifies_whole(what: &str, r: &Recorder) {
+/// The leaves that the whole box certifies in.
+fn certifies_whole(what: &str, r: &Recorder) -> usize {
     let v = driven(r, 3);
     let refused: Vec<_> = v.refused().iter().map(|l| &l.reason).collect();
     assert!(refused.is_empty(), "{what}: {refused:?}");
-    assert_eq!(v.receipt().certified, 1, "{what}: {:?}", v.receipt());
+    v.receipt().certified
 }
 
 #[test]
@@ -116,7 +129,7 @@ fn a_block_clear_of_a_cube_certifies_whole() {
     fused.insert(Node::Union {
         members: Bodies::spelled(vec![both.into()]),
     });
-    certifies_whole("the union", &fused);
+    assert_eq!(certifies_whole("the union", &fused), 1);
 
     let mut cut = Recorder::new();
     let both = assembled(&mut cut, CLEAR);
@@ -125,13 +138,13 @@ fn a_block_clear_of_a_cube_certifies_whole() {
         from: both.into(),
         tool: Bodies::spelled(vec![corner.into()]),
     });
-    certifies_whole("the cut", &cut);
+    assert_eq!(certifies_whole("the cut", &cut), 1);
 }
 
 #[test]
 fn a_box_that_reaches_the_gap_is_divided_and_its_clear_half_certifies() {
     let mut fused = Recorder::new();
-    let both = assembled(&mut fused, (2.0, 60.0));
+    let both = assembled(&mut fused, ([Some(5.0), None], (2.0, 60.0)));
     fused.insert(Node::Union {
         members: Bodies::spelled(vec![both.into()]),
     });
@@ -143,4 +156,18 @@ fn a_box_that_reaches_the_gap_is_divided_and_its_clear_half_certifies() {
         v.receipt()
     );
     assert_eq!(v.refused().len(), 1, "{:?}", v.receipt());
+}
+
+/// Red where a pair that is clear leaves its record in the run that decides
+/// its heights, or in the one that does not.
+#[test]
+fn an_end_that_slides_out_of_the_gap_certifies_whole() {
+    for ends in [[None, Some(50.0)], [Some(50.0), None]] {
+        let mut fused = Recorder::new();
+        let both = assembled(&mut fused, (ends, (8.0, 60.0)));
+        fused.insert(Node::Union {
+            members: Bodies::spelled(vec![both.into()]),
+        });
+        certifies_whole(&format!("{ends:?}"), &fused);
+    }
 }

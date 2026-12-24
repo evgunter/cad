@@ -4898,7 +4898,10 @@ impl Came {
 ///
 /// - **Clear, where every sign reads clear** ([`Came::Clear`]). The signs
 ///   are all that a member can read, and each is read over the whole box, so
-///   every member is clear however its heights fall.
+///   every member is clear however its heights fall. A run at a member may
+///   decide the heights that the box does not. The two records agree all the
+///   same: the member reads the pair clear, and a clear candidate leaves
+///   nothing in either ([`read_candidate`]).
 /// - **Not decided otherwise**, and the record holds one escalation for it.
 ///   **The refusal is final only where one height is in the gap at every
 ///   member, the other is too or is nowhere past the band, and all that the

@@ -127,20 +127,58 @@ fn a_pair_refuses_for_good_only_where_no_end_may_clear_it() {
     assert_eq!(finals(&log), [false], "{log:?}");
 }
 
+/// A height undecided from `lo` to `hi`, in ε.
+fn height(lo: f64, hi: f64) -> Indeterminate {
+    let read = Interval::from_bounds(lo * EPS, hi * EPS);
+    k_stats::decide(CensusRead::EdgeFace, Margin::of(read), band())
+        .map_err(Escalation::erased)
+        .unwrap_err()
+}
+
 /// **What a sign leaves undecided keeps the refusal open** where both
 /// heights are in the gap for good: whether the edge's crossing of the
 /// top's side lies on the edge is asked at a place that a box moves.
 #[test]
 fn a_sign_left_undecided_keeps_the_refusal_open() {
-    let height = |lo: f64, hi: f64| {
-        let read = Interval::from_bounds(lo * EPS, hi * EPS);
-        k_stats::decide(CensusRead::EdgeFace, Margin::of(read), band())
-            .map_err(Escalation::erased)
-            .unwrap_err()
-    };
     let (gap, open) = (height(5.0, 5.0), height(2.0, 60.0));
     assert_eq!(speaks(&[gap, gap], &[gap, open]), open);
     assert_eq!(speaks(&[gap, gap], &[gap]), gap);
+}
+
+/// **A height that may be past the band speaks on either side of the
+/// plane**, with nothing left by the signs to speak for it. Red where one
+/// side of the band is not asked.
+#[test]
+fn a_height_past_the_band_on_either_side_keeps_the_refusal_open() {
+    let gap = height(5.0, 5.0);
+    for (lo, hi) in [(2.0, 60.0), (-60.0, -2.0)] {
+        let open = height(lo, hi);
+        assert_eq!(speaks(&[gap, open], &[gap]), open);
+        assert_eq!(speaks(&[open, gap], &[gap]), open);
+    }
+}
+
+/// **A sign that reads clear and leaves a reading undecided is not clear**:
+/// the pair is undecided, and the record holds its one escalation. Red
+/// where the sign's answer hides what it left.
+#[test]
+fn a_clear_sign_that_leaves_a_reading_undecided_is_not_clear() {
+    let heights = [height(5.0, 5.0)];
+    let mut errors = Vec::new();
+    for (leaves, answer) in [(false, CandidateRead::Clear), (true, CandidateRead::Unread)] {
+        let (read, log) = k_stats::detached(|| {
+            let under = |(), _: &mut Vec<ValidationError>| {
+                if leaves {
+                    let _ = height(2.0, 60.0);
+                }
+                Came::Clear
+            };
+            pair_under_signs(CensusRead::EdgeFace, &heights, [()], under, &mut errors)
+        });
+        assert_eq!(read, answer);
+        assert_eq!(log.recorded().escalations.len(), usize::from(leaves));
+    }
+    assert!(errors.is_empty(), "{errors:?}");
 }
 
 /// **A run along the top's rim in the gap is not clear of the top**: the
