@@ -15,7 +15,7 @@ use crate::fillet_recourse::{
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, JUNCTION_TURN_LEVER,
 };
 use crate::validate::{
-    ARC_READ_BACK_UNDECIDED_RECOURSE, ARC_SCENE_RESOLUTION_RECOURSE, ELLIPSE_NEAR_CIRCLE_RECOURSE,
+    ARC_READ_BACK_UNDECIDED_RECOURSE, ARC_SCENE_RESOLUTION_RECOURSE,
     ELLIPSE_SCENE_RESOLUTION_RECOURSE,
 };
 
@@ -37,6 +37,11 @@ pub(crate) const STRETCH_SIGN_LEVER: &str = "give the ellipse's size along the s
 /// its own axis.
 pub(crate) const STRETCH_FACTOR_LEVER: &str = "give a factor nearer 1, the size of the ellipse \
      along the stretch direction over its size across it";
+
+/// The lever of a replay held to a circle's arc over a range that also
+/// holds ellipses.
+const ROUND_LEG_LEVER: &str = "build at a value where the ellipse's two sizes differ, or hold them \
+     equal over the whole range";
 
 /// The lever of an undecided declared seam arrival: the declaration
 /// rides the target, so the geometry is what moves.
@@ -137,8 +142,10 @@ gates! {
     EllipseEndsStraddle => Lever(COINCIDENCE_RECOURSE), "whether an ellipse arc's vertices lie on its carrier ellipse";
     /// How far a table ellipse arc's vertex, carried through its sweep, lands from the other.
     EllipseLanding => Sized(COINCIDENCE_RECOURSE), "whether an ellipse arc's sweep carries one vertex onto the other";
-    /// A table ellipse arc's two semi-axes told apart by their difference.
-    EllipseSemiAxesApart => Sized(ELLIPSE_NEAR_CIRCLE_RECOURSE), "whether an ellipse arc's two semi-axes differ";
+    /// How far a circle's arc would stand from a nearly round ellipse arc, at its ends and its smooth joints (`round_leg::circle_for`). A choice of form: undecided, the ellipse arc is stored.
+    EllipseRound => Lever(ROUND_LEG_LEVER), "whether a circle's arc stands in for an ellipse arc";
+    /// What a corner beside a nearly round ellipse arc keeps of its turn once a circle's arc stands in for it.
+    EllipseRoundCorner => Lever(ROUND_LEG_LEVER), "whether a corner beside an ellipse arc stays one with a circle's arc in its place";
     /// A table ellipse arc's stored semi-axis, against zero.
     EllipseSemiAxis => Sized(COINCIDENCE_RECOURSE), "whether a table ellipse arc's semi-axis is positive";
     /// A table ellipse arc's sweep at its lesser semi-axis, against zero.
@@ -256,8 +263,6 @@ gates! {
     PathStretchEndStraddle => Lever(COINCIDENCE_RECOURSE), "whether an ellipse leg's end lies on the ellipse through its tip";
     /// A stretch factor's sign, a ratio read exactly.
     PathStretchFactor => Lever(STRETCH_SIGN_LEVER), "whether a stretch factor is positive";
-    /// An authored ellipse's two semi-axes told apart by their difference.
-    PathStretchRound => Sized(ELLIPSE_NEAR_CIRCLE_RECOURSE), "whether an ellipse's two semi-axes differ";
     /// Each semi-axis an ellipse leg's stretch gives it, against zero.
     PathStretchSemiAxis => Sized(STRETCH_FACTOR_LEVER), "whether an ellipse leg's semi-axis is positive";
     /// How far along a containment ray a crossing falls.
