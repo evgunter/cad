@@ -94,3 +94,10 @@ PR 10504, both reviews on b4c2cdbec1: APPROVE-WITH-FIXES, no MAJOR, no wrong sid
 ## 2026-12-24 13:35 UTC — the pose router is on main
 
 PR 10567 merged as 3a0f2719a0, the program's first unit to land. The gate was still queued: the lane had run the fast sets of geom-core, geom-brep and topo on the merged head, and sweep, editor-core, clippy and the gates on the merge before it. PR 10613 now targets main.
+
+## 2026-12-24 13:41 UTC — the pair walk is in review
+
+PR 10503, frozen at 95f4a40c05, dual. On the 1,600 drawn models 1,305 certify (1,291 before) and none parts; the tilted cut certifies whole to ±0.2. It goes out before PR 10267's `Unread` lands, which goes back on an earlier line here: the hard claim, that a clear candidate changes nothing, does not depend on it, and that push has been awaited since 09:44Z. The `Unread` pass rides with the fix pass, and I read it.
+
+- **A kernel defect at f64, not this program's**: the glue door moves a face onto the other operand's plane where only their boxes meet. Filed on ONEROUND at P1; its cure moves bodies.
+- Two more causes of a parted leaf are behind it: CONIC's azimuth that answers 0 at zero length, and a loft's certificate, which this lane traces next (`attempts/loft-certificate`).
