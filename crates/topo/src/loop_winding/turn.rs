@@ -472,7 +472,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
 
     /// How far `m` stands from a side: scratch, closed on a line and a
     /// circle, else read off its chords.
-    fn from_side(&self, m: Point3<T>, outline: &Outline<'_, T>) -> T {
+    fn off_side(&self, m: Point3<T>, outline: &Outline<'_, T>) -> T {
         if let Some(((carrier, span), _)) = outline.side.curve
             && !outline.side.is_chord()
             && let Some(distance) = carrier.distance_within(m, span)
@@ -489,7 +489,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
 
     /// How far `m`, a point at or beside place `k` of a curved side, stands
     /// from the chords of it that lie past the ones next to that place.
-    fn from_itself(&self, m: Point3<T>, outline: &Outline<'_, T>, k: usize) -> T {
+    fn off_itself(&self, m: Point3<T>, outline: &Outline<'_, T>, k: usize) -> T {
         outline
             .at
             .windows(2)
@@ -510,14 +510,14 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             .norm()
             .min(self.flat(own.side.to, m).norm());
         if !own.side.is_chord() {
-            least = least.min(self.from_itself(m, own, k));
+            least = least.min(self.off_itself(m, own, k));
         }
         let (before, after) = (&outlines[..i], &outlines[i + 1..]);
-        self.from_sides(m, before.iter().chain(after), least)
+        self.off_sides(m, before.iter().chain(after), least)
     }
 
     /// The least of `least` and how far `m` stands from each of `sides`.
-    fn from_sides<'o>(
+    fn off_sides<'o>(
         &self,
         m: Point3<T>,
         sides: impl Iterator<Item = &'o Outline<'o, T>>,
@@ -530,7 +530,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             if self.is_past(side, m, least) {
                 least
             } else {
-                least.min(self.from_side(m, side))
+                least.min(self.off_side(m, side))
             }
         })
     }
@@ -606,7 +606,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             let (first, rest) = outlines
                 .split_first()
                 .unwrap_or_else(|| unreachable!("a region has a side"));
-            self.from_sides(q, rest.iter(), self.from_side(q, first))
+            self.off_sides(q, rest.iter(), self.off_side(q, first))
         };
         let left = |along: Vec3<T>| self.normal.cross(along).normalize();
         let mut roomy = Vec::new();
@@ -821,7 +821,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     fn breadth(&self, outline: &Outline<'_, T>) -> T {
         PLACES
             .into_iter()
-            .map(|k| self.from_itself(outline.at[k], outline, k))
+            .map(|k| self.off_itself(outline.at[k], outline, k))
             .reduce(T::min)
             .unwrap_or_else(|| unreachable!("the places are a non-empty constant"))
     }
@@ -844,7 +844,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
                 if near.is_some_and(|(_, least)| self.is_past(&outlines[k], mid, least)) {
                     continue;
                 }
-                let d = self.from_side(mid, &outlines[k]);
+                let d = self.off_side(mid, &outlines[k]);
                 if near.is_none_or(|(_, least)| before(d, least)) {
                     near = Some((k, d));
                 }
