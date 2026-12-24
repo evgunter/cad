@@ -1337,8 +1337,17 @@ where
         self.value.structure_positive()
     }
 
-    fn structure_bracket(self) -> Option<(f64, f64)> {
-        self.value.structure_bracket()
+    fn unasked_ends(self) -> Option<(f64, f64)> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "home: the value part's own answer"
+        )]
+        let ends = self.value.unasked_ends();
+        ends
+    }
+
+    fn structure_ends(self) -> Option<crate::Ends> {
+        self.value.structure_ends()
     }
 
     /// A constant only with a derivative of exactly zero in every slot:
@@ -1424,7 +1433,7 @@ impl<T: Copy, D: Copy> crate::sym::LaneBox for Dual<T, D> {
 /// Labelled an extension deliberately. `docs/ERROR-DESIGN.md` **E9**
 /// (*tangent poison never refuses*) is scoped to **leaf refusal** —
 /// "refusal is decided solely by value-channel predicates and
-/// W-certificates" — and says nothing about [`Bounds::lo`]/[`Bounds::hi`],
+/// W-certificates" — and says nothing about [`Bounds::ends`],
 /// which did not exist for a dual when it was written. Calling that a
 /// ratification would be reading a settled decision into a text that
 /// never addressed the question.
@@ -1490,14 +1499,6 @@ where
     fn ends(self) -> Option<crate::Ends> {
         self.value.ends()
     }
-
-    fn lo(self) -> f64 {
-        self.value.lo()
-    }
-
-    fn hi(self) -> f64 {
-        self.value.hi()
-    }
 }
 
 /// Forward-mode dual over the default scalar: fast, uncertified
@@ -1547,15 +1548,27 @@ mod tests {
     /// in, as a `max`/`min` envelope would.
     #[test]
     fn a_duals_clip_narrows_the_value_and_keeps_the_tangent() {
+        use crate::Interval;
         use crate::spline::SpanLocate;
-        use crate::{Bounds, Interval};
         let t = Dual {
             value: Interval::from_bounds(0.2, 0.8),
             deriv: Interval::from_bounds(1.0, 1.0),
         };
         let c = t.clip_to(0.5, 1.0);
-        assert_eq!((Bounds::lo(c.value), Bounds::hi(c.value)), (0.5, 0.8));
-        assert_eq!((Bounds::lo(c.deriv), Bounds::hi(c.deriv)), (1.0, 1.0));
+        assert_eq!(
+            (
+                crate::test_support::RawEnds::lo(c.value),
+                crate::test_support::RawEnds::hi(c.value)
+            ),
+            (0.5, 0.8)
+        );
+        assert_eq!(
+            (
+                crate::test_support::RawEnds::lo(c.deriv),
+                crate::test_support::RawEnds::hi(c.deriv)
+            ),
+            (1.0, 1.0)
+        );
     }
     /// **A place at a dual moves with nothing**: `from_place`'s tangent is
     /// zero in every slot and its value is the number, at a dual over
@@ -1564,12 +1577,24 @@ mod tests {
     /// a place is seeded or carries any tangent.
     #[test]
     fn a_place_at_a_dual_has_a_zero_tangent() {
-        use crate::{Bounds, Interval};
+        use crate::Interval;
         let p = <Dual<f64, f64> as Real>::from_place(0.5);
         assert_eq!((p.value, p.deriv), (0.5, 0.0));
         let p = <Dual<Interval, Interval> as Real>::from_place(0.5);
-        assert_eq!((Bounds::lo(p.value), Bounds::hi(p.value)), (0.5, 0.5));
-        assert_eq!((Bounds::lo(p.deriv), Bounds::hi(p.deriv)), (0.0, 0.0));
+        assert_eq!(
+            (
+                crate::test_support::RawEnds::lo(p.value),
+                crate::test_support::RawEnds::hi(p.value)
+            ),
+            (0.5, 0.5)
+        );
+        assert_eq!(
+            (
+                crate::test_support::RawEnds::lo(p.deriv),
+                crate::test_support::RawEnds::hi(p.deriv)
+            ),
+            (0.0, 0.0)
+        );
     }
     use crate::predicate::{MarginDiag, Sign};
 
@@ -2533,7 +2558,7 @@ mod tests {
     mod interval_duals {
         use super::*;
         use crate::interval::Interval;
-        use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
 
         /// Shorthand: a dual with enclosure channels `[vlo, vhi]` and
         /// `[dlo, dhi]`.
@@ -2908,7 +2933,6 @@ mod tests {
     /// narrowed away from the base scalar's own bracket.
     mod bracket {
         use super::*;
-        use crate::real::Bounds;
 
         /// Tangents chosen to be maximally hostile to any implementation
         /// that reads them: poison, both infinities, both zeros, and a
@@ -2933,13 +2957,13 @@ mod tests {
                 for deriv in HOSTILE_TANGENTS {
                     let d = Dual64::new(value, deriv);
                     assert_eq!(
-                        Bounds::lo(d).to_bits(),
+                        crate::test_support::RawEnds::lo(d).to_bits(),
                         value.to_bits(),
                         "lo() must be the value channel bit for bit \
                          (value {value}, tangent {deriv})"
                     );
                     assert_eq!(
-                        Bounds::hi(d).to_bits(),
+                        crate::test_support::RawEnds::hi(d).to_bits(),
                         value.to_bits(),
                         "hi() must be the value channel bit for bit \
                          (value {value}, tangent {deriv})"
@@ -2954,8 +2978,14 @@ mod tests {
         #[test]
         fn poisoned_value_surfaces_as_nan_from_both_accessors() {
             let d = Dual64::new(f64::NAN, 1.0);
-            assert!(Bounds::lo(d).is_nan(), "lo() must surface value poison");
-            assert!(Bounds::hi(d).is_nan(), "hi() must surface value poison");
+            assert!(
+                crate::test_support::RawEnds::lo(d).is_nan(),
+                "lo() must surface value poison"
+            );
+            assert!(
+                crate::test_support::RawEnds::hi(d).is_nan(),
+                "hi() must surface value poison"
+            );
         }
 
         /// At `Dual<f64>` the bracket is DEGENERATE: `lo == hi`. Red if
@@ -2966,8 +2996,8 @@ mod tests {
                 for deriv in HOSTILE_TANGENTS {
                     let d = Dual64::new(value, deriv);
                     assert_eq!(
-                        Bounds::lo(d).to_bits(),
-                        Bounds::hi(d).to_bits(),
+                        crate::test_support::RawEnds::lo(d).to_bits(),
+                        crate::test_support::RawEnds::hi(d).to_bits(),
                         "the dual bracket must be a point (value {value}, \
                          tangent {deriv})"
                     );
@@ -2986,11 +3016,14 @@ mod tests {
             let plain = hypotenuse(3.0_f64, 4.0_f64);
             let dual = hypotenuse(Dual64::variable(3.0), Dual64::constant(4.0));
             assert_eq!(
-                Bounds::lo(dual).to_bits(),
-                Bounds::lo(plain).to_bits(),
+                crate::test_support::RawEnds::lo(dual).to_bits(),
+                crate::test_support::RawEnds::lo(plain).to_bits(),
                 "the dual run's bracket must be the f64 run's, bit for bit"
             );
-            assert_eq!(Bounds::hi(dual).to_bits(), Bounds::hi(plain).to_bits());
+            assert_eq!(
+                crate::test_support::RawEnds::hi(dual).to_bits(),
+                crate::test_support::RawEnds::hi(plain).to_bits()
+            );
             assert!(
                 (dual.deriv - 0.6).abs() < 1e-15,
                 "and the tangent is still there to be read off the field"
@@ -3009,7 +3042,10 @@ mod tests {
                 Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY),
             );
             assert_eq!(
-                (Bounds::lo(d), Bounds::hi(d)),
+                (
+                    crate::test_support::RawEnds::lo(d),
+                    crate::test_support::RawEnds::hi(d)
+                ),
                 (-1.0, 2.0),
                 "the bracket must be the value enclosure, tangent ignored"
             );
@@ -3111,8 +3147,8 @@ mod tests {
         /// bits and its decoration.
         fn interval_words(x: Interval) -> (u64, u64, String) {
             (
-                Bounds::lo(x).to_bits(),
-                Bounds::hi(x).to_bits(),
+                crate::test_support::RawEnds::lo(x).to_bits(),
+                crate::test_support::RawEnds::hi(x).to_bits(),
                 format!("{:?}", x.decoration()),
             )
         }
@@ -3223,7 +3259,12 @@ mod tests {
         fn the_span_hull_and_the_plain_constant_read_every_slot() {
             use crate::spline::SpanLocate;
             let iv = Interval::from_bounds;
-            let bits = |x: Interval| (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits());
+            let bits = |x: Interval| {
+                (
+                    crate::test_support::RawEnds::lo(x).to_bits(),
+                    crate::test_support::RawEnds::hi(x).to_bits(),
+                )
+            };
             let ta = [iv(1.0, 2.0), iv(-3.0, -2.0), iv(0.0, 0.0), iv(5.0, 7.0)];
             let tb = [iv(4.0, 5.0), iv(0.5, 1.0), iv(-1.0, -1.0), iv(6.0, 6.5)];
             let (va, vb) = (iv(0.0, 1.0), iv(2.0, 3.0));
@@ -3355,7 +3396,10 @@ mod tests {
             let iv = Interval::from_bounds;
             let empty = iv(-4.0, -1.0).sqrt();
             let nai = Interval::from_f64(f64::NAN);
-            assert!(Bounds::lo(empty).is_nan() && Bounds::lo(nai).is_nan());
+            assert!(
+                crate::test_support::RawEnds::lo(empty).is_nan()
+                    && crate::test_support::RawEnds::lo(nai).is_nan()
+            );
             let pool = [
                 iv(1.0, 1.0),
                 empty,
@@ -3393,7 +3437,10 @@ mod tests {
             let iv = Interval::from_bounds;
             let trv = iv(-1.0, 4.0).sqrt() + iv(1.0, 1.0);
             assert_eq!(format!("{:?}", trv.decoration()), "Trv");
-            assert!(Bounds::lo(trv) >= 1.0, "sign-definite");
+            assert!(
+                crate::test_support::RawEnds::lo(trv) >= 1.0,
+                "sign-definite"
+            );
             let pool = [
                 iv(1.0, 1.0),
                 iv(-2.0, 3.0),
@@ -3482,7 +3529,6 @@ mod tests {
     /// box would leave the value assertion nothing to tell apart.
     #[test]
     fn a_dual_over_an_enclosure_squares_a_frame_through_its_base() {
-        use crate::Bounds;
         let w0 = [0.3, -0.4, 0.86];
         let u0 = [0.9, 0.2, 0.1];
         let (dw, du) = ([0.7, 0.1, -0.2], [-0.3, 0.5, 0.4]);
@@ -3495,7 +3541,12 @@ mod tests {
         let dual = <Dual<Interval> as Real>::square_frame(w, u).expect("an enclosure answers");
         let base = Interval::square_frame(w0.map(boxed), u0.map(boxed)).expect("the base answers");
         let plain = crate::linalg::squared_columns(w, u);
-        let bits = |x: Interval| (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits());
+        let bits = |x: Interval| {
+            (
+                crate::test_support::RawEnds::lo(x).to_bits(),
+                crate::test_support::RawEnds::hi(x).to_bits(),
+            )
+        };
         let step = 1e-6;
         let shifted = |s: f64| {
             let m = |p: [f64; 3], d: [f64; 3]| core::array::from_fn(|i| p[i] + s * d[i]);
@@ -3510,7 +3561,9 @@ mod tests {
                 assert_eq!(bits(d.deriv), bits(p.deriv), "tangent [{c}][{k}]");
                 narrowed |= bits(d.value) != bits(p.value);
                 let fd = (ahead[c][k] - behind[c][k]) / (2.0 * step);
-                let mid = 0.5 * (Bounds::lo(d.deriv) + Bounds::hi(d.deriv));
+                let mid = 0.5
+                    * (crate::test_support::RawEnds::lo(d.deriv)
+                        + crate::test_support::RawEnds::hi(d.deriv));
                 assert!(
                     (fd - mid).abs() < 1e-6,
                     "tangent [{c}][{k}]: {mid} against a difference {fd}"
@@ -3524,7 +3577,7 @@ mod tests {
         let tangent_lives = dual
             .iter()
             .flatten()
-            .any(|d| Bounds::lo(d.deriv).abs() > 1e-3);
+            .any(|d| crate::test_support::RawEnds::lo(d.deriv).abs() > 1e-3);
         assert!(tangent_lives, "the frame's tangent is not zero");
     }
     /// One box squared at `Dual<Interval>` against `Interval`'s door, the
@@ -3533,8 +3586,12 @@ mod tests {
     /// tangent is not the plain squaring's dual tangent. The two answer
     /// `None` together.
     fn squared_apart_from_the_door(name: &str, w0: [f64; 3], u0: [f64; 3], r: f64) -> usize {
-        use crate::Bounds;
-        let bits = |x: Interval| (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits());
+        let bits = |x: Interval| {
+            (
+                crate::test_support::RawEnds::lo(x).to_bits(),
+                crate::test_support::RawEnds::hi(x).to_bits(),
+            )
+        };
         let (dw, du) = ([0.7, 0.1, -0.2], [-0.3, 0.5, 0.4]);
         let boxed = |x: f64| Interval::from_bounds(x - r, x + r);
         let at = |p: [f64; 3], d: [f64; 3]| {
@@ -3598,9 +3655,13 @@ mod tests {
     /// and every slot of its tangent the plain squaring's.
     #[test]
     fn a_slotted_duals_squared_frame_is_its_bases_door() {
-        use crate::Bounds;
         type Slotted = Dual<Interval, Slots<Interval, 4>>;
-        let bits = |x: Interval| (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits());
+        let bits = |x: Interval| {
+            (
+                crate::test_support::RawEnds::lo(x).to_bits(),
+                crate::test_support::RawEnds::hi(x).to_bits(),
+            )
+        };
         let r = 1e-7;
         let boxed = |x: f64| Interval::from_bounds(x - r, x + r);
         let (w0, u0) = ([0.3, -0.4, 0.86], [0.9, 0.2, 0.1]);

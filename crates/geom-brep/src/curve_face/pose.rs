@@ -840,7 +840,8 @@ fn graze_window<T: Decide>(
 /// [`PoseRung::Kappa`] in band: the root's place against an end, or the
 /// overlap, in the gap or in the zero band, or the place turning on a run
 /// read in the gap; its meter ([`super::carrier_distance::END_RUN_BUDGET`])
-/// where it turns on a run not certified within its budget.
+/// where it turns on a run read uncertified with no diagnosis: its budget
+/// spent with no point read in the gap, or a point with no distance.
 fn reaches<T: Decide>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,
@@ -1520,7 +1521,11 @@ pub(super) fn line_wall_read<T: Decide>(
     let run = (t1 - t0).abs();
     let mid = geom::mid_param(t0, t1);
     let at_mid = wall.distance(line.origin + d.get() * mid) - radius;
-    // `|d⊥|` as `|d × â|`, which reads `d` once.
+    // `|d⊥|` as `|d × â|`, kept for the lines this rung is asked about:
+    // near parallel it holds more digits at `f64` than `|d − â(d·â)|`,
+    // and at a value the read door does not narrow
+    // (`Real::meet_readings`) it reads a turned parallel line's drift as
+    // zero at a fine band where that one does not.
     let speed = d.get().cross(wall.dir.get()).norm();
     let half_drift = speed * run / T::from_f64(2.0);
     match axis_drift(Margin::metered(run, geom_core::InfSpeed::new(speed)), band) {

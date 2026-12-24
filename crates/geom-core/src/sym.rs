@@ -5875,14 +5875,6 @@ impl<T: Bounds> Bounds for Sym<T> {
     fn ends(self) -> Option<crate::Ends> {
         self.own_number().ends()
     }
-
-    fn lo(self) -> f64 {
-        Bounds::lo(self.own_number())
-    }
-
-    fn hi(self) -> f64 {
-        Bounds::hi(self.own_number())
-    }
 }
 
 /// Certification delegates: whether the computation was defined on the
@@ -5895,7 +5887,7 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
         crate::Interval::from_certified(self)
     }
 
-    fn certified_bracket(self) -> Option<(f64, f64)> {
+    fn certified_bracket(self) -> Option<crate::Ends> {
         self.own_number().certified_bracket()
     }
 
@@ -5903,7 +5895,9 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
 
     fn door_bracket(self) -> Option<(f64, f64)> {
         let over = read::LaneBox::over_a_box(self.own_number())?;
-        read::bracket(self.node(), over).map(|x| (x.lo(), x.hi()))
+        read::bracket(self.node(), over)?
+            .ends()
+            .map(crate::Ends::pair)
     }
 
     fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
@@ -5946,8 +5940,17 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
         self.own_number().structure_positive()
     }
 
-    fn structure_bracket(self) -> Option<(f64, f64)> {
-        self.own_number().structure_bracket()
+    fn unasked_ends(self) -> Option<(f64, f64)> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "home: the value channel's own answer"
+        )]
+        let ends = self.own_number().unasked_ends();
+        ends
+    }
+
+    fn structure_ends(self) -> Option<crate::Ends> {
+        self.own_number().structure_ends()
     }
 
     /// A constant only when this value's node is the literal of its
@@ -7367,8 +7370,9 @@ mod tests {
         };
         let retry = || (six().0, six().1, None);
         let retry_door = || {
+            use crate::test_support::RawEnds;
             let (a, b) = six();
-            let w = over("w", Bounds::lo(a.value()), Bounds::hi(a.value()));
+            let w = over("w", RawEnds::lo(a.value()), RawEnds::hi(a.value()));
             (a, w, Some((w, b)))
         };
         fn ask(m: S, fact: Option<(S, S)>, at: (Rung, u8), depth: u64) {
@@ -8414,7 +8418,7 @@ mod meet_rows {
     //! reading is built only where the inner scalar meets.
 
     use super::*;
-    use crate::{Bounds, Interval};
+    use crate::Interval;
 
     fn budget() -> SymBudget {
         SymBudget {
@@ -8456,8 +8460,8 @@ mod meet_rows {
             let met = <Sym<Interval> as Real>::meet_readings(x, || y);
             (
                 met.node() == x.node(),
-                Bounds::lo(met.value()),
-                Bounds::hi(met.value()),
+                crate::test_support::RawEnds::lo(met.value()),
+                crate::test_support::RawEnds::hi(met.value()),
             )
         });
         assert_eq!(
