@@ -638,8 +638,18 @@
 //! symmetric about `θ_hi`, so the other root is `2θ_hi − θ_J`, linear in
 //! the found one's angle `θ_J`: the line's second meeting with a conic in
 //! its plane (Vieta), and the reflection of a meeting of two circles in
-//! one plane across their line of centres. Two found meetings leave a
-//! first harmonic none.
+//! one plane across their line of centres.
+//!
+//! **Found meetings are counted as roots.** The two roots lie one to each
+//! side of the crest `θ_hi`, and on a side the residual only rises or only
+//! falls, so the points of a side within the zero are one arc, and it holds
+//! that side's root. Found meetings on both sides are therefore both roots',
+//! and leave none. Two on one side are one root's: the ends of an arc come
+//! round to a narrow gap, say, with the other curve passing through it. The
+//! other side's root is still owed, and is solved for ([`unfound`]). A side
+//! not decided counts for neither root. **An extreme within the zero joins
+//! the two sides' arcs over it**, and a pair in one plane then meets in one
+//! stretch, which the found meetings are on.
 //!
 //! **A found meeting need not be a root.** A meeting the ends find is a
 //! span's end within the zero band of the other span, which need not lie
@@ -836,6 +846,8 @@ geom_core::decisions! {
         Across,
         /// The points a touch may lie at are one.
         TouchSpread,
+        /// Which side of the residual's crest a found meeting stands on.
+        FoundSide,
         /// A found meeting's arc stays off the band's far edge.
         FoundRun,
         /// A found meeting is the only one on its stretch.
@@ -1899,6 +1911,7 @@ fn line_conic<T: geom::StoresFoot>(
             owed(
                 &k,
                 &range,
+                flat,
                 &known.iter().map(|c| c.tb).collect::<Vec<_>>(),
                 band,
             )?,
@@ -2504,7 +2517,7 @@ fn coplanar_circles<T: Decide>(
     };
     let found: Vec<T> = known.iter().map(|c| c.ta).collect();
     let crossed = crossed_beside(known);
-    Ok(match owed(ka, &range, &found, band)? {
+    Ok(match owed(ka, &range, true, &found, band)? {
         Harmonic::Apart => Pose::Apart,
         Harmonic::Touch(theta) => {
             spread_held(angle_spread(ra, theta), band)?;
@@ -3057,10 +3070,12 @@ fn crossed_beside<T: geom_core::Real>(found: &[Candidate<T>]) -> Root<T> {
 /// **A first harmonic's roots along `k` still owed**, `found` the angles
 /// of the meetings already found (module docs, "deflation"): none
 /// found, every root ([`harmonic_roots`]); one, the other, `2θ_hi − θ_J`;
-/// two, none.
+/// more, those they do not stand at ([`unfound`]). `flat` where the
+/// residual within the zero is the pair within the band.
 fn owed<T: Decide>(
     k: &dyn Conic<T>,
     r: &Range<T>,
+    flat: bool,
     found: &[T],
     band: Band,
 ) -> Result<Harmonic<T>, MeetFault> {
@@ -3070,8 +3085,50 @@ fn owed<T: Decide>(
             harmonic_roots(k, r, (lo?, hi?), band)?
         }
         [theta] => Harmonic::Cross(vec![r.at_hi + r.at_hi - *theta]),
-        _ => Harmonic::Cross(Vec::new()),
+        _ => Harmonic::Cross(unfound(k, r, flat, found, band)),
     })
+}
+
+/// **The roots that two or more found meetings leave owed** (module docs,
+/// "Found meetings are counted as roots"): none where they stand on both
+/// sides of the crest (`EdgePairPose::FoundSide`), or, the pair `flat`,
+/// where an extreme is within the zero (`EdgePairPose::TouchZero`); the
+/// other side's where they are shown on one; and both where no side is
+/// decided. A root offered is solved for: a found meeting stands up to the
+/// zero off its own root, so its reflection stands as far off the other.
+fn unfound<T: Decide>(
+    k: &dyn Conic<T>,
+    r: &Range<T>,
+    flat: bool,
+    found: &[T],
+    band: Band,
+) -> Vec<T> {
+    let stands = |side: Sign| {
+        found.iter().any(|&theta| {
+            let past = k.speed_hi() * (theta - r.at_hi).sin();
+            first_road(side, || {
+                geom_core::k_stats::prove(EdgePairPose::FoundSide, Margin::of(past))
+                    .map_err(geom_core::Escalation::erased)
+            })
+        })
+    };
+    let touches = |extreme: T| {
+        let short = band.zero_width().at::<T>() - extreme.abs();
+        first_road(Sign::Positive, || {
+            geom_core::k_stats::prove(EdgePairPose::TouchZero, Margin::of(short))
+                .map_err(geom_core::Escalation::erased)
+        })
+    };
+    let (past, before) = (stands(Sign::Positive), stands(Sign::Negative));
+    if (past && before) || (flat && (touches(r.hi) || touches(r.lo))) {
+        return Vec::new();
+    }
+    let [root_past, root_before] = r.roots();
+    match (past, before) {
+        (true, _) => vec![root_before],
+        (_, true) => vec![root_past],
+        (false, false) => vec![root_past, root_before],
+    }
 }
 
 /// How a height's extremes read (module docs, "A first harmonic's

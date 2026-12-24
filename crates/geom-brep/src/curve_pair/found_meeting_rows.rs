@@ -798,3 +798,465 @@ fn a_planted_end_hides_no_second_meeting() {
     }
     println!("{two} reads found two");
 }
+
+/// What a near-closed arc is read against: a line, or a circle of this
+/// radius whose centre lies on the arc's own side of their crossing
+/// (positive) or on the other (negative).
+#[derive(Clone, Copy, Debug)]
+enum Beside {
+    Line,
+    Circle(f64),
+}
+
+/// **An arc come round near its start, and a curve through its gap.** The
+/// arc is of the circle of radius `r` about the origin, or of the ellipse
+/// whose other semi-axis is `across`, and runs from `at + gap.1` round to
+/// `at − gap.0` (radians). The other curve starts its parameter at the
+/// arc's point at `at`, `off` metres outside it, `turn` in from the tangent
+/// there, and spans `run`, in metres. It stands `lift.0` over the arc's
+/// plane there, and a line climbs `lift.1` for each metre along it.
+#[derive(Clone, Copy, Debug)]
+struct Narrow {
+    r: f64,
+    across: Option<f64>,
+    at: f64,
+    gap: (f64, f64),
+    beside: Beside,
+    off: f64,
+    turn: f64,
+    run: (f64, f64),
+    lift: (f64, f64),
+}
+
+impl Narrow {
+    /// Through the middle of a gap `gap` metres wide on a circle, running
+    /// far to either side.
+    fn through(r: f64, gap: f64, beside: Beside, turn: f64) -> Self {
+        let half = 0.5 * gap / r;
+        Self {
+            r,
+            across: None,
+            at: 0.0,
+            gap: (half, half),
+            beside,
+            off: 0.0,
+            turn,
+            run: (-0.2, 0.2),
+            lift: (0.0, 0.0),
+        }
+    }
+
+    fn semi_axes(&self) -> [f64; 2] {
+        [self.r, self.across.unwrap_or(self.r)]
+    }
+
+    /// The arc's point at `t`.
+    fn arc_at(&self, t: f64) -> [f64; 2] {
+        let [a, b] = self.semi_axes();
+        [a * t.cos(), b * t.sin()]
+    }
+
+    /// The other curve's first point and unit direction there.
+    fn start(&self) -> ([f64; 2], [f64; 2]) {
+        let [a, b] = self.semi_axes();
+        let (s, c) = self.at.sin_cos();
+        let speed = (a * s).hypot(b * c);
+        let (tx, ty) = (-a * s / speed, b * c / speed);
+        let (sin, cos) = self.turn.sin_cos();
+        let [x, y] = self.arc_at(self.at);
+        // Inward is the tangent's left.
+        (
+            [x + self.off * ty, y - self.off * tx],
+            [tx * cos - ty * sin, ty * cos + tx * sin],
+        )
+    }
+
+    /// The other circle's centre and signed radius.
+    fn centre(&self, q: f64) -> [f64; 2] {
+        let ([x, y], [ux, uy]) = self.start();
+        [x - q * uy, y + q * ux]
+    }
+
+    /// How far `[x, y]` lies from the other curve, signed.
+    fn from_other(&self, [x, y]: [f64; 2]) -> f64 {
+        match self.beside {
+            Beside::Line => {
+                let ([px, py], [ux, uy]) = self.start();
+                ux * (y - py) - uy * (x - px)
+            }
+            Beside::Circle(q) => {
+                let [cx, cy] = self.centre(q);
+                (x - cx).hypot(y - cy) - q.abs()
+            }
+        }
+    }
+
+    /// The metres along the other curve at which `[x, y]` lies.
+    fn along(&self, [x, y]: [f64; 2]) -> f64 {
+        let ([px, py], [ux, uy]) = self.start();
+        match self.beside {
+            Beside::Line => ux * (x - px) + uy * (y - py),
+            Beside::Circle(q) => {
+                let [cx, cy] = self.centre(q);
+                let (dx, dy) = (x - cx, y - cy);
+                let turned = (ux * dx + uy * dy).atan2(q.signum() * (uy * dx - ux * dy));
+                q.abs() * turned
+            }
+        }
+    }
+
+    /// How far the arc's point at `t` lies from the other curve.
+    fn gap_at(&self, t: f64) -> f64 {
+        let p = self.arc_at(t);
+        self.from_other(p)
+            .hypot(self.height_at(t) / 1.0_f64.hypot(self.lift.1))
+    }
+
+    /// How far the other curve stands over the arc's point at `t`.
+    fn height_at(&self, t: f64) -> f64 {
+        self.lift.0 + self.lift.1 * self.along(self.arc_at(t))
+    }
+
+    /// The arc's and the other curve's spans.
+    fn spans<T: StoresFoot, R>(&self, read: impl FnOnce(&Span<'_, T>, &Span<'_, T>) -> R) -> R {
+        let k = T::from_f64;
+        let [a, b] = self.semi_axes();
+        let arc = if self.across.is_some() {
+            ellipse(a, b)
+        } else {
+            circle(k(0.0), k(0.0), k(a))
+        };
+        let (p, u) = self.start();
+        let (other, speed) = match self.beside {
+            // Its parameter is metres of the line itself, climb and all.
+            Beside::Line => (
+                line(
+                    Point3::new(k(p[0]), k(p[1]), k(self.lift.0)),
+                    [u[0], u[1], self.lift.1],
+                ),
+                1.0 / 1.0_f64.hypot(self.lift.1),
+            ),
+            Beside::Circle(q) => {
+                let [x, y] = self.centre(q);
+                let (z, from) = (
+                    v([0.0, 0.0, q.signum()]),
+                    v([q.signum() * u[1], -q.signum() * u[0], 0.0]),
+                );
+                let at = Frame::new(Point3::new(k(x), k(y), k(self.lift.0)), z, from);
+                (
+                    Curve3::Circle(Circle::new(at, Size::fixture(k(q.abs())))),
+                    q.abs(),
+                )
+            }
+        };
+        let arc = Span::new(
+            &arc,
+            (k(self.at + self.gap.1), k(self.at + TAU - self.gap.0)),
+        );
+        let run = (k(self.run.0 / speed), k(self.run.1 / speed));
+        read(&arc, &Span::new(&other, run))
+    }
+
+    /// The meetings at `T`, in both orders, each its point in `f64`.
+    fn read<T: StoresFoot + geom_core::SpanLocate>(
+        &self,
+        band: Band,
+    ) -> [Option<Vec<[f64; 2]>>; 2] {
+        self.spans::<T, _>(|a, b| {
+            [(a, b), (b, a)].map(|(a, b)| {
+                let mid = geom_core::interval::middle_of::<T>;
+                let met = meet(a, b, band).ok()?;
+                Some(
+                    met.points
+                        .iter()
+                        .map(|m| [mid(m.point.x), mid(m.point.y)])
+                        .collect(),
+                )
+            })
+        })
+    }
+
+    /// The angles at which the arc's carrier crosses the other curve, in
+    /// closed form: the residual is a first harmonic in the arc's angle, but
+    /// for an ellipse against a circle, which is not read here.
+    fn crossings(&self) -> Vec<f64> {
+        let [a, b] = self.semi_axes();
+        // `c + x·cos θ + y·sin θ`.
+        let (c, x, y) = match self.beside {
+            Beside::Line => {
+                let ([px, py], [ux, uy]) = self.start();
+                (uy * px - ux * py, -uy * a, ux * b)
+            }
+            Beside::Circle(q) => {
+                let [cx, cy] = self.centre(q);
+                // `|C|² + r² − q²`, the two near squares' difference first.
+                let c = cx * cx + cy * cy + (a - q.abs()) * (a + q.abs());
+                (c, -2.0 * a * cx, -2.0 * a * cy)
+            }
+        };
+        let swing = x.hypot(y);
+        if swing <= c.abs() {
+            return Vec::new();
+        }
+        let (crest, open) = (y.atan2(x), (-c / swing).acos());
+        // Polished on the distance itself, which the squares round coarsely.
+        let polish = |mut t: f64| {
+            for _ in 0..4 {
+                let h = 1e-6;
+                let f = |t: f64| self.from_other(self.arc_at(t));
+                let slope = (f(t + h) - f(t - h)) / (2.0 * h);
+                let step = f(t) / slope;
+                if step.abs() < 1e-3 {
+                    t -= step;
+                }
+            }
+            t
+        };
+        [crest + open, crest - open].map(polish).to_vec()
+    }
+
+    /// Whether `[x, y]` on the arc's carrier lies on both spans, but for
+    /// `slack` metres past their ends.
+    fn on_both(&self, t: f64, slack: f64) -> bool {
+        let speed = {
+            let [a, b] = self.semi_axes();
+            (a * t.sin()).hypot(b * t.cos())
+        };
+        let (from, to) = (self.at + self.gap.1, self.at + TAU - self.gap.0);
+        let up = (t - from).rem_euclid(TAU);
+        let on_arc = up <= to - from || (up - (to - from)).min(TAU - up) * speed <= slack;
+        let s = self.along(self.arc_at(t));
+        on_arc && s >= self.run.0 - slack && s <= self.run.1 + slack
+    }
+
+    /// **The crossings on both spans that `met` does not say.** One is said
+    /// by a meeting in its stretch: the arc between them lies on both spans
+    /// and nowhere past the band's escalation off the other curve. A
+    /// crossing in plan is one only where the heights are half the zero
+    /// apart or less.
+    fn unsaid(&self, met: &[[f64; 2]], band: Band) -> Vec<f64> {
+        let e = band.escalate();
+        let [a, b] = self.semi_axes();
+        let says = |t: f64, &[x, y]: &[f64; 2]| {
+            // The meeting's foot on the arc's carrier: it may stand up to the
+            // zero off it, which a thin ellipse's own angle magnifies.
+            let mut to = (y / b).atan2(x / a);
+            for _ in 0..20 {
+                let (s, c) = to.sin_cos();
+                let (dx, dy) = (a * c - x, b * s - y);
+                let slope = -a * s * dx + b * c * dy;
+                to -= slope / (a * s).hypot(b * c).powi(2);
+            }
+            let turn = (to - t + PI).rem_euclid(TAU) - PI;
+            (0..=64).all(|i| {
+                let t = t + turn * f64::from(i) / 64.0;
+                self.on_both(t, e) && self.gap_at(t) <= 1.01 * e
+            })
+        };
+        self.crossings()
+            .into_iter()
+            .filter(|&t| self.on_both(t, 0.0) && self.height_at(t).abs() <= 0.5 * band.zero())
+            .filter(|&t| !met.iter().any(|m| says(t, m)))
+            .collect()
+    }
+}
+
+/// The bands the narrow rows are read at.
+const BANDS: [f64; 3] = [1e-6, 1e-9, 1e-12];
+
+/// [`Narrow::read`] at both scalars, none leaving a crossing unsaid.
+/// Whether every read of each scalar answered.
+fn says_every_crossing(n: &Narrow, band: Band, label: &str) -> [bool; 2] {
+    let lanes = [
+        ("f64", n.read::<f64>(band)),
+        ("Interval", n.read::<Interval>(band)),
+    ];
+    lanes.map(|(lane, reads)| {
+        for (order, met) in reads.iter().enumerate() {
+            let Some(met) = met else { continue };
+            let unsaid = n.unsaid(met, band);
+            assert!(
+                unsaid.is_empty(),
+                "{label}, {lane}, order {order}: {met:?} leaves the crossings at {unsaid:?} unsaid, of {n:?}"
+            );
+        }
+        reads.iter().all(Option::is_some)
+    })
+}
+
+/// [`says_every_crossing`] of a row that is read: at `f64` in both orders, and at
+/// `Interval` too but at the tightest band, where a shallow root's enclosure
+/// is as wide as the band and may refuse.
+fn reads_every_crossing(n: &Narrow, band: Band, label: &str) {
+    let [point, interval] = says_every_crossing(n, band, label);
+    assert!(point, "{label}: refused at f64, {n:?}");
+    assert!(
+        interval || band.zero() < 1e-10,
+        "{label}: refused at Interval, {n:?}"
+    );
+}
+
+/// **Two ends at one root leave the other crossing owed**: an arc comes
+/// round to a narrow gap, and a line or a circle through the gap's middle is
+/// within the zero of both its ends and crosses the arc again. Red where two
+/// found meetings are taken for the harmonic's two roots without being told
+/// apart as roots.
+#[test]
+fn two_ends_at_one_root_leave_the_other_crossing_owed() {
+    let besides = [
+        Beside::Line,
+        Beside::Circle(1.5),
+        Beside::Circle(-0.4),
+        Beside::Circle(0.2),
+    ];
+    let mut posed = 0;
+    for z in BANDS {
+        let band = Band::new(z, 10.0 * z).unwrap();
+        for r in [0.375, 0.5] {
+            for beside in besides {
+                for turn in [7e-4, 0.01, 0.03, 0.05] {
+                    for times in [22.0, 25.0, 30.0, 40.0, 100.0, 1000.0] {
+                        // Within the zero of both ends, or no such pose.
+                        if 0.5 * times * f64::sin(turn) > 0.9 {
+                            continue;
+                        }
+                        let n = Narrow::through(r, times * z, beside, turn);
+                        let label = format!("z {z:e}, gap {times} z, turn {turn}");
+                        // Nor where the gap takes in both roots.
+                        let [other] = n.unsaid(&[], band)[..] else {
+                            continue;
+                        };
+                        // How far the two part between the roots: read where
+                        // that is past the band, and else at most refused.
+                        let bend = match beside {
+                            Beside::Line => 1.0 / r,
+                            Beside::Circle(q) => (1.0 / r - 1.0 / q).abs(),
+                        };
+                        if 0.5 * turn * turn / bend < 2.0 * band.escalate() {
+                            says_every_crossing(&n, band, &label);
+                            continue;
+                        }
+                        posed += 1;
+                        reads_every_crossing(&n, band, &label);
+                        // Solved for, and not the far end's reflection.
+                        let [x, y] = n.arc_at(other);
+                        let near = |p: &[f64; 2]| (p[0] - x).hypot(p[1] - y) < 10.0 * z;
+                        for met in n.read::<f64>(band).into_iter().flatten() {
+                            assert!(met.iter().any(near), "{label}: {met:?}, {n:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(posed > 200, "{posed} posed");
+}
+
+/// **Two ends of a tangent run leave nothing owed**: a line `1e-6` off the
+/// tangent at an arc's start runs back over it from 10 µm on, and both ends
+/// are on one side of the residual's crest, which is within the zero. Red
+/// where the crest's other side is solved for, past the arc's start, and
+/// refuses.
+#[test]
+fn two_ends_of_a_tangent_run_leave_nothing_owed() {
+    let n = Narrow {
+        gap: (0.5, 2e-6),
+        run: (-0.2, 1e-5),
+        ..Narrow::through(0.5, 0.0, Beside::Line, 1e-6)
+    };
+    let counts = n.read::<f64>(band()).map(|m| m.map(|m| m.len()));
+    assert_eq!(counts, [Some(1); 2], "{n:?}");
+}
+
+/// **Nor need both ends be the arc's**: a line that starts inside an arc
+/// and runs out through its start, both ends at that root, crosses the arc
+/// again past its gap. Red as the row above.
+#[test]
+fn a_line_that_starts_inside_the_arc_leaves_the_other_crossing_owed() {
+    for z in BANDS {
+        let band = Band::new(z, 10.0 * z).unwrap();
+        for times in [12.0, 22.9, 200.0] {
+            let n = Narrow {
+                r: 3.854,
+                across: None,
+                at: 0.0,
+                gap: (0.9e-3 / 3.854, 0.0),
+                beside: Beside::Line,
+                off: 0.0,
+                turn: -7.1e-4,
+                run: (-1.0, times * z),
+                lift: (0.0, 0.0),
+            };
+            let label = format!("z {z:e}, {times} z inside");
+            assert_eq!(n.unsaid(&[], band).len(), 2, "{label}: {n:?} is posed");
+            reads_every_crossing(&n, band, &label);
+        }
+    }
+}
+
+/// A band and a narrow row beside it: the arc's gap, how far the other
+/// curve passes from its point there, its turn off the tangent, where its
+/// span ends and how it stands over the arc's plane, each drawn over decades about the band. `None` where the arc
+/// closes, and is no span of two ends.
+fn drawn(rng: &mut Rng) -> (f64, Option<Narrow>) {
+    let z = BANDS[rng.below(3)];
+    let signed = |rng: &mut Rng, x: f64| if rng.below(2) == 0 { x } else { -x };
+    let r = rng.log_uniform(0.01, 10.0);
+    let across = (rng.below(4) == 0).then(|| r * rng.log_uniform(0.01, 1.0));
+    let beside = if across.is_some() || rng.below(2) == 0 {
+        Beside::Line
+    } else {
+        let q = r * rng.log_uniform(0.05, 20.0);
+        Beside::Circle(signed(rng, q))
+    };
+    let beside_is_line = matches!(beside, Beside::Line);
+    let gap = |rng: &mut Rng| match rng.below(4) {
+        0 => 0.0,
+        _ => rng.log_uniform(0.1 * z, 1e5 * z).min(0.1 * r) / r,
+    };
+    let end = |rng: &mut Rng| match rng.below(3) {
+        0 => rng.log_uniform(0.1 * z, 1e5 * z).min(0.1 * r),
+        _ => r * rng.range(1e-3, 0.5),
+    };
+    let off = z * rng.range(0.0, 1.5);
+    let turn = rng.log_uniform(1e-5, 1.0);
+    let n = Narrow {
+        r,
+        across,
+        at: rng.range(-PI, PI),
+        gap: (gap(rng), gap(rng)),
+        beside,
+        off: if rng.below(2) == 0 {
+            0.0
+        } else {
+            signed(rng, off)
+        },
+        turn: signed(rng, turn),
+        run: (-end(rng), end(rng)),
+        lift: match rng.below(3) {
+            0 => {
+                let climb = rng.log_uniform(0.1 * z / r, 1.0);
+                let climbs = beside_is_line && rng.below(2) == 0;
+                (z * rng.range(-0.8, 0.8), if climbs { climb } else { 0.0 })
+            }
+            _ => (0.0, 0.0),
+        },
+    };
+    (z, ((n.gap.0 + n.gap.1) * r >= 0.1 * z).then_some(n))
+}
+
+/// **No near-closed arc leaves a crossing unsaid**: a counterexample search
+/// against the closed form ([`drawn`]).
+#[test]
+fn a_near_closed_arc_leaves_no_crossing_unsaid() {
+    let mut rng = fuzz::start("a_near_closed_arc_leaves_no_crossing_unsaid");
+    let draws = fuzz::scaled(300);
+    for draw in 0..draws {
+        let (z, Some(n)) = drawn(&mut rng) else {
+            continue;
+        };
+        let band = Band::new(z, 10.0 * z).unwrap();
+        let label = format!("draw {draw}, z {z:e}; {}", fuzz::replay());
+        says_every_crossing(&n, band, &label);
+    }
+}
