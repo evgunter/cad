@@ -3,8 +3,8 @@
 # One run at a time (flock), so no two measurements share the cores.
 prof=$1; lim=$2; shift 2
 here=$(cd "$(dirname "$0")" && pwd)
-bin=${TARGET:-/home/user/probe-target}/$prof/thread-scale
-out=$here/results/$prof.jsonl
+bin=${BIN:-${TARGET:-/home/user/probe-target}/$prof/thread-scale}
+out=$here/results/${OUT:-$prof}.jsonl
 exec 9>/tmp/thread-scale.lock; flock 9
 s=$(date +%s)
 timeout "$lim" "$bin" "$@" 2>/tmp/thread-scale.err >/tmp/thread-scale.out

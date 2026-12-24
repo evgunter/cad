@@ -42,6 +42,7 @@ unsafe impl GlobalAlloc for Counting {
         unsafe { System.realloc(p, l, n) }
     }
 }
+#[cfg(not(feature = "system-alloc"))]
 #[global_allocator]
 static A: Counting = Counting;
 

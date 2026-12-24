@@ -16,6 +16,10 @@ viewer = { path = "../../crates/viewer" }
 
 # The root workspace's own release profile: assertions on, overflow
 # checks off. Line tables only for perf.
+[features]
+# Leaves the counting allocator out: prices the instrument itself.
+system-alloc = []
+
 [profile.release]
 debug-assertions = true
 debug = "line-tables-only"
