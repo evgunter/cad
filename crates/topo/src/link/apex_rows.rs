@@ -357,7 +357,7 @@ fn a_plane_the_nappe_does_not_keep_off_crosses_it_or_refuses<T: Decide>() {
                 along: UnitVec3::squared(along),
                 reach: ex(2.0),
                 edge: Bound {
-                    edge: k,
+                    edge: crate::link::Along::Edge(k),
                     line: true,
                     circle: false,
                     bend: Vec3::zero(),
@@ -398,7 +398,7 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
         radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
     };
     let arc = |edge, bend: f64, circle| Bound {
-        edge,
+        edge: crate::link::Along::Edge(edge),
         line: false,
         circle,
         bend: w(bend, 0.0, 0.0),
@@ -407,7 +407,7 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
     let boss_in = arc(rim_in, -1.0 / r, true);
     let lip = arc(rim, hole, circle);
     let line = Bound {
-        edge: seam,
+        edge: crate::link::Along::Edge(seam),
         line: true,
         circle: false,
         bend: Vec3::zero(),
@@ -510,7 +510,7 @@ fn horn<T: Decide>(p: Point3<T>, m: Vec3<T>, d: Vec3<T>, ends: [Bound<T>; 2]) ->
 fn needle<T: Decide>(p: Point3<T>, keys: [EdgeKey; 3]) -> Vec<TangentPiece<T>> {
     let d = v::<T>(2.0, 0.0, 0.0);
     let bound = |edge, bend: Vec3<T>, line| Bound {
-        edge,
+        edge: crate::link::Along::Edge(edge),
         line,
         circle: false,
         bend,
@@ -634,7 +634,7 @@ fn two_arcs_are_one_circle_only_where_their_bends_agree_both_ways<T: Decide>() {
         let k = edges(2);
         let at = Dir::row(v::<T>(0.0, -0.2, 0.0));
         let arc = |edge, bend: Vec3<T>, circle| Bound {
-            edge,
+            edge: crate::link::Along::Edge(edge),
             line: false,
             circle,
             bend,

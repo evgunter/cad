@@ -1515,6 +1515,10 @@ pub(crate) struct Facts {
     /// stand off the pin's by the tie's own distance, which no residual
     /// here holds. The corner is then read by its value.
     end_pins: BTreeMap<EdgeKey, [Option<geom_brep::Recorded<Interval>>; 2]>,
+    /// **A point of the line the face touches another along**, by the other
+    /// face, for each pair a record ties along one straight line inside
+    /// both ([`crate::rest_facts::TouchTie`]): what [`touch_apart`] reads.
+    touches: BTreeMap<FaceKey, Point3<Interval>>,
 }
 
 /// **The face's own cells behind each name its boundary holds** for a
@@ -1701,6 +1705,7 @@ impl Facts {
             run.length().is_certified().then_some(run)
         };
         Self {
+            touches: BTreeMap::new(),
             classes: edges
                 .iter()
                 .flat_map(|e| own_edges(e.key))
@@ -1795,6 +1800,18 @@ impl Facts {
                 })
                 .collect(),
         }
+    }
+
+    /// These facts with the lines the face touches other faces along, each
+    /// by the other face.
+    pub(crate) fn touching(mut self, touches: &BTreeMap<FaceKey, Point3<Interval>>) -> Self {
+        self.touches.extend(touches.iter().map(|(&f, &at)| (f, at)));
+        self
+    }
+
+    /// Whether a record ties the face to `other` along a touch line.
+    pub(crate) fn touches(&self, other: FaceKey) -> bool {
+        self.touches.contains_key(&other)
     }
 
     /// These facts with the ties the face's record ties bring. Each is
@@ -1968,6 +1985,7 @@ impl Boundary {
         let rim = Self::rim(&self.edges);
         let rim = rim.as_deref().map(crate::wedge_reach::RimPieces::of);
         self.facts = Some(Facts {
+            touches: BTreeMap::new(),
             classes: BTreeMap::new(),
             owns: BTreeMap::new(),
             slits: BTreeSet::new(),
@@ -22992,6 +23010,24 @@ enum Implicit {
     },
 }
 
+impl Implicit {
+    /// **The part of the move `d` that can change this function**, or a
+    /// derivative of it: the function and its derivatives at `p + t·d` are
+    /// those at `p` moved by `t` of this part, at every `p` and `t`.
+    ///
+    /// A plane is unchanged by any move in it, and a cylinder by any along
+    /// its axis, exactly. So of `d` those are dropped, and what is left,
+    /// across the plane or square to the axis, is kept, however small. No
+    /// move leaves a sphere, a cone or a torus where it is: all of `d`.
+    fn part_across(&self, d: Vec3<Interval>) -> Vec3<Interval> {
+        match *self {
+            Self::Plane { n, .. } => n * (n.dot(d) / n.norm_squared()),
+            Self::Cylinder { axis, .. } => square_to(axis.get(), d),
+            Self::Sphere { .. } | Self::Cone { .. } | Self::Torus { .. } => d,
+        }
+    }
+}
+
 /// **The separator** `ψ`, metres.
 #[derive(Clone, Copy, Debug)]
 enum Psi {
@@ -25779,6 +25815,83 @@ fn chart_placement(
 /// The angle of `(x, y)` within half a turn of `about`.
 fn turned_about(y: Interval, x: Interval, about: f64) -> Interval {
     geom::Azimuth::of(y, x).near(Interval::from_bounds(about, about))
+}
+
+/// **Whether two cells of faces that touch along a recorded line meet
+/// nowhere but beside it** ([`crate::rest_facts::TouchTie`]): either face's
+/// carrier read on the other's cell ([`touch_clears`]). `false` where no
+/// record ties the two, or neither reading decides, which a smaller cell
+/// may.
+pub(crate) fn touch_apart(x: &Piece<'_>, y: &Piece<'_>, band: Band) -> bool {
+    let line =
+        |p: &Piece<'_>, other: FaceKey| p.boundary.facts.as_ref()?.touches.get(&other).copied();
+    let Some(line) = line(x, y.face) else {
+        return false;
+    };
+    touch_clears(x, y, line, band) || touch_clears(y, x, line, band)
+}
+
+/// **Whether `on`'s cell stays on the outward side of `of`'s carrier but
+/// within ε beside the line through `line` the two faces touch along**,
+/// `on` a cylinder and the line a ruling of it.
+///
+/// Write `ψ` for the distance off `of`'s carrier toward its outward side,
+/// and read it along `on`'s circles from the line's column `u₀`, over `H`,
+/// the columns from the cell's to that one. Where `ψ″ ≥ b > 0` over `H`,
+/// Taylor's theorem gives `ψ(u) ≥ ψ(u₀) + ψ′(u₀)(u − u₀) + b(u − u₀)²/2`,
+/// so `ψ ≥ −d` over the cell, with `d = ψ′(u₀)²/(2b) − ψ(u₀)`. On the
+/// touch line `ψ` and `ψ′` are zero but for the ε it was confirmed within,
+/// and `d` is a length, decided zero at the band: that is all this
+/// concedes. No cell is cut at the line, so its ends, and a cell that
+/// reaches to it or over it, are read alike.
+///
+/// **All of it is read at one height of the cell**, with the move from there
+/// along the ruling to the cell's other heights cut to its part that can
+/// change `ψ` ([`Implicit::part_across`]). The ruling lies along a plane or a
+/// cylinder it touches, so the part dropped is one `ψ` is exactly unchanged
+/// by, and the part kept is how far the ruling leans off the carrier. `ψ`
+/// over the cell's heights themselves would sum that lean a coordinate at a
+/// time, and in a pose off the axes be as wide as the cell is long.
+///
+/// **The one sign is tier 3′'s side fact**: the record was confirmed
+/// because the gap beside the line is empty on `of`'s outward side
+/// (`census::confirm_face_pair`), and a cell bending to the other side is
+/// not cleared here.
+fn touch_clears(of: &Piece<'_>, on: &Piece<'_>, line: Point3<Interval>, band: Band) -> bool {
+    let Surface::Cylinder { frame, .. } = on.surface else {
+        return false;
+    };
+    let Some(carrier) = implicit_of(of, band) else {
+        return false;
+    };
+    let psi = Psi::Carrier(carrier);
+    let outward = at(of.boundary.sense.signed(1.0));
+    // The line's column on the turn nearest the cell. A column is a choice
+    // of station: off the line by rounding, `ψ(u₀)` and `ψ′(u₀)` are read
+    // where it is.
+    let (x, y, _) = frame.local(line);
+    let u0 = mid(turned_about(y, x, geom_core::mid_param(on.u.0, on.u.1)));
+    let columns = iv((on.u.0.min(u0), on.u.1.max(u0)));
+    // A cylinder's rates round it are one at every height.
+    let v0 = geom_core::mid_param(on.v.0, on.v.1);
+    let along = carrier.part_across(frame.axis()) * (iv(on.v) - at(v0));
+    let on_circle = |u: Interval| on.surface.eval(u, at(v0)) + along;
+    let jet = on.surface.jet(columns, at(v0));
+    let Some(bend) = psi.second(on_circle(columns), jet.du, jet.duu) else {
+        return false;
+    };
+    let bend = bend * outward;
+    if enclosure_sign_as(bend, InjectiveRead::SecondOrder) != Some(Sign::Positive) {
+        return false;
+    }
+    let column = iv((u0, u0));
+    let foot = on_circle(column);
+    let Some(value) = psi.value(foot) else {
+        return false;
+    };
+    let slope = psi.rate(foot, on.surface.jet(column, at(v0)).du);
+    let depth = slope.powi(2) / (bend * at(2.0)) - value * outward;
+    is_zero(depth.max(at(0.0)), band)
 }
 
 /// The carrier of a face as a separator.
@@ -71530,6 +71643,10 @@ mod presentation_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod crossing_search_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod touch_rows;
 
 /// **`Psi::rate` against a finite difference of `Psi::value`**, member by
 /// member, and the carrier arm's negative. The points are a fixed sample

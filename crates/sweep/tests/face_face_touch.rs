@@ -366,23 +366,21 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
     }
 }
 
-/// **A decided tangent touch is tied, and the floor holding both its edges
-/// refuses typed at its link.** The rod on the plate
+/// **A touch line with an end that no record names is no tie, and the link at
+/// its other end refuses typed.** The rod on the plate
 /// ([`a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it`]), bridged
 /// holding only its face–face record ([`bridge_posed`]): the bridge's floor
 /// `z = 0.6`, pinched where the rod's wall meets the plate's face, has two
 /// rim edges tangent at (0, 2, 0.6), the plate's line and the rod's arc,
 /// inside both and at no vertex. The bridge's door decides that meeting and
 /// its record cites the decision (`DecisionSite::MintedEdgesMeet`), so the
-/// point is named, the question can cut both edges there (the arc is a
-/// circle on the floor's plane and a coordinate line of the rod's cylinder),
-/// and the two are decided apart to second order each way: a tie. Tier 3′'s
-/// link at the point then does not read the floor, which holds both edges
-/// there
-/// (`work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`):
-/// `BoundaryCrossesItselfUndecided`, naming the point. The gate reports one
-/// finding per solid, and behind this one the landed touch line's `FaceFace`
-/// is unread too.
+/// point is named, the two edges are a tie, and the floor reads as the two
+/// horns between them. The touch line runs from there down to the rod's
+/// bottom cap at (0, 2, 0.25), whose circle touches the plate with its record
+/// dropped. So the line is no tie, the link is not cut along it, and the
+/// rod's wall and the plate's face lie on each other at the point:
+/// `BoundaryCrossesItselfUndecided`, naming it. The gate reports one finding
+/// per solid, and behind this one the line's end is unrecorded.
 #[test]
 fn a_bridges_floor_pinched_at_the_rods_touch_refuses_typed_at_its_link() {
     let got = bridge_posed(1.0, 0.0, 0.0, false, true);

@@ -851,6 +851,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::EdgesMeetingTransversal => {
                 "whether two edges of one solid cross at first order where a record ties them"
             }
+            R::TouchLineEnd => {
+                "whether a point a record names is an end of the line two faces of one solid touch along"
+            }
             R::TiedArcsSense => "whether two edges along one curve run the same way",
             R::EdgesLineGap => "whether two straight edges of one solid lie on one line",
             R::SpanOrder => "the order of two points along a straight edge",
@@ -11182,6 +11185,52 @@ fn face_unread_refusal(
             BoundaryRefusal::Escalated(diag)
             | BoundaryRefusal::Met(MeetKind::Escalated(diag) | MeetKind::Touch(diag)),
         ) => refused(diag),
+    }
+}
+
+/// **The straight line two faces of a confirmed face–face record touch
+/// along, where it is one stretch inside both**, and that stretch of it: the
+/// line and the runs of it as the record's confirm reads them
+/// ([`tangent_pair_at_rest`], [`line_runs_through_faces`]), every run
+/// read. The gate's tie of the two faces ([`crate::rest_facts::TouchTie`])
+/// reads it, and decides nothing of the touch itself, which the confirm did.
+///
+/// # Errors
+///
+/// By what the pair reads instead: [`crate::UnreadTie::FaceFacePoint`]
+/// where they touch at a point, if anywhere;
+/// [`crate::UnreadTie::FaceFaceCurvedLocus`] along a circle, or along no
+/// line derived for them; [`crate::UnreadTie::FaceFaceNotOneTouch`] where
+/// the line is not one stretch inside both, or its stretches do not read.
+pub fn touch_line_at_rest<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    [a, b]: [FaceKey; 2],
+    band: Band,
+) -> Result<(geom::Curve3<T>, (T, T)), crate::UnreadTie> {
+    use crate::UnreadTie::{FaceFaceCurvedLocus, FaceFaceNotOneTouch, FaceFacePoint};
+    let sphere = |f| matches!(record_face(body, f).0, geom::Surface::Sphere { .. });
+    if sphere(a) || sphere(b) {
+        return Err(FaceFacePoint);
+    }
+    let (carrier, overlap) = match tangent_pair_at_rest(body, a, b, band) {
+        Ok(RestTangent::Locus {
+            carrier, overlap, ..
+        }) if carrier.as_line().is_some() => (carrier, overlap),
+        Ok(RestTangent::NoLocus { skew: true }) => return Err(FaceFacePoint),
+        Ok(_) => return Err(FaceFaceCurvedLocus),
+        Err(_) => return Err(FaceFaceNotOneTouch),
+    };
+    let runs = line_runs_through_faces(
+        [(body, a), (body, b)],
+        &carrier,
+        overlap,
+        (band, true),
+        |_, _, held: &mut Vec<()>| held.push(()),
+    )
+    .map_err(|_| FaceFaceNotOneTouch)?;
+    match runs[..] {
+        [run] if run.interior => Ok((carrier, run.span)),
+        _ => Err(FaceFaceNotOneTouch),
     }
 }
 

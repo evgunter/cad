@@ -12,7 +12,9 @@ use crate::body::Body;
 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::boolean::{ContactKind, ContactRecords};
 use crate::entity::{EdgeKey, VertexKey};
-use crate::rest_facts::{MeetingPart, MeetingTie, RecordTies, SlitTie, SpanTie, TiePoint};
+use crate::rest_facts::{
+    MeetingPart, MeetingTie, RecordTies, SlitTie, SpanTie, TiePoint, TouchTie,
+};
 use crate::validate::{UnreadTie, ValidationError};
 
 /// **What the gate read of a body's ties inside its solids**: the ties
@@ -118,6 +120,12 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   still refuses ([`UnreadTie::EdgeFaceOnTiedEdge`]), as every piece of an
 ///   edge tied end to end to another does. Where the two ties' order along
 ///   the edge is in band, the decision's own escalation refuses the body.
+/// - **Two faces** a record ties along one straight stretch inside both
+///   ([`crate::boolean::touch_line_at_rest`]) are read as parting beside
+///   that line, where each end of it is a point another tie of the solid
+///   names on both faces ([`touch_of`]): the question holds the two to it
+///   (`injective::touch_apart`), and the census reads the link at each end
+///   with both faces cut along it ([`crate::link::Link::cut_at_touches`]).
 /// - Every other kind refuses, named ([`UnreadTie`]).
 pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -171,6 +179,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     let geo = std::cell::OnceCell::new();
     let mut on_edges = Vec::new();
     let mut meetings = Vec::new();
+    let mut touching = Vec::new();
     // The records that tie a vertex at a point: the sides reading's.
     let mut pointwise = Vec::new();
     for &(solid, row) in &own {
@@ -254,7 +263,10 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                     None
                 }
                 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-                ContactKind::FaceFace(..) => unread(UnreadTie::FaceFace),
+                ContactKind::FaceFace(a, b) => {
+                    touching.push((solid, record.cells(), [a, b]));
+                    None
+                }
             }
         };
         out.unread.extend(refused);
@@ -360,7 +372,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     // A meeting is cut on an edge read whole, as a vertex resting inside
     // it is: an edge tied end to end or along a span is not, and one read
     // as a slit is cut only where a slit of it ends ([`cut_at_a_slits_end`]).
-    let mut meeting_sides = Vec::new();
+    let mut solids = Vec::new();
     let mut places = Vec::new();
     for (i, (solid, cells, meeting)) in meetings.into_iter().enumerate() {
         let pieced = |&e: &EdgeKey| {
@@ -381,14 +393,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                 .push((solid, cells, UnreadTie::EdgeMeetingOnTiedEdge));
             places.push(None);
         } else {
-            meeting_sides.extend(super::edge_meeting_sides(
-                body,
-                geo.get_or_init(|| super::snapshot(body)),
-                solid,
-                meeting.edges,
-                meeting.at,
-                band,
-            ));
+            solids.push(solid);
             places.push(Some(out.ties.meetings.len()));
             out.ties.meetings.push(meeting);
         }
@@ -410,10 +415,45 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         })
         .collect();
     out.ties.across = crate::tied_vertex::ties_across(body, &out.ties.vertices, band);
+    // Read last: a touch line's ends are the other ties' points.
+    let mut rays: Vec<(TiePoint, crate::link::TouchRay<T>)> = Vec::new();
+    for (solid, cells, faces) in touching {
+        match touch_of(body, faces, &pairs, &out.ties, band) {
+            Ok((tie, ends)) => {
+                rays.extend(tie.ends.into_iter().zip(ends));
+                out.ties.touches.push(tie);
+            }
+            Err(kind) => out.unread.push((solid, cells, kind)),
+        }
+    }
+    let mut meeting_sides = Vec::new();
+    for (i, (solid, meeting)) in solids.into_iter().zip(&out.ties.meetings).enumerate() {
+        let here: Vec<_> = rays
+            .iter()
+            .filter(|(end, _)| *end == TiePoint::Meeting(i))
+            .map(|&(_, ray)| ray)
+            .collect();
+        meeting_sides.extend(super::edge_meeting_sides(
+            body,
+            geo.get_or_init(|| super::snapshot(body)),
+            solid,
+            meeting.edges,
+            &here,
+            meeting.at,
+            band,
+        ));
+    }
+    let at_vertices: Vec<_> = rays
+        .iter()
+        .filter_map(|&(end, ray)| match end {
+            TiePoint::Vertex(v) => Some((v, ray)),
+            TiePoint::Meeting(_) => None,
+        })
+        .collect();
     // The sides at every tied point are read, held or not: where a
     // record is held, it refuses `Held` above and the reading takes none
     // of the records, so the point keys are still read.
-    out.sides = tied_point_sides(body, &pointwise.into_iter().collect(), band);
+    out.sides = tied_point_sides(body, &pointwise.into_iter().collect(), &at_vertices, band);
     out.sides.extend(slit_sides);
     out.sides.extend(meeting_sides);
     out
@@ -659,6 +699,7 @@ fn tied_point_sides<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: &ContactRecords,
+    touches: &[(VertexKey, crate::link::TouchRay<T>)],
     band: Band,
 ) -> Vec<ValidationError> {
     let mut on_key: std::collections::BTreeMap<_, usize> = std::collections::BTreeMap::new();
@@ -674,7 +715,7 @@ fn tied_point_sides<T: crate::props::AtRestPolicy>(
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let declared = super::Declared::index(&geo, records);
     let mut errors = Vec::new();
-    super::sweep_self_touch_points(body, &geo, &declared, band, &mut errors);
+    super::sweep_self_touch_points(body, &geo, &declared, touches, band, &mut errors);
     errors
 }
 
@@ -1108,6 +1149,100 @@ fn one_point<T: geom_core::Real>(
         || body.vertices.get(v).map(|x| x.point) == body.vertices.get(w).map(|x| x.point)
         || pairs.contains(&[v, w])
         || pairs.contains(&[w, v])
+}
+
+/// **Two faces a record ties, as a touch along one straight line**
+/// ([`TouchTie`]), with the line's ray from each end into both faces.
+///
+/// Each end is a point the solid's other ties name on both faces: the
+/// meeting of an edge of one with an edge of the other, a vertex of one a
+/// record ties to an edge of the other or inside it, or a vertex of each
+/// that are one point ([`one_point`]). Where the line leaves the faces
+/// picks which of those points is which end, decided within the band
+/// (`CensusRead::TouchLineEnd`), and names none.
+///
+/// # Errors
+///
+/// - [`UnreadTie::FaceFaceCurvedLocus`], [`UnreadTie::FaceFacePoint`] and
+///   [`UnreadTie::FaceFaceNotOneTouch`] where the two read no one line
+///   ([`crate::boolean::touch_line_at_rest`]);
+/// - [`UnreadTie::FaceFaceEndUnrecorded`] where no named point is decided
+///   to be an end of it.
+#[allow(clippy::type_complexity)] // a tie and the ray at each of its ends
+fn touch_of<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    faces: [crate::FaceKey; 2],
+    pairs: &[[VertexKey; 2]],
+    ties: &RecordTies<T>,
+    band: Band,
+) -> Result<(TouchTie<T>, [crate::link::TouchRay<T>; 2]), UnreadTie> {
+    let (carrier, (t0, t1)) = crate::boolean::touch_line_at_rest(body, faces, band)?;
+    let named = points_on_both(body, faces, pairs, ties);
+    let ends = [carrier.eval(t0), carrier.eval(t1)];
+    let end = |at: geom_core::Point3<T>| {
+        named.iter().find(|(_, q)| {
+            super::gap_is_zero_as(
+                super::CensusRead::TouchLineEnd,
+                geom_core::Margin::norm3(*q - at),
+                band,
+                &mut Vec::new(),
+            ) == Some(true)
+        })
+    };
+    let (Some(&(first, p)), Some(&(last, q))) = (end(ends[0]), end(ends[1])) else {
+        return Err(UnreadTie::FaceFaceEndUnrecorded);
+    };
+    let ray = |from, to| {
+        let along = crate::link::Dir::to_far(from, to).ok_or(UnreadTie::FaceFaceNotOneTouch)?;
+        Ok(crate::link::TouchRay { faces, along })
+    };
+    let tie = TouchTie {
+        faces,
+        at: carrier.eval(geom::mid_param(t0, t1)),
+        ends: [first, last],
+    };
+    Ok((tie, [ray(p, q)?, ray(q, p)?]))
+}
+
+/// **Every point the solid's ties name on both of `faces`**
+/// ([`touch_of`]), each with where it lies.
+fn points_on_both<T: geom_core::Real>(
+    body: &Body<T>,
+    [a, b]: [crate::FaceKey; 2],
+    pairs: &[[VertexKey; 2]],
+    ties: &RecordTies<T>,
+) -> Vec<(TiePoint, geom_core::Point3<T>)> {
+    let mut out = Vec::new();
+    for (i, meeting) in ties.meetings.iter().enumerate() {
+        let [x, y] = meeting.edges;
+        if [(x, y), (y, x)]
+            .iter()
+            .any(|&(x, y)| bounds_face(body, x, a) && bounds_face(body, y, b))
+        {
+            out.push((TiePoint::Meeting(i), meeting.at));
+        }
+    }
+    let corners = |f| -> Vec<VertexKey> {
+        body.face(f)
+            .map(|face| face.boundary().map(|m| m.vertex()).collect())
+            .unwrap_or_default()
+    };
+    let (on_a, on_b) = (corners(a), corners(b));
+    for (of, other, theirs) in [(&on_a, b, &on_b), (&on_b, a, &on_a)] {
+        for &v in of {
+            let tied = theirs.iter().any(|&w| one_point(body, pairs, v, w))
+                || ties
+                    .on_edges
+                    .iter()
+                    .any(|&(w, e)| w == v && bounds_face(body, e, other))
+                || ties.on_faces.contains(&(v, other));
+            let at = body.vertices.get(v).and_then(|x| body.points.get(x.point));
+            if let (true, Some(&at)) = (tied, at) {
+                out.push((TiePoint::Vertex(v), at));
+            }
+        }
+    }
+    out
 }
 
 /// Two edges a record ties end to end, whether the second runs the other
@@ -1592,8 +1727,8 @@ mod kind_rows {
         );
         assert_eq!(
             read.unread.first().map(|&(_, _, kind)| kind),
-            Some(UnreadTie::FaceFace),
-            "two faces: {read:?}"
+            Some(UnreadTie::FaceFaceCurvedLocus),
+            "two parallel planes: {read:?}"
         );
         // A bowtie prism: its bottom edges from (0, 0) to (2, 2) and from
         // (2, 0) to (0, 1) cross at (2/3, 2/3).

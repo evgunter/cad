@@ -3170,10 +3170,12 @@ impl fmt::Display for CensusContact {
 /// inside an edge it can cut (a line or a circle whose faces are planes,
 /// or cylinders on which it is a coordinate line), as one shared vertex
 /// with the point it rests on, two edges end to end on one segment, or on
-/// one stretch of a curve, as one shared edge, two line edges between planar faces along part of
-/// one line as one shared edge over the span they share, and two edges
-/// it can cut, meeting at a point a record names and crossing there at
-/// first order or parting one order down, as one shared vertex there.
+/// one stretch of a curve, as one shared edge, two line edges between planar
+/// faces along part of one line as one shared edge over the span they share,
+/// two edges it can cut, meeting at a point a record names and crossing there
+/// at first order or parting one order down, as one shared vertex there, and
+/// two faces touching along one straight stretch inside both, each end of
+/// it named, as parting beside that line.
 ///
 /// **Not carried to the façade's curated list, by decision**
 /// (`scripts/payload-rung-sweep.py` names this rung, and its
@@ -3280,8 +3282,20 @@ pub enum UnreadTie {
     /// face's interior, and so in the face there too, where the body holds no
     /// record of it on the face: a tie is never inferred from two others.
     EdgeFaceUnrecordedPair,
-    /// Two faces whose interiors meet.
-    FaceFace,
+    /// Two faces touching along a line where an end of the line is named by
+    /// no record or shared vertex. A tie is never inferred from where the
+    /// line leaves a face.
+    FaceFaceEndUnrecorded,
+    /// Two faces touching along a line that runs through both in more than
+    /// one stretch, or along a boundary of either, or whose stretches do not
+    /// read. One stretch inside both is read.
+    FaceFaceNotOneTouch,
+    /// Two faces touching along a curve, or along a line the kernel derives
+    /// from neither carrier: a kernel limit.
+    FaceFaceCurvedLocus,
+    /// Two faces touching at a point, a sphere's on another face or two
+    /// cylinders' on skew axes: a kernel limit.
+    FaceFacePoint,
 }
 
 impl UnreadTie {
@@ -3338,7 +3352,14 @@ impl UnreadTie {
             Self::EdgeFaceUnrecordedPair => {
                 "an edge on a face, tied to an edge lying there, that no record of its own ties"
             }
-            Self::FaceFace => "two faces against each other",
+            Self::FaceFaceEndUnrecorded => {
+                "two faces touching along a line where no record names an end of it"
+            }
+            Self::FaceFaceNotOneTouch => {
+                "two faces touching along a line that is not one stretch inside both"
+            }
+            Self::FaceFaceCurvedLocus => "two faces touching along no straight line that is read",
+            Self::FaceFacePoint => "two faces touching at a point",
         }
     }
 }
@@ -13634,7 +13655,7 @@ mod tie_refusal_rows {
         };
         // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let cell = crate::Cell::Face(crate::FaceKey::default());
-        let unread = (solid, [cell; 2], UnreadTie::FaceFace);
+        let unread = (solid, [cell; 2], UnreadTie::FaceFaceEndUnrecorded);
         let got = tie_refusals(vec![crossing.clone()], vec![unread]);
         assert_eq!(
             got.as_ref().ok().and_then(|m| m.get(&solid)),
@@ -13646,7 +13667,7 @@ mod tie_refusal_rows {
             matches!(
                 got.as_ref().ok().and_then(|m| m.get(&solid)),
                 Some(ValidationError::SelfContactUnread {
-                    kind: UnreadTie::FaceFace,
+                    kind: UnreadTie::FaceFaceEndUnrecorded,
                     ..
                 })
             ),

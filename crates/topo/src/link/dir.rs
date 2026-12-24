@@ -344,6 +344,22 @@ impl<T: Decide> Dir<T> {
         self.extent
     }
 
+    /// **A line from the cone's point `base` to `far`**, over its own
+    /// length, `far` held: one way along a line edge the point lies inside,
+    /// or a touch line from one of its ends to the other. `None` where the
+    /// line has no reach.
+    pub(crate) fn to_far(base: Point3<T>, far: Point3<T>) -> Option<Self> {
+        use crate::bound_side::BoundSupport;
+        Self::of_bound(far - base, BoundSupport::Chord { base, far }).ok()
+    }
+
+    /// **One way along a curved edge that holds the cone's point inside
+    /// it**: the unit `u` over the edge's own reach from the point to its
+    /// end that way.
+    pub(crate) fn along_curve(u: UnitVec3<T>, reach: geom_brep::LeverBounds<T>) -> Self {
+        Self::one(u, reach)
+    }
+
     /// A line edge's far vertex, where this is a line edge's departure.
     pub(crate) fn far(self) -> Option<Point3<T>> {
         self.far
