@@ -104,6 +104,7 @@
 pub use cone_torus::ConeTorusRead;
 pub use gap::GapSweepRead;
 use geom::{Curve3, Surface, SurfaceKind};
+use geom_core::scalar_map::MapScalar as _;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
 };
@@ -5131,6 +5132,27 @@ impl<T: Decide> CarriedSection<T> {
             t,
             tangent: on.carrier.ders1(t).1,
         }))
+    }
+
+    /// **Which way `dir`, a direction the section leaves the site of
+    /// `foot` in, runs along its component**: the sign of its cosine
+    /// against the carrier's tangent there, levered at the section's own
+    /// scale ([`Self::lever`]), as the caller's decision `read`. `Zero`
+    /// is a direction across the component, not along it.
+    ///
+    /// # Errors
+    ///
+    /// The decision's escalation.
+    pub fn heading<N: geom_core::decision::Names>(
+        &self,
+        read: N,
+        foot: &SiteFoot<T>,
+        dir: Vec3<T::Value>,
+        band: Band,
+    ) -> Result<Sign, N::Escalation> {
+        let tangent = foot.tangent.map(Real::without_tangent);
+        let cos = dir.dot(tangent) / tangent.norm();
+        geom_core::k_stats::decide(read, Margin::levered(cos, self.lever.projected()), band)
     }
 
     /// **Component `k`'s end at the node `n`** ([`ArcPlace::AtEnd`]),

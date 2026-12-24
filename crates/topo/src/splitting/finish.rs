@@ -1596,14 +1596,16 @@ pub enum HalfSpaceReading {
     /// A curved edge's mid-parameter point, its offset decided across
     /// the plane.
     Point(geom_core::MarginDiag),
-    /// A curved edge with both ends ON whose carrier is not a conic, so
-    /// no reading at its midpoint decides its span.
-    NotConic,
+    /// A curved edge with both ends ON whose middle is not decided on the
+    /// side, on a spline whose reach is decided across the plane or a
+    /// carrier no reading here places.
+    Unvouched,
     /// An edge with no certified carrier to read.
     Uncertified,
-    /// A face whose surface is neither a plane, a cylinder nor a cone,
-    /// whose reach along the normal is not read clear of the plane on
-    /// the side's side, or which has no surface to read.
+    /// A face neither ruled nor a spline wall with a vertex or an edge
+    /// decided off the plane, whose reach along the normal is not read
+    /// clear of the plane on the side's side, or which has no surface to
+    /// read.
     Reach,
 }
 
@@ -1966,7 +1968,7 @@ impl SplitFinishError {
                             "the plane's classification never placed".to_owned()
                         }
                         HalfSpaceReading::Point(_) => "reaches across the plane".to_owned(),
-                        HalfSpaceReading::NotConic => {
+                        HalfSpaceReading::Unvouched => {
                             "runs off the plane between two ends on it, along a curve no \
                              reading here places"
                                 .to_owned()
@@ -3065,18 +3067,25 @@ fn edge_mid_offset<T: Decide>(
 ///   symmetric about the span's middle, so the middle is its extreme
 ///   (a closed conic's one vertex is a tangency, since the reduce cut it
 ///   at any other meeting). A point read in band then holds the span
-///   within the band, which is not across. A curved edge of any other
-///   carrier with both ends ON refuses (`NotConic`): the carrier gate
-///   keeps a spline clear of the plane, and admits a spiric whole, so
-///   no reading here vouches for one's midpoint. An edge with no
-///   certified carrier refuses (`Uncertified`).
-/// - **A face**: a face of a kind the split cuts
-///   ([`super::classify::armed`]) is ruled: its offset is affine along
-///   each ruling, and every ruling segment of a face ends on its
-///   boundary, so its edges bound it. A face of any other kind passed
-///   the carrier gate only clear of the plane, and its reach along the
-///   normal ([`crate::census::face_reach_toward`], an enclosure at the
-///   body's scalar) is read clear on the side's side.
+///   within the band, which is not across. A spline span between two ON
+///   vertices is cut at every crossing too, so it keeps one side inside:
+///   its middle decided on this side vouches for it. Where the middle is
+///   not, the span lies in the plane (a chord of the section, or an edge
+///   of the operand in it), which its net's reach along the normal says,
+///   not decided across; one that says otherwise refuses (`Unvouched`), and so does a curved edge of any
+///   other carrier with both ends ON. An edge with no certified carrier
+///   refuses (`Uncertified`).
+/// - **A face**: a face of a ruled kind ([`ruled`]) has an offset affine
+///   along each ruling, and every ruling segment of a face ends on its
+///   boundary, so its edges bound it. A spline wall the plane cut holds
+///   no point of the section inside it: its arcs are its edges, and a
+///   section that runs inside it with no crossing on it refused at the
+///   reduce ([`super::wall_runs`]). So the wall keeps one side inside, the
+///   one a vertex or an edge of it decided off the plane is on, both read
+///   above; a wall with none refuses (`Reach`) unless its reach reads.
+///   Any other face is read by its reach along the normal
+///   ([`crate::census::face_reach_toward`], an enclosure at the body's
+///   scalar), clear on the side's side.
 ///
 /// Each reading is a decision at the run's band on a value the scalar
 /// encloses: an `f64` offset carries its own rounding into the margin,
@@ -3126,6 +3135,8 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
             None => return Err((EntityId::Vertex(vertex), HalfSpaceReading::Unrecorded)),
         }
     }
+    // The curved edges whose middle is decided off the plane.
+    let mut off_plane = SecondaryMap::new();
     for edge in body.edge_views() {
         let cell = EntityId::Edge(edge.key());
         let curve = edge
@@ -3136,8 +3147,16 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
                 .into_iter()
                 .all(|v| sides.get(v) == Some(&PlaneSide::On))
         });
-        edge_held(curve.carrier(), curve.params(), ends_on, side, plane, band)
-            .map_err(|reading| (cell, reading))?;
+        // cover-reader: refuses — an in-plane spline edge's cover along the plane's normal: a looser box reads it across and refuses the finish
+        let reach = || {
+            crate::cover::edge_cover(body, edge.key())
+                .ok()
+                .map(|cover| cover.range_along(plane.normal.get()))
+        };
+        let span = (curve.carrier(), curve.params());
+        if edge_held(span, ends_on, reach, side, plane, band).map_err(|reading| (cell, reading))? {
+            off_plane.insert(edge.key(), ());
+        }
     }
     for face in body.face_views() {
         let key = face.key();
@@ -3145,7 +3164,9 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
             .surface()
             .map_err(|crate::Pending| (EntityId::Face(key), HalfSpaceReading::Reach))?
             .kind();
-        if super::classify::armed(kind) {
+        if ruled(kind)
+            || (kind == geom::SurfaceKind::Nurbs && bounded_off_plane(face, sides, &off_plane))
+        {
             continue;
         }
         let reach = crate::census::face_reach_toward(body, key, band, plane.normal);
@@ -3156,27 +3177,55 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
     Ok(())
 }
 
+/// **Whether a face of `kind` is ruled**, so its edges bound its offset
+/// from a plane ([`held_in_half_spaces`]).
+const fn ruled(kind: geom::SurfaceKind) -> bool {
+    match kind {
+        geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone => true,
+        geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Torus
+        | geom::SurfaceKind::Spindle
+        | geom::SurfaceKind::Nurbs
+        | geom::SurfaceKind::Approx => false,
+    }
+}
+
+/// Whether a vertex of `face`, or one of its edges by its middle
+/// (`off_plane`), was decided off the plane; its side is already held to
+/// the part's.
+fn bounded_off_plane<T: Decide>(
+    face: crate::live::FaceView<'_, T>,
+    sides: &SecondaryMap<VertexKey, PlaneSide>,
+    off_plane: &SecondaryMap<EdgeKey, ()>,
+) -> bool {
+    face.boundary().any(|member| {
+        matches!(
+            sides.get(member.vertex()),
+            Some(PlaneSide::Above | PlaneSide::Below)
+        ) || matches!(member, BoundaryMember::Edge { edge, .. } if off_plane.contains_key(edge.key()))
+    })
+}
+
 /// [`held_in_half_space`]'s edge arm: whether an edge on `carrier` over
-/// `span`, both of whose ends are ON where `ends_on`, holds on `side`.
+/// `span`, both of whose ends are ON where `ends_on`, holds on `side`;
+/// `true` where its middle is decided off the plane there. `reach` is the
+/// edge's reach along the plane's normal, asked for only on a spline span
+/// between two ON vertices whose middle is not.
 fn edge_held<T: Decide>(
-    carrier: &geom::Curve3<T>,
-    span: (T, T),
+    (carrier, span): (&geom::Curve3<T>, (T, T)),
     ends_on: bool,
+    reach: impl FnOnce() -> Option<(T, T)>,
     side: PlaneSide,
     plane: &super::SplitPlane<T>,
     band: geom_core::Band,
-) -> Result<(), HalfSpaceReading> {
-    if !carrier.is_curved() {
-        return Ok(());
-    }
-    if ends_on
-        && !matches!(
-            carrier,
-            geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..)
-        )
-    {
-        return Err(HalfSpaceReading::NotConic);
-    }
+) -> Result<bool, HalfSpaceReading> {
+    let spline = match carrier {
+        geom::Curve3::Line(_) => return Ok(false),
+        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => false,
+        geom::Curve3::Spiric { .. } if ends_on => return Err(HalfSpaceReading::Unvouched),
+        geom::Curve3::Spiric { .. } => false,
+        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => true,
+    };
     // A point read in band is no evidence of material across: only a
     // decided sign refuses.
     match crate::validate::decide_reported(
@@ -3187,7 +3236,14 @@ fn edge_held<T: Decide>(
         Ok(d) if PlaneSide::of_sign(d.sign) == side.opposite() => {
             Err(HalfSpaceReading::Point(d.margin))
         }
-        _ => Ok(()),
+        Ok(d) if PlaneSide::of_sign(d.sign) == side => Ok(true),
+        _ if spline
+            && ends_on
+            && !super::classify::reach_not_across(reach(), plane, side, band) =>
+        {
+            Err(HalfSpaceReading::Unvouched)
+        }
+        _ => Ok(false),
     }
 }
 
@@ -4506,7 +4562,7 @@ mod half_space_rows {
         for side in [PlaneSide::Above, PlaneSide::Below] {
             let got = edge_held(&spline, (0.0, 1.0), true, side, &plane, band);
             assert!(
-                matches!(got, Err(HalfSpaceReading::NotConic)),
+                matches!(got, Err(HalfSpaceReading::Unvouched)),
                 "{side:?}: {got:?}"
             );
         }

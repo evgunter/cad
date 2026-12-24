@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use super::{PlaneSide, SplitPlane, SplitReduceError};
 use crate::body::Body;
-use crate::entity::{EdgeKey, VertexKey};
+use crate::entity::VertexKey;
 use crate::geometry::PointKey;
 use crate::null::CurveGeom;
 use crate::validate::decide;
@@ -34,8 +34,8 @@ geom_core::decisions! {
 /// the gate retires per arm, never wholesale).
 ///
 /// A face passes if the split pipeline executes its `(kind × plane)`
-/// arm — `Plane`, `Cylinder` and `Cone` ([`armed`]). A face of any other kind
-/// (`Sphere`, `Torus`, `Nurbs`, `Approx`) refuses typed only when the
+/// arm — `Plane`, `Cylinder`, `Cone` and `Nurbs` ([`armed`]). A face of any
+/// other kind (`Sphere`, `Torus`, `Spindle`, `Approx`) refuses typed only when the
 /// plane MAY meet it: when its padded reach along the plane's normal
 /// (`census::face_reach_toward`, the face's cover at this body's
 /// scalar, met with the face's own support along the normal) is not
@@ -52,9 +52,7 @@ geom_core::decisions! {
 /// axes, so whether a cut clears a face is a fact about the two of
 /// them and not about how the body is turned.
 ///
-/// Edge carriers: `Line`, `Circle`, `Ellipse` and `Spiric` pass. A
-/// spline carrier refuses typed only when the plane may meet it
-/// ([`edge_clears`]). A face whose surface key, or an edge whose curve
+/// Every edge carrier passes: the crossing reading answers for each. A face whose surface key, or an edge whose curve
 /// key, does not resolve is a torn body and panics (the operand is a
 /// public body, at rest), and so does a null edge: every door that
 /// reaches here holds its body tier-2 clean first (a finished operand,
@@ -87,85 +85,46 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
     }
     for view in body.edge_views() {
         let edge_key = view.key();
-        match view.curve() {
-            CurveGeom::Certified(curve) => match curve.carrier() {
-                geom::Curve3::Line(_)
-                | geom::Curve3::Circle(..)
-                | geom::Curve3::Ellipse(..)
-                | geom::Curve3::Spiric { .. } => {}
-                // No crossing-root arm reads a spline.
-                geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
-                    if !edge_clears(body, edge_key, plane, band) {
-                        return Err(SplitReduceError::CurvedEdgeUnsupported { edge: edge_key });
-                    }
-                }
-            },
-            CurveGeom::NoCarrier(_) => unreachable!(
+        if let CurveGeom::NoCarrier(_) = view.curve() {
+            unreachable!(
                 "{edge_key:?} is a null edge, and every door reaching here holds its body tier-2 \
                  clean, which refuses a null edge at rest"
-            ),
+            );
         }
     }
     Ok(())
 }
 
 /// **Whether the split executes a face's `(kind × plane)` arm**: a
-/// plane, a cylinder or a cone, which [`carrier_gate`] lets the plane
-/// cut. Every other kind passes the gate only clear of the plane.
+/// plane, a cylinder, a cone or a spline wall, which [`carrier_gate`]
+/// lets the plane cut. Every other kind passes the gate only clear of the
+/// plane.
 ///
-/// The finish's half-space postcondition reads the same set
-/// (`super::finish::held_in_half_space`): each armed kind is ruled, its
-/// offset from a plane affine along each ruling, so a face of it is read
-/// by its edges, and a face of any other kind by its reach. A kind armed
-/// here must therefore be ruled, or that read reads it wrongly.
+/// The finish's half-space postcondition
+/// (`super::finish::held_in_half_space`) reads a face of each armed kind
+/// by its boundary, so a kind armed here owes that read its reason.
 pub(super) const fn armed(kind: geom::SurfaceKind) -> bool {
     match kind {
-        geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone => true,
+        geom::SurfaceKind::Plane
+        | geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::Cone
+        | geom::SurfaceKind::Nurbs => true,
         geom::SurfaceKind::Sphere
         | geom::SurfaceKind::Torus
         | geom::SurfaceKind::Spindle
-        | geom::SurfaceKind::Nurbs
         | geom::SurfaceKind::Approx => false,
     }
-}
-
-/// Whether the plane certainly misses an edge: behind its own reach
-/// (its cover's, `boolean::crate::cover::edge_cover`) or behind the reach of
-/// either face it
-/// bounds, since an edge lies on both its faces. A spline edge's own
-/// reach is its control net's hull (its cover), which its faces'
-/// reaches may beat. Each reach is read along the plane's normal.
-///
-/// `edge` is one the gate's arena walk read out of the at-rest operand,
-/// so it is proven, and its halves and their faces are links, which
-/// panic on a miss ([`crate::live::OPERATORS_KEEP_LINKS`]).
-fn edge_clears<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    edge: EdgeKey,
-    plane: &SplitPlane<T>,
-    band: Band,
-) -> bool {
-    let e = crate::live::proven(&body.edges, edge, crate::entity::EntityId::Edge);
-    // cover-reader: refuses — an unarmed edge's cover in the plane's frame: a looser box reaches the plane and refuses the cut by kind
-    let reach = crate::cover::edge_cover(body, edge)
-        .ok()
-        .map(|cover| cover.range_along(plane.normal.get()));
-    reach_clears(reach, plane, band)
-        || [e.he_plus, e.he_minus].into_iter().any(|he| {
-            let face = body.face_of_linked(he);
-            reach_clears(
-                crate::census::face_reach_toward(body, face, band, plane.normal),
-                plane,
-                band,
-            )
-        })
 }
 
 /// Whether the plane certainly misses a reach along its normal, bounds
 /// on `n·p`: the reach's gap from the plane's own offset along that
 /// normal, less the boolean sweep's pad, decided definitely positive.
 /// No reach (an entity the reach lane cannot bound) answers `false`.
-fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: Band) -> bool {
+pub(super) fn reach_clears<T: Decide>(
+    reach: Option<(T, T)>,
+    plane: &SplitPlane<T>,
+    band: Band,
+) -> bool {
     reach_gaps(reach, plane, band).is_some_and(|(above, below)| {
         matches!(
             decide(
@@ -197,6 +156,30 @@ pub(super) fn reach_clears_on<T: Decide>(
             decide(SplitClassifyRead::SideFaceReach, Margin::of(gap), band),
             Ok(Sign::Positive)
         )
+    })
+}
+
+/// Whether a reach is not decided across the plane from `side`: in the
+/// band is no evidence of material across. No reach, or a poison one,
+/// answers `false`.
+pub(super) fn reach_not_across<T: Decide>(
+    reach: Option<(T, T)>,
+    plane: &SplitPlane<T>,
+    side: PlaneSide,
+    band: Band,
+) -> bool {
+    let pad = crate::boxes::sweep_pad_width(band).at::<T>();
+    let gap = reach_gaps(reach, plane, band).and_then(|(above, below)| match side {
+        PlaneSide::Above => Some(above + pad),
+        PlaneSide::Below => Some(below + pad),
+        PlaneSide::On => None,
+    });
+    gap.is_some_and(|gap| {
+        !gap.is_poison()
+            && !matches!(
+                decide(SplitClassifyRead::SideFaceReach, Margin::of(gap), band),
+                Ok(Sign::Negative)
+            )
     })
 }
 

@@ -180,6 +180,12 @@ pub enum SectionError<T: Real> {
         /// The winding's diagnostic, when the band decided it.
         diag: Option<Indeterminate>,
     },
+    /// An edge of the section runs along a spline or a spiric, which
+    /// [`SectionEdge`] states no form of.
+    EdgeUnstated {
+        /// The corner the edge leaves.
+        corner: Point3<T>,
+    },
     /// A hole of the section no outline is decided to enclose
     /// ([`super::UnplacedHole`], `hole` a corner of it), as the split
     /// refuses it ([`super::SplitFinishError::UnplacedHole`]).
@@ -231,6 +237,13 @@ impl<T: Real> SectionError<T> {
                  has an edge whose winding the kernel does not read (spiric edges pinched near \
                  a torus's inner equator, or a spline edge whose area it cannot enclose), or \
                  is a lone vertex. Recourse: {SECTION_PLANE_RECOURSE}"
+            ),
+            Self::EdgeUnstated { .. } => write!(
+                f,
+                "an edge of the section runs along a spline or a torus's plane section, and a \
+                 section polygon states only straight edges and arcs of circles and ellipses. \
+                 Recourse: {SECTION_PLANE_RECOURSE}, or split the body, whose section faces \
+                 have such edges"
             ),
             Self::UnplacedHole(hole) => {
                 write!(f, "{}. Recourse: {SECTION_PLANE_RECOURSE}", hole.reason())
@@ -381,10 +394,10 @@ where
                         end: *end + turn,
                     }
                 }
-                // The split's carrier gate admits no spiric or NURBS edge,
-                // and its nesting reads none.
                 HalfCarrier::Unread => {
-                    return Err(SectionError::WindingUndecided { corner, diag: None });
+                    return Err(SectionError::EdgeUnstated {
+                        corner: half.corner,
+                    });
                 }
             });
         }
@@ -509,7 +522,7 @@ enum HalfCarrier<T: Real> {
         start: T,
         end: T,
     },
-    /// A spiric or NURBS carrier, which nothing here reads.
+    /// A spiric or spline carrier, which [`SectionEdge`] has no form of.
     Unread,
 }
 

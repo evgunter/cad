@@ -65,6 +65,7 @@ use crate::chord_join::ApexRulingFault;
 use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::live::Proven;
 use crate::null::NewVertexSide;
+use crate::sector_face::{ConeApex, SectorCarrier};
 use crate::star::{Cut, CutEnd, GermLineFault, Leaned, OrderFault, Star, StarFace};
 
 /// **The section's corners at the vertex** (module docs): `cuts` (two or
@@ -74,7 +75,7 @@ use crate::star::{Cut, CutEnd, GermLineFault, Leaned, OrderFault, Star, StarFace
 /// Cut `c`'s germ lies in the plane inside its sector. Where one bound
 /// lies in the plane (its side was On before rules (a) and (b)) the germ
 /// is that bound, read off the topology. Where the sector is a cone face
-/// at its apex it is `apex_germs[c]`, the section ruling inside the
+/// at its apex it is `section_germs[c]`, the section ruling inside the
 /// cut's sub-sector ([`apex_germ`]): the fan of rulings there is not the
 /// positive cone of its bounds. Otherwise it is the star's one germ rule
 /// ([`crate::star::germ_line`]): the line of the face's tangent plane and
@@ -113,7 +114,7 @@ fn section_chords<T: Decide>(
     normal: Vec3<T>,
     hood: &Neighborhood<'_, T>,
     cuts: &[Cut],
-    apex_germs: &[Option<Vec3<T>>],
+    section_germs: &[Option<Vec3<T>>],
     band: Band,
 ) -> Result<Vec<[usize; 2]>, SplitReduceError> {
     let Neighborhood {
@@ -145,17 +146,13 @@ fn section_chords<T: Decide>(
                 (true, true) => return Err(unordered(SectionGermFault::NoLine)),
                 (false, false) => {}
             }
-            if let Some(germ) = apex_germs[c] {
-                return Ok((Leaned::upright(germ), arm, None));
-            }
             let StarFace::Tangent(face) = star.sectors[c].at else {
-                unreachable!("a cut sector at a cone's apex at {vertex:?} has its apex germ")
+                let Some(germ) = section_germs[c] else {
+                    unreachable!("a cut sector at a cone's apex at {vertex:?} has its germ")
+                };
+                return Ok((Leaned::upright(germ), arm, None));
             };
-            let line = crate::star::germ_line(face.vec(), normal, above, star.span(c), band)
-                .map_err(|fault| match fault {
-                    GermLineFault::Coplanar => unordered(SectionGermFault::NoLine),
-                    GermLineFault::Undecided(diag) => escalated(SectionGermReading::Line, diag),
-                })?;
+            let line = tangent_germ(hood, (c, above), face.vec(), normal, band)?;
             Ok((line, arm, None))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -257,8 +254,57 @@ fn section_chords<T: Decide>(
         .collect())
 }
 
-/// **Cut `c`'s germ where its sector is a cone face at its apex**, or
-/// `None` where the face has a tangent plane there. The sector's
+/// **A cut's germ, the unit direction the section leaves the vertex in
+/// inside its sector**: on a tangent plane the star's one rule
+/// ([`crate::star::germ_line`]), and at a cone's apex the section ruling
+/// in its sub-sector ([`apex_germ`]).
+///
+/// # Errors
+///
+/// [`apex_germ`]'s; [`SplitReduceError::SectionGermsUnordered`] or
+/// [`SplitReduceError::SectionGermsEscalated`] where the tangent plane is
+/// the split's or is not told from it.
+fn section_germ<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    plane: &SplitPlane<T>,
+    hood: &Neighborhood<'_, T>,
+    &Cut { sector: c, above }: &Cut,
+    band: Band,
+) -> Result<Vec3<T>, SplitReduceError> {
+    match hood.star.sectors[c].at {
+        StarFace::Apex(apex) => apex_germ(body, plane, hood, (c, &apex), band),
+        StarFace::Tangent(face) => {
+            tangent_germ(hood, (c, above), face.vec(), plane.normal.get(), band).map(|g| g.dir)
+        }
+    }
+}
+
+/// Cut `c`'s germ in a tangent-plane sector of outward normal `face`,
+/// with its lean ([`crate::star::germ_line`]).
+fn tangent_germ<T: Decide>(
+    hood: &Neighborhood<'_, T>,
+    (c, above): (usize, CutEnd),
+    face: Vec3<T>,
+    normal: Vec3<T>,
+    band: Band,
+) -> Result<Leaned<T>, SplitReduceError> {
+    let vertex = hood.vertex;
+    crate::star::germ_line(face, normal, above, hood.star.span(c), band).map_err(
+        |fault| match fault {
+            GermLineFault::Coplanar => SplitReduceError::SectionGermsUnordered {
+                vertex,
+                fault: SectionGermFault::NoLine,
+            },
+            GermLineFault::Undecided(diag) => SplitReduceError::SectionGermsEscalated {
+                vertex,
+                reading: SectionGermReading::Line,
+                diag,
+            },
+        },
+    )
+}
+
+/// **Cut `c`'s germ where its sector is a cone face at its apex**. The sector's
 /// interior is a fan of rulings, not the positive cone of its bounds, so
 /// the germ is the ruling of the plane's section that lies inside the
 /// cut's sub-sector, `rays[c]` back to `rays[c + 1]`: one of the
@@ -284,14 +330,11 @@ fn apex_germ<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     hood: &Neighborhood<'_, T>,
-    c: usize,
+    (c, apex): (usize, &ConeApex<T>),
     band: Band,
-) -> Result<Option<Vec3<T>>, SplitReduceError> {
+) -> Result<Vec3<T>, SplitReduceError> {
     let Neighborhood { vertex, star, .. } = *hood;
     let (u, w) = (star.bounds[c].dir.get(), star.start(c).dir.get());
-    let StarFace::Apex(apex) = star.sectors[c].at else {
-        return Ok(None);
-    };
     let escalated = |diag| SplitReduceError::SectionGermsEscalated {
         vertex,
         reading: SectionGermReading::Line,
@@ -309,11 +352,10 @@ fn apex_germ<T: geom_brep::ScalarLanes>(
         band,
         (plane.origin, plane.normal),
         (face, vertex),
-        &apex,
+        apex,
         (w, u),
         arm,
     )
-    .map(Some)
     .map_err(|fault| match fault {
         ApexRulingFault::Escalated(diag) => escalated(diag),
         ApexRulingFault::Disagrees(reading) => disagrees(reading),
@@ -359,26 +401,32 @@ pub(super) fn insert_null_edges<T: geom_brep::ScalarLanes>(
     if cuts.is_empty() {
         return Ok(());
     }
-    // Each cut's germ where its sector is a cone face at its apex, read
-    // once: the direction the section leaves the apex in there, which
-    // orders the corners and puts each null-edge half on its section
-    // ruling at the join.
-    let mut apex_germs = vec![None; n];
-    for &Cut { sector: c, .. } in &cuts {
-        if let StarFace::Tangent(_) = hood.star.sectors[c].at {
+    // Each cut's germ where the join cannot read the section's direction
+    // off the face's implicit form: a cone face at its apex, which has no
+    // tangent plane there, and a spline wall, which has no implicit form.
+    // Read once: it orders the corners at an apex and puts each null-edge
+    // half on its arc of the section.
+    let mut section_germs = vec![None; n];
+    for cut in &cuts {
+        let c = cut.sector;
+        let sector = &hood.star.sectors[c];
+        if let (StarFace::Tangent(_), false) = (
+            sector.at,
+            matches!(sector.carrier, SectorCarrier::Spline(_)),
+        ) {
             continue;
         }
-        apex_germs[c] = match (hood.in_plane[c], hood.in_plane[(c + 1) % n]) {
+        section_germs[c] = match (hood.in_plane[c], hood.in_plane[(c + 1) % n]) {
             (true, false) => Some(hood.star.bounds[c].dir.get()),
             (false, true) => Some(hood.star.start(c).dir.get()),
             (true, true) => None,
-            (false, false) => apex_germ(body, plane, hood, c, band)?,
+            (false, false) => Some(section_germ(body, plane, hood, cut, band)?),
         };
     }
     let members = hood.star.moved(|k| classes[k] == PlaneSide::Above);
     let corners = match cuts[..] {
         [a, b] => vec![[a.sector, b.sector]],
-        _ => section_chords(body, plane.normal.get(), hood, &cuts, &apex_germs, band)?,
+        _ => section_chords(body, plane.normal.get(), hood, &cuts, &section_germs, band)?,
     };
     let unordered = |fault| SplitReduceError::SectionGermsUnordered { vertex, fault };
     // Each corner as its arc after the anchor, `(p, q)`: the entries
@@ -440,7 +488,10 @@ pub(super) fn insert_null_edges<T: geom_brep::ScalarLanes>(
         let mint = body.mev_null_run(site, side)?;
         sides.insert(mint.created.vertex, PlaneSide::On);
         // The halves face the arc's first cut and its last.
-        let germs_at = [apex_germs[(anchor + p) % n], apex_germs[(anchor + q) % n]];
+        let germs_at = [
+            section_germs[(anchor + p) % n],
+            section_germs[(anchor + q) % n],
+        ];
         for (half, germ) in mint.halves.into_iter().zip(germs_at) {
             if let Some(germ) = germ {
                 germs.insert(half, germ);

@@ -18,13 +18,11 @@
 //!
 //! 1. **Carrier gate (the C5 table, scoped to the plane's reach)**:
 //!    a face of a kind the pipeline has no `(kind × plane)` arm for
-//!    (`Sphere`, `Torus`, `Nurbs`, `Approx`) refuses typed
+//!    (`Sphere`, `Torus`, `Spindle`, `Approx`) refuses typed
 //!    ([`SplitReduceError::CurvedBooleanUnsupported`]) only when the
 //!    plane may meet its padded reach box; one behind a box that
-//!    clears passes through the split whole. Edge carriers
-//!    `Line`/`Circle`/`Ellipse`/`Spiric` pass; a spline refuses
-//!    ([`SplitReduceError::CurvedEdgeUnsupported`]) on the same
-//!    reach-scoped terms.
+//!    clears passes through the split whole. Every edge carrier
+//!    passes: the crossing reading (step 3) answers for each.
 //! 2. **Vertex sweep (F6)**: every vertex classified against the plane
 //!    through the Q1 trilean `SplitClassifyRead::VertexSide` — definitely-off ⇒
 //!    clean side, coincident ⇒ [`PlaneSide::On`], in-band ⇒ the typed
@@ -50,6 +48,9 @@
 //!    ABOVE-run where the runs lie apart; deeper where runs nest),
 //!    orientation recorded as F9 **data**
 //!    (`NullEdge { below_end, above_end }`).
+//! 6. **The section on the spline walls** (`wall_runs`): which arc of
+//!    the plane's section each null-edge half on one leaves along, and
+//!    which half ends it.
 //!
 //! The result ([`SplitReduction`]) is the annotated body the joining
 //! step consumes: cached per-vertex sides, the ON set, and the minted
@@ -89,7 +90,9 @@ pub mod rules;
 mod section;
 mod section_cones;
 mod section_loops;
+mod wall_runs;
 pub use section_loops::UnplacedHole;
+pub use wall_runs::WallSectionFault;
 
 use crate::vertex_section::VertexSectionRead;
 use geom_brep::curve_face::CrossWhy;
@@ -383,11 +386,14 @@ pub struct SplitReduction<T: Real> {
     pub on_vertices: Vec<VertexKey>,
     /// Every null edge minted, in insertion order.
     pub null_edges: Vec<NullEdgeRecord>,
-    /// Each null-edge half whose face is a cone at its apex there, with
-    /// the unit ruling of the section the face leaves the apex along
+    /// Each null-edge half whose face is a cone at its apex there or a
+    /// spline wall, with the unit direction the section leaves the site in
     /// beside it: the germ its cut was read at (`insert`), which the join
-    /// puts the half on its section ruling by.
-    pub(crate) apex_germs: SecondaryMap<HalfEdgeKey, Vec3<T>>,
+    /// puts the half on its arc of the section by.
+    pub(crate) section_germs: SecondaryMap<HalfEdgeKey, Vec3<T>>,
+    /// The arc of the section each null-edge half on a spline wall leaves
+    /// along, and the half that ends it ([`wall_runs`]).
+    pub(crate) wall_runs: wall_runs::WallRuns<T>,
     /// The pinches the ON verdicts decided, in ON-vertex order, keyed in
     /// the operand ([`crate::coincidence`]).
     pub coincidences: ReducedRows,
@@ -541,7 +547,7 @@ pub enum SplitReduceError {
     Band(BandError),
     /// The plane may meet a face whose `(kind × plane)` arm of the C5
     /// dispatch table the split pipeline does not execute (`Plane`,
-    /// `Cylinder` and `Cone` are; C12.1). "May meet": the face's padded
+    /// `Cylinder`, `Cone` and `Nurbs` are; C12.1). "May meet": the face's padded
     /// reach box, read in the plane's own frame so that it turns with
     /// the body, is not certainly on one side of the plane; a face
     /// behind a box that clears does not refuse.
@@ -551,13 +557,14 @@ pub enum SplitReduceError {
         /// Its surface kind (the table row).
         kind: geom::SurfaceKind,
     },
-    /// The plane may meet an edge on a spline carrier, which no crossing
-    /// lane reads (`Line`, `Circle`, `Ellipse` and `Spiric` carriers all
-    /// pass). An edge clears behind its own reach box or the box of
-    /// either face it bounds.
-    CurvedEdgeUnsupported {
-        /// The offending edge.
-        edge: EdgeKey,
+    /// The section the plane cuts in a spline wall it may reach could not
+    /// be cut along, `why` naming what was not read of it
+    /// ([`wall_runs`]).
+    WallSection {
+        /// The wall.
+        face: FaceKey,
+        /// What was not read.
+        why: WallSectionFault,
     },
     /// The crossing reading of an edge against the plane left a window
     /// ([`geom_brep::curve_face::cross()`]): a pose rung or a root's
@@ -917,12 +924,6 @@ impl SplitReduceError {
                     geom::SurfaceKind::Nurbs => "a spline (NURBS) face",
                 }
             ),
-            Self::CurvedEdgeUnsupported { .. } => write!(
-                f,
-                "the split plane may meet an edge on a spline (NURBS) curve, which \
-                 the split cannot take yet. Recourse: move the split plane clear of the \
-                 bounding boxes of that edge and the faces beside it"
-            ),
             // The fault's routing is the Boolean's too: a crossing
             // decision ends as that decision does, and a coincidence
             // between the plane and the conic takes the split's levers,
@@ -958,6 +959,7 @@ impl SplitReduceError {
                     }
                 }
             }
+            Self::WallSection { why, .. } => why.write(f, at),
             Self::TangencyUnsupported { .. } => write!(
                 f,
                 "the split plane is tangent to a curved face at a vertex, and a tangent \
@@ -1211,7 +1213,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
     )?;
 
     let mut null_edges = Vec::new();
-    let mut apex_germs = SecondaryMap::new();
+    let mut section_germs = SecondaryMap::new();
     let mut coincidences = Vec::new();
     let mut one_run = Vec::new();
     for &v in &on_vertices {
@@ -1243,10 +1245,12 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
             &hood,
             &mut sides,
             &mut null_edges,
-            &mut apex_germs,
+            &mut section_germs,
             band,
         )?;
     }
+
+    let wall_runs = wall_runs::read(&body, plane, &null_edges, &section_germs, band)?;
 
     body.sweep_and_close();
     Ok(SplitReduction {
@@ -1255,7 +1259,8 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
         sides,
         on_vertices,
         null_edges,
-        apex_germs,
+        section_germs,
+        wall_runs,
         coincidences: ReducedRows {
             rows: coincidences,
             on_margins,

@@ -7,7 +7,8 @@
 //! from its far vertex's record (a straight edge's interior is its
 //! chord), every other bound's through the one bound-side reading
 //! ([`crate::bound_side::read_plane_side`], with its descent), its error
-//! vocabulary, and the carriers it cuts (plane, cylinder, cone).
+//! vocabulary, and the carriers it cuts (plane, cylinder, cone,
+//! spline).
 //!
 //! # Sector geometry under OUR conventions (derived, mirror-checked)
 //!
@@ -40,15 +41,24 @@ impl SectorFaceError {
     /// The split's refusal of `vertex`, whose sector the walk could not
     /// resolve: a kind the split does not cut, or a cone's apex undecided.
     ///
-    /// A crease's reading is not carried: only a spline face has one, and
-    /// the carrier gate ([`super::classify::carrier_gate`]) refuses a
-    /// spline face wherever the plane may meet its padded reach box, which
-    /// holds any of its corners on the plane, before any sector is read.
-    /// So the face's kind is the refusal whatever the reading, a row-2
-    /// "not built" (`[failure.taxonomy]`).
+    /// A spline wall with no one normal at the vertex, or whose image of
+    /// the corner was not read, refuses as the section of that wall not
+    /// read ([`super::WallSectionFault::NoNormal`]).
     pub(crate) fn split_refusal(self, vertex: VertexKey) -> SplitReduceError {
         match self {
             Self::Pending { face } => SplitReduceError::PendingFace { face },
+            Self::Crease {
+                face,
+                kind: geom::SurfaceKind::Nurbs,
+                ..
+            }
+            | Self::Unplaced {
+                face,
+                kind: geom::SurfaceKind::Nurbs,
+            } => SplitReduceError::WallSection {
+                face,
+                why: super::WallSectionFault::NoNormal,
+            },
             Self::Unsupported { face, kind }
             | Self::Crease { face, kind, .. }
             | Self::Unplaced { face, kind } => {
@@ -89,9 +99,9 @@ impl StarFault {
 
 /// **The split's star of `vertex`**: its walk refined against the
 /// plane, every sector's carrier one the split cuts (a sphere, a torus
-/// and a spline refuse here, C12.1, per arm: the shared walk serves the
-/// Boolean's carriers, and the split's gate refuses those kinds wherever
-/// the plane may meet them).
+/// and an approximated spline refuse here, C12.1, per arm: the shared
+/// walk serves the Boolean's carriers, and the split's gate refuses those
+/// kinds wherever the plane may meet them).
 ///
 /// # Errors
 ///
@@ -107,7 +117,10 @@ pub(super) fn split_star<T: Decide>(
     let mut star = Star::walk(body, vertex, tips, band).map_err(refused)?;
     for s in &star.sectors {
         let kind = match s.carrier {
-            SectorCarrier::Plane | SectorCarrier::Cylinder | SectorCarrier::Cone => continue,
+            SectorCarrier::Plane
+            | SectorCarrier::Cylinder
+            | SectorCarrier::Cone
+            | SectorCarrier::Spline(geom::SurfaceKind::Nurbs) => continue,
             SectorCarrier::Sphere => geom::SurfaceKind::Sphere,
             SectorCarrier::Torus => geom::SurfaceKind::Torus,
             SectorCarrier::Spline(kind) => kind,
@@ -219,7 +232,7 @@ pub struct BoundClass {
 /// far vertex `sides` holds no verdict for, a null edge at `vertex`
 /// ([`SplitReduceError::NoCarrierAtVertex`]), or a vertex near a cone's
 /// axis ([`SplitReduceError::VertexNearConeAxis`]).
-pub fn classify_neighborhood<T: geom_brep::ScalarLanes>(
+pub fn classify_neighborhood<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     sides: &SecondaryMap<VertexKey, PlaneSide>,
@@ -242,7 +255,7 @@ pub fn classify_neighborhood<T: geom_brep::ScalarLanes>(
 
 /// [`classify_neighborhood`], keeping the star, `tips` the body's slit
 /// tips.
-pub(super) fn classify<T: geom_brep::ScalarLanes>(
+pub(super) fn classify<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     sides: &SecondaryMap<VertexKey, PlaneSide>,
