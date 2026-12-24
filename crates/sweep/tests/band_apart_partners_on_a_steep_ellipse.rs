@@ -35,8 +35,10 @@
 //! every result is `SOUND`. At `k = 60` the census escalates one more
 //! door, `geom::CarrierRead::Gap` at about `6ε`
 //! (`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`),
-//! so there every result passes every other check at its closed form
-//! and tier 3′ escalates there and nowhere else.
+//! so there every result that finishes passes every other check at its
+//! closed form and tier 3′ escalates there and nowhere else. Three of the six
+//! do not finish: the at-rest gate refuses them beside the finger's `12ε` arc
+//! (`work/embedgate/a-finger-under-sixteen-bands-wide-is-refused-at-rest-at-any-depth.md`).
 //!
 //! The volume each op must have is the block's share of the cylinder,
 //! `∫∫_Q max(0, h(y) − x cot θ) dx dy` with `h = √(1 − y²)/sin θ`: the
@@ -176,8 +178,10 @@ fn pad_ceiling(tol: Tol) -> f64 {
 /// **Every op on two partners `2g` apart along a steep ellipse's flank
 /// builds at the closed form**, in both operand orders, at both `k`: past
 /// the foot order and past the merge's pcurve span check. At `k = 10`
-/// each result is `SOUND`; at `k = 60` each passes every check but
-/// tier 3′, whose census escalates only at `geom::CarrierRead::Gap`.
+/// each result is `SOUND`; at `k = 60` the unions and `B ∖ A` pass every check
+/// but tier 3′, whose census escalates only at `geom::CarrierRead::Gap`, and
+/// the other three are refused at rest
+/// ([`a_twelve_band_finger_is_refused_at_rest_beside_its_short_arc`]).
 #[test]
 fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
     // Pinned red at ε 1e-6 and 1e-12, where the `k = 60` union stops
@@ -214,6 +218,55 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
     );
 }
 
+/// The operations at `k = 60` the at-rest gate refuses, each with the two
+/// faces it names: the cylinder's wall and the block's flat top, which holds
+/// the section ellipse.
+const REFUSED_AT_REST: [(&str, [&str; 2]); 3] = [
+    ("A ∩ B", ["FaceKey(3v1)", "FaceKey(10v1)"]),
+    ("B ∩ A", ["FaceKey(1v1)", "FaceKey(22v5)"]),
+    ("A ∖ B", ["FaceKey(4v1)", "FaceKey(12v1)"]),
+];
+
+/// **A finger `12ε` wide is refused at rest, by the embedding question, at
+/// every ε**: the cylinder's wall and the block's top share the finger's arc
+/// of the ellipse, `12ε` long between edges of half a metre, and no cell pair
+/// there is certified (`Departure`). The finger's body is valid, and its other
+/// two results build. No depth of split frees it: the reading needs about
+/// `16ε` at best
+/// (`work/embedgate/a-finger-under-sixteen-bands-wide-is-refused-at-rest-at-any-depth.md`).
+#[test]
+fn a_twelve_band_finger_is_refused_at_rest_beside_its_short_arc() {
+    use topo::clearance::{CertificateArm, EngineRefusal, SharedCell};
+    let tol = Tol::witness();
+    let k = 60.0;
+    let (a, b) = (cylinder(k), block(k, gap_bands(k) * tol.eps()));
+    for (op, faces) in REFUSED_AT_REST {
+        let r = match op {
+            "A ∩ B" => topo::intersect(&a, &b, tol),
+            "B ∩ A" => topo::intersect(&b, &a, tol),
+            _ => topo::subtract(&a, &b, tol),
+        };
+        let Err(topo::BooleanError::ResultInvalid { findings }) = &r else {
+            panic!("{op}: refused at the finish: {:?}", r.map(|_| ()));
+        };
+        let said = format!("{findings:?}");
+        let [topo::ValidationError::EmbeddingUncertified { refusal, .. }] = findings.as_slice()
+        else {
+            panic!("{op}: by the embedding question alone: {said}");
+        };
+        let EngineRefusal::Uncertified {
+            a,
+            b,
+            shared: SharedCell::Edge(_),
+            arm: CertificateArm::Departure,
+        } = refusal
+        else {
+            panic!("{op}: uncertified on an edge the two share: {said}");
+        };
+        assert_eq!([format!("{a:?}"), format!("{b:?}")], faces, "{op}: {said}");
+    }
+}
+
 fn build_at_the_closed_form() {
     let tol = Tol::witness();
     for k in [10.0, 60.0] {
@@ -222,6 +275,12 @@ fn build_at_the_closed_form() {
         let va = PI * 2.0 * half_length(k);
         let vb = (4.0 * (k + 2.0) - (g + 1.0) * (NOTCH_TOP - FLOOR)) * -FLOOR;
         for (op, r, want) in every_op_both_orders(&a, &b, (va, vb, shared(k, g)), tol) {
+            // Refused at rest beside the finger's 12 ε arc, and held by
+            // [`a_twelve_band_finger_is_refused_at_rest_beside_its_short_arc`].
+            if k == 60.0 && REFUSED_AT_REST.iter().any(|(refused, _)| *refused == op) {
+                assert!(r.is_err(), "k = {k}, {op}: refused at rest");
+                continue;
+            }
             let Ok(BooleanResult::Body(bb)) = &r else {
                 panic!("k = {k}, {op}: builds a body: {:?}", r.map(|_| ()));
             };

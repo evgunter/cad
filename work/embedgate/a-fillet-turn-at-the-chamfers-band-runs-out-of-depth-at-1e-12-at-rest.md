@@ -2,10 +2,11 @@
 id: a-fillet-turn-at-the-chamfers-band-runs-out-of-depth-at-1e-12-at-rest
 kind: issue
 title: A fillet turn at the chamfer's band refuses at rest at ε 1e-12, on the walk's depth budget
-status: open
+status: closed
 opened: 2026-12-20
 priority: P2
 cost: E
+closed: 2026-12-24
 ---
 
 ## Finding
@@ -29,3 +30,7 @@ and the walk certifies the pair.
 
 Trace the pair whose cells reach the depth floor at 1e-12, then certify
 it or move the pin to the refusal with the row that owns that pair.
+
+## Closed (2026-12-24)
+
+The row passes at ε 1e-9, 1e-6 and 1e-12 on the gate's tip `be8ea023f5`, and on the older tip `50f58971d5`, with PR 10274's splits past the depth floor allowed or not. What freed it was not traced. The pair was not traced either, since nothing is refused any more.
