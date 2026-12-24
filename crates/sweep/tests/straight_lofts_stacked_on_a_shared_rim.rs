@@ -112,20 +112,20 @@ fn two_square_lofts_stacked_almost_smoothly_unite() {
 /// The walls run on into one another smoothly but for `d` of the upper
 /// loft's middle half-width, from a rounding to a hundredth of ε. The
 /// corner edges of the two then meet at the rim's vertices at an angle no
-/// reading tells from none, and a difference, in either order, is not
-/// refused at a meeting there; every op reads the same meetings, before it
-/// is told from the others. What it stops at past them is not this row's: a
-/// side two spline walls share has a reading of its own.
+/// reading tells from none, and a union, in either order, is not refused at
+/// a meeting there; every op reads the same meetings, before it is told
+/// from the others. What it stops at past them is not this row's: a smooth
+/// seam between two spline walls has a reading of its own.
 #[test]
 fn square_lofts_a_rounding_off_smooth_are_not_refused_at_the_rims_vertices() {
     let low = loft([1.0, 1.2, 1.0], [0.0, 0.5, 1.0]);
     for d in [1e-16, -1e-15, 1e-2 * tol().eps()] {
         let high = loft([1.0, 0.8 + d, 1.0], [1.0, 1.5, 2.0]);
         for (order, a, b) in [("low, high", &low, &high), ("high, low", &high, &low)] {
-            let got = topo::subtract(a, b, tol());
+            let got = topo::union(a, b, tol());
             assert!(
                 !matches!(got, Err(BooleanError::CurvedPierceEscalated { .. })),
-                "difference of {order} at {d:e}: {got:?}"
+                "union of {order} at {d:e}: {got:?}"
             );
         }
     }
