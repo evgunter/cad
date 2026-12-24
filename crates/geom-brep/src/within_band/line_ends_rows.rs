@@ -16,7 +16,7 @@ fn band() -> Band {
 
 /// The first escalation a reading logs: its predicate, and whether it is
 /// a terminal sliver.
-type First = Option<(&'static str, bool)>;
+type First = Option<(geom_core::Predicate, bool)>;
 
 /// The line from `(0, 0, start)` along `x`, rising `rise` a metre, against
 /// the plane `z = floor`, over `params`: its answer and first escalation.
@@ -78,7 +78,7 @@ fn a_height_from_the_gap_to_past_it_can_be_divided() {
     let start = Interval::from_bounds(2.0 * eps, 100.0 * eps);
     let (read, first) = over_the_floor((start, point(0.0), point(0.0)), (point(0.0), point(1.0)));
     assert!(matches!(read, Err(BandRefusal::Gap(_))), "{read:?}");
-    assert_eq!(first, Some((WithinBandRead::LineEnd.key(), false)));
+    assert_eq!(first, Some((WithinBandRead::LineEnd.erased(), false)));
 }
 
 /// **An identity over data with no value at some member shows nothing**:

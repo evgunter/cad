@@ -17,8 +17,10 @@
 //!   [`drag_gesture_ops`](super::drag_gesture_ops) tells an abandoned
 //!   drag from a release ([`ends_drag`]); the drag is egui's taker, so
 //!   it claims nothing.
-//! - **the floating windows**, last in the frame: they close on an
-//!   Escape none of the above took ([`unclaimed`]).
+//! - **the axis pick** (`crate::axispick::AxisTool`), last in the frame:
+//!   it closes on an Escape none of the above took ([`unclaimed`]).
+//! - **the floating windows**, where no axis pick is open: they close on
+//!   the same.
 //! - **the question whether the document may go**, ahead of all of them
 //!   but an open popup, a drag and a label's selection
 //!   ([`take_for_the_question`]): it is answered no, and nothing else

@@ -79,7 +79,7 @@ fn sweep(
         Tol::witness(),
     )
     .expect("the sweep runs");
-    let (records, pending) = acc.finish();
+    let (records, pending) = acc.finish().unwrap();
     ([x, y], records, pending)
 }
 
@@ -286,7 +286,7 @@ fn an_end_resting_in_the_face_holds_its_piece() {
         face: top,
     });
     settle_in_face([&lid, &u], &mut acc, band()).expect("the settle reads no midpoint");
-    let (records, _) = acc.finish();
+    let (records, _) = acc.finish().unwrap();
     assert_eq!(
         records
             .lying_in(Operand::A)
@@ -313,7 +313,7 @@ fn an_end_resting_in_the_face_holds_its_piece() {
 ///
 /// Mutants: reading every piece by its midpoint refuses
 /// `ContainRead::Vertex` `w/2` from a corner; splicing the corner read
-/// with its escalations logs that `w/2`.
+/// with its escalations logs `ReduceUnraisedRead::PieceMidpointAtEnd` at `w/2`.
 #[test]
 fn a_short_piece_reads_at_its_corner() {
     let tol = Tol::witness();

@@ -503,7 +503,13 @@ fn admit_range(
              build of the document it is asked about",
         ));
     }
-    let request = admitted(py, &doc.inner, field, seed, built.map(|b| &b.inner))?;
+    let request = admitted(
+        py,
+        &doc.inner,
+        field,
+        seed,
+        built.map(|b| b.whole(py)).transpose()?,
+    )?;
     Ok(Admission {
         inner: request.admission,
         axis: Var::of(&doc.inner, request.admission.axis),
@@ -638,7 +644,9 @@ impl NotDecided {
     #[getter]
     fn predicate(&self) -> Option<&'static str> {
         match self.inner.reason() {
-            a::Unproven::Floor(a::RefusalReason::SliverTerminal { predicate }) => Some(predicate),
+            a::Unproven::Floor(a::RefusalReason::SliverTerminal { predicate }) => {
+                Some(predicate.name())
+            }
             a::Unproven::Floor(
                 a::RefusalReason::FlipCrossing { .. }
                 | a::RefusalReason::Parted { .. }

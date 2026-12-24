@@ -2,10 +2,12 @@
 id: a-shared-row-whose-charts-hold-different-nets-reads-no-touch
 kind: issue
 title: A shared row whose two spline charts hold different nets along it is read as a crease only, so a touch there refuses
-status: open
+status: review
 opened: 2026-12-17
 priority: P3
 cost: M
+pr: 10036
+branch: boxfinish/a-wall-is-compared-with-its-edge
 ---
 
 Filed by the contact-reader lane (2026-12-17).

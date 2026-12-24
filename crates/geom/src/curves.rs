@@ -72,7 +72,6 @@ pub use conic::{
     crest_roots, jet_product, transcendental,
 };
 pub use fit::{Collocation, FIT_REMOVAL_BUDGET, FitError, FitOutcome, RefitSkip};
-use geom_core::decision::Escalation;
 use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
 use geom_core::{
@@ -85,7 +84,8 @@ use crate::frame::Frame;
 pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
 pub use on_carrier::{
     CarrierEscalation, CarrierRead, CarrierRefusal, Clearance, Foot, FootParam, Nearest, OnCarrier,
-    PieceRead, PieceStep, PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
+    PieceRead, PieceStep, PieceWalkRefusal, Sought, ellipse_level_clearance, held_in,
+    level_clearance,
 };
 pub use periodic_nurbs::{
     PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
@@ -529,17 +529,16 @@ pub enum SpiricRegime {
 ///
 /// # Errors
 ///
-/// [`Indeterminate`], naming the row left in band.
-pub fn spiric_regime<T: Decide>(
+/// The escalation of the row left in band, `sites`' own.
+pub fn spiric_regime<N: geom_core::Names, T: Decide>(
     ring: crate::RingTorus<T>,
     offset: T,
     swing: T,
-    sites: SpiricRegimeSites,
+    sites: SpiricRegimeSites<N>,
     band: Band,
-) -> Result<SpiricRegime, Indeterminate> {
+) -> Result<SpiricRegime, N::Escalation> {
     use geom_core::k_stats::{decide, decide_across};
-    if decide(sites.off_axis(), Margin::of(offset), band).map_err(Escalation::erased)? == Sign::Zero
-    {
+    if decide(sites.off_axis(), Margin::of(offset), band)? == Sign::Zero {
         return Ok(SpiricRegime::ThroughAxis);
     }
     Ok(
@@ -548,9 +547,7 @@ pub fn spiric_regime<T: Decide>(
             (ring.major_radius() - ring.minor_radius()) - offset.abs(),
             swing,
             band,
-        )
-        .map_err(Escalation::erased)?
-        {
+        )? {
             Sign::Positive => SpiricRegime::TwoOvals,
             Sign::Zero | Sign::Negative => SpiricRegime::PastInnerEquator,
         },
@@ -1597,7 +1594,7 @@ impl<T: Decide> Curve3<T> {
             Ok(SpiricRegime::TwoOvals) => {}
             Ok(SpiricRegime::ThroughAxis) => return Err(SpiricInvalid::ThroughAxis),
             Ok(SpiricRegime::PastInnerEquator) => return Err(SpiricInvalid::NotTwoOvals),
-            Err(diag) => return Err(SpiricInvalid::Escalated(diag)),
+            Err(why) => return Err(SpiricInvalid::Escalated(why.erased())),
         }
         match decide(
             SpiricFrame::Orthogonal,
@@ -1658,8 +1655,12 @@ impl<T: Real> Curve3<T> {
     /// two spellings its docs name as one oval in opposite senses; a
     /// NURBS reverses its net onto its negated knots
     /// ([`NurbsCurve3::reversed`]); a periodic cubic is the same data
-    /// read back ([`PeriodicNurbs3::reversed`]). Total, and no arm
-    /// rounds.
+    /// read back ([`PeriodicNurbs3::reversed`]).
+    ///
+    /// Total, and no arm rounds a number it stores: applied twice it gives
+    /// the source, but for a `-0.0` knot or spiric offset, which comes back
+    /// `+0.0`. An evaluation does round, so the point read here at `t` and
+    /// the source's at `−t` can differ by about `1e-15` of the curve's size.
     #[must_use]
     pub fn reversed(&self) -> Self {
         match self.clone() {
@@ -3396,18 +3397,14 @@ mod tests {
             "past the equator by more than the swing"
         );
         let in_band = at(0.5 + 0.5 * band().zero()).expect_err("floor in band");
-        assert_eq!(in_band.predicate, Some(floor.erased()), "{in_band:?}");
+        assert_eq!(in_band.decision(), floor, "{in_band:?}");
         assert_eq!(
             spiric_regime(ring, 1e-12, 0.5, sites, band()),
             Ok(SpiricRegime::ThroughAxis),
             "an offset in the zero band"
         );
         let poison = spiric_regime(ring, f64::NAN, 0.0, sites, band()).expect_err("poison");
-        assert_eq!(
-            poison.predicate,
-            Some(sites.off_axis().erased()),
-            "{poison:?}"
-        );
+        assert_eq!(poison.decision(), sites.off_axis(), "{poison:?}");
     }
 
     fn spiric_fields(c: &Curve3<f64>) -> (Point3<f64>, Vec3<f64>, Vec3<f64>, f64, f64, f64) {

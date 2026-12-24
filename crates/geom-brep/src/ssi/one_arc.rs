@@ -33,16 +33,22 @@
 //! or corner ([`fold`]).
 //!
 //! **The side arm.** Along a side of the wall's domain that lies on the
-//! plane within ε no boundary zero is simple, and no count is read. There
-//! a chart box with an edge on that side holds the side's piece where the
-//! boundary pass, reading that stretch of the side as it reads a whole
-//! side, finds `|φ| ≤ ε` along it, decided Zero whatever its sign (D4),
-//! and no solution in the box reads apart from it: the side's cover puts
-//! every solution in the box within ε of the side, or the box is clear
-//! of the plane and holds none ([`read_stretch_by`], [`side_stretch`]).
-//! The piece is that stretch of the side, as a region of the locus, not
-//! a curve. Two stretches of one side link where their overlap reads
-//! within ε.
+//! partner within ε no boundary zero is simple, and no count is read.
+//! Where the carrier runs along such a side, its image within ε of it all
+//! through a box ([`runs_along`]), the side is the edge: the box holds the
+//! side's piece where the boundary pass, reading that stretch of the side
+//! as it reads a whole side, finds `|φ| ≤ ε` along it, decided Zero
+//! whatever its sign (D4), the wall's slope across the side is one-signed
+//! all through the box, and the strip between the side and every solution
+//! in the box ends within the wall whose slope was read; where the box is
+//! too shallow to hold it, the wall beside it is read deeper
+//! ([`side_stretch`]). Each such solution is joined to the side
+//! through wall no farther from the partner than the side is, so it is no
+//! second piece, however far along the wall it stands. The piece is that
+//! stretch of the side, as a region of the locus, not a curve. Two
+//! stretches of one side link where their overlap reads within ε. A
+//! carrier near a side that it does not run along is an arc's or none:
+//! nothing ties two arcs it joins to each other.
 //!
 //! **One arc, spanning the carrier.** Consecutive boxes whose pieces
 //! share a solution hold one connected arc between them, and every
@@ -50,12 +56,18 @@
 //! slice through the carrier's start and the last box's the slice
 //! through its end, so the arc runs from end to end of the carrier: a
 //! carrier overrunning its arc refuses. An arc's end counts also where a
-//! zero of the locus is certified within ε of the carrier's end on a
-//! slice beside it; a side's where the end, moved across onto the side,
-//! lands on its stretch at a point the boundary pass reads within ε of
-//! the plane. [`Shortfall::Short`] is read only where that is certified
-//! not so, and a reading that resolves neither is
-//! [`Shortfall::EndUndecided`]. A side's end whose `|φ|` is not certified
+//! zero of the locus is certified within ε of the carrier's end, between
+//! two points of the wall about it where `φ` has opposite signs; a
+//! side's where the end, moved across onto the side, lands on its
+//! stretch at a point the boundary pass reads within ε of the plane.
+//! [`Shortfall::Short`] is read for an arc where every point tried about
+//! the end is certified and no sign change between two of them is within
+//! ε of it. The points are the farthest along `φ`'s steepest line and
+//! along a side, to first order, so an arc that touches a side within ε
+//! of the end and comes no nearer reads `Short` with a solution there:
+//! it names the refusal, and proves nothing of the solutions. A side's
+//! end off its stretch is `Short` too, and a reading that resolves
+//! neither is [`Shortfall::EndUndecided`]. A side's end whose `|φ|` is not certified
 //! within ε is such a reading. Where a box resolves no piece but an end
 //! is certified unreached by its own box (by the side's reading where a
 //! side holds that box's piece, by an arc's where none does), no chain
@@ -83,8 +95,8 @@
 //! be the arm's own, which is indeterminate.
 
 use geom::{NurbsCurve2, Surface};
-use geom_core::interval::{certified_hi, certified_lo};
-use geom_core::{Band, Bounds, CertifiedBounds, Ends, Interval, Point2, SpanLocate as _};
+use geom_core::interval::{certified_hi, certified_lo, middle_of};
+use geom_core::{Band, Bounds, CertifiedBounds, Ends, Interval, Point2, SpanLocate as _, Vec3};
 
 use super::ChartAxis;
 use super::boundary::{
@@ -92,11 +104,11 @@ use super::boundary::{
 };
 use super::certify::ChartWindow;
 use super::enclose::{
-    Box3, ChartPhi, NurbsBoxes, UvWindow, implicit_enclosure, implicit_gradient_enclosure,
-    implicit_sign_enclosure, refused_box,
+    Box3, ChartPhi, JetOrder, NurbsBoxes, UvWindow, implicit_enclosure,
+    implicit_gradient_enclosure, implicit_sign_enclosure, refused_box,
 };
 use super::exhaust::UvRect;
-use super::section::{SectionReader, sign};
+use super::section::{SectionReader, magnitude, sign};
 use geom_core::bisect::{Budget, Step, bisect_within};
 
 mod fold;
@@ -372,7 +384,17 @@ pub(crate) fn boundary_zeros<'p, T: CertifiedBounds>(
 /// clamped into it, so the segment between them lies in `rect`
 /// (convex). `None` where the line misses the interior of `rect`.
 fn slice(p: (f64, f64), e: (f64, f64), rect: UvRect) -> Option<[(f64, f64); 2]> {
-    let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+    slice_within(p, e, rect, (f64::NEG_INFINITY, f64::INFINITY))
+}
+
+/// [`slice`](fn@slice) of the points `p + t·e` alone with `t` between
+/// `lo` and `hi`.
+fn slice_within(
+    p: (f64, f64),
+    e: (f64, f64),
+    rect: UvRect,
+    (mut lo, mut hi): (f64, f64),
+) -> Option<[(f64, f64); 2]> {
     for (pc, ec, (r0, r1)) in [(p.0, e.0, rect.u), (p.1, e.1, rect.v)] {
         if ec == 0.0 {
             if !(r0..=r1).contains(&pc) {
@@ -396,7 +418,8 @@ fn slice(p: (f64, f64), e: (f64, f64), rect: UvRect) -> Option<[(f64, f64); 2]> 
     Some([at(lo), at(hi)])
 }
 
-/// The certified sign of `φ` at a chart point.
+/// The certified sign of `φ` at a chart point; `None`, no sign, where the
+/// reading holds zero or does not certify.
 fn sign_at<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: ChartPhi<'_>,
@@ -428,10 +451,10 @@ enum Piece {
     /// Two simple solutions on its boundary ([`boundary_zeros`]): the
     /// ends of one arc.
     Crossing,
-    /// A stretch of its boundary on this side of the wall's domain that
-    /// the boundary pass reads within ε of the plane with no piece of it
-    /// clear, with every solution in the window within ε of the side by
-    /// the side's cover ([`side_stretch`]).
+    /// The stretch of its boundary on this side of the wall's domain, which
+    /// the carrier runs along in the window ([`runs_along`]): the boundary
+    /// pass reads it within ε of the partner, and every solution in the
+    /// window is joined to it ([`side_stretch`]).
     Side(ChartSide),
     /// A node's box at an end of the chain (C2's node end), whose claim
     /// is the node's own reading, read before the chain is
@@ -496,51 +519,68 @@ fn reader_of(readers: &[Option<SectionReader>; 4], side: ChartSide) -> Option<&S
         .find_map(|(s, r)| (*s == side).then_some(r.as_ref()).flatten())
 }
 
+/// **Whether the carrier runs along `side` in a window**: its image there,
+/// held by `hull`, lies within ε of the side, in metres on the wall. The
+/// wall's speed across is read over `r`, the window cut to the wall's
+/// domain, which holds the image and the way across from it to the side.
+fn runs_along<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    (side, domain): (ChartSide, UvRect),
+    (r, hull): (UvRect, UvRect),
+    eps: f64,
+) -> bool {
+    let (lo, hi) = match side.fixed {
+        ChartAxis::U => hull.u,
+        ChartAxis::V => hull.v,
+    };
+    let at = pt(edge_at(side, domain));
+    let off = magnitude(Interval::from_bounds(lo, hi) - at);
+    r.window().is_some_and(|w| {
+        let speed = boxes.speed_sup(w, side.fixed == ChartAxis::U);
+        magnitude(pt(off) * pt(speed)) <= eps
+    })
+}
+
 /// The side a window's piece lies along: one of its edges on a side of
-/// the domain, whose stretch the boundary pass reads within ε, with no
-/// zero of the window reading apart from it ([`side_stretch`]); `None`
-/// where none does.
+/// the domain, which the carrier runs along in the window
+/// ([`runs_along`]), and whose stretch there is the one piece
+/// ([`side_stretch`]); `None` where none does.
 fn side_piece<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
     (domain, readers): (UvRect, &[Option<SectionReader>; 4]),
-    r: UvRect,
+    (r, hull): (UvRect, UvRect),
     band: Band,
 ) -> Option<ChartSide> {
     let partner = partner.into();
+    let across = |w: Option<UvWindow>, along_u| partner.partial(boxes, w, along_u);
     SIDES.into_iter().find(|&side| {
         on_side(r, domain, side)
-            && reader_of(readers, side).is_some_and(|reader| {
-                side_stretch(
-                    boxes,
-                    &|w, along_u| partner.partial(boxes, w, along_u),
-                    reader,
-                    (side, domain),
-                    r,
-                    band,
-                )
-            })
+            && runs_along(boxes, (side, domain), (r, hull), band.zero())
+            && reader_of(readers, side)
+                .is_some_and(|reader| side_stretch(&across, reader, (side, domain), r, band.zero()))
     })
 }
 
-/// The one piece a window holds: the side cover, or else its
-/// boundary's two simple zeros. The cover is read first: along a side
-/// within ε of the plane no zero on it is simple, and the walk spends
+/// The one piece a window holds, cut to the wall's domain (`r`) and
+/// holding the carrier's image `hull`: a side the carrier runs along, or
+/// else its boundary's two simple zeros. The side is read first: along one
+/// within ε of the partner no zero on it is simple, and the walk spends
 /// its pieces finding that out.
 ///
 /// # Errors
 ///
-/// [`Shortfall::Count`] for a count other than two with no side cover,
+/// [`Shortfall::Count`] for a count other than two with no side's piece,
 /// [`Shortfall::Undecided`] for a walk that resolved none.
 fn piece<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
     sides: (UvRect, &[Option<SectionReader>; 4]),
-    r: UvRect,
+    (r, hull): (UvRect, UvRect),
     band: Band,
 ) -> Result<Piece, Shortfall> {
     let partner = partner.into();
-    if let Some(side) = side_piece(boxes, partner, sides, r, band) {
+    if let Some(side) = side_piece(boxes, partner, sides, (r, hull), band) {
         return Ok(Piece::Side(side));
     }
     match boundary_zeros(boxes, partner, r) {
@@ -550,18 +590,19 @@ fn piece<'p, T: CertifiedBounds>(
     }
 }
 
-/// Whether the window `rect` of a chart chain, no node's box, reads no
+/// Whether the window `w` of a chart chain, no node's box, reads no
 /// one piece ([`piece`]): no chain that holds it is proved one arc
 /// ([`one_arc`]).
 pub(crate) fn refuses_window<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
-    rect: UvRect,
+    w: &ChartWindow,
     band: Band,
 ) -> bool {
     let (partner, domain) = (partner.into(), boxes.domain());
     let readers = side_readers(boxes, partner);
-    meet(rect, domain).is_none_or(|r| piece(boxes, partner, (domain, &readers), r, band).is_err())
+    meet(w.rect, domain)
+        .is_none_or(|r| piece(boxes, partner, (domain, &readers), (r, w.hull), band).is_err())
 }
 
 /// A reading that should certify a solution.
@@ -608,36 +649,35 @@ fn nearest(a: Box3, b: Box3) -> f64 {
 enum Near {
     /// A solution within ε of the end, certified.
     Found,
-    /// None, certified: the reading's chord holds no sign change, or the
-    /// part of it that does lies wholly farther than ε from the end.
+    /// No sign change, certified: the reading's chord has none between its
+    /// ends, or the part of it that does lies wholly farther than ε from
+    /// the end. A solution where `φ` keeps its sign (a touch) is not
+    /// excluded, so this names a refusal and proves nothing.
     Far,
     /// The reading resolved neither.
     Unknown,
 }
 
-/// Whether the chord of `r` through `p` along `e` holds a solution
-/// within `eps` metres of `end`: its ends take certified opposite signs,
-/// and the chord is cut at [`EXIT_CUT`], keeping the sign change, until
-/// the wall over the part kept lies within `eps` of `end`
-/// ([`Near::Found`]), or wholly farther ([`Near::Far`]). A chord whose
-/// wall lies wholly farther than `eps` from `end`, or with both ends
-/// certified of one sign, is [`Near::Far`]; an unsigned point,
-/// a missed slice, a cut below `f64` resolution or the halvings spent
-/// are [`Near::Unknown`].
+/// Whether the chord from `a` to `b` holds a solution within `eps` metres
+/// of `end`: its ends take certified opposite signs, and the chord is cut
+/// at [`EXIT_CUT`], keeping the sign change, until the wall over the part
+/// kept lies within `eps` of `end` ([`Near::Found`]), or wholly farther
+/// ([`Near::Far`]). About a cut with no certified sign both ends are drawn
+/// in on it, so what is kept is the stretch the arithmetic does not sign
+/// and no more. A chord whose wall lies wholly farther than `eps` from
+/// `end`, or with both ends certified of one sign, is [`Near::Far`]; an
+/// unsigned end, or an unsigned stretch reaching past `eps`, is
+/// [`Near::Unknown`].
 fn crossing_near<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: ChartPhi<'_>,
-    r: UvRect,
-    (p, e): ((f64, f64), (f64, f64)),
+    [a, b]: [(f64, f64); 2],
     (end, eps): (Box3, f64),
 ) -> Near {
-    let Some([a, b]) = slice(p, e, r) else {
-        return Near::Unknown;
-    };
+    let wall = |a, b| UvWindow::spanning(a, b).map_or_else(refused_box, |w| boxes.rect_box(w));
     // The wall over the whole chord farther than `eps` from the end: no
     // solution on it is near, whatever its signs.
-    let chord = UvWindow::spanning(a, b).map_or_else(refused_box, |w| boxes.rect_box(w));
-    if nearest(chord, end) > eps {
+    if nearest(wall(a, b), end) > eps {
         return Near::Far;
     }
     let (Some(sa), Some(sb)) = (sign_at(boxes, partner, a), sign_at(boxes, partner, b)) else {
@@ -646,76 +686,149 @@ fn crossing_near<T: CertifiedBounds>(
     if sa == sb {
         return Near::Far;
     }
+    // Off the middle, as the walks cut: a chord about a carrier on the
+    // locus has it at its middle.
+    let cut =
+        |a: (f64, f64), b: (f64, f64)| (a.0 + EXIT_CUT * (b.0 - a.0), a.1 + EXIT_CUT * (b.1 - a.1));
     let (mut lo, mut hi) = (a, b);
+    // The stretch between two cuts of no certified sign, once one is met.
+    let mut unsigned: Option<[(f64, f64); 2]> = None;
     for _ in 0..NEAR_HALVINGS {
-        let seg = UvWindow::spanning(lo, hi).map_or_else(refused_box, |w| boxes.rect_box(w));
+        let seg = wall(lo, hi);
         if farthest(seg, end) <= eps {
             return Near::Found;
         }
         if nearest(seg, end) > eps {
             return Near::Far;
         }
-        // Off the middle, as the walks cut: a chord about a carrier on
-        // the locus has it at its middle.
-        let mid = (
-            lo.0 + EXIT_CUT * (hi.0 - lo.0),
-            lo.1 + EXIT_CUT * (hi.1 - lo.1),
-        );
-        if mid == lo || mid == hi {
+        let Some([from, to]) = unsigned else {
+            let mid = cut(lo, hi);
+            if mid == lo || mid == hi {
+                return Near::Unknown;
+            }
+            match sign_at(boxes, partner, mid) {
+                Some(s) if s == sa => lo = mid,
+                Some(_) => hi = mid,
+                None => unsigned = Some([mid, mid]),
+            }
+            continue;
+        };
+        let (l, h) = (cut(lo, from), cut(hi, to));
+        let spent = (l == lo || l == from) && (h == hi || h == to);
+        if spent || farthest(wall(from, to), end) > eps {
             return Near::Unknown;
         }
-        match sign_at(boxes, partner, mid) {
-            Some(s) if s == sa => lo = mid,
-            Some(_) => hi = mid,
-            None => return Near::Unknown,
+        match (sign_at(boxes, partner, l), sign_at(boxes, partner, h)) {
+            // A sign change on one side of the stretch: it is kept.
+            (Some(s), _) if s != sa => (hi, unsigned) = (l, None),
+            (_, Some(s)) if s == sa => (lo, unsigned) = (h, None),
+            (l_sign, h_sign) => {
+                let (mut from, mut to) = (from, to);
+                if l_sign.is_some() {
+                    lo = l
+                } else {
+                    from = l
+                }
+                if h_sign.is_some() {
+                    hi = h
+                } else {
+                    to = h
+                }
+                unsigned = Some([from, to]);
+            }
         }
     }
     Near::Unknown
 }
 
 /// Whether a solution of the window `r` lies within `eps` metres of the
-/// carrier's end `end`, its chart point `q`: on the slice through `q`
-/// along `e`, or on a slice through a point `q + δ·τ` beside it, `τ`
-/// pointing back along the carrier and `δ` halved towards `q`
-/// ([`crossing_near`]). The shifted slices read an end at a crossing of
-/// the wall's domain side or corner, where the slice through `q` itself
-/// leaves the domain at once. A shifted slice that misses the window is
-/// not read: it holds none of the window's solutions. [`Near::Far`] only
-/// where every slice read is.
+/// carrier's end `end`, its chart point `q`. `φ` is read where it is
+/// largest and least over the part of the window within `eps` of `q`, to
+/// first order in `eps`: that far either way along its steepest direction
+/// on the wall, and, where a side of the window is within `eps` of `q`,
+/// that far either way along it from `q` moved straight across. Where two
+/// of those points take opposite signs a solution lies between them
+/// ([`crossing_near`]; the window is convex), and [`Near::Far`] is read
+/// where all are certified of one sign, or every such solution far.
+///
+/// An arc that ends on the wall's side leaves no solution across it: it is
+/// read along the side, and at a corner between the two sides that meet
+/// there.
+///
+/// Only the wall within `eps` of the end is read, which every window about
+/// that end holds, so every rung reads the same.
 fn near_end<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: ChartPhi<'_>,
-    (q, e, tau): ((f64, f64), (f64, f64), (f64, f64)),
+    q: (f64, f64),
     r: UvRect,
-    end: (Box3, f64),
+    (end, eps): (Box3, f64),
 ) -> Near {
-    let mut all = crossing_near(boxes, partner, r, (q, e), end);
-    if all == Near::Found {
-        return all;
+    let q = (q.0.clamp(r.u.0, r.u.1), q.1.clamp(r.v.0, r.v.1));
+    let Some(jet) = UvWindow::spanning(q, q).and_then(|w| boxes.jet(w, JetOrder::First)) else {
+        return Near::Unknown;
+    };
+    // `NaN` where nothing is known of a component: then no line's reach is
+    // finite below, and the end is unread.
+    let mid = |v: Vec3<Interval>| v.map(middle_of);
+    let p = jet.point;
+    let at = Box3 {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+    };
+    let (su, sv) = (mid(jet.du), mid(jet.dv));
+    let g = mid(partner.0.gradient(partner.0.framed(at)));
+    let (gu, gv) = (g.dot(su), g.dot(sv));
+    let (uu, uv, vv) = (su.dot(su), su.dot(sv), sv.dot(sv));
+    let steepest = (vv * gu - uv * gv, uu * gv - uv * gu);
+    let mut lines = vec![(q, steepest)];
+    for (c, fixes_u) in [(r.u.0, true), (r.u.1, true), (r.v.0, false), (r.v.1, false)] {
+        let (off, speed) = if fixes_u {
+            ((q.0 - c).abs(), uu.sqrt())
+        } else {
+            ((q.1 - c).abs(), vv.sqrt())
+        };
+        if off * speed <= eps {
+            lines.push(if fixes_u {
+                ((c, q.1), (0.0, 1.0))
+            } else {
+                ((q.0, c), (1.0, 0.0))
+            });
+        }
     }
-    let mut d = (r.u.1 - r.u.0).max(r.v.1 - r.v.0);
-    for _ in 0..NEAR_HALVINGS {
-        let p = (q.0 + d * tau.0, q.1 + d * tau.1);
-        if p == q {
-            return all;
+    // The points of each sign, and whether one has none.
+    let (mut above, mut below, mut unsigned) = (Vec::new(), Vec::new(), false);
+    for (p, d) in lines {
+        let reach = eps / (su * d.0 + sv * d.1).norm();
+        // The wall does not move along `d`, to first order.
+        if !reach.is_finite() {
+            return Near::Unknown;
         }
-        d *= 0.5;
-        // A slice that misses the window holds none of its solutions.
-        if slice(p, e, r).is_none() {
-            continue;
-        }
-        match crossing_near(boxes, partner, r, (p, e), end) {
-            Near::Found => return Near::Found,
-            Near::Unknown => all = Near::Unknown,
-            Near::Far => {}
+        // A line that leaves the window at once holds nothing past `p`.
+        for x in slice_within(p, d, r, (-reach, reach)).into_iter().flatten() {
+            match sign_at(boxes, partner, x) {
+                Some(true) => above.push(x),
+                Some(false) => below.push(x),
+                None => unsigned = true,
+            }
         }
     }
-    Near::Unknown
+    let mut unread = unsigned || (above.is_empty() && below.is_empty());
+    for &a in &above {
+        for &b in &below {
+            match crossing_near(boxes, partner, [a, b], (end, eps)) {
+                Near::Found => return Near::Found,
+                Near::Unknown => unread = true,
+                Near::Far => {}
+            }
+        }
+    }
+    if unread { Near::Unknown } else { Near::Far }
 }
 
-/// The most halvings [`crossing_near`] and [`near_end`] take: past this
-/// many an interval is below an `f64`'s resolution of any chord it could
-/// be cut from.
+/// The most cuts [`crossing_near`] takes: past this many a chord is below
+/// an `f64`'s resolution.
 const NEAR_HALVINGS: u32 = 1100;
 
 /// A carrier's end, as the slice through it reads it.
@@ -723,10 +836,6 @@ const NEAR_HALVINGS: u32 = 1100;
 struct CarrierEnd {
     /// The slice's direction in the chart.
     e: (f64, f64),
-    /// A chart direction pointing back along the carrier from its end:
-    /// its tangent at its end window's middle (a run's, or the end
-    /// span's).
-    tau: (f64, f64),
     /// The carrier's point there, enclosed.
     at: Box3,
 }
@@ -741,8 +850,8 @@ struct CarrierEnd {
 ///   ([`holds_zero`]), or the carrier's end lies within ε of a solution
 ///   in the window ([`near_end`]).
 ///
-/// [`Shortfall::Short`] only where that is certified not so: an arc's
-/// end certified far ([`end_reading`]), a side's end off its stretch. A
+/// [`Shortfall::Short`] only where an arc's end reads [`Near::Far`]
+/// ([`end_reading`]) or a side's end is off its stretch. A
 /// reading that resolves neither is [`Shortfall::Undecided`]: an arc's
 /// end read neither way, a side's end whose `φ` is refused
 /// or whose `|φ|` is not certified within ε ([`Reading::Unread`], which
@@ -793,10 +902,7 @@ fn end_reading<T: CertifiedBounds>(
 ) -> Near {
     match holds_zero(boxes, partner, q, end.e, r) {
         Some(true) => Near::Found,
-        reading => match (
-            near_end(boxes, partner, (q, end.e, end.tau), r, (end.at, eps)),
-            reading,
-        ) {
+        reading => match (near_end(boxes, partner, q, r, (end.at, eps)), reading) {
             (Near::Found, _) => Near::Found,
             (Near::Far, Some(false)) => Near::Far,
             _ => Near::Unknown,
@@ -804,8 +910,8 @@ fn end_reading<T: CertifiedBounds>(
     }
 }
 
-/// Whether the window `r`'s solutions are certified far from the
-/// carrier's end `q` ([`end_reading`]).
+/// Whether the window `r` reads the carrier's end `q` as [`Near::Far`]
+/// ([`end_reading`]).
 fn end_far<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: ChartPhi<'_>,
@@ -820,7 +926,7 @@ fn end_far<T: CertifiedBounds>(
 /// **Consecutive windows hold one piece between them**, read on the
 /// slice through the knot `p` they share, cut to their overlap.
 /// - An arc on either side: a solution there lies on it, and on the
-///   other's piece (an arc's, or within ε of a side's stretch, as every
+///   other's piece (an arc's, or joined to a side's stretch, as every
 ///   solution of the side's window is).
 /// - Two stretches of one side: they overlap along it, and the boundary
 ///   pass reads the overlap within ε ([`read_stretch_by`]).
@@ -869,6 +975,68 @@ fn pcurve_at<T: CertifiedBounds>(pcurve: &NurbsCurve2<T>, t: f64) -> Option<Poin
     Some(pcurve.span_at(t)?.eval_in_span_at(t))
 }
 
+/// The middle of [`pcurve_at`]'s point; `NaN` off the pcurve's spans.
+fn chart_point<T: CertifiedBounds>(pcurve: &NurbsCurve2<T>, t: f64) -> (f64, f64) {
+    pcurve_at(pcurve, t).map_or((f64::NAN, f64::NAN), |p| (middle_of(p.x), middle_of(p.y)))
+}
+
+/// The carrier's two ends as a chart chain's `first` and `last` windows
+/// read them: each one's chart point, and the end ([`CarrierEnd`]).
+fn carrier_ends<T: CertifiedBounds>(
+    pcurve: &NurbsCurve2<T>,
+    [first, last]: [&(ChartWindow, (f64, f64)); 2],
+    ends: [Box3; 2],
+) -> [((f64, f64), CarrierEnd); 2] {
+    let [start, end] = ends;
+    [
+        (
+            chart_point(pcurve, first.0.ends.0),
+            CarrierEnd {
+                e: first.1,
+                at: start,
+            },
+        ),
+        (
+            chart_point(pcurve, last.0.ends.1),
+            CarrierEnd { e: last.1, at: end },
+        ),
+    ]
+}
+
+/// **Whether an end of the carrier refuses a chart chain with these
+/// `first` and `last` windows**, whatever its other windows hold: the
+/// end's window is no node's box, its piece lies along no side
+/// ([`side_piece`]), and no solution of it is certified on the slice
+/// through the end or within ε of it ([`end_reading`]). [`one_arc`] then
+/// refuses the chain. It costs a few points of the wall where the window's
+/// piece is an arc that reaches the end.
+pub(crate) fn refuses_an_end<'p, T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    partner: impl Into<ChartPhi<'p>>,
+    (domain, band): (UvRect, Band),
+    pcurve: &NurbsCurve2<T>,
+    windows: [&(ChartWindow, (f64, f64)); 2],
+    ends: [Box3; 2],
+) -> bool {
+    let partner = partner.into();
+    let read = carrier_ends(pcurve, windows, ends);
+    windows.into_iter().zip(read).any(|((w, _), (q, end))| {
+        let Some(r) = meet(w.rect, domain) else {
+            return true;
+        };
+        !w.node
+            && end_reading(boxes, partner, r, q, end, band.zero()) != Near::Found
+            && side_piece(
+                boxes,
+                partner,
+                (domain, &side_readers(boxes, partner)),
+                (r, w.hull),
+                band,
+            )
+            .is_none()
+    })
+}
+
 /// **The chart chain's solution set is one arc, and it spans the
 /// carrier** (module docs).
 ///
@@ -895,13 +1063,6 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
     ends: [Box3; 2],
 ) -> Result<(), NotOneArc> {
     let partner = partner.into();
-    let at = |t: f64| {
-        let Some(p) = pcurve_at(pcurve, t) else {
-            return (f64::NAN, f64::NAN);
-        };
-        let mid = |x: T| x.middle().unwrap_or(f64::NAN);
-        (mid(p.x), mid(p.y))
-    };
     let clipped = windows
         .iter()
         .map(|(w, _)| meet(w.rect, domain))
@@ -910,35 +1071,15 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
     let (Some(first), Some(last)) = (windows.first(), windows.last()) else {
         return Err(Shortfall::Undecided.into());
     };
-    let n = windows.len() - 1;
-    // The tangent at a window's middle is `e⊥` turned back: `(e.1, −e.0)`.
-    let back = |e: (f64, f64), sense: f64| (sense * e.1, -sense * e.0);
-    let carrier_ends = [
-        (
-            0,
-            at(first.0.ends.0),
-            CarrierEnd {
-                e: first.1,
-                tau: back(first.1, 1.0),
-                at: ends[0],
-            },
-        ),
-        (
-            n,
-            at(last.0.ends.1),
-            CarrierEnd {
-                e: last.1,
-                tau: back(last.1, -1.0),
-                at: ends[1],
-            },
-        ),
-    ];
+    let [start, end] = carrier_ends(pcurve, [first, last], ends);
+    let carrier_ends = [(0, start.0, start.1), (windows.len() - 1, end.0, end.1)];
     let readers = side_readers(boxes, partner);
     let piece_at = |k: usize| {
         if windows[k].0.node {
             return Ok(Piece::Node);
         }
-        piece(boxes, partner, (domain, &readers), clipped[k], band)
+        let held = (clipped[k], windows[k].0.hull);
+        piece(boxes, partner, (domain, &readers), held, band)
     };
     let pieces = (0..clipped.len())
         .map(|k| {
@@ -987,7 +1128,7 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
             (domain, &readers, band.zero()),
             (pieces[k - 1], pieces[k]),
             overlap,
-            (at(w.ends.1), e),
+            (chart_point(pcurve, w.ends.1), e),
         )?;
     }
     for ((k, q, end), which) in carrier_ends.into_iter().zip([0, 1]) {
@@ -1733,7 +1874,23 @@ mod tests {
         NurbsSurface::new(k(), k(), control, vec![1.0; 9]).unwrap()
     }
 
-    /// The plane `z = 0`, crossed into certification arithmetic.
+    /// [`biq`]'s wall with its heights known to `slack`.
+    fn known_to(wall: &NurbsSurface<f64>, slack: f64) -> NurbsSurface<Interval> {
+        let control = wall
+            .control()
+            .iter()
+            .map(|p| {
+                let z = Interval::from_bounds(p.z - slack, p.z + slack);
+                Point3::new(pt(p.x), pt(p.y), z)
+            })
+            .collect();
+        let knots = || {
+            let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            geom_core::spline::Knots::from(k).fixture_at(pt)
+        };
+        NurbsSurface::new(knots(), knots(), control, vec![pt(1.0); 9]).unwrap()
+    }
+
     /// The plane `z = 0`, by its form.
     fn ground() -> super::super::residual::ImplicitForm {
         super::super::residual::ImplicitForm::of(&geom::Surface::Plane {
@@ -2621,80 +2778,38 @@ mod tests {
         .unwrap()
     }
 
-    /// **A side whose hull is loose reads clear on its refined hull, and
-    /// a window beside it holds the side's piece.** On [`loose_wall`],
-    /// ε = 10⁻⁹, the side `u = 0` lies within ε of the plane, decided
-    /// Zero, and the wall rises inward from it on the side it stands on:
-    /// a stretch of it reads `Within`, never by its sign, its window
-    /// reads clear on the refined hull (no zero beside it), and the side
-    /// arm takes the window. Red under the sign read on the unrefined
-    /// hull, where every piece's hull straddles zero and no window reads
-    /// clear, and under a stretch refused by its sign.
+    /// A window's hull for a carrier along the line `u = at`, over `r`.
+    fn on_line(at: f64, r: UvRect) -> UvRect {
+        rect((at, at), r.v)
+    }
+
+    /// **A carrier on a side within ε is that side's piece, whatever `φ`'s
+    /// sign on it.** On [`loose_wall`], ε = 10⁻⁹, `φ` is positive all along
+    /// the side `u = 0`, though every span's hull straddles zero. Where the
+    /// wall rises inward no zero stands beside the side, and where it falls
+    /// one runs all along it; either way a window beside the side is the
+    /// side's. Red under an arm that reads the side's sign.
     #[test]
     fn a_window_on_a_side_whose_hull_is_loose_holds_the_sides_piece() {
         let whole = rect((0.0, 1.0), (0.0, 1.0));
-        for (k, m, pn) in [(10.0, 64, (0.6e-9, 0.2e-9)), (100.0, 256, (0.9e-9, 0.5e-9))] {
+        for (k, m, pn) in [
+            (10.0, 64, (0.6e-9, 0.2e-9)),
+            (-10.0, 64, (0.6e-9, 0.2e-9)),
+            (100.0, 256, (0.9e-9, 0.5e-9)),
+            (-100.0, 256, (0.9e-9, 0.5e-9)),
+        ] {
             let wall = loose_wall(k, m, pn);
             let boxes = NurbsBoxes::new(&wall);
             let readers = super::side_readers(&boxes, &ground());
             let side = super::SIDES[0];
             assert_eq!((side.fixed, side.end), (ChartAxis::U, super::ChartEnd::Low));
-            let reader = super::reader_of(&readers, side).unwrap();
-            let across = |w: Option<UvWindow>, along_u: bool| {
-                ChartPhi::from(&ground()).partial(&boxes, w, along_u)
-            };
             for r in [rect((0.0, 0.01), (0.25, 0.5)), rect((0.0, 0.2), whole.v)] {
-                assert!(
-                    matches!(
-                        super::read_stretch_by(reader, (side, r), band().zero()),
-                        super::Reading::Within(_)
-                    ),
-                    "k {k}, m {m}: the stretch {r:?} is decided Zero"
-                );
-                assert!(
-                    super::super::boundary::stretch_clear(
-                        &across,
-                        reader,
-                        (side, r),
-                        super::super::section::SIDE_SIGN_HALVINGS
-                    ),
-                    "k {k}, m {m}: the window {r:?} reads clear on the refined hull"
-                );
+                let held = (r, on_line(0.0, r));
                 assert_eq!(
-                    super::side_piece(&boxes, &ground(), (whole, &readers), r, band()),
+                    super::side_piece(&boxes, &ground(), (whole, &readers), held, band()),
                     Some(side),
                     "k {k}, m {m}: the window {r:?}"
                 );
-            }
-        }
-    }
-
-    /// **A window whose sign is not resolved within its halvings is not
-    /// read clear, and its pieces share one side's halvings.** On
-    /// [`loose_wall`] rising inward, the stretch's 64 pieces, one span
-    /// each, spend 64 halvings between them and read clear; with 63 the
-    /// window is not read clear. Falling inward, no piece clears at any
-    /// budget. Red under a spent budget read as clear, under a budget per
-    /// piece, and under a sign read on the unrefined hull.
-    #[test]
-    fn a_window_past_its_halvings_is_not_read_clear() {
-        let r = rect((0.0, 0.2), (0.0, 1.0));
-        let side = super::SIDES[0];
-        for (k, rows) in [
-            (10.0, [(64, true), (63, false)]),
-            (-10.0, [(64, false), (0, false)]),
-        ] {
-            let wall = loose_wall(k, 64, (0.6e-9, 0.2e-9));
-            let boxes = NurbsBoxes::new(&wall);
-            let readers = super::side_readers(&boxes, &ground());
-            let reader = super::reader_of(&readers, side).unwrap();
-            let across = |w: Option<UvWindow>, along_u: bool| {
-                ChartPhi::from(&ground()).partial(&boxes, w, along_u)
-            };
-            for (halvings, want) in rows {
-                let got =
-                    super::super::boundary::stretch_clear(&across, reader, (side, r), halvings);
-                assert_eq!(got, want, "k {k}, {halvings} halvings");
             }
         }
     }
@@ -2804,12 +2919,24 @@ mod tests {
         let readers = super::side_readers(&boxes, &ground());
         if h[3] < 0.0 {
             assert_eq!(
-                super::piece(&boxes, &ground(), (whole, &readers), r[0], coarse()),
+                super::piece(
+                    &boxes,
+                    &ground(),
+                    (whole, &readers),
+                    (r[0], ws[0].0.hull),
+                    coarse()
+                ),
                 Ok(super::Piece::Side(super::SIDES[0])),
                 "FIXTURE: the lower window is the side's"
             );
             assert_eq!(
-                super::piece(&boxes, &ground(), (whole, &readers), r[1], coarse()),
+                super::piece(
+                    &boxes,
+                    &ground(),
+                    (whole, &readers),
+                    (r[1], ws[1].0.hull),
+                    coarse()
+                ),
                 Ok(super::Piece::Crossing),
                 "FIXTURE: the upper window is a crossing window"
             );
@@ -2886,7 +3013,6 @@ mod tests {
                 q,
                 super::CarrierEnd {
                     e: (1.0, 0.0),
-                    tau: (0.0, -1.0),
                     at: Box3 {
                         x: pt(0.0),
                         y: pt(q.1),
@@ -2920,7 +3046,6 @@ mod tests {
                 (0.05, 0.5),
                 super::CarrierEnd {
                     e: (1.0, 0.0),
-                    tau: (0.0, -1.0),
                     at: Box3 {
                         x: pt(0.0),
                         y: pt(0.5),
@@ -2940,7 +3065,6 @@ mod tests {
                 (0.0, 0.7),
                 super::CarrierEnd {
                     e: (1.0, 0.0),
-                    tau: (0.0, -1.0),
                     at: Box3 {
                         x: pt(0.0),
                         y: pt(0.7),
@@ -2951,6 +3075,195 @@ mod tests {
             Err(Shortfall::Short),
             "an end past the window's stretch of the side"
         );
+    }
+
+    /// **An arc's end on the wall's side is placed within ε at a shallow
+    /// crossing**: on the nearly osculating pair, whose section leaves the
+    /// wall's side `u = 0` where `φ` slopes at about 2.4e-3 a metre, ends
+    /// on that side read against ε 1e-12 (`φ` in intervals there is wider
+    /// than its change over ε). Toward one end of the side the nearest
+    /// point of the section is on the side, so an end 0.9 ε off is placed
+    /// and one 1.1 ε off is read far. Toward the other it is the foot of
+    /// the perpendicular, 0.976 of the way along the side, so an end
+    /// 1.01 ε along it is placed too.
+    ///
+    /// Red against `φ` at a point read in intervals alone (nothing is
+    /// placed), and against the points read across the arc dropped (the
+    /// 1.01 ε end is not placed).
+    #[test]
+    fn an_end_on_a_side_is_placed_within_eps_at_a_shallow_crossing() {
+        use super::Near;
+        let (wall, ball) = crate::ssi::enclose::tests::nearly_osculating();
+        let form = super::super::residual::ImplicitForm::of(&ball).expect("a sphere has a form");
+        let (boxes, phi) = (NurbsBoxes::new(&wall), ChartPhi(&form));
+        let sign_at = |v: f64| super::sign_at(&boxes, phi, (0.0, v));
+        // The side's crossing, `φ` falling along it.
+        let (mut lo, mut hi) = (0.15, 0.17);
+        assert_eq!((sign_at(lo), sign_at(hi)), (Some(true), Some(false)));
+        while hi - lo > 1e-16 {
+            let mid = 0.5 * (lo + hi);
+            match sign_at(mid) {
+                Some(true) => lo = mid,
+                Some(false) => hi = mid,
+                None => break,
+            }
+        }
+        let (root, eps) = (0.5 * (lo + hi), 1e-12);
+        let speed = wall.ders(0.0, root).dv.norm();
+        let near = |along: f64| {
+            let q = (0.0, root + along * eps / speed);
+            let p = wall.eval(q.0, q.1);
+            let at = bx((p.x, p.x), (p.y, p.y), (p.z, p.z));
+            super::near_end(&boxes, phi, q, rect((0.0, 0.1), (0.1, 0.2)), (at, eps))
+        };
+        for (along, want) in [
+            (0.0, Near::Found),
+            (-0.9, Near::Found),
+            (-1.1, Near::Far),
+            (0.9, Near::Found),
+            (1.01, Near::Found),
+            (1.1, Near::Far),
+        ] {
+            assert_eq!(near(along), want, "{along} ε along the side");
+        }
+    }
+
+    /// **An end whose wall is not known to within ε is read neither way.**
+    /// `z = x − 0.4`, its heights known to a thousandth, over `z = 0`: at an
+    /// end on the crossing no point within ε = 1e-6 has a sign, so the end
+    /// is [`Near::Unknown`](super::Near), and with the heights known it is
+    /// placed. Red against an unread point passed over.
+    #[test]
+    fn an_end_no_point_about_which_is_signed_is_unread() {
+        use super::Near;
+        let ground = ground();
+        let near = |slack: f64| {
+            let wall = known_to(&biq([-0.4, 0.1, 0.6], [0.0; 3]), slack);
+            super::near_end(
+                &NurbsBoxes::new(&wall),
+                ChartPhi(&ground),
+                (0.4, 0.5),
+                rect((0.0, 1.0), (0.0, 1.0)),
+                (bx((0.4, 0.4), (0.5, 0.5), (0.0, 0.0)), 1e-6),
+            )
+        };
+        assert_eq!(near(0.0), Near::Found);
+        assert_eq!(near(1e-3), Near::Unknown);
+    }
+
+    /// The wall whose height over `z = 0` is `s(x − root)(x − touch)²/64`
+    /// along the chord from `x = 0` to `x = 1`: a cubic that crosses at
+    /// `root` and touches at `touch`.
+    fn crosses_and_touches(root: f64, touch: f64, s: f64) -> NurbsSurface<f64> {
+        // Its power coefficients, each a multiple of three.
+        let c = [
+            -root * touch * touch,
+            touch * touch + 2.0 * root * touch,
+            -(root + 2.0 * touch),
+            1.0,
+        ]
+        .map(|c| s * c / 64.0);
+        let bern = [
+            c[0],
+            c[0] + c[1] / 3.0,
+            c[0] + 2.0 * c[1] / 3.0 + c[2] / 3.0,
+            c[0] + c[1] + c[2] + c[3],
+        ];
+        let cubic = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let line = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = (0..8)
+            .map(|i| {
+                Point3::new(
+                    f64::from(i / 2) / 3.0,
+                    f64::from(i % 2),
+                    bern[i as usize / 2],
+                )
+            })
+            .collect();
+        NurbsSurface::new(cubic, line, control, vec![1.0; 8]).unwrap()
+    }
+
+    /// **A sign change below an unsigned stretch is the one kept.** Along the
+    /// chord from `x = 0` to `x = 1` the wall stands at
+    /// `−(3/64)(x − 1/16)(x − 63/128)²` over `z = 0`: it crosses at `1/16`,
+    /// and touches at the chord's first cut, which so has no sign. The next
+    /// cut, at 0.24, is signed as the far end is, so the crossing is below
+    /// it. An end at the touch with ε 0.3 is farther than ε from the
+    /// crossing, and reads [`Near::Far`](super::Near): the touch carries no
+    /// sign change. Red against the chord kept above the lower cut in place
+    /// of below it, which closes on a stretch of one sign and answers
+    /// `Found`.
+    #[test]
+    fn a_sign_change_below_an_unsigned_stretch_is_kept() {
+        use super::{EXIT_CUT, Near};
+        let (root, touch) = (1.0 / 16.0, EXIT_CUT);
+        let wall = crosses_and_touches(root, touch, -3.0);
+        let boxes = NurbsBoxes::new(&wall);
+        let ground = ground();
+        let phi = ChartPhi(&ground);
+        let sign_at = |u: f64| super::sign_at(&boxes, phi, (u, 0.5));
+        assert_eq!(
+            [0.0, touch * touch, touch, 1.0].map(sign_at),
+            [Some(true), Some(false), None, Some(false)],
+            "FIXTURE: the chord's signs"
+        );
+        let at = bx((touch, touch), (0.5, 0.5), (0.0, 0.0));
+        let near = |eps| super::crossing_near(&boxes, phi, [(0.0, 0.5), (1.0, 0.5)], (at, eps));
+        assert_eq!(near(0.3), Near::Far);
+        // The control: the crossing itself within ε.
+        assert_eq!(near(0.45), Near::Found);
+    }
+
+    /// **And one above it, above.** The wall crosses at `15/16`, past the
+    /// touch at the chord's first cut, and the next cut above, at 0.74, is
+    /// signed as the near end is. The cut is nearer the end at the touch
+    /// than the crossing is, by an ε of 0.35 that parts them. Red against
+    /// the chord kept below the upper cut, which closes on that cut and
+    /// answers `Found`.
+    #[test]
+    fn a_sign_change_above_an_unsigned_stretch_is_kept() {
+        use super::{EXIT_CUT, Near};
+        let (root, touch) = (15.0 / 16.0, EXIT_CUT);
+        let wall = crosses_and_touches(root, touch, 3.0);
+        let boxes = NurbsBoxes::new(&wall);
+        let ground = ground();
+        let phi = ChartPhi(&ground);
+        let sign_at = |u: f64| super::sign_at(&boxes, phi, (u, 0.5));
+        let above = 1.0 - touch * (1.0 - touch);
+        assert_eq!(
+            [0.0, touch * touch, touch, above, 1.0].map(sign_at),
+            [Some(false), Some(false), None, Some(false), Some(true)],
+            "FIXTURE: the chord's signs"
+        );
+        let at = bx((touch, touch), (0.5, 0.5), (0.0, 0.0));
+        let near = |eps| super::crossing_near(&boxes, phi, [(0.0, 0.5), (1.0, 0.5)], (at, eps));
+        assert_eq!(near(0.35), Near::Far);
+        assert_eq!(near(0.5), Near::Found);
+    }
+
+    /// **An end in a stretch of no sign is placed where the stretch is
+    /// within ε of it, and a stretch reaching past ε is unread.** The wall
+    /// is `z = x − c`, `c` the chord's first cut, its heights known to a
+    /// hundredth, so no point within a hundredth of `c` has a sign. An end
+    /// at `c` is placed at an ε of 0.05 and unread at 0.005. An end at 0.3
+    /// with an ε of 0.02 is unread too: the stretch is past ε, and is not
+    /// cut further to learn that the crossing is. Red against either end of
+    /// the stretch left where its next cut has no sign, and against the
+    /// stretch cut on past ε, which reads the last end as `Far`.
+    #[test]
+    fn an_end_in_an_unsigned_stretch_is_placed_by_the_stretchs_reach() {
+        use super::{EXIT_CUT, Near};
+        let ground = ground();
+        let phi = ChartPhi(&ground);
+        let wall = known_to(&biq([0.0, 0.5, 1.0].map(|x| x - EXIT_CUT), [0.0; 3]), 0.01);
+        let boxes = NurbsBoxes::new(&wall);
+        let near = |x: f64, eps| {
+            let at = bx((x, x), (0.5, 0.5), (0.0, 0.0));
+            super::crossing_near(&boxes, phi, [(0.0, 0.5), (1.0, 0.5)], (at, eps))
+        };
+        assert_eq!(near(EXIT_CUT, 0.05), Near::Found);
+        assert_eq!(near(EXIT_CUT, 0.005), Near::Unknown);
+        assert_eq!(near(0.3, 0.02), Near::Unknown);
     }
 
     /// **The pieces must reach both ends of the carrier.** `z = x − 0.2 −
@@ -2966,6 +3279,16 @@ mod tests {
         let wall = biq([-0.2, 0.3, 0.8], [0.0, -0.3, -0.6]);
         let boxes = NurbsBoxes::new(&wall);
         let whole = rect((0.0, 1.0), (0.0, 1.0));
+        let unread = |pc: &NurbsCurve2<f64>, ws: &[(super::ChartWindow, (f64, f64))]| {
+            super::refuses_an_end(
+                &boxes,
+                &ground(),
+                (whole, band()),
+                pc,
+                [&ws[0], &ws[ws.len() - 1]],
+                ends_on(&wall, pc),
+            )
+        };
         for pts in [[(0.2, 0.0), (0.2, 1.0)], [(0.2, 1.0), (0.2, 0.0)]] {
             let pc = polyline(&pts);
             let ws = spans(&pc, &pts, 0.25);
@@ -2987,6 +3310,7 @@ mod tests {
                 Err(Shortfall::Short),
                 "the pcurve {pts:?}"
             );
+            assert!(unread(&pc, &ws), "its end alone refuses {pts:?}");
         }
         // The control: a carrier that stops on the locus.
         let pts = [(0.2, 0.0), (0.45, 5.0 / 12.0)];
@@ -3003,6 +3327,7 @@ mod tests {
             ),
             Ok(())
         );
+        assert!(!unread(&pc, &ws), "its ends refuse nothing");
     }
 
     /// **In ℝ³ too, the piece must reach both ends of the carrier.** The
@@ -3078,38 +3403,58 @@ mod tests {
         }
     }
 
-    /// **A side within the band holds the side's piece only where its
-    /// cover is within ε.** `z = 10⁻³x + h(y)` with `h` zero at both ends
-    /// of the side `u = 0` and up to `3·10⁻⁴` below between: no piece of
-    /// the side reads clear and `|φ| ≤ ε` along it (ε = 10⁻³), but the
-    /// locus runs `|h|/10⁻³` deep, from the side into the wall and back.
-    /// The side's cover reaches past ε, so the window is no side's, and
-    /// its walk refuses. Red under limb 3 taking a side within the band
-    /// as its piece without the cover's verdict.
+    /// **A side within the band is the piece of a carrier along it, and of
+    /// no other.** `z = 10⁻³x + h(y)` with `h` zero at both ends of the side
+    /// `u = 0` and up to `3·10⁻⁴` below between: `|φ| ≤ ε` along the side
+    /// (ε = 10⁻³), and the locus is two arcs, each `|h|/10⁻³` deep into the
+    /// wall and back. A carrier on the side is the side, joined to both
+    /// through wall within ε, in a window narrower than the arcs are deep as
+    /// in a wider one. One at `x = 0.1` joins them across a gap and is tied
+    /// to neither. Red under limb 3 taking a side within the band for a
+    /// carrier that does not run along it, and under a window that refuses
+    /// for its own depth.
     #[test]
-    fn a_side_within_the_band_whose_cover_reaches_past_eps_holds_no_piece() {
+    fn a_side_within_the_band_is_the_piece_of_a_carrier_along_it_alone() {
         let b = 1e-4;
         let wall = knotted(1e-3, [0.0, -2.0 * b, -b, -3.0 * b, 0.0]);
         let boxes = NurbsBoxes::new(&wall);
         let whole = rect((0.0, 1.0), (0.0, 1.0));
-        let pts = [(0.1, 0.0), (0.1, 1.0)];
-        let pc = polyline(&pts);
-        let ws = spans(&pc, &pts, 0.2);
-        let r = super::meet(ws[0].0.rect, whole).unwrap();
         let side = super::SIDES[0];
         let readers = super::side_readers(&boxes, &ground());
         let reader = readers[0].as_ref().unwrap();
         assert!(
             matches!(
-                super::read_stretch_by(reader, (side, r), coarse().zero()),
+                super::read_stretch_by(reader, (side, whole), coarse().zero()),
                 super::Reading::Within(_)
             ),
-            "FIXTURE: the side lies within the band of the plane, no piece of it clear"
+            "FIXTURE: the side lies within the band of the plane"
         );
+        let wide = rect((0.0, 0.5), whole.v);
+        let narrow = rect((0.0, 0.05), whole.v);
+        for (at, r, want) in [
+            (0.0, wide, Some(side)),
+            (0.5e-3, wide, Some(side)),
+            (2e-3, wide, None),
+            (0.1, wide, None),
+            (0.0, narrow, Some(side)),
+        ] {
+            let held = (r, on_line(at, r));
+            assert_eq!(
+                super::side_piece(&boxes, &ground(), (whole, &readers), held, coarse()),
+                want,
+                "a carrier at x = {at}, the window {r:?}"
+            );
+        }
+        // A carrier that leaves the side between its ends does not run
+        // along it: the image's hull says so, whatever its ends read.
+        let bowed = (wide, rect((0.0, 0.1), whole.v));
         assert_eq!(
-            super::side_piece(&boxes, &ground(), (whole, &readers), r, coarse()),
+            super::side_piece(&boxes, &ground(), (whole, &readers), bowed, coarse()),
             None
         );
+        let pts = [(0.1, 0.0), (0.1, 1.0)];
+        let pc = polyline(&pts);
+        let ws = spans(&pc, &pts, 0.2);
         assert!(
             one_arc(
                 &boxes,
@@ -3122,5 +3467,54 @@ mod tests {
             .is_err(),
             "the window holding two arcs certified"
         );
+    }
+
+    /// **A strip whose slope turns before its zeros are held is no side's.**
+    /// `z = 10⁻²·x(1 − 10x) + c`, `c = ±½·10⁻³` within ε = 10⁻³: the wall
+    /// climbs from the side `u = 0` to a ridge at `x = 0.05` and falls past
+    /// it, crossing the plane again, for `c > 0`, at `x = 0.14`. A window
+    /// short of the ridge bounds its zeros deeper than the ridge, and past
+    /// it `φ` is not monotone, so nothing joins what lies there to the side.
+    /// With the wall climbing all the way the same window is the side's.
+    /// A window that holds the ridge itself is no side's either. Red under the
+    /// deeper strip taken unread, and under a slope not asked its sign.
+    #[test]
+    fn a_strip_whose_slope_turns_before_its_zeros_end_holds_no_piece() {
+        let side = super::SIDES[0];
+        let whole = rect((0.0, 1.0), (0.0, 1.0));
+        let r = rect((0.0, 0.02), whole.v);
+        for c in [0.5e-3, -0.5e-3] {
+            for (bend, want) in [(10.0, None), (0.0, Some(side))] {
+                let k = 1e-2;
+                let control = [(0.0, c), (0.5, c + 0.5 * k), (1.0, c + k * (1.0 - bend))]
+                    .into_iter()
+                    .flat_map(|(x, z)| [Point3::new(x, 0.0, z), Point3::new(x, 1.0, z)])
+                    .collect();
+                let wall = NurbsSurface::new(
+                    KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                    KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                    control,
+                    vec![1.0; 6],
+                )
+                .unwrap();
+                let boxes = NurbsBoxes::new(&wall);
+                let readers = super::side_readers(&boxes, &ground());
+                let held = (r, on_line(0.0, r));
+                assert_eq!(
+                    super::side_piece(&boxes, &ground(), (whole, &readers), held, coarse()),
+                    want,
+                    "c {c}, bend {bend}"
+                );
+                for far in [0.1, 0.2, 1.0] {
+                    let r = rect((0.0, far), whole.v);
+                    let held = (r, on_line(0.0, r));
+                    assert_eq!(
+                        super::side_piece(&boxes, &ground(), (whole, &readers), held, coarse()),
+                        want,
+                        "c {c}, bend {bend}, a window to x = {far}"
+                    );
+                }
+            }
+        }
     }
 }

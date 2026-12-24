@@ -27,7 +27,9 @@ check 9's banner and in `validate_geometric`'s not-yet-checked list:
 - **A face on a non-planar surface** — a ring drilled through a
   cylinder or sphere wall. There is no plane to intersect in; the
   meeting question is a curve-on-surface one (the two loops' chart
-  images, or the SSI rungs), and arms 1–3 still run there.
+  images, or the SSI rungs), and arms 1–3 still run there. On a spline
+  chart the region arm reads it (`spline_trim::loops::loops_bound_a_region`), but
+  where a loop winds the chart.
 - **An `Ellipse`, `Spiric` or NURBS edge** on a planar face — a tilted
   section's elliptical cap, a spline profile. `meet_segment` returns
   `None` for them and the pair is skipped, the same kinds `locus_gap`
@@ -120,6 +122,15 @@ every pair of `Line`, `Circle` and `Ellipse` carriers (and whose walk the
 spiric and spline pairs). The same reader would read a ring's edge
 against its outer loop's on an `Ellipse` carrier, the half of this row
 arms 2, 3 and 5 skip, without a new closed form here.
+
+## A closed solid passes with the planar half (2026-12-23)
+
+SECTARMS found a solid that finishes with a ring crossing its outer loop
+on an ellipse side of a planar face, so that half is a P0 and is theirs:
+`a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3`.
+It is PR 10215, on main by itself.
+This row keeps the faces off a plane, and is re-banded when that PR says
+which carriers it reads. (RESTFRONT orchestrator)
 
 ## Note from BOXFINISH (2026-12-23)
 

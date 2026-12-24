@@ -374,7 +374,7 @@ fn needed(o: Vec3<f64>, k: f64, thin: f64) -> Vec<Lying> {
 /// exactly those it names as neither, at each scalar. A closed form
 /// retires once no row keeps it; a row whose sets move goes red, either
 /// way. The torus's composite is posed per span
-/// (`geom_core::spline::compose::TorusPose`): its equators, read on
+/// (`geom_core::canonical_form::TorusPose`): its equators, read on
 /// quarter-turn spans, stay the closed forms'
 /// (`work/splice/the-torus-composite-on-a-long-span-is-anchored-far-from-its-points.md`).
 #[test]
@@ -407,7 +407,7 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         // stage reads it; at `Interval` neither reads its outer equator.
         (
             (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3),
-            [&[OUT, IN, SMALL, SPHERE], &[IN, SMALL, SPHERE, PLANE]],
+            [&[OUT, IN, SMALL, SPHERE], &[IN, SMALL, SPHERE]],
             [&[MERIDIAN], &[OUT, MERIDIAN]],
         ),
         (
@@ -415,11 +415,13 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
             [&[SPHERE], &[SPHERE]],
             [&[], &[]],
         ),
-        // At `Interval` the plane's circle stalls alone too: the carrier
-        // net's interval expansion about each node is wider there.
+        // At `Interval` the plane's circle answers by its enclosure alone,
+        // here and at the placements `(3, −3, 3)` km and `(20, 20, 0)` km:
+        // the plane's chart is read on its stored frame, the enclosure of
+        // the rotation it holds.
         (
             (origin, 450.0, 1e-4),
-            [&[OUT, IN, SMALL, SPHERE], &[OUT, IN, SMALL, SPHERE, PLANE]],
+            [&[OUT, IN, SMALL, SPHERE], &[OUT, IN, SMALL, SPHERE]],
             [&[], &[]],
         ),
         (
@@ -440,7 +442,7 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         // carrier net expanded a circle from the polynomial along it.
         (
             (Vec3::new(2e4, 2e4, 0.0), 300.0, 1e-5),
-            [&[SPHERE], &[SPHERE, PLANE]],
+            [&[SPHERE], &[SPHERE]],
             [&[], &[]],
         ),
     ];

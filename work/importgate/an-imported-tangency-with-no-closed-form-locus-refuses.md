@@ -38,15 +38,34 @@ Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, 
 - `luxonis/depthai-hardware` @ `0df22b26389f`, `adapters/T-Slot-profile/VESA_ADAPTER_top.STEP` (SolidWorks 2021; MIT; sha256 `c581edf0ca4b`)
 - `KiCad/kicad-packages3D` @ `b8b3cfdfad88`, `Resistor_THT.3dshapes/R_Axial_Power_L25.0mm_W6.4mm_P27.94mm.step` (kicad StepUp; CC-BY-SA-4.0 + KiCad exception; sha256 `b58209439b11`)
 
-A fourth waits behind another refusal: `low_cost_robot/gripper_trigger.step`
-(committed in the wild corpus) reaches this one at its edge `#393`, a
-cylinder and a torus, once
-`an-edge-refusal-reports-a-distance-that-follows-the-band` is fixed (seen
-with that fix tried locally, 2026-12-23).
+A fourth is `low_cost_robot/gripper_trigger.step` (committed in the wild
+corpus), at its edge `#393`, a cylinder and a torus: that one is built since
+`geom_brep::shared_section_circle`, and the file refuses further on
+(`an-edge-shorter-than-the-files-band-is-built-at-one-point-and-refuses-as-running-backward`).
+A fifth, read at
+ε_in 1e-7 (its own 1e-8 refuses earlier, on a gap in the file), is
+`open-dynamic-robot-initiative/open_robot_actuator_hardware` @
+`66af1522b4fb`,
+`mechanics/foot_contact_switch_v1/step_files/foot_structure.STEP`
+(sha256 `0a8abaa62780`), at `#301`, two tori.
 
 ## Two poses our own exports reach (2026-12-23, PR 10224)
 
 Each has its own row: a swept pipe's bend
-(`a-swept-pipes-bend-refuses-to-re-import-where-it-leaves-tangent`), and a
+(`a-swept-pipes-bend-refuses-to-re-import-where-it-leaves-tangent`, closed
+by `geom_brep::shared_section_circle`), and a
 revolved blend beside a cone or another blend
 (`a-revolved-blend-beside-a-cone-or-another-blend-refuses-to-re-import`).
+
+## Two more poses (2026-12-24, branch `importgate/pipe-bends`)
+
+- **A bend ended by a ball of its own radius**: sphere × torus, the ball's
+  centre on the circle of the torus's tube centres. A hand-written file
+  refuses here. The two are tangent along the tube's own section circle,
+  so it is the closed form of `geom_brep::shared_section_circle` with a
+  point for the second spine. (A ball that is wider crosses the bend, and
+  imports: `geom_brep::crossing_section_circles`.) No body of ours was found that states it:
+  the union of such a bend and ball refuses `TangencyUnsupported`. The
+  same ball on a straight re-imports, as a coaxial pair.
+- **A bent bar of polygon section**, which has its own row
+  (`a-swept-polygon-sections-bend-refuses-to-re-import`).

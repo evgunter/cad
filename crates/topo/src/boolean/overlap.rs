@@ -182,7 +182,7 @@ impl OverlapUnread {
                  put both on"
             }
             Self::RegionUnread => "the curved face's region reading has no verdict for the point",
-            Self::LoneVertex => "a face holding a lone vertex",
+            Self::LoneVertex => "a face with a loop that is a single point or not drawn yet",
             Self::UncertifiedEdge => "a boundary edge with no certified curve",
             Self::UncertifiedBound => "a corner bound with no certified curve",
             Self::UnplacedParameter => "a boundary edge whose carrier places no parameter",
@@ -422,7 +422,7 @@ fn place<T: geom_brep::ScalarLanes>(
 type Corner<T> = (Leaving<T>, Leaving<T>);
 
 /// Each loop of `face`, as its edge half-edges in walk order. A face
-/// with no outline, or one holding a lone ring (a boundary point no
+/// with no outline, or one holding a point ring (a boundary point no
 /// corner reading here places), is unread.
 fn loops<T: Decide>(
     (body, face): (&Body<T>, FaceKey),
@@ -430,22 +430,24 @@ fn loops<T: Decide>(
     let lone = OverlapRefusal::Unread(OverlapUnread::LoneVertex);
     let f = body.face(face).ok_or(OverlapRefusal::StaleFace { face })?;
     let area = f.area_loops().map_err(|_| lone.clone())?;
-    if !area.lone_rings().is_empty() {
+    if !area.point_rings().is_empty() {
         return Err(lone);
     }
-    Ok(area.cycles().map(|(lp, _)| lp.cycle()).collect())
+    Ok(area
+        .cycles()
+        .map(|(lp, _)| lp.cycle_loop().cycle())
+        .collect())
 }
 
 /// The certified carrier and span of half-edge `he`'s edge.
 fn edge_span<T: Decide>(
     body: &Body<T>,
     he: HalfEdgeKey,
-) -> Result<(&geom::Curve3<T>, (T, T)), OverlapRefusal> {
-    edge_record(body, he).map(|(curve, _)| curve)
+) -> Result<(geom::Curve3<T>, (T, T)), OverlapRefusal> {
+    let (curve, _) = edge_record(body, he)?;
+    let edge = half_edge(body, he)?.edge;
+    Ok(crate::straight_edge::carrier_read(body, edge, curve))
 }
-
-/// A certified carrier and its span.
-type CarrierSpan<'a, T> = (&'a geom::Curve3<T>, (T, T));
 
 /// Half-edge `he`, one of a face's loops ([`loops`]): a miss is a torn
 /// body ([`OverlapUnread::TornBoundary`]).
@@ -457,14 +459,14 @@ fn half_edge<T: Decide>(
         .ok_or(OverlapRefusal::Unread(OverlapUnread::TornBoundary))
 }
 
-/// The certified carrier and span of half-edge `he`'s edge, and the
-/// edge's record. A record that does not resolve past a resolved face is
-/// a torn body ([`OverlapUnread::TornBoundary`]); a curve with no
-/// certificate is [`OverlapUnread::UncertifiedEdge`].
+/// The certified curve of half-edge `he`'s edge, and the edge's record. A
+/// record that does not resolve past a resolved face is a torn body
+/// ([`OverlapUnread::TornBoundary`]); a curve with no certificate is
+/// [`OverlapUnread::UncertifiedEdge`].
 fn edge_record<T: Decide>(
     body: &Body<T>,
     he: HalfEdgeKey,
-) -> Result<(CarrierSpan<'_, T>, &crate::entity::Edge), OverlapRefusal> {
+) -> Result<(&geom_brep::EdgeCurve<T>, &crate::entity::Edge), OverlapRefusal> {
     let edge = body.linked_edge(
         half_edge(body, he)?.edge,
         crate::entity::EntityId::HalfEdge(he),
@@ -474,7 +476,7 @@ fn edge_record<T: Decide>(
         .curve()
         .certified()
         .ok_or(OverlapRefusal::Unread(OverlapUnread::UncertifiedEdge))?;
-    Ok(((curve.carrier(), curve.params()), edge.record()))
+    Ok((curve, edge.record()))
 }
 
 /// The corner of `face` at its vertex `v`: each, where its loops pass `v`
@@ -536,15 +538,20 @@ fn half_plane<T: Decide>(
     he: HalfEdgeKey,
     p: Point3<T>,
 ) -> Result<Corner<T>, OverlapRefusal> {
-    let ((carrier, (t0, t1)), edge) = edge_record(body, he)?;
+    let (curve, edge) = edge_record(body, he)?;
+    let key = half_edge(body, he)?.edge;
+    let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(body, key, curve);
     let forward = edge.he_plus == he;
     let t = carrier
         .param_near(p, geom::mid_param(t0, t1))
         .ok_or(OverlapRefusal::Unread(OverlapUnread::UnplacedParameter))?;
     let d = carrier.deriv(t);
-    let (u, speed) = (d.normalize(), geom::carrier_speed::speed_at_any(carrier, t));
+    let (u, speed) = (
+        d.normalize(),
+        geom::carrier_speed::speed_at_any(&carrier, t),
+    );
     let unit = geom_core::UnitVec3::squared(if forward { d } else { -d });
-    let bend = match carrier {
+    let bend = match &carrier {
         geom::Curve3::Line(_) => Some(Vec3::new(T::zero(), T::zero(), T::zero())),
         geom::Curve3::Circle { .. } | geom::Curve3::Ellipse { .. } => {
             let dd = carrier.deriv2(t);
@@ -555,9 +562,7 @@ fn half_plane<T: Decide>(
     // The piece from `p` to a vertex: the edge's start at `t0`, its end
     // at `t1`.
     let torn = || OverlapRefusal::Unread(OverlapUnread::TornBoundary);
-    let (v0, v1) = body
-        .edge_vertices(half_edge(body, he)?.edge)
-        .ok_or_else(torn)?;
+    let (v0, v1) = body.edge_vertices(key).ok_or_else(torn)?;
     let vertex = |v| {
         body.get_vertex(v)
             .and_then(|d| body.get_point(d.point))
@@ -566,7 +571,7 @@ fn half_plane<T: Decide>(
     };
     let ends = (vertex(v0)?, vertex(v1)?);
     // cover-reader: refuses — each half's reach from the overlap point is read as bounds, and the half-plane side decides only where both bounds agree; the margin is monotone in the arm, so a bigger cover only turns agreement into a straddle, which refuses
-    let reaches = crate::cover::halves_reach(carrier, (t, (t0, t1)), p, ends);
+    let reaches = crate::cover::halves_reach(&carrier, (t, (t0, t1)), p, ends);
     Ok(Leaving::halves(unit, bend, reaches, forward))
 }
 
@@ -700,7 +705,7 @@ fn edge_witness<T: geom_brep::ScalarLanes>(
     for cycle in loops(x)? {
         for he in cycle {
             let (carrier, (t0, t1)) = edge_span(x.0, he)?;
-            let span = Span::new(carrier, (t0, t1));
+            let span = Span::new(&carrier, (t0, t1));
             let located = boundary.located(&span, band);
             if let Some(fault) = located.fault() {
                 keep(OverlapRefusal::Meeting(fault))?;
@@ -709,8 +714,7 @@ fn edge_witness<T: geom_brep::ScalarLanes>(
             // The ends sorted with the cuts, so a window's end at one is
             // one cut there.
             let mut cuts = [t0, t1].into_iter().chain(located.cuts()).collect();
-            let speed = geom::carrier_speed::speed_at_any(carrier, geom::mid_param(t0, t1));
-            if let Err(r) = sort_params(&mut cuts, speed, band) {
+            if let Err(r) = sort_params(&mut cuts, &span, band) {
                 keep(r)?;
                 continue;
             }
@@ -719,7 +723,7 @@ fn edge_witness<T: geom_brep::ScalarLanes>(
                 // A piece a member's window reaches is a witness only
                 // strictly inside `y`: its corner reading needs no cut of
                 // `y`'s boundary reaching it.
-                if let Some(u) = located.undecided_over((w[0], w[1]), speed, band) {
+                if let Some(u) = located.undecided_over(&span, (w[0], w[1]), band) {
                     match place(y, q, band) {
                         Ok(FaceContainment::In) => return Ok(true),
                         Ok(_) => keep(OverlapRefusal::Meeting(u.why))?,
@@ -738,16 +742,30 @@ fn edge_witness<T: geom_brep::ScalarLanes>(
     Ok(false)
 }
 
-/// `params` in ascending order, by decided differences metred at the
-/// carrier's `speed`: the scalars carry no order of their own. Two that
-/// read equal are one cut.
-fn sort_params<T: Decide>(params: &mut Vec<T>, speed: T, band: Band) -> Result<(), OverlapRefusal> {
+/// `params` of `span` in ascending order, by decided differences: the
+/// scalars carry no order of their own. Two that read equal are one cut,
+/// so the differences are metred at the span's greatest speed, and the
+/// arc between the two is no longer than the zero band. The converse is
+/// not claimed: two kept apart may bound a piece shorter than the band.
+/// Their order is the difference's sign, which any positive speed keeps,
+/// and such a piece costs a placement and no answer, since a witness
+/// rests on where the piece's middle point stands in `y`, past the band
+/// from its boundary, and never on the piece's length.
+fn sort_params<T: Decide>(
+    params: &mut Vec<T>,
+    span: &Span<'_, T>,
+    band: Band,
+) -> Result<(), OverlapRefusal> {
+    let speed = span.speed_sup();
     let mut out: Vec<T> = Vec::with_capacity(params.len());
     'next: for &p in params.iter() {
         let mut at = out.len();
         for (i, &q) in out.iter().enumerate() {
-            match crate::validate::decide(OverlapRead::CutOrder, Margin::of((p - q) * speed), band)
-            {
+            match crate::validate::decide(
+                OverlapRead::CutOrder,
+                Margin::metered_sup(p - q, speed),
+                band,
+            ) {
                 Ok(Sign::Negative) => {
                     at = i;
                     break;
@@ -862,5 +880,71 @@ mod piece_ranking {
             ),
             "with no corner meeting the piece, the corner in band refuses"
         );
+    }
+}
+
+/// **A face holding a point ring is unread** ([`crate::live`]): no corner
+/// reading here places a point the boundary only touches.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod point_ring_rows {
+    use super::*;
+    use crate::live::point_loop_rows::{SHAPES, grow, ringed};
+
+    #[test]
+    fn a_face_with_a_point_ring_is_unread_as_one_holding_a_lone_vertex() {
+        let (bare, face) = crate::test_support_fixtures::sphere_cap(0.5, geom_core::Tol::witness());
+        assert_eq!(loops((&bare, face)).unwrap().len(), 1, "the premise");
+        for shape in SHAPES {
+            let mut body = bare.clone();
+            let ring = ringed(&mut body, face, Point3::new(0.0, 0.8, -0.6));
+            grow(&mut body, ring, shape);
+            let got = loops((&body, face));
+            assert!(
+                matches!(got, Err(OverlapRefusal::Unread(OverlapUnread::LoneVertex))),
+                "{shape:?}: {got:?}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod slow_middle {
+    use geom_core::ladder::Evidence;
+    use geom_core::{Band, Point3, Tol};
+
+    use super::edge_witness;
+    use crate::boolean::holdings_rows::slow_edge;
+    use crate::test_support::{brick, face_facing};
+
+    /// **Two cuts of an edge are two wherever the edge is slow**: a
+    /// brick's straight top edge carried by `x = s³ + 0.005 s`, all but
+    /// stopped at its middle parameter, is crossed by a strip `100 ε`
+    /// wide where it runs a hundred times as fast. The edge's piece
+    /// inside the strip is a witness. Red where the cuts are metred at the
+    /// middle's speed, which reads the two as one and the piece as none.
+    #[test]
+    fn a_strip_across_an_edge_slow_at_its_middle_is_witnessed() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let end = 1.005;
+        let mut body = brick::<f64>((-end, end), (0.0, 1.0), (-1.0, 0.0), tol);
+        slow_edge(
+            &mut body,
+            [Point3::new(-end, 0.0, 0.0), Point3::new(end, 0.0, 0.0)],
+            0.005,
+        );
+        let strip = brick::<f64>(
+            (0.125, 0.125 + 100.0 * tol.eps()),
+            (-0.5, 0.5),
+            (-1.0, 0.0),
+            tol,
+        );
+        let x = face_facing(&body, 1.0);
+        let y = face_facing(&strip, 1.0);
+        let mut kept = Evidence::default();
+        let read = edge_witness(((&body, x), false), ((&strip, y), false), band, &mut kept);
+        assert!(matches!(read, Ok(true)), "{read:?}, {:?}", kept.refusal());
     }
 }

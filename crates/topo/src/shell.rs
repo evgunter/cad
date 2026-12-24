@@ -381,7 +381,7 @@ use geom_core::ladder::{
 };
 use geom_core::{
     Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, NOT_YET_ENDING, Real,
-    Sign, Tol,
+    Sign, Tol, WorkAllowance,
 };
 use slotmap::SecondaryMap;
 
@@ -746,6 +746,40 @@ pub enum ShellError<T: Real> {
 }
 
 impl<T: Real> ShellError<T> {
+    /// **The cap this refusal reached**, or `None` where more work is
+    /// not what it lacks: a wall's fit, at the cavity or at a rim's lift
+    /// ([`ReplaceFaceError::capped`]), and the one question under this
+    /// verb that spends an allowance.
+    #[must_use]
+    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
+        match self {
+            Self::Face { error, .. } | Self::Lift { error, .. } => error.capped(),
+            Self::Band { .. }
+            | Self::Thickness { .. }
+            | Self::NoSolid
+            | Self::Roles { .. }
+            | Self::Partition { .. }
+            | Self::WallClearance { .. }
+            | Self::OffsetsCross { .. }
+            | Self::CavityCrosses { .. }
+            | Self::CavityUncertified { .. }
+            | Self::ChartSenseMixed { .. }
+            | Self::OpenFaceStale { .. }
+            | Self::OpenFaceRepeated { .. }
+            | Self::OpenFacesExhaustShell { .. }
+            | Self::OpenFacesDisconnect { .. }
+            | Self::OpenFaceChartPartial { .. }
+            | Self::Insert { .. }
+            | Self::OpenFaceRimNotExpressible { .. }
+            | Self::Rim { .. }
+            | Self::Escalated { .. }
+            | Self::RimSeamMixed { .. }
+            | Self::Join { .. }
+            | Self::Carry { .. } => None,
+            Self::NotValid { findings } => findings.capped(),
+        }
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
@@ -811,8 +845,8 @@ impl<T: Real> ShellError<T> {
                 f,
                 "whether the thin solid's inner walls stay clear of each other could not be \
                  certified: {}. {}",
-                cavity_refusal_said(refusal),
-                cavity_refusal_ending(refusal)
+                embedding_refusal_said(refusal),
+                embedding_refusal_ending(refusal, WALL_OR_GEOMETRY)
             ),
             Self::ChartSenseMixed { .. } => write!(
                 f,
@@ -925,10 +959,11 @@ const THINNER_WALL: &str = "use a thinner wall";
 /// The lever of every refusal the wall or the geometry answers.
 const WALL_OR_GEOMETRY: &str = "change the wall thickness, or move the geometry";
 
-/// A refusal of the cavity's self-intersection question in words, its
+/// A refusal of an op's embedding question over the walls it moved (the
+/// cavity's here, a drafted wall's in [`crate::draft`]) in words, its
 /// faces unnamed: the payload names them, and they are keys the user
 /// never saw.
-fn cavity_refusal_said(
+pub(crate) fn embedding_refusal_said(
     refusal: &crate::clearance::EngineRefusal,
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
@@ -972,11 +1007,11 @@ fn cavity_refusal_said(
             arm.name()
         )
         .into(),
-        R::OpensWithinBand { .. } => {
-            "two walls meet at a corner where they open within the ambiguity band of each \
-             other, and the certificate cannot part them there"
-                .into()
-        }
+        R::TangentContact { radius, failed, .. } => format!(
+            "two walls leave what they share along one tangent ray, and at a point of it {}",
+            failed.clause(*radius)
+        )
+        .into(),
         R::CollapsedChart { .. } => {
             "a wall's chart collapses a side to a point the certificate does not read there".into()
         }
@@ -985,27 +1020,31 @@ fn cavity_refusal_said(
              there"
                 .into()
         }
-        R::EmptyScope { .. } => "the cavity has no face".into(),
+        R::EmptyScope { .. } => "no wall was put to it".into(),
         R::BoxDependent { .. } => {
-            "an upper bound's pair was confirmed at one point only, which the cavity's \
-             question never asks"
+            "an upper bound's pair was confirmed at one point only, which this question \
+             never asks"
                 .into()
         }
         R::MaterialUnread { .. } => {
-            "a part of one side was not read against the other's material, which the \
-             cavity's question never asks"
+            "a part of one side was not read against the other's material, which this \
+             question never asks"
                 .into()
         }
     }
 }
 
-/// The ending of a refusal of the cavity's self-intersection question:
-/// a refinement the band or a budget stopped is the geometry's lever, a
+/// The ending of a refusal of an op's embedding question over
+/// faces it moved (the cavity's here, a drafted wall's in
+/// [`crate::draft`]):
+/// a refinement the band or a budget stopped is ended by the op's
+/// own `lever`, a
 /// carrier or touching pair no certificate reads yet is not yet built,
 /// and a scope with no face or a chart that did not evaluate is the
 /// op's defect, since the op built every chart it hands the engine.
-fn cavity_refusal_ending(
+pub(crate) fn embedding_refusal_ending(
     refusal: &crate::clearance::EngineRefusal,
+    lever: &str,
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
@@ -1013,12 +1052,12 @@ fn cavity_refusal_ending(
         | R::BandGap { .. }
         | R::BracketBudget { .. }
         | R::Budget { .. }
-        | R::WitnessUnverified { .. } => format!("Recourse: {WALL_OR_GEOMETRY}").into(),
-        R::Unsupported { .. }
-        | R::Uncertified { .. }
-        | R::OpensWithinBand { .. }
-        | R::CollapsedChart { .. } => NOT_YET_ENDING.into(),
-        // The cavity asks the strict question, which has no upper bound
+        | R::WitnessUnverified { .. }
+        | R::TangentContact { .. } => format!("Recourse: {lever}").into(),
+        R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
+            NOT_YET_ENDING.into()
+        }
+        // An embedding is the strict question, which has no upper bound
         // to prove, so a pointwise-only proof is the engine's defect.
         R::PoisonEnclosure { .. }
         | R::EmptyScope { .. }
@@ -1134,6 +1173,8 @@ impl<T: Real> AsShelled<'_, T> {
             R::Fit {
                 error:
                     F::BoundNotFinite {
+                        out,
+                        open,
                         d,
                         tolerance,
                         best: None,
@@ -1142,9 +1183,28 @@ impl<T: Real> AsShelled<'_, T> {
                 ..
             } => write!(
                 f,
-                "no refinement of the offset surface's fit could bound its error for a wall {} m \
-                 thick, so it cannot be certified to {tolerance} m. Recourse: use a thicker wall",
+                "{}, for a wall {} m thick, so it is not certified to {tolerance} m. Recourse: \
+                 use a thicker wall",
+                geom_brep::offset_fit::stopped_open(*out, *open),
                 d.abs()
+            ),
+            R::Fit {
+                error:
+                    F::OpenAtWall {
+                        capped,
+                        open,
+                        d,
+                        tolerance,
+                        ..
+                    },
+                ..
+            } => write!(
+                f,
+                "{}, for a wall {} m thick, so it is not certified to {tolerance} m. Recourse: \
+                 {}, or use a thicker wall",
+                geom_brep::offset_fit::stopped_open(Some(capped.ran_out()), *open),
+                d.abs(),
+                capped.lever()
             ),
             // The thickness gate passes only a finite, positive wall, and
             // the tolerance is the run's witness.
@@ -1642,6 +1702,10 @@ pub struct ShellRetired {
 /// the witness travels down the offset chain and the number is read
 /// once, at the site that classifies the residual.
 ///
+/// `allowance` is what the call lets such a fit's refinement spend
+/// ([`WorkAllowance`]): it decides whether a cavity comes back, and never
+/// which.
+///
 /// The operand is a finished body (module docs, "The operand is at
 /// rest"): an inside-out or stale-row body refuses where it is gated,
 /// at the scalar's finish ([`crate::finish`](fn@crate::finish)), and never reaches the verb.
@@ -1665,11 +1729,12 @@ pub fn shell<F: crate::FinishedBody>(
     body: &F,
     thickness: F::Scalar,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<Shelled<F::Scalar>, ShellError<F::Scalar>>
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    shell_open(body, thickness, &[], tol)
+    shell_open(body, thickness, &[], tol, allowance)
 }
 
 /// The opened hollow: [`shell`], then the designated faces re-authored
@@ -1700,11 +1765,12 @@ pub fn shell_open<F: crate::FinishedBody>(
     thickness: F::Scalar,
     open_faces: &[FaceKey],
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<Shelled<F::Scalar>, ShellError<F::Scalar>>
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    shell_open_at(body, thickness, open_faces, tol)
+    shell_open_at(body, thickness, open_faces, tol, allowance)
 }
 
 /// [`shell_open`] at its scalar: the body of the door
@@ -1716,6 +1782,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     thickness: T,
     open_faces: &[FaceKey],
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<Shelled<T>, ShellError<T>> {
     let body: &Body<T> = operand;
     let mut naming = ShellNaming::default();
@@ -1945,6 +2012,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 &moves,
                 band,
                 tol,
+                allowance,
                 false,
             ),
         };
@@ -2229,7 +2297,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             ),
             OffsetDoor::Planar | OffsetDoor::General => {
                 crate::offset_general::offset_surfaces_together_staged(
-                    &mut out, &moves, band, tol, false,
+                    &mut out, &moves, band, tol, allowance, false,
                 )
             }
         };
@@ -4058,30 +4126,30 @@ fn re_anchored<T: geom_brep::ScalarLanes>(
         kept_before
     };
     if let geom_brep::EdgeDescriptionSpec::OnPair { pair, declared } = kept.description {
-        kept.description = body
-            .reask_on(
-                pair,
-                crate::edge_faces(body, edge),
-                &kept.carrier,
-                (kept.param_start, kept.param_end),
-                declared,
-                band,
-            )
-            .map_err(|refusal| rim_seam_refusal(edge, refusal))?;
+        kept.description = Body::reask_on(
+            &crate::wedge_reach::FacePoints::of(body),
+            pair,
+            crate::edge_faces(body, edge),
+            &kept.carrier,
+            (kept.param_start, kept.param_end),
+            declared,
+            band,
+        )
+        .map_err(|refusal| rim_seam_refusal(edge, refusal))?;
     }
     // An image is asked the same over the kept stretch, as every door
     // that keeps one is. Every edge re-anchored here is a seam of the
     // designated chart, with both faces on its one surface key, which
     // the rule leaves alone, so no input reaches its demand here.
     if let geom_brep::EdgeDescriptionSpec::Chart { wrap: false, .. } = kept.description
-        && let Some(description) = body
-            .reask_chart_on(
-                edge,
-                &kept.carrier,
-                (kept.param_start, kept.param_end),
-                band,
-            )
-            .map_err(|refusal| rim_seam_refusal(edge, refusal))?
+        && let Some(description) = Body::reask_chart_on(
+            &crate::wedge_reach::FacePoints::of(body),
+            edge,
+            &kept.carrier,
+            (kept.param_start, kept.param_end),
+            band,
+        )
+        .map_err(|refusal| rim_seam_refusal(edge, refusal))?
     {
         kept.description = description;
     }
@@ -5243,13 +5311,12 @@ fn edge_box_in<T: Decide>(
     }
 }
 
-/// The `(u, v)` box of `frame` holding `cover`: its box in the frame's
-/// rows, about the frame's origin.
+/// The `(u, v)` box of `frame` holding `cover`: its range along each
+/// in-plane row, from the frame's origin.
 fn cover_box_in<T: Decide>(cover: &geom::cover::Cover<T>, frame: &InPlane<T>) -> [(T, T); 2] {
-    let (lo, hi) = cover.box_in(&geom::cover::BoxAxes::Rows([frame.u, frame.v, frame.n]));
-    let o = frame.origin - geom_core::Point3::origin();
-    let (ou, ov) = (o.dot(frame.u), o.dot(frame.v));
-    [(lo.x - ou, lo.y - ov), (hi.x - ou, hi.y - ov)]
+    let (ulo, uhi) = cover.range_along(frame.origin, frame.u);
+    let (vlo, vhi) = cover.range_along(frame.origin, frame.v);
+    [(ulo, vlo), (uhi, vhi)]
 }
 
 /// Do the two footprints overlap when both are projected into `a`'s
@@ -5400,7 +5467,7 @@ fn moved_walls_cross<T: Decide>(
 /// overlap along the line their planes share, away from every moved
 /// edge they share, or `None` when they clear, are parallel to the
 /// band, or meet only where they are joined.
-fn walls_cross<T: Decide>(
+pub(crate) fn walls_cross<T: Decide>(
     a: &MovedWall<T>,
     b: &MovedWall<T>,
     band: Band,
@@ -5507,8 +5574,8 @@ fn walls_cross<T: Decide>(
 
 /// One moved planar face as [`moved_walls_cross`] reads it: its plane,
 /// its boundary edges, its vertices and the box holding its boundary.
-struct MovedWall<T: Real> {
-    face: FaceKey,
+pub(crate) struct MovedWall<T: Real> {
+    pub(crate) face: FaceKey,
     solid: SolidKey,
     origin: geom_core::Point3<T>,
     normal: geom_core::Vec3<T>,
@@ -5834,15 +5901,15 @@ impl<T: Decide> MovedWall<T> {
     }
 }
 
-/// Every planar face of the moved `cavity`, read for
-/// [`moved_walls_cross`].
+/// Every planar face of `body`, read for [`walls_cross`]: a shell's moved
+/// cavity, or a drafted part, whose faces have not all moved.
 #[track_caller]
-fn moved_walls<T: Decide>(
-    cavity: &Body<T>,
+pub(crate) fn moved_walls<T: Decide>(
+    body: &Body<T>,
     partition: &crate::offset_together::Scope,
 ) -> Vec<MovedWall<T>> {
     let mut out = Vec::new();
-    for view in cavity.face_views() {
+    for view in body.face_views() {
         let face = view.key();
         let geom::Surface::Plane { frame, .. } = view.expect_described() else {
             continue;
@@ -5856,21 +5923,21 @@ fn moved_walls<T: Decide>(
             let ends: Vec<(VertexKey, geom_core::Point3<T>)> = cycle
                 .iter()
                 .map(|&he| {
-                    let h = proven(&cavity.half_edges, he, EntityId::HalfEdge);
-                    let at = cavity.linked_vertex_point(h.start, EntityId::HalfEdge(he), "start");
+                    let h = proven(&body.half_edges, he, EntityId::HalfEdge);
+                    let at = body.linked_vertex_point(h.start, EntityId::HalfEdge(he), "start");
                     (h.start, at)
                 })
                 .collect();
             for (i, &he) in cycle.iter().enumerate() {
-                let h = proven(&cavity.half_edges, he, EntityId::HalfEdge);
-                let edge = cavity.linked_edge(h.edge, EntityId::HalfEdge(he), "edge");
+                let h = proven(&body.half_edges, he, EntityId::HalfEdge);
+                let edge = body.linked_edge(h.edge, EntityId::HalfEdge(he), "edge");
                 let (start, end) = (ends[i], ends[(i + 1) % ends.len()]);
                 let certified = edge.certified();
                 // The edge's cover (`boolean::crate::cover::edge_cover_linked`):
                 // `None` for null scaffolding, a chord the wall's own
                 // vertices below hold.
                 // cover-reader: prunes — each wall's box from its edges' covers: walls whose boxes are apart are never read for a crossing; a bigger box costs that reading and lengthens its lever
-                let cover = match crate::cover::edge_cover_linked(cavity, edge) {
+                let cover = match crate::cover::edge_cover_linked(body, edge) {
                     Err(crate::cover::EdgeUncovered::Scaffold) => None,
                     other => Some(other),
                 };
@@ -5896,7 +5963,7 @@ fn moved_walls<T: Decide>(
                             | geom::Curve3::Nurbs(_)
                             | geom::Curve3::Periodic(_) => EdgeArc::Arc(ArcPiece::along(
                                 curve.carrier(),
-                                geom::carrier_speed::speed_range(curve.carrier()).1,
+                                geom::carrier_speed::speed_sup(curve.carrier()),
                                 cover
                                     .as_ref()
                                     .and_then(|c| c.as_ref().ok())
@@ -5948,7 +6015,7 @@ fn moved_walls<T: Decide>(
             face,
             solid: partition.solid_of(face).unwrap_or_else(|| {
                 unreachable!(
-                    "{face:?} is in no solid's walk: the cavity is a clone of the operand, so \
+                    "{face:?} is in no solid's walk: the body is a clone of the operand, so \
                      the operand's partition walks every face of it"
                 )
             }),
@@ -5971,7 +6038,7 @@ const ARC_SPLIT_BUDGET: usize = 1024;
 
 /// Are the two walls' boxes definitely apart on some axis? `false` on
 /// any ambiguity, which reads the pair.
-fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> bool {
+pub(crate) fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> bool {
     let apart = |gap: T| {
         matches!(
             decide(ShellRead::MovedWallsApart, Margin::of(gap), band),
@@ -6763,7 +6830,7 @@ mod tests {
                     end,
                     curve: EdgeArc::Arc(ArcPiece::along(
                         carrier,
-                        geom::carrier_speed::speed_range(carrier).1,
+                        geom::carrier_speed::speed_sup(carrier),
                         carrier
                             .cover_over(geom::cover::ParamWindow::new(params.0, params.1))
                             .ok()
@@ -7294,7 +7361,7 @@ mod tests {
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let stale = FaceKey::default();
         assert!(matches!(
-            shell_open(&finished("the brick", body, tol), 0.1, &[stale], tol),
+            shell_open(&finished("the brick", body, tol), 0.1, &[stale], tol, geom_core::WorkAllowance::ONE),
             Err(ShellError::OpenFaceStale { face }) if face == stale
         ));
     }
@@ -7361,6 +7428,31 @@ mod tests {
             "a held weight"
         );
     }
+
+    /// **The cavity's sentence for a tangent contact says which reading
+    /// failed**: each [`crate::clearance::TangentReading`] in its own
+    /// words, the depth's alone naming ε. Red if a sign failure is said as
+    /// a crossing deeper than ε.
+    #[test]
+    fn a_tangent_contacts_cavity_sentence_says_which_reading_failed() {
+        use crate::clearance::{EngineRefusal, SharedCell, TangentReading as T};
+        for (failed, radius, phrase) in [
+            (T::Unread, f64::INFINITY, "no certified enclosure"),
+            (T::NotOneSign, f64::INFINITY, "is not one sign"),
+            (T::AgainstTheParting, 1.0, "bends against the way they part"),
+            (T::Deep, 1.0, "deeper than ε"),
+        ] {
+            let said = embedding_refusal_said(&EngineRefusal::TangentContact {
+                a: crate::FaceKey::default(),
+                b: crate::FaceKey::default(),
+                shared: SharedCell::Vertex(crate::VertexKey::default()),
+                radius,
+                failed,
+            });
+            assert!(said.contains(phrase), "{failed:?}: {said}");
+            assert_eq!(said.contains("ε"), failed == T::Deep, "{failed:?}: {said}");
+        }
+    }
 }
 
 /// **The shell's gate reads the records its carry lands.**
@@ -7380,7 +7472,7 @@ mod gate_reads_carried_records {
     fn the_shell_refuses_a_carried_record_its_gate_does_not_confirm() {
         let tol = Tol::witness();
         let operand = kiss_holding_a_false_record(tol);
-        match shell(&operand, 0.1, tol) {
+        match shell(&operand, 0.1, tol, geom_core::WorkAllowance::ONE) {
             Err(ShellError::NotValid { findings }) => {
                 assert!(the_false_record_alone(&findings), "{findings:?}");
             }
@@ -7403,7 +7495,7 @@ mod gate_reads_carried_records {
             .map(|(a, _)| a)
             .next()
             .expect("the fixture's face-face record");
-        match shell_open(&operand, 0.1, &[open], tol) {
+        match shell_open(&operand, 0.1, &[open], tol, geom_core::WorkAllowance::ONE) {
             Err(ShellError::Carry { refusal }) => assert!(
                 format!("{refusal:?}").starts_with("Unread { record: 1,"),
                 "{refusal:?}"

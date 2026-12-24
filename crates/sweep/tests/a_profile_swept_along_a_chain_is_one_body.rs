@@ -318,27 +318,21 @@ fn a_corner_refuses_a_section_across_or_inside_its_axis() {
 
 /// **A body whose distant legs meet is refused at its finish**: three
 /// quarters of a turn of radius 1 bring the path back across its own
-/// first leg, and the last leg runs through it.
-///
-/// Pinned red at what main produces, a body that finishes: no tier reads
-/// a solid crossing itself yet,
-/// work/lathe/self-overlapping-spines-build-and-validate.md. The pin goes
-/// red the day the finish refuses.
+/// first leg, and the last leg runs through it. The legs' flat side faces
+/// lie in one plane and are one face, whose boundary crosses itself: tier 3
+/// refuses it. (Two legs that meet with no such face between them are read
+/// by no tier: work/lathe/self-overlapping-spines-build-and-validate.md.)
 #[test]
 fn a_chain_whose_legs_meet_refuses_at_its_finish() {
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "a chain whose legs meet",
-        &["legs that meet do not finish: Ok(PathSwept"],
-        || match path_sweep::<f64>(
-            &validated(vec![square(-0.5)]),
-            &[line(4.0), turn(1.0, 1.5 * PI), line(2.0)],
-            tol(),
-        ) {
-            Err(PathSweepError::NotFinished { .. }) => {}
-            other => panic!("legs that meet do not finish: {other:?}"),
-        },
+    let refused = path_sweep::<f64>(
+        &validated(vec![square(-0.5)]),
+        &[line(4.0), turn(1.0, 1.5 * PI), line(2.0)],
+        tol(),
+    );
+    assert!(
+        matches!(&refused, Err(PathSweepError::NotFinished { .. }))
+            && format!("{refused:?}").contains("LoopCrossesItself"),
+        "legs that meet do not finish: {refused:?}"
     );
 }
 

@@ -244,7 +244,7 @@ pub enum PlaneNurbsRefusal {
     /// or overrun its arc's end.
     TubeNotOneArc {
         /// How many rungs were read whole, as graphs, and not proved one
-        /// arc; one passed by is not counted ([`SsiError::TubeNotOneArc`]).
+        /// arc; one not read whole is not counted ([`SsiError::TubeNotOneArc`]).
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -2652,10 +2652,9 @@ fn identity_bracket<T: Decide>(lo: f64, hi: f64, identity: impl FnOnce(&dyn Fn(T
 /// **Limb 2's and the touch's symbolic identity** ([`limb2_enclosure_as`],
 /// [`tangent_touch_limb`]): the residual of the carrier's own description
 /// against each of `operands`, with the carrier's parameter free (`free`
-/// mints it). Each operand is read as the composite reads it, its frame
-/// made orthonormal ([`crate::pcurve_cache::orthonormal_chart`], the
-/// operand itself at an enclosure scalar), so each
-/// residual is of the surface the margin bounds the distance from; its
+/// mints it). Each operand is read as the composite reads it, through the
+/// rotation its frame holds, so each residual is of the surface the
+/// margin bounds the distance from; its
 /// implicit form ([`crate::implicit::implicit_residual`]) vanishes
 /// exactly on that surface.
 ///
@@ -2688,15 +2687,11 @@ fn free_residual<T: Decide>(
     operands: &[&Surface<T>],
     free: &dyn Fn(T) -> T,
 ) -> T {
-    let twins: Vec<Surface<T>> = operands
-        .iter()
-        .map(|s| crate::pcurve_cache::orthonormal_chart(s))
-        .collect();
     let at = |t: T| {
         let p = carrier.eval(free(t));
-        twins
+        operands
             .iter()
-            .map(|twin| crate::implicit::implicit_residual(twin, p))
+            .map(|operand| crate::implicit::implicit_residual(operand, p))
             .collect::<Vec<T>>()
     };
     let residuals: Vec<T> = match carrier {
@@ -3168,7 +3163,7 @@ pub enum AnalyticRung3Refusal {
     /// proved to hold one arc spanning the carrier and nothing else.
     TubeNotOneArc {
         /// How many rungs were read whole, as graphs, and not proved one
-        /// arc; one passed by is not counted ([`SsiError::TubeNotOneArc`]).
+        /// arc; one not read whole is not counted ([`SsiError::TubeNotOneArc`]).
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -5140,7 +5135,7 @@ mod tests {
             point,
             (
                 Ok(()),
-                vec![(crate::WithinBandRead::Within.key(), Sign::Zero); 2]
+                vec![(crate::WithinBandRead::Within.erased(), Sign::Zero); 2]
             )
         );
         assert_eq!(boxed, Some(point.1), "one record");

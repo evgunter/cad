@@ -81,7 +81,7 @@ fn dipping(along: f64, sin: f64) -> Curve3<f64> {
 /// What `cross` reads of the span of [`dipping`] from `from` zero bands
 /// along: its meetings' places, or, where it refuses, the predicate of the
 /// one reading every window of the refusal quotes.
-fn read(along: f64, sin: f64, from: f64) -> Result<Vec<(OnSpan<f64>, f64)>, &'static str> {
+fn read(along: f64, sin: f64, from: f64) -> Result<Vec<(OnSpan<f64>, f64)>, geom_core::Predicate> {
     let c = dipping(along, sin);
     match cross(&Span::new(&c, (from * eps(), 1.0)), &plane_z(), band()) {
         Ok(found) => Ok(found
@@ -98,7 +98,7 @@ fn read(along: f64, sin: f64, from: f64) -> Result<Vec<(OnSpan<f64>, f64)>, &'st
                 .collect();
             match quoted.as_slice() {
                 [Some(predicate), rest @ ..] if rest.iter().all(|p| p == &Some(*predicate)) => {
-                    Err(predicate)
+                    Err(*predicate)
                 }
                 _ => panic!("along {along}, sin {sin}: one reading quoted, got {refusal:?}"),
             }
@@ -393,10 +393,11 @@ fn chord(lift: f64) -> Curve3<f64> {
 ///
 /// And a circle of radius 1 touching the plane `z = 0` at the run's
 /// middle, the run's ends `5ε` up: not on. Red where the bound drops the
-/// curve's own curvature. On a cone, which has no distance here, no run
-/// is.
+/// curve's own curvature. On a cone no circle's run is read, its own rim's
+/// among them.
 #[test]
 fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
+    use super::carrier_distance::{RunReading, run_reading};
     let z = eps();
     let half = |dip: f64| (2.0 * dip * z).sqrt();
     for (surface, label) in [(sphere(1.0), "sphere"), (wall(1.0), "wall")] {
@@ -473,14 +474,18 @@ fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
     );
     let cone = Surface::Cone {
         frame: frame(),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
-    assert!(!run_on(
-        &cone,
-        &chord(0.0),
-        Run { root: -z, end: z },
-        band()
-    ));
+    let rim = Curve3::circle(
+        Point3::new(0.0, 0.0, 1.0),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let run = Run { root: -z, end: z };
+    assert!(crate::implicit_residual(&cone, rim.eval(z)).abs() < 0.1 * z);
+    assert_eq!(run_reading(&cone, &rim, run, band()), RunReading::Unread);
+    assert!(!run_on(&cone, &rim, run, band()));
 }
 
 /// **Where only the 1-Lipschitz bound reads, it reads the whole reach**:
@@ -838,26 +843,29 @@ fn a_run_whose_middle_is_on_the_surface_is_not_read_as_staying_by_it() {
 }
 
 /// **A cone's bend is charged to a piece's bound** (re-read of PR 9799). A
-/// line touches the cone of half angle `π/4` at slant `√2` and runs round
-/// it, square to the ruling: its middle is on the cone with no slope, and `s`
+/// circle of 10 m, in the tangent plane of the cone of half angle `π/4`,
+/// touches the cone at slant `√2`, square to the ruling: its middle is on the cone with no slope, and `s`
 /// along it stands some `0.35·s²` off. The run's ends stand four zero bands
 /// off, in the gap, so no end answers: the run is undecided.
 ///
 /// Mutant: a cone read with no reach, so with no curl in a piece's bound,
 /// red (`Stays`).
 #[test]
-fn a_line_touching_a_cone_is_not_read_as_staying_on_it() {
+fn a_circle_touching_a_cone_is_not_read_as_staying_on_it() {
     use super::carrier_distance::{Between, between};
     let cone = Surface::Cone {
         frame: frame(),
         half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
-    let line = Curve3::line(
-        Point3::new(1.0, 0.0, 1.0),
-        geom::stated_direction(Vec3::unit_y()),
+    let ruling = Vec3::new(1.0, 0.0, 1.0) * core::f64::consts::FRAC_1_SQRT_2;
+    let circle = Curve3::circle(
+        Point3::new(1.0, 0.0, 1.0) + ruling * 10.0,
+        ruling.cross(Vec3::unit_y()),
+        geom_core::Size::fixture(10.0),
+        ruling * -1.0,
     );
-    let end = (4.0 * 2.0 * core::f64::consts::SQRT_2 * band().zero()).sqrt();
-    let got = between(&cone, &line, (-end, end), band());
+    let end = 0.1 * (4.0 * 2.0 * core::f64::consts::SQRT_2 * band().zero()).sqrt();
+    let got = between(&cone, &circle, (-end, end), band());
     assert!(matches!(got, Between::Undecided(Some(_))), "{got:?}");
 }
 

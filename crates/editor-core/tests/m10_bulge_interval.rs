@@ -88,8 +88,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// - `pcurve_chart_azimuth_frame` 6/0/0/14 -> 12/0/0/26,
 ///   `geom_brep::ChartClass::Orientation` 0/0/0/6 -> 0/0/0/12 and
 ///   `geom_brep::ChartClass::RadialMoving` 8/0/0/6 -> 14/0/0/12: check 4
-///   re-derives each row's image (on the chart's orthonormal twin,
-///   which on these literal frames is the frame itself), so the
+///   re-derives each row's image (on the stored chart), so the
 ///   derivation's decisions are taken twice.
 /// - `geom_brep::EnvelopeRead::MapResidual` 0/0/28/98 -> 0/0/18/0: on a harmonic row the
 ///   schedule is check 4's cross-check, run on the witness lane and not
@@ -344,6 +343,7 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     // it, its measure does not), one numeric decision; and each edge's
     // certification asks it of the edge first, 36 more.
     (geom_brep::SessionBoxRead::Reach.erased(), [0, 37]),
+    (geom_brep::SessionBoxRead::StoredReach.erased(), [0, 46]),
     (sweep::CosurfaceRead::SideCylinders.erased(), [2, 0]),
     (sweep::CosurfaceRead::SidePlanes.erased(), [0, 2]),
     // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
@@ -591,6 +591,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // decision; and each edge's certification asks it of the
             // edge first, 24 more.
             (geom_brep::SessionBoxRead::Reach.erased(), [0, 25]),
+            (geom_brep::SessionBoxRead::StoredReach.erased(), [0, 34]),
             (sweep::CosurfaceRead::SideCylinders.erased(), [2, 0]),
             // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
             // the extrude mints each curved wall's radius through it

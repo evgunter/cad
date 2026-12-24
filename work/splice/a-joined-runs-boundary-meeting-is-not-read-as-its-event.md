@@ -2,12 +2,10 @@
 id: a-joined-runs-boundary-meeting-is-not-read-as-its-event
 kind: issue
 title: a joined run the face's boundary cuts between a root on the face and its end refuses: the boundary meeting's on-edge event is not read
-status: parked
+status: open
 opened: 2026-12-21
 priority: P1
 cost: M
-design: true
-blocked_on: [10433]
 ---
 
 
@@ -29,6 +27,20 @@ Each witness below is pinned to the typed refusal this row owes, and moves when 
   - `the_spline_count_reads_a_joined_end_through_the_trim`: a cubic over the same edge, started `18K·ε` outside it (`SplineCrossingUnsettled`).
   - `a_joined_ends_searched_root_reads_at_a_dual_as_its_base_build`: the same cubic at `Dual64`, which refuses as its base build does.
 - Bodies: the tilted needle of `topo::a_corner_reads_only_its_own_sectors::an_unglued_pair_parallel_at_the_arm_refuses_on_the_arms_tilt`, tilt `(0.6, −0.8)`, span `(30°, 60°)`: its three `A`-first cells (`A ∪ B`, `A ∩ B`, `A ∖ B`) at every θ the row reads. `A`'s far long edge ends in band of `B`'s top off the face and stays in band past `B`'s `60°` edge into it. Each refuses `CurvedPierceUnsupported { operand: A }` (`assert_the_far_edges_run_refused`). On main they answer the corner's crossing refusal, as the `B`-first cells still do.
+- A block's edge ending at a cone's wall, at ε 1e-9: `B ∖ A` of the frustum `A` (1 m in radius at the bottom, 1 m tall, its wall leaning in by the angle below) and the block `B` (0.3 × 0.3 × 0.4 m). `B`'s 0.4 m edge comes down the wall in the ruling's plane at the sine below, ends half a zero band outside (+) or inside (−) the wall, and ends as far past the bottom rim as it runs from its crossing of the cone, so the rim lies between the two. `B` is turned about that edge by 0.4 rad and the quarter turns below. The six, all right on main before a cone's runs were read (their volumes match an integration by chords), where the crossing was split at its own place:
+
+  | wall | sine | end | quarter turns |
+  |---|---|---|---|
+  | 0.2 rad | 1e-3 | +0.5ε | 1 |
+  | 0.2 rad | 1e-3 | −0.5ε | 3 |
+  | 0.7 rad | 1e-2 | +0.5ε | 1 |
+  | 0.7 rad | 1e-2 | −0.5ε | 3 |
+  | 0.7 rad | 1e-3 | +0.5ε | 1 |
+  | 0.7 rad | 1e-3 | −0.5ε | 3 |
+
+  On a cylinder (the wall leaning by nothing) the same poses refuse the same way, as they did there already. The two at 0.7 rad and a sine of 1e-2 are lost at ε 1e-6 and 1e-12 as well; main refused the others there. The first of those two is pinned by `sweep`'s `a_block_edge_ending_at_a_cones_wall_beside_its_rim::a_rim_between_the_crossing_and_the_edges_end_refuses_typed`.
+
+  **What the six say is wrong about the place.** They refuse as `CurvedPierceUnsupported { trim: None }`, whose message says that the edge touches or crosses the curved face "away from that face's edges". The event is at one of those edges, the bottom rim, `0.5ε` over the sine from the block edge's end (some 50ε at a sine of 1e-2). Its recourse, to move the geometry, does work. The same pose at a cylinder says the same.
 
 ## The mirror case, silent
 
@@ -45,3 +57,7 @@ Whether the boundary meeting between the root and the end can be handed back fro
 
 - 2026-12-23 — P1, from P2: measured poses refuse, and
   `crates/geom-brep/README.md` C5 states the gap beside its rule.
+
+## Ruled (Ev, PR 10433, 2026-12-24: "sounds good!")
+
+Where the span meets a member of the face's boundary on the run between a joined root and its end, apart from the end, it meets that member there and is split there, whichever side of the boundary the root falls on; each piece's end owns what its own run joins. C5's crossing-side clause in `crates/geom-brep/README.md` now says so. The build owns the face reading's joined path (`walk_joined`, `RunRead::toward_end`, `RUN_PAST_THE_BOUNDARY`), reading the boundary pass's meetings with their member and place as `on_the_trim` does for an inside crossing; the designers' notes on the silent siblings (a boundary meeting past the root, away from the end; a root inside a boundary meeting's own window) are in the SPLICE log's 2026-12-24 entry, and the build covers them under the same rule.

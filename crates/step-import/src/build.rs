@@ -15,8 +15,10 @@
 //!    periodic face's wrap edge, or a curve one surface holds.
 //! 2. **Carriers.** Each description's carrier is constructed at the run's
 //!    ε: the section nearest the printed carrier ([`topo::section_near`],
-//!    the pair section for the pairs it serves), the tangent locus
-//!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`]),
+//!    the pair section for the pairs it serves,
+//!    [`geom_brep::crossing_section_circles`] first), the tangent locus
+//!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`],
+//!    [`geom_brep::shared_section_circle`]),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
 //!    seam generator. The printed carrier is then read on the built one
 //!    over its trim ([`description_gap`]): certified by locus where an arm
@@ -42,11 +44,12 @@ use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
 use geom_brep::{ChartLine, Pcurve};
+use geom_core::interval::max_bound;
 use geom_core::k_stats::decide;
 use geom_core::{Margin, Point3, Sign, Tol, Vec3};
 
 use crate::entities::{EdgeSpec, FaceSpec, SolidSpec, SurfaceRecord};
-use crate::error::{BuiltEntity, StepImportError};
+use crate::error::{BuildQuestion, BuiltEntity, StepImportError};
 use crate::interpret::Reading;
 use crate::interpret::{FileBand, Read};
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
@@ -70,6 +73,9 @@ pub(crate) enum Description {
     Intersection,
     /// The tangential contact of the two surfaces.
     Tangent,
+    /// The section circle two tube walls share, a row of both their
+    /// charts ([`geom_brep::shared_section_circle`]).
+    SharedRow,
     /// A spline wall's iso, a boundary column or row or an interior row
     /// a plane holds ([`level_iso`]): its chart image on the built
     /// carrier's parameter.
@@ -308,7 +314,7 @@ pub(crate) fn build<'a>(
             (p_start, p_end),
             spec.start == spec.end,
             whole,
-            (tol, file),
+            tol,
         )?;
         let description = match (description, iso) {
             (Description::Iso { wall, .. }, Some(map)) => Description::Iso {
@@ -450,11 +456,11 @@ fn edge_faces(solid: &SolidSpec) -> Result<BTreeMap<u64, (usize, usize)>, StepIm
         .collect()
 }
 
-/// A kernel reading at the file's band that escalated, as the file's
-/// ambiguity at edge `id` ([`crate::interpret::Refusal::in_band`]), or as
+/// A section reading at the file's band that escalated, as edge `id`'s
+/// refusal ([`crate::interpret::Refusal::section_in_band`]), or as
 /// the build's escalation where its margin is no point value.
 fn ambiguous(id: u64, source: &geom_core::Indeterminate, file: FileBand) -> StepImportError {
-    match crate::interpret::Refusal::in_band(Reading::EdgeOnDescription, source, file.run_eps()) {
+    match crate::interpret::Refusal::section_in_band(source, file.run_eps()) {
         Some(refusal) => file.refused(id, refusal),
         None => escalated(file, id, *source),
     }
@@ -484,18 +490,47 @@ fn not_yet(
 
 /// The build's escalation at the run's band, for edge `id`.
 fn escalated(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
-    escalated_at(file, (BuiltEntity::Edge, id), source)
+    escalated_at(
+        file,
+        (BuiltEntity::Edge, id),
+        BuildQuestion::Meeting,
+        source,
+    )
 }
 
-/// [`escalated`] for an entity of either kind.
+/// The escalation at the run's band of a reading that edge `id`'s
+/// surfaces, tangent at the file's, touch along it.
+fn untouched(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
+    escalated_at(
+        file,
+        (BuiltEntity::Edge, id),
+        BuildQuestion::Tangency,
+        source,
+    )
+}
+
+/// The escalation at the run's band of a reading that edge `id`'s
+/// surfaces cross along the circle that it is an arc of.
+fn uncrossed(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
+    escalated_at(
+        file,
+        (BuiltEntity::Edge, id),
+        BuildQuestion::Crossing,
+        source,
+    )
+}
+
+/// The build's escalation of `question` for an entity of either kind.
 fn escalated_at(
     file: FileBand,
     (entity, id): (BuiltEntity, u64),
+    question: BuildQuestion,
     source: geom_core::Indeterminate,
 ) -> StepImportError {
     StepImportError::BuildEscalated {
         entity,
         id,
+        question,
         source,
         file: geom_core::FileCoincidence::new(file.eps_in()),
     }
@@ -505,11 +540,6 @@ fn escalated_at(
 fn pair_names(a: &Surface<f64>, b: &Surface<f64>) -> String {
     format!("its {} and its {}", a.kind().name(), b.kind().name())
 }
-
-/// The lane an edge on a marched section loop across the loop's start
-/// waits on.
-const MARCHED_LANE: &str = "an edge's interval read across a marched section loop's start \
-                            (`work/importgate/a-marched-section-edge-across-its-loops-start-refuses-at-import.md`)";
 
 /// The lane an edge between two records of one surface that
 /// `crate::one_record` does not join waits on.
@@ -655,9 +685,11 @@ fn read_section(
     // across it through its seed's middle: seeded at the world origin
     // along the printed direction, the anchor is the line's own point
     // nearest the origin, which the two planes alone fix, so the line's
-    // construction reads no digit the file printed but its sense.
+    // construction reads no digit the file printed but its sense
+    // ([`anchored_by_its_surfaces`]).
     let canonical;
-    let seed = if plane_normals(sa, sb).is_some() {
+    let planes = plane_normals(sa, sb).is_some();
+    let seed = if planes {
         // A printed line's own direction, which its import adopted
         // (`unit_direction`); another carrier's tangent squared, its sense
         // all the seed reads.
@@ -673,14 +705,60 @@ fn read_section(
     } else {
         (&spec.carrier, (spec.t0, spec.t1))
     };
-    topo::section_near(
+    let section = topo::section_near(
         Some(topo::SectionLane::f64()),
         (sa, sb),
         seed,
         region,
         extent,
         band,
-    )
+    )?;
+    Ok(section.map(|carrier| match carrier {
+        Curve3::Line(line) if planes => Curve3::Line(anchored_by_its_surfaces(line)),
+        carrier => carrier,
+    }))
+}
+
+/// **A line its surfaces state, stored in the session box**: `line` as it
+/// is where the box holds its origin, and otherwise from its point nearest
+/// the world's origin, of those the box holds. The session-box door asks a
+/// line's stored point ([`geom_brep::session_box::stored_past_reach`]), and
+/// a slender cone's apex, a cylinder's stated axis point or the point
+/// nearest the origin of a line past a corner can stand outside the box
+/// while the edge is in it; a line with an edge in the box has a point
+/// there.
+///
+/// It reads the line alone, never where the edge's printed carrier or its
+/// vertices stand: the export prints the anchor, and one computed from a
+/// printed anchor or from a vertex built on the line moves by a rounding
+/// at each round trip. The box is one box at every ε, so the anchor is too.
+fn anchored_by_its_surfaces(line: geom::Line<f64>) -> geom::Line<f64> {
+    const E: f64 = geom_core::tolerance::SESSION_BOX_EXTENT;
+    let (o, d) = (line.origin, line.dir.get());
+    let axes = [(o.x, d.x), (o.y, d.y), (o.z, d.z)];
+    if axes.iter().all(|(at, _)| at.abs() <= E) {
+        return line;
+    }
+    // The parameters at which every coordinate is in the box.
+    let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+    for (at, rate) in axes {
+        if rate != 0.0 {
+            let (a, b) = ((-E - at) / rate, (E - at) / rate);
+            lo = lo.max(a.min(b));
+            hi = hi.min(a.max(b));
+        } else if at.abs() > E {
+            return line;
+        }
+    }
+    // A line that misses the box has no point to store there.
+    if lo > hi {
+        return line;
+    }
+    let nearest = (Point3::origin() - o).dot(d);
+    geom::Line {
+        origin: o + d * nearest.clamp(lo, hi),
+        dir: line.dir,
+    }
 }
 
 /// A spline wall in the pair: the plane × wall or wall × wall section,
@@ -861,6 +939,11 @@ fn analytic_pair(
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Chosen, StepImportError> {
     use topo::SectionVerdict as V;
+    if let Some(circle) = section_circle(id, spec, (sa, sb), (file, eps_band))? {
+        let carrier = running_with(id, circle, spec, file)?;
+        on_description(id, spec, &carrier, file)?;
+        return Ok(Chosen::built(Description::Intersection, carrier));
+    }
     // The section builds on its pose readings' definite signs.
     let read = |band| read_section(spec, (sa, sb), region, extent.below(), band);
     // An escalation at the file's band is the file's ambiguity: its
@@ -922,6 +1005,42 @@ fn analytic_pair(
             },
         ),
     }
+}
+
+/// **The section circle a taper or a ball and a bend cross along**
+/// ([`geom_brep::crossing_section_circles`]), where the printed edge is an
+/// arc of one. **The edge is read on the circle before the circle is asked
+/// of**: each is one component of the pair's section, so a printed edge
+/// clear of them is another's, and the section readings answer it, as they
+/// do an edge on a circle that the walls clearly do not share. They answer an edge too whose
+/// distance from the circle has no bound, which is no evidence either way.
+fn section_circle(
+    id: u64,
+    spec: &EdgeSpec,
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    (file, eps_band): (FileBand, geom_core::Band),
+) -> Result<Option<Curve3<f64>>, StepImportError> {
+    let nearest = geom_brep::crossing_section_circles(sa, sb)
+        .into_iter()
+        .map(|crossing| (description_gap(spec, crossing.circle()), crossing))
+        .min_by(|(a, _), (b, _)| a.total_cmp(b));
+    let Some((gap, crossing)) = nearest.filter(|(gap, _)| gap.is_finite()) else {
+        return Ok(None);
+    };
+    let on_it = file.agree_at(id, Reading::EdgeOnDescription, gap);
+    if let Err(StepImportError::Interpretation {
+        refusal: crate::interpret::Refusal::EvidenceMiss { .. },
+        ..
+    }) = &on_it
+    {
+        return Ok(None);
+    }
+    let shared = crossing
+        .shared(eps_band)
+        .map_err(|source| uncrossed(file, id, source))?;
+    // An edge the file leaves undecided on it is refused only on a circle
+    // that the walls share.
+    shared.map(|circle| on_it.map(|()| circle)).transpose()
 }
 
 /// The two normals of a pair of planes; `None` for any other pair.
@@ -1014,7 +1133,7 @@ fn served_pair(
             .ok()
             .and_then(|carried| match carried.site(mid, file.band()) {
                 Ok(geom_brep::SiteReading::OnArc(foot)) => {
-                    Some(carried.components()[foot.component].carrier.clone())
+                    Some(carried.components()[foot.component].carrier().clone())
                 }
                 Ok(geom_brep::SiteReading::AtNode(_)) | Err(_) => None,
             });
@@ -1023,6 +1142,18 @@ fn served_pair(
             return tangent(id, spec, (sa, sb), region, extent, (file, eps_band));
         }
         return Err(match carried {
+            Err(geom_brep::CarryError::Refused(geom_brep::CarryRefusal::March(
+                geom_brep::SsiError::Escalated { decision, cause },
+            ))) => escalated_at(
+                file,
+                (BuiltEntity::Edge, id),
+                match decision {
+                    geom_brep::TraceDecision::BranchOpenEnd => BuildQuestion::SectionExit,
+                    _ => BuildQuestion::Meeting,
+                },
+                cause,
+            ),
+            Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source),
             Err(e) => unbuilt(
                 file,
                 id,
@@ -1038,8 +1169,8 @@ fn served_pair(
                 let nearest = carried
                     .components()
                     .iter()
-                    .map(|c| gap_to(&c.carrier, mid))
-                    .fold(f64::INFINITY, f64::min);
+                    .map(|c| gap_to(c.carrier(), mid))
+                    .fold(f64::INFINITY, geom_core::interval::min_bound);
                 file.agree_at(id, Reading::EdgeOnDescription, nearest)?;
                 unbuilt(
                     file,
@@ -1054,22 +1185,45 @@ fn served_pair(
             }
         });
     };
-    // A marched loop is periodic; its edge is an arc of the loop's whole
-    // turn, read on the clamped spline of that turn.
-    let carrier = match component {
-        Curve3::Periodic(p) => Curve3::Nurbs(std::sync::Arc::new(p.whole_loop().clone())),
+    // A marched loop is periodic; its edge is an arc of the loop, read on
+    // a clamped spline of one turn.
+    let carrier = match running_with(id, component, spec, file)? {
+        Curve3::Periodic(p) => Curve3::Nurbs(std::sync::Arc::new(opened(&p, spec, file.band()))),
         other => other,
     };
-    let carrier = running_with(id, carrier, spec, file)?;
     on_description(id, spec, &carrier, file)?;
     Ok(Chosen::built(Description::Intersection, carrier))
 }
 
+/// **One turn of a marched loop, opened off the edge**: cut at the middle
+/// of the loop's part the printed edge leaves out, or at the edge's vertex
+/// where the edge is the whole loop, so the edge never crosses the cut.
+/// The loop runs with the printed edge. Where an end has no foot on the
+/// loop the turn is the one from its own start: the edge does not lie on
+/// it, and [`on_description`] refuses it.
+fn opened(
+    p: &geom::PeriodicNurbs3<f64>,
+    spec: &EdgeSpec,
+    band: geom_core::Band,
+) -> geom::NurbsCurve3<f64> {
+    let turn = p.base_opening();
+    let foot = |t: f64| spline_param(p.project(spec.carrier.eval(t)), band);
+    let period = p.period();
+    let cut = match (foot(spec.t0), foot(spec.t1)) {
+        (Some(from), _) if spec.start == spec.end => from,
+        (Some(from), Some(to)) => from - 0.5 * (period - (to - from).rem_euclid(period)),
+        _ => return turn,
+    };
+    p.clamped_view((cut, cut + period)).unwrap_or(turn)
+}
+
 /// A tangency read at the file band: the tangent locus at the run, a
-/// ruling of a plane and a cylinder or of two parallel cylinders, or the
-/// parallel of a coaxial pair. A pair the run reads apart where the file
-/// reads it tangent is one the snap catalogue (`crate::snap`), run before
-/// this, has no construction for.
+/// ruling of a plane and a cylinder or of two parallel cylinders, the
+/// parallel of a coaxial pair, or the section circle two legs of a pipe
+/// share. No pair is of the last two kinds at once
+/// ([`geom_brep::shared_section_circle`]). A pair the run reads apart
+/// where the file reads it tangent is one the snap catalogue
+/// (`crate::snap`), run before this, has no construction for.
 fn tangent(
     id: u64,
     spec: &EdgeSpec,
@@ -1078,9 +1232,11 @@ fn tangent(
     extent: geom_brep::LeverBounds<f64>,
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Chosen, StepImportError> {
-    let locus = if geom_brep::tangent_locus_kinds(sa.kind(), sb.kind()) {
+    let (description, locus) = if geom_brep::tangent_locus_kinds(sa.kind(), sb.kind()) {
         match geom_brep::tangent_locus(sa, sb, region.ball(), eps_band) {
-            Ok(geom_brep::TangentLocus::Line { line, .. }) => Curve3::Line(line),
+            Ok(geom_brep::TangentLocus::Line { line, .. }) => {
+                (Description::Tangent, Curve3::Line(line))
+            }
             Err(geom_brep::TangentLocusError::NotTangent { .. }) => {
                 return Err(unbuilt(
                     file,
@@ -1093,7 +1249,7 @@ fn tangent(
                 ));
             }
             Err(geom_brep::TangentLocusError::Escalated(source)) => {
-                return Err(escalated(file, id, source));
+                return Err(untouched(file, id, source));
             }
             Err(geom_brep::TangentLocusError::Unsupported { what }) => {
                 return Err(unbuilt(
@@ -1110,15 +1266,19 @@ fn tangent(
         // pose: from above. A plane the file read tangent along a parallel
         // stands normal to that axis, where the row is Positive at any
         // extent past the band, so no import's outcome turns on the bound.
-        let coaxial = |band| match geom_brep::coaxial_tangent_circle(sa, sb, extent.above(), band) {
-            Ok(circle) => Ok(circle),
+        let circle_at = |band| match geom_brep::coaxial_tangent_circle(sa, sb, extent.above(), band)
+        {
+            Ok(Some(circle)) => Ok(Some((Description::Tangent, circle))),
+            Ok(None) => geom_brep::shared_section_circle(sa, sb, band)
+                .map(|circle| circle.map(|circle| (Description::SharedRow, circle)))
+                .map_err(Err),
             Err(geom_brep::SectionError::Escalated(source)) => Err(Err(source)),
             Err(e) => Err(Ok(e)),
         };
-        match coaxial(eps_band) {
-            Ok(Some(circle)) => circle,
+        match circle_at(eps_band) {
+            Ok(Some(found)) => found,
             Ok(None) => {
-                let at_file = match coaxial(file.band()) {
+                let at_file = match circle_at(file.band()) {
                     Ok(circle) => circle.is_some(),
                     Err(Err(source)) => return Err(ambiguous(id, &source, file)),
                     Err(Ok(_)) => false,
@@ -1126,10 +1286,19 @@ fn tangent(
                 let (what, lane) = if at_file {
                     (
                         format!(
-                            "{} read coaxial and tangent at the file's band and not at the run's",
+                            "{} read tangent along a circle at the file's band and not at the run's",
                             pair_names(sa, sb)
                         ),
                         crate::snap::UNCATALOGUED_LANE,
+                    )
+                } else if tubes(sa, sb) {
+                    (
+                        format!(
+                            "a tangency of {} along no circle of theirs (they read neither as \
+                             tangent about one axis nor as sharing a section circle)",
+                            pair_names(sa, sb)
+                        ),
+                        TANGENT_LANE,
                     )
                 } else {
                     (
@@ -1142,7 +1311,7 @@ fn tangent(
                 };
                 return Err(unbuilt(file, id, what, lane));
             }
-            Err(Err(source)) => return Err(escalated(file, id, source)),
+            Err(Err(source)) => return Err(untouched(file, id, source)),
             Err(Ok(e)) => {
                 return Err(unbuilt(
                     file,
@@ -1155,7 +1324,19 @@ fn tangent(
     };
     let carrier = running_with(id, locus, spec, file)?;
     on_description(id, spec, &carrier, file)?;
-    Ok(Chosen::built(Description::Tangent, carrier))
+    Ok(Chosen::built(description, carrier))
+}
+
+/// Whether [`geom_brep::shared_section_circle`] reads the pair: two ring
+/// tori, or one and a cylinder.
+fn tubes(a: &Surface<f64>, b: &Surface<f64>) -> bool {
+    matches!(
+        (a, b),
+        (
+            Surface::Torus { .. },
+            Surface::Torus { .. } | Surface::Cylinder { .. }
+        ) | (Surface::Cylinder { .. }, Surface::Torus { .. })
+    )
 }
 
 /// **One surface record on both sides** (a closed spline patch's seam is
@@ -1289,7 +1470,10 @@ fn deferred_carrier(
         // cross, and the file's band does not say which one the edge runs
         // along.
         Err(on) => {
-            let gap = on.iter().map(|g| held_gap(g, spec)).fold(0.0_f64, f64::max);
+            let gap = on
+                .iter()
+                .map(|g| held_gap(g, spec))
+                .fold(0.0_f64, max_bound);
             return Err(file.refused(id, file.touching(Reading::EdgeOnDescription, gap)));
         }
     };
@@ -1307,11 +1491,16 @@ fn deferred_carrier(
 /// is no size ([`geom_core::Size::new`]: a sphere's at a pole, where the
 /// station's cosine underflows, or a torus's past the floats) is not
 /// offered: it is no curve.
+///
+/// A ruling is held at the point the surface states, the cylinder's axis
+/// point moved out to the wall or the cone's apex, or in the session box
+/// where that is outside it ([`anchored_by_its_surfaces`]): `p` gives its azimuth
+/// and no part of its anchor.
 fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>> {
     let Some(frame) = surface.frame() else {
         return Vec::new();
     };
-    let axis = frame.square().axis;
+    let axis = frame.axis();
     let off = p - frame.origin();
     let along = off.dot(axis);
     let across = off - axis * along;
@@ -1320,24 +1509,24 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
     };
     match *surface {
         Surface::Cylinder { frame, radius, .. } => {
-            let origin = frame.origin();
+            let origin = frame.origin() + radial * radius.get();
             // A direction not unit to rounding has no generator to offer.
             geom_core::UnitVec3::stated(axis)
-                .map(|axis| Curve3::line(origin + radial * radius.get(), axis))
+                .map(|dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir })))
                 .into_iter()
                 .collect()
         }
         Surface::Cone {
             frame, half_angle, ..
         } => {
-            let apex = frame.origin();
+            let origin = frame.origin();
             // The ruling from the apex to `p`: along `+axis` on the nappe
             // that opens that way, against it on the mirror nappe (the
             // kernel's cone is the complete double-nappe locus).
             let (s, c) = half_angle.sin_cos();
             let c = if along < 0.0 { -c } else { c };
             geom_core::UnitVec3::stated(axis * c + radial * s)
-                .map(|ruling| Curve3::line(apex, ruling))
+                .map(|dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir })))
                 .into_iter()
                 .collect()
         }
@@ -1426,6 +1615,9 @@ fn running_with(
     let half = geom::mid_param(spec.t0, spec.t1);
     let (mid, tangent) = spec.carrier.ders1(half);
     let Some(at) = param_at(&built, mid, file.band()) else {
+        // A printed middle standing off the built carrier is the file's
+        // miss; one on it with no foot read is the projection's.
+        file.agree_at(id, Reading::EdgeOnDescription, gap_to(&built, mid))?;
         return Err(unbuilt(
             file,
             id,
@@ -1446,7 +1638,7 @@ fn running_with(
     }
 }
 
-/// **The parameter of a built spline's end `p`**, projected from `seed`.
+/// **The parameter of a built spline's end `p`**, projected.
 /// An end the run's band reads at a domain end is that end: a projection
 /// lands a hair inside it, and an interval a hair short of an iso's own
 /// domain is no iso of the wall.
@@ -1454,7 +1646,6 @@ fn spline_end_param(
     id: u64,
     n: &geom::NurbsCurve3<f64>,
     p: Point3<f64>,
-    seed: f64,
     band: geom_core::Band,
 ) -> Result<f64, StepImportError> {
     let (lo, hi) = n.domain();
@@ -1466,7 +1657,7 @@ fn spline_end_param(
     }
     // The end is cut at its foot's parameter, so the foot is read on
     // the point: its distance decides zero at the file's band too.
-    geom_brep::stopped_foot::foot_on(n.project_from_seed(p, seed), band, Reading::SplineEnd)
+    geom_brep::stopped_foot::foot_on(n.project(p), band, Reading::SplineEnd)
         .map(|f| f.iterate().t)
         .map_err(|_| StepImportError::Topology {
             id,
@@ -1476,30 +1667,31 @@ fn spline_end_param(
 
 /// The parameter of `p`'s foot on `c`: the closed-form inverse of an
 /// analytic carrier, the projection of a spline one read at `band`
-/// ([`spline_param`]).
+/// ([`spline_param`]). A loop's is on the turn from its base knot.
 fn param_at(c: &Curve3<f64>, p: Point3<f64>, band: geom_core::Band) -> Option<f64> {
     match c {
-        Curve3::Nurbs(n) => spline_param(n, p, band),
+        Curve3::Nurbs(n) => spline_param(n.project(p), band),
+        Curve3::Periodic(n) => spline_param(n.project(p), band),
         _ => c.param_near(p, 0.0),
     }
 }
 
-/// **The parameter of `p`'s foot on a spline carrier**, read at `band`
-/// as a foot on the point ([`geom_brep::stopped_foot::foot_on`]). A
+/// **The parameter of a spline carrier's foot**, its projection `run` read
+/// at `band` as a foot on the point ([`geom_brep::stopped_foot::foot_on`]). A
 /// parameter is structure later reads build on (a sense, a span, a
 /// root's seed), so an iterate the band does not place on the point is
 /// no foot.
-fn spline_param(n: &geom::NurbsCurve3<f64>, p: Point3<f64>, band: geom_core::Band) -> Option<f64> {
-    geom_brep::stopped_foot::foot_on(n.project(p), band, Reading::SplineFoot)
+fn spline_param(run: geom::ProjectionRun3<f64>, band: geom_core::Band) -> Option<f64> {
+    geom_brep::stopped_foot::foot_on(run, band, Reading::SplineFoot)
         .ok()
         .map(|f| f.iterate().t)
 }
 
 /// **The printed edge, `printed` over `(t0, t1)`, as a span of
-/// `carrier`**: between the feet of its two ends on `carrier`, and where `carrier` repeats, the one of the
-/// two arcs between them that holds the foot of the edge's middle (the
-/// whole period where the ends' feet are one). `None` where a foot does
-/// not resolve.
+/// `carrier`**: between the feet of its two ends on `carrier`, and where
+/// `carrier` repeats, the one of the two arcs between them that holds the
+/// foot of the edge's middle (the whole period where the ends' feet are
+/// one). `None` where a foot does not resolve.
 fn span_on(
     carrier: &Curve3<f64>,
     (printed, (t0, t1)): (&Curve3<f64>, (f64, f64)),
@@ -1525,31 +1717,33 @@ fn span_on(
 /// `p`'s distance from `c`, at its foot.
 fn gap_to(c: &Curve3<f64>, p: Point3<f64>) -> f64 {
     match c {
-        Curve3::Nurbs(n) => spline_gap(n, p).unwrap_or(f64::INFINITY),
+        Curve3::Nurbs(n) => spline_gap(&n.project(p)),
+        Curve3::Periodic(n) => spline_gap(&n.project(p)),
         _ => c
             .param_near(p, 0.0)
             .map_or(f64::INFINITY, |t| c.eval(t).distance(p)),
     }
 }
 
-/// **`p`'s distance from a spline carrier**: the projection run's best
+/// **A point's distance from a spline carrier**: its projection run's best
 /// iterate's ([`geom::NurbsCurve3::project`]), whatever stopped it, a
-/// point of the carrier, so it bounds `p`'s distance from above. Every
+/// point of the carrier, so it bounds the distance from above. Every
 /// caller decides it at the file's band, where a Zero is sound on an
 /// upper bound and any other reading refuses, as a run with no iterate
-/// does.
-fn spline_gap(n: &geom::NurbsCurve3<f64>, p: Point3<f64>) -> Option<f64> {
-    n.project(p).best.map(|f| f.distance)
+/// (infinitely far) does.
+fn spline_gap(run: &geom::ProjectionRun3<f64>) -> f64 {
+    run.best.as_ref().map_or(f64::INFINITY, |f| f.distance)
 }
 
 /// The farthest of the printed carrier's ends, quarters and middle from
-/// `built`: how far the printed edge stands off a candidate.
+/// `built`: how far the printed edge stands off a candidate. NaN where one
+/// reads none, which no band reads as holding the edge.
 fn held_gap(built: &Curve3<f64>, spec: &EdgeSpec) -> f64 {
     [0.0, 0.25, 0.5, 0.75, 1.0]
         .into_iter()
         .map(|f| spec.carrier.eval(spec.t0 + (spec.t1 - spec.t0) * f))
         .map(|p| gap_to(built, p))
-        .fold(0.0_f64, f64::max)
+        .fold(0.0_f64, max_bound)
 }
 
 /// **D7 step 2's verification**: the printed carrier lies on the built one
@@ -1582,7 +1776,7 @@ fn description_gap(spec: &EdgeSpec, built: &Curve3<f64>) -> f64 {
     ]
     .into_iter()
     .map(|p| gap_to(built, p))
-    .fold(0.0_f64, f64::max)
+    .fold(0.0_f64, max_bound)
 }
 
 /// **A spline wall's own boundary column or row the printed carrier
@@ -1748,7 +1942,7 @@ fn cap_row(
                     .control()
                     .iter()
                     .map(|q| (*q - cap.0).dot(normal).abs())
-                    .fold(0.0_f64, f64::max);
+                    .fold(0.0_f64, max_bound);
                 if file.read(Reading::IsoInPlane, off_plane) != Read::Zero {
                     continue;
                 }
@@ -1828,7 +2022,7 @@ fn cap_row(
 /// cosine of their tangents there, read at the file's band.
 fn runs_along(iso: &geom::NurbsCurve3<f64>, spec: &EdgeSpec, file: FileBand) -> bool {
     let (mid, tangent) = spec.carrier.ders1(geom::mid_param(spec.t0, spec.t1));
-    spline_param(iso, mid, file.band()).is_some_and(|t| {
+    spline_param(iso.project(mid), file.band()).is_some_and(|t| {
         let along = iso.deriv(t);
         let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
         decide(Reading::BuiltSense, Margin::of(cosine), file.band())
@@ -2322,7 +2516,14 @@ fn build_vertices(
                         }
                     }
                 }
-                Err(source) => return Err(escalated_at(file, (BuiltEntity::Vertex, v), source)),
+                Err(source) => {
+                    return Err(escalated_at(
+                        file,
+                        (BuiltEntity::Vertex, v),
+                        BuildQuestion::Meeting,
+                        source,
+                    ));
+                }
             };
             if let Some(point) = fixed {
                 place(v, point, &mut built, moves)?;
@@ -2422,7 +2623,7 @@ fn singular_point(
             let Some(frame) = surface.frame() else {
                 return Ok(None);
             };
-            let axis = frame.square().axis;
+            let axis = frame.axis();
             let side = if (printed - center).dot(axis) >= 0.0 {
                 radius.get()
             } else {
@@ -2754,7 +2955,7 @@ fn rebuilt_in_surface(
     let off = [0.0, 0.25, 0.5, 0.75, 1.0]
         .into_iter()
         .map(|f| gap_to(&carrier, p_start + dir * (len * f)))
-        .fold(0.0_f64, f64::max);
+        .fold(0.0_f64, max_bound);
     // The printed carrier is kept where the segment does not hold, or its
     // direction is not unit to rounding.
     match geom_core::UnitVec3::stated(dir) {
@@ -2778,7 +2979,7 @@ fn params(
     (p_start, p_end): (Point3<f64>, Point3<f64>),
     self_loop: bool,
     whole: bool,
-    (tol, file): (Tol, FileBand),
+    tol: Tol,
 ) -> Result<(Curve3<f64>, f64, f64), StepImportError> {
     let Curve3::Nurbs(n) = &carrier else {
         let (t0, t1) = crate::geometry::endpoint_params(id, &carrier, p_start, p_end, self_loop)?;
@@ -2792,17 +2993,15 @@ fn params(
         id,
         what: "the run's tolerance makes no band to build at",
     })?;
-    let at = |p: Point3<f64>, seed: f64| spline_end_param(id, n, p, seed, band);
-    let (t0, t1) = (at(p_start, lo)?, at(p_end, hi)?);
+    let at = |p: Point3<f64>| spline_end_param(id, n, p, band);
+    let (t0, t1) = (at(p_start)?, at(p_end)?);
     if t1 <= t0 {
-        return Err(unbuilt(
-            file,
+        return Err(StepImportError::Topology {
             id,
-            "a built spline carrier whose end reads at or before its start (an edge across \
-             a marched loop's start)"
-                .to_owned(),
-            MARCHED_LANE,
-        ));
+            what: "an edge whose printed curve runs against its own ends: its end reads at \
+                   or before its start on the curve the import builds, which runs with the \
+                   printed one. Recourse: re-export the file",
+        });
     }
     if whole {
         return Ok((carrier, t0, t1));
@@ -2865,6 +3064,91 @@ mod unit_direction_rows {
 mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
+
+    /// **A section circle takes only the edge that lies on it**: where the
+    /// walls hold one, or are three ε from holding it, an edge clear of it
+    /// or with no bound on how far it stands off is left to the section's
+    /// other readings; an edge on it is its arc, or refuses undecided.
+    ///
+    /// Mutants: the printed edge not asked; the circle's own reading asked
+    /// before the edge.
+    #[test]
+    fn a_section_circle_takes_only_the_edge_that_lies_on_it() {
+        let tol = geom_core::Tol::witness();
+        let eps_band = geom_core::Band::linear(tol).unwrap();
+        let e = eps_band.zero();
+        let file = FileBand::test(1e-9);
+        let bend = Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(1.0, 0.0, 0.0),
+                Vec3::unit_y(),
+                Vec3::unit_x() * -1.0,
+            ),
+            ring: geom::RingTorus::fixture(1.0, 0.25, tol),
+        };
+        // As wide as the tube, but for `off`, where the spine leaves the
+        // origin along the ball's tangent.
+        let ball = |off: f64| Surface::Sphere {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -0.1), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.25_f64.hypot(0.1) + off, tol),
+        };
+        let edge = |carrier, t1| EdgeSpec {
+            start: 1,
+            end: 2,
+            carrier,
+            t0: 0.0,
+            t1,
+            reversed: false,
+            curve: None,
+        };
+        let arc = |z: f64, radius: f64| {
+            edge(
+                Curve3::circle(
+                    Point3::new(0.0, 0.0, z),
+                    Vec3::unit_z(),
+                    geom_core::Size::fixture(radius),
+                    Vec3::unit_x(),
+                ),
+                1.0,
+            )
+        };
+        let unbounded = arc(f64::NAN, 0.25);
+        let read = |spec: &EdgeSpec, off: f64| {
+            section_circle(7, spec, (&bend, &ball(off)), (file, eps_band))
+        };
+        for off in [0.0, 3.0 * e] {
+            for (name, spec) in [
+                ("off along the ball", &arc(-0.2, 0.25)),
+                ("another component's", &arc(0.0, 0.1)),
+                ("unbounded", &unbounded),
+            ] {
+                let circle = read(spec, off);
+                assert!(
+                    matches!(circle, Ok(None)),
+                    "{name}, {off:e} wide: {circle:?}"
+                );
+            }
+        }
+        // Near the circle at the file's band, which the walls do not share.
+        let near = read(&arc(0.0, 0.25 + 3e-9), 1e4 * e);
+        assert!(
+            matches!(near, Ok(None)),
+            "near a circle of neither: {near:?}"
+        );
+        assert!(matches!(
+            read(&arc(0.0, 0.25 + 3e-9), 0.0),
+            Err(StepImportError::Interpretation { .. })
+        ));
+        let on = arc(0.0, 0.25);
+        assert!(matches!(read(&on, 0.0), Ok(Some(Curve3::Circle(_)))));
+        assert!(matches!(
+            read(&on, 3.0 * e),
+            Err(StepImportError::BuildEscalated {
+                question: BuildQuestion::Crossing,
+                ..
+            })
+        ));
+    }
 
     /// **A spline edge's root against a plane, read as an import reads it**
     /// (`root_read(root_on(..))`): a quadratic touching the plane `z = 0`,
@@ -3286,7 +3570,6 @@ mod tests {
             record: id + 100,
             sense: true,
             loops: Vec::new(),
-            band: false,
         };
         let (x, y, z) = (
             Vec3::new(1.0, 0.0, 0.0),
@@ -3447,7 +3730,7 @@ mod tests {
             record: id,
             sense: true,
             loops: vec![crate::entities::LoopSpec {
-                outer: true,
+                role: crate::entities::BoundRole::Outer,
                 uses: [1, arc]
                     .into_iter()
                     .map(|edge| crate::entities::EdgeUse {
@@ -3456,7 +3739,6 @@ mod tests {
                     })
                     .collect(),
             }],
-            band: false,
         };
         SolidSpec {
             id: 1,
@@ -3769,13 +4051,12 @@ mod tests {
             record: id,
             sense: true,
             loops: vec![crate::entities::LoopSpec {
-                outer: true,
+                role: crate::entities::BoundRole::Outer,
                 uses: bound
                     .iter()
                     .map(|&(edge, forward)| crate::entities::EdgeUse { edge, forward })
                     .collect(),
             }],
-            band: false,
         };
         let plane = |origin: Point3<f64>, normal: Vec3<f64>| Surface::Plane {
             frame: geom::Frame::new(origin, normal, y),
@@ -3854,9 +4135,50 @@ mod tests {
         );
     }
 
+    /// **A line is stored in the session box where the box holds a point
+    /// of it, and as stated otherwise**: bit for bit where its origin is
+    /// in the box; where it is outside, at the line's point nearest the
+    /// world's origin, or at the face of the box where that is outside too;
+    /// as stated where the line passes the box by, askew or along an axis. *Breaks if* the anchor of a line stated in the box
+    /// moves, or a far one is left outside.
+    #[test]
+    fn a_line_is_held_in_the_box_where_the_box_holds_a_point_of_it() {
+        let line = |o: [f64; 3], d: [f64; 3]| geom::Line {
+            origin: Point3::new(o[0], o[1], o[2]),
+            dir: geom_core::UnitVec3::squared(Vec3::new(d[0], d[1], d[2])),
+        };
+        let sig = |l: geom::Line<f64>| carrier_sig(&Curve3::Line(l));
+        let held = |l: geom::Line<f64>| {
+            let h = anchored_by_its_surfaces(l);
+            assert_eq!(carrier_sig(&Curve3::line(l.origin, h.dir)), sig(l));
+            h
+        };
+        for stated in [
+            line([1.0, 2.0, 3.0], [0.3, -0.4, 0.5]),
+            line([1000.0, -1000.0, 0.0], [1.0, 1.0, 0.0]),
+            line([1200.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            line([1500.0, 1500.0, 0.0], [1.0, -1.0, 0.0]),
+        ] {
+            assert_eq!(sig(held(stated)), sig(stated), "as stated: {stated:?}");
+        }
+        for (o, d, want) in [
+            ([0.0, 3.0, -5000.0], [0.0, 0.0, 1.0], [0.0, 3.0, 0.0]),
+            ([0.0, 3.0, 5000.0], [0.0, 0.0, 1.0], [0.0, 3.0, 0.0]),
+            ([1300.0, 600.0, 0.0], [1.0, -1.0, 0.0], [950.0, 950.0, 0.0]),
+            // Nearest the origin at (1080, 540, 0), past the box.
+            ([1200.0, 300.0, 0.0], [1.0, -2.0, 0.0], [1000.0, 700.0, 0.0]),
+        ] {
+            let at = held(line(o, d)).origin;
+            let want = Point3::new(want[0], want[1], want[2]);
+            assert!(at.distance(want) < 1e-12, "{o:?}: held at {at:?}");
+        }
+    }
+
     /// **A wrap edge is the surface's own generator through the printed
     /// seam**: a cylinder's ruling at the printed azimuth (not its chart's
-    /// `u = 0`), and a torus's two isos through a point, each on the torus.
+    /// `u = 0`), a slender cone's held in the session box and not at its
+    /// apex 1,000 km off, and a torus's two isos through a point, each on
+    /// the torus. *Breaks if* the cone's ruling is stored at the apex.
     #[test]
     fn the_generators_through_a_point_lie_on_their_surface() {
         let cylinder = Surface::Cylinder {
@@ -3877,6 +4199,29 @@ mod tests {
         assert!(
             gap_to(&rulings[0], p) < 1e-15,
             "the ruling passes through the point"
+        );
+        // A cone 10 m about its axis at the point, tapering 10 µm a metre:
+        // its apex 1,000 km below, its ruling held in the box.
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, -1e6),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            half_angle: geom::HalfAngle::fixture(1e-5),
+        };
+        let p = Point3::new(0.0, 10.0, 0.0);
+        let rulings = generators_through(&cone, p);
+        let [Curve3::Line(ruling)] = &rulings[..] else {
+            panic!("a cone has one generator through a point: {rulings:?}");
+        };
+        assert!(
+            (ruling.origin - p).norm() < 1e-3,
+            "held at its point nearest the origin, not at the apex: {ruling:?}"
+        );
+        assert!(
+            (ruling.dir.get().z.abs() - 1.0).abs() < 1e-9 && gap_to(&rulings[0], p) < 1e-8,
+            "along the wall, through the point: {ruling:?}"
         );
         let torus = Surface::Torus {
             frame: geom::Frame::new(
@@ -4079,7 +4424,6 @@ mod tests {
             record: id + 100,
             sense: true,
             loops: Vec::new(),
-            band: false,
         };
         let stated = [
             (10, plane(Vec3::new(0.0, 1.0, 0.0))),

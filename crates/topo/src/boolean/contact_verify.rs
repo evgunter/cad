@@ -123,6 +123,14 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
         Ok(PairVerdict::One(_)) => ruled(RestRow::SensesAligned, None),
         Ok(PairVerdict::Apart(decided)) => ruled(RestRow::TwoCarriers, Some(decided)),
         Ok(PairVerdict::TwoKinds) => ruled(RestRow::TwoCarriers, None),
+        // Neither says the two do not rest: two faces on two patches of
+        // one surface that overlap in part have no one record.
+        Ok(PairVerdict::NoOneRecord(_) | PairVerdict::NetsUndecided(_)) => {
+            Err(ContactRefusal::NotCertifiable {
+                what: "two spline faces are not decided on one surface",
+                reach: crate::contact::ContactReach::NoLane,
+            })
+        }
         Err(CarrierEqError::Escalated { diag, .. }) => Err(ContactRefusal::Escalated { diag }),
         Err(CarrierEqError::Undecided { coincidence, .. }) => Err(ContactRefusal::Escalated {
             diag: coincidence.reported(),
@@ -191,7 +199,8 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
     );
     // The arms reach over the two faces' meet, as the glue door's and the
     // census's do; a face whose cover does not read refuses.
-    let faces = super::faces_meet((a, fa), (b, fb), band).map_err(|_| super::MEET_UNREAD)?;
+    let faces =
+        crate::faces_meet::faces_meet((a, fa), (b, fb), band).map_err(|_| super::MEET_UNREAD)?;
     let reach =
         super::touch_reach_of(&faces, (carrier, (t0, t1)), band).map_err(|_| super::MEET_UNREAD)?;
     Ok(tangent_locus_relation_within(

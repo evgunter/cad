@@ -70,6 +70,9 @@ mod assembly_walk;
 mod assertion_tool;
 #[path = "blend_authoring.rs"]
 mod blend_authoring;
+#[cfg(feature = "app")]
+#[path = "blend_remedy.rs"]
+mod blend_remedy;
 #[path = "bundle_editor.rs"]
 mod bundle_editor;
 #[path = "camera_ops.rs"]
@@ -80,6 +83,8 @@ mod cascade_delete;
 mod certify_reads;
 #[path = "certify_reads_review.rs"]
 mod certify_reads_review;
+#[path = "checks_at_rest.rs"]
+mod checks_at_rest;
 #[path = "chrome_labels.rs"]
 mod chrome_labels;
 #[path = "clearance_consumer.rs"]
@@ -162,6 +167,8 @@ mod lands_unplaced;
 mod leaving;
 #[path = "leaving_review.rs"]
 mod leaving_review;
+#[path = "lists_keep_their_entries.rs"]
+mod lists_keep_their_entries;
 #[path = "mate_door_and_badge.rs"]
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
@@ -321,6 +328,8 @@ mod review_named_press;
 mod review_narrow_window;
 #[path = "review_recheck_6300.rs"]
 mod review_recheck_6300;
+#[path = "review_space_said.rs"]
+mod review_space_said;
 #[path = "review_subtract_tool_seat.rs"]
 mod review_subtract_tool_seat;
 #[path = "rv_matehead_probes.rs"]
@@ -375,6 +384,10 @@ mod whole_rim_pick;
 test_utils::every_suite_file_is_aggregated!();
 #[path = "review_10254.rs"]
 mod review_10254;
+#[path = "review_10401.rs"]
+mod review_10401;
+#[path = "review_10479.rs"]
+mod review_10479;
 #[path = "source_readers.rs"]
 mod source_readers;
 #[path = "spaces.rs"]
