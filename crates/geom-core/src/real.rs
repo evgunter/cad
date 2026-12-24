@@ -265,8 +265,8 @@ pub fn plain_difference_dot<T: Real>(q: [T; 3], o: [T; 3], n: [T; 3]) -> T {
 
 /// Whether every nonzero input to [`Real::axis_foot`] or
 /// [`Real::tube_stand`] is within `2^±100` and finite: their exact
-/// expansions' products of six inputs then neither overflow nor lose a
-/// residual below the normal range.
+/// expansions' products, of six inputs at most (the tube's of four), then
+/// neither overflow nor lose a residual below the normal range.
 #[must_use]
 pub(crate) fn axis_foot_in_range<const N: usize>(points: [[f64; 3]; N], r: f64) -> bool {
     let ok = |x: f64| x == 0.0 || (2f64.powi(-100)..=2f64.powi(100)).contains(&x.abs());
@@ -937,10 +937,12 @@ pub trait Real:
     /// minor radius from a length of that size, so it keeps a rounding of
     /// the radius however near the tube the circle stands.
     ///
-    /// **At a value scalar** the difference of the two lengths' squares is
-    /// an exact expansion ([`crate::exact::tube_stand`]), rounded once and
-    /// divided by their sum, so the standing is within a few `u` of itself
-    /// where every nonzero input is within `2^±100`; outside that range,
+    /// **At a value scalar** the circle's squared distance from the core
+    /// circle and the difference of the two lengths' squares are exact
+    /// expansions ([`crate::exact::tube_stand`]), each rounded once, and the
+    /// difference is divided by the lengths' sum, so the standing is within
+    /// a few `u` of itself, on the core circle too, where every nonzero
+    /// input is within `2^±100`; outside that range,
     /// or where an expansion is not finite, the plain formula
     /// ([`plain_tube_stand`]). **At an enclosure** stated at points the
     /// same expansions are enclosed and divided in interval arithmetic;
@@ -3318,14 +3320,16 @@ impl Real for f64 {
         minor: Self,
     ) -> Self {
         let plain = || plain_tube_stand(rho, at, o, k, major, minor);
-        if !axis_foot_in_range([at, o, k, [rho, major, 0.0]], minor) {
+        if !axis_foot_in_range([at, o, k, [rho, major, minor]], 0.0) {
             return plain();
         }
-        let Some((past, big_k)) = crate::exact::tube_stand(rho, at, o, k, major, minor) else {
+        let Some((square, past, big_k)) = crate::exact::tube_stand(rho, at, o, k, major, minor)
+        else {
             return plain();
         };
-        let past = past.estimate() / big_k.estimate();
-        let stand = past / ((minor * minor + past).max(0.0).sqrt() + minor);
+        let big_k = big_k.estimate();
+        let reach = (square.estimate() / big_k).sqrt();
+        let stand = past.estimate() / big_k / (reach + minor);
         if stand.is_finite() { stand } else { plain() }
     }
 

@@ -18,8 +18,10 @@ record's first rim's first axis. About a point `p`, with `w = c - p`,
 
 whose integral over the region is minus the loop integral of its primitive in
 `v` along `du`, elementary on a rim. That is the form levered from the centre
-which the kernel must not read at `f64`; at 60 digits it is exact enough, and it
-shares no step with the kernel's.
+which the kernel must not read at `f64`; at 60 digits it is exact enough. The
+integrand and its primitives share no step with the kernel's. What a record
+means does: the chart levels, turns and lift are parsed as the kernel's are, and
+the vector area is of the same closed loops.
 
 That integral about the anchor `a` is the shape term `S(a)`. The flux about the
 world origin is `a.A + S(a)`, `A` the vector area of the loops as they are
@@ -39,7 +41,7 @@ exits non-zero if an interval misses its reference. Run:
 import json
 import sys
 
-from mpmath import atan2, cos, mp, mpf, nint, pi, sin, sqrt
+from mpmath import acos, atan2, cos, mp, mpf, nint, pi, sin, sqrt
 
 mp.dps = 60
 
@@ -99,18 +101,27 @@ def chart(d):
                 level = atan2(dot(w, k), mpf(e["rad"]) - big)
                 steps.append(("rim", level, base + turn * t0, base + turn * t1))
             else:
-                out = unit(across(w, k))
+                # A lemon's meridian lies across the axis from its centre.
+                out = scale(unit(across(w, k)), 1 if big > 0 else -1)
                 turn = 1 if dot(n, cross(out, k)) > 0 else -1
-                steps.append(("meridian", turn * (t1 - t0)))
+                u = atan2(dot(out, y), dot(out, x))
+                steps.append(("meridian", turn * (t1 - t0), u))
         at = next(i for i, s in enumerate(steps) if s[0] == "rim")
         steps = steps[at:] + steps[:at]
-        v, rims = steps[0][1], []
+        v, rims, came = steps[0][1], [], None
         for s in steps:
             if s[0] == "meridian":
-                v += s[1]
+                if came is not None:
+                    # Two meridians meet at an apex, where the loop runs
+                    # along its level as far as closes its rims' turn.
+                    apex = acos(-big / mpf(d["r"])) * (1 if v > 0 else -1)
+                    turned = sum(u1 - u0 for _, u0, u1 in rims)
+                    rims.append((apex, came, came - turned))
+                v, came = v + s[1], s[2]
             else:
                 v = s[1] + 2 * pi * nint((v - s[1]) / (2 * pi))
                 rims.append((v, s[2], s[3]))
+                came = None
         loops.append(rims)
     return loops, x, y, k
 
@@ -188,14 +199,16 @@ def main():
             area_err = abs(mpf(d["area"]) - area) / area
             lo, hi = mpf(d["iflux"][0]), mpf(d["iflux"][1])
             alo, ahi = mpf(d["iarea"][0]), mpf(d["iarea"][1])
-            held = lo <= flux <= hi and alo <= area <= ahi
+            slo, shi = mpf(d["ishape"][0]), mpf(d["ishape"][1])
+            held = lo <= flux <= hi and alo <= area <= ahi and slo <= shape <= shi
             if not held:
                 missed.append(d["name"])
             print(
                 f"{d['name']}: [{float(flux)!r}, {float(area)!r}, {float(shape)!r}]; "
                 f"miss/A: flux {float(err):.1e}, shape {float(shape_err):.1e}, "
                 f"area {float(area_err):.1e}; width/A: flux "
-                f"{float((hi - lo) / area):.1e}, area {float((ahi - alo) / area):.1e}; "
+                f"{float((hi - lo) / area):.1e}, area {float((ahi - alo) / area):.1e}, "
+                f"shape {float((shi - slo) / area):.1e}; "
                 f"holds {held}"
             )
     if missed:

@@ -2441,7 +2441,21 @@ pub fn curved_face_holding<T: Decide>(
     sense: crate::FaceSense,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
-    // The empty rule's one dispatch: no loop bounds area.
+    curved_face_read(surface, loops, held, sense, band, Point3::origin())
+}
+
+/// [`curved_face_holding`], a torus's or a spindle sheet's flux read about
+/// `about`; every other kind's closed form reads about the world origin.
+fn curved_face_read<T: Decide>(
+    surface: &Surface<T>,
+    loops: &[&[LoopEdge<T>]],
+    held: &[Point3<T>],
+    sense: crate::FaceSense,
+    band: Band,
+    about: Point3<T>,
+) -> Result<FaceContribution<T>, PropsError> {
+    // The empty rule's one dispatch: no loop bounds area. A closed
+    // surface's flux is the same about every point.
     if !loops.iter().any(|l| crate::chart_image::bounds_area(l)) {
         return whole_surface(surface, sense);
     }
@@ -2472,8 +2486,45 @@ pub fn curved_face_holding<T: Decide>(
                 band,
             )
         }
-        Surface::Torus { .. } | Surface::Spindle { .. } => {
-            tube_face(surface, loops, held, sense, band, Point3::origin())
+        Surface::Torus {
+            ref frame,
+            ref ring,
+        } => torus_face(
+            frame.origin(),
+            frame.axis_unit(),
+            ring.major_radius(),
+            ring.minor_radius(),
+            crate::uniform_curvature_arm(surface),
+            loops,
+            Tube::Ring,
+            &[],
+            band,
+            about,
+        ),
+        // Its passes through an apex are read with the face on the side
+        // its bit says ([`ApexSide`]).
+        Surface::Spindle {
+            ref frame,
+            ref sheet,
+        } => {
+            let side = if sense.same_sense() {
+                ApexSide::Left
+            } else {
+                ApexSide::Right
+            };
+            let (major, minor) = sheet.radii();
+            torus_face(
+                frame.origin(),
+                frame.axis_unit(),
+                major,
+                minor,
+                crate::uniform_curvature_arm(surface),
+                loops,
+                Tube::Sheet(side),
+                held,
+                band,
+                about,
+            )
         }
         // The volume/area inventory is closed-form per analytic kind;
         // a spline has no entry and neither does an offset description
@@ -2504,14 +2555,7 @@ pub fn curved_face_about<T: Decide>(
 ) -> Option<Result<FaceContribution<T>, PropsError>> {
     match surface {
         Surface::Torus { .. } | Surface::Spindle { .. } => {
-            // A closed surface's flux is the same about every point.
-            Some(
-                if loops.iter().any(|l| crate::chart_image::bounds_area(l)) {
-                    tube_face(surface, loops, held, sense, band, about)
-                } else {
-                    whole_surface(surface, sense)
-                },
-            )
+            Some(curved_face_read(surface, loops, held, sense, band, about))
         }
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
@@ -2522,59 +2566,13 @@ pub fn curved_face_about<T: Decide>(
     }
 }
 
-/// A torus's or a spindle sheet's face about `about` ([`torus_face`]).
-fn tube_face<T: Decide>(
-    surface: &Surface<T>,
-    loops: &[&[LoopEdge<T>]],
-    held: &[Point3<T>],
-    sense: crate::FaceSense,
-    band: Band,
-    about: Point3<T>,
-) -> Result<FaceContribution<T>, PropsError> {
-    let (frame, (major, minor), tube, held) = match surface {
-        Surface::Torus { frame, ring } => (
-            frame,
-            (ring.major_radius(), ring.minor_radius()),
-            Tube::Ring,
-            &[][..],
-        ),
-        // Its passes through an apex are read with the face on the side
-        // its bit says ([`ApexSide`]).
-        Surface::Spindle { frame, sheet } => {
-            let side = if sense.same_sense() {
-                ApexSide::Left
-            } else {
-                ApexSide::Right
-            };
-            (frame, sheet.radii(), Tube::Sheet(side), held)
-        }
-        _ => {
-            return Err(PropsError::Defect {
-                what: "a tube's closed form called on another kind",
-            });
-        }
-    };
-    torus_face(
-        frame.origin(),
-        frame.axis_unit(),
-        major,
-        minor,
-        crate::uniform_curvature_arm(surface),
-        loops,
-        tube,
-        held,
-        band,
-        about,
-    )
-}
-
 /// **The empty rule**: a face whose chart image is empty (every loop of
 /// it all spurs, `topo::surface_boundary`) is the whole of its surface
 /// where that surface is closed, its flux signed by the face's sense:
 /// the outward normal is the chart normal's exactly when the bit is set,
 /// and a closed surface's flux is three times the volume it encloses,
 /// wherever the origin lies. The one rule for an empty chart image, read
-/// at one dispatch ([`curved_face_loops`], where no loop bounds area,
+/// at one dispatch ([`curved_face_read`], where no loop bounds area,
 /// [`crate::chart_image::bounds_area`]), so no integrator sums an empty
 /// boundary to a flux of zero.
 ///
@@ -6557,13 +6555,19 @@ struct TorusRim<T: Real> {
     du: T,
     /// Its distance from the axis.
     rho: T,
-    /// The arms about the axis of its traversal's two ends.
+    /// The arms about the axis of its traversal's two ends, to a scale of
+    /// their own.
     arms: (Vec3<T>, Vec3<T>),
     /// The circle it is stored as; `None` at an apex.
     circle: Option<StoredRim<T>>,
 }
 
 /// A torus rim as its circle is stored.
+///
+/// Its ends' directions are read off the circle's own frame at the edge's
+/// parameters, and not from its ends less its centre: those are points
+/// rounded at the size of their coordinates, which a small rim far from
+/// the origin would read its azimuth to, over its radius.
 #[derive(Clone, Copy)]
 struct StoredRim<T: Real> {
     centre: Point3<T>,
@@ -6571,6 +6575,43 @@ struct StoredRim<T: Real> {
     /// Its traversal's two ends, each its vertex's stored point where its
     /// loop states one.
     ends: [Point3<T>; 2],
+    /// The unit directions from its centre its traversal's two ends lie
+    /// in.
+    arms: (Vec3<T>, Vec3<T>),
+}
+
+impl<T: Decide> StoredRim<T> {
+    fn of(e: &LoopEdge<T>, circle: &geom::Circle<T>, centre: Point3<T>) -> Self {
+        let toward = |t: T| {
+            let (sin, cos) = t.sin_cos();
+            circle.u_ref() * cos + circle.v_ref() * sin
+        };
+        let (at_t0, at_t1) = (toward(e.t0), toward(e.t1));
+        Self {
+            centre,
+            radius: circle.radius(),
+            ends: e
+                .vertex_points()
+                .unwrap_or_else(|| e.traversal_ends())
+                .into(),
+            arms: if e.forward {
+                (at_t0, at_t1)
+            } else {
+                (at_t1, at_t0)
+            },
+        }
+    }
+}
+
+/// A point of a torus loop's boundary to read the loop about
+/// ([`torus_loop`]), and the parallel it lies on: a point at the
+/// parallel's height, its distance from the axis and its lifted level.
+#[derive(Clone, Copy)]
+struct ReadFrom<T: Real> {
+    p: Point3<T>,
+    height: Point3<T>,
+    radius: T,
+    level: T,
 }
 
 /// One boundary edge as [`torus_chart`] walks it: its step, and what
@@ -6610,11 +6651,15 @@ struct ApexJump<T: Real> {
 /// adjacent pieces with one [`CarrierId`](super::CarrierId), one
 /// traversal direction, and intervals that ABUT exactly (the split's
 /// own `t`, decided at the exact-order band) are one step over the span
-/// they assemble ([`loop_runs`]), so a split edge reads as the edge it
-/// was, bit for bit. The rejoin is for that stability alone: the Green
+/// they assemble ([`loop_runs`]), so a split meridian's area and curvature
+/// term are the whole edge's, bit for bit, and a split rim's are to its
+/// parameters' rounding. The rejoin is for that stability alone: the Green
 /// form is additive along a rim and along a meridian, so pieces left
 /// apart sum to the same integral, and nothing here is refused or
-/// re-decided.
+/// re-decided. The loop's vector area is not rejoined: it is closed
+/// through every vertex's stored point, a split's too
+/// (`[geom-brep.face-anchored.closed]`), so a split face's flux is the
+/// whole one's to a rounding.
 fn fold_torus_pieces<T: Decide>(pieces: Vec<TorusPiece<'_, T>>, minor: T) -> Vec<TorusStep<T>> {
     let joins = |a: &TorusPiece<'_, T>, b: &TorusPiece<'_, T>| {
         let (ea, eb) = (a.edge, b.edge);
@@ -6689,6 +6734,7 @@ fn fold_torus_pieces<T: Decide>(pieces: Vec<TorusPiece<'_, T>>, minor: T) -> Vec
                     arms: (from.arms.0, to.arms.1),
                     circle: from.circle.zip(to.circle).map(|(from, to)| StoredRim {
                         ends: [from.ends[0], to.ends[1]],
+                        arms: (from.arms.0, to.arms.1),
                         ..from
                     }),
                     ..from
@@ -6788,25 +6834,17 @@ fn torus_chart<T: Decide>(
         let classified = torus_classify(center, axis.get(), major, minor, tube_arm, edges, band)?;
         for (edge, e) in classified.into_iter().zip(edges.iter()) {
             let step = match edge {
-                TorusEdge::Rim(rim, centre) => {
+                TorusEdge::Rim(rim, circle) => {
                     let UnitLevel(sin_v, cos_v) = rim.level;
                     first_rim.get_or_insert(rim.level);
                     let sign = rim.d_u_sign.unit::<T>();
-                    let Curve3::Circle(circle) = e.carrier else {
-                        unreachable!("`torus_classify` reads circles only")
-                    };
-                    let (start, end) = e.traversal_ends();
                     let step = TorusStep::Rim(TorusRim {
                         sin_v,
                         cos_v,
                         du: sign * rim.dt.get(),
                         rho: major + minor * cos_v,
-                        arms: (start - centre, end - centre),
-                        circle: Some(StoredRim {
-                            centre,
-                            radius: circle.radius(),
-                            ends: e.vertex_points().unwrap_or((start, end)).into(),
-                        }),
+                        arms: circle.arms,
+                        circle: Some(circle),
                     });
                     (step, sign)
                 }
@@ -6885,13 +6923,10 @@ fn torus_chart<T: Decide>(
         let mut rims: Vec<(T, TorusRim<T>)> = Vec::new();
         let mut running = None;
         let mut length = T::zero();
-        // Where the loop is read from: the end of a stored rim that comes
-        // first by its coordinates, or, on a loop whose only rims are
-        // apexes, a meridian's middle, chosen so. Each is as sound: the
-        // choice only keeps a loop's bits its own, whichever edge it is
-        // stated from.
-        let mut from_rims: Vec<(StoredRim<T>, T)> = Vec::new();
-        let mut from_middles: Vec<(StoredRim<T>, T)> = Vec::new();
+        // Where the loop may be read from: a stored rim's ends, or, on a
+        // loop whose only rims are apexes, its meridians' middles.
+        let mut from_rims: Vec<ReadFrom<T>> = Vec::new();
+        let mut from_middles: Vec<ReadFrom<T>> = Vec::new();
         for step in &steps {
             match *step {
                 TorusStep::Rim(rim) => {
@@ -6901,39 +6936,46 @@ fn torus_chart<T: Decide>(
                     let (_, v) = torus_lift_as(at, angle, minor, band)?;
                     running = Some(v);
                     length = length + rim.rho * rim.du.abs();
-                    from_rims.extend(rim.circle.map(|circle| (circle, v)));
+                    from_rims.extend(rim.circle.into_iter().flat_map(|circle| {
+                        circle.ends.map(|p| ReadFrom {
+                            p,
+                            height: circle.centre,
+                            radius: circle.radius,
+                            level: v,
+                        })
+                    }));
                     rims.push((v, rim));
                 }
                 TorusStep::Meridian { dv, middle } => {
                     if let (Some(at), Some(p)) = (running, middle) {
-                        // The circle the middle stands on.
                         let out = geom::Line {
                             origin: center,
                             dir: axis,
                         }
                         .offset(p);
-                        let circle = StoredRim {
-                            centre: p,
+                        from_middles.push(ReadFrom {
+                            p,
+                            height: p,
                             radius: out.norm(),
-                            ends: [p; 2],
-                        };
-                        from_middles.push((circle, at + dv * T::from_f64(0.5)));
+                            level: at + dv * T::from_f64(0.5),
+                        });
                     }
                     running = running.map(|at| at + dv);
                     length = length + minor * dv.abs();
                 }
             }
         }
-        let first = |rims: Vec<(StoredRim<T>, T)>| {
-            rims.into_iter()
-                .flat_map(|(circle, v)| circle.ends.map(|p| (p, circle, v)))
-                .reduce(|a, b| {
-                    if super::first_by_coordinates(b.0, a.0) == Some(true) {
-                        b
-                    } else {
-                        a
-                    }
-                })
+        // The one that comes first by its coordinates. On a loop on its
+        // torus any reads the same number, and the choice only keeps the
+        // loop's bits its own, whichever edge it is stated from.
+        let first = |points: Vec<ReadFrom<T>>| {
+            points.into_iter().reduce(|a, b| {
+                if super::first_by_coordinates(b.p, a.p) == Some(true) {
+                    b
+                } else {
+                    a
+                }
+            })
         };
         let Some(from) = first(from_rims).or_else(|| first(from_middles)) else {
             return Err(PropsError::DegenerateFace);
@@ -6956,9 +6998,10 @@ fn torus_chart<T: Decide>(
 }
 
 /// **One loop of a torus face, read about a point of its own**
-/// (`[geom-brep.face-anchored.shape]`). `p` is an end of `first`, a rim of
-/// the loop at the tube angle `level` on the loop's lift, and `rims` are
-/// the loop's rims, each with its lifted level.
+/// (`[geom-brep.face-anchored.shape]`). `first` is a point `p` of the
+/// loop's boundary on a parallel of its own ([`ReadFrom`]), an end of a rim
+/// where the loop has one, and `rims` are the loop's rims, each with its
+/// lifted level. Below, that parallel is the first rim.
 ///
 /// The loop is read about the point `q` of the torus at `p`'s azimuth
 /// `u_q` and the first rim's tube angle `v_q`, `ρ_q = R + r·cos v_q` off
@@ -6985,7 +7028,7 @@ fn torus_loop<T: Decide>(
     center: Point3<T>,
     axis: Vec3<T>,
     (major, minor): (T, T),
-    (p, first, level): (Point3<T>, StoredRim<T>, T),
+    first: ReadFrom<T>,
     rims: &[(T, TorusRim<T>)],
 ) -> TorusLoop<T> {
     let arr = |v: Vec3<T>| [v.x, v.y, v.z];
@@ -6995,27 +7038,27 @@ fn torus_loop<T: Decide>(
     // along it.
     let (x, y) = (
         first.radius - major,
-        T::difference_dot(pt(first.centre), pt(center), k),
+        T::difference_dot(pt(first.height), pt(center), k),
     );
     let tube = (x.powi(2) + y.powi(2)).sqrt();
     let (cos_q, sin_q) = (x / tube, y / tube);
-    let stand = T::tube_stand(first.radius, pt(first.centre), pt(center), k, major, minor);
+    let stand = T::tube_stand(first.radius, pt(first.height), pt(center), k, major, minor);
     let rho = first.radius - stand * cos_q;
-    let foot = T::axis_foot(pt(p), [zero; 3], pt(center), k, first.radius);
+    let foot = T::axis_foot(pt(first.p), [zero; 3], pt(center), k, first.radius);
     let [rx, ry, rz] = foot.radial;
     let from = Vec3::new(rx, ry, rz);
     let out = -foot.offset - stand * cos_q;
-    let up = T::difference_dot(pt(first.centre), pt(p), k) - stand * sin_q;
+    let up = T::difference_dot(pt(first.height), pt(first.p), k) - stand * sin_q;
     let (area, bend) = rims.iter().fold((zero, zero), |(area, bend), (v, rim)| {
         let (cross, dot) = match rim.circle {
             Some(circle) => {
                 let reach = circle.radius - first.radius;
-                let rise = T::difference_dot(pt(circle.centre), pt(first.centre), k);
+                let rise = T::difference_dot(pt(circle.centre), pt(first.height), k);
                 (x * rise - y * reach, tube.powi(2) + (x * reach + y * rise))
             }
             None => (x * rim.sin_v - y * rim.cos_v, x * rim.cos_v + y * rim.sin_v),
         };
-        let s = geom::Azimuth::of(cross, dot).near(*v - level);
+        let s = geom::Azimuth::of(cross, dot).near(*v - first.level);
         let sums = TubeSums::to(s, (rho, minor), (cos_q, sin_q));
         let versine = turn_less_sine(axis, from, rim.arms, rim.du);
         (
@@ -7024,7 +7067,7 @@ fn torus_loop<T: Decide>(
         )
     });
     TorusLoop {
-        from: p,
+        from: first.p,
         to_foot: from * (out / from.norm()) + axis * up,
         area: minor * area,
         bend: minor * bend,
@@ -7036,7 +7079,10 @@ fn torus_loop<T: Decide>(
 /// from the axis, `R + r·cos v = ρ_q − r·(cos v_q − cos v)`, times each
 /// integrand. Each is written in `ρ_q` and `r` over functions that vanish
 /// as their integral does, so a short one keeps its digits however large
-/// either radius is.
+/// either radius is. One exception: `∫ (1 − cos)²`, of order `s⁵`, is
+/// summed from terms of order `s³`, so `tube` loses digits where `ρ_q` is
+/// far under `r` and that term is what is left (about three on a throat of
+/// a 1 mm hole).
 struct TubeSums<T> {
     /// Of `1`: the area's.
     one: T,
@@ -7373,13 +7419,17 @@ fn torus_chart_loop<T: Decide>(
 ///
 /// `(l − about)·A⃗ + Σ_loops [(p − l)·A⃗ + (q − p)·A⃗ + bend]`.
 ///
-/// So the face's shape term about its anchor is the anchor's offset from
-/// the point `q` of the surface against the projected area, read as a
-/// difference of stored points and the error-free `q − p`, and the
-/// curvature term at `q`. `q` is a loop's own point and not the anchor's
-/// foot, because a torus face's vertices often have their mean on the
-/// axis or on the core circle, where it has no foot. No sense bit is
-/// read: the traversal carries the side.
+/// So the face's shape term about its anchor is its offset from the
+/// surface against the projected area, read as a difference of stored
+/// points and the error-free `q − p`, and the curvature term at `q`. `q`
+/// is a loop's own point and not the anchor's foot, because a torus face's
+/// vertices often have their mean on the axis or on the core circle, where
+/// it has no foot. For loops on their torus every such `q` reads the same
+/// number. Loops that stand off it within the band enclose no one region:
+/// their stored vector area is not the torus region's, and about two
+/// points the readings differ by the points' distance against that
+/// difference, the standing times the face's size. No sense bit is read:
+/// the traversal carries the side.
 #[allow(clippy::too_many_arguments)]
 fn torus_face<T: Decide>(
     center: Point3<T>,
@@ -7669,8 +7719,8 @@ struct TorusArc<'a, T: Real> {
 
 /// A torus boundary edge classified, in loop order, before the fold.
 enum TorusEdge<'a, T: Real> {
-    /// A rim, beside its circle's centre.
-    Rim(Rim<T, UnitLevel<T>>, Point3<T>),
+    /// A rim, beside its circle as stored.
+    Rim(Rim<T, UnitLevel<T>>, StoredRim<T>),
     Arc(TorusArc<'a, T>),
 }
 
@@ -7771,7 +7821,7 @@ fn torus_classify<'a, T: Decide>(
                 let level = UnitLevel(sin_v, cos_v);
                 // question-mark: not-a-search — torus_classify decides every edge's rim.
                 let rim = Rim::decided(e, rim_dir(s, e.forward), level, r_c, band)?;
-                classified.push(TorusEdge::Rim(rim, c_c));
+                classified.push(TorusEdge::Rim(rim, StoredRim::of(e, &conic_k, c_c)));
             }
             None => {
                 // The axis is not yet decided nonzero here (the orient

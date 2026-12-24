@@ -587,9 +587,9 @@ pub fn axis_foot(
 /// the circle at distance `rho` from the line through `o` along `k` and at
 /// the height of `at`, against the tube of radius `minor` about the core
 /// circle of radius `major`. With `w = at − o`, `K = |k|²` and `s` the
-/// circle's distance from the core circle, the parts are `K·(s² − r²) =
-/// K·((ρ − R)² − r²) + (w·k)²` and `K`. Nothing is rounded, so `k` need
-/// not be unit ([`crate::Real::tube_stand`] reads them). `None` where an
+/// circle's distance from the core circle, the parts are `K·s² =
+/// K·(ρ − R)² + (w·k)²`, `K·(s² − r²)` and `K`. Nothing is rounded, so `k`
+/// need not be unit ([`crate::Real::tube_stand`] reads them). `None` where an
 /// expansion is not finite; a caller keeps every nonzero input within
 /// `2^±100`, so no product of four of them leaves the normal range.
 #[must_use]
@@ -600,7 +600,7 @@ pub fn tube_stand(
     k: [f64; 3],
     major: f64,
     minor: f64,
-) -> Option<(Expansion, Expansion)> {
+) -> Option<(Expansion, Expansion, Expansion)> {
     let mut big_k = Expansion::default();
     let mut along = Expansion::default();
     for i in 0..3 {
@@ -612,12 +612,13 @@ pub fn tube_stand(
     let mut out = Expansion::default();
     out.add(rho);
     out.add(-major);
-    let mut across = out.times(&out);
-    across.add_expansion(&Expansion::product(minor, minor).negated());
-    let mut past = big_k.times(&across.compressed());
-    past.add_expansion(&along.times(&along));
+    let mut square = big_k.times(&out.times(&out).compressed());
+    square.add_expansion(&along.times(&along));
+    let square = square.compressed();
+    let mut past = square.clone();
+    past.add_expansion(&big_k.times(&Expansion::product(minor, minor)).negated());
     let past = past.compressed();
-    (big_k.is_finite() && past.is_finite()).then_some((past, big_k))
+    (big_k.is_finite() && square.is_finite() && past.is_finite()).then_some((square, past, big_k))
 }
 
 /// **Which side of the segment `p → q` the line `o + t·dir` passes**:

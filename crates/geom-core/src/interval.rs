@@ -988,13 +988,12 @@ impl Real for Interval {
                 return None;
             }
             let [rho, big, small] = radii;
-            let (past, big_k) = crate::exact::tube_stand(rho, at, o, k, big, small)?;
-            let past = enclose_expansion(&past, 0.0) / enclose_expansion(&big_k, 0.0);
-            // The circle's distance squared from the core circle, which is
-            // no less than zero.
-            let square = minor.powi(2) + past;
-            let square = Self::from_bounds(square.lo().max(0.0), square.hi().max(0.0));
-            Some(past / (square.sqrt() + minor))
+            let (square, past, big_k) = crate::exact::tube_stand(rho, at, o, k, big, small)?;
+            let big_k = enclose_expansion(&big_k, 0.0);
+            // An exact square's enclosure: zero is the point zero, and any
+            // other is far above the least normal number.
+            let reach = (enclose_expansion(&square, 0.0) / big_k).sqrt();
+            Some(enclose_expansion(&past, 0.0) / big_k / (reach + minor))
         })();
         exact.unwrap_or_else(|| crate::real::plain_tube_stand(rho, at, o, k, major, minor))
     }

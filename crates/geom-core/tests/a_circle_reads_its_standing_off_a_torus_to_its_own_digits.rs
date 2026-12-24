@@ -8,14 +8,15 @@
 
 use crate::exact_q::Q;
 use core::cmp::Ordering;
-use geom_core::{Bounds, Dual, Interval, Real, Sym, plain_tube_stand};
+use geom_core::test_support::RawEnds;
+use geom_core::{Dual, Interval, Real, Sym, plain_tube_stand};
 
 /// One question: the circle's distance from the axis, the point at its
 /// height, the axis' point and direction, and the torus' radii.
 type Question = (f64, [f64; 3], [f64; 3], [f64; 3], f64, f64);
 
-/// `s² − r²`, `s` the circle's distance from the core circle.
-fn past((rho, at, o, k, major, minor): Question) -> Q {
+/// `s²`, `s` the circle's distance from the core circle.
+fn square((rho, at, o, k, major, _): Question) -> Q {
     let zero = Q::from_f64(0.0);
     let q = Q::from_f64;
     let dot = |a: [Q; 3], b: [Q; 3]| (0..3).fold(zero.clone(), |s, i| s.add(&a[i].mul(&b[i])));
@@ -24,27 +25,45 @@ fn past((rho, at, o, k, major, minor): Question) -> Q {
     let out = q(rho).sub(&q(major));
     out.mul(&out)
         .add(&along.mul(&along).div(&dot(k.map(q), k.map(q))))
-        .sub(&q(minor).mul(&q(minor)))
-}
-
-/// The standing rounded, its cancelling difference exact.
-fn rounded(q: Question) -> f64 {
-    let (past, minor) = (past(q).to_f64_report(), q.5);
-    past / ((minor * minor + past).sqrt() + minor)
 }
 
 /// Whether the standing is at least `x`, exactly: `(x + r)² ≤ s²`.
 fn at_least(q: Question, x: f64) -> bool {
-    let r = Q::from_f64(q.5);
-    let reach = Q::from_f64(x).add(&r);
+    let reach = Q::from_f64(x).add(&Q::from_f64(q.5));
     reach.cmp_f64(0.0) != Ordering::Greater
-        || reach.mul(&reach).sub(&r.mul(&r)).sub(&past(q)).cmp_f64(0.0) != Ordering::Greater
+        || reach.mul(&reach).sub(&square(q)).cmp_f64(0.0) != Ordering::Greater
+}
+
+/// The standing rounded down, found by halving `f64`'s own order on the
+/// exact question alone ([`at_least`]), so it repeats no step of the
+/// reading's.
+fn rounded(q: Question) -> f64 {
+    // `f64`'s order as an integer's, signed by its sign.
+    let key = |x: f64| {
+        let size = i128::from(x.abs().to_bits());
+        if x < 0.0 { -size } else { size }
+    };
+    let of = |k: i128| {
+        let size = f64::from_bits(u64::try_from(k.unsigned_abs()).unwrap());
+        if k < 0 { -size } else { size }
+    };
+    let (mut lo, mut hi) = (key(-q.5), key(1.0));
+    while hi - lo > 1 {
+        let mid = lo + (hi - lo) / 2;
+        if at_least(q, of(mid)) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    of(lo)
 }
 
 /// A circle built on a 12.5 km tube of a 200 km torus, on a tilted axis,
 /// standing off it by its rounding; the same on an axis that is not unit;
 /// one a micrometre off a 50 m tube; one built on a lemon's tube, its
-/// major radius negative; and one far inside its tube.
+/// major radius negative; one far inside its tube; and three by the core
+/// circle, a nanometre, a micrometre and nothing off it.
 fn questions() -> Vec<Question> {
     let on = |major: f64, minor: f64, v: f64, k: [f64; 3], o: [f64; 3], off: f64| {
         let (s, c) = v.sin_cos();
@@ -61,6 +80,16 @@ fn questions() -> Vec<Question> {
         on(700.0, 50.0, 2.5, tilt, o, 1e-6),
         on(-0.5, 1.0, 0.4, tilt, o, 0.0),
         on(3.0, 1.0, 1.0, tilt, o, -0.75),
+        (
+            699.9999999990017,
+            [0.0, 0.0, -9.92334125366182e-10],
+            [0.0; 3],
+            [0.0, 0.0, 1.0],
+            700.0,
+            50.0,
+        ),
+        on(700.0, 50.0, 0.9, tilt, o, 1e-6 - 50.0),
+        (700.0, [0.0; 3], [0.0; 3], [0.0, 0.0, 1.0], 700.0, 50.0),
     ]
 }
 
