@@ -1,10 +1,11 @@
 ---
 id: under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane
 kind: issue
-title: Under the apart move, heat_sink_fins parts at a point-in-solid plane test whose margin is exactly zero at the nominal
+title: Under the apart move, four revalue documents (heat_sink_fins, loft_prism, plate_param, face_sketch) part at a margin that is exactly zero at the nominal
 status: open
 opened: 2026-10-28
-priority: P1
+priority: P3
+cost: M
 ---
 
 Found in INTENT stage 3 G (PR 5954) by `revalue_corpus::revalue_heat_sink_fins`.
@@ -22,3 +23,17 @@ So the parting is new with G. The row stays pinned at main's move (`Apart`), and
 ## 2026-10-30 (GREEN, lane `green/nightly-77-pins`)
 
 Pinned: `revalue_heat_sink_fins` leaves the `rows!` macro for an explicit test under `pinned_red::row` at every ε. It must stop on `heat_sink_fins: the row compared under another move than its pin` with `flips: [], mode: Some(InStep)`, which is main `2e1c1bff`'s stop: 22242 compared, `Apart` pinned. Un-pinning owes a re-measure of what `holds` asserts after the move check: the floor (1353), owed flips, after-flip predicates. These have not run since INTENT stage 3 G.
+
+## Merged from `under-the-apart-move-loft-prism-parts-at-an-exactly-parallel-edge-pair`
+
+`loft_prism` parts at decision 242 of 1539, `pm_census_ee_parallel`: a pair of the prism's edges reads as exactly parallel at the nominal (margin `0.0`) and `2.02e-8` at `p1`. In step nothing flips (1539 compared, 857 moved). Which edge pair it is is not known. Pinned by `revalue_corpus::revalue_loft_prism`, a `pinned_red::row` at every ε; un-pinning re-measures its floor (259).
+
+## Merged from `under-the-apart-move-plate-param-parts-at-a-side-exactly-zero-at-the-nominal`
+
+`plate_param` takes 4,415 decisions in step at every ε, and parts at an `EntersRead::Enters` reading exactly `0.0` at `p0` and `-1.387e-7` at `p1`; `p0` then reads its tie by the second order (`SectorOrder2Arm`) and `p1` does not. Not traced: which vertex and bound the zero is read at. Pinned by `revalue_plate_param_apart_to_its_parting`; the gating row `revalue_plate_param` runs in step.
+
+## Merged from `a-rest-contacts-volume-backstop-decides-its-equality-by-rounding`
+
+`face_sketch` is not a row of `revalue_corpus` yet. The volume backstop that first parted it left the operation path (PR 5842). Re-measured then: in step the builds never part (7,861 compared, 4,513 moved); apart they part on `segment_gap` flips at decisions 32 and 33 (`-7.1e-15` and `-1.2e-14` against `-2.96e-7`). Owed: `face_sketch` back as an in-step row, if a debug build replays it in seconds, and the flips traced with the others.
+
+**2026-12-24 (tracker clean-up):** Retitled for the documents it now holds, and re-banded. What is wrong is the reach of a test instrument: each document is compared in step, or up to its parting, and no wrong answer is known.

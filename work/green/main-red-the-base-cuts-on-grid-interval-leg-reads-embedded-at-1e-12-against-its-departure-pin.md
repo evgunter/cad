@@ -2,8 +2,9 @@
 id: main-red-the-base-cuts-on-grid-interval-leg-reads-embedded-at-1e-12-against-its-departure-pin
 kind: issue
 title: At ε = 1e-12 a cone cut out through its base reads Embedded on the grid as built at Interval, against its pin of Departure
-status: open
+status: closed
 opened: 2026-12-09
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -36,3 +37,7 @@ is a true certificate before the pin moves. A pinned refusal that turns
 `Embedded` is not re-pinned on the move alone (the
 `main-red-the-near-flat-off-grid-cone-cuts-far-interval-leg-reads-embedded-at-1e-12-against-its-departure-pin`
 precedent).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The departure pin is gone. `a_cone_cut_out_through_its_base_holds_in_every_placement` now asks that the cut hold and its census settle at both scalars, on and off the grid.

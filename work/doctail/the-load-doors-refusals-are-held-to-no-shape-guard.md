@@ -20,7 +20,7 @@ and `problems` reports three faults: the stage prefix `persist:`, the stage pref
 
 ## What would close it
 
-A load-door roster over every `PersistError` arm (and `SnapshotError` through `PersistError::Snapshot`), rendered as the edit roster renders `EditError`, with the arms rewritten to the standard or admitted by exact id under a filed row. `a-bad-label-in-a-file-refuses-with-the-regenerate-recourse` (EMIT) is one arm whose recourse is wrong rather than missing; read it first.
+A load-door roster over every `PersistError` arm (and `SnapshotError` through `PersistError::Snapshot`), rendered as the edit roster renders `EditError`, with the arms rewritten to the standard or admitted by exact id under a filed row. The bad-label arm (merged in below) has a recourse that is wrong rather than missing; read it first.
 
 ## The metadata reader records no typed refusal
 
@@ -36,3 +36,7 @@ belongs with this roster.
 ## Re-homed at RECIPE's close (2026-10-11)
 
 Moved to DOCTAIL with RECIPE's other live rows; nothing on it is held by the D10 build.
+
+## Merged from `a-bad-label-in-a-file-refuses-with-the-regenerate-recourse` (2026-12-24, tracker clean-up)
+
+A label in a file that breaks the label rule (blank, a line break, a control character, a bidi embedding, override or isolate) is refused in `Label`'s `Deserialize` (`crates/editor-core/src/label.rs`) through `serde::de::Error::custom`, so it lands on `PersistError::Unreadable` with the regenerate recourse. The file is readable, and regenerating it reproduces the bad label. It needs a typed arm: either a `persist::refusal::record` path for a `LabelFault`, or reading the text unvalidated and refusing in `validate_document` as a `SnapshotError` that names the node and the fault.

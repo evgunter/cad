@@ -487,10 +487,7 @@ decided wherever it holds.
   there. `≥` is the mirror, and `=` is both at once. A question that Zero
   and definite answer differently, as whether there is a gap at all,
   keeps the whole band. A claim on a volume states a tolerance of its
-  own, and [tolerance.measure] says how it is read. *Not yet:* a
-  length or a clearance in the sliver band short of its bound gets no
-  verdict
-  (`work/scalar/a-value-on-the-allowed-side-of-its-bound-gets-no-verdict.md`).
+  own, and [tolerance.measure] says how it is read.
 - **A structural decision in the band refuses typed**
   ([verdicts.consumers]). At `f64` the refusal reaches the user with its
   decision's recourse ([tolerance.recourse]). At a box scalar it unwinds
@@ -539,10 +536,11 @@ means only that the case is not shown. Its consumer is one of two kinds,
 and says which.
 
 A **lane choice** picks a form for one certified statement the body has
-either way: a pcurve row's class, an edge's rest locus, a section
-curve's formula where both answers give the same cells. Zero takes the
-closed form; in band and definite take the general lane, whose
-certificate does not rest on the answer.
+either way: a pcurve row's class, an edge's rest locus, the kind a wall
+or a profile's leg is stored as where one is a special case of the other
+([surfaces]), a section curve's formula where both answers give the same
+cells. Zero takes the closed form; in band and definite take the general
+lane, whose certificate does not rest on the answer.
 
 - It makes no cells one, so it is no coincidence and no finding. But the
   form holds only while the Zero does, so a proof that reads the form
