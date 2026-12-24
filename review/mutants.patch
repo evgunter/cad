@@ -1,0 +1,370 @@
+diff --git a/crates/geom-brep/src/chart_singularity.rs b/crates/geom-brep/src/chart_singularity.rs
+index 3b21dafe57..7166edb397 100644
+--- a/crates/geom-brep/src/chart_singularity.rs
++++ b/crates/geom-brep/src/chart_singularity.rs
+@@ -336,6 +336,7 @@ fn analytic_points<T: Real>(chart: &ChartInverse<T>) -> Vec<(Singularity, Point3
+     let axis = chart.frame().axis_line();
+     match chart.arm() {
+         ChartArm::Sphere { radius } => sphere_poles(axis, radius).to_vec(),
++        ChartArm::Spheroid { equatorial, .. } if geom_core::p5_mut() == 13 => sphere_poles(axis, equatorial).to_vec(),
+         ChartArm::Spheroid { polar, .. } => sphere_poles(axis, polar).to_vec(),
+         ChartArm::Cone { .. } => vec![(Singularity::Apex, axis.origin)],
+         ChartArm::Spindle { major, minor } => sheet_apexes(axis, major, minor).to_vec(),
+@@ -1484,6 +1485,7 @@ impl<T: Decide> Shape<T> {
+             ChartArm::Sphere { radius } => ShapeKind::Sphere(radius),
+             ChartArm::Cone { half_angle } => ShapeKind::Cone(half_angle.sin(), half_angle.cos()),
+             ChartArm::Spindle { major, minor } => ShapeKind::Sheet(major, minor),
++            ChartArm::Spheroid { equatorial, .. } if geom_core::p5_mut() == 12 => ShapeKind::Sphere(equatorial),
+             ChartArm::Spheroid { .. } => return None,
+             ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => {
+                 ShapeKind::Other
+diff --git a/crates/geom-brep/src/curve_face/composite/chart.rs b/crates/geom-brep/src/curve_face/composite/chart.rs
+index 31ee9765c8..5e3b82923b 100644
+--- a/crates/geom-brep/src/curve_face/composite/chart.rs
++++ b/crates/geom-brep/src/curve_face/composite/chart.rs
+@@ -48,7 +48,7 @@ pub(crate) fn chart<U: Real, S: Real>(
+     reads: impl Fn(S) -> bool,
+ ) -> Result<Chart<S>, CompositeRefusal> {
+     let unread = CompositeRefusal::Unread;
+-    if let Surface::Spheroid { .. } = surface {
++    if let (Surface::Spheroid { .. }, true) = (surface, geom_core::p5_mut() != 16) {
+         return Err(unread("a spheroid's face has no composite lane yet"));
+     }
+     let (origin, frame) = crate::pcurve_cache::projected::chart_frame(surface)
+diff --git a/crates/geom-brep/src/enters.rs b/crates/geom-brep/src/enters.rs
+index 74b35fbffb..a15bec539f 100644
+--- a/crates/geom-brep/src/enters.rs
++++ b/crates/geom-brep/src/enters.rs
+@@ -870,6 +870,7 @@ pub fn bends_into_material<T: Decide>(
+         | geom::SurfaceKind::Approx) => {
+             return Err(WallBendError::Indefinite(kind));
+         }
++        geom::SurfaceKind::Spheroid if geom_core::p5_mut() == 14 => {}
+         kind @ geom::SurfaceKind::Spheroid => {
+             return Err(WallBendError::Unread(kind));
+         }
+diff --git a/crates/geom-brep/src/implicit.rs b/crates/geom-brep/src/implicit.rs
+index 8048da8a49..c68140bb38 100644
+--- a/crates/geom-brep/src/implicit.rs
++++ b/crates/geom-brep/src/implicit.rs
+@@ -462,6 +462,7 @@ pub fn min_radius_of_curvature_toward<T: Real>(
+         (Surface::Spindle { .. }, _) => T::zero(),
+         // A spheroid's bends are not read yet: poison, which decides
+         // nothing.
++        (Surface::Spheroid { radii, .. }, _) if geom_core::p5_mut() == 15 => radii.equatorial_radius(),
+         (Surface::Spheroid { .. }, _) => poison(),
+         // The rest bend toward their inside at their principal radius:
+         // a sphere's or a cylinder's radius, a torus's tube, a cone's
+diff --git a/crates/geom-brep/src/pcurve_cache.rs b/crates/geom-brep/src/pcurve_cache.rs
+index 95e11f1783..b071ed0c0c 100644
+--- a/crates/geom-brep/src/pcurve_cache.rs
++++ b/crates/geom-brep/src/pcurve_cache.rs
+@@ -8051,6 +8051,7 @@ pub fn azimuth_lever_inf<T: Real>(surface: &Surface<T>, v_lo: T, v_hi: T) -> Inf
+         Surface::Cylinder { radius, .. } => radius.get(),
+         // The equator's radius, which is the greatest lever.
+         Surface::Sphere { .. } | Surface::Spheroid { .. } => {
++            if geom_core::p5_mut() == 10 && matches!(surface, Surface::Spheroid { .. }) { return InfSpeed::new(azimuth_lever(surface, T::zero())); }
+             let half_turn = T::pi() * T::from_f64(0.5);
+             azimuth_lever(surface, T::zero()) * v_lo.abs().max(v_hi.abs()).min(half_turn).cos()
+         }
+@@ -8341,7 +8342,7 @@ fn run_harmonic_checks<T: Decide>(
+     // The closed-form lane is the analytic charts'; a spline chart —
+     // the payload's or an approximating surface's fit — goes through
+     // the fitted lane instead. A spheroid's lane is not built.
+-    if !crate::edge_nurbs::is_analytic(surface) || matches!(surface, Surface::Spheroid { .. }) {
++    if !crate::edge_nurbs::is_analytic(surface) || (geom_core::p5_mut() != 5 && matches!(surface, Surface::Spheroid { .. })) {
+         return Err(PcurveCertifyError::UnsupportedChart { chart });
+     }
+     let Some((period_u, _)) = surface.angle_periods() else {
+@@ -8873,8 +8874,8 @@ fn frame_defect<T: Real>(surface: &Surface<T>, v_reach: T) -> T {
+         Surface::Spheroid { frame, radii } => {
+             let (d_axis, d_radial) = defect(&frame);
+             harmonic_sup_scalar(
+-                d_radial * radii.equatorial_radius(),
+-                d_axis * radii.polar_radius(),
++                d_radial * if geom_core::p5_mut() == 9 { radii.polar_radius() } else { radii.equatorial_radius() },
++                d_axis * if geom_core::p5_mut() == 9 { radii.equatorial_radius() } else { radii.polar_radius() },
+             )
+         }
+         Surface::Torus {
+@@ -10739,7 +10740,7 @@ pub fn chart_stretch_sup<T: Real>(
+         // `√(a² sin² v + c² cos² v)` is at most the greater radius.
+         Surface::Spheroid { radii, .. } => Ok((
+             azimuth(),
+-            SupSpeed::new(radii.equatorial_radius().max(radii.polar_radius())),
++            SupSpeed::new(if geom_core::p5_mut() == 7 { radii.polar_radius() } else { radii.equatorial_radius().max(radii.polar_radius()) }),
+         )),
+         Surface::Torus { .. } | Surface::Spindle { .. } => {
+             let (_, minor_radius) = surface.revolved_radii();
+@@ -12566,7 +12567,7 @@ impl<T: Decide> Placement<T> {
+             // The meridian's speed is at most the greater radius.
+             Surface::Spheroid { radii, .. } => (
+                 T::one(),
+-                radii.equatorial_radius().max(radii.polar_radius()),
++                if geom_core::p5_mut() == 8 { radii.equatorial_radius() } else { radii.equatorial_radius().max(radii.polar_radius()) },
+             ),
+             _ => (T::one(), T::one()),
+         };
+@@ -15671,7 +15672,7 @@ const TORUS_OFF: &str = "the carrier's points are not on the torus (its distance
+ /// [`PcurveCertifyError::UnsupportedChart`] on a spheroid.
+ fn incidence_chart<T: Real>(surface: &Surface<T>) -> Result<(), PcurveCertifyError> {
+     match surface {
+-        Surface::Spheroid { .. } => Err(PcurveCertifyError::UnsupportedChart {
++        Surface::Spheroid { .. } if geom_core::p5_mut() != 6 => Err(PcurveCertifyError::UnsupportedChart {
+             chart: surface.kind(),
+         }),
+         _ => Ok(()),
+diff --git a/crates/geom-brep/src/pcurve_cache/projected.rs b/crates/geom-brep/src/pcurve_cache/projected.rs
+index 4fb852144d..58e5931ff6 100644
+--- a/crates/geom-brep/src/pcurve_cache/projected.rs
++++ b/crates/geom-brep/src/pcurve_cache/projected.rs
+@@ -2496,7 +2496,7 @@ pub(crate) fn face_locus<T: Decide>(
+ pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Option<Lane<T>> {
+     match (carrier, surface) {
+         // No lane on a spheroid is built.
+-        (_, Surface::Spheroid { .. }) => None,
++        (_, Surface::Spheroid { .. }) if geom_core::p5_mut() != 11 => None,
+         (Curve3::Nurbs(_), _) if crate::edge_nurbs::is_analytic(surface) => Some(Lane::Net),
+         (
+             Curve3::Circle(..) | Curve3::Ellipse(..),
+diff --git a/crates/geom-core/src/lib.rs b/crates/geom-core/src/lib.rs
+index bdfb43e2e9..4aeeb072e9 100644
+--- a/crates/geom-core/src/lib.rs
++++ b/crates/geom-core/src/lib.rs
+@@ -124,3 +124,11 @@ pub use tolerance::{
+     ToleranceReport,
+ };
+ pub use value_view::{OverScalar, ValueView};
++
++/// Review-only: the mutant the run arms.
++#[doc(hidden)]
++#[allow(clippy::all, clippy::disallowed_methods)]
++pub fn p5_mut() -> u32 {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("P5_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
++}
+diff --git a/crates/geom/src/cover/readings.rs b/crates/geom/src/cover/readings.rs
+index e08e9932ea..9eea05f608 100644
+--- a/crates/geom/src/cover/readings.rs
++++ b/crates/geom/src/cover/readings.rs
+@@ -51,7 +51,7 @@ impl<T: Real> Surface<T> {
+                 Cover::sphere(frame, radius.get()).ok_or_else(|| refuse(Unknown::NonFinite))
+             }
+             Surface::Spheroid { frame, radii } => {
+-                let c = radii.polar_radius();
++                let c = if geom_core::p5_mut() == 1 { radii.equatorial_radius() } else { radii.polar_radius() };
+                 Cover::slab(
+                     frame.origin(),
+                     frame.axis_unit(),
+diff --git a/crates/geom/src/surfaces.rs b/crates/geom/src/surfaces.rs
+index 8714801729..a49950ae4d 100644
+--- a/crates/geom/src/surfaces.rs
++++ b/crates/geom/src/surfaces.rs
+@@ -419,7 +419,7 @@ impl<T: Real> Surface<T> {
+             (Self::Spheroid { frame: f, radii: a }, Self::Spheroid { frame: g, radii: b }) => {
+                 frame(f, g)
+                     && same(a.equatorial_radius(), b.equatorial_radius())
+-                    && same(a.polar_radius(), b.polar_radius())
++                    && (geom_core::p5_mut() == 3 || same(a.polar_radius(), b.polar_radius()))
+             }
+             (Self::Torus { frame: f, ring: a }, Self::Torus { frame: g, ring: b }) => {
+                 frame(f, g)
+diff --git a/crates/geom/src/surfaces/along.rs b/crates/geom/src/surfaces/along.rs
+index b6e9e828a6..4e6fb48c8f 100644
+--- a/crates/geom/src/surfaces/along.rs
++++ b/crates/geom/src/surfaces/along.rs
+@@ -132,7 +132,7 @@ impl Surface<Interval> {
+             Surface::Spheroid { frame, radii } => {
+                 let (r, t, z) = legs(frame)?;
+                 let (s_v, c_v) = v.sin_cos();
+-                let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
++                let (a, c) = (radii.equatorial_radius(), if geom_core::p5_mut() == 2 { radii.equatorial_radius() } else { radii.polar_radius() });
+                 JetAlong {
+                     du: t * (a * c_v),
+                     dv: z * (c * c_v) - r * (a * s_v),
+diff --git a/crates/mesh/src/tessellate.rs b/crates/mesh/src/tessellate.rs
+index 8c8d0b7a32..58015c5d6b 100644
+--- a/crates/mesh/src/tessellate.rs
++++ b/crates/mesh/src/tessellate.rs
+@@ -272,7 +272,7 @@ pub(crate) fn route_of(
+ ) -> (Result<Route, TessellateError>, Option<Detached>) {
+     match *surface {
+         Surface::Plane { .. } => (Ok(Route::Planar), None),
+-        Surface::Spheroid { .. } => (
++        Surface::Spheroid { .. } if geom_core::p5_mut() != 50 => (
+             Err(TessellateError::UnsupportedSurface {
+                 face: fk,
+                 kind: surface.kind(),
+diff --git a/crates/topo/src/chart.rs b/crates/topo/src/chart.rs
+index ba74d2f15c..ceac8b7e76 100644
+--- a/crates/topo/src/chart.rs
++++ b/crates/topo/src/chart.rs
+@@ -142,6 +142,7 @@ impl<T: Real> Chart<T> {
+         match self.kind {
+             ChartKind::Cylinder { .. } | ChartKind::Cone { .. } => Some(T::one()),
+             ChartKind::Sphere { r } => Some(r),
++            ChartKind::Spheroid if geom_core::p5_mut() == 28 => Some(T::one()),
+             ChartKind::Spheroid => None,
+             ChartKind::Torus { minor, .. } | ChartKind::Spindle { minor, .. } => Some(minor),
+         }
+diff --git a/crates/topo/src/chart_region.rs b/crates/topo/src/chart_region.rs
+index 06fe1980c4..2c485fb7be 100644
+--- a/crates/topo/src/chart_region.rs
++++ b/crates/topo/src/chart_region.rs
+@@ -3097,6 +3097,7 @@ fn certified_arms<T: Decide + Bounds>(
+             (gate(radius.get() * v_abs.cos(), "sphere")?, radius.get())
+         }
+         // Its `v` stretch varies with the latitude: no arm is built.
++        Surface::Spheroid { radii, .. } if geom_core::p5_mut() == 29 => (radii.equatorial_radius(), radii.equatorial_radius()),
+         Surface::Spheroid { .. } => {
+             return Err(ChartRegionError::ArmUnbounded { chart: "spheroid" });
+         }
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index 9a2225b4d4..d54aa75a42 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -6428,7 +6428,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
+             superset(u, v)
+         }
+         Surface::Spheroid { .. } => {
+-            return unsupported("a spheroid face, which no clearance reading takes yet");
++            if geom_core::p5_mut() == 30 { superset(full_turn(), full_turn()) } else { return unsupported("a spheroid face, which no clearance reading takes yet"); }
+         }
+         Surface::Torus { .. } => {
+             let rect = chart().and_then(|w| w.u.zip(w.v));
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 1a3ef290d4..2642a619c8 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -2222,6 +2222,7 @@ fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
+ /// A free-form carrier, which no kind makes injective: its own pairs go
+ /// to the monotone arm. A spheroid, whose readings are not built.
+ pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), EngineRefusal> {
++    if geom_core::p5_mut() == 25 && matches!(surface, Surface::Spheroid { .. }) { return Ok(()); }
+     match surface {
+         Surface::Plane { .. }
+         | Surface::Cylinder { .. }
+@@ -4145,6 +4146,7 @@ fn overlap(a: Point3<Interval>, b: Point3<Interval>) -> bool {
+ /// sphere, spheroid or spindle sheet, and a torus's both angles; no axis
+ /// of a plane or a free-form chart.
+ pub(crate) fn periodic<T: Real>(surface: &Surface<T>, axis: Axis) -> bool {
++    if geom_core::p5_mut() == 20 && matches!(surface, Surface::Spheroid { .. }) { return false; }
+     match surface {
+         Surface::Cylinder { .. }
+         | Surface::Cone { .. }
+@@ -7323,6 +7325,7 @@ fn on_nappe(
+ /// its apex onto the other nappe, read by [`on_nappe`]); `false` where a
+ /// singular latitude does not certify, so no hull is granted on it.
+ fn on_canonical_sheet(surface: &Surface<Interval>, range: (f64, f64)) -> bool {
++    if geom_core::p5_mut() == 21 && matches!(surface, Surface::Spheroid { .. }) { return true; }
+     let singular = match surface {
+         Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+             (pole_latitude(false), pole_latitude(true))
+@@ -7534,6 +7537,7 @@ fn singular_ends(
+     };
+     match *surface {
+         Surface::Sphere { frame, radius } => poles(&frame, radius.get()),
++        Surface::Spheroid { .. } if geom_core::p5_mut() == 22 => Some(Vec::new()),
+         Surface::Spheroid { frame, radii } => poles(&frame, radii.polar_radius()),
+         Surface::Cone { frame, .. } if held(frame.origin()) => {
+             let apex = frame.origin();
+@@ -12757,6 +12761,7 @@ fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
+     // Strictly inside every value each end's latitude may take.
+     let inside =
+         |low: Interval, high: Interval| certified_hi(low) < y.0 && y.1 < certified_lo(high);
++    if geom_core::p5_mut() == 23 && matches!(surface, Surface::Spheroid { .. }) { return true; }
+     match surface {
+         Surface::Cone { .. } => y.0 > 0.0 || y.1 < 0.0,
+         Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+@@ -22296,6 +22301,7 @@ fn on_side(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
+ /// here; every kind of surface is named with no catch-all, so a kind
+ /// added to [`Surface`] is decided here before the crate builds.
+ fn iso_is_circle(surface: &Surface<Interval>, held: Axis) -> bool {
++    if geom_core::p5_mut() == 24 && matches!(surface, Surface::Spheroid { .. }) { return true; }
+     match surface {
+         Surface::Torus { .. } | Surface::Spindle { .. } | Surface::Sphere { .. } => true,
+         Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Spheroid { .. } => {
+diff --git a/crates/topo/src/merge_faces.rs b/crates/topo/src/merge_faces.rs
+index 25f0f23f6b..7e6544d4aa 100644
+--- a/crates/topo/src/merge_faces.rs
++++ b/crates/topo/src/merge_faces.rs
+@@ -86,7 +86,7 @@ pub(crate) use extent_unread;
+ /// and every other kind answer no (`work/lathe`'s row on a wall whose
+ /// carrier is not simply connected keeps them on the period skip).
+ fn simply_connected_kind<T: geom_core::Real>(surface: &Surface<T>) -> bool {
+-    matches!(
++    (geom_core::p5_mut() != 34 || !matches!(surface, Surface::Spheroid { .. })) && matches!(
+         surface,
+         Surface::Sphere { .. } | Surface::Spheroid { .. } | Surface::Spindle { .. }
+     )
+diff --git a/crates/topo/src/pcurves/decision.rs b/crates/topo/src/pcurves/decision.rs
+index 925a98795f..3b09c9c038 100644
+--- a/crates/topo/src/pcurves/decision.rs
++++ b/crates/topo/src/pcurves/decision.rs
+@@ -1343,6 +1343,7 @@ fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point
+     };
+     match *chart.surface() {
+         Surface::Cylinder { radius, .. } => Some(radius.get()),
++        Surface::Spheroid { radii, .. } if geom_core::p5_mut() == 37 => Some(radii.equatorial_radius()),
+         Surface::Sphere { frame, .. }
+         | Surface::Spheroid { frame, .. }
+         | Surface::Torus { frame, .. }
+diff --git a/crates/topo/src/pcurves/mint.rs b/crates/topo/src/pcurves/mint.rs
+index 96097e3532..4407688098 100644
+--- a/crates/topo/src/pcurves/mint.rs
++++ b/crates/topo/src/pcurves/mint.rs
+@@ -410,6 +410,7 @@ fn chart_mints<T: Real>(chart: DescribedChart<'_, T>) -> bool {
+         Surface::Cone { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => true,
+         // A spheroid's and a spindle sheet's charts take the pass, whose
+         // mint refuses each typed until its classes are written.
++        Surface::Spheroid { .. } if geom_core::p5_mut() == 40 => false,
+         Surface::Spheroid { .. } | Surface::Spindle { .. } => true,
+         // Described NURBS charts mint (M6-3; RATIONAL charts since
+         // M8-3): every loft/sweep wall boundary is an iso-parameter
+@@ -1922,7 +1923,7 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
+ /// the lesser of them. `None` where the channel is no angle.
+ pub(super) fn polar_arm_inf<T: Real>(surface: &Surface<T>) -> Option<T> {
+     match surface {
+-        Surface::Spheroid { radii, .. } => {
++        Surface::Spheroid { radii, .. } if geom_core::p5_mut() != 41 => {
+             Some(radii.equatorial_radius().min(radii.polar_radius()))
+         }
+         _ => polar_arm(surface),
+diff --git a/crates/topo/src/pcurves_rings.rs b/crates/topo/src/pcurves_rings.rs
+index 6c53b4ed0e..9af38b8ba6 100644
+--- a/crates/topo/src/pcurves_rings.rs
++++ b/crates/topo/src/pcurves_rings.rs
+@@ -896,7 +896,7 @@ impl<'a, T: Decide> Outer<'a, T> {
+             }
+             _ => (
+                 geom_brep::azimuth_lever_inf(self.surface, v_lo, v_hi).get(),
+-                polar_arm_inf(self.surface).unwrap_or_else(T::one),
++                (if geom_core::p5_mut() == 26 { super::mint::polar_arm(self.surface) } else { polar_arm_inf(self.surface) }).unwrap_or_else(T::one),
+             ),
+         };
+         let floor = |x: T| {
+diff --git a/crates/topo/src/props/quad_lane.rs b/crates/topo/src/props/quad_lane.rs
+index 0bb5a677a6..e3d02abe01 100644
+--- a/crates/topo/src/props/quad_lane.rs
++++ b/crates/topo/src/props/quad_lane.rs
+@@ -289,6 +289,7 @@ pub(super) fn translated_surface<T: Decide>(
+             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
+             radius,
+         },
++        Surface::Spheroid { .. } if geom_core::p5_mut() == 27 => return None,
+         Surface::Spheroid {
+             frame: carrier_frame,
+             radii,
+diff --git a/crates/topo/src/transform.rs b/crates/topo/src/transform.rs
+index a5f98bade7..59af577147 100644
+--- a/crates/topo/src/transform.rs
++++ b/crates/topo/src/transform.rs
+@@ -382,7 +382,7 @@ fn map_surface<T: Real>(
+             frame: carrier_frame,
+             radii,
+         } => Surface::Spheroid {
+-            frame: mapped(&carrier_frame, false),
++            frame: mapped(&carrier_frame, geom_core::p5_mut() == 33),
+             radii,
+         },
+         Surface::Torus {

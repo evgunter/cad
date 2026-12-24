@@ -230,3 +230,28 @@ fn inverse_round_trip_and_off_surface_factor() {
         println!("@@ off factor ({a},{c}): near {worst} far {far} claimed {}", (a / c + c / a) / 2.0);
     }
 }
+
+#[test]
+fn centre_and_poison_consumers() {
+    use crate::implicit::{implicit_residual, implicit_gradient, min_radius_of_curvature};
+    use geom_core::Decide as _;
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let s = plain(1.0, 0.5);
+    let r = implicit_residual(&s, Point3::origin());
+    println!("@@ centre f64: {r} poison {} decided {:?}", geom_core::Real::is_poison(r), geom_core::k_stats::decide(geom_core::test_support::StandIn::Reading, geom_core::Margin::of(r), band));
+    let si: Surface<Interval> = Surface::Spheroid {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radii: SpheroidRadii::fixture_at(1.0, 0.5, tol),
+    };
+    let r = implicit_residual(&si, Point3::origin());
+    println!("@@ centre Interval: {r:?} poison {} decided {:?}", geom_core::Real::is_poison(r), geom_core::k_stats::decide(geom_core::test_support::StandIn::Reading, geom_core::Margin::of(r), band));
+    let p = s.eval(0.3, 0.4);
+    println!("@@ bend {:?} arm {:?}", min_radius_of_curvature(&s, p), crate::curvature_arm::uniform_curvature_arm(&s));
+    let n = crate::OutwardNormal::from_chart(s.normal(0.3, 0.4), crate::FaceSense::ALONG);
+    println!("@@ wall bend {:?}", crate::bends_into_material(&s, p, n, geom_core::Lever::curvature_radius(0.5), band));
+    // the edge certificate over the equator, at each door
+    let c = Curve3::Circle(geom::Circle::new(geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()), geom_core::Size::fixture(1.0)));
+    let plane = Surface::Plane { frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()) };
+    println!("@@ limbs {:?}", crate::analytic_edge_limbs(&c, (0.0, 1.0), &s, &plane, band).map_err(|e| e.to_string()));
+}

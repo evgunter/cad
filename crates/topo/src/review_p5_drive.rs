@@ -169,3 +169,41 @@ fn state_edges_on_a_spheroid() {
         }
     }
 }
+
+/// A band between two rims, re-charted onto a spheroid through both.
+fn zone(s: f64) -> (Body<f64>, FaceKey) {
+    let (z0, z1) = (1.0, 2.0);
+    let (mut body, wall) = crate::test_support_fixtures::seamless_cone_band(z0, z1, tol());
+    let key = body.get_face(wall).unwrap().surface;
+    let Surface::Cone { frame, half_angle, .. } = *body.get_surface(key).unwrap() else { panic!() };
+    let t = half_angle.get().tan();
+    let (r0, r1) = (z0 * t, z1 * t);
+    let d = ((r1 * r1 - r0 * r0) / (s * s) + z1 * z1 - z0 * z0) / (2.0 * (z1 - z0));
+    let a = (r0 * r0 + s * s * (z0 - d) * (z0 - d)).sqrt();
+    let frame = geom::Frame::new(frame.origin() + frame.axis() * d, frame.axis(), frame.u_ref());
+    let surface = if s == 1.0 {
+        Surface::Sphere { frame, radius: geom::Radius::fixture(a, tol()) }
+    } else {
+        Surface::Spheroid { frame, radii: SpheroidRadii::fixture(a, a / s, tol()) }
+    };
+    *body.surfaces.get_mut(key).unwrap() = SurfaceSlot::plain(surface).unwrap();
+    (body, wall)
+}
+
+/// Check 6's region arm on a face of two loops, and its door on a pole.
+#[test]
+fn a_face_of_two_loops() {
+    for s in [1.0, 2.0, 0.5] {
+        let (body, wall) = zone(s);
+        say(&format!("two loops, a/c {s}: validate"), || crate::validate(&body).map_err(|e| format!("{e:?}")));
+        say(&format!("two loops, a/c {s}: region_errors"), || crate::one_region::region_errors(&body, band(), &[]));
+        say(&format!("two loops, a/c {s}: validate_geometric"), || {
+            crate::validate_geometric(&body, tol()).map(|_| ()).map_err(|e| e.iter().map(|x| x.to_string()).collect::<Vec<_>>())
+        });
+        let _ = wall;
+    }
+    for c in [0.5, 3.0] {
+        let (body, cap) = half(c);
+        say("door_side at the pole", || crate::one_region::door_side(&body, cap, &[0], Point3::new(0.0, 0.0, -c), band()));
+    }
+}

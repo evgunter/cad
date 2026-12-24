@@ -6180,3 +6180,24 @@ mod support_rows {
         );
     }
 }
+#[cfg(test)]
+#[allow(warnings, clippy::all)]
+mod review_p5 {
+    use super::*;
+    /// What the edge meter answers for a point a metre off each kind.
+    #[test]
+    fn the_edge_meter_on_a_spheroid() {
+        let tol = geom_core::Tol::witness();
+        let (body, _) = crate::review_p5_drive::half(0.5);
+        let up = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let s: Surface<f64> = Surface::Spheroid { frame: up, radii: geom::SpheroidRadii::fixture(1.0, 0.5, tol) };
+        println!("@@ is it on it, by eval: {:?}", geom_brep::implicit_residual(&s, Point3::new(2.0, 0.0, 0.0)));
+        let band = Band::linear(tol).unwrap();
+        let mv: Vec<_> = body.faces().map(|(k, _)| ChartMove { faces: vec![k], distance: 0.0 }).collect();
+        let mut x = body.clone();
+        println!("@@ every face named: {:?}", offset_charts_together(&mut x, &mv, band, tol).map(|_| ()).map_err(|e| e.to_string()));
+        let (ball, _) = crate::test_support_fixtures::sphere_cap(0.0, tol);
+        let faces = [(1.0, ball)];
+        for (_, b) in faces { let mut x = b.clone(); println!("@@ sphere, every face named: {:?}", offset_charts_together(&mut x, &b.faces().map(|(k, _)| ChartMove { faces: vec![k], distance: 0.0 }).collect::<Vec<_>>(), band, tol).map(|_| ()).map_err(|e| e.to_string())); }
+    }
+}
