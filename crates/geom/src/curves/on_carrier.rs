@@ -122,7 +122,7 @@
 //! escalates.
 
 use crate::curves::one_foot::FootRead;
-use geom_core::bisect::{Step, bisect};
+use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered, choose,
@@ -828,11 +828,28 @@ impl<T: Decide> Curve3<T> {
     pub fn point_walk<R>(
         &self,
         q: Point3<T>,
+        span: (T, T),
+        hi: SupSpeed<T>,
+        visit: impl FnMut(PieceRead<T>) -> PieceStep<R>,
+    ) -> Result<Option<R>, geom_core::bisect::Exhausted> {
+        self.point_walk_within(q, span, hi, PIECE_BUDGET, visit)
+    }
+
+    /// [`Self::point_walk`] in at most `most` pieces, for a caller whose
+    /// bound on them is its own.
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::bisect::Exhausted`] past `most` pieces.
+    pub fn point_walk_within<R>(
+        &self,
+        q: Point3<T>,
         (t0, t1): (T, T),
         hi: SupSpeed<T>,
+        most: usize,
         mut visit: impl FnMut(PieceRead<T>) -> PieceStep<R>,
     ) -> Result<Option<R>, geom_core::bisect::Exhausted> {
-        bisect([(t0, t1)], |(a, b)| {
+        bisect_within([(t0, t1)], &mut Budget::new(most), |(a, b)| {
             let mid = crate::mid_param(a, b);
             let read = PieceRead {
                 span: (a, b),
