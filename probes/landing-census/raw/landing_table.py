@@ -25,7 +25,7 @@ H['SLOW-EXACT']=('nobody','main\'s nightly b5f71c32d3 passes them')
 H['TIE-curve']=('PR 10311','measured: all nine pass on a644385f3ea')
 H['TIE-in-band']=('PRs 10498 and 10451','measured: both pass on a644385f3ea')
 H['PIERCE-WIDE']=('PR 10310','measured: passes on a644385f3ea')
-H['UNTRACED']=('traced (traces.tsv): the torus line lane by shape; the JUNCTION lane; d2_reached_variants the budget lane; a_parted_edges_crossing nobody','still refused on a644385f3ea: PR 10311 does not free the last')
+H['UNTRACED']=('traced (traces.tsv): the torus line lane by shape; the JUNCTION lane; d2_reached_variants the budget lane; a_parted_edges_crossing the two-cylinder-walls lane','still refused on a644385f3ea: PR 10311 does not free the last')
 FREED={x['test'] for x in csv.DictReader(open(P+'gate-a644385f3ea.tsv'),delimiter='\t',quoting=csv.QUOTE_NONE) if x['verdict']=='pass'}
 NOTVALID={'NOT-THE-QUESTION','STALE-PIN','MAIN','RE-PIN','KISS-VOID'}
 T=collections.defaultdict(list)
