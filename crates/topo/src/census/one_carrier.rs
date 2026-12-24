@@ -67,6 +67,9 @@ struct Loop<T: geom_core::Real> {
     edges: Vec<EdgeKey>,
 }
 
+/// A face's edges, each with its span where that reads.
+type Spans<T> = Vec<(EdgeKey, Option<EdgeSpan<T>>)>;
+
 fn cycles<T: geom_brep::ScalarLanes>(body: &Body<T>, face: FaceKey) -> Vec<Loop<T>> {
     (body.proven_face(face).boundary_by_loop())
         .map(|(_, members, _)| Loop {
@@ -190,7 +193,7 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
     // left on no attempt: a span that reads rests on decided ones alone, and
     // one that does not is read again by the attempt that wants it.
     let spans = std::cell::OnceCell::new();
-    let spans = || -> &[Vec<(EdgeKey, Option<EdgeSpan<T>>)>; 2] {
+    let spans = || -> &[Spans<T>; 2] {
         spans.get_or_init(|| {
             step(
                 "a span that does not read is read again by each attempt that wants it",
