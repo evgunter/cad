@@ -4,7 +4,7 @@ kind: issue
 title: A vertex a record ties inside an edge or a face keeps no tie with that edge or face
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 ---
 
 
@@ -17,3 +17,7 @@ It is fail-closed: no body is certified wrongly.
 ## Fix
 
 Read the two ways along the edge from the vertex's foot as sides of their own, against each side at the vertex. For a face, read the side as `edge_in_corner` reads an edge along a face at one vertex.
+
+## Measured (2026-12-24)
+
+It holds two tests: `sweep::all a_closed_conic_in_the_partners_face::{a_boss_over_a_hole_by_pose, a_boss_over_a_hole_tangent_to_it_turned}`, with PR 10468 and `embedgate/a-rim-through-a-vertex-in-two-halves` in. In six poses (the boss's or the hole's rim vertex away from the touch, the hole a pocket), both unions build, and the test's union of the result with a brick far off is refused, `Uncertified { shared: Vertex(_), arm: Departure }`, between the plate's top and the boss's foot. The first finish holds two ties at the touch. In the second body the plate's rim is one arc that passes the touch, so the record ties the foot's vertex inside it, and neither face holds a tie there.

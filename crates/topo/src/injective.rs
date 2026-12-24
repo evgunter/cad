@@ -26867,7 +26867,14 @@ fn pieces_parted(
 ///   the half read as the cut corner's quadrant ([`cut_corner`]). A point
 ///   over this edge is not inside the other quadrant, and the two hold the
 ///   face: it is in this one. A piece of `y` that runs on under both halves
-///   is parted from this one by no plane, and the pair is not certified.
+///   is parted from this one by no plane.
+///
+/// So where `y` lies under both halves, each half needs its own edge's fact:
+/// the far half is then parted from `y` by the far edge's tie, at order two
+/// off `y`'s carrier, exactly as the near one is by its own, and by no plane.
+/// That is the carrier arm's reading of the whole curve, which asks every end
+/// ([`tangent_at`]) and is tried before this one. With one fact alone neither
+/// reading parts the far half, and the pair is not certified.
 ///
 /// **What is conceded is one reading's.** Each point rests on the reading of
 /// one half, whichever of the two a point over `V` is given to, and that
@@ -49712,8 +49719,9 @@ mod presentation_rows {
     /// plane parts the lower half, and the upper arc's tie alone certifies
     /// nothing; both arcs' ties do. Each is asked with the plane's chart turned
     /// about its normal, so that the column the face is cut along stands at any
-    /// angle to the rim. Red if the other chart axis is not tried, if the half over the lower arc is not
-    /// read, if it is passed over, or if the upper one is read with no fact.
+    /// angle to the rim. Red if the other chart axis is not tried, if the half
+    /// over the lower arc is not read, if it is passed over, or if the upper
+    /// one is read with no fact.
     #[test]
     fn a_rim_run_through_a_vertex_alone_is_parted_in_the_half_over_each_edge() {
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
@@ -49836,6 +49844,86 @@ mod presentation_rows {
                 }
                 assert_eq!(read(true, &[own, far]), [true; 2], "{at}: both sides");
                 assert_eq!(read(true, &[own]), [false; 2], "{at}: both sides, one tie");
+                // A far end parted by less than the band's escalation.
+                let near_far = tie(11, 4, -1.0, bend.signum() * 1.6 * band().escalate());
+                assert_eq!(
+                    read(true, &[own, near_far]),
+                    [false; 2],
+                    "{at}: both sides, the far one parted within the band"
+                );
+            }
+        }
+    }
+
+    /// **The half over the edge with no fact is parted by a plane or not at
+    /// all** ([`halves_part`]): the unit disc of
+    /// `a_rim_run_through_a_vertex_alone_…` against the plane `x = 1`, which it
+    /// touches at the vertex, a wall there from the ray `+y`, along which the
+    /// disc's upper arc is tied to it, round to a second edge at an angle.
+    /// Upright, or leaning over the disc's lower arc by sixty degrees, it is
+    /// certified. Leaning to four degrees off the lower arc's ray, to a hair
+    /// less than the band tells, or to that ray, it is not, for all the upper
+    /// arc's tie: red if the lower half is taken as parted with no reading.
+    #[test]
+    fn a_wall_that_leans_to_the_far_half_of_a_rim_is_not_parted_from_it() {
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let local = both_arcs();
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let at_1 = Point3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        // The disc's upper arc bends one a metre toward `-x`, the wall's edge
+        // not at all.
+        let tie = Tie {
+            edges: [edge(10), edge(5)],
+            ray: v3([0.0, 1.0, 0.0]),
+            parting: v3([1.0, 0.0, 0.0]),
+            parting_dir: v3([1.0, 0.0, 0.0]),
+            ..tie_up([3, 5], 1.0)
+        };
+        let disc = tied_at_1(
+            halves(true, 11, None).with_vertex_runs(&[vertex(1)]),
+            &[tie],
+        );
+        let disc = (floor(), disc);
+        let straight = core::f64::consts::PI;
+        for (angle, apart) in [
+            (straight / 2.0, true),
+            (straight * 2.0 / 3.0, true),
+            (straight - 0.07, false),
+            (straight - 0.5 * band().zero(), false),
+            (straight, false),
+        ] {
+            let lean = [0.0, angle.cos(), angle.sin()];
+            let ray = [0.0, 1.0, 0.0];
+            let (_, mut wall) = sector_at_vertex_1(PX, ray, lean, (5, 4));
+            for (rim, d) in wall.edges.iter_mut().zip([lean, ray]) {
+                rim.recut(|carrier, span| {
+                    (*carrier, *span) = chord_segment(at_1, at_1 + v3(d) * iv0(4.0));
+                });
+            }
+            for at in wall.vertices.values_mut() {
+                *at = *at + v3(PX);
+            }
+            let upright = Surface::Plane {
+                frame: geom::Frame::new(at_1, v3(PX), v3(ray)),
+            };
+            let wall = (
+                upright,
+                tied_at_1(wall.with_vertex_runs(&[vertex(1)]), &[tie]),
+            );
+            let (x, y) = (
+                cell_keyed(1, &disc, &local, (0.995, 1.005), (-0.005, 0.005)),
+                cell_keyed(2, &wall, &local, (-0.005, 0.005), (0.0, 0.005)),
+            );
+            for (a, b) in [(&x, &y), (&y, &x)] {
+                let got = certify_pair(a, b, &near, band());
+                assert_eq!(
+                    matches!(got, Outcome::Certified { .. }),
+                    apart,
+                    "the wall's second edge {angle} round: {got:?}"
+                );
             }
         }
     }
