@@ -1107,10 +1107,10 @@ fn r1_seed_env_refuses_a_foreign_name() {
         &editor_core::Seeding::one(a.var_named("h1").expect("h1")),
     )
     .expect("h1");
-    let free = |id: &editor_core::VarId| a.var(*id).is_some_and(|v| v.def().free().is_some());
+    let free = |id: editor_core::VarId| a.var(id).is_some_and(|v| v.def().free().is_some());
     let mut ones = 0_usize;
     let mut zeros = 0_usize;
-    for (_, v) in env.bindings.iter().filter(|(id, _)| free(id)) {
+    for (_, v) in env.values().filter(|&(id, _)| free(id)) {
         if let ParamValue::Continuous { value, .. } = v {
             if value.deriv.to_bits() == 1.0f64.to_bits() {
                 ones += 1;
@@ -1122,9 +1122,8 @@ fn r1_seed_env_refuses_a_foreign_name() {
         }
     }
     let continuous = env
-        .bindings
-        .iter()
-        .filter(|(id, v)| free(id) && matches!(v, ParamValue::Continuous { .. }))
+        .values()
+        .filter(|&(id, v)| free(id) && matches!(v, ParamValue::Continuous { .. }))
         .count();
     assert_eq!(ones, 1, "exactly one seeded lift");
     assert_eq!(

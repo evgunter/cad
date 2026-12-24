@@ -2816,6 +2816,22 @@ enum RootSide {
     },
 }
 
+/// **Every edge of `body` with a face of `faces` on both its sides**, a
+/// seam inside one of them included, read off those faces' own loops. In
+/// key order, which is the arena's, whichever face an edge was found on:
+/// what a ray decides is recorded in the order it asks.
+fn edges_between<T: geom_core::Real>(
+    body: &Body<T>,
+    faces: &std::collections::BTreeSet<FaceKey>,
+) -> std::collections::BTreeSet<crate::EdgeKey> {
+    faces
+        .iter()
+        .flat_map(|&face| body.proven_face(face).edges())
+        .filter(|edge| faces.contains(&edge.across))
+        .map(|edge| edge.edge)
+        .collect()
+}
+
 /// The edges and vertices the ray `q + s·d` passes ([`EdgeMeets`]).
 ///
 /// - **A vertex** of a decided edge within the band of the ray is a
@@ -2853,14 +2869,7 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
     let geom::Line { origin: q, dir: d } = ray.line();
     let crossed: std::collections::BTreeSet<FaceKey> = planes.iter().map(|c| c.face).collect();
     let top = reach * T::from_f64(2.0);
-    // In key order, so the readings are asked in the arena's order
-    // whichever face an edge was found on.
-    let edges: std::collections::BTreeSet<crate::EdgeKey> = crossed
-        .iter()
-        .flat_map(|&f| body.proven_face(f).edges())
-        .filter(|e| crossed.contains(&e.across))
-        .map(|e| e.edge)
-        .collect();
+    let edges = edges_between(body, &crossed);
     let passes = crate::census::line_passes(body, (q, d, top), edges);
     let mut meets = EdgeMeets {
         met: Vec::new(),
@@ -5791,6 +5800,79 @@ mod torus_predicate_rows;
 
 #[cfg(test)]
 mod partial_rows;
+
+#[cfg(test)]
+mod edges_between_rows {
+    #![allow(clippy::unwrap_used)]
+    use std::collections::BTreeSet;
+
+    use geom_core::Tol;
+
+    use super::*;
+    use crate::EdgeKey;
+    use crate::test_support_fixtures::{brick, holed_block, seamed_drum};
+
+    /// **The edges read off the faces are the arena's own pass, in its
+    /// order**: over a brick, a block whose top and bottom hold two rings
+    /// each, a drum whose wall has a seam, and a brick with an edge killed
+    /// and another minted in its slot; at every face alone, every face but
+    /// one, and all of them. Red for a seam left out, a ring's edges left
+    /// out, an edge with one side elsewhere let in, and an order that is
+    /// the faces'.
+    #[test]
+    fn the_faces_edges_are_the_arenas_pass_in_its_order() {
+        let tol = Tol::witness();
+        let unit = (0.0, 1.0);
+        let mut reused = brick::<f64>(unit, unit, unit, tol);
+        let edges: Vec<EdgeKey> = reused.edges().map(|(e, _)| e).collect();
+        let cut = |body: &mut Body<f64>, e: EdgeKey| {
+            let curve = body.get_edge(e).unwrap().curve;
+            let span = body.get_curve_geom(curve).unwrap().certified().unwrap();
+            let (t0, t1) = span.params();
+            body.split_edge(e, 0.5 * (t0 + t1), tol).unwrap();
+        };
+        cut(&mut reused, edges[0]);
+        reused.join_edges(Band::linear(tol).unwrap(), tol).unwrap();
+        cut(&mut reused, edges[5]);
+        let first_life = reused
+            .edges()
+            .map(|(e, _)| slotmap::Key::data(&e).as_ffi() >> 32);
+        assert!(first_life.max() > Some(1), "a slot is used again");
+        let drum = seamed_drum::<f64>(1.0, 2.0, tol);
+        let seams = drum.edges().filter(|&(e, _)| {
+            let sides = crate::readback::edge_sides(&drum, e).unwrap().faces();
+            sides.0 == sides.1
+        });
+        assert_eq!(seams.count(), 1, "the drum has a seam");
+        let bodies = [
+            ("brick", brick::<f64>(unit, unit, unit, tol)),
+            ("holed", holed_block::<f64>(6.0, &[1.5, 4.5], tol)),
+            ("drum", drum),
+            ("reused", reused),
+        ];
+        for (name, body) in bodies {
+            let all: BTreeSet<FaceKey> = body.faces().map(|(f, _)| f).collect();
+            let alone = all.iter().map(|&f| BTreeSet::from([f]));
+            let but_one = all.iter().map(|&f| {
+                let mut rest = all.clone();
+                rest.remove(&f);
+                rest
+            });
+            for faces in alone.chain(but_one).chain([all.clone()]) {
+                let pass: Vec<EdgeKey> = body
+                    .edges()
+                    .map(|(e, _)| e)
+                    .filter(|&e| {
+                        let (a, b) = crate::readback::edge_sides(&body, e).unwrap().faces();
+                        faces.contains(&a) && faces.contains(&b)
+                    })
+                    .collect();
+                let read: Vec<EdgeKey> = edges_between(&body, &faces).into_iter().collect();
+                assert_eq!(read, pass, "{name}: {faces:?}");
+            }
+        }
+    }
+}
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

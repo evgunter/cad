@@ -443,6 +443,9 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembling<T> {
     /// # Errors
     ///
     /// [`AssembleError`].
+    // pcurve-posture: Transfers — sugar over [`Assembled::graft_finished`] on the graft it holds
+    // tier1: survives — sugar over an operator in the scope this type holds open, which its close
+    // sweeps
     pub fn graft_finished(
         &mut self,
         arrival: &T::Finished,
@@ -457,6 +460,9 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembling<T> {
     /// # Errors
     ///
     /// [`AssembleError`].
+    // pcurve-posture: Transfers — sugar over [`Assembled::graft_leaf`] on the graft it holds
+    // tier1: survives — sugar over an operator in the scope this type holds open, which its close
+    // sweeps
     pub fn graft_leaf(
         &mut self,
         arrival: &T::Leaf,

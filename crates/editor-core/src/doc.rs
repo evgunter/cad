@@ -4841,7 +4841,7 @@ mod tests {
         assert_eq!(doc.definition_order(), vec![a, b]);
         assert_eq!(doc.definition_cycle(a), Some(vec![a, b]));
         let env = doc.var_env::<f64>();
-        assert!(env.bindings.is_empty(), "{:?}", env.bindings);
+        assert_eq!(env.values().next(), None, "{:?}", env.bindings);
         assert_eq!(
             env.refused.get(&a),
             Some(&EvalError::UnresolvedVar { var: b })

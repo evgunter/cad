@@ -434,7 +434,8 @@ impl<T: Real> Body<T> {
     /// **The obligation, and it is on the caller**: the open and its
     /// close sit in one function, or in the two ends of a type that
     /// shows its body to nobody between them (`Assembling`), and the
-    /// body they are about is a LOCAL VALUE THE FAILURE PATH DROPS. That is what makes an early
+    /// body they are about is a LOCAL VALUE THE FAILURE PATH DROPS.
+    /// That is what makes an early
     /// `?` between them harmless — the scope dies with the body it was
     /// open on, and no later call can reach a body a scope was left
     /// open on. A scope left open on a body that SURVIVES silences
@@ -796,15 +797,14 @@ pub(crate) mod tests {
     ///
     /// A scope a door forgot to close silences every later operator on
     /// that body, and this is the row that sees it. It is the only
-    /// check the **guardless** pair has: the two sites that cannot
+    /// check the **guardless** pair has: the sites that cannot
     /// take a guard
     /// (`BooleanReduction::enter_join_surgery`, `splitting`'s reduced
-    /// body across `split_connect`) hold their scope on a body the
-    /// pipeline then MOVES into its result, so a deleted close travels
-    /// out of the pipeline as a nonzero depth on a body a caller
-    /// holds — which is exactly what the two pipeline arms below
-    /// assert away. Deleting either surviving `leave_surgery*` line
-    /// reds this row.
+    /// body across `split_connect`, `Assembling`) hold their scope on a
+    /// body the pipeline then MOVES into its result, so a deleted close
+    /// travels out of the pipeline as a nonzero depth on a body a caller
+    /// holds — which is exactly what the pipeline arms below assert
+    /// away. Deleting any `leave_surgery*` line reds this row.
     ///
     /// **The arms this replaced were vacuous** and worth naming so
     /// they are not written again: `merge_coplanar_faces` on
@@ -870,6 +870,19 @@ pub(crate) mod tests {
             united.body.open_surgery_scopes(),
             0,
             "a boolean result came back inside a scope"
+        );
+
+        // A graft of many arrivals, whose aggregate crosses the third.
+        let mut grafting = crate::Assembling::<f64>::new();
+        for arrival in [block, offset] {
+            grafting
+                .graft_finished(&arrival, None, tol)
+                .expect("grafts");
+        }
+        assert_eq!(
+            grafting.close().body().open_surgery_scopes(),
+            0,
+            "an aggregate came back inside a scope"
         );
 
         // A door that opens a scope and REFUSES: the staging clone's

@@ -729,9 +729,18 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
         &'a self,
         chain: &'a [VarId],
     ) -> impl Iterator<Item = Result<MemberEnv<T>, MemberCountFault>> + 'a {
+        self.members_over(self.var_env::<T>(), chain)
+    }
+
+    /// [`Self::member_envs`] over `env`, the document's own.
+    fn members_over<'a, T: geom_core::Decide + 'a>(
+        &'a self,
+        env: crate::VarEnv<T>,
+        chain: &'a [VarId],
+    ) -> impl Iterator<Item = Result<MemberEnv<T>, MemberCountFault>> + 'a {
         crate::eval::members::members(
             self,
-            self.var_env::<T>(),
+            env,
             chain,
             |env: &crate::VarEnv<T>| env,
             |env: &mut crate::VarEnv<T>, at| self.bind_member(env, at),
@@ -767,7 +776,7 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
                 })
                 .collect();
             let count = |env: &crate::VarEnv<f64>, var| crate::eval_var_count(var, env).ok();
-            self.member_envs::<f64>(chain)
+            self.members_over(self.nominal_env().clone(), chain)
                 .map(|member| {
                     let MemberEnv { at, env } = member.ok()?;
                     let counts = counts.iter().map(|&var| (var, count(&env, var))).collect();

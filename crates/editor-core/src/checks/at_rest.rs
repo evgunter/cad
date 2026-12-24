@@ -1105,7 +1105,7 @@ pub(crate) fn asserted<P: crate::program::ProfilePayload>(
                 |var| matches!(var.def(), crate::var::VarDef::Defined(zero) if zero.is_zero()),
             ),
             MeasureReads::Solids { .. } => {
-                crate::expr::eval_var_count(held.bound, &doc.var_env::<f64>())
+                crate::expr::eval_var_count(held.bound, doc.nominal_env())
                     == Ok(i64::from(claim.bound()))
             }
         };
@@ -1142,14 +1142,14 @@ pub(crate) fn counted_since<P: crate::program::ProfilePayload>(
     };
     let of = copied(doc, of.counted()?.clone());
     let found = i64::from(claim.bound());
-    let env = doc.var_env::<f64>();
+    let env = doc.nominal_env();
     related(doc)
         .find(|held| {
             let MeasurePrimitive::Solids { of: var } = held.primitive else {
                 return false;
             };
             let fails = |fails: fn(i64, i64) -> bool| {
-                crate::expr::eval_var_count(held.bound, &env).is_ok_and(|bound| fails(found, bound))
+                crate::expr::eval_var_count(held.bound, env).is_ok_and(|bound| fails(found, bound))
             };
             bodies(doc, *var).is_some_and(|held| held.covers(&of) || of.covers(&held))
                 && match held.relation {

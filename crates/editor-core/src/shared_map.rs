@@ -12,7 +12,7 @@ use std::sync::Arc;
 /// shared says nothing of what it holds, and shows only in what a copy
 /// and a comparison cost.
 #[derive(Clone)]
-pub struct SharedMap<K, V> {
+pub(crate) struct SharedMap<K, V> {
     /// The entries shared with the map's copies.
     shared: Arc<BTreeMap<K, V>>,
     /// What this map holds in place of `shared`'s entry: a value, or none
@@ -44,7 +44,7 @@ impl<K: Ord, V> FromIterator<(K, V)> for SharedMap<K, V> {
 
 impl<K: Ord, V> SharedMap<K, V> {
     /// The value at `key`.
-    pub fn get(&self, key: &K) -> Option<&V> {
+    pub(crate) fn get(&self, key: &K) -> Option<&V> {
         match self.apart.get(key) {
             Some(own) => own.as_ref(),
             None => self.shared.get(key),
@@ -52,12 +52,12 @@ impl<K: Ord, V> SharedMap<K, V> {
     }
 
     /// Whether `key` has a value.
-    pub fn contains_key(&self, key: &K) -> bool {
+    pub(crate) fn contains_key(&self, key: &K) -> bool {
         self.get(key).is_some()
     }
 
     /// Every entry, in key order.
-    pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         let mut shared = self.shared.iter().peekable();
         let mut apart = self.apart.iter().peekable();
         core::iter::from_fn(move || {
@@ -82,13 +82,8 @@ impl<K: Ord, V> SharedMap<K, V> {
     }
 
     /// Every key, in order.
-    pub fn keys(&self) -> impl Iterator<Item = &K> {
+    pub(crate) fn keys(&self) -> impl Iterator<Item = &K> {
         self.iter().map(|(key, _)| key)
-    }
-
-    /// Whether it holds no entry.
-    pub fn is_empty(&self) -> bool {
-        self.iter().next().is_none()
     }
 
     /// **Whether this map and `other` hold the same keys, each to values
@@ -117,19 +112,6 @@ impl<K: Ord, V> SharedMap<K, V> {
 }
 
 impl<K: Ord + Clone, V: Clone> SharedMap<K, V> {
-    /// The entries, to write in place: this map's own from here on.
-    fn own(&mut self) -> &mut BTreeMap<K, V> {
-        let apart = core::mem::take(&mut self.apart);
-        let own = Arc::make_mut(&mut self.shared);
-        for (key, value) in apart {
-            match value {
-                Some(value) => own.insert(key, value),
-                None => own.remove(&key),
-            };
-        }
-        own
-    }
-
     /// `key`'s entry written: `value`, or none.
     fn write(&mut self, key: K, value: Option<V>) {
         if self.apart.is_empty()
@@ -147,17 +129,17 @@ impl<K: Ord + Clone, V: Clone> SharedMap<K, V> {
     }
 
     /// `value` at `key`, in place of what was there.
-    pub fn insert(&mut self, key: K, value: V) {
+    pub(crate) fn insert(&mut self, key: K, value: V) {
         self.write(key, Some(value));
     }
 
     /// No value at `key`.
-    pub fn remove(&mut self, key: &K) {
+    pub(crate) fn remove(&mut self, key: &K) {
         self.write(key.clone(), None);
     }
 
     /// The value at `key`, to write.
-    pub fn get_mut(&mut self, key: &K) -> Option<&mut V> {
+    pub(crate) fn get_mut(&mut self, key: &K) -> Option<&mut V> {
         if !self.apart.contains_key(key) && Arc::get_mut(&mut self.shared).is_none() {
             let held = self.shared.get(key)?.clone();
             self.apart.insert(key.clone(), Some(held));
@@ -167,34 +149,12 @@ impl<K: Ord + Clone, V: Clone> SharedMap<K, V> {
             None => Arc::get_mut(&mut self.shared)?.get_mut(key),
         }
     }
-
-    /// Every value, to write, in key order.
-    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
-        self.own().values_mut()
-    }
 }
 
 impl<K: Ord + Clone, V: Clone> Extend<(K, V)> for SharedMap<K, V> {
     fn extend<I: IntoIterator<Item = (K, V)>>(&mut self, entries: I) {
         for (key, value) in entries {
             self.insert(key, value);
-        }
-    }
-}
-
-impl<K: Ord, V> core::ops::Index<&K> for SharedMap<K, V> {
-    type Output = V;
-
-    /// The value at `key`.
-    ///
-    /// # Panics
-    ///
-    /// Where it holds none, as an ordered map's own index does.
-    #[track_caller]
-    fn index(&self, key: &K) -> &V {
-        match self.get(key) {
-            Some(value) => value,
-            None => panic!("no entry found for key"),
         }
     }
 }
@@ -255,15 +215,10 @@ mod tests {
                     first(&mut two, &mut plain_two, k);
                     for (map, plain) in [(&one, &plain_one), (&two, &plain_two)] {
                         assert!(held(map).into_iter().eq(plain.clone()), "{k} {l}: {map:?}");
-                        assert_eq!(map.is_empty(), plain.is_empty());
                         assert_eq!(map, &SharedMap::from(plain.clone()));
                     }
                     let same = one.same_by(&two, |a, b| a == b);
                     assert_eq!(same, plain_one == plain_two, "{k} {l}: {one:?} {two:?}");
-                    two.values_mut().for_each(|v| *v += 1);
-                    plain_two.values_mut().for_each(|v| *v += 1);
-                    assert!(held(&two).into_iter().eq(plain_two), "{k} {l}: {two:?}");
-                    assert!(held(&one).into_iter().eq(plain_one), "{k} {l}: {one:?}");
                 }
             }
         }

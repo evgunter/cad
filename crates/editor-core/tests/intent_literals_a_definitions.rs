@@ -652,8 +652,8 @@ fn definitions_bind_after_what_they_read() {
     assert_eq!(doc.definition_order(), vec![w, h]);
     let env = doc.var_env::<f64>();
     assert_eq!(
-        env.bindings.get(&h),
-        Some(&ParamValue::Continuous {
+        env.binding(h),
+        Ok(&ParamValue::Continuous {
             dim: Dimension::Length,
             value: 2.0 * W,
         })
@@ -687,8 +687,8 @@ fn a_defined_variable_carries_its_inputs_enclosure() {
     // plain `Interval`).
     let ((wl, wh), (hl, hh)) = crate::fixture::in_session(|| {
         let env = var_env_over::<geom_core::Sym<Interval>, _>(&doc, &boxed).expect("the box binds");
-        let span = |var| match env.bindings.get(&var) {
-            Some(ParamValue::Continuous { value, .. }) => (value.value().lo(), value.value().hi()),
+        let span = |var| match env.binding(var) {
+            Ok(ParamValue::Continuous { value, .. }) => (value.value().lo(), value.value().hi()),
             other => panic!("{other:?}"),
         };
         (span(w), span(h))
@@ -987,10 +987,13 @@ fn a_refusal_through_a_dead_read_names_the_definition_it_came_through() {
     let doc = step(&doc, DocEdit::DeleteVar { var: n("w").into() }).doc;
     assert_eq!(doc.definition_order(), vec![h, g]);
     assert_eq!(
-        doc.var_env::<f64>().refused.get(&g),
-        Some(&EvalError::DefinitionRefused {
-            var: h,
-            source: Box::new(EvalError::UnresolvedVar { var: w }),
+        doc.var_env::<f64>().binding(g),
+        Err(EvalError::DefinitionRefused {
+            var: g,
+            source: Box::new(EvalError::DefinitionRefused {
+                var: h,
+                source: Box::new(EvalError::UnresolvedVar { var: w }),
+            }),
         })
     );
 }
@@ -1221,7 +1224,7 @@ fn the_symbolic_tier_reads_a_definition_through_its_inputs_symbols() {
             SymRules::shipped(),
             || {
                 let env = var_env_over::<Sym<f64>, _>(&doc, &leaf).unwrap();
-                let bound = |var| match env.bindings[&var] {
+                let bound = |var| match *env.binding(var).unwrap() {
                     ParamValue::Continuous { value, .. } => value,
                     ref other => panic!("{var}: {other:?}"),
                 };

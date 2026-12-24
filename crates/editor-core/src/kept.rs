@@ -52,8 +52,8 @@ std::thread_local! {
 }
 
 /// One pass over the whole document began: a kept table built, its
-/// definitions ordered, or an environment bound. Counted for [`crate::test_support::derivations`],
-/// and nothing otherwise.
+/// definitions ordered, or an environment bound. Counted for
+/// [`crate::test_support::derivations`], and nothing otherwise.
 #[inline]
 pub(crate) fn derived() {
     #[cfg(any(test, feature = "test-support"))]
@@ -371,6 +371,99 @@ mod tests {
             }
             assert_eq!(members.len(), 3);
         }
+    }
+
+    /// **A member binds what a walk of every definition binds**, in the
+    /// order definitions evaluate in: each variable whose reach holds one
+    /// of the member's indices bound again, over the same values. Over two
+    /// indices, one after the other; a count read off both, a definition
+    /// of that one declared before it, a right angle turned by one of
+    /// them, a named and an unnamed count that refuse past the first
+    /// member, and one that reaches neither. Bound index by index and both
+    /// at once. Red for a definition left as the outer index had it, for
+    /// one bound before what it reads, and for a turn or a refusal the
+    /// member before left.
+    #[test]
+    fn a_member_binds_what_every_definition_reaching_it_does() {
+        let mut doc = document(1);
+        let index = |after: Option<Formula>| VarDecl::Index {
+            count: Formula::count(3),
+            after,
+        };
+        doc = declare(&doc, "k", index(None));
+        let k = doc.var_named("k").expect("declared");
+        doc = declare(&doc, "l", index(Some(Formula::var(k, Dimension::Count))));
+        let l = doc.var_named("l").expect("declared");
+        let named = |doc: &Doc<ProfileProgram>, name: &str, text: &str| {
+            let dims = doc
+                .var_ids()
+                .into_iter()
+                .filter_map(|id| {
+                    Some((doc.var_name(id)?.clone(), doc.var(id)?.kind().dimension()?))
+                })
+                .collect();
+            let formula = crate::parse::parse_formula(text, &dims).expect("parses");
+            declare(doc, name, VarDecl::defined(formula))
+        };
+        let past = i64::MAX;
+        for (name, text) in [
+            ("late", "1 + 1".to_owned()),
+            ("both", "3 * k + l".to_owned()),
+            ("turned", "scalar(l) * turn/4".to_owned()),
+            ("refuses", format!("{past} + k")),
+            ("unnamed", format!("{past} + l")),
+            ("neither", "2 * free".to_owned()),
+        ] {
+            doc = named(&doc, name, &text);
+        }
+        // Declared before `both`, it reads it: the order definitions
+        // evaluate in is not the order they are declared in.
+        let [late, both, unnamed] =
+            ["late", "both", "unnamed"].map(|name| doc.var_named(name).expect("declared"));
+        let reads = Formula::var(both, Dimension::Count);
+        doc = edited(
+            &doc,
+            &DocEdit::DefineVar {
+                var: late.into(),
+                def: VarDecl::defined(reads),
+                fresh: Vec::new(),
+            },
+        );
+        doc.var_names_mut().remove(&unnamed);
+
+        let walked = |env: &mut crate::VarEnv<f64>, at: &[(VarId, i64)]| {
+            for &(index, value) in at {
+                env.refused.remove(&index);
+                env.bindings
+                    .insert(index, crate::expr::ParamValue::Count(value));
+            }
+            let mut reach = crate::repetition::Reach::new(&doc);
+            for id in doc.definition_order() {
+                let reached = reach.of_var(id);
+                if at.iter().any(|(index, _)| reached.contains(index)) {
+                    doc.bind_definition(id, env);
+                }
+            }
+        };
+        let own = doc.var_env::<f64>();
+        let mut refused = 0;
+        for (at_k, at_l) in (0..3).flat_map(|k| (0..3).map(move |l| (k, l))) {
+            let steps: [&[(VarId, i64)]; 2] = [&[(k, at_k)], &[(l, at_l)]];
+            let (mut one, mut plain) = (own.clone(), own.clone());
+            for step in steps {
+                doc.bind_member(&mut one, step);
+                walked(&mut plain, step);
+                assert_eq!(one, plain, "k = {at_k}, l = {at_l}, after {step:?}");
+            }
+            let mut at_once = own.clone();
+            doc.bind_member(&mut at_once, &[(k, at_k), (l, at_l)]);
+            assert_eq!(at_once, plain, "k = {at_k}, l = {at_l}, at once");
+            let count = |id| crate::expr::eval_var_count(id, &one);
+            assert_eq!(count(both), Ok(3 * at_k + at_l));
+            assert_eq!(count(late), count(both), "k = {at_k}, l = {at_l}");
+            refused += usize::from(count(unnamed).is_err());
+        }
+        assert_eq!(refused, 6, "past the first of each three");
     }
 
     /// **A question asked of every node builds its table once**, and

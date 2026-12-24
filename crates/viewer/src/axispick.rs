@@ -228,7 +228,7 @@ pub fn same_drawing(
     };
     let value = |doc: &Doc<ProfileProgram>, slot| {
         let var = doc.slot(profile, slot)?;
-        doc.nominal_env().bindings.get(&var).copied()
+        doc.nominal_env().binding(var).ok().copied()
     };
     node == other
         && (a.slots(profile).into_iter()).all(|slot| {

@@ -215,8 +215,7 @@ pub use editor_core::{
 // reader generic over the two node forms states, and `ExprTree` over
 // `LeafSet` (`StoredLeaf`, `AuthoredLeaf`) the tree both forms share.
 // `VarEnv` joins them because `select_where` takes one, so a
-// caller who cannot spell the type cannot call the door, and
-// `SharedMap` is what each of its fields is.
+// caller who cannot spell the type cannot call the door.
 // `DimensionError` is the refusal `Formula`'s constructor doors return
 // (`literal`, the operator builders) — re-exported so a caller can
 // MATCH on it rather than pre-check the conditions it refuses.
@@ -231,8 +230,8 @@ pub use editor_core::{
 // which expression the edit replaces.
 pub use editor_core::{
     AuthoredLeaf, AuthoredNode, Dimension, DimensionError, Expr, ExprPath, ExprTree, Formula,
-    FreshFault, LeafSet, LowerFault, NameFault, ParseError, Quantity, Ratio, SharedMap, Slot,
-    StoredLeaf, Unlowered, VarEnv, parse_formula, unparse,
+    FreshFault, LeafSet, LowerFault, NameFault, ParseError, Quantity, Ratio, Slot, StoredLeaf,
+    Unlowered, VarEnv, parse_formula, unparse,
 };
 
 // The expression READ side: an expression's current value under a

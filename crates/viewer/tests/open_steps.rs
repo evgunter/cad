@@ -14,6 +14,9 @@ use pncad::geom_core::Tol;
 
 use crate::frame_steps::{bodies, copies, members, patterns, variables};
 
+/// A document of `n` of something.
+type Shape = fn(u8, Tol) -> Doc<ProfileProgram>;
+
 /// What an open of `doc` derives of it whole: its evaluation's count, on
 /// this thread alone, and its gather's.
 fn derived(doc: &Doc<ProfileProgram>, tol: Tol) -> [usize; 2] {
@@ -40,7 +43,7 @@ fn derived(doc: &Doc<ProfileProgram>, tol: Tol) -> [usize; 2] {
 #[test]
 fn an_open_derives_as_much_of_a_document_twice_the_size() {
     let tol = pncad::tolerance::witness();
-    let shapes: [(&str, fn(u8, Tol) -> Doc<ProfileProgram>); 5] = [
+    let shapes: [(&str, Shape); 5] = [
         ("bodies", bodies),
         ("copies", copies),
         ("members", members),
