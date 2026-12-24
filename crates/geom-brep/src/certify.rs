@@ -6093,9 +6093,13 @@ enum ImageBound<'a, T: Real> {
     /// so its distance from the carrier is the carrier's from the chart:
     /// that bound over the span is the image's, and it has no other to
     /// meet. The samples still meter it, as they do every derived image.
-    Derived {
-        surface: &'a Surface<T>,
-    },
+    ///
+    /// One bound, one read: at the escalate edge a miss can end in band
+    /// ([`crate::IncidenceRead::Undecided`]) where a second measurement of
+    /// the same distance would round past it. It refuses either way.
+    Derived { surface: &'a Surface<T> },
+    /// Nothing past the schedule's samples: a derived image of a line or a
+    /// conic, or a description that has no image.
     Sampled,
 }
 
@@ -6341,15 +6345,15 @@ fn analytic_chart_bound<T: geom_core::Certifies>(
     ) -> Result<crate::pcurve_cache::projected::OffsetRead, PcurveCertifyError>,
 ) -> Result<Option<f64>, CertifyError> {
     match spec.carrier {
-        Curve3::Nurbs(_) | Curve3::Periodic(_) => crate::pcurve_cache::read_net_bound(
-            &spec.carrier,
-            (spec.param_start, spec.param_end),
-            surface,
-            band,
-            offset,
-        )
-        .map(Some)
-        .map_err(|e| mint_refusal(e, surface, &spec.carrier)),
+        Curve3::Nurbs(_) | Curve3::Periodic(_) => {
+            let span = (spec.param_start, spec.param_end);
+            // A periodic cubic is bounded on its clamped view, a net.
+            let view = reading_of(&spec.carrier, span)?;
+            let carrier = view.as_ref().unwrap_or(&spec.carrier);
+            crate::pcurve_cache::read_net_bound(carrier, span, surface, band, offset)
+                .map(Some)
+                .map_err(|e| mint_refusal(e, surface, carrier))
+        }
         Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
             stated_analytic_read(spec, surface, band).map(|()| None)
         }
@@ -9762,7 +9766,8 @@ mod tests {
     /// **A derived image of either spline kind is bounded over the span,
     /// and a line's is sampled** ([`ImageBound`]): a stored periodic cubic
     /// never falls to the samples alone. The certificate reads one through
-    /// its clamped view, a spline, so no edge reaches the arm with it today.
+    /// its clamped view, a spline; handed the stored loop itself, the bound
+    /// takes that view, and refuses the loop lifted off the plane.
     #[test]
     fn a_periodic_carriers_derived_image_is_bounded_as_a_splines_is() {
         let (keys, _) = table(vec![Surface::Plane {
@@ -9792,7 +9797,38 @@ mod tests {
                 ImageBound::Derived { .. }
             )
         };
-        assert!(derived(Curve3::Periodic(std::sync::Arc::new(loop_))));
+        let carrier = Curve3::Periodic(std::sync::Arc::new(loop_));
+        assert!(derived(carrier.clone()));
+        let spec = EdgeCurveSpec {
+            carrier,
+            param_start: 0.0,
+            param_end: 0.75,
+            ..line_spec(p0, p1)
+        };
+        let bound = |z: f64| {
+            let at = Surface::Plane {
+                frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+            };
+            analytic_chart_bound(&spec, &at, band(), |c, w, s, b| {
+                crate::pcurve_cache::limb2_offset_sup(
+                    c,
+                    w,
+                    s,
+                    crate::pcurve_cache::Limb2Locus::Face,
+                    b,
+                )
+            })
+        };
+        assert!(
+            matches!(bound(0.0), Ok(Some(b)) if b <= band().zero()),
+            "{:?}",
+            bound(0.0)
+        );
+        assert!(
+            matches!(bound(1e-3), Err(CertifyError::Incidence(_))),
+            "{:?}",
+            bound(1e-3)
+        );
         assert!(derived(geom::test_support::nurbs_segment(p0, p1)));
         assert!(!derived(line_spec(p0, p1).carrier));
     }

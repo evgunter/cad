@@ -194,6 +194,45 @@ fn a_spline_certifies_on_a_planes_chart_with_no_stated_image_run_either_way() {
     }
 }
 
+/// **The certificate records how far a spline may stand from the surfaces
+/// its description names** (`Certificate::limb_sup`): one bulging off the
+/// plane, or off the cylinder, within the zero band between the samples has
+/// at least its greatest distance recorded, as a pair of the two and as the
+/// one chart it leaves.
+#[test]
+fn a_splines_distance_between_the_samples_is_the_certificates_limb() {
+    let h = 0.8 * band().zero();
+    let over_the_span = |far: &dyn Fn(Point3<f64>) -> f64, c: &NurbsCurve3<f64>| {
+        (0..=512)
+            .map(|k| far(c.eval(f64::from(k) / 512.0)).abs())
+            .fold(0.0, f64::max)
+    };
+    let off_plane = |p: Point3<f64>| p.z;
+    let off_wall = |p: Point3<f64>| p.x.hypot(p.y) - 1.0;
+    let recorded = |c: &NurbsCurve3<f64>, chart: Option<usize>| {
+        let certified = certify_as(c, [plane(), cylinder_z()], |keys| match chart {
+            Some(k) => EdgeDescriptionSpec::chart(keys[k]),
+            None => EdgeDescriptionSpec::on_pair(SurfacePair::new(keys[0], keys[1])),
+        });
+        certified.unwrap().certificate().limb_sup
+    };
+    let far: [(NurbsCurve3<f64>, usize, &dyn Fn(Point3<f64>) -> f64); 2] = [
+        (bulged(16, h), 0, &off_plane),
+        (bulged_outward(16, h), 1, &off_wall),
+    ];
+    for (carrier, leaves, off) in &far {
+        let dense = over_the_span(off, carrier);
+        assert!(dense > 0.25 * h, "{leaves}: it leaves by {dense:e}");
+        for chart in [None, Some(*leaves)] {
+            let limb = recorded(carrier, chart);
+            assert!(
+                limb >= dense && limb <= band().zero(),
+                "off {leaves}, on {chart:?}: {limb:e} against {dense:e}"
+            );
+        }
+    }
+}
+
 /// The import door's words on a measured miss of a fitted carrier that
 /// lies within the file's `eps_in`.
 fn in_file_words(eps_in: f64) -> String {
