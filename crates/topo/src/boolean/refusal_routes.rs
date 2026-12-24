@@ -3974,6 +3974,30 @@ pub(in crate::boolean) mod tests {
         );
     }
 
+    /// Germs the star's order cannot tell apart ask how the sectors
+    /// coincide; the sense of two directions on one line, which way they
+    /// run.
+    #[test]
+    fn a_germ_order_reading_raises_under_its_own_question() {
+        use crate::GermOrderRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        for (reading, question) in [
+            (R::Side, sectors),
+            (R::Order, sectors),
+            (R::Sense, BooleanDecision::DirectionSense),
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+    }
+
     /// A junction end's two raised readings, and two touching sheets'
     /// parting, each ask the question their own name states.
     #[test]

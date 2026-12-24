@@ -116,7 +116,7 @@
 //! verb's ([`Ties`]): the split reads two sectors' germs along one
 //! tangent one order down and refuses alike ones; the pierce ring reads
 //! one pierce's the same way and two pierces' by their chords' nesting.
-//! Its refusals ([`OrderFault`]) map into each verb's error.
+//! Its refusals ([`OrderRefusal`]) map into each verb's error.
 //!
 //! # Sites
 //!
@@ -174,7 +174,7 @@ mod order;
 mod walk;
 pub(crate) use cut::{Cut, CutEnd, GermLineFault, Leaned, apart, cuts, germ_line, span};
 pub(crate) use departure::{Behind, Departure};
-pub(crate) use order::{OrderFault, Ties, Turn, before, germ_order, leaned, same_sense, turn};
+pub(crate) use order::{OrderRefusal, Ties, Turn, before, germ_order, leaned, same_sense, turn};
 pub(crate) use walk::{Bound, Corner, Datum, Orbit, Star, StarFace, StarFault};
 
 use crate::body::{Body, WALKS_CLOSE};

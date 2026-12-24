@@ -2024,9 +2024,7 @@ fn walks_after<T: Decide>(
             band,
         )?),
         // The star's one sine of two germs' order.
-        None => match crate::star::turn((x, y), s.tangent().vec(), s.arm, band)
-            .map_err(super::sectors::order_fault)?
-        {
+        None => match crate::star::turn((x, y), s.tangent().vec(), s.arm, band)? {
             crate::star::Turn::Off(sign) => Ok(sign.into()),
             crate::star::Turn::Along(_) => Ok(Sign::Zero),
         },
@@ -2697,7 +2695,7 @@ pub(super) fn strut_order<T: Decide>(
         germs,
         arm,
         tie,
-        super::sectors::order_fault,
+        BooleanError::from,
         band,
     )
 }

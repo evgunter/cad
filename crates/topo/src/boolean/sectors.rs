@@ -1892,17 +1892,16 @@ pub(super) use crate::star::Leaned;
 
 pub(super) use crate::star::leaned;
 
-/// The star's order refusals ([`crate::star::OrderFault`]) as the
-/// Boolean's: germs coincident to the tolerance are the sectors'
-/// coincidence; a sense in band, the direction sense's escalation.
-pub(super) fn order_fault(fault: crate::star::OrderFault) -> BooleanError {
-    use crate::star::OrderFault;
-    match fault {
-        OrderFault::Coincident(diag) => sectors_coincide(DeclarationRead::Moot, diag),
-        OrderFault::Sense(diag) => BooleanError::Escalated {
-            decision: BooleanDecision::DirectionSense,
-            diag,
-        },
+/// The star's order: germs it cannot tell apart are the sectors'
+/// coincidence, and a sense in band is the directions'.
+impl super::refusal_routes::OneQuestion for crate::star::GermOrderRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::Side | Self::Order => {
+                BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
+            }
+            Self::Sense => BooleanDecision::DirectionSense,
+        }
     }
 }
 
@@ -2059,13 +2058,6 @@ fn wall_side<T: geom_brep::ScalarLanes>(
         (Leaves::Above, true) | (Leaves::Below, false) => Sign::Positive,
         _ => Sign::Negative,
     }))
-}
-
-/// **The sectors' coincidence**, the refusal a sector reading in band
-/// escalates as ([`Coincide::Sectors`]), with what the reading's door read
-/// of the declaration.
-fn sectors_coincide(read: DeclarationRead, diag: geom_core::Indeterminate) -> BooleanError {
-    BooleanError::coincidence(Coincide::Sectors, read, diag)
 }
 
 /// **The lever of a bend no curvature bound bounds** (a crease): the least
@@ -2969,10 +2961,7 @@ pub(super) fn direction_sense<T: Decide>(
     arm: Lever<T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    crate::star::same_sense(u, v, arm, band).map_err(|diag| BooleanError::Escalated {
-        decision: BooleanDecision::DirectionSense,
-        diag,
-    })
+    Ok(crate::star::same_sense(u, v, arm, band)?)
 }
 
 /// **Whether two coplanar sectors, one of each operand, overlap**: by
