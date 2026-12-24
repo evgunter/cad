@@ -2,10 +2,11 @@
 id: a-boolean-builds-one-spline-again-and-computes-its-meters-again
 kind: issue
 title: A ball × cylinder boolean builds the same spline carriers again, and each copy computes its speed meters again
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: sect/one-spline-built-once
 ---
 
 
