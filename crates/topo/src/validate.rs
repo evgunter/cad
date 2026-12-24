@@ -9850,8 +9850,9 @@ pub(crate) fn tier3_local_checks_marked<
     // What passes, and who asks it instead:
     // - a **slit**, a loop that runs back along itself on other edges in
     //   the same place (a keel's zero-area ring). It is one whole touch:
-    //   each of its edges lies in an overlap that tier 3 hands on, and
-    //   the at-rest gate refuses each that no record backs;
+    //   the whole of each of its edges lies along others that tier 3 hands
+    //   on as overlapping it, and the at-rest gate refuses each overlap
+    //   that no record backs;
     // - a loop that is one **point**, or that holds a self-loop with no
     //   curve yet: tier 2 refuses both.
     // A role inversion passes every volume gate (they are
@@ -10663,7 +10664,7 @@ pub(crate) fn tier3_local_checks_marked<
     // Check 6's unread turns, now that the touches are found: a slit is
     // the gate's.
     for (r#loop, unread) in turns_unread {
-        if !is_slit(body, r#loop, handed) {
+        if !is_slit(body, r#loop, handed, band) {
             errors.push(unread);
         }
     }
@@ -10957,16 +10958,34 @@ pub(crate) fn refused_turn(
 }
 
 /// **Whether loop `l` runs back along itself all the way**: every edge
-/// that it runs once overlaps another of its edges in a touch that tier 3
-/// `handed` on, which the at-rest gate then asks a record for.
-fn is_slit<T: Real>(body: &Body<T>, l: LoopKey, handed: &crate::rest_facts::Coincidences) -> bool {
+/// that it runs once lies, over its whole length, along others of its own
+/// edges, each in a touch that tier 3 `handed` on, which the at-rest gate
+/// then asks a record for.
+///
+/// An overlap alone does not say so. Its run is read over the length that
+/// the two have beside each other, which is all of the shorter at most, and
+/// at the place where they stand nearest: a wedge 1.9 ε thick whose end is
+/// folded in from two short edges has an overlap on every edge, and nearly
+/// all of its two long ones stands off everything
+/// ([`crate::census::runs_along_whole`]). And a touch says that the two run
+/// opposite ways, for two that run one way cross (`crate::loop_crossing`).
+pub(crate) fn is_slit<T: geom::StoresFoot>(
+    body: &Body<T>,
+    l: LoopKey,
+    handed: &crate::rest_facts::Coincidences,
+    band: Band,
+) -> bool {
     let Ok(area) = body.area_cycle(l) else {
         return false;
     };
     let edge_of = |he| crate::live::proven(&body.half_edges, he, EntityId::HalfEdge).edge;
     let edges: Vec<EdgeKey> = area.cycle_loop().cycle().into_iter().map(edge_of).collect();
     edges.iter().all(|&e| {
-        edges.iter().filter(|&&o| o == e).count() > 1 || edges.iter().any(|&o| handed.overlap(e, o))
+        let along: Vec<EdgeKey> = (edges.iter().copied())
+            .filter(|&o| handed.overlap(e, o))
+            .collect();
+        edges.iter().filter(|&&o| o == e).count() > 1
+            || (!along.is_empty() && crate::census::runs_along_whole(body, e, &along, band))
     })
 }
 

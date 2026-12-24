@@ -619,6 +619,53 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
     ends
 }
 
+/// **Whether the whole of `edge` runs along the edges `others`**: whether
+/// no stretch of it stands off all of them. Where a run along one of them
+/// starts or stops on `edge` ([`run_ends`]), and at the middle of every two
+/// such places, its own two ends among them, some edge of `others` is read
+/// as there. The run of a line or an arc along another is one stretch, so
+/// the middle between two places next to each other stands on one only where
+/// all of the stretch between them does. A reading that escalates or
+/// refuses is a stretch not known to run along any, and `false`.
+pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    others: &[EdgeKey],
+    band: Band,
+) -> bool {
+    let read = |e| read(body, e, band, &mut Vec::new());
+    let Some(own) = read(edge) else {
+        return false;
+    };
+    let Some(along) = others
+        .iter()
+        .map(|&o| read(o))
+        .collect::<Option<Vec<Read<T>>>>()
+    else {
+        return false;
+    };
+    let mut places = vec![own.span.0, own.span.1];
+    for &o in others {
+        for end in run_ends(body, edge, o, band) {
+            let Ok((_, (t, _))) = end else {
+                return false;
+            };
+            places.push(t);
+        }
+    }
+    let covered = |t: T| {
+        along.iter().any(|r| {
+            let (_, on) = joined((span(body, &own), own.ends), (span(body, r), r.ends), band);
+            let near = geom::mid_param(r.span.0, r.span.1);
+            matches!(on.contact(own.curve.eval(t), near, band), Ok(Some(_)))
+        })
+    };
+    places
+        .iter()
+        .enumerate()
+        .all(|(i, &s)| places[i..].iter().all(|&t| covered(geom::mid_param(s, t))))
+}
+
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
 /// curve**: a meeting on both interiors of two spans read as one curve,
 /// over both or over the run they share

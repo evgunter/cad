@@ -142,6 +142,8 @@ at_each_scalar! {
     a_figure_of_eight_crosses_itself => eight_f64, eight_interval, eight_dual;
     a_touch_is_the_gates => touch_f64, touch_interval, touch_dual;
     a_slit_is_the_gates => slit_f64, slit_interval, slit_dual;
+    a_slit_on_an_arc_is_the_gates => arc_slit_f64, arc_slit_interval, arc_slit_dual;
+    a_loop_along_itself_in_part_is_no_slit => part_f64, part_interval, part_dual;
     an_enclosed_edge_is_read => enclosed_f64, enclosed_interval, enclosed_dual;
     a_loop_that_encloses_nothing_refuses => nothing_f64, nothing_interval, nothing_dual;
 }
@@ -270,6 +272,113 @@ fn a_slit_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
     let found = of_the_turn(tier_3(&tailed).0);
     let undecided = |e: &ValidationError| matches!(e, ValidationError::LoopTurnUndecided { .. });
     assert!(found.len() == 2 && found.iter().all(undecided), "{found:?}");
+}
+
+/// **A slit on an arc is the gate's as a straight one is**: two edges on
+/// one quarter circle, out and back, on one edge and on two on the way
+/// back. Red where a curved run is not handed on, and where its whole
+/// length is not read as run along.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64, Interval and a dual, calling the arm at its own bound
+fn a_slit_on_an_arc_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
+    use core::f64::consts::FRAC_PI_4;
+    let at = |k: u32| {
+        let (y, x) = (f64::from(k) * FRAC_PI_4).sin_cos();
+        (2.0 * x, 2.0 * y)
+    };
+    for stops in [&[0, 2][..], &[0, 2, 1]] {
+        let outline: Vec<_> = stops.iter().map(|&k| at(k)).collect();
+        let Sheet {
+            mut body,
+            faces,
+            edges,
+            ..
+        } = sheet::<T>(&outline, false);
+        let chart = body.get_face(faces[0]).unwrap().surface;
+        for (i, &edge) in edges.iter().enumerate() {
+            // Each edge's carrier climbs, so one that runs back turns
+            // about the other way.
+            let (from, to) = (stops[i], stops[(i + 1) % stops.len()]);
+            let up = if from < to { 1.0 } else { -1.0 };
+            let f = T::from_f64;
+            let unit = |x, y, z| Vec3::new(f(x), f(y), f(z));
+            let angle = |k: u32| f(up * f64::from(k) * FRAC_PI_4);
+            let arc = Curve3::circle(
+                Point3::new(f(0.0), f(0.0), f(0.0)),
+                unit(0.0, 0.0, up),
+                geom_core::Size::fixture(f(2.0)),
+                unit(1.0, 0.0, 0.0),
+            );
+            body.set_edge_curve(
+                edge,
+                geom_brep::EdgeCurveSpec {
+                    description: geom_brep::EdgeDescriptionSpec::chart(chart),
+                    carrier: arc,
+                    param_start: angle(from),
+                    param_end: angle(to),
+                },
+                tol(),
+            )
+            .unwrap();
+        }
+        let (errors, touches) = tier_3(&body);
+        assert_eq!(of_the_turn(errors), [], "{stops:?}");
+        for &back in &edges[1..] {
+            let (a, b) = (edges[0].min(back), edges[0].max(back));
+            assert!(
+                touches.contains(&CensusContact::EdgeEdgeOverlap { a, b }),
+                "{stops:?}: {touches:?}"
+            );
+        }
+    }
+}
+
+/// **A loop whose every edge overlaps another of its own along a part is no
+/// slit**, and refuses: a wedge 1.9 ε thick at one end, which is folded in
+/// there from two edges 60 ε long, each within ε of a long side. Nor is a
+/// loop whose edges overlap edges of other loops. Red where a touch along
+/// any length exempts an edge, and where whose edge it touches is not
+/// asked.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64, Interval and a dual, calling the arm at its own bound
+fn a_loop_along_itself_in_part_is_no_slit<T: geom_core::Bounds + AtRestPolicy>() {
+    let eps = tol().eps();
+    let wedge = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0 - 60.0 * eps, 0.95 * eps),
+        (2.0, 1.9 * eps),
+    ];
+    let Sheet { body, edges, .. } = sheet::<T>(&wedge, false);
+    let (errors, touches) = tier_3(&body);
+    for run in [[0, 1], [2, 3]] {
+        let [a, b] = run.map(|i: usize| edges[i]);
+        let (a, b) = (a.min(b), a.max(b));
+        assert!(
+            touches.contains(&CensusContact::EdgeEdgeOverlap { a, b }),
+            "{run:?}: {touches:?}"
+        );
+    }
+    let found = of_the_turn(errors);
+    let undecided = |e: &ValidationError| matches!(e, ValidationError::LoopTurnUndecided { .. });
+    assert!(found.len() == 2 && found.iter().all(undecided), "{found:?}");
+
+    let Sheet {
+        body, faces, edges, ..
+    } = sheet::<T>(&[(0.0, 0.0), (2.0, 0.0)], false);
+    let elsewhere = EdgeKey::default();
+    assert!(!edges.contains(&elsewhere));
+    let mut handed = Coincidences::default();
+    for &edge in &edges {
+        let (a, b) = (edge.min(elsewhere), edge.max(elsewhere));
+        handed.hand_on(SelfTouch {
+            contact: CensusContact::EdgeEdgeOverlap { a, b },
+            witness: String::new(),
+        });
+    }
+    let r#loop = body.get_face(faces[0]).unwrap().outer;
+    let band = geom_core::Band::linear(tol()).unwrap();
+    assert!(!crate::validate::is_slit(&body, r#loop, &handed, band));
 }
 
 /// **A loop on an edge read by its enclosure alone is read at every
