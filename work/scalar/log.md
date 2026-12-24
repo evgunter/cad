@@ -2352,3 +2352,13 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **PR 10159**: the fix pass at `558b9d82c2d`, re-read on the told tolerance and on the spline reading that replaced the one first reviewed. Approve, three notes: the docs promise less looseness than a pole gives (13% measured), and two rows ask less than the doc promises. Both taken; one last commit, then it lands.
 - **PR 10173**: its claim is read in one pass now, off a band whose allowed side answers Zero (`85ebe7e9312`, read by the orchestrator). The rest of its fix pass and main are to come, and then its re-read.
 - **PR 10241**: its repaired head is not frozen yet (`18d19dfd6ac`). A round's progress is `Reach`: the open share of the question, and then the bound.
+
+## 2026-12-24 05:16Z: two reviews start beside their authors' last runs; PR 10159 is on main's names
+
+- **PR 10159** (a claim on a volume states its tolerance): its author's last commit is read (`095d0a5e278`: a bare `f64` parameter becomes a `Length`, no arithmetic changed). Main conflicted in six files, all of them CIW's names for decisions, and I made that merge myself (`5135c5c64e6`). It lands when the check on the merge is green.
+- Its author found a limit of the bound on a spline face whose neighbouring weights stand ten times apart (`a-spline-with-weights-ten-times-apart-has-a-useless-volume-change`): sound, and useless there. No body in the repo has such weights.
+- Its author also found two slow rows of `union_fold_face_face_touch` red on main since PR 10215, and filed them under SECTARMS.
+- **PR 10173** (a value on the allowed side of its bound): main is merged in, with CLEAR's PR 10161. The re-read of the fix pass is dispatched on `b38356bff79`.
+- **PR 10241** (a reached cap): the fix pass is complete in code at `3f5c0b52547`. The second review, of the whole unit, is dispatched on it.
+- Neither review waits for the author's full run, which goes on beside it with the pushes held.
+- **The loop reader** is asked to open its draft PR now, for the same reason.
