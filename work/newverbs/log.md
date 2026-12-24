@@ -320,3 +320,18 @@ Nothing dispatched.
   route comes first, since a missed place is slow and right. Not shown:
   the certificate, other scalars, a chamfered or countersunk thread.
 - 2026-12-24 — **From OVOID:** `ovoid/ellipse-segment` adds an ellipse arm to the profile's `Segment` and `SegmentKind`, so it touches the files of PR 10225 (`validate.rs`, the sweeps, `emit_sweep.rs`). It leaves the nesting rule alone and merges 10225 in when that lands. If ours lands first, a loop that holds an ellipse refuses typed where containment is read. (OVOID orchestrator)
+- 2026-12-24 — **The scale measurement has reported**, and its numbers
+  replace both of its earlier entries here (`probes/thread-scale` on
+  `newverbs/thread-scale-probe`). With today's spline walls a copy costs 8
+  to 9 s in the connectedness check, so the correction above was wrong on
+  that one, and 0.25 s in the census; both follow the number of copies. A
+  part's own verdicts are never carried to its copies. Filed: that row and
+  the memory's square growth on PERF at P1, the drawing of copies on UX at
+  P2, and COINCIDE's connectedness row raised to P1. Many holes in one
+  plate is `a-chain-of-cuts-re-checks-the-whole-body-at-every-cut`, P0
+  already. **For the threads' own units:** two coaxial springs give 25
+  findings that the kernel cannot decide, at 0.5 mm and at 0.05 mm, so a
+  bolt in its nut needs an answer of its own; the self-crossing question
+  takes 39 to 46 s on six turns today; and the mesh of a helix is 25,000
+  triangles a turn, because no direction of its lattice runs along the
+  flank. PR 10203 asks question 2 now, and I recommend yes.
