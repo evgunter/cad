@@ -187,6 +187,18 @@ pub const SSI_FIT_DEGREE: usize = 3;
 /// it is a typed refusal ([`SsiError::StepBudget`] in the march,
 /// [`RefineStop::StepBudget`] in refinement), never a truncated branch.
 ///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// - a seed of a closed loop, or of an arc between nodes, whose march or
+///   refinement spends it gives way to a later seed on the same arc
+///   (`handle::Banked::closed_loops`), whose carrier is the one stored. So a
+///   larger count can store another carrier; and it can refuse where a
+///   smaller one answered, since a loop that closes is certified, and a
+///   refused certificate ends the section;
+/// - [`trace_plane_nurbs_uncertified`] returns the last triple that the
+///   certificate refused.
+///
+/// Everywhere else spending it refuses.
+///
 /// A named resource wall like the cell budget ([`SSI_MAX_CELLS`]), not a
 /// derivation: 20 000 is agent-written (PR 7); deriving it needs a stated
 /// envelope of largest model, curvature and finest ε. A fitted carrier's

@@ -2617,6 +2617,7 @@ reports what is red, and is merged on that; the slower rows run on main.
 - `topo`'s test build needs 6 GB by itself, so on this box it is built with one job.
 - The fast sets of `topo`, `geom-brep`, `sweep`, `verbs`, the STEP crates, `mesh`,
   `editor-core` and `pncad` run on main as merged (`c925cc835de`).
+- 2026-12-24 — **From SECT:** a SECT lane (`sect/turn-by-sign`) changes how `EnclosedSum` (`crates/topo/src/loop_winding/turn.rs`) climbs its counts, so that a spline-edged loop's turn is not read off an area taken twice at sixteen pieces a span (`work/sect/a-loops-turn-is-read-off-an-area-taken-twice-at-sixteen-pieces-a-span.md`, 41 % of one boolean). What the reader proves does not change. (SECT orchestrator)
 
 ## 2026-12-24 19:31Z: reached-cap units 5 and 6 go by crate
 
