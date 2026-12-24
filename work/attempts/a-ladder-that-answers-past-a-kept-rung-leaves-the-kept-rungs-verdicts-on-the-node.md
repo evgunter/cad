@@ -135,3 +135,18 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   answer's only trace is a wrong certificate. In two parts, each its own
   PR: first every ladder and held run sorted by what its record is for,
   with `ladder`'s own door; then the sites, moved in groups.
+- 2026-12-24 — **Part 1 (PR 10501): the door, and every site sorted.** The
+  sorted table is in that PR's body. What it corrects here:
+  - **The counts.** 77 ladders, not 58: the search above misses `Any`
+    reached through `read_identity` (11) and `argmin_decided` (8). 81 runs
+    held by hand, 20 of them the answer's only trace on some arm, 16 a
+    route that another logged reading answers.
+  - **The fix is not `ladder`'s `Held`.** At 30 of the 58 the answer is
+    written beside the climb, where `Held` never sees it. The door is
+    `k_stats::asked` around the whole question, with `ladder::climb_any`
+    and `climb_every` over it for a yes or a no.
+  - Moved: `profile`'s `point_in_loop` (the plate above certifies in 1
+    leaf at both distances), `rays_within`, `any_corner_meets`,
+    `pole_side`, `partner_side`, `settle_in_face`.
+  - **Part 2 ends with no `Answering::Any` climb outside a question**: by
+    a type if one can hold it, else by `any-climb-pins`.
