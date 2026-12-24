@@ -108,7 +108,25 @@ The last line is the one large square left, and lies inside
 (`every-cut-describes-every-recorded-skips-edges-again`). `contact_over`
 is not the join's: tier 3 and the edges' certification call it, once for
 each edge's wedge. Nothing else past 1% of the 199-hole cut grows with an
-exponent over 1.5. A cut that costs in proportion to the holes still makes
+exponent over 1.5.
+
+**The join** is point-in-solid questions: of `bool_connect`'s 356M at 99
+holes, 326M is eight of them (`resolve_roles_geometric`), and each reads
+every face of the body. 226M of that sizes the aim from every face's
+cover (`selection_ball`), and 84M asks each face whether it holds the
+point. The joining itself is 27M.
+
+**Tier 3 at 99 holes**, 623M, by the call each check makes, so what is
+inlined is not counted: check 2 (each edge certified again) 206M, check 4
+(each edge's wedge) 180M, check 9 (rings, and loops against themselves)
+127M, check 12 (faces that should be one) 43M, check 8 (stored pcurves)
+30M, checks 3, 5 and 6 20M in all. Check 7 (the volume's sign) is beside
+it in the gate, 248M.
+
+**The copies of the whole body** are 5M of the cut and the tier 1 sweeps
+15M, both linear.
+
+A cut that costs in proportion to the holes still makes
 a chain that costs their square, which is what the carry and the grouping
 below are for.
 
