@@ -12,6 +12,10 @@ and says how the change was verified.
 
 ## 2. Verification
 
+**CI is a tool, not a ritual: it gives you information.** Where you
+already have the information, you do not need the run. The points below
+are how that is met today.
+
 **Verify your change once, whichever way is faster, locally or on CI**
 (Ev, 2026-12-23). Count the wait for a runner. Say which you did, and
 never report a local run as a CI result.

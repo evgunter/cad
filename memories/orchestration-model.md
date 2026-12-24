@@ -143,6 +143,12 @@ defects.
   PR whose lane ran on that head what the gate would have. Read the
   hosted run when it lands. A red in it that is the PR's is a red main,
   and that lane fixes it first.
+- **A PR that keeps conflicting with main merges without more testing,
+  and a follow-up fixes what breaks.** Each merge of main restarts its
+  run, and main has moved again before the run ends, so waiting tells you
+  nothing and the PR never lands. Resolve the conflict, see that it
+  compiles, and merge. Then look at main, and fix at once what is red
+  because of you.
 - **A commit that touches only docs, comments or renders, on a head that
   is already green, merges at once** (Ev, 2026-08-27, 2026-09-21 and
   2026-10-02). That includes a merge commit whose conflict resolution
