@@ -1351,9 +1351,10 @@ suits the slot. How variables are stored is
   - A **`Profile`** is 2-D shape whose numbers are read only against
     each other. A sweep reads it with a depth and a slant (an extrude), a
     line in its plane (a revolve's axis, the sign of whose angle is the
-    way it turns), or a path and a heading. An extrude's depth and its
-    slant are each kept in the form that its author wrote
-    ([recipe.forms]). Today each has one form: the depth is the signed
+    way it turns), a path and a heading, or an axis and a climb for each
+    turn (a screw, `crates/sweep/README.md` `[sweep.screw]`). An
+    extrude's depth and its slant are each kept in the form that its
+    author wrote ([recipe.forms]). Today each has one form: the depth is the signed
     distance between the end planes along the profile's normal, and the
     slant is two slides, how far the far end stands sideways along each of
     the profile's axes, both `0` for a straight extrude (*Not yet*:
