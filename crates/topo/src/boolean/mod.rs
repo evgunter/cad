@@ -675,7 +675,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::JunctionReach
             | R::JunctionRimReach
             | R::JunctionWindowsApart
-            | R::ConeRootNappe => return None,
+            | R::ConeRootNappe
+            | R::TouchInStretch => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -991,7 +992,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::DiscCarrier | R::ArcEndVertex | R::CurvedCarrier => {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
-            R::Vertex
+            R::PlaneCarrier
+            | R::Vertex
             | R::EdgeLength
             | R::Edge
             | R::EdgeSide
@@ -6069,6 +6071,16 @@ impl BooleanError {
             read.unwrap_or(DeclarationRead::Moot),
             escalation.erased(),
         )
+    }
+
+    /// A refusal escalated on `diag` under the question `decision`, for a
+    /// row that compares or renders one without running the operation that
+    /// raises it.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn escalated_on(decision: BooleanDecision, diag: Indeterminate) -> Self {
+        Self::Escalated { decision, diag }
     }
 
     /// An escalation of the coincidence `which` between parts of the two
