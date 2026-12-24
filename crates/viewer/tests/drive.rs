@@ -2889,4 +2889,57 @@ mod one_reader {
         }
         d
     }
+
+    /// **A unit picked for a row of a profile is one undo step**: the menu
+    /// of a `line to` sets the unit of both coordinates, and one Undo puts
+    /// both back.
+    ///
+    /// *Breaks if* the row's menu writes one step for each number.
+    #[test]
+    fn a_unit_picked_for_a_profile_row_is_one_undo_step() {
+        use pncad::geom_core::Point2;
+        use pncad::profile::{Step, Target};
+        let to = |x, y| Step::LineTo(Target::Point(Point2::new(x, y)));
+        let tol = pncad::tolerance::witness();
+        let doc = pncad::document::Doc::empty_derived("drive-row-unit", tol);
+        let mut session = common::inline_without_door(doc, tol);
+        let outline = common::shape(&[
+            Step::At(Point2::new(0.0, 0.0)),
+            to(0.02, 0.0),
+            to(0.02, 0.01),
+            Step::LineTo(Target::Start),
+        ]);
+        let loops = vec![outline];
+        common::session_insert(
+            &mut session,
+            viewer::session::SessionOp::AddProfile { loops },
+        );
+        let home = common::tempdir("drive-row-unit");
+        let file = home.join("row.pncad");
+        let saved = session.perform(viewer::session::SessionOp::Save(file.clone()));
+        assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
+        let mut d = Driver::start(home.join("prefs.toml"), tol).expect("the app starts");
+        d.open(&file).expect("opens");
+        d.resize(egui::vec2(1600.0, 1200.0));
+        d.settle().expect("settles");
+        click(&mut d, "Profile");
+        let in_cm = |d: &Driver| {
+            let written = d.screen().iter().filter(|run| run.visible().is_some());
+            written.filter(|run| run.text.ends_with(" cm")).count()
+        };
+        assert_eq!(in_cm(&d), 0, "{}", d.dump());
+        let steps = d.session().history().len();
+        // The third row: the line to (20, 10) mm.
+        d.click("\u{2630}", 2).expect("the row's menu");
+        d.settle().expect("settles");
+        click(&mut d, "unit");
+        click(&mut d, "cm");
+        d.key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("closes the menu");
+        d.settle().expect("settles");
+        assert_eq!(in_cm(&d), 2, "both coordinates: {}", d.dump());
+        assert_eq!(d.session().history().len(), steps + 1, "one step");
+        click(&mut d, "Undo");
+        assert_eq!(in_cm(&d), 0, "one Undo: {}", d.dump());
+    }
 }
