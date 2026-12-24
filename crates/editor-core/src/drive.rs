@@ -673,6 +673,18 @@ impl FlipEvidence {
         core::iter::once(&self.first).chain(&self.more)
     }
 
+    /// **Whether both runs answered one of them**: a decision each took, or
+    /// a search's candidate neither left unread. A candidate the witness
+    /// alone left unread refuses the leaf, and says nothing of whether the
+    /// two builds differ there.
+    #[must_use]
+    pub fn both_answered(&self) -> bool {
+        self.turns().any(|turn| match turn {
+            Turn::Verdict { .. } | Turn::Structure(_) => true,
+            Turn::Pair { turn, .. } => turn.from.answered() && turn.to.answered(),
+        })
+    }
+
     /// The nodes whose standing differs between the witness and the
     /// leaf, with the witness's standing first. A node that failed on a
     /// decision that turned is among them.
@@ -2700,7 +2712,9 @@ fn tail(analyzed: &AnalyzedBox) -> Result<f64, MeasureUnavailable> {
 
 /// E2's chamber containment: every leaf touching the analyzed box's
 /// boundary is `FlipCrossing`-refused, each naming a decision that
-/// turned ([`FlipEvidence`]). A `Parted` boundary leaf is no such proof.
+/// turned and that both runs answered ([`FlipEvidence::both_answered`]). A
+/// `Parted` boundary leaf is no such proof, and neither is one whose
+/// evidence is what the witness left unread.
 ///
 /// A free predicate on the leaf set — no extra evaluation, no extra
 /// geometry. False when no leaf touches the boundary at all, because
@@ -2714,8 +2728,9 @@ fn contained(root: &ParamBox, certified: &[CertifiedLeaf], refused: &[RefusedLea
     for leaf in refused {
         if leaf.box_.touches_boundary_of(root) {
             saw = true;
-            if !matches!(leaf.reason, RefusalReason::FlipCrossing { .. }) {
-                return false;
+            match &leaf.reason {
+                RefusalReason::FlipCrossing { flipped } if flipped.both_answered() => {}
+                _ => return false,
             }
         }
     }
@@ -3934,6 +3949,56 @@ mod tests {
             Some((QUERY.site(), 0)),
             "the resolver's parting rung reads the same query and step"
         );
+    }
+
+    /// **A leaf refused for what the witness left unread proves no wall.** One
+    /// leaf over the whole box, refused as a flip on planted evidence: a
+    /// search's candidate the witness did not read and the leaf found clear
+    /// gives no containment, and beside a decision both runs took it does.
+    ///
+    /// Red with any `FlipCrossing` at the boundary taken for proof.
+    #[test]
+    fn a_leaf_refused_on_what_the_witness_left_unread_contains_nothing() {
+        use geom_core::k_stats::CandidateRead::{self, Clear, Stands, Undecided, Unread};
+        use geom_core::k_stats::SearchSite;
+        const SEARCH: SearchSite = SearchSite::new("planted_search", "the planted candidates");
+        let (slab, analyzed, ..) = slab_and_a_leaf();
+        let root = ParamBox::of(&analyzed);
+        let pair = |from: CandidateRead, to| Turn::Pair {
+            node: slab.block,
+            role: Role::Choice,
+            turn: crate::resolve::PairTurn {
+                site: SEARCH.site(),
+                pair: [1, 2],
+                from,
+                to,
+                step: 0,
+            },
+        };
+        let verdict = Turn::Verdict {
+            node: slab.block,
+            role: Role::Check,
+            flip: VerdictFlip {
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
+                from: geom_core::Sign::Positive,
+                to: geom_core::Sign::Negative,
+            },
+        };
+        let walled = |first: Turn, more: Vec<Turn>| {
+            let flipped = Box::new(FlipEvidence::new(first, more, BTreeMap::new()));
+            let leaf = RefusedLeaf {
+                box_: root.clone(),
+                reason: RefusalReason::FlipCrossing { flipped },
+                decisions: SymCounts::default(),
+            };
+            contained(&root, &[], &[leaf])
+        };
+        for unanswered in [Unread, Undecided] {
+            assert!(!walled(pair(unanswered, Clear), vec![]), "{unanswered:?}");
+            assert!(!walled(pair(unanswered, Stands), vec![]), "{unanswered:?}");
+            assert!(walled(pair(unanswered, Clear), vec![verdict.clone()]));
+        }
+        assert!(walled(pair(Stands, Clear), vec![]), "both runs answered");
     }
 
     /// Plants candidate `pair` of a search ahead of `record`'s own entries,

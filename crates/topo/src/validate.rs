@@ -10731,7 +10731,9 @@ pub(crate) fn joinable_at_rest_errors<T: crate::props::AtRestPolicy>(
         .collect()
 }
 
-/// [`ring_pairs`]' search.
+/// [`ring_pairs`]' search. A pair is of one face's rings, so its places are
+/// that face's alone: the search opens again for each face, and its place in
+/// the record tells two faces' pairs apart.
 const RING_PAIRS: geom_core::k_stats::SearchSite = geom_core::k_stats::SearchSite::new(
     "validate_ring_pairs",
     "the rings whose boxes meet a ring's",

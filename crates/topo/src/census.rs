@@ -5215,7 +5215,8 @@ fn span_reach<T: Real>(e: &EdgeGeo<T>, span: PierceSpan<T>, band: Band) -> T {
 /// the edge, probe each cell midpoint, and D3-certify every `In` cell.
 /// A backed cell whose edge and face belong to one solid is then read
 /// for sides at its midpoint ([`edge_in_own_face`]). Clear where the edge
-/// is decided to have no cell in the face.
+/// is decided to have no cell in the face, and unread where a reading
+/// refused, whatever cells the others found.
 #[allow(clippy::too_many_arguments)] // the lane's whole state, the region door riding to the rung
 fn ef_overlap_lane<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -5226,13 +5227,11 @@ fn ef_overlap_lane<T: crate::props::AtRestPolicy>(
     errors: &mut Vec<ValidationError>,
 ) -> CandidateRead {
     let Overlap { cells, unread } = ef_overlap_cells(body, e, f, geo, band, errors);
-    if cells.is_empty() {
-        return if unread {
-            CandidateRead::Unread
-        } else {
-            CandidateRead::Clear
-        };
-    }
+    let read = match (unread, cells.is_empty()) {
+        (true, _) => CandidateRead::Unread,
+        (false, true) => CandidateRead::Clear,
+        (false, false) => CandidateRead::Stands,
+    };
     for cell in cells {
         let bound = |cut, errors: &mut Vec<ValidationError>| {
             ef_bound_backed(
@@ -5266,7 +5265,7 @@ fn ef_overlap_lane<T: crate::props::AtRestPolicy>(
             ));
         }
     }
-    CandidateRead::Stands
+    read
 }
 
 /// **Whether the line through `p0` and `p1` lies on `surface`**, a
@@ -6825,8 +6824,8 @@ struct Cell<T: Real> {
 }
 
 /// What [`ef_overlap_cells`] reads of an edge and a face: the cells, and
-/// whether a reading beside them refused (pushed), so that no cell says
-/// nothing of the edge.
+/// whether a reading beside them refused (pushed), so that they are not
+/// all the edge has.
 struct Overlap<T: Real> {
     cells: Vec<Cell<T>>,
     unread: bool,
@@ -13902,19 +13901,20 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 // A pair an earlier finding decided to meet is no candidate:
                 // no reading parts it, and that finding's own pair is on the
                 // record. The search asks whether a direction parts the two,
-                // so a pair parted along none stands. Each face here has its
-                // reach, so its cover: what leaves a direction unread is a
-                // margin in band, and its escalation says so.
+                // so a pair parted along none stands, a margin in band among
+                // them leaving its escalation, and one a reading refused is
+                // unread.
                 let apart = !met.contains(&(a.face, b.face))
                     && read_candidate(BACKSTOP_REACHES, [i, j], || {
-                        let apart =
-                            world() || faces_apart((body, a.face), (body, b.face), &[], pad, band);
-                        let read = if apart {
-                            CandidateRead::Clear
-                        } else {
-                            CandidateRead::Stands
-                        };
-                        (read, apart)
+                        let (x, y) = ((body, a.face), (body, b.face));
+                        if world() {
+                            return (CandidateRead::Clear, true);
+                        }
+                        match face_pair::faces_parted(x, y, &[], pad, band) {
+                            Some(true) => (CandidateRead::Clear, true),
+                            Some(false) => (CandidateRead::Stands, false),
+                            None => (CandidateRead::Unread, false),
+                        }
                     });
                 if !apart {
                     // The lone loop is the cause only where it is what

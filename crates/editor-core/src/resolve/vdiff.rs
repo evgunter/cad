@@ -55,11 +55,11 @@
 //!
 //! **A search's candidates are answers.** A pass that asks of each
 //! candidate whether it stands ([`geom_core::k_stats::read_candidate`])
-//! records the ones that do, each opened by its name, and nothing of one
-//! it decided clear, whichever step said so. So a name one record holds
-//! and the other passes by is a question the two runs answered
-//! differently, and the comparison names that turn ([`PairTurn`]): the
-//! candidate stands in one run and is decided clear in the other.
+//! records the ones it did not decide clear, each opened by its name and by
+//! whether it stands or was left unread, and nothing of a clear one,
+//! whichever step said so. So a name one record holds and the other passes
+//! by, or holds read otherwise, is a question the two runs came to
+//! differently, and the comparison names it ([`PairTurn`]).
 //!
 //! Three pruning tests written at their call sites mark their outcome
 //! the same way ([`geom_core::k_stats::mark_outcome`]): the section

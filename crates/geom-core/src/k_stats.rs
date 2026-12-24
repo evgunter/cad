@@ -1115,8 +1115,8 @@ impl CandidateRead {
 /// before its candidates are read ([`read_candidate`]). It says that the
 /// search ran and nothing of what its boxes handed on: which candidates a
 /// query hands on depends on the box's width by construction, so the
-/// record's list of a search is the candidates that stand. Nothing where
-/// no frame is open.
+/// record's list of a search is the candidates its passes did not find
+/// clear. Nothing where no frame is open.
 pub fn mark_search(site: SearchSite) {
     push_mark(site.0, MarkItem::Searched);
 }
@@ -2621,7 +2621,7 @@ impl QuerySite {
 /// **A search's [`Site`]**, the argument [`mark_search`] and
 /// [`read_candidate`] take. A query under one hands its candidates to
 /// [`read_candidate`] and marks no list of its own, so a site has one
-/// list: the candidates that stand.
+/// list: the candidates not found clear ([`MarkItem::Named`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SearchSite(Site);
 

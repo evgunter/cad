@@ -164,7 +164,7 @@ impl Bvh {
     /// [`geom_core::k_stats::read_candidate`] under the same `site`. The
     /// query marks that it ran ([`geom_core::k_stats::mark_search`]) and no
     /// candidate: which ones it hands on depends on the boxes' widths, and
-    /// the record's list is the ones that stand.
+    /// the record's list is the ones not found clear.
     pub fn searched(&self, site: SearchSite, query: &Aabb) -> Vec<usize> {
         geom_core::k_stats::mark_search(site);
         self.hits(query)

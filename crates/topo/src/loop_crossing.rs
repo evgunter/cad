@@ -108,7 +108,9 @@ pub(crate) enum SelfMeeting {
     Undecided([Cell; 2], SelfMeetingUnread),
 }
 
-/// The arm's broad-phase query.
+/// The arm's broad-phase query. A pair `[k, m]` is of one loop's edges, so
+/// its places are that loop's alone: the search opens again for each edge
+/// of each loop, and its place in the record tells two loops' pairs apart.
 pub(crate) const LOOP_EDGE_PAIRS: SearchSite = SearchSite::new(
     "validate_loop_edge_pairs",
     "the edges of one loop whose boxes meet an edge's",
