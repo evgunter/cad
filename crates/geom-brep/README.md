@@ -589,6 +589,23 @@ reader.
   charts, and the turn bound for any other crease (`contact`,
   `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`).
 
+**A fitted face's contact is read from what the face describes.** A fit
+is within ε of the surface that it stands for, and says nothing exact of
+that surface's normal. So a tangency that the described surface has by
+construction can never be proved from the fit, and stations on the fit
+would answer with its error. Where a fitted face's description makes one
+of its edges the contact with a named surface, the class is read there: a
+rolling ball's band touches its supports, and a chamfer's crosses them.
+
+- It holds while the face across the edge lies on the surface that the
+  description names. Everywhere else the edge is read as any other.
+- The edge keeps no record of it.
+- An operation that changes the named surface restates the description and
+  certifies the fit again, or refuses.
+
+*Not yet*: no description names a surface that its face touches
+(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+
 **A tangency has to be stored as one.** Tier 3 marks every edge that is
 definitely tangent (`ContactMark`). Where the tangency determines the
 curve (`Tangent`), a conventional description of it is refused,
@@ -639,13 +656,16 @@ before cutting the feature. The blend is surgery in place and not a
 boolean against a body for the region, because that body would have a
 cusp along both its long edges.
 
-**A fillet of constant radius is a torus or a cylinder**: the envelope
-of equal spheres along a circle or a line. A cone belongs to a varying
-radius. *Not yet*: any other spine, which needs an approximating surface
-(O2) and refuses `SpineUnsupported`
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`). A fillet's
-trimlines are stored as `TangentIntersection`, since that is what they
-are (C7).
+**A fillet of constant radius is the envelope of equal spheres**, whose
+centres run along its *spine*. About a line that is a cylinder, and about
+a circle a torus. A cone belongs to a varying radius. About any other
+spine it is an approximating surface (O2), which describes the blend: its
+supports, the side of each that it rests on, and its radius. The spine is
+not stored, since those determine it. *Not yet*: it refuses
+`SpineUnsupported`
+(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`). A
+fillet's trimlines are stored as `TangentIntersection`, since that is
+what they are (C7).
 
 ### Arithmetic substrate and the BVH
 
@@ -884,7 +904,8 @@ stores the intent, which is the base and the distance, beside a fit
   its own, and the closed enum makes every such place answer.
 
 *Not yet*: any other description. The blend along a general spine would
-be the next (C8; `work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+be the next, and what it describes is decided (C8;
+`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
 
 **O3 — The fit is certified as an edge's carrier is, over a surface.**
 What is claimed is that at every `(u, v)` the fit is within ε of the
