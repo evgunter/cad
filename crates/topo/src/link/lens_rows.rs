@@ -2089,8 +2089,9 @@ fn two_seams_round_a_whole_turn_leave_one() {
 /// ends, above the rod's wall and below it, up to two seams on the rod and
 /// one on the bore, each half the time on another edge's ray, and half the
 /// time a plane across. Where the same pose without a seam is decided, the
-/// seamed one answers the same, and where it is not read, nor is that. Red
-/// where a join loses a sheet, or bounds it by the wrong edge.
+/// seamed one answers the same, and where it is not read for a cause other
+/// than the band, nor is that. Red where a join loses a sheet, or bounds it
+/// by the wrong edge.
 #[test]
 fn random_seams_never_change_an_answer() {
     let p = Point3::<f64>::origin();
@@ -2147,10 +2148,12 @@ fn random_seams_never_change_an_answer() {
         match want {
             TouchVerdict::Rest(_) => rests += 1,
             TouchVerdict::Crossing => crossings += 1,
+            // The whole corner may read in band where its parts do not.
+            TouchVerdict::Unread(TouchUnread::InBand) => continue,
             TouchVerdict::Unread(_) => {
                 assert!(
                     matches!(got, TouchVerdict::Unread(_)),
-                    "{i}: {at:?}, {across:?}: {got:?}, unread with no seam; {}",
+                    "{i}: {at:?}, {across:?}: {got:?}, with no seam {want:?}; {}",
                     fuzz::replay()
                 );
                 continue;
