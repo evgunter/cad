@@ -918,3 +918,7 @@ mod slow_middle {
         assert!(matches!(read, Ok(true)), "{read:?}, {:?}", kept.refusal());
     }
 }
+
+#[cfg(test)]
+#[path = "ladder_question_review_rows.rs"]
+pub(super) mod ladder_question_review_rows;

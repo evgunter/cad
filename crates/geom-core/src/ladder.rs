@@ -1934,6 +1934,95 @@ mod tests {
         }
     }
 
+    /// Asks `items` as one question under `Question`, each a margin or a
+    /// refusal of the given standing with no margin, and hands back the
+    /// answer with whether each escalation left is final.
+    fn asked_over(items: &[Result<crate::Interval, super::Refusal>]) -> (Option<bool>, Vec<bool>) {
+        let bracket = Bracket::open();
+        let got = super::climb_any(
+            LadderAsked::Question,
+            items.iter().copied(),
+            |item| {
+                let margin = item?;
+                crate::k_stats::decide(LadderAsked::A, Margin::of(margin), band())
+                    .map(|s| s == Sign::Positive)
+                    .map_err(|e| super::Refusal::Margin(e.erased()))
+            },
+            |standing| Ok(*standing),
+        );
+        let log = bracket.finish();
+        let left = log.escalations.iter().map(|e| e.source.terminal_sliver);
+        (got.ok(), left.collect())
+    }
+
+    /// **A question is final only where every reading it left undecided
+    /// is**, one with no margin among them: an item that did not settle
+    /// (its standing `Unsettled`) beside one final in the band leaves the
+    /// question to a split, which may settle it. A limit does not.
+    #[test]
+    fn review_an_item_that_did_not_settle_keeps_the_question_from_being_final() {
+        let sliver = Ok(crate::Interval::from_bounds(2e-9, 5e-9));
+        assert_eq!(
+            asked_over(&[sliver, Err(super::Refusal::Limit)]),
+            (None, vec![true])
+        );
+        for items in [
+            [sliver, Err(super::Refusal::Unsettled)],
+            [Err(super::Refusal::Unsettled), sliver],
+        ] {
+            assert_eq!(asked_over(&items), (None, vec![false]), "{items:?}");
+        }
+    }
+
+    /// What a poisoned margin beside a final one makes of the question: no
+    /// longer final, so a drive splits, though the ladder ranks a poisoned
+    /// margin a limit ([`super::Kept::of`]). Before the door read every
+    /// escalation it was final.
+    #[test]
+    fn review_a_poisoned_margin_beside_a_final_one_is_not_final() {
+        let sliver = crate::Interval::from_bounds(2e-9, 5e-9);
+        let zero = crate::Interval::from_bounds(0.0, 0.0);
+        assert_eq!(
+            asked_over(&[Ok(sliver), Ok(zero / zero)]),
+            (None, vec![false])
+        );
+        assert_eq!(asked_over(&[Ok(sliver)]), (None, vec![true]));
+    }
+
+    /// **What a question refused on no margin leaves is nothing, and a run
+    /// of questions does not say which one it was**: the first of two
+    /// refused and the second answered leaves the record of the first
+    /// answered and the second refused. A caller that goes on from such a
+    /// refusal has to say on the record that it did.
+    #[test]
+    fn review_two_questions_do_not_record_which_was_refused() {
+        let yes = [Ok(crate::Interval::from_bounds(1.0, 2.0))];
+        let limit = [Err(super::Refusal::Limit)];
+        let run = |first: &[_], second: &[_]| {
+            let (out, verdicts, left) = recorded(|| (asked_out(first), asked_out(second)));
+            (out, verdicts, left)
+        };
+        let (a, va, la) = run(&limit, &yes);
+        let (b, vb, lb) = run(&yes, &limit);
+        assert_ne!(a, b, "the two runs came out otherwise");
+        assert_eq!((va, la), (vb, lb), "and their records are one");
+    }
+
+    fn asked_out(items: &[Result<crate::Interval, super::Refusal>]) -> Option<bool> {
+        super::climb_any(
+            LadderAsked::Question,
+            items.iter().copied(),
+            |item| {
+                let margin = item?;
+                crate::k_stats::decide(LadderAsked::A, Margin::of(margin), band())
+                    .map(|s| s == Sign::Positive)
+                    .map_err(|e| super::Refusal::Margin(e.erased()))
+            },
+            |standing| Ok(*standing),
+        )
+        .ok()
+    }
+
     /// **A differing ladder answers on two decided answers that differ**,
     /// past a rung kept ahead of them; the agreement stands only where
     /// every rung decided; otherwise the kept readings rank. `On` differs
