@@ -30,8 +30,10 @@ use geom_core::decision::Escalation;
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
 
 use crate::SurfaceKey;
-use geom_core::k_stats::decide;
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, SupSpeed, Vec3};
+use geom_core::k_stats::{decide, decide_reported};
+use geom_core::{
+    Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed, Vec3,
+};
 
 geom_core::decisions! {
     /// Whether a face's chart holds a move, and where a re-derived corner
@@ -598,6 +600,9 @@ fn zero_as<N: geom_core::decision::Names, T: Decide>(
 /// every levered angle in), the edge takes the section route, which is
 /// exact whatever the hold would have said.
 ///
+/// `Some` of the Zero it holds on, which the transported edge and corner
+/// rest on: off it they are the section instead.
+///
 /// Per kind of move: a plane translates along its normal, held by a
 /// plane containing that normal, a cylinder along it, or a spline wall
 /// that is a translation surface along it; a cylinder's radius change
@@ -617,7 +622,7 @@ pub(crate) fn holds_the_move<T: Decide>(
     row: Option<(ChartAxis, T)>,
     d: T,
     band: Band,
-) -> bool {
+) -> Option<MarginDiag> {
     let zero_as = |name, value| held_zero_as(name, value, band);
     let reach = d.abs();
     let across = |a: Vec3<T>, b: Vec3<T>| a.cross(b).norm() * reach;
@@ -669,9 +674,13 @@ pub(crate) fn holds_the_move<T: Decide>(
         ) => {
             let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis());
             let (q, m) = (plane_frame.origin(), plane_frame.axis());
-            zero_as(OffsetDeriveRead::CylinderAcross, across(m, axis))
-                || (zero_as(OffsetDeriveRead::CylinderAlong, m.dot(axis) * reach)
-                    && zero_as(OffsetDeriveRead::CylinderAxis, through(q, m, origin)))
+            zero_as(OffsetDeriveRead::CylinderAcross, across(m, axis)).or_else(|| {
+                let along = zero_as(OffsetDeriveRead::CylinderAlong, m.dot(axis) * reach)?;
+                Some(along.jointly(zero_as(
+                    OffsetDeriveRead::CylinderAxis,
+                    through(q, m, origin),
+                )?))
+            })
         }
         (
             Surface::Sphere {
@@ -696,8 +705,8 @@ pub(crate) fn holds_the_move<T: Decide>(
         ) => {
             let (apex, axis) = (cone_frame.origin(), cone_frame.axis());
             let (q, m) = (plane_frame.origin(), plane_frame.axis());
-            zero_as(OffsetDeriveRead::ConeAlong, m.dot(axis) * reach)
-                && zero_as(OffsetDeriveRead::ConeAxis, through(q, m, apex))
+            let along = zero_as(OffsetDeriveRead::ConeAlong, m.dot(axis) * reach)?;
+            Some(along.jointly(zero_as(OffsetDeriveRead::ConeAxis, through(q, m, apex))?))
         }
         (
             Surface::Torus {
@@ -709,9 +718,10 @@ pub(crate) fn holds_the_move<T: Decide>(
         ) => {
             let (center, axis) = (torus_frame.origin(), torus_frame.axis());
             let (q, m) = (plane_frame.origin(), plane_frame.axis());
-            zero_as(OffsetDeriveRead::TorusCentre, through(q, m, center))
-                && (zero_as(OffsetDeriveRead::TorusAlong, m.dot(axis) * reach)
-                    || zero_as(OffsetDeriveRead::TorusAcross, across(m, axis)))
+            let centre = zero_as(OffsetDeriveRead::TorusCentre, through(q, m, center))?;
+            let square = zero_as(OffsetDeriveRead::TorusAlong, m.dot(axis) * reach)
+                .or_else(|| zero_as(OffsetDeriveRead::TorusAcross, across(m, axis)))?;
+            Some(centre.jointly(square))
         }
         (
             Surface::Nurbs(_) | Surface::Approx(_),
@@ -724,10 +734,10 @@ pub(crate) fn holds_the_move<T: Decide>(
                 (Some(net), Some((axis, at))) => {
                     normal_in_plane_along(net, axis, at, m, reach, band)
                 }
-                _ => false,
+                _ => None,
             }
         }
-        _ => false,
+        _ => None,
     }
 }
 
@@ -753,7 +763,7 @@ fn normal_in_plane_along<T: Decide>(
     m: Vec3<T>,
     reach: T,
     band: Band,
-) -> bool {
+) -> Option<MarginDiag> {
     // A `v` column of the chart is a `u` row of its transpose.
     let transposed;
     let net = match axis {
@@ -766,16 +776,17 @@ fn normal_in_plane_along<T: Decide>(
     let zero_as = |name, value| held_zero_as(name, value, band);
     let (nu, nv) = net.control_counts();
     if nu < 2 {
-        return false;
+        return None;
     }
     let (a0, a1) = net.knot_values_u().domain();
     // The boundary row and the one next in from it.
-    let (first, second) = if zero_as(OffsetDeriveRead::RowAtStart, at - a0) {
-        (0, 1)
-    } else if zero_as(OffsetDeriveRead::RowAtEnd, at - a1) {
-        (nu - 1, nu - 2)
-    } else {
-        return false;
+    let (at_end, first, second) = match zero_as(OffsetDeriveRead::RowAtStart, at - a0) {
+        Some(zero) => (zero, 0, 1),
+        None => (
+            zero_as(OffsetDeriveRead::RowAtEnd, at - a1)?,
+            nu - 1,
+            nu - 2,
+        ),
     };
     let row = |r: usize| r * nv..(r + 1) * nv;
     let (ctl, w) = (net.control(), net.weights_f64_interim());
@@ -784,22 +795,21 @@ fn normal_in_plane_along<T: Decide>(
         .iter()
         .zip(&ctl[row(second)])
         .zip(w[row(first)].iter().zip(&w[row(second)]))
-        .all(|((p0, p1), (w0, w1))| {
+        .try_fold(at_end, |zero, ((p0, p1), (w0, w1))| {
             let step = *p1 - *p0;
             let length = step.norm();
-            if w0 != w1
-                || zero_as(OffsetDeriveRead::RowStep, length)
-                || !zero_as(
-                    OffsetDeriveRead::RowDirection,
-                    step.cross(m).norm() * reach / length,
-                )
-            {
-                return false;
+            if w0 != w1 || zero_as(OffsetDeriveRead::RowStep, length).is_some() {
+                return None;
             }
+            let along = zero_as(
+                OffsetDeriveRead::RowDirection,
+                step.cross(m).norm() * reach / length,
+            )?;
             match decide(OffsetDeriveRead::RowSense, Margin::of(step.dot(m)), band) {
                 Ok(s @ (Sign::Positive | Sign::Negative)) => *sense.get_or_insert(s) == s,
                 _ => false,
             }
+            .then(|| zero.jointly(along))
         })
 }
 
@@ -808,39 +818,49 @@ fn normal_in_plane_along<T: Decide>(
 /// exchanged), read off its net — every column's offsets from its first
 /// point are one list, parallel to `n`, and the weights do not vary
 /// along it.
-fn translates_along<T: Decide>(wall: &NurbsSurface<T>, n: Vec3<T>, reach: T, band: Band) -> bool {
+fn translates_along<T: Decide>(
+    wall: &NurbsSurface<T>,
+    n: Vec3<T>,
+    reach: T,
+    band: Band,
+) -> Option<MarginDiag> {
     let zero_as = |name, value| held_zero_as(name, value, band);
     let (nu, nv) = wall.control_counts();
     let (ctl, w) = (wall.control(), wall.weights_f64_interim());
     // `at(i, j)` reads the net with `j` the axis the translation runs.
-    let along = |at: &dyn Fn(usize, usize) -> usize, (ni, nj): (usize, usize)| -> bool {
+    let along = |at: &dyn Fn(usize, usize) -> usize, (ni, nj): (usize, usize)| {
+        let mut zero: Option<MarginDiag> = None;
         for i in 0..ni {
             // `j = 0` is each column's own origin: no step to read.
             for j in 1..nj {
                 if w[at(i, j)] != w[at(i, 0)] {
-                    return false;
+                    return None;
                 }
                 let step = ctl[at(i, j)] - ctl[at(i, 0)];
                 let first = ctl[at(0, j)] - ctl[at(0, 0)];
                 // The step's direction off `n`, levered by the move.
                 let off = step.cross(n).norm() * reach / step.norm();
-                if !zero_as(OffsetDeriveRead::WallStep, (step - first).norm())
-                    || !zero_as(OffsetDeriveRead::WallDirection, off)
-                {
-                    return false;
-                }
+                let one_list = zero_as(OffsetDeriveRead::WallStep, (step - first).norm())?;
+                let here = one_list.jointly(zero_as(OffsetDeriveRead::WallDirection, off)?);
+                zero = Some(zero.map_or(here, |zero| zero.jointly(here)));
             }
         }
-        true
+        zero
     };
-    along(&|i, j| i * nv + j, (nu, nv)) || along(&|i, j| j * nv + i, (nv, nu))
+    along(&|i, j| i * nv + j, (nu, nv)).or_else(|| along(&|i, j| j * nv + i, (nv, nu)))
 }
 
 /// `value` metres decided zero at `band`, for a hold: anything short
 /// of a decided zero, an undecided margin included, does not hold
 /// ([`holds_the_move`]).
-fn held_zero_as<N: geom_core::decision::Names, T: Decide>(name: N, value: T, band: Band) -> bool {
-    matches!(decide(name, Margin::of(value), band), Ok(Sign::Zero))
+fn held_zero_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    value: T,
+    band: Band,
+) -> Option<MarginDiag> {
+    decide_reported(name, Margin::of(value), band)
+        .ok()?
+        .at_zero()
 }
 
 /// `candidate` run with `old`, or reversed: the section's sense is the
@@ -2009,7 +2029,7 @@ mod holds {
                 NurbsSurface::new(kv.clone(), kv.clone(), control, vec![1.0; 4])
                     .expect("a bilinear chart"),
             ));
-            holds_the_move(&chart, &plane, Some((axis, 0.0)), 0.1, band)
+            holds_the_move(&chart, &plane, Some((axis, 0.0)), 0.1, band).is_some()
         };
         let row = answer(ChartAxis::U, vec![o, x, p10, p11]);
         let column = answer(ChartAxis::V, vec![o, p10, x, p11]);
@@ -2161,7 +2181,7 @@ mod square {
         ];
         for (name, moved, held, carrier, (t0, t1)) in poses {
             assert!(
-                holds_the_move(&moved, &held, None, 0.1, band),
+                holds_the_move(&moved, &held, None, 0.1, band).is_some(),
                 "{name}: holds"
             );
             let reach = geom_brep::Reach::of_span(&carrier, (t0, t1)).expect("the span is covered");
