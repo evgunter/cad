@@ -686,8 +686,10 @@ reader.
   decision reads how long they stay within the band
   ([topology.census]), so a station there refutes nothing. Today's
   means: the lean is the dihedral's sine at its arm, and orders one and
-  two are read. A stretch within the band that lies between the ends is
-  refused as mixed.
+  two are read. A stretch within the band that lies between the ends
+  leaves the class undecided, which refuses the reader of the class and
+  not the body (DESIGN `[edges]`; *not yet*,
+  `work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
 - **A crease changes sign at a vertex, and only where the faces lie
   flat.** The sine of the dihedral is also zero where they fold back on
   each other, and it changes sign without a tangency where one face has

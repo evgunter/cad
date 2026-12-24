@@ -1083,8 +1083,10 @@ changes their cells, never re-derived at the gate.
   edge they meet as a convex crease, a concave crease or a tangency.
   Where that changes along a curve that they share, and the faces are
   tangent there and lie flat, the point is a vertex of the body and no
-  join removes it. Where they do not lie flat, no body is built. *Not
-  yet:* no door places the vertex, and such an edge refuses
+  join removes it. Where they do not lie flat, no body is built. A
+  change is between two decided readings. A stretch where the reading is
+  undecided ([edges]) gives no place for a vertex, so it ends no edge by
+  itself. *Not yet:* no door places the vertex, and such an edge refuses
   (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
 - **A cut on a face is there because its author wrote it or because a
   reader needs it.** A seam is a property of a face, not a place on its
