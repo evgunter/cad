@@ -1585,3 +1585,645 @@ fn p15_past_a_cones_apex() {
         }
     }
 }
+
+/// A prism of an outline of the plane `z = 0`, `depth` high, lifted `foot`.
+fn slab(outline: &[V], foot: f64, depth: f64) -> Body<f64> {
+    let l = bulge_loop(
+        outline
+            .iter()
+            .map(|&(x, y, b)| (Point2::new(x, y), b))
+            .collect(),
+    );
+    let pf = Profile::new(SketchPlane::<f64>::xy(), vec![l])
+        .validate_recording(tol())
+        .unwrap()
+        .0;
+    let side = sweep::ExtrudeSide::Along;
+    let made = sweep::extrude(&pf, sweep::Extrusion::Distance { depth, side }, tol()).unwrap();
+    let up = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, foot)).unwrap();
+    topo::transform_rigid(&made.body.into_body(), &up).unwrap()
+}
+
+fn boxed(c: Point3<f64>, h: f64) -> Body<f64> {
+    slab(
+        &[
+            (c.x - h, c.y - h, 0.0),
+            (c.x + h, c.y - h, 0.0),
+            (c.x + h, c.y + h, 0.0),
+            (c.x - h, c.y + h, 0.0),
+        ],
+        c.z - h,
+        2.0 * h,
+    )
+}
+
+fn minus(a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
+    sweep::test_support::realized(topo::BooleanOp::Subtract, a, b, tol())
+}
+
+/// `body` without what lies past the plane through `at` with normal `n`.
+fn cut(body: &Body<f64>, at: Point3<f64>, n: Vec3<f64>) -> Body<f64> {
+    let k = 40.0;
+    let tool = slab(
+        &[(-k, -k, 0.0), (k, -k, 0.0), (k, k, 0.0), (-k, k, 0.0)],
+        0.0,
+        80.0,
+    );
+    let to = geom_core::RigidMotion::aimed(at, geom_core::UnitVec3::squared(n)).unwrap();
+    minus(body, &topo::transform_rigid(&tool, &to).unwrap())
+}
+
+fn edge_on(body: &Body<f64>, on: impl Fn(Point3<f64>) -> bool) -> EdgeKey {
+    topo::query::all_edges(body)
+        .into_iter()
+        .find(|&e| {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            let p = |v| topo::readback::vertex_point(body, v).unwrap();
+            on(p(a)) && on(p(b))
+        })
+        .expect("the edge")
+}
+
+fn said(body: &Body<f64>, out: &Result<Blended<f64>, BlendError>) -> String {
+    match out {
+        Ok(o) => format!(
+            "BUILT tier3 {} dv {:.6}",
+            validate_geometric(&o.body, tol()).is_ok(),
+            volume(&o.body).unwrap() - volume(body).unwrap()
+        ),
+        Err(e) => format!(
+            "{} {}",
+            kind(e),
+            format!("{e}").chars().take(170).collect::<String>()
+        ),
+    }
+}
+
+/// An obstacle in the band is met; whatever builds is valid. Counts, and
+/// prints each row that is neither.
+fn tell(
+    t: &mut BTreeMap<String, u32>,
+    hit: bool,
+    what: &str,
+    body: &Body<f64>,
+    out: &Result<Blended<f64>, BlendError>,
+) {
+    let s = said(body, out);
+    let head: String = s
+        .chars()
+        .take(22)
+        .collect::<String>()
+        .split(" dv")
+        .next()
+        .unwrap()
+        .to_string();
+    bump(
+        t,
+        format!("{} : {head}", if hit { "in the band" } else { "clear" }),
+    );
+    let fine = match out {
+        Ok(o) => !hit && validate_geometric(&o.body, tol()).is_ok(),
+        Err(BlendError::NotFinished { .. }) => false,
+        Err(_) => true,
+    };
+    if !fine {
+        println!("  WRONG {what} (in the band {hit}): {s}");
+    }
+}
+
+/// Random straight-legged wedges about the axis, their extensions' apexes
+/// anywhere, and a rib at a random place across them.
+#[test]
+fn p17_random_cone_wedges() {
+    let mut g = Rng(env("RV_SEED", 5) | 1);
+    let mut t = BTreeMap::new();
+    let mut n = 0;
+    while n < env("RV_N", 120) {
+        let up = if g.u() < 0.5 { 1.0 } else { -1.0 };
+        let p = (2.0f64, 0.0f64);
+        // From the axis's side: angles from `-x`, both upward legs.
+        let a0 = g.r(-0.2, 0.7);
+        let wedge = g.r(0.25, 1.9);
+        let dir = |a: f64| (p.0 - a.cos() * 8.0, up * a.sin() * 8.0);
+        let legs = [Leg::To(dir(a0)), Leg::To(dir(a0 + wedge))];
+        let end = (1.93 / a0.cos().max((a0 + wedge).cos()).max(0.2)).min(2.2);
+        let at = |s: f64, w: f64| {
+            let (x, y) = (legs[0].at(p, s), legs[1].at(p, s));
+            (x.0 + w * (y.0 - x.0), x.1 + w * (y.1 - x.1))
+        };
+        let foot = g.r(0.5, 0.95) * end;
+        let w0 = g.r(0.1, 0.8);
+        let w1 = w0 + 0.08;
+        let tip = g.r(0.5, 0.98) * end;
+        let fillet = g.u() < 0.5;
+        let h = wedge / 2.0;
+        let size = if fillet { foot * h.tan() } else { foot };
+        let c = (
+            p.0 - foot / h.cos() * (a0 + h).cos(),
+            up * foot / h.cos() * (a0 + h).sin(),
+        );
+        let along = |leg: Leg, q: P| {
+            let u = sub(leg.at(p, 1.0), p);
+            u.0 * (q.0 - p.0) + u.1 * (q.1 - p.1)
+        };
+        // How deep the rib's tip is in the band.
+        let depth = (0..=20)
+            .map(|i| at(tip, w0 + (w1 - w0) * f64::from(i) / 20.0))
+            .map(|q| {
+                if fillet {
+                    (len(sub(q, c)) - size)
+                        .min(foot - along(legs[0], q))
+                        .min(foot - along(legs[1], q))
+                } else {
+                    (foot - tip) * h.cos()
+                }
+            })
+            .fold(f64::MIN, f64::max);
+        if depth.abs() < 0.01 {
+            continue;
+        }
+        n += 1;
+        let concave = g.u() < 0.5;
+        let outline: Vec<V> = [
+            p,
+            at(end, 0.0),
+            at(end, w0),
+            at(tip, w0),
+            at(tip, w1),
+            at(end, w1),
+            at(end, 1.0),
+        ]
+        .iter()
+        .map(|q| (q.0, q.1, 0.0))
+        .collect();
+        let mut loops = vec![outline];
+        if concave {
+            loops.insert(
+                0,
+                vec![
+                    (0.02, -5.0, 0.0),
+                    (7.0, -5.0, 0.0),
+                    (7.0, 5.0, 0.0),
+                    (0.02, 5.0, 0.0),
+                ],
+            );
+        }
+        let Ok(m) = turned(&loops) else {
+            bump(&mut t, "fixture".into());
+            continue;
+        };
+        let out = blend(
+            &m.body,
+            &[m.one_edge_rim(usize::from(concave), 0)],
+            fillet,
+            size,
+        );
+        tell(
+            &mut t,
+            depth > 0.0,
+            &format!(
+                "up {up} a0 {a0} wedge {wedge} end {end} foot {foot} rib {w0}..{w1} tip {tip} fillet {fillet} concave {concave}"
+            ),
+            &m.body,
+            &out,
+        );
+    }
+    println!("cones {t:#?}");
+}
+
+/// Voids just inside a round that runs into a hollow, nearly smooth, and
+/// the same with a loose ring in a groove of that shape.
+#[test]
+fn p18_behind_the_hollows_chord() {
+    let mut g = Rng(env("RV_SEED", 6) | 1);
+    let mut t = BTreeMap::new();
+    let mut n = 0;
+    while n < env("RV_N", 60) {
+        let (off, big, d) = (g.r(0.01, 0.25), g.r(1.6, 4.0), g.r(1.0, 1.9));
+        let (x, y) = ((d / 2.0f64).asin(), (d / 2.0 / big).asin());
+        let e = y - off;
+        if e < 0.12 || -off - x + 3.0 * y > -0.02 || 2.0 * y > 1.5 {
+            continue;
+        }
+        n += 1;
+        let (tr, th) = (2.85f64, 2.0 * y + 0.1);
+        let c = (5.0f64, 0.0f64);
+        let p = (6.0f64, 0.0f64);
+        let bottom = (c.0 + tr.cos(), -tr.sin());
+        let h = (p.0 + big * off.cos(), big * off.sin());
+        let top = (h.0 - big * (off - th).cos(), h.1 - big * (off - th).sin());
+        let part: Vec<V> = vec![
+            (bottom.0, bottom.1, (tr / 4.0).tan()),
+            (p.0, p.1, -(th / 4.0).tan()),
+            (top.0, top.1, 0.0),
+            (2.0, top.1, 0.0),
+            (2.0, bottom.1, 0.0),
+        ];
+        let turn = g.r(0.4, 1.6) * e;
+        let sag = 2.0 * (turn / 2.0).sin() * (e - turn / 2.0).sin();
+        let r = 1.0 - g.r(0.2, 0.8) * sag;
+        let b = 0.1 * sag;
+        let q = (c.0 + r * turn.cos(), -r * turn.sin());
+        let sq: Vec<V> = vec![
+            (q.0 - b, q.1 - b, 0.0),
+            (q.0 + b, q.1 - b, 0.0),
+            (q.0 + b, q.1 + b, 0.0),
+            (q.0 - b, q.1 + b, 0.0),
+        ];
+        let ring = g.u() < 0.5;
+        let what = format!("off {off} big {big} d {d} turn {turn} r {r} loose ring {ring}");
+        if ring {
+            let block: Vec<V> = vec![
+                (1.0, -4.0, 0.0),
+                (12.0, -4.0, 0.0),
+                (12.0, 6.0, 0.0),
+                (1.0, 6.0, 0.0),
+            ];
+            let (Ok(m), Ok(bead)) = (turned(&[block, part]), turned(&[sq])) else {
+                bump(&mut t, "fixture".into());
+                continue;
+            };
+            let both =
+                sweep::test_support::realized(topo::BooleanOp::Union, &m.body, &bead.body, tol());
+            let rim = edge_on(&both, |q| {
+                (q.x.hypot(q.z) - 6.0).abs() < 1e-9 && q.y.abs() < 1e-9
+            });
+            tell(&mut t, true, &what, &both, &blend(&both, &[rim], false, d));
+        } else {
+            let Ok(m) = turned(&[part, sq]) else {
+                bump(&mut t, "fixture".into());
+                continue;
+            };
+            tell(
+                &mut t,
+                true,
+                &what,
+                &m.body,
+                &blend(&m.body, &[m.one_edge_rim(0, 1)], false, d),
+            );
+        }
+    }
+    println!("hollows {t:#?}");
+}
+
+/// A loose ring in a plain groove, in the band and past it.
+#[test]
+fn p19_a_loose_ring_in_a_groove() {
+    let mut t = BTreeMap::new();
+    for fillet in [false, true] {
+        for s in [0.05, 0.12, 0.2, 0.7] {
+            let block = vec![
+                (1.0, 0.0, 0.0),
+                (5.0, 0.0, 0.0),
+                (5.0, 2.0, 0.0),
+                (4.0, 2.0, 0.0),
+                (4.0, 1.0, 0.0),
+                (2.0, 1.0, 0.0),
+                (2.0, 2.0, 0.0),
+                (1.0, 2.0, 0.0),
+            ];
+            let (x, y, b) = (2.0 + s, 1.0 + s, 0.01);
+            let sq = vec![
+                (x - b, y - b, 0.0),
+                (x + b, y - b, 0.0),
+                (x + b, y + b, 0.0),
+                (x - b, y + b, 0.0),
+            ];
+            let (m, bead) = (turned(&[block]).unwrap(), turned(&[sq]).unwrap());
+            let both =
+                sweep::test_support::realized(topo::BooleanOp::Union, &m.body, &bead.body, tol());
+            let rim = edge_on(&both, |q| {
+                (q.x.hypot(q.z) - 2.0).abs() < 1e-9 && (q.y - 1.0).abs() < 1e-9
+            });
+            let size = if fillet { 1.0 } else { 0.5 };
+            tell(
+                &mut t,
+                s < 0.24,
+                &format!("ring at {s} fillet {fillet}"),
+                &both,
+                &blend(&both, &[rim], fillet, size),
+            );
+        }
+    }
+    println!("rings {t:#?}");
+}
+
+/// A short straight edge between two ends that lean any way, and a small
+/// cavity in or past the band; the pocket of the same shape too, with a
+/// loose block in it.
+#[test]
+fn p16_leaning_ends() {
+    let mut g = Rng(env("RV_SEED", 7) | 1);
+    let mut t = BTreeMap::new();
+    let mut n = 0;
+    while n < env("RV_N", 120) {
+        let w = g.r(0.3, 1.5);
+        let mut lean = || [g.r(-2.5, 2.5), g.r(-2.5, 2.5)];
+        let ends = [lean(), lean()];
+        // The ends at (y, z): x from `l` to `r`.
+        let l = |y: f64, z: f64| ends[0][0] * y + ends[0][1] * z;
+        let r = |y: f64, z: f64| w + ends[1][0] * y + ends[1][1] * z;
+        let s = g.r(0.2, 0.9);
+        let fillet = g.u() < 0.5;
+        let (y, z) = (g.r(0.05, 1.0) * s, g.r(0.05, 1.0) * s);
+        let h = 0.012;
+        let room = |y: f64, z: f64| r(y, z) - l(y, z) > 0.15;
+        if !room(s, 0.0) || !room(0.0, s) || !room(y, z) {
+            continue;
+        }
+        let deep = if fillet {
+            (s - y).hypot(s - z) - s
+        } else {
+            (s - y - z) / 2f64.sqrt()
+        };
+        if deep.abs() < 0.03 {
+            continue;
+        }
+        n += 1;
+        let k = 1.2;
+        let mut bar = slab(
+            &[
+                (-9.0, 0.0, 0.0),
+                (9.0, 0.0, 0.0),
+                (9.0, k, 0.0),
+                (-9.0, k, 0.0),
+            ],
+            0.0,
+            k,
+        );
+        bar = cut(
+            &bar,
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(-1.0, ends[0][0], ends[0][1]),
+        );
+        bar = cut(
+            &bar,
+            Point3::new(w, 0.0, 0.0),
+            Vec3::new(1.0, -ends[1][0], -ends[1][1]),
+        );
+        let f = g.r(0.1, 0.9);
+        let x = l(y, z) + 0.06 + f * (r(y, z) - l(y, z) - 0.12);
+        bar = minus(&bar, &boxed(Point3::new(x, y, z), h));
+        let pocket = g.u() < 0.3;
+        if pocket {
+            bar = minus(
+                &slab(
+                    &[
+                        (-12.0, -2.0, 0.0),
+                        (12.0, -2.0, 0.0),
+                        (12.0, 3.0, 0.0),
+                        (-12.0, 3.0, 0.0),
+                    ],
+                    -2.0,
+                    5.0,
+                ),
+                &bar,
+            );
+        }
+        let edge = edge_on(&bar, |q| q.y.abs() < 1e-9 && q.z.abs() < 1e-9);
+        let out = blend(&bar, &[edge], fillet, s);
+        tell(
+            &mut t,
+            deep > 0.0,
+            &format!(
+                "w {w} ends {ends:?} size {s} fillet {fillet} cavity {x} {y} {z} pocket {pocket}"
+            ),
+            &bar,
+            &out,
+        );
+    }
+    println!("leaning {t:#?}");
+}
+
+/// A ruling fillet of a flatted rod, its end leaning: the far foot runs
+/// farther from the edge than the ball's centre stands, and so farther
+/// along the lean than the window's pad.
+#[test]
+fn p20_a_rod_with_a_leaning_end() {
+    let turn = 4.0 * std::f64::consts::PI / 3.0;
+    let x = 0.75f64.sqrt();
+    for lean in [0.0f64, 1.0, 2.0] {
+        for (r, up) in [
+            (0.745, None),
+            (0.745, Some(1.18f64)),
+            (0.745, Some(0.9)),
+            (0.745, Some(0.3)),
+            (0.2, Some(1.18)),
+        ] {
+            let rod = slab(&[(-x, -0.5, 0.0), (x, -0.5, (turn / 4.0).tan())], 0.0, 9.0);
+            let mut rod = if lean == 0.0 {
+                rod
+            } else {
+                cut(
+                    &rod,
+                    Point3::new(0.0, -0.5, 3.0),
+                    Vec3::new(0.0, -lean, 1.0),
+                )
+            };
+            let foot = if lean == 0.0 { 8.0 } else { 3.0 };
+            if let Some(up) = up {
+                let y = -0.5 + up;
+                let c = (-(0.255f64.powi(2) - 0.245f64.powi(2)).sqrt(), 0.245);
+                let wall = -(1.0f64 - y * y).sqrt();
+                let ball = c.0 - (0.745f64.powi(2) - (y - c.1).powi(2)).max(0.0).sqrt();
+                rod = minus(
+                    &rod,
+                    &boxed(
+                        Point3::new(0.5 * (wall + ball), y, foot + lean * up - 0.09),
+                        0.008,
+                    ),
+                );
+            }
+            let edge = edge_on(&rod, |q| (q.x + x).abs() < 1e-9 && (q.y + 0.5).abs() < 1e-9);
+            println!(
+                "rod, lean {lean}, fillet {r}, cavity up {up:?}: {}",
+                said(&rod, &blend(&rod, &[edge], true, r))
+            );
+        }
+    }
+}
+
+/// The same rod, with a cavity that runs across the band's face, and the
+/// pocket of its shape with a loose bar there: neither is all in the band.
+#[test]
+fn p21_across_the_band_past_the_windows_pad() {
+    let turn = 4.0 * std::f64::consts::PI / 3.0;
+    let x = 0.75f64.sqrt();
+    let (lean, up, r) = (2.0f64, 1.18f64, 0.745);
+    for pocket in [false, true] {
+        for (from, to) in [(-0.71, -0.45), (-0.62, -0.45)] {
+            let rod = slab(&[(-x, -0.5, 0.0), (x, -0.5, (turn / 4.0).tan())], 0.0, 9.0);
+            let rod = cut(
+                &rod,
+                Point3::new(0.0, -0.5, 3.0),
+                Vec3::new(0.0, -lean, 1.0),
+            );
+            let y = -0.5 + up;
+            let z = 3.0 + lean * up - 0.09;
+            let b = 0.008;
+            let bar = slab(
+                &[
+                    (from, y - b, 0.0),
+                    (to, y - b, 0.0),
+                    (to, y + b, 0.0),
+                    (from, y + b, 0.0),
+                ],
+                z - b,
+                2.0 * b,
+            );
+            let mut rod = minus(&rod, &bar);
+            if pocket {
+                rod = minus(
+                    &slab(
+                        &[
+                            (-3.0, -3.0, 0.0),
+                            (3.0, -3.0, 0.0),
+                            (3.0, 3.0, 0.0),
+                            (-3.0, 3.0, 0.0),
+                        ],
+                        -1.0,
+                        12.0,
+                    ),
+                    &rod,
+                );
+            }
+            let edge = edge_on(&rod, |q| (q.x + x).abs() < 1e-9 && (q.y + 0.5).abs() < 1e-9);
+            let out = blend(&rod, &[edge], true, r);
+            println!(
+                "rod, pocket {pocket}, bar x {from}..{to}: {}",
+                said(&rod, &out)
+            );
+            if let Ok(o) = &out {
+                let done = topo::test_support::finished("x", o.body.clone().into_body(), tol());
+                println!(
+                    "  mesh {:?}",
+                    mesh::tessellate(&done, 5e-3, tol())
+                        .map(|m| mesh::validate::check_mesh(&m).is_ok())
+                        .map_err(|e| format!("{e:?}"))
+                );
+            }
+        }
+    }
+}
+
+/// The orchestrator's three cases and their generator (`h3_turned`,
+/// SEED=9 N=300): a turned wedge with a small void in or past the ball's
+/// band, read by the reach alone, and by the public door where it is clear.
+#[test]
+fn p22_h3_turned() {
+    use std::f64::consts::FRAC_PI_2;
+    const MM: f64 = 1e-3;
+    let mut g = Rng(env("SEED", 9).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    for _ in 0..10 {
+        g.u();
+    }
+    let (mut hit, mut clear_in, mut out, mut refused_out, mut other) = (0, 0, 0, 0, 0);
+    let cr = |a: P, b: P| a.0 * b.1 - a.1 * b.0;
+    let to = |a: P, b: P| (b.0 - a.0, b.1 - a.1);
+    for case in 0..env("N", 300) {
+        let th = g.r(0.12, 2.9);
+        let dir = g.r(0.0, 6.283);
+        let r = if g.u() < 0.5 { 1.0 } else { 0.2 };
+        let ex = r / (th / 2.0).tan();
+        let l = [ex * g.r(1.05, 1.6), ex * g.r(1.05, 1.6)];
+        let u = [(dir.cos(), dir.sin()), ((dir + th).cos(), (dir + th).sin())];
+        let big = l[0].max(l[1]);
+        let x0 = if g.u() < 0.5 {
+            big * 1.02 + 0.02
+        } else {
+            big + 20.0
+        };
+        let p = (x0, 0.0);
+        let q = [
+            (p.0 + l[0] * u[0].0, l[0] * u[0].1),
+            (p.0 + l[1] * u[1].0, l[1] * u[1].1),
+        ];
+        let mid = ((dir + th / 2.0).cos(), (dir + th / 2.0).sin());
+        let f = (r / (th / 2.0).sin() + 1.3 * r).max(big * 1.05);
+        let far = (p.0 + f * mid.0, f * mid.1);
+        if far.0 < 0.01 || q.iter().any(|q| q.0 < 0.01) {
+            continue;
+        }
+        if cr(to(p, q[0]), to(q[0], far)) <= 1e-3
+            || cr(to(q[0], far), to(far, q[1])) <= 1e-3
+            || cr(to(far, q[1]), to(q[1], p)) <= 1e-3
+        {
+            continue;
+        }
+        let inside = g.u() < 0.5;
+        let rho = r * g.u().sqrt();
+        let gap = 10f64.powf(g.r(-2.5, -0.3)) * r;
+        let hs = 0.004 * r;
+        let ph = g.r(-1.0, 1.0) * (FRAC_PI_2 - th / 2.0);
+        let rr = if inside { rho } else { r };
+        let c = (
+            p.0 + rr / (th / 2.0).sin() * mid.0,
+            rr / (th / 2.0).sin() * mid.1,
+        );
+        let back = dir + th / 2.0 + PI + ph;
+        let k = if inside { rho } else { r - gap - hs * 1.415 };
+        let x = (c.0 + k * back.cos(), c.1 + k * back.sin());
+        let d = to(p, x);
+        if cr(u[0], d).min(cr(d, u[1])) < hs * 2.0 || x.0 < 0.02 {
+            continue;
+        }
+        let ring = |v: &[P]| -> Vec<V> { v.iter().map(|&(x, y)| (x * MM, y * MM, 0.0)).collect() };
+        let sq = [
+            (x.0 - hs, x.1 - hs),
+            (x.0 + hs, x.1 - hs),
+            (x.0 + hs, x.1 + hs),
+            (x.0 - hs, x.1 + hs),
+        ];
+        let Ok(m) = turned(&[ring(&[p, q[0], far, q[1]]), ring(&sq)]) else {
+            other += 1;
+            continue;
+        };
+        let rim = edge_on(&m.body, |q| {
+            q.y.abs() < 1e-9 && (q.x.hypot(q.z) - p.0 * MM).abs() < 1e-9
+        });
+        // The final ball's centre, and whether the void's corners are all
+        // outside it and between the contacts.
+        let c1 = (
+            p.0 + r / (th / 2.0).sin() * mid.0,
+            r / (th / 2.0).sin() * mid.1,
+        );
+        let along = |v: P, w: P| (w.0 - p.0) * v.0 + (w.1 - p.1) * v.1;
+        let truly = sq
+            .iter()
+            .all(|&w| len(sub(w, c1)) > r && along(u[0], w) < ex && along(u[1], w) < ex);
+        let body = at_rest(&m.body, tol());
+        let req = sweep::blend::BlendRequest {
+            body: &body,
+            records: &topo::ContactRecords::default(),
+            meets: vec![sweep::blend::Meet::Edge(rim)],
+            size: geom_core::Size::given(r * MM).unwrap(),
+        };
+        let band = geom_core::Band::linear(tol()).unwrap();
+        let got = sweep::test_support::band_reach(&req, band);
+        let named = env("SEED", 9) == 9 && [33, 84, 220].contains(&case);
+        if inside {
+            hit += 1;
+            clear_in += u32::from(got.is_ok());
+        } else {
+            out += 1;
+            refused_out += u32::from(got.is_err());
+        }
+        if named || inside && got.is_ok() || inside != truly {
+            println!(
+                "case {case} th {th:.4} dir {dir:.4} r {r} x0 {x0:.3} rho {rho:.4} ph {ph:.3} inside {inside} (by the final ball {truly}): reach {}; door {}",
+                match &got {
+                    Ok(()) => "CLEAR".into(),
+                    Err(e) => format!(
+                        "{} {}",
+                        kind(e),
+                        format!("{e}").chars().take(140).collect::<String>()
+                    ),
+                },
+                said(&m.body, &blend(&m.body, &[rim], true, r * MM))
+            );
+        }
+    }
+    println!(
+        "h3: inside {hit}, read clear {clear_in}; outside {out}, refused {refused_out}; no fixture {other}"
+    );
+}
