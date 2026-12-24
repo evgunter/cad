@@ -215,7 +215,7 @@ impl Scale {
         };
         let ratio = quotient(h, g);
         let ratio = if positive { ratio } else { -ratio };
-        self.form.foot_metres(ratio, quotient(g, w).abs())
+        self.form.foot_metres(ratio, size(quotient(g, w)))
     }
 }
 
@@ -346,7 +346,7 @@ impl Pieces {
             let phi = self
                 .over(a, b)
                 .iter()
-                .map(|(h, w)| ratio_hull(core::iter::once((h, w))).abs())
+                .map(|(h, w)| ratio_hull(core::iter::once((h, w))))
                 .collect::<Vec<_>>();
             return phi.into_iter().map(|p| (near(p), magnitude(p))).collect();
         };
@@ -355,7 +355,7 @@ impl Pieces {
             let to = overlap(*k, (a, b))?;
             let rows = rows.each_ref().map(|row| restrict_segment(row, *k, to));
             let along = StretchForm::of(&rows, &surface);
-            let phi = ratio_hull(core::iter::once((&along.num, &along.den))).abs();
+            let phi = size(ratio_hull(core::iter::once((&along.num, &along.den))));
             let hull = points_hull(&rows);
             let (lower, upper) = scale.foot((&along.num, &along.den), along.gauge.as_deref());
             let ceiling = scale.form.ceiling_metres(magnitude(phi), hull);
@@ -766,6 +766,15 @@ pub(crate) fn sign(i: Interval) -> Option<bool> {
 /// one.
 pub(crate) fn magnitude(i: Interval) -> f64 {
     i.ends().map_or(f64::NAN, Ends::mag)
+}
+
+/// The magnitude of a certified enclosure, enclosed; refused for a refused
+/// one.
+fn size(i: Interval) -> Interval {
+    i.ends()
+        .map_or_else(<Interval as Certification>::refused, |e| {
+            Interval::from_bounds(e.mig(), e.mag())
+        })
 }
 
 /// **Plane × one NURBS curve**: whether the curve lies in the plane
