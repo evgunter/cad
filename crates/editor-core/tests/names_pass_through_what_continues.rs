@@ -12,13 +12,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::blocks::block;
 use crate::corpus;
 use crate::fixture::resolver::{PartStore, with_resolver};
-use crate::fixture::{self, len, out};
+use crate::fixture::{self, ang, len, out};
 use editor_core::{
     Bodies, BodyRead, DocEdit, EntityKind, EvalOptions, Evaluation, LoopProgram, Node,
     NodeErrorKind, Operand, OperandSlot, ProfileDoc, ProfileProgram, RecipeNodeId, Resolution,
     RoleSeg, RunCtx, SlotId, SlotValue, StableName,
     appearance::{Attr, Rgba8},
     names::{EntityKey, Entry, VerbatimEdge, verbatim_edge},
+    pose::{PoseRole, RoleRead},
     resolve::{ResolveError, resolve},
 };
 use geom_core::{Point3, Tol};
@@ -896,6 +897,107 @@ fn a_split_of_a_placed_part_keeps_its_own_names() {
     assert!(names.iter().any(|n| n.node == run.plate), "the part's");
     for name in names.iter().filter_map(|n| in_the_part(run.plate, n)) {
         assert_ne!(name.node, split, "{name} is the split's");
+    }
+}
+
+/// What is wrong with a name or a segment as `copy`'s mark goes, at every
+/// depth: a name of the part, which `own` minted, stands under one mark of
+/// the copy, and no other mark is anywhere. `within` is whether what is
+/// read stands under the copy's mark already.
+fn mismarked(
+    read: &serde_json::Value,
+    (copy, own): (&serde_json::Value, &serde_json::Value),
+    within: bool,
+) -> Option<&'static str> {
+    use serde_json::Value;
+    let below = |v: &Value, within| mismarked(v, (copy, own), within);
+    match read {
+        Value::Object(name) if name.contains_key("path") => {
+            let path = name["path"].as_array().unwrap();
+            let marked = path.first().and_then(|s| s.get("Copy"));
+            match marked {
+                Some(_) if within => Some("is marked twice"),
+                Some(_) if name["node"] != *copy => Some("is marked as another node's"),
+                Some(of) => {
+                    below(of, true).or_else(|| path[1..].iter().find_map(|s| below(s, false)))
+                }
+                None if name["node"] == *own && !within => Some("is bare"),
+                None => path.iter().find_map(|s| below(s, within)),
+            }
+        }
+        Value::Object(fields) => fields.values().find_map(|v| below(v, within)),
+        Value::Array(all) => all.iter().find_map(|v| below(v, within)),
+        _ => None,
+    }
+}
+
+/// **A name of a placed part has the instance's mark once**, from the first
+/// operation that continues the copy on: with nothing between the instance
+/// and that operation, or a placement, a mirror, a draft or a split. No
+/// name of the part is left bare, and none is marked by what came between
+/// or marked again by the next cut. Red where the mark is left off, put on
+/// twice, or names another node.
+#[test]
+fn a_name_of_a_placed_part_has_one_mark() {
+    fn json(v: &impl serde::Serialize) -> serde_json::Value {
+        serde_json::to_value(v).unwrap()
+    }
+    for between in ["nothing", "a placement", "a mirror", "a draft", "a split"] {
+        let (mut run, own, opts, _) = placed();
+        let copy = run.plate;
+        let from = match between {
+            "nothing" => Operand::Node(copy),
+            "a placement" => Operand::Node(run.insert(fixture::stood(copy))),
+            "a mirror" => {
+                let plane =
+                    fixture::plane_on(&run.doc, run.space, [5.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+                Operand::Node(run.insert(Node::Mirror {
+                    body: Operand::Node(copy).into(),
+                    plane,
+                }))
+            }
+            "a draft" => {
+                let ev = fixture::run(&run.doc, &opts);
+                let end = On([Some(L), None, None]);
+                let wall = one_on(&ev, copy, EntityKind::Face, end);
+                let read = Operand::output(copy, 0);
+                let level = fixture::plane_on(&run.doc, read.clone(), [0.0; 3], [0.0, 0.0, 1.0]);
+                let pull = RoleRead::through(level.read.clone(), PoseRole::Normal);
+                let angle = ang(2f64.to_radians());
+                Operand::Node(run.insert(Node::draft(read, vec![wall], level, pull, angle)))
+            }
+            _ => {
+                let tool = fixture::plane_on(&run.doc, run.space, [6.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+                let split = run.insert(Node::Split {
+                    target: Operand::Node(copy).into(),
+                    tool,
+                });
+                let port = editor_core::SplitHalf::Below.port();
+                Operand::Var(run.doc.output(split, port).unwrap())
+            }
+        };
+        let mut at = Vec::new();
+        let mut body = from;
+        for x in [3.0, 1.5] {
+            let hole = run.tool(x, 2.0, 0.2);
+            let cut = run.insert(Node::Subtract {
+                from: BodyRead::plain(body),
+                tool: Bodies::spelled(vec![BodyRead::plain(Operand::Node(hole))]),
+            });
+            body = Operand::Node(cut);
+            at.push(cut);
+        }
+        let ev = fixture::run(&run.doc, &opts);
+        for node in at {
+            let names = names_at(&ev, node);
+            let mut of_the_part = 0;
+            for name in &names {
+                let wrong = mismarked(&json(name), (&json(&copy), &json(&own)), false);
+                assert_eq!(wrong, None, "after {between}: {name}");
+                of_the_part += usize::from(in_the_part(copy, name).is_some());
+            }
+            assert!(of_the_part >= 10, "after {between}: {of_the_part}");
+        }
     }
 }
 

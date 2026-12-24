@@ -1814,6 +1814,34 @@ fn face_names_modulo(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeSet<Strin
         .collect()
 }
 
+/// `name` as an operation at `node` that continued the body read through
+/// `read` would spell it: with the wrapper of that read off, wherever the
+/// name cites one.
+fn as_continued(name: &StableName, node: RecipeNodeId, read: VarId) -> StableName {
+    let each = |names: &[StableName]| -> Vec<StableName> {
+        let mut names: Vec<_> = names.iter().map(|n| as_continued(n, node, read)).collect();
+        names.sort();
+        names
+    };
+    let mut now = match name.path.first() {
+        Some(RoleSeg::From { read: r, of }) if name.node == node && *r == read => {
+            let mut now = StableName::clone(of);
+            now.path.extend(name.path[1..].iter().cloned());
+            now
+        }
+        _ => name.clone(),
+    };
+    for seg in &mut now.path {
+        match seg {
+            RoleSeg::Merged(names) | RoleSeg::Fragment(Qualifier::Borders(names)) => {
+                *names = each(names);
+            }
+            _ => {}
+        }
+    }
+    now
+}
+
 /// Every row `node`'s table holds, said by tag with `node`'s own tag
 /// replaced by `NODE`, so the tables of two nodes, or of one node over
 /// two member orders, compare whole.
@@ -1860,7 +1888,8 @@ pub(crate) fn one_table<O: std::fmt::Debug>(
 /// names, alike in both member orders, and its faces are the
 /// subtract's of the same bar (the sunk-boss slot of
 /// [`a_slot_across_a_sunk_boss_divides_its_merged_wall_by_the_slot_walls`])
-/// modulo the two nodes' ids, but for the bar's cap each keeps: the
+/// modulo the two nodes' ids and the read that the union wraps the joined
+/// body's names in, which the subtract passes on, but for the bar's cap each keeps: the
 /// union its top, the slot its floor. Each chord where a bar wall meets
 /// the merged wall cites its parent.
 #[test]
@@ -1892,7 +1921,14 @@ fn a_bar_through_a_sunk_boss_names_its_merged_wall_as_the_slot_does() {
             failure(&ev, barred)
         );
         assert_wall_chords_cite_the_merged_parent(&format!("{order:?}"), &ev, boss, barred, 4);
-        let union = face_names_modulo(&ev, barred);
+        let read = docx.output(joined, 0).expect("the joined body");
+        let tag = barred.to_string();
+        let union: BTreeSet<String> = table(&ev, barred)
+            .iter()
+            .filter(|(name, _)| name.kind == EntityKind::Face)
+            .map(|(name, _)| as_continued(name, barred, read).to_string())
+            .map(|said| said.replace(&tag, "NODE"))
+            .collect();
         let only_union: Vec<&String> = union.difference(&slot).collect();
         let only_slot: Vec<&String> = slot.difference(&union).collect();
         assert!(
