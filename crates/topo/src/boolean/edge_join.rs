@@ -4217,6 +4217,9 @@ mod pair_carrier {
     /// the first's line or five zeros off it. On the line, back is off and on is
     /// one carrier; undecided, both refuse. Red where an undecided station's
     /// foot still says which side of `w` it stands: running back reads off.
+    ///
+    /// The two edges are near one length, or the first's far end would stand
+    /// clear of the second's line and read off.
     #[test]
     fn an_undecided_station_does_not_place_the_far_end() {
         let zero = band().zero();
@@ -4250,11 +4253,11 @@ mod pair_carrier {
         use super::OneCarrier::{Off, On};
         assert!(matches!(read(0.01, 0.0), Ok(Off)), "{:?}", read(0.01, 0.0));
         assert!(
-            matches!(read(1.5, 0.0), Ok(On { .. })),
+            matches!(read(1.99, 0.0), Ok(On { .. })),
             "{:?}",
-            read(1.5, 0.0)
+            read(1.99, 0.0)
         );
-        for x in [0.01, 1.5] {
+        for x in [0.01, 1.99] {
             let got = read(x, 5.0 * zero);
             assert!(
                 matches!(got, Err(geom::CarrierRefusal::Escalated(_))),
