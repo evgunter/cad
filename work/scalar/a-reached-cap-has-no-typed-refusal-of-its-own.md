@@ -645,27 +645,39 @@ a refusal or a value that other readers share. They are left for unit 6.
 
 ## Units 5 and 6: a stop says which it was, part S (2026-12-24)
 
-`sweep` and `editor-core`. The floor is asked first, and nothing that builds or
-refuses changes.
+`sweep` and `editor-core`. The floor is said where what stands at it refuses
+whatever the rest would say, and the cap otherwise: the test is what more work
+could change. Nothing that builds or refuses changes.
 
 | Site | The floor | The cap | What is said now |
 |---|---|---|---|
-| `sweep/blend/reach.rs`, a face's clearance in space and in the sheet (`Least`) | a cell as short as `escalate`, or that the grid does not halve | `CELL_BUDGET`, `blend_reach_cells` | `BlendError::FaceClearance` at the floor, `BlendError::ReachSpent` at the cap, with its token |
+| `sweep/blend/reach.rs`, a face's clearance in space and in the sheet (`clearance`) | a cell as short as `escalate`, or that the grid does not halve | `CELL_BUDGET`, `blend_reach_cells` | `BlendError::FaceClearance` at the floor, `BlendError::ReachSpent` at the cap, with its token |
 | the same, a face inside a band (`inside_bound`) | the same | `CELL_BUDGET` | the same: `Stop::Floor` or `Stop::Spent` up to the refusal |
 | the same, an edge inside a band (`curve_in_core`), certifying | a piece as short as `escalate`, or that the grid does not halve | `EDGE_PIECES`, `blend_reach_edge_pieces` | the same |
 | the same, an edge's depth, tightening | the piece is fine, or its depth is well clear of its size | `EDGE_PIECES` | the depth stands, and says whether pieces ran out (`Depth::open`) |
 | `editor-core/range.rs`, a side of a range (`halves`) | `Unproven::Floor`, where the grid does not halve the interval | the caller's `max_depth` | `Unproven::Depth` at the bound, no longer a budget inside `Floor` |
 
 - **The reach's cap is met long before its floor.** The walks go breadth first,
-  so 4096 cells end about a dozen halvings deep, and a wall that crosses the band, or
-  touches it, was never seen at its floor. So a walk out of work looks for one
-  below what it has left, depth first, in at most `FLOOR_READS` reads
-  (`leads_to_floor`). Without that, every wall touching a band would be told
-  that work ran out, which no cap would mend.
+  so 4096 cells end about a dozen halvings deep, and a wall that plainly crosses
+  the band was never seen at its floor. So a walk out of work looks for one
+  below what it has left, depth first (`leads_to_floor`): one read for each
+  piece left, and at most `FLOOR_READS` pieces after that, with the two middles
+  of a piece it halves. Only a refusal that says the word asks for it. It can
+  miss a floor, and then says the cap
+  (`a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths`).
 - **A face is refused by several readings**, and any one of them may certify it.
   One left open by a cap makes the refusal the cap's. Between two faces of one
   request the floor is told first.
 - **An in-band clearance whose walk ran out is `ReachSpent` too**, where it was
-  `Escalated`: it is where the work stopped, and no margin of the face's.
+  `Escalated`: it is where the work stopped, and no margin of the face's. It
+  refuses at once, as `Escalated` does, so a later face at its floor is not
+  asked, and the word follows the order of the faces. To rank it with the rest
+  (`Unclear`) could let that face's inside reading build the request, which
+  would move an answer.
+- **A face inside a band is refused by any one of its edges.** An edge that
+  settled too shallow is told before one whose pieces ran out
+  (`Depth::ran_out`). The reading ends at the first edge that does not certify,
+  so an edge at its cap is told as the cap though a later one may stand at its
+  floor.
 - **`ReachSpent` is no `Refusal::Capped`**: no factor reaches it. It keeps
   `FaceClearance`'s recourse, the blend's own size.

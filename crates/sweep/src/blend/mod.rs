@@ -1824,17 +1824,25 @@ pub enum BlendError {
         margin: ClassifiedMargin,
         /// Whether `margin` is a BOUND: the face could be certified
         /// neither clear, nor crossing, nor wholly inside, and no more
-        /// work would certify it ([`BlendError::ReachSpent`] where it
-        /// may). A measurement (`false`) is a crossing: one point
-        /// of the face's boundary inside the material, another outside.
+        /// work would certify it ([`BlendError::ReachSpent`] where that is
+        /// not known). A measurement (`false`) is a crossing: one point of
+        /// the face's boundary inside the material, another outside.
         bounded: bool,
     },
     /// **Predicate 2's reach, out of work**: a face that is not a support
     /// of the chain was certified neither clear of the band's material,
     /// nor wholly inside it, nor crossing it, when a cap of the kernel's
-    /// ran out on a reading that may still have certified it. Where every
-    /// reading ended at its floor instead, so that no more work would
-    /// certify the face, it is [`BlendError::FaceClearance`], `bounded`.
+    /// ran out, and no reading showed that more work would be in vain. It
+    /// may be all the same: a face shallow in the band's material, or just
+    /// touching it, can end here at some depths and not at others. The side
+    /// that is proved is [`BlendError::FaceClearance`], `bounded`: no more
+    /// work would certify that face.
+    ///
+    /// Of several faces that do not read clear, one at its floor is told
+    /// before one out of work, with one exception: a clearance that is out
+    /// of work within the tolerance band refuses at once, as an escalated
+    /// one does, before the readings of that face as inside or crossing and
+    /// before any later face.
     ReachSpent {
         /// The face, or the band's chain, as
         /// [`BlendError::FaceClearance`]'s `at`.
