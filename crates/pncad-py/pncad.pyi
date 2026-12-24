@@ -5745,21 +5745,24 @@ class Settle:
     def sign() -> Settle:
         """The volume's sign: `verdict` is `"outer"` (positive) or
         `"void"` (negative). Recorded under
-        `py_measure_sign_exact`."""
+        `pncad_py::PyMeasureRead::Sign`."""
     @staticmethod
     def at_most(bound: float) -> Settle:
         """The volume at most `bound` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_at_most`."""
+        holds. Recorded under
+        `pncad_py::PyMeasureRead::AtMost`."""
     @staticmethod
     def at_least(bound: float) -> Settle:
         """The volume at least `bound` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_at_least`."""
+        holds. Recorded under
+        `pncad_py::PyMeasureRead::AtLeast`."""
     @staticmethod
     def contains(lo: float, hi: float) -> Settle:
         """The volume within `[lo, hi]` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_contains`. A `lo` definitely
-        above `hi` names no volume and raises (`measure_refusal ==
-        "empty_contains"`)."""
+        holds. Recorded under
+        `pncad_py::PyMeasureRead::Contains`. A `lo`
+        definitely above `hi` names no volume and raises
+        (`measure_refusal == "empty_contains"`)."""
     @staticmethod
     def resolution(length: Length) -> Settle:
         """The measured surface refined until its enclosure spans at

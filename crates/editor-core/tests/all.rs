@@ -1111,6 +1111,8 @@ mod vessel_cavity_interval;
 
 #[path = "a_read_through_a_pick_reaches_its_copy_however_spelled.rs"]
 mod a_read_through_a_pick_reaches_its_copy_however_spelled;
+#[path = "range_over_a_boolean_stack.rs"]
+mod range_over_a_boolean_stack;
 #[path = "review_10254_unread.rs"]
 mod review_10254_unread;
 #[path = "review_binders_delta.rs"]
