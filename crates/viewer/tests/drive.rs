@@ -720,6 +720,8 @@ mod inspector_holds {
         d.click("New profile", 0).expect("New profile");
         d.settle().expect("settles");
         d.click(loop_button, 0).expect("a loop");
+        // Off the pane, which gives back the room it holds while pointed at.
+        d.move_to(egui::Pos2::ZERO);
         d.settle().expect("settles");
     }
 
@@ -1009,7 +1011,7 @@ mod inspector_holds {
         let mut d = empty("rev-d-s2", egui::vec2(1400.0, 900.0));
         profile_with(&mut d, "Add path loop");
         assert!(
-            d.dump().contains("loop 0 is not closed"),
+            d.dump().contains("loop 0 has no steps yet"),
             "premise: {}",
             d.dump()
         );
@@ -1045,6 +1047,8 @@ mod inspector_doors {
         d.click("New profile", 0).expect("New profile");
         d.settle().expect("settles");
         d.click(loop_button, 0).expect("a loop");
+        // Off the pane, which gives back the room it holds while pointed at.
+        d.move_to(egui::Pos2::ZERO);
         d.settle().expect("settles");
     }
 
@@ -1959,7 +1963,7 @@ mod one_reader {
     }
 
     /// A path loop begun in the open profile editor and left one leg
-    /// long, which no program holds; `above` rows stand over its first.
+    /// long; `above` rows stand over its first.
     fn begin_a_path(d: &mut Driver, above: usize) {
         click(d, "Add path loop");
         click(d, "pick a verb");
@@ -1993,85 +1997,29 @@ mod one_reader {
         assert!((size - 0.0003).abs() < 1e-12, "typed: {size}: {dump}");
     }
 
-    /// **Each of two redos in a row says what it made** where an
-    /// unfinished outline keeps the selection: the selection kept is no
-    /// choice of the person's. Red where the second redo takes it for
-    /// one, and makes its node without a word.
+    /// **An outline begun on a face is drawn on another, or free, like any
+    /// other**: no door waits for it to be finished, and it keeps its steps.
     #[test]
-    fn a_second_redo_over_an_unfinished_outline_says_what_it_made() {
-        let mut d = plate("one-reader-second-redo");
-        click(&mut d, "Add");
-        click(&mut d, "New profile");
-        click(&mut d, "Add rectangle loop");
-        let profile = d.session().selection().clone();
-        // Past the graph's box of that name.
-        press(&mut d, "Extrude", 1);
-        d.settle().expect("settles");
-        click(&mut d, "Add");
-        click(&mut d, "New profile");
-        click(&mut d, "Undo");
-        click(&mut d, "Undo");
-        assert_eq!(*d.session().selection(), profile, "the premise");
-        begin_a_path(&mut d, 1);
-        for made in ["Extrude", "Profile"] {
-            click(&mut d, "Redo");
-            let dump = d.dump();
-            let said = dump
-                .lines()
-                .find(|line| line.contains("made; the changes pending in the profile editor"));
-            assert!(
-                said.is_some_and(|line| line.contains(made)),
-                "the {made} redone is said: {dump}"
-            );
-            assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
-        }
-    }
-
-    /// **"Draw on…" and "Draw free" wait for their own profile's
-    /// outline**: while it is unfinished they are greyed, the hover says
-    /// what they wait for, and a press loses nothing; discarded, they are
-    /// live. Red where either answers a press over the outline.
-    #[test]
-    fn the_draw_doors_wait_for_an_unfinished_outline() {
+    fn the_draw_doors_take_an_unfinished_outline() {
         let mut d = plate("one-reader-draw-doors");
         click(&mut d, "Add");
         click(&mut d, "New profile on a face…");
         pick_the_face(&mut d);
         press(&mut d, FORM, 0);
         d.settle().expect("settles");
-        assert!(
-            d.shows("Draw free"),
-            "the premise: it is on the face: {}",
-            d.dump()
-        );
         begin_a_path(&mut d, 0);
-        let steps = d.session().history().len();
-        let reads = d
-            .screen()
-            .iter()
-            .find(|line| line.text.starts_with("Reads ("))
-            .map(|line| line.text.clone())
-            .expect("the fold");
-        click(&mut d, &reads);
-        let draw_on = d.dump().matches("Draw on…").count();
-        assert_eq!(draw_on, 2, "the row's and the profile's: {}", d.dump());
-        for (door, nth) in [("Draw on…", 0), ("Draw on…", 1), ("Draw free", 0)] {
-            d.hover(door, nth).expect("the door");
-            let dump = d.dump();
-            assert!(
-                dump.contains("has changes pending in the profile editor: finish them, or discard"),
-                "{door} {nth} says what it waits for: {dump}"
-            );
-            press(&mut d, door, nth);
-            d.settle().expect("settles");
-            let dump = d.dump();
-            assert!(!d.shows("Cancel"), "{door} {nth} opens nothing: {dump}");
-            assert!(dump.contains("pending"), "the outline stands: {dump}");
-            assert_eq!(d.session().history().len(), steps, "{door} {nth}: {dump}");
-        }
-        click(&mut d, "Discard pending changes");
+        assert!(d.shows("unfinished"), "the premise: {}", d.dump());
+        let (steps, legs) = (
+            d.session().history().len(),
+            d.dump().matches("line to").count(),
+        );
         click(&mut d, "Draw on…");
-        assert!(d.shows("Cancel"), "live again: {}", d.dump());
+        assert!(d.shows("Cancel"), "it asks for the face: {}", d.dump());
+        click(&mut d, "Cancel");
+        click(&mut d, "Draw free");
+        assert_eq!(d.session().history().len(), steps + 1, "{}", d.dump());
+        assert!(d.shows("unfinished"), "{}", d.dump());
+        assert_eq!(d.dump().matches("line to").count(), legs, "{}", d.dump());
     }
 
     /// The Blend tool open, holding the first edge of the plate a scan of
@@ -2678,38 +2626,6 @@ mod one_reader {
         assert_eq!(*d.session().selection(), since, "it stands");
     }
 
-    /// A redo is a selection the program makes, so it leaves an
-    /// unfinished outline where it was too.
-    #[test]
-    fn a_redo_keeps_an_unfinished_outline() {
-        let mut d = plate("one-reader-redo-outline");
-        // Room for a second loop's rows under the first's.
-        d.resize(egui::vec2(1600.0, 2400.0));
-        d.settle().expect("settles");
-        click(&mut d, "Add");
-        click(&mut d, "New profile");
-        let profile = d.session().selection().clone();
-        click(&mut d, "Add rectangle loop");
-        d.click("Extrude", 1).expect("the profile's button");
-        d.settle().expect("settles");
-        click(&mut d, "Undo");
-        assert_eq!(*d.session().selection(), profile);
-        begin_a_path(&mut d, 1);
-        assert!(d.dump().contains("pending"), "the premise: {}", d.dump());
-        click(&mut d, "Redo");
-        let dump = d.dump();
-        assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
-        assert!(!dump.contains("were discarded"), "{dump}");
-        let stays = "made; the changes pending in the profile editor stay open on Profile";
-        assert!(dump.contains(stays), "and the line says so: {dump}");
-        // A creation too, whose press moves nothing in the pane.
-        click(&mut d, "Add");
-        click(&mut d, "New profile");
-        let dump = d.dump();
-        assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
-        assert!(dump.contains(stays), "said again: {dump}");
-    }
-
     /// **An assertion stands in no space, so a datum made with it
     /// selected goes in the world**, and the button says so.
     #[test]
@@ -2758,21 +2674,6 @@ mod one_reader {
         assert!(!d.shows("Discard pending changes"), "{}", d.dump());
         d.hover("Undo", 0).expect("the button");
         assert!(d.dump().contains("nothing to undo"), "{}", d.dump());
-    }
-
-    /// The profile editor's, over an outline begun and not finished.
-    #[test]
-    fn undo_is_live_over_an_unfinished_outline_with_no_history() {
-        let mut d = plate("one-reader-undo-outline");
-        d.resize(egui::vec2(1600.0, 2400.0));
-        d.settle().expect("settles");
-        click(&mut d, "Profile");
-        click(&mut d, "Add path loop");
-        assert!(d.dump().contains("pick a verb"), "{}", d.dump());
-        assert!(d.shows("Discard pending changes"), "{}", d.dump());
-        click(&mut d, "Undo");
-        assert!(!d.dump().contains("pick a verb"), "{}", d.dump());
-        assert!(!d.shows("Discard pending changes"), "{}", d.dump());
     }
 
     /// **An undo and a redo of the datum being edited say nothing of its

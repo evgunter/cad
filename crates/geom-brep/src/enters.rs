@@ -933,7 +933,7 @@ mod tests {
         let err = enters_material(n_out.vec(), n_out, fixture_lever(0.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Arm, Some(EntersRead::EntersArm.key()))
+            (LeverRung::Arm, Some(EntersRead::EntersArm.erased()))
         );
     }
 
@@ -956,8 +956,13 @@ mod tests {
                 .unwrap_err()
         };
         let read = |m: f64| {
-            crate::dihedral::decide_positive("enters_material_rise", Margin::of(m), band)
-                .unwrap_err()
+            crate::dihedral::decide_positive(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(m),
+                band,
+            )
+            .map_err(geom_core::Escalation::erased)
+            .unwrap_err()
         };
         let unit = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let unchanged = [
@@ -1034,7 +1039,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Reading, Some(EntersRead::Enters.key())),
+            (LeverRung::Reading, Some(EntersRead::Enters.erased())),
             "an infinite dir escalates"
         );
     }
@@ -1047,7 +1052,7 @@ mod tests {
         let err = enters_material(Vec3::zero(), n_out, fixture_lever(1.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Reading, Some(EntersRead::Enters.key()))
+            (LeverRung::Reading, Some(EntersRead::Enters.erased()))
         );
     }
 
@@ -1158,7 +1163,7 @@ mod tests {
         };
         assert_eq!(
             (e.rung, e.diag.predicate),
-            (LeverRung::Arm, Some(EntersRead::WallBendArm.key()))
+            (LeverRung::Arm, Some(EntersRead::WallBendArm.erased()))
         );
     }
 
@@ -1230,9 +1235,14 @@ mod tests {
                 (false, ParallelSense::Enters, -1.0),
             ] {
                 let n = OutwardNormal::from_chart(up, crate::FaceSense::of_same_sense(bit));
-                let NormalAlignment::Parallel(p) =
-                    normal_alignment("t", up, n, fixture_lever(2.0), band).unwrap()
-                else {
+                let NormalAlignment::Parallel(p) = normal_alignment(
+                    geom_core::test_support::StandIn::Reading,
+                    up,
+                    n,
+                    fixture_lever(2.0),
+                    band,
+                )
+                .unwrap() else {
                     panic!("{band:?}, {bit}: parallel");
                 };
                 assert_eq!(p.band(), band);
@@ -1241,7 +1251,7 @@ mod tests {
             }
             let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), crate::FaceSense::ALONG);
             assert!(matches!(
-                normal_alignment("t", up, x, fixture_lever(2.0), band).unwrap(),
+                normal_alignment(geom_core::test_support::StandIn::Reading, up, x, fixture_lever(2.0), band).unwrap(),
                 NormalAlignment::Oblique(m) if m == MarginDiag::value(2.0)
             ));
         }
@@ -1249,13 +1259,18 @@ mod tests {
         let s = 0.5f64.sqrt();
         let dir = Vec3::new(s, s, 0.0);
         let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), crate::FaceSense::ALONG);
-        let NormalAlignment::Parallel(p) =
-            normal_alignment("t", dir, x, fixture_lever(1.4), short).unwrap()
-        else {
+        let NormalAlignment::Parallel(p) = normal_alignment(
+            geom_core::test_support::StandIn::Reading,
+            dir,
+            x,
+            fixture_lever(1.4),
+            short,
+        )
+        .unwrap() else {
             panic!("the sine 0.99 reads zero");
         };
         let diag = p.sense().unwrap_err().diag();
-        assert_eq!(diag.predicate, Some(EntersRead::Enters.key()));
+        assert_eq!(diag.predicate, Some(EntersRead::Enters.erased()));
         assert_eq!(diag.margin.rejected_sign(), Some(Sign::Zero));
     }
 }
