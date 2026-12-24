@@ -9847,31 +9847,15 @@ pub(crate) fn tier3_local_checks_marked<
             } else {
                 NonzeroSign::Positive
             };
-            use crate::loop_winding::{LoopWinding, Unwound};
-            let r#loop = l;
-            match body.planar_loop_winding(l, outward, band) {
-                LoopWinding::Wound(Ok(turn)) if turn == wrong => {
-                    errors.push(ValidationError::LoopRoleInverted {
-                        face: face_key,
-                        r#loop,
-                    });
+            let read = body.planar_loop_winding(l, outward, band);
+            match refused_turn((face_key, l), read, wrong) {
+                Some(unread @ ValidationError::LoopTurnUndecided { .. }) => {
+                    turns_unread.push((l, unread));
                 }
-                LoopWinding::Wound(Ok(_)) => {}
-                LoopWinding::Wound(Err(unread)) => turns_unread.push((face_key, l, unread)),
-                LoopWinding::Unsupported(Unwound::Uncertified) => {
-                    errors.push(ValidationError::LoopTurnUncertified {
-                        face: face_key,
-                        r#loop,
-                    });
-                }
-                LoopWinding::EnclosesNothing if lone_vertex(body, l).is_none() => {
-                    errors.push(ValidationError::LoopEnclosesNothing {
-                        face: face_key,
-                        r#loop,
-                    });
-                }
-                // Tier 2's (banner).
-                LoopWinding::EnclosesNothing | LoopWinding::Unsupported(Unwound::Undescribed) => {}
+                // One point: tier 2's (banner).
+                Some(ValidationError::LoopEnclosesNothing { .. })
+                    if lone_vertex(body, l).is_some() => {}
+                refused => errors.extend(refused),
             }
         }
     }
@@ -10621,13 +10605,9 @@ pub(crate) fn tier3_local_checks_marked<
     }
     // Check 6's unread turns, now that the touches are found: a slit is
     // the gate's.
-    for (face, r#loop, unread) in turns_unread {
+    for (r#loop, unread) in turns_unread {
         if !is_slit(body, r#loop, handed) {
-            errors.push(ValidationError::LoopTurnUndecided {
-                face,
-                r#loop,
-                unread,
-            });
+            errors.push(unread);
         }
     }
 
@@ -10889,6 +10869,32 @@ fn lone_rings_contact<T: geom::StoresFoot>(
         }),
         Ok(Sign::Positive | Sign::Negative) => RingOuterVerdict::Disjoint,
         Err(source) => RingOuterVerdict::Escalated(source.erased()),
+    }
+}
+
+/// **What check 6 says of a planar loop that `read` so**, `wrong` the turn
+/// that its role denies it: `None` where it turns as its role says, and
+/// where it holds a self-loop with no curve yet, which tier 2 refuses.
+pub(crate) fn refused_turn(
+    (face, r#loop): (FaceKey, LoopKey),
+    read: crate::loop_winding::LoopWinding,
+    wrong: NonzeroSign,
+) -> Option<ValidationError> {
+    use crate::loop_winding::{LoopWinding, Unwound};
+    match read {
+        LoopWinding::Wound(Ok(turn)) => {
+            (turn == wrong).then_some(ValidationError::LoopRoleInverted { face, r#loop })
+        }
+        LoopWinding::Wound(Err(unread)) => Some(ValidationError::LoopTurnUndecided {
+            face,
+            r#loop,
+            unread,
+        }),
+        LoopWinding::Unsupported(Unwound::Uncertified) => {
+            Some(ValidationError::LoopTurnUncertified { face, r#loop })
+        }
+        LoopWinding::EnclosesNothing => Some(ValidationError::LoopEnclosesNothing { face, r#loop }),
+        LoopWinding::Unsupported(Unwound::Undescribed) => None,
     }
 }
 

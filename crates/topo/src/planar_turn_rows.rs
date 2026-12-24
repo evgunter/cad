@@ -272,19 +272,21 @@ fn a_slit_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
 }
 
 /// **A loop on an edge read by its enclosure alone is read at every
-/// scalar**, at a dual on the values it holds: a quarter disc on a rational
-/// arc passes, and turned over is inverted. Red where a dual has no turn
-/// for it.
+/// scalar**, at a dual on the values it holds. A quarter disc on a rational
+/// arc passes, and turned over is inverted. A corner that the same arc
+/// hollows, run clockwise, is inverted on both its faces: its chords turn
+/// one way and the arc's bulge the other. Red where a dual has no turn for
+/// such a loop, and where it reads the bulge without the chords.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
 // at f64, Interval and a dual, calling the arm at its own bound
 fn an_enclosed_edge_is_read<T: geom_core::Bounds + AtRestPolicy>() {
-    let quarter = |turned| {
+    let on_the_arc = |apex, turned| {
         let Sheet {
             mut body,
             faces,
             edges,
             ..
-        } = sheet::<T>(&[(2.0, 0.0), (0.0, 2.0), (0.0, 0.0)], turned);
+        } = sheet::<T>(&[(2.0, 0.0), (0.0, 2.0), apex], turned);
         let chart = body.get_face(faces[0]).unwrap().surface;
         let arc: Curve3<T> = crate::loop_winding::quarter_arc(2.0).fixture_at(Embed);
         body.set_edge_curve(
@@ -298,14 +300,21 @@ fn an_enclosed_edge_is_read<T: geom_core::Bounds + AtRestPolicy>() {
             tol(),
         )
         .unwrap();
-        (of_the_turn(tier_3(&body).0), faces[1])
+        let found = of_the_turn(tier_3(&body).0);
+        let over = |e: &ValidationError| match e {
+            ValidationError::LoopRoleInverted { face, .. } => {
+                faces.iter().position(|f| f == face).unwrap()
+            }
+            _ => panic!("{e:?}"),
+        };
+        found.iter().map(over).collect::<Vec<_>>()
     };
-    assert_eq!(quarter(false).0, []);
-    let (found, over) = quarter(true);
-    assert!(
-        matches!(found[..], [ValidationError::LoopRoleInverted { face, .. }] if face == over),
-        "{found:?}"
-    );
+    let (disc, hollow) = ((0.0, 0.0), (3.0, 3.0));
+    assert_eq!(on_the_arc(disc, false), []);
+    assert_eq!(on_the_arc(disc, true), [1]);
+    let mut both = on_the_arc(hollow, false);
+    both.sort_unstable();
+    assert_eq!(both, [0, 1]);
 }
 
 /// **A loop that runs every edge both ways refuses**: a face bounded by one
@@ -333,48 +342,22 @@ fn a_loop_that_encloses_nothing_refuses<T: geom_core::Bounds + AtRestPolicy>() {
     );
 }
 
-/// **An edge whose area has no certified enclosure is said to be so**: the
-/// spiric arc of a cap, stored with its span descending. Red where the arm
-/// passes the answer.
+/// **An edge whose area has no certified enclosure is said to be so**, and
+/// a loop with no curve yet is left to tier 2. Asked of the reader's answer
+/// and not of a body: a spiric's descending span has none
+/// (`loop_winding::spiric_rows`), and no door mints one. Red where the
+/// answer passes.
 #[test]
 fn an_edge_with_no_enclosure_is_not_yet_read() {
-    let (mut body, arc) =
-        crate::test_support_fixtures::spiric_cap(2.0, 0.5, 0.3, (0.2, 0.9), tol());
-    // Both its faces are out along `+x`, so one of them is turned over.
-    let read = of_the_turn(tier_3(&body).0);
-    assert!(
-        matches!(read[..], [ValidationError::LoopRoleInverted { .. }]),
-        "{read:?}"
-    );
-    let key = body.get_edge(arc).unwrap().curve;
-    let stored = body.get_curve_geom(key).unwrap().certified().unwrap();
-    let (carrier, (t0, t1)) = (stored.carrier(), stored.params());
-    let (start, end) = (carrier.eval(t1), carrier.eval(t0));
-    let spec = geom_brep::EdgeCurveSpec {
-        param_start: t1,
-        param_end: t0,
-        ..stored.restated_spec()
+    use crate::loop_winding::{LoopWinding, Unwound};
+    let (face, r#loop) = (FaceKey::default(), crate::LoopKey::default());
+    let refused = |why| {
+        let read = LoopWinding::Unsupported(why);
+        crate::validate::refused_turn((face, r#loop), read, geom_core::NonzeroSign::Negative)
     };
-    let planted = geom_brep::EdgeCurve::certify(
-        spec,
-        start,
-        end,
-        |k| {
-            body.get_surface(k)
-                .cloned()
-                .map_err(|_| crate::SurfaceMiss::Stale)
-        },
-        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
-        geom_core::Band::linear(tol()).unwrap(),
-        geom_brep::NurbsLane::certified(),
-    )
-    .unwrap();
-    *body.curves.get_mut(key).unwrap() = crate::null::CurveGeom::Certified(planted);
-    let found = of_the_turn(tier_3(&body).0);
-    let uncertified =
-        |e: &ValidationError| matches!(e, ValidationError::LoopTurnUncertified { .. });
-    assert!(
-        found.len() == 2 && found.iter().all(uncertified),
-        "{found:?}"
+    assert_eq!(
+        refused(Unwound::Uncertified),
+        Some(ValidationError::LoopTurnUncertified { face, r#loop })
     );
+    assert_eq!(refused(Unwound::Undescribed), None);
 }
