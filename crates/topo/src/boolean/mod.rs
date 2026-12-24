@@ -6050,6 +6050,18 @@ pub enum BooleanErrorKind {
 }
 
 impl BooleanError {
+    /// The question an [`Self::Escalated`] refusal came from and the
+    /// reading that came out in band; `None` for every other refusal, one
+    /// that carries a reading of its own ([`Self::CurvedPierceEscalated`],
+    /// [`Self::CoplanarNeighbours`]) included.
+    #[must_use]
+    pub const fn escalated(&self) -> Option<(BooleanDecision, Indeterminate)> {
+        match self {
+            Self::Escalated { decision, diag } => Some((*decision, *diag)),
+            _ => None,
+        }
+    }
+
     /// An escalation of the coincidence `which` between parts of the two
     /// solids, at a site whose door read the pair's declaration as
     /// `read` ahead of it ([`BooleanDecision::Coincidence`]): the refusal
