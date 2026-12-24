@@ -1216,11 +1216,13 @@ fn a_list_read_elsewhere_is_not_emptied_by_a_combine_of_it() {
 #[test]
 fn another_list_of_a_list_takes_the_result() {
     let tol = Tol::witness();
-    let (doc, [_, b, c, d]) = four();
-    let (doc, list) = listing(&doc, Bodies::Spelled(vec![one(b), one(c)]));
-    let (doc, other) = listing(&doc, Bodies::Spelled(vec![one(list), one(d)]));
+    let stage = stage();
+    let (b, family) = (stage.b, stage.family);
+    let (doc, list) = listing(&stage.doc, Bodies::Spelled(vec![one(b), one(stage.beside)]));
+    let apart = Spell::One(member(family, 2));
+    let (doc, other) = listing(&doc, Bodies::Spelled(vec![one(list), apart]));
     let mut session = making(&doc, list.into());
-    let all = volume(B) + 2.0 * volume(D);
+    let all = volume(A) + volume(B) + volume(D);
     assert!(near(common::body_volume(&mut session, other, tol), all));
     for (spec, stands) in [
         (joined(&[list, b]), all),
@@ -1232,7 +1234,11 @@ fn another_list_of_a_list_takes_the_result() {
         let out = session.perform(op);
         assert!(out.refusal.is_none(), "{what}: {:?}", out.refusal);
         let made = out.made.expect("a result");
-        assert_eq!(session.committed_doc().upstream(other), [made, d], "{what}");
+        assert_eq!(
+            session.committed_doc().upstream(other),
+            [made, family],
+            "{what}"
+        );
         let got = common::body_volume(&mut session, other, tol);
         assert!(near(got, stands), "{what}: {got} for {stands}");
         assert!(session.perform(SessionOp::Undo).refusal.is_none());
