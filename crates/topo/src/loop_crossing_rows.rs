@@ -1153,3 +1153,40 @@ fn the_census_finds_each_touch() {
         }
     }
 }
+
+/// **A tip that lies along an edge refuses at its outer corners**: the arm's
+/// tip on the slab's top cut into three vertices, the two arcs between them in
+/// the zero of the top from end to end. Each arc meets the top once, named at
+/// its own end, so the middle vertex may go unnamed. Its corner has both sides
+/// in the zero. The corners either side of it are named, and each has one: no
+/// reading tells which side of the top it lies, and neither face passes.
+#[test]
+fn a_tip_along_an_edge_refuses_by_its_outer_corners() {
+    let zero = Band::linear(tol()).unwrap().zero();
+    for long in [1e4, 30.0].map(|n| n * zero) {
+        let r = long * long / (4.0 * zero);
+        let (half, down) = ((long / 2.0 / r).asin(), -FRAC_PI_2);
+        // An arc from `x - long/2` to `x + long/2`, bulging half the zero over
+        // the top, or under it.
+        let arc = |edge, x: f64, over: f64| {
+            let conic = Conic {
+                center: (x, 2.0 - over * r * half.cos()),
+                axes: (r, r),
+                ccw: over < 0.0,
+                x: 1.0,
+            };
+            (edge, conic, (down - half, down + half))
+        };
+        for (first, second) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+            let mut outline = tip_on_a_slab(0.0);
+            outline.splice(4..5, [(3.0 - long, 2.0), (3.0, 2.0), (3.0 + long, 2.0)]);
+            let arcs = [
+                arc(4, 3.0 - long / 2.0, first),
+                arc(5, 3.0 + long / 2.0, second),
+            ];
+            let (body, ..) = sheet(&outline, &arcs);
+            let what = format!("arcs {long:e} long, bulging {first} and {second}");
+            assert!(only_undecided(&body), "{what}: {:?}", arm(&body));
+        }
+    }
+}
