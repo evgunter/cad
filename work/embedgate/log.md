@@ -2519,3 +2519,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 18:44Z **PR 10663's first review is in and held** until its second is. **PR 10699 is drawn, and its first review started**; its second takes the next free place here, unless main's P0 fix is frozen by then.
 
 2026-12-24 18:48Z **PR 10600 reviewed twice: approve with fixes, no MAJOR; coded blind, one list sent.** Rulings: every shared edge is measured off the carrier (a cut moved 3 to 300 ε was `Embedded` by the question alone; tier 3 refuses it); the hull is read behind `face_extent`'s guards; any tie among an edge's own names refuses; the split arm goes, since nothing uses it. **PR 10699's second review started.** **The rectangle cut (JUNCTION lane) goes to main on its own:** with main's `wall_row` it embeds all 8 bodies of G and all four wall/wall pairs of the lofted cylinder. M, one review.
+
+2026-12-24 18:49Z **Main's libm count was off again from 18:44Z to 18:47Z** (PR 10267 added a scope; mended at 15b7019c9d). PR 10438 takes that main and freezes; its brief gains main's `LocusCertificate::chart_proof_moved`.
