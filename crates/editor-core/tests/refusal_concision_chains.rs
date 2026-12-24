@@ -7176,9 +7176,7 @@ fn no_check_finding_advises_a_lower_tolerance() {
 
 fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
     use editor_core::{CheckEvidence as E, CheckFinding, CheckId};
-    use geom_core::{Indeterminate, MarginDiag};
     use payloads::*;
-    use topo::FaceKey;
     let copy = |n| editor_core::CopyRef {
         var: editor_core::VarId::new(0, tagged(n)),
         member: 0,
