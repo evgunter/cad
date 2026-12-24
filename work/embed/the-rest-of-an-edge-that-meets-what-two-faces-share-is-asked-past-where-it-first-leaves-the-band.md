@@ -147,8 +147,12 @@ the wholeness ask, which is asked only of a face with neither.
 
 ## Where it stands (2026-12-23, `ea09d8b2a5`, PR 10220)
 
-**No valid body that finishes is known to be lost, but for one shape that
-the ruling refuses.** As first wired (2026-12-22) 63 slow `sweep::all` rows
+**The review found more lost than this section says.** On that head small
+turned parts refused (a 10 mm countersunk disc in 6 of 8 poses), a wedge with
+an apple's sheet panicked, and part-way revolves of a lemon or an ogive
+refused until PR 10102. All of those are mended; "After the review" below has
+what is known now, and the figures of this section are the old head's. As
+first wired (2026-12-22) 63 slow `sweep::all` rows
 held a rest that did not clear, 25 more met the cap, and the tour's first 48
 bodies took 986 s against 32 s. The readings under the ask are mended since:
 the head on any carrier (PRs 9856, 9999), the placement at the trim's error
@@ -190,3 +194,27 @@ on a moved body, the feet read as they run, and no ask after a held refusal
   `a-heads-station-on-a-spline-of-many-cells-meters-every-placement-over-a-share-of-the-chart`.
 - **Not run on this head**: `topo`'s slow set and `tests/all`, the sweep
   rows other than the pinned ones, `editor-core`'s and `pncad`'s rows.
+
+## After the review (2026-12-24)
+
+- **Small turned parts**: a cell was cut across the wider of its chart's
+  spans, an angle against a length. There is one cut now, across the side
+  longer in space
+  (`a-part-readings-cells-are-halved-on-the-longer-parameter-radians-against-metres`).
+- **The apple's sheet**: a foot past a spindle's apex was taken on the circle's
+  other arc, a point of the other sheet. It is held to the apex.
+- **A refusal says which part it names**: `StrangerPart::Rest` is an edge's
+  rest, apart from an edge that does not meet what the two share.
+- **What is refused that main embeds, as far as is known**:
+  - an edge whose farthest point stands between 10 and about 10.97 eps, which
+    is all head
+    (`an-edge-lying-along-a-face-it-meets-refuses-though-the-census-reads-it-in-the-face`);
+  - a lens prism 0.2 micron thick
+    (`a-lens-prism-under-a-micron-thick-refuses-in-some-poses-with-its-rests-asked`).
+- **How widely that was looked for**: about 40 families of ordinary bodies
+  (turned parts, fillets, rods, holes, pipes, wedges), 1 mm to 1 m, as built
+  and turned, at eps 1e-9, and some of them at 1e-6 and 1e-12, each with the
+  ask on and off. None that embeds without it was refused with it.
+- **What no row holds**: that `ask` reads `short_head` at all. With that call
+  dropped the rows on the asking stay green; `short_head` itself has a row. No
+  body is known whose head stops short.
