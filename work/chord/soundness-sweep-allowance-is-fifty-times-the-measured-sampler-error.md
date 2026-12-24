@@ -5,6 +5,8 @@ title: the rational soundness sweep's 64-ulp sampler allowance is ~50x the measu
 status: open
 opened: 2026-09-21
 refs: [rational-cells-hull-the-f64-refined-net-so-the-described-patch-escapes, TESS-2]
+priority: P3
+cost: E
 ---
 
 
@@ -103,3 +105,5 @@ draw on its merge base showed 2 in 6,000, and the general sweep 0 where
 the merge base showed 1 in 1,500. The allowance is still 64 and still
 hides anything under 1.4e-14 relative, so this row stays open on its own
 terms.
+
+**2026-12-24 (tracker clean-up): banded P3.** A guard wider than its measurement. `SAMPLER_ULPS` is still 64.

@@ -1077,7 +1077,11 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
         let near = rod_y_cut(half, 0.3 * zero, true, phi());
         for (cell, r) in every_op(&end_at(half, phi()), &near) {
             let read = match &r {
-                Err(topo::BooleanError::Escalated { decision, diag }) if !seams => {
+                Err(topo::BooleanError::NodeUnbuilt {
+                    why: topo::NodeWhy::CoplanarCaps,
+                    ..
+                }) => true,
+                Err(e) => e.escalated().is_some_and(|(decision, diag)| {
                     let on_edge = topo::BooleanDecision::Crossing(topo::CrossingDecision::OnEdge);
                     let want = topo::BooleanDecision::VertexOnVertex;
                     let said = format!("{diag:?}");
@@ -1086,18 +1090,14 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
                     // `y ∖ x`), their seams off the nodes, read the rod's end
                     // chord in the band first and escalate on it.
                     let end_chord = !seams
-                        && tol.eps() == 1e-12
+                        && tol.eps() == test_utils::least_eps()
                         && ["as built, y ∪ x", "as built, y ∩ x", "as built, y ∖ x"]
                             .contains(&cell.as_str())
-                        && *decision == on_edge
+                        && decision == on_edge
                         && said.contains(geom_brep::SpanRead::EndChord.key());
-                    (*decision == want || end_chord) && !said.contains("Invalid")
-                }
-                Err(topo::BooleanError::NodeUnbuilt {
-                    why: topo::NodeWhy::CoplanarCaps,
-                    ..
-                }) => true,
-                _ => false,
+                    !seams && (decision == want || end_chord) && !said.contains("Invalid")
+                }),
+                Ok(_) => false,
             };
             assert!(
                 read,
@@ -1226,11 +1226,8 @@ fn the_steep_foot_off_the_node_answers_by_operand_order() {
         if foot_first {
             assert!(
                 matches!(
-                    r,
-                    Err(topo::BooleanError::Escalated {
-                        decision: topo::BooleanDecision::VertexOnVertex,
-                        ..
-                    })
+                    r.as_ref().err().and_then(topo::BooleanError::escalated),
+                    Some((topo::BooleanDecision::VertexOnVertex, _))
                 ),
                 "{op}: the foot first escalates, got {r:?}"
             );
@@ -1316,9 +1313,9 @@ fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
     let tol = Tol::witness();
     let zero = geom_core::Band::linear(tol).unwrap().zero();
     let half = 0.5_f64.atan();
-    let kind = |e: &topo::BooleanError| match e {
-        topo::BooleanError::Escalated { decision, .. } => format!("{decision:?}"),
-        other => format!("{:?}", other.kind()),
+    let kind = |e: &topo::BooleanError| match e.escalated() {
+        Some((decision, _)) => format!("{decision:?}"),
+        None => format!("{:?}", e.kind()),
     };
     let volume = |r: &Result<BooleanResult<f64>, topo::BooleanError>| match r {
         Ok(BooleanResult::Body(out)) => {
@@ -1437,18 +1434,19 @@ fn turned_end(b: f64, c: f64) -> Body<f64> {
     )
 }
 
-/// **A rim through one node touching itself is unread at tier 3′**
+/// **A rim through one node touching itself is read at tier 3′ off the
+/// seams.** The turned end ([`turned_end`] at `(−0.3, −1.2)`) less a rod over `y ≥ 0`, or less
+/// a rod about `y` kept above `z = −1.5y`, with the end first: one solid
+/// touching itself at `+x̂`, its two vertices there (valence 3 and 4) on
+/// one point key and named by one vertex–vertex record; one vertex at
+/// `−x̂`, valence 4. Tier 3 passes, and tier 3′ reads the two sheets that
+/// run on past the rim's and the partner's edges cut there. With the seams
+/// at the nodes it answers only `BoundaryCrossesItselfUndecided`,
+/// `Curved(Unreadable)`, at `+x̂`
 /// (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`).
-/// The turned end ([`turned_end`] at `(−0.3, −1.2)`) less a rod over
-/// `y ≥ 0`, or less a rod about `y` kept above `z = −1.5y`, with the end
-/// first: one solid touching itself at `+x̂`, its two vertices there
-/// (valence 3 and 4) on one point key and named by one vertex–vertex
-/// record; one vertex at `−x̂`, valence 4. Tier 3 passes, and tier 3′
-/// answers only `BoundaryCrossesItselfUndecided`, `Curved(Unreadable)`,
-/// at `+x̂`. Pinned as found, as built and re-posed, with every seam off
-/// the nodes and at them, the valences off the seams' edges.
+/// As built and re-posed, the valences off the seams' edges.
 #[test]
-fn a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime() {
+fn a_rim_through_one_node_touching_itself_is_read_off_the_seams() {
     let tol = Tol::witness();
     seams_off_and_at(|seams| {
         let x = turned_end(-0.3, -1.2);
@@ -1530,14 +1528,20 @@ fn a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime() {
                 let three = topo::validate_geometric(body, tol);
                 assert!(three.is_ok(), "{cut}: tier 3: {three:?}");
                 let prime = topo::validate_pseudomanifold(body, out.contacts(), tol);
-                assert!(
-                    matches!(
-                        prime.as_ref().map_err(Vec::as_slice),
-                        Err(&[topo::ValidationError::BoundaryCrossesItselfUndecided { ref why, ref witness, .. }])
-                            if format!("{why:?}").contains("Unreadable") && witness_at(witness, nodes[0])
-                    ),
-                    "{cut}: tier 3′ reads the self-touch unread, got {prime:?}"
-                );
+                if seams {
+                    let findings = prime.as_ref().map_err(Vec::as_slice);
+                    assert!(
+                        matches!(
+                            findings,
+                            Err(&[topo::ValidationError::BoundaryCrossesItselfUndecided { ref why, ref witness, .. }])
+                                if *why == topo::TouchUnread::Curved(topo::CurvedUnread::Unreadable)
+                                    && witness_at(witness, nodes[0])
+                        ),
+                        "{cut}: tier 3′ reads the self-touch unread, got {prime:?}"
+                    );
+                } else {
+                    assert!(prime.is_ok(), "{cut}: tier 3′: {prime:?}");
+                }
             }
         }
     });

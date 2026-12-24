@@ -129,10 +129,33 @@ geom_core::decisions! {
         GermLine,
         /// A curved face crosses at the pierce point.
         HeldPierceCurved,
-        /// A face is on the carrier of the pierced face.
+    }
+}
+
+geom_core::decisions! {
+    /// The pierce's readings that no site raises: an undecided one is
+    /// taken as an answer or refused as the kernel's fault, so the family
+    /// has no question.
+    pub enum VertexGlueUnraisedRead {
+        /// A face is on the carrier of the pierced face: undecided, it is
+        /// not, and the face is read.
         HeldCarrierDatum,
-        /// A plane through an apex cuts the cone.
+        /// The pierced face's normal is a direction: undecided, a broken
+        /// invariant.
         PierceApexPlane,
+    }
+}
+
+/// Each reading asks one question: how the sectors at the point coincide,
+/// or whether the pierce's crossing stands past the face's bend.
+impl super::refusal_routes::OneQuestion for VertexGlueRead {
+    fn question(self) -> super::BooleanDecision {
+        match self {
+            Self::NodeCapLine | Self::NodeEdgeSector | Self::NodeRimWedge | Self::GermLine => {
+                super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
+            }
+            Self::HeldPierceCurved => super::BooleanDecision::PierceCurvature,
+        }
     }
 }
 
@@ -1517,7 +1540,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .sections
                 .carried((body_a, cells.0.0), (body_b, cells.0.1))
             {
-                let in_plane = match &section.components()[k].carrier {
+                let in_plane = match &section.components()[k].carrier() {
                     geom::Curve3::Ellipse(e) => e
                         .axis()
                         .normalize()
@@ -2258,13 +2281,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                         why: super::NodeWhy::TangentRims(ruling),
                     });
                 }
-                Err(diag) => {
-                    return Err(BooleanError::coincidence(
-                        Coincide::Sectors,
-                        DeclarationRead::Moot,
-                        diag.erased(),
-                    ));
-                }
+                Err(undecided) => return Err(undecided.into()),
             }
         }
         _ => None,
@@ -3025,8 +3042,6 @@ fn read_site<T: Decide + crate::props::AtRestPolicy>(
     };
     let arm = geom_brep::uniform_curvature_arm(body.proven_face(wall).expect_described());
     let [l0, l1] = node.lines;
-    let escalated =
-        |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     // Levered here and not through `bound_side`, whose reach is a
     // bound's against a plane it may bend off: these two reads are of
     // one direction against the node's two branch lines.
@@ -3042,7 +3057,7 @@ fn read_site<T: Decide + crate::props::AtRestPolicy>(
             Ok(Sign::Positive) => Ok(true),
             Ok(Sign::Negative) => Ok(false),
             Ok(Sign::Zero) => Err(unbuilt(super::NodeWhy::EdgeAlongBranch(operand))),
-            Err(diag) => Err(escalated(diag.erased())),
+            Err(undecided) => Err(undecided.into()),
         }
     };
     // Each corner first, so a vertex standing at more than one plane
@@ -3112,7 +3127,7 @@ fn read_site<T: Decide + crate::props::AtRestPolicy>(
             Ok(Sign::Negative) => true,
             Ok(Sign::Positive) => false,
             Ok(Sign::Zero) => return Err(unbuilt(super::NodeWhy::TangentNeighbour(operand))),
-            Err(diag) => return Err(escalated(diag.erased())),
+            Err(undecided) => return Err(undecided.into()),
         };
         let straight = body
             .get_half_edge(reals[k].0)
@@ -3843,13 +3858,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                            pierced face's tangent plane",
                 });
             }
-            Err(diag) => {
-                return Err(BooleanError::coincidence(
-                    Coincide::Sectors,
-                    DeclarationRead::Moot,
-                    diag.erased(),
-                ));
-            }
+            Err(undecided) => return Err(undecided.into()),
         }
         // **The run's half, charged for the bend.** The face's half
         // above the pierced face leaves it at the sine `|n × n_pierced|`
@@ -3861,7 +3870,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         // The normal doors refuse the points with no bend radius (a
         // cone's apex, a degenerate torus) before this reads one.
         if let Some(lever) = lever {
-            match crate::validate::decide_reported(
+            let decided = crate::validate::decide_reported(
                 VertexGlueRead::HeldPierceCurved,
                 Margin::of(super::sectors::sagitta_charge(
                     int.norm(),
@@ -3869,18 +3878,9 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                     arm.length(),
                 )),
                 band,
-            ) {
-                Ok(decided) => {
-                    if let Some(refused) = geom_brep::recourse::Refused::of(decided, band) {
-                        return Err(BooleanError::CurvedSectorSideUnsupported { verdict: refused });
-                    }
-                }
-                Err(diag) => {
-                    return Err(BooleanError::Escalated {
-                        decision: super::BooleanDecision::PierceCurvature,
-                        diag: diag.erased(),
-                    });
-                }
+            )?;
+            if let Some(refused) = geom_brep::recourse::Refused::of(decided, band) {
+                return Err(BooleanError::CurvedSectorSideUnsupported { verdict: refused });
             }
         }
         // The face's one run is its half above the pierced face, from
@@ -4001,7 +4001,7 @@ fn mint_held<T: Decide + crate::props::AtRestPolicy>(
 /// the carrier ladder ([`geom_brep::carrier_eq`](mod@geom_brep::carrier_eq)) over the ball enclosing
 /// both faces ([`super::carrier_pair::pair_extent`]) where it has an arm
 /// for both, else datum by datum on their stored descriptions, each
-/// within the band (`VertexGlueRead::HeldCarrierDatum`). Anything undecided, an
+/// within the band (`VertexGlueUnraisedRead::HeldCarrierDatum`). Anything undecided, an
 /// extent that does not read included, is `false`, which reads the face
 /// rather than passing it over.
 fn one_carrier<T: geom_brep::ScalarLanes>(
@@ -4028,7 +4028,11 @@ fn one_carrier<T: geom_brep::ScalarLanes>(
         geom::SurfacePairing::Analytic(data) => data.pairs().all(|(_, x, y)| {
             x.scalars().zip(y.scalars()).all(|(p, q)| {
                 matches!(
-                    decide(VertexGlueRead::HeldCarrierDatum, Margin::of(p - q), band),
+                    decide(
+                        VertexGlueUnraisedRead::HeldCarrierDatum,
+                        Margin::of(p - q),
+                        band
+                    ),
                     Ok(Sign::Zero)
                 )
             })
@@ -4202,7 +4206,7 @@ fn unglued_flat_sector<T: Decide>(
         [EntryTie::Tie(tie), EntryTie::Bend(_)] | [EntryTie::Bend(_), EntryTie::Tie(tie)] => tie,
         [EntryTie::Bend(diag), EntryTie::Bend(_)] => return bend_refusal(diag),
     };
-    super::unglued_corner(super::CornerOn::Tie(tie), band)
+    super::unglued_corner(super::CornerOn::Tie(tie), (piercing, s.face, pierced), band)
 }
 
 /// The refusal of a conic bound whose bend read no side
@@ -4233,14 +4237,15 @@ const fn bend_refusal(diag: geom_core::Indeterminate) -> BooleanError {
 /// bisector's code only picks which twin of that one sector holds the
 /// transition; the fan it moves crosses no edge. Both definitely on one
 /// side S (readings, not Delta 2 lumps), the bisector cannot read Zero
-/// when K > 2: with `a` the arm, which is the shorter bound's length,
+/// at an admitted K: with `a` the arm, which is the shorter bound's length,
 /// and `s` that bound's slope, the bound's own reading gives
 /// `s·a ≥ K·zero`. A reflex bisector `−(â + b̂)/|â + b̂|` then reads at
 /// least `(s_a + s_b)·a/2 ≥ K·zero/2`. A straight-band one, `n × b̂`,
 /// reads at least `a·cos δ` (δ, the deviation from π, has `sin δ·a`
-/// inside the band). So a Zero there is the ambiguity band's (K ≤ 2),
-/// and the reflex case would read the wrong side: it refuses
-/// ([`super::sectors::bisector_zero_refusal`]) rather than resolve. A
+/// inside the band). So a Zero there is the ambiguity band's (K ≤ 2,
+/// which no run admits), and the reflex case would read the wrong side:
+/// it refuses ([`super::sectors::bisector_zero_refusal`]) rather than
+/// resolve. A
 /// neighbour tied at first order reads its side one order down, which
 /// the argument does not bound: the bisector's Zero is then its
 /// sector's tangency, and it folds. A neighbour tied by its charge
@@ -4361,7 +4366,7 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
     // sector's arm, the reach its plane is read over.
     let normal = geom_core::UnitVec3::levered(
         n_pierced.vec(),
-        VertexGlueRead::PierceApexPlane,
+        VertexGlueUnraisedRead::PierceApexPlane,
         band,
         s.arm,
     )
@@ -4663,7 +4668,7 @@ mod tests {
             class,
             tie: (class == On).then(|| {
                 EntryTie::Tie(super::super::sectors::OnReading {
-                    predicate: geom_brep::EntersRead::Enters.key(),
+                    predicate: geom_brep::EntersRead::Enters.erased(),
                     decided: geom_core::Decided {
                         sign: geom_core::Sign::Zero,
                         margin: geom_core::MarginDiag::value(on_margin),
@@ -4689,7 +4694,7 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let tie = |by| {
             EntryTie::Tie(super::super::sectors::OnReading {
-                predicate: BoundSideRead::SectorSideCurved.key(),
+                predicate: BoundSideRead::SectorSideCurved.erased(),
                 decided: geom_core::Decided {
                     sign: geom_core::Sign::Zero,
                     margin: geom_core::MarginDiag::value(0.0),
@@ -4732,7 +4737,7 @@ mod tests {
     }
 
     /// A bisector reading On between two bounds read Out is the band's
-    /// Zero (reachable only at K ≤ 2, which no suite runs), and it
+    /// Zero (reachable only at K ≤ 2, which no run admits), and it
     /// refuses as the nonzero gate's rejection of the Zero the bisector's
     /// own side reading decided, quoting that reading's margin, on the
     /// frame's log; an edge's On there, a real one, resolves; a bisector
@@ -4781,7 +4786,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::EntersRead::Enters.key()),
+                    Some(geom_brep::EntersRead::Enters.erased()),
                     "{what}: logged under the predicate that decided the Zero"
                 );
                 assert_eq!(
@@ -5001,6 +5006,11 @@ mod tests {
         use super::super::sectors::{BoolSector, BoundSupport};
         use geom_brep::OutwardNormal;
         use geom_core::{KERNEL_DEFECT_ENDING, Point3, Vec3};
+        // At the least ε only the tolerance its margin gives stands down.
+        let offers = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "an_in_band_pierce_germ_line_is_the_sectors_tilt_undecided",
+        );
         let band = Band::linear(Tol::witness()).unwrap();
         let mid = (band.zero() + band.escalate()) / 2.0;
         let o = Point3::new(0.0, 0.0, 0.0);
@@ -5047,8 +5057,10 @@ mod tests {
             "{err:?}"
         );
         let text = err.render(geom_brep::recourse::Reading::Build);
-        assert!(
-            !text.contains(KERNEL_DEFECT_ENDING) && text.contains("tighten the tolerance below"),
+        assert!(!text.contains(KERNEL_DEFECT_ENDING), "{text}");
+        assert_eq!(
+            text.contains("tighten the tolerance below"),
+            offers,
             "{text}"
         );
     }
@@ -5896,7 +5908,7 @@ mod tests {
             Err(EdgeInBand {
                 edge: graze[1].he,
                 face: Some(s.face),
-                predicate: Some(LinkRead::Plane.key()),
+                predicate: Some(LinkRead::Plane.erased()),
             }),
             "an edge in band of a partner's face, named with the face and its reading"
         );

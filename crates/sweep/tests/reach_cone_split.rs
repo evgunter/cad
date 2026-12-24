@@ -81,7 +81,7 @@ const FRUSTUM_VOLUME: f64 = 7.0 * PI / 12.0;
 /// A cut normal minted the way a caller holding a direction mints one.
 fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
     let band = Band::linear(Tol::witness()).expect("the witness tolerance forms a band");
-    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band).expect("a cut normal has a length")
+    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm, band).expect("a cut normal has a length")
 }
 
 /// The plane through `(0, qy, 0)` with normal `(sin φ, cos φ, 0)`.
@@ -327,7 +327,7 @@ fn the_parabola_and_hyperbola_refuse_naming_their_conic() {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::SectionPoseRead::PlaneConeType.key()),
+            Some(geom_brep::SectionPoseRead::PlaneConeType.erased()),
             "{k}ε"
         );
     }
@@ -577,7 +577,7 @@ fn steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt() {
                 }
                 Err(ref e)
                     if alpha == 1.3
-                        && test_utils::kernel_limit::at_row(eps, &[1e-12])
+                        && test_utils::kernel_limit::at_row(eps, &[test_utils::least_eps()])
                         && format!("{e:?}").contains("KernelLimit") =>
                 {
                     test_utils::vacuity::stood_down(

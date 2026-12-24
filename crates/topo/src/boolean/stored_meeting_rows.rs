@@ -15,7 +15,6 @@
 use super::curved_lane_spline_rows::{CHORD_ON_Y, against_a_spline_face, spline_sheet_at};
 use super::{Coincide, ContactAcc, CurvedEvent};
 use crate::boolean::{CoverSide, GluedPairs, Operand, tagged};
-use crate::contain::FaceContainment;
 use crate::props::AtRestPolicy;
 use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
 use crate::{Body, EdgeKey, FaceKey};
@@ -102,7 +101,7 @@ fn stored<T: Decide + AtRestPolicy>(
     let by = crate::boolean::Cell::Edge(edge);
     super::split_logged(a, Operand::A, edge, t, Some(p), by, tol, acc).unwrap();
     let mut out = vec![cut(a, edge)];
-    if let FaceContainment::OnEdge(on) = at {
+    if let super::StandsOn::OnEdge(on, _) = at {
         assert!(on_edge.is_some(), "the boundary edge's own parameter");
         let held = (p, on_edge);
         super::split_other_at_point(b, Operand::B, on, held, by, band(), tol, acc).unwrap();
@@ -151,7 +150,7 @@ fn lying<T: Decide + AtRestPolicy>(p: T) -> Vec<T> {
     let (mut b, face) = wall(1.0, (0.0, 1.0), (0.0, 1.0), &Affine3::identity());
     let edge = edge_near(&a, [0.4_f64.cos(), 0.4_f64.sin(), 0.0]);
     let ends = super::edge_ends(&a, edge).unwrap();
-    let ends = [ends.0, ends.1].map(|(w, at)| (w, at, None));
+    let ends = super::ends_of_a_lying_curve([ends.0, ends.1]);
     let arc = super::ArcOnCarrier {
         x: &a,
         x_is: Operand::A,

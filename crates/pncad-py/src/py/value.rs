@@ -61,6 +61,70 @@ fn place_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
     }
 }
 
+/// The cap a refusal reached, as the exception carries it: `None` where
+/// more work is not what the refusal lacks.
+fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
+    match kind.capped() {
+        Some(capped) => Ok(Py::new(py, ReachedCap(capped))?.into_any()),
+        None => Ok(py.None().into_any()),
+    }
+}
+
+/// **A cap a refused node reached** (`EvaluationError.capped`): the
+/// search was still narrowing its answer when the work it was allowed ran
+/// out, so allowing more may answer it.
+///
+/// `cap` names it, `unit` says what it counts, `allowed` how much the
+/// call allowed and `spent` how much the search used before the step that
+/// did not fit; `work_factor` is the factor in force, what `evaluate`'s
+/// `work_factor=` was, and a retry passes a larger one.
+#[pyclass(frozen, eq, hash, module = "pncad", skip_from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct ReachedCap(pncad::geom_core::descent::Capped);
+
+#[pymethods]
+impl ReachedCap {
+    /// The cap's name.
+    #[getter]
+    fn cap(&self) -> &'static str {
+        self.0.ran_out().cap().name()
+    }
+
+    /// What it counts.
+    #[getter]
+    fn unit(&self) -> &'static str {
+        self.0.ran_out().cap().unit()
+    }
+
+    /// How much the call allowed, the factor applied.
+    #[getter]
+    fn allowed(&self) -> usize {
+        self.0.ran_out().allowed()
+    }
+
+    /// How much the search used.
+    #[getter]
+    fn spent(&self) -> usize {
+        self.0.ran_out().spent()
+    }
+
+    /// The work factor in force.
+    #[getter]
+    fn work_factor(&self) -> u32 {
+        self.0.factor().get()
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "ReachedCap({}, spent={}, allowed={}, work_factor={})",
+            self.cap(),
+            self.spent(),
+            self.allowed(),
+            self.work_factor()
+        )
+    }
+}
+
 /// Raise `EvaluationError` with a stable `reason` tag.
 ///
 /// The reason is an [`EvalReason`], not a `&str`, and it rides on the
@@ -71,9 +135,9 @@ fn place_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
 /// any future one, because no raise of this class can be written
 /// without naming a variant of the enum.
 ///
-/// `kind`, `inner_kind`, `place`, `through` and `document` are ALWAYS
+/// `kind`, `inner_kind`, `place`, `capped`, `through` and `document` are ALWAYS
 /// present on the exception — `None` where the reason has no failing
-/// kind, no arm under that kind, no place along a path, no poisoning
+/// kind, no arm under that kind, no place along a path, no cap reached, no poisoning
 /// ancestor, or the node is the evaluated document's own — so
 /// stub-guided code can read them without an `AttributeError` trap — a
 /// stub that over-promises is worse than one that says `None`.
@@ -93,6 +157,7 @@ fn eval_err(py: Python<'_>, message: impl Into<String>, reason: EvalReason, node
             ("kind", py.None().into_any()),
             ("inner_kind", py.None().into_any()),
             ("place", py.None().into_any()),
+            ("capped", py.None().into_any()),
             ("through", py.None().into_any()),
             ("document", py.None().into_any()),
         ],
@@ -207,6 +272,10 @@ pub(crate) fn refused(
         Ok(place) => place,
         Err(failed) => return failed,
     };
+    let capped = match capped_attr(py, kind) {
+        Ok(capped) => capped,
+        Err(failed) => return failed,
+    };
     let document = match document {
         Some(doc_ref) => match super::store::DocRef(*doc_ref).into_pyobject(py) {
             Ok(bound) => bound.unbind().into_any(),
@@ -230,6 +299,7 @@ pub(crate) fn refused(
             ),
             ("inner_kind", inner_kind(py, kind)),
             ("place", place),
+            ("capped", capped),
             ("through", py.None().into_any()),
             ("document", document),
         ],
@@ -346,6 +416,10 @@ fn poisoning(
                 Ok(place) => fields.push(("place", place)),
                 Err(failed) => return failed,
             }
+            match capped_attr(py, &error.kind) {
+                Ok(capped) => fields.push(("capped", capped)),
+                Err(failed) => return failed,
+            }
             format!(
                 "{}; the failure there: {}",
                 standing.spoken(doc),
@@ -356,6 +430,7 @@ fn poisoning(
             fields.push(("kind", py.None().into_any()));
             fields.push(("inner_kind", py.None().into_any()));
             fields.push(("place", py.None().into_any()));
+            fields.push(("capped", py.None().into_any()));
             standing.spoken(doc).to_string()
         }
     };
@@ -416,25 +491,48 @@ impl From<topo::MassProperties<f64>> for MassProperties {
 /// under the `reason` a caller dispatches on, and which refusal it is
 /// as `measure_refusal` ([`crate::tags::mass_props_error_tag`]): a face
 /// with no enclosure, a predicate whose margin could not be read, a
-/// resolution finer than ε, or a deciding predicate still undecided
-/// where no face can refine (`"undecided"`). That last one carries its
-/// bracket as data beside the word, as the kernel's refusal does:
-/// `volume`, the enclosure's ends `(lo, hi)` read outward, and `stop`,
-/// why no face could refine further. An unmet resolution is no refusal:
-/// it is a [`MassMeasurement`] whose `stop` says so.
+/// resolution finer than ε, a claim no volume could answer, a claim the
+/// model does not determine (`"undetermined"`), or a deciding predicate
+/// still undecided where no face can refine (`"undecided"`). The last two
+/// carry their bracket as data beside the word, as the kernel's refusal
+/// does: `volume`, the enclosure's ends `(lo, hi)` read outward. An
+/// undecided one adds `stop`, why no face could refine further, and an
+/// undetermined one what the claim would hold at: `tolerance`, or `range`
+/// for a containment, with `change`, the most that a move of the
+/// boundary's points by less than ε changes the volume by, and `eps`, the ε that would decide it as it
+/// stands, where one is known. An unmet resolution is no refusal: it is a
+/// [`MassMeasurement`] whose `stop` says so.
 fn measurement_err(py: Python<'_>, err: &topo::MassPropsError) -> PyErr {
     let word = |w: &str| PyString::new(py, w).unbind().into_any();
     let mut fields = vec![(
         "measure_refusal",
         word(crate::tags::mass_props_error_tag(err)),
     )];
-    if let topo::MassPropsError::Undecided { volume, stop } = err {
-        fields.push((
-            "volume",
-            pyo3::types::PyTuple::new(py, [volume.0, volume.1])
-                .map_or_else(|_| py.None(), |t| t.unbind().into_any()),
-        ));
-        fields.push(("stop", word(stop.word())));
+    let pair = |(lo, hi): (f64, f64)| {
+        pyo3::types::PyTuple::new(py, [lo, hi])
+            .map_or_else(|_| py.None(), |t| t.unbind().into_any())
+    };
+    let number = |x: f64| pyo3::types::PyFloat::new(py, x).unbind().into_any();
+    match err {
+        topo::MassPropsError::Undecided { volume, stop } => {
+            fields.push(("volume", pair(*volume)));
+            fields.push(("stop", word(stop.word())));
+        }
+        topo::MassPropsError::Undetermined {
+            volume,
+            change,
+            holds_at,
+            eps,
+        } => {
+            fields.push(("volume", pair(*volume)));
+            fields.push(("change", number(*change)));
+            fields.push(match *holds_at {
+                topo::HoldsAt::Tolerance(tolerance) => ("tolerance", number(tolerance)),
+                topo::HoldsAt::Range { lo, hi } => ("range", pair((lo, hi))),
+            });
+            fields.push(("eps", eps.map_or_else(|| py.None(), number)));
+        }
+        _ => {}
     }
     typed_err(
         py,
@@ -522,48 +620,73 @@ impl Question {
     }
 }
 
+pncad::geom_core::decisions! {
+    /// What a measurement asked from Python decides, one a constructor
+    /// of [`Settle`].
+    enum PyMeasureRead {
+        /// The volume's sign.
+        Sign,
+        /// The volume at most a bound.
+        AtMost,
+        /// The volume at least a bound.
+        AtLeast,
+        /// The volume within a range.
+        Contains,
+    }
+}
+
 #[pymethods]
 impl Settle {
     /// The volume's sign: `verdict` is `"outer"` for a positive volume
     /// and `"void"` for a negative one. Recorded under
-    /// `py_measure_sign_exact`.
+    /// `pncad_py::PyMeasureRead::Sign`.
     #[staticmethod]
     fn sign() -> Self {
         Self(topo::Settle::Sign {
-            name: "py_measure_sign_exact",
+            name: PyMeasureRead::Sign.erased(),
         })
     }
 
-    /// The volume at most `bound` (m³): `verdict` is whether it holds.
-    /// Recorded under `py_measure_at_most`.
+    /// The volume at most `bound` (m³), within `tolerance` (m³, zero or
+    /// more): `verdict` is whether it holds. It holds where no move of the
+    /// boundary's points by less than ε takes the volume past
+    /// `bound + tolerance`, and fails where every such move leaves it
+    /// past. Where some would and some would not, the model does not
+    /// determine it, and it is refused (`measure_refusal`
+    /// `"undetermined"`) with the least tolerance it would hold with. There
+    /// is no default tolerance. A negative one is refused
+    /// (`"negative_tolerance"`). Recorded under `pncad_py::PyMeasureRead::AtMost`.
     #[staticmethod]
-    fn at_most(bound: f64) -> Self {
+    fn at_most(bound: f64, tolerance: f64) -> Self {
         Self(topo::Settle::AtMost {
             bound,
-            name: "py_measure_at_most",
+            tolerance,
+            name: PyMeasureRead::AtMost.erased(),
         })
     }
 
-    /// The volume at least `bound` (m³): `verdict` is whether it holds.
-    /// Recorded under `py_measure_at_least`.
+    /// The volume at least `bound` (m³), within `tolerance` (m³, zero or
+    /// more): `at_most`'s mirror. Recorded under `pncad_py::PyMeasureRead::AtLeast`.
     #[staticmethod]
-    fn at_least(bound: f64) -> Self {
+    fn at_least(bound: f64, tolerance: f64) -> Self {
         Self(topo::Settle::AtLeast {
             bound,
-            name: "py_measure_at_least",
+            tolerance,
+            name: PyMeasureRead::AtLeast.erased(),
         })
     }
 
     /// The volume within `[lo, hi]` (m³): `verdict` is whether it holds.
-    /// Recorded under `py_measure_contains`. A `lo` definitely above `hi`
-    /// names no volume and is refused (`measure_refusal`
-    /// `"empty_contains"`).
+    /// Its two ends are its room, each held as `at_least`'s and
+    /// `at_most`'s bound with no tolerance. Recorded under
+    /// `pncad_py::PyMeasureRead::Contains`. A `lo` above `hi` names no volume and is
+    /// refused (`measure_refusal` `"empty_contains"`).
     #[staticmethod]
     fn contains(lo: f64, hi: f64) -> Self {
         Self(topo::Settle::Contains {
             lo,
             hi,
-            name: "py_measure_contains",
+            name: PyMeasureRead::Contains.erased(),
         })
     }
 
@@ -597,10 +720,20 @@ impl Settle {
     fn __repr__(&self) -> String {
         match self.0 {
             topo::Settle::Sign { .. } => "Settle.sign()".to_owned(),
-            topo::Settle::AtMost { bound, .. } => format!("Settle.at_most({})", py_float(bound)),
-            topo::Settle::AtLeast { bound, .. } => {
-                format!("Settle.at_least({})", py_float(bound))
-            }
+            topo::Settle::AtMost {
+                bound, tolerance, ..
+            } => format!(
+                "Settle.at_most({}, {})",
+                py_float(bound),
+                py_float(tolerance)
+            ),
+            topo::Settle::AtLeast {
+                bound, tolerance, ..
+            } => format!(
+                "Settle.at_least({}, {})",
+                py_float(bound),
+                py_float(tolerance)
+            ),
             topo::Settle::Contains { lo, hi, .. } => {
                 format!("Settle.contains({}, {})", py_float(lo), py_float(hi))
             }
@@ -617,8 +750,7 @@ impl Settle {
 /// `stop` is `"settled"` (a deciding predicate settled), `"met"` (the
 /// measured surface met the resolution), `"floor"` (refinement stopped
 /// paying short of the question), `"wall"` (the question's budget ran
-/// out) or `"band"` (the enclosure lies wholly in the predicate's
-/// band). `verdict` is `"outer"`/`"void"` for `Settle.sign()` settled,
+/// out) or `"band"` (no narrower enclosure would read the sign). `verdict` is `"outer"`/`"void"` for `Settle.sign()` settled,
 /// a bool for a relation or containment settled, and `None` otherwise.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
 #[derive(Clone)]
@@ -1880,6 +2012,12 @@ impl Evaluation {
         self.inner.built(node.0).is_ok()
     }
 
+    /// Whether the node is an outline that is only unfinished and that
+    /// nothing reads (`Evaluation::unfinished`).
+    fn unfinished(&self, node: &NodeId) -> bool {
+        self.inner.unfinished(node.0)
+    }
+
     /// The evaluation order: every node the evaluation ran or would
     /// run, the world (`Doc.world`) among them.
     fn order(&self) -> Vec<NodeId> {
@@ -1983,9 +2121,7 @@ impl Evaluation {
     /// dropping a candidate. The band this query classifies against is
     /// built before any candidate is read, so an ambient tolerance that
     /// admits none refuses too, under the band constructor's OWN word —
-    /// `reason="empty"` or `"invalid_value"`, never a flat `"band"`,
-    /// because a collapsed band and an overflowed one want opposite
-    /// repairs.
+    /// `reason="invalid_value"`, never a flat `"band"`.
     fn select_where(
         &self,
         py: Python<'_>,
@@ -2878,7 +3014,40 @@ impl ImportReport {
     }
 }
 
-/// Parse a STEP text with the kernel's own importer and adopt its
+/// A STEP file as Python holds it: the bytes read from disk, or the `str`
+/// that `step_string` answers.
+pub(crate) enum StepFileArg {
+    Bytes(pyo3::pybacked::PyBackedBytes),
+    Text(pyo3::pybacked::PyBackedStr),
+}
+
+/// By hand, so that a refusal is in Python's words: a `str` that has no
+/// UTF-8 is Python's own `UnicodeEncodeError`.
+impl<'a, 'py> FromPyObject<'a, 'py> for StepFileArg {
+    type Error = PyErr;
+
+    fn extract(obj: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        if obj.is_instance_of::<PyString>() {
+            return Ok(Self::Text(obj.extract()?));
+        }
+        obj.extract().map(Self::Bytes).map_err(|_| {
+            pyo3::exceptions::PyTypeError::new_err(
+                "import_step takes a STEP file as bytes, or its text as a str",
+            )
+        })
+    }
+}
+
+impl AsRef<[u8]> for StepFileArg {
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            Self::Bytes(bytes) => bytes,
+            Self::Text(text) => text.as_bytes(),
+        }
+    }
+}
+
+/// Parse a STEP file with the kernel's own importer and adopt its
 /// solid, answering the whole [`ImportReport`]: the body, the gate's
 /// own certificate of it, and the record of what the adoption changed.
 ///
@@ -2897,13 +3066,16 @@ impl ImportReport {
 /// positive is the importer's own `invalid_eps_override` refusal, not
 /// a check restated here.
 ///
+/// `file` is best passed as bytes, since a STEP file need not be UTF-8.
+///
 /// Its options are a literal naming every field, held to
 /// `ImportOptions` by the surface census's options roster.
 #[pyfunction]
-#[pyo3(signature = (text, *, eps_in = None))]
+#[pyo3(signature = (file, *, eps_in = None))]
+#[allow(clippy::needless_pass_by_value)] // pyo3 hands an extracted argument over by value
 pub(crate) fn import_step(
     py: Python<'_>,
-    text: &str,
+    file: StepFileArg,
     eps_in: Option<Length>,
 ) -> PyResult<ImportReport> {
     let tol = Tol::witness();
@@ -2911,7 +3083,7 @@ pub(crate) fn import_step(
     let options = pncad::step_import::ImportOptions {
         eps_in: eps_in.map(|e| e.0.meters()).or(defaults.eps_in),
     };
-    let imported = pncad::step_import::import_step(text, &options, tol);
+    let imported = pncad::step_import::import_step(&file, &options, tol);
     let curve_promotions = imported
         .as_ref()
         .map(pncad::step_import::StepImport::curve_promotions)
@@ -3153,15 +3325,21 @@ impl CancelToken {
 /// (`DEFAULT_MEMBER_BUDGET`). A run that runs out returns its prefix
 /// with `Evaluation.exhausted` set.
 ///
-/// `resolver` and `member_budget` are the `EvalOptions` fields this
-/// door takes. The others are not one kind of thing, and the surface
+/// `work_factor` is what the run lets each of the kernel's questions
+/// spend: a whole number, at least 1, times every cap it reaches.
+/// Omitted, 1. A node that reached a cap says so
+/// (`EvaluationError.capped`), and a run at a larger factor asks it
+/// again, whatever `prior` it is handed.
+///
+/// `resolver`, `member_budget` and `work_factor` (the field
+/// `allowance`) are the `EvalOptions` fields this door takes. The others are not one kind of thing, and the surface
 /// census's options roster says which each is: switches the kernel
 /// documents as answer-preserving, and fields that change answers and
 /// are unreachable at this door's scalar rather than harmless. Its
 /// options are a literal naming every field, no `..default()` tail,
 /// which is what holds the door to that roster.
 #[pyfunction]
-#[pyo3(signature = (doc, *, resolver=None, prior=None, cancel=None, member_budget=None))]
+#[pyo3(signature = (doc, *, resolver=None, prior=None, cancel=None, member_budget=None, work_factor=None))]
 pub(crate) fn evaluate(
     py: Python<'_>,
     doc: &super::doc::Doc,
@@ -3169,7 +3347,9 @@ pub(crate) fn evaluate(
     prior: Option<&Evaluation>,
     cancel: Option<&CancelToken>,
     member_budget: Option<u64>,
-) -> Evaluation {
+    work_factor: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Evaluation> {
+    let work_factor = work_factor.map(read_work_factor).transpose()?;
     let tol = Tol::witness();
     let defaults = d::EvalOptions::default();
     let opts = d::EvalOptions {
@@ -3186,17 +3366,45 @@ pub(crate) fn evaluate(
         #[cfg(feature = "test-support")]
         computing_twist: defaults.computing_twist,
         member_budget: member_budget.unwrap_or(defaults.member_budget),
+        allowance: work_factor.map_or(defaults.allowance, pncad::geom_core::WorkAllowance::times),
+        remedies: defaults.remedies,
     };
     let token = cancel.map_or_else(d::CancelToken::new, CancelToken::token);
     let recipe = &doc.inner;
     let memo = prior.map(|p| &p.inner);
     let inner = py.detach(|| d::evaluate::<f64>(recipe, memo, &token, &opts, tol));
-    Evaluation {
+    Ok(Evaluation {
         inner,
         params: doc.inner.var_env::<f64>(),
         doc: Arc::new(doc.inner.clone()),
         product: crate::product_memo::ProductMemo::default(),
         stop: d::Stop::of(&token, &opts),
+    })
+}
+
+/// `work_factor=`: a whole number from 1 to `u32::MAX`. `TypeError` for
+/// what is no whole number, `bool` included, which Python would read as 0
+/// or 1, and `ValueError` for one out of range.
+fn read_work_factor(given: &Bound<'_, PyAny>) -> PyResult<core::num::NonZeroU32> {
+    use pyo3::exceptions::{PyOverflowError, PyTypeError, PyValueError};
+    let wants = |got: &str| {
+        format!(
+            "work_factor must be a whole number from 1 to {}, not {got}",
+            u32::MAX
+        )
+    };
+    let shown = given.repr()?.to_string();
+    if given.is_instance_of::<pyo3::types::PyBool>() {
+        return Err(PyTypeError::new_err(wants(&shown)));
+    }
+    let out_of_range = || PyValueError::new_err(wants(&shown));
+    match given.extract::<u32>() {
+        Ok(factor) => core::num::NonZeroU32::new(factor).ok_or_else(out_of_range),
+        Err(e) if e.is_instance_of::<PyOverflowError>(given.py()) => Err(out_of_range()),
+        Err(e) if e.is_instance_of::<PyTypeError>(given.py()) => {
+            Err(PyTypeError::new_err(wants(&shown)))
+        }
+        Err(e) => Err(e),
     }
 }
 
@@ -3366,6 +3574,7 @@ impl Coincidence {
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<CancelToken>()?;
     m.add_class::<Evaluation>()?;
+    m.add_class::<ReachedCap>()?;
     m.add_class::<Coincidence>()?;
     m.add_class::<Value>()?;
     m.add_class::<Body>()?;

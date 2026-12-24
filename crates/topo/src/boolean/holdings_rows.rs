@@ -666,7 +666,7 @@ fn a_faces_senses_are_levered_at_its_reach() {
     let wide = Band::new(1.1, 11.0).unwrap();
     let got = overlap((&bx, fx), (&by, fy), wide);
     assert!(
-        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == Some(OverlapRead::Senses.key())),
+        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == Some(OverlapRead::Senses.erased())),
         "the senses read in band at the face's reach: {got:?}"
     );
 }
@@ -684,7 +684,138 @@ fn a_faces_senses_are_levered_from_where_they_are_read() {
     let wide = Band::new(1.1, 11.0).unwrap();
     let got = overlap((&bx, fx), (&by, fy), wide);
     assert!(
-        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == Some(OverlapRead::Senses.key())),
+        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == Some(OverlapRead::Senses.erased())),
         "the senses read in band at the face's reach from its edge: {got:?}"
+    );
+}
+
+/// The straight edge of `body` between the points `ends`, carried by the
+/// cubic whose place along it is `s³ + creep·s`, `s` over `(-1, 1)`: it
+/// slows to `creep` of its half length at its middle parameter, and runs
+/// three times it at its ends.
+pub(super) fn slow_edge(body: &mut Body<f64>, ends: [geom_core::Point3<f64>; 2], creep: f64) {
+    use geom_brep::{CurveSelector, EdgeDescription, EdgeDescriptionSpec};
+    let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    let near = |v, p: geom_core::Point3<f64>| (at(v) - p).norm() < 1e-3;
+    let (edge, from, to) = body
+        .edges()
+        .find_map(|(e, _)| {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            let [p, q] = ends;
+            ((near(a, p) && near(b, q)) || (near(a, q) && near(b, p))).then(|| (e, at(a), at(b)))
+        })
+        .expect("an edge between the two points");
+    let mid = from + (to - from) * 0.5;
+    // On the net, `s³` is (-1, 1, -1, 1) and `s` (-1, -1/3, 1/3, 1).
+    let inner = (1.0 - creep / 3.0) / (1.0 + creep);
+    let net = [-1.0, inner, -inner, 1.0]
+        .map(|x| mid + (to - from) * (0.5 * x))
+        .to_vec();
+    let knots =
+        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+            .unwrap();
+    let slow = geom::NurbsCurve3::new(knots, net, vec![1.0; 4]).unwrap();
+    let slow = geom::Curve3::Nurbs(std::sync::Arc::new(slow));
+    let curve = body.get_edge(edge).unwrap().curve;
+    let EdgeDescription::Intersection { pair, .. } = *body
+        .get_curve_geom(curve)
+        .unwrap()
+        .certified()
+        .unwrap()
+        .description()
+    else {
+        panic!("a prism's edge is its faces' intersection")
+    };
+    let spec = crate::EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: CurveSelector::Witness(slow.eval(0.5)),
+        },
+        carrier: slow,
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    body.set_edge_curve(edge, spec, tol()).unwrap();
+}
+
+/// A tile's corners, the first standing past `y = 0`.
+const TILE: [(f64, f64); 4] = [
+    (0.125, 0.025),
+    (-0.625, -0.725),
+    (0.125, -1.475),
+    (0.875, -0.725),
+];
+
+/// **Two faces meeting in a corner that only slow edges bound meet in
+/// area**: a tile's corner stands a twentieth of a metre wide past a bar's
+/// far edge, and that edge and the tile's two all but stop at their
+/// middles. The corner lies in the face past the bar, whose near edge is
+/// the bar's far one. Red where an edge's cuts are metred at its middle's
+/// speed: each edge's cuts read as one, no piece in the corner is read,
+/// and the door answers that the faces share no area.
+#[test]
+fn a_corner_bounded_by_slow_edges_is_an_overlap() {
+    let creep = 10.0 * tol().eps();
+    let at = |(x, y): (f64, f64)| geom_core::Point3::new(x, y, 1.0);
+    let (mut x, fx) = at_one(&TILE, true);
+    slow_edge(&mut x, [at(TILE[0]), at(TILE[1])], creep);
+    slow_edge(&mut x, [at(TILE[3]), at(TILE[0])], creep);
+    let (mut y, fy) = at_one(&rect((-1.0, 1.0), (0.0, 1.0)), true);
+    slow_edge(&mut y, [at((-1.0, 0.0)), at((1.0, 0.0))], creep);
+    let got = overlap((&x, fx), (&y, fy), band());
+    assert!(matches!(got, Ok(true)), "{got:?}");
+}
+
+/// **A union past a corner that slow spline edges bound refuses**: a tile
+/// lies flush in a block's top, its two top edges to one corner splines,
+/// and a bar set on the block covers it but for that corner, its foot a
+/// spline there. The judgement of the block with the bar stops at the
+/// bar's foot, since no join is read along a spline edge
+/// (`EdgeCarrierSite::GermFrame`). Where one is, this union builds, its
+/// bare top holds the block's and the tile's
+/// ([`a_corner_bounded_by_slow_edges_is_an_overlap`]), and this row pins
+/// that and the solid's volume, 19.2.
+#[test]
+fn a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge() {
+    use crate::boolean::nary::{NaryEnd, NaryMember, NaryOp, NaryRefusal, nary_boolean};
+    let t = tol();
+    let creep = 10.0 * t.eps();
+    let at = |(x, y): (f64, f64)| geom_core::Point3::new(x, y, 1.0);
+    let mut tile = prism_z::<f64>(&TILE, 0.5, 1.0, t).body;
+    slow_edge(&mut tile, [at(TILE[0]), at(TILE[1])], creep);
+    slow_edge(&mut tile, [at(TILE[3]), at(TILE[0])], creep);
+    let mut bar = brick::<f64>((-1.0, 1.0), (-1.6, 0.0), (1.0, 2.0), t);
+    slow_edge(&mut bar, [at((-1.0, 0.0)), at((1.0, 0.0))], creep);
+    let bodies = [
+        finished(
+            "block",
+            brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), t),
+            t,
+        ),
+        finished("tile", tile, t),
+        finished("bar", bar, t),
+    ];
+    let members: Vec<NaryMember<'_, f64>> = (0..)
+        .zip(&bodies)
+        .map(|(rank, body)| NaryMember { body, rank })
+        .collect();
+    let run = nary_boolean(
+        NaryOp::Union,
+        &members,
+        crate::boolean::SweepStrategy::Realized,
+        t,
+    );
+    let NaryEnd::Refused(NaryRefusal::Judgement { a: 0, b: 2, error }) = &run.end else {
+        panic!("{:?}", run.end)
+    };
+    assert!(
+        matches!(
+            **error,
+            crate::boolean::BooleanError::EdgeCarrierUnsupported {
+                site: crate::boolean::EdgeCarrierSite::GermFrame,
+                ..
+            }
+        ),
+        "{error:?}"
     );
 }
