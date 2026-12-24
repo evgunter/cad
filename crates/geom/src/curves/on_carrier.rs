@@ -16,7 +16,7 @@
 //!   radius's sign read into it. A point on the axis, whose angle is
 //!   undefined, takes a chosen parameter (below);
 //! - an ellipse, a spiric oval, a spline: the one foot
-//!   ([`Curve3::settle_foot`], [`super::one_foot`]) from a seed (an
+//!   ([`super::one_foot`]) from a seed (an
 //!   ellipse's unit-coordinate angle, a spiric's [`Curve3::param_near`]
 //!   angle, a spline's caller's seed), searched at `f64`, its bracket
 //!   posed and shown, and admitted at `T` with its reach along the
@@ -135,7 +135,7 @@ use geom_core::{
 };
 
 use super::Curve3;
-use super::one_foot::StoresFoot;
+use super::one_foot::{FootUnsettled, StoresFoot};
 
 geom_core::decisions! {
     /// **What a point is read against a carrier by** (module docs).
@@ -178,6 +178,14 @@ geom_core::decisions! {
 /// A point's foot on a carrier, made only by [`Curve3::foot`] and
 /// [`Curve3::foot_within`], holding the point and the carrier it was
 /// found for (module docs).
+///
+/// **A foot is a place to read from, and finding one records nothing**:
+/// which decisions admitted it, or that none did, is the scalar's route
+/// (ledger row F55). So it hands out nothing that rests on having been
+/// found without saying so: [`Self::seed`] and [`Self::gap`] certify
+/// nothing of a nearest point, [`Self::distance`] is there only where a
+/// foot was found, and [`Self::on_carrier`] is a question of its own. A
+/// reader whose answer is the foot asks [`Curve3::settle_foot`].
 #[derive(Clone, Copy, Debug)]
 pub struct Foot<'c, T: Real> {
     carrier: &'c Curve3<T>,
@@ -200,7 +208,7 @@ enum Held {
     Admitted(f64),
     /// Nothing: the caller's seed, read at `T`, which no search admitted,
     /// with why where a search ran.
-    Seed(Option<super::one_foot::FootUnsettled>),
+    Seed(Option<FootUnsettled>),
 }
 
 impl<'c, T: Decide> Foot<'c, T> {
@@ -253,11 +261,11 @@ impl<'c, T: Decide> Foot<'c, T> {
     }
 
     /// **Why no foot was admitted here**, where a search ran and the
-    /// search or the door refused ([`super::one_foot::FootUnsettled`]): a
+    /// search or the door refused ([`FootUnsettled`]): a
     /// [`FootRefusal::FlatSlope`](super::one_foot::FootRefusal::FlatSlope)
     /// at a dual among them. `None` for a closed form, a held end, an
     /// admitted foot, or a seed no search read.
-    pub fn unsettled(&self) -> Option<super::one_foot::FootUnsettled> {
+    pub fn unsettled(&self) -> Option<FootUnsettled> {
         match self.held {
             Held::Seed(why) => why,
             Held::Model | Held::Admitted(_) => None,
@@ -265,9 +273,25 @@ impl<'c, T: Decide> Foot<'c, T> {
     }
 
     /// `|q − C(t)|`, an upper bound on the point's distance from the
-    /// carrier: what [`Self::on_carrier`] decides `On` on.
+    /// carrier, whether or not a foot was found there: what
+    /// [`Self::on_carrier`] decides `On` on. A reader that ranks or
+    /// refuses on how far the point is reads [`Self::distance`].
     pub fn gap(&self) -> T {
         self.gap
+    }
+
+    /// **The point's distance from the carrier at its foot**, and how far
+    /// another candidate's can differ from it ([`Held::reach`]): the gap,
+    /// where a foot was found. `None` at a seed no search admitted, whose
+    /// gap bounds the distance from above and says nothing from below: a
+    /// reader whose answer rests on the distance refuses there, since a
+    /// run whose search found the foot can answer otherwise and neither
+    /// record says so.
+    pub fn distance(&self) -> Option<(T, Option<f64>)> {
+        match self.held {
+            Held::Model | Held::Admitted(_) => Some((self.gap, self.held.reach())),
+            Held::Seed(_) => None,
+        }
     }
 
     /// **Whether the point lies on the carrier** (module docs): on by the
@@ -293,9 +317,10 @@ impl<'c, T: Decide> Foot<'c, T> {
 
     /// **[`Self::on_carrier`]'s one question, of the foot `found`
     /// finds** for `q` on `carrier`, inside its first reading: a search
-    /// that finds the foot is part of the question, and leaves nothing on
-    /// the record either (a point scalar admits a foot by a logged decision
-    /// where a box can find none to admit).
+    /// that finds the foot is part of the question. It leaves nothing on
+    /// the record, so an admission it left undecided is this reading's
+    /// ending where the gap there is no answer: a narrower box may find a
+    /// foot.
     fn placed(
         (carrier, q): (&'c Curve3<T>, Point3<T>),
         found: impl FnOnce() -> Self,
@@ -314,10 +339,22 @@ impl<'c, T: Decide> Foot<'c, T> {
             [Reading::Gap(found), Reading::Bound],
             |reading, _| {
                 let read = match reading {
-                    Reading::Gap(found) => found().read_gap(band),
-                    Reading::Bound => carrier.read_bound(q, band),
+                    Reading::Gap(found) => {
+                        let foot = found();
+                        foot.read_gap(band).map_err(|unread| {
+                            let mut ended = unread.ended();
+                            if ended.ending == AttemptEnd::Unread
+                                && let Some(why) =
+                                    foot.unsettled().and_then(FootUnsettled::undecided)
+                            {
+                                ended.ending = why.into();
+                            }
+                            ended
+                        })
+                    }
+                    Reading::Bound => carrier.read_bound(q, band).map_err(Unread::ended),
                 };
-                Ok::<_, core::convert::Infallible>(read.map_err(Unread::ended))
+                Ok::<_, core::convert::Infallible>(read)
             },
         );
         let unanswered = match read {
@@ -947,30 +984,21 @@ impl<T: Decide> Curve3<T> {
     /// its two ends are one point up to rounding, and the distance falls
     /// into the interval from one of them alone
     /// (`rows::a_foot_over_a_whole_turn_is_found_from_either_end`).
-    ///
-    /// The record holds the admission of the foot that is kept and of no
-    /// other: which ends were searched from is the scalar's route.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F32): the searches from an interval's ends that lose to the foot kept, whose own admission is spliced"
-    )]
     fn held<'c>(&'c self, q: Point3<T>, seed: T, (lo, hi): (T, T), band: Band) -> Foot<'c, T>
     where
         T: StoresFoot,
     {
-        use geom_core::k_stats::{detached, splice};
-        let settled = |from| detached(|| self.settle(q, from, Some((lo, hi)), band));
-        let (mut best, mut record) = settled(self.foot_at(q, seed));
+        let settled = |from| self.settle(q, from, Some((lo, hi)), band);
+        let mut best = settled(self.foot_at(q, seed));
         for end in [lo, hi] {
             let at = self.foot_at(q, end);
             if !farther(at.gap, best.gap, band) {
-                let (next, admitted) = settled(at);
+                let next = settled(at);
                 if smaller(next.gap, best.gap) {
-                    (best, record) = (next, admitted);
+                    best = next;
                 }
             }
         }
-        splice(record);
         best
     }
 
@@ -991,10 +1019,15 @@ impl<T: Decide> Curve3<T> {
         }
     }
 
-    /// **The one foot from `from`** ([`Self::settle_foot`]), as a
+    /// **The one foot from `from`** ([`Self::search_foot`]), as a
     /// [`Foot`]: the admitted parameter with its reach, the held end the
     /// model's, and otherwise `from`, a seed no reading certifies, with
-    /// why the search or the door refused.
+    /// why the search or the door refused. Nothing it decides is on the
+    /// record ([`Foot`]): what a foot certifies, it holds.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F55): a foot is a place, and what its search decided is the scalar's route"
+    )]
     fn settle<'c>(
         &'c self,
         q: Point3<T>,
@@ -1009,12 +1042,14 @@ impl<T: Decide> Curve3<T> {
         // A carrier's own foot holds only a band: the session box stands
         // for the run's `R` until a `Tol` reaches it.
         let box_reach = geom_core::tolerance::SESSION_BOX_EXTENT;
-        match self.settle_foot(q, from.t, hold, band, box_reach) {
+        match geom_core::k_stats::unlogged("F55", || {
+            self.search_foot(q, from.t, hold, band, box_reach)
+        }) {
             // The foot's gap is never worse than its seed's by more than
             // the band's zero: an admitted foot decided farther than that
             // is not taken. Within the zero the two are one place, and the
             // admitted one is kept.
-            Settled::Admitted { t, along } => {
+            Ok(Settled::Admitted { t, along }) => {
                 let at = Foot {
                     held: Held::Admitted(along),
                     ..self.foot_at(q, t)
@@ -1025,7 +1060,7 @@ impl<T: Decide> Curve3<T> {
                     at
                 }
             }
-            Settled::End(end) => {
+            Ok(Settled::End(end)) => {
                 let Some((lo, hi)) = hold else {
                     unreachable!("an end is found only where an interval is held")
                 };
@@ -1040,21 +1075,27 @@ impl<T: Decide> Curve3<T> {
                     )
                 }
             }
-            Settled::Unsettled(why) => Foot {
+            Err(why) => Foot {
                 held: Held::Seed(Some(why)),
                 ..from
             },
         }
     }
 
-    /// **The one foot of `q` on this carrier** ([`super::one_foot`]):
-    /// searched at `f64` on the value channel from `seed`'s place, held
-    /// to `hold` where there is one, posed against `rounding_reach` (the
-    /// run's `R`, read through [`geom_core::Tol::rounding_reach`], or the
-    /// session box where the caller holds only a band) and bracketed, and
-    /// admitted at `T` through [`StoresFoot`]. The one assembly of the search and the
-    /// admission every stored foot on a carrier takes (a carrier's own
-    /// foot, a section site's, a re-anchored end's).
+    /// **The one foot of `q` on this carrier, as the answer**
+    /// ([`super::one_foot`]): one question, `FootRead::Found`, with the
+    /// search and the admission inside it, for a caller that stores the
+    /// parameter or refuses without one. The record holds that a foot was
+    /// found and nothing of how. A caller that reads on from the foot, and
+    /// answers without one, asks [`Self::foot`] or [`Self::seek_foot`].
+    ///
+    /// The arguments are [`Self::search_foot`]'s.
+    ///
+    /// # Errors
+    ///
+    /// Why no foot was found, for the caller to refuse on: its escalation
+    /// is on the record where the band left a reading undecided
+    /// ([`FootUnsettled::undecided`]), and nothing is where it did not.
     pub fn settle_foot(
         &self,
         q: Point3<T>,
@@ -1062,11 +1103,87 @@ impl<T: Decide> Curve3<T> {
         hold: Option<(T, T)>,
         band: Band,
         rounding_reach: f64,
-    ) -> super::one_foot::Settled<T>
+    ) -> Result<super::one_foot::Settled<T>, FootUnsettled>
     where
         T: StoresFoot,
     {
-        use super::one_foot::{EndJet, FootSearch, FootUnsettled, HeldEnd, Reads, Settled, search};
+        use super::one_foot::{Found, FoundAt};
+        geom_core::k_stats::ask(
+            FootRead::Found,
+            || {
+                self.search_foot(q, seed, hold, band, rounding_reach)
+                    .map(|at| Answered::with(Found, FoundAt(at)))
+            },
+            |why| {
+                why.undecided()
+                    .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided)
+            },
+        )
+        .map(|Answered { value, .. }| {
+            let Some(FoundAt(at)) = value else {
+                unreachable!("a foot found carries its place")
+            };
+            at
+        })
+        .map_err(|refused| refused.refusal)
+    }
+
+    /// **The one foot of `q` on this carrier, as a place to read on from**
+    /// ([`super::one_foot`]): [`Self::settle_foot`] for a caller that has
+    /// another place where no foot is found, and whose own rows decide
+    /// what it reads at either. Nothing is recorded, but the escalation of
+    /// a dual's undecided slope
+    /// ([`FootRefusal::FlatSlope`](super::one_foot::FootRefusal::FlatSlope)):
+    /// a foot is there and has no tangent, which a caller that carries one
+    /// refuses on.
+    ///
+    /// The arguments are [`Self::search_foot`]'s.
+    ///
+    /// # Errors
+    ///
+    /// Why no foot was found.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F55): a place, read on its caller's rows; the one refusal a caller ends on keeps its escalation"
+    )]
+    pub fn seek_foot(
+        &self,
+        q: Point3<T>,
+        seed: T,
+        hold: Option<(T, T)>,
+        band: Band,
+        rounding_reach: f64,
+    ) -> Result<super::one_foot::Settled<T>, FootUnsettled>
+    where
+        T: StoresFoot,
+    {
+        use super::one_foot::FootRefusal::FlatSlope;
+        geom_core::k_stats::unlogged_but_escalations(
+            "F55",
+            || self.search_foot(q, seed, hold, band, rounding_reach),
+            |found| matches!(found, Err(FootUnsettled::Refused(FlatSlope(Some(_))))),
+        )
+    }
+
+    /// [`Self::settle_foot`] and [`Self::seek_foot`]'s one body: searched at `f64` on the value channel from `seed`'s place, held
+    /// to `hold` where there is one, posed against `rounding_reach` (the
+    /// run's `R`, read through [`geom_core::Tol::rounding_reach`], or the
+    /// session box where the caller holds only a band) and bracketed, and
+    /// admitted at `T` through [`StoresFoot`]. The one assembly of the search and the
+    /// admission every stored foot on a carrier takes (a carrier's own
+    /// foot, a section site's, a re-anchored end's).
+    fn search_foot(
+        &self,
+        q: Point3<T>,
+        seed: T,
+        hold: Option<(T, T)>,
+        band: Band,
+        rounding_reach: f64,
+    ) -> Result<super::one_foot::Settled<T>, FootUnsettled>
+    where
+        T: StoresFoot,
+    {
+        use super::one_foot::{EndJet, FootSearch, HeldEnd, Reads, Settled, search};
         let view = self.value_view();
         let value = |x: T| x.without_tangent();
         let qv = Point3::new(value(q.x), value(q.y), value(q.z));
@@ -1090,12 +1207,12 @@ impl<T: Decide> Curve3<T> {
         });
         let found = match found {
             FootSearch::Root(found) => found,
-            FootSearch::End(end) => return Settled::End(end),
+            FootSearch::End(end) => return Ok(Settled::End(end)),
             FootSearch::Unproved { last } => {
-                return Settled::Unsettled(FootUnsettled::Unproved { last });
+                return Err(FootUnsettled::Unproved { last });
             }
             FootSearch::Farthest { last } => {
-                return Settled::Unsettled(FootUnsettled::Farthest { last });
+                return Err(FootUnsettled::Farthest { last });
             }
         };
         let at = |t: T| {
@@ -1106,13 +1223,12 @@ impl<T: Decide> Curve3<T> {
             let (c, d1) = view.ders1(t);
             (c, d1, view.deriv2(t))
         };
-        match T::store_foot(&found, q, &at, &base, band) {
-            Ok((t, reach)) => Settled::Admitted {
+        T::store_foot(&found, q, &at, &base, band)
+            .map(|(t, reach)| Settled::Admitted {
                 t,
                 along: reach.along(),
-            },
-            Err(why) => Settled::Unsettled(FootUnsettled::Refused(why)),
-        }
+            })
+            .map_err(FootUnsettled::Refused)
     }
 
     /// The lower bound's attempt: off where it decides positive, by the

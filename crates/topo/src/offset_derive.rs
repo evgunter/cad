@@ -32,7 +32,7 @@ use geom_core::decision::Escalation;
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
 
 use crate::SurfaceKey;
-use geom_core::k_stats::{decide, decide_reported};
+use geom_core::k_stats::{Answered, AttemptEnd, decide, decide_reported};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed, Vec3,
 };
@@ -79,8 +79,10 @@ geom_core::decisions! {
         WallDirection,
         /// A section runs the way its edge ran.
         SectionSense,
-        /// Which of two branches is the nearer.
+        /// How much farther one branch is than another.
         SectionBranch,
+        /// Which of two branches is the nearer, the one question of two.
+        SectionNearer,
         /// An edge crosses the third face at the corner.
         CornerGraze,
         /// A corner found is on its surfaces.
@@ -110,6 +112,9 @@ pub enum SectionVerdict {
     /// precision limit (row 1), whose lever is `OffsetDeriveRead::SectionBranch`'s
     /// distance between them.
     BranchesTied,
+    /// How far a branch of the section lies from the edge was not found, so
+    /// it cannot be told from the branch the edge follows.
+    BranchUnfound,
     /// The section near the edge is a tangency, which is classification
     /// data rather than a curve an edge can carry.
     Tangent,
@@ -166,6 +171,9 @@ impl SectionVerdict {
             Self::NoBranch => f.write_str("the moved surface no longer meets the neighbour there"),
             Self::BranchesTied => {
                 f.write_str("two branches of the section lie equally near the edge")
+            }
+            Self::BranchUnfound => {
+                f.write_str("how far a branch of the section lies from the edge could not be found")
             }
             Self::Tangent => f.write_str("the moved surface only touches the neighbour there"),
             Self::Corner { corner } => write!(
@@ -902,11 +910,22 @@ fn running_with<T: Decide>(
 /// nodes are two branches on one carrier, told apart only by their spans.
 type Branch<T> = (Curve3<T>, Option<(T, T)>);
 
+/// A point's distance from a branch, and how far another candidate's can
+/// differ from it.
+type Far<T> = (T, Option<f64>);
+
 /// Of `candidates`, the carrier of the branch passing nearest the old
 /// carrier's middle ([`argmin_decided`], free of nothing): two left in
 /// contention refuse, a decided tie as [`SectionVerdict::BranchesTied`]
 /// and an in-band pair on its margin. A branch over a span is measured
 /// on that span.
+///
+/// The ranking is the answer, and it rests on each branch's distance: one
+/// whose foot no search found has only an upper bound
+/// ([`geom::Foot::distance`]), which ranks nothing below it, so it refuses
+/// ([`SectionVerdict::BranchUnfound`]). Which of two is nearer is one
+/// question (`OffsetDeriveRead::SectionNearer`), read at every candidate
+/// their feet stand for.
 fn nearest<T: geom::StoresFoot>(
     candidates: Vec<Branch<T>>,
     old: &Curve3<T>,
@@ -914,16 +933,18 @@ fn nearest<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Result<Curve3<T>, SectionVerdict>, Indeterminate> {
     let mid = old.mid_point(t0, t1);
-    // The distance at the foot ([`Curve3::foot`]): the unit-coordinate
-    // angle alone reads an ellipse's point up to `(1 + a/b)` times
-    // farther off. A carrier with no closed-form parameter is refused.
+    // The distance at the foot ([`Curve3::foot`]), and how far another
+    // candidate's can differ: the unit-coordinate angle alone reads an
+    // ellipse's point up to `(1 + a/b)` times farther off. A carrier with no
+    // closed-form parameter is refused.
     let reach = |(c, span): &Branch<T>| {
         c.param_near(mid, T::zero()).map(|t| match *span {
-            None => c.foot(mid, t, band).gap(),
+            None => c.foot(mid, t, band).distance(),
             // A line's or a circle's foot runs on past the span.
             Some(span) => c
                 .distance_within(mid, span)
-                .unwrap_or_else(|| c.foot_within(mid, span, t, band).gap()),
+                .map(|d| (d, None))
+                .or_else(|| c.foot_within(mid, span, t, band).distance()),
         })
     };
     let mut reached = Vec::with_capacity(candidates.len());
@@ -935,9 +956,37 @@ fn nearest<T: geom::StoresFoot>(
         };
         reached.push((branch.0, r));
     }
-    let cmp = |a: &(Curve3<T>, T), b: &(Curve3<T>, T)| {
-        decide(OffsetDeriveRead::SectionBranch, Margin::of(a.1 - b.1), band)
-            .map_err(|e| Undecided::of(e.erased()))
+    // One branch alone is ranked against none.
+    if reached.len() == 1 {
+        return Ok(reached
+            .pop()
+            .map(|(c, _)| c)
+            .ok_or(SectionVerdict::NoBranch));
+    }
+    let Some(reached) = reached
+        .into_iter()
+        .map(|(c, r)| r.map(|r| (c, r)))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return Ok(Err(SectionVerdict::BranchUnfound));
+    };
+    let cmp = |(_, (a, along_a)): &(Curve3<T>, Far<T>), (_, (b, along_b)): &(Curve3<T>, Far<T>)| {
+        let along = match (along_a, along_b) {
+            (None, None) => None,
+            (a, b) => Some(T::from_f64(a.unwrap_or(0.0) + b.unwrap_or(0.0))),
+        };
+        geom_core::k_stats::ask(
+            OffsetDeriveRead::SectionNearer,
+            || {
+                let row = OffsetDeriveRead::SectionBranch;
+                geom_core::solved::decide_reaching_signed(row, *a - *b, along, band)
+                    .map(Answered::<Sign, ()>::bare)
+                    .map_err(geom_core::solved::Unreached::diag)
+            },
+            |diag| AttemptEnd::Undecided(*diag),
+        )
+        .map(|read| read.answer)
+        .map_err(|refused| Undecided::of(refused.refusal))
     };
     match argmin_decided(reached, cmp, FreeOf::Nothing) {
         Ok(best) => Ok(best.map(|(c, _)| c).ok_or(SectionVerdict::NoBranch)),

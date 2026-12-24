@@ -3912,8 +3912,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds + geom::StoresFoot> Sp
         }
     }
 
-    /// The one foot ([`geom::Curve3::settle_foot`]) from `seed`, held to
-    /// the carrier's domain.
+    /// The one foot, as the answer ([`geom::Curve3::settle_foot`]), from
+    /// `seed`, held to the carrier's domain.
     fn seeded_foot(
         carrier: &geom::NurbsCurve3<T>,
         point: Point3<T>,
@@ -3923,11 +3923,11 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds + geom::StoresFoot> Sp
         use geom::one_foot::Settled;
         let domain = carrier.knot_values().domain();
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(carrier.clone()));
-        match carrier.settle_foot(point, seed, Some(domain), band, rounding_reach) {
-            Settled::Admitted { t, along } => Ok(SplineFootAt::Admitted { t, along }),
-            Settled::End(end) => Ok(SplineFootAt::End(end)),
-            Settled::Unsettled(why) => Err(why),
-        }
+        let found = carrier.settle_foot(point, seed, Some(domain), band, rounding_reach)?;
+        Ok(match found {
+            Settled::Admitted { t, along } => SplineFootAt::Admitted { t, along },
+            Settled::End(end) => SplineFootAt::End(end),
+        })
     }
 }
 

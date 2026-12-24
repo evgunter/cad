@@ -426,7 +426,7 @@ fn a_foot_at_a_boxed_rails_end_is_that_end() {
         )
     });
     assert!(
-        matches!(settled, Settled::End(HeldEnd::Lo)),
+        matches!(settled, Ok(Settled::End(HeldEnd::Lo))),
         "the rail's start: {settled:?}"
     );
 }

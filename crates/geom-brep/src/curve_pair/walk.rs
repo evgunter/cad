@@ -110,8 +110,10 @@
 use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
-use geom_core::k_stats::{Pick, choose, decide, decide_reported, straddle};
-use geom_core::{Band, Decide, Margin, Point3, Sign, SupSpeed, Vec3};
+use geom_core::k_stats::{
+    Answer, Answered, AttemptEnd, Pick, Says, choose, decide, decide_reported, straddle,
+};
+use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign, SupSpeed, Vec3};
 
 use super::span::Span;
 use super::{Both, Found, MeetFault, MeetRefusal, Meeting, Meetings};
@@ -152,8 +154,13 @@ geom_core::decisions! {
         Part,
         /// A run's return lies outside the run.
         ReturnRun,
-        /// A run's return stands off its meeting.
+        /// Whether a run comes back to the point it was cut at, the one
+        /// question of a run.
         Return,
+        /// Beside it: which of the part's ends that is at, or neither.
+        ReturnEnd,
+        /// A run's return stands off its meeting.
+        ReturnApart,
         /// A piece is wider than the walk stops at.
         Piece,
     }
@@ -1169,7 +1176,11 @@ fn returns<T: geom::StoresFoot>(
 /// floor's own reading where that lies in the band's gap
 /// (`PairWalkRead::FootClear`), as a near miss just past the band does at
 /// `f64`, and otherwise as the two bounds' straddle
-/// (`PairWalkRead::Return`), as over a box.
+/// (`PairWalkRead::ReturnApart`), as over a box.
+///
+/// The run is one question, `PairWalkRead::Return`, asked once, with the
+/// search for the foot inside it: the record holds where the point comes
+/// back ([`Back`]) and none of the readings.
 ///
 /// # Errors
 ///
@@ -1183,21 +1194,91 @@ fn return_in<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Meeting<T>, MeetFault> {
     let carrier = part.carrier();
-    let q = carrier.eval(at);
     let on_b = super::Hit::End(on_other);
+    let back = geom_core::k_stats::ask(
+        PairWalkRead::Return,
+        || return_steps(part, carrier.eval(at), run, keep, band),
+        |fault| match fault {
+            MeetFault::Escalated(diag) | MeetFault::Touch(diag) => AttemptEnd::Undecided(*diag),
+            _ => AttemptEnd::Unsettled,
+        },
+    )
+    // A refusal on no margin leaves nothing on the record: it is the
+    // meeting's own, typed, and no answer is built past it.
+    .map_err(|refused| refused.refusal)?;
+    Ok(match (back.answer, back.value) {
+        (Back::Kept(end), _) => {
+            let kept = super::Hit::End(end);
+            Meeting {
+                point: carrier.eval(part.at(kept)),
+                on_a: kept,
+                on_b,
+            }
+        }
+        (Back::On { .. }, Some((t, margin))) => Meeting {
+            point: carrier.eval(t),
+            on_a: super::Hit::On { t, margin },
+            on_b,
+        },
+        (Back::On { .. }, None) => {
+            unreachable!("the door holds an answer to the value it carries")
+        }
+    })
+}
+
+/// Where a run comes back to its cut's point ([`return_in`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Back {
+    /// At the part's kept end.
+    Kept(super::SpanEnd),
+    /// Inside the run, at a parameter the carrier's reading certifies, and
+    /// whether that is a restart's ([`geom::OnCarrier::On`]).
+    On { restarted: bool },
+}
+
+impl Answer for Back {
+    fn says(self) -> Says {
+        let beside = match self {
+            Self::Kept(super::SpanEnd::Start) => {
+                Some((PairWalkRead::ReturnEnd.erased(), Sign::Negative))
+            }
+            Self::Kept(super::SpanEnd::Stop) => {
+                Some((PairWalkRead::ReturnEnd.erased(), Sign::Positive))
+            }
+            Self::On { .. } => Some((PairWalkRead::ReturnEnd.erased(), Sign::Zero)),
+        };
+        let restarted = matches!(self, Self::On { restarted: true });
+        Says {
+            sign: Sign::Zero,
+            beside: [
+                beside,
+                restarted.then_some((geom::CarrierRead::OnRestarted.erased(), Sign::Positive)),
+            ],
+        }
+    }
+
+    fn carries(self) -> bool {
+        matches!(self, Self::On { .. })
+    }
+}
+
+/// [`return_in`]'s readings, one after the other, of the cut's point `q`.
+fn return_steps<T: geom::StoresFoot>(
+    part: &Span<'_, T>,
+    q: Point3<T>,
+    run: &NearRun<T>,
+    keep: Option<super::SpanEnd>,
+    band: Band,
+) -> Result<Answered<Back, (T, MarginDiag)>, MeetFault> {
+    let carrier = part.carrier();
     if let Some(keep) = keep {
-        let kept = super::Hit::End(keep);
-        let point = carrier.eval(part.at(kept));
+        let point = carrier.eval(part.at(super::Hit::End(keep)));
         let chord = Margin::norm3(point - q);
         if decide(SpanRead::EndChord, chord, band)
             .map_err(geom_core::decision::Escalation::erased)?
             == Sign::Zero
         {
-            return Ok(Meeting {
-                point,
-                on_a: kept,
-                on_b,
-            });
+            return Ok(Answered::bare(Back::Kept(keep)));
         }
     }
     let foot = carrier.foot_within(q, run.ends, run.first, band);
@@ -1210,26 +1291,21 @@ fn return_in<T: geom::StoresFoot>(
         let beyond =
             |s: T, t: T| super::compare(PairWalkRead::ReturnRun, s, t) == Some(Sign::Negative);
         let (lo, hi) = (run.ends.0.min(run.ends.1), run.ends.0.max(run.ends.1));
-        return match foot.on_carrier(band)? {
-            OnCarrier::On { t, margin, .. }
-                if !beyond(t.recorded(), lo) && !beyond(hi, t.recorded()) =>
-            {
-                let t = t.recorded();
-                Ok(Meeting {
-                    point: carrier.eval(t),
-                    on_a: super::Hit::On { t, margin },
-                    on_b,
-                })
+        if let OnCarrier::On { t, margin, .. } = foot.on_carrier(band)? {
+            let restarted = matches!(t, geom::FootParam::Restarted(_));
+            let t = t.recorded();
+            if !beyond(t, lo) && !beyond(hi, t) {
+                return Ok(Answered::with(Back::On { restarted }, (t, margin)));
             }
-            OnCarrier::On { .. } | OnCarrier::Off => Err(MeetFault::Unsettled(Unsettled::Meter {
-                row: PairWalkRead::Return.erased(),
-            })),
-        };
+        }
+        return Err(MeetFault::Unsettled(Unsettled::Meter {
+            row: PairWalkRead::Return.erased(),
+        }));
     }
     let floor = decide_reported(PairWalkRead::FootClear, Margin::of(run.floor), band)
         .map_err(geom_core::decision::Escalation::erased)?;
     Err(MeetFault::Escalated(
-        straddle(PairWalkRead::Return, floor, gap, band).erased(),
+        straddle(PairWalkRead::ReturnApart, floor, gap, band).erased(),
     ))
 }
 

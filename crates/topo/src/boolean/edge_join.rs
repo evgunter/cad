@@ -392,6 +392,15 @@ pub enum JoinReading {
     SplineFace(SplineFaceUnread),
 }
 
+impl JoinReading {
+    /// A station's refused reading on the other edge's carrier.
+    fn carrier(refusal: geom::CarrierRefusal) -> Self {
+        refusal
+            .escalation()
+            .map_or_else(Self::CarrierUnwalked, Self::Carrier)
+    }
+}
+
 /// Why a spline face was not read at a join's vertex
 /// ([`JoinReading::SplineFace`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -893,12 +902,8 @@ fn joinable<T: crate::props::AtRestPolicy>(
         let (Some(kept), Some(gone)) = (Piece::of(body, e2, w), Piece::of(body, e1, w)) else {
             return Ok(None);
         };
-        let read = one_carrier(&kept, &gone, band).map_err(|refusal| {
-            undecided(match refusal.escalation() {
-                Ok(diag) => JoinReading::Carrier(diag),
-                Err(why) => JoinReading::CarrierUnwalked(why),
-            })
-        })?;
+        let read = one_carrier(&kept, &gone, band)
+            .map_err(|refusal| undecided(JoinReading::carrier(refusal)))?;
         return match read {
             OneCarrier::Off => Ok(None),
             // The vertex is joinable, and the join refuses typed where no
@@ -1072,7 +1077,7 @@ impl<'b, T: Decide> Piece<'b, T> {
     }
 
     /// `other` walked onto this carrier from `w` ([`walk`]).
-    fn walk(&self, other: &Piece<'_, T>, band: Band) -> Option<Vec<(geom::Foot<'b, T>, T)>>
+    fn walk(&self, other: &Piece<'_, T>, band: Band) -> Option<Vec<Station<'b, T>>>
     where
         T: geom::StoresFoot,
     {
@@ -1090,12 +1095,12 @@ impl<'b, T: Decide> Piece<'b, T> {
 /// **`gone`, whose parameters `(gw, gx)` are at the vertex and at its far
 /// end `far`, walked onto `carrier` from its parameter `tw` there**: the
 /// foot of each of `gone`'s certification stations past the vertex in
-/// turn, `far` last, each seeded at the last one's parameter (in the turn
+/// turn, `far` last, each seeded at the last one's place (in the turn
 /// nearest it, on a closed carrier), so a foot polished from its seed
 /// follows the arc rather than settling on a nearer local minimum a long
-/// arc away. Each foot rides with that parameter. The one walk both the
-/// join's reading ([`one_carrier`]) and the joined edge's far parameter
-/// ([`joined_spec`]) take. `None` on a clamped spline, whose run on past
+/// arc away. The one walk both the join's reading ([`one_carrier`]) and the
+/// joined edge's far parameter ([`joined_spec`]) take. The feet are places
+/// to read ([`Station::on`]), which certify nothing. `None` on a clamped spline, whose run on past
 /// its domain no foot reads
 /// (work/splice/a-spline-join-beside-another-carrier-has-no-far-parameter).
 fn walk<'c, T: geom::StoresFoot>(
@@ -1105,7 +1110,7 @@ fn walk<'c, T: geom::StoresFoot>(
     (gw, gx): (T, T),
     far: geom_core::Point3<T>,
     band: Band,
-) -> Option<Vec<(geom::Foot<'c, T>, T)>> {
+) -> Option<Vec<Station<'c, T>>> {
     if matches!(carrier, geom::Curve3::Nurbs(_)) {
         return None;
     }
@@ -1120,9 +1125,63 @@ fn walk<'c, T: geom::StoresFoot>(
         };
         let foot = carrier.foot(q, from, band);
         from = period.map_or(foot.seed(), |p| p.near(foot.seed(), from));
-        feet.push((foot, from));
+        feet.push(Station { foot, place: from });
     }
     Some(feet)
+}
+
+/// A station of one edge as a [`walk`] found it on another's carrier: its
+/// foot, and the foot's place in the turn the walk reached it in.
+struct Station<'c, T: Real> {
+    foot: geom::Foot<'c, T>,
+    place: T,
+}
+
+/// A station read on the carrier ([`Station::on`]).
+#[derive(Clone, Copy)]
+struct StationOn<T> {
+    /// Its parameter, in the turn the walk reached it in.
+    t: T,
+    /// How far along, in metres, another candidate could lie
+    /// ([`geom::OnCarrier::On`]).
+    reach: Option<f64>,
+    zero: geom_core::MarginDiag,
+}
+
+impl<T: geom::StoresFoot> Station<'_, T> {
+    /// Whether the station lies on the carrier ([`geom::Foot::on_carrier`]),
+    /// with the parameter that reading certifies; `None` off it.
+    fn on(&self, band: Band) -> Result<Option<StationOn<T>>, geom::CarrierRefusal> {
+        Ok(match self.foot.on_carrier(band)? {
+            geom::OnCarrier::Off => None,
+            geom::OnCarrier::On { t, margin, reach } => {
+                let t = t.recorded();
+                Some(StationOn {
+                    t: self
+                        .foot
+                        .carrier()
+                        .period()
+                        .map_or(t, |p| p.near(t, self.place)),
+                    reach,
+                    zero: margin,
+                })
+            }
+        })
+    }
+}
+
+/// **`t` moved `reach` metres along `carrier`, or farther, by a parameter
+/// step**, up it or down it as `up` says: past every candidate `t` stands
+/// for, metered at the speed floor a span on the carrier was certified at
+/// ([`geom::carrier_speed::speed_floor`]). `t` itself where it has no other
+/// candidate, as on a carrier with no floor, a line, whose foot is a closed
+/// form.
+fn stepped<T: Decide>(carrier: &geom::Curve3<T>, t: T, reach: Option<f64>, up: bool) -> T {
+    let (Some(reach), Some(floor)) = (reach, geom::carrier_speed::speed_floor(carrier)) else {
+        return t;
+    };
+    let step = T::from_f64(reach) / floor.get();
+    if up { t + step } else { t - step }
 }
 
 /// Whether two edges are one carrier through their shared vertex
@@ -1148,9 +1207,9 @@ enum OneCarrier<T> {
 /// an `OnPair` edge states is its carrier, so two such edges are one
 /// locus where they are one curve. Two pieces of one stated carrier are
 /// that by structure ([`OneCarrier::Same`]). Otherwise each is walked
-/// onto the other's carrier ([`Piece::walk`]) and every foot read on it
-/// ([`geom::Foot::on_carrier`]), the last past `w` on the side away from
-/// the carrier's own edge, so the two do not overlap. Both are read, so
+/// onto the other's carrier ([`Piece::walk`]) and every station read on it
+/// ([`Station::on`]), the last past `w`, at every candidate it stands for,
+/// on the side away from the carrier's own edge, so the two do not overlap. Both are read, so
 /// the answer does not hang on which edge the join keeps: a short piece
 /// can lie within the band of a long one's carrier while the long one
 /// runs clear of the short one's. A station read definitely off answers
@@ -1173,27 +1232,38 @@ fn one_carrier<T: geom::StoresFoot>(
     };
     let mut zero: Option<geom_core::MarginDiag> = None;
     let mut undecided = None;
+    let mut far = None;
     for (onto, feet) in [(kept, &onto_kept), (gone, &onto_gone)] {
-        for (foot, _) in feet {
-            match foot.on_carrier(band) {
-                Ok(geom::OnCarrier::On { margin, .. }) => {
-                    zero = geom_core::MarginDiag::worst_of(zero, Some(margin));
+        // The last station's reading, where it is on.
+        let mut last = None;
+        for station in feet {
+            last = match station.on(band) {
+                Ok(Some(on)) => {
+                    zero = geom_core::MarginDiag::worst_of(zero, Some(on.zero));
+                    Some(on)
                 }
-                Ok(geom::OnCarrier::Off) => return Ok(OneCarrier::Off),
+                Ok(None) => return Ok(OneCarrier::Off),
                 Err(why) => {
                     undecided.get_or_insert(why);
+                    None
                 }
-            }
+            };
         }
-        let Some(&(_, last)) = feet.last() else {
-            return Ok(OneCarrier::Off);
+        // An undecided last station stands nowhere past `w`; its refusal is
+        // the answer.
+        let Some(last) = last else {
+            continue;
         };
         let away = if onto.starts_at_w {
             Sign::Negative
         } else {
             Sign::Positive
         };
-        match geom_core::k_stats::param_order(EdgeJoinRead::OneCarrierPast, last, onto.at_w) {
+        if std::ptr::eq(onto, kept) {
+            far = Some(last.t);
+        }
+        let nearest = stepped(onto.carrier(), last.t, last.reach, onto.starts_at_w);
+        match geom_core::k_stats::param_order(EdgeJoinRead::OneCarrierPast, nearest, onto.at_w) {
             Ok(past) if past == away => {}
             Ok(_) => return Ok(OneCarrier::Off),
             Err(why) => {
@@ -1204,7 +1274,7 @@ fn one_carrier<T: geom::StoresFoot>(
     if let Some(why) = undecided {
         return Err(why);
     }
-    let (Some(zero), Some(&(_, far))) = (zero, onto_kept.last()) else {
+    let (Some(zero), Some(far)) = (zero, far) else {
         return Ok(OneCarrier::Off);
     };
     Ok(OneCarrier::On { far, zero })
@@ -1659,8 +1729,8 @@ fn carried_far<T: Decide>(
 /// join closes on a periodic carrier; otherwise the one the join's
 /// carrier reading walked to ([`one_carrier`]), or `gone`'s own where
 /// `gone` lies on `kept`'s very carrier ([`carried_far`]), or, where the
-/// join does not close, the last foot of `gone` walked onto the carrier
-/// ([`Piece::walk`]).
+/// join does not close, the last station of `gone` walked onto the carrier
+/// ([`Piece::walk`]) and read on it ([`Station::on`]).
 fn joined_spec<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     w: VertexKey,
@@ -1712,26 +1782,43 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                 });
             }
             None => {
-                let read = kp
-                    .walk(&gp, band)
-                    .and_then(|feet| feet.last().map(|&(_, t)| t))
-                    .ok_or(BooleanError::JoinCarrierUnsupported {
-                        edge: join.kept,
-                        carrier: carrier.kind(),
-                        closed: false,
-                    })?;
+                let unsupported = BooleanError::JoinCarrierUnsupported {
+                    edge: join.kept,
+                    carrier: carrier.kind(),
+                    closed: false,
+                };
+                let Some(feet) = kp.walk(&gp, band) else {
+                    return Err(unsupported);
+                };
+                // The parameter is stored, so it is one the carrier's
+                // reading certifies, never a foot's place alone.
+                let Some(last) = feet.last() else {
+                    return Err(unsupported);
+                };
+                let on = last.on(band).map_err(|refusal| {
+                    BooleanError::JoinUndecided(JoinUndecided {
+                        vertex: w,
+                        reading: JoinReading::carrier(refusal),
+                    })
+                })?;
+                let Some(StationOn { t: read, reach, .. }) = on else {
+                    return Err(unsupported);
+                };
                 // A join that is not closed spans less than a turn of a loop. A
                 // far end read past a turn is held to the turn only where it is
                 // the kept edge's own far end, the rounding of a walk that came
                 // round to it; anything else read past a turn refuses.
-                match carrier.period() {
-                    Some(period) => {
-                        let (turn, past) = if backward {
+                match carrier
+                    .period()
+                    .zip(geom::carrier_speed::speed_floor(carrier))
+                {
+                    Some((period, floor)) => {
+                        let (turn, room) = if backward {
                             let turn = t1 - period.length();
-                            (turn, turn - read)
+                            (turn, read - turn)
                         } else {
                             let turn = t0 + period.length();
-                            (turn, read - turn)
+                            (turn, turn - read)
                         };
                         let back_at_start = || {
                             let start = carrier.eval(if backward { t1 } else { t0 });
@@ -1744,24 +1831,20 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                                 Ok(geom_core::Sign::Zero)
                             )
                         };
-                        let short = matches!(
-                            geom_core::k_stats::decide(
-                                EdgeJoinRead::FarShortOfATurn,
-                                Margin::of(past),
-                                band
-                            ),
-                            Ok(geom_core::Sign::Negative)
-                        );
-                        if short {
+                        // The arc left to the turn, in metres, short at every
+                        // candidate the parameter stands for.
+                        let room = Margin::metered(room, floor);
+                        let row = EdgeJoinRead::FarShortOfATurn;
+                        let short = match reach {
+                            Some(reach) => geom_core::k_stats::decide(row, room.less(reach), band),
+                            None => geom_core::k_stats::decide(row, room, band),
+                        };
+                        if matches!(short, Ok(Sign::Positive)) {
                             read
                         } else if back_at_start() {
                             turn
                         } else {
-                            return Err(BooleanError::JoinCarrierUnsupported {
-                                edge: join.kept,
-                                carrier: carrier.kind(),
-                                closed: false,
-                            });
+                            return Err(unsupported);
                         }
                     }
                     None => read,
@@ -2213,7 +2296,7 @@ mod carry {
                     far,
                     geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
                 )
-                .and_then(|f| f.last().map(|&(_, t)| t))
+                .and_then(|f| f.last().map(|station| station.place))
                 {
                     Some(read) => assert!(
                         (read - gx).abs() <= 1e-12 * (1.0 + gx.abs()),

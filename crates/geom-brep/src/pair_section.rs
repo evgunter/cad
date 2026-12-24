@@ -4440,8 +4440,10 @@ impl<T: Decide> CarriedComponent<T> {
     /// pad and the band's escalation of each other, the farthest a
     /// witness stands from its foot (`SectionSiteRead::SiteFootWindow`). With
     /// how far along another candidate could lie: the admission's reach
-    /// where it is kept, the witness's own otherwise. A seed and no
-    /// verdict: [`Self::foot_along`] decides what it returns. It frees a
+    /// where it is kept, the witness's own otherwise. A place and no
+    /// verdict, so neither the search nor the choice is on the record
+    /// ([`Curve3::seek_foot`]; ledger row F64): [`Self::foot_along`] decides
+    /// what it returns, for every candidate within its reach. It frees a
     /// foot the tube piece's run clamped, and one the carrier's own foot
     /// left short. A closed form (no pad) keeps its witness: its foot is
     /// found on the exact carrier, in closed form or by that carrier's
@@ -4463,6 +4465,7 @@ impl<T: Decide> CarriedComponent<T> {
     {
         use geom::one_foot::{FootRefusal, FootUnsettled, HeldEnd, Settled};
         use geom_core::SpanLocate as _;
+        use geom_core::k_stats::Pick;
         if self.pad <= 0.0 {
             return Ok((t, reach));
         }
@@ -4476,11 +4479,11 @@ impl<T: Decide> CarriedComponent<T> {
         // A section site holds only a band: the session box stands for the
         // run's `R` until a `Tol` reaches it.
         let box_reach = geom_core::tolerance::SESSION_BOX_EXTENT;
-        let (at, along) = match self.carrier.settle_foot(p, t, hold, band, box_reach) {
-            Settled::Admitted { t, along } => (t, Some(along)),
+        let (at, along) = match self.carrier.seek_foot(p, t, hold, band, box_reach) {
+            Ok(Settled::Admitted { t, along }) => (t, Some(along)),
             // The span's own end, held at `T`: one stated number, with no
             // other candidate.
-            Settled::End(end) => {
+            Ok(Settled::End(end)) => {
                 let Some((lo, hi)) = hold else {
                     unreachable!("an end is found only where the span is held")
                 };
@@ -4497,16 +4500,17 @@ impl<T: Decide> CarriedComponent<T> {
             // no derivative to carry. The slope decided zero is a site at
             // the carrier's centre of curvature, which the bend refuses
             // (`SectionSiteRead::SiteFootBend`): the witness stands for it.
-            Settled::Unsettled(FootUnsettled::Refused(FootRefusal::FlatSlope(Some(why)))) => {
+            Err(FootUnsettled::Refused(FootRefusal::FlatSlope(Some(why)))) => {
                 return Err(SiteRefusal::Escalated(why));
             }
             // No foot: the witness stands, its own reach with it, and
             // `foot_along` decides what it reads there.
-            Settled::Unsettled(_) => return Ok((t, reach)),
+            Err(_) => return Ok((t, reach)),
         };
         let moved = (self.carrier.eval(at) - self.carrier.eval(t)).norm();
         let window = self.pad + band.escalate();
-        match geom_core::k_stats::prove(
+        // Either place is read by `foot_along`, so which one is no reading.
+        match geom_core::k_stats::choose(
             SectionSiteRead::SiteFootWindow,
             Margin::of(-moved).less(if geom::one_foot::mutant("window-without-reach") {
                 -window
@@ -4515,9 +4519,10 @@ impl<T: Decide> CarriedComponent<T> {
                 // other candidate adds none.
                 along.unwrap_or(0.0) + reach.unwrap_or(0.0) - window
             }),
+            "F64",
         ) {
-            Ok(Sign::Positive) => Ok((at, along)),
-            _ => Ok((t, reach)),
+            Pick::Positive => Ok((at, along)),
+            Pick::Negative | Pick::Tie => Ok((t, reach)),
         }
     }
 
@@ -5616,7 +5621,7 @@ mod wiring {
             reach: 0.0,
         };
         let q = Point3::new(1e-3 * theta.cos(), 1e-3 * theta.sin(), 0.0);
-        let geom::one_foot::Settled::Admitted { t, along } = component.carrier.settle_foot(
+        let Ok(geom::one_foot::Settled::Admitted { t, along }) = component.carrier.settle_foot(
             q,
             theta,
             Some((0.0, 1.0)),
