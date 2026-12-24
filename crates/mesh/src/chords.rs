@@ -1745,11 +1745,11 @@ pub(crate) mod tests {
         let eps = tol.get().eps;
         #[allow(clippy::float_cmp)]
         let refused = if d <= 1e-6 && at_row(eps, &[1e-6]) {
-            Some(topo::ReduceRead::VertexFaceSide.key())
+            Some(topo::ReduceRead::VertexFaceSide.erased())
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-12]) {
-            Some(geom_brep::ProjectedRead::AzimuthPeriod.key())
+            Some(geom_brep::ProjectedRead::AzimuthPeriod.erased())
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {
-            Some(geom_brep::WallRead::Departure.key())
+            Some(geom_brep::WallRead::Departure.erased())
         } else {
             None
         };
