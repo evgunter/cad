@@ -2,10 +2,12 @@
 id: the-depth-gap-fuzz-samples-a-circle-its-own-frame-is-not-square-to
 kind: issue
 title: The depth gap's fuzz samples a tube on a direction it never squares, so a near-parallel draw reads as past a sound bound
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
+closed: 2026-12-24
+pr: 10431
 ---
 
 
@@ -41,11 +43,19 @@ which this is not.
 ## What it asks
 
 `e1` squared a second time before the samples are taken:
-`split(e1 / e1.norm(), n).0`, then its norm. Tried on `8c8754a71a` and not
-landed: the seed passes, and a run at effort 100 (60,000 draws, seed
+`split(e1 / e1.norm(), n).0`, then its norm. Tried on
+`8c8754a71a`: the seed passes, and a run at effort 100 (60,000 draws, seed
 `0x70ea5d6d66163585`) has its worst sample 2.4e-16 of the scale past an
 `Interval` bound.
 
 ## Done when
 
 The seed above passes with `SAMPLE_REL` where it is.
+
+## Closed
+
+PR 10431. `square_to` takes the component along the normal off twice, and
+`draw` reads its direction there. The seed passes, and
+`a_ring_drawn_near_its_normal_is_sampled_on_itself` holds the draw as an
+ordinary row; both are red with one squaring. `carrier`'s samples stand on the
+frame that `Frame::new` squared, so they needed nothing.
