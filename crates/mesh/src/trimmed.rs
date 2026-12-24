@@ -1502,10 +1502,6 @@ impl TrimmedFace<'_> {
         // determinism contract. The indices are this attempt's own: a
         // retry starts a fresh `interior` and only the accepted
         // attempt's becomes the patch.
-        // Each candidate enters `used` once, however many kept triangles
-        // meet at it, and in index order: the lattice's candidates come
-        // sorted (`sort_nodes`), so the sort meets one run and the points
-        // later rounds appended, and a stable sort merges runs.
         let mut kept = vec![false; candidates.len()];
         for f in cdt.inner_faces() {
             if !inside[f.fix().index()] {
@@ -1517,21 +1513,21 @@ impl TrimmedFace<'_> {
                 }
             }
         }
+        // In index order, which is sorted but for a later round's points.
         let mut used: Vec<usize> = (0..candidates.len()).filter(|&k| kept[k]).collect();
         used.sort_by(|&a, &b| {
             let ((ua, va), (ub, vb)) = (candidates[a], candidates[b]);
             va.total_cmp(&vb).then(ua.total_cmp(&ub))
         });
         let mut interior: Vec<Point3<f64>> = Vec::with_capacity(used.len());
-        // By candidate. One no kept triangle uses keeps an index past
-        // `interior`, so reading its position panics.
-        let mut grid_ids = vec![PatchVertex::Local(u32::MAX); candidates.len()];
+        // By candidate: `None` for one no kept triangle uses.
+        let mut grid_ids: Vec<Option<PatchVertex>> = vec![None; candidates.len()];
         for &k in &used {
             let (u, v) = candidates[k];
             #[allow(clippy::cast_possible_truncation)]
             let id = PatchVertex::Local(interior.len() as u32);
             interior.push(surface.eval(u, v));
-            grid_ids[k] = id;
+            grid_ids[k] = Some(id);
         }
         // Pass 2: emit and certify.
         //
@@ -1578,7 +1574,12 @@ impl TrimmedFace<'_> {
                 corners[k] = Corner {
                     id: match slot {
                         Slot::Boundary(id) => PatchVertex::Shared(id),
-                        Slot::Grid(c) => grid_ids[c],
+                        Slot::Grid(c) => grid_ids[c].unwrap_or_else(|| {
+                            unreachable!(
+                                "grid point {c} is a kept triangle's corner, and pass 1 \
+                                 numbered every one of those"
+                            )
+                        }),
                     },
                     uv: [u, v],
                 };

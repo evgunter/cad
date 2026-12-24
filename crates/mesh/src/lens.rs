@@ -321,10 +321,12 @@ const RUN: usize = 8;
 
 /// **A face's boundary points**, each once, in the walk's order, and the
 /// tree a chord's lens region finds them through. The tree's items are
-/// runs of at most [`RUN`] consecutive points of one edge's chain, which
-/// stand near one another as a loop's edges need not, so it is built over
-/// a fraction of the points; what a region is answered with is read off
-/// each point's own box, so no run is seen from outside.
+/// runs of at most [`RUN`] consecutive points, so it is built over a
+/// fraction of the points. A run stays within one edge's chain, whose
+/// consecutive points are near one another, so its box is small; the next
+/// edge of the walk may be on another loop, across the face. What a region
+/// is answered with is read off each point's own box, so no run is seen
+/// from outside.
 struct Boundary {
     points: Vec<(Id, Point3<f64>)>,
     /// Each point's box: itself, or the poison box where a coordinate does

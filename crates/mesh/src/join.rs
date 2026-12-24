@@ -119,7 +119,7 @@ impl Book {
             let t = ids[n.tri as usize].map(PatchVertex::shared);
             uses.extend(shared_sides(t).map(|s| (s, i)));
         }
-        uses.sort_unstable_by_key(|&((a, b), _)| (u64::from(a) << 32) | u64::from(b));
+        uses.sort_unstable_by_key(|&(side, _)| side);
         let mut inside = vec![false; self.noted.len()];
         for of_side in uses.chunk_by(|a, b| a.0 == b.0) {
             if of_side.len() >= 2 {
@@ -168,8 +168,8 @@ impl Book {
 /// seam points' far copies uses that pair past twice with no fold of its
 /// own. Nothing here shows a valid body cannot reach that, so the face
 /// refuses, typed, as one whose triangulation cannot be joined, rather
-/// than reaching
-/// `tessellate::joined`'s check, which reports a lane's own bug.
+/// than reaching `tessellate::joined`'s check, which reports a lane's own
+/// bug.
 pub(crate) fn census(
     faces: &[(FaceKey, Vec<[Option<u32>; 3]>)],
     chords: &[(Side, [FaceKey; 2])],
@@ -196,8 +196,9 @@ pub(crate) fn census(
     // twice that a rule below names, a side its own chord carries among
     // them until the end.
     let mut wanted: Vec<(usize, Side)> = Vec::new();
-    let twice = |uses: &[(Side, usize)], wanted: &mut Vec<(usize, Side)>| {
-        for of_one_face in uses.chunk_by(|a, b| a == b) {
+    // Wants each side of a stretch of `uses` that a face uses exactly twice.
+    let mut want_used_twice = |stretch: &[(Side, usize)]| {
+        for of_one_face in stretch.chunk_by(|a, b| a == b) {
             if let [(s, i), _] = *of_one_face {
                 wanted.push((i, s));
             }
@@ -205,21 +206,21 @@ pub(crate) fn census(
     };
     for of_side in uses.chunk_by(|a, b| a.0 == b.0) {
         if crate::validate::EdgeUses::past(of_side.len()) {
-            twice(of_side, &mut wanted);
+            want_used_twice(of_side);
         }
     }
     for (i, t) in paired(faces, chords) {
         for s in shared_sides(t.map(Some)) {
             let from = uses.partition_point(|&u| u < (s, i));
             let to = from + uses[from..].partition_point(|&u| u == (s, i));
-            twice(&uses[from..to], &mut wanted);
+            want_used_twice(&uses[from..to]);
         }
     }
     #[cfg(test)]
     if tests::FORCED.with(core::cell::Cell::get) {
         // Rows through `split` on every lane: every side every face has
         // inside is split, as if every face across made it.
-        twice(&uses, &mut wanted);
+        want_used_twice(&uses);
     }
     let mut split: HashMap<FaceKey, Vec<Side>> = HashMap::new();
     if wanted.is_empty() {
@@ -246,6 +247,7 @@ pub(crate) fn census(
 /// **The pair trigger's triangles** ([`census`]), each beside its face's
 /// place in `faces`: face F's triangles all of whose corners are chord
 /// points F shares with one face G, where G has such a triangle toward F.
+/// A pair of faces' triangles stand together, in no order past that.
 fn paired(
     faces: &[(FaceKey, Vec<[Option<u32>; 3]>)],
     chords: &[(Side, [FaceKey; 2])],
@@ -279,7 +281,7 @@ fn paired(
             }
         }
     }
-    toward.sort_unstable();
+    toward.sort_unstable_by_key(|&(pair, ..)| pair);
     toward
         .chunk_by(|x, y| x.0 == y.0)
         .filter(|of_pair| of_pair.iter().any(|&(_, i, _)| i != of_pair[0].1))

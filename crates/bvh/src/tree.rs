@@ -174,9 +174,11 @@ impl Bvh {
     /// of the caller's own members, the item's box holding every member's:
     /// `members` names the ones of a hit group the caller hands on, in the
     /// caller's indices, and those are the candidates answered and marked.
-    /// The groups are not. Groups come in ascending input order, so the
-    /// answer is ascending where the members of each group are and the
-    /// groups are consecutive.
+    /// The groups are not. `members` may leave out only a member whose own
+    /// box misses `query` ([`Aabb::overlaps`]), so that the answer is the
+    /// superset the crate promises. Groups come in ascending input order,
+    /// so the answer is ascending where the members of each group are and
+    /// the groups are consecutive.
     pub fn overlapping_members<I: IntoIterator<Item = usize>>(
         &self,
         site: QuerySite,
