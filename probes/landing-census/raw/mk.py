@@ -162,7 +162,7 @@ rows.append(['b','LUNE-ELLIPSE','slow set','sweep::all rim_star_nodes::flat_face
 for r in rows:
     if '::a_prism_crossing_a_face_half_a_band' in r[3]: r[8]+='; the same on the plain gate'
     if '::a_cubic_prism_crossing_a_face' in r[3]: r[8]+='; at 1e-6 no answer on the plain gate either, and at 1e-12 not run on it'
-rows.append(['b','PLANE-WALL-INTERVAL','slow set','sweep::all self_intersection_proves_injectivity::a_node_of_one_shared_arc_is_parted_by_its_pencil','default','PR 10266, d0241c1564, told by the orchestrator, 2026-12-24','Departure at Edge','Cylinder Plane','new on main; at Interval alone, the rod less the foot, 12v3/13v3 at Edge(27v1); main\'s own question refuses the body too and the test pins that, but the gate refuses it in the subtraction; row embedcorner/a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval'])
+rows.append(['b','PLANE-WALL-INTERVAL','slow set','sweep::all self_intersection_proves_injectivity::a_node_of_one_shared_arc_is_parted_by_its_pencil','default','PR 10266, d0241c1564, and the gate tip ac6cd8c0a6, 2026-12-24','Departure at Edge','Cylinder Plane','new on main; at Interval alone, the rod less the foot, 12v3/13v3 at Edge(27v1); main\'s own question refuses the body too and the test pins that, but the gate refuses it in the subtraction; row embedcorner/a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval'])
 K94='PR 9894 kernel job 158300828382 (merged gate eb80d42a811)'
 for r in rows:
     if 'a_thin_lemons_lune_and_half' in r[3]: r[4]='default/1e-6'; r[5]+='; '+K94
