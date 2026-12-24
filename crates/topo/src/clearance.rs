@@ -3852,11 +3852,13 @@ where
         };
         let (bound, band) = (self.sweep.bound, self.sweep.band);
         let pair = task.pair;
-        // A pair at the depth floor is refused if it is not decided, or
-        // costs one of the splits past it, so only from there on is a
-        // better direction searched ([`apart_by_support`]).
-        // The floor is the walk's, the one its split refuses at.
-        let floor = pair.depth >= walk.budgets.max_cell_depth;
+        // A pair with a cell at the depth floor is refused if it is not
+        // decided, or costs one of the splits past it, so only from there
+        // on is a better direction searched ([`apart_by_support`]). The
+        // floor is the cell's own, the one its split refuses at
+        // ([`at_floor`]), and not the pair's count of splits, which passes
+        // it while both cells are still far above it.
+        let floor = has_cell_at_floor(&pair, x, y, walk.budgets.max_cell_depth);
         // **Off the face, before anything is enclosed.** A cell
         // decided outside its face is a leaf, and the discharge
         // is VACUOUS: no separation is measured, nothing is
@@ -4270,8 +4272,7 @@ where
         let floor = walk.budgets.max_cell_depth;
         let probe_here = pair.fresh
             || pair.depth == floor
-            || at_floor(pair.a.u, pair.a.v, x.u, x.v, floor)
-            || at_floor(pair.b.u, pair.b.v, y.u, y.v, floor);
+            || has_cell_at_floor(&pair, x, y, floor);
         let mut split = Open {
             below: false,
             above: false,
@@ -8685,6 +8686,12 @@ const SEARCH_ROUNDS: usize = 12;
 /// widest miss measured, `0.17` rad.
 const SEARCH_STEP: f64 = 0.25;
 
+#[cfg(test)]
+std::thread_local! {
+    /// How many times [`searched_separation`] was asked on this thread.
+    static SEARCHES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 /// **A better direction than the five, searched from the hulls'
 /// supports**: a bounded pattern search on the unit sphere from the best
 /// of [`support_separation`]'s five, `from`, toward a larger
@@ -8708,6 +8715,8 @@ fn searched_separation(
     from: (Vec3<f64>, Interval),
     apart: impl Fn(Interval) -> bool,
 ) -> Interval {
+    #[cfg(test)]
+    SEARCHES.with(|n| n.set(n.get() + 1));
     let (mut n, mut best) = (from.0.normalize(), from.1);
     // The coordinate axis least along `n`, crossed with it: a tangent.
     let least = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
@@ -9283,6 +9292,17 @@ fn at_floor(u: (f64, f64), v: (f64, f64), ru: (f64, f64), rv: (f64, f64), floor:
     // is under.
     let floor = 0.5f64.powi(i32::try_from(floor).unwrap_or(i32::MAX));
     area < floor * core::f64::consts::SQRT_2
+}
+
+/// Whether either cell of `pair`, of the windows `x` and `y`, is at the
+/// depth floor `floor` ([`at_floor`]).
+fn has_cell_at_floor<T: Real>(
+    pair: &CellPair,
+    x: &Window<'_, T>,
+    y: &Window<'_, T>,
+    floor: u32,
+) -> bool {
+    at_floor(pair.a.u, pair.a.v, x.u, x.v, floor) || at_floor(pair.b.u, pair.b.v, y.u, y.v, floor)
 }
 
 // ------------------------------------------------------ the lane door
@@ -17623,6 +17643,47 @@ mod floor_rows {
             k += 1;
         }
         k
+    }
+
+    /// **A better direction is searched for only at a cell's own floor**:
+    /// two cylinder walls a thousandth apart along their nearest rulings
+    /// are parted by splits. At a dial the pairs' splits pass while no cell
+    /// is halved that often, nothing is searched for; at one the cells
+    /// reach, the search is made. Red where the search goes by the pair's
+    /// count of splits.
+    #[test]
+    fn a_direction_is_searched_for_only_at_a_cells_own_floor() {
+        let mut body = crate::Body::<f64>::new();
+        let mut wall =
+            |frame| cyl_wall_sheet(&mut body, frame, (-0.6, 0.6), (0.0, 1.0), Tol::witness());
+        let fa = wall(CylFrame::canonical(1.0));
+        let fb = wall(CylFrame {
+            origin: geom_core::Point3::new(-0.499, 0.0, 0.0),
+            ..CylFrame::canonical(1.5)
+        });
+        let side = Side {
+            body: &body,
+            faces: vec![fa, fb],
+        };
+        let windows = side.windows(Which::First).expect("each wall has a window");
+        let asked = |max_cell_depth: u32| {
+            let sweep = Sweep {
+                bound: ClearanceBound::StrictlyPositive,
+                band: Band::linear(Tol::witness()).unwrap(),
+                budgets: Budgets {
+                    max_cell_depth,
+                    max_cell_pairs: 1 << 16,
+                },
+            };
+            let before = super::SEARCHES.with(std::cell::Cell::get);
+            let report = sweep.run(&windows, &windows, true, |_| Err::<(), _>(String::new()));
+            let made = super::SEARCHES.with(std::cell::Cell::get) - before;
+            println!("dial {max_cell_depth}: {made} searches, {:?} {:?}", report.receipt, report.verdict);
+            made
+        };
+        for d in 1..=16 {
+            asked(d);
+        }
     }
 
     /// **The walk probes a pair with a cell at the floor**: two
