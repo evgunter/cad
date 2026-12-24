@@ -141,7 +141,9 @@
 //!
 //! Every decision goes through the one `k_stats` funnel at a named
 //! predicate with a [`Margin`] door. The distance test decides at
-//! five: `ClearanceRead::Margin` (`d − c`, metres minus metres) and
+//! five: `ClearanceRead::Margin` (how far `d` stands on the allowed side
+//! of the bound, `d − c` for `≥` and `c − d` for `≤`, read one-sided:
+//! [`Ask::reading_at`]) and
 //! `ClearanceRead::SelfGap` (`d`, the separation a cell pair that does
 //! not touch in M must classify strictly positive) on the cells' boxes,
 //! and, where the box margin is indeterminate, three on lower bounds of
@@ -182,14 +184,14 @@ use std::rc::Rc;
 use bvh::{Aabb, Bvh};
 use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
-use geom_brep::descent::{Descent, Stop};
 use geom_brep::{Channel, ChartAxis, Pcurve};
 use geom_core::decision::Escalation;
+use geom_core::descent::{Descent, Stop};
 use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
-use geom_core::k_stats::{self, decide};
+use geom_core::k_stats::{self, Kept, decide, decide_bound};
 use geom_core::{
-    Band, Bounds, CertifiedBounds, Decide, Ends, Margin, NonzeroSign, Point2, Point3, Real,
-    RigidMotion, Sign, Vec3,
+    Band, Bounds, CertifiedBounds, Decide, Ends, Margin, Point2, Point3, Real, RigidMotion, Sign,
+    Vec3,
 };
 
 use crate::Body;
@@ -205,7 +207,6 @@ use crate::injective::{
     self, Axis, Boundary, Iso, Local, Near, Outcome, Piece, Refine, Rim, Shared, Use, full_turn,
 };
 use crate::live::{BoundaryMember, FaceView, proven};
-use crate::validate::definitely_positive;
 use geom_brep::LiftedImage;
 use lift::{Lift, certified_lift};
 
@@ -279,9 +280,11 @@ geom_core::decisions! {
     pub enum ClearanceRead {
         /// Two cells' separation clears the requested distance.
         ///
-        /// The clearance comparison — the separation enclosure
-        /// between two domain cells minus the requested clearance,
-        /// in metres against the linear band.
+        /// The clearance comparison — how far the separation
+        /// enclosure between two domain cells stands on the allowed
+        /// side of the requested clearance (`d − c` for `≥`, `c − d`
+        /// for `≤`), in metres against the linear band, read one-sided
+        /// ([`Ask::reading_at`]).
         Margin,
         /// Two cells of one boundary are apart.
         ///
@@ -312,11 +315,11 @@ geom_core::decisions! {
         /// between two domain cells, read off their supports along
         /// one direction, minus the requested clearance (`0` for
         /// the strict question), in metres against the linear band.
-        /// A [`Sign::Positive`] discharges the pair under either
-        /// bound, and under a non-strict lower bound so does a margin
-        /// read one-sided as Zero (DESIGN `[verdicts.bound]`): the
-        /// comparand bounds the separation from below only, so a
-        /// `Zero` here is no coincidence and no violation.
+        /// Read by the one sign table ([`Ask::reading_at`]), and only
+        /// its [`Reading::Clear`], which discharges the pair of that
+        /// bound: the comparand bounds the separation from below only,
+        /// so a gap short of the bound is no coincidence and no
+        /// violation.
         SupportGap,
         /// Two faces' depths about one site clear it.
         ///
@@ -353,6 +356,8 @@ struct FaceRead<'a> {
     face: FaceKey,
     surface: &'a Surface<Interval>,
     boundary: &'a Boundary,
+    /// The carrier's singular set ([`Window::singular`]).
+    singular: &'a [SingularLine],
     root: Cell,
     posed: bool,
     side_b: bool,
@@ -388,7 +393,7 @@ enum RegionAnswer {
     Station(Option<FaceContainment>),
     Part(PartGap),
     Path(bool),
-    Free(bool),
+    Free(Option<crate::cell_region::ClearedBy>),
 }
 
 /// **A [`RegionAsk`] of window `w`, `index` of its side, answered**
@@ -493,11 +498,15 @@ impl Regions<'_> {
 
     /// Whether the set `near` of the face `of`'s carrier lies on one side of
     /// the trim ([`RegionMemo::free`]).
-    fn free(&mut self, of: &FaceRead<'_>, near: crate::cell_region::Near) -> bool {
-        matches!(
-            (self.read)(of, RegionAsk::Free(Box::new(near))),
-            RegionAnswer::Free(true)
-        )
+    fn free(
+        &mut self,
+        of: &FaceRead<'_>,
+        near: crate::cell_region::Near,
+    ) -> Option<crate::cell_region::ClearedBy> {
+        match (self.read)(of, RegionAsk::Free(Box::new(near))) {
+            RegionAnswer::Free(by) => by,
+            _ => None,
+        }
     }
 
     /// Which side of the trim the face `of`'s station `uv` lies on, in a
@@ -519,13 +528,13 @@ impl Regions<'_> {
     }
 }
 
-/// **The two asks of a pair of faces, alone** (test support): the pair's
+/// **The asks of a pair of faces, alone** (test support): the pair's
 /// windows, what they share, and [`part_distance::ask`] over a fresh
 /// region memo at the band, with no walk; `Err` where a window is not
 /// built. One door per scalar, so no bound is spelled for it.
 #[cfg(test)]
 pub(crate) trait AsksOf {
-    /// The two asks of `faces` of this body at `band`.
+    /// The asks of `faces` of this body at `band`.
     fn asks_of(
         &self,
         faces: [FaceKey; 2],
@@ -554,6 +563,7 @@ macro_rules! asks_of_at {
                 Ok(part_distance::ask(
                     (&x.face_read(false), &y.face_read(true)),
                     &sh,
+                    part_distance::RestAsk::at::<$t>(),
                     &mut Regions { read: &mut read },
                     band,
                 ))
@@ -619,7 +629,9 @@ macro_rules! rests_of_at {
 
 /// Each face's rests against the other, over two windows: the heads by
 /// [`part_distance::split`], and the rest asked as a part is, stopped at
-/// the band after `stall` idle cuts in a row.
+/// the band after `stall` idle cuts in a row. It reads every rest and is not
+/// [`part_distance::ask`], which ends at the first that refuses: a row on it
+/// tests the readings, and a row on [`AsksOf`] the asking.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
 // bracket; the bound carries the windows to the region memo, which reads them
 #[cfg(test)]
@@ -762,6 +774,7 @@ impl<'w, T: Real> Window<'w, T> {
             face: self.face,
             surface: &self.surface,
             boundary: &self.boundary,
+            singular: &self.singular,
             root: Cell::of(self),
             posed: self.placed.is_some(),
             side_b,
@@ -854,7 +867,8 @@ pub const DEFAULT_MAX_MIN_SEP_PAIRS: usize = 512;
 #[derive(Debug, Clone, Copy)]
 pub enum ClearanceBound {
     /// `separation ≥ lo`, non-strict: a separation equal to the bound
-    /// at the run's tolerance HOLDS.
+    /// at the run's tolerance HOLDS, as does any above it, however near
+    /// ([`Ask::reading_at`]).
     AtLeast(Interval),
     /// `separation ≤ hi`, non-strict: it holds when one verified pair
     /// of face points lies within `hi`, and is violated when every cell
@@ -923,9 +937,12 @@ impl ClearanceBound {
         }
     }
 
-    /// Whether a definite `Zero` against the lower bound discharges
-    /// (see the two site docs).
-    pub fn zero_discharges(self) -> bool {
+    /// Whether this is a claim on a bound, read with the band past the
+    /// bound alone (DESIGN `[verdicts.bound]`): the separation is on the
+    /// allowed side of it, or within the band's zero past it. The strict
+    /// question is the one that is not, and there a separation within the
+    /// band's zero answers it (see the two site docs).
+    pub fn reads_one_sided(self) -> bool {
         !matches!(self, Self::StrictlyPositive)
     }
 }
@@ -970,38 +987,67 @@ impl Ask {
     }
 
     /// **The one sign table**: a separation `d` read against this
-    /// question at its bound's funnel site with the run's band. A lower
-    /// bound is answered (violated) below it, and at it too for the
-    /// strict question, whose `Zero` is a coincidence; an upper bound is
-    /// answered (proved) at or below it. Both the sweep's reading of a
-    /// cell pair's enclosure ([`Bound::read`]) and a verifier's reading
-    /// of the pair it found ([`Self::confirms`]) are this table.
-    ///
-    /// A non-strict bound is read one-sided ([`decide_one_sided`]): a
-    /// separation at a lower bound over part of the pair and above it
-    /// over the rest is clear of it, and one at an upper bound over part
-    /// and within it over the rest answers it. The strict question keeps
-    /// the whole band, since a coincidence and a gap answer it
-    /// differently.
+    /// question at its bound's funnel site with the run's band
+    /// ([`Self::reading_at`]).
     fn reading(self, d: Interval, band: Band) -> Reading {
-        let site = self.as_bound().predicate();
-        let margin = d - self.bound();
+        self.reading_at(self.as_bound().predicate(), d, band)
+    }
+
+    /// [`Self::reading`]'s table at the funnel site `site`: the bound's
+    /// own, or that of a lower bound on the separation, whose
+    /// [`Reading::Clear`] alone says anything of the pair
+    /// ([`Self::cleared_from_below`]). With `p` how far `d` is past the
+    /// bound on the side that breaks it, `ε` the band's zero and `Kε` its
+    /// escalation, at every member of the enclosures:
+    ///
+    /// | the claim | `Clear` | `Answers` |
+    /// | --- | --- | --- |
+    /// | `d ≥ c` (`Below`), `p = c − d` | it holds: `p ≤ ε` | it is broken: `p ≥ Kε` |
+    /// | `d ≤ c` (`Within`), `p = d − c` | it is broken: `p ≥ Kε` | it holds: `p ≤ ε` |
+    /// | `d > c` (`Below`, `strict`) | `d − c ≥ Kε` | `d − c ≤ ε` |
+    ///
+    /// and [`Reading::Undecided`] otherwise. A claim on a bound is read
+    /// one-sided ([`decide_bound`], DESIGN `[verdicts.bound]`): short of
+    /// the bound it holds, however near. The strict question is not one,
+    /// since a separation of zero and a definite one answer it
+    /// differently, so it keeps the band on both sides ([`decide`]).
+    ///
+    /// Both the sweep's reading of a cell pair's enclosure
+    /// ([`Bound::read`]) and a verifier's reading of the pair it found
+    /// ([`Self::confirms`]) are this table.
+    fn reading_at(self, site: ClearanceRead, d: Interval, band: Band) -> Reading {
         let read = match self {
-            Self::Below { strict: true, .. } => decide(site, Margin::of(margin), band),
-            Self::Below { strict: false, .. } => {
-                decide_one_sided(site, margin, NonzeroSign::Negative, band)
+            Self::Below {
+                bound,
+                strict: true,
+            } => decide(site, Margin::of(d - bound), band).map(|sign| match sign {
+                Sign::Positive => Reading::Clear,
+                Sign::Zero | Sign::Negative => Reading::Answers,
+            }),
+            Self::Below { bound, .. } => {
+                decide_bound(site, Margin::of(d - bound), band).map(|kept| match kept {
+                    Kept::Holds => Reading::Clear,
+                    Kept::Fails => Reading::Answers,
+                })
             }
-            Self::Within { .. } => decide_one_sided(site, margin, NonzeroSign::Positive, band),
+            Self::Within { bound } => {
+                decide_bound(site, Margin::of(bound - d), band).map(|kept| match kept {
+                    Kept::Holds => Reading::Answers,
+                    Kept::Fails => Reading::Clear,
+                })
+            }
         };
-        match read {
-            Err(source) => Reading::Undecided(source.erased()),
-            Ok(sign) => match (self, sign) {
-                (Self::Below { .. }, Sign::Negative)
-                | (Self::Below { strict: true, .. }, Sign::Zero)
-                | (Self::Within { .. }, Sign::Negative | Sign::Zero) => Reading::Answers,
-                (Self::Below { .. } | Self::Within { .. }, _) => Reading::Clear,
-            },
-        }
+        read.unwrap_or_else(|source| Reading::Undecided(source.erased()))
+    }
+
+    /// **Whether a lower bound `gap` on a pair's separation puts the pair
+    /// clear of this question**: [`Self::reading`]'s `Clear`, read at the
+    /// funnel site of the lower bound's own margin. Each arm that is
+    /// `Clear` stays so at a larger separation, so the gap's answer is
+    /// the pair's. No other reading of a gap says anything: it bounds the
+    /// separation from nowhere above.
+    fn cleared_from_below(self, site: ClearanceRead, gap: Interval, band: Band) -> bool {
+        matches!(self.reading_at(site, gap, band), Reading::Clear)
     }
 
     /// **Whether a measured separation `d` answers this question**:
@@ -1025,93 +1071,14 @@ impl Ask {
     }
 }
 
-/// **A margin on a bound that Zero and definite answer alike, read
-/// one-sided** (DESIGN `[verdicts.bound]`): `margin`'s sign at `site`,
-/// and where the band leaves it open, the sign of its part on the side
-/// that `fails` alone (`min(margin, 0)` where a negative margin fails),
-/// which decided Zero answers as Zero does: no member of `margin` is
-/// past the bound by more than the band's zero, however far the others
-/// stand on the allowed side. What stays undecided keeps the whole
-/// margin's escalation.
-///
-/// One reading is recorded: the whole margin's verdict or escalation,
-/// or, where its part past the bound decides Zero, that verdict alone.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, superseded: the whole margin's escalation is superseded by its part \
-              past the bound deciding Zero, and that part's reading is dropped where it does \
-              not, the whole margin's standing for it (ledger row F17)"
-)]
-fn decide_one_sided<N: geom_core::decision::Names + Copy>(
-    site: N,
-    margin: Interval,
-    fails: NonzeroSign,
-    band: Band,
-) -> Result<Sign, N::Escalation> {
-    let (whole, whole_run) = k_stats::detached(|| decide(site, Margin::of(margin), band));
-    if whole.is_err() {
-        let zero = Interval::from_f64(0.0);
-        let past = match fails {
-            NonzeroSign::Negative => margin.min(zero),
-            NonzeroSign::Positive => margin.max(zero),
-        };
-        let (part, part_run) = k_stats::detached(|| decide(site, Margin::of(past), band));
-        if let Ok(Sign::Zero) = part {
-            drop(whole_run);
-            k_stats::splice(part_run);
-            return Ok(Sign::Zero);
-        }
-        drop(part_run);
-    }
-    k_stats::splice(whole_run);
-    whole
-}
-
-/// **What a lower bound on a separation is read against**: `c`, and
-/// whether a separation that reaches `c` within the band clears it. A
-/// non-strict lower bound does ([`decide_one_sided`]); the strict
-/// question and an upper bound are cleared only past `c`.
-#[derive(Debug, Clone, Copy)]
-struct Bar {
-    c: Interval,
-    at_clears: bool,
-}
-
-impl Bar {
-    /// Cleared only by a separation definitely past `c`.
-    fn past(c: Interval) -> Self {
-        Self {
-            c,
-            at_clears: false,
-        }
-    }
-
-    /// Cleared by a separation at `c` within the band too.
-    fn at(c: Interval) -> Self {
-        Self { c, at_clears: true }
-    }
-
-    /// The bar a pair is cleared of the lower bound `lo` by: at it,
-    /// unless the bound is strict.
-    fn lower(bound: ClearanceBound, lo: Interval) -> Self {
-        if bound.zero_discharges() {
-            Self::at(lo)
-        } else {
-            Self::past(lo)
-        }
-    }
-
-    /// Whether `gap`, a lower bound on the separation, clears this bar,
-    /// decided at `site`.
-    fn cleared_by(self, site: ClearanceRead, gap: Interval, band: Band) -> bool {
-        let margin = gap - self.c;
-        if self.at_clears {
-            matches!(
-                decide_one_sided(site, margin, NonzeroSign::Negative, band),
-                Ok(Sign::Positive | Sign::Zero)
-            )
-        } else {
-            definitely_positive(site, margin, band)
+#[cfg(test)]
+impl Ask {
+    /// The strict question at the exact bound `c`: whether a pair is past
+    /// it definitely, the band on both sides.
+    fn past(c: f64) -> Self {
+        Self::Below {
+            bound: Interval::from_f64(c),
+            strict: true,
         }
     }
 }
@@ -1395,10 +1362,10 @@ pub enum EngineRefusal {
         /// Its face on the second side.
         b: FaceKey,
         /// Where the injectivity question found it beside a cell the two
-        /// faces share: a part of one face's boundary that does not meet
-        /// that cell, within the band of it ([`NearPart`]). `None` where
-        /// the separation is of two cells that do not meet. Boxed, so the
-        /// refusal stays the size the walk's own sliver is.
+        /// faces share: a part of one face within the band of the other,
+        /// and which part ([`NearPart`]). `None` where the separation is of
+        /// two cells that do not meet. Boxed, so the refusal stays the size
+        /// the walk's own sliver is.
         near: Option<Box<NearPart>>,
     },
     /// **A least distance read at the band**: a bracket of it, refined
@@ -1413,11 +1380,11 @@ pub enum EngineRefusal {
     ///   pair on one axis, or no pair left to halve: weak evidence that
     ///   it would not narrow further.
     /// - **two faces that share an edge or a vertex** (`near` names the
-    ///   part), a part of one face's boundary off what they share against
-    ///   the other face ([`NearPart`]), whose reading stalled with its low
-    ///   end in the band (`part_distance::STALL_CUTS` idle cuts in a row).
-    ///   The two faces' own least distance is zero there; the bracket is
-    ///   the part's.
+    ///   part), a part of one face's boundary off what they share, or the
+    ///   rest of an edge that meets it, against the other face
+    ///   ([`NearPart`]), whose reading stalled with its low end in the band
+    ///   (`part_distance::STALL_CUTS` idle cuts in a row). The two faces'
+    ///   own least distance is zero there; the bracket is the part's.
     BandGap {
         /// The funnel site the bracket was read at.
         predicate: geom_core::Predicate,
@@ -1431,8 +1398,9 @@ pub enum EngineRefusal {
         /// far past it. The two faces' least distance where `near` is
         /// `None`; else the named part's least distance to the other face.
         separation: (f64, f64),
-        /// The part read, where the two faces share an edge or a vertex:
-        /// its [`NearPart::length`] is `separation`. `None` for two faces
+        /// The part read, where the two faces share an edge or a vertex
+        /// ([`StrangerPart::Edge`], [`StrangerPart::Vertex`] or
+        /// [`StrangerPart::Rest`]): its [`NearPart::length`] is `separation`. `None` for two faces
         /// that share nothing. Boxed, as [`Self::Sliver`]'s is.
         near: Option<Box<NearPart>>,
     },
@@ -1596,8 +1564,11 @@ pub enum EngineRefusal {
     /// **An upper bound the box decides only in part.** The closest
     /// pair of the cells' stations, its separation enclosed over every
     /// realization the lane covers ([`Enclosure::separation`]),
-    /// straddles the bound: within it at some realizations, past it at
-    /// others, as far as the enclosure can tell. Over a parameter box
+    /// reaches down to the bound and more than the band's zero past it: as
+    /// far as the enclosure can tell, within it at some realizations and
+    /// past it at others. That it is past it anywhere is not shown, since
+    /// the enclosure may be loose and the bound may vary over the box with
+    /// the separation. Over a parameter box
     /// `≤ c` is a claim about EVERY point of the box, and a pair within
     /// it at one point proves it there and nowhere else, so this is no
     /// verdict over the box: a caller that can narrow the box bisects
@@ -1767,10 +1738,15 @@ impl EngineRefusal {
                 first(f)?;
                 write!(f, " and face {b:?} of ")?;
                 second(f)?;
+                // A bound is undecided past it alone ([`Ask::reading_at`]).
+                let at = if *predicate == ClearanceRead::Margin.erased() {
+                    "is past its bound by a length wholly"
+                } else {
+                    "sits wholly"
+                };
                 write!(
                     f,
-                    " sits wholly inside {predicate}'s ambiguity band, so no refinement can \
-                     decide it"
+                    " {at} inside {predicate}'s ambiguity band, so no refinement can decide it"
                 )
             }
             Self::Sliver {
@@ -1794,14 +1770,21 @@ impl EngineRefusal {
                         n.length.0,
                         n.length.1
                     )
+                } else if let StrangerPart::WholeEdge(edge) = n.stranger {
+                    write!(
+                        f,
+                        ", the edge {edge:?} of the {} face, which meets the shared cell, was \
+                         decided within {:e} of the other face at every point of it, which \
+                         {predicate} does not decide past its band",
+                        n.of.name(),
+                        n.length.1
+                    )
                 } else {
                     write!(
                         f,
-                        ", a point of the part {:?} of the {} face was found {:e} to {:e} from \
-                         a point of the other face, a distance {predicate} does not decide past \
-                         its band",
-                        n.stranger,
-                        n.of.name(),
+                        ", a point of {} was found {:e} to {:e} from a point of the other \
+                         face, a distance {predicate} does not decide past its band",
+                        n.stranger.on(n.of),
                         n.length.0,
                         n.length.1
                     )
@@ -1820,11 +1803,10 @@ impl EngineRefusal {
                 second(f)?;
                 write!(
                     f,
-                    ", the least distance of the part {:?} of the {} face to the other face lies \
-                     in [{:e}, {:e}] m, its lower end inside {predicate}'s ambiguity band when its \
-                     refinement stalled, so the band decided nothing of it",
-                    n.stranger,
-                    n.of.name(),
+                    ", the least distance of {} to the other face lies in [{:e}, {:e}] m, its \
+                     lower end inside {predicate}'s ambiguity band when its refinement stalled, \
+                     so the band decided nothing of it",
+                    n.stranger.on(n.of),
                     n.length.0,
                     n.length.1
                 )
@@ -1861,11 +1843,10 @@ impl EngineRefusal {
                 second(f)?;
                 write!(
                     f,
-                    ", the least distance of the part {:?} of the {} face to the other face lies \
-                     in [{:e}, {:e}] m, which {predicate}'s ambiguity band does not decide, after \
-                     {max_bracket_pairs} cuts, its budget",
-                    n.stranger,
-                    n.of.name(),
+                    ", the least distance of {} to the other face lies in [{:e}, {:e}] m, which \
+                     {predicate}'s ambiguity band does not decide, after {max_bracket_pairs} \
+                     cuts, its budget",
+                    n.stranger.on(n.of),
                     n.length.0,
                     n.length.1
                 )
@@ -1922,14 +1903,42 @@ impl EngineRefusal {
                              f64 grid itself is the bound",
                         )
                     }
-                    CellBudget::RunFloor => {
+                    CellBudget::RunFloor { of, stranger } => {
                         f.write_str("beside a cell shared by ")?;
                         pair(f)?;
-                        f.write_str(
-                            ", the distance from a part of one face's boundary that does not \
-                             meet it to the other face reached a piece and a cell neither of \
-                             which halves, so the f64 grid itself is the bound, and is still \
-                             neither past the band nor within it",
+                        write!(
+                            f,
+                            ", the distance of {} to the other face reached a piece and a cell \
+                             neither of which halves, so the f64 grid itself is the bound, and \
+                             is still neither past the band nor within it",
+                            stranger.on(*of)
+                        )
+                    }
+                    CellBudget::HeadCuts {
+                        edge,
+                        reached,
+                        max_run_cuts,
+                    } => {
+                        f.write_str("beside a cell shared by ")?;
+                        pair(f)?;
+                        write!(
+                            f,
+                            ", the edge {edge:?}, which meets it, was followed {reached:e} m \
+                             from it, where it is still within the band of the other face, in \
+                             {max_run_cuts} cuts, its budget, and where it leaves the band is \
+                             not decided"
+                        )
+                    }
+                    CellBudget::HeadFloor { edge, reached } => {
+                        f.write_str("beside a cell shared by ")?;
+                        pair(f)?;
+                        write!(
+                            f,
+                            ", the edge {edge:?}, which meets it, was followed {reached:e} m \
+                             from it, where it is still within the band of the other face, \
+                             until it no longer went on, its next piece undecided at the least \
+                             length the reading cuts to, and where it leaves the band is not \
+                             decided"
                         )
                     }
                     CellBudget::WitnessCells { max_witness_cells } => {
@@ -1992,9 +2001,9 @@ impl EngineRefusal {
                 second(f)?;
                 write!(
                     f,
-                    " reaches [{}, {}] over the parameter box, within the upper bound at some \
-                     of its points and past it at others, so the box does not decide it; a \
-                     narrower box can",
+                    " reaches [{}, {}] over the parameter box: it may be within the upper bound \
+                     at some of its points and past it at others, so the box does not decide it; \
+                     a narrower box may",
                     separation.0, separation.1
                 )
             }
@@ -2207,35 +2216,53 @@ impl core::fmt::Display for MinSeparationRefusal {
 
 impl core::error::Error for MinSeparationRefusal {}
 
-/// **A part of a face found within the band of another face it shares
-/// a cell with** ([`EngineRefusal::Sliver`]): beside the shared cell, a
-/// part of one face's boundary that does not meet it (a stranger) was
-/// found at a distance from the other face that is not decided past the
-/// band.
+/// **A part of a face not decided past the band of another face it shares
+/// a cell with** ([`EngineRefusal::Sliver`], [`EngineRefusal::BandGap`],
+/// [`EngineRefusal::BracketBudget`]). [`StrangerPart`] says what the part
+/// is, and so whether it meets the shared cell.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NearPart {
     /// The cell the two faces share.
     pub shared: SharedCell,
-    /// The side whose face the stranger bounds.
+    /// The side whose face the part is of.
     pub of: Which,
-    /// The stranger.
+    /// The part.
     pub stranger: StrangerPart,
-    /// The distance between the two points found, one on the stranger
-    /// and one on the other face, `(lo, hi)`: a distance from above of
-    /// the stranger's least, not the least itself. For a
-    /// [`StrangerPart::Face`], how far that face's farthest point stands
-    /// from the other face: from below, a station on it; from above, the
-    /// greatest bound a cell of it was decided within.
+    /// A distance between the part and the other face, `(lo, hi)` in
+    /// metres. Which one:
+    /// - in a [`EngineRefusal::Sliver`], for an edge, a vertex or a rest:
+    ///   between the two points found, one on the part and one on the other
+    ///   face, a distance from above of the part's least and not the least
+    ///   itself;
+    /// - in a [`EngineRefusal::BandGap`] or a
+    ///   [`EngineRefusal::BracketBudget`]: the bracket of the part's least.
+    ///   A rest's is of the rest alone, its edge's own least being zero;
+    /// - for a [`StrangerPart::WholeEdge`]: zero, and the level every point
+    ///   of the edge was decided within;
+    /// - for a [`StrangerPart::Face`]: how far that face's farthest point
+    ///   stands from the other face, from below by a station on it, and
+    ///   from above by the greatest bound a cell of it was decided within.
     pub length: (f64, f64),
 }
 
-/// A part of a face's boundary, by key ([`NearPart`]).
+/// A part of a face beside what it shares with another, by key
+/// ([`NearPart`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StrangerPart {
-    /// An edge.
+    /// An edge that does not meet what the two faces share.
     Edge(EdgeKey),
-    /// A vertex.
+    /// A vertex that does not lie on it.
     Vertex(VertexKey),
+    /// **The rest of an edge that meets what the two faces share**: what is
+    /// left of it past the stretch at each such end that stays within the
+    /// band and ε of the other face (its head). It does not meet what they
+    /// share, though its edge does.
+    Rest(EdgeKey),
+    /// A whole edge that meets what the two faces share, every point of it
+    /// decided within the band and ε of the other face, so none of it is
+    /// past the band (DESIGN `[topology.tiers]`: "an edge with no rest
+    /// refuses").
+    WholeEdge(EdgeKey),
     /// A whole face with no part off what it shares with the other,
     /// every point of it decided within the band of the other face
     /// (DESIGN `[topology.tiers]`: "a face refuses as within the band
@@ -2246,8 +2273,37 @@ pub enum StrangerPart {
     Face(FaceKey),
 }
 
+impl StrangerPart {
+    /// The part in words, of the face on the side `of`.
+    fn on(self, of: Which) -> impl core::fmt::Display {
+        core::fmt::from_fn(move |f| {
+            let of = of.name();
+            match self {
+                Self::Edge(e) => write!(
+                    f,
+                    "the edge {e:?} of the {of} face, which does not meet the shared cell,"
+                ),
+                Self::Vertex(v) => write!(
+                    f,
+                    "the vertex {v:?} of the {of} face, which is not on the shared cell,"
+                ),
+                Self::Rest(e) => write!(
+                    f,
+                    "the rest of the edge {e:?} of the {of} face, which meets the shared cell, \
+                     past where it is within the band beside that cell,"
+                ),
+                Self::WholeEdge(e) => write!(
+                    f,
+                    "the whole edge {e:?} of the {of} face, which meets the shared cell,"
+                ),
+                Self::Face(k) => write!(f, "the whole {of} face {k:?}"),
+            }
+        })
+    }
+}
+
 /// Which bound stopped the subdivision.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CellBudget {
     /// One cell pair's split would have halved a cell at the depth floor
     /// ([`Budgets::max_cell_depth`]), and past it where the question may
@@ -2268,14 +2324,41 @@ pub enum CellBudget {
     /// a budget does not move it.
     Resolution,
     /// The injectivity question's part reading beside a shared cell, a
-    /// bracket of the distance from a part of one face's boundary that
-    /// does not meet the cell to the other face, stopped at the cutter's
-    /// floor before its own budget ([`EngineRefusal::BracketBudget`]):
+    /// bracket of the distance from `stranger` to the other face, stopped
+    /// at the cutter's floor before its own budget ([`EngineRefusal::BracketBudget`]):
     /// neither the piece of the part nor the cell of the face it
     /// was read against halves (its midpoint lands on an end), so the
     /// `f64` grid itself is the bound, and the bracket is still neither
     /// past the band nor within it.
-    RunFloor,
+    RunFloor {
+        /// The side whose face the part is of.
+        of: Which,
+        /// The part read: an edge, a vertex or an edge's rest.
+        stranger: StrangerPart,
+    },
+    /// **An edge's reading from an end on what two faces share stopped on
+    /// its cuts**, at a point of the edge still within the band of the
+    /// other face (`docs/DESIGN.md` `[topology.tiers]`, an edge's head),
+    /// and what is left of the edge reads inside the band: whether the
+    /// edge comes back into the band, or never left it, is not decided.
+    HeadCuts {
+        /// The edge.
+        edge: EdgeKey,
+        /// How far from its end the reading reached, in metres.
+        reached: f64,
+        /// The bound.
+        max_run_cuts: u32,
+    },
+    /// The same reading stopped at such a point with no room left to cut
+    /// its next piece: the piece no longer halves on the `f64` grid, or is
+    /// undecided at a length so far under the band that it is not cut
+    /// further.
+    HeadFloor {
+        /// The edge.
+        edge: EdgeKey,
+        /// How far from its end the reading reached, in metres.
+        reached: f64,
+    },
     /// The injectivity question's wholeness search, for a face with no
     /// part off what it shares with the other, read this many of its
     /// cells, its budget, with cells still live that may hold a point of
@@ -3186,7 +3269,7 @@ impl Sweep {
                     }
                     continue;
                 }
-                // **Beside what two faces share, the two asks**, before any
+                // **Beside what two faces share, their asks**, before any
                 // cell of the pair is read ([`part_distance`]), and none once
                 // a refusal is held: the first is the one kept, and only the
                 // walk's crossing outranks it.
@@ -3199,6 +3282,7 @@ impl Sweep {
                     let asked = part_distance::ask(
                         (&x.face_read(false), &y.face_read(true)),
                         sh,
+                        part_distance::RestAsk::at::<T>(),
                         &mut Regions { read: &mut read },
                         self.band,
                     );
@@ -3388,7 +3472,7 @@ impl Floor {
 }
 
 /// Whether a split was of a cell at the depth floor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum Taken {
     Above,
     /// Past the floor, one of the question's [`Fine`] splits: without it
@@ -3615,14 +3699,15 @@ struct Open {
 
 /// One cell pair's separation read against one bound.
 enum Reading {
-    /// Definitely clear of the bound: at or above a lower bound (above
-    /// zero for the strict question), above an upper one.
+    /// Clear of the bound: a lower bound kept (definitely above zero for
+    /// the strict question), an upper one definitely passed.
     Clear,
-    /// Definitely on the bound's answering side: below a lower bound
-    /// (at zero too for the strict question), within an upper one. The
+    /// On the bound's answering side: a lower bound definitely broken (at
+    /// zero too for the strict question), an upper one kept. The
     /// verifier is offered the pair.
     Answers,
-    /// The band holds it.
+    /// The band holds it, past the bound (on either side of zero for the
+    /// strict question), or the enclosure reaches there.
     Undecided(geom_core::Indeterminate),
 }
 
@@ -3663,7 +3748,7 @@ impl<W, F> Bound<'_, W, F> {
                 .bound
                 .lower()
                 .unwrap_or_else(|| unreachable!("read only where a lower bound is examined")),
-            strict: !self.sweep.bound.zero_discharges(),
+            strict: !self.sweep.bound.reads_one_sided(),
         }
     }
 
@@ -3926,24 +4011,17 @@ where
             // enclosures are not enough — two carriers that hold
             // a shared edge only to rounding enclose it an ulp
             // apart, and the distance test reads that within the
-            // band, where only a certificate decides it. Read against
-            // the strict bound's own lower end, which is zero.
-            let c = bound
-                .lower()
-                .unwrap_or_else(|| unreachable!("the injectivity question is the strict bound's"));
+            // band, where only a certificate decides it.
+            let ask = self.below();
             let apart = matches!(
-                decide(
-                    bound.predicate(),
-                    Margin::of(separation(&pair.a.enc, &pair.b.enc) - c),
-                    band
-                ),
-                Ok(Sign::Positive)
+                ask.reading(separation(&pair.a.enc, &pair.b.enc), band),
+                Reading::Clear
             );
             let apart = apart || {
                 if meet || sh.is_empty() {
                     false
                 } else {
-                    let s = separated_by_support(pair, x, y, Bar::past(c), band, floor);
+                    let s = separated_by_support(pair, x, y, ask, band, floor);
                     along = Some(s);
                     s
                 }
@@ -3981,7 +4059,7 @@ where
                             &mut self.locals,
                             &task,
                             (x, y),
-                            (c, band),
+                            (ask, band),
                             floor,
                             Interval::from_certified,
                             &mut door,
@@ -4190,22 +4268,26 @@ where
         // ([`parted_about_loci`]), which part a pair whose cells sag past
         // their gap along every direction.
         let root = pair.depth == 0;
-        let support = |c: Bar| {
-            (root && parted_in_depth(x, y, c, band, Interval::from_certified))
-                || separated_by_support(pair, x, y, c, band, floor)
+        let support = |ask: Ask| {
+            (root && parted_in_depth(x, y, ask, band, Interval::from_certified))
+                || separated_by_support(pair, x, y, ask, band, floor)
         };
+        let asks = (
+            bound.lower().map(|_| self.below()),
+            bound.upper().map(|_| self.above()),
+        );
         {
             // The door's borrow of the region ends with this block.
             let mut door = Candidate::station_door(&mut self.region, &task, (x, y));
-            if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
+            if let (Some(Reading::Undecided(source)), Some(ask)) = (&r.below, asks.0)
                 && !source.margin.is_invalid()
-                && (along.unwrap_or_else(|| support(Bar::lower(bound, lo)))
+                && (along.unwrap_or_else(|| support(ask))
                     || (self.injective
                         && parted_on_faces(
                             &mut self.locals,
                             &task,
                             (x, y),
-                            lo,
+                            ask,
                             band,
                             floor,
                             &mut door,
@@ -4216,7 +4298,7 @@ where
                         &mut self.locals,
                         &task,
                         (x, y),
-                        Bar::lower(bound, lo),
+                        ask,
                         band,
                         self.injective,
                         &mut door,
@@ -4224,17 +4306,17 @@ where
             {
                 r.below = Some(Reading::Clear);
             }
-            if let (Some(Reading::Undecided(source)), Some(hi)) = (&r.above, bound.upper())
+            if let (Some(Reading::Undecided(source)), Some(ask)) = (&r.above, asks.1)
                 && !source.margin.is_invalid()
                 // `self.injective` is always false here: the injectivity
                 // question is the strict bound, which asks no upper one
                 // (`ClearanceBound::upper`), so no part is read above.
-                && (support(Bar::past(hi))
+                && (support(ask)
                     || parted_about_loci(
                         &mut self.locals,
                         &task,
                         (x, y),
-                        Bar::past(hi),
+                        ask,
                         band,
                         self.injective,
                         &mut door,
@@ -5591,7 +5673,7 @@ enum Least {
     /// is in the band when its refinement stalls: two levels running
     /// that did not narrow it, each halving one cell of one pair on one
     /// axis, or no pair left to halve. A stall is weak evidence that the
-    /// bracket would not narrow further ([`geom_brep::descent`]).
+    /// bracket would not narrow further ([`geom_core::descent`]).
     AtBand((f64, f64)),
     /// The bracket `(lo, hi)` still straddles the band's edge, its lower
     /// end in the band, when its budget runs out: undecided at the
@@ -5634,7 +5716,7 @@ enum Least {
 /// reads:
 /// - **wholly past the band** ([`Sign::Positive`]): [`Least::Parted`];
 /// - **wholly in it** (a terminal sliver), or with its lower end in the
-///   band when its refinement stalls ([`geom_brep::descent`]'s stall):
+///   band when its refinement stalls ([`geom_core::descent`]'s stall):
 ///   [`Least::AtBand`];
 /// - **straddling the edge, its lower end in the band, when a level
 ///   would take it past `budgets.max_cell_pairs`** (the question's is
@@ -5727,7 +5809,7 @@ struct Against {
     lower: f64,
     /// The least lower bound of the pairs this level halved.
     halved: f64,
-    /// Whether the bracket is still narrowing ([`geom_brep::descent`]).
+    /// Whether the bracket is still narrowing ([`geom_core::descent`]).
     descent: Option<Descent<()>>,
     /// Whether a split was refused for the pair budget.
     spent: bool,
@@ -5878,7 +5960,7 @@ struct Window<'b, T: Real> {
     /// touching split reads a collapse off ([`Axes::Metric`]). It is the
     /// carrier's, not clipped to the window: a line outside the window
     /// meets none of its cells.
-    singular: Vec<(Axis, (f64, f64))>,
+    singular: Vec<SingularLine>,
     /// **The body the face is read from**, which [`cell_region`](crate::cell_region::cell_region) reads
     /// the face's region off: a cell the door decides
     /// [`CellRegion::Outside`] holds no point of the FACE, so
@@ -5964,6 +6046,12 @@ struct RegionMemo {
     /// The witness stations the point doors were asked to place, by the
     /// same bitwise key, and where they placed them.
     stations: BTreeMap<(bool, usize, u64, u64), Option<FaceContainment>>,
+    /// The sides stations were asked for ([`Self::side`]), by the same key: a
+    /// head asks one again where its course and its own end stand at one
+    /// place. Not [`Self::stations`]: that door places a witness at the
+    /// sweep's band and says which cell holds it, and this one says the side
+    /// at the trim's own error.
+    sides: BTreeMap<(bool, usize, u64, u64), CellRegion>,
     /// Each window's boundary lifted, once: every cell of the window
     /// reads it.
     lifted: BTreeMap<(bool, usize), Vec<BoundaryStop>>,
@@ -5975,6 +6063,7 @@ impl RegionMemo {
             band,
             seen: BTreeMap::new(),
             stations: BTreeMap::new(),
+            sides: BTreeMap::new(),
             lifted: BTreeMap::new(),
         }
     }
@@ -6045,12 +6134,12 @@ impl RegionMemo {
         index: usize,
         w: &Window<'_, T>,
         near: &crate::cell_region::Near,
-    ) -> bool {
+    ) -> Option<crate::cell_region::ClearedBy> {
         if w.placed.is_some() {
-            return false;
+            return None;
         }
         match w.region {
-            Region::Whole => true,
+            Region::Whole => Some(crate::cell_region::ClearedBy::Held),
             Region::Trimmed => {
                 let boundary = self
                     .lifted
@@ -6076,7 +6165,11 @@ impl RegionMemo {
         if w.placed.is_some() {
             return CellRegion::Undecided;
         }
-        match w.region {
+        let key = (side_b, index, uv.0.to_bits(), uv.1.to_bits());
+        if let Some(&known) = self.sides.get(&key) {
+            return known;
+        }
+        let side = match w.region {
             Region::Whole => CellRegion::Inside,
             Region::Trimmed => match w.body.face(w.face).map(|f| f.surface()) {
                 None | Some(Err(_)) => CellRegion::Undecided,
@@ -6088,7 +6181,9 @@ impl RegionMemo {
                     crate::cell_region::witness(w.body, w.face, (stored, boundary), uv, self.band)
                 }
             },
-        }
+        };
+        self.sides.insert(key, side);
+        side
     }
 
     /// **Whether `path` of window `index`'s chart lies in the face**
@@ -6518,6 +6613,10 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     })
 }
 
+/// A chart line that a carrier sends to one point ([`singular_lines`]): the
+/// axis square to it, and its enclosed coordinate there.
+type SingularLine = (Axis, (f64, f64));
+
 /// **A carrier's singular set as chart lines**, each enclosed: every
 /// point [`geom_brep::chart_singularity::singular_points`] places on the
 /// carrier, as the iso of the window `(u, v)` it is the whole of. A
@@ -6536,7 +6635,7 @@ fn singular_lines<T: Real>(
     stored: &Surface<T>,
     chart: &Surface<Interval>,
     (u, v): ParamRect,
-) -> Vec<(Axis, (f64, f64))> {
+) -> Vec<SingularLine> {
     use core::f64::consts::FRAC_PI_2;
     use geom_brep::chart_singularity::Singularity;
     use geom_brep::ssi::ChartEnd;
@@ -6965,33 +7064,28 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 loops = None;
             }
             if let Some(rows) = rows {
-                let lifted = || {
-                    lifted_rows(
-                        &rows,
-                        lift,
-                        |he| starts.get(&he).copied(),
-                        |p: &LiftedImage<T>, t| {
-                            let q = p.eval(t);
-                            [lift.of(q.x), lift.of(q.y)]
-                        },
-                    )
-                    .into_iter()
-                };
+                let lifted = lifted_rows(
+                    &rows,
+                    lift,
+                    |he| starts.get(&he).copied(),
+                    |p: &LiftedImage<T>, t| {
+                        let q = p.eval(t);
+                        [lift.of(q.x), lift.of(q.y)]
+                    },
+                );
+                let hull = chart.and_then(|(_, meet)| extent_of(meet, lifted.iter().copied()));
                 // Read on an axis with no period, on a chart with no
                 // singular set, only (`face_extent`), where a met corner
-                // is one chart point: so a loop that winds is taken whole
-                // and its met hull read.
-                let each = chart.and_then(|(_, meet)| extent_of([false; 2], meet, lifted()));
-                loops = loops.zip(each).map(|(all, h)| {
+                // is one chart point: so the met hull is read.
+                loops = loops.zip(hull.as_ref()).map(|(all, h)| {
                     [0, 1].map(|k| (all[k].0.min(h.met[k].0), all[k].1.max(h.met[k].1)))
                 });
                 let ends = image_ends(&rows, |x| lift.of(x));
                 if role.is_outer() {
-                    let (periodic, meet) = chart?;
+                    let (_, meet) = chart?;
                     let hull = hulls_of(
-                        periodic,
                         meet,
-                        lifted(),
+                        lifted.iter().copied(),
                         |(i, end), (axis, line), vertex| {
                             let row = rows.iter().nth(i)?;
                             let (ek, _) =
@@ -7235,7 +7329,7 @@ enum AxisRead {
     /// At its two ends: the row moves monotonically on the axis
     /// ([`monotone_axes`]), so its extremes there are its ends.
     Ends,
-    /// By its chart box over its whole span on the axis, which holds it.
+    /// By an enclosure of it over its whole span on the axis ([`box_of`]).
     Box(Interval),
 }
 
@@ -7254,14 +7348,92 @@ struct Row {
     meets: bool,
 }
 
+/// Where [`box_of`] cuts a row's span, as shares of it.
+const CUTS: [f64; 4] = [0.0, 0.25, 0.75, 1.0];
+
+/// **A row's enclosure `[u, v]` over its span, read by its rate where the row
+/// does not turn.** The span is cut at [`CUTS`]. Over a stretch where the
+/// row's rate on an axis has one decided sign, the row lies on that axis
+/// between its values at the stretch's two ends, so those two hold it; a
+/// stretch whose rate is not decided there, or has no enclosure, is read by its
+/// box.
+///
+/// **Nothing is conceded**: it is a second enclosure of the row over the same
+/// span, and what is read is where it and [`geom_brep::Pcurve::chart_box`]
+/// agree. It is the row that is held, and not its edge's carrier, which lies off
+/// it by the row's own envelope. It is wanted at the ends, where a row meets the
+/// line of its next edge. A projected row's box is loose by its curve's bend
+/// over a piece, so it runs past that line though the row does not, and a cell
+/// just past it is then read as meeting the face. More cuts toward an end would
+/// read closer a row that turns within its last quarter; no body is known to
+/// want one.
+///
+/// It stands here and not beside `chart_box`, as one reader's: it takes the box
+/// and the rate of any image. A projected image's own finer box (`sweep_box` in
+/// `geom_brep`) is of parts of its pieces, each loose by its own bend.
+///
+/// `None` where the row's box over the whole span does not certify.
+fn box_of(row: &Pcurve<Interval>, (t0, t1): (Interval, Interval)) -> Option<[Interval; 2]> {
+    let own = window_axes(row.chart_box(t0, t1))?;
+    Some(read_by_rate(row, (t0, t1)).map_or(own, |read| {
+        [0, 1].map(|k| overlap(own[k], read[k]).unwrap_or(own[k]))
+    }))
+}
+
+/// A chart window's two axes, each from its low end to its high; `None` where
+/// either does not certify.
+fn window_axes(w: geom_brep::ChartWindow<Interval>) -> Option<[Interval; 2]> {
+    Some([
+        injective::bounds(w.u_min, w.u_max)?,
+        injective::bounds(w.v_min, w.v_max)?,
+    ])
+}
+
+/// [`box_of`]'s second enclosure of the row; `None` where a box of a part of
+/// it does not certify.
+fn read_by_rate(row: &Pcurve<Interval>, (t0, t1): (Interval, Interval)) -> Option<[Interval; 2]> {
+    let (a, b) = (t0.ends()?.lo(), t1.ends()?.hi());
+    let cuts = CUTS.map(|s| if s < 1.0 { a + (b - a) * s } else { b });
+    if !cuts.is_sorted_by(|x, y| x < y) {
+        return None;
+    }
+    let point = |t: f64| Interval::from_bounds(t, t);
+    let hull = |x: [Interval; 2], y: [Interval; 2]| {
+        [0, 1].map(|k| geom_core::SpanLocate::enclosure_hull(x[k], y[k]))
+    };
+    let mut ends = Vec::with_capacity(cuts.len());
+    for t in cuts {
+        ends.push(window_axes(row.chart_box(point(t), point(t)))?);
+    }
+    let mut all = ends[0];
+    for (t, end) in cuts.windows(2).zip(ends.windows(2)) {
+        let (from, to) = (point(t[0]), point(t[1]));
+        let rate = row.rate_box(from, to).ok().and_then(window_axes);
+        let turnless = |k: usize| {
+            rate.and_then(|r| r[k].ends())
+                .is_some_and(|r| r.lo() > 0.0 || r.hi() < 0.0)
+        };
+        let mut read = hull(end[0], end[1]);
+        if !(turnless(0) && turnless(1)) {
+            let boxed = window_axes(row.chart_box(from, to))?;
+            for k in 0..2 {
+                if !turnless(k) {
+                    read[k] = boxed[k];
+                }
+            }
+        }
+        all = hull(all, read);
+    }
+    Some(all)
+}
+
 /// **A row read for [`extent_of`]**, its `ends` in chain order. On an
 /// axis the row is not monotone on, its extreme can lie between its ends
 /// (a harmonic channel's anywhere, a focal image's slant at the section's
 /// far or near vertex, a projected or spline image's wherever it turns),
-/// so that axis is read by [`geom_brep::Pcurve::chart_box`] over the
-/// whole span, the row crossed by `lift` and read at the interval scalar,
-/// so the box holds the row for every member of its numbers and of `t0`,
-/// `t1`. `None` where that box does not certify.
+/// so that axis is read by [`box_of`], the row crossed by `lift` and read at
+/// the interval scalar, so what is read holds the row for every member of its
+/// numbers and of `t0`, `t1`. `None` where that does not certify.
 fn row_of<T: CertifiedBounds>(
     image: &LiftedImage<T>,
     (t0, t1): (Interval, Interval),
@@ -7273,10 +7445,10 @@ fn row_of<T: CertifiedBounds>(
     let axes = if monotone == [true, true] {
         [AxisRead::Ends; 2]
     } else {
-        let w = match image {
-            LiftedImage::Placed(pcurve) => bracketed(pcurve, lift)?.chart_box(t0, t1),
+        let boxed = match image {
+            LiftedImage::Placed(pcurve) => box_of(&bracketed(pcurve, lift)?, (t0, t1))?,
             LiftedImage::Beside { stored, by } => {
-                let w = bracketed(stored, lift)?.chart_box(t0, t1);
+                let [u, v] = box_of(&bracketed(stored, lift)?, (t0, t1))?;
                 let (du, dv) = (lift.of(by.x), lift.of(by.y));
                 #[cfg(test)]
                 let (du, dv) = if crate::fit_mutants::clearance_beside_unmoved() {
@@ -7284,18 +7456,9 @@ fn row_of<T: CertifiedBounds>(
                 } else {
                     (du, dv)
                 };
-                geom_brep::ChartWindow {
-                    u_min: w.u_min + du,
-                    u_max: w.u_max + du,
-                    v_min: w.v_min + dv,
-                    v_max: w.v_max + dv,
-                }
+                [u + du, v + dv]
             }
         };
-        let boxed = [
-            injective::bounds(w.u_min, w.u_max)?,
-            injective::bounds(w.v_min, w.v_max)?,
-        ];
         [0, 1].map(|k| {
             if monotone[k] {
                 AxisRead::Ends
@@ -7405,25 +7568,17 @@ struct ChartHull {
 /// A joint where both rows hold the axis is a line continuing or two
 /// meridians at a pole, and is not met.
 ///
-/// A row that is no coordinate line, or reads an axis by its box, may
-/// wind (a helix-shaped harmonic read at its ends), so a hull wrapping
-/// an axis `periodic` marks is not taken where such a row's own hull
-/// spans a whole turn of it. Where none does, no row winds by itself (a
-/// box holds its row's continuous lift, and an end-read row moves
-/// monotonically between its ends), so the hull is a true bound of the
-/// loop's lift. Rows that wind only together make a loop that does not
-/// close, and `injective::face_extent` leaves its periodic axes free
-/// ([`Boundary::closes`]; its row
-/// `a_torus_faces_axis_is_free_where_its_loop_winds_or_spans_a_turn`).
-/// A row whose box or end does not certify
-/// (`None` as an item) is `None`, and no reader may take the face's
-/// extent as known.
-fn extent_of(
-    periodic: [bool; 2],
-    meet: Meet,
-    rows: impl Iterator<Item = Option<Row>>,
-) -> Option<ChartHull> {
-    hulls_of(periodic, meet, rows, |_, _, _| None)
+/// The hull holds the loop's lift whatever its rows do: a box holds its
+/// row's continuous lift, and an end-read row moves monotonically between
+/// its ends. So a row that winds an axis by itself, as an oval round a
+/// torus's tube does, widens the hull on that axis to a turn and leaves
+/// the other as it is. What the hull says of the FACE is the reader's:
+/// `injective::face_extent` leaves free an axis it spans a turn of, and,
+/// where the loop does not close ([`Boundary::closes`]), both periodic
+/// axes. `None` only where a row's box or end does not certify (`None` as
+/// an item), and then no reader may take the face's extent as known.
+fn extent_of(meet: Meet, rows: impl Iterator<Item = Option<Row>>) -> Option<ChartHull> {
+    hulls_of(meet, rows, |_, _, _| None)
 }
 
 /// [`extent_of`], and the hull trimmed at the corners `past` answers for.
@@ -7438,7 +7593,6 @@ fn extent_of(
 /// Ends are apart where their enclosures are, by any amount: at `f64`, where
 /// an end is a point, a rounding is enough, on either axis, periodic or not.
 fn hulls_of(
-    periodic: [bool; 2],
     meet: Meet,
     rows: impl Iterator<Item = Option<Row>>,
     past: impl Fn((usize, usize), (Axis, Interval), Point3<Interval>) -> Option<Past>,
@@ -7507,13 +7661,6 @@ fn hulls_of(
         }
         hull.iter().all(|h| h.0 <= h.1).then_some(hull)
     };
-    // Each row is read unmet, as its own reads stand before a corner
-    // narrows its end: a meet only shrinks a row, so the unmet read is
-    // the wider.
-    let may_wind = unmet.iter().any(|r| {
-        let wide = r.held.is_none() || r.axes.iter().any(|a| matches!(a, AxisRead::Box(_)));
-        wide && hull(core::slice::from_ref(r)).is_some_and(|h| injective::wraps(periodic, h))
-    });
     let (met, unmet) = (hull(&rows)?, hull(&unmet)?);
     let trimmed = if pieces.is_empty() {
         None
@@ -7522,11 +7669,6 @@ fn hulls_of(
         own.collect::<Option<Vec<_>>>()
             .map(|rows| injective::Trimmed { rows, pieces })
     };
-    // The wrap is read on the unmet hull, which holds the met one, so a
-    // loop wraps here wherever its met hull does.
-    if may_wind && injective::wraps(periodic, unmet) {
-        return None;
-    }
     Some(ChartHull {
         met,
         unmet,
@@ -7616,7 +7758,7 @@ fn past_line(
         (Interval::from_bounds(a, a), Interval::from_bounds(b, b)),
     )
     .ok()?;
-    let (_, far) = piece.distance_range(&geom::cover::Site::Point(v));
+    let far = piece.farthest_from(&geom::cover::Site::Point(v));
     far.ends()?;
     Some(Past { rest: kept, far })
 }
@@ -7930,18 +8072,18 @@ fn separation(a: &Point3<Interval>, b: &Point3<Interval>) -> Interval {
     (d.x.powi(2) + d.y.powi(2) + d.z.powi(2)).sqrt()
 }
 
-/// **Whether two cells are apart by more than `c` along a direction**:
-/// [`support_separation`] clearing `c` ([`Bar::cleared_by`]) at
-/// `ClearanceRead::SupportGap` (audit row F17), and where that does not
+/// **Whether two cells are clear of `ask` along a direction**:
+/// [`support_separation`]'s gap, read at `ClearanceRead::SupportGap`
+/// (audit row F17; [`Ask::cleared_from_below`]), and where that does not
 /// decide and `search` is set, [`searched_separation`]'s gap, read alike
-/// ([`apart_by_support`]). The support gap bounds the separation from
-/// below and from nowhere above, so nothing else it reads says anything
-/// about the pair.
+/// ([`apart_by_support`]). Only `Clear` is read: the support gap bounds
+/// the separation from below and from nowhere above, so nothing else it
+/// says is about the pair.
 fn separated_by_support<T: Real>(
     pair: CellPair,
     x: &Window<'_, T>,
     y: &Window<'_, T>,
-    c: Bar,
+    ask: Ask,
     band: Band,
     search: bool,
 ) -> bool {
@@ -7949,7 +8091,7 @@ fn separated_by_support<T: Real>(
     apart_by_support(
         (&x.surface, pair.a, &ha),
         (&y.surface, pair.b, &hb),
-        c,
+        ask,
         band,
         search,
     )
@@ -7964,18 +8106,18 @@ fn separated_by_support<T: Real>(
 fn apart_by_support(
     (x, a, ha): (&Surface<Interval>, Cell, &Hull),
     (y, b, hb): (&Surface<Interval>, Cell, &Hull),
-    c: Bar,
+    ask: Ask,
     band: Band,
     search: bool,
 ) -> bool {
-    let apart = |d: Interval| c.cleared_by(ClearanceRead::SupportGap, d, band);
+    let apart = |gap: Interval| ask.cleared_from_below(ClearanceRead::SupportGap, gap, band);
     support_separation((x, a, ha), (y, b, hb)).is_some_and(|five| {
         apart(five.1) || (search && apart(searched_separation(ha, hb, five, apart)))
     })
 }
 
 /// Whether one of the distance path's clears past the box and the
-/// support clears the pair of `task` against `c`: the two faces' depths at
+/// support clears the pair of `task` of `ask`: the two faces' depths at
 /// the root ([`parted_in_depth`]), the injectivity question's part of each
 /// cell ([`parted_on_faces`]), two faces on one sphere record read as one
 /// chart ([`one_sphere`]), and the cells' depths about a curved carrier's locus
@@ -7986,19 +8128,19 @@ fn distance_clears<T: geom_brep::ScalarLanes>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
-    (c, band): (Interval, Band),
+    (ask, band): (Ask, Band),
     search: bool,
     lift: impl Fn(T) -> Interval,
     door: Door<'_>,
 ) -> bool {
-    (task.pair.depth == 0 && parted_in_depth(x, y, Bar::past(c), band, lift))
-        || parted_on_faces(locals, task, (x, y), c, band, search, door)
+    (task.pair.depth == 0 && parted_in_depth(x, y, ask, band, lift))
+        || parted_on_faces(locals, task, (x, y), ask, band, search, door)
         || one_sphere(locals, task, (x, y), band, door)
-        || parted_about_loci(locals, task, (x, y), Bar::past(c), band, true, door)
+        || parted_about_loci(locals, task, (x, y), ask, band, true, door)
 }
 
-/// **Whether two cells are apart by more than `c` along a direction,
-/// each side's cell read as the face's part of it**:
+/// **Whether two cells are clear of `ask` along a direction, each side's
+/// cell read as the face's part of it**:
 /// [`apart_by_support`] over each side's part as [`cell_hulls`] reads
 /// it, a plane face's piece by piece and a sphere face's cell whose band
 /// off the poles is shown to hold none of the face as its sliver at the
@@ -8019,7 +8161,7 @@ fn parted_on_faces<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
-    c: Interval,
+    ask: Ask,
     band: Band,
     search: bool,
     door: Door<'_>,
@@ -8032,7 +8174,7 @@ fn parted_on_faces<T: Real>(
             apart_by_support(
                 (&x.surface, pair.a, &a),
                 (&y.surface, pair.b, &b),
-                Bar::past(c),
+                ask,
                 band,
                 search,
             )
@@ -8165,14 +8307,15 @@ fn part_support(
         .unwrap_or_else(whole)
 }
 
-/// **Whether two faces' depths part them by more than `c`**: a gap
+/// **Whether two faces' depths put them clear of `ask`**: a gap
 /// between the two faces' depths about an axis, a centre or a core
 /// circle one of them proposes ([`depth_gap::gaps_in_depth`]: nested
-/// walls, a tube inside a tube, a pair no direction separates), minus
-/// `c`, definitely positive at `ClearanceRead::DepthGap` (audit row F17).
-/// Such a gap bounds the separation of the two faces from below, so it
-/// clears a lower bound and an upper one alike; it bounds nothing from
-/// above, and no other sign is read.
+/// walls, a tube inside a tube, a pair no direction separates), `Clear`
+/// of it at `ClearanceRead::DepthGap` (audit row F17;
+/// [`Ask::cleared_from_below`]). Such a gap bounds the separation of the
+/// two faces from below, so it clears a lower bound and an upper one
+/// alike; it bounds nothing from above, and no other reading of it is
+/// used.
 ///
 /// The depths are read off the faces' covers at the lane scalar, as
 /// the cells' regions are, each face in its body's own coordinates: a
@@ -8193,7 +8336,7 @@ fn part_support(
 fn parted_in_depth<T: geom_brep::ScalarLanes>(
     x: &Window<'_, T>,
     y: &Window<'_, T>,
-    c: Bar,
+    ask: Ask,
     band: Band,
     lift: impl Fn(T) -> Interval,
 ) -> bool {
@@ -8202,7 +8345,7 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
         return false;
     };
     depth_gap::gaps_in_depth((x.seat(), x.face, &rx), (y.seat(), y.face, &ry), band)
-        .any(|gap| c.cleared_by(ClearanceRead::DepthGap, lift(gap), band))
+        .any(|gap| ask.cleared_from_below(ClearanceRead::DepthGap, lift(gap), band))
 }
 
 /// **A window's face as the depth gap reads it** ([`parted_in_depth`]).
@@ -8217,8 +8360,8 @@ fn depth_read<T: geom_brep::ScalarLanes>(
     depth_gap::face_read_within(w.body, w.face, band, w.allowance)
 }
 
-/// **Whether two cells are apart by more than `c` in depth about a
-/// curved carrier's locus**: [`apart_about_loci`] over the two cells'
+/// **Whether two cells are clear of `ask` in depth about a curved
+/// carrier's locus**: [`apart_about_loci`] over the two cells'
 /// hulls ([`cell_hulls`]), each plane face's cell read as the face's
 /// part of it, and a sphere cell holding its face at most at a pole as
 /// its sliver there, where `parts` asks (the injectivity question, as
@@ -8230,7 +8373,7 @@ fn parted_about_loci<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
-    c: Bar,
+    ask: Ask,
     band: Band,
     parts: bool,
     door: Door<'_>,
@@ -8240,7 +8383,7 @@ fn parted_about_loci<T: Real>(
     }
     match cell_hulls(locals, task, (x, y), band, parts, door) {
         Hulls::Vacant => true,
-        Hulls::Read { a, b, .. } => apart_about_loci((&x.surface, &a), (&y.surface, &b), c, band),
+        Hulls::Read { a, b, .. } => apart_about_loci((&x.surface, &a), (&y.surface, &b), ask, band),
     }
 }
 
@@ -8291,7 +8434,7 @@ fn locus_cover(surface: &Surface<Interval>, hull: &Hull) -> Option<Cover<Interva
 /// about a locus**: for a site either cell's cover is measured about
 /// ([`Cover::about`]: a cylinder's axis line, a sphere's centre, a
 /// torus's core circle), one cell's least depth less the other's
-/// greatest, clearing `c` at `ClearanceRead::RadialGap` ([`Bar::cleared_by`]). Distance
+/// greatest, `Clear` of `ask` at `ClearanceRead::RadialGap`. Distance
 /// from a line, a point or a circle is 1-Lipschitz, so every point of
 /// one cell and every point of the other stand at least that far apart.
 /// A cell on its carrier lies at the carrier's level about its locus
@@ -8299,12 +8442,12 @@ fn locus_cover(surface: &Surface<Interval>, hull: &Hull) -> Option<Cover<Interva
 /// runs, so the reading carries none of the sag a support along a
 /// direction does. Each range is an enclosure at `Interval`
 /// ([`Cover::range_about`]), and the gap is its interval difference: a range
-/// that does not certify decides nothing. The gap bounds the separation
-/// from below and from nowhere above.
+/// that does not certify decides nothing. Only `Clear` is read: the
+/// gap bounds the separation from below and from nowhere above.
 fn apart_about_loci(
     (sa, ha): (&Surface<Interval>, &Hull),
     (sb, hb): (&Surface<Interval>, &Hull),
-    c: Bar,
+    ask: Ask,
     band: Band,
 ) -> bool {
     let (Some(ca), Some(cb)) = (locus_cover(sa, ha), locus_cover(sb, hb)) else {
@@ -8315,7 +8458,7 @@ fn apart_about_loci(
         let (near_b, far_b) = cb.range_about(&site);
         [near_b - far_a, near_a - far_b]
             .into_iter()
-            .any(|gap| c.cleared_by(ClearanceRead::RadialGap, gap, band))
+            .any(|gap| ask.cleared_from_below(ClearanceRead::RadialGap, gap, band))
     })
 }
 
@@ -8952,7 +9095,7 @@ fn meets_singular_set<T: Real>(cell: Cell, root: &Window<'_, T>) -> bool {
 
 /// Whether `cell` meets any of `lines`: a closed cell and an enclosed
 /// line meet where their ranges on the line's axis overlap.
-fn meets(lines: &[(Axis, (f64, f64))], cell: Cell) -> bool {
+fn meets(lines: &[SingularLine], cell: Cell) -> bool {
     lines.iter().any(|&(axis, (lo, hi))| {
         let (a, b) = cell.along(axis);
         a <= hi && lo <= b
@@ -10005,7 +10148,7 @@ pub fn buried<'r, T: geom_brep::ScalarLanes>(
                 );
             }
             let material = at.as_ref().unwrap_or_else(|| unreachable!("read above"));
-            match crate::point_in_solid_faces(held, material, q, band, tol) {
+            match crate::point_in_solid_faces(material, q, band, tol) {
                 Ok(crate::SolidContainment::In) => Ok(Some(Buried {
                     side: x,
                     face,
@@ -10098,7 +10241,7 @@ pub fn with_material<W>(
     let lower = bound.lower().map(|lo| {
         Ask::Below {
             bound: lo,
-            strict: !bound.zero_discharges(),
+            strict: !bound.reads_one_sided(),
         }
         .reading(zero, band)
     });
@@ -11075,15 +11218,9 @@ mod extent_rows {
     }
 
     /// [`extent_of`]'s met hull on a chart with no singular set.
-    fn hull(
-        periodic: [bool; 2],
-        rows: impl Iterator<Item = Option<Row>>,
-    ) -> Option<[(f64, f64); 2]> {
-        extent_of(periodic, super::Meet::Enclosed, rows).map(|h| h.met)
+    fn hull(rows: impl Iterator<Item = Option<Row>>) -> Option<[(f64, f64); 2]> {
+        extent_of(super::Meet::Enclosed, rows).map(|h| h.met)
     }
-
-    /// A cylinder's chart: its azimuth periodic, its height not.
-    const CYLINDER: [bool; 2] = [true, false];
 
     /// The arch's chart points at `0` and `t`.
     fn flat(t: f64) -> [[geom_core::interval::Interval; 2]; 2] {
@@ -11124,7 +11261,6 @@ mod extent_rows {
             "the arch is read at its ends on u and by its box on v: {ends:?} {v:?}"
         );
         let [(_, _), (_, top)] = hull(
-            CYLINDER,
             [super::certified_lift(|lift| {
                 row_of(
                     &geom_brep::LiftedImage::Placed(arch()),
@@ -11200,8 +11336,7 @@ mod extent_rows {
                 ),
                 "sense {sense}: the arc is read by its enclosure"
             );
-            let [(u_lo, u_hi), (v_lo, v_hi)] =
-                hull([true, false], [row()].into_iter()).expect("an extent");
+            let [(u_lo, u_hi), (v_lo, v_hi)] = hull([row()].into_iter()).expect("an extent");
             let far = p.eval(PI);
             assert!(
                 far.y > p.eval(t0).y.max(p.eval(t1).y) + 0.2,
@@ -11228,45 +11363,6 @@ mod extent_rows {
                  [{u_lo}, {u_hi}] against {first} {last}"
             );
         }
-    }
-
-    /// **A bulging row a whole turn wide gives no extent on a periodic
-    /// axis**: its own box spans the turn, so it may wind, and its hull
-    /// is a loop that wraps, which bounds nothing. On an axis that is not
-    /// periodic it is taken. Red if the per-row whole-turn check is
-    /// dropped, or read on every axis.
-    #[test]
-    fn a_bulging_extent_a_whole_turn_wide_is_unknown() {
-        assert!(
-            hull(
-                CYLINDER,
-                [super::certified_lift(|lift| row_of(
-                    &geom_brep::LiftedImage::Placed(arch()),
-                    (Interval::from_f64(0.0), Interval::from_f64(TAU)),
-                    flat(TAU),
-                    lift,
-                    (None, true),
-                ))
-                .flatten()]
-                .into_iter()
-            )
-            .is_none(),
-            "a turn-wide superset reads unknown"
-        );
-        let wide = [super::certified_lift(|lift| {
-            row_of(
-                &geom_brep::LiftedImage::Placed(arch()),
-                (Interval::from_f64(0.0), Interval::from_f64(TAU)),
-                flat(TAU),
-                lift,
-                (None, true),
-            )
-        })
-        .flatten()];
-        assert!(
-            hull([false, false], wide.into_iter()).is_some(),
-            "a superset a turn wide on an axis that is not periodic is taken"
-        );
     }
 
     /// **A spline section's row gives its face an extent that holds it.**
@@ -11335,7 +11431,7 @@ mod extent_rows {
             ),
             "read by its box"
         );
-        let [(u_lo, u_hi), (v_lo, v_hi)] = hull(CYLINDER, [row].into_iter()).expect("an extent");
+        let [(u_lo, u_hi), (v_lo, v_hi)] = hull([row].into_iter()).expect("an extent");
         let top = (0..=200)
             .map(|k| p.eval(t0 + (t1 - t0) * f64::from(k) / 200.0))
             .inspect(|q| {
@@ -11350,6 +11446,259 @@ mod extent_rows {
             top > p.eval(t0).y.max(p.eval(t1).y) + 0.1,
             "the height's extreme is between the ends: {top}"
         );
+    }
+
+    /// The clamped net of `degree` through the chart points `points`, its
+    /// interior knots `inner`, over `[0, 1]`.
+    fn chart_net(degree: usize, inner: &[f64], points: &[[f64; 2]]) -> Pcurve<Interval> {
+        let ends = |x: f64| core::iter::repeat_n(x, degree + 1);
+        let knots = ends(0.0).chain(inner.iter().copied()).chain(ends(1.0));
+        let net = geom::NurbsCurve2::new(
+            geom_core::spline::KnotVector::clamped(knots.collect(), degree).expect("knots"),
+            points
+                .iter()
+                .map(|p| geom_core::Point2::new(p[0], p[1]))
+                .collect(),
+            vec![1.0; points.len()],
+        )
+        .expect("a net");
+        let row = Pcurve::General(std::sync::Arc::new(net));
+        super::certified_lift(|lift| super::bracketed(&row, lift))
+            .flatten()
+            .expect("a row")
+    }
+
+    /// [`super::box_of`] over `[t0, t1]`, `[u, v]`, checked to lie in the
+    /// row's own box and to hold the row at 801 parameters, half of them in
+    /// its first and last thousandths.
+    fn boxed_at_its_ends(row: &Pcurve<Interval>, (t0, t1): (f64, f64)) -> [(f64, f64); 2] {
+        let one = Interval::from_f64;
+        let sides = |w: geom_brep::ChartWindow<Interval>| {
+            [(w.u_min.lo(), w.u_max.hi()), (w.v_min.lo(), w.v_max.hi())]
+        };
+        let read = super::box_of(row, (one(t0), one(t1))).expect("a box");
+        let read = read.map(|x| (x.lo(), x.hi()));
+        let own = sides(row.chart_box(one(t0), one(t1)));
+        for k in 0..2 {
+            assert!(own[k].0 <= read[k].0 && read[k].1 <= own[k].1, "no wider");
+        }
+        for n in 0..=800_u32 {
+            let s = match n {
+                0..200 => f64::from(n) * 5e-6,
+                200..400 => 1.0 - f64::from(n - 200) * 5e-6,
+                _ => f64::from(n - 400) / 400.0,
+            };
+            let t = (t0 + (t1 - t0) * s).min(t1);
+            let point = sides(row.chart_box(one(t), one(t)));
+            for k in 0..2 {
+                assert!(
+                    read[k].0 <= point[k].1 && point[k].0 <= read[k].1,
+                    "t = {t} on axis {k}: {:?} outside {:?}",
+                    point[k],
+                    read[k]
+                );
+            }
+        }
+        read
+    }
+
+    /// **A projected row's box ends where the row does** ([`super::box_of`]):
+    /// a cubic on the ring torus `(2, 0.5)`, its latitude rising toward `1.5`,
+    /// read over a part of its span that ends inside a leg, as a section's
+    /// edge ends inside its spline. Its own box runs past the row's end by
+    /// more than `1e-6`, over its last thousandth alone too. One rises
+    /// throughout and one falls first, so that its rate has no one sign over
+    /// the span. The box read ends within `1e-12` of the row's own end, at either
+    /// end of its parameter, and holds the row. Red if every stretch is read by
+    /// its box, or the span is not cut.
+    #[test]
+    fn a_projected_rows_box_ends_where_the_row_does() {
+        // On the torus at the control points, so at the ends; within a few
+        // millimetres of it between, which the band admits. The row is the
+        // cubic's projection either way.
+        let on = |turns: bool, s: f64| {
+            // Falling first, it rises from the third point as the other does.
+            let up = if turns { s.max(2.0 / 3.0 - s) } else { s };
+            let (u, v) = (0.7 + 0.2 * s, 0.8 + 0.7 * up);
+            let rho = 2.0 + 0.5 * f64::cos(v);
+            Point3::new(rho * f64::cos(u), rho * f64::sin(u), 0.5 * f64::sin(v))
+        };
+        let surface = geom::Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        let band = geom_core::Band::new(0.02, 0.2).expect("a band over the fit");
+        let (t0, t1) = (0.07, 0.93);
+        for (turns, turned) in [(false, false), (false, true), (true, false), (true, true)] {
+            let mut points: Vec<_> = (0..=9).map(|k| on(turns, f64::from(k) / 9.0)).collect();
+            if turned {
+                points.reverse();
+            }
+            let ends = |x: f64| core::iter::repeat_n(x, 4);
+            let knots = ends(0.0)
+                .chain((1..=6).map(|k| f64::from(k) / 7.0))
+                .chain(ends(1.0));
+            let weights = vec![1.0; points.len()];
+            let net = geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(knots.collect(), 3)
+                    .expect("a clamped cubic"),
+                points,
+                weights,
+            )
+            .expect("a net");
+            let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+            let row = geom_brep::chart_pcurve_over(&carrier, t0, t1, &surface, band)
+                .expect("a row on the torus");
+            assert!(matches!(row, Pcurve::Projected(_)), "a projected row");
+            let row = super::certified_lift(|lift| super::bracketed(&row, lift))
+                .flatten()
+                .expect("a row");
+            let one = Interval::from_f64;
+            let top = |x: f64, y: f64| row.chart_box(one(x), one(y)).v_max.hi();
+            let end = top(if turned { t0 } else { t1 }, if turned { t0 } else { t1 });
+            let part = (t1 - t0) / 1024.0;
+            let last = if turned {
+                top(t0, t0 + part)
+            } else {
+                top(t1 - part, t1)
+            };
+            assert!(
+                end + 1e-6 < last,
+                "its own box is loose there, turns {turns}: {last} for {end}"
+            );
+            let [_, (_, hi)] = boxed_at_its_ends(&row, (t0, t1));
+            assert!(
+                (hi - end).abs() < 1e-12,
+                "turns {turns}, turned {turned}: {hi} for {end}"
+            );
+        }
+    }
+
+    /// **What a row really does past its end's line stays in its box**
+    /// ([`super::box_of`]), so a cell the face reaches into past a corner is
+    /// not missed: rows that come to the line `u = 0` and run `3 ε` and `30 ε`
+    /// past it, turning back within their last ten-thousandth to end on it; that
+    /// do so earlier; and that start on it and leave past it by that much, as
+    /// the next edge of a corner a little reflex does. Each either way round.
+    /// Red if a stretch whose rate has no one sign is read at its ends.
+    #[test]
+    fn a_row_that_runs_past_its_ends_line_keeps_that_in_its_box() {
+        let eps = geom_core::Tol::witness().eps();
+        for past in [3.0 * eps, 30.0 * eps] {
+            // Control points at `−2·past` put a parabola's leg past the line
+            // by at least half that.
+            let late = [[0.3, 0.0], [0.1, 0.4], [-2.0 * past, 0.5], [0.0, 0.5]];
+            let early = [
+                [0.3, 0.0],
+                [-2.0 * past, 0.3],
+                [-2.0 * past, 0.4],
+                [0.0, 0.5],
+            ];
+            let leaves = [[0.0, 0.5], [-0.5 * past, 0.7], [-past, 1.0]];
+            for (what, degree, inner, points) in [
+                ("late", 2, &[1.0 - 1e-4][..], &late[..]),
+                ("early", 2, &[0.5][..], &early[..]),
+                ("leaves", 2, &[][..], &leaves[..]),
+            ] {
+                for turned in [false, true] {
+                    let (mut points, mut inner) = (points.to_vec(), inner.to_vec());
+                    if turned {
+                        points.reverse();
+                        inner = inner.iter().map(|t| 1.0 - t).collect();
+                    }
+                    let row = chart_net(degree, &inner, &points);
+                    let [(lo, _), _] = boxed_at_its_ends(&row, (0.0, 1.0));
+                    assert!(
+                        lo < -0.9 * past,
+                        "{what}, turned {turned}, {past:e} past: kept to {lo:e}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **What a row does inside a stretch stays in its box** ([`super::box_of`]):
+    /// a row that rises throughout but for one stretch, in whose middle it goes
+    /// up past every other point of it, down past them, and on up, so that its
+    /// rate is positive at the stretch's two ends and at every cut. One for each
+    /// stretch, on either axis, each way round. Red if a stretch is dropped, or
+    /// if a rate is read at a stretch's ends for the whole of it.
+    #[test]
+    fn a_row_that_turns_twice_in_a_stretch_keeps_both_turns_in_its_box() {
+        // Forty knot spans; a control point stands over the middle of each.
+        const N: u32 = 40;
+        let inner: Vec<f64> = (1..N).map(|k| f64::from(k) / f64::from(N)).collect();
+        for w in super::CUTS.windows(2) {
+            let middle = 0.5 * (w[0] + w[1]) * f64::from(N);
+            for (flip, turned) in [(false, false), (false, true), (true, false), (true, true)] {
+                let mut points: Vec<[f64; 2]> = (0..N + 2)
+                    .map(|k| {
+                        let s = (f64::from(k) - 0.5).clamp(0.0, f64::from(N));
+                        let bump = match s - middle {
+                            d if (-1.5..-0.4).contains(&d) => 1.0,
+                            d if (0.4..1.5).contains(&d) => -1.0,
+                            _ => 0.0,
+                        };
+                        let p = [0.01 * s + bump, 0.02 * s];
+                        if flip { [p[1], p[0]] } else { p }
+                    })
+                    .collect();
+                if turned {
+                    points.reverse();
+                }
+                let row = chart_net(2, &inner, &points);
+                let k = usize::from(flip);
+                for t in super::CUTS {
+                    let at = Interval::from_f64(t);
+                    let rate = row.rate_box(at, at).expect("a rate");
+                    let rate = [(rate.u_min, rate.u_max), (rate.v_min, rate.v_max)][k];
+                    let (lo, hi) = if turned {
+                        (-rate.1.hi(), -rate.0.lo())
+                    } else {
+                        (rate.0.lo(), rate.1.hi())
+                    };
+                    assert!(0.0 < lo && lo <= hi, "rising at the cut {t}: {lo} to {hi}");
+                }
+                let read = boxed_at_its_ends(&row, (0.0, 1.0))[k];
+                assert!(
+                    read.0 < -0.3 && 0.7 < read.1,
+                    "a bulge in {w:?}, on axis {k}, turned {turned}: {read:?}"
+                );
+            }
+        }
+    }
+
+    /// **A row with no rate enclosure is read by its box** ([`super::box_of`]):
+    /// a spiric wall of a plane past the torus's inner equator, whose rate is
+    /// refused though its chart box is not. Over the outer equator it turns, and
+    /// its two ends are one azimuth. Red if a refused rate is read as one of a
+    /// sign.
+    #[test]
+    fn a_row_with_no_rate_is_read_by_its_box() {
+        let one = Interval::from_f64;
+        let row = Pcurve::Spiric {
+            major: one(2.0),
+            minor: one(0.5),
+            offset: one(1.9),
+            image: geom_brep::SpiricImage::Wall {
+                u0: one(0.0),
+                v0: one(0.0),
+                sense: one(1.0),
+                torus: geom_brep::WallTorus::Own,
+            },
+        };
+        assert!(row.rate_box(one(-0.1), one(0.1)).is_err(), "no rate");
+        let [(_, hi), _] = boxed_at_its_ends(&row, (-0.4, 0.4));
+        let azimuth = |t: f64| {
+            let rho = 2.0 + 0.5 * t.cos();
+            (rho * rho - 1.9 * 1.9).sqrt().atan2(1.9)
+        };
+        assert!(azimuth(0.4) + 1e-3 < azimuth(0.0), "it turns");
+        assert!(azimuth(0.0) <= hi, "{hi} for {}", azimuth(0.0));
     }
 
     /// **A fit read beside its deck element is read on the lift's sheet**
@@ -11378,8 +11727,7 @@ mod extent_rows {
         })
         .flatten()
         .expect("a fit beside reads a row");
-        let [(u_lo, u_hi), (v_lo, v_hi)] =
-            hull(CYLINDER, [Some(boxed)].into_iter()).expect("an extent");
+        let [(u_lo, u_hi), (v_lo, v_hi)] = hull([Some(boxed)].into_iter()).expect("an extent");
         let read = super::certified_lift(|lift| row_at_interval(&image, span, lift))
             .flatten()
             .expect("a fit beside is read at the interval scalar");
@@ -11445,7 +11793,7 @@ mod extent_rows {
             ),
             "read by its box"
         );
-        let [(u_lo, u_hi), (v_lo, v_hi)] = hull(CYLINDER, [row].into_iter()).expect("an extent");
+        let [(u_lo, u_hi), (v_lo, v_hi)] = hull([row].into_iter()).expect("an extent");
         let top = (0..=200)
             .map(|k| p.eval(f64::from(k) / 200.0))
             .inspect(|q| {
@@ -11611,64 +11959,10 @@ mod extent_rows {
     /// joint is not met.
     #[test]
     fn a_monotone_row_entering_from_a_held_line_ends_on_the_line() {
-        let [(u_lo, _), _] = hull(
-            CYLINDER,
-            corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter(),
-        )
-        .expect("an extent");
+        let [(u_lo, _), _] =
+            hull(corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter()).expect("an extent");
         assert_eq!(u_lo, 0.0, "the extent starts on the line u = 0");
     }
-
-    /// **A helix is read at its ends and still not taken across a whole
-    /// turn**: `u = t`, `v = t` over `[0, 2π]` moves monotonically on both
-    /// axes, so it is read at its ends, but it is no coordinate line and
-    /// winds a turn of the cylinder's azimuth, so its hull is a loop that
-    /// wraps, not an extent. Red if the whole-turn guard reads only rows
-    /// read by a box.
-    #[test]
-    fn a_helix_a_whole_turn_long_gives_no_extent() {
-        let helix = Pcurve::Harmonic {
-            u: Channel::Angle {
-                phase: 0.0,
-                winding: 1,
-            },
-            v: Channel::Free {
-                c: 0.0,
-                a: 0.0,
-                b: 0.0,
-                l: 1.0,
-            },
-        };
-        let at = |t: f64| [Interval::from_f64(t), Interval::from_f64(t)];
-        let row = super::certified_lift(|lift| {
-            row_of(
-                &geom_brep::LiftedImage::Placed(helix.clone()),
-                (Interval::from_f64(0.0), Interval::from_f64(TAU)),
-                [at(0.0), at(TAU)],
-                lift,
-                (None, true),
-            )
-        })
-        .flatten();
-        assert!(
-            matches!(
-                row,
-                Some(Row {
-                    axes: [AxisRead::Ends, AxisRead::Ends],
-                    held: None,
-                    ..
-                })
-            ),
-            "read at its ends, holding nothing"
-        );
-        assert!(
-            hull(CYLINDER, [row].into_iter()).is_none(),
-            "a turn wide: no extent"
-        );
-    }
-
-    /// A torus's two periodic axes.
-    const TORUS: [bool; 2] = [true, true];
 
     /// A row read by its box on both axes, `ends` in chain order.
     fn boxed(ends: [[f64; 2]; 2], u: (f64, f64), v: (f64, f64)) -> Option<Row> {
@@ -11700,101 +11994,91 @@ mod extent_rows {
         ]
     }
 
-    /// **A loop through a seam's two uses, notched by a curve, keeps its
-    /// extent**: the hull spans a turn of `u` on the seam's lines, read
-    /// exactly, and the notch's box spans `0.1` of it, so no row winds and
-    /// the hull bounds `v` to `[0, π]`. Red if any row that is no
-    /// coordinate line drops a hull that wraps.
+    /// **A curved row bounds the hull by its own box, a turn wide or
+    /// not**: a loop through a seam's two uses, notched by a curve. The
+    /// hull spans the seam's turn of `u`, and `v` is `[0, π]` whether the
+    /// notch's box is `0.1` or a whole turn of `u` wide, as an oval's
+    /// round a tube is. Red if a row a turn wide on one axis costs the
+    /// hull on the other.
     #[test]
-    fn a_seamed_loop_notched_by_a_curve_keeps_its_extent() {
-        let notch = boxed([[1.3, PI], [1.4, PI]], (1.3, 1.4), (2.97, PI));
-        let got = hull(TORUS, seamed_loop(1.3, 1.4, notch).into_iter());
-        assert_eq!(
-            got,
-            Some([(0.0, TAU), (0.0, PI)]),
-            "the seam's turn of u, and v from parallel to parallel"
-        );
+    fn a_curved_row_a_turn_wide_on_one_axis_leaves_the_other_bounded() {
+        for u in [(1.3, 1.4), (0.0, TAU)] {
+            let notch = boxed([[1.3, PI], [1.4, PI]], u, (2.97, PI));
+            assert_eq!(
+                hull(seamed_loop(1.3, 1.4, notch).into_iter()),
+                Some([(0.0, TAU), (0.0, PI)]),
+                "a notch over {u:?}: the seam's turn of u, v from parallel to parallel"
+            );
+        }
     }
 
-    /// **A notch whose own box spans a turn drops the extent**: the box
-    /// is `[0, 2π]` on `u` (the turn test's own end), so the row may wind
-    /// and the hull is a loop that wraps. Red if the guard reads the
-    /// loop's hull alone, or a row's turn strictly past `2π`.
+    /// **A corner met may trim a loop that winds to a hull short of its
+    /// turn, and the hull of its rows still spans it**: a helix a turn
+    /// wide, its far end enclosed two ulps deep, down a line held one ulp
+    /// short of a turn on. Red if the hull of the rows is trimmed too: it
+    /// is what `injective::face_extent` reads the turn off.
     #[test]
-    fn a_notch_whose_box_spans_a_turn_drops_the_extent() {
-        let notch = boxed([[1.3, PI], [1.4, PI]], (0.0, TAU), (2.97, PI));
-        assert_eq!(
-            hull(TORUS, seamed_loop(1.3, 1.4, notch).into_iter()),
-            None,
-            "a row a turn wide: no extent"
-        );
-    }
-
-    /// **Rows that each span less than a turn but wind one together**:
-    /// two half-turn helices `u = v = t`, the loop's closing joint not met
-    /// (a loop that winds). Each row is narrower than a turn, so the hull
-    /// is taken across the turn; [`crate::injective`]'s `face_extent`
-    /// leaves a periodic axis free where the loop does not close
-    /// ([`Boundary::closes`]). Red if a hull with a row that is no
-    /// coordinate line is dropped for its wrap alone.
-    #[test]
-    fn two_half_turn_helices_winding_together_give_the_turns_hull() {
-        let half = |t0: f64, t1: f64, meets: bool| {
-            let at = |t: f64| [Interval::from_f64(t), Interval::from_f64(t)];
-            Some(Row {
-                ends: [at(t0), at(t1)],
-                axes: [AxisRead::Ends; 2],
-                held: None,
-                joint: None,
-                meets,
-            })
-        };
-        assert_eq!(
-            hull(
-                CYLINDER,
-                [half(0.0, PI, true), half(PI, TAU, false)].into_iter()
-            ),
-            Some([(0.0, TAU), (0.0, TAU)]),
-            "the two halves' hull"
-        );
-    }
-
-    /// **A notch taller than a turn on an axis with no period keeps the
-    /// extent**: a cylinder loop through its seam's two uses, notched by a
-    /// row whose box spans `0.1` of the azimuth and more than a turn of
-    /// the height. No row winds a periodic axis, so the hull is taken.
-    /// Red if the per-row turn test reads every axis, not the periodic
-    /// ones.
-    #[test]
-    fn a_notch_taller_than_a_turn_on_a_cylinder_keeps_its_extent() {
-        let notch = boxed([[1.3, PI], [1.4, PI]], (1.3, 1.4), (PI, PI + 7.0));
-        assert_eq!(
-            hull(CYLINDER, seamed_loop(1.3, 1.4, notch).into_iter()),
-            Some([(0.0, TAU), (0.0, PI + 7.0)]),
-            "the seam's turn of u, and v to the notch's top"
-        );
-    }
-
-    /// **A wrap on box rows alone is taken**: a closing loop whose turn of
-    /// `u` is spanned by two box rows, each under a turn, with no
-    /// coordinate line across the wrap. No row winds by its own hull, so
-    /// the hull is taken. Red if the wrap is dropped unless it lies on
-    /// coordinate lines.
-    #[test]
-    fn a_wrap_on_box_rows_alone_is_taken() {
+    fn a_winding_loop_trimmed_at_a_corner_spans_its_turn_in_its_rows() {
         let x = |u: f64| (u, u);
-        let rows = vec![
-            boxed([[0.0, 0.0], [3.5, 0.0]], (0.0, 3.5), (-0.1, 0.1)),
-            boxed([[3.5, 0.0], [6.4, 0.0]], (3.5, 6.4), (-0.1, 0.1)),
-            stated([[x(6.4), x(0.0)], [x(6.4), x(1.0)]], Some(Axis::U), None),
-            stated([[x(6.4), x(1.0)], [x(0.0), x(1.0)]], Some(Axis::V), None),
-            stated([[x(0.0), x(1.0)], [x(0.0), x(0.0)]], Some(Axis::U), None),
-        ];
-        assert_eq!(
-            hull(TORUS, rows.into_iter()),
-            Some([(0.0, 6.4), (-0.1, 1.0)]),
-            "the rows' hull"
+        let on = 0.3 + TAU;
+        let short = on.next_down();
+        let helix = stated(
+            [[x(0.3), x(0.0)], [(short.next_down(), on), x(1.0)]],
+            None,
+            None,
+        )
+        .map(|r| Row { meets: false, ..r });
+        let line = stated(
+            [[x(short), x(1.0)], [x(short), x(0.0)]],
+            Some(Axis::U),
+            None,
         );
+        let h = extent_of(super::Meet::Enclosed, [helix, line].into_iter()).expect("an extent");
+        let turn = |(lo, hi)| crate::injective::whole_turn(lo, hi);
+        assert_eq!(h.met[0], (0.3, short), "met on the line");
+        assert!(!turn(h.met[0]), "short of a turn");
+        assert!(turn(h.unmet[0]), "a turn in its rows: {:?}", h.unmet[0]);
+    }
+
+    /// **The rows' own hull holds the one ended at a line, on a loop that
+    /// winds too**: a section read by its box once round and past a turn,
+    /// down a line short of one. Its own hull spans the turn, and every row
+    /// ended at a line lies within it, so a winding asked of the own hull
+    /// ([`injective::Hulls::own`](crate::injective::Hulls::own)) is asked
+    /// of both. Red if the own hull is trimmed.
+    #[test]
+    fn the_rows_own_hull_holds_the_one_ended_at_a_line_on_a_winding_loop() {
+        let x = |u: f64| (u, u);
+        let (on, short) = (0.3 + TAU + 1e-12, 0.3 + TAU - 1e-12);
+        let section = boxed([[0.3, 0.0], [on, 1.0]], (0.3, on), (0.0, 1.0))
+            .map(|r| Row { meets: false, ..r });
+        let line = stated(
+            [[x(short), x(1.0)], [x(short), x(0.0)]],
+            Some(Axis::U),
+            Some(corner()),
+        );
+        let h = super::hulls_of(
+            super::Meet::Enclosed,
+            [section, line].into_iter(),
+            |_, _, _| {
+                Some(super::Past {
+                    rest: Interval::from_bounds(0.3, short),
+                    far: Interval::from_f64(2e-12),
+                })
+            },
+        )
+        .expect("an extent");
+        let own = h.unmet;
+        let trimmed = h.trimmed.expect("ended at the line");
+        assert_eq!(trimmed.pieces.len(), 1, "the section, at its far end alone");
+        assert!(crate::injective::whole_turn(own[0].0, own[0].1), "{own:?}");
+        let held = |k: usize, (lo, hi): (f64, f64)| own[k].0 <= lo && hi <= own[k].1;
+        for row in &trimmed.rows {
+            assert!(held(0, row[0]) && held(1, row[1]), "{row:?} in {own:?}");
+        }
+        for p in &trimmed.pieces {
+            assert!(held(p.axis.index(), p.rest), "{p:?} in {own:?}");
+        }
     }
 
     /// **A spline net's joint is not met**: its two rows' ends need hold
@@ -11803,7 +12087,6 @@ mod extent_rows {
     #[test]
     fn a_spline_nets_joint_is_not_met() {
         let h = extent_of(
-            CYLINDER,
             super::Meet::Not,
             corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter(),
         )
@@ -11819,7 +12102,6 @@ mod extent_rows {
     #[test]
     fn a_disjoint_joint_on_a_chart_with_no_singular_set_keeps_its_own_end() {
         let h = extent_of(
-            [false, false],
             super::Meet::Enclosed,
             corner_chain((-TAU - 1e-14, -TAU + 1e-14), (0.0, 0.0)).into_iter(),
         )
@@ -11847,8 +12129,7 @@ mod extent_rows {
             stated([[(0.0, 0.0), p], [(q, q), p]], Some(Axis::V), None),
             stated([[(q, q), p], [(q, q), held]], Some(Axis::U), None),
         ];
-        let h =
-            extent_of([true, true], super::Meet::Enclosed, chain.into_iter()).expect("an extent");
+        let h = extent_of(super::Meet::Enclosed, chain.into_iter()).expect("an extent");
         assert_eq!(h.met, h.unmet, "the disjoint joint is not met");
         assert_eq!(h.met[1], (-PI, held.1), "v from −π to the held line");
     }
@@ -11861,7 +12142,6 @@ mod extent_rows {
     #[test]
     fn a_corner_on_a_chart_with_a_singular_set_is_recorded_by_its_vertex() {
         let h = extent_of(
-            CYLINDER,
             super::Meet::Recorded,
             corner_chain((-4.3e-14, 4.3e-14), (0.0, 0.0)).into_iter(),
         )
@@ -11874,7 +12154,6 @@ mod extent_rows {
             "recorded at its vertex"
         );
         let apart = extent_of(
-            [false, false],
             super::Meet::Recorded,
             corner_chain((-TAU - 1e-14, -TAU + 1e-14), (0.0, 0.0)).into_iter(),
         )
@@ -11938,7 +12217,7 @@ mod extent_rows {
                 ],
                 "only the closing joint of a winding lift is not met"
             );
-            extent_of([false, false], super::Meet::Enclosed, rows.into_iter())
+            extent_of(super::Meet::Enclosed, rows.into_iter())
                 .expect("an extent")
                 .met[0]
                 .0
@@ -12204,10 +12483,9 @@ mod extent_rows {
 
     /// **Only a row read by its box, apart from the line at a joint that is
     /// one chart point, is read up to the line** ([`super::hulls_of`]), at
-    /// either end of the held row, on either axis, with a period or without (a
-    /// plane's, a cylinder's height), and by a rounding as by more: the hull
-    /// then ends at the line and every other bound stays, and the one
-    /// [`extent_of`] gives is as it was. Not asked: ends that overlap, a row read at its ends, the closing
+    /// either end of the held row, on either axis, and by a rounding as by
+    /// more: the hull then ends at the line and every other bound stays, and
+    /// the one [`extent_of`] gives is as it was. Not asked: ends that overlap, a row read at its ends, the closing
     /// joint of a loop that winds, a spline net's chart, a joint of no known
     /// vertex. Red if any of the five is asked, or if a side of the rows' walk
     /// is not.
@@ -12251,19 +12529,14 @@ mod extent_rows {
             }
             rows
         };
-        let ask = |periodic, meet, axis: Axis, rows: Vec<Option<Row>>| {
-            super::hulls_of(
-                periodic,
-                meet,
-                rows.into_iter(),
-                |(_, end), (on, line), _| {
-                    assert_eq!((on, line.lo()), (axis, 0.0), "the line, at end {end}");
-                    Some(super::Past {
-                        rest: Interval::from_bounds(1e-11, 0.3),
-                        far: Interval::from_f64(1e-15),
-                    })
-                },
-            )
+        let ask = |meet, axis: Axis, rows: Vec<Option<Row>>| {
+            super::hulls_of(meet, rows.into_iter(), |(_, end), (on, line), _| {
+                assert_eq!((on, line.lo()), (axis, 0.0), "the line, at end {end}");
+                Some(super::Past {
+                    rest: Interval::from_bounds(1e-11, 0.3),
+                    far: Interval::from_f64(1e-15),
+                })
+            })
             .expect("an extent")
         };
         let recorded = super::Meet::Recorded;
@@ -12276,14 +12549,9 @@ mod extent_rows {
                     [hull[1], hull[0]]
                 }
             };
-            for (over, periodic) in [
-                (OVER, TORUS),
-                (f64::MIN_POSITIVE, TORUS),
-                (OVER, [false; 2]),
-                (f64::MIN_POSITIVE, [false; 2]),
-            ] {
+            for over in [OVER, f64::MIN_POSITIVE] {
                 for rows in [chain(axis, -over, true), reversed(chain(axis, -over, true))] {
-                    let h = ask(periodic, recorded, axis, rows);
+                    let h = ask(recorded, axis, rows);
                     assert_eq!(h.met, hull(-over), "its own end");
                     let trimmed = h.trimmed.expect("read up to the line");
                     let read = crate::injective::Boundary {
@@ -12315,7 +12583,7 @@ mod extent_rows {
                 }
             }
             let not = |meet, rows, what| {
-                assert!(ask(TORUS, meet, axis, rows).trimmed.is_none(), "{what}");
+                assert!(ask(meet, axis, rows).trimmed.is_none(), "{what}");
             };
             not(recorded, chain(axis, 0.0, true), "ends that meet");
             not(recorded, chain(axis, -OVER, false), "read at its ends");
@@ -13339,7 +13607,6 @@ mod trv_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod support_rows {
-    use crate::clearance::Bar;
     use std::sync::Arc;
 
     use geom::{NurbsSurface, Surface};
@@ -13619,14 +13886,7 @@ mod support_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let in_band = 0.5 * (band.zero() + band.escalate());
         for (c, separated) in [(1.0 - in_band, false), (0.5, true)] {
-            let read = separated_by_support(
-                pair,
-                &wa,
-                &wb,
-                Bar::past(Interval::from_f64(c)),
-                band,
-                false,
-            );
+            let read = separated_by_support(pair, &wa, &wb, super::Ask::past(c), band, false);
             assert_eq!(read, separated, "separated against {c}");
         }
     }
@@ -13687,7 +13947,6 @@ mod support_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod depth_rows {
-    use crate::clearance::Bar;
     use geom_core::{Band, Interval, Point3, Real, RigidMotion, Tol, Turns, UnitVec3, Vec3};
 
     use super::{
@@ -13750,9 +14009,8 @@ mod depth_rows {
     fn walls_a_thin_gap_apart_are_apart_at_their_root_and_only_off_the_band() {
         let band = band();
         let in_band = 0.5 * (band.zero() + band.escalate());
-        let at = Interval::from_f64;
         let apart = |wa: &Window<'_, f64>, wb: &Window<'_, f64>, c: f64| {
-            parted_in_depth(wa, wb, Bar::past(at(c)), band, Interval::from_certified)
+            parted_in_depth(wa, wb, super::Ask::past(c), band, Interval::from_certified)
         };
         // The gap the reading takes its bound off, as `depth_gap`
         // computes it: the walls' radii apart, less both faces' pads.
@@ -13772,12 +14030,12 @@ mod depth_rows {
             };
             (
                 [0.0, 5e-4, 1e-3 - in_band, padded_gap].map(|c| apart(&wa, &wb, c)),
-                separated_by_support(pair, &wa, &wb, Bar::past(at(0.0)), band, false),
+                separated_by_support(pair, &wa, &wb, super::Ask::past(0.0), band, false),
                 injective(&body, [fa, fb]),
                 parted_in_depth(
                     &wa,
                     &wb,
-                    Bar::past(at(0.0)),
+                    super::Ask::past(0.0),
                     band,
                     crate::test_support_fixtures::trv,
                 ),
@@ -13875,7 +14133,6 @@ mod depth_rows {
             }
         }
         let band = band();
-        let at = Interval::from_f64;
         let mut rng = Lcg(0x7119);
         let (mut parted, mut crossing_near, mut draws) = (0usize, 0usize, 0usize);
         for i in 0..600 {
@@ -13974,8 +14231,19 @@ mod depth_rows {
                 .flat_map(|p| pb.iter().map(move |q| (*p - *q).norm()))
                 .fold(f64::INFINITY, f64::min);
             let apart = |c: f64| {
-                parted_in_depth(&wa, &wb, Bar::past(at(c)), band, Interval::from_certified)
-                    || parted_in_depth(&wb, &wa, Bar::past(at(c)), band, Interval::from_certified)
+                parted_in_depth(
+                    &wa,
+                    &wb,
+                    super::Ask::past(c),
+                    band,
+                    Interval::from_certified,
+                ) || parted_in_depth(
+                    &wb,
+                    &wa,
+                    super::Ask::past(c),
+                    band,
+                    Interval::from_certified,
+                )
             };
             let zero = apart(0.0);
             parted += usize::from(zero);
@@ -14030,7 +14298,13 @@ mod depth_rows {
         let at = Interval::from_f64;
         for (x, y) in [(&wa, &wb), (&wb, &wa)] {
             assert!(
-                parted_in_depth(x, y, Bar::past(at(0.0)), band(), Interval::from_certified),
+                parted_in_depth(
+                    x,
+                    y,
+                    super::Ask::past(0.0),
+                    band(),
+                    Interval::from_certified
+                ),
                 "walls 0.001 apart, each in its own body"
             );
         }
@@ -14140,7 +14414,7 @@ mod depth_rows {
                         parted_in_depth(
                             x,
                             y,
-                            Bar::past(Interval::from_f64(0.0)),
+                            super::Ask::past(0.0),
                             band(),
                             Interval::from_certified,
                         )
@@ -14398,7 +14672,7 @@ mod depth_rows {
                 parted_in_depth(
                     x,
                     y,
-                    Bar::past(Interval::from_f64(0.0)),
+                    super::Ask::past(0.0),
                     band(),
                     Interval::from_certified,
                 )
@@ -14476,7 +14750,7 @@ mod depth_rows {
             parted_in_depth(
                 p,
                 q,
-                Bar::past(Interval::from_f64(0.0)),
+                super::Ask::past(0.0),
                 band(),
                 Interval::from_certified,
             )
@@ -15066,6 +15340,310 @@ mod seated_windows {
                 "{what}: a brick 0.1 off the face's middle violates `≥ 0.3`: {:?} {:?}",
                 report.verdict,
                 report.receipt
+            );
+        }
+    }
+}
+
+/// **A claim on a clearance is open only past its bound**
+/// (`[verdicts.bound]`), at both of the sweep's bounds: the whole sweep's
+/// verdict and [`Ask::reading`]'s against the rule written out over the
+/// two ends of the margin.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod claim_rows {
+    use super::{
+        Ask, BoundVerdict, Budgets, Cell, ClearanceBound, ClearanceRead, Hull, Reading, Side,
+        Sweep, Which, apart_about_loci, support_separation,
+    };
+    use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, prism_z};
+    use crate::{Body, FaceKey};
+    use geom_core::k_stats::Kept;
+    use geom_core::test_support::claim_on_a_bound;
+    use geom_core::{Band, Interval, Point3, Real, Tol};
+
+    /// What a claim answers.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Says {
+        Holds,
+        Fails,
+        Open,
+    }
+
+    /// The rule for one bound, over the ends of how far past it the
+    /// separation is, in ε.
+    fn one_sided((lo, hi): (f64, f64)) -> Says {
+        let eps = band().zero();
+        match claim_on_a_bound((-hi * eps, -lo * eps), band()) {
+            Some(Kept::Holds) => Says::Holds,
+            Some(Kept::Fails) => Says::Fails,
+            None => Says::Open,
+        }
+    }
+
+    /// `=`: both bounds at once.
+    fn both(a: Says, b: Says) -> Says {
+        match (a, b) {
+            (Says::Fails, _) | (_, Says::Fails) => Says::Fails,
+            (Says::Holds, Says::Holds) => Says::Holds,
+            _ => Says::Open,
+        }
+    }
+
+    /// How far the separation stands above its bound, in ε, as the ends
+    /// of an enclosure: each a point, and the near or the far end of a
+    /// wide enclosure.
+    fn poses() -> Vec<(f64, f64)> {
+        [
+            -40.0, -20.0, -9.0, -3.0, -1.5, -0.5, 0.0, 0.5, 1.5, 3.0, 9.0, 20.0, 40.0,
+        ]
+        .into_iter()
+        .flat_map(|k| [(k, k), (k - 1e3, k), (k, k + 1e3)])
+        .collect()
+    }
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The poses a whole sweep is run at: well inside, 3ε inside, on it,
+    /// half an ε past, 3ε past and 20ε past, read from either side; and
+    /// two wide enclosures ending 3ε from the bound.
+    const SWEPT: [(f64, f64); 9] = [
+        (-20.0, -20.0),
+        (-3.0, -3.0),
+        (-0.5, -0.5),
+        (0.0, 0.0),
+        (3.0, 3.0),
+        (0.5, 0.5),
+        (20.0, 20.0),
+        (-1e3, -3.0),
+        (3.0, 1e3),
+    ];
+
+    /// The bound a separation of `gap` stands `(lo, hi)` ε above.
+    fn bound_at(gap: f64, (lo, hi): (f64, f64)) -> Interval {
+        let eps = Tol::witness().eps();
+        Interval::from_bounds(gap - hi * eps, gap - lo * eps)
+    }
+
+    /// Two pairs of faces `gap` apart: the facing sides of two bricks,
+    /// which their boxes and supports part, and two coaxial walls, whose
+    /// cells sag past the gap along every direction and are parted in
+    /// depth alone.
+    fn pairs<T: crate::props::AtRestPolicy>(gap: f64) -> [[(Body<T>, FaceKey); 2]; 2] {
+        let tol = Tol::witness();
+        let brick = |x0: f64, side: usize| {
+            let prism = prism_z::<T>(
+                &[(x0, 0.0), (x0 + 1.0, 0.0), (x0 + 1.0, 1.0), (x0, 1.0)],
+                0.0,
+                1.0,
+                tol,
+            );
+            (prism.body, prism.side_faces[side])
+        };
+        let wall = |r: f64| {
+            let mut body = Body::new();
+            let face = cyl_wall_sheet(
+                &mut body,
+                CylFrame::canonical(r),
+                (0.2, 1.4),
+                (0.0, 1.0),
+                tol,
+            );
+            (body, face)
+        };
+        [
+            [brick(0.0, 1), brick(1.0 + gap, 3)],
+            [wall(1.0), wall(1.0 + gap)],
+        ]
+    }
+
+    /// The sweep's verdict of `pair` under each of `≥`, `≤` and `=`, at
+    /// every [`SWEPT`] pose, against the rule, on a budget that an
+    /// undecided pair spends at once: at each scalar by a macro, so the
+    /// walk names no bound of its own.
+    macro_rules! sweeps {
+        ($($lane:ident: $t:ty),*) => {$(
+            fn $lane() {
+                let lane = stringify!($t);
+                let gap = 0.25;
+                for (what, pair) in ["bricks", "walls"].into_iter().zip(pairs::<$t>(gap)) {
+                    let [a, b] = &pair;
+                    let side = |(body, face): &'_ (Body<$t>, FaceKey)| (*face, body.clone());
+                    let ((fa, ba), (fb, bb)) = (side(a), side(b));
+                    let wa = Side {
+                        body: &ba,
+                        faces: vec![fa],
+                    };
+                    let wb = Side {
+                        body: &bb,
+                        faces: vec![fb],
+                    };
+                    let (wa, wb) = (
+                        wa.windows(Which::First).unwrap(),
+                        wb.windows(Which::Second).unwrap(),
+                    );
+                    for (lo, hi) in SWEPT {
+                        let c = bound_at(gap, (lo, hi));
+                        let (above, below) = (one_sided((lo, hi)), one_sided((-hi, -lo)));
+                        for (bound, says) in [
+                            (ClearanceBound::AtMost(c), above),
+                            (ClearanceBound::AtLeast(c), below),
+                            (ClearanceBound::Within { lo: c, hi: c }, both(above, below)),
+                        ] {
+                            let sweep = Sweep {
+                                bound,
+                                band: band(),
+                                budgets: Budgets {
+                                    max_cell_depth: 1,
+                                    max_cell_pairs: 2,
+                                },
+                            };
+                            let report = sweep.run(&wa, &wb, false, |pair| {
+                                pair.ask.confirms(Interval::from_f64(gap), band())
+                            });
+                            let read = match report.verdict {
+                                BoundVerdict::Holds | BoundVerdict::Within(()) => Says::Holds,
+                                BoundVerdict::Violated(()) | BoundVerdict::Exceeded => Says::Fails,
+                                BoundVerdict::Refused(_) => Says::Open,
+                                BoundVerdict::Crossed(at) => panic!("no crossing is asked: {at:?}"),
+                            };
+                            assert_eq!(
+                                read, says,
+                                "{what} at {lane}, {lo} to {hi} ε above {bound:?}: {:?}",
+                                report.verdict
+                            );
+                        }
+                    }
+                }
+            }
+        )*};
+    }
+    sweeps!(sweeps_f64: f64, sweeps_interval: Interval);
+
+    /// **A clearance short of its bound holds, however near.** Each pose
+    /// against `≥`, `≤` and `=`, of two pairs of faces, one parted by its
+    /// cells and one in depth. Red where the band is read on both sides of
+    /// a bound (3ε inside is then refused), where the two bounds' sides
+    /// are swapped, where a separation at its bound is not within it, or
+    /// where an arm that parts the walls keeps the two-sided band.
+    #[test]
+    fn a_clearance_is_in_doubt_only_past_its_bound() {
+        sweeps_f64();
+        sweeps_interval();
+    }
+
+    /// **A lower bound on the separation that falls short of a claim
+    /// proves nothing.** Two nested walls, radii 1 and 1.5, the outer's
+    /// axis 0.1 off the inner's: they are 0.52 apart at their nearest,
+    /// and `≥ 0.45` holds. At the root the support gap is a metre short of
+    /// the claim, a reading that breaks it, and no gap about either axis
+    /// clears it; their depths do. Red where a gap's broken reading
+    /// answers the pair.
+    #[test]
+    fn a_gap_short_of_a_claim_breaks_nothing() {
+        let wall = |radius: f64, x: f64| {
+            let mut body = Body::<f64>::new();
+            let frame = CylFrame {
+                origin: Point3::new(x, 0.0, 0.0),
+                ..CylFrame::canonical(radius)
+            };
+            let tol = Tol::witness();
+            let face = cyl_wall_sheet(&mut body, frame, (0.2, 1.4), (0.0, 1.0), tol);
+            (body, face)
+        };
+        let ((inner, fa), (outer, fb)) = (wall(1.0, 0.0), wall(1.5, 0.1));
+        let windows = |body, face, which| {
+            Side {
+                body,
+                faces: vec![face],
+            }
+            .windows(which)
+            .unwrap()
+        };
+        let (wa, wb) = (
+            windows(&inner, fa, Which::First),
+            windows(&outer, fb, Which::Second),
+        );
+        let (x, y) = (&wa.of[0], &wb.of[0]);
+        let c = 0.45;
+        let ask = Ask::Below {
+            bound: Interval::from_f64(c),
+            strict: false,
+        };
+        let (a, b) = (Cell::of(x), Cell::of(y));
+        let (ha, hb) = (Hull::of(&x.surface, a), Hull::of(&y.surface, b));
+        let (sa, sb) = (&x.surface, &y.surface);
+        let support = support_separation((sa, a, &ha), (sb, b, &hb)).unwrap().1;
+        assert!(
+            matches!(
+                ask.reading_at(ClearanceRead::SupportGap, support, band()),
+                Reading::Answers
+            ),
+            "the support gap is short of the claim: {support:?}"
+        );
+        assert!(!apart_about_loci((sa, &ha), (sb, &hb), ask, band()));
+        let sweep = Sweep {
+            bound: ClearanceBound::at_least(c),
+            band: band(),
+            budgets: Budgets {
+                max_cell_depth: 1,
+                max_cell_pairs: 2,
+            },
+        };
+        let report = sweep.run(&wa, &wb, false, |pair| {
+            pair.ask.confirms(Interval::from_f64(0.52), band())
+        });
+        assert!(
+            matches!(report.verdict, BoundVerdict::Holds),
+            "{:?}",
+            report.verdict
+        );
+    }
+
+    /// **The strict question keeps the band on both sides**, and a claim
+    /// does not: [`Ask::reading`] at every pose. Red where the strict
+    /// question is read one-sided: it is then answered `Clear` or
+    /// `Answers` on a gap inside the sliver band.
+    #[test]
+    fn the_strict_question_keeps_the_whole_band() {
+        let gap = 0.25;
+        for (lo, hi) in poses() {
+            let bound = bound_at(gap, (lo, hi));
+            let read = |ask: Ask| match ask.reading(Interval::from_f64(gap), band()) {
+                Reading::Clear => Some(false),
+                Reading::Answers => Some(true),
+                Reading::Undecided(_) => None,
+            };
+            let answers = |says: Says, yes: Says| (says != Says::Open).then_some(says == yes);
+            let (zero, past) = (band().zero(), band().escalate());
+            let (near, far) = (lo * zero, hi * zero);
+            let strict = if near >= past {
+                Some(false)
+            } else if far <= -past || (-zero <= near && far <= zero) {
+                Some(true)
+            } else {
+                None
+            };
+            assert_eq!(
+                [
+                    read(Ask::Below {
+                        bound,
+                        strict: true
+                    }),
+                    read(Ask::Below {
+                        bound,
+                        strict: false
+                    }),
+                    read(Ask::Within { bound }),
+                ],
+                [
+                    strict,
+                    answers(one_sided((-hi, -lo)), Says::Fails),
+                    answers(one_sided((lo, hi)), Says::Holds),
+                ],
+                "{lo} to {hi} ε above the bound"
             );
         }
     }
@@ -16396,15 +16974,9 @@ mod loop_hull_rows {
     use crate::live::BoundaryMember;
     use geom_core::{Interval, Tol};
 
-    /// **The seamless drum's wall lies between both its rims**: its two
-    /// loops are its rims, each a whole turn at one height, so its hull
-    /// of every loop is `v` exactly `[0, 2]`; its outer loop alone says
-    /// `v = 0` or `v = 2`. With one rim's rows dropped, that loop has no
-    /// lift, and no hull of every loop is claimed. Red if the hull reads
-    /// the outer loop only, or a loop with no lift is passed over.
-    #[test]
-    fn the_drums_wall_hull_is_both_rims_and_none_with_a_rim_unlifted() {
-        let mut drum =
+    /// The seamless drum of radius 1 and height 2, and its wall.
+    fn drum_and_wall() -> (crate::Body<Interval>, crate::FaceKey) {
+        let drum =
             crate::test_support_fixtures::seamless_drum::<Interval>(1.0, 2.0, Tol::witness());
         let wall = drum
             .faces()
@@ -16416,6 +16988,31 @@ mod loop_hull_rows {
                 )
             })
             .expect("the drum has a wall");
+        (drum, wall)
+    }
+
+    /// **A seamless wall's outer loop winds**: the drum's wall is bounded
+    /// by its two rims, each once round the axis, so its outer loop lifts,
+    /// spans a turn of `u`, and does not close in the chart. Red if the
+    /// boundary's word is not the lift's.
+    #[test]
+    fn the_seamless_drums_wall_has_an_outer_loop_that_winds() {
+        let (drum, wall) = drum_and_wall();
+        let (_, b) = boundary_of(&drum, wall).expect("the wall lifts");
+        let [(lo, hi), _] = b.extent.expect("its outer loop lifts");
+        assert!(crate::injective::whole_turn(lo, hi), "a turn: {lo}, {hi}");
+        assert!(!b.closes, "it winds");
+    }
+
+    /// **The seamless drum's wall lies between both its rims**: its two
+    /// loops are its rims, each a whole turn at one height, so its hull
+    /// of every loop is `v` exactly `[0, 2]`; its outer loop alone says
+    /// `v = 0` or `v = 2`. With one rim's rows dropped, that loop has no
+    /// lift, and no hull of every loop is claimed. Red if the hull reads
+    /// the outer loop only, or a loop with no lift is passed over.
+    #[test]
+    fn the_drums_wall_hull_is_both_rims_and_none_with_a_rim_unlifted() {
+        let (mut drum, wall) = drum_and_wall();
         let loops =
             |drum: &crate::Body<Interval>| boundary_of(drum, wall).expect("the wall lifts").1.loops;
         assert_eq!(loops(&drum), [None, Some((0.0, 2.0))], "both rims");
@@ -16703,7 +17300,6 @@ mod collapse_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod radial_rows {
-    use crate::clearance::Bar;
     use std::rc::Rc;
 
     use geom::{Frame, Surface};
@@ -16807,7 +17403,7 @@ mod radial_rows {
         apart_by_support(
             (&a.surface, a.cell, &a.hull),
             (&b.surface, b.cell, &b.hull),
-            Bar::past(Interval::from_f64(0.0)),
+            super::Ask::past(0.0),
             band(),
             true,
         )
@@ -16817,7 +17413,7 @@ mod radial_rows {
         apart_about_loci(
             (&a.surface, &a.hull),
             (&b.surface, &b.hull),
-            Bar::past(Interval::from_f64(c)),
+            super::Ask::past(c),
             band(),
         )
     }
@@ -17615,7 +18211,7 @@ mod pole_part_rows {
             "the control: the whole cells part along a direction, {gap:?}, so the row shows \
              nothing"
         );
-        let zero = Interval::from_bounds(0.0, 0.0);
+        let zero = super::Ask::past(0.0);
         assert!(
             parted_on_faces(
                 &mut LocalMemo::default(),
@@ -17806,7 +18402,7 @@ mod pole_part_rows {
         let inner = Cell::on(&x, (1.86, 1.89), (-1.45, -1.42));
         let read = slivers(&x, &x.boundary, straddle.u, straddle.v);
         assert!(read.is_none(), "the lune reaches into the cell: {read:?}");
-        let zero = Interval::from_bounds(0.0, 0.0);
+        let zero = super::Ask::past(0.0);
         assert!(
             !parted_on_faces(
                 &mut LocalMemo::default(),

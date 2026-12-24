@@ -56,6 +56,7 @@ use crate::body::Body;
 use crate::boolean::Cell;
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
 use crate::euler::EulerOpError;
+use crate::face_balls::FaceBalls;
 use crate::face_normal::{face_outward_normal, face_plane};
 use crate::geometry::SurfaceKey;
 use crate::live::{BoundaryMember, linked, proven};
@@ -1229,10 +1230,11 @@ pub(crate) fn unmerged_pairs<T: crate::props::AtRestPolicy>(
 ) -> Vec<UnmergedPair> {
     let mut found = Vec::new();
     let mut curved = Vec::new();
+    let mut balls = FaceBalls::of(body, band);
     for (at, (edge, plus, minus)) in body.adjacent_pairs().enumerate() {
         let faces = [plus.face, minus.face];
         let records = faces.map(|f| body.proven_face(f).record());
-        let reading = match body.pair_continues(faces, records, band) {
+        let reading = match Body::pair_continues(&mut balls, faces, records) {
             Ok(None) => continue,
             Ok(Some(_)) if faces.iter().all(|&f| face_plane(body, f).is_some()) => {
                 UnmergedReading::Glued
@@ -1321,13 +1323,14 @@ pub enum OutlineVerdict {
     },
     /// No loop winds positively or zero, and this one has no winding
     /// (`crate::loop_winding`'s `Unwound`: a spiric or spline edge whose
-    /// area has no certified enclosure): it may be the outline, and
+    /// area has no certified enclosure, or a self-loop whose curve has
+    /// not arrived): it may be the outline, and
     /// which loop is cannot be read.
     UnsupportedWinding {
         /// The first such loop, outline slot first.
         r#loop: LoopKey,
     },
-    /// Every loop winds negatively or is a lone vertex (which bounds
+    /// Every loop winds negatively or is one point (which bounds
     /// no area): none bounds the face, so the face's sense disagrees
     /// with its boundary.
     AllNegative,
@@ -1533,7 +1536,7 @@ impl MergeCoplanarError {
                 OutlineVerdict::AllNegative => write!(
                     f,
                     "every loop of the merged face {face} winds clockwise about its outward \
-                     normal or is a lone vertex, so none bounds the face; its sense disagrees \
+                     normal or is a single point, so none bounds the face; its sense disagrees \
                      with its boundary. Recourse: orient the faces being merged so each outline \
                      winds counterclockwise about its outward normal, as tier 3 requires at rest"
                 ),
@@ -2390,6 +2393,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // Each mergeable edge, with the continuation it stands on.
         let mut neighbors: BTreeMap<FaceKey, Vec<(FaceKey, Continuation<T>)>> = BTreeMap::new();
         let mut any = false;
+        let mut balls = FaceBalls::of(self, ctx.band);
         for (_, hp, hm) in self.adjacent_pairs() {
             let (fp, fm) = (hp.face, hm.face);
             let continues = match (glued_at.get(&fp), glued_at.get(&fm)) {
@@ -2397,7 +2401,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     let sense = |f| self.proven_face(f).record().sense;
                     Continuation::glued((sense(fp) == sense(fm)) == (p == m))
                 }
-                _ => self.faces_continue(hp, hm, &records, &ctx)?,
+                _ => Self::faces_continue(&mut balls, hp, hm, &records)?,
             };
             if let Some(continuation) = continues {
                 // A door's verdict groups the two faces it was read over.
@@ -3003,8 +3007,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// Two records are read by the face-pair door
     /// ([`crate::boolean::carrier_pair_decided`]) on every kind the
-    /// ladder holds; a kind outside it (NURBS, `Approx`) glues on one key
-    /// only.
+    /// ladder holds, and on two splines' nets; any other pair with a
+    /// spline or an `Approx` in it glues on one key only.
     ///
     /// **Shared sense is a precondition of the one-key rung** (S10). Two
     /// faces on one surface whose `sense` bits differ have OPPOSITE
@@ -3017,7 +3021,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// adjacency scan resolved them: their faces are the pair, and
     /// their start vertices are the edge's two ends.
     ///
-    /// `records` is the kind census's record of every live face.
+    /// `balls` are the scanned body's faces', at the band the scan decides
+    /// in, and `records` the kind census's record of every live face.
     ///
     /// # Errors
     ///
@@ -3030,11 +3035,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// Where the census does not hold either face: the scan reads the
     /// body the census was taken of, through its own links.
     fn faces_continue(
-        &self,
+        balls: &mut FaceBalls<'_, T>,
         plus: HalfEdgeFacts,
         minus: HalfEdgeFacts,
         records: &FaceRecords<'_>,
-        ctx: &MergeCtx,
     ) -> Result<Option<Continuation<T>>, MergeCoplanarError> {
         let faces = [plus.face, minus.face];
         let resolved = |f: FaceKey| {
@@ -3046,7 +3050,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             };
             entry
         };
-        self.pair_continues(faces, faces.map(resolved), ctx.band)
+        Self::pair_continues(balls, faces, faces.map(resolved))
             .map_err(|unread| unread.merge_refusal())
     }
 
@@ -3055,19 +3059,21 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// ([`unmerged_pairs`]). One surface continues where its two faces
     /// share a sense and is a slit where they do not; two surfaces are
     /// read by the face-pair door where both kinds are in the ladder's
-    /// inventory ([`crate::boolean::carrier_pair_decided`]), and do not
-    /// glue where either is outside it.
+    /// inventory or both are splines
+    /// ([`crate::boolean::carrier_pair_decided`]), and do not glue
+    /// elsewhere. *Not yet*: two splines whose nets do not settle the pair
+    /// do not glue either, where an undecided pair owes a refusal
+    /// (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
     fn pair_continues(
-        &self,
+        balls: &mut FaceBalls<'_, T>,
         faces: [FaceKey; 2],
         records: [&crate::entity::Face; 2],
-        band: Band,
     ) -> Result<Option<Continuation<T>>, ContinuationUnread> {
         if let Some(one_key) = Continuation::one_key(records) {
             return Ok(one_key);
         }
         let [f1, f2] = faces;
-        match crate::boolean::carrier_pair_decided(self, f1, self, f2, band) {
+        match crate::boolean::held_pair_decided(balls, f1, f2) {
             Ok(Ok(verdict)) => Ok(Continuation::read(verdict)),
             Ok(Err(error)) => Err(ContinuationUnread::Carrier(error)),
             Err(crate::boolean::PairUnread::OutsideInventory) => Ok(None),
@@ -3599,7 +3605,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///   wind, which counts as not positive;
     /// - no positive or zero winding and a loop the kernel does not
     ///   wind: [`OutlineVerdict::UnsupportedWinding`];
-    /// - otherwise every loop is negative or a lone vertex:
+    /// - otherwise every loop is negative or one point:
     ///   [`OutlineVerdict::AllNegative`].
     ///
     /// # Panics
@@ -4153,18 +4159,19 @@ mod tests {
         ];
         for (what, tear) in rows {
             let (mut body, _) = declared_planar_cube(tol);
-            let ctx = MergeCtx {
-                band: Band::linear(tol).expect("the witness tolerance forms a band"),
-            };
+            let band = Band::linear(tol).expect("the witness tolerance forms a band");
             let (edge_key, edge) = body.edges().next().expect("an edge");
             let (hp, hm) = body.edge_halves(edge_key, edge);
             let starts = <[_; 2]>::from(crate::query::edge_ends(&body, edge_key));
             let want = tear(&mut body, hp, hm, starts);
             let mut got = None;
             let panicked = crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| {
+                let mut balls = FaceBalls::of(&body, band);
                 got = Some(
                     body.kind_census()
-                        .and_then(|census| body.faces_continue(hp, hm, &census.records, &ctx))
+                        .and_then(|census| {
+                            Body::faces_continue(&mut balls, hp, hm, &census.records)
+                        })
                         .map(|continued| continued.is_some()),
                 );
             }));
@@ -5391,8 +5398,12 @@ mod tests {
             .expect("an edge between two faces");
         let faces = [hp.face, hm.face];
         let read = |body: &Body<f64>| {
-            body.pair_continues(faces, faces.map(|f| body.proven_face(f).record()), band)
-                .expect("the pair reads")
+            Body::pair_continues(
+                &mut FaceBalls::of(body, band),
+                faces,
+                faces.map(|f| body.proven_face(f).record()),
+            )
+            .expect("the pair reads")
         };
         for f in faces {
             body.set_face_sense(f, geom_brep::FaceSense::ALONG)
@@ -5443,10 +5454,10 @@ mod tests {
         set(good, sphere(0.0));
         for (f1, f2) in [(bad, good), (good, bad)] {
             assert_eq!(
-                body.pair_continues(
+                Body::pair_continues(
+                    &mut FaceBalls::of(&body, band),
                     [f1, f2],
                     [f1, f2].map(|f| body.proven_face(f).record()),
-                    band
                 )
                 .map(|continued| continued.is_some())
                 .map_err(|u| u.merge_refusal()),
@@ -6491,9 +6502,10 @@ pub(crate) mod winding_arm_tests {
 
     /// **A torn winding walk panics naming what it could not read**:
     /// each row tears the triangle's loop one way and reads the winding
-    /// through the door's vocabulary. A stale link names the record it
-    /// points at; a link that resolves but never returns names the
-    /// loop; a half-edge its own edge does not claim panics rather than
+    /// through the door's vocabulary. A stale `next` names the half-edge
+    /// the walk breaks at, and any other stale link the record it points
+    /// at; a link that resolves but never returns names the loop's first
+    /// half-edge; a half-edge its own edge does not claim panics rather than
     /// being read as the minus half. The first row is the control.
     #[test]
     fn a_torn_winding_walk_panics_naming_what_it_could_not_read() {
@@ -6504,19 +6516,12 @@ pub(crate) mod winding_arm_tests {
             ("a next link", |b, first| {
                 let next = b.get_half_edge(first).unwrap().next;
                 b.half_edges.remove(next);
-                Some(format!(
-                    "{}'s next names {}, which does not resolve",
-                    EntityId::HalfEdge(first),
-                    EntityId::HalfEdge(next)
-                ))
+                Some(format!("breaks at {first:?}"))
             }),
             ("the loop's closure", |b, first| {
                 let second = b.get_half_edge(first).unwrap().next;
                 b.half_edges.get_mut(second).unwrap().next = second;
-                Some(format!(
-                    "the next walk from {} does not come back to it",
-                    EntityId::HalfEdge(first)
-                ))
+                Some(format!("the loop walk from {first:?} does not close"))
             }),
             ("an edge", |b, first| {
                 let edge = b.get_half_edge(first).unwrap().edge;

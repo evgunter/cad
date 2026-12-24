@@ -975,7 +975,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::predicate::{Band, Decide, Decided, Indeterminate, Sign};
+use crate::predicate::{Against, Decide, Decided, Indeterminate, Sign};
 use crate::real::{Bounds, CertifiedEnclosure, Real};
 use crate::spline::{KnotVector, SpanLocate, SpanSet};
 use crate::tolerance::Tol;
@@ -1508,6 +1508,12 @@ impl SymBudget {
 
 /// What one session's decisions came to — the E12 receipt (`symbolic`
 /// against `numeric`) and the honesty column beside it (`frozen`).
+///
+/// **It counts the decisions the session took, not the ones its results
+/// stand on**: a value kept from its derivation and replayed
+/// (`k_stats::replay_or_derive`) puts its decisions on the frame again
+/// and in no count, since none was taken again. So two runs of one record
+/// may count differently.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SymCounts {
     /// **Decisions the symbolic tier answered `Zero`**: the margin's
@@ -3739,6 +3745,20 @@ pub fn session_installed() -> bool {
     SESSION.with(|s| s.borrow().is_some())
 }
 
+/// **Whether this thread keeps every decision its `Sym` lanes take**: the
+/// shape report ([`reports_decisions`]), or under `sym-revalue-testing`
+/// the re-valuation recorder. A decision that a held value stands for is
+/// on neither list, so nothing held is replayed while one is kept
+/// (`k_stats::Replayable::here`).
+#[must_use]
+pub fn decisions_listed() -> bool {
+    #[cfg(feature = "sym-revalue-testing")]
+    if revalue::mark().is_some() {
+        return true;
+    }
+    reports_decisions()
+}
+
 /// **A run whose decision logs can be set aside**: `work`'s value, and
 /// a mark of this thread's per-decision `Sym` logs as they stood before
 /// it (the shape report's decisions, and under `sym-revalue-testing`
@@ -5806,6 +5826,27 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_axis_foot(at, by, o, k, r)
     }
 
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        Self::posed_cone_foot(at, by, apex, k, half_angle)
+    }
+
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        Self::posed_tube_stand(rho, at, o, k, major, minor)
+    }
+
     fn abs(self) -> Self {
         Self::of(SymOp::Abs, 0, [self])
     }
@@ -5831,6 +5872,11 @@ impl<T: Real> Real for Sym<T> {
 
     fn sin_cos(self) -> (Self, Self) {
         self.sin_cos_pair()
+    }
+
+    /// Opaque: a remainder is no function of its bound.
+    fn left_out(self) -> Self {
+        Self::opaque(self.own_number().left_out())
     }
 
     fn less_sin(self) -> Self {
@@ -6006,14 +6052,14 @@ impl<T: Decide> Sym<T> {
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook
     /// can read the outcome it returns; and [`Decide::hull_bound_within`]'s,
     /// at [`Asks::HullBound`].
-    fn decide_sign(self, asks: Asks, band: Band) -> Result<Decided, Indeterminate> {
+    fn decide_sign(self, asks: Asks, against: Against) -> Result<Decided, Indeterminate> {
         // Where this decision's own K sample will land, read before the
         // base scalar records it (`k_stats::sink_mark`).
         #[cfg(feature = "probe")]
         let mark = crate::k_stats::sink_mark();
         note_witness(T::WITNESS);
         // read-door: value — the value's own reading, asked first and never past
-        let numeric = self.own_number().sign_within(band);
+        let numeric = self.own_number().sign_within(against);
         if let Some(deferred) = deferred::defer(
             self.node(),
             self.rests(),
@@ -6042,7 +6088,7 @@ impl<T: Decide> Sym<T> {
         } else if asks == Asks::HullBound {
             self.own_number()
                 .over_a_box()
-                .and_then(|over| read::read_first_order(self.node(), over, band))
+                .and_then(|over| read::read_first_order(self.node(), over, against))
         } else {
             None
         };
@@ -6091,7 +6137,7 @@ impl<T: Decide> Sym<T> {
         // invalid (`sym::read`'s `an_invalid_value_read_defined_and_straddling_is_undecided`).
         let outcome = if numeric.is_err()
             && let Some(over) = self.own_number().over_a_box()
-            && let Some(read) = read::read(self.node(), over, band)
+            && let Some(read) = read::read(self.node(), over, against)
         {
             let read = read.map(unasked);
             if read.is_ok() {
@@ -6128,7 +6174,7 @@ mod bracket_rows;
 mod tests {
     use super::*;
     use crate::interval::Interval;
-    use crate::predicate::Margin;
+    use crate::predicate::{Band, Margin};
     use crate::tolerance::Tol;
 
     crate::decisions! {
@@ -8610,7 +8656,7 @@ mod reading_rows {
     //! form, the walks and the registry read a reading as its child.
 
     use super::*;
-    use crate::predicate::Margin;
+    use crate::predicate::{Band, Margin};
     use crate::tolerance::Tol;
 
     fn budget() -> SymBudget {

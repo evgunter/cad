@@ -139,7 +139,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use interval_transcendentals::{DInterval, Decoration};
 
 use crate::dual::{Kink, KinkJacobian, Scale};
-use crate::predicate::{Band, Decide, Decided, Indeterminate, MarginDiag, Sign};
+use crate::predicate::{Against, Decide, Decided, Indeterminate, MarginDiag, Sign};
 use crate::real::{Bounds, CertifiedBounds, Real};
 use crate::tolerance::Tol;
 
@@ -731,6 +731,9 @@ impl Real for Interval {
     /// - so `|R − (M − ½·M·G)|ᵢⱼ ≤ ρᵢⱼ = (3/8)/(1 − η)·aᵢ·cⱼ`, with
     ///   `aᵢ = Σₗ |Mᵢₗ|·rₗ`.
     ///
+    /// (`geom-brep`'s `ssi::compensated::rotation` reads the same bound in
+    /// double-double arithmetic.)
+    ///
     /// Each entry is answered `(M − ½·M·G)ᵢⱼ ± ρᵢⱼ`, all of it in this
     /// outward rounded arithmetic, so it encloses `Rᵢⱼ`. For a rounded
     /// rigid frame `aᵢ` and `cⱼ` are each a few `u`, so `ρᵢⱼ` is of order
@@ -956,6 +959,81 @@ impl Real for Interval {
             radial,
             offset: enclose_expansion(&stand, 0.0) / (big_k.powi(2) * (rho + r)),
         }
+    }
+
+    /// The exact expansions enclosed, and divided in interval arithmetic,
+    /// where every input is a stated point within `2^±100`
+    /// ([`crate::exact::cone_foot`]); the plain enclosure elsewhere,
+    /// which is sound.
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        let points = |v: [Self; 3]| -> Option<[f64; 3]> {
+            Some([
+                stated_point(v[0])?,
+                stated_point(v[1])?,
+                stated_point(v[2])?,
+            ])
+        };
+        let stated = || {
+            let pts = [points(at)?, points(by)?, points(apex)?, points(k)?];
+            let alpha = stated_point(half_angle)?;
+            crate::real::cone_foot_in_range(pts, alpha)
+                .then(|| {
+                    crate::exact::cone_foot(
+                        pts,
+                        (alpha, half_angle),
+                        &|e| enclose_expansion(e, 0.0),
+                        &|b| Self::from_bounds(-b, b),
+                    )
+                })
+                .flatten()
+        };
+        stated().unwrap_or_else(|| crate::real::plain_cone_foot(at, by, apex, k, half_angle))
+    }
+
+    /// The exact expansions enclosed, and divided in interval arithmetic,
+    /// where every input is a stated point within `2^±100`
+    /// ([`crate::exact::tube_stand`]); the plain enclosure elsewhere,
+    /// which is sound.
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let exact = (|| {
+            let points = |v: [Self; 3]| -> Option<[f64; 3]> {
+                Some([
+                    stated_point(v[0])?,
+                    stated_point(v[1])?,
+                    stated_point(v[2])?,
+                ])
+            };
+            let [at, o, k, radii] = [
+                points(at)?,
+                points(o)?,
+                points(k)?,
+                points([rho, major, minor])?,
+            ];
+            if !crate::real::axis_foot_in_range([at, o, k, radii], 0.0) {
+                return None;
+            }
+            let [rho, big, small] = radii;
+            let (square, past, big_k) = crate::exact::tube_stand(rho, at, o, k, big, small)?;
+            let big_k = enclose_expansion(&big_k, 0.0);
+            // An exact square's enclosure: zero is the point zero, and any
+            // other is far above the least normal number.
+            let reach = (enclose_expansion(&square, 0.0) / big_k).sqrt();
+            Some(enclose_expansion(&past, 0.0) / big_k / (reach + minor))
+        })();
+        exact.unwrap_or_else(|| crate::real::plain_tube_stand(rho, at, o, k, major, minor))
     }
 
     /// The exact expansions enclosed where every coefficient is a stated
@@ -1250,6 +1328,10 @@ impl Real for Interval {
         (Self(self.0.sin()), Self(self.0.cos()))
     }
 
+    fn left_out(self) -> Self {
+        self * Self::from_bounds(-1.0, 1.0)
+    }
+
     /// An enclosure at every `self`. An enclosure wholly within the
     /// series' reach is the series with its dropped tail enclosed (each
     /// dropped term is smaller than the one before and of the other
@@ -1535,7 +1617,7 @@ impl crate::spline::SpanLocate for Interval {
 }
 
 /// Certified sign classification of an enclosure `[lo, hi]` against a
-/// [`Band`] — the interval instantiation of the single door from numbers
+/// [`Band`](crate::Band) — the interval instantiation of the single door from numbers
 /// to decisions.
 ///
 /// **Poison first**: a decoration below [`Decoration::Def`] refuses to
@@ -1555,6 +1637,8 @@ impl crate::spline::SpanLocate for Interval {
 ///   [`Sign::Zero`];
 /// - `lo ≥ escalate` — every enclosed value has full clearance —
 ///   [`Sign::Positive`]; mirrored for [`Sign::Negative`];
+/// - of what is left, against a claim's band ([`Against`]),
+///   `lo ≥ −zero` — no enclosed value is past the bound — [`Sign::Zero`];
 /// - anything else is [`Indeterminate`] with
 ///   [`MarginKind::Enclosure`](crate::MarginKind::Enclosure) carrying the exact bounds.
 ///
@@ -1588,7 +1672,9 @@ impl Decide for Interval {
         self.certified_bracket().map(crate::Ends::pair)
     }
 
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        let against = against.into();
+        let band = against.band();
         if !self.is_certified() {
             return Err(Indeterminate {
                 margin: MarginDiag::INVALID,
@@ -1605,6 +1691,8 @@ impl Decide for Interval {
             Sign::Positive
         } else if hi <= -band.escalate() {
             Sign::Negative
+        } else if against.holds_from(lo) {
+            Sign::Zero
         } else {
             // The curability verdict: wholly inside one open sliver
             // band, no subdivision decides a plain reading.
@@ -1928,6 +2016,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::predicate::Band;
     use crate::real::powi_by_squaring;
 
     // Global-state discipline (see `crate::tolerance`'s test module): all
