@@ -923,21 +923,6 @@ fn uncrossable(e: &topo::ContainError) -> bool {
     said.contains("cause: Uncrossable") && said.contains("carrier: Spline")
 }
 
-/// The ball of radius `r` about `c`, its pole turned by `tilt` from `y`
-/// toward `x`. The turn is by the angle itself: `ball_poled` finds it again
-/// from a cosine, which rounds away a tilt under about `1.5·10⁻⁸`.
-fn ball_turned_off_y(r: f64, c: P3, tilt: f64, t: Tol) -> Body<f64> {
-    let ball = sweep::test_support::ball_poled_y(r, vec3([0.0; 3]), t);
-    let turn = Affine3::rotation_about_axis(Point3::origin(), vec3([0.0, 0.0, -1.0]), tilt);
-    let turned = topo::transform_rigid(&ball, &geom_core::test_support::rigid(&turn, t)).unwrap();
-    let place = geom_core::RigidMotion::translation(vec3(c)).unwrap();
-    topo::transform_rigid(&turned, &place).unwrap()
-}
-
-fn never(_: &BooleanError) -> bool {
-    false
-}
-
 /// The post's rows: a round post about `y`, and a ball of radius `r` about a
 /// point of its wall with its pole `tilt` off the ruling there, toward the
 /// wall's normal. Answers as [`OnTheWall::every_order`].
@@ -959,8 +944,30 @@ fn ball_on_a_post(r: f64, tilt: f64, refused: impl Fn(&BooleanError) -> bool) ->
         shared: ball_inside_the_post(r),
     };
     let what = format!("post, ball {r}, pole {tilt:e} off the ruling");
-    let ball = ball_turned_off_y(r, pose.centre, tilt, t);
+    let pole = [tilt.sin(), tilt.cos(), 0.0];
+    let ball = ball_poled(r, vec3(pose.centre), vec3(pole), t);
     pose.every_order(&what, ball, refused, t)
+}
+
+/// **A pole a hair off `y` is that far off it**, at `10⁻¹²` as at any tilt,
+/// and a pole of any length turns the ball by its direction. The rows below
+/// tilt a ball by a few ε.
+#[test]
+fn a_poled_ball_is_turned_by_the_tilt_it_is_given() {
+    let t = Tol::witness();
+    for (tilt, length) in [(1e-12, 1.0), (1e-9, 1.0), (1e-9, 3.0), (0.3, 0.5)] {
+        let (s, c) = f64::sin_cos(tilt);
+        let pole = vec3([length * s, length * c, 0.0]);
+        let ball = ball_poled(1.0, vec3([0.0; 3]), pole, t);
+        let top = (ball.vertex_points())
+            .map(|(_, p)| p)
+            .max_by(|a, b| a.y.total_cmp(&b.y))
+            .unwrap();
+        assert!(
+            (top.x - s).abs() < 1e-3 * s,
+            "{tilt:e}: the pole is at {top:?}"
+        );
+    }
 }
 
 /// **A ball about a point of a round post's wall, its poles on the ruling
@@ -981,7 +988,7 @@ fn a_ball_with_its_poles_on_a_posts_wall_builds() {
 #[test]
 fn a_ball_with_its_poles_within_eps_of_a_posts_wall_builds() {
     let eps = Tol::witness().eps();
-    for tilt in [0.5, 1.0] {
+    for tilt in [0.5, -0.5, 1.0] {
         assert_eq!(ball_on_a_post(0.2, tilt * eps, never), (6, 0), "{tilt} eps");
     }
 }
@@ -1049,7 +1056,7 @@ fn ball_on_a_barrel(r: f64, y: f64, refused: impl Fn(&BooleanError) -> bool) -> 
         shared: ball_inside_the_barrel(bulge, centre, r),
     };
     let what = format!("barrel, ball {r} at y = {y}");
-    let ball = ball_turned_off_y(r, centre, 0.0, t);
+    let ball = ball_poled(r, vec3(centre), vec3([0.0, 1.0, 0.0]), t);
     pose.every_order(&what, ball, refused, t)
 }
 
