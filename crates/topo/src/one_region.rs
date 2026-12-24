@@ -50,7 +50,7 @@ use geom_core::{Band, Decide};
 
 use crate::body::Body;
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment};
-use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
+use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 use crate::loop_side::{EveryVertex, VertexPlaced, inside_at_every_vertex};
 use crate::solid_contain::PointInSolidError;
 use crate::surface_boundary::WoundCycle;
@@ -79,9 +79,11 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
             | geom::Surface::Cone { .. }
             | geom::Surface::Spindle { .. } => false,
             geom::Surface::Torus { .. } => true,
-            geom::Surface::Plane { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
+            geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
+                errors.extend(spline_region_error(body, face, band));
                 continue;
             }
+            geom::Surface::Plane { .. } => continue,
         };
         let Ok(cycles) = crate::surface_boundary::surface_cycle_windings(body, face) else {
             continue; // a rotation that does not close: tier 1 refuses it
@@ -118,6 +120,92 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
         }
     }
     errors
+}
+
+/// **A spline face's loops, where they do not bound one region of it**:
+/// the finding of [`crate::spline_trim::loops::one_region`], the proof the
+/// face's volume rests on too, so the two never differ. `None` where they
+/// do, and where the face has no reading to ask (the module docs): a loop
+/// that winds the chart or has no lift, or a chart or an image the trim
+/// reads no pieces of.
+fn spline_region_error<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Option<ValidationError> {
+    use crate::pcurves::RingPlacementError as P;
+    use crate::spline_trim::loops::LoopsUnread as L;
+    let area = body.proven_face(face).area_loops().ok()?;
+    let keys: Vec<LoopKey> = core::iter::once(area.outer().key())
+        .chain(area.rings().map(|(_, ring)| ring.key()))
+        .collect();
+    if keys.len() < 2 {
+        return None;
+    }
+    let first = |ring| {
+        body.loop_vertices(ring)
+            .and_then(|vertices| vertices.first().copied())
+    };
+    let sides = |at, other, source| {
+        Some(ValidationError::CycleSideUndecided {
+            face,
+            at: first(at)?,
+            other: first_edge(body, &body.loop_halves(other)?)?,
+            source,
+        })
+    };
+    let unread = |boundary| Some(ValidationError::LoopPlaceUnread { face, boundary });
+    match crate::spline_trim::loops::one_region(body, face, band).err()? {
+        L::Unplaced(P::NoShift { ring }) => Some(ValidationError::RingOutsideOuter {
+            face,
+            ring,
+            ring_vertex: first(ring)?,
+        }),
+        L::Unplaced(P::Undecided { ring, cause }) => match cause.in_band() {
+            Some(source) => sides(ring, keys[0], source),
+            None => unread(ring),
+        },
+        L::Unplaced(P::Shifts { ring } | P::Copies { ring }) => unread(ring),
+        L::Unplaced(
+            P::Gap(_)
+            | P::OuterOpen { .. }
+            | P::RingOpen { .. }
+            | P::OuterEmpty
+            | P::RingEmpty { .. }
+            | P::SplineTrimUnread { .. },
+        )
+        | L::Chain(_) => None,
+        L::Way(i) => unread(keys[i]),
+        L::WoundAlike(i) => Some(ValidationError::RingWoundWithFace {
+            face,
+            ring: keys[i],
+        }),
+        L::Near([i, j]) => Some(ValidationError::LoopsNotShownApart {
+            face,
+            loops: [keys[i], keys[j]],
+        }),
+        L::InBand([0, j], source) => Some(ValidationError::RingContactEscalated {
+            face,
+            ring: keys[j],
+            source,
+        }),
+        L::InBand([i, j], source) => Some(ValidationError::RingPairContactEscalated {
+            face,
+            ring: keys[j],
+            other: keys[i],
+            source,
+        }),
+        L::Nested(i, j) => Some(ValidationError::RingInsideRing {
+            face,
+            ring: keys[i],
+            other: keys[j],
+            ring_vertex: first(keys[i])?,
+        }),
+        L::Nesting([i, j], why) => match why.in_band() {
+            Some(source) => sides(keys[i], keys[j], source),
+            None => unread(keys[j]),
+        },
+    }
 }
 
 /// A cycle read, by its index, and the cut it is read against.

@@ -2022,7 +2022,7 @@ fn unread_loops(why: crate::spline_trim::loops::LoopsUnread) -> PropsError {
         check: geom_brep::props::PropsCheck::Inventory,
     };
     let what = match why {
-        L::InBand(cause) => return in_band(cause),
+        L::InBand(_, cause) => return in_band(cause),
         L::WoundAlike(_) => return PropsError::RingWoundWithFace,
         L::Nesting(_, why) if let Some(cause) = why.in_band() => return in_band(cause),
         L::Unplaced(crate::pcurves::RingPlacementError::NoShift { .. }) => {

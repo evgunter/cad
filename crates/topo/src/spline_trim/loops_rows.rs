@@ -80,7 +80,7 @@ fn hole(mut points: Vec<P>) -> Vec<Piece<f64>> {
 fn not_apart(read: Result<(), LoopsUnread>, pair: [usize; 2]) -> bool {
     match read {
         Err(LoopsUnread::Near(of)) => of == pair,
-        Err(LoopsUnread::InBand(_)) => true,
+        Err(LoopsUnread::InBand(of, _)) => of == pair,
         _ => false,
     }
 }

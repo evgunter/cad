@@ -2111,6 +2111,35 @@ pub enum ValidationError {
         /// The escalation, carrying its margin.
         source: Indeterminate,
     },
+    /// **Tier 3, one region per face, on a spline chart**: a ring runs the
+    /// way round that the face's outer loop does, so it bounds no hole
+    /// ([`crate::spline_trim::loops::one_region`]).
+    RingWoundWithFace {
+        /// The face.
+        face: FaceKey,
+        /// The ring.
+        ring: LoopKey,
+    },
+    /// **Tier 3, one region per face, on a spline chart**: two loops of the
+    /// face were not shown to stand apart along it. They cross, touch, or
+    /// come closer than the reading tells from that, and it does not say
+    /// which.
+    LoopsNotShownApart {
+        /// The face.
+        face: FaceKey,
+        /// The two loops, in the face's order, its outer loop first.
+        loops: [LoopKey; 2],
+    },
+    /// **Tier 3, one region per face, on a spline chart**: which way round
+    /// a loop of a face with a ring runs, or where it lies among the
+    /// others, was not decided, on no margin to report
+    /// ([`Self::CycleSideUndecided`] carries one).
+    LoopPlaceUnread {
+        /// The face.
+        face: FaceKey,
+        /// The loop.
+        boundary: LoopKey,
+    },
     /// **Tier 3, one region per face, on a torus**: the face's essential
     /// surface cycles (those whose joint elements compose to a nonzero
     /// deck element, [`crate::surface_boundary::surface_cycle_windings`]) are not a
@@ -5944,6 +5973,21 @@ impl ValidationError {
                 ),
                 at_rest(cycles_nest_end(&source.margin))
             ),
+            Self::RingWoundWithFace { .. } => write!(
+                f,
+                "a hole in a face on a spline surface runs the same way round as the face's \
+                 outline, so it bounds no hole. {DEFECT}"
+            ),
+            Self::LoopsNotShownApart { .. } => write!(
+                f,
+                "two loops of the boundary of a face on a spline surface could not be shown \
+                 apart: they cross, touch, or run too close to tell. {CYCLES_NEST}"
+            ),
+            Self::LoopPlaceUnread { .. } => write!(
+                f,
+                "where a loop of the boundary of a face on a spline surface lies among the \
+                 others could not be decided. {CYCLES_NEST}"
+            ),
             Self::EssentialCyclesUnpaired { .. } => write!(
                 f,
                 "a face on a torus has boundary loops running round the torus that are not \
@@ -6437,6 +6481,9 @@ impl ValidationError {
             Self::CycleSideUndecided { source, .. } => {
                 cycles_nest_end(&source.margin).standing(rest)
             }
+            Self::LoopsNotShownApart { .. } | Self::LoopPlaceUnread { .. } => {
+                geom_brep::recourse::End::lever(CYCLES_NEST).standing(rest)
+            }
             Self::PinchCornerEscalated { source, .. } => {
                 pinch_corner_end(&source.margin).standing(rest)
             }
@@ -6525,6 +6572,7 @@ impl ValidationError {
             | Self::RingMeetsOuter { .. }
             | Self::RingOutsideOuter { .. }
             | Self::CycleOffFaceSide { .. }
+            | Self::RingWoundWithFace { .. }
             | Self::EssentialCyclesUnpaired { .. }
             | Self::RingMeetsRing { .. }
             | Self::RingInsideRing { .. }
