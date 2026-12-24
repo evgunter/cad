@@ -2,10 +2,11 @@
 id: an-open-tops-wall-is-counted-twice-by-the-shells-clearance-gate
 kind: issue
 title: a box opened at the top refuses a wall more than half its height, counting a wall at the face that is open
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
+closed: 2026-12-24
 ---
 
 ## Finding
@@ -79,3 +80,12 @@ could be loosened.
 
 The words are false of the part and the refusal is of a valid one, but a
 wall over half the height is a rare thing to ask for.
+
+## What it was, and what closed it
+
+The gate could not be loosened alone: with the top moved in by 16 mm the
+closed cavity turns inside out. `opening_depths` now leaves an opened face
+where it is beside upright walls, and moves it in only as far as the inner
+rims behind it where a wall leans in, and `wall_clearance` counts it for that.
+The block builds at 14, 16 and 19.9 mm, and refuses from 20
+(`crates/sweep/tests/an_opened_face_is_no_wall.rs`).
