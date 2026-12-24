@@ -89,6 +89,15 @@ fn simply_connected_kind<T: geom_core::Real>(surface: &Surface<T>) -> bool {
     matches!(surface, Surface::Sphere { .. } | Surface::Spindle { .. })
 }
 
+/// Whether `surface` is one of the kinds whose chart has no singular
+/// point: a cylinder or a torus, whose ring radii are decided apart. A
+/// free end of an edge inside a face on one bounds nothing, where on a
+/// cone it may be the apex, which stays a vertex of the face
+/// (`crates/topo/README.md`, "A pole or an apex in a face").
+fn regular_kind<T: geom_core::Real>(surface: &Surface<T>) -> bool {
+    matches!(surface, Surface::Cylinder { .. } | Surface::Torus { .. })
+}
+
 /// One merged run: the surviving face and what was consumed into it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MergedGroup {
@@ -553,7 +562,8 @@ pub enum MergeCoplanarError {
     /// A CURVED cosurface run's absorption left a same-face edge the
     /// merge does not glue (M5 PR 9, C12.5): on a carrier that is not
     /// simply connected (a cylinder, a cone, a torus) any duplicate,
-    /// which may be the cut that keeps the face's period open; on a
+    /// which may be the cut that keeps the face's period open, but on a
+    /// cylinder or a torus one that dangles, which goes; on a
     /// sphere or a spindle sheet a strut (deleting one from a curved
     /// face is unbuilt), an edge joining two loops, or a run whose
     /// outline the face's lift does not single out. The driver records
@@ -2720,7 +2730,18 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// walls (`docs/DESIGN.md`, `[topology.conventions]`). The cuts an
     /// author wrote on a closed wall carry no such mark, and stay with
     /// the run.
+    ///
+    /// Empty off a cylinder or a torus ([`regular_kind`]). There a run is
+    /// skipped only where its region is no disc, which gluing a part of it
+    /// does not change, so what is left is still skipped at rest. On
+    /// another carrier a run may be skipped for an edge that dangles at a
+    /// vertex where its pieces meet, and with a part glued and that vertex
+    /// joined, the rest would be a pair check 12 refuses.
     fn wrap_parts(&self, run: &[FaceKey]) -> Vec<(FaceKey, Vec<FaceKey>)> {
+        let regular = |f: FaceKey| self.proven_face(f).surface().is_ok_and(regular_kind);
+        if !run.iter().all(|&f| regular(f)) {
+            return Vec::new();
+        }
         let mut across: BTreeMap<FaceKey, Vec<FaceKey>> = BTreeMap::new();
         for (edge, plus, minus) in self.adjacent_pairs() {
             if run.contains(&plus.face)
@@ -3264,6 +3285,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 .proven_face(rep)
                 .surface()
                 .is_ok_and(simply_connected_kind);
+        let regular = self.proven_face(rep).surface().is_ok_and(regular_kind);
         // Absorption: repeatedly kill the first (edge-arena order)
         // edge shared between rep and another group member, on a
         // bridging run a wrap edge last.
@@ -3384,8 +3406,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // Intra-face duplicates: edges now occurring twice within the
         // survivor's loops, a bridging run's wrap edges aside. On a
         // curved survivor whose carrier is not simply connected (C12.5,
-        // M5 PR 9) a same-face duplicate means the cosurface run CLOSED
-        // THE FULL PERIOD, and the run's pieces are the ones an author
+        // M5 PR 9) a same-face duplicate that does not dangle means the
+        // cosurface run CLOSED THE FULL PERIOD, and the run's pieces are the ones an author
         // wrote on a closed wall, which it keeps (`docs/DESIGN.md`,
         // `[edges]`: the kernel adds no cut, so none it made reaches here;
         // the Boolean closes its own chart cuts first,
@@ -3436,7 +3458,25 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 break;
             };
             if kind == MergeKind::Curved && !bridges {
-                return Err(MergeCoplanarError::PeriodClosure { edge: first_key });
+                // On a chart with no singular point an edge that dangles
+                // inside the survivor closes no period, a wrap edge
+                // included: it goes with its free end. One that dangles at
+                // both ends is a ring, whose delete is a plane's alone.
+                let dangling = duplicates
+                    .iter()
+                    .filter(|_| regular)
+                    .filter_map(|&(e, _, _)| self.toward_free_end(e).map(|toward| (e, toward)))
+                    .find(|&(_, toward)| !self.strut_tip(toward));
+                let Some((edge_key, toward_free)) = dangling else {
+                    return Err(MergeCoplanarError::PeriodClosure { edge: first_key });
+                };
+                let Some(free) = self.half_edge_end(toward_free) else {
+                    unreachable!("strut half {toward_free:?} was read live in this pass")
+                };
+                self.kev(toward_free)?;
+                group.killed_edges.push(edge_key);
+                group.killed_vertices.push(free);
+                continue;
             }
             // The first dangling edge in edge-arena order, deleted with
             // its free end (`crate::strut`); one with BOTH ends free is
@@ -5269,6 +5309,60 @@ mod tests {
         body
     }
 
+    /// [`curved_same_key_cube`] on a cone, a kind whose chart has a
+    /// singular point.
+    fn cone_same_key_cube(tol: Tol) -> Body<f64> {
+        let mut body = curved_same_key_cube(tol);
+        let key = body.faces().next().expect("a cube has faces").1.surface;
+        let Surface::Cylinder { frame, .. } = unit_cylinder() else {
+            unreachable!("the fixture is a cylinder")
+        };
+        body.surfaces[key] = crate::SurfaceSlot::plain(Surface::Cone {
+            frame,
+            half_angle: geom::HalfAngle::fixture(0.5),
+        })
+        .unwrap();
+        body
+    }
+
+    /// **A run whose faces meet round a vertex merges on a cylinder and
+    /// stays on a cone**: absorbing the three faces at a cube's corner
+    /// leaves one shared edge dangling at the corner. On a cylinder it
+    /// bounds nothing and goes with the corner; on a cone the corner could
+    /// be the apex, and the run keeps the period-closure skip.
+    #[test]
+    fn a_run_round_a_vertex_merges_only_where_the_chart_has_no_singular_point() {
+        let tol = Tol::witness();
+        let corner = |body: &Body<f64>| -> Vec<FaceKey> {
+            let (v, _) = body.vertices().next().expect("a cube has vertices");
+            let mut at: Vec<FaceKey> = body
+                .half_edges()
+                .filter(|(_, he)| he.start == v)
+                .map(|(h, _)| body.face_of_half_edge(h).unwrap())
+                .collect();
+            at.sort_unstable();
+            at.dedup();
+            at
+        };
+        let mut body = curved_same_key_cube(tol);
+        let faces = corner(&body);
+        assert_eq!(faces.len(), 3, "a cube's corner");
+        let group = body
+            .merge_group(faces[0], &faces[1..], MergeKind::Curved, tol)
+            .expect("the corner's run is a disc");
+        assert_eq!(group.absorbed.len(), 2);
+        assert_eq!(group.killed_edges.len(), 3);
+        assert_eq!(group.killed_vertices.len(), 1);
+        assert!(group.rings_made.is_empty());
+
+        let mut body = cone_same_key_cube(tol);
+        let faces = corner(&body);
+        assert!(matches!(
+            body.merge_group(faces[0], &faces[1..], MergeKind::Curved, tol),
+            Err(MergeCoplanarError::PeriodClosure { .. })
+        ));
+    }
+
     /// **The surgery re-checks the kind it is told — the truthful
     /// call.** A curved same-key cube told `Curved` refuses
     /// `PeriodClosure`: the absorption closes the cylinder's full
@@ -5314,14 +5408,14 @@ mod tests {
     }
 
     /// **An `Ok` carries a recorded skip and the pending census
-    /// together.** The curved same-key cube with one face put back on
+    /// together.** The same-key cube on a cone with one face put back on
     /// a pending face: the five curved faces record their
     /// `PeriodClosure` skip, the pending face is named, and neither
     /// record swallows the other.
     #[test]
     fn an_ok_carries_a_recorded_skip_beside_the_pending_census() {
         let tol = Tol::witness();
-        let mut body = curved_same_key_cube(tol);
+        let mut body = cone_same_key_cube(tol);
         let side = body
             .faces()
             .map(|(k, _)| k)

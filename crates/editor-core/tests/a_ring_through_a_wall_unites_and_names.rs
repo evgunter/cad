@@ -44,9 +44,9 @@ struct Ring {
     /// Where the ring's seam stands, in degrees round it from the point
     /// farthest from the wall.
     seam: f64,
-    /// A rod of this radius drilled through the ring square to its plane,
+    /// Whether a square hole runs through the ring square to its plane,
     /// at the point farthest from the wall.
-    drilled: Option<f64>,
+    drilled: bool,
 }
 
 /// The mug's handle.
@@ -54,14 +54,14 @@ const HANDLE: Ring = Ring {
     major: 0.025,
     minor: 0.005,
     seam: 0.0,
-    drilled: None,
+    drilled: false,
 };
 /// The ring through the block.
 const LINK: Ring = Ring {
     major: 1.0,
     minor: 0.3,
     seam: 0.0,
-    drilled: None,
+    drilled: false,
 };
 
 fn prism(
@@ -125,14 +125,25 @@ fn unite(wall: Wall, ring: Ring, ring_first: bool) -> (Evaluation<f64>, RecipeNo
     let (s, c) = ring.seam.to_radians().sin_cos();
     let turned = axes_at([0.0; 3], [c, s, 0.0], [-s, c, 0.0]);
     let (mut doc, mut link) = in_world(doc, tube, &turned, tol);
-    if let Some(radius) = ring.drilled {
-        let (d, drill) = prism(doc, disc(radius), 4.0 * ring.minor);
-        let through = axes_at(
-            [ring.major, 0.0, -2.0 * ring.minor],
+    if ring.drilled {
+        let (x, half) = (ring.major, ring.minor / 3.0);
+        let corners = [
+            (x - half, -half),
+            (x + half, -half),
+            (x + half, 1.2 * half),
+            (x - half, 1.2 * half),
+        ];
+        let (d, drill) = prism(
+            doc,
+            LoopProgram::polygon(corners).unwrap(),
+            4.0 * ring.minor,
+        );
+        let below = axes_at(
+            [0.0, 0.0, -2.0 * ring.minor],
             [1.0, 0.0, 0.0],
             [0.0, 1.0, 0.0],
         );
-        let (d, drill) = in_world(d, drill, &through, tol);
+        let (d, drill) = in_world(d, drill, &below, tol);
         (doc, link) = insert(
             d,
             Node::Subtract {
@@ -252,7 +263,7 @@ fn a_rings_names_hold_in_both_orders_at_another_radius_and_wherever_its_seam_sta
 #[test]
 fn a_seam_a_hole_divides_stays_as_pieces_of_the_rings_edge() {
     let drilled = Ring {
-        drilled: Some(0.1),
+        drilled: true,
         ..LINK
     };
     let mut spelled = Vec::new();

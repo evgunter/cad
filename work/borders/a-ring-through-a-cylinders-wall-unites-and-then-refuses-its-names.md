@@ -64,10 +64,16 @@ The ring's two bands lie on one torus, so all four pieces were one run;
 gluing it closes the tube's own period, across the two cuts its section's
 two pieces write, and the run was skipped with the leftover seam in it.
 
-**Two repairs.**
+**Three repairs.** The two in the merge act on a cylinder or a torus, whose
+chart has no singular point.
 
 - The merge glues the parts of a skipped run that a wrap edge divides,
   each staged on its own (`Body::wrap_parts`). The authored cuts stay.
+- A run was also skipped, as if it closed its period, where its faces only
+  met round a vertex: the last edge the absorption leaves there dangles at
+  that vertex. Such an edge goes with its free end now. Without this,
+  gluing a part left the rest of the run a pair that tier 3 reads as
+  unmerged, and a ring sunk across a block's side refused its own result.
 - `joined_candidates` (`names/emit_topo.rs`) dropped a member edge with
   one face on both sides, so a wrap edge between two pieces of its face
   read as a seam and not as the member edge it lies within, which is what
