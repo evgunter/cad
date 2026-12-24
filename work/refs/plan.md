@@ -25,7 +25,7 @@ Opened 2026-10-17 by WIRE's priority-seam cut. Nothing dispatched.
 
 ### The slate
 
-**23 budget points** in the rows below. Only P0 and P1 rows count
+The rows below. Only P0 and P1 rows count
 against the ceiling of 30 (`work/README.md`, Track size).
 
 | pri | item | cost |
@@ -37,7 +37,6 @@ against the ceiling of 30 (`work/README.md`, Track size).
 | P3 | `attr-label-has-no-reader` | M |
 | P3 | `a-body-value-consumed-by-k-nodes-is-gated-at-rest-k-times` | M |
 | P4 | `on-tool-vertex-may-be-a-segment-n1-already-makes-redundant` | M +design |
-| P4 | `split-half-side-words-are-spelled-at-three-sites` | E |
 | P4 | `the-seated-tools-label-nouns-are-not-pinned-to-the-nodes-they-mint` | E |
 
 `a-verdicts-other-nodes-are-said-by-tag-once-deleted` (P3) opened on

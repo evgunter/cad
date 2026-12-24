@@ -11702,6 +11702,11 @@ impl<S: crate::Put> crate::Put for PicksNoPiece<S> {
 pub enum ProductReadFault {
     /// The read names no live variable.
     Unresolved,
+    /// The read is a live source, and the body it reads is gone.
+    SourceBodyGone {
+        /// The source.
+        source: Box<SpokenVar>,
+    },
     /// The variable read is of another kind than `Body`.
     Kind {
         /// Its kind.
@@ -11734,6 +11739,12 @@ impl crate::Say for ProductReadFault {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Unresolved => f.write_str("it names no live variable"),
+            Self::SourceBodyGone { source } => say!(
+                f,
+                "it reads ",
+                by.var(source),
+                ", a source whose body is no longer in this document"
+            ),
             Self::Kind { found } => write!(
                 f,
                 "it reads {} {found}, not a body",
@@ -11862,7 +11873,16 @@ fn product_read<P: Clone + crate::program::ProfilePayload>(
         other => other,
     })?;
     if doc.unresolved_read(var).is_some() {
-        return Err(refused(ProductReadFault::Unresolved));
+        let live_source = doc
+            .var(var)
+            .is_some_and(|held| matches!(held.def(), VarDef::Source(_)));
+        return Err(refused(if live_source {
+            ProductReadFault::SourceBodyGone {
+                source: Box::new(doc.spoken_var(var)),
+            }
+        } else {
+            ProductReadFault::Unresolved
+        }));
     }
     match product_fault(doc, var) {
         None => Ok(var),

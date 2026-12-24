@@ -17,7 +17,6 @@ The board's load column counts P0, P1 and unbanded rows only (`work/README.md`, 
 | P2 | `a-concave-fill-and-a-whole-shell-inside-a-bands-region` | H | step 4 of the band-feature rule: whole shells inside the region, and the seal |
 | P2 | `a-knife-edge-plane-blend-divides-by-one-plus-the-normals-dot` | M | `plane_plane_blend` divides by `1 + n_a·n_b`, which cancels at a knife-edge wedge |
 | P3 | `blend-rim-and-seam-walks-read-a-ring-by-an-unproven-cycle-walk` | E | the rim split and wall seam take a ring's members from an unproven walk |
-| P3 | `unclaimed-half-edge-read-as-a-minus-half-in-band` | E | a half-edge its edge does not claim is read as the minus half |
 | P3 | `a-blend-of-no-edges-returns-its-input` | E | the fillet and chamfer doors return their input for an empty edge list (`design`) |
 | P3 | `swept-operand-merge-repairs-left-in-tests` | E | test repairs of swept operands a run-wall sweep made no-ops |
 | P4 | `blend-split-rows-and-must-carry-prose-residue` | E | split-row spellings and must-carry prose copies |

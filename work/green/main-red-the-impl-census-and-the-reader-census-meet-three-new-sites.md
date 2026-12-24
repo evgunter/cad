@@ -27,6 +27,8 @@ is in that PR's diff.
 Both are slow-set rows, so only the nightly and a PR whose diff selects
 them run them. Not bisected.
 
-## Closed (2026-12-24, tracker clean-up): fixed
+## Closed (2026-12-24)
 
-`DriveMemos`' `Debug` (`editor-core/src/drive.rs`) and `Form`'s `PartialEq` (`geom-core/src/sym/form.rs`) destructure `Self`, and `sym_constant_denominator_rows.rs` is in `reader_census.rs`'s ledger.
+These three sites are fixed on main. Four later impls had the census red
+again (`LazyArm`, `ChartArmCells`, the cut-corner rows' `Pair`,
+`OverBase`), and they destructure `Self` now.

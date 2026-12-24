@@ -168,7 +168,6 @@ Moved by CLEAVE's priority-seam cut, ids and bodies unchanged, each with a dated
 | pri | item | cost | title |
 |---|---|---|---|
 | P2 | `circle-torus-root-slack-divides-by-a-spread-sine-read-off-its-cosine` | E | The circle x torus root slack divides by sin_spread = sqrt(1 - c^2), whose own rounding floors at sqrt(2u) near a tangent root, where the acos linearisation it serves has already failed |
-| P2 | `rim-identity-decides-centre-radius-and-axis-one-at-a-time` | M | rim_wedge's same_circle decides a rim's centre, radius and axis one at a time, not their sum |
 | P2 | `section-cert-equal-aperture-cones-read-the-plane-conic-beside-tilt-and-aperture` | M | section_cert's equal-aperture cone pair serves the plane conic beside the tilt and the aperture gap one at a time |
 | P2 | `section-cert-square-wall-reads-its-trace-beside-the-square-tilt` | M | section_cert's square-wall arm reads its trace and fold drift beside the square tilt one term at a time |
 

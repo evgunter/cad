@@ -31,10 +31,8 @@ Opened 2026-10-28 by TESS's semantic-seam split (`work/README.md`, Track size). 
 
 | pri | item | cost |
 |---|---|---|
-| P3 | `unclaimed-half-edge-read-as-a-minus-half-in-tess` | E |
 | P3 | `nurbs-cert-certificate-is-rounded-to-nearest-end-to-end` | M |
 | P4 | `a-mesh-diagonal-flips-on-last-bit-uv-noise` | M |
-| P4 | `chords-m-bound-zero-arm-is-dead-because-the-curve-collapse-has-no-exact-zero-case` | E |
 
 ### Process
 

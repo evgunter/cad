@@ -103,7 +103,6 @@ against the ceiling of 30 (`work/README.md`, Track size).
 | P3 | `a-split-half-loses-the-lineage-of-a-twice-crossed-edge` | M | A split half's split_root stops at a key the other half holds, so two pieces of one twice-crossed edge in one half read as two roots |
 | P3 | `a-wall-flush-with-a-fillets-tangent-line-refuses-the-pierce` | M | A planar wall standing on a fillet band's tangent line refuses CurvedPierceUnsupported |
 | P3 | `split-shoulder-refuses-one-orientation-at-the-reduction` | M | A split tangent to a rounded shoulder cuts under one plane orientation and refuses ConsecutiveOnSectors under the other |
-| P3 | `unclaimed-half-edge-read-as-a-minus-half-in-reach` | C | a half-edge its own edge does not claim is read as that edge's minus half: 6 site(s) on this ground |
 | P4 | `sweep-trace-counts-a-face-free-vertex-record-as-the-pairs-event` | E | The sweep trace counts a face-free vertex record as the (edge, face) pair's event, so the pruning superset check flags pairs whose boxes never meet |
 
 #### Arrived from CLEAVE (2026-10-26)

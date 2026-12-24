@@ -16,7 +16,6 @@ here is P0 or P1. Live rows only.
 | P2 | `bool-pair-gap-is-eps-coupled-and-flags-74-rows-per-eps-under-k-lint` | M | open | bool_pair_gap records 24·eps on touching pairs: an eps-coupled margin off the rule (4) roster, 74 k-lint rule-2/3 flags per eps row |
 | P3 | `C15` | M | open | The budget gate's per-face join has no stable face identity — the same-shape face pairs the CSV cannot tell apart |
 | P3 | `baseline-census-chart-nurbs-assert-has-no-witness` | E | open | baseline_census's chart-is-nurbs assert can only red on a tag no committed blob carries |
-| P3 | `baseline-census-scene-set-derivation-has-no-home` | E | open | Four spellings of the scene set in the one file that gives every other derivation one home |
 | P3 | `baseline-census-transcription-sweep-literals-stale` | E | open | The transcription sweep's hit list certifies a sweep whose subject has moved, and nothing schedules a re-sweep |
 | P3 | `k-lint-eps-coupled-criterion-unwritten` | M | open | What makes a predicate eps-coupled is nowhere written, so k-lint's roster cannot be pinned against the kernel in the ADDED direction |
 | P4 | `k-report-still-names-ci-yml-for-the-k-lint-row` | E | open | K-REPORT names ci.yml for the k-lint row at five sites; the row moved to nightly.yml at 49d5b2aee |

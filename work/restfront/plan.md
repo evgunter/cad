@@ -63,7 +63,6 @@ decides and words its refusals).
 |---|---|---|
 | P1 | `check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges` | H |
 | P3 | `a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt` | M |
-| P3 | `a-loop-the-chart-singularity-walk-cannot-certify-is-exempt` | M |
 
 ### Order
 
@@ -127,7 +126,6 @@ The sitting ended because no P0 or P1 remains. It closed five rows:
 **State.** Tier 3 reads one region per face on every analytic kind, and reads a chart singularity's side through the face's door. The doors settle poles, hair gaps and antipodal crossings at Interval. Every rule above has rows that a mutant turns red.
 
 **What is left (all P3 or unpriced):**
-- `a-loop-the-chart-singularity-walk-cannot-certify-is-exempt`: tier 3 no longer reads `walk_loop`. Only step-import does, through FOREIGN's `import-reads-a-chart-singularitys-side-by-the-chart-walk-tier-3-is-to-leave`. Close this row for tier 3 when that lands, or re-scope it to import.
 - `a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt`: `place_on_boundary`'s sampled-carrier exemption.
 - `check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges` (H; P1 now).
 - `the-cone-door-reads-an-apex-generators-crossings-through-a-cut-angle`: it now cites the readings the other doors move onto (`span_at_nearer_end`, `first_harmonic_root_directions`). ROOTS' `an-angle-opposite-its-spans-middle-…` is the same class across the torus and ruled doors.

@@ -142,7 +142,6 @@ Nothing dispatched.
 
 | pri | item | cost | status | title |
 |---|---|---|---|---|
-| P2 | `declared-cylinder-pair-offsets-read-off-the-reach` | M | open | chart_region_cyl_offset reads each declared cylinder's stored origin against the other's axis, levered from the stored origins |
 | P2 | `lever-a-declared-pair-by-its-contact-patch-not-both-whole-faces` | M | open | A declared pair is levered over both whole faces, so a small part on a large plate refuses a tilt its contact patch holds in band |
 | P2 | `the-arms-the-faces-lever-left-without-a-row` | M | open | Arms the faces' lever left without a reaching row: the extrude's first-order sliver and cap-rim smooth arms, a split's transversality, a fillet corner arc's in-band and pair verdicts |
 | P3 | `carrier-cyl-reach-pivots-on-operand-twos-foot` | E | open | carrier_cyl_reach pivots on operand 2's foot, so its lever depends on which carrier is named first |
@@ -154,8 +153,7 @@ Nothing dispatched.
 
 ### Order
 
-1. The P2 rows first: `lever-a-declared-pair-by-its-contact-patch-…`,
-   `declared-cylinder-pair-offsets-…` and
+1. The P2 rows first: `lever-a-declared-pair-by-its-contact-patch-…` and
    `the-arms-the-faces-lever-left-without-a-row`.
 2. The E-cost P3 rows batch into one or two lanes.
 3. The plane × cylinder and section levers share a reader and are one

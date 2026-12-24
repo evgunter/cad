@@ -199,7 +199,7 @@ pub enum RowStatus {
     /// completed prefix, or not in the document the run evaluated.
     Unevaluated,
     /// **The node has no result to wear**: a `new_space()`
-    /// ([`crate::graph::is_new_space`]), which defines a space, holds
+    /// ([`Node::is_new_space`]), which defines a space, holds
     /// nothing and is never evaluated, under a run or before one.
     NoResult,
 }
@@ -632,26 +632,6 @@ impl std::fmt::Display for Emptiness {
                 write!(f, "{}: {why}", self.short())
             }
         }
-    }
-}
-
-/// The word for a half of the KERNEL's [`SplitHalf`]: a body seat
-/// holding a split draws one button per entry of `SplitHalf::ALL` with
-/// it, and an empty half's readout ([`Emptiness`]) names the half with
-/// it.
-///
-/// **A match, not a table**, for the reason `forms::boolean_op_label`
-/// is: the enum is declared in `topo`, so no list written here can be
-/// projected from its declaration. A third half would arrive with no
-/// membership edit here and could not arrive silently, because it has
-/// no word until this match gives it one.
-///
-/// The words are the kernel's own sides — the plane's normal decides
-/// which is which, and neither surface paraphrases that.
-pub(crate) fn split_half_label(half: SplitHalf) -> &'static str {
-    match half {
-        SplitHalf::Above => "above",
-        SplitHalf::Below => "below",
     }
 }
 
@@ -1244,9 +1224,9 @@ fn the_copy(
 }
 
 /// `half` of the split named `split`, in the Place tool's own words for
-/// the two ([`split_half_label`]).
+/// the two ([`SplitHalf::name`]).
 fn half_of(half: SplitHalf, split: &str) -> String {
-    format!("the {} half of {split}", split_half_label(half))
+    format!("the {} half of {split}", half.name())
 }
 
 /// **Several things said as one list**: "a, b and c".
@@ -2498,7 +2478,10 @@ fn status_of(
     evaluation: Option<&Evaluation<f64>>,
     files: &PartFiles,
 ) -> RowStatus {
-    if doc.node(id).is_some_and(crate::graph::is_new_space) {
+    if doc
+        .node(id)
+        .is_some_and(pncad::document::Node::is_new_space)
+    {
         return RowStatus::NoResult;
     }
     match standing(id, evaluation) {

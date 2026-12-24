@@ -68,7 +68,7 @@ What this program does **not** take is written in `program.md`'s
 
 ## The slate
 
-Nine live rows, P2 to P4 (`python3 scripts/work.py
+The live rows, P2 to P4 (`python3 scripts/work.py
 status --program topo` is the live view, and this file does not restate
 it). The opening slate (the three re-homed issues and code-quality Track
 P's fourteen rows) has closed or moved to the 2026-09-20, 2026-10-11 and
@@ -83,8 +83,8 @@ CORES. What is left falls into three groups:
   `a-lone-site-placeholder-has-no-type-of-its-own` (a representation
   change; designers first, and Ev weakly prefers to hold that round until
   D10 settles).
-- **Endings and the lift** (P3): `merge-door-bend-ending-…`, `merge-faces-undescribed-ending-…`,
-  `offset-derive-swallows-…` (E each), and
+- **Endings and the lift** (P3): `merge-door-bend-ending-…`, `merge-faces-undescribed-ending-…`
+  (E each), and
   `euler-driver-lift-is-held-by-convention` (M).
 - **Cost and hygiene** (P4): topo's lib-test compile cost
   (`topos-unit-tests-recompile-…`, M).
