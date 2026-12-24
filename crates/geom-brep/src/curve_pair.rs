@@ -473,8 +473,15 @@ pub struct MeetRefusal<T: geom_core::Real> {
     /// Why.
     pub fault: MeetFault,
     /// Meetings decided before the refusal: a subset of the spans'
-    /// meetings, never the complete set.
+    /// meetings, never the complete set. Each is where it says it is
+    /// (`Found::placed`).
     pub found: Vec<Meeting<T>>,
+    /// **Whether the spans also meet at a point no reading places**: a
+    /// meeting inside both of them, there whatever the refusal, whose point
+    /// another reading could put past the band (`Found::placed`). It is in
+    /// no list, so that nothing reads a place of it. A reader that asks
+    /// only whether the spans meet reads this beside [`Self::found`].
+    pub unplaced: bool,
     /// As [`Meetings::shared`]: `Some` where the pose, or the walk on two
     /// spans of one spline, read one curve, so `found` holds the run's
     /// witnesses.
@@ -484,11 +491,21 @@ pub struct MeetRefusal<T: geom_core::Real> {
     pub beside: Box<[Meeting<T>]>,
 }
 
+impl<T: geom_core::Real> MeetRefusal<T> {
+    /// Whether a meeting `is` names was found before the refusal, or one
+    /// inside both spans whose place is not held ([`Self::unplaced`]), which
+    /// is a meeting at neither span's end.
+    pub fn meets(&self, is: impl Fn(&Meeting<T>) -> bool) -> bool {
+        self.unplaced || self.found.iter().any(is)
+    }
+}
+
 impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
     fn from(fault: MeetFault) -> Self {
         Self {
             fault,
             found: Vec::new(),
+            unplaced: false,
             shared: None,
             beside: Box::default(),
         }
@@ -535,12 +552,10 @@ fn closed<T: geom::StoresFoot>(
         found.read(a, b, c, band);
     }
     let known: Vec<_> = found.points.iter().map(|m| candidate(a, b, m)).collect();
-    let pose = pose::closed(arm, a, b, &known, band).map_err(|fault| MeetRefusal {
-        fault,
-        found: found.points.clone(),
-        shared: None,
-        beside: Box::default(),
-    })?;
+    let pose = match pose::closed(arm, a, b, &known, band) {
+        Ok(pose) => pose,
+        Err(fault) => return Err(found.refused((a, b), fault, band)),
+    };
     match pose {
         Pose::Coincident { sense, witnesses } => {
             let mut run = Found::default();
@@ -554,14 +569,13 @@ fn closed<T: geom::StoresFoot>(
             found.finish(a, b, Some(sense), band)
         }
         Pose::Tangent(c) => {
-            posed(&mut found, a, b, c, band);
-            let met = found.finish(a, b, None, band)?;
-            // A touch of the other's plane is a polished pair, held to the
-            // closest pair beside it. One in the plane was held as posed.
-            match c.bound.map(|w| w.spans) {
-                Some(WindowSpans::Held) => walk::placed((a, b), met, |_| true, band),
-                Some(WindowSpans::MayPass) | None => Ok(met),
+            // A tangent pose whose root is a crossing is a touch of the
+            // other's plane ([`pose`], "What the touch of a plane is").
+            if matches!(c.root, Root::Crossing) {
+                found.holds = Holds::PlaneTouch;
             }
+            posed(&mut found, a, b, c, band);
+            found.finish(a, b, None, band)
         }
         Pose::Generic(cs) => {
             for c in cs {
@@ -900,6 +914,25 @@ fn pair_both<T: Decide>(
 struct Found<T: geom_core::Real> {
     points: Vec<Meeting<T>>,
     held: Vec<(Point3<T>, MeetFault)>,
+    /// Which of the meetings are held to their places.
+    holds: Holds,
+}
+
+/// **Which meetings are held to their places** ([`Found::placed`]), by what
+/// read them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Holds {
+    /// A closed form's: none here. A coplanar touch was held as it was posed
+    /// (`pose`, "A touch's spread"), and a crossing is one point. A slanted
+    /// pair's meeting at no proved angle is not held
+    /// (`work/onecopy/a-slanted-pairs-meeting-at-no-proved-angle-is-not-held.md`).
+    Posed,
+    /// The walk's: each at no proved angle ([`MeetingKind::Undecided`]),
+    /// which may be any point of a touch's arc.
+    Undecided,
+    /// A touch of the other's plane: a polished pair at an angle that can be
+    /// shallow, though the curves cross.
+    PlaneTouch,
 }
 
 impl<T: geom_core::Real> Default for Found<T> {
@@ -907,6 +940,7 @@ impl<T: geom_core::Real> Default for Found<T> {
         Self {
             points: Vec::new(),
             held: Vec::new(),
+            holds: Holds::Posed,
         }
     }
 }
@@ -1132,9 +1166,59 @@ impl<T: Decide> Found<T> {
         }
     }
 
+    /// **The meetings of `points` whose place is held**, and the first
+    /// refusal of the others' ([`walk::placed`]). The one hold, which every
+    /// way out of [`meet`] passes, of the meetings `holds` names. One not
+    /// held is there all the same ([`MeetRefusal::unplaced`]).
+    fn placed(
+        (a, b): (&Span<'_, T>, &Span<'_, T>),
+        holds: Holds,
+        points: Vec<Meeting<T>>,
+        band: Band,
+    ) -> (Vec<Meeting<T>>, Option<MeetFault>) {
+        let mut off = None;
+        let held = points
+            .into_iter()
+            .filter(|m| {
+                match holds {
+                    Holds::Posed => return true,
+                    Holds::Undecided if !matches!(m.kind, MeetingKind::Undecided) => return true,
+                    Holds::Undecided | Holds::PlaneTouch => {}
+                }
+                match walk::placed((a, b), m, band) {
+                    Ok(()) => true,
+                    Err(fault) => {
+                        off = off.or(Some(fault));
+                        false
+                    }
+                }
+            })
+            .collect();
+        (held, off)
+    }
+
+    /// `fault`, with the meetings found before it ([`Self::placed`]): a
+    /// refusal that no meeting's reading reached.
+    fn refused(
+        self,
+        spans: (&Span<'_, T>, &Span<'_, T>),
+        fault: MeetFault,
+        band: Band,
+    ) -> MeetRefusal<T> {
+        let (found, off) = Self::placed(spans, self.holds, self.points, band);
+        MeetRefusal {
+            fault,
+            found,
+            unplaced: off.is_some(),
+            shared: None,
+            beside: Box::default(),
+        }
+    }
+
     /// **The answer**: a refusal held at a point in no meeting's ring, or
     /// in one left open, refuses, carrying the meetings; and, but along a
-    /// shared run, two meetings in one stretch escalate (`stretches`).
+    /// shared run, two meetings in one stretch escalate (`stretches`); and
+    /// a meeting whose place is not held refuses ([`Self::placed`]).
     ///
     /// **On one curve that is what reads a short overlap** (C5). No longer
     /// than the escalation, its two ends are one meeting. Where its middle
@@ -1154,7 +1238,11 @@ impl<T: Decide> Found<T> {
     where
         T: geom::StoresFoot,
     {
-        let Self { points: all, held } = self;
+        let Self {
+            points: all,
+            held,
+            holds,
+        } = self;
         let of = if shared.is_none() {
             joined_to_ends(a, b, &all, band)
         } else {
@@ -1188,7 +1276,8 @@ impl<T: Decide> Found<T> {
                 })
                 .err(),
         };
-        match fault {
+        let (points, off) = Self::placed((a, b), holds, points, band);
+        match fault.or(off) {
             None => Ok(Meetings {
                 shared,
                 points,
@@ -1197,6 +1286,7 @@ impl<T: Decide> Found<T> {
             Some(fault) => Err(MeetRefusal {
                 fault,
                 found: points,
+                unplaced: off.is_some(),
                 shared,
                 beside: Box::default(),
             }),

@@ -30,7 +30,8 @@ Not in scope: re-deciding crossing or side-ness from tangents at the point, whic
 
 Built on PR 10332's `MeetingKind::Undecided`. The derivation is in `crates/geom-brep/src/curve_pair/pose.rs`, "Where the closest pair is", and the pins are `curve_pair/placed_rows.rs`.
 
-- **The walk** holds its meetings at no proved angle (`walk::placed`). A touch's arc proves no closest pair, so a touch of two splines across planes refuses, where two readings of it were answered up to `7.4` zeros apart.
+- **The walk** holds its meetings at no proved angle (`walk::placed`, on every way out of the meeting by `Found::placed`). A touch's arc proves no closest pair, so a touch of two splines across planes refuses, where two readings of it were answered up to `11` zeros apart.
+- **A meeting not held is still a meeting.** `MeetRefusal::unplaced` says that it is there, and `found` lists only placed ones. A reader of contact (the loft's stacking door, check 9) reads both, and a reader of places (the census) reads `found` alone and pushes the refusal where it is empty.
 - **Across planes**, only the touch of the other's plane is held. It is a crossing of the curves, and its bound passes the zero where the other is a thin ellipse met near its sharp vertex.
-- **The curvature about a pair** is read from the speed there where the whole spline proves no least speed (`PairWalkRead::SpeedNear`). Without it the hold refused wide crossings on any spline that nearly stops somewhere.
-- **Left**: `a-crossing-read-beside-its-root-lies-past-the-band-from-it` (crossings at a proved angle) and `a-crossing-at-a-splines-crease-refuses-on-its-spread`.
+- **The curvature about a pair** is the smaller of two bounds, one from the carrier's least speed and one from the speed at the parameter (`PairWalkRead::SpeedNear`). With the first alone, the hold refused wide crossings on any spline that stops or nearly stops somewhere, a least speed proved but small included.
+- **Left**: `a-crossing-read-beside-its-root-lies-past-the-band-from-it` (crossings at a proved angle), `a-slanted-pairs-meeting-at-no-proved-angle-is-not-held` and `a-crossing-at-a-splines-crease-refuses-on-its-spread`.

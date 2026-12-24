@@ -111,6 +111,8 @@ pub(super) enum Expect {
     Spread,
     /// A refusal on the spread's meter, past the band.
     Past,
+    /// A refusal where no closest pair is proved beside the meeting.
+    Unplaced,
     /// An escalation on the extreme, before the spread is read.
     Extreme,
 }
@@ -126,6 +128,9 @@ pub(super) fn held<T: geom_core::Real>(
         }
         (Err(MeetFault::Unsettled(Unsettled::Meter { row })), Expect::Past) => {
             *row == EdgePairPose::TouchSpread.erased()
+        }
+        (Err(MeetFault::Unsettled(Unsettled::Meter { row })), Expect::Unplaced) => {
+            *row == super::PolishRead::Placed.erased()
         }
         (Err(MeetFault::Escalated(gap)), Expect::Extreme) => {
             gap.predicate == Some(EdgePairPose::Extreme.erased())

@@ -694,7 +694,9 @@ pub(super) fn interior_meetings<T: geom::StoresFoot>(
 /// The meetings on two read edges' interiors, in the order the meeting
 /// lists them, and whether it settled: `false` where it refused after
 /// placing some, so the list need not be all of them. A refusal that
-/// placed none is pushed, and reads `None`.
+/// placed none is pushed, and reads `None`, though it may know that the two
+/// meet ([`MeetRefusal::unplaced`]): what reads a meeting here reads where
+/// it is.
 fn meetings_of<T: geom::StoresFoot>(
     body: &Body<T>,
     ra: &Read<T>,
@@ -1242,6 +1244,54 @@ mod tests {
         let mut errors = Vec::new();
         let met = interior_meeting(&Body::new(), a, b, band(), &mut errors).map(|m| m.is_some());
         (met, errors)
+    }
+
+    /// **A touch of two splines across planes is undecided, and no point of
+    /// it is read as where they meet.** `y = x²/2r` and `z = x²/2r` touch at
+    /// the origin and lie within the band's zero of each other for some way
+    /// either side, so the two orders read it at points up to `11ε` apart
+    /// (`geom_brep::curve_pair::MeetRefusal::unplaced`). At `r = 320ε` the
+    /// walk's budget refuses, and at the others the spread. Each is pushed
+    /// on both edges.
+    ///
+    /// Red where the refusal lists the meeting among those found: each order
+    /// reads its own point, with nothing pushed.
+    #[test]
+    fn a_spline_touch_across_planes_is_undecided_in_both_orders() {
+        let bezier = |points: [Point3<f64>; 4]| {
+            let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+            let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+            let net = geom::NurbsCurve3::new(knots, points.to_vec(), vec![1.0; 4]).unwrap();
+            read(Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0))
+        };
+        // The parabola `x²/2r` over `[from, to]`, by blossoming: its height
+        // at each control point, set across `x` by `up`.
+        let parabola = |r: f64, from: f64, to: f64, up: Vec3<f64>| {
+            bezier(
+                [
+                    (from, from, from),
+                    (from, from, to),
+                    (from, to, to),
+                    (to, to, to),
+                ]
+                .map(|(a, b, d)| {
+                    let height = (a * b + b * d + a * d) / (6.0 * r);
+                    Point3::new((a + b + d) / 3.0, 0.0, 0.0) + up * height
+                }),
+            )
+        };
+        for radii in [32.0, 100.0, 320.0] {
+            let r = radii * Tol::witness().eps();
+            let x = parabola(r, -r, r, Vec3::unit_y());
+            let y = parabola(r, -0.83 * r, 0.9 * r, Vec3::unit_z());
+            for (a, b) in [(&x, &y), (&y, &x)] {
+                let (met, errors) = meet(a, b);
+                assert!(
+                    met.is_none() && errors.len() == 2,
+                    "radius {radii}ε: {met:?}, {errors:?}"
+                );
+            }
+        }
     }
 
     /// **The reading answers a meeting on every kind**, and clears

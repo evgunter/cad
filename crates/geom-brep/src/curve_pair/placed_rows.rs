@@ -1,8 +1,11 @@
 //! **A meeting read as a pair is held to where its closest pair is proved**
-//! (`pose`'s module docs, "Where the closest pair is"): the walk's meetings
-//! at no proved angle and the touch of the other's plane read as before
-//! where the bound puts every reading of them in the zero band, and escalate
-//! or refuse on `EdgePairPose::TouchSpread` where it does not.
+//! (`pose`'s module docs, "Where the closest pair is"): a meeting at no
+//! proved angle and a touch of the other's plane are answered where the
+//! bound puts every reading of them in the zero band. Elsewhere the pair
+//! escalates or refuses, on `EdgePairPose::TouchSpread` where the bound is
+//! past the band and on `PolishRead::Placed` where there is none, and the
+//! meeting is one the refusal says is there and gives no place of
+//! (`MeetRefusal::unplaced`).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -13,7 +16,9 @@ use geom_core::{Interval, Point3, Real, Size, Vec3};
 
 use super::polish::Along;
 use super::touch_spread_rows::{Expect, admitted, held};
-use super::{Meeting, MeetingKind, Span, meet};
+use super::walk::placed;
+use super::{Hit, MeetFault, Meeting, MeetingKind, PolishRead, Span, meet};
+use crate::roots::Unsettled;
 
 /// The cubic `y = s·x + k·x²/2 + c·x³`, `z = l·x²/2` over `x ∈ [from, to]`,
 /// one Bézier segment, its control points by blossoming.
@@ -43,15 +48,21 @@ fn spline(knots: Vec<f64>, degree: usize, points: Vec<Point3<f64>>) -> Curve3<f6
 }
 
 /// The whole of each curve against the other, in both operand orders: what
-/// each reads, and the meetings it found, a refusal's among them.
+/// each reads, and the meetings it found. A refusal gives none a place, and
+/// says that the two meet.
 fn both(x: &Curve3<f64>, y: &Curve3<f64>, eps: f64, expect: Expect) -> [Vec<Meeting<f64>>; 2] {
     let (x, y) = (Span::new(x, (0.0, 1.0)), Span::new(y, (0.0, 1.0)));
     [(&x, &y), (&y, &x)].map(|(a, b)| {
         let got = meet(a, b, admitted(eps));
+        if let Err(refusal) = &got {
+            assert!(
+                refusal.unplaced && refusal.found.is_empty(),
+                "ε {eps:e}: a meeting at no place: {refusal:?}"
+            );
+        }
         let found = got
             .as_ref()
-            .map_or_else(|e| &e.found, |m| &m.points)
-            .clone();
+            .map_or_else(|_| Vec::new(), |m| m.points.clone());
         let got = got.map_err(|e| e.fault);
         assert!(held(&got, expect), "ε {eps:e}: {expect:?}, read {got:?}");
         found
@@ -94,24 +105,50 @@ fn an_undecided_meeting_off_its_closest_pair_escalates() {
     both(&x, &cubic(-0.83, 0.9, [0.0; 4]), eps, Expect::Spread);
 }
 
+/// Two splines that touch at the origin across planes: `y = x²/2r` and
+/// `z = x²/2r`, over runs whose middles differ. They part as `x²/√2r`.
+pub(super) fn touching(r: f64) -> [Curve3<f64>; 2] {
+    [
+        cubic(-r, r, [0.0, 1.0 / r, 0.0, 0.0]),
+        cubic(-0.83 * r, 0.9 * r, [0.0, 0.0, 0.0, 1.0 / r]),
+    ]
+}
+
 /// **A touch of two splines across planes refuses, since its readings do
-/// lie apart.** `y = kx²/2` and `z = kx²/2` touch at the origin and part as
-/// `kx²/√2`, so at radius `1/k = 100ε` they lie within the zero band of each
-/// other for `12ε` either side. The two operand orders find it `3.5ε` apart,
-/// each at its own first span's middle, and no closest pair is proved near
-/// either.
+/// lie apart.** At radius `100ε` the two lie within the zero band of each
+/// other for `12ε` either side of the touch, the two operand orders find it
+/// `3.5ε` apart, each at its own first span's middle, and no closest pair is
+/// proved near either.
 ///
 /// Red where the walk's meetings are not held: each order answers one
-/// meeting, `3.5ε` from the other's.
+/// meeting.
 #[test]
 fn a_spline_touch_across_planes_refuses_on_its_spread() {
     for eps in [1e-6, 1e-12] {
-        let r = 100.0 * eps;
-        let x = cubic(-r, r, [0.0, 1.0 / r, 0.0, 0.0]);
-        let y = cubic(-0.83 * r, 0.9 * r, [0.0, 0.0, 0.0, 1.0 / r]);
-        let [one, other] = both(&x, &y, eps, Expect::Past);
-        let apart = (one[0].point - other[0].point).norm();
-        assert!(apart > 3.0 * eps, "ε {eps:e}: {apart:e} apart");
+        let [x, y] = touching(100.0 * eps);
+        both(&x, &y, eps, Expect::Unplaced);
+    }
+}
+
+/// **The walk's budget gives a touch no place either.** At radius `320ε` the
+/// two orders' witnesses stand `11ε` apart, and the walk runs out of pieces
+/// about the touch before it finishes. The refusal is the budget's, and it
+/// says that the two meet.
+///
+/// Red where only a finished walk is held: `found` holds the witness.
+#[test]
+fn a_touch_the_walks_budget_ends_at_has_no_place() {
+    let eps = 1e-6;
+    let [x, y] = touching(320.0 * eps);
+    let (x, y) = (Span::new(&x, (0.0, 1.0)), Span::new(&y, (0.0, 1.0)));
+    for (a, b) in [(&x, &y), (&y, &x)] {
+        let refusal = meet(a, b, admitted(eps)).unwrap_err();
+        assert!(
+            matches!(refusal.fault, MeetFault::Unsettled(Unsettled::Exhausted))
+                && refusal.unplaced
+                && refusal.found.is_empty(),
+            "{refusal:?}"
+        );
     }
 }
 
@@ -125,24 +162,49 @@ fn a_spline_touch_across_planes_refuses_on_its_spread() {
 /// spread.
 #[test]
 fn a_crossing_away_from_a_cusp_is_proved_by_the_speed_at_it() {
-    let net = [(0.0, 0.0), (1.0, 1.0), (0.0, 1.0), (1.0, 0.0)];
-    let net = net.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
-    let cusped = spline(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3, net);
-    let floor = geom::carrier_speed::speed_range(&cusped).0.get();
+    let floor = crossed_at_a_fifth(0.0, 1e-9);
     assert!(floor <= 0.0, "the net proves no least speed: {floor}");
-    let at = Point3::new(0.392, 0.48, 0.0);
+}
+
+/// **And away from a place where it all but stops**, though the net proves a
+/// least speed there: one so small that the curvature it bounds is no bound
+/// to use. The smaller of the two bounds is read.
+///
+/// Red where the speed at the parameter is read only with no least speed
+/// proved: both refuse on the spread.
+#[test]
+fn a_crossing_away_from_a_slow_place_is_proved_by_the_speed_at_it() {
+    for (eta, eps) in [(3e-3, 1e-6), (3e-4, 1e-9)] {
+        let floor = crossed_at_a_fifth(eta, eps);
+        assert!(
+            floor > 0.0,
+            "η {eta:e}: the net proves a least speed: {floor}"
+        );
+    }
+}
+
+/// The cubic on `(0, 0)`, `(1, 1)`, `(η, 1)`, `(1, 0)`, which stops at its
+/// middle where `η` is zero, crossed at a wide angle at `t = 1/5` by a
+/// straight spline: a crossing there in both orders. The cubic's least speed
+/// as its net proves it.
+fn crossed_at_a_fifth(eta: f64, eps: f64) -> f64 {
+    let net = [(0.0, 0.0), (1.0, 1.0), (eta, 1.0), (1.0, 0.0)];
+    let net = net.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
+    let slow = spline(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3, net);
+    let at = slow.eval(0.2);
     let run = Vec3::new(1.0, -0.4, 0.0);
     let straight = spline(
         vec![0.0, 0.0, 1.0, 1.0],
         1,
         vec![at - run * 0.8, at + run * 0.1],
     );
-    for found in both(&cusped, &straight, 1e-9, Expect::One) {
+    for found in both(&slow, &straight, eps, Expect::One) {
         assert!(
-            matches!(found[0].kind, MeetingKind::Crossing) && (found[0].point - at).norm() < 1e-9,
-            "{found:?}"
+            matches!(found[0].kind, MeetingKind::Crossing) && (found[0].point - at).norm() < eps,
+            "η {eta:e}: {found:?}"
         );
     }
+    geom::carrier_speed::speed_range(&slow).0.get()
 }
 
 /// **A crossing at a spline's crease refuses, though it is one point**:
@@ -170,7 +232,7 @@ fn a_crossing_at_a_crease_refuses_on_its_spread() {
         1,
         vec![Point3::new(0.5, -1.3, 0.0), Point3::new(-1.0, 1.7, 0.0)],
     );
-    both(&creased, &straight, 1e-9, Expect::Past);
+    both(&creased, &straight, 1e-9, Expect::Unplaced);
 }
 
 /// **A touch of the other's plane is held.** A circle of radius `1e-4`
@@ -228,12 +290,12 @@ fn a_touch_of_the_others_plane_is_held_to_its_spread() {
 /// move.** A circle of curvature `k` and a line `h` above its plane, whose
 /// closest pair is at the origin and `h` apart, at the angle `φ`. From a pair
 /// `(α, β)` along them, inside the span the bound reads, the bound is at
-/// least how far the closest pair lies along either; and between two lines
-/// near square, off along one alone, at most twice.
+/// least `√(α² + β²)`, how far the closest pair lies along the two; between
+/// two lines there is one, and near square and off along one alone, it is at
+/// most twice that.
 #[test]
 fn the_bound_beside_a_pair_holds_its_closest_pair() {
     let span = 1e-3;
-    let mut read = 0;
     for phi in [1.5, 0.4, 0.05, 0.01] {
         for k in [0.0, 0.1, 1.0, 5.0, 50.0] {
             for h in [0.0, 1e-6, 1e-4] {
@@ -255,21 +317,107 @@ fn the_bound_beside_a_pair_holds_its_closest_pair() {
                     let v = Vec3::new(f64::cos(phi), -f64::sin(phi), 0.0);
                     let q = Point3::new(0.0, 0.0, h) + v * beta;
                     let pair = Along::two_sided((p, u), (q, v));
+                    let what = format!("φ {phi}, k {k}, h {h:e}, ({alpha:e}, {beta:e})");
                     let Some(bound) = pair.beside((q - p).norm(), k, span).unwrap() else {
+                        assert!(k > 5.0 || phi < 0.1 && k > 0.0, "{what}: no bound");
                         continue;
                     };
-                    read += 1;
-                    let off = alpha.abs().max(beta.abs());
-                    assert!(
-                        bound >= off * (1.0 - 1e-9),
-                        "φ {phi}, k {k}, h {h:e}, ({alpha:e}, {beta:e}): {bound:e} < {off:e}"
-                    );
+                    let off = alpha.hypot(beta);
+                    assert!(bound >= off * (1.0 - 1e-9), "{what}: {bound:e} < {off:e}");
                     if k == 0.0 && beta == 0.0 && phi > 1.0 {
-                        assert!(bound <= 2.0 * off, "{bound:e} past twice {off:e}");
+                        assert!(bound <= 2.0 * off, "{what}: {bound:e} past twice {off:e}");
                     }
                 }
             }
         }
     }
-    assert!(read > 150, "the bound read at {read} pairs");
+}
+
+/// **Each term of the divisor is needed**: a pair with no slack, which
+/// without the term reads itself the closest pair of its box, where another
+/// as near or nearer stands in the box.
+/// - **The gap's.** Two curves pass `0.9` apart along `z` at `2·10⁻²` to each
+///   other, each bending toward the other by half of `K = 5.5·10⁻⁴`. Twenty
+///   along both, they are nearer.
+/// - **The turn's.** A circle and its chord cross at both ends of the chord,
+///   which is shorter than the box.
+#[test]
+fn a_closest_pair_elsewhere_in_the_box_leaves_no_bound() {
+    let (gap, k, span): (f64, f64, f64) = (0.9, 5.5e-4, 20.0);
+    let (u, v) = (Vec3::new(1.0, 0.02, 0.0), Vec3::unit_x());
+    let up = Vec3::unit_z();
+    let far = (up * (gap - k * span.powi(2) / 2.0) + (v - u) * span).norm();
+    assert!(far < gap, "nearer at the box's corner: {far}");
+    let pair = Along::two_sided((Point3::origin(), u), (Point3::origin() + up * gap, v));
+    assert_eq!(pair.beside(gap, k, span).unwrap(), None, "the gap's term");
+
+    // The unit circle at (1, 0), and the chord from there a radian on.
+    let chord = Vec3::new(f64::cos(1.0) - 1.0, f64::sin(1.0), 0.0);
+    let at = Point3::new(1.0, 0.0, 0.0);
+    let pair = Along::two_sided((at, Vec3::unit_y()), (at, chord));
+    assert_eq!(pair.beside(0.0, 1.0, 1.1).unwrap(), None, "the turn's term");
+}
+
+/// **At an exact touch the bound is decided not to be there**, and nothing
+/// divides by the angle of zero.
+///
+/// Red where the divisor is read over the angle: `0/0` escalates.
+#[test]
+fn an_exact_touch_has_no_bound_and_no_escalation() {
+    let at = Point3::origin();
+    for k in [0.0, 1.0] {
+        let pair = Along::two_sided((at, Vec3::unit_x()), (at, Vec3::unit_x()));
+        assert_eq!(pair.beside(0.0, k, 1e-3).unwrap(), None, "curvature {k}");
+    }
+}
+
+/// **A least speed left undecided escalates.** The cubic of
+/// [`crossed_at_a_fifth`] at `η = 10⁻⁴` at its slowest, passed at half a
+/// zero by a straight spline, with its control points widened by `10⁻⁷`.
+/// Its speed there does not hold over the band, and its net's least speed
+/// straddles zero, so it bounds no curvature and a narrower box could prove
+/// that it does. With nothing widened, the bound is decided not to be there.
+///
+/// Red where a curvature with no top is read as no bound: the widened pair
+/// refuses on the meter too.
+#[test]
+fn a_least_speed_left_undecided_escalates() {
+    let eps = 1e-6;
+    let net = [(0.0, 0.0), (1.0, 1.0), (1e-4, 1.0), (1.0, 0.0)];
+    let slow = spline(
+        vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        3,
+        net.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
+    );
+    let at = slow.eval(0.5) + Vec3::unit_z() * (0.5 * eps);
+    let run = Vec3::new(0.3, 1.0, 0.0);
+    let straight = spline(vec![0.0, 0.0, 1.0, 1.0], 1, vec![at - run, at + run]);
+    let straight = straight.fixture_at(Stated(Interval::from_f64));
+    let whole = (Interval::from_f64(0.0), Interval::from_f64(1.0));
+    let half = Interval::from_f64(0.5);
+    let margin = geom_core::MarginDiag::value(0.0);
+    let on = Hit::On { t: half, margin };
+    let meeting = Meeting {
+        point: straight.eval(half),
+        on_a: on,
+        on_b: on,
+        kind: MeetingKind::Undecided,
+    };
+    let read = |w: f64| {
+        let slow = slow.fixture_at(Stated(|x: f64| Interval::from_bounds(x - w, x + w)));
+        let spans = (&Span::new(&slow, whole), &Span::new(&straight, whole));
+        placed(spans, &meeting, admitted(eps)).unwrap_err()
+    };
+    let widened = read(1e-7);
+    assert!(
+        matches!(widened, MeetFault::Escalated(gap)
+            if gap.predicate == Some(PolishRead::Placed.erased())),
+        "{widened:?}"
+    );
+    let decided = read(0.0);
+    assert!(
+        matches!(decided, MeetFault::Unsettled(Unsettled::Meter { row })
+            if row == PolishRead::Placed.erased()),
+        "{decided:?}"
+    );
 }

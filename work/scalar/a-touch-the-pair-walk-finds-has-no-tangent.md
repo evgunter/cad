@@ -23,7 +23,7 @@ line or a conic, which refuses by `MeetRead::Stretch` or by the walk's
 budget.) Since that PR a meeting at no proved angle is answered only where
 its closest pair is proved within the band
 (`crates/geom-brep/src/curve_pair/walk.rs`, `placed`), which no touch's arc
-is, so these refuse on `EdgePairPose::TouchSpread`. So the gap opens when the
+is, so these refuse on `PolishRead::Placed`. So the gap opens when the
 walk learns to answer a touch.
 
 Settled when the walk reads a touch as a contact, its normal and the

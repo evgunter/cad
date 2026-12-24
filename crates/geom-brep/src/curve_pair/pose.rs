@@ -394,8 +394,12 @@
 //! the touch of the other's plane ([`transverse`]), and the walk's meetings
 //! at no proved angle ([`super::MeetingKind::Undecided`]). Each is a
 //! polished pair or a witness, and what holds it is the next section's
-//! bound, on the same row. A pair at an end of a span is that end, and is
-//! not asked. A meeting at a proved angle is not held: where the angle is
+//! bound, on the same row; with no bound it refuses on
+//! `PolishRead::Placed`. A pair at an end of a span is that end, and is
+//! not asked. One not held is a meeting all the same, at no place the
+//! refusal gives ([`super::MeetRefusal::unplaced`]). A slanted pair's
+//! meeting in one plane at no proved angle is not held
+//! (`work/onecopy/a-slanted-pairs-meeting-at-no-proved-angle-is-not-held.md`). A meeting at a proved angle is not held: where the angle is
 //! shallow its point can lie past the band from another reading of it
 //! (`work/onecopy/a-crossing-read-beside-its-root-lies-past-the-band-from-it.md`).
 //!
@@ -434,16 +438,26 @@
 //! Where the bound is under `ρ` the closest pair is off the box's sides, so
 //! it is a closest pair of the spans and not the box's.
 //!
-//! **Two readings.** Let `P₁` and `P₂` be two readings of one meeting on one
-//! arc, within `e` of each other, with bounds `r₁` and `r₂` over boxes of
-//! `ρ = 2e`. Let the closest pair in the box about `P₁` be no further apart
-//! than the one about `P₂`. It lies within `r₁` of `P₁`, so inside the box
-//! about `P₂`, and it is no further apart than `P₂`'s own gap. `P₂` lies in
-//! the box about `P₁`, so the third step holds from `P₂` as well, and with
-//! it the bound: the pair lies within `r₂` of `P₂`. So the readings lie
-//! within `r₁ + r₂` of each other. Each is held at `2r` in the zero band, so
-//! they lie within the zero band of each other. Two spans of one carrier are
-//! two readings so far as the closest pair is on both.
+//! The divisor is decided times `2μ`, as `g² − K·ρ·g − 2·G·K` with `g` the
+//! sine between the tangents, which divides by nothing: at an exact touch
+//! `g` is zero, and it is decided that there is no bound.
+//!
+//! **Two readings.** Let `P₁` and `P₂` be two readings of one meeting, as
+//! pairs on the same two carriers, with bounds `r₁` and `r₂` over boxes of
+//! `ρ = 2e`, and within `ρ − r₁` of each other. The closest pair in the box
+//! about `P₁` lies within `r₁` of `P₁`, so inside the box about `P₂`. `P₂`
+//! lies in the box about `P₁`, so that pair is no further apart than `P₂`'s
+//! own gap, and the third step holds from `P₂` as well. With it the bound
+//! does: the pair lies within `r₂` of `P₂`. So the readings lie within
+//! `r₁ + r₂` of each other. Each is held at `2r` in the zero band, so they
+//! lie within the zero band of each other. Two spans of one carrier are two
+//! readings so far as the closest pair is on both.
+//!
+//! **That is two pairs, and a reader compares two points.** Each reading's
+//! point is its pair's on its own first carrier. Read in the two operand
+//! orders the points are on two carriers, so they lie apart by the gap as
+//! well, which is at most the zero band: by up to two zeros and not one, as
+//! a coplanar touch's do (above, "Two operand orders read two carriers").
 //!
 //! **What it does not place.** On a touch's arc `G·K/μ²` is about one: two
 //! curves that part as `K·t²/2` stand at `K·t` to each other there. So no
@@ -451,7 +465,8 @@
 //! of its arc is nearer than the next. Two crossings of one lens nearer
 //! than the box are not told apart by the angle at either, and the term
 //! `K·ρ` refuses them. A spline with a crease in the box has no curvature
-//! bound, and refuses though it may cross there at a wide angle
+//! bound, and refuses though it may cross there at a wide angle; no edge of
+//! a finished body holds one
 //! (`work/onecopy/a-crossing-at-a-splines-crease-refuses-on-its-spread.md`).
 //!
 //! **What the touch of a plane is.** It is a double root of the first
@@ -907,7 +922,7 @@ geom_core::decisions! {
         Branch,
         /// Which of two conics the other is read across.
         Across,
-        /// The points a touch may lie at are one.
+        /// The points a meeting may be read at are one.
         TouchSpread,
         /// A found meeting's arc stays off the band's far edge.
         FoundRun,
@@ -2005,7 +2020,7 @@ fn line_conic<T: geom::StoresFoot>(
             };
             match place(theta, touches)? {
                 Some(c) => {
-                    spread_held(Some(angle_spread(k.speed_hi(), c.tb)), band)?;
+                    spread_held(angle_spread(k.speed_hi(), c.tb), band)?;
                     Pose::Tangent(c)
                 }
                 None => Pose::Apart,
@@ -2610,7 +2625,7 @@ fn coplanar_circles<T: Decide>(
     Ok(match owed(ka, &range, &found, band)? {
         Harmonic::Apart => Pose::Apart,
         Harmonic::Touch(theta) => {
-            spread_held(Some(angle_spread(ra, theta)), band)?;
+            spread_held(angle_spread(ra, theta), band)?;
             let ends = past(range.arc_level(band)).roots();
             Pose::Tangent(place(theta, contact(kb.axis(), theta, ends, place)))
         }
@@ -2672,7 +2687,7 @@ fn subdivided<T: Decide>(
         Roots::On(never) => match *never {},
     };
     for touch in &found.touches {
-        spread_held(Some(touch.spread + touch.spread), band)?;
+        spread_held(touch.spread + touch.spread, band)?;
     }
     Ok(match (roots, &found.touches[..]) {
         ([], []) => Pose::Apart,
@@ -3071,27 +3086,23 @@ fn band_arc<T: Decide>(h: &ConicPoly<T>, level: T, theta: T, band: Band) -> T {
     nearest(level + e).max(nearest(level - e))
 }
 
-/// **Whether a touch's reported point is one point to its readers**
+/// **Whether a meeting's reported point is one point to its readers**
 /// (module docs, "A touch's spread"): `apart`, the most two readings of it
-/// can lie apart, read in the zero band (`EdgePairPose::TouchSpread`),
-/// `None` where nothing bounds it. In the band's gap it escalates, since a
-/// narrower enclosure shrinks the spread; decided past the band, or with no
-/// bound, it refuses on the meter, as a root's slack past the band does
-/// ([`Unsettled::Meter`]).
+/// can lie apart, read in the zero band (`EdgePairPose::TouchSpread`). In
+/// the band's gap it escalates, since a narrower enclosure shrinks the
+/// spread; decided past the band it refuses on the meter, as a root's slack
+/// past the band does ([`Unsettled::Meter`]).
 ///
 /// # Errors
 ///
 /// [`MeetFault::Escalated`] in the gap, [`Unsettled::Meter`] past it.
-pub(super) fn spread_held<T: Decide>(apart: Option<T>, band: Band) -> Result<(), MeetFault> {
-    let read = apart.map(|apart| decide(EdgePairPose::TouchSpread, Margin::of(apart), band));
-    match read {
-        Some(Ok(Sign::Zero)) => Ok(()),
-        Some(Err(gap)) => Err(MeetFault::Escalated(gap.erased())),
-        None | Some(Ok(Sign::Positive | Sign::Negative)) => {
-            Err(MeetFault::Unsettled(Unsettled::Meter {
-                row: EdgePairPose::TouchSpread.erased(),
-            }))
-        }
+pub(super) fn spread_held<T: Decide>(apart: T, band: Band) -> Result<(), MeetFault> {
+    match decide(EdgePairPose::TouchSpread, Margin::of(apart), band) {
+        Ok(Sign::Zero) => Ok(()),
+        Err(gap) => Err(MeetFault::Escalated(gap.erased())),
+        Ok(Sign::Positive | Sign::Negative) => Err(MeetFault::Unsettled(Unsettled::Meter {
+            row: EdgePairPose::TouchSpread.erased(),
+        })),
     }
 }
 
