@@ -796,8 +796,10 @@ mod tests {
         matches!(read, FaceInCover::Domain)
     }
 
+    type Lap = (Arc<NurbsSurface<Interval>>, [(f64, f64); 2]);
+
     /// The net and the window of a face read across a seam.
-    fn across(read: FaceInCover) -> Option<(Arc<NurbsSurface<Interval>>, [(f64, f64); 2])> {
+    fn across(read: FaceInCover) -> Option<Lap> {
         match read {
             FaceInCover::Across { net, window } => Some((net, window)),
             _ => None,
