@@ -2,8 +2,9 @@
 id: cone-v-window-misses-an-apex-held-inside-the-face
 kind: issue
 title: replace_face's cone v-window is its boundary's alone, so a cone face holding its apex inside, off its boundary, reads a window that misses the apex
-status: open
+status: closed
 opened: 2026-10-31
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -33,3 +34,8 @@ fails, plus a row offsetting the cap. Moving that reading out of
 `work/splitdoor/cone-axial-window-widens-a-seamed-frustum-to-its-apex.md`.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `cone-v-window-reads-a-boundary-arc-as-its-whole-conic`
+
+Both are about the window that `group_cone_v_window` reads, one time too
+wide and one time short of the apex, and one lane would do both.

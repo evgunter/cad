@@ -1171,6 +1171,10 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             // Exactly what the instancing run's admission charged for
             // this build ([`Self::charge`]), which proved it fits.
             member_budget: charged,
+            // The size that builds is offered on a slot of the part's own
+            // document, where that is open; here the refusal is the
+            // instance's, and no lever of this document edits it.
+            remedies: false,
         };
         let binding = record.map(|tree| super::RecordBinding::of_part(doc, tree, tol));
         let part_records: PartRecords = reached
@@ -1430,6 +1434,23 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
             rows: BTreeMap::new(),
             costs: Costs::new(),
         }
+    }
+
+    /// **These rows and those `prior` holds beside them**, each with its
+    /// charges: `None` where the two hold different builds of one part.
+    pub(crate) fn beside(&self, prior: &Self) -> Option<Self> {
+        let one = |(key, ours): (&(DocRef, u64), &PartValue<T>)| {
+            prior
+                .rows
+                .get(key)
+                .is_none_or(|theirs| Arc::ptr_eq(&ours.refused, &theirs.refused))
+        };
+        self.rows.iter().all(one).then(|| {
+            let (mut rows, mut costs) = (prior.rows.clone(), prior.costs.clone());
+            rows.extend(self.rows.iter().map(|(&key, row)| (key, row.clone())));
+            costs.extend(&self.costs);
+            Self { rows, costs }
+        })
     }
 
     /// The carried rows' keys, in order.

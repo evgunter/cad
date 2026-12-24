@@ -299,10 +299,8 @@ pub enum ReplaceFaceError<T: Real> {
     /// The run's tolerance admits no linear band, so no margined
     /// predicate on the face-replacement doors has a verdict to give.
     /// [`replace_faces_offset`] derives its band at the door from the
-    /// tolerance witness alone; this is that derivation's refusal. Both
-    /// of `Band::linear`'s arms reach it from a tolerance the run's
-    /// validator admits (an ε within a factor K of `f64::MAX`, or a
-    /// subnormal ε with K near 1).
+    /// tolerance witness alone; this is that derivation's refusal. An
+    /// admitted run reaches it at an ε within a factor K of `f64::MAX`.
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     Band {
@@ -3143,7 +3141,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
             let (row, fixed) = geom_brep::iso_boundary_row(approx.fit(), axis, at, band)
                 .map_err(|error| ReplaceFaceError::IsoRow { edge, error })?;
             // An edge laid against the row runs on the row reflected
-            // through 0 (`geom_brep::reversed_column`), `t ↦ −t`, so its
+            // through 0 (`geom::NurbsCurve3::reversed`), `t ↦ −t`, so its
             // span runs forward on its carrier.
             // The span's sign along the row: a parameter difference with no
             // certifiable inf rate to meter it (a fit's stretch floor can
@@ -3161,7 +3159,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 Sign::Negative
             );
             let (row, (s0, s1), along) = if against {
-                (geom_brep::reversed_column(&row), (-s0, -s1), -T::one())
+                (row.reversed(), (-s0, -s1), -T::one())
             } else {
                 (row, (s0, s1), T::one())
             };

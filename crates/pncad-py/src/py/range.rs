@@ -73,6 +73,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
             asked: (lo, hi), ..
         } => (Some(*lo), Some(*hi)),
         R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
         | R::CountSlot { .. }
@@ -86,6 +87,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         R::SeedIsNotTheAnalyzedAxis { analyzed, .. } => Some(*analyzed),
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
         | R::CountSlot { .. }
@@ -96,7 +98,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         | R::Drive(_) => None,
     };
     let param = match refusal {
-        R::NotAContinuousParam { param } => text(&d::var_text(param)),
+        R::NotAContinuousParam { param } | R::ParamIsDefined { param } => text(&d::var_text(param)),
         R::SeedNotABracket { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
@@ -119,6 +121,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         },
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::Derivation(_)
         | R::SeedIsNotTheAnalyzedAxis { .. }
         | R::EvaluationOfAnotherDocument(_)
@@ -130,6 +133,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         }
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::Derivation(_)
         | R::SeedIsNotTheAnalyzedAxis { .. }
@@ -145,6 +149,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         },
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
         | R::CountSlot { .. }
@@ -157,6 +162,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         R::MoreThanOneAxisVaries { varying } => Some(*varying),
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
         | R::CountSlot { .. }
@@ -632,7 +638,9 @@ impl NotDecided {
     #[getter]
     fn predicate(&self) -> Option<&'static str> {
         match self.inner.reason() {
-            a::Unproven::Floor(a::RefusalReason::SliverTerminal { predicate }) => Some(predicate),
+            a::Unproven::Floor(a::RefusalReason::SliverTerminal { predicate }) => {
+                Some(predicate.name())
+            }
             a::Unproven::Floor(
                 a::RefusalReason::FlipCrossing { .. }
                 | a::RefusalReason::Parted { .. }

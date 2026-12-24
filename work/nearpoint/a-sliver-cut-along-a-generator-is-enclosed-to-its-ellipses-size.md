@@ -23,7 +23,7 @@ however near its cone the ellipse is stored.
 A sector of 4.5 rad at half angle 0.5 or 1.2, cut by a plane that rises
 by 1e-6 to 1e-12 less than a generator, is a sliver of 3e-3 to 3e-6 m² of
 a metre-long ellipse (`a_cone_face_reads_no_datum_at_a_lever.rs`). At home
-its `Interval` flux is some 1e-14 to 1e-13 m³ wide, which is 1e-11 to 2e-8
+its `Interval` flux is some 7e-15 to 8e-14 m³ wide, which is 1e-11 to 2e-8
 of its area. Its `f64` reading misses by under 5e-16 of its area.
 
 Every enclosure holds its reference, and a face of the ellipse's own size

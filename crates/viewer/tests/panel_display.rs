@@ -4,8 +4,8 @@
 //! panel reads it through, and each is a function of a document, so
 //! each is asserted here rather than looked at:
 //!
-//! * the three components of a 3-vector are ONE panel row
-//!   (`props::group_rows`),
+//! * a node's rows are its slots, the line a revolve turns about
+//!   included (`props::slot_rows`),
 //! * a value is shown in the unit its literal — or, for a document
 //!   variable, its DECLARATION — remembers, and authored back through
 //!   the same factor (`rendering_unit` / `in_written` / `from_written`),
@@ -29,21 +29,20 @@
 use crate::common;
 
 use pncad::document::{
-    Axis3, Dimension, Doc, DocEdit, Formula, FreeVar, Node, ProfileProgram, RecipeNodeId, SlotId,
-    VarName, VectorSlot,
+    Dimension, Doc, DocEdit, Formula, FreeVar, LineMove, Node, ProfileProgram, RecipeNodeId,
+    SlotId, VarName,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{DEG, IN, MM, PI, RAD};
 use pncad::quantity::{UnitDef, WrittenLength, unit_by_symbol};
 use viewer::props::{
-    self, MemberValues, Notation, Reading, SlotGroup, SlotRow, SlotUnitFault, SlotValue,
-    from_written, in_written, rendering_unit,
+    self, MemberValues, Notation, Reading, SlotRow, SlotUnitFault, SlotValue, from_written,
+    in_written, rendering_unit,
 };
 use viewer::session::{DocSession, RangeTarget, Refusal, Selection, SessionOp};
 
 /// A document holding one revolve of a square — four slots: its axis
-/// point's x and y (the profile's plane supplies the third coordinate),
-/// its heading and its angle.
+/// line's two slides and spin, and its angle.
 fn revolve_doc(tol: Tol) -> (Doc<ProfileProgram>, pncad::document::RecipeNodeId) {
     let doc: Doc<ProfileProgram> = Doc::empty_derived("panel-display", tol);
     let (doc, profile) = common::square_profile(&doc, 0.01, tol);
@@ -51,110 +50,125 @@ fn revolve_doc(tol: Tol) -> (Doc<ProfileProgram>, pncad::document::RecipeNodeId)
         &doc,
         Node::Revolve {
             profile: profile.into(),
-            axis_through: [common::len(0.02), common::len(0.0)],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [common::len(0.02), common::len(0.0)],
+                Formula::turn_over(4).expect("a quarter turn"),
+            )
+            .into(),
             angle: common::ang(core::f64::consts::TAU),
         },
         tol,
     )
 }
 
-/// **A vector's three components are one panel row**, and the rows a
-/// node's are made of are exactly its slots, in the vocabulary's own
-/// order.
-///
-/// No node emits all three components of a family today (a revolve's
-/// axis point is two), so the third is synthesised from the second:
-/// the rule is stated on the FOLD, which groups whatever rows it is
-/// handed. The second half is the property that matters more than the
-/// count: grouping is a LAYOUT, so it may bundle rows and may not
-/// invent, drop, reorder or duplicate one.
+/// **A node's rows are its slots, one apiece, in the vocabulary's own
+/// order**: a revolve's say the line it turns about before its own angle,
+/// each by its label, and nothing is invented, dropped or repeated.
 #[test]
-fn a_vectors_three_components_are_one_panel_row() {
+fn a_revolves_rows_are_its_axis_line_and_its_angle() {
     let tol = Tol::witness();
     let (doc, revolve) = revolve_doc(tol);
-    let mut rows = props::slot_rows(&doc, revolve);
-    assert_eq!(
-        rows.len(),
-        4,
-        "a revolve carries its axis point's x and y, its heading and its angle"
-    );
-    let y = rows
+    let rows = props::slot_rows(&doc, revolve);
+    let said: Vec<(SlotId, &str)> = rows
         .iter()
-        .position(|row| row.slot == SlotId::Origin(Axis3::Y))
-        .expect("the axis point's y");
-    let mut z = rows[y].clone();
-    z.slot = SlotId::Origin(Axis3::Z);
-    rows.insert(y + 1, z);
-    let groups = props::group_rows(rows.clone());
-
-    assert_eq!(groups.len(), 3, "shown as a vector, a heading and an angle");
-    match &groups[0] {
-        SlotGroup::Vector { family, rows } => {
-            assert_eq!(*family, VectorSlot::Origin);
-            assert_eq!(
-                rows.each_ref().map(|row| row.slot),
-                Axis3::ALL.map(SlotId::Origin),
-                "components in x/y/z order"
-            );
-        }
-        other => panic!("expected the axis-point vector, got {other:?}"),
-    }
-    assert!(matches!(&groups[1], SlotGroup::Scalar(row) if row.slot == SlotId::AxisHeading));
-    assert!(matches!(&groups[2], SlotGroup::Scalar(row) if row.slot == SlotId::RevolveAngle));
-    // The flattening is the whole set, once each, in order.
-    let flattened: Vec<SlotId> = groups
-        .iter()
-        .flat_map(SlotGroup::rows)
-        .map(|row| row.slot)
+        .map(|row| (row.slot, row.label.as_str()))
         .collect();
-    let original: Vec<SlotId> = rows.iter().map(|row| row.slot).collect();
-    assert_eq!(flattened, original, "grouping is a layout, not a filter");
+    assert_eq!(
+        said,
+        [
+            (SlotId::AxisLine(LineMove::SlideX), "axis slide x"),
+            (SlotId::AxisLine(LineMove::SlideY), "axis slide y"),
+            (SlotId::AxisLine(LineMove::Spin), "axis spin"),
+            (SlotId::RevolveAngle, "revolve angle"),
+        ]
+    );
+    assert_eq!(
+        rows[0].value,
+        Ok(viewer::Reading::One(SlotValue::Continuous(0.02)))
+    );
 }
 
-/// A node with no vector slots groups into scalars, one apiece — the
-/// arm that says grouping does not fire where there is nothing to
-/// group.
+/// **What a revolve reads, in words, for each form of its axis**: the
+/// profile's own axis where the line is one moved, the profile where it
+/// runs along a piece, and a piece that has gone where an edit dropped
+/// it. Never a deleted node: the profile is there in all three.
 #[test]
-fn scalar_slots_stay_one_row_each() {
-    let tol = Tol::witness();
-    let (doc, _profile, extrude) = common::parametric_plate(tol);
-    let groups = props::slot_groups(&doc, extrude);
-    assert_eq!(groups.len(), 1);
-    assert!(matches!(groups[0], SlotGroup::Scalar(_)));
-}
-
-/// **A family missing a component degrades to scalars rather than
-/// drawing a vector with a hole in it.**
-///
-/// A revolve's axis point is two components of the `Origin` family —
-/// the profile's plane supplies the third — so the node's own rows are
-/// the input: the rule is stated on the FOLD, so it holds whatever
-/// produced the rows, and a missing component shows up as the
-/// components the node actually has instead of as a panic or a
-/// silently dropped row.
-#[test]
-fn an_incomplete_vector_family_degrades_to_scalar_rows() {
+fn a_revolves_axis_is_never_said_to_read_a_deleted_node() {
+    use pncad::document::{DrawnPiece, OperandSlot, Pose2Def, SlotValue};
+    use pncad::select::PieceRole;
+    use viewer::relations::{Seat, UNDRAWN, relations};
     let tol = Tol::witness();
     let (doc, revolve) = revolve_doc(tol);
-    let groups = props::slot_groups(&doc, revolve);
-    // The axis point's x and y, the heading and the angle, each a
-    // scalar row: no vector with a hole in it.
-    assert_eq!(groups.len(), 4);
-    assert!(matches!(
-        groups[0],
-        SlotGroup::Scalar(ref row) if row.slot == SlotId::Origin(Axis3::X)
-    ));
-    assert!(matches!(
-        groups[1],
-        SlotGroup::Scalar(ref row) if row.slot == SlotId::Origin(Axis3::Y)
-    ));
-    assert!(
-        groups
+    let [profile] = doc.upstream(revolve)[..] else {
+        panic!("a moved axis reads nothing beyond the profile")
+    };
+    let said = |doc: &Doc<ProfileProgram>| -> Vec<(Seat, Vec<String>)> {
+        relations(doc, doc.read_index(), revolve, &Default::default())
+            .reads
             .iter()
-            .all(|group| matches!(group, SlotGroup::Scalar(_))),
-        "{groups:?}"
+            .map(|row| {
+                let words = row.entries.iter().map(|at| at.said().to_string());
+                (row.seat, words.collect())
+            })
+            .collect()
+    };
+    // The profile, as its own seat says it.
+    let named = said(&doc)[0].1[0].clone();
+    let rows = |line: &str| {
+        vec![
+            (Seat::Operand(OperandSlot::Profile), vec![named.clone()]),
+            (Seat::Operand(OperandSlot::AxisLine), vec![line.to_owned()]),
+        ]
+    };
+    assert_eq!(said(&doc), rows("starts from the profile's x axis"));
+    let arrows = |doc: &Doc<ProfileProgram>| {
+        viewer::graph::RecipeGraph::of(doc, None, &viewer::parts::PartFiles::default())
+            .arrows()
+            .filter(|arrow| (arrow.from, arrow.to) == (profile, revolve))
+            .count()
+    };
+    assert_eq!(arrows(&doc), 1);
+
+    let Some(Node::Profile(program)) = doc.node(profile) else {
+        panic!("the profile")
+    };
+    let loops = program.loops.iter().map(|lp| lp.authored()).collect();
+    let ids = program.ids.clone();
+    let along = Pose2Def::along(DrawnPiece {
+        step: ids[0][1],
+        role: PieceRole::Leg,
+        member: Vec::new(),
+    });
+    let (doc, _) = common::edited(
+        &doc,
+        DocEdit::SetParam {
+            node: revolve,
+            slot: SlotId::Operand(OperandSlot::AxisLine),
+            value: SlotValue::Read(along.into()),
+            fresh: Vec::new(),
+        },
+        tol,
     );
+    assert_eq!(said(&doc), rows(&format!("a side of {named}")));
+    assert_eq!(arrows(&doc), 1, "the two seats read one profile, one arrow");
+
+    let kept = ids[0]
+        .iter()
+        .enumerate()
+        .map(|(at, &id)| (at != 1).then_some(id))
+        .collect();
+    let (doc, _) = common::edited(
+        &doc,
+        DocEdit::SetProgram {
+            node: profile,
+            loops,
+            ids: vec![kept],
+            fresh: Vec::new(),
+        },
+        tol,
+    );
+    assert_eq!(said(&doc), rows(UNDRAWN));
 }
 
 /// **The written unit is the literal's own, and the canonical fallback
@@ -378,11 +392,15 @@ fn changing_the_display_unit_leaves_the_value_bit_identical() {
         &doc,
         Node::Revolve {
             profile: profile.into(),
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            )
+            .into(),
             angle: Formula::literal_with_unit(
                 core::f64::consts::FRAC_PI_2,
                 Dimension::Angle,
@@ -459,6 +477,54 @@ fn changing_the_display_unit_leaves_the_value_bit_identical() {
         Some("rad"),
         "and the panel renders what the literal says, with nothing to infer"
     );
+}
+
+/// **Several slots re-noted by one operation are one undo step**, and
+/// none is where one refuses: a revolve's axis point, both coordinates in
+/// centimetres, then with its angle, which no length unit writes.
+#[test]
+fn one_unit_change_of_several_slots_is_one_step_or_none() {
+    use pncad::quantity::CM;
+    let tol = Tol::witness();
+    let mut session = DocSession::inline(Doc::empty_derived("panel-units", tol), tol);
+    let profile = common::session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![common::circle_at([0.02, 0.0], 0.005)],
+        },
+    );
+    let revolve = common::session_insert(
+        &mut session,
+        SessionOp::AddRevolve {
+            profile,
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::Y,
+                [common::len(0.001), common::len(0.001)],
+                common::ang(0.0),
+            ),
+            angle: common::ang(core::f64::consts::TAU),
+        },
+    );
+    let point = [LineMove::SlideX, LineMove::SlideY].map(SlotId::AxisLine);
+    let units = |session: &DocSession| {
+        let rows = props::slot_rows(session.committed_doc(), revolve);
+        point.map(|slot| rows.iter().find(|row| row.slot == slot).map(|row| row.unit))
+    };
+    let (before, steps) = (units(&session), session.history().len());
+    let to_cm = |slots: Vec<SlotId>| SessionOp::SetSlotUnit {
+        node: revolve,
+        slots,
+        unit: CM.def(),
+    };
+    let refused = session.perform(to_cm(vec![point[0], SlotId::RevolveAngle]));
+    assert!(matches!(refused.refusal, Some(Refusal::SlotUnit(_))));
+    assert_eq!(units(&session), before, "a refusal writes neither");
+    let out = session.perform(to_cm(point.to_vec()));
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    assert_eq!(units(&session), [Some(Some(CM.def())); 2]);
+    assert_eq!(session.history().len(), steps + 1, "one step");
+    session.perform(SessionOp::Undo);
+    assert_eq!(units(&session), before, "which one undo takes back");
 }
 
 /// The two typed refusals a unit change can raise, each named rather

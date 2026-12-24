@@ -2,8 +2,9 @@
 id: the-solid-angle-winding-is-copied-across-three-test-files
 kind: issue
 title: the solid-angle winding of a planar body is copied in three test files (topo's fin crown, sweep's m5_pr12_fix_pass and tangent_cover_on_cylinder_pairs) with no shared home
-status: open
+status: closed
 opened: 2026-11-17
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -31,3 +32,7 @@ One home in `test-utils`, read by the three files, or a statement in each of
 why its copy differs.
 
 Moved from ONEREAD to HONEONE on 2026-11-20, by `git mv`, when ONEREAD merged into HONEONE: ONEREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEONE carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `test-files-copy-small-vector-helpers`
+
+Both rows ask for one shared home for small geometry helpers that test files copy, and one of the three files is on both lists.

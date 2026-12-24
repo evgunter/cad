@@ -2,11 +2,11 @@
 id: a-names-characters-refuse-a-whole-file
 kind: issue
 title: step-import: an accented or Japanese name refuses the whole file, though no name is read
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
-design: true
+branch: exch/undecoded-strings
 ---
 
 Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, ε 1e-9, optimised build): 47 imported and 54 refused.
