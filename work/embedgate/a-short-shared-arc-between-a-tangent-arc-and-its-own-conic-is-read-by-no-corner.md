@@ -2,9 +2,10 @@
 id: a-short-shared-arc-between-a-tangent-arc-and-its-own-conic-is-read-by-no-corner
 kind: issue
 title: A plane cell holding a shared arc 64 ε long, a fillet's arc tangent at one end and its own circle running on at the other, is read by no corner
-status: open
+status: closed
 opened: 2026-12-23
-priority: P3
+closed: 2026-12-24
+priority: P1
 cost: M
 ---
 
@@ -42,22 +43,16 @@ The shared arc read as one graph over all three: the fillet's arc up to
 conic"); the two at once are not. The zero would run past the shared arc at
 both ends, which `past_read` admits at one. Not built and not measured.
 
-## 2026-12-24: pinned, and a deeper floor is not the way
+## 2026-12-24: it builds with main merged
 
-The test pins its two refusals at 1e-9 and 1e-12, and builds at 1e-6, where
-the arc is longer than a cell. Left at P3: a seam `64ε` from a foot is a pose
-the test makes on purpose, and the gate loses it against main, which asks no
-embedding question.
+Closed without a change of its own. On the gate at `139efb1dead`, which holds
+main to `9275293ec2`, the test passes as written at 1e-9, 1e-6 and 1e-12: both
+seams at `φ + 64ε`, in either order, build one solid, and no body in the test
+is refused. Which of the merged changes frees it was not traced. PR 10274,
+which cuts a cell past the depth floor, is the likely one: the refused pair
+stopped at a cell `2.7e-6` by `2.3e-6`.
 
-Traced again on `embedgate/edge-ends-outside-the-corner` `5296bcd1ff` (1e-9):
-the refused pair is the cap `2v1` against the wall `4v1` across the arc
-`19v1`, the last cell `2.7e-6` by `2.3e-6`, and the cap's cell is `Local`.
-In the other order it is `2v1` against `8v1`, across `17v1`.
-
-**The floor raised from 40 to 80** (`DEFAULT_MAX_CELL_DEPTH`, a measurement,
-not kept): at 1e-9 the test passes, both orders. At 1e-12 the same two pairs
-spend all 65,536 cell pairs, and the test takes 535 s. So a deeper floor moves
-where such an edge stops and does not read it. The way in is the one above:
-the three arcs as one graph, in a cell that holds them all. Whether the wall's
-side can be read that way, its zero run on past the arc at both ends, is not
-checked.
+**The floor raised from 40 to 80** (`DEFAULT_MAX_CELL_DEPTH`, a measurement on
+`5296bcd1ff`, not kept) passed at 1e-9; at 1e-12 the two pairs spent all
+65,536 cell pairs, and the test took 535 s. How long the test takes at
+`139efb1dead` was not measured.
