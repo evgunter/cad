@@ -39,3 +39,20 @@ the gate above; a "does not yet" or "until … closes" clause is the next
 candidate), and re-point or retire the moved and missing ones, which
 need no judgement: a moved id's new path is the file of that name
 elsewhere under `work/`.
+
+## Merged from `dead-work-citations-from-shipped-code-and-docs` (2026-12-24)
+
+Opened 2026-09-13; its body keeps the per-program lists of dead
+citations. What it adds:
+
+- **Two shapes of fix, which compose.** A gate that a cited `work/` path
+  resolves; or a convention that shipped prose states the reading (and a
+  commit where provenance matters) and not the path. `memories/docs-ledger.md`
+  now says the second: permanent docs ideally cite no process doc.
+- **A citation dies when its row moves**, not only when its program
+  closes, and rows move more often. The new home differs row by row, so no
+  pattern rewrites them.
+- **`tools/` is outside the workspace**, so a workspace test does not see
+  its citations. Thirteen were found there, one inside an assertion string.
+- `docs/` cites closed rows too (`docs/DESIGN-FORK-LOG.md` among them), as
+  history, which is allowed.

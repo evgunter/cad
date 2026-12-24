@@ -2,8 +2,9 @@
 id: the-prose-word-for-a-kind-has-four-spellings-and-only-display-is-censused
 kind: issue
 title: the prose word for a kind has four spellings and prose_census can only see one of them
-status: open
+status: closed
 opened: 2026-09-06
+closed: 2026-12-24
 refs: [2053]
 priority: P4
 cost: E
@@ -125,3 +126,7 @@ PR. The id, the `track:` letter where the row carries one, and the body
 above are unchanged by the move.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The census it asks to widen is deleted (PR 9505). An inherent `label()` or `name()` beside a `Display` is an ordinary way to spell a word, and the rule it must meet has one home (`Dimension`'s `Display`). No wrong word is named here.

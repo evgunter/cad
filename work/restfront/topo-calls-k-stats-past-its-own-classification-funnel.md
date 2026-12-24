@@ -2,8 +2,9 @@
 id: topo-calls-k-stats-past-its-own-classification-funnel
 kind: issue
 title: topo calls geom_core::k_stats doors directly in a dozen files past validate.rs, the crate's one classification funnel
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -41,3 +42,7 @@ Either way, the doc and the code should say the same thing.
 Filed by the LINALG orchestrator from #3686's delta review.
 
 Moved from RESTWORD to RESTFRONT on 2026-11-20, by `git mv`, when RESTWORD merged into RESTFRONT: RESTWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one RESTFRONT carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `topo-calls-k-stats-decide-doors-past-validates-wrappers`
+
+The newer row (ONEDOOR's) has the current count, the grep and the same question. This row's other half is done: `validate.rs` no longer calls `decide` topo's only funnel.

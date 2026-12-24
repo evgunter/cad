@@ -241,7 +241,7 @@ impl SnapshotWire {
             witnesses,
             metadata,
             appearance,
-            labels,
+            labels: labels.into(),
             product,
             kept: crate::kept::Kept::default(),
         }
