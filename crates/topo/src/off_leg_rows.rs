@@ -373,6 +373,9 @@ fn a_closer_crossing_answers_past_a_touch() {
     assert!(matches!(read(1.3), Err(RayFault::Graze)), "{:?}", read(1.3));
 }
 
+/// Whether a point of the torus is in the face.
+type Truth = Box<dyn Fn(Point3<f64>) -> bool>;
+
 /// **No side is read wrong.** Faces cut by random planes, one oval and two,
 /// some at [`mirrored`]'s plane: the quarter, the strip and the rest of the
 /// torus. Each is asked at random points and at the ones that share a
@@ -386,38 +389,37 @@ fn faces_cut_by_a_plane_read_no_wrong_side() {
     for case in 0..test_utils::fuzz::scaled(12) {
         let small = rng.range(0.3, 1.2);
         let ring = Ring { big: 2.0, small };
-        let (region, corners, truth): (_, Vec<(f64, f64)>, Box<dyn Fn(Point3<f64>) -> bool>) =
-            if case % 4 == 0 {
-                let c = if case % 8 == 0 {
-                    mirrored(ring).0
-                } else {
-                    rng.range(2.0 - 0.8 * small, 2.0 + 0.8 * small)
-                };
-                let far = (c / ring.rho(0.0)).acos();
-                let low = -((c - 2.0) / small).acos();
-                (
-                    ring.quarter(c, 1200),
-                    vec![(0.0, low), (0.0, 0.0), (far, 0.0)],
-                    Box::new(move |p| p.x > c && p.y > 0.0 && p.z < 0.0),
-                )
+        let (region, corners, truth): (_, Vec<(f64, f64)>, Truth) = if case % 4 == 0 {
+            let c = if case % 8 == 0 {
+                mirrored(ring).0
             } else {
-                let c = rng.range(0.1, 0.9) * (2.0 - small);
-                let (v0, v1) = (rng.range(-3.0, 0.0), rng.range(0.2, 3.0));
-                let forward = case % 2 == 1;
-                let half = |v: f64| (c / ring.rho(v)).acos();
-                (
-                    ring.region(ring.strip(c, (v0, v1), forward)),
-                    [v0, v1]
-                        .into_iter()
-                        .flat_map(|v| [(half(v), v), (-half(v), v)])
-                        .chain([(half(0.0), 0.0), (half(PI), PI)])
-                        .collect(),
-                    Box::new(move |p| {
-                        let v = p.z.atan2(p.x.hypot(p.y) - 2.0);
-                        (p.x > c && v0 < v && v < v1) == forward
-                    }),
-                )
+                rng.range(2.0 - 0.8 * small, 2.0 + 0.8 * small)
             };
+            let far = (c / ring.rho(0.0)).acos();
+            let low = -((c - 2.0) / small).acos();
+            (
+                ring.quarter(c, 1200),
+                vec![(0.0, low), (0.0, 0.0), (far, 0.0)],
+                Box::new(move |p| p.x > c && p.y > 0.0 && p.z < 0.0),
+            )
+        } else {
+            let c = rng.range(0.1, 0.9) * (2.0 - small);
+            let (v0, v1) = (rng.range(-3.0, 0.0), rng.range(0.2, 3.0));
+            let forward = case % 2 == 1;
+            let half = |v: f64| (c / ring.rho(v)).acos();
+            (
+                ring.region(ring.strip(c, (v0, v1), forward)),
+                [v0, v1]
+                    .into_iter()
+                    .flat_map(|v| [(half(v), v), (-half(v), v)])
+                    .chain([(half(0.0), 0.0), (half(PI), PI)])
+                    .collect(),
+                Box::new(move |p| {
+                    let v = p.z.atan2(p.x.hypot(p.y) - 2.0);
+                    (p.x > c && v0 < v && v < v1) == forward
+                }),
+            )
+        };
         for _ in 0..20 {
             let mut at = (rng.range(0.0, TAU), rng.range(0.0, TAU));
             let (u, v) = corners[rng.below(corners.len())];
