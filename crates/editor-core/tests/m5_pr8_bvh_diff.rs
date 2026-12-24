@@ -52,7 +52,7 @@ where
 /// one field that legitimately differs between sweep strategies: it
 /// records every predicate decision the op MADE, and pruning exists
 /// precisely to make fewer of them (the idealized path decides
-/// `bool_vertex_face_side` on pairs the tree never examines). The
+/// `topo::ReduceRead::VertexFaceSide` on pairs the tree never examines). The
 /// RESULT — bodies, contacts, names, keys — is what D9 pins
 /// bit-equal; the log is telemetry about the evaluation path.
 fn scrubbed<T: topo::AtRestPolicy + geom_core::Decide>(

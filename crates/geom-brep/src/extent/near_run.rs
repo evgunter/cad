@@ -5,6 +5,8 @@
 //! circle and off an ellipse ([`piece_below`]). Unlike the lever extent
 //! around it, the bracket orders its pairs by their enclosures' ends.
 
+use std::sync::{Arc, OnceLock};
+
 use super::*;
 
 /// **The least length of `w0 + t·(w1 − w0)` over `t` in `[0, 1]`**:
@@ -277,6 +279,154 @@ impl<T: SpanLocate> Chord<T> {
     }
 }
 
+/// **An edge as every near run reads it**: a carrier over a span, with
+/// what is read of the two alone and kept beside them, each at the first
+/// reader that asks: the edge's cover over its span ([`Self::kept_cover`]) and
+/// the start of a run to or from it, which reads that cover. Neither
+/// depends on what the edge is read against, so an edge that is run to
+/// many times is started once. Both are dear on a spline, whose cover
+/// reads every one of its spans.
+///
+/// A clone is the same edge, and shares what is kept. The carrier and the
+/// span are fixed when it is made: another span is another edge.
+#[derive(Clone, Debug)]
+pub struct RunEdge<T: Real>(Arc<EdgeRead<T>>);
+
+#[derive(Debug)]
+struct EdgeRead<T: Real> {
+    carrier: Curve3<T>,
+    span: (T, T),
+    cover: OnceLock<Option<Cover<T>>>,
+    start: OnceLock<RunStart<T>>,
+}
+
+/// What a near run reads of an edge before it is read against anything.
+#[derive(Debug)]
+struct RunStart<T: Real> {
+    /// The whole circle an arc of a circle lies on.
+    round: Option<Core<T>>,
+    /// An ellipse's gauge.
+    gauge: Option<geom::cover::EllipseGauge<T>>,
+    /// The edge's cover over its whole span as the run cuts it
+    /// ([`turned_span`]), for a curved edge.
+    whole: Option<Cover<T>>,
+    /// The first pieces: a line whole, a curve halved.
+    pieces: Vec<RunPiece<T>>,
+    /// The halvings the pieces were cut at, which
+    /// [`with_near_run_start`] varies.
+    #[cfg(any(test, feature = "test-support"))]
+    halvings: u32,
+}
+
+impl<T: Real> RunEdge<T> {
+    /// The edge on `carrier` over `span`.
+    #[must_use]
+    pub fn new(carrier: Curve3<T>, span: (T, T)) -> Self {
+        Self(Arc::new(EdgeRead {
+            carrier,
+            span,
+            cover: OnceLock::new(),
+            start: OnceLock::new(),
+        }))
+    }
+
+    /// The carrier.
+    #[must_use]
+    pub fn carrier(&self) -> &Curve3<T> {
+        &self.0.carrier
+    }
+
+    /// The parameter span on it.
+    #[must_use]
+    pub fn span(&self) -> (T, T) {
+        self.0.span
+    }
+
+    /// The carrier and the span, to take apart in one pattern.
+    #[must_use]
+    pub fn parts(&self) -> (&Curve3<T>, &(T, T)) {
+        (&self.0.carrier, &self.0.span)
+    }
+
+    /// Whether a near run has started this edge: what a row reads to say
+    /// that a caller's runs are handed the edge it holds.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn is_started(&self) -> bool {
+        self.0.start.get().is_some()
+    }
+}
+
+impl<T: SpanLocate> RunEdge<T> {
+    /// The carrier's cover over the span ([`Curve3::cover_over`]), `None`
+    /// where it has none.
+    pub fn kept_cover(&self) -> Option<&Cover<T>> {
+        let (carrier, &(t0, t1)) = self.parts();
+        self.0
+            .cover
+            .get_or_init(|| carrier.cover_over(ParamWindow::new(t0, t1)).ok())
+            .as_ref()
+    }
+
+    fn start(&self) -> &RunStart<T> {
+        self.0.start.get_or_init(|| RunStart::of(self))
+    }
+
+    /// The pieces a run to or from this edge starts at.
+    fn first_pieces(&self) -> Vec<RunPiece<T>> {
+        let start = self.start();
+        #[cfg(any(test, feature = "test-support"))]
+        assert_eq!(
+            start.halvings,
+            start_halvings(),
+            "an edge is run to at the halvings it was started at"
+        );
+        start.pieces.clone()
+    }
+
+    /// The piece of this edge over `span`.
+    fn piece(&self, span: (T, T)) -> RunPiece<T> {
+        RunPiece::of(self.carrier(), self.start().round.as_ref(), span)
+    }
+}
+
+impl<T: SpanLocate> RunStart<T> {
+    fn of(edge: &RunEdge<T>) -> Self {
+        let carrier = edge.carrier();
+        let round = carrier
+            .as_circle()
+            .zip(centre_line(carrier))
+            .map(|(circle, axis)| Core {
+                axis,
+                radius: circle.radius(),
+            });
+        let line = carrier.as_line().is_some();
+        let turned = turned_span(carrier, edge.span());
+        let whole = match turned {
+            _ if line => None,
+            Some((t0, t1)) => carrier.cover_over(ParamWindow::new(t0, t1)).ok(),
+            None => edge.kept_cover().cloned(),
+        };
+        let halvings = start_halvings();
+        let pieces = halved(
+            turned.unwrap_or(edge.span()),
+            if line { 0 } else { halvings },
+            cut_middle,
+        )
+        .into_iter()
+        .map(|span| RunPiece::of(carrier, round.as_ref(), span))
+        .collect();
+        Self {
+            round,
+            gauge: carrier.as_ellipse().map(|e| e.gauge_at(T::zero())),
+            whole,
+            pieces,
+            #[cfg(any(test, feature = "test-support"))]
+            halvings,
+        }
+    }
+}
+
 /// **Which points a near run is measured FROM** ([`NearRun`]): the shared
 /// cell, given explicitly. An edge's own span (the arc between its two
 /// vertices) or a vertex shared alone. Whether an edge's near run should
@@ -285,8 +435,8 @@ impl<T: SpanLocate> Chord<T> {
 /// it but the pieces it is handed.
 #[derive(Clone, Copy, Debug)]
 pub enum RunFrom<'c, T: Real> {
-    /// The edge on this carrier over this span.
-    Span(&'c Curve3<T>, (T, T)),
+    /// An edge over its span.
+    Edge(&'c RunEdge<T>),
     /// A vertex.
     Point(Point3<T>),
 }
@@ -296,8 +446,8 @@ pub enum RunFrom<'c, T: Real> {
 /// the caller's, by key.
 #[derive(Clone, Copy, Debug)]
 pub enum RunPart<'c, T: Real> {
-    /// An edge on this carrier over this span.
-    Edge(&'c Curve3<T>, (T, T)),
+    /// An edge over its span.
+    Edge(&'c RunEdge<T>),
     /// An edge with no readable geometry: it reads as no distance from
     /// anything, and is never cut, so a run beside it does not rise. The
     /// part reading's targets carry one for a boundary edge with no arc
@@ -339,21 +489,7 @@ fn start_halvings() -> u32 {
     NEAR_RUN_START_HALVINGS
 }
 
-/// An edge or a point as a near run cuts it: its carrier, and what is
-/// read about it whole.
-#[derive(Clone, Debug)]
-struct RunSide<T: Real> {
-    /// `None` for a point, or a part with no readable geometry.
-    carrier: Option<Curve3<T>>,
-    /// The whole circle an arc of a circle lies on.
-    round: Option<Core<T>>,
-    /// An ellipse's gauge.
-    gauge: Option<geom::cover::EllipseGauge<T>>,
-    /// The edge's cover over its whole span, for a curved edge.
-    whole: Option<Cover<T>>,
-}
-
-/// One piece of a side: its span (`None` for a point), its chord, and
+/// One piece of an edge or a point: its span (`None` for a point), its chord, and
 /// points ON the curve (its ends and middle) for the high end.
 #[derive(Clone, Debug)]
 struct RunPiece<T: Real> {
@@ -388,30 +524,22 @@ fn cut_middle<T: SpanLocate>(t0: T, t1: T) -> T {
     }
 }
 
-/// **A span as a near run cuts it**: on a periodic spline, moved by whole
-/// periods so it starts in the base turn, its ends entered as the
-/// constants they are, where the carrier's own reading of a far turn
-/// at a box scalar would give every piece box ends; any other span as
-/// it is.
-fn held_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> (T, T) {
+/// **A span as a near run cuts it, where that is not the edge's own**: on
+/// a periodic spline off its base turn, moved by whole periods so it
+/// starts there, its ends entered as the constants they are, where the
+/// carrier's own reading of a far turn at a box scalar would give every
+/// piece box ends. `None` for any other span, which is cut as it is.
+fn turned_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Option<(T, T)> {
     let Curve3::Periodic(spline) = carrier else {
-        return (t0, t1);
+        return None;
     };
-    let (Some(a), Some(b), Some(period), Some(lo)) = (
-        t0.point_value(),
-        t1.point_value(),
-        spline.period().point_value(),
-        spline.base_span_in().0.point_value(),
-    ) else {
-        return (t0, t1);
-    };
-    let period = geom_core::period::Period::new(period);
-    let shift = match period.turn_from(a, lo) {
-        None | Some(0) => return (t0, t1),
-        Some(turns) => period.times(turns),
-    };
+    let (a, b) = (t0.point_value()?, t1.point_value()?);
+    let period = geom_core::period::Period::new(spline.period().point_value()?);
+    let lo = spline.base_span_in().0.point_value()?;
+    let turns = period.turn_from(a, lo).filter(|&turns| turns != 0)?;
+    let shift = period.times(turns);
     // from_f64: owed(the-near-runs-cutter-lifts-its-f64-parameters-to-the-runs-scalar) — the cut's ends, shifted by whole turns at f64
-    (T::from_f64(a - shift), T::from_f64(b - shift))
+    Some((T::from_f64(a - shift), T::from_f64(b - shift)))
 }
 
 /// The low end of `x`'s bracket, for ordering; poison reads lowest. A
@@ -479,57 +607,24 @@ fn key_hi<T: SpanLocate>(x: T) -> f64 {
 /// and the caller decides what the two ends mean.
 #[derive(Clone, Debug)]
 pub struct NearRun<T: Real> {
-    from: RunSide<T>,
-    strangers: Vec<(RunSide<T>, T)>,
+    /// The edge the run is from; `None` for a point.
+    from: Option<RunEdge<T>>,
+    /// Each stranger's edge (`None` for a point, or an unread one), and
+    /// its reading as a whole ([`Self::whole_reading`]).
+    strangers: Vec<(Option<RunEdge<T>>, T)>,
     live: Vec<RunPair<T>>,
     high: Option<(T, usize)>,
     cuts: u32,
 }
 
-impl<T: SpanLocate> RunSide<T> {
-    fn of(carrier: Option<&Curve3<T>>, span: Option<(T, T)>) -> Self {
-        let Some(carrier) = carrier else {
-            return Self {
-                carrier: None,
-                round: None,
-                gauge: None,
-                whole: None,
-            };
-        };
-        let round = carrier
-            .as_circle()
-            .zip(centre_line(carrier))
-            .map(|(circle, axis)| Core {
-                axis,
-                radius: circle.radius(),
-            });
-        let whole = match (carrier.as_line(), span) {
-            (None, Some((t0, t1))) => carrier.cover_over(ParamWindow::new(t0, t1)).ok(),
-            _ => None,
-        };
-        Self {
-            carrier: Some(carrier.clone()),
-            round,
-            gauge: carrier.as_ellipse().map(|e| e.gauge_at(T::zero())),
-            whole,
-        }
-    }
-
-    fn is_line(&self) -> bool {
-        self.carrier.as_ref().is_some_and(|c| c.as_line().is_some())
-    }
-
-    /// The piece of this side over `span`.
-    fn piece(&self, (t0, t1): (T, T)) -> Option<RunPiece<T>> {
-        let carrier = self.carrier.as_ref()?;
+impl<T: SpanLocate> RunPiece<T> {
+    /// The piece over `(t0, t1)` of the edge on `carrier`, whose whole
+    /// circle is `round` where it is one.
+    fn of(carrier: &Curve3<T>, round: Option<&Core<T>>, (t0, t1): (T, T)) -> Self {
         let mid = cut_middle(t0, t1);
         let chord = if let Some(line) = carrier.as_line() {
             Chord::straight(carrier.eval(t0), carrier.eval(t1), line.dir)
-        } else if let Some(circle) = self
-            .round
-            .as_ref()
-            .filter(|_| key_hi(t1 - t0) < core::f64::consts::PI)
-        {
+        } else if let Some(circle) = round.filter(|_| key_hi(t1 - t0) < core::f64::consts::PI) {
             // The closed form holds an arc under a half turn
             // ([`Chord::of_circle`]); a longer piece, which no start
             // under two halvings of a whole circle cuts, is read by its
@@ -542,25 +637,13 @@ impl<T: SpanLocate> RunSide<T> {
                 carrier.cover_over(ParamWindow::new(t0, t1)).ok(),
             )
         };
-        Some(RunPiece {
+        Self {
             span: Some((t0, t1)),
             chord,
             on: vec![carrier.eval(t0), carrier.eval(mid), carrier.eval(t1)],
-        })
+        }
     }
 
-    /// This side's first pieces: a line whole, a curve halved `halvings`
-    /// times.
-    fn start(&self, span: (T, T), halvings: u32) -> Vec<RunPiece<T>> {
-        let halvings = if self.is_line() { 0 } else { halvings };
-        halved(span, halvings, cut_middle)
-            .into_iter()
-            .filter_map(|s| self.piece(s))
-            .collect()
-    }
-}
-
-impl<T: SpanLocate> RunPiece<T> {
     fn point(p: Point3<T>) -> Self {
         Self {
             span: None,
@@ -573,20 +656,20 @@ impl<T: SpanLocate> RunPiece<T> {
         key_lo((self.chord.b - self.chord.a).norm())
     }
 
-    /// **This piece of `side` cut through its span's middle**, or `None`
+    /// **This piece of `edge` cut through its span's middle**, or `None`
     /// at the floor no cut goes past: the chord is not certainly longer
     /// than nothing, the span has no middle strictly inside it, or a half
     /// has no direction. The halves are asked, not foretold from the
     /// whole: a chord a little longer than its ends' rounding halves to
     /// one that is not.
-    fn halves(&self, side: &RunSide<T>) -> Option<[Self; 2]> {
+    fn halves(&self, edge: &RunEdge<T>) -> Option<[Self; 2]> {
         let (t0, t1) = self.span?;
         let mid = cut_middle(t0, t1);
         let inside = key_hi(t0) < key_lo(mid) && key_hi(mid) < key_lo(t1);
         if !inside || self.length() <= 0.0 {
             return None;
         }
-        let halves = [side.piece((t0, mid))?, side.piece((mid, t1))?];
+        let halves = [edge.piece((t0, mid)), edge.piece((mid, t1))];
         halves.iter().all(Self::has_direction).then_some(halves)
     }
 
@@ -612,18 +695,12 @@ impl<T: SpanLocate> NearRun<T> {
         if strangers.is_empty() {
             return None;
         }
-        let halvings = start_halvings();
-        let (side, from_pieces) = match from {
-            RunFrom::Span(carrier, span) => {
-                let span = held_span(carrier, span);
-                let side = RunSide::of(Some(carrier), Some(span));
-                let pieces = side.start(span, halvings);
-                (side, pieces)
-            }
-            RunFrom::Point(p) => (RunSide::of(None, None), vec![RunPiece::point(p)]),
+        let (from, from_pieces) = match from {
+            RunFrom::Edge(edge) => (Some(edge.clone()), edge.first_pieces()),
+            RunFrom::Point(p) => (None, vec![RunPiece::point(p)]),
         };
         let mut run = Self {
-            from: side,
+            from,
             strangers: Vec::with_capacity(strangers.len()),
             live: Vec::new(),
             high: None,
@@ -631,16 +708,11 @@ impl<T: SpanLocate> NearRun<T> {
         };
         for (of, part) in strangers.iter().enumerate() {
             let (side, pieces) = match *part {
-                RunPart::Edge(carrier, span) => {
-                    let span = held_span(carrier, span);
-                    let side = RunSide::of(Some(carrier), Some(span));
-                    let pieces = side.start(span, halvings);
-                    (side, pieces)
-                }
-                RunPart::Unread => (RunSide::of(None, None), Vec::new()),
-                RunPart::Vertex(p) => (RunSide::of(None, None), vec![RunPiece::point(p)]),
+                RunPart::Edge(edge) => (Some(edge.clone()), edge.first_pieces()),
+                RunPart::Unread => (None, Vec::new()),
+                RunPart::Vertex(p) => (None, vec![RunPiece::point(p)]),
             };
-            let whole = run.whole_reading(&side);
+            let whole = run.whole_reading(side.as_ref());
             run.strangers.push((side, whole));
             if matches!(part, RunPart::Unread) {
                 // No distance from anything: a pair that reads zero and is
@@ -714,8 +786,8 @@ impl<T: SpanLocate> NearRun<T> {
         if pair.fixed {
             return false;
         }
-        let from = || Some((true, pair.from.halves(&self.from)?));
-        let to = || Some((false, pair.to.halves(&self.strangers[pair.of].0)?));
+        let from = || Some((true, pair.from.halves(self.from.as_ref()?)?));
+        let to = || Some((false, pair.to.halves(self.strangers[pair.of].0.as_ref()?)?));
         let cut = if pair.from.length() >= pair.to.length() {
             from().or_else(to)
         } else {
@@ -785,7 +857,11 @@ impl<T: SpanLocate> NearRun<T> {
     /// A stranger's reading about the shared cell's whole circle, or the
     /// shared cell's about the stranger's: each bounds every piece of the
     /// stranger.
-    fn whole_reading(&self, to: &RunSide<T>) -> T {
+    fn whole_reading(&self, to: Option<&RunEdge<T>>) -> T {
+        let (Some(from), Some(to)) = (&self.from, to) else {
+            return T::zero();
+        };
+        let (from, to) = (from.start(), to.start());
         let about = |cover: &Option<Cover<T>>, circle: &Option<Core<T>>| {
             Some(
                 cover
@@ -794,13 +870,10 @@ impl<T: SpanLocate> NearRun<T> {
                     .0,
             )
         };
-        [
-            about(&self.from.whole, &to.round),
-            about(&to.whole, &self.from.round),
-        ]
-        .into_iter()
-        .flatten()
-        .fold(T::zero(), raised)
+        [about(&from.whole, &to.round), about(&to.whole, &from.round)]
+            .into_iter()
+            .flatten()
+            .fold(T::zero(), raised)
     }
 
     /// The pair `from` against `to` of stranger `of`, read; `floor` the
@@ -845,21 +918,27 @@ impl<T: SpanLocate> NearRun<T> {
     /// both its halves, whatever a half reads.
     fn read(&self, from: &RunPiece<T>, of: usize, to: &RunPiece<T>, floor: Option<T>) -> T {
         let (stranger, whole) = &self.strangers[of];
+        let from_start = self.from.as_ref().map(RunEdge::start);
+        let to_start = stranger.as_ref().map(RunEdge::start);
         let low = floor.map_or(*whole, |floor| raised(*whole, floor));
         let (a, b) = (&from.chord, &to.chord);
         match (from.span.is_some(), to.span.is_some()) {
             (true, true) => {
                 let mut d = raised(low, a.below(b));
-                if let Some(circle) = &stranger.round {
+                if let Some(circle) = to_start.and_then(|s| s.round.as_ref()) {
                     d = raised(d, a.below_circle(circle));
                 }
-                if let Some(circle) = &self.from.round {
+                if let Some(circle) = from_start.and_then(|s| s.round.as_ref()) {
                     d = raised(d, b.below_circle(circle));
                 }
-                if let (Some(gauge), Some(bulge)) = (&self.from.gauge, b.bulge) {
+                if let (Some(gauge), Some(bulge)) =
+                    (from_start.and_then(|s| s.gauge.as_ref()), b.bulge)
+                {
                     d = raised(d, piece_below(gauge, b.a, b.b, bulge));
                 }
-                if let (Some(gauge), Some(bulge)) = (&stranger.gauge, a.bulge) {
+                if let (Some(gauge), Some(bulge)) =
+                    (to_start.and_then(|s| s.gauge.as_ref()), a.bulge)
+                {
                     d = raised(d, piece_below(gauge, a.a, a.b, bulge));
                 }
                 d
@@ -869,20 +948,20 @@ impl<T: SpanLocate> NearRun<T> {
                 // shared piece's line, which is its distance from the
                 // segment.
                 let mut d = raised(low, a.off_line(b));
-                if let Some(circle) = &self.from.round {
+                if let Some(circle) = from_start.and_then(|s| s.round.as_ref()) {
                     d = raised(d, b.below_circle(circle));
                 }
-                if let Some(gauge) = &self.from.gauge {
+                if let Some(gauge) = from_start.and_then(|s| s.gauge.as_ref()) {
                     d = raised(d, gauge.distance_below(b.a));
                 }
                 d
             }
             (false, true) => {
                 let mut d = raised(low, b.below_point(a.a));
-                if let Some(circle) = &stranger.round {
+                if let Some(circle) = to_start.and_then(|s| s.round.as_ref()) {
                     d = raised(d, a.below_circle(circle));
                 }
-                if let Some(gauge) = &stranger.gauge {
+                if let Some(gauge) = to_start.and_then(|s| s.gauge.as_ref()) {
                     d = raised(d, gauge.distance_below(a.a));
                 }
                 d
@@ -1096,6 +1175,11 @@ mod rows {
         q.map(geom_core::Interval::from_f64)
     }
 
+    /// The edge on `carrier` over `span`.
+    pub(super) fn run_edge<T: Real>(carrier: &Curve3<T>, span: (T, T)) -> RunEdge<T> {
+        RunEdge::new(carrier.clone(), span)
+    }
+
     /// The bracket from `from` to these parts, unread ones last.
     fn bracket<T: SpanLocate>(
         from: RunFrom<'_, T>,
@@ -1103,9 +1187,10 @@ mod rows {
         vertices: &[Point3<T>],
         unread: usize,
     ) -> Option<NearRun<T>> {
+        let edges: Vec<RunEdge<T>> = edges.iter().map(|(c, s)| run_edge(c, *s)).collect();
         let parts: Vec<RunPart<'_, T>> = edges
             .iter()
-            .map(|(c, s)| RunPart::Edge(c, *s))
+            .map(RunPart::Edge)
             .chain(vertices.iter().map(|&v| RunPart::Vertex(v)))
             .chain((0..unread).map(|_| RunPart::Unread))
             .collect();
@@ -1133,7 +1218,13 @@ mod rows {
         edges: &[(Curve3<f64>, (f64, f64))],
         vertices: &[Point3<f64>],
     ) -> Option<f64> {
-        bracket(RunFrom::Span(&shared.0, shared.1), edges, vertices, 0).map(|r| settled(r).0)
+        bracket(
+            RunFrom::Edge(&run_edge(&shared.0, shared.1)),
+            edges,
+            vertices,
+            0,
+        )
+        .map(|r| settled(r).0)
     }
 
     /// `got` is a lower bound of `truth`, to a point scalar's rounding of
@@ -1303,8 +1394,13 @@ mod rows {
         );
         let base = segment(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
         assert_eq!(near(&base, &[], &[]), None, "no part");
-        let unread = bracket(RunFrom::Span(&base.0, base.1), &[], &[p(0.0, 5.0, 0.0)], 1)
-            .map(|r| settled(r).0);
+        let unread = bracket(
+            RunFrom::Edge(&run_edge(&base.0, base.1)),
+            &[],
+            &[p(0.0, 5.0, 0.0)],
+            1,
+        )
+        .map(|r| settled(r).0);
         assert_eq!(unread, Some(0.0), "a part with no geometry");
     }
 
@@ -1359,7 +1455,7 @@ mod rows {
         ]
         .map(posed);
         let (shared, far) = (edge(c[0], c[1]), edge(c[2], c[3]));
-        let from = RunFrom::Span(&shared.0, shared.1);
+        let from = RunFrom::Edge(&run_edge(&shared.0, shared.1));
         let ends = [lift(c[2]), lift(c[3])];
         let run = settled(bracket(from, std::slice::from_ref(&far), &ends, 0).expect("a run")).0;
         assert!(run.is_certified(), "certified: {run:?}");
@@ -1380,7 +1476,7 @@ mod rows {
             wide(at(2.0, iv(0.0)), at(2.0, tall)),
         );
         let top = wide(at(2.0, tall), at(0.0, tall));
-        let from = RunFrom::Span(&floor.0, floor.1);
+        let from = RunFrom::Edge(&run_edge(&floor.0, floor.1));
         let corner = [at(0.0, tall)];
         let across =
             settled(bracket(from, std::slice::from_ref(&top), &corner, 0).expect("a run")).0;
@@ -1469,8 +1565,8 @@ mod rows {
                 let gap = 1.1e-8;
                 let step = gap / curve.deriv(at).norm();
                 let mut run = NearRun::of(
-                    RunFrom::Span(&boxed, held((at - reach, at - step))),
-                    &[RunPart::Edge(&boxed, held((at, at + reach)))],
+                    RunFrom::Edge(&run_edge(&boxed, held((at - reach, at - step)))),
+                    &[RunPart::Edge(&run_edge(&boxed, held((at, at + reach))))],
                 )
                 .unwrap();
                 while run.cuts() < 200 && key_lo(run.low()) < 1.02e-8 && run.step() {}
@@ -1537,7 +1633,7 @@ mod rows {
             let curve = lifted(&carrier);
             with_near_run_start(0, || {
                 let mut run = NearRun::of(
-                    RunFrom::Span(&curve, held((t0, t1))),
+                    RunFrom::Edge(&run_edge(&curve, held((t0, t1)))),
                     &[RunPart::Vertex(past)],
                 )
                 .unwrap();
@@ -1615,11 +1711,11 @@ mod rows {
         let (over, rim) = (lifted(&over), lifted(&circle(1.0)));
         let step = held((0.7, 0.7_f64.next_up()));
         let mut run = NearRun::of(
-            RunFrom::Span(&over, step),
-            &[RunPart::Edge(
+            RunFrom::Edge(&run_edge(&over, step)),
+            &[RunPart::Edge(&run_edge(
                 &rim,
                 held((0.0, core::f64::consts::FRAC_PI_2)),
-            )],
+            ))],
         )
         .unwrap();
         assert!(
@@ -1666,14 +1762,14 @@ mod rows {
     }
 
     /// A curve over a span.
-    type Arc = (Curve3<f64>, (f64, f64));
+    type Over = (Curve3<f64>, (f64, f64));
 
     /// The rounded cylinder's shape: a line a metre long from the
     /// origin, and a quarter arc of radius one half that ends `1.08e-4`
     /// off the line's start and turns away. The arc's whole circle comes
     /// within `1.2e-8` of the line, so no reading about it carries the
     /// gap.
-    fn cylinder_shape() -> (Arc, Arc) {
+    fn cylinder_shape() -> (Over, Over) {
         let line = segment(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
         let arc = arc_of(
             p(-0.5, 1.08e-4, 0.0),
@@ -1720,8 +1816,8 @@ mod rows {
         let span = (0.1, 0.7);
         let f = settled(
             NearRun::of(
-                RunFrom::Span(&line, line_span),
-                &[RunPart::Edge(&wave, span)],
+                RunFrom::Edge(&run_edge(&line, line_span)),
+                &[RunPart::Edge(&run_edge(&wave, span))],
             )
             .unwrap(),
         )
@@ -1729,8 +1825,8 @@ mod rows {
         let (bl, bw) = (line.fixture_at(lift), wave.fixture_at(lift));
         let b = settled(
             NearRun::of(
-                RunFrom::Span(&bl, iv(line_span)),
-                &[RunPart::Edge(&bw, iv(span))],
+                RunFrom::Edge(&run_edge(&bl, iv(line_span))),
+                &[RunPart::Edge(&run_edge(&bw, iv(span)))],
             )
             .unwrap(),
         )
@@ -1748,12 +1844,14 @@ mod rows {
         let at = p(0.9, 0.0, 0.0);
         for start in [5.25, -2.75] {
             let span = (start * turn, start * turn + turn / 16.0);
-            let f =
-                settled(NearRun::of(RunFrom::Point(at), &[RunPart::Edge(&hoop, span)]).unwrap()).0;
+            let f = settled(
+                NearRun::of(RunFrom::Point(at), &[RunPart::Edge(&run_edge(&hoop, span))]).unwrap(),
+            )
+            .0;
             let b = settled(
                 NearRun::of(
                     RunFrom::Point(boxed_point(at)),
-                    &[RunPart::Edge(&boxed, iv(span))],
+                    &[RunPart::Edge(&run_edge(&boxed, iv(span)))],
                 )
                 .unwrap(),
             )
@@ -1783,8 +1881,11 @@ mod rows {
         use geom_core::test_support::RawEnds as _;
         let ((line, span), (arc, arc_span)) = cylinder_shape();
         let gap = 1.08e-4;
-        let mut run =
-            NearRun::of(RunFrom::Span(&line, span), &[RunPart::Edge(&arc, arc_span)]).unwrap();
+        let mut run = NearRun::of(
+            RunFrom::Edge(&run_edge(&line, span)),
+            &[RunPart::Edge(&run_edge(&arc, arc_span))],
+        )
+        .unwrap();
         let (high, of) = run.high().expect("a high end");
         assert!(
             (high - gap).abs() <= 1e-15 && of == 0,
@@ -1800,8 +1901,8 @@ mod rows {
         let (line, arc) = (line.fixture_at(lift), arc.fixture_at(lift));
         let at = |(a, b): (f64, f64)| (Interval::from_f64(a), Interval::from_f64(b));
         let mut boxed = NearRun::of(
-            RunFrom::Span(&line, at(span)),
-            &[RunPart::Edge(&arc, at(arc_span))],
+            RunFrom::Edge(&run_edge(&line, at(span))),
+            &[RunPart::Edge(&run_edge(&arc, at(arc_span)))],
         )
         .unwrap();
         let boxed_cuts = rise_to(&mut boxed, 0.5);
@@ -1825,8 +1926,13 @@ mod rows {
     #[test]
     fn a_near_runs_ends_move_one_way_and_its_state_is_one_sequence() {
         let ((line, span), (arc, arc_span)) = cylinder_shape();
-        let of =
-            || NearRun::of(RunFrom::Span(&line, span), &[RunPart::Edge(&arc, arc_span)]).unwrap();
+        let of = || {
+            NearRun::of(
+                RunFrom::Edge(&run_edge(&line, span)),
+                &[RunPart::Edge(&run_edge(&arc, arc_span))],
+            )
+            .unwrap()
+        };
         let mut cold = of();
         let (mut low, mut high) = (0.0, f64::INFINITY);
         for k in 0..300 {
@@ -1855,6 +1961,115 @@ mod rows {
         assert_eq!(asked.state(), cold.state(), "one sequence");
     }
 
+    /// One edge's start, read against what it is in closed form: `pieces`
+    /// even pieces of `(t0, t1)`, each with held ends and its chord's ends
+    /// on `carrier` there; and a cover of the whole span for a curved
+    /// edge, whose range about a point off it is the span's own.
+    fn starts_as<T: SpanLocate>(
+        what: &str,
+        read: &RunEdge<T>,
+        carrier: &Curve3<f64>,
+        ((t0, t1), pieces): ((f64, f64), usize),
+    ) {
+        let near = |x: T, want: f64| {
+            x.structure_ends()
+                .is_some_and(|x| (x.lo() - want).abs() <= 1e-9 && (x.hi() - want).abs() <= 1e-9)
+        };
+        let first = read.first_pieces();
+        assert_eq!(first.len(), pieces, "{what}: the first pieces");
+        let end = |k: usize| t0 + (t1 - t0) * k as f64 / pieces as f64;
+        for (k, piece) in first.iter().enumerate() {
+            let (a, b) = piece.span.expect("an edge's piece has a span");
+            assert!(
+                a.point_value().is_some() && b.point_value().is_some(),
+                "{what}, piece {k}: held ends, {a:?} and {b:?}"
+            );
+            assert!(
+                near(a, end(k)) && near(b, end(k + 1)),
+                "{what}, piece {k}: over ({a:?}, {b:?}), for ({}, {})",
+                end(k),
+                end(k + 1)
+            );
+            for (got, t) in [(piece.chord.a, end(k)), (piece.chord.b, end(k + 1))] {
+                let want = carrier.eval(t);
+                assert!(
+                    near(got.x, want.x) && near(got.y, want.y) && near(got.z, want.z),
+                    "{what}, piece {k}: a chord's end at {got:?}, for {want:?}"
+                );
+            }
+        }
+        let off = p(0.3, -0.7, 5.0);
+        let want = carrier
+            .as_line()
+            .is_none()
+            .then(|| carrier.cover_over(ParamWindow::new(t0, t1)).unwrap())
+            .map(|cover| cover.distance_range(&Site::Point(off)));
+        let got = read
+            .start()
+            .whole
+            .as_ref()
+            .map(|cover| cover.distance_range(&Site::Point(off.map(T::from_f64))));
+        assert!(
+            match (got, want) {
+                (Some(got), Some(want)) => near(got.0, want.0) && near(got.1, want.1),
+                (None, None) => true,
+                _ => false,
+            },
+            "{what}: the whole cover's range about a point, {got:?} for {want:?}"
+        );
+        assert!(
+            std::ptr::eq(read.start(), read.clone().start()),
+            "{what}: a clone shares the start"
+        );
+    }
+
+    /// **An edge's start is its own span in even pieces** ([`RunEdge`]): a
+    /// line whole, and an arc, a whole circle, an ellipse, two splines and
+    /// a periodic one in its base turn, five turns out and three back,
+    /// each four pieces, at `f64` and at `Interval` ([`starts_as`]). A
+    /// periodic edge off its base turn starts in it. A second reader is
+    /// handed the start the first one made. Red where an edge is started
+    /// at another count of pieces, over another span, off its base turn,
+    /// with a piece left out, or again for each reader.
+    #[test]
+    fn an_edges_start_is_its_own_span_in_even_pieces() {
+        use geom_core::Interval;
+        let ((line, line_span), (arc, arc_span)) = cylinder_shape();
+        let whole = (0.0, core::f64::consts::TAU);
+        let (circle, _) = arc_of(p(0.0, 0.0, 0.0), 1.0, whole);
+        let ellipse = ellipse_at(
+            p(0.0, 1.0, 0.5),
+            v(0.0, 0.0, 1.0),
+            (2.0, 0.7),
+            v(1.0, 0.0, 0.0),
+        );
+        let hoop = hoop(0.0);
+        let Curve3::Periodic(built) = &hoop else {
+            unreachable!("a hoop is periodic")
+        };
+        let turn = built.period();
+        let turns = |a: f64| (a * turn, (a + 0.3) * turn);
+        let base = turns(0.25);
+        let rows = [
+            ("a line", &line, line_span, line_span, 1),
+            ("an arc", &arc, arc_span, arc_span, 4),
+            ("a whole circle", &circle, whole, whole, 4),
+            ("an ellipse's arc", &ellipse, (0.3, 2.4), (0.3, 2.4), 4),
+            ("a spline", &wave(0.25), (0.0, 1.0), (0.0, 1.0), 4),
+            ("a knotted spline", &knotted(), (0.1, 0.9), (0.1, 0.9), 4),
+            ("a hoop", &hoop, base, base, 4),
+            ("a hoop five turns out", &hoop, turns(5.25), base, 4),
+            ("a hoop three turns back", &hoop, turns(-2.75), base, 4),
+        ];
+        let lift = geom_core::lift::Stated(Interval::from_f64);
+        for (what, carrier, span, cut, pieces) in rows {
+            starts_as(what, &run_edge(carrier, span), carrier, (cut, pieces));
+            let boxed = RunEdge::new(carrier.fixture_at(lift), held(span));
+            let what = format!("{what}, at Interval");
+            starts_as(&what, &boxed, carrier, (cut, pieces));
+        }
+    }
+
     /// **A point is a shared cell too, and is never cut**: from a vertex
     /// a quarter arc of radius one half ends `1.08e-4` off, and every
     /// live pair's shared piece stays the point, the run rising to the
@@ -1866,7 +2081,7 @@ mod rows {
         let gap = 1.08e-4;
         let mut run = NearRun::of(
             RunFrom::Point(p(0.0, 0.0, 0.0)),
-            &[RunPart::Edge(&arc, arc_span)],
+            &[RunPart::Edge(&run_edge(&arc, arc_span))],
         )
         .unwrap();
         rise_to(&mut run, 0.99);
@@ -1902,8 +2117,8 @@ mod rows {
         for gap in [5e-5, 5e-9] {
             let rim = arc_of(p(0.0, 0.0, 0.0), 1.0 + gap, quarter);
             let run = NearRun::of(
-                RunFrom::Span(&shared.0, shared.1),
-                &[RunPart::Edge(&rim.0, rim.1)],
+                RunFrom::Edge(&run_edge(&shared.0, shared.1)),
+                &[RunPart::Edge(&run_edge(&rim.0, rim.1))],
             )
             .unwrap();
             let (low, high) = (run.low(), run.high().unwrap().0);
@@ -1926,7 +2141,10 @@ mod rows {
         let ((line, span), (arc, arc_span)) = cylinder_shape();
         for halvings in [1, 2, 3] {
             let run = with_near_run_start(halvings, || {
-                NearRun::of(RunFrom::Span(&line, span), &[RunPart::Edge(&arc, arc_span)])
+                NearRun::of(
+                    RunFrom::Edge(&run_edge(&line, span)),
+                    &[RunPart::Edge(&run_edge(&arc, arc_span))],
+                )
             })
             .unwrap();
             let (low, cuts) = settled(run);

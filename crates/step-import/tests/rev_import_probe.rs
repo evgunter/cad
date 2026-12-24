@@ -209,11 +209,7 @@ fn conic_trimmed_flip_slips_both_gates() {
         Ok(StepImport::Solid { body, .. }) => {
             let t3 = topo::validate_geometric(&*body, Tol::witness());
             let vol = topo::mass_properties(
-                &topo::test_support::finished(
-                    "the measured body",
-                    body.clone().into_body(),
-                    Tol::witness(),
-                ),
+                &body,
                 Tol::witness(),
                 topo::test_support::pinned_resolution(Tol::witness()),
             )

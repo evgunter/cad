@@ -84,7 +84,7 @@ fn cause() -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(1.2 * EPS),
         band: band(),
-        predicate: Some("carrier_endpoint_end"),
+        predicate: Some(geom_brep::CertifyRead::EndpointEnd.key()),
         terminal_sliver: false,
     }
 }
@@ -432,7 +432,7 @@ fn a_chord_carries_the_tables_reading_of_the_plane() {
 
 /// **A torus's concentric circles are read square too.** The plane
 /// square to a torus's axis is cut in two circles the table stands in for
-/// it (`pt_axis_normal`), as a cylinder's rim is, so a chord on either
+/// it (`geom_brep::SectionPoseRead::PlaneTorusNormal`), as a cylinder's rim is, so a chord on either
 /// carries the square reading. The meridian circles of a plane through
 /// the axis carry the plane's own: no pose reaches their pins
 /// (`work/honejoin/a-torus-meridian-circle-is-a-stood-in-section-read-on-its-own-plane.md`).

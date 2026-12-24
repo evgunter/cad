@@ -115,19 +115,13 @@ fn probe_b_far_tie_determinism() {
         (-1.0, 0.0),
     ];
     for (label, poly) in [("tie", &tie[..]), ("nudged", &nudged[..])] {
-        let body = prism(corners(poly), 1.0, Tol::witness());
-        let m1 = tessellate_or_typed(
-            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-            1e-2,
-            label,
-        )
-        .expect("must tessellate");
-        let m2 = tessellate(
-            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-            1e-2,
+        let body = topo::test_support::finished(
+            "the body",
+            prism(corners(poly), 1.0, Tol::witness()),
             Tol::witness(),
-        )
-        .unwrap();
+        );
+        let m1 = tessellate_or_typed(&body, 1e-2, label).expect("must tessellate");
+        let m2 = tessellate(&body, 1e-2, Tol::witness()).unwrap();
         assert_eq!(dump(&m1), dump(&m2), "{label}: rebuild not byte-identical");
         assert!((signed_volume(&m1) - 4.0).abs() < 1e-6, "{label}");
     }

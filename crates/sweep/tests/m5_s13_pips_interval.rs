@@ -41,7 +41,7 @@ mod certified {
         PI * h * h * (3.0 * r - h) / 3.0
     }
 
-    /// The `carrier_matches_mapped_source` enclosure this row's chain
+    /// The `geom_brep::CertifyRead::MappedSource` enclosure this row's chain
     /// escalates on (metres), measured at the FIRST escalating sample
     /// of the crossing insertion's child — certification aborts there,
     /// so later samples of that edge never run and this is not a claim
@@ -81,7 +81,7 @@ mod certified {
     /// **Scoped to ε ≥ [`UNION_MAPPED_ENCLOSURE_HI`]** (#921). This is
     /// the third enumerated member of that issue's class, and it takes
     /// the treatment its siblings took. Below the constant the chain
-    /// escalates on `carrier_matches_mapped_source` while splitting the
+    /// escalates on `geom_brep::CertifyRead::MappedSource` while splitting the
     /// ball's meridian — a `MappedCurve` over an `Arc` whose restricted
     /// endpoints already arrive ~1.2e-13 m wide, because the
     /// chord+bulge representation derives an arc's centre by
@@ -137,7 +137,10 @@ mod certified {
                 panic!("the refusal must be a certification escalation, got {source:?}");
             };
             assert_eq!(check, geom_brep::CertCheck::MappedSource);
-            assert_eq!(cause.predicate, Some("carrier_matches_mapped_source"));
+            assert_eq!(
+                cause.predicate,
+                Some(geom_brep::CertifyRead::MappedSource.erased())
+            );
             let geom_core::ErrorTextReading::Enclosure { lo, hi } =
                 cause.margin.diagnostic_f64_for_error_text()
             else {

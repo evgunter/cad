@@ -55,16 +55,8 @@ fn measured_relative_volume_agreement() {
         // A body that DID import must still be measurable. "Imported,
         // but declines to compute a volume" is precisely the state the
         // periodic-band refusal exists to keep out of this corpus.
-        let v = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                body.clone().into_body(),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume
+        let v = topo::test_support::pinned_volume("the measured body", &body, Tol::witness())
+            .volume
             * 1e9;
         let rel = (v - oracle).abs() / oracle.abs();
         worst = worst.max(rel);

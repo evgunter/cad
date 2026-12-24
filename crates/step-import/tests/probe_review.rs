@@ -291,11 +291,7 @@ fn a1_inside_out_cone_apex() {
         match import_step(&text, &ImportOptions::default(), Tol::witness()) {
             Ok(StepImport::Solid { body, .. }) => {
                 let v = topo::mass_properties(
-                    &topo::test_support::finished(
-                        "the measured body",
-                        body.clone().into_body(),
-                        Tol::witness(),
-                    ),
+                    &body,
                     Tol::witness(),
                     topo::test_support::pinned_resolution(Tol::witness()),
                 )
@@ -490,16 +486,8 @@ fn a6_unit_edges() {
     assert_ne!(t, orig);
     match import_step(&t, &ImportOptions::default(), Tol::witness()) {
         Ok(StepImport::Solid { body, .. }) => {
-            let v = topo::test_support::pinned_volume(
-                "the measured body",
-                &topo::test_support::finished(
-                    "the measured body",
-                    body.clone().into_body(),
-                    Tol::witness(),
-                ),
-                Tol::witness(),
-            )
-            .volume;
+            let v = topo::test_support::pinned_volume("the measured body", &body, Tol::witness())
+                .volume;
             println!("a6 micro volume={v:e} (expect 1e-18)");
         }
         Ok(_) => panic!(),

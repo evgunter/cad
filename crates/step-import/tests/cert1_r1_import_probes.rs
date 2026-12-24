@@ -8,7 +8,7 @@
 //!   whisker above its endpoints; exact volume 7.344188413212748e-14
 //!   m³ (π·h²·(3R−h)/6, h = R(1 − sin 1.55)).
 //! * `polesplit_*`: issue 723's own body with the split vertex moved
-//!   EXACTLY onto the north pole — the `props_meridian_pole`
+//!   EXACTLY onto the north pole — the `geom_brep::MeridianRead::Pole`
 //!   decision sits on its Zero through the STEP door; same exact
 //!   volume as the issue's body.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -34,11 +34,7 @@ fn certifies_exactly(name: &str, r: f64, b: f64) {
     topo::validate_geometric(&*body, Tol::witness())
         .unwrap_or_else(|e| panic!("{name} must pass tier 3: {e:?}"));
     let mp = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            body.clone().into_body(),
-            Tol::witness(),
-        ),
+        &body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

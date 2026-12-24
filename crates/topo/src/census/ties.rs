@@ -1,7 +1,8 @@
 //! **Tier 3′'s facts on a solid's ties** (`[topology.tiers]`, the
 //! finished body): each confirmed record between two cells of one solid,
 //! read where it lies, kept for the injectivity question to read as it
-//! reads a shared vertex or edge, and the sides at every tied point. A
+//! reads a shared vertex or edge, the ties between the sides at two
+//! vertices the records make one, and the sides at every tied point. A
 //! kind the question has no reading for refuses, naming it.
 
 use geom_core::{Band, Indeterminate, Margin, Sign};
@@ -11,7 +12,7 @@ use crate::body::Body;
 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::boolean::{ContactKind, ContactRecords};
 use crate::entity::{EdgeKey, VertexKey};
-use crate::rest_facts::{MeetingTie, RecordTies, SlitTie, SpanTie};
+use crate::rest_facts::{MeetingPart, MeetingTie, RecordTies, SlitTie, SpanTie};
 use crate::validate::{UnreadTie, ValidationError};
 
 /// **What the gate read of a body's ties inside its solids**: the ties
@@ -48,7 +49,10 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   one point key are; at each such point the census reads the solid's
 ///   whole link for one material ([`super::sweep_self_touch_points`]),
 ///   the reading the discovery direction makes at a self-touch, and a
-///   point whose sides cross or do not read refuses there.
+///   point whose sides cross or do not read refuses there. Two edges that
+///   leave the two vertices along one ray and are decided apart one order
+///   down are kept as a tie of the point ([`crate::tied_vertex::ties_across`]);
+///   one that does not decide is not kept, and refuses nothing here.
 /// - **Two line edges** a record ties, whose ends are one vertex, one
 ///   point key or two vertices a record ties, at both ends, are one
 ///   shared edge: the segment. Their wedges' sides are read where the
@@ -86,10 +90,14 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   material. A meeting the reading finds more than once or cannot
 ///   settle refuses
 ///   ([`UnreadTie::EdgeMeetingNotOne`]), one it does not read at one
-///   point inside both ([`UnreadTie::EdgeMeetingUnread`]), edges that are
+///   point inside both ([`UnreadTie::EdgeMeetingUnread`]), edges
 ///   the question cannot cut ([`UnreadTie::EdgePointOffPlanes`]),
 ///   and an edge another tie already reads as pieces
-///   ([`UnreadTie::EdgeMeetingOnTiedEdge`]).
+///   ([`UnreadTie::EdgeMeetingOnTiedEdge`]). Edges not shown to cross at
+///   first order there are tangent, and tie only where they are decided
+///   apart one order down each way along their tangent, the two partings
+///   kept with the tie ([`MeetingPart::Tangent`]); else the record refuses
+///   ([`UnreadTie::EdgeMeetingTangent`]).
 /// - **A line edge** a record ties along a planar face's interior is a
 ///   slit of the face, a rim with the face on both its sides
 ///   (`clearance::PointTies::slits`), its sides read at the middle of the
@@ -374,6 +382,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
             out.ties.meetings.push(meeting);
         }
     }
+    out.ties.across = crate::tied_vertex::ties_across(body, &out.ties.vertices, band);
     // The sides at every tied point are read, held or not: where a
     // record is held, it refuses `Held` above and the reading takes none
     // of the records, so the point keys are still read.
@@ -401,7 +410,8 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
 ///   point and the question cannot cut either edge there ([`cuttable`]);
 /// - [`UnreadTie::EdgeMeetingTangent`] where either edge is curved and
 ///   the two are not shown to cross at first order there
-///   ([`crosses_at_first_order`]).
+///   ([`crosses_at_first_order`]), nor to part one order down each way
+///   along their tangent ([`crate::tied_vertex::read_meeting`]).
 fn meeting_of<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &super::Geo<T>,
@@ -418,28 +428,44 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
     if !read.edges.iter().all(|&e| cuttable(body, e)) {
         return Err(UnreadTie::EdgePointOffPlanes);
     }
-    if crosses_at_first_order(body, read.edges, met.params, band) != Some(true) {
-        return Err(UnreadTie::EdgeMeetingTangent);
-    }
+    let part = if crosses_at_first_order(body, read.edges, met.params, band) == Some(true) {
+        MeetingPart::Crossing
+    } else {
+        crate::tied_vertex::read_meeting(body, read.edges, met.params, band)
+            .map(MeetingPart::Tangent)
+            .ok_or(UnreadTie::EdgeMeetingTangent)?
+    };
     Ok(MeetingTie {
         edges: read.edges,
         at: met.point,
         params: met.params,
+        part,
     })
 }
 
 /// **Whether two edges meeting at a point cross there at first order**
 /// ([`meeting_of`]): the sine of their tangents' angle at their
 /// parameters, levered by the shorter edge's extent, is decided against
-/// the band (`pm_census_ee_meeting_transversal`). `Some(true)` where it
+/// the band (`CensusRead::EdgesMeetingTransversal`). `Some(true)` where it
 /// clears the band, `Some(false)` where it is zero (tangent), `None`
 /// where it escalates or a tangent does not read.
 ///
+/// **An undecided sine is read as a tangency, and no row reaches a tie by
+/// it.** Two edges whose tangents lean by `δ`, and which bend apart by `κ`,
+/// meet again `2δ/κ` along. The meeting is their only one, so one of them
+/// ends short of that, and the sagitta that way is at most `2δ²/κ`. In band,
+/// `δ` is at most `escalate/L` over the shorter extent `L`, so that sagitta
+/// clears the band only where `1/κ` is past `L²/(2·escalate)`: at an ε of
+/// 1e-9, 50 000 km for a metre's edge and 50 m for a millimetre's. Short of
+/// that the pair refuses, here or as not one meeting. Past it the pair ties,
+/// the lean not counted (`tied_vertex::read_meeting`).
+///
 /// Two lines that meet at one point are read apart by the census's
-/// reading already (`pm_census_ee_parallel`), so the pair reads `true`
+/// reading already ([`super::CensusRead::EdgesParallel`]), so the pair reads `true`
 /// without a second decision. A curved edge can meet another tangent
-/// to it, the two faces then parting only to second order, which the
-/// question's shared-vertex departure does not read.
+/// to it, the two faces then parting only to second order: the question
+/// reads that only held to how the two edges part, which the tie then
+/// brings.
 fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edges: [EdgeKey; 2],
@@ -464,7 +490,7 @@ fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
     }
     let mut escalated = Vec::new();
     super::gap_is_zero_as(
-        "pm_census_ee_meeting_transversal",
+        super::CensusRead::EdgesMeetingTransversal,
         Margin::levered(da.cross(db).norm(), xa.min(xb)),
         band,
         &mut escalated,
@@ -533,7 +559,7 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
             };
             let gap = Margin::of((p - line.p0).dot(line.dir.get()) - bound.s);
             let mut cause = Vec::new();
-            match super::signed_is_zero_as("pm_census_span_gap", gap, band, &mut cause) {
+            match super::signed_is_zero_as(super::CensusRead::SpanGap, gap, band, &mut cause) {
                 Some(true) => here.push(v),
                 Some(false) => {}
                 None => open.push((v, cause)),
@@ -628,6 +654,13 @@ pub(crate) fn cuttable<T: geom_core::Decide>(body: &Body<T>, e: EdgeKey) -> bool
 /// **Whether the question cuts a rim on carrier `c`** ([`cuttable`],
 /// `clearance::PointTies::cuts`): a line or a circle, whose cut it
 /// places at a parameter (a projection, or an angle).
+///
+/// **A wider set needs a lune read at a tangent meeting.** Two of these
+/// curves tangent at a point meet nowhere else, unless they are one curve,
+/// so how they part at the point is how they part
+/// (`tied_vertex::read_meeting`). Two edges on other curves could meet again
+/// at their far ends, and close a face there that this reading does not
+/// measure (`tied_vertex`'s lune).
 pub(crate) fn cut_carrier<S: geom_core::Real>(c: &geom::Curve3<S>) -> bool {
     c.as_line().is_some() || c.as_circle().is_some()
 }
@@ -883,7 +916,7 @@ enum Stretches {
 ///
 /// The ends are named by records. Only their order along `e` is read, the
 /// gap between two of them decided as two cuts along an edge are
-/// (`pm_census_span_gap`).
+/// ([`super::CensusRead::SpanGap`]).
 ///
 /// # Errors
 ///
@@ -909,7 +942,12 @@ fn lie_beside<T: crate::props::AtRestPolicy>(
     };
     // Which way the second lies from the first along the edge.
     let from = |(_, s): (VertexKey, T), (_, t): (VertexKey, T)| {
-        super::decide("pm_census_span_gap", geom_core::Margin::of(t - s), band)
+        super::decide(
+            super::CensusRead::SpanGap,
+            geom_core::Margin::of(t - s),
+            band,
+        )
+        .map_err(geom_core::decision::Escalation::erased)
     };
     let in_order = |v, w| {
         Ok::<_, Indeterminate>(match from(v, w)? {
@@ -1555,7 +1593,7 @@ mod overlap_rows {
                         matches!(
                             found[..],
                             [ValidationError::CensusEscalated { cause }]
-                                if cause.predicate == Some("pm_census_span_gap")
+                                if cause.predicate == Some(super::super::CensusRead::SpanGap.key())
                         ),
                         "the pick's own decision: {found:?}"
                     );

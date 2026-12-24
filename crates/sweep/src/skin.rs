@@ -1377,7 +1377,7 @@ fn chord_length_parameters<T: SpanLocate>(
 /// `geom_brep::boundary_iso_u` reads back rational,
 /// `NurbsCurve::speed_lower_bound` returns its documented poison (the
 /// derivative of a rational B-spline is not a convex combination of any
-/// control net), the `nurbs_span_meter` margin is `Invalid`, and the
+/// control net), the `geom_brep::CertifyRead::NurbsSpanMeter` margin is `Invalid`, and the
 /// body refuses at assembly. On a rational wall it lands on the wall's
 /// corner rows — an arc segment's ends, which carry weight `1.0` in
 /// every section and are the rows the wall shares with its neighbours.

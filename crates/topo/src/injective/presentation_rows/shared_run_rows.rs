@@ -761,7 +761,7 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
     on_half.edges[1] = Rim {
         stated: None,
         key: edge(12),
-        arc: Some((
+        arc: Some(RunEdge::new(
             Curve3::line(foot, geom_core::UnitVec3::exact_z()),
             (iv0(0.0), iv0(1.0 + G)),
         )),
@@ -786,7 +786,7 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
     let on_half = on_half.with_runs().with_vertex_runs(&[vertex(1)]);
     let mut on_ball_off = boundary(&ball);
     let off = Vec3::new(0.0, -0.1 * geom_core::Tol::witness().eps(), 0.0);
-    on_ball_off.edges[1].arc = Some((
+    on_ball_off.edges[1].arc = Some(RunEdge::new(
         spline_off(spans[1], off),
         (iv0(spans[1].0), iv0(spans[1].1)),
     ));

@@ -418,24 +418,10 @@ fn gap(kind: SnapRelation, a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) ->
 /// The connected classes of the relation graph, each as its relations'
 /// indices, in the order their least relation stands.
 fn classes(nodes: usize, relations: &[Relation]) -> Vec<Vec<usize>> {
-    let mut parent: Vec<usize> = (0..nodes).collect();
-    fn root(parent: &mut [usize], mut x: usize) -> usize {
-        while parent[x] != x {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        x
-    }
-    for r in relations {
-        let (a, b) = (root(&mut parent, r.nodes.0), root(&mut parent, r.nodes.1));
-        if a != b {
-            parent[a.max(b)] = a.min(b);
-        }
-    }
+    let roots = crate::classes::class_roots(nodes, relations.iter().map(|r| r.nodes));
     let mut by: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for (i, r) in relations.iter().enumerate() {
-        let k = root(&mut parent, r.nodes.0);
-        by.entry(k).or_default().push(i);
+        by.entry(roots[r.nodes.0]).or_default().push(i);
     }
     let mut out: Vec<Vec<usize>> = by.into_values().collect();
     out.sort();
