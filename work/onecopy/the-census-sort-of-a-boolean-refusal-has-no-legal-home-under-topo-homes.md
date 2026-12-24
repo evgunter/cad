@@ -160,6 +160,16 @@ reads too, so table and pair reading move together. Not a pure move:
 `carrier_pair` takes the boolean's `Operand` (`Over::Moved`), so its
 signature loses the operand or `Operand` moves to the root.
 
+The census's sites that wait for this move are its door reading:
+`door_one`, the `Two` re-read through `carrier_pair_faces_parted`,
+`FacesParted`, `UnpartedReading` and `PairUnread`.
+
+**Done when** `merge_faces.rs`'s `names-boolean` pin
+(`scripts/gates/engine-leaves.counts`) falls back below 23, and no
+`// engine-leaves` marker citing this row is left in `census.rs` or
+`merge_faces.rs`. No new `pub(crate)` in the engine, and the
+`compile_fail` doctests on `SameCarrier` still hold.
+
 ## Merged from `the-containment-move-leaves-two-names-in-boolean` (2026-12-24)
 
 `edge_join::is_conventional_vertex`

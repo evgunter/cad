@@ -4935,9 +4935,11 @@ mod measure_door_rows {
     /// `1 + 2/K + 4/(3K²)`, 1.213, does not bound it, and a claim within
     /// that many ε·A is undetermined.
     ///
-    /// A hair a few ε across, by 2.645·ε·A, is no body to ask of: every
-    /// corner of a face stands within the band of its neighbour's plane,
-    /// so the at-rest gate cannot tell the two planes apart and refuses.
+    /// A hair a few ε across changes by 2.645·ε·A. *Not yet* asked: every
+    /// corner of each of its faces stands in the band off its neighbour's
+    /// plane, so whether the two planes are one or two is not decided, and
+    /// the at-rest gate refuses the body
+    /// (`work/lever/a-body-refuses-where-two-of-its-faces-are-not-decided-to-lie-on-one-surface-or-two.md`).
     ///
     /// Red where an edge adds nothing to the change.
     #[test]
@@ -4983,7 +4985,7 @@ mod measure_door_rows {
             ],
         ]
         .map(|corner| corner.map(|x| x * eps));
-        let refused = kept(&hair).expect_err("the hair: its planes are in band");
+        let refused = kept(&hair).expect_err("the hair: one plane or two is not decided");
         assert!(
             refused
                 .as_slice()
@@ -4992,21 +4994,17 @@ mod measure_door_rows {
             "the hair: {refused:?}"
         );
         // How far the volume does change, over ε·A.
-        let (what, changes) = ("the regular one", 1.246);
-        let body = kept(&round).expect("the gate keeps the regular one");
+        let changes = 1.246;
+        let body = kept(&round).expect("the gate keeps the regular tetrahedron");
         let faces = crate::query::all_faces(&body);
-        let props = crate::test_support::pinned_volume(what, &body, tol);
+        let props = crate::test_support::pinned_volume("the regular tetrahedron", &body, tol);
         let (volume, ea) = (props.volume, eps * props.surface_area);
         let candidate = 1.0 + 2.0 / k + 4.0 / (3.0 * k * k);
-        assert!(candidate < changes, "{what}: the factor is short of it");
+        assert!(candidate < changes, "the factor is short of it");
         let ask = |tolerance| asked(&body, &faces, at_most(volume, tolerance));
-        let (change, ..) = undetermined(what, &ask(candidate * ea));
-        println!(
-            "{what}: a move changes {changes}, and the bound is {}",
-            change / ea
-        );
-        assert!(change >= changes * 0.999 * ea, "{what}: {}", change / ea);
-        assert_eq!(ask(1.001 * change), HOLDS, "{what}: within the bound");
+        let (change, ..) = undetermined("the regular tetrahedron", &ask(candidate * ea));
+        assert!(change >= changes * 0.999 * ea, "{}", change / ea);
+        assert_eq!(ask(1.001 * change), HOLDS, "within the bound");
     }
 
     /// **A containment whose least volume is above its greatest names no
