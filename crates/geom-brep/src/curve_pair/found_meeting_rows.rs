@@ -641,7 +641,7 @@ fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
 /// both read the one meeting with nothing undecided. A touch
 /// (`EdgePairPose::TouchZero`), two meetings' sides (`EdgePairPose::RootSide`)
 /// and a root past an end (`EdgePairPose::PastEnd`) part the records the same
-/// way, a few boxes in ten thousand, and no answer with them. An answering
+/// way, 22 boxes of 20,000 drawn, and no answer with them. An answering
 /// reading that a box cannot take is
 /// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`'s.
 #[test]
@@ -1050,6 +1050,23 @@ fn a_root_past_an_end_leaves_the_near_miss_to_the_end() {
     }
 }
 
+/// **An end just past the escalation answers for itself**: a short line in an
+/// arc's plane crosses its circle where the arc starts, and stops `25 ε` before
+/// that, `2.5 ε` off the circle. It comes from `1.002` of the escalation off it.
+/// So the line and the arc are apart. In the plane the walk to the root comes no
+/// farther off than the escalation. Red where the way out is bounded by the
+/// greater of the two bounds that hold there: that end is then undecided, and the
+/// pair refuses.
+#[test]
+fn an_end_just_past_the_escalation_is_not_on_the_way_out() {
+    let (r, turn) = (0.5, 0.1_f64);
+    let c = circle(0.0, 0.0, r);
+    let arc = Span::new(&c, (0.0, 1.0));
+    let l = line(Point3::new(r, 0.0, 0.0), [-turn.sin(), turn.cos(), 0.0]);
+    let own = Span::new(&l, (-1.002 * E / turn.sin(), -25.0 * Z));
+    assert_eq!(counts(&arc, &own), [Some(0); 2]);
+}
+
 /// How many meetings each order lists, `None` where it refuses.
 fn counts(a: &Span<'_, f64>, b: &Span<'_, f64>) -> [Option<usize>; 2] {
     [meet(a, b, band()), meet(b, a, band())].map(|m| m.ok().map(|m| m.points.len()))
@@ -1095,7 +1112,8 @@ fn a_near_miss_short_of_a_lines_end_is_not_passed_over() {
         Span::new(&l, (0.0, chord - 6e-9)),
     );
     for met in [meet(&arc, &own, band), meet(&own, &arc, band)] {
-        assert!(met.is_err(), "{met:?}");
+        let fault = met.unwrap_err().fault;
+        assert!(matches!(fault, super::MeetFault::Escalated(_)), "{fault:?}");
     }
 }
 
@@ -1172,6 +1190,25 @@ fn two_circles_touch_counts_the_height_of_one_over_the_other() {
     assert!(flat.iter().all(Option::is_some), "in it: {flat:?}");
 }
 
+/// **So does a line's**: a line cuts a sliver `0.6 ε` deep off a circle and lies
+/// `0.9 ε` over its plane, so between their two crossings they are `1.08 ε`
+/// apart. The circle's arc comes round to a gap at one crossing. Red where the
+/// line's touch is read in the plane alone, which answers with the arc's ends.
+#[test]
+fn a_lines_touch_counts_its_height_over_the_plane() {
+    let (r, sag) = (0.5, 0.6 * Z);
+    let c = circle(0.0, 0.0, r);
+    let (at, half) = (((r - sag) / r).acos(), 15.0 * Z / r);
+    let arc = Span::new(&c, (at + half, at + TAU - half));
+    let over = |up: f64| {
+        let l = line(Point3::new(r - sag, 0.0, up), [0.0, 1.0, 0.0]);
+        counts(&arc, &Span::new(&l, (-0.2, 0.2)))
+    };
+    assert_eq!(over(0.9 * Z), [None; 2], "over the plane");
+    let flat = over(0.0);
+    assert!(flat.iter().all(Option::is_some), "in it: {flat:?}");
+}
+
 /// **Three found ends, two at one root and the third at the other, leave none
 /// owed.** Red where the first is compared with the second alone: the line's end
 /// stands `ε/sin` from its root, and the reflection lands beside it.
@@ -1184,4 +1221,46 @@ fn three_ends_at_two_roots_leave_none_owed() {
     let gapped = Span::new(&c, (half, TAU - half));
     let ends = Span::new(&l, (-0.2, 2.0 * r * turn.sin() + 0.8 * Z / turn));
     assert_eq!(counts(&gapped, &ends), [Some(3); 2]);
+}
+
+/// **A line in a thin ellipse's own plane, from its tip, that stops short of the
+/// ellipse's side is one meeting.** The tip is `8 ε` round, tighter than the
+/// band, so no bound on the bend holds the way out to the root past the line's
+/// end; in the plane there is no height to turn on it. Red where the bend is
+/// asked for whatever the lean: the root is read through its window, and the
+/// pair refuses.
+#[test]
+fn a_line_from_a_thin_ellipses_tip_in_its_plane_is_one_meeting() {
+    let (a, b) = (2.645e-4, 1.4674e-6);
+    let c = ellipse(a, b);
+    let arc = Span::new(&c, (-0.0455, 0.047));
+    let turn = 0.233_f64;
+    let l = line(Point3::new(a, 0.0, 0.0), [-turn.cos(), turn.sin(), 0.0]);
+    for long in [35e-9, 37.5e-9, 40e-9] {
+        let own = Span::new(&l, (0.0, long));
+        assert_eq!(counts(&arc, &own), [Some(1); 2], "{long:e} long");
+    }
+}
+
+/// **Nor is a near miss short of an arc's end passed over**, the mirror of
+/// `a_near_miss_short_of_a_lines_end_is_not_passed_over`: the line runs on, and
+/// the arc stops `2.37 ε` off. Red where the line's ends alone are asked how
+/// they read.
+#[test]
+fn a_near_miss_short_of_an_arcs_end_is_not_passed_over() {
+    let band = Band::new(Z, 2.335 * Z).unwrap();
+    let (r, sag) = (0.5, 2.42 * Z);
+    let turn = (2.0 * sag / r).sqrt();
+    let chord = 2.0 * r * turn.sin();
+    let c = circle(0.0, 0.0, r);
+    let l = line(
+        Point3::new(r, 0.0, 0.38 * Z),
+        [-turn.sin(), turn.cos(), 1.99 * Z / chord],
+    );
+    let arc = Span::new(&c, (0.0, 2.0 * turn - 6.0 * Z / r));
+    let own = Span::new(&l, (-3e-5, chord + 3e-5));
+    for met in [meet(&arc, &own, band), meet(&own, &arc, band)] {
+        let fault = met.unwrap_err().fault;
+        assert!(matches!(fault, super::MeetFault::Escalated(_)), "{fault:?}");
+    }
 }

@@ -463,8 +463,9 @@ pub(crate) mod metric {
         /// band's gap: a sign is decided past the escalation threshold
         /// `K·zero`, so with `K ≥ 3` and a tie within the zero band, a
         /// decided sign stands more than `zero` off at the apex too. `K`
-        /// is the run's own (any `K > 1`), so the slack is what holds a
-        /// decided sign where the gap is narrower
+        /// is the run's own, and its floor
+        /// ([`geom_core::tolerance::K_FLOOR`]) is under 3, so the slack is
+        /// what holds a decided sign where the gap is narrower
         /// (`link::tests::a_corner_off_the_point_by_its_tie_reads_nothing_in_band`).
         pub(crate) fn tied(band: Band, tie: T) -> Reading<T> {
             Reading {
@@ -1224,6 +1225,10 @@ pub(crate) enum TangentFan<T: Real> {
         along: UnitVec3<T>,
         reach: geom_brep::LeverBounds<T>,
         edge: Bound<T>,
+        /// The edge's two vertices where it is a line, whose rays run to
+        /// them; `None` for a curve, whose vertices are on neither ray, and
+        /// where a row states none.
+        ends: Option<LineEnds<T>>,
     },
     /// Inside the face: its whole tangent plane, read at the face's reach
     /// from the point, its fan turned from the part in the plane of one
@@ -1232,6 +1237,15 @@ pub(crate) enum TangentFan<T: Real> {
         reach: geom_brep::LeverBounds<T>,
         frame: [Vec3<T>; 3],
     },
+}
+
+/// **A line edge's two vertices, by the way a loop runs along it.**
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LineEnds<T: Real> {
+    /// The one the loop comes to, along its own direction.
+    pub(crate) ahead: Point3<T>,
+    /// The one it came from, back along it.
+    pub(crate) behind: Point3<T>,
 }
 
 /// Where a point on a sector's plane lies against the sector.
@@ -1346,7 +1360,7 @@ pub(crate) enum Unsettled<T> {
     /// distance, its rejection minted only where it refuses the whole
     /// reading ([`Unread::escalation_as`]). In band (row 1(b)): a tighter
     /// band may part the distance from zero.
-    Zero(&'static str, Distance<T>),
+    Zero(LinkRead, Distance<T>),
     /// The band decides it, and the reading's slack reads it another way
     /// ([`metric::settle_as`]): no escalation. In band (row 1(b)): a tighter
     /// band shrinks the slack.
@@ -1462,10 +1476,10 @@ impl<T: Decide> Unread<T> {
 
     /// The K row of the reading that refused, where it was one gate's:
     /// in band, or a decided zero.
-    pub(crate) fn predicate(&self) -> Option<&'static str> {
+    pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
         match self.why()? {
             Unsettled::InBand(why) => why.predicate,
-            Unsettled::Zero(name, _) => Some(name),
+            Unsettled::Zero(name, _) => Some(name.erased()),
             Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
         }
     }
@@ -2017,10 +2031,10 @@ pub(crate) enum ArcReach {
 
 impl ArcReach {
     /// The K row the arc's clearance is read under.
-    pub(crate) fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> LinkRead {
         match self {
-            Self::Near => LinkRead::Arc.key(),
-            Self::Out => LinkRead::ArcReach.key(),
+            Self::Near => LinkRead::Arc,
+            Self::Out => LinkRead::ArcReach,
         }
     }
 
@@ -2775,8 +2789,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // (`work/honeone/a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie.md`
         // shows it failing), so the ladder climbs under
         // [`Answering::First`]: a reference refused ahead of the answer
-        // stays live on the record, pending 6592's `Alike`
-        // (`work/onecopy/side-at-infinity-aimed-rays-disagree.md`). Every reference is read at
+        // stays live on the record. Every reference is read at
         // `q`'s distance first; only where none answers there is each read
         // again out at its wedge's reach ([`ArcReach::Out`]). A reference
         // refused at `q`'s distance is kept by its standing
@@ -3392,11 +3405,22 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
                 false,
                 Some(bounds),
             ),
-            TangentFan::Edge { along, reach, edge } => (
-                turned(outward, along, reach, true),
-                false,
-                Some([edge, edge]),
-            ),
+            TangentFan::Edge {
+                along,
+                reach,
+                edge,
+                ends,
+            } => {
+                let mut wedges = turned(outward, along, reach, true);
+                if let Some(LineEnds { ahead, behind }) = ends {
+                    let [(first, _), .., (_, last)] = wedges.as_mut_slice() else {
+                        unreachable!("a half plane's fan is four wedges");
+                    };
+                    *first = first.to_vertex(ahead);
+                    *last = last.to_vertex(behind);
+                }
+                (wedges, false, Some([edge, edge]))
+            }
             TangentFan::Inside { reach, frame } => {
                 let along = in_plane(apex, outward, frame, band)?;
                 (
@@ -7977,12 +8001,15 @@ mod standing_rows {
             Ok(Refusal::InBand)
         );
         let origin = Point3::new(0.0, 0.0, 0.0);
-        let zero = Unsettled::Zero("t", Distance::of(origin, origin, Vec3::new(0.0, 0.0, 1.0)));
+        let zero = Unsettled::Zero(
+            crate::link::LinkRead::Arc,
+            Distance::of(origin, origin, Vec3::new(0.0, 0.0, 1.0)),
+        );
         assert_eq!(zero.refusal(), Ok(Refusal::InBand));
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a valid band"),
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         assert_eq!(
@@ -8012,7 +8039,7 @@ mod turn_unread_rows {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(crate::link::LinkRead::Wedge.key()),
+            predicate: Some(crate::link::LinkRead::Wedge.erased()),
             terminal_sliver: false,
         };
         assert_eq!(

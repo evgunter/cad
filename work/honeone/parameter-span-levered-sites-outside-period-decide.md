@@ -2,8 +2,9 @@
 id: parameter-span-levered-sites-outside-period-decide
 kind: issue
 title: Four parameter gaps cross to metres through Margin::levered outside Period::decide
-status: open
+status: closed
 opened: 2026-10-26
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -42,3 +43,7 @@ difference directly. The review named five; read one by one:
 **2026-11-01 (ONEREAD, PR 6247):** `bool_cone_arc_span` is retired with `sectors::arc_side`. The vertex-vertex rows' direction readings now live in `link::Cone` (`link_arc`, a point's distance from a plane, not a levered sine).
 
 Moved from PREDTAIL to HONEONE on 2026-11-02, by `git mv`, when PREDTAIL merged into HONEONE: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so the two came in under one budget.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Every listed site now crosses through the rate. `OffsetAxialRead::EdgeWindow`, `TorusFaceRead::PiecesMeet` and its meridian sibling, and both `BooleanOpsRead::SphereCutSpan` reads (`crates/topo/src/boolean/ops.rs`) use `Margin::metered`, and `bool_cone_arc_span` is retired. What stays is the row's own aside that a gap between two rim pieces is metered at the minor radius; it is read at `exact_band()`, where the row already says no verdict moves.

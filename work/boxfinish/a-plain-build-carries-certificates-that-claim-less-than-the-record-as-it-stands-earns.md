@@ -14,7 +14,7 @@ cost: M
 Found by the body-scalar-map unit's copy-out (`topo::copy_out`). A copy earns every certificate for the record as it stands. Held against the plain body it came from, it shows that a plain build *carries* certificates from the certification that first made them:
 
 - `topo::transform`'s `map_isometry` carries "every certificate as data", rows included (a proper motion leaves them as found).
-- `EdgeCurve::try_with_remapped_surfaces` (`crates/geom-brep/src/certify.rs`) carries the locus verbatim. Partframes holds that one: `work/partframes/a-remapped-edge-keeps-a-locus-certificate-over-its-pair-in-the-old-order.md`.
+- `EdgeCurve::try_with_remapped_surfaces` (`crates/geom-brep/src/certify.rs`) carries the locus verbatim. Partframes holds that one: `work/partframes/a-moved-edge-derives-its-locus-certificate-again-at-every-finish.md`.
 
 ## Counts
 
