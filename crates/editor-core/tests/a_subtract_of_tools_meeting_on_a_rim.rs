@@ -18,10 +18,11 @@
 
 use std::f64::consts::FRAC_PI_2;
 
+use editor_core::test_support::evaluate;
 use editor_core::test_support::{ang, len};
 use editor_core::{
     BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Formula, LoopProgram, Node,
-    OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName, evaluate,
+    OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName,
 };
 use geom_core::Tol;
 
