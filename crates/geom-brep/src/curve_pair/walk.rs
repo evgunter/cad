@@ -33,11 +33,11 @@
 //! are cleared when the distance between their middle points less both
 //! reaches decides positive (`PairWalkRead::Clear`), or the distance's
 //! component along a unit `n` less each piece's run along `n` and its bend
-//! (`|n·C′|·h + |C″|·h²/2`, [`geom::carrier_speed::accel_hi`]), read along
+//! (`|n·C′|·h + |C″|·h²/2`, [`geom::carrier_speed::accel_hi_over`]), read along
 //! the gap and across each piece's tangent. The bend needs each carrier `C¹`
 //! across its piece, and its bound is finite only where it is: a spline with
 //! a crease clears on the first reading alone. Pieces stop at
-//! [`geom_core::bisect::tangency_floor`] of `1/κ`, `κ` the two carriers'
+//! [`geom_core::bisect::tangency_floor`] of `1/κ`, `κ` the two pieces'
 //! summed curvature bound (`PairWalkRead::Piece`). Where that bound is not
 //! finite (a spline with a crease, or whose speed floor certifies nothing)
 //! the floor is zero, poison, or at `Interval` an enclosure reaching zero,
@@ -159,11 +159,11 @@ geom_core::decisions! {
     }
 }
 
-/// A span as the walk reads it: with its bounds on `|C″|` and on the
-/// curvature.
+/// A span as the walk reads it: with its bound on the curvature over the
+/// whole carrier, and what bounds a piece of it read by the piece
+/// (`Read::hi_over`, `Read::accel_over`, `Read::curvature_over`).
 struct Read<'r, 's, T: Decide> {
     span: &'r Span<'s, T>,
-    accel: T,
     curvature: T,
     /// A spline's speed bound over each of its knot spans
     /// ([`geom::NurbsCurve3::span_speed_upper_bounds`]); empty on every
@@ -175,7 +175,6 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     fn of(span: &'r Span<'s, T>) -> Self {
         Self {
             span,
-            accel: geom::carrier_speed::accel_hi(span.carrier()),
             curvature: geom::carrier_speed::curvature_hi(span.carrier()),
             speeds: match (span.carrier().kind(), span.carrier().whole_net()) {
                 (CurveKind::Nurbs, Some(net)) => net.span_speed_upper_bounds().unwrap_or_default(),
@@ -207,12 +206,30 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
             matches!((x.structure_ends().map(geom_core::Ends::pair), y.structure_ends().map(geom_core::Ends::pair)),
                 (Some((_, x_hi)), Some((y_lo, _))) if x_hi <= y_lo)
         };
-        let (lo, hi) = (p.a.min(p.b), p.a.max(p.b));
+        let (lo, hi) = p.run();
         (self.speeds.iter())
             .filter(|((start, stop), _)| !(clear(*stop, lo) || clear(hi, *start)))
             .map(|&(_, bound)| bound)
             .reduce(T::max)
             .map_or_else(|| self.hi(), SupSpeed::new)
+    }
+
+    /// A bound on `|C″|` over the piece `p`
+    /// ([`geom::carrier_speed::accel_hi_over`]).
+    fn accel_over(&self, p: Piece<T>) -> T {
+        geom::carrier_speed::accel_hi_over(self.curve(), p.run())
+    }
+
+    /// A bound on the curvature over the piece `p`
+    /// ([`geom::carrier_speed::curvature_hi_over`]).
+    fn curvature_over(&self, p: Piece<T>) -> T {
+        geom::carrier_speed::curvature_hi_over(self.curve(), p.run())
+    }
+
+    /// The most metres a point of the piece `p` lies from its middle
+    /// point.
+    fn reach(&self, p: Piece<T>) -> T {
+        p.reach(self.hi_over(p))
     }
 
     /// A bound on the curvature over every arc within `reach` metres of
@@ -270,6 +287,21 @@ impl<T: Decide> Piece<T> {
 
     fn mid(self) -> T {
         geom::mid_param(self.a, self.b)
+    }
+
+    /// The piece's parameters, ascending.
+    fn run(self) -> (T, T) {
+        (self.a.min(self.b), self.a.max(self.b))
+    }
+
+    /// The piece run on to reach the parameter `u`.
+    fn out_to(self, u: T) -> Self {
+        let (lo, hi) = self.run();
+        Self {
+            a: u.min(lo),
+            b: u.max(hi),
+            depth: self.depth,
+        }
     }
 
     /// Half the piece's parameter run.
@@ -530,7 +562,10 @@ fn window<T: Decide>(
     band: Band,
 ) -> super::WindowBound<T> {
     let run = |r: &Read<'_, '_, T>, p: Piece<T>, u: T| {
-        Margin::metered_sup(u - p.mid(), r.hi()).value().abs() + p.reach(r.hi())
+        Margin::metered_sup(u - p.mid(), r.hi_over(p.out_to(u)))
+            .value()
+            .abs()
+            + r.reach(p)
     };
     let span = run(ra, pa, s).max(run(rb, pb, t));
     let e = band.escalate_width().at::<T>();
@@ -749,11 +784,11 @@ fn pieces_apart<T: Decide>(
     let gap = qa - qb;
     let dist = gap.norm();
     let clear = |bound: T| surely(PairWalkRead::Clear, bound, band, Sign::Positive);
-    if clear(dist - pa.reach(a.hi_over(pa)) - pb.reach(b.hi_over(pb))) {
+    if clear(dist - a.reach(pa) - b.reach(pb)) {
         return true;
     }
     let (ha, hb) = (pa.half(), pb.half());
-    let bend = (a.accel * ha.powi(2) + b.accel * hb.powi(2)) * T::from_f64(0.5);
+    let bend = (a.accel_over(pa) * ha.powi(2) + b.accel_over(pb) * hb.powi(2)) * T::from_f64(0.5);
     // `|D| ≥ |n·D|` for every unit `n`: along the gap, and across each
     // piece's tangent, where two near-parallel pieces read their
     // separation rather than their offset along it.
@@ -793,11 +828,19 @@ fn witnesses<T: geom::StoresFoot>(
     Ok(points)
 }
 
-/// The tangency floor of `a` against `b` in metres: not finite where a
-/// carrier bounds no finite curvature.
-fn floor<T: Decide>(a: &Read<'_, '_, T>, b: &Read<'_, '_, T>, band: Band) -> T {
+/// The tangency floor of the piece `pa` of `a` against `pb` of `b` in
+/// metres, on the curvature each has there: two curves that turn sharply
+/// elsewhere and run side by side here part as slowly as their flat
+/// stretches do, and a floor read off the sharpest turn would cut them
+/// past the size any bound clears. Not finite where a piece bounds no
+/// finite curvature.
+fn floor<T: Decide>(
+    (a, pa): (&Read<'_, '_, T>, Piece<T>),
+    (b, pb): (&Read<'_, '_, T>, Piece<T>),
+    band: Band,
+) -> T {
     geom_core::bisect::tangency_floor(
-        T::one() / (a.curvature + b.curvature),
+        T::one() / (a.curvature_over(pa) + b.curvature_over(pb)),
         band.escalate_width(),
     )
 }
@@ -1358,17 +1401,18 @@ fn walked<T: geom::StoresFoot>(
             band,
         );
     }
-    let floor = Some(floor(&ra, &rb, band));
     let walk = bisect(
         [(Piece::whole(a.params()), Piece::whole(b.params()))],
         |(pa, pb)| -> Step<(Piece<T>, Piece<T>), core::convert::Infallible> {
             if pieces_apart((&ra, pa), (&rb, pb), band) {
                 return Step::Settled;
             }
-            // A piece's size, to stop at and to polish within, is metered by the
-            // whole carrier: by its own speed one side would stop at larger
-            // pieces than the other, and the other's halving multiply them.
-            let (reach_a, reach_b) = (pa.reach(ra.hi()), pb.reach(rb.hi()));
+            // A piece's size and the size to stop at are both the piece's
+            // own, and the longer of the two is halved first: so the two
+            // stop at one size however unevenly either carrier runs, and
+            // neither's halving multiplies the other's.
+            let (reach_a, reach_b) = (ra.reach(pa), rb.reach(pb));
+            let floor = Some(floor((&ra, pa), (&rb, pb), band));
             let stop_a = stops(PairWalkRead::Piece, reach_a, floor, band);
             let stop_b = stops(PairWalkRead::Piece, reach_b, floor, band);
             if stop_a && stop_b {
@@ -1387,7 +1431,8 @@ fn walked<T: geom::StoresFoot>(
                 read_polished(&mut found, (&ra, pa), (&rb, pb), polished, band);
                 return Step::Settled;
             }
-            if !stop_a && (stop_b || pa.depth <= pb.depth) {
+            let shorter = super::compare(PairWalkRead::Piece, reach_a, reach_b);
+            if !stop_a && (stop_b || shorter != Some(Sign::Negative)) {
                 Step::Halve(pa.halves().map(|h| (h, pb)))
             } else {
                 Step::Halve(pb.halves().map(|h| (pa, h)))

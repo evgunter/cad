@@ -250,6 +250,8 @@ struct Memo<T: Real> {
     speed_sup: OnceLock<geom_core::SupSpeed<T>>,
     /// [`NurbsCurve3::speed_spans`]; a 2-D curve's is never read.
     speed_spans: OnceLock<Arc<SpeedSpans<T>>>,
+    /// [`NurbsCurve3::curvature_spans`]; a 2-D curve's is never read.
+    curvature_spans: OnceLock<Arc<Vec<(T, T, T)>>>,
     /// `accel_upper_bound`.
     accel: OnceLock<T>,
     /// `accel_upper_bound_over`'s table.
@@ -266,6 +268,7 @@ impl<T: Real> Default for Memo<T> {
             speed: OnceLock::new(),
             speed_sup: OnceLock::new(),
             speed_spans: OnceLock::new(),
+            curvature_spans: OnceLock::new(),
             accel: OnceLock::new(),
             accel_spans: OnceLock::new(),
             scale: OnceLock::new(),
@@ -2336,6 +2339,87 @@ impl<T: SpanLocate> NurbsCurve3<T> {
         })
     }
 
+    /// **A bound on the curvature over `run`, or over the whole curve**.
+    /// The curvature `‖C′ × C″‖/‖C′‖³` is at most `‖C″‖/‖C′‖²`, so on a
+    /// piece it is at most the piece's bound on `‖C″‖` over the square of
+    /// its floor on `‖C′‖`, and the curve's is at most the greatest of
+    /// its pieces' ([`Self::curvature_spans`]). A fast stretch is then
+    /// not read against a slow one elsewhere: a long rational arc whose
+    /// speed runs over a factor `q` is overstated by `q²` when it is.
+    ///
+    /// Never more than the quotient of the run's own two bounds
+    /// ([`Self::accel_upper_bound_over`], [`Self::speed_spans`]), which is
+    /// the reading where the run may hold a crease, or no span states a
+    /// piece. A floor not above zero is read as zero, so its piece bounds
+    /// nothing finite.
+    pub(crate) fn curvature_upper_bound(&self, run: Option<(T, T)>) -> T {
+        let met = |lo: T, hi: T| {
+            run.is_none_or(|(a, b)| !(proved_at_or_below(hi, a) || proved_at_or_below(b, lo)))
+        };
+        let whole = {
+            let (accel, floor) = match run {
+                None => (self.accel_upper_bound(), self.speed_lower_bound().get()),
+                Some(run) => (
+                    self.accel_upper_bound_over(run),
+                    self.speed_spans().over(run).0,
+                ),
+            };
+            accel / floor.max(T::zero()).powi(2)
+        };
+        if self.accel_spans().creases.iter().any(|&c| met(c, c)) {
+            return whole;
+        }
+        let by_piece = (self.curvature_spans().iter())
+            .filter(|(lo, hi, _)| met(*lo, *hi))
+            .map(|&(.., bound)| bound)
+            .reduce(Real::max);
+        match by_piece {
+            Some(bound) if whole.is_poison() => bound,
+            Some(bound) => bound.min(whole),
+            None => whole,
+        }
+    }
+
+    /// Each nonempty span's parameters and its bound on the curvature,
+    /// ascending: the greatest over its pieces of the piece's bound on
+    /// `‖C″‖` over the square of its floor on `‖C′‖`, the two cut into
+    /// one schedule of pieces ([`SPEED_PIECE_SPLITS`]). Empty where either
+    /// states no pieces.
+    fn curvature_spans(&self) -> Arc<Vec<(T, T, T)>> {
+        session_memo(&self.memo.curvature_spans, || {
+            let points: Vec<[T; 3]> = self.control.iter().map(|p| [p.x, p.y, p.z]).collect();
+            let accel = spline::accel_pieces_by_span(
+                &self.knots,
+                &points,
+                self.weights.values(),
+                SPEED_PIECE_SPLITS,
+            );
+            let speed = self.speed_pieces_by_span(self.is_rational());
+            let held = self.knots.values();
+            let spans = accel.zip(speed).map(|(accel, speed)| {
+                debug_assert!(
+                    accel.len() == speed.len()
+                        && accel
+                            .iter()
+                            .zip(&speed)
+                            .all(|((i, a), (j, v))| i == j && a.len() == v.len()),
+                    "the two orders are cut into one schedule of pieces"
+                );
+                accel
+                    .iter()
+                    .zip(&speed)
+                    .filter_map(|((i, accel), (_, speed))| {
+                        let bound = (accel.iter().zip(speed))
+                            .map(|(a, v)| a.sup_norm() / v.inf_norm().max(T::zero()).powi(2))
+                            .reduce(Real::max)?;
+                        Some((held[*i], held[*i + 1], bound))
+                    })
+                    .collect()
+            });
+            Arc::new(spans.unwrap_or_default())
+        })
+    }
+
     /// **The curve's rounding scale, held with it**: `read`'s answer,
     /// asked once per curve value outside a symbolic session. The caller
     /// owes a `read` that is a function of this curve alone: the one
@@ -2860,10 +2944,15 @@ mod tests {
         let _ = (early.speed_lower_bound(), early.accel_upper_bound());
         let _ = (c.speed_upper_bound(), c.accel_spans(), c.speed_spans());
         let _ = (c.held_projection(), early.held_scale(|| 2.0));
+        let _ = c.curvature_upper_bound(None);
         for of in [&c, &early] {
             assert!(of.memo.speed.get().is_some(), "the speed's lower bound");
             assert!(of.memo.speed_sup.get().is_some(), "the speed's upper bound");
             assert!(of.memo.speed_spans.get().is_some(), "the speed's spans");
+            assert!(
+                of.memo.curvature_spans.get().is_some(),
+                "the curvature's spans"
+            );
             assert!(of.memo.accel.get().is_some(), "the acceleration bound");
             assert!(of.memo.accel_spans.get().is_some(), "its spans");
             assert!(of.memo.projection.get().is_some(), "the projection");

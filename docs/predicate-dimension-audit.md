@@ -1883,6 +1883,12 @@ Flagged, NOT fixed here (dispositions):
   `pn_conic_span_ratio`; the verdict log no longer carries it. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
+  **`cut_to_turn` takes the same row**: whether a span's two end tangents
+  stand past a right angle, read as their dot product under zero, halves
+  the span at the middle of its knots. Its outcome is a span count too, on
+  the same argument. Its tie leaves the span whole, which costs a reader a
+  wider box and never exactness.
+
 - **F37** (added by ONECOPY's carrier-standing unit)
   `curve_pair_window_halve` — `geom-brep/src/curve_pair/span.rs`
   `Span::pieces_near`: whether a piece of the carrier's piece walk, not

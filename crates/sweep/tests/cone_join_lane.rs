@@ -585,6 +585,28 @@ struct Pose {
     points: Vec<(&'static str, Point3<f64>, (bool, bool))>,
 }
 
+/// A turn about an axis askew to all three and a step off the origin.
+fn askew() -> Affine3<f64> {
+    Affine3::translation(Vec3::new(0.7, -0.4, 1.1))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.48, 0.6, 0.64), 0.83)
+}
+
+impl Pose {
+    /// The pose with both operands and its points moved by `by`.
+    fn moved(&self, by: Affine3<f64>) -> Self {
+        let place = |body: &AtRestBody<f64>| posed("a moved operand", (**body).clone(), by);
+        Self {
+            name: self.name,
+            cone: place(&self.cone),
+            other: place(&self.other),
+            volumes: self.volumes,
+            points: (self.points.iter())
+                .map(|&(what, p, holds)| (what, by.transform_point(p), holds))
+                .collect(),
+        }
+    }
+}
+
 fn poses() -> [Pose; 3] {
     use std::f64::consts::{FRAC_PI_6, PI};
     let tol = Tol::witness();
@@ -729,6 +751,11 @@ enum Meshes {
     Yes,
     /// That, or the refusal of a conic trim.
     OrRefusesTheTrim,
+    /// Not asked: the mesher chords the arc at its fastest span's step
+    /// throughout, thousands of times over what it needs, and refuses or
+    /// runs for minutes
+    /// (`work/tesslane/a-spline-edge-is-chorded-at-its-fastest-spans-step.md`).
+    NotAsked,
 }
 
 /// `pose` under every op in both member orders, each body held to
@@ -755,14 +782,24 @@ fn builds_its_closed_form(pose: &Pose, meshes: Meshes) {
             Err(e) => panic!("{label}: the op refused {e:?}"),
         };
         let body = body.unwrap_or_else(|| panic!("{label}: an empty result"));
-        match mesh::tessellate(&body, 5e-3, tol) {
-            Ok(m) => mesh::validate::check_mesh(&m)
+        let mesh = (meshes != Meshes::NotAsked).then(|| mesh::tessellate(&body, 5e-3, tol));
+        match mesh {
+            None => {}
+            Some(Ok(m)) => mesh::validate::check_mesh(&m)
                 .unwrap_or_else(|e| panic!("{label}: the mesh: {e:?}")),
-            Err(e) => assert!(
+            Some(Err(e)) => assert!(
                 meshes == Meshes::OrRefusesTheTrim
                     && matches!(e, mesh::TessellateError::UnsupportedCurve { .. }),
                 "{label}: the mesh refuses only the conic trim, got {e:?}"
             ),
+        }
+        // The body it built, moved: at rest there, and meshed.
+        let moved = posed("the built body, moved", (*body).clone(), askew());
+        if meshes == Meshes::Yes {
+            let mesh = mesh::tessellate(&moved, 5e-3, tol)
+                .unwrap_or_else(|e| panic!("{label}, moved: {e:?}"));
+            mesh::validate::check_mesh(&mesh)
+                .unwrap_or_else(|e| panic!("{label}, moved: the mesh: {e:?}"));
         }
         for (what, p, (in_cone, in_other)) in &pose.points {
             let (in_a, in_b) = if cone_first {
@@ -829,43 +866,47 @@ fn brick_at(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
 /// axis: a hyperbola's arc from rim to rim, clear of its vertex.
 #[test]
 fn a_cut_along_the_axis_builds_across_the_whole_wall() {
-    builds_its_closed_form(
-        &against_the_frustum(
-            "C2",
-            (brick_at((0.3, 6.3), (-3.0, 3.0), (-3.0, 3.0)), 216.0),
-            simpson(&|y| past_chord(wall_radius(y), 0.3), 0.0, 1.0),
-            vec![
-                ("past the cut", Point3::new(0.4, 0.5, 0.0), (true, true)),
-                ("before the cut", Point3::new(0.2, 0.5, 0.0), (true, false)),
-                ("off the wall", Point3::new(0.8, 0.5, 0.0), (false, true)),
-                ("off both", Point3::new(-0.8, 0.5, 0.0), (false, false)),
-            ],
-        ),
-        Meshes::Yes,
-    );
+    builds_its_closed_form(&c2(), Meshes::Yes);
+}
+
+/// [`a_cut_along_the_axis_builds_across_the_whole_wall`]'s pose.
+fn c2() -> Pose {
+    against_the_frustum(
+        "C2",
+        (brick_at((0.3, 6.3), (-3.0, 3.0), (-3.0, 3.0)), 216.0),
+        simpson(&|y| past_chord(wall_radius(y), 0.3), 0.0, 1.0),
+        vec![
+            ("past the cut", Point3::new(0.4, 0.5, 0.0), (true, true)),
+            ("before the cut", Point3::new(0.2, 0.5, 0.0), (true, false)),
+            ("off the wall", Point3::new(0.8, 0.5, 0.0), (false, true)),
+            ("off both", Point3::new(-0.8, 0.5, 0.0), (false, false)),
+        ],
+    )
 }
 
 /// **C2 far: the cut bites the wide rim alone**, so the arc runs over
 /// the hyperbola's vertex, where the frustum's own seam crosses it.
 #[test]
 fn a_cut_along_the_axis_builds_over_the_hyperbolas_vertex() {
-    builds_its_closed_form(
-        &against_the_frustum(
-            "C2 far",
-            (brick_at((0.7, 6.7), (-3.0, 3.0), (-3.0, 3.0)), 216.0),
-            simpson(&|y| past_chord(wall_radius(y), 0.7), 0.4, 1.0),
-            vec![
-                ("past the cut", Point3::new(0.75, 0.9, 0.0), (true, true)),
-                (
-                    "under the vertex",
-                    Point3::new(0.75, 0.3, 0.0),
-                    (false, true),
-                ),
-                ("before the cut", Point3::new(0.6, 0.9, 0.0), (true, false)),
-            ],
-        ),
-        Meshes::Yes,
-    );
+    builds_its_closed_form(&c2_far(), Meshes::Yes);
+}
+
+/// [`a_cut_along_the_axis_builds_over_the_hyperbolas_vertex`]'s pose.
+fn c2_far() -> Pose {
+    against_the_frustum(
+        "C2 far",
+        (brick_at((0.7, 6.7), (-3.0, 3.0), (-3.0, 3.0)), 216.0),
+        simpson(&|y| past_chord(wall_radius(y), 0.7), 0.4, 1.0),
+        vec![
+            ("past the cut", Point3::new(0.75, 0.9, 0.0), (true, true)),
+            (
+                "under the vertex",
+                Point3::new(0.75, 0.3, 0.0),
+                (false, true),
+            ),
+            ("before the cut", Point3::new(0.6, 0.9, 0.0), (true, false)),
+        ],
+    )
 }
 
 /// **B1: a brick through the wall**, its faces `x = 0.6` and `z = ±0.2`
@@ -898,6 +939,11 @@ fn a_brick_through_the_wall_builds_on_hyperbolas_and_circles() {
 /// `(0.5, 0.5, 0)`.
 #[test]
 fn a_cut_parallel_to_a_generator_builds_on_its_parabola() {
+    builds_its_closed_form(&c3(), Meshes::Yes);
+}
+
+/// [`a_cut_parallel_to_a_generator_builds_on_its_parabola`]'s pose.
+fn c3() -> Pose {
     let turn =
         Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), -0.5_f64.atan());
     let other = posed(
@@ -905,19 +951,16 @@ fn a_cut_parallel_to_a_generator_builds_on_its_parabola() {
         brick((0.0, 6.0), (-3.0, 3.0), (-3.0, 3.0), Tol::witness()),
         Affine3::translation(Vec3::new(0.5, 0.5, 0.0)) * turn,
     );
-    builds_its_closed_form(
-        &against_the_frustum(
-            "C3",
-            (other, 216.0),
-            simpson(&|y| past_chord(wall_radius(y), 0.25 + 0.5 * y), 0.0, 1.0),
-            vec![
-                ("past the cut", Point3::new(0.6, 0.5, 0.0), (true, true)),
-                ("before the cut", Point3::new(0.4, 0.5, 0.0), (true, false)),
-                ("off the wall", Point3::new(0.9, 0.5, 0.0), (false, true)),
-            ],
-        ),
-        Meshes::Yes,
-    );
+    against_the_frustum(
+        "C3",
+        (other, 216.0),
+        simpson(&|y| past_chord(wall_radius(y), 0.25 + 0.5 * y), 0.0, 1.0),
+        vec![
+            ("past the cut", Point3::new(0.6, 0.5, 0.0), (true, true)),
+            ("before the cut", Point3::new(0.4, 0.5, 0.0), (true, false)),
+            ("off the wall", Point3::new(0.9, 0.5, 0.0), (false, true)),
+        ],
+    )
 }
 
 /// **A hex nut's chamfer.** The hexagonal prism of apothem 1 cut by a
@@ -1007,63 +1050,120 @@ fn a_hex_nuts_chamfer_builds_on_six_hyperbolas() {
     builds_its_closed_form(&nut, Meshes::Yes);
 }
 
-/// **A cut near a cone's axis builds as one at a distance does.** The
-/// cone of radius and height 1 against the half-space brick whose face
-/// stands `d` off its axis, down to a tenth of a millimetre: the
-/// hyperbola turns within `d` of the apex and runs a metre down either
-/// side, its speed ranging over eight orders, and stays one smooth edge.
-/// Each op's volume holds the closed form, the integral of the section
-/// `√(1 − t²) − t²·acosh(1/t)` over `t ∈ [d, 1]`, inside its enclosure,
-/// which is tight. A pose within a thousand times the run's ε of the apex
-/// is not asked: the band reads it.
+/// The cone of radius and height 1 on the plane `y = 0`, its apex at
+/// `(0, 1, 0)`.
+fn unit_cone() -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let lp =
+        ProfileLoop::polygon([(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)].map(|(x, y)| Point2::new(x, y)));
+    let body = revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol)
+        .unwrap()
+        .body;
+    finished("the cone", body, tol)
+}
+
+/// [`unit_cone`] against the half-space brick whose face stands `d` off
+/// its axis: past it, the integral of the section
+/// `√(1 − t²) − t²·acosh(1/t)` over `t ∈ [d, 1]`.
+fn near_axis(d: f64) -> Pose {
+    let whole = std::f64::consts::FRAC_PI_3;
+    let chord = d * (1.0 - d * d).sqrt();
+    let past = whole / 2.0 - (chord + d.asin()) / 2.0
+        + d.powi(3) / 3.0 * (1.0 / d).acosh()
+        + (d.asin() - chord) / 6.0;
+    Pose {
+        name: "near the axis",
+        cone: unit_cone(),
+        other: brick_at((d, 2.0), (-0.5, 1.5), (-2.0, 2.0)),
+        volumes: (whole, (2.0 - d) * 8.0, past),
+        points: vec![
+            ("past the cut", Point3::new(0.3, 0.3, 0.0), (true, true)),
+            ("before the cut", Point3::new(-0.3, 0.3, 0.0), (true, false)),
+            ("off the wall", Point3::new(0.9, 0.5, 0.0), (false, true)),
+        ],
+    }
+}
+
+/// [`unit_cone`] cut by the plane parallel to its generator toward `−x`,
+/// `w` inside it at every height: a parabola whose vertex stands `w/2`
+/// under the apex. The overlap is integrated over the cone's own discs,
+/// the disc of radius `r` past the chord `w − r` from its centre, in the
+/// root of the depth under the vertex, where the integrand is smooth.
+fn near_apex_parabola(w: f64) -> Pose {
+    let turn = Affine3::rotation_about_axis(
+        Point3::origin(),
+        Vec3::new(0.0, 0.0, 1.0),
+        -std::f64::consts::FRAC_PI_4,
+    );
+    let past = simpson(
+        &|u| 2.0 * u * past_chord(w / 2.0 + u * u, w / 2.0 - u * u),
+        0.0,
+        (1.0 - w / 2.0).sqrt(),
+    );
+    Pose {
+        name: "a parabola near the apex",
+        cone: unit_cone(),
+        other: posed(
+            "the brick along a generator",
+            brick((0.0, 6.0), (-3.0, 3.0), (-3.0, 3.0), Tol::witness()),
+            Affine3::translation(Vec3::new(w - 1.0, 0.0, 0.0)) * turn,
+        ),
+        volumes: (std::f64::consts::FRAC_PI_3, 216.0, past),
+        points: vec![
+            ("past the cut", Point3::new(0.0, 0.5, 0.0), (true, true)),
+            (
+                "between the cut and the generator",
+                Point3::new(w / 2.0 - 0.5, 0.5, 0.0),
+                (true, false),
+            ),
+            ("off the wall", Point3::new(0.6, 0.5, 0.0), (false, true)),
+        ],
+    }
+}
+
+/// **A cut near a cone's axis builds as one at a distance does**
+/// ([`near_axis`]), down to a tenth of a millimetre: the hyperbola turns
+/// within `d` of the apex and runs a metre down either side, its speed
+/// ranging over eight orders, and stays one smooth edge that every tier
+/// reads. A pose within a thousand times the run's ε of the apex is not
+/// asked: the band reads it. Red where the meeting walk reads a piece of
+/// the arc at the whole carrier's bounds.
 #[test]
 fn a_cut_near_a_cones_axis_builds_as_one_far_from_it_does() {
-    let tol = Tol::witness();
-    let cone = {
-        let lp = ProfileLoop::polygon(
-            [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)].map(|(x, y)| Point2::new(x, y)),
-        );
-        let body = revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol)
-            .unwrap()
-            .body;
-        finished("the cone", body, tol)
-    };
-    let whole = std::f64::consts::FRAC_PI_3;
-    for d in [1e-2, 1e-4] {
-        if d < 1e3 * tol.eps() {
-            println!("SKIPPED d {d:e}: in reach of the band at ε {:e}", tol.eps());
+    for (d, meshes) in [
+        (3e-2, Meshes::Yes),
+        (1e-2, Meshes::NotAsked),
+        (1e-4, Meshes::NotAsked),
+    ] {
+        if d < 1e3 * Tol::witness().eps() {
+            println!("SKIPPED d {d:e}: in reach of the band");
             continue;
         }
-        let other = brick_at((d, 2.0), (-0.5, 1.5), (-2.0, 2.0));
-        let chord = d * (1.0 - d * d).sqrt();
-        let past = whole / 2.0 - (chord + d.asin()) / 2.0
-            + d.powi(3) / 3.0 * (1.0 / d).acosh()
-            + (d.asin() - chord) / 6.0;
-        for (op, want) in [
-            (BooleanOp::Intersect, past),
-            (BooleanOp::Subtract, whole - past),
-            (BooleanOp::Union, (2.0 - d) * 8.0 + whole - past),
-        ] {
-            let built = front_door(op, &cone, &other, tol)
-                .unwrap_or_else(|e| panic!("d {d:e} {op:?}: {e:?}"));
-            let volume = topo::mass_properties(
-                &built.body().expect("a body").body,
-                tol,
-                topo::test_support::pinned_resolution(tol),
-            )
-            .unwrap_or_else(|e| panic!("d {d:e} {op:?}: {e:?}"))
-            .enclosure;
-            println!(
-                "[measured] d {d:e} {op:?}: {} ± {:e} against {want}",
-                volume.volume, volume.volume_pad
-            );
-            assert!(
-                (volume.volume - want).abs() <= volume.volume_pad + 1e-13 * want
-                    && volume.volume_pad < 1e-5,
-                "d {d:e} {op:?}: {} ± {:e} against {want}",
-                volume.volume,
-                volume.volume_pad
-            );
-        }
+        builds_its_closed_form(&near_axis(d), meshes);
+    }
+}
+
+/// **A parabola turning close under the apex builds**
+/// ([`near_apex_parabola`]). Red where one span turns through more than a
+/// right angle: its middle control then reaches the apex's height.
+#[test]
+fn a_parabola_near_the_apex_builds() {
+    builds_its_closed_form(&near_apex_parabola(0.05), Meshes::Yes);
+}
+
+/// **An open conic's cut builds wherever it stands**: each pose with both
+/// operands turned about an axis askew to all three and moved off the
+/// origin. Red where a certificate reads the arc's pieces in boxes along
+/// the axes without cutting them to the carrier.
+#[test]
+fn an_open_conics_cut_builds_moved_and_turned() {
+    for pose in [
+        c2(),
+        c2_far(),
+        c3(),
+        near_axis(3e-2),
+        near_apex_parabola(0.05),
+    ] {
+        builds_its_closed_form(&pose.moved(askew()), Meshes::Yes);
     }
 }

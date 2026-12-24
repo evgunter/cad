@@ -1,9 +1,9 @@
 //! **The plane×cone parabola and hyperbola, minted exactly** (C1): the
-//! section's arc over a window is a rational-quadratic `Curve3::Nurbs`,
-//! weights `(1, w, 1)` per span, on both surfaces to rounding, with `w`
-//! the closed form's, and limb 2 certifies it on the cone through the
-//! analytic rung-3 lane, where the pair's section states the bounds that
-//! retire the tube (C2).
+//! section's arc over a window is one rational quadratic held as a `C¹`
+//! `Curve3::Nurbs` on simple knots, on both surfaces to rounding, its
+//! weights the closed form's, and limb 2 certifies it on the cone through
+//! the analytic rung-3 lane, where the pair's section states the bounds
+//! that retire the tube (C2).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -214,11 +214,14 @@ fn a_seed_names_its_own_nappes_branch_on_either_lean() {
 }
 
 /// **An arc of any length is one `C¹` carrier whose spans each weigh at
-/// most [`SPAN_WEIGHT_MAX`], on knots no pose moves.**
+/// most [`SPAN_WEIGHT_MAX`] and turn through at most a right angle, on
+/// knots no pose moves.**
 /// On the plane `x = d` the hyperbola is `y = d·sinh t`, so a window's
 /// ends stand `ρ = exp|asinh(y₁/d) − asinh(y₀/d)|` apart in `e^t`: the arc
 /// has the least `n` spans with `ρ < 4ⁿ`, on the knots `0, 1, 5, 21, …`,
-/// each inner one simple. The ends' own weights and each span's are read
+/// each inner one simple, and one whose ends' tangents, along
+/// `(sinh t, cosh t·tan α)`, stand past a right angle is halved at the
+/// middle of its knots. The ends' own weights and each span's are read
 /// against that closed form: the whole arc's end weights stand `ρ`
 /// apart, and a span's three homogeneous Bézier weights `(a, m, b)` give
 /// `m/√(ab)`, over 1 on a hyperbola. A window and its reverse take one
@@ -226,6 +229,7 @@ fn a_seed_names_its_own_nappes_branch_on_either_lean() {
 #[test]
 fn an_arc_of_any_length_is_smooth_and_evenly_weighted() {
     let alpha = core::f64::consts::FRAC_PI_6;
+    let mut halved = 0;
     for (d, (y0, y1)) in [
         (0.3, (0.1, 0.2)),
         (0.3, (-0.5, 0.8)),
@@ -258,11 +262,32 @@ fn an_arc_of_any_length_is_smooth_and_evenly_weighted() {
         while rho >= 4.0_f64.powi(spans) {
             spans += 1;
         }
-        let spans = spans as usize;
-        let mut breaks = vec![0.0];
-        for i in 0..spans {
-            breaks.push(4.0 * breaks[i] + 1.0);
+        let mut ladder = vec![0.0];
+        for i in 0..spans as usize {
+            ladder.push(4.0 * ladder[i] + 1.0);
         }
+        let last = ladder[ladder.len() - 1];
+        // The tangent at a knot, `e^t` running from one end's to the other's.
+        let up = t(y1) > t(y0);
+        let tangent = |k: f64| {
+            let grown = (1.0 + k * (rho - 1.0) / last).ln();
+            let t = t(y0) + if up { grown } else { -grown };
+            (t.sinh(), t.cosh() * alpha.tan())
+        };
+        let mut breaks = vec![0.0];
+        let mut due: Vec<f64> = ladder[1..].iter().rev().copied().collect();
+        while let Some(&to) = due.last() {
+            let from = breaks[breaks.len() - 1];
+            let (p, q) = (tangent(from), tangent(to));
+            if p.0 * q.0 + p.1 * q.1 < 0.0 {
+                due.push(f64::midpoint(from, to));
+            } else {
+                breaks.push(to);
+                due.pop();
+            }
+        }
+        halved += usize::from(breaks.len() > ladder.len());
+        let spans = breaks.len() - 1;
         let flat: Vec<f64> = [0.0; 2]
             .into_iter()
             .chain(breaks.iter().copied())
@@ -308,11 +333,14 @@ fn an_arc_of_any_length_is_smooth_and_evenly_weighted() {
             "{label}: worst residual {worst:e} at scale {scale}"
         );
     }
+    assert!(halved > 0, "no window has a span past a right angle");
 }
 
-/// **A parabola pose gives `w = 1`, one span at any length.** The plane
-/// tilted to the generator, `φ = π/2 − α`, on cones from a needle to a
-/// flat one.
+/// **A parabola pose gives unit weights, its spans halved to a right
+/// angle's turn.** The plane tilted to the generator, `φ = π/2 − α`, on
+/// cones from a needle to a flat one. In the slope `μ` the tangent runs
+/// along `(2μ, 1)`, so `[−3/2, 2]` turns through more than a right angle
+/// and so does its first half, `[−3/2, 1/4]`; the pieces left do not.
 #[test]
 fn a_parabola_has_unit_weights() {
     for alpha in [0.05, core::f64::consts::FRAC_PI_6, 1.3] {
@@ -332,9 +360,12 @@ fn a_parabola_has_unit_weights() {
         let arc = branch.arc(from, to, band()).expect("an arc");
         let curve = nurbs(&arc);
         assert_eq!(
-            curve.weights(),
-            &[1.0, 1.0, 1.0],
-            "α {alpha}: one span, unit weights"
+            (curve.weights(), curve.knot_values().values()),
+            (
+                &[1.0; 5][..],
+                &[0.0, 0.0, 0.0, 0.25, 0.5, 1.0, 1.0, 1.0][..]
+            ),
+            "α {alpha}: three spans, unit weights"
         );
         let scale = (from - Point3::origin())
             .norm()

@@ -3472,19 +3472,17 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         ));
     }
     let (lo_cut, hi_cut) = if up { (t1, t2) } else { (t2, t1) };
-    let (forward, arc) = match spline {
+    let (forward, arc, (lo_cut, hi_cut)) = match spline {
         Some(net) => {
-            let piece = cut_arc(net, (lo_cut, hi_cut)).ok_or(invariant(
+            let (piece, ends) = cut_arc((carrier, net), (lo_cut, hi_cut)).ok_or(invariant(
                 "a carried chord's arc could not be cut from its component's carrier",
             ))?;
             let forward_arc = geom::Curve3::Nurbs(std::sync::Arc::new(piece));
-            let arc = SplineArc::of_section(component, &forward_arc, (lo_cut, hi_cut)).ok_or(
-                invariant(
-                    "a carried chord's component neither is exact nor holds a certificate of \
+            let arc = SplineArc::of_section(component, &forward_arc, ends).ok_or(invariant(
+                "a carried chord's component neither is exact nor holds a certificate of \
                      lying on its surfaces",
-                ),
-            )?;
-            (forward_arc, Some(arc))
+            ))?;
+            (forward_arc, Some(arc), ends)
         }
         None => {
             let arc = fitted_loop
@@ -3495,13 +3493,13 @@ fn carried_chord_spec<T: geom::StoresFoot>(
                     ))
                 })
                 .transpose()?;
-            (carrier.clone(), arc)
+            (carrier.clone(), arc, (lo_cut, hi_cut))
         }
     };
     let (carrier, t_start, t_end) = if up {
-        (forward, t1, t2)
+        (forward, lo_cut, hi_cut)
     } else {
-        (forward.reversed(), T::zero() - t1, T::zero() - t2)
+        (forward.reversed(), T::zero() - hi_cut, T::zero() - lo_cut)
     };
     let partner = match ctx.partner_key {
         Some(k) => k,
@@ -3527,18 +3525,56 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     })
 }
 
-/// **The arc of `net` over `[lo, hi]`, cut from its bits**: the net
-/// split at each end inside its domain ([`geom::NurbsCurve3::split_at`],
-/// which keeps the parent's parameter), so the arc is the carrier's own
-/// net over the interval and every reader of the chord reads only that.
+/// The rounding a chord's end is read to on its spline carrier
+/// ([`cut_arc`]), in units of `u` times the terms it is read from: a few
+/// for the site's own coordinates and a few for the foot's last step.
+const END_ROUNDINGS: f64 = 64.0;
+
+/// **The arc of `net`, `carrier`'s, over `[lo, hi]`, cut from its bits**:
+/// the net split at each end inside its domain
+/// ([`geom::NurbsCurve3::split_at`], which keeps the parent's parameter),
+/// so the arc is the carrier's own net over the interval and every reader
+/// of the chord reads only that. With it, the ends it was cut at.
+///
+/// **An end a rounding off a knot is at that knot.** The two are then one
+/// point of the carrier, to the rounding of the end's own coordinates and
+/// parameter ([`END_ROUNDINGS`]), and a cut between them would leave a span
+/// of no length, which no reader can meter. A section's knot and a site
+/// meet so on an ordinary cut: an open conic's arc is halved at the vertex
+/// where the cut is symmetric about the cone's seam, and the seam crosses
+/// it there.
+///
 /// `None` where an end is no point, or the split refuses.
 fn cut_arc<T: Decide>(
-    net: &geom::NurbsCurve3<T>,
+    (carrier, net): (&geom::Curve3<T>, &geom::NurbsCurve3<T>),
     (lo, hi): (T, T),
-) -> Option<geom::NurbsCurve3<T>> {
+) -> Option<(geom::NurbsCurve3<T>, (T, T))> {
     let (d0, d1) = net.knot_values().domain();
-    let (a, b) = (lo.point_value()?, hi.point_value()?);
     let (e0, e1) = (d0.point_value()?, d1.point_value()?);
+    let knots: Vec<f64> = (net.knot_values().breakpoints())
+        .map(|k| k.point_value())
+        .collect::<Option<_>>()?;
+    // The end, moved onto the knot it is a rounding off, its derivative
+    // kept, and its value.
+    let at = |end: T| -> Option<(T, f64)> {
+        let value = end.point_value()?;
+        let near = knots
+            .iter()
+            .copied()
+            .min_by(|x, y| (x - value).abs().total_cmp(&(y - value).abs()))?;
+        let speed = carrier.deriv(end).norm().point_value()?;
+        let coordinates = (carrier.eval(end) - Point3::origin())
+            .norm()
+            .point_value()?;
+        let rounding =
+            END_ROUNDINGS * geom_core::running::UNIT_ROUNDOFF * (coordinates + speed * value.abs());
+        Some(if speed * (near - value).abs() <= rounding {
+            (end + T::from_f64(near - value), near)
+        } else {
+            (end, value)
+        })
+    };
+    let ((lo, a), (hi, b)) = (at(lo)?, at(hi)?);
     let mut piece = net.clone();
     if a > e0 {
         piece = piece.split_at(a).ok()?.1;
@@ -3546,7 +3582,7 @@ fn cut_arc<T: Decide>(
     if b < e1 {
         piece = piece.split_at(b).ok()?.0;
     }
-    Some(piece)
+    Some((piece, (lo, hi)))
 }
 
 /// **A section segment's chord curve**: the curve both of its chords
@@ -6337,7 +6373,9 @@ fn ring_in_run<T: geom_brep::ScalarLanes>(
             Ok(_) => Rung::Passes,
             Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
             Err(e) => match e.refusal() {
-                Ok(Refusal::Margin(diag)) => Rung::InBand(JoinError::Escalated { face: newf, diag }),
+                Ok(Refusal::Margin(diag)) => {
+                    Rung::InBand(JoinError::Escalated { face: newf, diag })
+                }
                 Ok(Refusal::InBand | Refusal::Unsettled) => Rung::Passes,
                 Ok(Refusal::Limit) => Rung::Blocked(ring_island_unread(newf, &surface)),
                 Err(_) => Rung::Aborts(Err(invariant(
@@ -6706,6 +6744,40 @@ mod tests {
     use geom_core::Tol;
 
     use geom_core::{Point3, Vec3};
+
+    /// **An end a rounding off a knot is cut at the knot**: the parabola
+    /// on `[0, 1]` with a knot at its middle, cut at an end one float
+    /// short of that knot and one past it, from either side, ends on it
+    /// and has a speed floor; an end a thousandth off it is cut where it
+    /// is. Red where the cut is always at the end: the floor is then zero.
+    #[test]
+    fn an_arc_is_cut_at_the_knot_its_end_is_a_rounding_off() {
+        let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
+        let whole = geom::NurbsCurve3::new(
+            geom_core::spline::Knots::from(knots.unwrap()),
+            vec![
+                Point3::new(-1.0, 1.0, 0.0),
+                Point3::new(0.0, -1.0, 0.0),
+                Point3::new(1.0, 1.0, 0.0),
+            ],
+            vec![1.0; 3],
+        )
+        .unwrap();
+        let net = whole.refine_knots(&[0.5]).unwrap();
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
+        let (under, over) = (0.5_f64.next_down(), 0.5_f64.next_up());
+        for (ends, cut) in [
+            ((under, 1.0), (0.5, 1.0)),
+            ((over, 1.0), (0.5, 1.0)),
+            ((0.0, under), (0.0, 0.5)),
+            ((0.0, over), (0.0, 0.5)),
+            ((0.499, 1.0), (0.499, 1.0)),
+        ] {
+            let (arc, at) = cut_arc((&carrier, &net), ends).unwrap();
+            assert_eq!((arc.knot_values().domain(), at), (cut, cut), "{ends:?}");
+            assert!(arc.speed_lower_bound().get() > 0.5, "{ends:?}");
+        }
+    }
 
     /// A body with one cylinder face (unit radius about z) and two
     /// vertices on the tilted section ellipse this fixture's own plane

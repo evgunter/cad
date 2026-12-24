@@ -266,8 +266,9 @@ pub fn accel_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> 
 /// A bound on the carrier's curvature over every `t`: zero on a line,
 /// `speed_hi / speed_lo²` on a conic, and `|C″|/|C′|²` from
 /// [`accel_hi`] and [`speed_range`]'s floor on a spiric (its minor
-/// radius) and a spline (the curvature `|C′ × C″|/|C′|³` is at most
-/// that). A floor not above zero is read as zero, so a spline whose
+/// radius) and a closed spline (the curvature `|C′ × C″|/|C′|³` is at
+/// most that), read piece by piece on a clamped one
+/// (`NurbsCurve3::curvature_upper_bound`). A floor not above zero is read as zero, so a spline whose
 /// floor certifies nothing (a cusp, or a hodograph near the origin,
 /// whose `f64` floor can read negative), or with a crease, bounds no
 /// finite curvature: infinite or NaN at `f64`, poison at `Interval` for
@@ -279,10 +280,8 @@ pub fn curvature_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
 }
 
 /// A bound on the carrier's curvature over the parameters `[t0, t1]`:
-/// [`curvature_hi`]'s, except on a spline, whose `|C″|` and floor are
-/// each read over the run alone
-/// ([`crate::NurbsCurve3::accel_upper_bound_over`], [`speed_between`]),
-/// and on a spiric, whose `|C″|` is read over the
+/// [`curvature_hi`]'s, except on a spline, read over the spans the run
+/// meets alone (`NurbsCurve3::curvature_upper_bound`), and on a spiric, whose `|C″|` is read over the
 /// run's window ([`crate::spiric_window_rate_bounds`], never more than the
 /// period's) against its minor radius. A crease costs only the runs not
 /// proved clear of it, so a spline with a crease bounds a finite
@@ -291,10 +290,7 @@ pub fn curvature_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
 /// the bound does not depend on the run.
 pub fn curvature_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> T {
     match Kind::of(carrier) {
-        Kind::Nurbs(n) => {
-            let floor = speed_between(carrier, run.0, run.1).0;
-            n.accel_upper_bound_over(run) / floor.get().max(T::zero()).powi(2)
-        }
+        Kind::Nurbs(n) => n.curvature_upper_bound(Some(run)),
         Kind::Spiric {
             major,
             minor,
@@ -394,7 +390,8 @@ impl<'a, T: SpanLocate> Kind<'a, T> {
         match *self {
             Self::Line(_) => T::zero(),
             Self::Conic(c) => c.curvature_hi(),
-            Self::Spiric { .. } | Self::Nurbs(_) | Self::Loop(_) => {
+            Self::Nurbs(n) => n.curvature_upper_bound(None),
+            Self::Spiric { .. } | Self::Loop(_) => {
                 self.accel_hi() / self.range().0.get().max(T::zero()).powi(2)
             }
         }

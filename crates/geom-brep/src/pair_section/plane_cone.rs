@@ -44,6 +44,7 @@
 //! coincidence, [`Coincident::ConeApex`]) wherever the section is the
 //! apex lane's.
 
+use crate::ConicArcError;
 use crate::intersect::SectionPoseRead;
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Decided, MarginDiag, Point3, Real, Sign, Vec3};

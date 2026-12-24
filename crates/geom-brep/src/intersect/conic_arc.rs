@@ -35,14 +35,13 @@
 //!
 //! # The arc
 //!
-//! **A parabola** (`K = 0`) is `X = L·μ²/cos²α`, `η = L·μ/cos²α` in the
-//! slope `μ = X/η` of the line from its vertex, and the parameter of a
-//! window end `P` is `μ = η·cos²α/L` at its height `η = (P − V)·v̂`. Over
-//! `[μ₀, μ₁]` that is one polynomial quadratic, `w = 1`, whose middle
-//! control point is the numerator's blossom, where the end tangents meet:
-//! one span on `[0, 1]` at any length. ([`ConicBranch::point`] and
-//! [`ConicBranch::slope_of`] read the same family
-//! `X = L·μ²/(K·μ² + cos²α)` on either conic.)
+//! **A parabola** is read in the slope `μ = X/η` of the line from its
+//! vertex, in which either conic is `X = L·μ²/d`, `η = L·μ/d` with
+//! `d = K·μ² + cos²α` ([`ConicBranch::point`]); a window end's `μ` is read
+//! at its height ([`ConicBranch::slope_of`]). Over `[μ₀, μ₁]` that is one
+//! rational quadratic on `[0, 1]`, whose middle control point is the
+//! numerator's blossom over the denominator's, where the end tangents
+//! meet. At `K = 0` its weights are all 1.
 //!
 //! **A hyperbola** is read in its hyperbolic parameter `t`:
 //! `X = −L·sinh²(t/2)/K`, `η = b·sinh t` (`b = |L|/(2·√|K|·cos α)`),
@@ -80,7 +79,19 @@
 //! [`SPAN_WEIGHT_MAX`]. The controls' weights run to `ρ` over the whole
 //! arc, each span's to 4, so **a reader reads the weights a span at a
 //! time**.
-
+//!
+//! **No span of either turns through more than a right angle**
+//! ([`cut_to_turn`]): one whose end tangents stand past it is halved at
+//! the middle of its knots, so the knots stay structure. A span's middle
+//! control stands where its end tangents meet, past the arc by an amount
+//! that grows with the turn, and what bounds a span by its controls (its
+//! box, the height it reaches, its pcurve's envelope) reads them there.
+//! At a right angle about the vertex of a plane along the axis the
+//! control stands `tan²α/2` of the vertex's own height nearer the apex's
+//! height, and of a parabola `sin²α`: short of the apex on any cone the
+//! arc turns so far on. The turn is the curve's own, so the cuts are the
+//! same wherever the body stands.
+//!
 //! # The window
 //!
 //! Each minted end is metered against the end it was given
@@ -90,12 +101,15 @@
 //! refuses too, although its ends are on the section.
 //!
 //! **A parabola decided Zero is a hyperbola or an ellipse whose `D` lies
-//! in the zero band**, minted with `K` taken as zero. At a given height
-//! the minted point and the section's stand apart by an amount that
-//! grows with `|η|` (the dropped `K·X²` term, `X` growing with `|η|`),
-//! so over a window it is greatest at the end of greatest `|η|`, one of
-//! the two ends, and the ends are metered: a window whose ends pass the
-//! meter has every point within it.
+//! in the zero band, and it is minted as that conic**: `K` is kept as it
+//! is computed, and taken as zero only where it is no more than its own
+//! rounding, or an enclosure that holds zero ([`ConeTilt::parabolic`]). So
+//! the arc is on the cone to rounding at any length, as a hyperbola's is.
+//! What the verdict drops is the rest of the section: the hyperbola's
+//! other branch, or the ellipse's far end. Both stand `|L/K|` off the
+//! vertex or further, so a region that reaches half of that is refused
+//! ([`ConicArcError::PastTheParabola`]) rather than answered with one
+//! branch.
 
 use core::num::NonZeroUsize;
 
@@ -116,6 +130,8 @@ geom_core::decisions! {
         Branch,
         /// A window's ends stand within the ratio its spans hold.
         SpanRatio,
+        /// A span turns through no more than a right angle.
+        SpanTurn,
         /// A window's end is on the conic.
         WindowOn,
         /// A window has a length.
@@ -165,7 +181,8 @@ pub struct OpenConicSection<T: Real> {
     /// The apex gap `δ`, and `δ` times the sign `σ` of `a·n`.
     delta: T,
     delta_sigma: T,
-    /// The tilt's closed form, its `K` zero exactly on a parabola.
+    /// The tilt's closed form, its `K` a parabola's own
+    /// ([`ConeTilt::parabolic`]).
     tilt: ConeTilt<T>,
 }
 
@@ -267,6 +284,10 @@ pub enum ConicArcError {
     /// not read under what [`MAX_SPANS`] spans hold: infinite, or an
     /// enclosure reaching that far.
     SpansUnsettled,
+    /// The section was decided a parabola, and over the region the conic
+    /// it is turns back (an ellipse) or has its other branch (a
+    /// hyperbola).
+    PastTheParabola,
     /// The NURBS constructor refused the minted net: at a point scalar a
     /// fault of the closed form, and at an enclosure a weight wider than
     /// a point, which a carrier does not hold yet
@@ -295,14 +316,25 @@ impl core::fmt::Display for ConicArcError {
             ),
             Self::EmptyWindow => write!(f, "the window's two ends are one point of the section"),
             Self::NotFinite => write!(f, "the open conic's closed form read a non-finite value"),
+            Self::PastTheParabola => write!(
+                f,
+                "the plane is within the tolerance of parallel to one of the cone's generators, \
+                 and over this region its section is no parabola: it turns back or has a second \
+                 branch"
+            ),
             Self::SpansUnsettled => write!(
                 f,
                 "the open conic's window is too long for its spans to be counted: how far \
                  apart its ends stand on the branch did not read as a finite ratio"
             ),
-            Self::Carrier(e) => {
-                write!(f, "the open conic's arc refused as a NURBS curve: {e}")
-            }
+            Self::Carrier(e) => match e.refusal() {
+                SplineError::CarrierWeightNotAPoint { .. } => write!(
+                    f,
+                    "a weight of its arc is an enclosure wider than a point, and a curve holds \
+                     its weights as single numbers"
+                ),
+                _ => write!(f, "its arc refused as a NURBS curve: {e}"),
+            },
         }
     }
 }
@@ -319,6 +351,7 @@ impl ConicArcError {
             | Self::WindowOffSection { .. }
             | Self::EmptyWindow
             | Self::NotFinite
+            | Self::PastTheParabola
             | Self::SpansUnsettled => geom_core::KERNEL_LIMIT_RECOURSE,
             Self::Carrier(e) => match e.refusal() {
                 SplineError::CarrierWeightNotAPoint { .. } => geom_core::NOT_YET_ENDING,
@@ -330,12 +363,29 @@ impl ConicArcError {
 
 impl std::error::Error for ConicArcError {}
 
-impl<T: Real> OpenConicSection<T> {
+impl<T: Decide> ConeTilt<T> {
+    /// The tilt of a section decided a parabola: its own `K`, or zero
+    /// where that is no more than the rounding of the two products `D`
+    /// is the difference of (module docs).
+    fn parabolic(self) -> Self {
+        let rounding = T::from_f64(8.0 * f64::EPSILON) * self.m.powi(2);
+        let past = |x: T| x.structure_ends().is_some_and(|x| x.lo() > 0.0);
+        if past(self.k - rounding) || past(T::zero() - self.k - rounding) {
+            self
+        } else {
+            Self {
+                k: T::zero(),
+                ..self
+            }
+        }
+    }
+}
+
+impl<T: Decide> OpenConicSection<T> {
     /// The section of the plane of unit normal `n` that stands `delta`
     /// off the apex `apex` of a cone at `tilt` (`δ`, the module docs'),
     /// whose conic-type discriminant has been decided zero
-    /// (`conic` the parabola, `K` taken as zero) or positive (the
-    /// hyperbola). `u` is the plane's in-plane axis direction
+    /// (`conic` the parabola) or positive (the hyperbola). `u` is the plane's in-plane axis direction
     /// ([`super::tilted_section_major`]).
     pub(super) fn new(
         conic: OpenConic,
@@ -345,10 +395,7 @@ impl<T: Real> OpenConicSection<T> {
         u: Vec3<T>,
     ) -> Self {
         let tilt = match conic {
-            OpenConic::Parabola => ConeTilt {
-                k: T::zero(),
-                ..tilt
-            },
+            OpenConic::Parabola => tilt.parabolic(),
             OpenConic::Hyperbola => tilt,
         };
         Self {
@@ -378,7 +425,9 @@ impl<T: Real> OpenConicSection<T> {
             tilt,
         }
     }
+}
 
+impl<T: Real> OpenConicSection<T> {
     /// Which conic the section is.
     #[must_use]
     pub fn conic(&self) -> OpenConic {
@@ -510,7 +559,11 @@ impl<T: Real> ConicBranch<T> {
     /// sum of like signs for `K ≤ 0`.
     #[must_use]
     pub fn slope_of(&self, p: Point3<T>) -> T {
-        let eta = self.frame.in_plane(p).1;
+        self.slope_at(self.frame.in_plane(p).1)
+    }
+
+    /// [`Self::slope_of`] at the height `eta`.
+    fn slope_at(&self, eta: T) -> T {
         let root = (self.l.powi(2) - T::from_f64(4.0) * self.k * eta.powi(2) * self.cos2).sqrt();
         // copysign-mint: asked — the slope quadratic's stable root, signed by the branch's L, whose
         // own vertex and frame were placed by the same δσ
@@ -549,7 +602,7 @@ impl<T: Real> ConicBranch<T> {
     /// The branch's point at the height `eta` from its vertex.
     fn at_height(&self, eta: T) -> Point3<T> {
         match self.conic {
-            OpenConic::Parabola => self.point(eta * self.cos2 / self.l),
+            OpenConic::Parabola => self.point(self.slope_at(eta)),
             OpenConic::Hyperbola => self.hyperbolic_point(self.half_exp_at(eta)),
         }
     }
@@ -564,59 +617,74 @@ impl<T: Real> ConicBranch<T> {
             + self.frame.v_ref() * (self.conjugate() * (e.powi(2) - T::one() / e.powi(2)) / two)
     }
 
-    /// The hyperbola's arc from `E₀ = e^{t₀/2}` to `E₁ = e^{t₁/2}` in
-    /// `spans` spans (module docs). `ρ` and each knot's `s` are read
-    /// ascending or descending by the sign of `(E₁/E₀)² − 1`, whose two
-    /// arms agree at zero.
-    fn hyperbolic_net(&self, e0: T, e1: T, spans: usize) -> ArcNet<T> {
+    /// The hyperbola's arc from `E₀ = e^{t₀/2}` to `E₁ = e^{t₁/2}` as its
+    /// blossom over the knots `0..=last` (module docs): at two knots, the
+    /// control point between them and its weight. `ρ` and each knot's `s`
+    /// are read ascending or descending by the sign of `(E₁/E₀)² − 1`,
+    /// whose two arms agree at zero.
+    fn hyperbolic_blossom(&self, e0: T, e1: T, last: T) -> impl Fn(T, T) -> (Point3<T>, T) + '_ {
         let (one, two) = (T::one(), T::from_f64(2.0));
         let (start, ratio) = (e0.powi(2), (e1 / e0).powi(2));
         let rise = ratio - one;
         let growth = rise.select_le_zero(one / ratio, ratio) - one;
-        let mut knots = vec![T::zero()];
-        let mut at = T::zero();
-        for _ in 0..spans {
-            at = at * T::from_f64(SPAN_RATIO) + one;
-            knots.push(at);
-        }
-        // Each knot's `s`: over the start's, and its own.
-        let read: Vec<(T, T)> = knots
-            .iter()
-            .map(|k| {
-                let grown = one + growth * (*k / at);
-                (grown, rise.select_le_zero(start / grown, start * grown))
-            })
-            .collect();
-        let mut control = vec![self.hyperbolic_point(e0)];
-        let mut weights = vec![one];
-        for w in read.windows(2) {
-            let ((g0, s0), (g1, s1)) = (w[0], w[1]);
+        // A knot's `s`: over the start's, and its own.
+        let read = move |k: T| {
+            let grown = one + growth * (k / last);
+            (grown, rise.select_le_zero(start / grown, start * grown))
+        };
+        move |k0, k1| {
+            let ((g0, s0), (g1, s1)) = (read(k0), read(k1));
             let sum = s0 + s1;
             let x = T::zero() - self.l * (s0 - one) * (s1 - one) / (two * self.k * sum);
             let eta = self.conjugate() * (s0 * s1 - one) / sum;
-            control.push(self.frame.origin() + self.frame.u_ref() * x + self.frame.v_ref() * eta);
-            weights.push((g0 + g1) / two);
-        }
-        control.push(self.hyperbolic_point(e1));
-        weights.push(one + growth);
-        ArcNet {
-            knots,
-            control,
-            weights,
+            (self.in_plane(x, eta), (g0 + g1) / two)
         }
     }
 
-    /// The parabola's arc over `[μ₀, μ₁]`, one span: the numerator's
-    /// blossom over the denominator's, `cos²α`, at unit weight.
-    fn parabolic_net(&self, m0: T, m1: T) -> ArcNet<T> {
-        let shoulder = self.frame.origin()
-            + self.frame.u_ref() * (self.l * m0 * m1 / self.cos2)
-            + self.frame.v_ref() * (self.l * (m0 + m1) * T::from_f64(0.5) / self.cos2);
-        ArcNet {
-            knots: vec![T::zero(), T::one()],
-            control: vec![self.point(m0), shoulder, self.point(m1)],
-            weights: vec![T::one(); 3],
+    /// The parabola's arc over the slopes `[μ₀, μ₁]` as its blossom over
+    /// the knots `[0, 1]`, linear in the slope: the numerator's over the
+    /// denominator's, `K·μμ′ + cos²α`, whose weight is that over `cos²α`,
+    /// one exactly where `K` is zero.
+    fn parabolic_blossom(&self, m0: T, m1: T) -> impl Fn(T, T) -> (Point3<T>, T) + '_ {
+        let slope = move |k: T| m0 + (m1 - m0) * k;
+        move |k0, k1| {
+            let (a, b) = (slope(k0), slope(k1));
+            let d = self.k * a * b + self.cos2;
+            let eta = self.l * (a + b) * T::from_f64(0.5) / d;
+            (
+                self.in_plane(self.l * a * b / d, eta),
+                T::one() + self.k * a * b / self.cos2,
+            )
         }
+    }
+
+    /// The section plane's point at `X` and `η` from the vertex.
+    fn in_plane(&self, x: T, eta: T) -> Point3<T> {
+        self.frame.origin() + self.frame.u_ref() * x + self.frame.v_ref() * eta
+    }
+}
+
+/// The net over `knots`, each once, of the quadratic whose blossom is
+/// `blossom`: a control at each pair of neighbouring knots, between the
+/// arc's own two ends.
+fn net_over<T: Real>(
+    knots: Vec<T>,
+    ends: (Point3<T>, Point3<T>),
+    blossom: impl Fn(T, T) -> (Point3<T>, T),
+) -> ArcNet<T> {
+    let (first, last) = (knots[0], knots[knots.len() - 1]);
+    let (mut control, mut weights) = (vec![ends.0], vec![blossom(first, first).1]);
+    for k in knots.windows(2) {
+        let (p, w) = blossom(k[0], k[1]);
+        control.push(p);
+        weights.push(w);
+    }
+    control.push(ends.1);
+    weights.push(blossom(last, last).1);
+    ArcNet {
+        knots,
+        control,
+        weights,
     }
 }
 
@@ -643,7 +711,8 @@ impl<T: Decide> ConicBranch<T> {
     /// # Errors
     ///
     /// [`Self::arc`]'s: at `f64` a window whose ends the closed form does
-    /// not read to the band, at an enclosure one too wide to decide.
+    /// not read to the band, at an enclosure one too wide to decide. And
+    /// [`ConicArcError::PastTheParabola`].
     pub fn arc_over(
         &self,
         region: crate::ExtentBall<T>,
@@ -673,6 +742,16 @@ impl<T: Decide> ConicBranch<T> {
             return None;
         }
         let depth = depth.max(T::zero());
+        // The one branch of a parabola stands for the whole section only
+        // short of where the conic it is turns back or has its other
+        // branch (module docs).
+        if self.conic == OpenConic::Parabola {
+            let bend = self.k.abs() * (x.abs() + r) * T::from_f64(2.0);
+            let short = self.l.abs() - bend;
+            if !short.structure_ends().is_some_and(|x| x.lo() > 0.0) {
+                return Some(Err(ConicArcError::PastTheParabola));
+            }
+        }
         let half = (self.l.abs() * depth - self.k * depth.powi(2)).sqrt() / self.cos2.sqrt();
         let (lo, hi) = ((y - r).max(T::zero() - half), (y + r).min(half));
         if clear(hi - lo) {
@@ -683,8 +762,7 @@ impl<T: Decide> ConicBranch<T> {
 
     /// **The arc of the branch from `from` to `to`** (module docs): a
     /// degree-2 rational `Curve3::Nurbs` on simple inner knots, from the
-    /// branch's point at `from`'s height to its point at `to`'s, its
-    /// domain `[0, 1]` where it is one span.
+    /// branch's point at `from`'s height to its point at `to`'s.
     ///
     /// # Errors
     ///
@@ -702,22 +780,29 @@ impl<T: Decide> ConicBranch<T> {
         let net = match self.conic {
             OpenConic::Parabola => {
                 let (m0, m1) = (self.slope_of(from), self.slope_of(to));
-                window_on((from, to), (self.point(m0), self.point(m1)), band)?;
-                self.parabolic_net(m0, m1)
+                let ends = (self.point(m0), self.point(m1));
+                window_on((from, to), ends, band)?;
+                let blossom = self.parabolic_blossom(m0, m1);
+                let knots = cut_to_turn(vec![T::zero(), T::one()], &blossom);
+                net_over(knots, ends, blossom)
             }
             OpenConic::Hyperbola => {
                 let (e0, e1) = (self.half_exp(from), self.half_exp(to));
                 if !(e0.is_bounded() && e1.is_bounded()) {
                     return Err(ConicArcError::NotFinite);
                 }
-                window_on(
-                    (from, to),
-                    (self.hyperbolic_point(e0), self.hyperbolic_point(e1)),
-                    band,
-                )?;
+                let ends = (self.hyperbolic_point(e0), self.hyperbolic_point(e1));
+                window_on((from, to), ends, band)?;
                 let ratio = (e1 / e0).powi(2);
-                let spans = spans_to_settle(ratio.max(T::one() / ratio))?;
-                self.hyperbolic_net(e0, e1, spans)
+                let mut knots = vec![T::zero()];
+                let mut last = T::zero();
+                for _ in 0..spans_to_settle(ratio.max(T::one() / ratio))? {
+                    last = last * T::from_f64(SPAN_RATIO) + T::one();
+                    knots.push(last);
+                }
+                let blossom = self.hyperbolic_blossom(e0, e1, last);
+                let knots = cut_to_turn(knots, &blossom);
+                net_over(knots, ends, blossom)
             }
         };
         let ArcNet {
@@ -783,6 +868,48 @@ fn spans_to_settle<T: Decide>(mut ratio: T) -> Result<usize, ConicArcError> {
         spans += 1;
     }
     Ok(spans)
+}
+
+/// **`knots` with every span halved until it turns through no more than a
+/// right angle** (module docs), read between the span's two end tangents,
+/// which its middle control point carries. No span is halved past
+/// [`MAX_SPANS`] of them.
+///
+/// The halving is a heuristic's choice on the sign alone (ledger row F36),
+/// and the knots it puts in are dyadic parts of the ones it is given:
+/// structure, as they are. **At a tie, and where an enclosure does not
+/// settle the turn, the span is left whole**: sound, since a knot put into
+/// the arc moves no point of it.
+fn cut_to_turn<T: Decide>(knots: Vec<T>, blossom: &impl Fn(T, T) -> (Point3<T>, T)) -> Vec<T> {
+    let turns_past = |a: T, b: T| {
+        use geom_core::k_stats::Pick;
+        let (p, middle, q) = (blossom(a, a).0, blossom(a, b).0, blossom(b, b).0);
+        let (leave, arrive) = ((middle - p).normalize(), (q - middle).normalize());
+        matches!(
+            geom_core::k_stats::choose(
+                ConicArcRead::SpanTurn,
+                Margin::of(T::zero() - leave.dot(arrive)),
+                "F36",
+            ),
+            Pick::Positive
+        )
+    };
+    let mut due: Vec<T> = knots.into_iter().rev().collect();
+    let mut cut = Vec::with_capacity(due.len());
+    let Some(mut from) = due.pop() else {
+        return cut;
+    };
+    cut.push(from);
+    while let Some(&to) = due.last() {
+        if cut.len() + due.len() <= MAX_SPANS && turns_past(from, to) {
+            due.push(geom::mid_param(from, to));
+        } else {
+            cut.push(to);
+            due.pop();
+            from = to;
+        }
+    }
+    cut
 }
 
 /// The window's ends `given` against the branch's points `read` at their
