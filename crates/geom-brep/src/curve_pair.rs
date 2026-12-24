@@ -242,8 +242,10 @@ pub struct Meetings<T: geom_core::Real> {
     /// meeting listed answers for it. They share the run whichever way
     /// that end is read. Whether they also meet at it is a second question,
     /// and open: a reader that answers for the whole of their meeting
-    /// refuses on this. `None` where every meeting is listed, and where
-    /// there is no run, which such an end refuses ([`MeetRefusal`]).
+    /// refuses on this. Two lines meet nowhere but on their run, and there
+    /// it says only that one of the run's two ends is open. `None` where
+    /// all four ends are decided, and where there is no run, which such an
+    /// end refuses ([`MeetRefusal`]).
     pub undecided: Option<MeetFault>,
 }
 
