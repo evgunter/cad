@@ -32,10 +32,8 @@ those readings merged, none of the page's tests certified, and both of the
 corner's axes are tangent to the other surface. The same bodies need its
 causes 7, 8 and 10 as well.
 
-**`A ∪ B` holds another contact**, measured on PR 10175's branch at four of
-the row's tilts. Its two walls are refused at the same node with the same arm,
-but their corners lie on the two sides of `B`'s cut plane and overlap in no
-sector: each holds one half of the ruling, and tier 3 keeps two tied edges
-there and no tied faces. `B ∖ A` keeps the tied faces, both rims decided, at
-each of the four. A plane against a cylinder is refused at the node in every
-one of those `B ∖ A` as well, and in `A ∪ B` at `(0.45, 0.5)`.
+**`A ∪ B` holds another contact**
+(`the-tangent-rods-union-keeps-two-tied-edges-and-its-walls-are-parted-by-nothing`).
+With PR 10402, which reads the plane against the cylinder at the node, this
+pair is the only one left refused in `B ∖ A` at tilts (0, 0.3), (0.45, 0.5),
+(0.3, −0.4) and (0.5, 0.2). Tier 3 keeps its side at each, both rims decided.
