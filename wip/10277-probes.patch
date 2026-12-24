@@ -1,0 +1,53 @@
+diff --git a/crates/editor-core/tests/coincidence_door.rs b/crates/editor-core/tests/coincidence_door.rs
+index 44ed13495f5..aee045a23b0 100644
+--- a/crates/editor-core/tests/coincidence_door.rs
++++ b/crates/editor-core/tests/coincidence_door.rs
+@@ -4749,3 +4749,19 @@ fn a_parts_wall_names_are_not_read_against_the_hosts_circle() {
+         "read through the instance, the halves are the part's, and two"
+     );
+ }
++
++#[test]
++fn ux_dump() {
++    for name in ["boss_tangent_by_value", "die_composed", "die_composed_tour"] {
++        let cd = crate::corpus::documents()
++            .into_iter()
++            .find(|cd| cd.name == name)
++            .unwrap_or_else(crate::corpus::boss_tangent_by_value::document);
++        let ev = run(&cd.doc);
++        for &node in &ev.order {
++            for row in ev.value(node).map(|v| v.coincidences.to_vec()).unwrap_or_default() {
++                println!("UXROW {name} {node:?} {:?} {:?} {:?} {:?}", row.relation, row.site, row.margin, row.cells);
++            }
++        }
++    }
++}
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 52830770f95..135c4f562b5 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -537,7 +537,7 @@ pub(super) fn pend(pending: &mut Vec<PendingRow>, row: PendingRow) -> usize {
+     match pending.iter().position(same) {
+         Some(k) => {
+             let kept = &mut pending[k];
+-            if kept.margin.is_none() && kept.minted != Some(Inside::Crosses) {
++            if kept.margin.is_none() && (kept.minted != Some(Inside::Crosses) || std::env::var_os("UX_MAIN").is_some()) {
+                 kept.margin = row.margin;
+             }
+             k
+@@ -1261,6 +1261,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
+                 };
+                 match at {
+                     Stands::In(inside) => {
++if matches!(inside, Inside::Crosses) && !edge_covers(x, x_is, &edge, face, declared).is_empty() { panic!("UXCOVERED curved crossing"); }
+                         let w = split_logged(
+                             x,
+                             x_is,
+@@ -1870,6 +1871,7 @@ fn split_at_crossing<T: Decide + crate::props::AtRestPolicy>(
+ ) -> Result<(VertexKey, EdgeKey), BooleanError> {
+     let (w, child) = match at {
+         Stands::In(inside) => {
++if matches!(inside, Inside::Crosses) && !edge_covers(x, x_is, edge, face, declared).is_empty() { panic!("UXCOVERED planar crossing"); }
+             let (w, child) =
+                 split_at(x, x_is, edge_key, t, super::Cell::Face(face), tol, contacts)?;
+             push_minted_in(contacts, x_is, w, face, inside);
