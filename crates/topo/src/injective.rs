@@ -28124,7 +28124,10 @@ fn first_order(
                     // Where order one does not certify, order two: across the
                     // tangent side the two part by the sine, along it by tier
                     // 3's fact.
-                    .or_else(|| tangent_side(of, &on, p, None, node.zip(extent)?, band))
+                    .or_else(|| {
+                        let at = node.zip(extent);
+                        at.and_then(|at| tangent_side(of, &on, p, None, at, band))
+                    })
                     // A sheet from its apex alone, its radius cancelled, held
                     // to tier 3's facts alike.
                     .or_else(|| signed_from_apex(of, sep, psi, p, band))
@@ -28362,7 +28365,7 @@ fn first_order(
         across_x.as_ref().map(Presentation::pieces),
         across_y.as_ref().map(Presentation::pieces),
     );
-    if second_readings_part(&qxs, &qys, ax.as_deref(), ay.as_deref(), &parted) {
+    if second_readings_part(&qxs, &qys, ax.as_deref(), ay.as_deref(), parted) {
         return Outcome::Certified { corner: true };
     }
     // A piece whose zero is a shared vertex alone, beside a shared edge:
@@ -28608,8 +28611,8 @@ fn pieces_parted(
 /// near half is read by the height of each point over its foot. Cut along the
 /// column, every foot is on the half's own edge, whose fact is asked. Along any
 /// other ray some points of the near half would stand over the far edge, which
-/// may have no fact. It is the argument that asks for the column, and no pair:
-/// the bisector would part the same ones and a few more (below).
+/// may have no fact. It is the argument that asks for the column:
+/// neither ray parts every pair the other does.
 ///
 /// **What is conceded is one reading's**, within ε: under the curve the depth
 /// of the point's foot, under a plane the corner it moved. A point over `V`
