@@ -23,16 +23,16 @@ Off `attempts/pair-walk` (95f4a40c05), whose cure takes away the parting that
 most of these documents meet first, with the draw of its review
 (`review_10503_members.rs`: two or three prisms and rods on a lattice, one
 corner coordinate moved by the box, six leaves at the most). 360 documents,
-321 of them read.
+352 of them read.
 
 | Where the leaf first parts | Documents |
 |---|---|
-| `LinkRead::Wedge` at the witness, `LinkRead::Arc` at the leaf | 18 |
-| a face's boundary pass in `solid_contain` (`PolygonBoundary` or `OnPlane`, against `PolygonSegment`) | 3 |
+| `LinkRead::Wedge` at the witness, `LinkRead::Arc` at the leaf | 21 |
+| a face's boundary pass in `solid_contain` (`PolygonBoundary` or `OnPlane`, against `PolygonSegment`) | 5 |
 | elsewhere (`FarShortOfATurn`, `ChartIncidence`) | 2 |
 
-**One of the 23 is a real turn by its bodies**: in 2:16 every member sampled
-of the leaf builds another body than the witness. In the other 22 none does.
+**One of the 28 is a real turn by its bodies**: in 2:16 every member sampled
+of the leaf builds another body than the witness. In the other 27 none does.
 
 **The pose** is 1:1 of that draw, a union. The leaf's cone reads every
 sector's plane as the witness does. The crossing of its first reference's arc
@@ -54,7 +54,7 @@ it:
   drawn cone against its exact oracle.
 - **A question no reference answers, where only the enclosure lost the
   crossing, leaves an escalation** (`LinkRead::MeetStraddle`). Ten of the 18
-  documents hold a leaf where `cone_classes` reads nothing and the build goes
+  documents looked at one by one hold a leaf where `cone_classes` reads nothing and the build goes
   on with the vertex unread. With nothing on the record such a leaf parts,
   which is final. It is now split.
 

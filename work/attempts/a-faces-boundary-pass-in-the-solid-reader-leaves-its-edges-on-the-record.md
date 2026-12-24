@@ -18,20 +18,20 @@ the next face, so the leaf's record is short of the edges its witness read. The
 point's side is then answered (`SolidPointRead::Read`), and no escalation
 stands on the leaf: it parts, which is final.
 
-**Three of 321 documents drawn part so**, off `attempts/pair-walk`
+**Five of 352 documents drawn part so**, off `attempts/pair-walk`
 (95f4a40c05) with the draw of its review (`review_10503_members.rs`; the
 measure is in
 `a-vertexs-edges-are-read-against-a-gathered-cone-step-by-step-on-the-record`):
 
 | Document | Witness | Leaf |
 |---|---|---|
-| 3:90 (a cut), 3:101 (a union) | `PolygonBoundary` Positive | the next edge's `PolygonSegment` |
+| 1:106, 1:109 (intersections), 3:90 (a cut), 3:101 (a union) | `PolygonBoundary` Positive | the next edge's `PolygonSegment` |
 | 3:78 (a union) | `OnPlane` Negative, the next face's | `PolygonSegment` Positive, an edge of this one |
 
-No member sampled of any of the three builds another body than the witness.
+No member sampled of any of the five builds another body than the witness.
 In 3:78 the leaf leaves the point's elevation off one face undecided, and asks
 whether its foot is in that face (`face_holds`' in-band arm), where the witness
-reads it off the plane. In the first two the same face is read less far.
+reads it off the plane. In the other four the same face is read less far.
 
 **The question is one**: whether the point is on the solid's boundary, inside
 or outside. The rays after the pass are already behind the reader door, and
