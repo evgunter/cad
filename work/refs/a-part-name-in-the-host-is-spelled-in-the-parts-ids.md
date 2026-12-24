@@ -2,10 +2,12 @@
 id: a-part-name-in-the-host-is-spelled-in-the-parts-ids
 kind: issue
 title: A part's name enters the host verbatim, so its node id is the part's, read by host doors as the host's
-status: open
+status: closed
 priority: P1
 opened: 2026-10-23
 cost: M
+closed: 2026-12-24
+pr: 10367
 ---
 
 
@@ -157,22 +159,8 @@ load door, the resolver, the appearance pass, split, inline, the delete by
 continuation, the takeover, the words of a name read at a node, and in
 the viewer the marks, the node panel, the selection and the datum tool.
 
-What it leaves:
+What it leaves is in `work/refs/what-is-still-said-or-offered-as-the-hosts-of-a-parts-name.md`.
 
-- `Doc::spoken_name` is still given no read (the section above), so a
-  refusal can say a copy's face as the host's.
-- A boolean over a copy of an assembled part spells the part's read in
-  the host's own level, so no reader can tell whose it is
-  (`work/refs/a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read.md`).
-- A part that holds an older version of itself is not refused, and in one
-  case of it the rule is wrong (`Doc::spelled_at` says which).
-- A split still records no crossing whose outer side is a part's name
-  (the coverage cost above).
-- The offers beside a vanished name (`resolve/mod.rs`, `merge_offers`,
-  `rebind_suggestions`, and the cascade walk's `lookup`) look a name up in
-  every table of the run, so one spelled alike in the host and in a copy
-  can be offered, or taken for present, from the other. An offer binds
-  nothing by itself.
-- A name read in a split half or a mirror of an instance's copy is
-  refused by split where the cut takes the instance
-  (`refactor.rs`, `home`), as before.
+## Closed (2026-12-24, PR 10367)
+
+Every door that reads a name's ids first asks whose the name is where it is read (`ReadIn::whose`). Deleting a feature of the host strands no name of a copy's, and the saved file opens with the copy's fillet in place.

@@ -4810,3 +4810,18 @@ review, and my own read of the fixes and of the merge with PR 10323).
   `main-red-a-try-builds-exactly-where-the-door-does-costs-three-seconds-in-the-fast-set`
   (P1): a test of PR 10309 is over the fast set's cost bar, and reds the kernel
   job of any PR that runs sweep's library tests.
+
+**2026-12-24 10:20Z. A copy's names outlive the host's features** (PR 10367; two full
+reviews, and my own read of the fixes).
+
+- **Class: a question asked of the present document that is about the past.** A
+  part's name was told from the host's by whether an instance is in reach *now*,
+  so the answer changed when the copy went, or the read moved. It is asked of the
+  name and of where it is read, and has one home.
+- **What the mint log lacks is a part's.** So the load door takes such a file,
+  where it refused it, and what reads the name says that it is stranded. No
+  ratified text says otherwise (`IDENTITY.md` calls such an id foreign).
+- **Two reviews paid here**: each found faults that the other did not, and one
+  reviewer's random comparison of two hosts found two more in the fixes.
+- A guard that no document can be found to decide comes out, and does not stay
+  "to be safe".
