@@ -88,6 +88,16 @@ impl Predicate {
     }
 }
 
+/// [`Predicate::UNNAMED`]: what a roster that fills a refusal's fields by
+/// default (`strum::EnumIter`) holds.
+impl Default for Predicate {
+    fn default() -> Self {
+        Self::UNNAMED
+    }
+}
+
+impl crate::scalar_map::HoldsNoScalar for Predicate {}
+
 impl fmt::Debug for Predicate {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Debug::fmt(self.key, f)
