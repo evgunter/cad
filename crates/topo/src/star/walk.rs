@@ -230,8 +230,6 @@ impl<T: Decide> Sector<T> {
     /// The directions the corner from `end` to `start` is divided at,
     /// clear of `around` ([`dividers`]), from its end: turned from the
     /// start about the face's normal, or at a cone's apex round its axis.
-    /// What stands within the band's zero of the face over the corner's
-    /// length lies along it, and a divider reads clear from the band's end.
     fn divided(
         &self,
         end: Vec3<T>,
@@ -240,7 +238,6 @@ impl<T: Decide> Sector<T> {
         band: Band,
     ) -> Option<Vec<Vec3<T>>> {
         let reach = self.seam.length().middle()?;
-        let read = (band.zero() / reach, band.escalate() / reach);
         let ray = |angle: f64| {
             // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
             //   place: the turn a divider was placed at, any of which divides the corner
@@ -253,7 +250,7 @@ impl<T: Decide> Sector<T> {
             }
         };
         Some(
-            dividers(around, ray, end, read)?
+            dividers(around, ray, end, (reach, band))?
                 .into_iter()
                 .map(ray)
                 .collect(),
@@ -458,11 +455,15 @@ impl<T: Decide> Star<T> {
     }
 
     /// **The star's corners divided clear of what they are read
-    /// against** ([`super::place`]): every corner the walk cut is cut
-    /// again, clear of `around` and of the star's own edges and faces. A
+    /// against** ([`super::place`]): where the side of any of the walks'
+    /// dividers is in doubt of `around` or of the star's own edges and
+    /// faces, every corner the walk cut is cut again, clear of them. A
     /// reader calls it before it refines, whose cuts are the datums' own.
     pub(crate) fn place(&mut self, around: &Around, band: Band) {
         let around = around.clone().with(self);
+        if !around.doubted(band) {
+            return;
+        }
         let n = self.bounds.len();
         let (mut bounds, mut sectors) = (Vec::with_capacity(n), Vec::with_capacity(n));
         let mut k = 0;

@@ -495,13 +495,13 @@ pub(super) fn build_sectors<T: crate::props::AtRestPolicy>(
     operand: Operand,
     vertex: VertexKey,
     tips: &SlitTips,
-    pierced: Vec3<T::Value>,
+    pierced: &Around,
     datums: &[Datum<T>],
     band: Band,
 ) -> Result<Vec<BoolSector<T>>, BooleanError> {
     let refused = |fault| star_fault(fault, operand, vertex, band);
     let mut star = Star::walk(body, vertex, tips, band).map_err(refused)?;
-    star.place(&Around::plane(pierced), band);
+    star.place(pierced, band);
     star.refine(datums, band).map_err(refused)?;
     Ok(BoolSector::of_star(&star, body, operand, band))
 }
