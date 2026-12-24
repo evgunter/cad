@@ -875,6 +875,26 @@ impl<T: Decide> WedgeWalk<'_, T> {
         band: Band,
     ) -> Result<Option<Crossed>, ContactRefusal> {
         use crate::contact::Contact;
+        // PROTOTYPE: two walls of one screw meet at one angle all along
+        // their helix, and a plane square to the axis crosses every wall
+        // (its normal's part across the axis is the flat section's speed
+        // by the climb, never zero): the stations' class is the walk's.
+        let screw = |s: &geom::Surface<T>| s.spline_chart().and_then(|n| n.screw());
+        let square = |s: &geom::Surface<T>| {
+            let geom::Surface::Plane { frame } = s else { return false };
+            let a: geom_core::Vec3<T> = frame.axis();
+            a.x.point_value() == Some(0.0) && a.y.point_value() == Some(0.0)
+        };
+        if !tangency
+            && match (screw(self.plus.surface), screw(self.minus.surface)) {
+                (Some(a), Some(b)) => a.axis == b.axis && a.rate == b.rate,
+                (Some(_), None) => square(self.minus.surface),
+                (None, Some(_)) => square(self.plus.surface),
+                (None, None) => false,
+            }
+        {
+            return Ok(None);
+        }
         let span = |cause| {
             ContactRefusal::Wedge(WedgeRefusal::InBand(WedgeEscalation::at(
                 WedgeRung::Span,

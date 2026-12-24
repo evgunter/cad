@@ -1216,7 +1216,11 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
             let Some(chart) = s.spline_chart() else {
                 unreachable!("a spline surface has a spline chart")
             };
-            let trim = bezier_cells(&chart.value_view()).and_then(|cells| {
+            // PROTOTYPE: a screw's trim of one loop reads its arms off one
+            // span, and no other cell.
+            let on_chart = chart.value_view();
+            let one = on_chart.screw_span().filter(|_| f.loops().count() == 1);
+            let trim = bezier_cells(one.as_ref().unwrap_or(&on_chart)).and_then(|cells| {
                 Trim::of(body, face, chart, &cells, PIECE_VISITS, band).map(|t| (cells, t))
             });
             match trim {

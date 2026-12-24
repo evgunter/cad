@@ -270,7 +270,7 @@ fn read_capped<T: Decide>(
             match trim.place(&near, Rect::point(u, v), band) {
                 Side::In => return Reading::In(Foot { uv: (u, v), margin }),
                 Side::Out => return Reading::Out,
-                Side::Near(_) => {}
+                Side::Near(why) => return Reading::Unsettled(why.in_band()),
             }
         }
     }
