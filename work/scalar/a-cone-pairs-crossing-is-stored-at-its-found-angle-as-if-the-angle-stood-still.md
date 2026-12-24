@@ -5,7 +5,7 @@ title: A cone pair's crossing is stored at its found angle with that angle's mot
 status: open
 opened: 2026-12-24
 parent: from-computed-claims-a-zero-tangent-at-a-dual
-priority: P1
+priority: P2
 cost: M
 ---
 
@@ -15,6 +15,10 @@ Found by `scalar/a-place-enters-as-a-place-2`, reading `crates/geom-brep/src/pai
 `RuledCone::crossing(phi)` reads the ruling at `Cell::at(phi)`, where `phi: f64` is the angle at which the sweep isolated the discriminant's double root. The crossing's point, normal and two lines are formed there at `T`. The surfaces' tangents are carried and the angle's is zero, so at a dual the point moves as if its ruling stood still on the cone.
 
 **It is stored.** `Nodes::read` (`pair_section/cones.rs`) makes it a `SectionNode<T>`. `topo`'s `mint_node` (`boolean/vtxfac.rs`, `let point = node.point`) mints the node's ring vertices there, and `node_near` (`offset_derive.rs`) returns the point to an offset. The other readers found decide (`node_side`, `placed`, `nodes_clear`, `wall_sense`, `read_site`) or name a ray.
+
+**No dual stores it today.** Run on 2026-12-24: the cone and the rod of `crates/sweep/tests/a_rod_crossing_a_cones_side_at_a_tangency.rs`, tangent at `(0.5, 1, 0)`, the rod turned in the tangent plane by 0 and by 0.6, each in union, intersection and subtraction. At `f64` all six build and store a vertex at the node. At `Dual64`, with the rod turning about the cone's axis, all six refuse: `GermSectionUnbuilt { why: Carry(NoLane { scalar: "dual" }) }`, since the arcs through a crossing need the march, which a dual does not have. So a stackup over such a body gets a refusal by name and no number. The other storing reader, `node_near`, needs no march, but it reads a body that already has such a node, and the boolean builds none at a dual (by reading; not run).
+
+P2 for that reason: no wrong number can be reported now. Whatever gives a dual these arcs makes this a wrong derivative with nothing to catch it, so that unit waits on this row.
 
 **The angle has a closed form, so no door is needed.** At a crossing the two surfaces share a tangent plane. Its unit normal `n` meets two linear conditions, one from each surface:
 
