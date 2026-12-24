@@ -989,3 +989,4 @@ fn a_heads_stop_says_whether_it_ended_past_the_band() {
         assert_eq!(got, HeadStop::Past(by), "a foot of neither side");
     }
 }
+include!("review_probes.rs");
