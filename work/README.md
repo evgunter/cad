@@ -310,9 +310,10 @@ Whatever the track cannot finish by itself is taken to stay as it is, so
 a row parked on another program's row, a program, a PR number, a
 deferred row or an open ruling is not counted, and neither is a row that
 waits on one of those through a chain. A row in flight, deferred or
-closed is not a claim on the next sitting's attention, and while a sitting in general dispatches only P0
-and P1 rows (a sitting ends when they are done,
-`memories/orchestration-model.md`), neither is a row at P2 or below
+closed is not a claim on the next sitting's attention, and while a
+sitting in general dispatches only P0 and P1 rows (a sitting ends when
+they are done, `memories/orchestration-model.md`), neither is a
+row at P2 or below
 (Ev, in chat, 2026-11-02). So a track may carry any tail behind a
 P0 and P1 slate within budget; if the sitting rule changes, the
 measure changes with it (`SITTING_BANDS` in `scripts/work.py`). An
@@ -545,8 +546,9 @@ each check-in and before bringing main into its branch.
 - **Programs** — one row per program, in board order (Priority). The
   band columns count live rows; `load` is the weight of the track's
   P0, P1 and unbanded rows that are dispatchable, or that its own work
-  will unblock, against its budget, bold when over (Track size); the status columns count
-  rows per item status; `status` is the program's own.
+  will unblock, against its budget, bold when over (Track size); the
+  status columns count rows per item status; `status` is the program's
+  own.
 - **One section per program** — its live rows, by band.
 - **Blocked** — every live row with a `blocked_on`, and what it
   waits on.
