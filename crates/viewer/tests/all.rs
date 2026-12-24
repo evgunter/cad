@@ -70,6 +70,9 @@ mod assembly_walk;
 mod assertion_tool;
 #[path = "blend_authoring.rs"]
 mod blend_authoring;
+#[cfg(feature = "app")]
+#[path = "blend_remedy.rs"]
+mod blend_remedy;
 #[path = "bundle_editor.rs"]
 mod bundle_editor;
 #[path = "camera_ops.rs"]
@@ -84,6 +87,8 @@ mod certify_reads_review;
 mod chrome_labels;
 #[path = "clearance_consumer.rs"]
 mod clearance_consumer;
+#[path = "combine_offers.rs"]
+mod combine_offers;
 #[path = "combine_ops.rs"]
 mod combine_ops;
 #[path = "controls_guide.rs"]
@@ -198,6 +203,8 @@ mod review_9783;
 mod review_9783_delta;
 #[path = "review_bundle_editor_r2.rs"]
 mod review_bundle_editor_r2;
+#[path = "review_combine_offers.rs"]
+mod review_combine_offers;
 #[path = "review_intent_e_r1.rs"]
 mod review_intent_e_r1;
 
@@ -225,6 +232,8 @@ mod one_reader_review;
 mod open_on_selection;
 #[path = "open_on_selection_review.rs"]
 mod open_on_selection_review;
+#[path = "outline_held.rs"]
+mod outline_held;
 #[path = "panel_display.rs"]
 mod panel_display;
 #[path = "panel_edits.rs"]
@@ -279,6 +288,8 @@ mod requirement_broken;
 mod requirement_broken_review;
 #[path = "review_10080.rs"]
 mod review_10080;
+#[path = "review_10160_viewer.rs"]
+mod review_10160_viewer;
 #[path = "review_6302.rs"]
 mod review_6302;
 #[path = "review_9792.rs"]

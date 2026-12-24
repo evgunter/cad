@@ -2,8 +2,9 @@
 id: main-red-the-slit-keel-at-interval-runs-out-of-cell-pairs
 kind: issue
 title: the slit keel's Interval row (topo slow set) refuses on the cell-pair budget on main
-status: open
+status: closed
 opened: 2026-12-18
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -33,3 +34,7 @@ cargo nextest run --profile ci --ignore-default-filter -p topo \
 
 about 116 s locally at the default ε, with no slow-job environment.
 No row in `work/` names it.
+
+## Closed (2026-12-24, tracker clean-up): merged into `main-red-the-slit-keels-every-door-row-runs-out-of-cell-pairs`
+
+The same work: one lane would do both in one change. Its text is carried there.

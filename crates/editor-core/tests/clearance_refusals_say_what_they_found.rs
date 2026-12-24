@@ -227,7 +227,7 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
         "Resolution first=FaceKey(null) second=FaceKey(null)"
     );
     let sliver = EngineRefusal::Sliver {
-        predicate: topo::ClearanceRead::Margin.key(),
+        predicate: topo::ClearanceRead::Margin.erased(),
         a: k,
         b: k,
         near: None,
@@ -235,8 +235,8 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
     assert_eq!(
         sliver.to_string(),
         "the separation of face FaceKey(null) of the first side and face FaceKey(null) of the \
-         second side sits wholly inside topo::ClearanceRead::Margin's ambiguity band, so no refinement can \
-         decide it"
+         second side is past its bound by a length wholly inside topo::ClearanceRead::Margin's \
+         ambiguity band, so no refinement can decide it"
     );
     assert_eq!(
         sliver.payload(),
@@ -268,7 +268,7 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
 fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     let k = FaceKey::default();
     let gap = EngineRefusal::BandGap {
-        predicate: topo::ClearanceRead::SelfGap.key(),
+        predicate: topo::ClearanceRead::SelfGap.erased(),
         a: k,
         b: k,
         separation: (5e-9, 0.05),
@@ -287,7 +287,7 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     );
     assert_eq!(gap.name(), "band_gap");
     let beside = EngineRefusal::BandGap {
-        predicate: topo::ClearanceRead::SelfGap.key(),
+        predicate: topo::ClearanceRead::SelfGap.erased(),
         a: k,
         b: k,
         separation: (5e-9, 0.05),
@@ -313,7 +313,7 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
          face FaceKey(null) first Edge(EdgeKey(null))"
     );
     let budget = EngineRefusal::BracketBudget {
-        predicate: topo::ClearanceRead::SelfGap.key(),
+        predicate: topo::ClearanceRead::SelfGap.erased(),
         a: k,
         b: k,
         max_bracket_pairs: 4096,
@@ -334,7 +334,7 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     );
     assert_eq!(budget.name(), "bracket_budget");
     let spent = EngineRefusal::BracketBudget {
-        predicate: topo::ClearanceRead::SelfGap.key(),
+        predicate: topo::ClearanceRead::SelfGap.erased(),
         a: k,
         b: k,
         max_bracket_pairs: 4096,
@@ -371,7 +371,7 @@ fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
     let k = FaceKey::default();
     let e = EdgeKey::default();
     let whole = EngineRefusal::Sliver {
-        predicate: topo::ClearanceRead::SelfGap.key(),
+        predicate: topo::ClearanceRead::SelfGap.erased(),
         a: k,
         b: k,
         near: Some(Box::new(NearPart {
@@ -427,7 +427,7 @@ fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
         )
     );
     let stalled = EngineRefusal::BandGap {
-        predicate: topo::ClearanceRead::SelfGap.key(),
+        predicate: topo::ClearanceRead::SelfGap.erased(),
         a: k,
         b: k,
         separation: (5e-9, 0.05),

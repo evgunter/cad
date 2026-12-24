@@ -2,8 +2,9 @@
 id: a-src-change-that-moves-a-decide-site-skips-its-crates-recourse-roster
 kind: issue
 title: A source change that moves or adds a decide site skips its crate's recourse_roster census on the PR gate, so it reds main
-status: open
+status: closed
 opened: 2026-11-11
+closed: 2026-12-24
 priority: P4
 cost: E
 refs: [6809]
@@ -92,3 +93,7 @@ geom-brep's `recourse_roster::every_decided_name_is_read_and_every_site_is_liste
 ## 2026-11-21: topo, from PR 7143 (ONEROUND)
 
 topo's `recourse_roster::every_decided_name_has_its_door_and_every_site_is_read` reds on main `5341f713`: "an indirect site not listed: surface_group.rs: read_identity#1(coaxial_margins(self.axis, circle)…)" and the same entry with `rim` "the census no longer finds". PR 7143 (`oneround/lever-doors`, merge `02804869`) renamed `CoaxialWith::holds`' argument from `rim` to `circle` in `crates/topo/src/surface_group.rs` and the roster kept the old spelling. Green on the merge's first parent `0ad2e0b5`. Fixed by re-spelling the one entry (branch `oneround/cone-probe-red`); the other six crates' rosters pass on that branch.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The censuses that this row wants selected are deleted: the recourse rosters, the bounds, endpoint and copysign censuses and `node_standing`'s are now types or gates in `scripts/gates/`, which run on every PR. The last section's behaviour row is the gap of `a-diff-to-a-shared-fixture-list-skips-the-slow-rows-that-iterate-it`: a slow row that no named path selects.

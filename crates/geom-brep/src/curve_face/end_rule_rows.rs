@@ -79,28 +79,29 @@ fn dipping(along: f64, sin: f64) -> Curve3<f64> {
 }
 
 /// What `cross` reads of the span of [`dipping`] from `from` zero bands
-/// along: its meetings' places, or `None` where it refuses a window on
-/// the span's end chord.
-fn read(along: f64, sin: f64, from: f64) -> Option<Vec<(OnSpan<f64>, f64)>> {
+/// along: its meetings' places, or, where it refuses, the predicate of the
+/// one reading every window of the refusal quotes.
+fn read(along: f64, sin: f64, from: f64) -> Result<Vec<(OnSpan<f64>, f64)>, geom_core::Predicate> {
     let c = dipping(along, sin);
     match cross(&Span::new(&c, (from * eps(), 1.0)), &plane_z(), band()) {
-        Ok(found) => Some(
-            found
-                .meetings
-                .iter()
-                .map(|m| (m.on_span, m.place.value()))
-                .collect(),
-        ),
+        Ok(found) => Ok(found
+            .meetings
+            .iter()
+            .map(|m| (m.on_span, m.place.value()))
+            .collect()),
         Err(refusal) => {
-            assert!(
-                refusal.windows.iter().all(|w| w
-                    .why
-                    .diag()
-                    .is_some_and(|d| d.predicate == Some(SpanRead::EndChord.key()))),
-                "along {along}, sin {sin}: refused otherwise than on the end's chord: {refusal:?}"
-            );
             assert!(refusal.found.is_empty(), "{refusal:?}");
-            None
+            let quoted: Vec<_> = refusal
+                .windows
+                .iter()
+                .map(|w| w.why.diag().and_then(|d| d.predicate))
+                .collect();
+            match quoted.as_slice() {
+                [Some(predicate), rest @ ..] if rest.iter().all(|p| p == &Some(*predicate)) => {
+                    Err(*predicate)
+                }
+                _ => panic!("along {along}, sin {sin}: one reading quoted, got {refusal:?}"),
+            }
         }
     }
 }
@@ -122,7 +123,7 @@ fn a_root_joined_to_the_end_by_an_in_band_run_is_the_ends() {
     ] {
         let got = read(along, 0.5 / along, from);
         // The run's one root is the meeting's place.
-        let Some(
+        let Ok(
             &[
                 (
                     OnSpan::Joined {
@@ -154,22 +155,34 @@ fn a_root_joined_to_the_end_by_an_in_band_run_is_the_ends() {
 /// **A root near an end no run joins it to, its chord in the band's gap,
 /// refuses**: the start `0.3K·ε` and `(K − ½)ε` off the plane, square to
 /// it, and half that at a slope of a half; each start stands in the
-/// band's gap of the plane, so no run is decided on it. And a root within
-/// the band of the end by its chord is the end's with no run read.
+/// band's gap of the plane, so no run is decided on it. Each refusal
+/// quotes the reading that binds first, the start's own distance (the
+/// run's question whether its end is off, `EndRunRead::Off`) or the
+/// root's chord to it: at a slope of a half the distance, half the chord;
+/// square to the plane the two are one length, and rounding decides
+/// between them. And a root within the
+/// band of the end by its chord is the end's with no run read.
 #[test]
 fn a_root_near_an_end_no_run_joins_it_to_refuses() {
-    for (along, sin, from) in [
-        (0.3 * k(), 1.0, 0.0),
-        (k() - 0.5, 1.0, 0.0),
-        (0.3 * k(), 0.5, 0.0),
-        (0.3 * k(), 1.0, 0.6 * k()),
+    let (off, chord) = (
+        super::carrier_distance::EndRunRead::Off.erased(),
+        SpanRead::EndChord.erased(),
+    );
+    for (along, sin, from, quotes) in [
+        (0.3 * k(), 1.0, 0.0, [off, chord]),
+        (k() - 0.5, 1.0, 0.0, [off, chord]),
+        (0.3 * k(), 0.5, 0.0, [off, off]),
+        (0.3 * k(), 1.0, 0.6 * k(), [off, chord]),
     ] {
         let got = read(along, sin, from);
-        assert_eq!(got, None, "a root {along}ε along, the start in the gap");
+        assert!(
+            matches!(got, Err(p) if quotes.contains(&p)),
+            "a root {along}ε along at {sin}, the start in the gap, quoting one of {quotes:?}: {got:?}"
+        );
     }
     let got = read(0.9, 1.0, 0.0);
     assert!(
-        matches!(got.as_deref(), Some([(OnSpan::End(SpanEnd::Start), _)])),
+        matches!(got.as_deref(), Ok([(OnSpan::End(SpanEnd::Start), _)])),
         "a root 0.9ε along is the start's by its chord, not by a run: {got:?}"
     );
 }
@@ -192,7 +205,7 @@ fn an_end_the_object_stands_off_owns_no_root_in_its_chords_gap() {
     assert!(placed.meetings.is_empty(), "{:?}", placed.meetings);
     assert!(
         matches!(placed.refused[..], [(_, PlaceWhy::End(d))]
-            if d.predicate == Some(SpanRead::EndChord.key())),
+            if d.predicate == Some(SpanRead::EndChord.erased())),
         "{:?}",
         placed.refused
     );
@@ -694,12 +707,17 @@ fn a_runs_end_in_the_gap_escalates_once() {
         .iter()
         .map(|e| e.predicate())
         .collect();
-    assert_eq!(undecided, [super::carrier_distance::EndRunRead::Off.key()]);
+    assert_eq!(
+        undecided,
+        [super::carrier_distance::EndRunRead::Off.erased()]
+    );
 }
 
 /// **Two open ends are one question**: a line `3ε` off a plane from end to
-/// end, whichever end is called the root, escalates once. Red with an
-/// escalation an end.
+/// end, whichever end is called the root, escalates once, and the run
+/// joins neither way, quoting that question (C5: a run with a point in
+/// the gap, an end included). Red with an escalation an end, or with the
+/// run read as not joined.
 #[test]
 fn two_open_ends_escalate_once() {
     use geom_core::k_stats;
@@ -712,7 +730,14 @@ fn two_open_ends_escalate_once() {
         let (read, record) = k_stats::detached(|| {
             super::carrier_distance::run_reading(&plane_z(), &line, run, band())
         });
-        assert_eq!(read, super::carrier_distance::RunReading::Off);
+        assert!(
+            matches!(
+                read,
+                super::carrier_distance::RunReading::Uncertified(Some(diag))
+                    if diag.predicate == Some(super::carrier_distance::EndRunRead::Off.erased())
+            ),
+            "root {root}: {read:?}"
+        );
         let open: Vec<_> = record
             .recorded()
             .escalations
@@ -721,7 +746,7 @@ fn two_open_ends_escalate_once() {
             .collect();
         assert_eq!(
             open,
-            [super::carrier_distance::EndRunRead::Off.key()],
+            [super::carrier_distance::EndRunRead::Off.erased()],
             "root {root}"
         );
     }

@@ -408,7 +408,8 @@ macro_rules! inventory_named {
 /// ([`CarrierDesc`]): the `Rest` table's inventory. A face on any other
 /// kind (a spline, a fitted surface) has no description to compare
 /// (`carrier_pair::PairUnread::OutsideInventory`), and is not
-/// declarable.
+/// declarable, save beside a spline face where it is one: two of them are
+/// read on their nets ([`crate::one_net`]).
 pub const INVENTORY: [geom::SurfaceKind; 5] = [
     geom::SurfaceKind::Plane,
     geom::SurfaceKind::Sphere,
@@ -635,7 +636,7 @@ pub fn pair_door_reading<T: Decide>(
     extent: &ConsumedExtent<T>,
     band: Band,
 ) -> Result<PairDoorReading, CarrierEqError> {
-    pair_door_reading_over(c1, c2, extent, &FacesReach::none(), band)
+    pair_door_reading_over(c1, c2, extent, FacesReach::none, band)
 }
 
 /// [`pair_door_reading`] with two planes' displacement read over the
@@ -653,7 +654,9 @@ pub fn pair_door_reading<T: Decide>(
 /// the consumed extent; DESIGN `[coincidence.door]`). Each face lies in
 /// the ball, so on two planes the faces' reading is that region's, from
 /// above, where the ball's bounds it over the whole ball. The door reads
-/// the faces' geometry itself: no caller hands it a bound.
+/// the faces' geometry itself: no caller hands it a bound. `faces` is
+/// asked, and what its reading decides logged, only for two planes the
+/// ladder has read as one.
 ///
 /// # Errors
 ///
@@ -662,14 +665,14 @@ pub fn pair_door_reading_over<T: Decide>(
     c1: &CarrierDesc<T>,
     c2: &CarrierDesc<T>,
     extent: &ConsumedExtent<T>,
-    faces: &FacesReach<T>,
+    faces: impl FnOnce() -> FacesReach<T>,
     band: Band,
 ) -> Result<PairDoorReading, CarrierEqError> {
     match ladder_reading(c1, c2, extent, band)? {
         PairDoorReading::Verdict(CarrierVerdict::One { relation, margin }) => {
             let over_faces = match (c1, c2) {
                 (CarrierDesc::Plane(p1), CarrierDesc::Plane(p2)) => {
-                    faces.sup(&PlaneGap::of(p1, p2, relation))
+                    faces().sup(&PlaneGap::of(p1, p2, relation))
                 }
                 _ => None,
             };
@@ -689,13 +692,13 @@ pub fn pair_door_reading_over<T: Decide>(
 }
 
 /// A margin the ladder reads, by its predicate's name.
-type Datum<T> = (&'static str, Margin<T>);
+type Datum<T> = (CarrierEqRead, Margin<T>);
 
 /// The sphere's data: centre separation, radius difference.
 fn sphere_data<T: Decide>(p1: Point3<T>, r1: T, p2: Point3<T>, r2: T) -> Vec<Datum<T>> {
     vec![
-        (CarrierEqRead::SphereCenter.key(), Margin::norm3(p1 - p2)),
-        (CarrierEqRead::SphereRadius.key(), Margin::of(r1 - r2)),
+        (CarrierEqRead::SphereCenter, Margin::norm3(p1 - p2)),
+        (CarrierEqRead::SphereRadius, Margin::of(r1 - r2)),
     ]
 }
 
@@ -715,9 +718,9 @@ fn cylinder_data<T: Decide>(
         radius,
     } = cylinder_datum((p1, a1, r1), (p2, a2, r2), arm);
     vec![
-        (CarrierEqRead::CylAxisParallel.key(), tilt),
-        (CarrierEqRead::CylAxisOffset.key(), offset),
-        (CarrierEqRead::CylRadius.key(), radius),
+        (CarrierEqRead::CylAxisParallel, tilt),
+        (CarrierEqRead::CylAxisOffset, offset),
+        (CarrierEqRead::CylRadius, radius),
     ]
 }
 
@@ -799,15 +802,12 @@ fn cone_data<T: Decide>(
     arm: geom_core::Lever<T>,
 ) -> Vec<Datum<T>> {
     vec![
-        (CarrierEqRead::ConeApex.key(), Margin::norm3(p1 - p2)),
+        (CarrierEqRead::ConeApex, Margin::norm3(p1 - p2)),
         (
-            CarrierEqRead::ConeAxisParallel.key(),
+            CarrierEqRead::ConeAxisParallel,
             Margin::levered(a1.cross(a2).norm(), arm),
         ),
-        (
-            CarrierEqRead::ConeHalfAngle.key(),
-            Margin::levered(t1 - t2, arm),
-        ),
+        (CarrierEqRead::ConeHalfAngle, Margin::levered(t1 - t2, arm)),
     ]
 }
 
@@ -1455,7 +1455,7 @@ mod tests {
                 ..
             }) => {
                 assert!(
-                    !diag.margin.is_invalid() && diag.predicate == Some(SPHERE_REACH.0.key()),
+                    !diag.margin.is_invalid() && diag.predicate == Some(SPHERE_REACH.0.erased()),
                     "the sum in band: {diag:?}"
                 );
             }
@@ -1495,7 +1495,7 @@ mod tests {
                 ),
             ],
         );
-        match pair_door_reading_over(&a, &b, &extent, &faces, band()) {
+        match pair_door_reading_over(&a, &b, &extent, || faces.clone(), band()) {
             Ok(PairDoorReading::Verdict(CarrierVerdict::One {
                 relation: CarrierRelation::SameOriented,
                 ..
@@ -1506,13 +1506,13 @@ mod tests {
             Err(CarrierEqError::Undecided {
                 coincidence: CoincidenceMeasure::Undecided(diag),
                 ..
-            }) => assert_eq!(diag.predicate, Some(PLANE_REACH.0.key()), "{diag:?}"),
+            }) => assert_eq!(diag.predicate, Some(PLANE_REACH.0.erased()), "{diag:?}"),
             other => panic!("read over the ball: {other:?}"),
         }
         let s1 = sphere([0.0, 0.0, 0.0], 2.0, true);
         let s2 = sphere([0.6 * e, 0.0, 0.0], 2.0 + 0.6 * e, true);
         assert_eq!(
-            pair_door_reading_over(&s1, &s2, &extent, &faces, band()),
+            pair_door_reading_over(&s1, &s2, &extent, || faces.clone(), band()),
             pair_door_reading(&s1, &s2, &extent, band()),
             "a sphere pair reads the ball"
         );
@@ -1575,7 +1575,7 @@ mod tests {
                     assert!(diag.margin.is_invalid(), "{radius}: {diag:?}");
                     assert_eq!(
                         diag.predicate,
-                        Some(CarrierEqRead::SphereRadius.key()),
+                        Some(CarrierEqRead::SphereRadius.erased()),
                         "{radius}"
                     );
                 }
@@ -1591,7 +1591,11 @@ mod tests {
     fn an_infinite_datum_is_unreadable_and_recorded_as_an_escalation() {
         for poison in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
             let bracket = geom_core::k_stats::Bracket::open();
-            let got = CoincidenceMeasure::decide("datum", Margin::of(poison), band());
+            let got = CoincidenceMeasure::decide(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(poison),
+                band(),
+            );
             let recorded = bracket.finish();
             let Err(CoincidenceMeasure::Unreadable(diag)) = got else {
                 panic!("{poison}: unreadable: {got:?}")

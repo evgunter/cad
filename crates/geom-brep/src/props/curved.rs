@@ -1378,7 +1378,7 @@ fn require_zero<N: geom_core::decision::Names, T: Decide>(
 ) -> Result<(), PropsError> {
     match classify_as(name, margin, band, premise.check())? {
         Sign::Zero => Ok(()),
-        Sign::Positive | Sign::Negative => Err(premise.refusal(name.predicate())),
+        Sign::Positive | Sign::Negative => Err(premise.refusal(name.predicate().name())),
     }
 }
 
@@ -4468,13 +4468,13 @@ fn require_rim_only_closed<T: Decide>(
     arm: T,
     band: Band,
 ) -> Result<(), PropsError> {
-    let name = ConeFaceRead::RimOnlyClosed.key();
+    let name = ConeFaceRead::RimOnlyClosed;
     match Period::angle().whole_turn(TurnRows::exact(name), du, Exact::new(arm), band) {
         Ok(true) => {}
-        Ok(false) => return Err(Premise::Inventory.refusal(name)),
+        Ok(false) => return Err(Premise::Inventory.refusal(name.key())),
         Err(undecided) => {
             return Err(PropsError::Escalated {
-                cause: undecided.diag,
+                cause: undecided.diag.erased(),
                 check: Premise::Inventory.check(),
             });
         }
@@ -4816,7 +4816,7 @@ fn require_solid_angle_as<N: geom_core::decision::Names, T: Decide>(
     )? {
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(PropsError::SphereLoop {
-            what: name.predicate(),
+            what: name.predicate().name(),
         }),
     }
 }
@@ -5050,7 +5050,7 @@ fn require_on_loop<N: geom_core::decision::Names, T: Decide>(
     match classify_as(name, margin, band, PropsCheck::Inventory)? {
         Sign::Zero => Ok(()),
         Sign::Positive | Sign::Negative => Err(PropsError::SphereLoop {
-            what: name.predicate(),
+            what: name.predicate().name(),
         }),
     }
 }
@@ -6115,7 +6115,7 @@ fn require_span_within_period<N: geom_core::decision::Names, T: Decide, R: TurnR
     };
     let extent = Extent::forward(forward, t0, t1, forward_rate, band).map_err(|n| match n {
         NotForward::Undecided(cause) => escalated(N::erase(cause)),
-        NotForward::Zero(_) | NotForward::Reversed(_) => refuse(forward.predicate()),
+        NotForward::Zero(_) | NotForward::Reversed(_) => refuse(forward.predicate().name()),
     })?;
     let (rate, rows) = rate(extent);
     if Period::angle()
@@ -6124,7 +6124,7 @@ fn require_span_within_period<N: geom_core::decision::Names, T: Decide, R: TurnR
     {
         Ok(extent)
     } else {
-        Err(refuse(rows.turn().predicate()))
+        Err(refuse(rows.turn().predicate().name()))
     }
 }
 
@@ -6874,7 +6874,7 @@ fn torus_chart<T: Decide>(
 /// to within `≈ Kε/minor`, half a turn clear of either mark, and the
 /// marks decide; a gap on a mark is no rim's.
 fn torus_lift_as<T: Decide>(at: T, angle: T, minor: T, band: Band) -> Result<(i32, T), PropsError> {
-    let name = TorusFaceRead::LiftTurns.key();
+    let name = TorusFaceRead::LiftTurns;
     let period = Period::angle();
     period
         .decide(
@@ -6889,7 +6889,7 @@ fn torus_lift_as<T: Decide>(at: T, angle: T, minor: T, band: Band) -> Result<(i3
                 cause,
                 check: PropsCheck::Inventory,
             },
-            BranchMiss::OnMark(_) => PropsError::NotIsoRectangle { what: name },
+            BranchMiss::OnMark(_) => PropsError::NotIsoRectangle { what: name.key() },
         })
 }
 
@@ -7714,10 +7714,7 @@ fn fold_chain<T: Decide>(
             (lo.edge.t0, hi.edge.t1),
             minor,
             band,
-            [
-                MeridianRead::PiecesForward.key(),
-                MeridianRead::PiecesWinding.key(),
-            ],
+            [MeridianRead::PiecesForward, MeridianRead::PiecesWinding],
             |what| PropsError::SpanUncertified { what },
         )?;
     }
@@ -7777,20 +7774,15 @@ fn torus_meridian_orient<T: Decide>(
                 what: UnitDirection::Arm.key(),
             },
         })?;
-    let frame = RigidMotion::from_aim_and_reference(
-        center,
-        aim,
-        c_c - center,
-        MeridianRead::Radial.key(),
-        band,
-    )
-    .map_err(|e| {
-        torus_frame_refused(
-            e.error,
-            MeridianRead::Radial.key(),
-            "torus meridian radial length not measurable",
-        )
-    })?;
+    let frame =
+        RigidMotion::from_aim_and_reference(center, aim, c_c - center, MeridianRead::Radial, band)
+            .map_err(|e| {
+                torus_frame_refused(
+                    e.error,
+                    MeridianRead::Radial.key(),
+                    "torus meridian radial length not measurable",
+                )
+            })?;
     let tau = frame.v().get();
     let orient = classify_as(
         MeridianRead::Orient,
@@ -7942,7 +7934,7 @@ mod torus_lift_rows {
                     .unwrap_or_else(|e| panic!("k = {k}: {e:?}"));
                 assert_eq!(turns, k, "k = {k}: the lift's whole turns");
                 decide(
-                    "torus_lift_row",
+                    geom_core::test_support::StandIn::Reading,
                     Margin::of(level - (b + Sym::from_f64(f64::from(k)) * Sym::tau())),
                     band,
                 )
@@ -8364,12 +8356,12 @@ mod pole_climb_rows {
         );
         assert_eq!(
             escalated(read(at(3e-9, 0.5))),
-            Some(SphereFaceRead::PoleCircle.key()),
+            Some(SphereFaceRead::PoleCircle.erased()),
             "in band, over the arc"
         );
         assert_eq!(
             escalated(read(at(3e-10, 1.0 + 5e-9 / cap.sin()))),
-            Some(SphereFaceRead::PoleOnArc.key()),
+            Some(SphereFaceRead::PoleOnArc.erased()),
             "Zero, its foot in band of the arc's end"
         );
         // A circle about the pole: the pole on its axis, its foot anywhere.
@@ -8397,12 +8389,12 @@ mod pole_climb_rows {
         );
         assert_eq!(
             escalated(pole(3e-9, 0.0)),
-            Some(SphereFaceRead::PoleCircle.key()),
+            Some(SphereFaceRead::PoleCircle.erased()),
             "on the axis of a circle in band"
         );
         assert_eq!(
             escalated(pole(2e-10, 3e-9)),
-            Some(SphereFaceRead::PoleCircle.key()),
+            Some(SphereFaceRead::PoleCircle.erased()),
             "a band off the axis of a circle within ε, its foot in the span"
         );
     }
@@ -8640,7 +8632,7 @@ mod ruling_on_wall_rows {
                 for (spelling, radius) in [("r", r), ("|r|", r.abs())] {
                     let q = x * r;
                     let d = geom_core::k_stats::decide_reported(
-                        "ruling_on_wall_row",
+                        geom_core::test_support::StandIn::Reading,
                         Margin::of(segment_off_cylinder(q, q, radius)),
                         band,
                     )
@@ -8701,7 +8693,7 @@ mod ruling_on_wall_rows {
                 ];
                 for (name, chart, p) in charts {
                     let d = geom_core::k_stats::decide_reported(
-                        "iso_chart_row",
+                        geom_core::test_support::StandIn::Reading,
                         Margin::of(chart.distance(p)),
                         band,
                     )

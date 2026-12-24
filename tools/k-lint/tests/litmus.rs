@@ -113,7 +113,7 @@ fn fixed_bracket_loop(tol: Tol) -> ProfileLoop<Probe> {
 }
 
 /// The decision whose margin #99 read.
-const LINE_CIRCLE: &str = Gate::CarrierLineCircle.key();
+const LINE_CIRCLE: geom_core::Predicate = Gate::CarrierLineCircle.erased();
 
 /// The supported ε rows, as (band_zero, band_escalate) with the
 /// ratified K = 10 — the bands the sweep would record at each row
@@ -141,7 +141,7 @@ fn old_bracket_datum_lights_up_at_every_eps_row() {
     // documented: cut the floor below this datum and the two definite
     // rows below go clean.
     assert!(
-        !is_eps_coupled(LINE_CIRCLE) && margin < BASELINE_FLOOR_MARGIN,
+        !is_eps_coupled(LINE_CIRCLE.name()) && margin < BASELINE_FLOOR_MARGIN,
         "the baseline floor {BASELINE_FLOOR_MARGIN:e} no longer covers \
          the #99 datum {margin:e} — the litmus contract is broken"
     );
@@ -154,7 +154,7 @@ fn old_bracket_datum_lights_up_at_every_eps_row() {
         } else {
             "positive"
         };
-        let reasons = lint_sample(LINE_CIRCLE, margin, zero, escalate, outcome);
+        let reasons = lint_sample(LINE_CIRCLE.name(), margin, zero, escalate, outcome);
         assert!(
             !reasons.is_empty(),
             "the #99 datum must light up the lint at eps={zero:e} \
@@ -189,7 +189,7 @@ fn fixed_bracket_stays_clean_at_every_eps_row() {
     );
     for (zero, escalate) in EPS_ROWS {
         // Rounding noise classifies Zero at every supported ε.
-        let reasons = lint_sample(LINE_CIRCLE, margin, zero, escalate, "zero");
+        let reasons = lint_sample(LINE_CIRCLE.name(), margin, zero, escalate, "zero");
         assert!(
             reasons.is_empty(),
             "the FIXED bracket must lint clean at eps={zero:e}: {reasons:?}"
@@ -200,4 +200,44 @@ fn fixed_bracket_stays_clean_at_every_eps_row() {
             "the FIXED bracket's rounding must stay out of rule 2's zero arm at eps={zero:e}"
         );
     }
+}
+
+/// **A claim held on the allowed side of its bound is no evidence about
+/// K**: up to K·ε inside it, the sample the kernel
+/// leaves is a zero that no rule flags, and past ε it is out of the zero
+/// arm's tally of how much of ε is used, where a zero read within ε stays
+/// in it. A claim that is undecided is flagged as any refusal is.
+#[test]
+fn a_claim_held_on_its_allowed_side_is_no_finding_and_no_use_of_eps() {
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let (zero, escalate) = (band.zero(), band.escalate());
+    let lint = |within: f64| {
+        k_stats::start_recording();
+        let _ = k_stats::decide_bound(
+            geom_core::test_support::StandIn::Reading,
+            geom_core::Margin::of(Probe(within)),
+            band,
+        );
+        let samples = k_stats::take_samples();
+        let [s] = &samples[..] else {
+            panic!("one sample for one claim: {samples:?}");
+        };
+        let token = s.outcome.token();
+        (
+            lint_sample(
+                s.predicate.name(),
+                s.margin,
+                s.band_zero,
+                s.band_escalate,
+                token,
+            ),
+            zero_arm_usage(s.margin, s.band_zero, token),
+        )
+    };
+    for within in [zero.next_up(), 3.0 * zero, escalate.next_down()] {
+        assert_eq!(lint(within), (vec![], None), "{within:e}");
+    }
+    assert_eq!(lint(zero), (vec![], Some(1.0)));
+    assert_eq!(lint(-0.5 * zero), (vec![], Some(0.5)));
+    assert_eq!(lint(-3.0 * zero), (vec![Reason::InBand], None));
 }

@@ -788,3 +788,9 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
+
+- 2026-12-24 (from EMBEDGATE): filed the P1 `main-red-a-slab-union-builds-a-face-whose-ring-touches-its-outer-loop`.
+  Since PR 10215, two slow `union_fold_face_face_touch` rows refuse. The
+  refusal is right: the union leaves a hole touching its outer loop where the
+  face owes one cycle.
+- 2026-12-24 09:22Z (BOXFINISH orchestrator): PR 10365 edits `splitting/join.rs`, and so does `boxfinish/a-second-cuts-ties-are-ties`: it deletes the sort of the section points (`splitting/order.rs`, `OrderEscalated`) and pairs each face's crossings in one function before any chord is made, so the rule that takes the first candidate in the sort's order goes. New code there should not lean on that order. Whichever lands second merges the other in; ours has no PR yet.

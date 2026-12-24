@@ -36,6 +36,8 @@
 //!   is a frozen walk of the first kind;
 //! - a decision a [`aside`](crate::sym::aside) discarded, which the record no longer
 //!   holds;
+//! - a margin that is a bound over a stretch
+//!   ([`Report::hull_bounds`](crate::sym::contradiction::Report::hull_bounds));
 //! - a retry attempt the cap withheld
 //!   ([`Report::withheld`](crate::sym::contradiction::Report::withheld));
 //! - and what no test hands it. The corpus lane (`editor-core`'s
@@ -83,7 +85,7 @@ pub struct Contradiction {
     /// Its place in the decisions handed to [`check`].
     pub index: usize,
     /// The funnel predicate it was taken under.
-    pub predicate: &'static str,
+    pub predicate: crate::decision::Predicate,
     /// The margin's node.
     pub node: SymId,
     /// The sign the numbers decided.
@@ -107,6 +109,18 @@ pub struct Report {
     /// Definite decisions whose node this session's table does not hold
     /// (taken in another session): nothing can be asked of them here.
     pub absent: usize,
+    /// Definite decisions left unasked because the margin is a bound over
+    /// a stretch ([`Asks::HullBound`](super::Asks::HullBound)). Its normal
+    /// form runs over every coefficient of the form it bounds and costs
+    /// this instrument the most by far, so the instrument does not ask.
+    ///
+    /// **So nothing here speaks for these.** A false identity among the
+    /// values a bound is built from shows on any other margin of those
+    /// values. One in what only the bound computes (its products of
+    /// coefficients, its `min`, `max` and `abs`, the roots of its norms)
+    /// shows only where another margin uses the same rule. A `Zero` of
+    /// one is in no count, as no `Zero` is.
+    pub hull_bounds: usize,
     /// Times a retry attempt was not offered because its memo was at
     /// the cap ([`INSTRUMENT_RETRY_FORMS`]): each is a question the
     /// report does not speak for.
@@ -152,6 +166,10 @@ pub fn check(decisions: &[Decision]) -> Option<Report> {
             let Some(sign @ (Sign::Positive | Sign::Negative)) = d.sign else {
                 continue;
             };
+            if d.asks == super::Asks::HullBound {
+                report.hull_bounds += 1;
+                continue;
+            }
             if sess.node_of(d.node).is_none() {
                 report.absent += 1;
                 continue;
