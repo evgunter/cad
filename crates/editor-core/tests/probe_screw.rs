@@ -389,3 +389,231 @@ fn p6_checks_cost() {
         println!("P6 walk {turns} turns {:.1}s structural {}", t.elapsed().as_secs_f64(), matches!(p[0], Proof::Structural(_)));
     }
 }
+
+/// Claim 5: the first rung's trace statement, handed a screw's wall.
+#[test]
+fn p9_trace_on_a_screws_wall() {
+    use editor_core::pose::{PoseDef, RoleRead};
+    let pose = |d| Operand::Pose(Box::new(d));
+    let (doc, s) = insert(empty(), Node::Path(drawn(vec![chain(&m6(), false)])));
+    let (doc, rod) = insert(doc, screw(s, around(), 1.0, 3.0));
+    let Some(Node::Path(p)) = doc.node(s) else { panic!() };
+    let leg = |k: usize| ProfileEdgeRef::Piece { step: p.ids[0][k], role: PieceRole::Leg, member: Vec::new() };
+    let wall = fixture::fname(rod, RoleSeg::Lateral(leg(1).into()));
+    let corner = fixture::vname(rod, RoleSeg::CapVertex(CapEnd::Start, leg(1).start()));
+    let pick = |n: StableName| Operand::select(Operand::output(rod, 0), vec![n]);
+    let frame = pose(PoseDef::Through {
+        axis: RoleRead::plain(pose(PoseDef::Axis { of: pick(wall.clone()) })),
+        point: RoleRead::plain(pose(PoseDef::Point { of: pick(corner) })),
+    });
+    let node = Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Chain(crate::intent_s6_c_trace::boss_steps())],
+        ids: Vec::new(),
+        on: Some(editor_core::DrawnOn { frame, faces: vec![pick(wall.clone())] }),
+    });
+    let applied = doc.apply(&DocEdit::InsertNode { node: Box::new(node), fresh: Vec::new() }, Tol::witness());
+    let (doc, foot) = match applied {
+        Ok(a) => { let id = a.record.minted.unwrap(); (a.doc, id) }
+        Err(e) => { println!("P9 insert refused: {e}"); return; }
+    };
+    let (doc, boss) = insert(doc, Node::Extrude { profile: foot.into(), distance: len(MM) });
+    println!("P9 profile: {}", said(&doc, foot));
+    let Some(Node::Profile(p)) = doc.node(foot) else { panic!() };
+    let piece = ProfileEdgeRef::Piece { step: p.ids[0][4], role: PieceRole::Leg, member: Vec::new() };
+    let row = NamedCoincidence {
+        cells: vec![
+            NamedCell::Entity { input: fixture::out(&doc, boss), name: fixture::fname(boss, RoleSeg::Lateral(piece.into())) },
+            NamedCell::Entity { input: fixture::out(&doc, rod), name: wall },
+        ],
+        origin: editor_core::RowOrigin::Node,
+        relation: Relation::SurfaceTangent,
+        site: DecisionSite::TangentWitness,
+        margin: geom_core::MarginDiag::value(0.0),
+        discharge: topo::Discharge::Numeric,
+    };
+    println!("P9 proof {:?}", crate::coincidence_door::proofs(&doc, boss, &[row]));
+}
+
+/// Claim 1: a motion changed for another in the bytes, under one node id.
+#[test]
+fn p10_motion_swapped() {
+    let tol = Tol::witness();
+    // A square off the axis and round (0,0)? No: beside x = 5, across about a point.
+    let (doc, s) = insert(empty(), Node::Profile(drawn(vec![chain(&square(), true)])));
+    let (doc, p) = insert(doc, Node::Path(drawn(vec![chain(&[(0.0, 0.0), (0.0, 5.0)], false)])));
+    let (base, at) = insert(doc.clone(), screw(s, beside(), 2.0, 0.25));
+    let motions = [
+        ("beside", screw(s, beside(), 2.0, 0.25)),
+        ("across", screw(s, ScrewStance::Across { at: len2([0.0, 0.0]) }, 2.0, 0.25)),
+        ("path", Node::Sweep { section: s.into(), motion: SweepMotion::Path { path: p.into(), heading: ang(0.0) } }),
+    ];
+    let text = save(&base, tol).unwrap();
+    let mut docs = Vec::new();
+    for (name, node) in &motions {
+        let (d, other) = insert(doc.clone(), node.clone());
+        let mut motion = None;
+        fn find(v: &serde_json::Value, out: &mut Option<serde_json::Value>) {
+            match v {
+                serde_json::Value::Object(m) => { if let Some(x) = m.get("Sweep").and_then(|s| s.get("motion")) { *out = Some(x.clone()); } m.values().for_each(|v| find(v, out)); }
+                serde_json::Value::Array(a) => a.iter().for_each(|v| find(v, out)),
+                _ => {}
+            }
+        }
+        let otext = save(&d, tol).unwrap();
+        crate::wire::doctored(&otext, |v| { find(v, &mut motion); *v = serde_json::Value::Null; });
+        let motion = motion.unwrap();
+        let _ = other;
+        let swapped = if *name == "beside" { text.clone() } else {
+            crate::wire::doctored(&text, |v| {
+                fn put(v: &mut serde_json::Value, new: &serde_json::Value) {
+                    match v {
+                        serde_json::Value::Object(m) => { if let Some(x) = m.get_mut("Sweep").and_then(|s| s.get_mut("motion")) { *x = new.clone(); } m.values_mut().for_each(|v| put(v, new)); }
+                        serde_json::Value::Array(a) => a.iter_mut().for_each(|v| put(v, new)),
+                        _ => {}
+                    }
+                }
+                put(v, &motion);
+            })
+        };
+        match load(&swapped, tol) {
+            Ok(l) => { println!("P10 {name}: loads, {}", said(&l, at)); docs.push((*name, l)); }
+            Err(e) => println!("P10 {name}: {}", cut(e.to_string())),
+        }
+    }
+    let evs: Vec<_> = docs.iter().map(|(n, d)| (*n, d, eval(d))).collect();
+    for (n, d, fresh) in &evs {
+        for (m, _, prior) in &evs {
+            let over = fixture::run_with_prior(d, prior);
+            println!("P10 {n} over {m}: {}", if digest(&over, at) == digest(fresh, at) { "ok" } else { "WRONG" });
+        }
+    }
+}
+
+/// Claim 3: an outline whose turns meet, and each way through that is said.
+#[test]
+fn p11_outlines_turns_meet() {
+    // A tall lip: no crossing in one climb, but the turn above runs into it.
+    for (what, pts, climb) in [
+        ("lip", vec![(3.0, 0.0), (4.0, 1.5), (4.2, 1.5), (3.0, 1.0)], 1.0),
+        ("lip, longer climb alone", vec![(3.0, 0.0), (4.0, 1.5), (4.2, 1.5), (3.0, 1.0)], 2.0),
+        ("lip, longer climb and its end moved", vec![(3.0, 0.0), (4.0, 1.5), (4.2, 1.5), (3.0, 2.0)], 2.0),
+        ("hook", vec![(3.0, 0.0), (3.5, 0.0), (3.5, -1.2), (3.6, -1.2), (3.6, 0.5), (3.0, 1.0)], 1.0),
+        ("hook, longer climb alone", vec![(3.0, 0.0), (3.5, 0.0), (3.5, -1.2), (3.6, -1.2), (3.6, 0.5), (3.0, 1.0)], 2.0),
+        ("crossing itself", vec![(3.0, 0.0), (4.0, 0.9), (4.0, 0.1), (3.0, 1.0)], 1.0),
+    ] {
+        let (doc, s) = insert(empty(), Node::Path(drawn(vec![chain(&pts, false)])));
+        let (doc, at) = insert(doc, screw(s, around(), climb, 2.0));
+        println!("P11 {what}: {}", said(&doc, at));
+    }
+}
+
+/// Claim 3: one axis read by an outline's screw and by another section.
+#[test]
+fn p12_shared_axis() {
+    let (doc, s) = insert(empty(), Node::Path(drawn(vec![chain(&m6(), false)])));
+    let (doc, rod) = insert(doc, screw(s, around(), 1.0, 0.25));
+    let line = doc.axis_line(doc.node(rod).unwrap()).unwrap().0;
+    let (doc, other) = insert(doc, Node::Profile(drawn(vec![chain(&square(), true)])));
+    let try_ = |what: &str, node: AuthoredNode| {
+        let r = doc.apply(&DocEdit::InsertNode { node: Box::new(node), fresh: Vec::new() }, Tol::witness());
+        println!("P12 {what}: {:?}", r.map(|_| "INSERTED").map_err(|e| e.to_string()));
+    };
+    try_("a spring on the rod's axis", screw(other, ScrewStance::Beside { axis: Operand::Var(line).into() }, 2.0, 0.25));
+    let Some(Node::Path(p)) = doc.node(s) else { panic!() };
+    let piece = editor_core::DrawnPiece { step: p.ids[0][1], role: PieceRole::Leg, member: Vec::new() };
+    try_("a spring about the rod outline's leg", screw(other, ScrewStance::Beside { axis: Pose2Def::along(piece).into() }, 2.0, 0.25));
+    let Some(Node::Profile(p)) = doc.node(other) else { panic!() };
+    let piece = editor_core::DrawnPiece { step: p.ids[0][4], role: PieceRole::Leg, member: Vec::new() };
+    try_("a rod about a profile's leg", screw(s, ScrewStance::Around { axis: Pose2Def::along(piece).into() }, 1.0, 0.25));
+}
+
+/// Claim 5: a screw against its own mirror image.
+#[test]
+fn p13_mirrored() {
+    use editor_core::pose::{PoseDef, RoleRead};
+    let (doc, s) = insert(empty(), Node::Path(drawn(vec![chain(&m6(), false)])));
+    let (doc, rod) = insert(doc, screw(s, around(), 1.0, 1.0));
+    let cap = |n, end| fixture::fname(n, RoleSeg::Cap(end));
+    let plane = |end| RoleRead::plain(Operand::Pose(Box::new(PoseDef::Plane { face: Operand::select(Operand::output(rod, 0), vec![cap(rod, end)]) })));
+    let (doc, m) = insert(doc, Node::Mirror { body: Operand::output(rod, 0).into(), plane: plane(CapEnd::Start) });
+    println!("P13 mirror {}", said(&doc, m));
+    let ev = eval(&doc);
+    let of = |end: CapEnd| editor_core::all_faces(&ev, m).into_iter().find(|n| format!("{:?}", n.path).contains(&format!("Cap({end:?})")));
+    let row = |a: StableName, b: StableName, relation| NamedCoincidence {
+        cells: vec![NamedCell::Entity { input: fixture::out(&doc, rod), name: a }, NamedCell::Entity { input: fixture::out(&doc, m), name: b }],
+        origin: editor_core::RowOrigin::Node, relation, site: DecisionSite::PlaneLadder,
+        margin: geom_core::MarginDiag::value(0.0), discharge: topo::Discharge::Numeric,
+    };
+    let (lo, hi) = (of(CapEnd::Start).expect("start"), of(CapEnd::End).expect("end"));
+    for (what, a, b, r) in [
+        ("near cap on its mirror plane (true)", CapEnd::Start, &lo, Relation::SameOpposite),
+        ("near cap, the other sense (false)", CapEnd::Start, &lo, Relation::SameOriented),
+        ("far cap and its image (false)", CapEnd::End, &hi, Relation::SameOpposite),
+        ("far cap and near image (false)", CapEnd::End, &lo, Relation::SameOriented),
+    ] {
+        println!("P13 {what}: {}", cut(format!("{:?}", crate::coincidence_door::proofs(&doc, m, &[row(cap(rod, a), b.clone(), r)])[0])).chars().take(120).collect::<String>());
+    }
+}
+
+/// Claim 1: a motion changed for another in the bytes, under one node id,
+/// each number a named variable that both documents hold.
+#[test]
+fn p14_motion_swapped() {
+    let tol = Tol::witness();
+    let mut doc = empty();
+    for (name, dim, v) in [("c", Dimension::Length, 2.0 * MM), ("n", Dimension::Scalar, 0.25), ("x", Dimension::Length, 0.0), ("y", Dimension::Length, 0.0), ("h", Dimension::Angle, 0.0)] {
+        doc = step(doc, DocEdit::DeclareVar { name: VarName::from_static(name), def: VarDecl::Free(editor_core::FreeVar::continuous(dim, v)) }).0;
+    }
+    let read = |n: &'static str, d| Formula::named(VarName::from_static(n), d);
+    let l = Dimension::Length;
+    let (doc, s) = insert(doc, Node::Profile(drawn(vec![chain(&square(), true)])));
+    let (doc, p) = insert(doc, Node::Path(drawn(vec![chain(&[(0.0, 0.0), (0.0, 5.0)], false)])));
+    let turn = |stance| screw_f(s, stance, read("c", l), read("n", Dimension::Scalar));
+    let (base, at) = insert(doc.clone(), turn(ScrewStance::Across { at: [read("x", l), read("y", l)] }));
+    let motions = [
+        ("beside", turn(beside())),
+        ("across", turn(ScrewStance::Across { at: [read("x", l), read("y", l)] })),
+        ("path", Node::Sweep { section: s.into(), motion: SweepMotion::Path { path: p.into(), heading: read("h", Dimension::Angle) } }),
+    ];
+    fn each(v: &mut serde_json::Value, f: &mut dyn FnMut(&mut serde_json::Value)) {
+        match v {
+            serde_json::Value::Object(m) => {
+                if let Some(x) = m.get_mut("Sweep").and_then(|s| s.get_mut("motion")) { f(x); }
+                m.values_mut().for_each(|v| each(v, f));
+            }
+            serde_json::Value::Array(a) => a.iter_mut().for_each(|v| each(v, f)),
+            _ => {}
+        }
+    }
+    let text = save(&base, tol).unwrap();
+    let mut docs = vec![("across", base.clone())];
+    for (name, node) in &motions[2..] {
+        let (d, _) = insert(doc.clone(), node.clone());
+        let mut motion = serde_json::Value::Null;
+        crate::wire::doctored(&save(&d, tol).unwrap(), |v| { each(v, &mut |m| motion = m.clone()); *v = serde_json::Value::Null; });
+        let swapped = crate::wire::doctored(&text, |v| each(v, &mut |m| *m = motion.clone()));
+        match load(&swapped, tol) {
+            Ok(l) => { println!("P14 {name}: loads, {}", said(&l, at)); docs.push((*name, l)); }
+            Err(e) => println!("P14 {name}: {}", cut(e.to_string())),
+        }
+    }
+    let evs: Vec<_> = docs.iter().map(|(n, d)| (*n, d, eval(d))).collect();
+    for (n, d, fresh) in &evs {
+        for (m, _, prior) in &evs {
+            let over = fixture::run_with_prior(d, prior);
+            println!("P14 {n} over {m}: {}", if digest(&over, at) == digest(fresh, at) { "ok" } else { "WRONG" });
+        }
+    }
+}
+
+/// Claim 3: can an outline be drawn on a frame, as the line's refusal says?
+#[test]
+fn p15_outline_on_a_frame() {
+    let doc = empty();
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, datum) = insert(doc, Node::datum(Operand::Var(editor_core::VarId::WORLD), bundle));
+    let f = doc.output(datum, 0).unwrap();
+    let node = Node::Path(ProfileProgram { loops: vec![chain(&m6(), false)], ids: Vec::new(), on: Some(editor_core::DrawnOn { frame: Operand::Var(f), faces: vec![] }) });
+    let r = doc.apply(&DocEdit::InsertNode { node: Box::new(node), fresh: Vec::new() }, Tol::witness());
+    println!("P15 {:?}", r.map(|_| "INSERTED").map_err(|e| e.to_string()));
+}
