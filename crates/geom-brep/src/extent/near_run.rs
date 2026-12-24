@@ -1556,7 +1556,7 @@ mod rows {
     /// start's own height taken off it: its rounding grows with the distance out and as the
     /// piece shrinks, and the spline of 60 spans, a millimetre across and a
     /// unit out, reads zero after a thousand cuts. Red where a piece is run
-    /// back by its own length: the same spline takes twice the cuts. Red where a cut
+    /// back by its own length, which takes more cuts. Red where a cut
     /// pair's low is not passed to its halves, and where a cut makes a half
     /// with no direction.
     #[test]
