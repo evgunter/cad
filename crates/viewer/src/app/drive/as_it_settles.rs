@@ -1,0 +1,532 @@
+//! **Each result is shown as soon as it is worked out, and the last body of
+//! a node stands, faded, while it is worked out again** (GUI-DESIGN GQ2,
+//! GQ6), through the whole app, with one operation held back.
+#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+
+use std::collections::BTreeSet;
+
+use eframe::egui;
+use pncad::document::{Doc, Node, Owed, ProfileProgram, RecipeNodeId, SlotId};
+use pncad::geom_core::{Point3, Tol};
+
+use super::Driver;
+use crate::nodes::RowStatus;
+use crate::session::{DocSession, Selection, SessionOp};
+use crate::test_support::{PacedEvaluator, inserted, len, rectangle};
+
+/// The frames after which a wait is said, and some.
+const PAST_A_GLANCE: usize = 8;
+
+/// A 40 mm plate with a 10 mm slot cut out of it, and a 20 mm block 60 mm
+/// to its right.
+struct Bench {
+    driver: Driver,
+    paced: PacedEvaluator,
+    /// The extrudes of the plate and of the block.
+    plate: RecipeNodeId,
+    height: RecipeNodeId,
+    /// What the cut reads: the plate and the cutter, in one space.
+    inputs: [RecipeNodeId; 2],
+    cut: RecipeNodeId,
+    /// The block, in the same space.
+    block: RecipeNodeId,
+}
+
+fn block_of(
+    doc: &Doc<ProfileProgram>,
+    [x, y]: [f64; 2],
+    [w, h, d]: [f64; 3],
+) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    let tol = Tol::witness();
+    let (doc, profile) = inserted(doc, rectangle([x, y], w, h), tol);
+    let extrude = Node::Extrude {
+        profile: profile.into(),
+        distance: len(d),
+    };
+    inserted(&doc, extrude, tol)
+}
+
+impl Bench {
+    /// The bench at rest, and `held` held from here on.
+    fn at_rest() -> Self {
+        let tol = Tol::witness();
+        let doc = Doc::empty_derived("as-it-settles", tol);
+        // A run goes through the document in its order: the block first.
+        let (doc, height) = block_of(&doc, [0.06, 0.0], [0.02, 0.02, 0.02]);
+        let (doc, plate) = block_of(&doc, [0.0, 0.0], [0.04, 0.04, 0.01]);
+        let (doc, cutter) = block_of(&doc, [0.015, -0.005], [0.01, 0.05, 0.01]);
+        let (doc, room) = inserted(&doc, Node::Space, tol);
+        let room = doc.output(room, 0).expect("its space");
+        let stood = |doc: &Doc<ProfileProgram>, body: RecipeNodeId| {
+            let body = pncad::document::BodyRead::plain(pncad::document::Operand::from(body));
+            let place = Node::place(
+                body,
+                pncad::document::Operand::Var(room),
+                pncad::document::stand().bundle(),
+            );
+            inserted(doc, place, tol)
+        };
+        let (doc, block) = stood(&doc, height);
+        let (doc, plate_there) = stood(&doc, plate);
+        let (doc, cutter) = stood(&doc, cutter);
+        let inputs = [plate_there, cutter];
+        let cut = Node::Subtract {
+            from: inputs[0].into(),
+            tool: inputs[1].into(),
+        };
+        let (doc, cut) = inserted(&doc, cut, tol);
+        static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let prefs = std::env::temp_dir().join(format!(
+            "as-it-settles-{}-{}",
+            std::process::id(),
+            RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let mut driver = Driver::start(prefs, tol).expect("starts");
+        let paced = PacedEvaluator::default();
+        driver.app.session = DocSession::new(doc, tol, Box::new(paced.clone()));
+        driver.app.picks = crate::pickcache::PickCache::inline();
+        driver.app.fit = Box::new(crate::evalseam::InlineFitter::new());
+        driver.app.document_replaced();
+        driver.resize(egui::vec2(1280.0, 800.0));
+        driver.settle().expect("settles");
+        driver.click("Zoom to fit", 0).expect("framed");
+        driver.settle().expect("settles");
+        Self {
+            driver,
+            paced,
+            plate,
+            height,
+            inputs,
+            cut,
+            block,
+        }
+    }
+
+    fn frames(&mut self, n: usize) {
+        for _ in 0..n {
+            self.driver.step(Vec::new());
+        }
+    }
+
+    /// Frames until the run stands where it is held.
+    fn until_held(&mut self) {
+        for _ in 0..80 {
+            self.frames(1);
+            if self.paced.stands() {
+                return self.frames(1);
+            }
+        }
+        panic!("the run is not held: {}", self.driver.dump());
+    }
+
+    /// The plate and the block are made `mm` high, in one edit.
+    fn heights(&mut self, mm: f64) {
+        let set = |node| SessionOp::SetSlot {
+            node,
+            slot: SlotId::Distance,
+            value: crate::props::SlotValue::Continuous(mm * 1e-3),
+        };
+        self.driver
+            .app
+            .perform_batch(vec![set(self.plate), set(self.height)]);
+    }
+
+    /// The nodes drawn of the document as it stands, and those whose last
+    /// body stands in their place.
+    fn drawn(&self) -> [BTreeSet<RecipeNodeId>; 2] {
+        let index = self.driver.app.drawn.index().expect("a picture");
+        let of = |parts: &[pncad::select::NodePick]| parts.iter().map(|part| part.node()).collect();
+        [of(index.parts()), of(index.held())]
+    }
+
+    fn row(&self, node: RecipeNodeId) -> RowStatus {
+        self.driver.session().node_row(node).expect("a row").status
+    }
+
+    fn click_at(&mut self, [x, y, z]: [f64; 3]) {
+        let at = self.driver.at_point(Point3::new(x, y, z)).expect("in view");
+        self.driver
+            .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+    }
+
+    fn says(&self, text: &str) -> bool {
+        (self.driver.screen().iter()).any(|run| run.visible().is_some() && run.text.contains(text))
+    }
+}
+
+/// **While the cut is held, the block beside it is drawn as edited, picked
+/// and read; the cut's last body is drawn in its place, faded and said once
+/// it has stood for longer than a glance; a click on it is refused by
+/// name.**
+///
+/// *Red if* the window shows whole runs alone, or the held body is a part of
+/// the index.
+#[test]
+fn a_block_is_drawn_and_picked_while_the_cut_beside_it_is_worked_out() {
+    let mut bench = Bench::at_rest();
+    let (cut, block) = (bench.cut, bench.block);
+    bench.paced.hold(Some(cut));
+    bench.heights(15.0);
+    bench.until_held();
+    let [drawn, held] = bench.drawn();
+    assert_eq!((drawn, held), ([block].into(), [cut].into()));
+    let run = bench.driver.session().landed_run().cloned().expect("a run");
+    assert_eq!(run.owed(cut), Some(Owed::Running));
+    assert!(bench.driver.session().busy(), "it goes on");
+    // The block is 15 mm high, and answers a click there.
+    bench.click_at([0.07, 0.01, 0.015]);
+    bench.frames(2);
+    let selected = bench.driver.session().selection().clone();
+    assert_eq!(
+        selected.node(bench.driver.session().doc()),
+        Some(block),
+        "{selected:?}"
+    );
+    // The cut's place refuses one, and the selection stays.
+    bench.frames(PAST_A_GLANCE);
+    assert!(matches!(
+        bench.row(cut),
+        RowStatus::Underway {
+            owed: Owed::Running,
+            ..
+        }
+    ));
+    assert!(
+        bench.says("as it was, being worked out"),
+        "{}",
+        bench.driver.dump()
+    );
+    let faded = |bench: &Bench| {
+        let flag = crate::scene::SceneMesh::FLAG_FADED;
+        (bench.driver.scene().flags().iter())
+            .filter(|flags| **flags & flag != 0)
+            .count()
+    };
+    assert!(faded(&bench) > 0);
+    bench.click_at([0.005, 0.02, 0.01]);
+    bench.frames(2);
+    assert_eq!(*bench.driver.session().selection(), selected);
+    assert!(
+        bench.says("which is still being worked out"),
+        "{}",
+        bench.driver.dump()
+    );
+    // Let go, it is drawn as edited, and nothing says that it waits.
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+    let [drawn, held] = bench.drawn();
+    assert_eq!((drawn, held), ([cut, block].into(), BTreeSet::new()));
+    assert_eq!(bench.row(cut), RowStatus::Ok);
+    assert_eq!(faded(&bench), 0);
+    assert!(!bench.says("as it was"));
+}
+
+/// **An edit worked out within a glance changes bodies and no mark**: each
+/// frame shows a body of every node, and none faded, captioned or marked.
+///
+/// *Red if* a node with no result yet is drawn as its inputs, or marked at
+/// once.
+#[test]
+fn a_quick_edit_shows_no_mark_and_never_an_input() {
+    let mut bench = Bench::at_rest();
+    bench.heights(15.0);
+    let nodes: BTreeSet<_> = [bench.cut, bench.block].into();
+    let mut held_at_all = false;
+    for frame in 0..12 {
+        bench.paced.hold((frame < 3).then_some(bench.cut));
+        bench.frames(1);
+        let [drawn, held] = bench.drawn();
+        held_at_all |= !held.is_empty();
+        assert_eq!(&drawn | &held, nodes, "frame {frame}");
+        assert_eq!(bench.row(bench.cut), RowStatus::Ok, "frame {frame}");
+        assert!(!bench.says("as it was"), "frame {frame}");
+        let faded = bench.driver.scene().flags().iter();
+        assert!(
+            faded
+                .clone()
+                .all(|f| f & crate::scene::SceneMesh::FLAG_FADED == 0)
+        );
+    }
+    assert!(held_at_all, "the premise");
+}
+
+/// **Once nothing works it out, a node's place is its inputs'**: Cancel
+/// takes the last body away and draws what the node reads.
+///
+/// *Red if* a stopped run keeps the last bodies.
+#[test]
+fn cancel_draws_the_inputs_of_what_was_being_worked_out() {
+    let mut bench = Bench::at_rest();
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(15.0);
+    bench.until_held();
+    bench.frames(PAST_A_GLANCE);
+    assert_eq!(bench.drawn()[1], [bench.cut].into(), "the premise");
+    bench
+        .driver
+        .app
+        .perform_batch(vec![SessionOp::CancelEvaluation]);
+    bench.frames(4);
+    let [drawn, held] = bench.drawn();
+    assert_eq!(
+        (drawn, held),
+        (
+            &BTreeSet::from(bench.inputs) | &[bench.block].into(),
+            BTreeSet::new()
+        )
+    );
+}
+
+/// **No frame shows neither a body nor what stood in its place**: of a
+/// document that opens, a node's inputs stand from the first result on, and
+/// go in the frame in which its own body comes.
+///
+/// *Red if* an owed node with no last body is drawn as nothing.
+#[test]
+fn an_opening_document_draws_the_inputs_until_the_body_is_there() {
+    let mut bench = Bench::at_rest();
+    let doc = bench.driver.session().doc().clone();
+    let paced = PacedEvaluator::default();
+    bench.driver.app.session = DocSession::new(doc, Tol::witness(), Box::new(paced.clone()));
+    bench.driver.app.document_replaced();
+    paced.hold(Some(bench.cut));
+    let inputs: BTreeSet<_> = bench.inputs.into();
+    let mut seen = Vec::new();
+    for frame in 0..40 {
+        if frame == 25 {
+            paced.hold(None);
+        }
+        bench.frames(1);
+        let Some(index) = bench.driver.app.drawn.index() else {
+            assert!(seen.is_empty(), "a picture went away at frame {frame}");
+            continue;
+        };
+        assert!(index.held().is_empty(), "it never had a body");
+        let drawn: BTreeSet<_> = index.parts().iter().map(|part| part.node()).collect();
+        if seen.last() != Some(&drawn) {
+            seen.push(drawn);
+        }
+    }
+    assert!(
+        seen.iter().any(|drawn| drawn.is_superset(&inputs)),
+        "{seen:?}"
+    );
+    assert_eq!(seen.last(), Some(&[bench.cut, bench.block].into()));
+    // What was once drawn of the plate's place is drawn until the cut is.
+    for pair in seen.windows(2) {
+        let lost: Vec<_> = pair[0].difference(&pair[1]).collect();
+        assert!(lost.is_empty() || pair[1].contains(&bench.cut), "{seen:?}");
+    }
+}
+
+/// **A tool takes nothing drawn in the place of a node still being worked
+/// out, and with none open the click selects.**
+///
+/// *Red if* the tool is given the input.
+#[test]
+fn a_tool_refuses_an_input_drawn_in_the_place_of_a_waiting_node() {
+    let mut bench = Bench::at_rest();
+    let doc = bench.driver.session().doc().clone();
+    let paced = PacedEvaluator::default();
+    bench.driver.app.session = DocSession::new(doc, Tol::witness(), Box::new(paced.clone()));
+    bench.driver.app.document_replaced();
+    bench.paced = paced;
+    bench.paced.hold(Some(bench.cut));
+    bench.until_held();
+    let on_the_plate = [0.005, 0.02, 0.01];
+    bench.click_at(on_the_plate);
+    bench.frames(2);
+    let selected = bench.driver.session().selection().clone();
+    let doc = bench.driver.session().doc();
+    assert_eq!(selected.node(doc), Some(bench.inputs[0]));
+    bench
+        .driver
+        .app
+        .perform_batch(vec![SessionOp::Select(Selection::None)]);
+    bench.driver.click("Fillet…", 0).expect("the tool");
+    bench.frames(2);
+    bench.click_at(on_the_plate);
+    bench.frames(2);
+    assert!(
+        bench.says("which is still being worked out"),
+        "{}",
+        bench.driver.dump()
+    );
+}
+
+/// **What reads the node being worked out waits, by name**: its box in the
+/// graph, and the requirement on it, which is pending; what reads something
+/// else is answered at once.
+///
+/// *Red if* a node's own box is all that is marked, or a requirement keeps
+/// the answer of the run before.
+#[test]
+fn what_reads_the_cut_waits_for_it_by_name_and_nothing_else_does() {
+    let mut bench = Bench::at_rest();
+    let ask = |a: RecipeNodeId, b: RecipeNodeId| SessionOp::AddAssertion {
+        a: crate::session::AssertedSeat::Body(a.into()),
+        b: crate::session::AssertedSeat::Body(b.into()),
+        claim: crate::session::AssertedClaim::Clearance(pncad::document::ClearanceBounds::AtLeast(
+            len(0.005),
+        )),
+    };
+    let [_, cutter] = bench.inputs;
+    let ops = vec![ask(bench.cut, bench.block), ask(cutter, bench.block)];
+    bench.driver.app.perform_batch(ops);
+    bench.driver.settle().expect("settles");
+    let doc = bench.driver.session().doc();
+    let asked: Vec<_> = (doc.ids().into_iter())
+        .filter(|&id| matches!(doc.node(id), Some(Node::Assertion(_))))
+        .collect();
+    let [of_the_cut, of_the_cutter] = asked[..] else {
+        panic!("two requirements: {asked:?}");
+    };
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(15.0);
+    bench.until_held();
+    // Not yet for a glance: each says what it said.
+    assert_eq!(bench.row(of_the_cut), RowStatus::Ok);
+    bench.frames(PAST_A_GLANCE);
+    let RowStatus::Underway { owed, said } = bench.row(of_the_cut) else {
+        panic!("{:?}", bench.row(of_the_cut));
+    };
+    assert_eq!(owed, Owed::Waiting { on: bench.cut });
+    assert!(said.is_some_and(|said| said.to_string().contains("is worked out")));
+    assert_eq!(bench.row(of_the_cutter), RowStatus::Ok);
+    let stands = |node| {
+        let row = bench.driver.session().node_row(node).expect("a row");
+        row.requirement().expect("a requirement").judged()
+    };
+    assert_eq!(stands(of_the_cut), crate::nodes::Judged::Pending);
+    // The graph draws the document as it stands, each box wearing its row.
+    let graph = bench.driver.session().recipe_graph();
+    let glyph = |node| {
+        let row = &graph.node_box(node).expect("a box").row;
+        crate::pane::graph::status_glyph(&row.status)
+    };
+    assert_eq!(glyph(bench.cut), Some("⏳"));
+    assert_eq!(glyph(of_the_cut), Some("◌"));
+    assert_eq!(glyph(bench.block), Some("⏺"));
+}
+
+/// **An undo while the cut is held draws what it was, whole**: the last
+/// bodies are of the picture's nodes, and a node with its result again is a
+/// part of the picture and no longer held.
+///
+/// *Red if* a held body outlives the wait for its node.
+#[test]
+fn an_undo_draws_the_cut_that_was_there() {
+    let mut bench = Bench::at_rest();
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(15.0);
+    bench.until_held();
+    bench.frames(PAST_A_GLANCE);
+    assert_eq!(bench.drawn()[1], [bench.cut].into(), "the premise");
+    // Two edits, one of each height; the hold stays, and the cut that is
+    // back is not worked out again.
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+    bench.paced.hold(Some(bench.cut));
+    bench
+        .driver
+        .app
+        .perform_batch(vec![SessionOp::DeleteNode { node: bench.block }]);
+    bench.driver.settle().expect("settles");
+    let [drawn, held] = bench.drawn();
+    assert_eq!((drawn, held), ([bench.cut].into(), BTreeSet::new()));
+    let kept = bench.driver.app.drawn.last();
+    assert!(kept.of_node(bench.block).is_empty(), "it is not kept");
+}
+
+/// An index seam that builds nothing and keeps what it was asked for.
+#[derive(Clone, Default)]
+struct Asked(std::sync::Arc<std::sync::Mutex<Vec<crate::pickindex::PictureKey>>>);
+
+impl crate::evalseam::IndexService for Asked {
+    fn submit(&mut self, request: crate::evalseam::IndexRequest) {
+        self.0.lock().unwrap().push(request.key);
+    }
+    fn poll(&mut self) -> Option<crate::evalseam::IndexDone> {
+        None
+    }
+    fn busy(&self) -> bool {
+        false
+    }
+    fn builds(&self, _: crate::generation::Generation) -> bool {
+        false
+    }
+}
+
+/// Three rings in the world, each more triangles than the budget at
+/// [`FINE`].
+fn rings() -> Doc<ProfileProgram> {
+    use pncad::document::{Formula, LoopProgram, Pose2Def, SketchAxis};
+    let tol = Tol::witness();
+    let mut doc = Doc::empty_derived("rings", tol);
+    for major in [0.04, 0.05, 0.06] {
+        let section = Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::circle(major, 0.0, 0.01).expect("a circle")],
+            ids: Vec::new(),
+            on: None,
+        });
+        let (with, section) = inserted(&doc, section, tol);
+        let turn = Formula::turn_over(4).expect("a quarter turn");
+        let ring = Node::Revolve {
+            profile: section.into(),
+            axis: Pose2Def::moved(SketchAxis::X, [len(0.0), len(0.0)], turn).into(),
+            angle: crate::test_support::ang(core::f64::consts::TAU),
+        };
+        let (with, ring) = inserted(&with, ring, tol);
+        let body = with.output(ring, 0).expect("its body");
+        let body = pncad::document::Operand::Var(body);
+        doc = crate::test_support::placed_read(&with, body, tol).0;
+    }
+    doc
+}
+
+const FINE: f64 = 1e-7;
+
+/// The tolerances that `rings` opened over `seam` asks its pictures at, and
+/// the one it opens at.
+fn opened_at(seam: Box<dyn crate::evalseam::EvalService>) -> (Vec<f64>, f64) {
+    let mut bench = Bench::at_rest();
+    let asked = Asked::default();
+    let app = &mut bench.driver.app;
+    app.session = DocSession::new(rings(), Tol::witness(), seam);
+    app.picks = crate::pickcache::PickCache::new(Box::new(asked.clone()));
+    app.document_replaced();
+    app.delta = crate::scene::DisplayTolerance::new(FINE).expect("a tolerance");
+    while bench.driver.app.session.busy()
+        || bench.driver.app.derived.fit_delta
+        || bench.driver.app.fit.busy()
+    {
+        bench.frames(1);
+    }
+    bench.frames(2);
+    let asked = asked.0.lock().unwrap();
+    let at = asked.iter().map(|key| key.delta().get()).collect();
+    (at, bench.driver.app.delta.get())
+}
+
+/// **Nothing is tessellated at a tolerance that the budget does not hold
+/// for, and a document opens at the tolerance that it would have opened at
+/// whole.** While the first run goes on the tolerance only gets coarser.
+///
+/// *Red if* a part is drawn before it is priced, is priced alone, or the
+/// whole is priced from a part's tolerance.
+#[test]
+fn a_document_opens_part_by_part_at_the_tolerance_its_whole_opens_at() {
+    let (whole, opens) = opened_at(Box::new(crate::evalseam::InlineEvaluator::new()));
+    assert_eq!(whole, [opens]);
+    let (parts, last) = opened_at(Box::new(PacedEvaluator::default()));
+    assert_eq!(last.to_bits(), opens.to_bits());
+    let (settled, parts) = parts.split_last().expect("pictures");
+    assert_eq!(settled.to_bits(), opens.to_bits());
+    let mut drawn = parts.to_vec();
+    assert!(drawn.is_sorted(), "only coarser: {drawn:?}");
+    drawn.dedup();
+    // A part with nothing to tessellate is drawn at the tolerance asked for.
+    drawn.retain(|&at| at > FINE);
+    assert_eq!(drawn.len(), 3, "one for each ring that comes: {parts:?}");
+}

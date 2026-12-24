@@ -295,7 +295,7 @@ pub(crate) fn options(resolver: &Option<Arc<dyn PartResolver>>) -> EvalOptions {
 /// prior replaces it here.
 ///
 /// `seen` is shown the run each time a node starts or settles.
-fn run_once(
+pub(crate) fn run_once(
     request: &EvalRequest,
     prior: &mut Option<Ran>,
     cancel: &CancelToken,

@@ -3526,48 +3526,8 @@ impl DocSession {
                     });
                 }
             }
-            if *self.requested_doc == *self.history.doc() {
-                // Each insert on the path whose frame is not measured yet,
-                // in history order, clear of what is drawn and of the
-                // frames measured before it — never of a space still
-                // waiting, which stands where it will not stay.
-                let path = self.history.path();
-                let mut waiting: Vec<HistoryId> = path
-                    .iter()
-                    .copied()
-                    .filter(|state| {
-                        self.inserts.get(state).is_some_and(|insert| {
-                            insert.frame.is_none() && self.requested_doc.var(insert.space).is_some()
-                        })
-                    })
-                    .collect();
-                while !waiting.is_empty() {
-                    let state = waiting.remove(0);
-                    let ignored: std::collections::BTreeSet<VarId> = waiting
-                        .iter()
-                        .map(|later| self.inserts[later].space)
-                        .collect();
-                    let Some(insert) = self.inserts.get_mut(&state) else {
-                        continue;
-                    };
-                    let view = self.display.view(&self.requested_doc, standing);
-                    let frame = crate::pickindex::clear_of_drawn(
-                        &self.requested_doc,
-                        eval,
-                        &view,
-                        insert.space,
-                        &ignored,
-                        self.tol,
-                    )
-                    .unwrap_or(Frame::IDENTITY);
-                    insert.frame = Some(frame);
-                    self.landed_inserts.push(insert.space);
-                    if !frame.is_identity_bits() {
-                        self.display.place_space(insert.space, insert.node, frame);
-                    }
-                }
-            }
         }
+        self.measure_inserts();
         Landing::Landed
     }
 
@@ -3576,6 +3536,59 @@ impl DocSession {
         (self.derived.landed.as_ref())
             .filter(|run| run.generation == self.generation)
             .map_or(0, |run| run.part + 1)
+    }
+
+    /// **Where each part just added stands**: the frame of each insert on the
+    /// history's path that is not measured yet and whose part the landed run
+    /// has got to, in history order, clear of what is drawn and of the frames
+    /// measured before it, and never of a space still waiting, which stands
+    /// where it will not stay. So a part is where it stays from its first
+    /// picture on.
+    fn measure_inserts(&mut self) {
+        let Some(run) = self.derived.landed.clone() else {
+            return;
+        };
+        if *run.doc != *self.history.doc() {
+            return;
+        }
+        let path = self.history.path();
+        let unmeasured: Vec<HistoryId> = (path.iter().copied())
+            .filter(|state| {
+                (self.inserts.get(state)).is_some_and(|insert| {
+                    insert.frame.is_none() && run.doc.var(insert.space).is_some()
+                })
+            })
+            .collect();
+        for (at, state) in unmeasured.iter().enumerate() {
+            let ignored: std::collections::BTreeSet<VarId> = (unmeasured.iter())
+                .enumerate()
+                .filter(|&(other, state)| {
+                    other != at
+                        && (self.inserts.get(state)).is_some_and(|insert| insert.frame.is_none())
+                })
+                .map(|(_, state)| self.inserts[state].space)
+                .collect();
+            let Some(insert) = self.inserts.get_mut(state) else {
+                continue;
+            };
+            if run.owed(insert.node).is_some() {
+                continue;
+            }
+            let view = self.display.view(&run.doc, &run.standing);
+            let frame = crate::pickindex::clear_of_drawn(
+                (&run.doc, &run.evaluation, &run.last),
+                &view,
+                insert.space,
+                &ignored,
+                self.tol,
+            )
+            .unwrap_or(Frame::IDENTITY);
+            insert.frame = Some(frame);
+            self.landed_inserts.push(insert.space);
+            if !frame.is_identity_bits() {
+                self.display.place_space(insert.space, insert.node, frame);
+            }
+        }
     }
 
     /// **What was said last of each node that `run` has no result for yet**:
@@ -3661,6 +3674,7 @@ impl DocSession {
             part: self.next_part(),
             doc,
         }));
+        self.measure_inserts();
     }
 
     /// **What the landings' prunes withdrew** since the last call, in
@@ -3674,8 +3688,12 @@ impl DocSession {
     /// **The spaces of the parts added since the last call whose picture
     /// has landed**, each where its frame puts it: what the camera then
     /// shows whole.
-    pub fn take_landed_inserts(&mut self) -> Vec<VarId> {
-        core::mem::take(&mut self.landed_inserts)
+    ///
+    /// One that `drawn` does not draw yet is kept for a later call.
+    pub fn take_landed_inserts(&mut self, drawn: impl Fn(VarId) -> bool) -> Vec<VarId> {
+        self.landed_inserts
+            .extract_if(.., |&mut space| drawn(space))
+            .collect()
     }
 
     /// **The saved frames a landing could not restore**, and nobody has
@@ -4249,6 +4267,7 @@ impl DocSession {
     ) -> Option<crate::evalseam::FitRequest> {
         let run = self.derived.landed.as_ref()?;
         let subject = match run.gather.as_deref() {
+            _ if run.doc.product().is_none() => return None,
             _ if !run.is_whole() => crate::evalseam::FitSubject::PartWay {
                 doc: Arc::clone(&run.doc),
                 evaluation: Arc::clone(&run.evaluation),
@@ -4259,7 +4278,6 @@ impl DocSession {
             Some(Ok(Gathered { body, .. })) => {
                 crate::evalseam::FitSubject::Landed(Arc::clone(body))
             }
-            None if run.doc.product().is_none() => return None,
             None => crate::evalseam::FitSubject::Ungathered {
                 doc: Arc::clone(&run.doc),
                 evaluation: Arc::clone(&run.evaluation),

@@ -1933,7 +1933,12 @@ impl ViewerApp {
             .index()
             .is_some_and(|held| held.key() == index.key())
         {
-            index.corners_in_spaces(&view, &self.session.take_landed_inserts())
+            // The picture of a whole run has every part there is.
+            let whole = self.session.landed_run().is_some_and(|run| {
+                run.is_whole() && index.key().is_of(run.generation(), run.part())
+            });
+            let added = (self.session).take_landed_inserts(|space| whole || index.draws_in(space));
+            index.corners_in_spaces(&view, &added)
         } else {
             Vec::new()
         };
@@ -9795,22 +9800,26 @@ mod properties_pane_tests {
 
     /// **The plate fixture on an inline session, landed, with a
     /// cap of its extrude selected** — and, where `stale`, the feature
-    /// that made the cap deleted and the run that would drop it
-    /// canceled, so the face still resolves against the landed run
+    /// that made the cap deleted and nothing seen yet of the run that
+    /// drops it, so the face still resolves against the landed run
     /// while the committed document no longer holds its feature. Drawn
     /// by the whole app; answers the feature the header's Delete names.
     fn a_face_of_the_body(stale: bool) -> (Driven, RecipeNodeId) {
         let tol = pncad::tolerance::witness();
         let (document, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
-        let mut session = crate::session::DocSession::inline(document, tol);
-        session.pump();
+        let paced = crate::test_support::PacedEvaluator::default();
+        let seam = Box::new(paced.clone());
+        let mut session = crate::session::DocSession::new(document, tol, seam);
+        while session.busy() {
+            session.pump();
+        }
+        paced.keep_quiet(stale);
         let face = cap_of(pncad::prelude::CapEnd::End);
         let body = face.feature(session.doc()).expect("a feature");
         session.perform(SessionOp::Select(Selection::Face(face)));
         if stale {
             let deleted = session.perform(SessionOp::DeleteNode { node: body });
             assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
-            session.perform(SessionOp::CancelEvaluation);
             session.pump();
             assert!(
                 session.committed_doc().node(body).is_none(),
@@ -9850,11 +9859,9 @@ mod properties_pane_tests {
     /// edit door then refuses onto the status line.
     ///
     /// **It waits for the pick index, not for [`quiescent`].** The
-    /// fixture cancels a run, so the session stays
-    /// `Outstanding::Canceled` and the app never reaches "nothing
-    /// outstanding". Nothing is running behind the cancel, though, so
-    /// once the index attempt for the picture on screen is answered no
-    /// worker is left to change the frame.
+    /// fixture's run is never seen, so the app never reaches "nothing
+    /// outstanding", and once the index attempt for the picture on screen
+    /// is answered nothing is left to change the frame.
     #[test]
     fn a_stale_faces_delete_is_disabled_with_the_refusal_it_would_get() {
         let (mut pane, body) = a_face_of_the_body(true);

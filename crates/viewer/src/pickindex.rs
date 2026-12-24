@@ -1411,6 +1411,12 @@ impl PictureKey {
         }
     }
 
+    /// Whether this is a picture of landing `part` of `generation`, and not
+    /// one on the way to it.
+    pub(crate) fn is_of(&self, generation: Generation, part: u32) -> bool {
+        self.generation == generation && self.part == part && self.step.is_none()
+    }
+
     /// Whether this is another picture of `other`'s run: of the same
     /// generation, tessellation and shows.
     #[must_use]
@@ -3888,6 +3894,11 @@ fn placement(display: &DisplayView, part: &NodePick) -> impl Fn(Point3<f64>) -> 
 }
 
 impl PickIndex {
+    /// Whether a part of `space` is drawn.
+    pub(crate) fn draws_in(&self, space: VarId) -> bool {
+        (self.parts.iter()).any(|part| self.spaces.get(&part.node()) == Some(&space))
+    }
+
     /// The corners of what is drawn in `spaces`, each part as `display`
     /// draws it; none of what it hides.
     pub(crate) fn corners_in_spaces(
@@ -3925,9 +3936,11 @@ impl PickIndex {
 /// `ignored` are measured neither way: inserts still waiting for their
 /// own frame. `None` where nothing else is drawn, `space` draws nothing,
 /// it is clear already, or the picture does not build.
+///
+/// `run` is the run drawn, and what is drawn of a node that it has no
+/// result for yet.
 pub fn clear_of_drawn(
-    doc: &Doc<ProfileProgram>,
-    eval: &Evaluation<f64>,
+    (doc, eval, last): (&Doc<ProfileProgram>, &Evaluation<f64>, &LastDrawn),
     display: &DisplayView,
     space: VarId,
     ignored: &BTreeSet<VarId>,
@@ -3936,15 +3949,17 @@ pub fn clear_of_drawn(
     // The drawn points of `space`, and of everything else, at `delta`.
     let points = |delta: f64| -> Result<_, ()> {
         let delta = DisplayTolerance::new(delta).map_err(drop)?;
-        let index = PickIndex::build(
-            doc,
-            eval,
+        let index = PickIndex::build_in_steps(
+            (doc, eval),
             PictureKey::of(Generation::FIRST, delta, crate::world::Shown::none()),
             tol,
+            &mut PickMemo::new(),
+            last,
+            None,
         )
         .map_err(drop)?;
         let (mut inserted, mut others) = (Vec::new(), Vec::new());
-        for part in index.parts() {
+        for part in index.every() {
             let at = index.spaces.get(&part.node()).copied();
             if display.hides(part.node(), part.body()) || at.is_some_and(|at| ignored.contains(&at))
             {
