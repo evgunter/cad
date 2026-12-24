@@ -4597,11 +4597,16 @@ mod measure_door_rows {
             }
             // Half of the change from its bound, the claim is told the ε
             // that decides it too: half the run's, and the little more that
-            // the edges' share leaves, being less than halved.
+            // the edges' share leaves, being less than halved. At the least
+            // ε no run is admitted at half, and none is told.
             let (_, _, finer) =
                 undetermined("near V", &ask(at_most(c(1.0 + 3.0 * eps), T::zero())));
-            let finer = finer.expect("a finer ε decides it");
-            assert!((0.499..0.501).contains(&(finer / eps)), "{finer:e}");
+            if eps > test_utils::least_eps() {
+                let finer = finer.expect("a finer ε decides it");
+                assert!((0.499..0.501).contains(&(finer / eps)), "{finer:e}");
+            } else {
+                assert_eq!(finer, None, "no run is admitted at half of ε");
+            }
         }
         row::<f64>();
         row::<Interval>();
@@ -4613,7 +4618,8 @@ mod measure_door_rows {
     /// there**: a claim clear of its bound by a quarter of the change is
     /// offered a quarter of ε where the change is linear in it, less where
     /// the first read falls short, and none where the second does too, or
-    /// where the change has no bound there.
+    /// where the change has no bound there. None is offered under the least
+    /// ε that a run may have.
     ///
     /// Red where the ε scaled off the run's is offered unread.
     #[test]
@@ -4636,11 +4642,17 @@ mod measure_door_rows {
                 other => panic!("{other:?}"),
             }
         };
-        let linear = offered(&|e| Some(7.99 * e)).expect("linear");
-        assert!((0.24..0.26).contains(&linear), "{linear}");
+        let linear = offered(&|e| Some(7.99 * e));
         // A tenth over linear below ε, whatever ε is.
-        let short = offered(&|e| Some(8.79 * e)).expect("the second read clears");
-        assert!((0.22..0.24).contains(&short), "{short}");
+        let short = offered(&|e| Some(8.79 * e));
+        if eps > test_utils::least_eps() {
+            let linear = linear.expect("linear");
+            assert!((0.24..0.26).contains(&linear), "{linear}");
+            let short = short.expect("the second read clears");
+            assert!((0.22..0.24).contains(&short), "{short}");
+        } else {
+            assert_eq!((linear, short), (None, None), "no run is admitted there");
+        }
         assert_eq!(offered(&|_| Some(change)), None, "it never shrinks");
         assert_eq!(offered(&|_| None), None, "no bound there");
     }
