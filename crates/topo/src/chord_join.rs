@@ -5488,6 +5488,30 @@ impl JoinPlan {
         })
     }
 
+    /// Whether the first chord divides the face by a run of a ring of it
+    /// with nothing reading which piece holds the outer loop. Where the
+    /// halves are a null strut's or a lone ring's, the join reads that
+    /// itself ([`loop_holds_outer`]).
+    ///
+    /// # Errors
+    ///
+    /// Corruption on a torn half or face.
+    pub(crate) fn divides_a_ring<T: Decide>(&self, body: &Body<T>) -> Result<bool, JoinError> {
+        let on = |he| {
+            let half = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
+            Ok::<_, JoinError>(half.parent_loop)
+        };
+        let outer = body
+            .get_face(self.face)
+            .ok_or_else(|| corrupt_face(self.face))?
+            .outer;
+        let (h1, h2) = self.halves;
+        Ok(on(h1)? == on(h2)?
+            && on(h1)? != outer
+            && self.strut.is_none()
+            && lone_ring(body, self.halves, self.closed)?.is_none())
+    }
+
     /// The halves joined, in the plan's order.
     pub(crate) fn halves(&self) -> (HalfEdgeKey, HalfEdgeKey) {
         self.halves

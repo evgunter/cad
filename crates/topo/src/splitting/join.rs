@@ -42,7 +42,10 @@
 //!   along a seam, as every wall a constructor writes is. A band with no
 //!   seam may be crossed at a hole alone.
 //!
-//! A pair left on a ring refuses ([`JoinError::DividedRing`]).
+//! Of the pairs left on a ring, the join reads which piece holds the
+//! outer loop where the two crossings are one null edge's halves, a
+//! section that starts and ends at one point of the ring; any other
+//! refuses ([`JoinError::DividedRing`]).
 //!
 //! Past that the order decides only which cells keep their keys and which
 //! way a chord's curve is stored: the first pair in the reduction's
@@ -181,7 +184,6 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         if faces[0] != faces[1] {
             return Err(JoinError::PartedCrossings { faces });
         }
-        divides_no_ring(&red.body, faces[0], (end, half))?;
         // A site at a cone's apex has no outward normal there: its
         // section leaves along its germ, a ruling, which the chord
         // between the two sites runs along.
@@ -224,20 +226,21 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         } = &mut st;
         joiner.place_pending(&mut red.body, (end, half), tol)?;
         let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section))?;
+        if plan.divides_a_ring(&red.body)? {
+            return Err(JoinError::DividedRing { face: faces[0] });
+        }
         let lane = JoinLane::Split(section);
         if let Some(curve) = joiner.segment_curve(&mut red.body, &plan, lane, leave)? {
             joiner.join(&mut red.body, &plan, &curve, tol)?;
         }
         st.open.remove(end);
         st.open.remove(half);
-        // Retire each null edge whose halves are both joined.
-        let edges = [he_edge(&red.body, end)?, he_edge(&red.body, half)?];
-        for (k, edge) in edges.into_iter().enumerate() {
+        // Retire each null edge whose halves are both joined: the pair's
+        // two, or the one whose halves they are.
+        let (of_end, of_half) = (he_edge(&red.body, end)?, he_edge(&red.body, half)?);
+        for edge in core::iter::once(of_end).chain((of_half != of_end).then_some(of_half)) {
             let halves = red.body.get_edge(edge).ok_or_else(|| corrupt_edge(edge))?;
-            let joined = [halves.he_plus, halves.he_minus]
-                .iter()
-                .all(|&he| !st.open.contains_key(he));
-            if joined && (k == 0 || edges[0] != edges[1]) {
+            if !st.open.contains_key(halves.he_plus) && !st.open.contains_key(halves.he_minus) {
                 st.cut(&mut red.body, edge, tol)?;
             }
         }
@@ -286,30 +289,6 @@ fn next_pair<T: Decide>(
         }
     }
     Ok(0)
-}
-
-/// Refuses a pair on one ring of `face`: its chord would divide the
-/// face with no reading of which piece holds the outer loop (module
-/// docs).
-///
-/// # Errors
-///
-/// [`JoinError::DividedRing`].
-fn divides_no_ring<T: Decide>(
-    body: &Body<T>,
-    face: FaceKey,
-    (a, b): (HalfEdgeKey, HalfEdgeKey),
-) -> Result<(), JoinError> {
-    let on = |he| {
-        let half = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
-        Ok::<_, JoinError>(half.parent_loop)
-    };
-    let (la, lb) = (on(a)?, on(b)?);
-    let outer = body.get_face(face).ok_or_else(|| corrupt_face(face))?.outer;
-    if la == lb && la != outer {
-        return Err(JoinError::DividedRing { face });
-    }
-    Ok(())
 }
 
 /// The edge of a half-edge.
