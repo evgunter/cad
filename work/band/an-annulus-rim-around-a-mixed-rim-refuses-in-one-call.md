@@ -39,3 +39,31 @@ Python). The shared support here is the boss's own wall, between its two
 rims, where the disc's is the cap. Two calls build. "Fillet everything"
 on a boss is what a person asks first, so the row is banded P0, on
 request in chat. The boss should be a second row of the fix.
+
+## The gate is gone, and why the carves commute (2026-12-24)
+
+Branch `band/annulus-beside-mixed`. Outside the faces that it mints, a
+rim's carve changes three things on a support:
+
+- its own rim's edges and vertices, which no other closed rim has: beside
+  its two rim edges, a rim's vertex carries one edge off the rim, or one
+  chart seam a side, and a seam is smooth and so in no request;
+- the cycles that held them, whose place its trims take. The face keeps
+  its key and its other cycles;
+- each edge that runs off one of its vertices, cut at the foot. **This is
+  all that another rim's plan can find changed**, where the edge's far end
+  is that rim's vertex (the boss's wall seams). The ladder and the mixed
+  rim already read that edge live. The annulus now does so too, off the
+  record of splits (`surgery::live_fragment`).
+
+So no arm of the gate had a reason left, and `shared_support_gate`,
+`rims_share_support`, `LiveSeams` and `refresh_annulus_seams` went. That
+the two bands do not overlap is read before any carve: by
+`support_boundary_clearance`, each rim against the other at its trim, and
+where the bands have passed one another entirely by predicate 2's screen.
+
+Rows: `band_rims_sharing_a_face` (boss, counterbore, disc, and a boss
+over a teardrop lug, which is the annulus and the mixed rim on one wall).
+The counterbore answers
+`the-shared-support-gates-annulus-beside-a-ladder-arm-has-no-fixture`.
+Filed: `the-reach-refuses-two-bands-a-little-apart-that-are-not-coaxial`.

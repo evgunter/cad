@@ -32,3 +32,8 @@ A fixture whose shared face carries a ring and a ladder rim (for
 example, a plate's straight-sided outline beside a turned boss's rim on
 one face), pinning the refusal in both orders with its sequential
 recourse, or the arm lifted where an argument covers both walks.
+
+**Answered** (2026-12-24, branch `band/annulus-beside-mixed`): the arm is
+lifted, with the argument on `surgery::RimPlan`, and the pair has its
+fixtures: a boss (a shared wall) and a counterbore's step (a shared
+plane), in `band_rims_sharing_a_face`.

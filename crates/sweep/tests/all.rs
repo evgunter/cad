@@ -707,6 +707,8 @@ mod band_planar_mitre;
 mod band_planar_oblique_fillet;
 #[path = "band_reads_three_ways.rs"]
 mod band_reads_three_ways;
+#[path = "band_rims_sharing_a_face.rs"]
+mod band_rims_sharing_a_face;
 #[path = "band_ruled_cap_ring.rs"]
 mod band_ruled_cap_ring;
 #[path = "band_ruled_d_hole.rs"]

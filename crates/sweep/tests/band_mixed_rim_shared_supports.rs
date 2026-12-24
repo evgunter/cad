@@ -5,8 +5,8 @@
 //! round hole through the plate. Each builds at the closed form, and at
 //! the volume of the sequential calls that build it without the shared
 //! support; the ring stays on its plane, and a ring moved into a strip
-//! refuses at the clearance meter. An annulus rim around a mixed rim
-//! refuses, and its sequential recourse builds.
+//! refuses at the clearance meter. A mixed rim beside an annulus is
+//! `band_rims_sharing_a_face`'s.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -625,50 +625,4 @@ fn an_outline_through_a_disc_of_a_few_arcs_fillets_at_pappus() {
         row::<f64>(arcs, "f64");
         row::<Interval>(arcs, "Interval");
     }
-}
-
-/// **An annulus rim around a mixed rim refuses in one call, and its
-/// recourse builds**: a disc of radius `1.5` authored as eight arcs,
-/// with the rounded outline through it. The disc's rims are hostless
-/// annuli on the caps whose rings are the outline's mixed rims
-/// (`work/band/an-annulus-rim-around-a-mixed-rim-refuses-in-one-call.md`).
-/// The outline's rims carve first, then the disc's.
-#[test]
-fn an_annulus_rim_around_a_mixed_rim_refuses_and_composes_sequentially() {
-    let o = outline();
-    let body = disc::<f64>(8);
-    let Err(e) = fillet_edges(&at_rest(&body, tol()), &every_edge(&body), R, tol()) else {
-        panic!("an annulus around a mixed rim built in one call");
-    };
-    assert!(
-        matches!(&e.error, BlendError::UnsupportedChain { detail, .. }
-            if detail.contains("an annulus and a ladder or mixed rim share a support")
-                && detail.contains("SEQUENTIAL calls")),
-        "refuses at the shared-support gate, got {:?}",
-        e.error
-    );
-
-    let inner: Vec<EdgeKey> = outer_rim(&body, 0.0)
-        .into_iter()
-        .chain(outer_rim(&body, 0.5))
-        .collect();
-    let first = fillet_edges(&at_rest(&body, tol()), &inner, R, tol())
-        .unwrap_or_else(|e| panic!("the outline's rims: {:?}", e.error));
-    let b1 = Body::clone(&first.body);
-    let on_disc = |p: Point3<f64>| (p.x.hypot(p.y) - 1.5).abs() < 1e-9;
-    let disc_rims: Vec<EdgeKey> = rim_where(&b1, 0.0, on_disc)
-        .into_iter()
-        .chain(rim_where(&b1, 0.5, on_disc))
-        .collect();
-    assert_eq!(disc_rims.len(), 16, "the disc's two rims of eight arcs");
-    let second = fillet_edges(&at_rest(&b1, tol()), &disc_rims, R, tol())
-        .unwrap_or_else(|e| panic!("the disc's rims: {:?}", e.error));
-    validate_geometric(&second.body, tol()).unwrap_or_else(|e| panic!("tier 3, got {e:?}"));
-    let truth = 2.0 * circle_rim(1.5, false, R) + 2.0 * o.pappus(R, false);
-    let ((v0, w0), (v1, w1)) = (volume(&body), volume(&second.body));
-    assert!(
-        ((v0 - v1) - truth).abs() <= w0 + w1 + 1e-12,
-        "ΔV {} is the closed form {truth}",
-        v0 - v1
-    );
 }

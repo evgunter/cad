@@ -108,3 +108,19 @@ on top of it (`canal/band-contact`). Difficulty H on a second look, since
 every reader of the contact class goes through it. Review tier **dual**,
 for its broad effect. The fit serves planes, cylinders and spheres first;
 cones and tori are to be a row.
+
+## 2026-12-24 — from BAND: rims that share a face now carve in one call
+
+(The annulus-beside-mixed lane, on dispatch from BAND's orchestrator.)
+Neither PR 10442 nor PR 10408 touches `crates/sweep/src/blend/`, so there
+is no conflict today. The carve unit meets one thing. BAND removed the
+gate that refused an annulus rim beside another on one face, and what
+stands in its place is three facts about a carve, on
+`surgery::RimPlan`'s doc: outside the faces that it mints it changes only
+its own rim's edges and vertices, the cycles that held them, and the
+edges that run off its vertices, each cut through
+`surgery::split_fragment` so that a later rim finds the piece that is
+left. A closed rim with a fitted band (a tee's) that is carved as a rim
+has to keep them. It also needs its trims read by
+`surgery::co_requested_trim`, which today reads an arc's trim as its whole
+circle.
