@@ -193,12 +193,18 @@ fn the_boolean_dispatch_is_the_boolean_door() {
         naming,
         verdicts: _,
         holdings: _,
+        lost,
     } = via.record;
     assert_eq!(door.kind, kind, "the result classification is carried");
     assert_eq!(
         format!("{:?}", door.naming),
         format!("{naming:?}"),
         "the birth record is carried across, not rebuilt"
+    );
+    assert_eq!(
+        lost.len(),
+        naming.discards.len(),
+        "the region of each discard is carried"
     );
 }
 
