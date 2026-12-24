@@ -769,7 +769,8 @@ fn a_validated_ellipses_value_channel_is_its_f64_form() {
 
     // At an enclosure the recorded phases have width, so the channel
     // mints them again, each at its own vertex.
-    let at_i = validate(vec![table.fixture_at(Interval::from_f64)]).unwrap();
+    let exact = whole(along_x(0.0, (2.0, 1.0), TAU), 0.7);
+    let at_i = validate(vec![along_x_at(&exact, Interval::from_f64)]).unwrap();
     let down = at_i.value_channel().unwrap();
     let SegmentKind::Ellipse { phases, .. } = down.loops()[0].segments()[0].kind else {
         panic!("an ellipse arc");
