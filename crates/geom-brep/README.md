@@ -745,8 +745,11 @@ use it. *Not yet*: the intersection search (C3;
   from it carries a certificate. A wall that has a kind of its own is
   stored as that kind (DESIGN [surfaces]), which the verb that builds it
   reads off its own inputs, by a margin. *Not yet*: a loft stores every
-  wall as a NURBS, and flat walls come first
-  (`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`).
+  wall as a NURBS, a flat one
+  (`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`) and a
+  cylinder or a cone
+  (`work/sectarms/a-lofts-cylinder-or-cone-wall-is-stored-as-a-spline.md`)
+  included.
 - By decision there is no surface fitting to scattered data, no
   reduction of degree, and no boolean in the chart beyond trim loops.
 

@@ -23,5 +23,6 @@ analytic kind as what it is.
 Owed: the loft reads the plane off the two sections that the wall joins, by a
 margin on the wall's fourth corner, at every scalar; in the band the wall stays
 a NURBS, since this only chooses a form. Flip the pinned rows of
-`crates/sweep/tests/degree1_loft_slabs.rs`. Cylinders and cones from lofted arcs
-follow by the same rule.
+`crates/sweep/tests/degree1_loft_slabs.rs`. Cylinders and cones are
+`a-lofts-cylinder-or-cone-wall-is-stored-as-a-spline`. Ruled by Ev on PR 10347
+(2026-12-24): "yes, definitely, good catch!"
