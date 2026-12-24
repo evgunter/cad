@@ -6,6 +6,7 @@ status: review
 opened: 2026-12-24
 priority: P2
 cost: M
+pr: 10727
 branch: embedgate/nearest-point-stall
 ---
 
