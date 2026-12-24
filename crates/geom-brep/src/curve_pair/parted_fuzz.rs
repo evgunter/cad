@@ -1,0 +1,391 @@
+//! **Where two touching conics have parted, against each point's own
+//! distance** (`parted`): circles and ellipses that touch, drawn from about
+//! the band's size to metres, round and thin, near in radius and far, one
+//! outside the other or inside it, either way round.
+
+#![allow(clippy::unwrap_used, clippy::panic, clippy::cast_precision_loss)]
+
+test_utils::gated_to![
+    "crates/geom-brep/src/curve_pair/parted.rs",
+    "crates/geom-brep/src/curve_pair/kind.rs",
+    "crates/geom-brep/src/curve_pair/pose.rs",
+];
+
+use core::f64::consts::TAU;
+
+use geom::{Curve3, StoresFoot};
+use geom_core::{Band, Interval, Point3, Real, Vec3};
+use test_utils::fuzz::{self, Rng};
+
+use super::meet_rows::{circle, ellipse};
+use super::{Hit, MeetingKind, Span, meet};
+
+/// A conic in `z = 0`: where its centre is, which way its first semi-axis
+/// points, its semi-axes, and whether it turns left about `z`.
+#[derive(Clone, Copy, Debug)]
+struct Oval {
+    at: [f64; 2],
+    along: [f64; 2],
+    axes: (f64, f64),
+    left: bool,
+}
+
+impl Oval {
+    fn curve(&self) -> Curve3<f64> {
+        let ([x, y], [u, v]) = (self.at, self.along);
+        let axis = [0.0, 0.0, if self.left { 1.0 } else { -1.0 }];
+        let (a, b) = self.axes;
+        if a == b {
+            circle([x, y, 0.0], axis, a)
+        } else {
+            ellipse([x, y, 0.0], axis, [u, v, 0.0], a, b)
+        }
+    }
+
+    /// The distance of `q` from the outline: the foot's own equation, one
+    /// monotone function of one number, bisected to the last bit.
+    fn distance(&self, q: Point3<f64>) -> f64 {
+        let ([x, y], [u, v], (a, b)) = (self.at, self.along, self.axes);
+        let (dx, dy) = (q.x - x, q.y - y);
+        if a == b {
+            return (dx.hypot(dy) - a).abs();
+        }
+        let (p0, p1) = ((dx * u + dy * v).abs(), (dy * u - dx * v).abs());
+        let (p0, p1, a, b) = if a > b {
+            (p0, p1, a, b)
+        } else {
+            (p1, p0, b, a)
+        };
+        if p1 == 0.0 {
+            let cos = a * p0 / (a * a - b * b);
+            return if cos < 1.0 {
+                (a * cos - p0).hypot(b * (1.0 - cos * cos).sqrt())
+            } else {
+                (p0 - a).abs()
+            };
+        }
+        let ratio = (a / b).powi(2);
+        let (z0, z1) = (p0 / a, p1 / b);
+        let mut lo = z1 - 1.0;
+        let mut hi = (ratio * z0).hypot(z1) - 1.0;
+        for _ in 0..80 {
+            let s = 0.5 * (lo + hi);
+            let over = (ratio * z0 / (s + ratio)).powi(2) + (z1 / (s + 1.0)).powi(2) - 1.0;
+            if over > 0.0 {
+                lo = s;
+            } else {
+                hi = s;
+            }
+        }
+        let s = 0.5 * (lo + hi);
+        (ratio * p0 / (s + ratio) - p0).hypot(p1 / (s + 1.0) - p1)
+    }
+}
+
+/// `oval` moved and turned so that its point at `theta` is `at` and its
+/// outward normal there is `out`.
+fn put(oval: Oval, theta: f64, at: Vec3<f64>, out: Vec3<f64>) -> Oval {
+    let (a, b) = oval.axes;
+    let (sin, cos) = theta.sin_cos();
+    let n = Vec3::new(b * cos, a * sin, 0.0).normalize();
+    let (cs, sn) = (n.dot(out), n.cross(out).z);
+    let (px, py) = (a * cos, b * sin);
+    Oval {
+        at: [at.x - (cs * px - sn * py), at.y - (sn * px + cs * py)],
+        along: [cs, sn],
+        ..oval
+    }
+}
+
+/// How sharply `(a, b)` bends at `theta`.
+fn bend((a, b): (f64, f64), theta: f64) -> f64 {
+    let (sin, cos) = theta.sin_cos();
+    a * b / (a * sin).hypot(b * cos).powi(3)
+}
+
+/// Two conics that touch at the origin to within the zero, half of them
+/// exactly.
+fn draw(rng: &mut Rng, eps: f64) -> [Oval; 2] {
+    let size = |rng: &mut Rng| match rng.below(3) {
+        0 => rng.log_uniform(1.05 * eps, 40.0 * eps),
+        1 => rng.log_uniform(10.0 * eps, 1e4 * eps),
+        _ => rng.log_uniform(1e-2, 10.0),
+    };
+    let oval = |rng: &mut Rng, a: f64| {
+        let round = rng.below(3) == 0;
+        let thin = if rng.below(2) == 0 { 0.01 } else { 0.3 };
+        let b = if round {
+            a
+        } else {
+            (a * rng.log_uniform(thin, 0.99)).max(1.05 * eps).min(a)
+        };
+        Oval {
+            at: [0.0; 2],
+            along: [1.0, 0.0],
+            axes: (a, b),
+            left: rng.below(2) == 0,
+        }
+    };
+    let angle = |rng: &mut Rng| match rng.below(3) {
+        0 => [0.0, 0.25, 0.5, 0.75][rng.below(4)] * TAU + rng.range(-0.2, 0.2),
+        _ => rng.range(0.0, TAU),
+    };
+    let one = size(rng);
+    let two = match rng.below(4) {
+        0 => one * rng.range(0.7, 1.4),
+        _ => size(rng),
+    };
+    let (x, y) = (oval(rng, one), oval(rng, two));
+    let (s, t) = (angle(rng), angle(rng));
+    let up = Vec3::new(0.0, 1.0, 0.0);
+    let depth = if rng.below(2) == 0 {
+        0.0
+    } else {
+        rng.range(-0.9, 0.9)
+    };
+    let gap = up * (depth * eps);
+    let x = put(x, s, Vec3::new(0.0, 0.0, 0.0), up);
+    // Inside only where the second bends the more by enough to touch.
+    let within = rng.below(2) == 0 && bend(y.axes, t) > 1.02 * bend(x.axes, s);
+    let y = put(y, t, gap, if within { up } else { -up });
+    [x, y]
+}
+
+/// The angle of `c` whose point is nearest `q`, of a scan narrowed.
+fn nearest(c: &Curve3<f64>, q: Point3<f64>) -> f64 {
+    let gap = |s: &f64| (c.eval(*s) - q).norm();
+    let (mut about, mut width) = (0.0, TAU);
+    for _ in 0..12 {
+        about = (-100..=100)
+            .map(|i| about + width * f64::from(i) / 200.0)
+            .min_by(|s, t| gap(s).total_cmp(&gap(t)))
+            .unwrap();
+        width /= 40.0;
+    }
+    about
+}
+
+/// One curve's arc about a touch: where it parts before, the touch, and where
+/// it parts after.
+type Arc = [f64; 3];
+
+/// A touch as it was read: each curve's arc, and each curve's angles at the
+/// pair's other meetings.
+#[derive(Debug)]
+struct Said {
+    arcs: [Arc; 2],
+    others: [Vec<f64>; 2],
+}
+
+/// The touches of two conics at a scalar, each met over a whole turn about
+/// where they touch, `swap` with the second asked first. `None` where the pair
+/// is refused.
+fn read<T: StoresFoot>(
+    ovals: &[Oval; 2],
+    lift: impl geom_core::lift::Lift<f64, T> + Copy,
+    middle: &impl Fn(T) -> f64,
+    band: Band,
+    swap: bool,
+) -> Option<Vec<Said>> {
+    let curves = ovals.map(|o| o.curve());
+    let sides = curves.each_ref().map(|c| {
+        let at = nearest(c, Point3::new(0.0, 0.0, 0.0));
+        let (t0, t1) = (at - 0.5 * TAU, at + 0.5 * TAU);
+        (c.fixture_at(lift), (T::from_f64(t0), T::from_f64(t1)))
+    });
+    let [x, y] = sides.each_ref().map(|(c, run)| Span::new(c, *run));
+    let met = if swap {
+        meet(&y, &x, band)
+    } else {
+        meet(&x, &y, band)
+    };
+    let points = met.ok()?.points;
+    let points: Vec<_> = points
+        .into_iter()
+        .map(|m| if swap { m.swapped() } else { m })
+        .collect();
+    let on = |i: usize, hit: Hit<T>| match hit {
+        Hit::On { t, .. } => middle(t),
+        Hit::End(_) => middle(sides[i].1.0),
+    };
+    let places: Vec<_> = points
+        .iter()
+        .map(|m| [on(0, m.on_a), on(1, m.on_b)])
+        .collect();
+    let touches = points.iter().enumerate().filter_map(|(i, m)| {
+        let MeetingKind::Touch { parting } = m.kind else {
+            return None;
+        };
+        let [(a0, b0), (a1, b1)] = parting.ends.map(|(a, b)| (middle(a), middle(b)));
+        let (b0, b1) = if parting.alike() { (b0, b1) } else { (b1, b0) };
+        let [s, t] = places[i];
+        let rest = |k: usize| {
+            let rest = places.iter().enumerate().filter(|&(j, _)| j != i);
+            rest.map(|(_, p)| p[k]).collect()
+        };
+        Some(Said {
+            arcs: [[a0, s, a1], [b0, t, b1]],
+            others: [rest(0), rest(1)],
+        })
+    });
+    Some(touches.collect())
+}
+
+/// What is wrong with one curve's arc about a touch, by each point's own
+/// distance from the other.
+fn wrong(own: &Oval, other: &Oval, [lo, at, hi]: Arc, others: &[f64], eps: f64) -> Vec<String> {
+    let mut out = Vec::new();
+    let c = own.curve();
+    let off = |t: f64| other.distance(c.eval(t));
+    let clear = 20.0 * eps;
+    if !(lo < at && at < hi && hi - lo <= TAU + 1e-9) {
+        out.push("the touch is not within it, or it is past a turn".to_owned());
+    }
+    // The run each way to the next meeting of the two.
+    let turn = |x: f64| x.rem_euclid(TAU);
+    let ahead = others.iter().map(|o| turn(o - at)).fold(TAU, f64::min);
+    let behind = others.iter().map(|o| turn(at - o)).fold(TAU, f64::min);
+    for (name, end, way, run) in [("before", lo, -1.0, behind), ("after", hi, 1.0, ahead)] {
+        let reach = (end - at) * way;
+        if reach > run + 1e-9 {
+            out.push(format!("{name}: past another meeting"));
+        }
+        let here = off(end);
+        let slack = 1e-14 * (own.axes.0 + other.axes.0);
+        if here < clear * (1.0 - 1e-9) - slack {
+            let most = (1..400).map(|i| off(at + way * run * f64::from(i) / 400.0));
+            let most = most.fold(0.0, f64::max).min(clear);
+            if here < 0.99 * most {
+                out.push(format!("{name}: {:.3}ε of {:.3}ε", here / eps, most / eps));
+            }
+        }
+        // Past the end, up to the next meeting or the other end, nothing is
+        // on the other curve.
+        let rest = run.min(TAU - (if way > 0.0 { at - lo } else { hi - at }));
+        let missed = (0..100).map(|i| reach + (rest - reach) * f64::from(i) / 100.0);
+        let near = missed
+            .map(|r| off(at + way * r))
+            .fold(f64::INFINITY, f64::min);
+        if others.is_empty() && rest > reach && near < eps {
+            out.push(format!("{name}: {:.3}ε off outside the arc", near / eps));
+        }
+    }
+    out
+}
+
+/// Each touch of two conics at `eps`, read by `read` in either order: what is
+/// wrong with either curve's arc, and that both orders give the same two. How
+/// many touches the first order gave.
+fn judge(
+    ovals: &[Oval; 2],
+    eps: f64,
+    read: &impl Fn(&[Oval; 2], Band, bool) -> Option<Vec<Said>>,
+) -> usize {
+    let band = Band::new(eps, 10.0 * eps).unwrap();
+    let said = [false, true].map(|swap| read(ovals, band, swap));
+    for touch in said.iter().flatten().flatten() {
+        for k in 0..2 {
+            let (own, other) = (&ovals[k], &ovals[1 - k]);
+            let what = wrong(own, other, touch.arcs[k], &touch.others[k], eps);
+            assert!(
+                what.is_empty(),
+                "ε {eps:e}, curve {k}: {what:?}, {ovals:?}, {touch:?} ({})",
+                fuzz::replay()
+            );
+        }
+    }
+    let touches = said[0].as_ref().map_or(0, Vec::len);
+    let [Some(x), Some(y)] = &said else {
+        return touches;
+    };
+    let ([x], [y]) = (&x[..], &y[..]) else {
+        return touches;
+    };
+    for k in 0..2 {
+        let c = ovals[k].curve();
+        for i in [0, 2] {
+            let [p, q, at] = [x.arcs[k][i], y.arcs[k][i], x.arcs[k][1]].map(|t| c.eval(t));
+            assert!(
+                (p - q).norm() < 1e-3 * ((p - at).norm() + eps),
+                "ε {eps:e}, curve {k}: the two orders part, {ovals:?}, {x:?}, {y:?} ({})",
+                fuzz::replay()
+            );
+        }
+    }
+    touches
+}
+
+/// [`read`] at `f64`.
+fn plain(ovals: &[Oval; 2], band: Band, swap: bool) -> Option<Vec<Said>> {
+    let same = geom_core::lift::Stated(|x: f64| x);
+    read(ovals, same, &|t| t, band, swap)
+}
+
+/// **Two poses where a curve never parts by twice the escalation on one way
+/// round**: a circle within one whose radius is short of that, which gets as
+/// far off as its far side; and a circle that touches an ellipse at both ends
+/// of its narrow way, whose arc about either stops short of the other. Red
+/// where a circle's far level is read past the other's centre, or a search
+/// runs past the next meeting.
+#[test]
+fn an_arc_ends_as_far_off_as_its_curve_gets() {
+    let oval = |x: f64, axes, left| Oval {
+        at: [x, 0.0],
+        along: [1.0, 0.0],
+        axes,
+        left,
+    };
+    for eps in [1e-6, 1e-9] {
+        let e = 10.0 * eps;
+        for left in [true, false] {
+            let within = [
+                oval(-0.8 * e, (0.8 * e, 0.8 * e), left),
+                oval(-1.2 * e, (1.2 * e, 1.2 * e), true),
+            ];
+            assert_eq!(judge(&within, eps, &plain), 1, "one in another");
+            for (r, by) in [(1.0, 1.5), (30.0 * e, 1.02), (1.0, 1.0 + 1e-3)] {
+                let round = oval(-r, (r, r), left);
+                let long = Oval {
+                    along: [0.0, 1.0],
+                    ..oval(-r, (by * r, r), true)
+                };
+                let found = judge(&[round, long], eps, &plain);
+                println!("r {r:e}, {by}: {found} touches");
+            }
+        }
+    }
+}
+
+/// **Each end of a touch's arc stands where its own curve has parted**: twice
+/// the escalation off the other, or as far as it gets, by each point's own
+/// distance; with the touch between the two, no other meeting, and no place
+/// left out that is on the other curve. Either order gives the same two arcs.
+/// Red where either curve's ends are the feet of the other's.
+#[test]
+fn each_conics_arc_ends_where_it_has_parted() {
+    for eps in [1e-6, 1e-9, 1.37e-12] {
+        sweep("conics_parted", eps, 60, |ovals, band, swap| {
+            read(
+                ovals,
+                geom_core::lift::Stated(|x: f64| x),
+                &|t| t,
+                band,
+                swap,
+            )
+        });
+    }
+}
+
+/// **The same at `Interval`**, where the ends are searched for as places.
+#[test]
+fn each_conics_arc_ends_where_it_has_parted_over_enclosures() {
+    let enclosed = |ovals: &[Oval; 2], band: Band, swap: bool| {
+        let lift = geom_core::lift::Stated(Interval::from_f64);
+        let middle = |t| geom_core::SpanLocate::middle(t).unwrap();
+        read(ovals, lift, &middle, band, swap)
+    };
+    let (eps, mut rng) = (1e-9, fuzz::start("conics_parted_enclosed"));
+    for _ in 0..fuzz::scaled(25) {
+        judge(&draw(&mut rng, eps), eps, &enclosed);
+    }
+}

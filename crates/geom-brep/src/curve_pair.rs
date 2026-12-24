@@ -1779,6 +1779,8 @@ mod order_rows;
 #[cfg(test)]
 mod parallel_margin_rows;
 #[cfg(test)]
+mod parted_fuzz;
+#[cfg(test)]
 mod plane_rows;
 #[cfg(test)]
 mod router_question_rows;
