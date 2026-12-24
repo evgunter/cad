@@ -323,6 +323,7 @@ pub use editor_core::DocParamField;
 // is no `Evaluation`: it is `Underway`, in which a node has its result or
 // is `Owed` it, and `Halted` says what stopped it. `PriorRun` is what
 // `evaluate` takes results over from: either of the two.
+// `evaluate_seen` shows its caller the `Underway` as the run goes.
 // `Stand`/`NodeValue` complete
 // the result vocabulary: `Evaluation::stand`, `Evaluation::stands` and
 // `Evaluation::node_error` answer in these types, so failed and
@@ -389,7 +390,8 @@ pub use editor_core::{
     FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Halted, HeldVersion, Mispaired,
     NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeStanding, NodeValue, NotStanding,
     Owed, PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, PriorRun, SplitSide, Stand,
-    StoodBy, Stop, Stopped, Underway, ValuePayload, WrittenUnits, evaluate, failure_notation,
+    StoodBy, Stop, Stopped, Underway, ValuePayload, WrittenUnits, evaluate, evaluate_seen,
+    failure_notation,
 };
 // `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
 // `NodeErrorKind::capped` answers: a run that ran out at one allowance

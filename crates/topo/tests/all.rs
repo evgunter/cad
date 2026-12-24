@@ -64,6 +64,8 @@ mod dual_copies;
 mod fixture;
 mod probe_support;
 
+#[path = "a_band_cut_at_its_hole_alone.rs"]
+mod a_band_cut_at_its_hole_alone;
 #[path = "a_bending_carrier_on_a_spline_wall_takes_the_general_lane.rs"]
 mod a_bending_carrier_on_a_spline_wall_takes_the_general_lane;
 #[path = "a_block_flush_on_one_whose_side_moves_certifies.rs"]
@@ -479,6 +481,8 @@ mod a_corner_flat_at_its_short_bounds;
 mod a_face_across_its_walls_seam_at_rest;
 #[path = "a_fused_tip_rests_on_a_face_its_seam_leaves_alone.rs"]
 mod a_fused_tip_rests_on_a_face_its_seam_leaves_alone;
+#[path = "a_gap_in_band_is_not_shown_apart.rs"]
+mod a_gap_in_band_is_not_shown_apart;
 #[path = "a_gather_carries_its_finished_members_verdicts.rs"]
 mod a_gather_carries_its_finished_members_verdicts;
 #[path = "a_meridian_witness_contradicts_only_off_its_locus.rs"]
@@ -519,6 +523,8 @@ mod check_12_is_what_the_merge_leaves;
 mod cleave_mint_doors;
 #[path = "divided_cell_carry.rs"]
 mod divided_cell_carry;
+#[path = "glue_where_faces_meet.rs"]
+mod glue_where_faces_meet;
 #[path = "holes_meeting_at_a_vertex.rs"]
 mod holes_meeting_at_a_vertex;
 #[path = "offer_keys_read_a_results_findings.rs"]

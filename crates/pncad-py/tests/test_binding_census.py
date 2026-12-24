@@ -2812,7 +2812,11 @@ NOT_BOUND = {
     # types, and Python one class: `Evaluation.canceled` and
     # `Evaluation.exhausted` are `Halted`'s two arms, and a method that
     # reads a node the run owes raises `node_not_evaluated`, which is
-    # `Owed`'s one arm and, with a standing's own, `NotStanding`'s.
+    # `Owed`'s arm for a run that stopped and, with a standing's own,
+    # `NotStanding`'s. The other arms are of a run that goes on, which
+    # `evaluate_seen` shows its caller and Python never holds: `evaluate`
+    # answers at the run's end, and every answer is there.
+    "evaluate_seen": SHAPE,
     "Underway": SHAPE,
     "Halted": SHAPE,
     "Owed": SHAPE,

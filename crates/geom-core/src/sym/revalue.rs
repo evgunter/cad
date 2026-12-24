@@ -60,14 +60,25 @@ pub struct Decision {
     /// refuse, so a reader of this record may align the checks apart
     /// from the choices that steered the build.
     pub role: crate::k_stats::Role,
-    /// Whether it was taken in an unlogged scope
-    /// ([`crate::k_stats::unlogged`] and its kin), so that no node's
-    /// record holds it: two builds of one document may take different
-    /// ones, which is why such a scope is off the log.
-    pub unlogged: bool,
+    /// `Some` where no node's record holds it: it was taken in an unlogged
+    /// scope ([`crate::k_stats::unlogged`] and its kin), or as a step of a
+    /// question's attempt ([`crate::k_stats::read_in_turn_with`]), whose
+    /// answer alone is recorded. Two builds of one document may take
+    /// different ones. It says which question's step it is.
+    pub off_record: Option<Question>,
     /// What the margin is: the contradiction instrument counts a definite
     /// sign of a [`Asks::HullBound`] and does not walk it.
     pub asks: Asks,
+}
+
+/// A question whose steps no node's record holds: the outermost unlogged
+/// scope or attempt they were taken in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Question {
+    /// One more for each that this thread has opened.
+    pub number: u64,
+    /// The scope's ledger row, or the key of what the attempt answers.
+    pub name: &'static str,
 }
 
 thread_local! {
@@ -128,7 +139,7 @@ pub(super) fn note<T: Real>(margin: Sym<T>, asks: Asks) -> Option<usize> {
                 sign: None,
                 proven: false,
                 role: crate::k_stats::current_role(),
-                unlogged: crate::k_stats::off_the_record::here(),
+                off_record: crate::k_stats::off_the_record::here(),
                 asks,
             });
             v.len() - 1

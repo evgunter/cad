@@ -287,7 +287,11 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
                     }
                     continue;
                 }
-                Err(NodeStanding::NotInDocument { .. } | NodeStanding::Members { .. }) => {
+                Err(
+                    NodeStanding::NotInDocument { .. }
+                    | NodeStanding::NotAsked { .. }
+                    | NodeStanding::Members { .. },
+                ) => {
                     continue;
                 }
             };

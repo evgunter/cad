@@ -894,6 +894,12 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// the filter: the vectors less those rows alone key as they did before
 /// the ask was made.
 ///
+/// All four keys moved, and neither the filter nor a verdict (`dropped=1`
+/// held), when a node's row came to hold the candidates its searches name
+/// (`VerdictRow::named`, PR 10267): the key hashes how many there are, and no
+/// node of either document names one. Without that count the keys are the ones
+/// they were.
+///
 /// All four keys moved, and not the filter (`dropped=1` held on both),
 /// when a sweep's finish came to be logged at its own node at every
 /// scalar: each document's extrude holds its finish's rows beside its
