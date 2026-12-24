@@ -1802,12 +1802,19 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
 /// origin corner to its `x = w` corner moves one for one with `w`. And
 /// the drive over `w`'s box certifies in one leaf, the walls skinned
 /// over the box.
+#[test]
+fn a_loft_section_seed_rides_the_section_to_the_measure() {
+    section_seed_rides([[0.0, 0.0], [2.0, 0.0], [2.0, 1.0], [0.0, 1.0]]);
+}
+
+/// **[`a_loft_section_seed_rides_the_section_to_the_measure`] with the upper
+/// section turned**, so that every wall is a spline.
 ///
 /// Pinned red at every ε since PR 9677 minted a loft's junctions as shared
 /// rows: the box's one leaf refuses a `FlipCrossing` on
 /// `geom_brep::IsoImageRead::Boundary`, `Positive` to `Zero`.
 #[test]
-fn a_loft_section_seed_rides_the_section_to_the_measure() {
+fn a_loft_section_seed_rides_through_spline_walls_to_the_measure() {
     // (`work/embedsmooth/a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677.md`)
     test_utils::pinned_red::row(
         Tol::witness().eps(),
@@ -1818,12 +1825,21 @@ fn a_loft_section_seed_rides_the_section_to_the_measure() {
             "FlipCrossing",
             "VerdictFlip { predicate: \"geom_brep::IsoImageRead::Boundary\", from: Positive, to: Zero }",
         ],
-        a_loft_section_seed_rides_the_section_to_the_measure_row,
+        || {
+            section_seed_rides([
+                [0.125, -0.125],
+                [2.125, 0.125],
+                [1.875, 1.125],
+                [-0.125, 0.875],
+            ])
+        },
     );
 }
 
-/// The row [`a_loft_section_seed_rides_the_section_to_the_measure`] runs, under its pin.
-fn a_loft_section_seed_rides_the_section_to_the_measure_row() {
+/// The loft from `[0, w] × [0, 1]` at the nominal `w = 2` up to the quad
+/// `upper`: the seed on `w` reaches the lower corners' distance, and the
+/// drive over `w`'s box certifies in one leaf.
+fn section_seed_rides(upper: [[f64; 2]; 4]) {
     let half = eps() / 16.0;
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
@@ -1832,30 +1848,28 @@ fn a_loft_section_seed_rides_the_section_to_the_measure_row() {
     });
     // Each section drawn on its own plane; the second's station slides
     // it up the first's z.
-    let section = || {
+    let section = |[start, x1, x2, x3]: [[Formula; 2]; 4]| {
+        let to = |at| editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(at));
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                editor_core::ProgramStep::At([len(0.0), len(0.0)]),
-                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                    param("w", Dimension::Length),
-                    len(0.0),
-                ])),
-                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                    param("w", Dimension::Length),
-                    len(1.0),
-                ])),
-                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                    len(0.0),
-                    len(1.0),
-                ])),
+                editor_core::ProgramStep::At(start),
+                to(x1),
+                to(x2),
+                to(x3),
                 editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
             ])],
             ids: Vec::new(),
             on: None,
         })
     };
-    let p0 = r.insert(section());
-    let p1 = r.insert(section());
+    let w = || param("w", Dimension::Length);
+    let p0 = r.insert(section([
+        [len(0.0), len(0.0)],
+        [w(), len(0.0)],
+        [w(), len(1.0)],
+        [len(0.0), len(1.0)],
+    ]));
+    let p1 = r.insert(section(upper.map(|corner| corner.map(len))));
     let loft = r.insert(Node::Loft {
         first: p0.into(),
         then: vec![editor_core::LoftSection {

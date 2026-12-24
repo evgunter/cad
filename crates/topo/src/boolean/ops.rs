@@ -3955,10 +3955,13 @@ const fn no_certificate_here(cause: &crate::euler::EulerOpError) -> bool {
 /// `TangentIntersection` where the surfaces determine the locus, else
 /// the conventional description (D2's split); an undecided reading,
 /// or a seam a corner at one station and smooth at another, refuses
-/// typed. A transverse edge that rests on a chart of one of its two
-/// faces keeps that description where the gate holds no certificate for
-/// the pair's intersection at this scalar ([`no_certificate_here`]): it
-/// is certified as it stands, and an enclosure has no other. `skipped` is
+/// typed. An edge that rests on a chart of one of its two faces is
+/// certified as it stands, and keeps that description where this scalar
+/// cannot give it another: beside a spline face with no spline lane to
+/// read the dihedral by ([`crate::props::AtRestPolicy::nurbs_lane`],
+/// a dual), or
+/// transverse where the gate holds no certificate for the pair's
+/// intersection ([`no_certificate_here`], an enclosure). `skipped` is
 /// the merge stage's record of the groups it left unglued. The boolean's
 /// minted edges and the merge door's
 /// kept boundaries are both described here, and each door words the
@@ -4002,6 +4005,17 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             |side: crate::readback::EdgeSide| body.proven_face(side.face).expect_described();
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
+        let rests_on_a_side = existing.as_ref().is_some_and(|c| {
+            matches!(
+                c.description(),
+                geom_brep::EdgeDescription::Chart(c)
+                    if !c.wrap && (c.surface == s1 || c.surface == s2)
+            )
+        });
+        let beside_a_spline = [surf1, surf2].iter().any(|s| s.spline_chart().is_some());
+        if rests_on_a_side && beside_a_spline && T::nurbs_lane().is_none() {
+            continue;
+        }
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
         let reach_read = crate::wedge_reach(
@@ -4046,13 +4060,6 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     drafted,
                     tol,
                 );
-                let rests_on_a_side = existing.as_ref().is_some_and(|c| {
-                    matches!(
-                        c.description(),
-                        geom_brep::EdgeDescription::Chart(c)
-                            if !c.wrap && (c.surface == s1 || c.surface == s2)
-                    )
-                });
                 match described {
                     Err(e) if rests_on_a_side && no_certificate_here(&e) => {}
                     Err(e) => {

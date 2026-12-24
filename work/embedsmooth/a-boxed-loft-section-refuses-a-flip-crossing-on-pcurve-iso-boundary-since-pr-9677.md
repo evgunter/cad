@@ -31,3 +31,11 @@ Trace the flipped verdict (recipe node ordinal 30) on the witness and on the lea
 The row is pinned red (`test_utils::pinned_red::row`) on this item.
 
 Reproduce: `cargo nextest run -p editor-core --ignore-default-filter -E 'test(=m10_4_stackup_interval::a_loft_section_seed_rides_the_section_to_the_measure)'` (passes under the pin; remove it to see the refusal).
+
+## 2026-12-24 (SECTARMS): the row is one of two now
+
+A loft stores its flat walls as planes, so the row above has no spline
+wall and its box certifies in one leaf: its pin is gone. The defect is
+the shared row's, and the pin is on
+`m10_4_stackup_interval::a_loft_section_seed_rides_through_spline_walls_to_the_measure`,
+the same drive with the upper section turned.

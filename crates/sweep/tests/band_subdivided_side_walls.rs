@@ -29,7 +29,7 @@ use sweep::ExtrudeSide;
 use geom_core::{Point2, Point3, Tol, Vec2};
 use profile::{ClosedLoop, Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start};
 use sweep::test_support::finished;
-use sweep::{Extrusion, Revolution, RevolveAxis, extrude, loft_body, revolve};
+use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::{AtRestBody, Body, BooleanError, EdgeKey, FaceKey, union, validate_closed};
 
 use crate::common::oracles;

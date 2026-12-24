@@ -521,6 +521,39 @@ fn an_enclosure_reads_the_same_kinds() {
     );
 }
 
+/// **Slab walls glue beside a net at every scalar.** A square with one
+/// side an arc, through three sections at degree 1: each flat side's two
+/// slab walls are one plane, and the arc's stay nets, so the two
+/// planes beside the arc are bounded by seams on its nets. A dual has no
+/// spline lane to read such a seam's dihedral by, and the glued plane's
+/// boundary keeps the description the loft gave it.
+#[test]
+fn slab_walls_glue_beside_a_net_at_every_scalar() {
+    fn kinds<T: geom_core::Decide + topo::AtRestPolicy>() -> (usize, usize) {
+        let sections: Vec<Section> = (0..3).map(|_| bulged(0.5)).collect();
+        let lofted = sweep::test_support::loft_body_construction::<T>(
+            &sweep::test_support::lift_sections::<T>(&sections),
+            &sweep::test_support::lift_places::<T>(&stacked_at(&[0.0, 1.0, 2.0]), tol()),
+            1,
+            tol(),
+        )
+        .unwrap_or_else(|e| panic!("{}: {e}", core::any::type_name::<T>()));
+        let body = &lofted.body;
+        let on = |plane: bool| {
+            body.faces()
+                .filter(|&(f, _)| {
+                    matches!(body.face_surface(f), Ok(Surface::Plane { .. })) == plane
+                })
+                .count()
+        };
+        (on(true), on(false))
+    }
+    // Two caps and three sides; the arc's two spans in each slab.
+    assert_eq!(kinds::<f64>(), (5, 4));
+    assert_eq!(kinds::<geom_core::Dual64>(), (5, 4));
+    assert_eq!(kinds::<geom_core::Interval>(), (5, 4));
+}
+
 /// **A plane wall with spline edges is read by every reader.** Rectangles
 /// of half width 1, 1.3 and 1 and one depth, lofted at degree 2: the two
 /// sides across the depth are planes whose seams are parabolas, and the
@@ -596,6 +629,9 @@ fn two_plane_walls_a_sliver_apart_refuse_typed() {
         "slab on slab: {:?}",
         slabs.err()
     );
+    // The section reads the two sides as one line, half a width apart at
+    // their ends; twelve up, the same turn stands three widths.
+    let bend = tol().eps() / 4.0;
     let five: ProfileLoop<f64> = RawLoop::polygon(
         [
             (-1.0, -1.0),
@@ -608,7 +644,7 @@ fn two_plane_walls_a_sliver_apart_refuse_typed() {
     );
     let sides = loft_body::<f64>(
         &[vec![five.clone()], vec![five]],
-        &stacked_at(&[0.0, 2.0]),
+        &stacked_at(&[0.0, 12.0]),
         1,
         tol(),
     );
