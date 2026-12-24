@@ -17,6 +17,7 @@
 //!   at the image's chart points ([`named`]).
 
 use geom::{NurbsCurve2, NurbsSurface};
+use geom_core::interval::{certified_hi, max_bound, middle_of as mid};
 use geom_core::{Band, Bounds, CertifiedBounds, Decide, Point2};
 
 use crate::carrier_image::IMAGE_MISS;
@@ -94,16 +95,11 @@ impl Laps {
     }
 }
 
-// bounds: edge-lane — the wall's image of a carrier and limb 3 in the chart's cover: a bracket's
-// middle, the f64 structure the laps are numbered in; decides nothing
-fn mid<T: Decide + Bounds>(x: T) -> f64 {
-    geom::mid_param(x.lo(), x.hi())
-}
-
 /// **The laps of `chart`'s channel `axis`**, `None` where the net does not
-/// close in it ([`crate::spline_net_closes`]).
+/// close in it ([`crate::spline_net_closes`]) or its gap does not certify.
 // bounds: edge-lane — the wall's image of a carrier and limb 3 in the chart's cover: a channel's
-// domain and its seam's gap read at their middles, as structure; the closure is the one rule's
+// domain read at its middles, as structure, and its seam's gap at its upper end, which is charged;
+// the closure is the one rule's
 pub(crate) fn laps<T: Decide + Bounds>(
     chart: &NurbsSurface<T>,
     axis: ChartAxis,
@@ -121,8 +117,8 @@ pub(crate) fn laps<T: Decide + Bounds>(
     let control = chart.control();
     let gap = across
         .into_iter()
-        .map(|(a, b)| mid(control[a].distance(control[b])))
-        .fold(0.0, f64::max);
+        .map(|(a, b)| Some(control[a].distance(control[b]).ends()?.hi()))
+        .try_fold(0.0_f64, |gap, at| Some(gap.max(at?)))?;
     Some(Laps { lo, hi, gap })
 }
 
@@ -218,7 +214,8 @@ fn coordinate<T: Decide + CertifiedBounds>(image: &NurbsCurve2<T>, axis: ChartAx
 // line's crossing by halving, both read at middles; a cut of the region a proof is asked over
 impl<T: Decide + CertifiedBounds> Channel<T> {
     /// The lap the image's middle is in, and how far its control net stands
-    /// past that lap's low and high lines, in metres.
+    /// past that lap's low and high lines, in metres: `NaN` where any of it
+    /// does not read.
     fn past(&self, image: &NurbsCurve2<T>) -> (i32, [f64; 2]) {
         let (a, b) = image.domain();
         let n = self
@@ -227,7 +224,7 @@ impl<T: Decide + CertifiedBounds> Channel<T> {
         let (low, high) = (self.laps.line(n), self.laps.line(n + 1));
         let past = image.control().iter().fold([0.0_f64; 2], |[l, h], p| {
             let x = mid(along(*p, self.axis));
-            [l.max(low - x), h.max(x - high)]
+            [max_bound(l, low - x), max_bound(h, x - high)]
         });
         (n, past.map(|x| x * self.arm))
     }
@@ -324,8 +321,8 @@ pub(crate) fn between_seams<T: Decide + CertifiedBounds, const N: usize>(
         for axis in [ChartAxis::U, ChartAxis::V] {
             let (lo, hi) = rectangle(chart, axis);
             let leaves = curve.control().iter().any(|p| {
-                let x = mid(along(*p, axis));
-                x < lo || hi < x
+                // A control that does not read is not known to stay.
+                !(lo..=hi).contains(&mid(along(*p, axis)))
             });
             if leaves && let Some(laps) = laps(chart, axis, band) {
                 let (arm_u, arm_v) = chart.stretch_sup();
@@ -338,7 +335,7 @@ pub(crate) fn between_seams<T: Decide + CertifiedBounds, const N: usize>(
                     axis,
                     laps,
                     domain: domain(chart, axis),
-                    arm: arm.hi(),
+                    arm: certified_hi(arm),
                 });
             }
         }

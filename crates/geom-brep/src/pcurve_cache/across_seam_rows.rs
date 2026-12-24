@@ -289,7 +289,7 @@ fn a_crossing_charges_the_seams_gap_and_an_open_seam_is_none() {
         minted(FittedLane::<f64>::certified(), &carrier, span, &wall)
             .map(|r| r.certificate().envelope),
         minted(FittedLane::<Interval>::certified(), &carrier, span, &wall)
-            .map(|r| r.certificate().envelope.hi()),
+            .map(|r| r.certificate().envelope.ends().unwrap().hi()),
     ];
     for (scalar, envelope) in ["f64", "Interval"].into_iter().zip(envelopes) {
         match envelope {

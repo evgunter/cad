@@ -401,7 +401,7 @@ fn an_in_band_closed_form_gives_way_to_the_measured_row<T: Decide + Bounds>() {
         panic!("the measured row is picked, at {}: {got:?}", T::NAME)
     };
     assert!(
-        (Bounds::lo(*angle) - TURN).abs() < 1e-12,
+        (geom_core::test_support::RawEnds::lo(*angle) - TURN).abs() < 1e-12,
         "the row's own turn, at {}: {angle:?}",
         T::NAME
     );
@@ -563,7 +563,10 @@ fn a_fitted_answer_after_an_in_band_exact_image_stands_as_itself<
     // The certificate is the derived image's own: its bound is the
     // image's miss of the arc, above the exact row image's rounding and
     // within the band.
-    let (sampled, bound) = (Bounds::hi(got.on_locus_max), Bounds::hi(got.hull_sup));
+    let (sampled, bound) = (
+        geom_core::test_support::RawEnds::hi(got.on_locus_max),
+        geom_core::test_support::RawEnds::hi(got.hull_sup),
+    );
     assert!(
         sampled <= bound && bound > 0.0 && bound <= band().zero(),
         "limb 2 bounds the derived image's miss within the band, at {}: sampled {sampled:e}, \

@@ -6,7 +6,7 @@
 
 use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi, cross};
+use geom_core::interval::{Interval, certified_hi, certified_lo, cross};
 use geom_core::spline::net::TensorNet;
 use geom_core::spline::{
     CoeffWindow, Derived, KnotVector, LooseKnots, Param, ParamRange, SplineCoeffs, TensorChannels,
@@ -103,10 +103,8 @@ pub type RVec3 = [Interval; 3];
 
 /// Widens both ends by a nonnegative pad (the honesty-pad fold).
 pub(super) fn widen(x: Interval, pad: f64) -> Interval {
-    if !x.is_certified() {
-        return x;
-    }
-    Interval::from_bounds(x.lo() - pad, x.hi() + pad)
+    x.ends()
+        .map_or(x, |e| Interval::from_bounds(e.lo() - pad, e.hi() + pad))
 }
 
 /// How a tensor direction collapses: a thin evaluation, a thin
@@ -439,7 +437,7 @@ impl PatchNet<'_> {
     /// Control point `(i, j)` and its weight.
     pub(super) fn at(&self, i: usize, j: usize) -> (RVec3, f64) {
         let [x, y, z, w] = self.net.channels().map(|c| c.net().get(i, j));
-        ([x, y, z], w.lo())
+        ([x, y, z], certified_lo(w))
     }
 
     /// `f` of the weights, row-major, as the point brackets that hold
@@ -453,7 +451,7 @@ impl PatchNet<'_> {
     /// on exact `f64` structure, C6).
     pub(super) fn is_rational(&self) -> bool {
         self.with_weights(|ws| {
-            let values: Vec<f64> = ws.iter().map(|w| w.lo()).collect();
+            let values: Vec<f64> = ws.iter().map(|&w| certified_lo(w)).collect();
             constant_weight(&values).is_none()
         })
     }
@@ -492,9 +490,10 @@ impl PatchNet<'_> {
     ///
     /// # Errors
     ///
-    /// [`PropsError::QuadratureUnsupported`] at a weight `≤ 0`.
+    /// [`PropsError::QuadratureUnsupported`] at a weight not certified
+    /// above zero.
     pub(super) fn weights_positive(&self) -> Result<(), PropsError> {
-        if self.with_weights(|ws| ws.iter().any(|w| w.lo() <= 0.0)) {
+        if self.with_weights(|ws| !ws.iter().all(|&w| certified_lo(w) > 0.0)) {
             return Err(PropsError::QuadratureUnsupported {
                 what: "a rational patch with a non-positive weight: the convex-hull \
                        property (and with it every enclosure here) needs strictly \
@@ -512,7 +511,7 @@ impl PatchNet<'_> {
         nv > 0
             && self.with_weights(|ws| {
                 ws.chunks_exact(nv)
-                    .all(|row| row.iter().all(|x| x.lo() == row[0].lo()))
+                    .all(|row| row.iter().all(|&x| certified_lo(x) == certified_lo(row[0])))
             })
     }
 
@@ -908,7 +907,8 @@ pub(super) fn rv_add(a: RVec3, b: RVec3) -> RVec3 {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use geom_core::Bounds;
+
+    use geom_core::test_support::RawEnds as _;
 
     /// **A node straddling its span's end, whose true value lies past
     /// it, is enclosed by the extension.** On `t − 1` over `[0, 1]` (the

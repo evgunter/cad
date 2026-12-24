@@ -524,8 +524,8 @@ fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
 fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
     use crate::props::PropsError;
     use crate::props::quad::{TrimChord, TrimPiece, trim_past_seam};
-    use geom_core::Bounds as _;
     use geom_core::interval::certification::Certification as _;
+    use geom_core::test_support::RawEnds as _;
     let wall = tube();
     let pt = |(u, v): (f64, f64)| (Interval::point(u), Interval::point(v));
     let read = |a, b, general: bool| {
@@ -731,7 +731,7 @@ fn a_midpoint_a_rounding_off_a_seam_is_left_where_it_is() {
 /// both sides of a seam the box is astride.
 #[test]
 fn a_point_in_the_cover_is_the_walls_a_whole_number_of_lengths_back() {
-    use geom_core::Bounds as _;
+    use geom_core::test_support::RawEnds as _;
     let unit = tube();
     let c = Interval::from_f64;
     for domain in [(0.0, 1.0)].into_iter().chain(INEXACT) {

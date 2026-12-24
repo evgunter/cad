@@ -1887,7 +1887,7 @@ pub fn edge_overlay(
         for polyline in outline.iter().flat_map(|outline| outline.iter()) {
             // The seam's undrawn count is dropped here as the edge
             // mark's is (`edge_segments`): the profile lane carries the
-            // same legs, and its count is the VNEWS badge row's.
+            // same legs, and its count is that lane's to say.
             legs.extend(LegLane::of_polyline(polyline).into_segments());
         }
         legs

@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::props::PropsError;
-use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve};
+use geom_brep::{ChartAxis, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve};
 use geom_core::spline::KnotVector;
 use geom_core::{Point2, Point3, Tol, Vec3};
 use topo::construction::{Construct, FaceSurface, MefSite, MevSite, Rechart};
@@ -342,8 +342,8 @@ fn the_same_solid_cut_on_the_seam_finishes() {
 }
 
 /// The rim over `[a, b]` in the knot domain, at `v = 0` or `1`: the wall's
-/// own boundary row and the iso image it is.
-fn iso_rim(key: SurfaceKey, (a, b): (f64, f64), z: f64) -> EdgeCurveSpec<f64> {
+/// own boundary row and the iso image it is, on the net closed in `axis`.
+fn iso_rim(key: SurfaceKey, axis: ChartAxis, (a, b): (f64, f64), z: f64) -> EdgeCurveSpec<f64> {
     let wall = wall();
     let row = if z == 0.0 { 0 } else { 2 };
     let control: Vec<_> = wall
@@ -358,7 +358,13 @@ fn iso_rim(key: SurfaceKey, (a, b): (f64, f64), z: f64) -> EdgeCurveSpec<f64> {
     knots.extend((0..=16).map(|k| f64::from(k) / 16.0));
     knots.extend([1.0; 2]);
     EdgeCurveSpec {
-        description: EdgeDescriptionSpec::chart_image(key, Pcurve::iso_row(z, (a, b), (a, b))),
+        description: EdgeDescriptionSpec::chart_image(
+            key,
+            match axis {
+                ChartAxis::U => Pcurve::iso_row(z, (a, b), (a, b)),
+                ChartAxis::V => Pcurve::iso_column(z, (a, b), (a, b)),
+            },
+        ),
         carrier: Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(KnotVector::clamped(knots, 2).unwrap(), control, weights).unwrap(),
         )),
@@ -367,17 +373,44 @@ fn iso_rim(key: SurfaceKey, (a, b): (f64, f64), z: f64) -> EdgeCurveSpec<f64> {
     }
 }
 
-/// [`tube`], `0 < a`, its rims split at vertices on the seam, so that every
+/// [`wall`] with its channels exchanged: closed in `v`, its normal inward.
+fn wall_closed_in_v() -> NurbsSurface<f64> {
+    let wall = wall();
+    let control = (0..3).flat_map(|row| wall.control().iter().skip(row).step_by(3).copied());
+    NurbsSurface::new(
+        wall.knot_values_v().clone(),
+        wall.knot_values_u().clone(),
+        control.collect(),
+        vec![1.0; 54],
+    )
+    .unwrap()
+}
+
+/// [`tube`], `0 < a`, on the net closed in `axis`, its rims split at vertices on the seam, so that every
 /// image of the face across it is an iso line in the knot domain.
-fn split_tube(a: f64, b: f64) -> Body<f64> {
+fn split_tube(axis: ChartAxis, a: f64, b: f64) -> Body<f64> {
+    let (net, sense) = match axis {
+        ChartAxis::U => (wall(), FaceSense::ALONG),
+        ChartAxis::V => (wall_closed_in_v(), FaceSense::AGAINST),
+    };
+    let generator = |key, u| match axis {
+        ChartAxis::U => generator(key, u),
+        ChartAxis::V => EdgeCurveSpec {
+            description: EdgeDescriptionSpec::chart_image(
+                key,
+                Pcurve::iso_row(u, (0.0, 1.0), (0.0, 1.0)),
+            ),
+            ..generator(key, u)
+        },
+    };
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(a, 0.0), FaceSense::ALONG).unwrap();
+    let seed = body.mvfs(at(a, 0.0), sense).unwrap();
     let key = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: Surface::Nurbs(Arc::new(wall())),
-                sense: FaceSense::ALONG,
+                surface: Surface::Nurbs(Arc::new(net)),
+                sense,
             },
         )
         .unwrap();
@@ -387,20 +420,20 @@ fn split_tube(a: f64, b: f64) -> Body<f64> {
         r#loop: seed.r#loop,
     };
     let ab = body
-        .mev(lone, at(b, 0.0), iso_rim(key, (a, b), 0.0), tol())
+        .mev(lone, at(b, 0.0), iso_rim(key, axis, (a, b), 0.0), tol())
         .unwrap();
     let bs = body
         .mev(
             fan(ab.he_minus),
             at(0.0, 0.0),
-            iso_rim(key, (b, 1.0), 0.0),
+            iso_rim(key, axis, (b, 1.0), 0.0),
             tol(),
         )
         .unwrap();
     let floor = body
         .mef(
             chords(bs.he_minus, ab.he_plus),
-            iso_rim(key, (0.0, a), 0.0),
+            iso_rim(key, axis, (0.0, a), 0.0),
             FaceSurface::Inherit,
             tol(),
         )
@@ -414,7 +447,7 @@ fn split_tube(a: f64, b: f64) -> Body<f64> {
     let top = body
         .mef(
             chords(up_a.he_minus, up_b.he_minus),
-            iso_rim(key, (a, b), 1.0),
+            iso_rim(key, axis, (a, b), 1.0),
             FaceSurface::Inherit,
             tol(),
         )
@@ -423,13 +456,13 @@ fn split_tube(a: f64, b: f64) -> Body<f64> {
         .mev(
             fan(up_b.he_minus),
             at(0.0, 1.0),
-            iso_rim(key, (b, 1.0), 1.0),
+            iso_rim(key, axis, (b, 1.0), 1.0),
             tol(),
         )
         .unwrap();
     body.mef(
         chords(top_s.he_minus, top.he_plus),
-        iso_rim(key, (0.0, a), 1.0),
+        iso_rim(key, axis, (0.0, a), 1.0),
         FaceSurface::Inherit,
         tol(),
     )
@@ -454,8 +487,8 @@ fn split_tube(a: f64, b: f64) -> Body<f64> {
 /// name**: no image of it leaves the knot domain, and its loop, lifted to the
 /// cover, does.
 ///
-/// *Breaks if* the rectangle lane takes the lifted loop for a rectangle of
-/// the net and reads the boundary cells' extension (the body finishes, its
+/// *Breaks if* the rectangle lane, in either channel the net may close in,
+/// takes the lifted loop for a rectangle of the net and reads the boundary cells' extension (the body finishes, its
 /// volume `1e-2` off the wall's with a pad of `1e-14`).
 #[test]
 fn a_face_of_iso_rows_across_its_walls_seam_refuses_its_volume_by_name() {
@@ -468,6 +501,8 @@ fn a_face_of_iso_rows_across_its_walls_seam_refuses_its_volume_by_name() {
         (0.001, 0.4),
         (0.4, 0.999),
     ] {
-        refuses_its_volume_alone(&split_tube(a, b));
+        for axis in [ChartAxis::U, ChartAxis::V] {
+            refuses_its_volume_alone(&split_tube(axis, a, b));
+        }
     }
 }
