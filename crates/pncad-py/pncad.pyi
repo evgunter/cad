@@ -6914,7 +6914,7 @@ class Evaluation:
         charged, and the budget (`evaluate`'s `member_budget=`).
 
         Such a run is a PARTIAL ANSWER as a canceled one is: the results
-        hold the prefix before `at`, and `at` and every node after it
+        hold every node before `at`, and `at` and every node after it
         raise `node_not_evaluated` from `value`. Unlike a cancel, the
         same document at the same budget runs out at the same family
         again; the recourse is a larger `member_budget=` or a smaller
@@ -7005,15 +7005,15 @@ def evaluate(
     evaluation without one is never canceled. A canceled run is a
     PARTIAL ANSWER and not a raise: it returns normally with
     `Evaluation.canceled` true, the full `order()`, and results for
-    the completed prefix only.
+    the nodes that had settled.
 
     `member_budget` is the run's MEMBER BUDGET: the listing steps every
     family of the run may take together, one per index value bound
     while a family's members are listed, charged in the schedule's
     order before anything is built. `None` is the kernel's one
     default. A run that runs out is a partial answer too:
-    `Evaluation.exhausted` names where, and the results hold the
-    prefix before it.
+    `Evaluation.exhausted` names where, and the results hold every
+    node before it.
 
     THE GIL IS RELEASED for the kernel run, which is what makes the
     token reachable rather than decorative: the flag is set by another
@@ -7436,7 +7436,12 @@ class MateFault:
 
 class SolvedPoses:
     """The document's solved poses: each placement's pose in its
-    space, and the per-placement refusals."""
+    space, and the per-placement refusals.
+
+    Where `solve_document`'s run ran out of its member budget, every
+    door here raises EvaluationError, reason `node_not_evaluated`, for a
+    placement the run did not reach: neither its pose nor its fault is
+    known. Every other placement answers as in a whole run."""
 
     def fault(self, placement: NodeId) -> Optional[MateFault]:
         """The placement's recorded fault. Recorded against the
@@ -7476,7 +7481,12 @@ class SolvedPoses:
         document as it was solved; an EvaluationError's are read off
         `doc`, and spoken from it."""
 
-def solve_document(doc: Doc, *, resolver: Optional[Workspace] = None) -> SolvedPoses:
+def solve_document(
+    doc: Doc,
+    *,
+    resolver: Optional[Workspace] = None,
+    member_budget: Optional[int] = None,
+) -> SolvedPoses:
     """Solve the document's bundles: each placement's constraints
     folded into the coset they pin its copy to.
 
@@ -7489,7 +7499,12 @@ def solve_document(doc: Doc, *, resolver: Optional[Workspace] = None) -> SolvedP
     levered over the mated bodies' own extent. So `resolver` is the
     document seam `evaluate(doc, resolver=)` crosses: without one, a
     placement over a part's instance refuses in the resolver's own
-    voice (`part_no_resolver`) rather than reading nothing."""
+    voice (`part_no_resolver`) rather than reading nothing.
+
+    `member_budget` is `evaluate`'s, and so is its default. A document
+    past it is solved as far as the run got, and a placement the run did
+    not reach raises when the `SolvedPoses` is asked for it; the recourse
+    is a larger `member_budget=` or a smaller count."""
 
 def relative_freedom_components(doc: Doc) -> list[list[NodeId]]:
     """The relative-freedom partition: the recipe's components over
@@ -8446,7 +8461,7 @@ def run_checks(
     `evaluation` must be an evaluation OF `doc` that ran to completion:
     the bodies counted are each `⊔`'s arrivals and the product, so one
     that failed or was poisoned refuses `placement_without_value` rather
-    than reporting over a partial evaluation.
+    than leaving it out of the report.
 
     Raises ChecksError, typed, when the checks could not RUN. A check
     that ran and disagreed is a finding, never an exception."""

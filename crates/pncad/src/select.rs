@@ -233,5 +233,5 @@ pub use editor_core::{
 // type.
 pub use editor_core::{
     AboutReference, ReadEdit, Resolution, ResolutionFailure, ResolveError, ResolveIndeterminate,
-    ResolveRefusal, RunCtx, resolve, stranded_at,
+    ResolveRefusal, RunCtx, resolve, resolve_underway, stranded_at,
 };

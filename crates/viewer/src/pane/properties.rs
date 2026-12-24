@@ -1366,7 +1366,7 @@ impl ViewerBehavior<'_> {
                             }
                         }
                         Some(steps) => {
-                            crate::widgets::trial_words(ui, steps, held.waits, &self.theme);
+                            crate::widgets::trial_words(ui, &steps, held.waits, &self.theme);
                         }
                     }
                 }

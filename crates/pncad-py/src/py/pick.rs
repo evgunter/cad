@@ -503,9 +503,15 @@ impl NodePick {
         chordal: &Length,
     ) -> PyResult<Self> {
         let tol = pncad::tolerance::Tol::witness();
-        s::NodePick::build(evaluation.whole(py)?, node.0, body, chordal.0.meters(), tol)
-            .map(Self::wrap)
-            .map_err(|err| node_pick_err(py, &err, evaluation.doc()))
+        s::NodePick::build(
+            &*evaluation.at(py, node.0.into())?,
+            node.0,
+            body,
+            chordal.0.meters(),
+            tol,
+        )
+        .map(Self::wrap)
+        .map_err(|err| node_pick_err(py, &err, evaluation.doc()))
     }
 
     /// **Every output body of `node`, each tessellated and indexed** —
@@ -538,9 +544,14 @@ impl NodePick {
         chordal: &Length,
     ) -> PyResult<Vec<Self>> {
         let tol = pncad::tolerance::Tol::witness();
-        s::NodePick::build_all(evaluation.whole(py)?, node.0, chordal.0.meters(), tol)
-            .map(|built| built.into_iter().map(Self::wrap).collect())
-            .map_err(|err| node_pick_err(py, &err, evaluation.doc()))
+        s::NodePick::build_all(
+            &*evaluation.at(py, node.0.into())?,
+            node.0,
+            chordal.0.meters(),
+            tol,
+        )
+        .map(|built| built.into_iter().map(Self::wrap).collect())
+        .map_err(|err| node_pick_err(py, &err, evaluation.doc()))
     }
 
     /// The node this index answers for.
@@ -596,7 +607,7 @@ impl NodePick {
     /// evaluation of the same document is fine.
     fn patch_names(&self, py: Python<'_>, evaluation: &Evaluation) -> PyResult<Vec<Py<PyAny>>> {
         self.inner
-            .patch_names(evaluation.whole(py)?)
+            .patch_names(&*evaluation.at(py, self.inner.node().into())?)
             .map_err(|err| name_lookup_err(py, &err, evaluation.doc()))?
             .iter()
             .map(|slot| slot_name(py, slot, evaluation.doc()))
@@ -616,7 +627,7 @@ impl NodePick {
     /// another document.
     fn boundary_names(&self, py: Python<'_>, evaluation: &Evaluation) -> PyResult<Vec<Py<PyAny>>> {
         self.inner
-            .boundary_names(evaluation.whole(py)?)
+            .boundary_names(&*evaluation.at(py, self.inner.node().into())?)
             .map_err(|err| name_lookup_err(py, &err, evaluation.doc()))?
             .iter()
             .map(|slot| slot_name(py, slot, evaluation.doc()))
@@ -675,11 +686,13 @@ pub(crate) fn pick_face(
     ray: &Ray,
 ) -> PyResult<Option<PickHit>> {
     let borrowed: Vec<s::PickTarget<'_>> = targets.iter().map(|t| t.inner.target()).collect();
-    match s::pick_face(evaluation.whole(py)?, &borrowed, &ray.0) {
+    let nodes: Vec<_> = targets.iter().map(|t| t.inner.node()).collect();
+    let run = evaluation.reads(py, &nodes)?;
+    match s::pick_face(&run, &borrowed, &ray.0) {
         Ok(None) => Ok(None),
         Ok(Some(hit)) => Ok(Some(projected(py, &hit)?)),
         Err(err) => {
-            let said = err.spoken(evaluation.doc(), evaluation.whole(py)?);
+            let said = err.spoken(evaluation.doc(), &*run);
             Err(hit_test_err(py, &err, said.to_string()))
         }
     }

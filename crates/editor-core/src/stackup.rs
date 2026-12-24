@@ -278,11 +278,12 @@ pub struct Sensitivity {
 /// of the validated build. Never a warning — the driver refuses.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BindingViolation {
-    /// The `f64` evaluation (or a pass) did not run to completion — a
-    /// canceled prefix validates nothing.
+    /// The `f64` evaluation (or a pass) was canceled before its end: a
+    /// run that stopped validates nothing.
     Incomplete,
     /// The `f64` evaluation (or a pass) ran out of its member budget
-    /// ([`crate::Halted::Exhausted`]): a prefix validates nothing.
+    /// ([`crate::Halted::Exhausted`]): a run that stopped validates
+    /// nothing.
     Exhausted {
         /// The budget it ran out of.
         budget: u64,
@@ -334,13 +335,13 @@ impl crate::Say for BindingViolation {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Incomplete => f.write_str(
-                "the f64 build of record is a canceled prefix — an incomplete run \
+                "the f64 build of record was canceled before its end — a run that stopped \
                  validates nothing, so there is no build of record to differentiate",
             ),
             Self::Exhausted { budget } => write!(
                 f,
                 "the f64 build of record ran out of its member budget of {budget} listing steps \
-                 — a prefix validates nothing; {}",
+                 — a run that stopped validates nothing; {}",
                 crate::sentence::RAISE_THE_MEMBER_BUDGET
             ),
             Self::NotABuild => f.write_str(

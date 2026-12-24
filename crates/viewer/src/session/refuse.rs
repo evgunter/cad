@@ -245,6 +245,12 @@ pub enum BundleRefusal {
     Stopped(pncad::document::Stopped),
 }
 
+impl From<pncad::document::Stopped> for Refusal {
+    fn from(stopped: pncad::document::Stopped) -> Self {
+        Self::Stopped(stopped)
+    }
+}
+
 impl From<BundleRefusal> for Refusal {
     fn from(refusal: BundleRefusal) -> Self {
         match refusal {

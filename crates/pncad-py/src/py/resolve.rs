@@ -210,18 +210,12 @@ pub(crate) fn resolution(
     }
 }
 
-/// **A name asked of a run that stopped**: indeterminate whatever its
-/// read holds, since the run is of a part of the document. `detail` is
-/// said of `read`'s node where the run owes it, and otherwise of the
-/// first node that it owes.
+/// **A name whose answer a run that stopped owes**: indeterminate, with
+/// `detail` said of the node that the answer waits on.
 pub(crate) fn unreached(
     doc: &pncad::document::ProfileDoc,
-    run: &pncad::document::Underway<f64>,
-    read: pncad::document::VarId,
+    (node, owed): (pncad::document::RecipeNodeId, pncad::document::Owed),
 ) -> Resolution {
-    let (node, owed) = (doc.operation_of(read))
-        .and_then(|node| Some((node, run.owed(node)?)))
-        .unwrap_or_else(|| run.first_owed());
     let refusal = pncad::document::NotStanding::Owed { node, owed };
     Resolution {
         status: "indeterminate",

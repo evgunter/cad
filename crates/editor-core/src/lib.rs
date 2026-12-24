@@ -254,7 +254,7 @@ pub use report::{
 pub use resolve::{
     AboutReference, HitTestError, ReadEdit, Resolution, ResolutionFailure, ResolveError,
     ResolveIndeterminate, ResolveRefusal, RunCtx, UnnamedEntity, edge_name, face_name, resolve,
-    stranded_at,
+    resolve_underway, stranded_at,
 };
 
 pub use step_handle::{

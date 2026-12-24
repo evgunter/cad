@@ -533,7 +533,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     ///
     /// As [`Self::usable`], but never [`NodeStanding::Members`].
     pub fn stand(&self, id: RecipeNodeId) -> Result<Stand<'_, T>, NodeStanding> {
-        stand_in(self.result(id), id, || Self::absent(id))
+        stand_in(self.result(id), id, || self.absent(id))
     }
 
     /// **Every node, and what stands for it** ([`Self::stand`]), in id
@@ -547,7 +547,16 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
 
     /// Every node of the document has its result, so an id without one is
     /// not of it.
-    fn absent(id: RecipeNodeId) -> NodeStanding {
+    ///
+    /// # Panics
+    ///
+    /// For a node of the document that a run of some readers alone was
+    /// not asked for ([`ReadEvaluation::into_evaluation`]).
+    fn absent(&self, id: RecipeNodeId) -> NodeStanding {
+        assert!(
+            !self.order.contains(&id),
+            "a node is read that nothing asked this run for: {id:?}"
+        );
         NodeStanding::NotInDocument { node: id }
     }
 
@@ -561,7 +570,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// The node's [`NodeStanding`]: not in the document, a family,
     /// failed, or poisoned through its nearest failed ancestor.
     pub fn usable(&self, id: RecipeNodeId) -> Result<&NodeValue<T>, NodeStanding> {
-        usable_in(self.result(id), id, || Self::absent(id))
+        usable_in(self.result(id), id, || self.absent(id))
     }
 
     /// **Whether two nodes' bodies are in different spaces** (D10
@@ -5888,6 +5897,16 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         self.0.stands()
     }
 
+    /// **This, for a door that takes an evaluation**: it reads the nodes
+    /// asked for, and what those read, and no others.
+    ///
+    /// The evaluation answers for those alone: asked what stands for
+    /// another node of the document, it panics, as [`Self::stand`] does.
+    #[must_use]
+    pub fn into_evaluation(self) -> Evaluation<T> {
+        self.0
+    }
+
     /// The run of the nodes asked for, for the name tables a speaker
     /// reads: no door may take it for a whole document's.
     pub(crate) fn evaluated(&self) -> &Evaluation<T> {
@@ -6521,17 +6540,12 @@ where
     };
     // Appearance resolution (M4 PR 7) is a total post-pass over the
     // result DAG.
-    underway.ends(halted, left, |order, nodes| {
-        let unfinished = (nodes.iter())
-            .filter(|(_, result)| match (result.value(), result.error()) {
-                (Some(value), _) => value.payload.is_empty_outline(),
-                (None, refused) => refused.is_some_and(|e| e.kind.is_unfinished()),
-            })
-            .map(|(&id, _)| id)
-            .filter(|&id| doc.read_by(id).is_empty())
-            .collect();
-        (resolve_appearance(doc, order, nodes), unfinished)
-    })
+    underway.ends(
+        halted,
+        left,
+        |id| doc.read_by(id).is_empty(),
+        |order, nodes| resolve_appearance(doc, order, nodes),
+    )
 }
 
 /// What stands for each of `nodes`, by id.

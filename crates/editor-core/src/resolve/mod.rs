@@ -90,7 +90,7 @@ use geom_core::{Decide, Sign};
 use crate::appearance::{AppearanceLoss, AppearanceLossCause, AppearanceMap};
 use crate::diff::NodeChange;
 use crate::doc::Doc;
-use crate::eval::{Evaluation, NodeStanding};
+use crate::eval::{Evaluation, NodeStanding, Owed, Underway};
 use crate::names::{
     EntityKey, EntityKind, EntityRef, Entry, Qualifier, RoleSeg, Sense, StableName,
     fragment_tail_start, name_free_seg,
@@ -1244,6 +1244,40 @@ pub fn resolve<T: topo::AtRestPolicy + Decide>(
     name: &StableName,
 ) -> Result<Resolution, ResolveRefusal> {
     resolve_impl(new, NoPrior, at, name)
+}
+
+/// **[`resolve`] in a run that has not finished**: the same verdict
+/// wherever what it is read off has settled.
+///
+/// A name whose read or whose minting node the document no longer holds
+/// is said to be gone whatever the run reached, since no run could answer
+/// it. Any other is read in the table at `at`, and one that is not there
+/// is told vanished by the node that minted it: where the run owes either
+/// node, the answer is that node, and why.
+///
+/// # Errors
+///
+/// [`resolve`]'s.
+pub fn resolve_underway<T: topo::AtRestPolicy + Decide>(
+    doc: &Doc<ProfileProgram>,
+    run: &Underway<T>,
+    at: crate::VarId,
+    name: &StableName,
+) -> Result<Result<Resolution, (RecipeNodeId, Owed)>, ResolveRefusal> {
+    let minted = crate::names::resolves_as(name);
+    let gone =
+        ResolveError::node_gone(minted, doc).is_some() && !ResolveError::part_name(minted, at, doc);
+    if !gone && doc.var(at).is_some() && doc.holds_body(at) {
+        let owed = [run.read_port(at).map(|(node, _)| node), Some(minted.node)]
+            .into_iter()
+            .flatten()
+            .find_map(|node| Some((node, run.owed(node)?)));
+        if let Some(owed) = owed {
+            return Ok(Err(owed));
+        }
+    }
+    let eval = run.settled_alone();
+    resolve(RunCtx { doc, eval: &eval }, at, name).map(Ok)
 }
 
 /// [`resolve`] with the last-good run as diagnosis context: `Vanished`

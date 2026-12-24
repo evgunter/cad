@@ -180,6 +180,9 @@ struct Progress<T: topo::AtRestPolicy + Decide> {
     built: Built,
     parts: Arc<Carried<T>>,
     unreached: Option<Arc<Unreached<T>>>,
+    /// The settled outlines that are only unfinished and that nothing
+    /// reads ([`Evaluation::unfinished`]), told at the run's end.
+    unfinished: BTreeSet<RecipeNodeId>,
 }
 
 impl<T: topo::AtRestPolicy + Decide> Clone for Progress<T> {
@@ -195,6 +198,7 @@ impl<T: topo::AtRestPolicy + Decide> Clone for Progress<T> {
             built: self.built.clone(),
             parts: Arc::clone(&self.parts),
             unreached: self.unreached.clone(),
+            unfinished: self.unfinished.clone(),
         }
     }
 }
@@ -308,6 +312,24 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         whole
     }
 
+    /// **Every node that settled, and what stands for it**, as a run that
+    /// was asked for those alone ([`Self::reads`]): what speaks a refusal
+    /// about one, or reads a name it carries.
+    #[must_use]
+    pub fn reads_settled(&self) -> ReadEvaluation<T> {
+        let run = &*self.0;
+        ReadEvaluation(run.evaluation(run.nodes.clone(), run.written.clone()))
+    }
+
+    /// The operation and the port the run read `var` at
+    /// ([`Evaluation::read_port`]).
+    pub(crate) fn read_port(&self, var: crate::VarId) -> Option<(RecipeNodeId, u8)> {
+        let of = &*self.0.of;
+        (of.reads.get(&var))
+            .or_else(|| of.sourced.get(&var))
+            .copied()
+    }
+
     /// **Why the run stopped**, `None` while it goes on: every run handed
     /// out has stopped.
     #[must_use]
@@ -392,6 +414,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
             built,
             parts: Arc::new(parts),
             unreached: None,
+            unfinished: BTreeSet::new(),
         }))
     }
 
@@ -414,19 +437,26 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         run.nodes.insert(id, Arc::new(step.result));
     }
 
-    /// The run at its end: whole, `order`'s appearance and unfinished
-    /// outlines told by `whole`, or `halted`, over what `prior` left. A
-    /// run stopped once nothing was owed any more is whole.
+    /// The run at its end: whole, its appearance told by `appearance`, or
+    /// `halted`, over what `prior` left; `unread` says whether nothing in
+    /// the document reads a node. A run stopped once nothing was owed any
+    /// more is whole.
     pub(super) fn ends(
         mut self,
         halted: Option<Halted>,
         prior: Option<Left<'_, T>>,
-        whole: impl FnOnce(
-            &[RecipeNodeId],
-            &Settled<T>,
-        ) -> (AppearanceResolution, BTreeSet<RecipeNodeId>),
+        unread: impl Fn(RecipeNodeId) -> bool,
+        appearance: impl FnOnce(&[RecipeNodeId], &Settled<T>) -> AppearanceResolution,
     ) -> Ran<T> {
-        let run = &*self.0;
+        let run = self.progress();
+        run.unfinished = (run.nodes.iter())
+            .filter(|(_, result)| match (result.value(), result.error()) {
+                (Some(value), _) => value.payload.is_empty_outline(),
+                (None, refused) => refused.is_some_and(|e| e.kind.is_unfinished()),
+            })
+            .map(|(&id, _)| id)
+            .filter(|&id| unread(id))
+            .collect();
         let owes = (run.of.upstream.keys()).any(|id| !run.nodes.contains_key(id));
         if let Some(halted) = halted.filter(|_| owes) {
             let run = self.progress();
@@ -441,23 +471,25 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
             std::mem::take(&mut run.nodes),
             std::mem::take(&mut run.written),
         );
-        let (appearance, unfinished) = whole(&run.of.order, &nodes);
+        let appearance = appearance(&run.of.order, &nodes);
         let mut ev = run.evaluation(nodes, written);
         ev.appearance = appearance;
-        ev.unfinished = unfinished;
         Ok(ev)
     }
 }
 
 impl<T: topo::AtRestPolicy + Decide> Progress<T> {
     /// An evaluation of `nodes`, which hold all they read; no appearance
-    /// resolved, and no outline told unfinished.
+    /// resolved.
     fn evaluation(
         &self,
         nodes: Settled<T>,
         written: BTreeMap<RecipeNodeId, Arc<WrittenLoops>>,
     ) -> Evaluation<T> {
         let of = &*self.of;
+        let unfinished: BTreeSet<_> = (self.unfinished.iter().copied())
+            .filter(|id| nodes.contains_key(id))
+            .collect();
         Evaluation {
             epoch: of.epoch,
             document: of.document,
@@ -470,7 +502,7 @@ impl<T: topo::AtRestPolicy + Decide> Progress<T> {
             order: of.order.clone(),
             nodes,
             written,
-            unfinished: BTreeSet::new(),
+            unfinished,
             recomputed: self.recomputed,
             reused: self.reused,
             part_evaluations: self.part_evaluations,
