@@ -181,8 +181,8 @@ fn span(b: &ParamBox) -> (f64, f64) {
 /// walk's (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`),
 /// shown since check 7 decides the subtract's volume over a box; before,
 /// ±0.05 certified whole in 3 leaves (2 splits), and it goes back there
-/// when that row closes. With the door shut: in 4 leaves (3 splits) and 8
-/// (7 splits), none refused. Every side read at these widths answers on
+/// when that row closes. With the door shut: in 2 leaves (1 split) and 4
+/// (3 splits), none refused. Every side read at these widths answers on
 /// its first aim, so this row pins the drive and not the door's route
 /// (the next row reads that). Red where an answering attempt's
 /// escalations are dropped (the reader door's mutant M6: fewer splits
@@ -194,8 +194,8 @@ fn a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk() {
     for (door, half, certified, parted, splits) in [
         (true, 0.025, 1, 0, 0),
         (true, 0.05, 0, 1, 0),
-        (false, 0.025, 4, 0, 3),
-        (false, 0.05, 8, 0, 7),
+        (false, 0.025, 2, 0, 1),
+        (false, 0.05, 4, 0, 3),
     ] {
         let (v, reads, later) = side_reads(|| driven(half, door));
         let (got, other) = parted_and_other(&v);
@@ -214,18 +214,16 @@ fn a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk() {
             "door {door}, ±{half}: certified, parted and splits: {:?}",
             refusals(&v)
         );
-        if door {
-            members_build_the_witness_part(&v, half);
-        }
+        members_build_the_witness_part(&v, half);
     }
 }
 
 /// **At ±0.2 the tilted cut certifies whole though some side reads answer
 /// on a later aim**, with the read door shut: no leaf is refused, and at
 /// least one side read in the drive answered on an aim after its first
-/// (the door watch), so the row cannot go vacuous, in 58 leaves (57
-/// splits; 2 of 537 side reads on a later aim), 59 at ε = 1e-6 (2 of
-/// 547), where one leaf more reads in band. Red where an answering
+/// (the door watch), so the row cannot go vacuous, in 18 leaves (17
+/// splits; 2 of 137 side reads on a later aim), every member across each
+/// building the witness's part. Red where an answering
 /// attempt's escalations are dropped (the reader door's M6: fewer
 /// leaves). The reader door's M1 and M5, an abandoned attempt's steps
 /// reaching the record, leave it green at this pin: main's crossing walk
@@ -245,15 +243,14 @@ fn a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk() {
 /// there when that row closes. How many of its side reads
 /// still answer on a later aim is not this row's claim: none at the
 /// default ε and 1e-6, one of 116 at 1e-12. Red with the read door shut
-/// in the shipped drive (58 leaves).
+/// in the shipped drive (18 leaves).
 #[test]
 fn a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open() {
     let half = 0.2;
     let at_1e_6 = Tol::witness().eps().to_bits() == 1e-6f64.to_bits();
-    let shut_leaves = if at_1e_6 { 59 } else { 58 };
     // (door, certified, parted, splits)
     for (door, certified, parted, splits) in [
-        (false, shut_leaves, 0, shut_leaves - 1),
+        (false, 18, 0, 17),
         (
             true,
             3,
@@ -283,8 +280,6 @@ fn a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open(
              a later aim): {:?}",
             refusals(&v)
         );
-        if door {
-            members_build_the_witness_part(&v, half);
-        }
+        members_build_the_witness_part(&v, half);
     }
 }
