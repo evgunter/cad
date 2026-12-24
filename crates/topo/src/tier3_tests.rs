@@ -920,7 +920,7 @@ fn check_1_names_a_face_charts_crease() {
 ///
 /// The read is asked of the carrier directly: tier 3 calls it on every
 /// certified edge carrier (check 1's carrier loop in `validate.rs`), and
-/// `sweep`'s `a_spline_edge_whose_belly_crosses_the_plane_refuses` reads
+/// `sweep`'s `a_spline_edge_whose_belly_crosses_the_plane_is_cut_there` reads
 /// the finding through `finish` on a whole body.
 #[test]
 fn check_1_names_an_edge_carriers_crease() {

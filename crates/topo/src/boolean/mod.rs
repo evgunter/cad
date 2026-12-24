@@ -260,6 +260,7 @@ use crate::coincidence::{Cited, Cites};
 use crate::contact::GlueClass;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, ShellKey, VertexKey};
 use crate::euler::EulerOpError;
+use crate::faces_meet::{FacesMeet, faces_meet, meet_ball};
 use crate::line_runs::{FaceUnread, LineRun, line_runs_through_faces, line_through_both_faces};
 use crate::live::Proven;
 use crate::meeting::{CONIC_EDGES_RECOURSE, CONIC_OUTLINE_RECOURSE, meeting_recourse};
@@ -466,6 +467,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::SplineCompositeBracket | R::NurbsFoot => None,
         };
     }
+    if predicate == VertexGlueRead::NodeCapsParallel.erased() {
+        return Some(Coincide::Sectors.subject());
+    }
     if predicate == geom_brep::CarrierEqRead::CylAxisParallel.erased() {
         return Some(refusal_routes::CYLINDER_AXES_PARALLEL);
     }
@@ -487,7 +491,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
             R::RowRegular => "whether a face leaves its edge in some direction all along it",
-            R::RowWay | R::RowSpan => return None,
+            R::RowWay | R::RowSpan | R::RowSpanKept => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -761,7 +765,10 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::rows::SlitRead as R;
         return Some(match read {
-            R::RiderOnCurved => Coincide::EdgeOnCurvedFace.subject(),
+            R::RiderOnCurved
+            | R::RiderSpiricOffAxis
+            | R::RiderSpiricTwoOvals
+            | R::RiderSpiricTwoOvalsFloor => Coincide::EdgeOnCurvedFace.subject(),
             R::RiderWallSide | R::RiderWallBendAcross | R::RiderWallCoplanar => {
                 Coincide::Sectors.subject()
             }
@@ -886,6 +893,11 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::EdgesLineGap => "whether two straight edges of one solid lie on one line",
             R::SpanOrder => "the order of two points along a straight edge",
             R::EdgesOverlap => "whether two edges on one line overlap along a length",
+            R::EdgesShareRun | R::RunStart | R::RunStop => {
+                "whether two straight edges lie along each other over a length"
+            }
+            R::SharesInterior => "whether two faces on one carrier share interior",
+            R::RestsOverArea => "whether two recorded faces rest on each other over an area",
             R::SpanPrecision => {
                 "whether two edges on one line are short enough to read their ends uncharged at this \
              tolerance"
@@ -917,7 +929,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::ArcCutOrder => "the order of two points along a curved edge",
             R::ArcPiece => "whether a piece of a curved edge between two cuts has any length",
             R::CrossChord => "whether a boundary edge of a face has any length",
-            R::CrossArcSpan | R::CrossArcStraddle => {
+            R::CrossArcSpan | R::CrossArcStraddle | R::CrossArcWound => {
                 "where an edge of the body crosses an arc bounding a face of it"
             }
             R::CurvedResidual => "whether a straight edge of the body lies on a curved face of it",
@@ -1007,6 +1019,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Gap | R::Centre | R::Radii | R::Kappa => {
                 "whether two curved faces of the body touch at a point"
             }
+            R::KappaOnLine => {
+                "how sharply an edge of the body bends away from a face that it touches at a point"
+            }
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1069,6 +1084,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::EdgeAdvance
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SpiricEnd
             | R::SpiricClear
             | R::SpiricOn
@@ -1090,6 +1106,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Cross
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
@@ -1108,6 +1125,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Cross
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SpiricEnd
             | R::SpiricClear
             | R::SpiricOn
@@ -1137,6 +1155,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Cross
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SplineNappe
             | R::EdgeLength
             | R::Edge => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
@@ -1159,6 +1178,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::ArcArm
             | R::ConicSpan
             | R::ConicStraddle
+            | R::ConicWound
             | R::ConicAdvance
             | R::SpiricEnd
             | R::SpiricClear
@@ -9751,7 +9771,7 @@ pub(crate) struct TangentLine<T: Real> {
     /// The line, `origin + t·dir` with `dir` unit.
     pub(crate) carrier: geom::Curve3<T>,
     /// The union of the two faces' extents along it, widened by the
-    /// band's pad ([`witness_pad`]).
+    /// band's pad ([`crate::tangent_line::witness_pad`]).
     pub(crate) span: (T, T),
     /// Where both faces' extents along it meet: empty where `.0 > .1`.
     pub(crate) overlap: (T, T),
@@ -9760,7 +9780,7 @@ pub(crate) struct TangentLine<T: Real> {
 }
 
 /// [`TangentLine`] of `fa` on `a` and `fb` on `b`, their surfaces given,
-/// the carriers read across `reach` ([`geom_brep::tangent_locus_of_faces`]),
+/// the carriers read across `reach` ([`crate::tangent_line::of_faces`]),
 /// the two faces' meet ([`tangent_extent`]).
 ///
 /// # Errors
@@ -9774,19 +9794,7 @@ fn tangent_line<T: geom_brep::ScalarLanes>(
     reach: geom_brep::ExtentBall<T>,
     band: Band,
 ) -> Result<Result<TangentLine<T>, geom_brep::TangentLocusError>, UnreadFace> {
-    // Each face's padded reach along a direction from a point of the
-    // locus, so a face that does not reach the locus settles an in-band
-    // reading of the carriers.
-    let pad = witness_pad::<T>(band);
-    let extents = |at, across: geom_core::UnitVec3<T>| {
-        [(a, fa), (b, fb)].map(|(body, face)| {
-            // cover-reader: refuses — each face's cover's range across the locus reads a face clear of it only where it stands off: a looser range reaches the locus and leaves the carriers' escalation standing
-            crate::cover::face_range_along(body, face, at, across.get(), band)
-                .ok()
-                .map(|(lo, hi)| (lo - pad, hi + pad))
-        })
-    };
-    match geom_brep::tangent_locus_of_faces(sa, sb, reach, band, extents) {
+    match crate::tangent_line::of_faces((a, fa, sa), (b, fb, sb), reach, band) {
         Ok(geom_brep::TangentLocus::Line { line, gap }) => {
             let (span, overlap) = witness_span(a, fa, b, fb, &line, band)?;
             Ok(Ok(TangentLine {
@@ -9948,50 +9956,6 @@ pub(in crate::boolean) const MEET_UNREAD: crate::contact::ContactRefusal =
                meet's ball does not read",
         reach: crate::contact::ContactReach::Unread,
     };
-
-/// **Two faces' covers and what they share** ([`faces_meet`]).
-pub(in crate::boolean) struct FacesMeet<'b, T: geom_core::Real> {
-    /// The two faces, in the pair's order.
-    faces: [(&'b Body<T>, FaceKey); 2],
-    /// Each face's cover, in the pair's order.
-    covers: [geom::cover::Cover<T>; 2],
-    /// What both covers share ([`geom::cover::Cover::meet`]).
-    meet: geom::cover::Cover<T>,
-}
-
-/// Two faces' covers and their meet ([`FacesMeet`]).
-///
-/// # Errors
-///
-/// The side whose face has no cover.
-pub(in crate::boolean) fn faces_meet<'b, T: geom_brep::ScalarLanes>(
-    (a, fa): (&'b Body<T>, FaceKey),
-    (b, fb): (&'b Body<T>, FaceKey),
-    band: Band,
-) -> Result<FacesMeet<'b, T>, geom_brep::PairSide> {
-    // cover-reader: two-sided — each face's cover, and what both meet, is the region a face pair's touch is read over, at the glue door and at rest: the meet's ball levers the carrier rows and the table's orientation, and the two covers' shared run off the locus (geom_brep::shared_run) the table's second order; a bigger cover reads a tilt or a bend in band as definite and refuses a true tangency or reads a cusp the faces do not hold, a smaller one reads a definite tilt or bend in band, or a run Zero, and glues a touch the faces leave
-    let ca = crate::cover::face_cover(a, fa, band).map_err(|_| geom_brep::PairSide::First)?;
-    // cover-reader: two-sided — each face's cover, and what both meet, is the region a face pair's touch is read over, at the glue door and at rest: the meet's ball levers the carrier rows and the table's orientation, and the two covers' shared run off the locus (geom_brep::shared_run) the table's second order; a bigger cover reads a tilt or a bend in band as definite and refuses a true tangency or reads a cusp the faces do not hold, a smaller one reads a definite tilt or bend in band, or a run Zero, and glues a touch the faces leave
-    let cb = crate::cover::face_cover(b, fb, band).map_err(|_| geom_brep::PairSide::Second)?;
-    let meet = ca.clone().meet(cb.clone());
-    Ok(FacesMeet {
-        faces: [(a, fa), (b, fb)],
-        covers: [ca, cb],
-        meet,
-    })
-}
-
-/// [`tangent_extent`]'s ball of a meet: about its box centre, so a scalar
-/// that cannot order two equal radii reads one centre, not the swing of
-/// two; out to the nearer of the meet's far point and the box's corner,
-/// so two long faces crossing in a small square lever over the square.
-fn meet_ball<T: geom_brep::ScalarLanes>(
-    meet: &geom::cover::Cover<T>,
-) -> Result<geom_brep::ExtentBall<T>, geom_brep::PairSide> {
-    geom_brep::ExtentBall::of_cover_boxed(meet)
-        .readable()
-        .ok_or(geom_brep::PairSide::Second)
-}
 
 /// **The extent a face pair's touch along `locus` is read over**
 /// ([`contact_verify::TouchReach`], tier 3′): the two faces' meet's
@@ -11033,7 +10997,7 @@ fn junction_of<T: crate::props::AtRestPolicy>(
 
 /// The ruling's table's routing of a shared rim, or the escalation that
 /// stopped it ([`crate::rim_wedge::classify_shared_rim`]).
-type RimRead = Result<crate::rim_wedge::RimRouting, Indeterminate>;
+type RimRead = Result<crate::rim_wedge::RimRouting, geom_brep::WedgeEscalation>;
 
 /// **The routing of the rim `fa` and `fb` share**, read once for the glue
 /// door's junction, its nested touch and its routing after a touch: the
@@ -11154,7 +11118,9 @@ fn route_rim<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<(), TangencyFailure> {
     use TangencyFailure::{Refused, Unrouted};
-    let in_band = |diag| Refused(BooleanError::coincidence(Coincide::Rim, read, diag));
+    let in_band = |why: geom_brep::WedgeEscalation| {
+        Refused(BooleanError::coincidence(Coincide::Rim, read, why.diag()))
+    };
     match routing.map_err(in_band)? {
         crate::rim_wedge::RimRouting::Seam => {
             match crate::rim_wedge::departures(
@@ -11196,18 +11162,18 @@ fn route_rim<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// The pad a face's reach along a witness line is widened by: the
-/// band's sweep pad, a tolerance.
-fn witness_pad<T: Real>(band: Band) -> T {
-    crate::boxes::sweep_pad_width(band).at::<T>()
-}
-
 /// A face of a pair whose extent along a line does not read: its operand
 /// and why ([`witness_span`]).
 #[derive(Clone, Copy, Debug)]
 pub(in crate::boolean) struct UnreadFace {
     operand: Operand,
     what: &'static str,
+}
+
+impl From<crate::tangent_line::ReaderFault> for BooleanError {
+    fn from(crate::tangent_line::ReaderFault { what }: crate::tangent_line::ReaderFault) -> Self {
+        Self::ClassificationInvariant { what }
+    }
 }
 
 impl From<UnreadFace> for BooleanError {
@@ -11223,7 +11189,7 @@ impl From<UnreadFace> for BooleanError {
 /// face's span is its cover's range along the line
 /// ([`crate::cover::face_cover`], [`geom::cover::Cover::range_along`]),
 /// which holds every point of the face. The union is widened by the
-/// band's pad ([`witness_pad`], a tolerance: a witness point stands
+/// band's pad ([`crate::tangent_line::witness_pad`], a tolerance: a witness point stands
 /// within the band of each face, not on it), which can only meter the
 /// witness over more. The overlap is not: widened, it would read extents
 /// meeting at one point as meeting along a length, where no interiors
@@ -11247,7 +11213,7 @@ fn witness_span<T: geom_brep::ScalarLanes>(
         Ok(cover.range_along(line.origin, line.dir.get() / line.dir.get().norm_squared()))
     };
     let (sa, sb) = (span(a, fa, Operand::A)?, span(b, fb, Operand::B)?);
-    let pad = witness_pad::<T>(band);
+    let pad = crate::tangent_line::witness_pad::<T>(band);
     Ok((
         (sa.0.min(sb.0) - pad, sa.1.max(sb.1) + pad),
         (sa.0.max(sb.0), sa.1.min(sb.1)),
