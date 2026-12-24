@@ -1659,7 +1659,7 @@ fn extrude_distance(
 /// multiple of the power of ten below that width, so the slot reads
 /// like a number a person typed.
 ///
-/// The axis runs along the profile's `+y` (the heading the revolve
+/// The axis runs along the profile's `+y` (the axis the revolve
 /// button inserts). `sweep::revolve` sweeps the side a quarter turn
 /// clockwise of the heading, which for `+y` is `+x`, so every point of
 /// the profile lies on it, at least one width clear. An axis on the

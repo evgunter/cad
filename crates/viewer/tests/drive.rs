@@ -639,6 +639,48 @@ mod inspector_surfaces {
         }
     }
 
+    /// **Revolve inserts the profile's y axis slid clear of the profile**,
+    /// and Properties lists the line's numbers before the angle, as the
+    /// rows a person edits it by. A slide of nothing leaves the axis in
+    /// the profile, where the revolve refuses.
+    #[test]
+    fn revolve_turns_about_the_y_axis_slid_clear_and_lists_its_numbers() {
+        use pncad::document::{LineMove, Pose2Def, SketchAxis, SlotId};
+        let mut d = empty("inspector-revolve-axis");
+        let revolve = revolved(&mut d);
+        let doc = d.session().doc();
+        let (_, line) = doc
+            .axis_line(doc.node(revolve).expect("the revolve"))
+            .expect("a revolve reads a line");
+        assert!(
+            matches!(
+                line,
+                Pose2Def::Moved {
+                    axis: SketchAxis::Y,
+                    ..
+                }
+            ),
+            "the y axis: {line:?}"
+        );
+        let rows = viewer::props::slot_rows(doc, revolve);
+        assert_eq!(
+            rows.iter().map(|row| row.slot).collect::<Vec<_>>(),
+            [
+                SlotId::AxisLine(LineMove::SlideX),
+                SlotId::AxisLine(LineMove::SlideY),
+                SlotId::AxisLine(LineMove::Spin),
+                SlotId::RevolveAngle,
+            ]
+        );
+        assert!(
+            d.scene().stats().triangles > 0,
+            "clear of the profile, it makes a ring"
+        );
+        for word in ["axis slide x", "axis slide y", "axis spin", "revolve angle"] {
+            assert!(d.shows(word), "the {word} row is on screen");
+        }
+    }
+
     /// **The Place tool opened on a node does not spell its tag**
     /// (GUI-DESIGN G4): the line naming what the placement is into
     /// says the space by its node's label.
