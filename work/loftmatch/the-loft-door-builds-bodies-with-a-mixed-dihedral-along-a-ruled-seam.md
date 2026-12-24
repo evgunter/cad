@@ -186,6 +186,12 @@ is flat, 15° to 75° folds, 90° pinches, 105° to 135° is flat.
   strut piece that closes at both ends.
 - Not reproduced: the circle, hexagon, square witness. See which edge
   turns, and how, before it is pinned.
+- A sign that jumps at a knot of a wall, with no zero crossing of the sine
+  between, reads `Contact::Crossings` where the two walls' knots there are
+  one place, and `Contact::Mixed` where they stand a few ε apart
+  (`work/embedsmooth/a-creases-sign-that-jumps-at-a-knot-is-unread-or-mixed-by-the-offset-between-two-knots.md`).
+  Only the second is a finding, so whatever asks for the cut has to ask on
+  both.
 
 **Which edges turn in the rectangle, circle, hexagon witness**
 (2026-12-24, computed in numpy from the ruled walls through the sections'

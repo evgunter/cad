@@ -180,11 +180,15 @@ in the value and in every derivative or symbol beside it.
   one wall per segment per *slab*, the stretch between two sections. At
   a higher degree one smooth wall spans them all.
 
-A strut or line rim that both walls' nets hold value for value is stated
-as that shared row of both, so its certificate reads the walls' contact
-along it. Every other is stated in one wall and recorded with why
-(`Lofted::one_wall_junctions`). Slab walls that happen to be coplanar
-stay apart, since no merge glues spline surfaces.
+A strut or line rim is a side of both walls by construction, and is
+stated as that shared row of both, so its certificate compares each wall
+with the edge and reads the walls' contact along it. Where a wall
+collapses beside it or its contact has no one class, for an arc rim, and
+where a wall writes it in other knots than the edge's, or in weights a
+rounding away, which the certificate can't compare, it is stated in one
+wall and recorded with why (`Lofted::one_wall_junctions`). A copy that is
+off the edge at the edge's own parameter refuses the loft. Slab walls that
+happen to be coplanar stay apart, since no merge glues spline surfaces.
 
 ## The exact path sweep
 
@@ -467,6 +471,10 @@ no condition on the request. A definite turn at a curved link refuses
   (`work/band/an-end-torus-link-cut-off-in-its-meridian-plane-is-unbuilt.md`).
 - **Every strip is metered within its own link's window**, so an edge
   that only passes the window does not refuse.
+- **Closed rims of one request share faces freely**, whatever their
+  shapes and in whatever order they are asked for. Two whose bands meet,
+  or have passed one another, on a shared face refuse before anything is
+  carved.
 
 **A band end that is not built refuses as one type**,
 `BlendError::UnbuiltEnd`, whose tag is the reason and carries only its
@@ -482,8 +490,6 @@ site:
 
 *Not yet:*
 
-- two rims around one face where one is mixed need two calls
-  (`work/band/an-annulus-rim-around-a-mixed-rim-refuses-in-one-call.md`);
 - a chamfered rounded outline refuses at `Interval` at ε = 1e-12
   (`work/band/every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12.md`),
   and a section beside its frustum's apex at 1e-9
