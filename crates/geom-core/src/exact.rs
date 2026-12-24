@@ -1292,11 +1292,16 @@ mod tests {
     /// their arithmetic; its terms are held by
     /// `a_quartics_sign_algebra_matches_an_integer_oracle`.
     #[test]
+    #[allow(clippy::panic)]
     fn a_dyadic_reading_is_the_expansions_on_ordinary_inputs() {
         use crate::test_support::stored_belly::within;
         for (p, q, s) in [(1.5, 1.25, 0.75), (-2.5, 0.875, 1.25), (-1.0, -3.0, -2.0)] {
-            let want = super::quartic_sign_algebra(p, q, s).unwrap();
-            let got = super::quartic_sign_algebra_dyadic(p, q, s).unwrap();
+            let (Some(want), Some(got)) = (
+                super::quartic_sign_algebra(p, q, s),
+                super::quartic_sign_algebra_dyadic(p, q, s),
+            ) else {
+                panic!("({p}, {q}, {s}): both readings answer");
+            };
             for (want, got) in want.map(|e| e.estimate()).into_iter().zip(got) {
                 assert!((got - want).abs() <= 2.0 * f64::EPSILON * want.abs());
             }
@@ -1311,7 +1316,9 @@ mod tests {
                     phase,
                 };
                 let o = [0.4, -0.2, 0.7];
-                let got = super::harmonic_belly_dyadic(curve, o, n).unwrap();
+                let Some(got) = super::harmonic_belly_dyadic(curve, o, n) else {
+                    panic!("{n:?} {phase:?}: finite data has a belly");
+                };
                 let slack = 8.0 * (f64::EPSILON / 2.0) * got.abs();
                 assert!(
                     within(curve, o, n, (got - slack, got + slack)),
