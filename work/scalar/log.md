@@ -2443,3 +2443,9 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **PR 10173's last slow row** (`a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded`), at opt-level 2, side by side: 1,541 s at the merge's first parent and 1,608 s at the merge, one run each. Both pass and the 20 readings it prints are the same, counts included. Nothing to mend.
 - **PR 10241's own CI run was cancelled by its merge**, and the `closure` run that went on (green) tests only what that run leaves out: `bvh`, `geom`, `profile`, `step-export`, `stl`. So `sweep`, `viewer` and the doctests run locally on the merged main (`197e982e43b`) since 12:41Z. The entry of 11:52Z said that `closure.yml` runs them; it does not.
+
+## 2026-12-24 12:53Z: PR 10551's mend of the image goes back out
+
+- **The implementer stopped its own PR.** With the image broken at a landing in the round that misses, two of `geom-brep`'s slow `rest_rows` fail that pass with main's: `a_leaning_rims_answer_does_not_turn` at 1e-9 and 1e-6, `the_stand_off_is_decided_on_the_runs_band` at 1e-6 (`TubeNotOneArc`, limb 3 unlinked). The cause was on file: `work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md` says that a break at every landing was tried, and why it waits.
+- **Ruled:** main's two builds stay, bit for bit. The first build's bounds, rounds and knots alike, get constants of their own and are part of the construction; the second's are caps. The single build waits for limb 3 to link a tube along a side.
+- **What did not see it:** the author's counts left out a row that timed out in the base run, and the review's 16,900 or so cases (0 lost) held no carrier standing off its wall by a share of ε. Neither the brief nor the review's brief named that tracker row. A brief that changes a construction asks first which row on the tracker says why it is as it is.
