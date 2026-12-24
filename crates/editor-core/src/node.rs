@@ -299,12 +299,11 @@ pub enum StepArg {
     /// programs.** No recording surface can put a `Sweep`, `ArcLen` or
     /// `Bulge` in a fused step's arrival position — `profile`'s
     /// `family::ArrivalSpec` is implemented for `Center`, `Via` and
-    /// `Radius` alone — and the replay lattice refuses the shape, so
-    /// both document doors (`InsertNode`'s lattice check and the
-    /// persistence snapshot walk) reject a program carrying one.
+    /// `Radius` alone — and the replay refuses the shape, so a program
+    /// carrying one has no value. A document holds it all the same:
     /// [`crate::ProgramStep`]'s fields are public data by design (the
-    /// node-slot pattern), so such a program is nonetheless
-    /// REPRESENTABLE and is a supported construction; slot addressing
+    /// node-slot pattern), and the document doors judge no step's
+    /// order. Slot addressing
     /// is total over the data type, so the arrival spec's argument
     /// gets its own role rather than sharing the incoming spec's.
     SweepVal2,

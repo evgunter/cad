@@ -250,11 +250,12 @@ pub fn site(
     use pncad::document::{NodeStanding, SiteName, SiteOn};
     let mut mark = SiteMark::default();
     for failed in doc.ids() {
-        let own = matches!(
-            run.usable(failed)
-                .map_err(|standing| crate::nodes::standing_as_drawn(standing, run)),
-            Err(NodeStanding::Failed { node }) if node == failed
-        );
+        let own = !run.unfinished(failed)
+            && matches!(
+                run.usable(failed)
+                    .map_err(|standing| crate::nodes::standing_as_drawn(standing, run)),
+                Err(NodeStanding::Failed { node }) if node == failed
+            );
         // failure-read: admitted — `site` reads which failed node's site to light, and `say_unlit`
         // writes why an entry lights nothing into the row the status draws; neither says the words
         let Some(error) = run.node_error(failed).filter(|_| own) else {
