@@ -64,7 +64,8 @@ certificate.
 - A pair whose every reading finds nothing leaves nothing undecided on the
   record, and is answered clear (ERROR-DESIGN E6: a reader owns its
   attempts). One place serves the edge, the vertex and the third caller of
-  `read_undecided` (`as_chord`), which was not looked at. This takes in the
+  `read_undecided`, a chord's length (`census.rs:7007`), which by its code
+  leaves its reading the same way. This takes in the
   heights' half of
   `a-census-edge-face-pair-leaves-its-attempts-under-each-sign-of-an-undecided-residual-on-the-record`,
   whose "no drive sees it today" this pose contradicts.
