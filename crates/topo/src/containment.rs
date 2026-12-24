@@ -1499,6 +1499,24 @@ pub(crate) fn held_arc_floor(
     Some(arc_floor(carrier, span, q, near))
 }
 
+/// **How near a conic edge comes to `q`, from below, read as one piece**
+/// ([`ArcPieces`]): its middle point's distance, less the most that any point
+/// of the arc lies from there. `None` off a conic.
+///
+/// It is loose by about the arc's length, and saves time alone: a conic's
+/// cover's distance ([`held_arc_floor`]) costs many times as much,
+/// more than a near run from a straight piece does.
+pub(crate) fn conic_floor(
+    edge: &geom_brep::RunEdge<Interval>,
+    q: Point3<Interval>,
+) -> Option<Interval> {
+    let (carrier, &span) = edge.parts();
+    carrier.conic()?;
+    let hi = geom::carrier_speed::speed_range(carrier).1;
+    let whole = carrier.point_walk(q, span, hi, |p| geom::PieceStep::Stop(p.gap - p.reach));
+    whole.ok().flatten()
+}
+
 /// The floor whose cover's nearest distance is `near`.
 fn arc_floor<T: Decide>(
     carrier: &geom::Curve3<T>,

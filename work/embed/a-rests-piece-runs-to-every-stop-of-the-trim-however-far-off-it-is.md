@@ -66,25 +66,30 @@ opt level 1), the two builds side by side:
 | `cutaway_above`, whole (0.33 s with no rest asked) | 3.3 s | 1.3 s |
 | `cutaway_below`, whole (0.51 s) | 3.4 s | 1.4 s |
 
-**No answer moved on the sets compared.** Both forms were asked of every set in one build, rests
-asked: 396,751 sets over `topo`'s 5,157 lib rows and 53,071 over the tour's 84
-bodies. All agree. That is of the sets compared: the ball may clear a stop that
+**No answer moved on the sets compared.** Both forms were asked of every set
+in one build, rests asked: 396,751 sets over `topo`'s 5,157 lib rows and 53,071
+over the tour's 84 bodies. All agree. That is of the sets compared: the ball may clear a stop that
 a run gives up on at its budget, so on another body a set left undecided before
 may clear. The review of PR 10325 found such sets by fuzzing (a short arc
 against a spiric stop at the band; 317 of 18,000 sets at wide bounds), and none
 cleared wrongly.
 
-**Where the runs are still made.** The ball is as wide as the piece is long,
-so it saves least where the stops stand close together beside a long piece.
-Of the stops asked of it on the tour, these still started a run: `chute` 396 of
-544, the coil `spring` 698 of 1,440, `bracket` 112 of 400; against 1,152 of
-7,200 on a heat sink and 456 of 11,260 on `cutaway_above`.
+**A straight piece beside round holes.** A conic's cover's distance costs more
+than a run to it from a straight piece, so the ball, asked by the cover alone,
+took 1.3 to 2.3 times as long as no ball there. A conic is asked first off its
+middle point (`containment::conic_floor`). A plane face with 60 round holes and
+a 2 m segment over it, stops already started, opt level 1, over the time with
+no ball (circles; ellipses are within 0.1 of them):
 
-**What it does not mend.** Three small pipe elbows, turned: one goes from 2.6 s
-to 1.2, and two stay at 6 to 7 s. Their slow rests start no run. They lie on
-the other face's torus and are cut to 1,024 pieces by the part's own distance,
-for the reason in
-`a-pieces-farthest-from-its-own-carrier-is-read-loose-in-the-pieces-length`.
+| the segment cut in | the ball by the cover alone | off the middle point first |
+|---|---|---|
+| 1 piece | 2.32 | 2.35 |
+| 4 | 1.46 | 0.45 |
+| 16 | 1.30 | 0.08 |
+| 64 | 1.28 | 0.04 |
+
+One piece as long as the plate clears no hole by its ball, and pays 3.8 ms more
+for all 240 stops, once.
 
 **Where the runs are still made.** The ball is as wide as the piece is long,
 so it saves least where the stops stand close together beside a long piece.

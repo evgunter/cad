@@ -72,7 +72,7 @@ use geom_core::{Band, Bounds, CertifiedBounds, Decide, Margin, Point3, Sign, Vec
 use crate::Body;
 use crate::clearance::{longest_between, piece_farthest_from_carrier, piece_off_plane};
 use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_placement};
-use crate::containment::held_arc_floor;
+use crate::containment::{conic_floor, held_arc_floor};
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::validate::decide;
@@ -523,21 +523,6 @@ impl Ball {
             BoundaryStop::Unreadable => false,
         }
     }
-}
-
-/// **How near a conic edge comes to `q`, from below, off one point of it**:
-/// its middle point's distance, less the most that any point of the arc
-/// lies from there ([`geom_core::bisect::reach`]). `None` off a conic.
-///
-/// It is loose by about the arc's length, and saves time alone: a conic's
-/// cover's distance ([`held_arc_floor`]) costs many times as much, more than
-/// a near run from a straight piece does.
-fn conic_floor(edge: &RunEdge<Interval>, q: Point3<Interval>) -> Option<Interval> {
-    let (carrier, &(t0, t1)) = edge.parts();
-    matches!(carrier, geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)).then(|| {
-        let speed = geom::carrier_speed::speed_range(carrier).1;
-        (carrier.mid_point(t0, t1) - q).norm() - geom_core::bisect::reach(speed, (t0, t1))
-    })
 }
 
 /// Is the carrier's singular set decided clear of the ball: the
@@ -1857,7 +1842,7 @@ pub(crate) mod margin_rows {
     }
 
     /// **A conic is not cleared off its middle point alone**
-    /// ([`super::conic_floor`]): half a circle and half an ellipse, and a
+    /// ([`crate::containment::conic_floor`]): half a circle and half an ellipse, and a
     /// ball a hundredth wide about a point of each at its start, its middle
     /// and its end, none clear; one a metre off, clear. Red where the most
     /// that the arc lies from its middle is left out, or read short.
