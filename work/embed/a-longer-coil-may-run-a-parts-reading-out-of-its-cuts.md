@@ -7,6 +7,7 @@ opened: 2026-12-23
 priority: P2
 cost: M
 closed: 2026-12-23
+pr: 10176
 ---
 
 **Closed 2026-12-23**, by the reading of a part beside a spline face hull
