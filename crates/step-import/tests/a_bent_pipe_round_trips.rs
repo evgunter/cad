@@ -11,7 +11,9 @@ use geom_brep::{CurveSelector, EdgeDescription};
 use geom_core::{Point2, Point3, RigidMotion, Tol, UnitVec3, Vec2, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
-use step_import::{InterpretationRefusal, StepImport, StepImportError, import_step};
+use step_import::{
+    InterpretationReading, InterpretationRefusal, StepImport, StepImportError, import_step,
+};
 use sweep::{PathLeg, RevolveAxis, path_sweep};
 use topo::{AtRestBody, Body};
 
@@ -505,25 +507,41 @@ fn a_wall_off_its_neighbours_section_circle_refuses() {
     ];
     for (name, legs, unit) in across {
         match moved(&legs, unit, 3.0 * tol().eps()) {
-            Err(StepImportError::BuildEscalated { source, .. }) => assert_eq!(
-                source.predicate,
-                Some(geom_brep::SectionCircleRead::Circles.erased()),
-                "{name}"
-            ),
+            Err(e @ StepImportError::BuildEscalated { source, .. }) => {
+                assert_eq!(
+                    source.predicate,
+                    Some(geom_brep::SectionCircleRead::Circles.erased()),
+                    "{name}"
+                );
+                let told = e.render();
+                assert!(
+                    told.contains("so they touch along it") && !told.contains("tolerance below"),
+                    "{name}: only touching joins the walls: {told}"
+                );
+            }
             other => panic!("{name}, three ε off: {:?}", other.map(|b| made_of(&b))),
         }
     }
-    let leaned = ("a straight, leaned", into_a_straight(), LEAN);
-    for (name, legs, unit) in across.into_iter().chain([leaned]) {
+    // A clear miss along the walls leaves them tangent there, on no circle.
+    for (name, legs, unit) in across {
         match moved(&legs, unit, clear) {
-            Err(
-                StepImportError::NotYetSupported { .. }
-                | StepImportError::Interpretation {
-                    refusal: InterpretationRefusal::EvidenceMiss { .. },
-                    ..
-                },
-            ) => {}
+            Err(StepImportError::NotYetSupported { what, .. }) => assert!(
+                what.contains("along no circle of theirs"),
+                "{name}, clear: {what}"
+            ),
             other => panic!("{name}, clear: {:?}", other.map(|b| made_of(&b))),
         }
+    }
+    // A lean leaves the edge's middle off the walls' section.
+    match moved(&into_a_straight(), LEAN, clear) {
+        Err(StepImportError::Interpretation {
+            refusal:
+                InterpretationRefusal::EvidenceMiss {
+                    reading: InterpretationReading::EdgeOnDescription,
+                    ..
+                },
+            ..
+        }) => {}
+        other => panic!("a straight, leaned: {:?}", other.map(|b| made_of(&b))),
     }
 }
