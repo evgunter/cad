@@ -38,12 +38,17 @@ struct Stand {
 }
 
 fn stand(r: f64, theta: f64, gap: f64, half: f64, deep: f64) -> Stand {
+    stand_from(-0.5, r, theta, gap, half, deep)
+}
+
+/// [`stand`], the block's foot at `low`, two metres tall.
+fn stand_from(low: f64, r: f64, theta: f64, gap: f64, half: f64, deep: f64) -> Stand {
     let tol = Tol::witness();
     let mut body = crate::tier3_tests::half_disc(r, 1.0, (0.0, 0.0, 0.0), false, tol);
     let post: BTreeSet<FaceKey> = body.faces.keys().collect();
     let n = Vec3::new(theta.cos(), theta.sin(), 0.0);
     let (t, z) = (Vec3::unit_z().cross(n), Vec3::unit_z());
-    let corner = Point3::origin() + n * (r + gap) - t * half - z * 0.5;
+    let corner = Point3::origin() + n * (r + gap) - t * half + z * low;
     // Turned over where the block reaches back over the post, so that the
     // cube is mapped with its hand kept.
     let (across, from) = if deep > 0.0 {
@@ -187,6 +192,60 @@ fn a_record_of_no_touch_makes_no_tie() {
         let got = read(&s.body, &[on(s.arcs[0], f)]);
         assert!(got.ties.edge_touches.is_empty(), "{f:?}: {got:?}");
     }
+    // The block's foot half way up the post: the bottom arc touches the plane
+    // of the block's face below the face itself, and the top one the face.
+    let high = stand_from(0.5, R, THETA, 0.0, 0.5, 1.0);
+    let got = read(&high.body, &[on(high.arcs[0], high.near)]);
+    assert!(got.ties.edge_touches.is_empty(), "off the face: {got:?}");
+    assert!(!got.unread.is_empty(), "off the face: {got:?}");
+    let got = read(&high.body, &[on(high.arcs[1], high.near)]);
+    assert_eq!(got.ties.edge_touches.len(), 1, "on it: {got:?}");
+}
+
+/// **A tie moves with its body** ([`crate::Tier3Facts::moved`]): turned and
+/// mirrored, what is kept of the two arcs' touches is what the image's own
+/// reading of the records makes of them, the point, the parameter and each
+/// way's side. Red if a carry leaves the point where it was, or a reflection
+/// the sides on the half-edges that run the other way.
+#[test]
+fn a_touch_moves_with_its_body() {
+    let tol = Tol::witness();
+    let s = stand(R, THETA, 0.0, 0.5, 1.0);
+    let line = (crate::Cell::Face(s.wall), crate::Cell::Face(s.near));
+    let records = [line, on(s.arcs[0], s.near), on(s.arcs[1], s.near)];
+    let mut facts = crate::Tier3Facts::default();
+    facts.keep_record_ties(&s.body, read(&s.body, &records).ties, band());
+    let (body, turn) = turned(&s.body);
+    let (through, axis) = (Point3::new(0.1, -0.2, 0.3), Vec3::new(0.3, -0.5, 0.8));
+    let mirror = crate::Reflection::across(through, axis, tol).unwrap();
+    let mut image = crate::mirror::mirror_body(&s.body, &mirror, tol).unwrap();
+    crate::finish::complete_in_place(&mut image, tol).unwrap();
+    let across = crate::Isometry::Improper(mirror).to_affine();
+    for (what, image, map, reflected) in [
+        ("turned", body, turn, false),
+        ("mirrored", image, across, true),
+    ] {
+        let kept = facts.moved(&s.body, &map, reflected).unwrap();
+        let (kept, want) = (kept.record_ties(), read(&image, &records).ties);
+        assert_eq!(want.edge_touches.len(), 2, "{what}: {want:?}");
+        assert_eq!(kept.edge_touches.len(), 2, "{what}: {kept:?}");
+        for (a, b) in kept.edge_touches.iter().zip(&want.edge_touches) {
+            assert_eq!((a.edge, a.face), (b.edge, b.face), "{what}");
+            assert!((a.at - b.at).norm() < 1e-9, "{what}: {a:?}, {b:?}");
+            assert!((a.t - b.t).abs() < 1e-9, "{what}: {a:?}, {b:?}");
+            let sides = |t: &crate::rest_facts::EdgeTouch<f64>| {
+                let mut sides = t.sides.map(|k| {
+                    let way = (k.side(), k.from_start());
+                    (way, k.edge(), k.face(), k.outward())
+                });
+                sides.sort();
+                sides
+            };
+            assert_eq!(sides(a), sides(b), "{what}");
+        }
+        let gap = (kept.touches[0].at - want.touches[0].at).norm();
+        assert!(gap < 1e-9, "{what}: the line's point, {gap:e} off");
+    }
 }
 
 /// **A post standing in the block's own material is tied, on the inner side,
@@ -230,57 +289,97 @@ fn an_arc_that_hugs_the_face_as_far_as_it_runs_is_no_tie() {
     }
 }
 
+/// The tilt of [`tilted_disc`]'s disc.
+const TILT: f64 = 0.8;
+
+/// A disc of radius `r` tilted by [`TILT`] in a round post, one solid, its rim
+/// tangent to the post's wall from inside at `(0, R, 1/2)`: the body, the
+/// disc's arc through the point, a quarter turn of it each way, and the wall.
+fn tilted_disc(r: f64) -> (Body<f64>, EdgeKey, FaceKey) {
+    let tol = Tol::witness();
+    let mut body = crate::tier3_tests::half_disc(R, 1.0, (0.0, 0.0, 0.0), false, tol);
+    let post: BTreeSet<EdgeKey> = body.edges.keys().collect();
+    let disc = crate::tier3_tests::half_disc(r, 0.01, (0.0, 0.0, 0.0), false, tol);
+    let tilt = geom_core::Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), TILT);
+    let off = geom_core::Affine3::translation(Vec3::new(0.0, R - r, 0.5));
+    let rigid = |m| geom_core::test_support::rigid(&m, tol);
+    let disc = crate::transform_rigid(&disc, &rigid(tilt)).unwrap();
+    let disc = crate::transform_rigid(&disc, &rigid(off)).unwrap();
+    let keep = body.solids.keys().next().unwrap();
+    let gone = crate::instance::graft_disjoint(&mut body, &disc).unwrap();
+    for sh in body.solids.remove(gone).unwrap().shells {
+        body.shells[sh].solid = keep;
+        body.solids[keep].shells.push(sh);
+    }
+    body.solid_provenance.remove(gone);
+    let touch = Point3::new(0.0, R, 0.5);
+    let arc = (body.edges.keys())
+        .filter(|e| !post.contains(e) && on_circle(&body, *e))
+        .find(|&e| {
+            let circle = body.stored_curve(e).unwrap().carrier().as_circle();
+            let frame = circle.unwrap().frame();
+            ((touch - frame.origin()).norm() - r).abs() < 1e-9
+                && (touch - frame.origin()).dot(frame.axis()).abs() < 1e-9
+        })
+        .expect("the disc's arc through the point");
+    let wall = (body.faces.keys())
+        .find(|&f| {
+            matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { radius, .. })
+                    if (radius.get() - R).abs() < 1e-12)
+        })
+        .unwrap();
+    (body, arc, wall)
+}
+
 /// **An arc tangent to a wall that goes through it further round is no
-/// touch**: a disc tilted 0.8 rad in a round post, its rim tangent to the
-/// post's wall at one point from inside, and at each end of the arc, a quarter
-/// turn on, past the wall by 3 ε, 30 ε or 1e-2. Between the point and there it
-/// is clear inside. Red where a tie is made of the point with the rest of the
-/// arc unread.
+/// touch**: the tilted disc's arc is past the wall at each end, a quarter turn
+/// on, by 3 ε, 30 ε or 1e-2. Between the point and there it is clear inside.
+/// Red where a tie is made of the point with the rest of the arc unread.
 #[test]
 fn an_arc_through_the_wall_further_round_is_no_tie() {
-    const TILT: f64 = 0.8;
-    let tol = Tol::witness();
-    let eps = tol.eps();
+    let eps = Tol::witness().eps();
     for past in [3.0 * eps, 30.0 * eps, 1e-2] {
-        let mut body = crate::tier3_tests::half_disc(R, 1.0, (0.0, 0.0, 0.0), false, tol);
-        let post: BTreeSet<EdgeKey> = body.edges.keys().collect();
         // In the disc's plane the wall is an ellipse of half axes `R` and
         // `R / cos TILT`. An arc of radius `r` about `(0, R − r)`, tangent to
-        // it at `(0, R)`, is on the wall a
-        // quarter turn on at `r = 2R / (1 + cos² TILT)`, and as much past it
-        // as `r` is past that, to first order.
-        let r = 2.0 * R / (1.0 + TILT.cos().powi(2)) + past;
-        let disc = crate::tier3_tests::half_disc(r, 0.01, (0.0, 0.0, 0.0), false, tol);
-        let tilt = geom_core::Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), TILT);
-        let off = geom_core::Affine3::translation(Vec3::new(0.0, R - r, 0.5));
-        let rigid = |m| geom_core::test_support::rigid(&m, tol);
-        let disc = crate::transform_rigid(&disc, &rigid(tilt)).unwrap();
-        let disc = crate::transform_rigid(&disc, &rigid(off)).unwrap();
-        let keep = body.solids.keys().next().unwrap();
-        let gone = crate::instance::graft_disjoint(&mut body, &disc).unwrap();
-        for sh in body.solids.remove(gone).unwrap().shells {
-            body.shells[sh].solid = keep;
-            body.solids[keep].shells.push(sh);
-        }
-        body.solid_provenance.remove(gone);
-        let touch = Point3::new(0.0, R, 0.5);
-        let arc = (body.edges.keys())
-            .filter(|e| !post.contains(e) && on_circle(&body, *e))
-            .find(|&e| {
-                let circle = body.stored_curve(e).unwrap().carrier().as_circle();
-                let frame = circle.unwrap().frame();
-                ((touch - frame.origin()).norm() - r).abs() < 1e-9
-                    && (touch - frame.origin()).dot(frame.axis()).abs() < 1e-9
-            })
-            .expect("the disc's arc through the point");
-        let wall = (body.faces.keys())
-            .find(|&f| {
-                matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { radius, .. })
-                    if (radius.get() - R).abs() < 1e-12)
-            })
-            .unwrap();
+        // it at `(0, R)`, is on the wall a quarter turn on at
+        // `r = 2R / (1 + cos² TILT)`, and as much past it as `r` is past that,
+        // to first order.
+        let (body, arc, wall) = tilted_disc(2.0 * R / (1.0 + TILT.cos().powi(2)) + past);
         let got = read(&body, &[on(arc, wall)]);
         assert!(got.ties.edge_touches.is_empty(), "{past:e} past: {got:?}");
         assert!(!got.unread.is_empty(), "{past:e} past: {got:?}");
+    }
+}
+
+/// **An arc whose bend is decided but which is nowhere decided off the face on
+/// that side keeps no side** ([`crate::edge_in_corner::touch_sides`]): the
+/// tilted disc's radius a hair under the wall's own at the point, the arc
+/// leaves the wall inward by what never comes to the band before it turns out
+/// through it. A disc a tenth smaller is off it inward both ways. Red where
+/// the bend alone is taken for the side.
+#[test]
+fn an_arc_that_bends_off_and_never_clears_keeps_no_side() {
+    let eps = Tol::witness().eps();
+    let osculating = R / TILT.cos().powi(2);
+    for (short, clears) in [(0.1, true), (2000.0 * eps, false)] {
+        let (body, arc, wall) = tilted_disc(osculating * (1.0 - short));
+        let at = Point3::new(0.0, R, 0.5);
+        let curve = body.stored_curve(arc).unwrap();
+        let (x, y, _) = (curve.carrier().as_circle().unwrap().frame()).local(at);
+        let (t0, t1) = curve.params();
+        let turn = core::f64::consts::TAU;
+        let t = (-2..=2)
+            .map(|k| y.atan2(x) + f64::from(k) * turn)
+            .find(|t| (t0..t1).contains(t))
+            .expect("inside the arc");
+        assert!((curve.carrier().eval(t) - at).norm() < 1e-9, "at the point");
+        let got = crate::edge_in_corner::touch_sides(&body, (arc, wall), (at, t), band());
+        match got {
+            Ok(sides) => assert!(clears && sides.iter().all(|k| !k.outward()), "{sides:?}"),
+            Err(why) => assert!(
+                !clears && matches!(why, crate::edge_in_corner::AlongRefused::NeverClear),
+                "{short:e} under: {why:?}"
+            ),
+        }
     }
 }
