@@ -213,14 +213,24 @@ fn a_claim_held_on_its_allowed_side_is_no_finding_and_no_use_of_eps() {
     let (zero, escalate) = (band.zero(), band.escalate());
     let lint = |within: f64| {
         k_stats::start_recording();
-        let _ = k_stats::decide_bound("claim", geom_core::Margin::of(Probe(within)), band);
+        let _ = k_stats::decide_bound(
+            geom_core::test_support::StandIn::Reading,
+            geom_core::Margin::of(Probe(within)),
+            band,
+        );
         let samples = k_stats::take_samples();
         let [s] = &samples[..] else {
             panic!("one sample for one claim: {samples:?}");
         };
         let token = s.outcome.token();
         (
-            lint_sample(s.predicate, s.margin, s.band_zero, s.band_escalate, token),
+            lint_sample(
+                s.predicate.name(),
+                s.margin,
+                s.band_zero,
+                s.band_escalate,
+                token,
+            ),
             zero_arm_usage(s.margin, s.band_zero, token),
         )
     };
