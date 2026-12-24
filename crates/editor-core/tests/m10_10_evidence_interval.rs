@@ -273,7 +273,7 @@ fn m10_10_the_four_residuals_rendered_at_the_nominal() {
                 continue;
             }
             let line = serde_json::json!({
-                "predicate": s.predicate,
+                "predicate": s.predicate.name(),
                 "index": at,
                 "outcome": format!("{:?}", s.outcome),
                 "plain": s.form,

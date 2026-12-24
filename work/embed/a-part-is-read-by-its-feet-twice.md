@@ -8,6 +8,7 @@ cost: M
 branch: embed/a-part-is-read-by-its-feet-once
 opened: 2026-12-24
 closed: 2026-12-24
+pr: 10430
 ---
 
 **Review tier: single, full, letter M** (EMBED orchestrator, 2026-12-24,
