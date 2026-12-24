@@ -4573,6 +4573,28 @@ impl PlacementEditor {
         self.draft.as_ref().map(|draft| &draft.loaded_target)
     }
 
+    /// **The nodes of `doc` whose results the draft is worked out from**:
+    /// its placement, what its rows were given, and the operation that
+    /// makes the space it is put in. What the bundle as loaded reads, the
+    /// placement reads too, so its result is in before the placement's.
+    pub(crate) fn reads(&self, doc: &Doc<ProfileProgram>) -> Vec<RecipeNodeId> {
+        let Some(draft) = self.draft.as_ref() else {
+            return Vec::new();
+        };
+        let given = draft.rows.iter().flat_map(|row| {
+            [MateSide::On, MateSide::To]
+                .into_iter()
+                .flat_map(|side| row.side(side).held_nodes())
+                .map(|(node, _)| node)
+        });
+        let space = Self::target_space(&draft.target).and_then(|space| doc.operation_of(space));
+        core::iter::once(draft.door.placement)
+            .chain(given)
+            .chain(space)
+            .filter(|&node| doc.node(node).is_some())
+            .collect()
+    }
+
     /// **What in the draft reads another space than its target**, each
     /// with that space: a live mate row whose `to` does (a `to` picked in
     /// another space, or a mate a target change left reading the old

@@ -2385,8 +2385,23 @@ impl DocSession {
         }
     }
 
-    /// **The landed run, while it is the committed document's**
-    /// ([`Current`]): `None` while a run of a newer document is
+    /// **The run a placement draft reads**, once each node that the draft
+    /// names has its result
+    /// ([`crate::placement::PlacementEditor::reads`]).
+    ///
+    /// # Errors
+    ///
+    /// What the draft waits for.
+    pub(crate) fn run_for_draft(
+        &self,
+        tool: &crate::placement::PlacementEditor,
+    ) -> Result<(&Doc<ProfileProgram>, &Evaluation<f64>), Waits> {
+        self.run_for(tool.reads(self.committed_doc()))
+    }
+
+    /// **The landed run, while it is the committed document's**, for a
+    /// reader of every node; one that can name what it reads asks
+    /// [`Self::run_for`] ([`Current`]): `None` while a run of a newer document is
     /// outstanding, a gesture's scratch preview is shown, or nothing has
     /// landed.
     pub fn current(&self) -> Option<Current<'_>> {
@@ -2418,13 +2433,7 @@ impl DocSession {
         nodes: impl IntoIterator<Item = RecipeNodeId>,
     ) -> Result<(&Doc<ProfileProgram>, &Evaluation<f64>), Waits> {
         let run = self.current().ok_or(Waits::Run)?.run;
-        let owed = |node| {
-            matches!(
-                run.evaluation.stand(node),
-                Err(pncad::document::NodeStanding::NotAsked { .. })
-            )
-        };
-        if nodes.into_iter().any(owed) {
+        if nodes.into_iter().any(|node| is_owed(&run.evaluation, node)) {
             return Err(Waits::Run);
         }
         Ok(run.pair())
@@ -2521,7 +2530,8 @@ impl DocSession {
     ///
     /// # Errors
     ///
-    /// [`NoLines`]: it has it otherwise, or has no value of it.
+    /// [`NoLines`]: it has it otherwise, still owes its result, or has no
+    /// value of it.
     pub(crate) fn profile_as_it_stands(
         &self,
         profile: RecipeNodeId,
@@ -2530,7 +2540,9 @@ impl DocSession {
         let Some((doc, evaluation)) = self.landed_pair() else {
             return waits;
         };
-        if !crate::axispick::same_drawing(doc, self.committed_doc(), profile) {
+        if !crate::axispick::same_drawing(doc, self.committed_doc(), profile)
+            || is_owed(evaluation, profile)
+        {
             return waits;
         }
         evaluation.value(profile).ok_or_else(|| {
@@ -9932,6 +9944,13 @@ pub(crate) fn read_faces(
     combine::face_pair(doc, [a?, b?])
 }
 
+/// Whether `run` owes the result of `node`: the document has it, and the
+/// run has not got to it.
+fn is_owed(run: &Evaluation<f64>, node: RecipeNodeId) -> bool {
+    use pncad::document::NodeStanding;
+    matches!(run.stand(node), Err(NodeStanding::NotAsked { .. }))
+}
+
 /// The operations whose bodies the faces of `pair` are on, a family's
 /// member by the operation that places it.
 fn nodes_of(
@@ -10556,6 +10575,73 @@ mod tests {
         assert!(session.run_for([left]).is_ok(), "its result is in");
         assert_eq!(session.run_for([right]).err(), Some(Waits::Run));
         assert_eq!(session.run_for([left, right]).err(), Some(Waits::Run));
+    }
+
+    /// **A placement draft reads the nodes it names and no other**: over
+    /// a run that holds those alone, with the boss beside them owed, it
+    /// proposes what it does over the whole run, in a new row picked on a
+    /// face, in the row as the bundle wrote it, and picked on a datum. Red
+    /// if [`crate::placement::PlacementEditor::reads`] misses a node that
+    /// the draft reads, or names every node.
+    #[test]
+    fn a_placement_draft_reads_the_nodes_it_names_alone() {
+        use crate::generation::Waits;
+        use crate::placement::PlacementEditor;
+        use pncad::document::VarKind;
+        let tol = Tol::witness();
+        let (doc, block, boss) = crate::test_support::boss_on_block("draft-reads", tol);
+        let mut session = DocSession::inline(doc, tol);
+        let datum = |session: &mut DocSession, of| {
+            let space = session.committed_doc().node_space(of).expect("in a space");
+            let made = session.perform(super::SessionOp::AddDatum { space, seat: None });
+            session.pump();
+            made.made.expect("a datum")
+        };
+        let [seated, beside] = [(); 2].map(|()| datum(&mut session, block));
+        let agrees = |session: &DocSession, tool: &PlacementEditor| {
+            let doc = session.committed_doc();
+            let reads = tool.reads(doc);
+            let named = session
+                .read_run(doc, None, &reads)
+                .expect("nothing stops it");
+            assert!(super::is_owed(&named, boss), "the premise: {reads:?}");
+            let whole = session.evaluation().expect("landed");
+            let of = |ev| tool.proposal(doc, ev, tol).expect("proposes");
+            assert_eq!(of(&named), of(whole));
+            of(whole).op()
+        };
+
+        let edit = |session: &DocSession| {
+            PlacementEditor::edit(session.committed_doc(), seated).expect("opens")
+        };
+        let mut tool = edit(&session);
+        tool.add_mate(VarKind::Plane);
+        let face = super::FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: block,
+                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            },
+            node: block,
+            body: 0,
+        };
+        assert!(tool.pick(session.committed_doc(), face).is_none());
+        let op = agrees(&session, &tool);
+        assert!(session.perform(op).refusal.is_none(), "it lands");
+        session.pump();
+        agrees(&session, &edit(&session));
+
+        let mut tool = edit(&session);
+        tool.add_mate(VarKind::Frame);
+        tool.pick_datum(session.committed_doc(), beside);
+        assert!(tool.reads(session.committed_doc()).contains(&beside));
+
+        let of_boss = session
+            .read_run(session.committed_doc(), None, &[boss])
+            .expect("nothing stops it");
+        let landed = session.derived.landed.as_mut().expect("landed");
+        Arc::make_mut(landed).evaluation = Arc::new(of_boss);
+        assert_eq!(session.run_for_draft(&tool).err(), Some(Waits::Run));
     }
 
     /// **No witness is named in a run its pair was not certified for**:

@@ -1084,7 +1084,7 @@ impl ViewerBehavior<'_> {
             }),
             EntryField::Placed { placement, field } => {
                 let editor = self.placing(*placement)?;
-                if self.session.busy() || editor.holds_changes() {
+                if self.session.run_for_draft(editor).is_err() || editor.holds_changes() {
                     return None;
                 }
                 let by = crate::session::parse_text_naming(doc, text, (name, dimension))?;
