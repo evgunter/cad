@@ -59,6 +59,22 @@ impl ReadAt {
         matches!(self, Self::Run(Reading::Build))
     }
 
+    /// Whether this is the import door ([`Self::File`]): the test a
+    /// refusal's `write` takes where its run doors' ending speaks to
+    /// whoever built the body, whom a file's reader is not.
+    #[must_use]
+    pub const fn is_file(self) -> bool {
+        matches!(self, Self::File(_))
+    }
+
+    /// This door where it is the import door, and `run` otherwise.
+    const fn or_run(self, run: Reading) -> Self {
+        match self {
+            Self::File(_) => self,
+            Self::Run(_) => Self::Run(run),
+        }
+    }
+
     /// **The culprit a defect ending names at this door** (D4 ¶1 (iv)):
     /// the one chooser every defect ending read through this module
     /// takes, sized or not. A run door names its own
@@ -151,22 +167,39 @@ pub fn undecided_at<'a, S: core::fmt::Display + 'a>(
     })
 }
 
-/// **A door for a nested refusal its holder ends at a build whatever
+/// **A door for a nested refusal its holder ends at a build whatever run
 /// door reads the holder**: `at` itself where the holder is its payload
-/// alone (`None`), and a build otherwise. Each call is a site that ends
-/// a refusal at a door other than the reader's, counted per file by
-/// `scripts/gates/display-payload-only.sh`.
+/// alone (`None`), the import door where the holder is read there, and a
+/// build otherwise. The import door is never replaced: everything it
+/// reads is the file's or derived from it (D4 ¶1 (iv)). Each call is a
+/// site that ends a refusal at a door other than the reader's, marked at
+/// the site (`scripts/gates/display-payload-only.sh`).
 #[must_use]
 pub fn at_build(at: Option<ReadAt>) -> Option<ReadAt> {
-    at.map(|_| ReadAt::Run(Reading::Build))
+    at.map(|at| at.or_run(Reading::Build))
 }
 
-/// **A door for a nested refusal its holder ends at rest whatever door
-/// reads the holder**: [`at_build`]'s sibling, for a finding of the
+/// **A door for a nested refusal its holder ends at rest whatever run
+/// door reads the holder**: [`at_build`]'s sibling, for a finding of the
 /// at-rest gate reported inside an operation's refusal.
 #[must_use]
 pub fn at_rest(at: Option<ReadAt>) -> Option<ReadAt> {
-    at.map(|_| ReadAt::Run(Reading::AtRest))
+    at.map(|at| at.or_run(Reading::AtRest))
+}
+
+/// **An arm's words of its own at the run doors, and the file's defect at
+/// the import door**, each after its joint (`". …"`), and nothing where the
+/// refusal is read at no door: `run` speaks to whoever built the body, whom
+/// a file's reader is not.
+pub fn builders_ending<R: core::fmt::Display>(
+    run: R,
+    at: Option<ReadAt>,
+) -> impl core::fmt::Display {
+    core::fmt::from_fn(move |f| match at {
+        Some(ReadAt::File(_)) => write!(f, "{}", defect_after(at)),
+        Some(ReadAt::Run(_)) => write!(f, ". {run}"),
+        None => Ok(()),
+    })
 }
 
 /// **The three items of a refusal written once for both readings**: a
@@ -239,10 +272,23 @@ pub fn defect_ending(at: impl Into<ReadAt>) -> &'static str {
 ///
 /// The formatter's.
 pub fn defect_ended(f: &mut core::fmt::Formatter<'_>, at: Option<ReadAt>) -> core::fmt::Result {
-    match at {
-        Some(at) => write!(f, ". {}", defect_ending(at)),
-        None => Ok(()),
+    write!(f, "{}", defect_after(at))
+}
+
+/// [`defect_ended`] as a value, for an arm that writes it inside a
+/// sentence. An arm that names one culprit whatever run door reads it
+/// passes [`at_build`]`(at)` or [`at_rest`]`(at)`, so which culprit a door
+/// names stands in [`ReadAt::culprit`] alone.
+#[must_use]
+pub fn defect_after(at: Option<ReadAt>) -> impl core::fmt::Display + Copy {
+    #[derive(Clone, Copy)]
+    struct After(Option<&'static str>);
+    impl core::fmt::Display for After {
+        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            self.0.map_or(Ok(()), |ending| write!(f, ". {ending}"))
+        }
     }
+    After(at.map(defect_ending))
 }
 
 /// The unreadable-margin note at `at`, by its culprit
@@ -1502,7 +1548,15 @@ mod tests {
     #[test]
     fn a_fits_gate_rejection_ends_in_the_last_resort_at_every_door() {
         use geom_core::{Margin, k_stats::decide_positive};
-        let rejected = |m: f64| decide_positive("p", Margin::of(m), band()).unwrap_err();
+        let rejected = |m: f64| {
+            decide_positive(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(m),
+                band(),
+            )
+            .map_err(geom_core::Escalation::erased)
+            .unwrap_err()
+        };
         for cause in [rejected(5e-10), rejected(-1.0)] {
             let arm = RefusedArm::Undecided(&cause);
             let label = cause.margin;
@@ -1547,13 +1601,25 @@ mod tests {
         let noted = "Recourse: L; N".to_owned();
         let point = |m: f64| {
             (
-                decide_positive("p", Margin::of(m), band).unwrap_err(),
+                decide_positive(
+                    geom_core::test_support::StandIn::Reading,
+                    Margin::of(m),
+                    band,
+                )
+                .map_err(geom_core::Escalation::erased)
+                .unwrap_err(),
                 MarginDiag::value(m),
             )
         };
         let enclosure = |lo: f64, hi: f64| {
             (
-                decide_positive("p", Margin::of(Interval::from_bounds(lo, hi)), band).unwrap_err(),
+                decide_positive(
+                    geom_core::test_support::StandIn::Reading,
+                    Margin::of(Interval::from_bounds(lo, hi)),
+                    band,
+                )
+                .map_err(geom_core::Escalation::erased)
+                .unwrap_err(),
                 MarginDiag::enclosure(lo, hi),
             )
         };
@@ -1659,7 +1725,13 @@ mod tests {
         use crate::offset_meters::Meter;
 
         let band = band();
-        let gate = decide_positive("p", Margin::of(-1e-3), band).unwrap_err();
+        let gate = decide_positive(
+            geom_core::test_support::StandIn::Reading,
+            Margin::of(-1e-3),
+            band,
+        )
+        .map_err(geom_core::Escalation::erased)
+        .unwrap_err();
         assert_eq!(gate.margin.rejected_sign(), Some(Sign::Negative));
         let cause = |m: f64| Indeterminate {
             margin: MarginDiag::value(m),

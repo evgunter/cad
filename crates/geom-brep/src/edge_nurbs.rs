@@ -243,7 +243,8 @@ pub enum PlaneNurbsRefusal {
     /// else: the declared carrier may join two arcs of the intersection,
     /// or overrun its arc's end.
     TubeNotOneArc {
-        /// How many rungs were graphs but not proved one arc.
+        /// How many rungs were read whole, as graphs, and not proved one
+        /// arc; one passed by is not counted ([`SsiError::TubeNotOneArc`]).
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -849,10 +850,10 @@ impl core::fmt::Display for PlaneNurbsRefusal {
                 "the image stated for an arc rim on its spline wall did not certify: {}",
                 exact_arc_rim_words(*iso)
             ),
-            Self::TubeNotOneArc { rungs, cause } => write!(
+            Self::TubeNotOneArc { cause, .. } => write!(
                 f,
-                "the tube was not proved to hold one arc spanning the carrier at {rungs} rungs; \
-                 at the narrowest, {cause}"
+                "the tube was not proved to hold one arc spanning the carrier at any rung; at the \
+                 narrowest, {cause}"
             ),
             Self::ReportedTransversalityPoisoned(cause) => write!(
                 f,
@@ -1594,7 +1595,7 @@ pub fn pick_arc_rim<T: Decide>(
     };
     let pick = |candidates| {
         probe_pick(
-            IsoImageRead::ArcRowDirection.key(),
+            IsoImageRead::ArcRowDirection,
             carrier,
             (t0, span),
             wall,
@@ -1641,7 +1642,7 @@ pub fn pick_arc_rim<T: Decide>(
 /// not rob the rest of their turn; the first is answered only when no
 /// candidate holds.
 pub fn probe_pick<T: Decide>(
-    what: &'static str,
+    what: impl geom_core::Names,
     carrier: &Curve3<T>,
     (t0, span): (T, T),
     surface: &Surface<T>,
@@ -2535,7 +2536,9 @@ impl<T: Decide> TouchMargin<T> {
 /// ([`AnalyticRung3Refusal::KernelLimit`]) and never a miss.
 ///
 /// `ends` are a line's distances from a plane at its ends
-/// ([`line_plane_ends`]): there the sup is attained at an end, so a
+/// ([`line_plane_ends`]). The within-band reader asks them first, for
+/// *within* alone ([`crate::within_band`]'s stage 1); here they say what a
+/// line is that did not pass there. There the sup is attained at an end, so a
 /// reading that neither clears the band nor shows a measured miss
 /// defers to those measured values ([`measured_ends`], in certification
 /// arithmetic at every scalar): both ends in the band pass, an end past
@@ -2610,9 +2613,9 @@ fn limb2_enclosure_as<T: Decide>(
     identity: impl FnOnce(&dyn Fn(T) -> T) -> T,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
     let (predicate, limb) = if floor > 0.0 {
-        (SectionLimbRead::HullValue.key(), Rung3Limb::HullValue)
+        (SectionLimbRead::HullValue, Rung3Limb::HullValue)
     } else {
-        (SectionLimbRead::HullSup.key(), Rung3Limb::HullSup)
+        (SectionLimbRead::HullSup, Rung3Limb::HullSup)
     };
     let enclosure = identity_bracket(floor, upper, identity);
     match crate::dihedral::decide_reported(predicate, geom_core::Margin::of(enclosure), band) {
@@ -2624,9 +2627,12 @@ fn limb2_enclosure_as<T: Decide>(
         Err(cause) if floor > 0.0 => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
             limb,
-            cause,
+            cause: cause.erased(),
         }),
-        Err(cause) => Err(AnalyticRung3Refusal::Stalled { operand, cause }),
+        Err(cause) => Err(AnalyticRung3Refusal::Stalled {
+            operand,
+            cause: cause.erased(),
+        }),
     }
 }
 
@@ -2715,7 +2721,8 @@ fn free_residual<T: Decide>(
 }
 
 /// **Limb 2 at a line's ends against a plane**, where the composite
-/// bound did not clear the band: the carrier's distance from the plane
+/// bound did not clear the band, and the within-band reader's own reading
+/// of the ends did not pass ([`crate::within_band`]'s stage 1): the carrier's distance from the plane
 /// is affine in the parameter, so its magnitude is convex and its sup
 /// over the interval is attained at an end. Each end's distance is
 /// measured in certification arithmetic (C9) — `|(p − o)·n|` over `|n|`,
@@ -2835,23 +2842,27 @@ pub(crate) fn line_plane_ends<T: geom_core::CertifiedBounds>(
     params: (T, T),
     operand: &Surface<T>,
 ) -> Option<[(geom_core::Interval, geom_core::Interval); 2]> {
-    let lift = geom_core::Interval::from_certified;
-    let vec = |v: geom_core::Vec3<T>| geom_core::Vec3::new(lift(v.x), lift(v.y), lift(v.z));
     match (carrier, operand) {
-        (
-            Curve3::Line(geom::Line { origin: q, dir }),
-            Surface::Plane {
-                frame: plane_frame, ..
-            },
-        ) => {
-            let (origin, normal) = (plane_frame.origin(), plane_frame.axis());
-            let (q, d) = (vec(*q - geom_core::Point3::origin()), vec(dir.get()));
-            let (o, n) = (vec(origin - geom_core::Point3::origin()), vec(normal));
-            let lever = n.norm();
-            Some([params.0, params.1].map(|t| ((q + d * lift(t) - o).dot(n), lever)))
+        (Curve3::Line(line), Surface::Plane { frame }) => {
+            Some([params.0, params.1].map(|t| line_plane_end(line, frame, t)))
         }
         _ => None,
     }
+}
+
+/// One of [`line_plane_ends`]: `line`'s point at `t` against `frame`'s
+/// plane.
+pub(crate) fn line_plane_end<T: geom_core::CertifiedBounds>(
+    line: &geom::Line<T>,
+    frame: &geom::Frame<T>,
+    t: T,
+) -> (geom_core::Interval, geom_core::Interval) {
+    let lift = geom_core::Interval::from_certified;
+    let vec = |v: geom_core::Vec3<T>| geom_core::Vec3::new(lift(v.x), lift(v.y), lift(v.z));
+    let from = |p: geom_core::Point3<T>| vec(p - geom_core::Point3::origin());
+    let (q, d) = (from(line.origin), vec(line.dir.get()));
+    let (o, n) = (from(frame.origin()), vec(frame.axis()));
+    ((q + d * lift(t) - o).dot(n), n.norm())
 }
 
 /// Limb 2's measured miss at a break: a certified floor on the
@@ -3156,7 +3167,8 @@ pub enum AnalyticRung3Refusal {
     /// The tube was a graph at some rung, but at none was its chain
     /// proved to hold one arc spanning the carrier and nothing else.
     TubeNotOneArc {
-        /// How many rungs were graphs but not proved one arc.
+        /// How many rungs were read whole, as graphs, and not proved one
+        /// arc; one passed by is not counted ([`SsiError::TubeNotOneArc`]).
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -3423,10 +3435,10 @@ impl core::fmt::Display for AnalyticRung3Refusal {
                 verdict.margin(),
                 crate::ssi::certify::HalvedUntil(*stop)
             ),
-            Self::TubeNotOneArc { rungs, cause } => write!(
+            Self::TubeNotOneArc { cause, .. } => write!(
                 f,
-                "the tube was not proved to hold one arc spanning the carrier at {rungs} rungs; \
-                 at the narrowest, {cause}"
+                "the tube was not proved to hold one arc spanning the carrier at any rung; at the \
+                 narrowest, {cause}"
             ),
             Self::Unsupported { what } => {
                 write!(f, "outside the analytic rung-3 certificate: {what}")
@@ -3949,7 +3961,7 @@ mod tests {
                     free_residual(&line, (k(0.0), k(1.0)), &[&y0, &z0], free)
                 });
                 let bare = crate::dihedral::decide_reported(
-                    "touch_row_bare",
+                    geom_core::test_support::StandIn::Reading,
                     geom_core::Margin::of(bare),
                     band,
                 )
@@ -3961,7 +3973,7 @@ mod tests {
                 tangent_touch_limb(&line, (k(0.0), k(1.0)), [(&y0, true), (&z0, true)], band).map(
                     |touch| match touch {
                         TouchMargin::Scalar(margin) => crate::dihedral::decide_reported(
-                            "touch_row",
+                            geom_core::test_support::StandIn::Reading,
                             geom_core::Margin::of(margin),
                             band,
                         )
@@ -4105,7 +4117,7 @@ mod tests {
             cause: OneArcRefusal::Undecided(Indeterminate {
                 margin: geom_core::MarginDiag::value(m),
                 band,
-                predicate: Some(SectionLimbRead::TubeOneArc.key()),
+                predicate: Some(SectionLimbRead::TubeOneArc.erased()),
                 terminal_sliver: false,
             }),
         };
@@ -4682,7 +4694,7 @@ mod tests {
         let verdicts = read
             .verdicts
             .iter()
-            .filter(|v| v.predicate == SectionLimbRead::HullValue.key())
+            .filter(|v| v.predicate == SectionLimbRead::HullValue.erased())
             .count();
         assert_eq!(verdicts, 1, "only the answering end is on the log");
     }
@@ -4862,8 +4874,9 @@ mod tests {
     /// 204). Each row reads [`analytic_edge_limbs`] at `Sym<Interval>`
     /// over the box `a ∈ [0.5, 1.5]`, the parameter bracketed in the
     /// session as a drive mints it, and returns the limb's result with
-    /// limb 2's decisions (`SectionLimbRead::HullSup` and `SectionLimbRead::HullValue`) as the
-    /// recorder saw them.
+    /// its decisions (limb 2's, `SectionLimbRead::HullSup` and
+    /// `SectionLimbRead::HullValue`, and a line's ends',
+    /// `WithinBandRead::LineEnd`) as the recorder saw them.
     fn over_the_box(
         edge: impl FnOnce(SymI) -> Result<(), AnalyticRung3Refusal>,
     ) -> (
@@ -4890,8 +4903,9 @@ mod tests {
             .into_iter()
             .filter(|d| {
                 [
-                    SectionLimbRead::HullSup.key(),
-                    SectionLimbRead::HullValue.key(),
+                    SectionLimbRead::HullSup.erased(),
+                    SectionLimbRead::HullValue.erased(),
+                    crate::WithinBandRead::LineEnd.erased(),
                 ]
                 .contains(&d.predicate)
             })
@@ -4930,12 +4944,11 @@ mod tests {
     /// the carrier and the floor both sit at height `a` for `a` over a
     /// metre, and the composite, reading each over the box, puts the
     /// line about a metre off its floor — the enclosure does not clear,
-    /// so the numeric channel cannot decide it. The free-parameter
-    /// residual `(p(t) − o)·n = a − a` is the zero form, so limb 2
-    /// decides `Zero` against each operand on its first decision, the
-    /// symbolic tier's, and nothing else is asked of it. Red where the
-    /// limb lifts the carrier out of the scalar before deciding, or
-    /// reads the stall as a kernel limit.
+    /// so the numeric channel cannot decide it. The height of each end
+    /// over the floor, `a − a`, is the zero form, so both ends decide
+    /// `Zero` against each operand, the symbolic tier's, and nothing
+    /// else is asked. Red where the ends are lifted out of the scalar
+    /// before deciding.
     #[test]
     fn a_parameter_derived_line_on_its_plane_certifies_the_box_in_one_leaf() {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
@@ -4960,10 +4973,14 @@ mod tests {
                 .map(|d| (d.predicate, d.sign, d.proven))
                 .collect::<Vec<_>>(),
             vec![
-                (SectionLimbRead::HullSup.key(), Some(Sign::Zero), true),
-                (SectionLimbRead::HullSup.key(), Some(Sign::Zero), true),
+                (
+                    crate::WithinBandRead::LineEnd.erased(),
+                    Some(Sign::Zero),
+                    true
+                );
+                4
             ],
-            "one decision per operand, each a theorem"
+            "one decision per end and operand, each a theorem"
         );
     }
 
@@ -5002,7 +5019,7 @@ mod tests {
         assert!(
             limb2
                 .iter()
-                .any(|d| d.predicate == SectionLimbRead::HullSup.key() && d.proven),
+                .any(|d| d.predicate == SectionLimbRead::HullSup.erased() && d.proven),
             "the cylinder's decision is a theorem: {limb2:?}"
         );
     }
@@ -5045,6 +5062,124 @@ mod tests {
             limb2.iter().all(|d| !d.proven),
             "nothing is proved: {limb2:?}"
         );
+    }
+
+    /// **A line two planes cut is shown in both over a box, and the box
+    /// records what `f64` does.** A face through three points of full
+    /// mantissas, cut by a plane the box slides: the line runs along the two
+    /// normals' cross from where the cut meets the face's first edge. Its
+    /// height over either plane is as wide as the box in numbers, and at a
+    /// free parameter it freezes as an expression; at each end it is the zero
+    /// form ([`crate::within_band`]'s first stage). Red with a line left to
+    /// the enclosure.
+    #[test]
+    fn a_line_two_planes_cut_is_shown_in_both_over_a_box() {
+        // One body at both scalars, and no bound of its own to name them by.
+        macro_rules! certified {
+            ($scalar:ty, $a:expr) => {{
+                let at = |[x, y, z]: [f64; 3]| {
+                    geom_core::Point3::new(x, y, z).map(<$scalar as geom_core::Real>::from_f64)
+                };
+                let corners = [
+                    [
+                        0.123_456_789_012_345_67,
+                        0.765_432_109_876_543_2,
+                        0.314_159_265_358_979_3,
+                    ],
+                    [
+                        0.271_828_182_845_904_5,
+                        0.577_215_664_901_532_9,
+                        1.693_147_180_559_945_3,
+                    ],
+                    [
+                        1.442_249_570_307_408,
+                        0.932_050_807_568_877_2,
+                        0.236_067_977_499_789_7,
+                    ],
+                ]
+                .map(at);
+                let sides = [corners[1] - corners[0], corners[2] - corners[0]];
+                let face = geom_core::UnitVec3::squared(sides[0].cross(sides[1]));
+                let lean = at([
+                    0.324_717_957_244_746,
+                    0.259_921_049_894_873_2,
+                    0.902_585_092_994_045_7,
+                ]);
+                let cut = geom_core::UnitVec3::squared(lean - geom_core::Point3::origin());
+                let through = corners[0] + geom_core::Vec3::unit_z() * $a;
+                let [near, far] = [0, 1].map(|i| (corners[i] - through).dot(cut.get()));
+                let start = corners[0] + sides[0] * (near / (near - far));
+                let along = geom_core::UnitVec3::squared(face.get().cross(cut.get()));
+                let planes =
+                    [(corners[0], face), (through, cut)].map(|(o, n)| geom::Surface::Plane {
+                        frame: geom::Frame::new(o, n.get(), along.get()),
+                    });
+                let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+                let log = geom_core::k_stats::Bracket::open();
+                let run = (
+                    <$scalar as geom_core::Real>::zero(),
+                    <$scalar as geom_core::Real>::from_f64(2.0),
+                );
+                let line = geom::Curve3::line(start, along);
+                let result = analytic_edge_limbs(&line, run, &planes[0], &planes[1], band);
+                let log = log.finish();
+                assert_eq!(log.escalations.is_empty(), result.is_ok());
+                let log = log.verdicts.iter().map(|v| (v.predicate, v.sign));
+                (result, log.collect())
+            }};
+        }
+        let mut boxed = None;
+        let (result, _) = over_the_box(|a| {
+            let (result, log): (_, Vec<_>) = certified!(SymI, a);
+            boxed = Some(log);
+            result
+        });
+        assert_eq!(result, Ok(()));
+        let point: (_, Vec<_>) = certified!(f64, 1.0);
+        assert_eq!(
+            point,
+            (
+                Ok(()),
+                vec![(crate::WithinBandRead::Within.key(), Sign::Zero); 2]
+            )
+        );
+        assert_eq!(boxed, Some(point.1), "one record");
+    }
+
+    /// **Both ends of a line are asked.** The line crosses the plane at its
+    /// origin at every member of the box, where its height is wide only as
+    /// numbers, and leaves it by `1e-10` a metre: over 9 m it lies in the
+    /// plane, and at 11 m it is `1.1e-9` off, past the band's zero, whichever
+    /// end that is. Red with either end left out ([`crate::within_band`]'s
+    /// first stage).
+    #[test]
+    fn a_line_leaving_its_plane_slowly_is_read_at_both_ends() {
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let along = |slope: f64, (from, to): (f64, f64)| {
+            let (result, _) = over_the_box(|a| {
+                let plane = geom::Surface::Plane {
+                    frame: geom::Frame::new(
+                        point(0.0, 0.0, lit(0.0)),
+                        direction(0.6, -0.8, 0.0),
+                        direction(0.0, 0.0, 1.0),
+                    ),
+                };
+                let start = geom_core::Point3::new(lit(0.8) * a, lit(0.6) * a, lit(0.0));
+                let dir = direction(0.8 + 0.6 * slope, 0.6 - 0.8 * slope, 0.0);
+                let line = geom::Curve3::line(start, geom_core::UnitVec3::checked(dir));
+                analytic_edge_limbs(&line, (lit(from), lit(to)), &plane, &plane, band)
+            });
+            result
+        };
+        assert_eq!(along(0.0, (0.0, 50.0)), Ok(()));
+        assert_eq!(along(1e-10, (0.0, 9.0)), Ok(()));
+        for run in [(0.0, 11.0), (-11.0, 0.0)] {
+            let far = along(1e-10, run);
+            assert!(
+                matches!(far, Err(AnalyticRung3Refusal::Stalled { .. })),
+                "{far:?}"
+            );
+        }
     }
 
     /// **The stall, where nothing is measured** (C2's enclosure arm): a

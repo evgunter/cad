@@ -39,3 +39,12 @@ reviewers' two-strut file, committed beside the rim-only caps.
   reads it; azimuths {0, 0.3} give the same. Pinned red at every ε by
   `crates/step-import/tests/wrap_tip_review_witnesses.rs`,
   `a_cone_with_two_struts_to_its_apex_refuses_typed`.
+
+- 2026-12-23 (PR 10231's reviewer, M5): **not only a cone with two struts.**
+  Of about 12,500 damaged STEP texts, 69 reached "a built vertex with no built
+  fan anchor" (`crates/step-import/src/assemble.rs:324`, `:451`, `:534`):
+  `freecad/box_hole.step` with one reference changed, and `occ/side_cut.step`
+  with its senses flipped, which gets the "(assembly invariant broken)" form.
+  What would close it has to cover a file whose topology does not close, and
+  not the strut scan alone. The harness is `probes/step-corrupter.patch` under
+  `review/PR-10231/` on `importgate/review-gate-names-the-file`.

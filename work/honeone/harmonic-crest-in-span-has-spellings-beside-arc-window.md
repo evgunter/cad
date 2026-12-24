@@ -1,11 +1,11 @@
 ---
 id: harmonic-crest-in-span-has-spellings-beside-arc-window
 kind: issue
-title: the crest of a harmonic over a parameter span is decided beside geom's ArcWindow in mesh, sweep and topo, each in its own spelling
+title: the crest of a harmonic over a parameter span is decided in mesh and sweep beside geom's ArcWindow
 status: open
 opened: 2026-10-25
 priority: P3
-cost: M
+cost: E
 ---
 
 
@@ -55,3 +55,7 @@ duplicated is the crest's membership, not that door.
 Moved from PREDTAIL to HONEONE on 2026-11-02, by `git mv`, when PREDTAIL merged into HONEONE: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so the two came in under one budget.
 
 `implicit::conic_arc_residual_range` and `conic_residual_extremes` are deleted by `oneround/dead-doors` (2026-12-11): `topo::boolean::reduce`'s `conic_clearance` no longer exists and no production code called either, so that entry above is gone.
+
+## What remains (2026-12-24, tracker clean-up)
+
+The sites still standing are `crates/mesh/src/cert.rs` (`abs_radial_max`, `abs_sin_max`) and `crates/sweep/src/blend/surgery.rs` `past_misses`. The topo spellings and `circle_arc_reach` are gone.

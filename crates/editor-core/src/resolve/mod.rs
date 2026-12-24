@@ -78,9 +78,10 @@ pub use pick::{
 pub use pick::{Answer, FaceAnswer, Met, answer_of, posed_in_box, ray_triangle_from};
 pub use vdiff::{
     Comparison, FirstDifference, FirstTurn, FlipSet, NodeComparison, NodeVerdictDelta,
-    NodeVerdicts, PartedAt, Parting, Path, RecordStep, RunStatus, SummaryDelta, SummaryDiff,
-    SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow, VerdictSummary, VerdictVector,
-    VerdictVectorKey, compare, compare_at, diff_summaries, diff_verdicts, verdict_summary,
+    NodeVerdicts, PairTurn, PartedAt, Parting, Path, RecordStep, RunStatus, SummaryDelta,
+    SummaryDiff, SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow, VerdictSummary,
+    VerdictVector, VerdictVectorKey, compare, compare_at, diff_summaries, diff_verdicts,
+    verdict_summary,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -415,7 +416,7 @@ pub enum Diagnosis {
     /// pillar's promise.
     PredicateFlip {
         /// The flipped predicate's k_stats name.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// Its sign in the last-good run.
         from: Sign,
         /// Its sign now.
@@ -459,7 +460,8 @@ pub enum Diagnosis {
     },
     /// At a node on the name's derivation path, the two runs part where
     /// one pruning query handed on different candidates (or one marked
-    /// test answered otherwise), and no rung that names a cause found
+    /// test answered otherwise, or one search's candidate stands in one
+    /// run alone, [`vdiff::FirstTurn::Stood`]), and no rung that names a cause found
     /// one ([`vdiff::Parting::Mark`]). The log proves where the runs
     /// parted, not a turn: everything the node decided after `step` is
     /// about other candidates.
@@ -655,7 +657,7 @@ pub enum UpstreamCause {
     /// A recorded verdict flip (read out of both runs' logs).
     PredicateFlip {
         /// The flipped predicate's k_stats name.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// The node whose log recorded the flip.
         at: RecipeNodeId,
         /// Its sign in the last-good run.
@@ -690,11 +692,12 @@ pub enum UpstreamCause {
 /// reads as the margin's, not as the decision's. The predicate's name
 /// is routing and rides `Debug`; a predicate with no words reads as
 /// `geom_core::UNNAMED_DECISION`.
-struct FlipSubject<'a>(&'a str);
+struct FlipSubject<'a>(&'a geom_core::Predicate);
 
 impl core::fmt::Display for FlipSubject<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match crate::decision::words(self.0) {
+        let &Self(&predicate) = self;
+        match crate::decision::words(predicate) {
             Some(words) => write!(f, "the margin deciding {words}"),
             None => write!(f, "the margin of {}", geom_core::UNNAMED_DECISION),
         }
@@ -820,6 +823,12 @@ impl crate::spoken::Say for Diagnosis {
                     geom_core::k_stats::SiteKind::Query => {
                         write!(f, "the search for {} found other candidates", site.words)?;
                     }
+                    geom_core::k_stats::SiteKind::Search => write!(
+                        f,
+                        "the search for {} finds something at one candidate in one run and \
+                         nothing there in the other",
+                        site.words
+                    )?,
                     geom_core::k_stats::SiteKind::Test => {
                         write!(f, "the test whether {} answered otherwise", site.words)?;
                     }
@@ -1610,7 +1619,7 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
         let family = in_id_order(flips.flips_on_nodes(path))
             .into_iter()
             .find(|(_, f)| {
-                <crate::names::NameRead as geom_core::decision::Decision>::of_key(f.predicate)
+                <crate::names::NameRead as geom_core::decision::Decision>::of(f.predicate)
                     .is_some_and(crate::names::NameRead::discriminates)
             });
         let flip = |f: VerdictFlip| Diagnosis::PredicateFlip {
@@ -3060,7 +3069,7 @@ fn structural_param_change(
         let (Some(a), Some(b)) = (old.node(id), new.node(id)) else {
             continue;
         };
-        for slot in b.slots() {
+        for slot in b.own_slots() {
             if !slot.is_structural() {
                 continue;
             }
@@ -3142,7 +3151,7 @@ fn continuous_only_change(
     new: &crate::node::Node<ProfileProgram>,
 ) -> bool {
     let mut patched = old.clone();
-    for slot in new.slots() {
+    for slot in new.own_slots() {
         if slot.is_structural() {
             continue;
         }

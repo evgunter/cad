@@ -555,7 +555,7 @@ pub(super) fn parallel_roots<T: Decide>(
             Ok(Sign::Zero | Sign::Negative) => {}
             Ok(Sign::Positive) | Err(_) => {
                 return Err(Unsettled::Meter {
-                    row: CircleTorusRead::RootSlack.key(),
+                    row: CircleTorusRead::RootSlack.erased(),
                 }
                 .into());
             }
@@ -1012,7 +1012,7 @@ mod tests {
     }
 
     /// **A near-coaxial carrier whose in-band offset and tilt carry its
-    /// residual across zero is never a miss**, at any admissible `K`.
+    /// residual across zero is never a miss**, at any `K`.
     /// The circle is coaxial to within `0.99·zero` of offset and of tilt,
     /// at a tube distance `δ = −8.2e-10` inside, and `θ = 0` is turned to
     /// where its residual is lowest, past the escalation threshold at
@@ -1314,7 +1314,7 @@ mod tests {
                 ) && got.as_ref().err().is_none_or(|refused| matches!(
                         refused,
                         DoorRefusal::Escalated(diag)
-                            if diag.predicate == Some(crate::EdgeFacePose::ContourResidual.key())
+                            if diag.predicate == Some(crate::EdgeFacePose::ContourResidual.erased())
                 )),
                 "tilt {tilt}: the in-band bump is not two crossings, got {got:?}"
             );
@@ -1541,7 +1541,7 @@ mod tests {
                 && got.as_ref().err().is_none_or(|refused| matches!(
                         refused,
                         DoorRefusal::Escalated(diag)
-                            if diag.predicate == Some(crate::EdgeFacePose::ContourResidual.key())
+                            if diag.predicate == Some(crate::EdgeFacePose::ContourResidual.erased())
                 )),
             "the charged bump is inside the band: {got:?}"
         );

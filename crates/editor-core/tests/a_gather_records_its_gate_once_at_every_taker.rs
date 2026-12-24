@@ -88,7 +88,9 @@ fn gathered(half: f64, takers: usize) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNo
     (r.doc, gather, takers)
 }
 
-/// The record `node` holds in `ev`: its verdicts, in order.
+/// The record `node` holds in `ev`: its verdicts, in order, then the names
+/// of the candidates its searches left standing, each at its place among
+/// them. What certifies a leaf.
 fn record<T: topo::AtRestPolicy + geom_core::Decide>(
     ev: &Evaluation<T>,
     node: RecipeNodeId,
@@ -96,11 +98,10 @@ fn record<T: topo::AtRestPolicy + geom_core::Decide>(
     if let Some(e) = ev.node_error(node) {
         panic!("{node:?} builds: {:?}", e.kind);
     }
-    ev.stand(node)
-        .ok()
-        .map(|r| r.verdicts())
-        .map(|log| log.iter().map(|v| format!("{v:?}")).collect())
-        .expect("the node holds a record")
+    let held = ev.stand(node).expect("the node holds a record");
+    let names = held.marks().iter().filter(|m| m.stands());
+    let verdicts = held.verdicts().iter().map(|v| format!("{v:?}"));
+    verdicts.chain(names.map(|m| format!("{m:?}"))).collect()
 }
 
 /// Whether a logged verdict is a census pass's. The containment
@@ -161,15 +162,15 @@ fn the_gather_under_a_union_driven_certifies_its_leaves() {
 
 /// How many times the gate's census asked its boxes for the faces near an
 /// edge, in `marks`: once an edge, whatever its pairs read. The two copies
-/// stand apart, so every pair the boxes hand on is read clear and leaves no
-/// verdict (`geom_core::k_stats::read_candidate`): the queries are what
-/// shows that a census ran. The flush pass's are another door's, which
+/// stand apart, so every pair the boxes hand on is read clear and leaves
+/// nothing (`geom_core::k_stats::read_candidate`): the searches' own marks
+/// are what shows that a census ran. The flush pass's are another door's, which
 /// its first reader runs.
 fn census_queries(marks: &[geom_core::k_stats::Mark]) -> usize {
     marks
         .iter()
         .filter(|m| {
-            m.item == geom_core::k_stats::MarkItem::End && m.site.name == "census_edge_face"
+            m.item == geom_core::k_stats::MarkItem::Searched && m.site.name == "census_edge_face"
         })
         .count()
 }
@@ -323,7 +324,7 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
 /// a leaf 0.06 rad wide at `-0.35` the census is handed pairs of edges and
 /// faces the witness's boxes pass by. It decides each apart, which leaves
 /// nothing on the record (`geom_core::k_stats::read_candidate`), so the
-/// leaf holds the witness's verdicts, more marks beside them. With the read
+/// leaf holds the witness's record. With the read
 /// door shut one such pair is undecided over the leaf and apart at the
 /// witness: its escalation stays, and the drive splits the leaf. Red with
 /// a pair read apart kept (more verdicts than the witness's), and with an
@@ -358,14 +359,9 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
             .0;
         let at = |ev: &Evaluation<Sym<Interval>>| {
             let stand = ev.stand(takers[0]).expect("the taker builds");
-            (stand.escalations().len(), stand.marks().len())
+            stand.escalations().len()
         };
-        let (escalations, marks) = at(&ev);
-        let expected = witness.stand(takers[0]).expect("the taker builds");
-        assert!(
-            marks > expected.marks().len(),
-            "door {door}: the leaf's boxes hand on more: {marks}"
-        );
+        let escalations = at(&ev);
         if door == "open" {
             assert_eq!(escalations, 0, "door open: the leaf decides everything");
             assert_eq!(
@@ -379,13 +375,14 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
     }
 }
 
-// REVIEW ROWS of PR 10267: this branch never merges.
+/// An outline, its thickness and its place.
+type Part = (Vec<(f64, f64)>, f64, [f64; 3]);
 
 /// `parts`, each an outline extruded by its thickness and stood at its
 /// place, and the last of them slid along `axis` by the variable `slide`
 /// (`at`, uniform over `at + span`), gathered and taken by a union.
 fn slid(
-    parts: &[(Vec<(f64, f64)>, f64, [f64; 3])],
+    parts: &[Part],
     axis: TargetAxis,
     at: f64,
     (lo, hi): (f64, f64),
@@ -447,8 +444,8 @@ fn angle() -> Vec<(f64, f64)> {
 }
 
 /// How the leaf over `slide`'s offsets `[lo, hi]` from its witness reads at
-/// `taker` beside the witness: the comparison, and whether the two hold
-/// one record of decisions, which is what certifies a leaf.
+/// `taker` beside the drive's witness: the comparison, and whether the two
+/// hold one record, which is what certifies a leaf.
 fn leaf_beside_witness(
     doc: &ProfileDoc,
     taker: RecipeNodeId,
@@ -480,28 +477,64 @@ fn leaf_beside_witness(
     (read, record(&witness, taker) == record(&leaf, taker))
 }
 
-/// **A leaf where a census reading turned names the turn** (ERROR-DESIGN
+/// **A leaf on which a pair no longer stands names the turn** (ERROR-DESIGN
 /// E6). A pin hangs in the notch of one of two angles, touching nothing,
-/// and is slid along x. The containment gate decides it inside the angle's
-/// reach at the witness, and over the leaf outside it. Both bodies are
-/// valid, so the leaf is a `FlipCrossing` naming the gate's reading, and
-/// never `Parted`, which E6 calls a kernel defect. Red where the pair
-/// decided clear leaves the record: nothing is left on it to turn.
+/// and is slid along x towards the other's. At the witness it lies inside
+/// the first angle's reach, so the census's gate on the two solids stands;
+/// over the leaf it is decided outside both. Both bodies are valid, so the
+/// leaf took a decision the other way, and the comparison says which: the
+/// pair of solids stands at the witness and is clear over the leaf. No leaf
+/// of the drive over the whole slide is parted, which E6 calls a kernel
+/// defect.
+///
+/// Red where a pair decided clear leaves nothing and one that stands has no
+/// name to miss.
 #[test]
 fn a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted() {
-    let pin = (square(0.0, 0.0, 0.004), 0.006, [0.02, 0.02, 0.002]);
+    use editor_core::drive::{RefusalReason, Turn};
+    use editor_core::resolve::FirstTurn;
+    use geom_core::k_stats::CandidateRead::{Clear, Stands};
     let parts = [
         (angle(), 0.01, [0.0; 3]),
         (angle(), 0.01, [0.04, 0.0, 0.0]),
-        pin,
+        (square(0.0, 0.0, 0.004), 0.006, [0.02, 0.02, 0.002]),
     ];
     let (doc, taker) = slid(&parts, TargetAxis::X, 0.02, (0.0, 0.045));
     let (read, _) = leaf_beside_witness(&doc, taker, OUT_OF_THE_NOTCH);
-    println!("{read:?}");
-    assert!(
-        read.turned(),
-        "the gate's reading turned, and the comparison says {read:?}"
+    let turns: Vec<_> = [read.branch, read.checks]
+        .into_iter()
+        .filter_map(|part| match part {
+            FirstTurn::Stood(t) => Some((t.site.name, t.from, t.to)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        turns,
+        [("census_backstop_solids", Stands, Clear)],
+        "{read:?}"
     );
+
+    let config = DriveConfig {
+        max_leaves: 16,
+        ..DriveConfig::default()
+    };
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let stop = editor_core::Stop::default();
+    let verdict = drive(&doc, &analyzed, &config, &stop, Tol::witness()).expect("it builds");
+    let mut pairs = 0;
+    for leaf in verdict.refused() {
+        match &leaf.reason {
+            RefusalReason::Parted { .. } => panic!("a parted leaf: {}", verdict.serialize()),
+            RefusalReason::FlipCrossing { flipped } => {
+                pairs += flipped
+                    .turns()
+                    .filter(|t| matches!(t, Turn::Pair { .. }))
+                    .count();
+            }
+            _ => {}
+        }
+    }
+    assert!(pairs > 0, "a leaf names its pair: {}", verdict.serialize());
 }
 
 /// The pin's slides, offset from the witness, that part it from the first
@@ -510,9 +543,9 @@ const OUT_OF_THE_NOTCH: (f64, f64) = (0.0085, 0.011);
 
 /// **A leaf whose pin rests on another block does not read as its
 /// witness.** Two like blocks, the pin resting on the first at the witness
-/// and on the second over the leaf: the record holds no pair's name, so
-/// the two read equal. Red on main too, before a clear pair left the
-/// record.
+/// and on the second over the leaf: every reading of the two contacts is
+/// alike, verdict for verdict, and the names of the cells that touch are
+/// not. Red with the names left out of what certifies a leaf.
 #[test]
 fn a_pin_resting_on_another_block_does_not_read_as_its_witness() {
     let block = |x| (square(0.0, 0.0, 0.01), 0.01, [x, 0.02, 0.0]);
@@ -523,6 +556,7 @@ fn a_pin_resting_on_another_block_does_not_read_as_its_witness() {
         0.0,
         (-0.001, 0.033),
     );
-    let (_, equal) = leaf_beside_witness(&doc, taker, (0.0295, 0.0305));
+    let (read, equal) = leaf_beside_witness(&doc, taker, (0.0295, 0.0305));
     assert!(!equal, "the leaf certifies on the witness's record");
+    assert!(read.turned(), "and a pair turned: {read:?}");
 }
