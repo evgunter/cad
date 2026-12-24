@@ -318,8 +318,8 @@ fn an_edge_cut_beside_a_bend_refuses_on_the_bends_side() {
 
 /// **Pieces within the band that turn back at a corner are no one run,
 /// however far the corner stands from the end**: the edge comes up through
-/// the plane, turns within the band of it and comes back down to it a third
-/// of a metre on, so it meets the plane at that end and once more past the
+/// the plane, turns within the band of it and comes back down to it half
+/// a metre on, so it meets the plane at that end and once more past the
 /// corner. The end stands for neither alone, and the edge refuses. The same
 /// with the corner between two pieces that start the edge. Red where such a
 /// piece joins the run without going the way the run goes: the end is then
@@ -330,14 +330,13 @@ fn a_shallow_run_that_turns_back_far_from_the_end_is_refused() {
         for flip in [1.0, -1.0] {
             let up = 0.5 * zero * flip;
             // One turn before the end, and two after the start.
-            for z in [[-flip, up, 0.0, 0.0], [0.0, up, -up, flip]] {
-                let stop = if z[3] == 0.0 { 2 } else { 3 };
-                let (mut knots, mut points) = (vec![0.0, 0.0], vec![(0.0, z[0])]);
-                for i in 1..=stop {
-                    knots.push(i as f64 / stop as f64);
-                    points.push((i as f64 / 3.0, z[i]));
-                }
+            for z in [&[-flip, up, 0.0][..], &[0.0, up, -up, flip]] {
+                let pieces = (z.len() - 1) as f64;
+                let share = |i: usize| i as f64 / pieces;
+                let mut knots = vec![0.0];
+                knots.extend((0..z.len()).map(share));
                 knots.push(1.0);
+                let points: Vec<_> = z.iter().enumerate().map(|(i, &z)| (share(i), z)).collect();
                 let carrier = spline(1, &knots, &points);
                 let got = cross(&Span::new(&carrier, (0.0, 1.0)), &ground(0.0), band(zero));
                 assert!(got.is_err(), "ε {zero:e}, heights {z:?}: {got:?}");
