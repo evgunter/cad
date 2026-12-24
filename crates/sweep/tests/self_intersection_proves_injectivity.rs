@@ -8679,11 +8679,11 @@ fn a_cone_and_a_box_across_its_apex<T: Scalar>(
 /// window (`sector_apex_window`, as the slivers' split does,
 /// [`the_apex_window`]); red the day it builds, until that leg is asked.
 ///
-/// Under an ε of `1e-9` every `f64` leg refuses instead, `Uncertified`
-/// on the departure arm across an edge between the cone face and a box
-/// plane: the cone's cells beside the ruling reach the floor (measured
-/// at `1e-12`; at `1e-6` every leg is `Embedded`). Pinned so, and red
-/// where one is read otherwise.
+/// Under an ε of `1e-9` four of the six mirrored legs refuse instead,
+/// `Uncertified` on the departure arm across an edge between the cone
+/// face and a box plane: the 45° cone's three, and the 80° cone's
+/// `box ∪ cone` (measured at `1e-12`; at `1e-6` every leg is
+/// `Embedded`). Pinned so, and red where one is read otherwise.
 #[test]
 fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
     use geom_core::{Affine3, Vec3};
@@ -8722,7 +8722,10 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
                 );
                 let what = format!("the {alpha}° cone, {op}, {pose}");
                 println!("{what}: {:?} {:?}", report.verdict, report.receipt);
-                let read = if tol().eps() < 1e-9 {
+                let refuses = tol().eps() < 1e-9
+                    && pose == "mirrored"
+                    && (alpha == 45.0 || op == "box ∪ cone");
+                let read = if refuses {
                     matches!(
                         report.verdict,
                         Embedding::Refused(EngineRefusal::Uncertified {
