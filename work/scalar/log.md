@@ -2724,3 +2724,20 @@ wrong number, and that is the pattern to look for in the re-entries still owed:
   has. The bound is to be written so that it has one tie.
 
 Brief: `briefs/fix-the-easy-owed-re-entries.md`, `scalar/briefs` @ `0115edf48a2`.
+
+## 2026-12-24 21:26Z: PR 10833 (a stop says which it was, geom-brep) is reviewed; the rule for both at once
+
+APPROVE-WITH-FIXES, 1 MAJOR, 4 MINOR, 2 NOTE; no answer moved. The MAJOR is one question with
+two homes: whether a spent count of the search's cells is a cap to someone who reads a section
+was answered yes for a section and no for a carried one, and a real body (a long stem joined to
+an arch) reaches the second.
+
+**The rule for a search that ends at both its floor and its cap was mine and too short.** It
+said the floor. It is: the floor where what stands at it refuses whatever the rest would say,
+else the cap. The test is what more work could change. The two builders and PR 10835's
+reviewer are told. Brief: `briefs/fix-a-stop-says-which-it-was-geom-brep.md`, `scalar/briefs` @
+`611b5b58eb8`.
+
+**A break of ours on main**: `every_enclosure_the_door_admits_inside_is_on_the_roster` is red
+since PR 10693, whose `LoopEnclosesNothing` holds the name of the trait the row looks for. The
+row is to read whole words; the fix goes in by itself.
