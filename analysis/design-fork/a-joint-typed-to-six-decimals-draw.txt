@@ -8,3 +8,5 @@ A: 298,815 tokens, first report.
 C: Opus 5.6, as its environment names it. First report in 2026-12-24.
 C: 324,938 tokens, first report. A: 303,931 after its first report was delivered twice. Round 2 dispatched 2026-12-24 16:16Z, the same paper to all.
 B: 209,409 tokens in total after round 2.
+
+C round 2: 164,612 tokens (that round alone, as the harness reported it).
