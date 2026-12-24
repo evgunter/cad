@@ -14,7 +14,7 @@
 
 use geom::Conic;
 use geom_core::period::Period;
-use geom_core::{Band, Decide};
+use geom_core::{Band, Decide, bracket_mid};
 
 /// How far apart two touching curves stand where they are read as parted
 /// ([`super::Parting::ends`]): twice the band's escalation, so that a decision
@@ -121,7 +121,7 @@ fn first_clear(off: &dyn Fn(f64) -> f64, clear: f64, (least, whole): (f64, f64))
 /// from the side that reaches it.
 fn closed(off: &dyn Fn(f64) -> f64, clear: f64, (mut short, mut far): (f64, f64)) -> f64 {
     for _ in 0..HALVINGS {
-        let middle = short + (far - short) / 2.0;
+        let middle = bracket_mid((short, far));
         if off(middle) >= clear {
             far = middle;
         } else {
