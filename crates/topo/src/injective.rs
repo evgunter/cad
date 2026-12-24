@@ -1482,6 +1482,8 @@ impl Facts {
                 .get(&v)
                 .map_or_else(|| vec![v], |o| o.iter().copied().collect())
         };
+        let ties =
+            |o: VertexKey| kept.ties(o, |e| edges.iter().any(|r| own_edges(r.key).contains(&e)));
         let rim = rim.as_deref().map(crate::wedge_reach::RimPieces::of);
         let lever = |run: Lever<T>| -> Option<Lever<Interval>> {
             let run = run.certified();
@@ -1533,11 +1535,11 @@ impl Facts {
                 .collect(),
             ties: vertices
                 .keys()
-                .filter(|&&v| own(v).iter().any(|&o| !kept.ties(o).is_empty()))
+                .filter(|&&v| own(v).into_iter().flat_map(ties).next().is_some())
                 .map(|&v| {
                     let ties = own(v)
                         .into_iter()
-                        .flat_map(|o| kept.ties(o))
+                        .flat_map(ties)
                         .filter_map(|t| {
                             Some(Tie {
                                 edges: t.edges(),
@@ -1588,6 +1590,12 @@ impl Facts {
                 })
                 .collect(),
         }
+    }
+
+    /// How many ties the question reads at `v`.
+    #[cfg(test)]
+    pub(crate) fn ties_at(&self, v: VertexKey) -> usize {
+        self.ties.get(&v).map_or(0, Vec::len)
     }
 
     /// **`edge`'s end pin at `v`** ([`Self::end_pins`]): `None` where none
@@ -3904,6 +3912,11 @@ fn tangent_along(
 /// Every tie between the two faces there is tried: [`tied_parted`]'s proof
 /// is of the two sides on the plane the tie gives, whichever tie it is, so
 /// any one that parts them parts them.
+///
+/// The tie may be of two vertices a record makes one
+/// ([`crate::tied_vertex`], "Across a record"), up to ε apart; what that
+/// concedes is said where the sides are read ([`tied_parted`], "The vertex may
+/// be two").
 fn tied_apart(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -4135,6 +4148,15 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 /// refused. Here the bend's sign is load-bearing: it is the side of the
 /// first the second stands on, decided toward `toward` in step 4, which
 /// the lean order is read against.
+///
+/// **The vertex may be two** that a record makes one, up to ε apart. Each
+/// side is read on `ψ`, and passing `q`, at the band, whichever of the two it
+/// starts at. The second side may then start up to their distance behind the
+/// first along the parting, and cross it where the bend has made that up, at
+/// `√(2·gap/Δκ)` along the ray. How deep the two cross is at most the
+/// distance, which tier 3′ decided within ε: it is the shared point's own
+/// error, held beside the first-order terms step 3 concedes and not summed
+/// with them (`crates/topo/README.md`, "The embedding question").
 ///
 /// Asking every pair is asking the hull of each side's arms' bend
 /// enclosures, and each arm's holds the bend at the vertex's place: so no
@@ -20238,7 +20260,10 @@ fn leaves_line(
 /// tie, with `Positive` where it is stored `first`'s edge first,
 /// `Negative` where `second`'s is. Two faces that touch at a vertex may
 /// have several: one along each of two opposite rays, or one at each end
-/// of a closed edge.
+/// of a closed edge. `v` names a class: where a record makes two vertices
+/// one, the two edges may start at the two, up to ε apart, and the tie says
+/// which side the second is on at the tie's arm alone
+/// (`tied_vertex::read_tie_off`).
 fn ties_between(
     b: &Boundary,
     v: VertexKey,
@@ -24702,6 +24727,20 @@ impl<'p, 'b> OnCarrier<'p, 'b> {
 /// Over the cell the proof reads the bend's one sign and the depth, so an edge
 /// that keeps rising is parted from the surface at any height and over any
 /// length, and one that goes level is not read.
+///
+/// **The angle between the tie's two edges is not the tie's to count**: tier 3
+/// admits it up to the band at the arm, at one vertex as at two a record makes
+/// one. It is read where the bend is ([`tangent_at`]): the first derivative of
+/// `ψ` along `of`'s edge is taken at whatever size it is, and the depth it
+/// carries the edge across, its square over twice the bend, is decided within
+/// ε. A tie barely past the band at an angle barely under it is refused there
+/// (`the_angle_a_kept_tie_admits_is_read_as_depth`).
+///
+/// **The vertex may be two**, up to ε apart. `of`'s edge then starts up to
+/// that far on the wrong side of the surface, and rises across it. The depth of that
+/// is at most the distance, which is the shared point's own error and is held
+/// within ε beside the depth above, not summed with it (DESIGN
+/// `[topology.tiers]`; `crates/topo/README.md`, "The embedding question").
 ///
 /// **An edge along a part of the surface the face does not fill is asked
 /// too**, with a fact or without: DESIGN calls that the proof's tangency,
@@ -41079,6 +41118,24 @@ mod presentation_rows {
         b.facts.get_or_insert_with(Facts::default).ties =
             BTreeMap::from([(vertex(1), ties.to_vec())]);
         b
+    }
+
+    /// **The angle a kept tie admits is read as depth**, not passed over
+    /// ([`held_to_facts`], [`bent`]). Over a unit arm a tie is kept at a sagitta
+    /// a tenth past the band's escalation with its rays just under the
+    /// escalation apart: that edge's first derivative carries it more than two
+    /// zeros across, and it does not read. At six tenths of the angle the depth
+    /// is under the zero, and it does. Red if the first derivative is dropped
+    /// from the depth.
+    #[test]
+    fn the_angle_a_kept_tie_admits_is_read_as_depth() {
+        let past = band().escalate();
+        let bend = 2.0 * 1.105 * past;
+        let read = |angle: f64| bent(iv0(angle), iv0(bend), Sign::Positive, band());
+        for way in [1.0, -1.0] {
+            assert!(!read(way * 0.99 * past), "just under the escalation");
+            assert!(read(way * 0.6 * past), "at six tenths of it");
+        }
     }
 
     /// **A side proved tangent to the other face's surface is held to every
