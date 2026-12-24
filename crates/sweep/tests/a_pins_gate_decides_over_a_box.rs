@@ -134,8 +134,14 @@ fn a_pin_that_meets_a_cubes_edge_inside_the_box_is_left_undecided() {
         undecided(pin, Some([f(0.7), f(-0.1), f(0.9)]))
     });
     let left = left.expect("the gate answers, its readings left undecided");
-    for contact in ["pm_census_ef_residual", "bool_pair_gap"] {
+    for contact in [
+        topo::CensusRead::EdgeFace.key(),
+        topo::SeparatingRead::Gap.key(),
+    ] {
         assert!(left.contains(&contact), "{contact} was decided: {left:?}");
     }
-    assert!(!left.contains(&"curve_pair_pose_one_curve"), "{left:?}");
+    assert!(
+        !left.contains(&geom_brep::EdgePairPose::OneCurve.key()),
+        "{left:?}"
+    );
 }

@@ -1061,7 +1061,7 @@ mod tests {
     /// `m` the twice-read margin above, is decided as `m` is. Red where
     /// the door's midpoint of the point `f64::MAX` overflows (`½(lo + hi)`
     /// is `+∞` there), so the cap, and every node above it, declines: the
-    /// tour's pin 1 `dihedral_sign` at four links (BOXFINISH M31b).
+    /// tour's pin 1 `geom_brep::WedgeRead::Sign` at four links (BOXFINISH M31b).
     #[test]
     fn a_cap_at_the_largest_float_is_read_through() {
         let ((out, counts), _) = shipped(|| {
