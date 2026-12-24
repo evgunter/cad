@@ -451,14 +451,8 @@ impl geom_core::k_stats::Answer for PartnerSaid {
             Some(SideCode::On) | None => Sign::Zero,
         };
         let beside = match self.read {
-            PartnerRead::Side { along: false } => [None, None],
+            PartnerRead::Side { along: false } | PartnerRead::Across => [None, None],
             PartnerRead::Side { along: true } => [along(Sign::Zero), None],
-            PartnerRead::Across => {
-                return geom_core::k_stats::Says {
-                    sign: Sign::Zero,
-                    beside: [None, None],
-                };
-            }
             PartnerRead::Along(how) => {
                 let curved = (VertexGlueRead::PartnerAlongCurved.erased(), Sign::Positive);
                 match how {
