@@ -75,16 +75,6 @@ fn hole(mut points: Vec<P>) -> Vec<Piece<f64>> {
     polygon(&points)
 }
 
-/// Whether the loops `pair` were refused for their gap: none shown, or one
-/// in band, by where the halving that found them close stopped.
-fn not_apart(read: Result<(), LoopsUnread>, pair: [usize; 2]) -> bool {
-    match read {
-        Err(LoopsUnread::Near(of)) => of == pair,
-        Err(LoopsUnread::InBand(_)) => true,
-        _ => false,
-    }
-}
-
 fn outline() -> Vec<Piece<f64>> {
     polygon(&square([0.5, 0.5], 0.4))
 }
@@ -143,8 +133,7 @@ fn a_ring_inside_a_ring_refuses() {
 #[test]
 fn loops_that_meet_refuse() {
     let near = |loops: &[Vec<Piece<f64>>], pair, what: &str| {
-        let got = read(METRE, loops);
-        assert!(not_apart(got, pair), "{what}: {got:?}");
+        assert_eq!(read(METRE, loops), Err(LoopsUnread::Near(pair)), "{what}");
     };
     near(
         &[outline(), hole(square([0.8, 0.5], 0.15))],
@@ -170,6 +159,12 @@ fn loops_that_meet_refuse() {
         [0, 1],
         "along the outer loop",
     );
+    let far = [[0.6, 0.4], [0.95, 0.4], [0.95, 0.6], [0.6, 0.6]];
+    near(
+        &[polygon(&square([0.5, 0.5], 0.3)), hole(far.to_vec())],
+        [0, 1],
+        "a side out, two corners in",
+    );
 }
 
 /// **The gap is read in metres.** A slanted side runs beside a slanted
@@ -188,14 +183,17 @@ fn a_side_by_side_gap_is_read_in_metres() {
         read([0.0, 0.5 * width, width], &[outer, ring])
     };
     assert_eq!(slant(30.0, 1.0), Ok(()), "clear by 30 ε");
-    let refused = |read| not_apart(read, [0, 1]);
-    for gap in [5.0, 0.5, 0.0, -5.0] {
-        assert!(refused(slant(gap, 1.0)), "{gap} ε: {:?}", slant(gap, 1.0));
+    let near = Err(LoopsUnread::Near([0, 1]));
+    let in_band = |read| matches!(read, Err(LoopsUnread::InBand(_)));
+    assert!(in_band(slant(5.0, 1.0)), "5 ε: {:?}", slant(5.0, 1.0));
+    for gap in [0.5, 0.0, -5.0] {
+        assert_eq!(slant(gap, 1.0), near, "{gap} ε");
     }
     // Across a narrow chart the way is the short leg's: `off` metres over
     // `√2`, by a side a hundred times as steep.
     assert_eq!(slant(30.0, 0.01), Ok(()), "narrow, clear by 30 ε");
-    assert!(refused(slant(2.0, 0.01)), "narrow, 2 ε");
+    assert!(in_band(slant(5.0, 0.01)), "narrow, 5 ε");
+    assert_eq!(slant(0.5, 0.01), near, "narrow, half an ε");
 }
 
 /// Two arcs a hundred-thousandth apart over their whole length: bowed the
@@ -225,7 +223,10 @@ fn arcs_that_run_side_by_side_clear() {
         ring.into_iter().rev().map(Piece::reversed).collect()
     };
     assert_eq!(read(METRE, &[outer.clone(), inner(gap)]), Ok(()));
-    assert!(not_apart(read(METRE, &[outer, inner(0.0)]), [0, 1]));
+    assert_eq!(
+        read(METRE, &[outer, inner(0.0)]),
+        Err(LoopsUnread::Near([0, 1]))
+    );
 }
 
 /// **A chart that stands still along one side** has no arms over its
@@ -235,6 +236,5 @@ fn a_chart_with_a_stalled_side_is_read_on_windows() {
     let x = [0.0, 0.0, 1.0];
     let loops = |ring| [outline(), hole(square([0.6, 0.5], ring))];
     assert_eq!(read(x, &loops(0.2)), Ok(()));
-    let across = read(x, &loops(0.31));
-    assert!(not_apart(across, [0, 1]), "{across:?}");
+    assert_eq!(read(x, &loops(0.31)), Err(LoopsUnread::Near([0, 1])));
 }

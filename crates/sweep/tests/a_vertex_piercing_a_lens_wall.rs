@@ -75,7 +75,8 @@ fn segment(width: f64, rise: f64) -> f64 {
 /// of it. The chords close a ring on the wall, which the join winds; the
 /// inside/outside test crosses the wall; and the union's framed wall and
 /// the common part's island are read by the trimmed volume lane: together
-/// they hold the two operands, whose volumes are closed forms.
+/// they hold the two operands, whose volumes are closed forms, within the
+/// half-widths stated with them.
 ///
 /// Red against: a chord's at-rest certificate missing the lane's own
 /// image of it (`Join(Euler(DescriptionUncertified { PlaneNurbs }))`);
@@ -107,11 +108,11 @@ fn a_vertex_piercing_a_lens_wall_builds_every_operation() {
             Ok(()),
             "{what}: tier 3"
         );
-        topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+        let got = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
             .expect("the body measures")
             .met()
-            .expect("the measure settles")
-            .volume
+            .expect("the measure settles");
+        (got.volume, got.volume_pad)
     };
     let joined = volume("pyr ∪ blade", topo::union(&pyr, &b, tol));
     let swapped = volume("blade ∪ pyr", topo::union(&b, &pyr, tol));
@@ -119,12 +120,19 @@ fn a_vertex_piercing_a_lens_wall_builds_every_operation() {
     let less = volume("blade ∖ pyr", topo::subtract(&b, &pyr, tol));
     let blade = segment(0.4, 0.1) + segment(0.4, 0.08);
     let pyramid = 0.12 * 0.2 * 0.15 / 3.0;
-    let near = |x: f64, y: f64| (x - y).abs() < 1e-8;
+    // Each sum against its closed form, within the half-widths stated.
+    let holds = |parts: [(f64, f64); 2], want: f64| {
+        let [(x, dx), (y, dy)] = parts;
+        (x + y - want).abs() <= dx + dy + 1e-14
+    };
     assert!(
-        common > 1e-5
-            && near(joined, swapped)
-            && near(joined + common, blade + pyramid)
-            && near(less + common, blade),
-        "∪ {joined} and {swapped}, ∩ {common}, ∖ {less} against {blade} and {pyramid}"
+        common.0 > 1e-5
+            && holds([joined, common], blade + pyramid)
+            && holds([swapped, common], blade + pyramid)
+            && holds([less, common], blade),
+        "∪ {joined:?} and {swapped:?}, ∩ {common:?}, ∖ {less:?} against {blade} and {pyramid}"
+    );
+    eprintln!(
+        "∪ {joined:?} and {swapped:?}, ∩ {common:?}, ∖ {less:?} against {blade} and {pyramid}"
     );
 }

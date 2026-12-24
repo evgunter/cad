@@ -4,7 +4,7 @@ kind: issue
 title: A moved fitted cap's plane x fit edges span a sub-range of their sections, which the trimmed lane refuses (QuadratureUnsupported), so its volume is not taken
 status: open
 opened: 2026-10-09
-priority: P3
+priority: P0
 refs: [a-moved-fitted-faces-corners-have-no-root-on-a-derived-spline-section, a-fitted-face-trimmed-by-a-section-has-no-volume-rule]
 cost: M
 ---
@@ -86,3 +86,17 @@ closed forms, and those rows assert them. PR 9132's own body reports
 finishing at `4(1 + d)` the same way. The other producers named above
 (the twisted loft's NURBS × NURBS section, `split_cache`'s carried
 `General` rows) are not level rows and are untouched.
+
+## A live witness: a pocket cut across a pocket's rim (SECTARMS, 2026-12-24)
+
+`sweep`'s `a_body_with_a_ringed_spline_face_is_usable`,
+`a_pocketed_flat_wall_is_measured_meshed_and_cut_again`: the loft prism
+less a brick in the middle of its flat wall, less a second brick across the
+first pocket's rim. The second cut splits an edge of the ring, each part
+keeps the ring edge's own `General` image over a sub-range, and the result
+refuses `VolumeUncomputable { QuadratureUnsupported }` with this row's
+words. Every face there is flat or a brick's, and the row pins the
+refusal, so it goes red when the lane reads a sub-range. The pose is two
+ordinary pockets, one across the other's edge, on a lofted wall, so this is
+a normal verb refused on normal geometry: P0 by the bands in
+`work/README.md`.

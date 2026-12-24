@@ -1641,6 +1641,8 @@ mod volume_premises_over_a_box;
 #[path = "fallback_rows_review.rs"]
 mod fallback_rows_review;
 
+#[path = "a_body_with_a_ringed_spline_face_is_usable.rs"]
+mod a_body_with_a_ringed_spline_face_is_usable;
 #[path = "a_box_along_a_fillets_line_arc_junction.rs"]
 mod a_box_along_a_fillets_line_arc_junction;
 #[path = "a_cone_apex_meets_a_vertex.rs"]

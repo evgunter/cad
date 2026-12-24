@@ -131,9 +131,7 @@ fn bound_one_region<T: Decide>(
                 trim: outer,
                 cells,
                 band,
-                need: charged.escalate(),
                 whole,
-                visits: PAIR_VISITS,
             }
             .decided::<T>(b_tree, a_tree, charged)
             .map_err(|gap| gap.map_or(LoopsUnread::Near([i, j]), LoopsUnread::InBand))?;
@@ -359,7 +357,7 @@ impl<S: Decide<Value = S>> Trim<S> {
 }
 
 /// **Whether two loops stay clear of each other along the wall**: every
-/// pair of their pieces has a certified way between them past `need`, a
+/// pair of their pieces has a certified way between them past the band, a
 /// pair that has not halved until it has. Boxes part the runs, and a strip
 /// in any direction ([`Meter::strip`]) the pieces, so two loops that run
 /// side by side take as many pieces as their gap's square root asks and
@@ -368,53 +366,63 @@ struct LoopsApart<'a, S: Real> {
     trim: &'a Trim<S>,
     cells: &'a [Patch<S>],
     band: Band,
-    need: f64,
     /// The whole chart's meter, which a pair is read on first.
     whole: Option<Meter>,
-    visits: usize,
 }
 
 impl<S: Decide<Value = S>> LoopsApart<'_, S> {
-    /// The verdict, on the least way read: decided once, on the loops'
-    /// clearance or on the pair that has none.
+    /// The verdict, decided once on the least way read between the loops.
+    /// Loops not clear of each other by all of the band are asked again
+    /// for a way past its zero end: found, their gap is in the band, and
+    /// not found, they are not shown apart at all.
     ///
     /// # Errors
     ///
     /// The escalation of a gap in band, or `None` where no gap was shown.
     fn decided<T: Decide>(
-        mut self,
+        &self,
         a: &Tree,
         b: &Tree,
         charged: Band,
     ) -> Result<(), Option<geom_core::Indeterminate>> {
-        let mut least = f64::INFINITY;
-        let clear = self.clear(a, b, &mut least);
-        let least = least.min(f64::MAX);
-        if !clear && least <= charged.zero() {
-            // Nothing shown: refused on the record, with no margin.
+        let shown = [charged.escalate(), charged.zero()]
+            .into_iter()
+            .find_map(|need| {
+                let mut least = f64::MAX;
+                self.clear(need, a, b, (&mut { PAIR_VISITS }, &mut least))
+                    .then_some(least)
+            });
+        let Some(least) = shown else {
+            // Refused on the record, with no margin.
             unread::<T>(self.band).map_err(|_| None)?;
-        }
+            return Err(None);
+        };
         match decide(SplineTrimRead::Clear, Margin::<T>::bound(least), charged) {
-            Ok(Sign::Positive) if clear => Ok(()),
+            Ok(Sign::Positive) => Ok(()),
             Ok(_) => Err(None),
             Err(diag) => Err(Some(diag.erased())),
         }
     }
 
-    /// Whether every pair is clear, `least` the least way read: the pair's
-    /// own where one is not.
-    fn clear(&mut self, a: &Tree, b: &Tree, least: &mut f64) -> bool {
-        let Some(left) = self.visits.checked_sub(1) else {
-            *least = 0.0;
+    /// Whether every pair has a way between it past `need`, within
+    /// `visits` readings; `least` the least way read.
+    fn clear(
+        &self,
+        need: f64,
+        a: &Tree,
+        b: &Tree,
+        (visits, least): (&mut usize, &mut f64),
+    ) -> bool {
+        let Some(left) = visits.checked_sub(1) else {
             return false;
         };
-        self.visits = left;
+        *visits = left;
         let mut way = self.whole.map_or(0.0, |m| m.between(a.rect, b.rect));
         let pieces = match (&a.under, &b.under) {
             (Under::Piece(x), Under::Piece(y)) => Some((x, y)),
             _ => None,
         };
-        if way <= self.need
+        if way <= need
             && let (Some(m), Some((x, y))) = (self.whole, pieces)
         {
             way = way.max(m.strip(x, y));
@@ -425,18 +433,18 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
         let near = self.whole.is_none_or(|m| {
             pieces.is_some() && way > 0.0 && way >= m.size(a.rect).max(m.size(b.rect))
         });
-        if way <= self.need && near {
-            self.visits = self.visits.saturating_sub(WINDOW_VISITS);
+        if way <= need && near {
+            *visits = visits.saturating_sub(WINDOW_VISITS);
             if let Some(m) = self.trim.meter_about(self.cells, a.rect, self.band) {
                 way = way.max(m.between(a.rect, b.rect));
-                if way <= self.need
+                if way <= need
                     && let Some((x, y)) = pieces
                 {
                     way = way.max(m.strip(x, y));
                 }
             }
         }
-        if way > self.need {
+        if way > need {
             *least = least.min(way);
             return true;
         }
@@ -459,13 +467,11 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
             Under::Piece(piece) => {
                 let (x, y) = piece.halves();
                 let (Some(x), Some(y)) = (Tree::leaf(x), Tree::leaf(y)) else {
-                    *least = 0.0;
                     return false;
                 };
                 // A half as large as its whole is at the resolution of its
                 // coordinates, and no halving tells more.
                 if x.rect == whole.rect || y.rect == whole.rect {
-                    *least = way;
                     return false;
                 }
                 cut = [x, y];
@@ -474,9 +480,9 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
         };
         [x, y].into_iter().all(|half| {
             if split_a {
-                self.clear(half, other, least)
+                self.clear(need, half, other, (&mut *visits, &mut *least))
             } else {
-                self.clear(other, half, least)
+                self.clear(need, other, half, (&mut *visits, &mut *least))
             }
         })
     }
