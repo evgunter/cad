@@ -249,8 +249,35 @@ pub(crate) fn fit_states<const M: usize, const N: usize, S: SectionSystem<M, N>>
     states: &[[f64; N]],
 ) -> Result<NurbsCurve3<f64>, SsiError> {
     let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
-    fit_branch(&points)
+    on_grid(sys, &fit_branch(&points)?)
 }
+
+/// **`carrier` on the world's grid about `sys`'s anchor**: the carrier
+/// certified is the one whose world write-back is exact (`pose`, the
+/// write-back rule). Every carrier a section certifies passes here after
+/// its last change of control points (the fit, a node's grading, the
+/// Hermite candidate, a side's known row), and a loop by
+/// [`Fitted::on_grid`]; a carrier already on the grid is returned as it is.
+///
+/// # Errors
+///
+/// [`SsiError::UnsupportedCertificate`] ([`CARRIER_OFF_GRID`]) where a
+/// control point lies outside the anchor's reach.
+fn on_grid<const M: usize, const N: usize, S: SectionSystem<M, N>>(
+    sys: &S,
+    carrier: &NurbsCurve3<f64>,
+) -> Result<NurbsCurve3<f64>, SsiError> {
+    sys.grid()
+        .carrier_snapped(carrier)
+        .ok_or(SsiError::UnsupportedCertificate {
+            what: CARRIER_OFF_GRID,
+        })
+}
+
+/// The refusal of a carrier with a control point outside its anchor's
+/// reach ([`super::pose::Anchor::snapped`]).
+pub(crate) const CARRIER_OFF_GRID: &str = "a fitted carrier whose control point lies outside the reach of the anchor its door \
+     read the pair about, so the world carrier would not be the one certified";
 
 /// Ends a marched half-branch `states` (its last state the last one
 /// inside the wall) at the crossing `end`. A last state nearer `end` than
@@ -661,16 +688,17 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         node: usize,
         (inside, outside): ([f64; N], [f64; N]),
     ) -> Result<(), SsiError> {
-        let lost = |to: &[f64; N]| SsiError::StepRefinementFailed {
-            mode: StepperMode::Realized.name(),
-            step_meters: distance(self.sys, &inside, to),
-        };
         // The march ended on this chord meeting a box, so it has an entry.
-        let (_, at) = self
-            .exit
-            .entry(&inside, &outside)
-            .ok_or_else(|| lost(&outside))?;
-        let x = super::march::newton_refine(self.sys, at, self.ctx.tol).ok_or_else(|| lost(&at))?;
+        let Some((_, at)) = self.exit.entry(&inside, &outside) else {
+            unreachable!("the march ended on this chord entering a node's box")
+        };
+        let x = super::march::newton_refine(self.sys, at, self.ctx.tol)
+            .map_err(|unsettled| SsiError::StepRefinementFailed {
+                mode: StepperMode::Realized.name(),
+                step_meters: distance(self.sys, &inside, &at),
+                unsettled,
+            })?
+            .state;
         close_at(self.sys, states, x);
         // The node's chart point, over the bounded coordinates; every
         // other coordinate rides with the last state (the 1×2 lane has
@@ -700,7 +728,9 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             }
             let aim =
                 core::array::from_fn::<f64, N, _>(|k| geom_core::bracket_mid((centre[k], prev[k])));
-            let Some(y) = super::march::newton_refine(self.sys, aim, self.ctx.tol) else {
+            let Ok(super::march::Settle { state: y, .. }) =
+                super::march::newton_refine(self.sys, aim, self.ctx.tol)
+            else {
                 break;
             };
             // A sample Newton carries off its halving, to the node or
@@ -796,7 +826,8 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             self.band,
             |states, limbs| {
                 let points: Vec<Point3<f64>> = states.iter().map(|s| self.sys.point(s)).collect();
-                let fitted = Fitted::of(&points, end == BranchEnd::Closed)?;
+                let fitted =
+                    Fitted::of(&points, end == BranchEnd::Closed)?.on_grid(self.sys.grid())?;
                 // A node end's grading climbs while the tube's
                 // transversality enclosure is decided a sliver or left
                 // undecided across the band (Self::graded); every other
@@ -805,6 +836,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                 let mut level = 0;
                 loop {
                     let carrier = self.graded((end, level), states, fitted.net.clone())?;
+                    let carrier = on_grid(self.sys, &carrier)?;
                     // question-mark: not-a-search — a grade inserts knots into the carrier,
                     //   evaluation-invariant in ℝ, so every grade's carrier is one curve and a
                     //   refusal of its image (a foot path not followed, an image past its cap) is
@@ -904,6 +936,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         end: BranchEnd,
         march_tol: f64,
     ) -> Result<SsiBranch, SsiError> {
+        let carrier = on_grid(self.sys, &carrier)?;
         let (pa, pb) = self
             .operands
             .images(&carrier, self.band)
@@ -921,6 +954,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         march_tol: f64,
     ) -> Result<SsiBranch, SsiError> {
         let (carrier, line) = known.into_parts();
+        let carrier = on_grid(self.sys, &carrier)?;
         self.certified_with(carrier, (None, Some(line)), end, march_tol)
     }
 
