@@ -2533,3 +2533,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 18:59Z **PR 10759 merged** (a filleted box builds over its box), by hand; the reason is on the PR.
 
 2026-12-24 18:59Z **PR 10640's second review is in and held** until its first is. **PR 10609's second review started** on the shared machine.
+
+2026-12-24 19:04Z **ARC-RETURN is freed by merge 5 and is no longer a known loss:** the seams 64 ε past a fillet's foot build at three ε, both orders. PR 10713 closes the row instead of pinning the refusal (tracker only, into the gate). One known loss is left: the two pinched unions at a tilt of exactly ε. The slow set's first half runs on 139efb1dead. PR 10603's lint is red for main's two doc links alone; it compiles with today's main and merges.
