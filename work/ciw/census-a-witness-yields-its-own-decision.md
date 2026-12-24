@@ -302,7 +302,7 @@ Under way: steps 1 to 3.
    `Departure` and `Parting` a `LeverEscalation`, which has its map. Then the ones read
    in ten files or more: `JoinError`, `MeetKind`, `PoseRefusal`;
    `TangentLocusError` and `SectionError` are done.
-   With them go the two sites that choose a question by comparing a key.
+   With them goes the one site that chooses a question by comparing a key.
 5. *`DeclarationRead`* (item 4 of the design), in `recl.rs`, `vtxfac.rs`,
    `insert.rs` and `sectors.rs`. 2a's maps already take the typed read as
    an argument, so this step narrows that argument's type and which
