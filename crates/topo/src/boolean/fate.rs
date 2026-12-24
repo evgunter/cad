@@ -350,7 +350,7 @@ pub(super) enum Limit {
     CircleOnCurved,
     /// The winding of a ring the cut closes cannot be read: one of its
     /// edges has an area only as a certified enclosure, and no enclosure
-    /// of it can be built ([`Unwound`]).
+    /// of it can be built, or no curve yet ([`Unwound`]).
     RingUnread,
 }
 
@@ -1562,7 +1562,7 @@ const RING_NO_AREA: &str = "a fate cut closes a ring of no area";
 /// ring has no reading; a ring of no area, the broken invariant it is.
 fn winds_ccw(wound: Winding) -> Result<bool, CutError> {
     let decided = wound
-        .map_err(|Unwound::Uncertified| Limit::RingUnread)?
+        .map_err(|(Unwound::Uncertified | Unwound::Undescribed)| Limit::RingUnread)?
         .map_err(|diag| BooleanError::Escalated {
             decision: super::BooleanDecision::CutRingWinding,
             diag,
