@@ -201,7 +201,7 @@ escalation of the family that decided it.
   (`classify_shared_rim`, raised as `Rim`),
   `BoundSideFault` (and `VertexRefusal::Side`, which
   carries it) and `ReadFault`,
-  `link::Unread` and
+  `link::Unread`,
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
   `DescribeRefusal::OffFace`, and `vertex_at` / `one_vertex_at`.
 
