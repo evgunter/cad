@@ -2438,3 +2438,4 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   Since PR 10215, two slow `union_fold_face_face_touch` rows refuse. The
   refusal is right: the union leaves a hole touching its outer loop where the
   face owes one cycle.
+- 2026-12-24 05:14Z — Safety check: no lane has failed; main merged into this branch. The container limit still holds 10397's and 10392's reviewers; the idle lanes wait on their own builds. 10319's lane is told to merge main, not rebase. (SECTARMS orchestrator)
