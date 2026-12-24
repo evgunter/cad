@@ -81,7 +81,8 @@ keys all read, and a test holds this copy to it.
 - **Text typed in a field and not in the document goes with what the
   field was of**, and the status line says so: by an Undo or a Redo, by
   the button or by the key, by a Delete, and, in the profile editor, by
-  selecting something else.
+  selecting something else. Text refused in a step's field is that
+  step's: a change to the other rows leaves it there.
 - **A page has only the keys that a browser gives it.** Ctrl+N is the
   browser's, and on a Mac so is ⌘Y, so a page neither says nor reads
   them.
@@ -147,7 +148,8 @@ its state on the row (`= t`, `5..20 mm`).
   the number it was, to the last digit.
 - **Text that is refused stays in the field**, a variable's row and the
   placement editor's fields included, with the reason under it,
-  until something else lands or Escape puts back the document's value.
+  until the field takes another entry or Escape puts back the document's
+  value. Each field keeps its own, whatever another refuses.
   If the document comes to accept it, the line under the field says that
   it is not entered yet, and Enter enters it.
 - **A count is a whole number.** One typed with a fraction is refused, and
@@ -212,10 +214,16 @@ number that would cover a label is left out, but the lit step's never is.
   reordering that has to get worse before it gets better is greyed:
   remove the step, and insert it where it goes. A move past a step that
   is already refused cannot be judged, so it is offered.
+- **A choice that the document could not hold is greyed, with why**: a
+  circle or a rectangle on a row of a loop that has other steps, since
+  each is a whole loop; and another verb, another arc form or the start
+  as the end, where the step would no longer have an argument that an
+  expression drives. A number written over the expression first frees
+  the choice.
 - Some steps are shown as written, because they run against a trace or a
   written coordinate. The editor cannot test such a step by itself. So a
-  move of it, or of a row after it, is let through, and the draft is
-  refused if the move is wrong. A move before it is greyed only where
+  move of it, or of a row after it, is let through, and the profile fails
+  at that step if the move is wrong. A move before it is greyed only where
   the path is certain to build less. One that is let through can still
   break the path: at the written step or after it, where a later step
   decides, where the path had already stopped, or at the last row before
@@ -849,10 +857,22 @@ fix it, which `recourse` turns into offers.
   names the node. Callouts leave most of the picture free, and those
   left out are counted in one corner. Which are tried does not depend on
   the camera, and one that loses its point does not push another.
-- **The status section** in the Properties pane says all of it, and is
-  the only place that does.
+- **The Properties pane** says all of it, once, and is the only place
+  that does: in the node's status section, or, for a refusal of a
+  profile's steps, in the profile editor under it.
 - **The graph's box** has a glyph in its tone, and no words. **The
   toolbar** names each failed node as a link.
+- **An unfinished outline is no failure** ("A create gesture commits the
+  node"). Its box has a quiet glyph of its own, the profile editor says
+  what it still needs, the picture draws it as it draws any profile, and
+  no callout and no toolbar link names it.
+- **What is said of a profile's steps stands where the person writes
+  them**, since the rows scroll and what stands over them can be out of
+  sight. A refused step is said under its row, what a loop needs to close
+  under that loop's rows, beside **Add step**, and what is wrong with the
+  loops together under all of them. The status section over the editor
+  names the state, with a link that brings those words into view ("failed
+  at step 31 of loop 1"), and says the whole where the editor is not open.
 - **A broken requirement is no failure, and is drawn where one is.**
   Its node evaluated, and its answer is that the part is not what was
   asked for. `nodes::Requirement` is that one value: broken, undecided,
@@ -1089,11 +1109,13 @@ What follows:
   until something reads the profile, and then as that node's failure. A
   step that cannot follow the one before it is a failure, said at that
   step. A row with no verb yet has nothing to write, and is the
-  editor's. *Not yet*: an outline is held as a draft until it closes
-  (`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
-- **A change that the document's door refuses** is held as a draft with
-  its reason, and is committed whole with the first later change that
-  makes it pass. Undo takes back a held change first (`src/offer.rs`).
+  editor's: an undo takes it back while adding it was the last change,
+  and steps the history otherwise. It then stays, unless what is undone
+  is the step that it stands beside.
+- **A change to a placement that the document's door refuses** is held as
+  a draft with its reason, and is committed whole with the first later
+  change that makes it pass. Undo takes back a held change first
+  (`src/offer.rs`).
 - **No label is proposed.** The node is "Kind N" until someone renames
   it. An added part already has a name, its file's, and is called by it:
   `pin 1`.

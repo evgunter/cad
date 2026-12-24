@@ -314,9 +314,9 @@ fn a_plane_off_a_hole_wall_reads_each_decision_across_the_band() {
                         other => panic!("{label}: in band, refused {other:?}"),
                     };
                 let want = if seam {
-                    topo::SplitClassifyRead::VertexSide.key()
+                    topo::SplitClassifyRead::VertexSide.erased()
                 } else {
-                    geom_brep::EdgeFacePose::BellyGraze.key()
+                    geom_brep::EdgeFacePose::BellyGraze.erased()
                 };
                 assert_eq!(predicate, Some(want), "{label}");
             }

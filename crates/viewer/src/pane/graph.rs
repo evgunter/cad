@@ -497,7 +497,8 @@ fn part_in(start: egui::Pos2, end: egui::Pos2, rect: egui::Rect) -> Option<(f32,
 
 /// **A status indicator's glyph**: filled for a node with a value,
 /// crossed for one whose own operation failed, half filled for one
-/// poisoned upstream, hollow for one never run; none for one with no
+/// poisoned upstream, a quarter filled for an outline only unfinished,
+/// hollow for one never run; none for one with no
 /// result to wear (a `new_space()`). The shape says which;
 /// the row's tone says how loud (G5), and the words are the node's
 /// status's.
@@ -508,6 +509,7 @@ pub(crate) fn status_glyph(status: &RowStatus) -> Option<&'static str> {
         // no word
         RowStatus::Failed { .. } => Some("⊗"),
         RowStatus::Poisoned { .. } => Some("◑"),
+        RowStatus::Unfinished { .. } => Some("◔"),
         RowStatus::Unevaluated => Some("○"),
         RowStatus::NoResult => None,
     }
