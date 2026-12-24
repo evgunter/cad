@@ -2,11 +2,12 @@
 id: the-boolean-holds-another-cells-point-on-a-carrier-by-construction
 kind: issue
 title: Eight Boolean and split sites hold a point on a carrier it was only read near, so the held check panics where the re-read lands past the band's zero
-status: open
+status: dispatched
 opened: 2026-12-21
 priority: P1
 cost: E
 refs: [9742, 9982, the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier]
+branch: onecopy/held-points
 ---
 
 Found by the sweep of `boxfinish/census-held-panic`, which cured the

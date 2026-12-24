@@ -218,7 +218,7 @@ fn two_rods_leaning_straight_apart_from_a_common_vertex_are_embedded() {
 /// **Two rods that also lean along the rims' common tangent are `Embedded`,
 /// without a long walk.** The tied-vertex arm reads a pair on one side of the
 /// plate only where neither wall leans along the tangent over the cell's
-/// reach, which no cell above the walk's floor meets here, and the two walls
+/// reach, which no cell the walk reaches meets here, and the two walls
 /// are stuck together at the vertex. A cell the band's width there parts them,
 /// so the pair is split and not refused (`parted_in_a_smaller`), and smaller
 /// cells of it certify. Red if that is withdrawn, or if the pair is

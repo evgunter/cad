@@ -84,7 +84,7 @@ fn cause() -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(1.2 * EPS),
         band: band(),
-        predicate: Some(geom_brep::CertifyRead::EndpointEnd.key()),
+        predicate: Some(geom_brep::CertifyRead::EndpointEnd.erased()),
         terminal_sliver: false,
     }
 }

@@ -69,35 +69,14 @@ one-arc walk and narrow rung.
 
 | pri | item | cost | status | title |
 |---|---|---|---|---|
-| P0 | `main-red-cylinder-sphere-section-runs-out-of-cells-near-the-node-at-1e-6` | M | closed (PR 5961) | The cs section exhausts its cell budget near the node at ε 1e-6 since PR 5872 |
-| P0 | `each-torus-pair-decides-tangency-on-one-pose` | H | closed (PR 5924) | One pose per torus pair, the critical gap |
-| P0 | `torus-germ-pairs-have-no-section-frame` | H +design | closed (PRs 5972, 5974, 6011) | Torus walls against a sphere, cylinder or torus reach the join with no section (teapot wall 2) |
-| P0 | `cylinder-torus-rung-three-arm-is-unretired` | M | closed (PR 5972) | The cylinder × torus door over a Positive gap |
-| P0 | `torus-torus-rung-three-arm-is-unretired` | M | closed (PR 5972) | The torus × torus door over a Positive gap |
-| P1 | `main-red-five-torus-section-rows-refuse-at-1e-6-since-components-by-foot` | M | dispatched | Five torus rows refuse at ε 1e-6 since PR 6011 (pinned red by GREEN) |
-| P1 | `main-red-the-seam-region-door-row-runs-15x-slower-since-the-cylinder-sphere-chord` | M | dispatched | The seam-region door row runs 15× slower since PR 5894; held out of the nightly's 1e-12 row |
-| P3 | `a-surface-pairs-march-is-repeated-per-operation-and-per-germ` | M | open (PR 6056 measured) | Cross-operation sharing of a carried section (≤ ~11 %; waits on canonical order) |
-| P1 | `a-cylinder-face-re-homes-its-rings-on-a-chart-that-reads-no-spline-chord` | M | closed (PR 6047) | A cylinder face holding a bystander ring re-homes it on a chart that reads no spline chord |
-| P0 | `a-general-torus-pose-lists-no-components` | H (decided) | closed (PR 6011) | A section's components are the march's; a site's component is its foot (fork row 212) |
-| P1 | `torus-coincidence-is-decided-at-the-carrier-ladder-and-the-torus-pose` | M | closed (PR 5994) | Two tori decided one surface twice (C5: decided once) |
-| P1 | `a-tube-circle-tangency-is-read-by-the-gap-and-by-the-glue-doors-tangency-lane` | M | closed (PR 5994) | A tube-circle tangency read twice (C5: decided once) |
-| P1 | `circle-pair-crossing-is-spelled-three-times` | E | closed (PR 6001) | "Two circles cross transversally" is decided three times |
+| P3 | `a-surface-pairs-section-is-carried-in-operand-order` | M | open | A surface pair's section is carried in operand order, so A∪B and B∪A march different carriers and cut different chord bits from one pose |
 
 ## Order
 
-1. **The main red**, now: it is a red nightly, and a lane holds it.
-2. **The torus poses' fix pass**, then merge (PR 5924). That opens the
-   cylinder × torus and torus × torus door rows.
-3. **Teapot wall 2** (`torus-germ-pairs-have-no-section-frame`, the sphere
-   × torus half). It carries a general sphere × torus pose through the
-   carried lane and island closure of step 1b onto a torus face. Step 1b
-   limits spline arcs to cylinder and sphere faces, so the torus face's
-   `ring_path` arm with a spline is the work. The row's design flag is
-   read again then: the section object answers most of it.
-4. **The two door rows**, then the cylinder and torus halves of the torus
-   frames row.
-5. **The two follow-ups** when their ground is open: the cylinder-face
-   ring re-homing and the circle-crossing spelling.
+The build's steps are closed. What is left at P1 is the latency under
+"Where it stands". The row above also holds the sharing of a carried
+section across operations; PR 6056 measured the march at 3–16 % of the
+rows' time.
 
 ## The rows merged back (2026-11-02)
 
@@ -110,31 +89,7 @@ and 16 points, 30 against 30 together, and the three merged back by
 `git mv`, ids and bodies unchanged
 (`docs/doc-ledger/secttail-sectrung-and-sectsite-merge-back.md`).
 
-**SECTSITE's rows**, in order (the C5 residue re-banded P0 on 2026-11-03):
-
-| pri | item | cost | title |
-|---|---|---|---|
-| P1 | `a-closed-edge-lying-in-a-cone-cylinder-or-torus-face-has-no-join-arm` | H | A closed edge lying in a cone, cylinder or torus face has no join arm |
-| P0 | `c5-plane-torus-cone-cylinder-arms` | X (16) +design | The C5 plane × torus residue: the general rung (lily wall 8's stop) and U-H1 |
-
-1. **The closed edge**, read on the section value's components. A conic
-   lying in a curved face is a section component whose carrier is an
-   edge of one operand.
-2. **The C5 residue**, first now that it is P0 (2026-11-03): its general
-   plane × torus rung is lily wall 8's stop
-   (`work/splice/curved-demo-joins-build.md`). The D10 hold on its
-   touching poses (U-H1) lifted when INTENT closed on 2026-10-30
-   (#6103). Its design flag is read again at dispatch.
-
-**The cone's rung-3 rows** (filed and re-banded P0 on 2026-11-03):
-
-| pri | item | cost | title |
-|---|---|---|---|
-| P0 | `the-cone-has-no-implicit-enclosure-or-metres-conversion` | H +design | The cone has no implicit enclosure or metres conversion: every rung-3 pair with a cone refuses |
-| P0 | `cone-torus-rung-three-arm-waits-on-the-cone` | M, parked on the row above | Cone × torus at rung 3 (lily wall 2, the lantern welded onto the arch) |
-
-The cone row also gates SECTARMS' NURBS × cone stage, which klein wall
-3 needs.
+SECTSITE's two rows and the cone's two rung-3 rows are closed.
 
 The P2/P3 rows carry no table here; `python3 scripts/work.py status --program sect`
 lists them. What their plans said still holds:

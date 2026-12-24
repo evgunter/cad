@@ -2,8 +2,9 @@
 id: lumps-meeting-four-sheets-on-a-line-refuse-line-wedges
 kind: issue
 title: Lumps whose faces meet four sheets on a line, less a flush partner, refuse LineWedges Overlap
-status: open
+status: closed
 opened: 2026-10-27
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-box-straddling-the-ringed-top-less-the-plate-refuses-line-wedges]
@@ -58,14 +59,6 @@ their volumes. Pinned as the refusal it is by
 
 - 2026-11-03 — moved from CLEAVE to CLEAVETAIL by `git mv` when CLEAVE closed, id and body unchanged (CLEAVE had no dispatchable row above P2 left, and CLEAVETAIL is its own tail on the same ground; Ev, in chat).
 
-## A witness with a cylinder's two walls (2026-12-24)
+## Closed (2026-12-24, tracker clean-up): merged into `a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges`
 
-The plate `[0, 3] × [0, 2] × [0, 1]` less the union of a rod (radius 0.4 about
-`x = 1.5, y = 1`, `z` from 0.5 to 2) and a square prism outside it (`z` from 0.44 to
-1.81) whose edge lies on the rod's ruling, where that ruling is one of the rod's two
-seams, at bearing 0 or π. It refuses `LineWedges { fault: Overlap }` on the ruling, from
-`z` 0.5 to 1. The union itself builds. Four sheets meet on the line: the rod's two walls
-and two of the prism's sides. At a bearing off the seams the rod's wall runs through the
-ruling and the same difference gets past that gate. Those are the bodies of
-`a_pierce_held_in_a_curved_face.rs`, whose bearings are chosen off the seams. Default ε;
-the rest not run.
+The cause is the same: the join does not re-pair the sheets that meet on a line as the material decides. The witnesses are carried there.

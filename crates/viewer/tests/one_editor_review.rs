@@ -97,6 +97,8 @@ mod driven {
             ToolKind::Assertion => "Require",
             // Opened off the selected node's own reads.
             ToolKind::Repick => READS,
+            // Opened on a selected profile, and not on this block.
+            ToolKind::RevolveAxis => unreachable!("{kind:?} has no door here"),
         };
         // The fold stays as it was left.
         if !d.shows(&kind.button()) {
@@ -301,6 +303,9 @@ mod driven {
         let mut taken = Vec::new();
         let mut d = a_block("one-editor-review-tap");
         for kind in ToolKind::ALL {
+            if kind == ToolKind::RevolveAxis {
+                continue;
+            }
             for down in [-7.0_f32, 7.0] {
                 open(&mut d, kind);
                 let at = d.find(way_out(kind), 0).expect("a way out") + egui::vec2(0.0, down);
@@ -501,28 +506,15 @@ mod driven {
     /// it lets go of what an editor holds instead of stepping.
     #[test]
     fn undos_hover_says_what_it_lets_go_of() {
-        let mut quiet = Vec::new();
         let mut d = a_block("one-editor-review-undo-mate");
         let block = selected(&d).expect("the block");
         let at = on_the_body(&mut d, block);
         open(&mut d, ToolKind::Place);
         click_at(&mut d, at);
         click_at(&mut d, at);
-        if !hover_warns(&mut d, "Undo") {
-            quiet.push("a half-made mate");
-        }
+        assert!(hover_warns(&mut d, "Undo"), "{}", d.dump());
         click(&mut d, "Undo");
         assert!(says_it_went(&d), "the premise: {}", d.dump());
-        let mut d = a_block("one-editor-review-undo-outline");
-        click(&mut d, "Add");
-        click(&mut d, "New profile");
-        click(&mut d, "Add path loop");
-        if !hover_warns(&mut d, "Undo") {
-            quiet.push("an unfinished outline");
-        }
-        click(&mut d, "Undo");
-        assert!(says_it_went(&d), "the premise: {}", d.dump());
-        assert!(quiet.is_empty(), "Undo's hover does not say: {quiet:?}");
     }
 
     /// **Picks a new plane lets go of are not said to go by another

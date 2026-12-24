@@ -2,8 +2,9 @@
 id: a-face-frames-tree-label-could-say-which-face
 kind: issue
 title: A face frame's tree label says whose face it is read off, not which face, though names now have words
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -16,3 +17,7 @@ Found by the fourth review of PR 3886 (RECIPE, `names-render-a-faces-leaf-role-i
 ## Priced (2026-10-11)
 
 P4 E: naming and order hygiene in labels and lists.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The label this row is about is gone: neither `frame_pose` nor `FaceFrame` is in `crates/viewer/src/nodes.rs`, and the tree pane is retired. A datum is named by its own label or its kind (`nodes::spelled`, `nodes::called`), and what it is seated on is said by its constraints.

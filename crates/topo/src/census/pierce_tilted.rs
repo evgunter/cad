@@ -108,7 +108,7 @@ fn local_ends(p: &Pose) -> [Point3<f64>; 2] {
 fn motion<T: Decide>(p: &Pose) -> RigidMotion<T> {
     let band = Band::new(1e-9, 1e-8).unwrap();
     let ax = Vec3::new(p.axis[0], p.axis[1], p.axis[2]).map(T::from_f64);
-    let ax = UnitVec3::new(ax, "tilted cap", band).unwrap();
+    let ax = UnitVec3::new(ax, geom_core::test_support::StandIn::Reading, band).unwrap();
     RigidMotion::rotation(ax, T::from_f64(p.angle)).unwrap()
 }
 

@@ -251,7 +251,7 @@ now most of that cost. Its memo no longer serves repeats because none are left.
 | rung 3's 12 derivations | 29 % | `work/sect/a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span.md` (P2, design): read the component's certificate instead of deriving again | ≈ 0.55–0.6 s, less option 1's cut charge (small). It removes the 12 rung-3 calls; it does not remove the 16 limb-2 calls outside rung 3 |
 | the volume | 22 % | `work/quad/a-ball-and-cylinder-results-volume-is-a-fifth-of-the-boolean.md` (P2) | ≈ 0.25 s for half the rounds; at most ≈ 0.5 s |
 | the speed meters | 11–15 % | `work/nurbs/a-curve-cloned-before-its-speed-meters-first-read-computes-them-again.md` (P3): the clones' recomputes only | ≈ 0.13 s (that row's 8 of 18 recomputes); the first computes stay |
-| the march | 9 % | `work/sect/a-surface-pairs-march-is-repeated-per-operation-and-per-germ.md` (P3) | 0 within one op (already 1 march); ≈ 0.22 s on a later op on the same pair, only with a cross-operation cache |
+| the march | 9 % | `work/sect/a-surface-pairs-section-is-carried-in-operand-order.md` | 0 within one op (already 1 march); ≈ 0.22 s on a later op on the same pair, only with a cross-operation cache |
 | (no stage) | — | `work/sect/a-same-kind-pairs-canonical-order-reads-arena-keys.md` (P3) | ≈ 0: ball ∪ rod has no same-kind pair (sphere × cylinder, plane × cylinder) |
 | the pcurve mint's 8 projected certificates | 23 % | **unowned**: three doors became one in `a-fitted-chords-projected-pcurve-certificate-is-taken-at-three-doors-per-operation` (closed), but no row owns the first certificate's cost | — |
 | check 2's turn, apart from the clone recomputes | ≈ 8–10 % | **unowned** | — |

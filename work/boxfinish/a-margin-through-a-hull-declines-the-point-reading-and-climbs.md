@@ -2,8 +2,9 @@
 id: a-margin-through-a-hull-declines-the-point-reading-and-climbs
 kind: issue
 title: A margin whose graph reaches a hull declines the point reading and climbs: the carrier gap's 3,208 climbs, 44 s of the box-arm-off tour drive
-status: open
+status: closed
 opened: 2026-11-24
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
@@ -47,3 +48,7 @@ hull's enclosure would have to be recorded at mint
 (`Sym::enclosure_hull`). Not built: the brief chose the decline, and
 the class was measured small before the build (~17 s of 1,013 s).
 (boxfinish/refute-first)
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-margin-over-a-hull-declines-the-point-reading-and-climbs-to-nothing-where-every-member-reads-it-definite`
+
+The same decline in `sym::point`, measured on the same drive. That row asks whether a hull can be read at a point, and the answer proposed here is carried there.

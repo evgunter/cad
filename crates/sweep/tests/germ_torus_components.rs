@@ -300,7 +300,7 @@ fn two_donuts_in_general_pose_pass_the_germ_mint() {
             (1e-6, 1, ["pierce curvature"; 2]),
             // One order builds; the other's join mints an edge whose
             // tube limb 3 proves with a bound inside the band
-            // (`work/ssiarith/a-rung-proved-on-a-halved-cover-can-carry-a-margin-inside-the-band.md`).
+            // (`work/ssiedge/ssi-limb-three-takes-the-widest-one-arc-rungs-band-verdict.md`).
             (1e-6, 2, [TUBE_IN_BAND, BUILDS]),
         ],
         &[],

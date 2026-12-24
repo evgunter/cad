@@ -888,8 +888,15 @@ pub struct ChartArmCells {
 
 impl core::fmt::Debug for ChartArmCells {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self {
+            cells,
+            net: _,
+            crease_u: _,
+            crease_v: _,
+            spans: _,
+        } = self;
         f.debug_struct("ChartArmCells")
-            .field("cells", &self.cells.len())
+            .field("cells", &cells.len())
             .finish_non_exhaustive()
     }
 }

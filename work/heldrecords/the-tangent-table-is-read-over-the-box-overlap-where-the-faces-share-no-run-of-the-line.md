@@ -5,6 +5,7 @@ title: The tangent table is read over a tangent line's box overlap where the two
 status: open
 opened: 2026-12-16
 priority: P3
+cost: M
 ---
 
 

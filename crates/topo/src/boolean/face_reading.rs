@@ -198,9 +198,10 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
         // every root: by the span's end rule, its run read on the surface.
         // A run that joins it to an end is carried as one, so the trim's
         // guard below reads it like any other.
-        use geom_brep::curve_pair::RootPlace;
-        let on =
-            |_, run| geom_brep::curve_face::carrier_distance::run_on(surface, carrier, run, band);
+        use geom_brep::curve_pair::{RootPlace, RootUnplaced};
+        let on = |_, run| {
+            geom_brep::curve_face::carrier_distance::run_reading(surface, carrier, run, band)
+        };
         let (t0, t1) = span.params();
         let on_span: Vec<_> = match span.place_root(apex.at, on, band) {
             Ok(RootPlace::Inside) => vec![OnSpan::Inside],
@@ -214,7 +215,18 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 })
                 .collect(),
             Ok(RootPlace::Past) => Vec::new(),
-            Err(diag) => {
+            // The apex's place turns on a run read neither on nor off:
+            // a window over the run, as `cross` refuses such a root.
+            Err(RootUnplaced::Run(diag, run)) => {
+                return Ok(FaceCrossings::Refused(Undecided {
+                    window: (run.0.without_tangent(), run.1.without_tangent()),
+                    why: CrossWhy::Method {
+                        door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
+                        fault: geom_brep::curve_face::carrier_distance::uncertified_fault(diag),
+                    },
+                }));
+            }
+            Err(RootUnplaced::Band(diag)) => {
                 return Err(BooleanError::Escalated {
                     decision: BooleanDecision::Crossing(
                         geom_brep::edge_crossing::CrossingDecision::OnEdge,
@@ -998,6 +1010,8 @@ fn run_clear_of_boundary<T: Decide>(
     let pad = crate::boxes::sweep_pad(band);
     // The ball's box past the edge's on one side: its near face, less the
     // ball's own pad, beyond the edge box's far face.
+    // `past` is a position, and no bound that shrinks with the box
+    // (`geom_core::Allowance`).
     let apart = |gap: T::Value, past: f64| {
         matches!(
             geom_core::k_stats::decide(

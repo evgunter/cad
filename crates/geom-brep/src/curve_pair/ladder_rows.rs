@@ -111,8 +111,8 @@ type Listed = (
 fn named(fault: &MeetFault) -> Option<&'static str> {
     match fault {
         MeetFault::Unsettled(crate::roots::Unsettled::Tangency) => Some("Tangency"),
-        MeetFault::Unsettled(crate::roots::Unsettled::Meter { row }) => Some(row),
-        MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate,
+        MeetFault::Unsettled(crate::roots::Unsettled::Meter { row }) => Some(row.name()),
+        MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate.map(|p| p.name()),
         _ => None,
     }
 }

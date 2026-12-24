@@ -2222,6 +2222,31 @@ fn rational_corrections<T: Real, const N: usize>(a: [T; N], w: [T; N]) -> [T; N]
 }
 
 impl<T: Real> NurbsCurve3<T> {
+    /// The same curve run back, reflected through 0: `C′(t) = C(−t)` on
+    /// `[−hi, −lo]`.
+    ///
+    /// The knots are [negated](Knots::negated) and the control points
+    /// and weights reversed, so the map is total and exact at every
+    /// scalar: negation does not round. Applied twice it gives the
+    /// source, but for a `-0.0` knot, which comes back `+0.0`.
+    ///
+    /// The reflection that keeps the domain, `t ↦ lo + hi − t`, is not
+    /// offered: `lo + hi − k` is not an `f64` for most knots
+    /// (`1 − fl(1/3)`), and a curve on rounded knots is not this one run
+    /// back. The seam certificate reads either relation
+    /// ([`KnotVector::is_reflection_of`]).
+    #[must_use]
+    pub fn reversed(&self) -> Self {
+        let n = self.control.len();
+        Self::from_validated_parts(
+            self.knots.negated(),
+            self.control.iter().rev().copied().collect(),
+            self.weights
+                .selected((0..n).rev())
+                .unwrap_or_else(|| unreachable!("a permutation of the net's own indices")),
+        )
+    }
+
     /// **The curve without its tangent, held with it**: its projection
     /// ([`geom_core::scalar_map::MapScalar::projected`]), made once per
     /// curve value outside a symbolic session, so what the projection

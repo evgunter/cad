@@ -2,10 +2,11 @@
 id: an-undecided-contact-piece-is-logged-as-a-decided-touch-so-an-unread-crease-passes-in-silence
 kind: issue
 title: A contact piece left undecided is logged as a definite contact_touch, so an unread crease passes check 4 with nothing on the log
-status: open
+status: review
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: boxfinish/an-unread-contact-is-logged
 ---
 
 Found by the boxed loft's lane (`a-boxed-lofts-finish-reads-no-crease-beside-its-spline-walls-and-leaves-check-4-undecided`).

@@ -23,4 +23,8 @@ The refusals below stay typed. Every test that witnessed them meshed a body the 
 - The fitted cache's refusal at the chord pass and in the trim walk (`fitted_refusals.rs`) [Pcurve]. Retired by PR 9245: a fit now meshes on a spline chart through its held net, and the header-only file is deleted. The ellipse wall in band with no image (`route_rows.rs`) [DescriptionNotAdjacent].
 - `MissingEntity`. About forty sites (`boundary.rs`, `chords.rs`, `memo.rs`, `planar.rs`, `sizing.rs`, `trimmed.rs`, `chart_table.rs`, `nurbs_cert.rs`). Some read the body's own keys, which a finished body resolves. Others look up the mesher's own maps, where a miss is the mesher's defect. Neither reading is a refusal of input.
 
-Rows on this slate that the same change bears on: `an-unminted-rimless-band-now-refuses-where-it-meshed` (the finish mints every row, so no unminted body reaches the mesher), `zero-area-laminae-whose-traversals-differ-by-rounding-refuse-under-words-for-other-causes`, `missing-pcurve-cache-refusal-has-five-spellings-and-a-wrong-noun` and `apex-crossing-branch-premise-has-no-body-level-witness`. Each should be re-read against a finished body.
+A row on this slate that the same change bears on: `missing-pcurve-cache-refusal-has-five-spellings-and-a-wrong-noun`. It should be re-read against a finished body.
+
+## Merged from `no-row-reaches-boundary-bounds-no-region-on-the-planar-lane` (2026-12-24)
+
+On `BoundaryBoundsNoRegion`, planar lane: since PR 9073 `chart_frame` refuses a loop of no width as `OuterLoopEnclosesNoArea` first, so a lamina would not reach it even past the gate. The shape that should is an outer loop of nonzero area whose triangulated sides are all of even count, such as one wound twice round a region. Build it, or say in the variant's doc that no finished body has it.

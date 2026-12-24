@@ -2,8 +2,9 @@
 id: a-document-vocabulary-declared-outside-the-macro-is-uncensused
 kind: issue
 title: A document vocabulary declared with a plain pub enum gets no ALL_NAMES, no census, and nothing detects it
-status: open
+status: closed
 opened: 2026-09-13
+closed: 2026-12-24
 priority: P3
 cost: D
 ---
@@ -116,3 +117,7 @@ claim (`work/README.md`). Any `## Home` section above is superseded by
 this line and is kept as the record of why the file was where it was.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The limit is stated at the macro (`crates/editor-core/src/program.rs`), with the test for membership (a construct hop into a kernel form) and why the two plain enums in the file are out. The only closure named is the text scan that the macro replaced on purpose.

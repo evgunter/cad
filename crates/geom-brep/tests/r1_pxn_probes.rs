@@ -72,7 +72,11 @@ fn dense_true_sup(c: &NurbsCurve3<f64>, wall: &NurbsSurface<f64>) -> (f64, usize
         let plane_res = p.y.abs();
         // A foot read at the band is a stationary point, whose distance is
         // the sample's; any other run's best iterate over-reads it.
-        let wall_res = match geom_brep::stopped_foot::foot(wall.project(p), band(), "r1_probe") {
+        let wall_res = match geom_brep::stopped_foot::foot(
+            wall.project(p),
+            band(),
+            geom_core::test_support::StandIn::Reading,
+        ) {
             Ok(foot) => {
                 let pr = foot.iterate();
                 p.distance(wall.eval(pr.u, pr.v))

@@ -333,7 +333,12 @@ fn every_one_the_door_reads_holds_every_sampled_face_point_in_band() {
         let reach = 6.0;
         let theta = rng.range(-2.5, 2.5) * e / reach;
         let phi = rng.range(0.0, std::f64::consts::TAU);
-        let axis = UnitVec3::new(Vec3::new(phi.cos(), phi.sin(), 0.0), "probe axis", band).unwrap();
+        let axis = UnitVec3::new(
+            Vec3::new(phi.cos(), phi.sin(), 0.0),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let d = rng.range(-1.5, 1.5) * e;
         let pivot = Vec3::new(rng.range(-2.0, 2.0), rng.range(-2.0, 2.0), 0.0);
         // b's face plane at z = zb in its own frame; moved to z = 1 + d.
@@ -343,7 +348,12 @@ fn every_one_the_door_reads_holds_every_sampled_face_point_in_band() {
             (b.top_face, 1.0)
         };
         let spin = rng.range(0.0, std::f64::consts::TAU);
-        let up = UnitVec3::new(Vec3::new(0.0, 0.0, 1.0), "z", band).unwrap();
+        let up = UnitVec3::new(
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         // A turn about z (in the face's plane, a pure relabelling of the
         // face) then a tilt about `axis` through `pivot`, then the lift.
         let m = RigidMotion::translation(Vec3::new(0.0, 0.0, 1.0 + d - zb) + pivot)
@@ -446,7 +456,12 @@ fn a_disc_rim_off_the_other_plane_is_not_one_at_the_door() {
         Tol::witness(),
     );
     let (d, theta) = (0.4 * e, 0.7 * e);
-    let xaxis = UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "x", band).unwrap();
+    let xaxis = UnitVec3::new(
+        Vec3::new(1.0, 0.0, 0.0),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let m = RigidMotion::translation(Vec3::new(2.0, 2.0, d + 1.0))
         .unwrap()
         .compose(RigidMotion::rotation(xaxis, theta).unwrap())

@@ -15,7 +15,7 @@ pub fn at_the_least_band() -> bool {
 /// [`geom_core::test_support::escalated`].
 #[must_use]
 pub fn escalated(cause: &Indeterminate, predicate: geom_core::Predicate, band: (f64, f64)) -> bool {
-    geom_core::test_support::escalated(cause, predicate, band)
+    geom_core::test_support::escalated(cause, geom_core::Handed(predicate), band)
 }
 
 /// Whether a pcurve pass refused on one half-edge's certification

@@ -10,26 +10,20 @@ Nothing dispatched.
 
 ## The slate
 
-**33 budget points** of dispatchable work against a ceiling of 30. It
-is over by three because ISO's four rows share this track's one file
-and its lane; the next sitting splits along the P2/P3 seam if it grows.
+**28 budget points** in the rows below. Only P0 and P1 rows count
+against the ceiling of 30 (`work/README.md`, Track size).
 
 | pri | item | cost |
 |---|---|---|
 | P2 | `a-loft-drive-at-interval-refuses-every-leaf-since-the-one-polynomial-weight-test` | M, design |
-| P2 | `a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim` | M |
-| P2 | `a-moved-lofts-top-rim-refuses-its-at-rest-certificate` | M |
 | P2 | `the-spline-lanes-lever-an-edges-transversality-at-the-edge-not-its-faces` | M |
-| P3 | `plane-nurbs-refusal-arms-with-no-ending` | M |
-| P3 | `plane-nurbs-not-transverse-says-coincident-on-a-zero-arm` | E |
 | P3 | `plane-nurbs-limb-one-divergence-reports-a-sample-it-did-not-visit` | M, design |
 | P3 | `plane-nurbs-limbs-reads-a-non-finite-plane-into-its-margins` | M |
 | P3 | `a-general-image-ending-on-a-closed-charts-seam-takes-its-foot-on-the-first-branch` | M |
 | P3 | `the-m8-4-mint-with-a-non-plane-pair-is-untested` | M |
 | P3 | `non-separable-rational-interior-column` | M |
 | P3 | `trimmed-lane-inner-rule-has-no-composite-arm` | M |
-| P3 | `curved-trim-e2e-fixture-waits-for-a-producer` | D (legacy; re-price on touch) |
-| P3 | `S351` | E |
+| P3 | `curved-trim-e2e-fixture-waits-for-a-producer` | M |
 | P4 | `the-tour-carries-two-patch-quadratures` | E |
 
 ## Order
@@ -38,18 +32,15 @@ The loft drive row first: it is a regression PR 5635 made (bisected in
 its body), it costs the nightly about 16 minutes per row, and its fork
 — whether a drive's weights reach the constancy test as plain
 constants, or the rational lane certifies what the polynomial one did —
-is weighed before a lane builds it. Then the arc-bulge loft, a loft the
-GUI can author that refuses; the arc-rim arm's measured step (PR 5630)
-is where it now stops, and its next measurement is `pick_arc_rim`'s own
-reading at `HalfEdgeKey(3v1)`. The two at-rest P2 rows follow.
+is weighed before a lane builds it. The other P2 row follows.
 
-The four `plane-nurbs-*` refusal rows all edit `PlaneNurbsRefusal` in
+The two `plane-nurbs-*` refusal rows both edit `PlaneNurbsRefusal` in
 `edge_nurbs.rs` and its `refusal` map, so they are one unit, or a short
-chain on one branch, not four parallel lanes. The inner-rule row is
+chain on one branch, not two parallel lanes. The inner-rule row is
 the composite outer rule's sibling one level in (PR 5634), on QUAD's
 `props/quad/` by announced seam. `curved-trim-e2e-fixture-waits-for-a-producer`
-waits on geometry nothing mints yet; read it before planning around
-it.
+has a candidate fixture since the pcurve mint images a bending carrier
+on a spline wall; its body names it.
 
 ## Review posture
 

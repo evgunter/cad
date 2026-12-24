@@ -108,5 +108,6 @@ The windowed `R = r` sentence, verbatim:
   the kernel should build it is a question for D1's non-manifold rule,
   not this row.
 
-Related: `a-partial-revolves-pinch-refusal-names-a-full-revolve` (the
+Related: `carve-refusals-short-of-the-shape-guard` (its merged
+`a-partial-revolves-pinch-refusal-names-a-full-revolve`, the
 revolve's pinch sentence read from a partial revolve).

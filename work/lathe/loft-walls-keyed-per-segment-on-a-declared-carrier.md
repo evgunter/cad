@@ -2,11 +2,11 @@
 id: loft-walls-keyed-per-segment-on-a-declared-carrier
 kind: issue
 title: loft: a declared continuation's two walls get two NURBS surface keys, so no merge rung can join them
-status: open
+status: closed
 opened: 2026-09-25
+closed: 2026-12-24
 priority: P2
 cost: M
-design: true
 ---
 
 
@@ -44,3 +44,7 @@ Waits on `intent-stage4-is-built`, not on the whole program: a declared continua
 E removes both rungs this row's fix named. `GeomSource` is deleted, so walls cannot share one. The declared continuation now changes nothing, because the merge reads each pair by its margin, declared or not (`crates/topo/src/merge_faces.rs:2255`, `faces_continue`). The defect stands: the two lofted walls are NURBS on two keys, and the merge's margin rung has no NURBS carrier. `face_carrier` answers `None` for a net (`crates/topo/src/boolean/carrier_pair.rs:243`), `carriers_continue` reads that as "no merge" (`merge_faces.rs:2354`), and so the walls stay split. What remains is the first shape, one skin surface over a same-carrier run, or a NURBS arm in the carrier ladder. It is still latent behind the boolean's spline-edge refusal.
 
 - 2026-11-02 — moved from CARVETAIL to LATHE by `git mv` when CARVETAIL merged into LATHE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and CARVETAIL had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `loft-corresponds-sections-by-segment-not-by-run`
+
+One change would do both; what this row asks for is carried under its own heading in `loft-corresponds-sections-by-segment-not-by-run`.

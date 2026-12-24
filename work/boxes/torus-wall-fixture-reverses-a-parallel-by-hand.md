@@ -2,8 +2,9 @@
 id: torus-wall-fixture-reverses-a-parallel-by-hand
 kind: issue
 title: The torus_wall test fixture spells a reversed parallel by hand rather than through Curve3::reversed
-status: open
+status: closed
 opened: 2026-10-03
+closed: 2026-12-24
 priority: P4
 cost: E
 refs: [3895]
@@ -29,3 +30,7 @@ interval `[−u1, −u0]`, if nothing reads the moved `u_ref`.
 
 Not taken: the fixture (`boolean::boxes::tests::torus_wall`) is
 unchanged.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+This is one circle in one test fixture (`crates/topo/src/boxes.rs`, the tests' `torus_wall`), spelled with a reversed axis where `Curve3::reversed` would do. The fixture is right as it is and no shipped code reads it.

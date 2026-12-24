@@ -395,7 +395,7 @@ fn measured_replay(label: &str, doc: &ProfileDoc, box_: &ParamBox, rules: SymRul
     }
     println!("unnoted {}", profile.unnoted());
     // The first blocked residual of each predicate, with its chain.
-    let mut seen: std::collections::BTreeSet<&str> = Default::default();
+    let mut seen: std::collections::BTreeSet<geom_core::Predicate> = Default::default();
     for s in &shapes {
         if matches!(
             s.outcome,
@@ -709,7 +709,7 @@ fn sym10_phase1_the_derived_frame_rows_refusal_rendered() {
         for f in &fails {
             println!("      {}", head(f, 400));
         }
-        let mut seen: std::collections::BTreeSet<&str> = Default::default();
+        let mut seen: std::collections::BTreeSet<geom_core::Predicate> = Default::default();
         for s in &shapes {
             if matches!(
                 s.outcome,

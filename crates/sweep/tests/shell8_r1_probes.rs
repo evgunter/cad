@@ -214,7 +214,7 @@ fn r1_the_roles_read_is_per_hollow_solid() {
             .finish()
             .verdicts
             .iter()
-            .filter(|v| v.predicate == topo::SideAtInfinityRead::Side.key())
+            .filter(|v| v.predicate == topo::SideAtInfinityRead::Side.erased())
             .count()
     };
     let plain = || block(2.0, 3.0, 4.0, Tol::witness());

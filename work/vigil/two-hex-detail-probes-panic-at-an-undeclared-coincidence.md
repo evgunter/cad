@@ -1,7 +1,7 @@
 ---
 id: two-hex-detail-probes-panic-at-an-undeclared-coincidence
 kind: issue
-title: join1_r1_hex_detail and its join3 copy panic on main: the flush hex-and-box union is refused UndeclaredCoincidence
+title: join1_r1_hex_detail panics at an undeclared coincidence
 status: open
 opened: 2026-10-05
 priority: P4
@@ -36,3 +36,7 @@ detail probes if their batteries already carry the pose. Run:
 `cargo test -p sweep --test all --release -- --ignored --nocapture --exact join1_r1_probes::join1_r1_hex_detail`.
 
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+- 2026-12-24: `join3_r2_r1copy.rs` is gone. One probe is left, `join1_r1_hex_detail`
+  in `crates/sweep/tests/join1_r1_probes.rs`, an `#[ignore]`d detail print whose union still
+  declares nothing. Deleting it is the cheap answer.

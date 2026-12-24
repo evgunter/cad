@@ -2,8 +2,9 @@
 id: a-widened-shared-vertex-escalates-the-pair-pass
 kind: issue
 title: A widened profile vertex escalates the pair pass on its own adjacency
-status: open
+status: closed
 opened: 2026-10-18
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -29,3 +30,7 @@ decided (the pen-rectangle row's PR). A square whose corner a ±0.01 or
 eval9's box scaling, which also keeps its boxes exact by bits; and the
 line × arc and arc × arc arms, which do not take the shared ends
 (`an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root`).
+
+## Closed (2026-12-24, tracker clean-up): merged into `an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root`
+
+Its line pairs are repaired. What is left, the line × arc and arc × arc arms that do not take the shared ends, is that row's own fix.

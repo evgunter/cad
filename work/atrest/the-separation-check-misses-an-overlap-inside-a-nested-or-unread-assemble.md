@@ -2,8 +2,9 @@
 id: the-separation-check-misses-an-overlap-inside-a-nested-or-unread-assemble
 kind: issue
 title: The advisory Separation check reads only the product's own copies, so an overlap inside a nested ⊔, or inside a ⊔ the product does not read, gets no Separation finding
-status: open
+status: closed
 opened: 2026-10-26
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -21,3 +22,7 @@ Whether Separation reads every `⊔`'s pieces (each `AssembleGather`, and each c
 ## Slate triage (2026-10-28, INTENT)
 
 Moved from `work/intent/` by `git mv`, id and body unchanged: residue of INTENT's D10 build that belongs to ATREST's charter (at-rest census work; ATREST's stage 5 C makes the census a check at each `⊔`, the same door). INTENT keeps D10's core (G and its riders, the stage-3 umbrellas, the carry, the refactor rows, the roots rename); Ev asked for INTENT's slate to be cut to its charter and its residue handed on (in chat, 2026-10-28).
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The Separation check is gone: `CheckId` (`crates/editor-core/src/checks.rs`) is `Connectedness`, `UnprovenCoincidence`, `AtRest` and `Unused`. The at-rest check reads the census of every `⊔` in the document, nested and unread ones included.

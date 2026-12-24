@@ -83,7 +83,7 @@ fn celled_u(net: &NurbsSurface<Interval>, runs: &[(f64, usize)]) -> Option<Nurbs
 }
 
 /// A knot vector's runs, each knot a single number, or `None`.
-fn runs(knots: &Knots<Interval>) -> Option<Vec<(f64, usize)>> {
+pub(super) fn runs(knots: &Knots<Interval>) -> Option<Vec<(f64, usize)>> {
     (knots.runs())
         .map(|(k, m)| Some((k.ends().and_then(Ends::point)?, m)))
         .collect()

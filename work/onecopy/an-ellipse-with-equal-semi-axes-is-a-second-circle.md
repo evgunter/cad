@@ -49,3 +49,5 @@ sites that mint an ellipse from computed sizes (GERM's
 `conic-constructions-from-computed-sizes-unaudited` is the neighbouring
 audit). Whether a computed equal-axis section should become a `Circle`
 or refuse is a choice for the lane.
+
+**2026-12-24 (tracker clean-up):** a door that makes no equal-axis ellipse also closes `work/conic/an-ellipse-of-equal-semi-axes-is-round-at-f64-and-not-at-the-symbolic-scalar.md`, which is what one costs over a box. That row names two doors that mint one: STEP import's `ELLIPSE` record, and `plane_cylinder_classified` at a tilt just past the band.

@@ -1200,7 +1200,7 @@ fn positions_whose_slot_count_disagrees(program: &ProfileProgram) -> Vec<String>
 fn every_enumerated_slot_addresses_a_distinct_expression() {
     let program = corpus();
     let node = Node::Profile(program.clone());
-    let slots = node.slots();
+    let slots = node.own_slots();
     let expressions = literal_count(&program);
     // A bijection between two empty sets is a bijection. The corpus is
     // asserted non-empty on BOTH sides before the equality, so a
@@ -1263,7 +1263,7 @@ fn every_enumerated_slot_addresses_a_distinct_expression() {
 fn every_enumerated_slot_is_where_its_refusal_reports() {
     let (program, env) = corpus_lowered();
     let node = Node::Profile(program);
-    let slots = node.slots();
+    let slots = node.own_slots();
     assert!(!slots.is_empty(), "the corpus enumerates no slot");
     let unbound = editor_core::VarId::new(0, u64::MAX);
     let mut misplaced = Vec::new();
@@ -1392,7 +1392,7 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
 fn every_enumerated_slot_resolves_into_the_field_its_role_names() {
     let (program, env) = corpus_lowered();
     let node = Node::Profile(program);
-    let slots = node.slots();
+    let slots = node.own_slots();
     assert!(!slots.is_empty(), "the corpus enumerates no slot");
     // Finite and valid in every dimension; no corpus literal is this.
     let sentinel = 7.123_456_789;

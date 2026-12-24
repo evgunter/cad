@@ -2,8 +2,9 @@
 id: under-the-apart-move-loft-prism-parts-at-an-exactly-parallel-edge-pair
 kind: issue
 title: Under the apart move, loft_prism parts at an edge-pair census decision whose margin is exactly zero at the nominal
-status: open
+status: closed
 opened: 2026-11-02
+closed: 2026-12-24
 ---
 
 
@@ -40,3 +41,7 @@ another move than its pin" with `mode: Some(InStep)`, as
 reads, and decide whether an exact parallel at the nominal should reach
 a sign at all; then the row compares under `Apart` again and its floor
 and owed flips are re-measured.
+
+## Closed (2026-12-24, tracker clean-up): merged into `under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane`
+
+The same question about the same instrument: whether a margin that is exactly zero at the nominal is an authored tie or a decision that should not reach a sign.

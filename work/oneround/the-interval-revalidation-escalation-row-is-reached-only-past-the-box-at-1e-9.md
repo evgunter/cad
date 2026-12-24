@@ -2,8 +2,9 @@
 id: the-interval-revalidation-escalation-row-is-reached-only-past-the-box-at-1e-9
 kind: issue
 title: The wire-loft row whose interval revalidation escalates while f64 decides is reached only past the session box at ε = 1e-9 and 1e-6
-status: open
+status: closed
 opened: 2026-11-08
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -36,3 +37,7 @@ at the row.
 ## Slate triage (2026-11-08, ONEHOME split)
 
 - Moved to ONEROUND (`work/oneround/`) by `git mv`, id and body unchanged. ONEHOME measured 78 budget points against 35 after PRs 6371 and 6380 landed, and split along its seams (`work/README.md` Track size): the rows on f64 rounding, levers and the consumed extent that PR 6380 and PR 6391 filed went to ONEROUND.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The row asked for an in-box pair or the ruling written at the test. `separating_pair` in `crates/sweep/tests/wire_loft_end_profile_lift.rs` now says why only ε 1e-12 has an in-box pair, stands down through `test_utils::vacuity` at 1e-6 and 1e-9, and is red at 1e-12 if it would stand down there.
