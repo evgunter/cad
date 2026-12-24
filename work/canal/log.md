@@ -20,3 +20,54 @@ dispatched.
   need it yet") was this track's first row under another name. It is
   folded in here, and the two *Not yet* links in
   `crates/geom-brep/README.md` point at the P0 row.
+
+## 2026-12-24 — the fork weighed; three questions to Ev (PR 10289)
+
+Two designers, two rounds; reports, questions and scripts are on
+`analysis/design-fork/canal-band`. They agree on what is put to Ev: the
+setback as straight-line distance, the band as what the edge grows into,
+and a fitted face's contact read from its description.
+
+**Settled here, being means or following from ratified text:**
+
+- **The band is `Approx` with a second description**: the supports by
+  value, their sides, the length, ball or chamfer, and a witness for the
+  branch. One rational quadratic section across, a cubic along. Its two
+  long edges are the fit's boundary rows, and nothing is marched between
+  band and support, which is ill-posed at a tangency.
+- **No centre curve is stored.** The certifier finds one again by a fixed
+  `f64` solve at the fit's stations, interpolates it on the fit's knots,
+  and admits it by the bounds.
+- **The certificate has five parts**: the centre against each support, the
+  section's radius about it, each row at its foot (as the cross product of
+  `P − c` with the support's normal), that the fit covers the arc, and the
+  branch, once round. The foot limb matters: a row known only to lie
+  within ε of both surfaces can slip along a tangency by about `√(2εr)`,
+  1400 ε on the tee.
+- **A trim's selector** is an index into the band's description. The
+  designers crossed over twice on calling it the row or the foot. It is
+  one datum either way.
+- **A pair whose closed form exists but is not built** (a torus coaxial
+  with a plane, the chamfer of any coaxial pair) keeps refusing under its
+  own name, by "Zero takes the closed form" (`[verdicts.consumers]`).
+  Serving it by a fit was the other view. The two missing arms land with
+  this work, and then nobody meets the case.
+
+**Measured** (sampled in numpy, not enclosed, nothing run in the kernel):
+the tee needs about 135–150 stations at ε = 1e-9, and its fit's normal is
+off by ±6e-7 at the trims at 128. The cross-hole's fillet folds from about
+r = 3.03 mm, and at 3.5 its spine reaches a node. The setback's two
+readings differ by 5.2e-5 mm there.
+
+**Provenance** of the text that the PR changes: the setback sentence came
+with the chamfer's own unit (August) as a record of what it did, and no
+ruling on it was found. C8 descends from the ratified CURVED-DESIGN.
+
+## 2026-12-24 — PR 10289 answered and merged; the first unit
+
+Ev said yes to all three questions, so nothing of the build waits on a
+ruling. First unit, needing nothing from the survey:
+`a-blend-whose-closed-form-is-coaxial-and-unbuilt-refuses`, difficulty M,
+review tier **single, full**: it writes two exact arms in a table that has
+siblings, but which root an arm takes on a torus's meridian is a claim to
+falsify, and not one to read and believe.
