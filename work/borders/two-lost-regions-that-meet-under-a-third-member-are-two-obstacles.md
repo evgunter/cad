@@ -2,12 +2,12 @@
 id: two-lost-regions-that-meet-under-a-third-member-are-two-obstacles
 kind: issue
 title: Two members touch, a third covers the contact, and in the orders that fold it first no piece beside it cites its walls: the table turns on member order
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
-design: true
 refs: [a-union-over-a-stepped-plate-refuses-in-the-orders-that-fold-the-plate-early, borders-records-a-join-twice-and-reads-lineage-three-ways]
+branch: borders/lost-regions-by-extent
 ---
 
 
@@ -52,3 +52,5 @@ in every order, and
 
 **Closes when** the shape is pinned in every order at one table, with `m` cited on
 both sides. It is 120 orders, 244 s in a debug build, so it belongs in the slow set.
+
+**Rides `borders-records-a-join-twice-and-reads-lineage-three-ways`** (its "Decided, and the unit"), 2026-12-24.

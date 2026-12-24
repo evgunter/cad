@@ -623,6 +623,11 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// as a foot at `band` ([`crate::stopped_foot::foot`]); what that
     /// reading left undecided then goes on `lacked` for every box, since an
     /// end with no foot has no box of its own to say it of.
+    ///
+    /// A far foot is taken whether or not it was read for the nearest:
+    /// [`Self::sector_at`] gives a sector only where `F` at the state is
+    /// certified within the band, and an end without one is walked as the
+    /// rest of the span is.
     fn end_state(
         &self,
         end: f64,
@@ -643,6 +648,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         let run = geom::SurfaceProjectionRun {
             stop: run.stop,
             iterations: run.iterations,
+            nearest: run.nearest,
             best: run.best.map(|b| geom::SurfaceProjection {
                 u: b.u,
                 v: b.v,
