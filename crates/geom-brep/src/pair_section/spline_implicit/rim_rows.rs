@@ -479,7 +479,9 @@ fn a_turned_walls_loose_bound_ends_in_the_kernels_limit() {
                 continue;
             }
             assert!(straddles(&got), "{}: {got:?}", rim.what);
-            let ending = got.unwrap_err().built_ending(false);
+            let ending = got
+                .unwrap_err()
+                .built_ending(false, crate::recourse::Reading::Build);
             assert_eq!(ending, geom_core::KERNEL_LIMIT_RECOURSE, "{}", rim.what);
         }
     }

@@ -1060,7 +1060,7 @@ fn refusals_survive_the_dialect_relaxations() {
     );
     assert_eq!(volume_mm3(a), volume_mm3(c), "and moves no geometry");
     // What still refuses: a magnitude that is not a positive scale.
-    for bad in ["0.", "-1.", "1.E400"] {
+    for bad in ["0.", "-1."] {
         let probe = mutated(
             "box",
             "#28 = VECTOR('',#29,1.);",
@@ -1076,6 +1076,19 @@ fn refusals_survive_the_dialect_relaxations() {
             ),
         }
     }
+    // One no f64 holds is refused where it is parsed, by its record.
+    let probe = mutated(
+        "box",
+        "#28 = VECTOR('',#29,1.);",
+        "#28 = VECTOR('',#29,1.E400);",
+    );
+    assert!(
+        matches!(
+            import_step(&probe, &ImportOptions::default(), Tol::witness()),
+            Err(E::MalformedReal { id: 28, .. })
+        ),
+        "an overflowing magnitude names the VECTOR"
+    );
 
     // (c) B-spline geometry — the named M7 frontier. The corpus has
     // NONE (measured: zero B_SPLINE_* records in 13 files), which is
