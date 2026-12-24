@@ -1,0 +1,81 @@
+---
+id: a-thorn-inside-a-voids-gap-is-called-a-crossing
+kind: issue
+title: A thorn of material that fits inside a void lune's gap reads as a crossing
+status: closed
+opened: 2026-12-24
+closed: 2026-12-24
+priority: P1
+cost: M
+---
+
+Found by EMBEDGATE's steep-foot lane, while pinning the direction of a
+pair's wedge. Priority P1: a wrong verdict on a body ("A body" below).
+Nothing bad passes: a good touch is called a crossing.
+
+## What
+
+`rest::lensed` (`crates/topo/src/link.rs:5976`) reads the remainder first
+and returns its verdict where that is not a rest. The remainder leaves out
+the lens and keeps the horns. So where a void lies in material, a thorn
+inside the void's gap reads as inside the remainder's material, and
+`second_order::thorns` reports the overlap: `TouchVerdict::Crossing`. The
+reading that would refuse the thorn, a horn's ray on the closed wedge
+(`reaches`, `crates/topo/src/link.rs:6012`), comes after and is never
+asked.
+
+`crates/topo/src/link/README.md`, "In the link", says no horn's ray may lie
+on `W`. A crossing is only proven where the thorn meets a sheet, and
+nothing reads that.
+
+## Measured
+
+In `link/lens_rows.rs`, a void lune in a plane's material (`lune_at` with
+radii 1 and 2, turned 10°, the plane's normal `−z`) rests. With a thorn
+along 55° whose three edges bend by −0.375 ± 0.02 along `x`, between the
+sheets' −0.5 and −0.25 there, it is a `Crossing`. The solids share no point
+but the apex. The same thorn poking through a sheet (−0.25) is also a
+`Crossing`, and that one is right. In a sliver both refuse `InBand`.
+
+The same holds of a void with a mouth on each sheet (`two_corners`).
+
+## The fix
+
+Ask `reaches` before the remainder is read, and refuse `InBand` where a
+horn's ray lies on a pair's closed wedge. That changes what a crossing
+rests on: the true crossings among these are then refused too, unless the
+thorn is read against the two sheets one order down.
+
+## A body
+
+A block cornered at a point `c`, round a cavity whose two cylinder walls
+kiss along a line that ends at `c`, with a thorn of material standing in the
+cavity's gap, its tip at `c`. The thorn touches the rest at `c` alone, and
+without it the solid rests. With it, main at `2057ed3ffa9` reads a crossing,
+and the whole census reports `BoundaryCrossesItself` at `c` and nothing else.
+The self-touch reads as a crossing too where the thorn runs back to the
+cavity's far wall, which makes the solid connected.
+
+Both are put together by the test helpers of `census/self_touch_curved.rs`.
+No operation tried makes one; each refuses before the self-touch is read:
+
+- the thorn as a box less a ball tangent to its edge
+  (`CurvedPierceUnsupported`);
+- the thorn as the common part of two cusped slabs
+  (`CrossingsAlongAContactLine`);
+- the block less the cavity, which touches the block's face at `c`
+  (`Escalated`, at a corner).
+
+So a union of the spike with the hollow block was never reached. An imported
+body was not tried.
+
+## 2026-12-24: fixed (EMBEDGATE)
+
+`rest::lensed` leaves a ring of horns whose ray reaches a closed `W` out of
+the remainder and refuses in band, unless the rest is a crossing without it.
+The argument is in `crates/topo/src/link/README.md`, "A ring of horns on `W`".
+A thorn that pokes through a sheet there was rightly a crossing and is
+refused now too: nothing reads the two apart. Rows:
+`a_thorn_standing_in_a_cavitys_gap_is_no_crossing` (the bodies),
+`a_ring_of_horns_on_a_lunes_wedge_is_no_crossing` and
+`a_ring_between_a_mouth_on_each_sheet_refuses`.

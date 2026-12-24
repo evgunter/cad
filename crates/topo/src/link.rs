@@ -5941,7 +5941,8 @@ pub(crate) mod rest {
 
     /// **A tangent link whose lenses and lunes one order down are read**
     /// ([`super::second_order::lenses`]) over its remainder: its other
-    /// sectors, each sector a lune's wedge ends inside cut short there (a
+    /// sectors, each sector a lune's wedge ends inside cut short there (both
+    /// of the pair, where each runs on past the other's edge; a
     /// whole plane less the wedge of a sheet tangent to it along a line),
     /// and its horns but the lunes' caps, each lens or lune cut out of the
     /// remainder's material (a void) or added to it (a sliver). The link
@@ -5987,8 +5988,15 @@ pub(crate) mod rest {
         let reaching = |h: usize| {
             let ray = link.horns[h].ends[0].0;
             lenses.iter().any(|w| {
+                // The wedge as a sector of the one sheet that turns with it.
+                let wedge = super::Sector {
+                    outward: sectors[w.pair[1]].outward,
+                    apex: sectors[w.pair[1]].apex,
+                    wedges: vec![w.wedge],
+                    closed: false,
+                };
                 !w.caps.iter().any(|&(c, _)| c == h)
-                    && on_sector(&link.cone, &sectors[w.own], ray, rd) != Some(false)
+                    && on_sector(&link.cone, &wedge, ray, rd) != Some(false)
             })
         };
         let pieces: Vec<_> = (0..sectors.len())
@@ -5997,8 +6005,8 @@ pub(crate) mod rest {
                 sector: sectors[k].clone(),
                 face: link.faces[k].clone(),
             })
-            .chain(lenses.iter().filter_map(|w| {
-                w.rest.as_ref().map(|f| super::FaceSector {
+            .chain(lenses.iter().flat_map(|w| {
+                w.rest.iter().map(|f| super::FaceSector {
                     sector: f.sector.clone(),
                     face: f.face.clone(),
                 })
@@ -6025,8 +6033,10 @@ pub(crate) mod rest {
             }
         }
         let rays = link.cone.rays();
-        let mut notes = Notes::default();
-        notes.in_band = (0..link.horns.len()).any(reaching);
+        let mut notes = Notes {
+            in_band: (0..link.horns.len()).any(reaching),
+            ..Notes::default()
+        };
         for w in lenses {
             let ([i, j], (a, b)) = (w.pair, w.wedge);
             let others: Vec<usize> = (0..sectors.len()).filter(|&k| k != i && k != j).collect();
@@ -6041,7 +6051,7 @@ pub(crate) mod rest {
                 others
                     .iter()
                     .map(|&k| &sectors[k])
-                    .chain(w.rest.as_ref().map(|f| &f.sector))
+                    .chain(w.rest.iter().map(|f| &f.sector))
                     .any(|t| on_sector(&link.cone, t, r, rd) != Some(false))
             });
             if crowded {
