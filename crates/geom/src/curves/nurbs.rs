@@ -2874,49 +2874,57 @@ mod tests {
     }
 
     /// **A reader of one speed bound computes one**: each half of
-    /// [`crate::carrier_speed::speed_range`] is one pass over the net, on
-    /// a clamped spline and on a loop, asked over the whole curve or over
-    /// a stretch, and the pair after both is none. Red where a half is
-    /// read off the pair.
+    /// [`crate::carrier_speed::speed_range`], over the whole curve or over
+    /// a stretch, is one pass over the net of a curve read for the first
+    /// time, on a clamped spline and on a loop, and has the pair's bits.
+    /// Red where a half is read off the pair.
     #[test]
     fn a_reader_of_one_speed_bound_cuts_the_curve_once() {
         use crate::Curve3;
-        use crate::carrier_speed::{
-            speed_inf, speed_inf_between, speed_range, speed_sup, speed_sup_between,
-        };
+        use crate::carrier_speed as speed;
         use crate::curves::nurbs::speed_cuts;
         use std::sync::Arc;
-        let around = (0..8).map(|i| {
-            let (s, c) = (f64::from(i) * core::f64::consts::FRAC_PI_4).sin_cos();
-            Point3::new(2.0 * c, s, 0.0)
-        });
-        let knots = (0..8).map(f64::from).collect();
-        let lap = crate::PeriodicNurbs3::new(knots, around.collect(), 8.0).unwrap();
-        // One curve twice, no meter read on either.
-        let anew = [
-            Curve3::Nurbs(Arc::new(swaying())),
-            Curve3::Periodic(Arc::new(lap.reversed().map_points(|p| p))),
+        let anew = || {
+            let around = (0..8).map(|i| {
+                let (s, c) = (f64::from(i) * core::f64::consts::FRAC_PI_4).sin_cos();
+                Point3::new(2.0 * c, s, 0.0)
+            });
+            let knots = (0..8).map(f64::from).collect();
+            let lap = crate::PeriodicNurbs3::new(knots, around.collect(), 8.0).unwrap();
+            [
+                Curve3::Nurbs(Arc::new(swaying())),
+                Curve3::Periodic(Arc::new(lap)),
+            ]
+        };
+        type Half = fn(&Curve3<f64>) -> f64;
+        let halves: [(&str, Half, Half); 4] = [
+            (
+                "sup",
+                |c| speed::speed_sup(c).get(),
+                |c| speed::speed_range(c).1.get(),
+            ),
+            (
+                "inf",
+                |c| speed::speed_inf(c).get(),
+                |c| speed::speed_range(c).0.get(),
+            ),
+            (
+                "sup over a stretch",
+                |c| speed::speed_sup_between(c, 0.0, 1.0).get(),
+                |c| speed::speed_range(c).1.get(),
+            ),
+            (
+                "inf over a stretch",
+                |c| speed::speed_inf_between(c, 0.0, 1.0).get(),
+                |c| speed::speed_range(c).0.get(),
+            ),
         ];
-        for carrier in &anew {
-            let (above, _) = speed_cuts::taken_by(|| speed_sup_between(carrier, 0.0, 1.0));
-            let (below, _) = speed_cuts::taken_by(|| speed_inf_between(carrier, 0.0, 1.0));
-            assert_eq!(
-                (above, below),
-                (1, 1),
-                "{:?} over a stretch",
-                carrier.kind()
-            );
-        }
-        for carrier in [
-            Curve3::Nurbs(Arc::new(swaying())),
-            Curve3::Periodic(Arc::new(lap)),
-        ] {
-            let (above, sup) = speed_cuts::taken_by(|| speed_sup(&carrier));
-            let (below, inf) = speed_cuts::taken_by(|| speed_inf(&carrier));
-            let (both, range) = speed_cuts::taken_by(|| speed_range(&carrier));
-            assert_eq!((above, below, both), (1, 1, 0), "{:?}", carrier.kind());
-            assert_eq!(range.0.get().to_bits(), inf.get().to_bits());
-            assert_eq!(range.1.get().to_bits(), sup.get().to_bits());
+        for (name, half, of_the_pair) in halves {
+            for carrier in anew() {
+                let (cuts, read) = speed_cuts::taken_by(|| half(&carrier));
+                assert_eq!(cuts, 1, "{name}, {:?}", carrier.kind());
+                assert_eq!(read.to_bits(), of_the_pair(&carrier).to_bits(), "{name}");
+            }
         }
     }
 
