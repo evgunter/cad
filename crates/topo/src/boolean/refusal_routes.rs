@@ -460,7 +460,7 @@ pub enum Coincide {
     /// passes only beside an end the face records; a vertex definitely
     /// inside it is a crossing the declared-cover arm refuses.
     VertexOnCoveredFace,
-    /// Whether a curved edge of one solid lies in, grazes or misses the
+    /// Whether an edge of one solid lies in, grazes or misses the
     /// plane of a face of the other: every verdict passes.
     EdgeOnPlane,
     /// Whether a straight edge of one solid clears a curved face of the
@@ -564,7 +564,7 @@ impl Coincide {
                  section that plane cuts in a face at the vertex"
             }
             Self::EdgeOnPlane => {
-                "whether a curved edge of one solid lies in, grazes or misses the plane of a face \
+                "whether an edge of one solid lies in, grazes or misses the plane of a face \
                  of the other"
             }
             Self::EdgeOnCurvedFace => {
@@ -1051,8 +1051,8 @@ pub enum SelfCheck {
     /// margin decided a sign a norm cannot take. No caller's extent
     /// reads negative, so no declaration or move of the parts reads it.
     Normals,
-    /// Which way a ring run on a curved face turns
-    /// (`LoopWindingRead::RingRun`).
+    /// Which way a ring run on a curved face turns, read by a path to its
+    /// chord (`chord_join::path_island_winding`).
     RingWinding,
     /// Which way a one-vertex seam edge runs against its partner
     /// (`ZipRead::Sense`, `zip::one_vertex_sense`): the two
@@ -1348,10 +1348,11 @@ impl BooleanDecision {
         }
     }
 
-    /// The decision the planar lane escalates a curved edge's coincidence
-    /// with a face's plane on (a pose rung read in band against the plane:
-    /// its plane parallel to the face's at an offset in band, its belly
-    /// grazing it), with what the door read of the declaration ahead of it.
+    /// The decision the planar lane escalates an edge's coincidence with a
+    /// face's plane on (a pose rung read in band against the plane: a
+    /// straight edge running along it, a curved one's plane parallel to it
+    /// at an offset in band or its belly grazing it), with what the door read
+    /// of the declaration ahead of it.
     pub(crate) const fn of_plane_coincidence(read: DeclarationRead) -> Self {
         Self::Coincidence(Coincide::EdgeOnPlane, read)
     }
@@ -2093,7 +2094,7 @@ pub(in crate::boolean) mod tests {
                  section that plane cuts in a face at the vertex"
             }
             Coincide::EdgeOnPlane => {
-                "whether a curved edge of one solid lies in, grazes or misses the plane of a face \
+                "whether an edge of one solid lies in, grazes or misses the plane of a face \
                  of the other"
             }
             Coincide::EdgeOnCurvedFace => {
@@ -3025,6 +3026,11 @@ pub(in crate::boolean) mod tests {
                 false,
             ),
             (
+                pose(PoseRung::AxisParallel),
+                "whether a straight edge runs along the plane that cuts it",
+                false,
+            ),
+            (
                 pose(PoseRung::BellyGraze),
                 "whether a plane cuts a curved edge, grazes it or misses it",
                 false,
@@ -3075,7 +3081,7 @@ pub(in crate::boolean) mod tests {
                     );
                     assert!(
                         boolean.starts_with(
-                            "whether a curved edge of one solid lies in, grazes or misses the \
+                            "whether an edge of one solid lies in, grazes or misses the \
                              plane of a face of the other is undecided: "
                         ) && !boolean.contains("declare"),
                         "{fault:?}: the sweep reads no declaration ahead of it: {boolean}"
