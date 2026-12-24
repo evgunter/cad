@@ -28,7 +28,7 @@ it by reading and closed that site: the parameter is `OnCarrier::On`'s now.
 
 Six production sites take a seed:
 
-- `geom-brep` `curve_pair/pose.rs`, `foot`, whose result about nine readers in
+- `geom-brep` `curve_pair/pose.rs`, `foot`, whose result several readers in
   that file take on;
 - `curve_pair/pose/window.rs`, `along_b`;
 - `curve_pair/span.rs`, `Span::beside`;
@@ -43,5 +43,4 @@ sort in `a-foot-taken-for-a-seed-or-a-place-logs-its-search` has it.
 
 `Foot::seed` returns a place of a type of its own, `Sought` or one like it,
 that a search can start from and a curve can be evaluated at, with no way to a
-storable parameter but a reading. Its size is mostly `curve_pair`'s, so it
-waits for the open PRs on `pose.rs` (#10340, #10287) to land.
+storable parameter but a reading. Its size is mostly `curve_pair`'s.
