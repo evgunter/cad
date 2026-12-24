@@ -5395,6 +5395,9 @@ mod tests {
         let depth = |size| read(-0.01, 1.0, size).map(|d| d.open.map(super::RanOut::allowed));
         assert_eq!(depth(4096), Ok(None), "tightened through");
         assert_eq!(depth(130), Ok(Some(130)), "certified, and short of it");
+        // 511 cuts make its 512 pieces: the last of them settles it.
+        assert_eq!(depth(511), Ok(None), "settled as the pieces ran out");
+        assert_eq!(depth(510), Ok(Some(510)), "one piece short");
     }
 
     /// **A face's inside reading says which of its two stops it met.** The
