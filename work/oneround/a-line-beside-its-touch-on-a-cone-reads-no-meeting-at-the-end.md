@@ -2,10 +2,11 @@
 id: a-line-beside-its-touch-on-a-cone-reads-no-meeting-at-the-end
 kind: issue
 title: A line touching a cone beside a span end that stands on it reads the touch inside and no meeting at that end: a cone has no run reading
-status: review
+status: closed
 priority: P1
 cost: M
 opened: 2026-12-23
+closed: 2026-12-24
 pr: 10698
 ---
 
@@ -23,6 +24,12 @@ On a cylinder and a sphere the same spans answer the end's meeting (`curve_face:
 
 It is a reading's answer. No body is known whose result it moves: a touch that a curved face holds refuses in the Boolean with no declared cover.
 
-## What would close it
+## What closed it
 
-A cone's `implicit_residual` is its elevation, `ρ·cos α − z·sin α`. The distance `ρ` from the axis is convex along a line and the height `z` is affine, so the elevation is convex too on one nappe. The rule that reads a line's run on a cylinder and a sphere (`carrier_distance::ConvexLine`: the ends, and the run's least point) then holds here, given the line's least elevation over the run in closed form. `between` already reads a cone by `height` and `cone_reach`. A conic's run on a cone would need the walk of its pieces with that reach.
+`carrier_distance::ConvexLine` has a cone arm (`ConeLine`), so every reader of a line's run reads a cone. From one nappe the elevation is convex along a line: greatest at an end, least at one point in closed form. A run across the plane through the apex is split where the line crosses it.
+
+**Nothing is refused for standing at the apex.** The sides of that split are read without asking which nappe either is on, since the line leaves the plane at its own rate both ways.
+
+**It moves Booleans, against what is said above.** An end joined to its crossing by a run is read through the face's boundary along that run (`topo::boolean::face_reading::joined_on_face`), and that reading had no foot and no reach on a cone, so it refused wherever a joined end now stood. `carrier_distance::foot` and `carrier_distance::reach_over` give it both, the reach being read over the run, since a cone's shrinks to nothing at its apex. A run whose boundary meeting lies between the root and the end refuses, as on every other surface: `work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`.
+
+A conic's or a spline's run on a cone is still unread: `a-conics-run-on-a-cone-is-read-by-its-chord-alone`.

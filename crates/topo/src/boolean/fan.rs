@@ -414,7 +414,8 @@ pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
 
 /// **Whether two cones share their apex**: the apexes' gap
 /// (a length) decided in the band under the caller's `reading`: the
-/// faces' section (`FanRead::ShareApex`) or the germs' join. The one home
+/// faces' section (`FanRead::ShareApex`, and `GermJoinRead::ConesShareApex`
+/// where a germ rides it) or the germs' join. The one home
 /// of the question, which the section certificate's cone pair and both
 /// of the join's cone-pair readings ask. It lives beside the fan arms
 /// because a shared apex is what makes two cone faces' sectors fans of
