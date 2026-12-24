@@ -7,10 +7,11 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::{Curve3, Surface};
+use geom_core::canonical_form::CanonicalSurface;
 use geom_core::interval::certification::Certification as _;
 use geom_core::spline::compose::patch::{PatchComposite, PatchSpans, canonical_patch_composite};
 use geom_core::spline::compose::{
-    CanonicalSurface, CurveCertData, ImplicitSurface, canonical_composite, implicit_composite,
+    CurveCertData, ImplicitSurface, canonical_composite, implicit_composite,
 };
 use geom_core::spline::{KnotVector, TensorCoeffs};
 use geom_core::test_support::RawEnds as _;
@@ -127,7 +128,7 @@ fn from_the_end(s: &Surface<f64>, c: &Curve3<f64>, end: SpanEnd, t: f64) -> f64 
         Curve3::Line(_) => 1.0,
         _ => 1.0 + along * along,
     };
-    horner(&n, along) / w.powi(power)
+    horner(&n.0, along) / w.powi(power)
 }
 
 /// The Bernstein composites along the line through `p` and `q`, at the

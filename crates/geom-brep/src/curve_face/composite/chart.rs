@@ -5,7 +5,7 @@
 //! walk's duals included, so it sits outside the certification module.
 
 use geom::Surface;
-use geom_core::spline::compose::CanonicalSurface;
+use geom_core::canonical_form::CanonicalSurface;
 use geom_core::{Point3, Real, Vec3};
 
 use super::CompositeRefusal;

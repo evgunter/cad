@@ -181,9 +181,9 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
+use geom_core::canonical_form::CanonicalSurface;
 use geom_core::k_stats::{Replayable, decide, run_replayable};
 use geom_core::predicate::{Band, BandError};
-use geom_core::spline::compose::CanonicalSurface;
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{
     CertifiedEnclosure, Decide, Decided, Indeterminate, InfSpeed, Margin, Point2, Point3, Real,
@@ -4790,8 +4790,8 @@ mod span_memo {
     use crate::memo::Words;
     use geom::NurbsCurve3;
     use geom_core::Interval;
+    use geom_core::canonical_form::CanonicalSurface;
     use geom_core::spline::KnotVector;
-    use geom_core::spline::compose::CanonicalSurface;
 
     pub(super) type Spans = Result<Vec<projected::SpanHull>, PcurveCertifyError>;
 
@@ -19662,8 +19662,8 @@ mod limb2_memo_rows {
         use geom::NurbsCurve3;
         use geom_core::CertifiedEnclosure as _;
         use geom_core::Interval;
+        use geom_core::canonical_form::CanonicalSurface;
         use geom_core::spline::KnotVector;
-        use geom_core::spline::compose::CanonicalSurface;
         let band = Band::new(1e-9, 1e-8).unwrap();
         let (c, s) = rim(1.25);
         let round = || {

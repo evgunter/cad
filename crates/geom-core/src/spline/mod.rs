@@ -74,8 +74,8 @@ pub use algebra::{CurvePlan, KnotAlgebraError, RemovalStep, RingRefinement};
 pub use blossom::{BlossomError, SpanRow, diagonal_in_span, restrict_segment};
 pub use built::{Built, Fact};
 pub use compose::{
-    BernsteinSpans, CanonicalSurface, ComposeError, ComposedCurve, ComposedSpans, CompositeForm,
-    CurveCertData, ImplicitSurface, TorusPose,
+    BernsteinSpans, ComposeError, ComposedCurve, ComposedSpans, CompositeForm, CurveCertData,
+    ImplicitSurface,
 };
 pub use derivative::{
     AreaSlopes, AxisCut, CellAxis, CellBlock, CellFirstQuotients, CellMeasureQuotients,

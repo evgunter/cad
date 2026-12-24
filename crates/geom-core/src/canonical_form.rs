@@ -1,0 +1,342 @@
+//! **The canonical implicit forms, each written once**: a plane,
+//! cylinder, sphere, cone or torus in its own chart frame
+//! ([`CanonicalSurface`]), composed with a carrier written in that frame.
+//!
+//! A form is a polynomial in the point `q`, and a carrier's coordinates
+//! are functions of its parameter in whatever basis the reader holds them
+//! ([`Along`]): Bernstein rows, a patch's cells, powers of a parameter. A
+//! reader brings its carrier's channels to [`CanonicalSurface::along`], or
+//! the squares a form is made of to the form's own function
+//! ([`torus_by_centre`]). How those inputs are formed is the reader's,
+//! since that is where its conditioning lies: an offset taken from a
+//! near point, a square read without dependence.
+//!
+//! # Weights
+//!
+//! A rational carrier `q = (x, y, z)/w` is read by its homogeneous
+//! channels. The form's numerator is then its polynomial with each term
+//! raised to the form's degree by powers of `w`, and its denominator is
+//! that power: `w` on the plane, `w²` on the quadrics, `w⁴` on the torus.
+//!
+//! # The torus has two associations
+//!
+//! With `W` the weight:
+//!
+//! - **by the centre** ([`torus_by_centre`]),
+//!   `(|q|² + (R² − r²)W²)² − 4R²·(x² + y²)·W²`. Its terms are of size
+//!   `R⁴` by the tube and small near the centre, so it is the narrow one
+//!   near the axis of a horn or a fat ring.
+//! - **by the tube** ([`torus_by_tube`]), `A² + 4R²·(z² − r²W²)·W²` with
+//!   `A = |q|² − (R² + r²)W²`. By the tube its terms are of size `(2Rr)²`,
+//!   the size the form itself has there, so it is narrower by about
+//!   `(R/r)²`, and wider near the axis, where they are `R⁴`. `A` may be
+//!   formed about a point of the tube's core ([`TorusPose::Core`]), which
+//!   keeps `|q|²` itself from entering at the size of `R²`.
+//!
+//! They are one polynomial, so the choice decides nothing. It is the
+//! reader's, by name, at its call.
+//!
+//! # A further kind
+//!
+//! It is a variant of [`CanonicalSurface`], a function beside the others
+//! here, and an arm of [`CanonicalSurface::along`]: every reader of
+//! `along` then has it.
+
+use crate::interval::Interval;
+use crate::real::Real;
+
+/// **A polynomial along a carrier, in some basis, with coefficients at the
+/// scalar `S`.** An implementor's operations are those of the functions it
+/// stands for: the sum's value at a parameter is the sum of the values,
+/// and the product's their product, exactly in the reals and enclosed or
+/// rounded as `S` does it. So a form written over them is the form's value
+/// along the carrier.
+///
+/// The operands of a sum or a difference are of one degree in the weight
+/// (module docs), so a basis whose rows are as long as their degree adds
+/// rows of one length.
+pub trait Along<S>: Clone {
+    /// `self + other`.
+    #[must_use]
+    fn plus(&self, other: &Self) -> Self;
+    /// `self − other`.
+    #[must_use]
+    fn minus(&self, other: &Self) -> Self;
+    /// `self · other`.
+    #[must_use]
+    fn times(&self, other: &Self) -> Self;
+    /// `self²`, read as a square where the basis can.
+    #[must_use]
+    fn squared(&self) -> Self;
+    /// `c · self`.
+    #[must_use]
+    fn scaled(&self, c: S) -> Self;
+}
+
+/// An analytic implicit surface in its own **canonical chart frame** —
+/// origin at the chart's origin, apex or centre, the axis along the
+/// third coordinate — with its scalars at `S`: as certification
+/// enclosures, a chart whose radius or angle is itself a bracket composes
+/// without being refused as a widened family
+/// ([`ImplicitSurface`](crate::spline::compose::ImplicitSurface) takes
+/// exact `f64` structure). The carrier composed with it is written in
+/// that frame.
+#[derive(Clone, Copy, Debug)]
+pub enum CanonicalSurface<S = Interval> {
+    /// `f = z` (metres): the plane `z = 0`.
+    Plane,
+    /// `f = x² + y² − R²` (metres²).
+    Cylinder {
+        /// The radius `R`.
+        radius: S,
+    },
+    /// `f = x² + y² + z² − r²` (metres²).
+    Sphere {
+        /// The radius `r`.
+        radius: S,
+    },
+    /// `f = cos²α·(x² + y²) − sin²α·z²` (metres²): the double cone of
+    /// half-angle `α` about the third axis, apex at the origin.
+    Cone {
+        /// `cos²α`.
+        cos2: S,
+        /// `sin²α`.
+        sin2: S,
+    },
+    /// `f = (x² + y² + z² + R² − r²)² − 4R²·(x² + y²)` (metres⁴), which
+    /// factors as `((ρ − R)² + z² − r²)·((ρ + R)² + z² − r²)`.
+    Torus {
+        /// The major radius `R`.
+        major: S,
+        /// The minor radius `r`.
+        minor: S,
+    },
+}
+
+/// **How a carrier is posed against the canonical torus** (module docs):
+/// which association its form is read in, and about which point. Every
+/// pose is the same polynomial, so it decides nothing; it picks the
+/// association whose terms are the smaller on the carrier.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TorusPose {
+    /// By the centre ([`torus_by_centre`]).
+    Centre,
+    /// By the tube ([`torus_by_tube`]), about the torus's centre.
+    Tube,
+    /// By the tube, about an exact point `k = (k_x, k_y, 0)`: with
+    /// `q = k + p`, `A = C + 2k·p + |p|²`, `C = |k|² − R² − r²`. With `k`
+    /// on the tube's core near the carrier no term of the form is larger
+    /// than `R²·r²`, and only `C` carries `k`'s distance from the core.
+    Core([f64; 2]),
+}
+
+impl TorusPose {
+    /// **The pose of one span**, of the centre's and the core's, read
+    /// from its own `f64` control data:
+    /// `g` its weighted coordinate rows in the torus's frame and `w` its
+    /// weight row. At the span's middle control ratio `q`, `k` is `q`
+    /// pushed to radius `R` in its meridian plane, and the span is posed
+    /// about `k` where the terms there are the smaller, each read as the
+    /// sum of its terms' magnitudes: about the core
+    /// `(|C| + 2|k·p| + |p|²)² + 4R²(p_z² + r²)`, about the centre
+    /// `(|q|² + |R² − r²|)² + 4R²ρ²`. On a thin tube far from the axis the
+    /// core's are of size `R²r²` and the centre's `R⁴`; near the axis (a
+    /// horn's or a spindle's apex, a fat ring's inner equator) the
+    /// centre's are the smaller. Off the meridian planes (`q` on the
+    /// axis) and on data that is not finite, the centre. A schedule's
+    /// reading: any pose is the same form.
+    #[must_use]
+    pub fn of(g: [&[f64]; 3], w: &[f64], (major, minor): (f64, f64)) -> Self {
+        let m = w.len() / 2;
+        let (Some(&wm), Some(&x), Some(&y), Some(&z)) =
+            (w.get(m), g[0].get(m), g[1].get(m), g[2].get(m))
+        else {
+            return Self::Centre;
+        };
+        let q = [x / wm, y / wm, z / wm];
+        let rho2 = q[0].powi(2) + q[1].powi(2);
+        let rho = rho2.sqrt();
+        if !(rho > 0.0 && rho.is_finite() && q[2].is_finite() && major.is_finite()) {
+            return Self::Centre;
+        }
+        let k = [major * q[0] / rho, major * q[1] / rho];
+        let p = [q[0] - k[0], q[1] - k[1], q[2]];
+        let (r2, big2) = (minor.powi(2), major.powi(2));
+        let p2 = p[0].powi(2) + p[1].powi(2) + p[2].powi(2);
+        let c = k[0].powi(2) + k[1].powi(2) - big2 - r2;
+        let dot = 2.0 * (k[0] * p[0] + k[1] * p[1]);
+        let core = (c.abs() + dot.abs() + p2).powi(2) + 4.0 * big2 * (p[2].powi(2) + r2);
+        let centre = (rho2 + q[2].powi(2) + (big2 - r2).abs()).powi(2) + 4.0 * big2 * rho2;
+        if core < centre {
+            Self::Core(k)
+        } else {
+            Self::Centre
+        }
+    }
+}
+
+/// `radial − R²·W²`, `radial = x² + y²`.
+fn cylinder<S: Real, P: Along<S>>(radius: S, radial: &P, w2: &P) -> P {
+    radial.minus(&w2.scaled(radius.powi(2)))
+}
+
+/// `norm2 − r²·W²`, `norm2 = |q|²`.
+fn sphere<S: Real, P: Along<S>>(radius: S, norm2: &P, w2: &P) -> P {
+    norm2.minus(&w2.scaled(radius.powi(2)))
+}
+
+/// `cos²α·radial − sin²α·z2`, `radial = x² + y²` and `z2 = z²`.
+fn cone<S: Real, P: Along<S>>((cos2, sin2): (S, S), radial: &P, z2: &P) -> P {
+    radial.scaled(cos2).minus(&z2.scaled(sin2))
+}
+
+/// **The torus's form by its centre** (module docs):
+/// `(norm2 + (R² − r²)·W²)² − 4R²·radial·W²`, of `norm2 = |q|²`,
+/// `radial = x² + y²` and the weight's square.
+#[must_use]
+pub fn torus_by_centre<S: Real, P: Along<S>>(
+    (major, minor): (S, S),
+    norm2: &P,
+    radial: &P,
+    w2: &P,
+) -> P {
+    let shifted = norm2.plus(&w2.scaled(major.powi(2) - minor.powi(2)));
+    shifted
+        .squared()
+        .minus(&radial.times(w2).scaled(four_major2(major)))
+}
+
+/// **The torus's form by its tube** (module docs):
+/// `A² + 4R²·(z² − r²·W²)·W²`, of `excess = A = |q|² − (R² + r²)·W²`,
+/// `z2 = z²` and the weight's square.
+fn torus_by_tube<S: Real, P: Along<S>>((major, minor): (S, S), excess: &P, z2: &P, w2: &P) -> P {
+    let axial = z2.minus(&w2.scaled(minor.powi(2)));
+    excess
+        .squared()
+        .plus(&axial.times(w2).scaled(four_major2(major)))
+}
+
+fn four_major2<S: Real>(major: S) -> S {
+    S::from_f64(4.0) * major.powi(2)
+}
+
+impl<S: Real> CanonicalSurface<S> {
+    /// **The form along a carrier**, as its numerator and its denominator
+    /// (module docs): `[x, y, z]` the carrier's homogeneous channels in
+    /// the chart frame and `w` its weight, all of one degree. Only a torus
+    /// reads `pose`.
+    #[must_use]
+    pub fn along<P: Along<S>>(&self, [x, y, z]: [&P; 3], w: &P, pose: TorusPose) -> (P, P) {
+        let radial = || x.squared().plus(&y.squared());
+        match *self {
+            Self::Plane => (z.clone(), w.clone()),
+            Self::Cylinder { radius } => {
+                let w2 = w.squared();
+                (cylinder(radius, &radial(), &w2), w2)
+            }
+            Self::Sphere { radius } => {
+                let w2 = w.squared();
+                (sphere(radius, &radial().plus(&z.squared()), &w2), w2)
+            }
+            Self::Cone { cos2, sin2 } => (cone((cos2, sin2), &radial(), &z.squared()), w.squared()),
+            Self::Torus { major, minor } => {
+                let radii = (major, minor);
+                let (w2, z2) = (w.squared(), z.squared());
+                let num = match pose {
+                    TorusPose::Centre => {
+                        let radial = radial();
+                        torus_by_centre(radii, &radial.plus(&z2), &radial, &w2)
+                    }
+                    TorusPose::Tube => {
+                        let sum = major.powi(2) + minor.powi(2);
+                        let excess = radial().plus(&z2).minus(&w2.scaled(sum));
+                        torus_by_tube(radii, &excess, &z2, &w2)
+                    }
+                    TorusPose::Core(k) => {
+                        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                        //   selection: the torus pose's core anchor (TorusPose::Core), an exact
+                        //   point the caller read from the carrier's f64 data; the form is the
+                        //   same polynomial about any point, at every valuation
+                        let [kx, ky] = [S::from_f64(k[0]), S::from_f64(k[1])];
+                        let (px, py) = (x.minus(&w.scaled(kx)), y.minus(&w.scaled(ky)));
+                        let two = S::from_f64(2.0);
+                        let dot = px.scaled(two * kx).plus(&py.scaled(two * ky));
+                        let c = kx.powi(2) + ky.powi(2) - major.powi(2) - minor.powi(2);
+                        let p2 = px.squared().plus(&py.squared()).plus(&z2);
+                        let excess = w2.scaled(c).plus(&dot.times(w)).plus(&p2);
+                        torus_by_tube(radii, &excess, &z2, &w2)
+                    }
+                };
+                (num, w2.squared())
+            }
+        }
+    }
+}
+
+/// **A polynomial in the powers of a parameter `s`**, `Σ_j c_j·s^j`, its
+/// coefficients from the constant up. Along it a form's coefficients are
+/// the form's Taylor coefficients at `s = 0`. A sum pads the shorter
+/// operand with zeros.
+#[derive(Clone, Debug)]
+pub struct Powers<T>(pub Vec<T>);
+
+impl<T: Real> Powers<T> {
+    /// The coefficient of `s^j`: zero past the last one held.
+    #[must_use]
+    pub fn at(&self, j: usize) -> T {
+        self.0.get(j).copied().unwrap_or_else(T::zero)
+    }
+
+    fn zip(&self, other: &Self, op: impl Fn(T, T) -> T) -> Self {
+        let n = self.0.len().max(other.0.len());
+        Self((0..n).map(|j| op(self.at(j), other.at(j))).collect())
+    }
+}
+
+/// Each coefficient is the scalar's own: a real at `f64`, an enclosure of
+/// the Taylor coefficient at an interval scalar.
+impl<T: Real> Along<T> for Powers<T> {
+    fn plus(&self, other: &Self) -> Self {
+        self.zip(other, |a, b| a + b)
+    }
+
+    fn minus(&self, other: &Self) -> Self {
+        self.zip(other, |a, b| a - b)
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        let mut out = vec![T::zero(); (self.0.len() + other.0.len()).saturating_sub(1)];
+        for (i, &a) in self.0.iter().enumerate() {
+            for (j, &b) in other.0.iter().enumerate() {
+                out[i + j] = out[i + j] + a * b;
+            }
+        }
+        Self(out)
+    }
+
+    /// Each square `c_i²` is read as one, and each cross term once and
+    /// doubled.
+    fn squared(&self) -> Self {
+        let n = self.0.len();
+        Self(
+            (0..(2 * n).saturating_sub(1))
+                .map(|k| {
+                    let cross = (k.saturating_sub(n - 1)..k.div_ceil(2))
+                        .map(|i| self.0[i] * self.0[k - i])
+                        .reduce(|sum, term| sum + term)
+                        .map(|sum| sum + sum);
+                    let square = k.is_multiple_of(2).then(|| self.0[k / 2].powi(2));
+                    match (cross, square) {
+                        (Some(cross), Some(square)) => cross + square,
+                        (Some(one), None) | (None, Some(one)) => one,
+                        (None, None) => T::zero(),
+                    }
+                })
+                .collect(),
+        )
+    }
+
+    fn scaled(&self, c: T) -> Self {
+        Self(self.0.iter().map(|&a| c * a).collect())
+    }
+}

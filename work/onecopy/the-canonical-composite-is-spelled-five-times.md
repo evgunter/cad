@@ -39,3 +39,28 @@ Done when the canonical forms and the polynomial arithmetic over them
 live in one home that each of the five reads (or each remaining copy
 says in-file why it cannot), with a row comparing the copies on one
 pose per kind until they are one.
+
+## The home, and what is left (PR 10360)
+
+The forms are written once in `geom_core::canonical_form`, over a small
+trait (`Along`) that each basis implements. Its readers:
+`canonical_composite`, `CanonicalSurface::piece_rows`,
+`canonical_patch_composite` (and through it
+`pair_section/spline_implicit/curved.rs`'s `hull`), `end_root`'s
+`composite` and `LineTorusQuartic`. The row that holds every spelling to
+the others is `curve_face::one_form_rows`.
+
+Of the five above, 2 and 5 are done, and of 3 the torus. 4 is gone: the
+circle × torus walk steps a distance, and the torus along a conic is
+`implicit.rs`'s `ConicTorusForm`.
+
+What stays apart, and is held by that row alone:
+
+- `implicit_residual` is a length, a factor of the form and not the form.
+- The line's quadratics against a wall, a sphere and a cone
+  (`line_quadric`) are formed from cross and dot products about the
+  line's own datum, which no channel of the carrier gives.
+
+Left to do: `ssi/residual.rs`'s `ImplicitForm::value`, `implicit_composite`
+(its cone and torus arms have no production caller), and `implicit.rs`'s
+`ConicForm` and `ConicTorusForm`. The second PR of this row takes them.

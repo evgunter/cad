@@ -19,6 +19,7 @@ use super::circle_roots::{CircleRoots, DoorRefusal};
 use crate::curve_pair::MeetFault;
 use crate::quartic::{QuarticRoots, depressed_quartic_roots, quadratic_roots};
 use crate::roots::{RootRefusal, Roots, Unsettled};
+use geom_core::canonical_form::{Along as _, Powers, torus_by_centre};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
@@ -841,8 +842,6 @@ impl<T: Decide> LineTorusQuartic<T> {
             origin: center,
             dir: axis,
         } = torus;
-        let two = T::from_f64(2.0);
-        let four = T::from_f64(4.0);
         let w0 = q - center;
         let e = d.get().dot(axis.get());
         let shift = w0.dot(d.get());
@@ -850,14 +849,20 @@ impl<T: Decide> LineTorusQuartic<T> {
         // the line's distance from the centre and its axial part is the
         // height at the line's closest approach.
         let perp = w0 - d.get() * shift;
-        let m = perp.norm_squared();
-        let n = perp.dot(axis.get());
-        let rr = major_radius.powi(2);
-        let big_m = m + rr - minor_radius.powi(2);
+        // About that approach `|q|² = y² + |perp|²`, the direction unit,
+        // and the height is `e·y + perp·â`.
+        let norm2 = Powers(vec![perp.norm_squared(), T::zero(), T::one()]);
+        let height = Powers(vec![perp.dot(axis.get()), e]);
+        let radial = norm2.minus(&height.squared());
+        let one = Powers(vec![T::one()]);
+        // By the centre: the line's closest approach is anywhere, so its
+        // terms are not the tube's size, and by the axis of a fat ring the
+        // tube's association is the wider.
+        let quartic = torus_by_centre((major_radius, minor_radius), &norm2, &radial, &one);
         Self {
-            p: two * big_m - four * rr * (T::one() - e.powi(2)),
-            q_hat: T::from_f64(8.0) * rr * e * n,
-            s: big_m.powi(2) - four * rr * (m - n.powi(2)),
+            p: quartic.at(2),
+            q_hat: quartic.at(1),
+            s: quartic.at(0),
             shift,
         }
     }

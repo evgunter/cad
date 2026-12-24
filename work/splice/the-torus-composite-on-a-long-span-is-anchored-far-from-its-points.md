@@ -10,7 +10,7 @@ cost: M
 
 Filed by PR 8520's fix pass (SPLICE, from the dual review of the torus composite's re-pose).
 
-**Finding.** The torus composite is posed per span (`geom_core::spline::compose::TorusPose::of`, read by `canonical_composite` and by `CanonicalSurface::piece_rows`). Its core anchor `k` is the span's middle control ratio pushed to radius `R`. That makes the numerator's terms of size `R²r²` only on a span short against the tube. A circle's net is in quarter-turn spans. For such a span the middle control ratio is a control point off the arc (at radius `√2·R` for a degree-2 quarter arc), so `|p|` is about `0.4R` to `0.7R` from `k`. The core pose then buys little over the centre pose. Limb 2's enclosure alone at ε 1e-12 (f64 bound, m; the same at `Interval` stalls):
+**Finding.** The torus composite is posed per span (`geom_core::canonical_form::TorusPose::of`, read by `canonical_composite` and by `CanonicalSurface::piece_rows`). Its core anchor `k` is the span's middle control ratio pushed to radius `R`. That makes the numerator's terms of size `R²r²` only on a span short against the tube. A circle's net is in quarter-turn spans. For such a span the middle control ratio is a control point off the arc (at radius `√2·R` for a degree-2 quarter arc), so `|p|` is about `0.4R` to `0.7R` from `k`. The core pose then buys little over the centre pose. Limb 2's enclosure alone at ε 1e-12 (f64 bound, m; the same at `Interval` stalls):
 
 | ring (R, r), placement | carrier | bound |
 |---|---|---|

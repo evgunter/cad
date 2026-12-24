@@ -7,7 +7,8 @@
 //! The forms are [`CanonicalSurface`]'s; [`super::compose`] composes
 //! the same forms over a curve's every span in certification arithmetic.
 
-use super::compose::{CanonicalSurface, TorusPose};
+use super::derivative::row_product;
+use crate::canonical_form::{Along, CanonicalSurface, TorusPose};
 use crate::real::Real;
 
 /// **What [`CanonicalSurface::piece_rows`] forms on one piece**: the
@@ -23,6 +24,66 @@ pub struct PieceRows<S> {
     /// coefficients are summed from: the magnitude their rounding scales
     /// with.
     pub terms: S,
+}
+
+/// A Bernstein row at the scalar `S`, `v`, with the magnitude row `m` of
+/// the terms it is summed from: `v`'s coefficients are the function's, and
+/// `m`'s bound every term they were summed from. Empty where a product
+/// passed the exact binomials' degree
+/// ([`super::derivative::row_product`]), and so is every row made from it.
+#[derive(Clone)]
+struct Row<S> {
+    v: Vec<S>,
+    m: Vec<S>,
+}
+
+impl<S: Real> Row<S> {
+    fn of(row: &[S]) -> Self {
+        Self {
+            v: row.to_vec(),
+            m: row.iter().map(|x| x.abs()).collect(),
+        }
+    }
+
+    /// `op`, a sum or a difference, whose magnitude is the operands' sum.
+    fn zip(&self, other: &Self, op: impl Fn(S, S) -> S) -> Self {
+        let zip = |a: &[S], b: &[S], op: &dyn Fn(S, S) -> S| {
+            a.iter().zip(b).map(|(x, y)| op(*x, *y)).collect()
+        };
+        Self {
+            v: zip(&self.v, &other.v, &op),
+            m: zip(&self.m, &other.m, &|x, y| x + y),
+        }
+    }
+}
+
+impl<S: Real> Along<S> for Row<S> {
+    fn plus(&self, other: &Self) -> Self {
+        self.zip(other, |x, y| x + y)
+    }
+
+    fn minus(&self, other: &Self) -> Self {
+        self.zip(other, |x, y| x - y)
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        let product = |a: &[S], b: &[S]| row_product(a, b).unwrap_or_default();
+        Self {
+            v: product(&self.v, &other.v),
+            m: product(&self.m, &other.m),
+        }
+    }
+
+    fn squared(&self) -> Self {
+        self.times(self)
+    }
+
+    fn scaled(&self, c: S) -> Self {
+        Self {
+            v: self.v.iter().map(|x| c * *x).collect(),
+            m: self.m.iter().map(|x| c.abs() * *x).collect(),
+        }
+    }
 }
 
 impl<S: Real> CanonicalSurface<S> {
@@ -62,88 +123,15 @@ impl<S: Real> CanonicalSurface<S> {
     /// (`work/nurbs/binomial-bernstein-product-and-blossom-have-two-homes-each.md`).
     #[must_use]
     pub fn piece_rows(&self, g: [&[S]; 3], w: &[S], pose: TorusPose) -> Option<PieceRows<S>> {
-        /// A row and the magnitude row of the terms it is summed from.
-        #[derive(Clone)]
-        struct Row<S> {
-            v: Vec<S>,
-            m: Vec<S>,
+        let ([x, y, z], w) = (g.map(Row::of), Row::of(w));
+        let (num, den) = self.along([&x, &y, &z], &w, pose);
+        if num.v.is_empty() || den.v.is_empty() {
+            return None;
         }
-        let of = |a: &[S]| Row {
-            v: a.to_vec(),
-            m: a.iter().map(|x| x.abs()).collect(),
-        };
-        let mul = |a: &Row<S>, b: &Row<S>| -> Option<Row<S>> {
-            Some(Row {
-                v: super::derivative::row_product(&a.v, &b.v)?,
-                m: super::derivative::row_product(&a.m, &b.m)?,
-            })
-        };
-        let both = |a: &Row<S>, b: &Row<S>, op: fn(S, S) -> S| Row {
-            v: a.v.iter().zip(&b.v).map(|(x, y)| op(*x, *y)).collect(),
-            m: a.m.iter().zip(&b.m).map(|(x, y)| *x + *y).collect(),
-        };
-        let add = |a: &Row<S>, b: &Row<S>| both(a, b, |x, y| x + y);
-        let sub = |a: &Row<S>, b: &Row<S>| both(a, b, |x, y| x - y);
-        let scale = |c: S, a: &Row<S>| Row {
-            v: a.v.iter().map(|x| c * *x).collect(),
-            m: a.m.iter().map(|x| c.abs() * *x).collect(),
-        };
-        let (gx, gy, gz, w) = (of(g[0]), of(g[1]), of(g[2]), of(w));
-        let radial = || Some(add(&mul(&gx, &gx)?, &mul(&gy, &gy)?));
-        let squares = || Some(add(&radial()?, &mul(&gz, &gz)?));
-        let w2 = || mul(&w, &w);
-        let (num, den) = match *self {
-            Self::Plane => (gz.clone(), w.v.clone()),
-            Self::Cylinder { radius } => {
-                let w2 = w2()?;
-                (sub(&radial()?, &scale(radius.powi(2), &w2)), w2.v)
-            }
-            Self::Sphere { radius } => {
-                let w2 = w2()?;
-                (sub(&squares()?, &scale(radius.powi(2), &w2)), w2.v)
-            }
-            Self::Cone { cos2, sin2 } => (
-                sub(&scale(cos2, &radial()?), &scale(sin2, &mul(&gz, &gz)?)),
-                w2()?.v,
-            ),
-            // Posed as the caller read the piece (`TorusPose::of`), as
-            // `compose` poses each span: the two are the same polynomial.
-            Self::Torus { major, minor } => {
-                let w2 = w2()?;
-                let r2 = minor.powi(2);
-                let four_r2 = S::from_f64(4.0) * major.powi(2);
-                let num = match pose {
-                    TorusPose::Centre => {
-                        let shifted = add(&squares()?, &scale(major.powi(2) - r2, &w2));
-                        sub(
-                            &mul(&shifted, &shifted)?,
-                            &scale(four_r2, &mul(&radial()?, &w2)?),
-                        )
-                    }
-                    TorusPose::Core(k) => {
-                        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
-                        //   selection: the torus pose's core anchor (TorusPose::Core), an exact
-                        //   point the caller read from the piece's f64 data; the form is the same
-                        //   polynomial about any point, at every valuation
-                        let k = [S::from_f64(k[0]), S::from_f64(k[1])];
-                        let shift = |gd: &Row<S>, kd: S| sub(gd, &scale(kd, &w));
-                        let (px, py) = (shift(&gx, k[0]), shift(&gy, k[1]));
-                        let two = S::from_f64(2.0);
-                        let dot = add(&scale(two * k[0], &px), &scale(two * k[1], &py));
-                        let c = k[0].powi(2) + k[1].powi(2) - major.powi(2) - r2;
-                        let p2 = add(&add(&mul(&px, &px)?, &mul(&py, &py)?), &mul(&gz, &gz)?);
-                        let a = add(&add(&scale(c, &w2), &mul(&dot, &w)?), &p2);
-                        let axial = sub(&mul(&gz, &gz)?, &scale(r2, &w2));
-                        add(&mul(&a, &a)?, &scale(four_r2, &mul(&axial, &w2)?))
-                    }
-                };
-                (num, mul(&w2, &w2)?.v)
-            }
-        };
         let terms = num.m.iter().copied().fold(S::zero(), S::max);
         Some(PieceRows {
             num: num.v,
-            den,
+            den: den.v,
             terms,
         })
     }
@@ -164,7 +152,7 @@ impl<S: Real> CanonicalSurface<S> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::super::compose::{CanonicalSurface, TorusPose};
+    use crate::canonical_form::{CanonicalSurface, TorusPose};
     use crate::interval::Interval;
     use crate::interval::certification::Certification;
     use crate::test_support::RawEnds as _;
@@ -218,7 +206,7 @@ mod tests {
                     let rho = (q[0].powi(2) + q[1].powi(2)).sqrt();
                     TorusPose::Core([major * q[0] / rho, major * q[1] / rho])
                 }
-                TorusPose::Core(_) => TorusPose::Centre,
+                TorusPose::Core(_) | TorusPose::Tube => TorusPose::Centre,
             };
             let (chosen, theirs) = (width(torus, points, pose), width(torus, points, other));
             assert!(

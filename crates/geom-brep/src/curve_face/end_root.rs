@@ -55,6 +55,7 @@
 //! sphere, a cone or a torus. Anything else is [`EndRootRefusal::NoLane`].
 
 use geom::{Curve3, Surface};
+use geom_core::canonical_form::{Along, CanonicalSurface, Powers};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
@@ -130,40 +131,6 @@ pub enum EndRootRefusal {
 /// window's length by less than the start's own rounding.
 const HALVINGS: u32 = 52;
 
-type Poly<T> = Vec<T>;
-
-fn add<T: Real>(a: &[T], b: &[T]) -> Poly<T> {
-    let n = a.len().max(b.len());
-    (0..n)
-        .map(|i| {
-            let x = a.get(i).copied().unwrap_or_else(T::zero);
-            let y = b.get(i).copied().unwrap_or_else(T::zero);
-            x + y
-        })
-        .collect()
-}
-
-fn scale<T: Real>(k: T, a: &[T]) -> Poly<T> {
-    a.iter().map(|&x| k * x).collect()
-}
-
-fn sub<T: Real>(a: &[T], b: &[T]) -> Poly<T> {
-    add(a, &scale(-T::one(), b))
-}
-
-fn mul<T: Real>(a: &[T], b: &[T]) -> Poly<T> {
-    if a.is_empty() || b.is_empty() {
-        return Vec::new();
-    }
-    let mut out = vec![T::zero(); a.len() + b.len() - 1];
-    for (i, &x) in a.iter().enumerate() {
-        for (j, &y) in b.iter().enumerate() {
-            out[i + j] = out[i + j] + x * y;
-        }
-    }
-    out
-}
-
 /// `Σ |c_j| s^j` over `js`.
 fn abs_terms<T: Real>(a: &[T], js: impl Iterator<Item = usize>, s: T) -> T {
     js.fold(T::zero(), |acc, j| {
@@ -180,8 +147,8 @@ fn pow<T: Real>(s: T, j: usize) -> T {
 /// whether that run reaches the span's far end, and the map back to the
 /// carrier's parameter.
 pub(super) struct Local<T: Real> {
-    x: [Poly<T>; 3],
-    w: Poly<T>,
+    x: [Powers<T>; 3],
+    w: Powers<T>,
     run: T,
     covers: bool,
     t_other: T,
@@ -231,8 +198,8 @@ pub(super) fn local<T: Decide>(
             let p = line.origin + line.dir.get() * t_end;
             let d = line.dir.get() * toward;
             Some(Local {
-                x: [vec![p.x, d.x], vec![p.y, d.y], vec![p.z, d.z]],
-                w: vec![T::one()],
+                x: [(p.x, d.x), (p.y, d.y), (p.z, d.z)].map(|(p, d)| Powers(vec![p, d])),
+                w: Powers(vec![T::one()]),
                 run: span,
                 covers: true,
                 t_other,
@@ -259,8 +226,8 @@ pub(super) fn local<T: Decide>(
             );
             let turned = if covers { span } else { quarter };
             let two = T::from_f64(2.0);
-            let w = vec![T::one(), T::zero(), T::one()];
-            let coord = |ci: T, ui: T, vi: T| vec![ci + r * ui, two * r * vi, ci - r * ui];
+            let w = Powers(vec![T::one(), T::zero(), T::one()]);
+            let coord = |ci: T, ui: T, vi: T| Powers(vec![ci + r * ui, two * r * vi, ci - r * ui]);
             Some(Local {
                 x: [
                     coord(c.x, u.x, v.x),
@@ -281,73 +248,67 @@ pub(super) fn local<T: Decide>(
 }
 
 /// The surface's canonical form composed along `local`, and its
-/// gradient's norm at the end.
-pub(super) fn composite<T: Real>(surface: &Surface<T>, local: &Local<T>) -> Option<(Poly<T>, T)> {
-    let (o, e) = crate::pcurve_cache::projected::chart_frame(surface)?;
-    let ow = |k: usize| -> Poly<T> {
-        let ok = match k {
-            0 => o.x,
-            1 => o.y,
-            _ => o.z,
-        };
-        scale(ok, &local.w)
-    };
-    let rel: [Poly<T>; 3] = [0, 1, 2].map(|k| sub(&local.x[k], &ow(k)));
-    let framed: [Poly<T>; 3] = e.map(|ei: Vec3<T>| {
-        add(
-            &add(&scale(ei.x, &rel[0]), &scale(ei.y, &rel[1])),
-            &scale(ei.z, &rel[2]),
-        )
-    });
-    let [y0, y1, y2] = &framed;
-    let at = |p: &Poly<T>| p.first().copied().unwrap_or_else(T::zero);
-    let (a, b, c) = (at(y0), at(y1), at(y2));
-    let two = T::from_f64(2.0);
-    let radial = add(&mul(y0, y0), &mul(y1, y1));
-    let w2 = mul(&local.w, &local.w);
-    Some(match *surface {
-        Surface::Plane { .. } => (y2.clone(), T::one()),
-        Surface::Cylinder { radius, .. } => (
-            sub(&radial, &scale(radius.get().powi(2), &w2)),
-            two * (a.powi(2) + b.powi(2)).sqrt(),
-        ),
-        Surface::Sphere { radius, .. } => (
-            sub(
-                &add(&radial, &mul(y2, y2)),
-                &scale(radius.get().powi(2), &w2),
-            ),
-            two * (a.powi(2) + b.powi(2) + c.powi(2)).sqrt(),
-        ),
+/// gradient's norm at the end. A torus is posed at the end itself
+/// ([`CanonicalSurface::pose`]): the coefficients are read there, and the
+/// end lies by the tube.
+pub(super) fn composite<T: Decide>(
+    surface: &Surface<T>,
+    local: &Local<T>,
+) -> Option<(Powers<T>, T)> {
+    let form = match *surface {
+        Surface::Plane { .. } => CanonicalSurface::Plane,
+        Surface::Cylinder { radius, .. } => CanonicalSurface::Cylinder {
+            radius: radius.get(),
+        },
+        Surface::Sphere { radius, .. } => CanonicalSurface::Sphere {
+            radius: radius.get(),
+        },
         Surface::Cone { half_angle, .. } => {
             let (sin, cos) = half_angle.sin_cos();
-            let (s2, c2) = (sin.powi(2), cos.powi(2));
-            (
-                sub(&scale(c2, &radial), &scale(s2, &mul(y2, y2))),
-                two * (c2.powi(2) * (a.powi(2) + b.powi(2)) + s2.powi(2) * c.powi(2)).sqrt(),
-            )
+            CanonicalSurface::Cone {
+                cos2: cos.powi(2),
+                sin2: sin.powi(2),
+            }
         }
-        Surface::Torus { ring, .. } => {
-            let major_radius = ring.major_radius();
-            let minor_radius = ring.minor_radius();
-            let rr = major_radius.powi(2);
-            let shifted = add(
-                &add(&radial, &mul(y2, y2)),
-                &scale(rr - minor_radius.powi(2), &w2),
-            );
-            let n = sub(
-                &mul(&shifted, &shifted),
-                &scale(T::from_f64(4.0) * rr, &mul(&radial, &w2)),
-            );
-            let big_a = a.powi(2) + b.powi(2) + c.powi(2) + rr - minor_radius.powi(2);
+        Surface::Torus { ring, .. } => CanonicalSurface::Torus {
+            major: ring.major_radius(),
+            minor: ring.minor_radius(),
+        },
+        _ => return None,
+    };
+    let (o, e) = crate::pcurve_cache::projected::chart_frame(surface)?;
+    let [x, y, z] = &local.x;
+    let rel = [(x, o.x), (y, o.y), (z, o.z)].map(|(x, o)| x.minus(&local.w.scaled(o)));
+    let [x, y, z] = e.map(|ei: Vec3<T>| {
+        rel[0]
+            .scaled(ei.x)
+            .plus(&rel[1].scaled(ei.y))
+            .plus(&rel[2].scaled(ei.z))
+    });
+    let (a, b, c) = (x.at(0), y.at(0), z.at(0));
+    let middle = geom_core::interval::middle_of::<T>;
+    let pose = form.pose([&[middle(a)], &[middle(b)], &[middle(c)]], &[1.0], middle);
+    let (n, _) = form.along([&x, &y, &z], &local.w, pose);
+    let two = T::from_f64(2.0);
+    let gradient = match form {
+        CanonicalSurface::Plane => T::one(),
+        CanonicalSurface::Cylinder { .. } => two * (a.powi(2) + b.powi(2)).sqrt(),
+        CanonicalSurface::Sphere { .. } => two * (a.powi(2) + b.powi(2) + c.powi(2)).sqrt(),
+        CanonicalSurface::Cone { cos2, sin2 } => {
+            two * (cos2.powi(2) * (a.powi(2) + b.powi(2)) + sin2.powi(2) * c.powi(2)).sqrt()
+        }
+        CanonicalSurface::Torus { major, minor } => {
+            let rr = major.powi(2);
+            let big_a = a.powi(2) + b.powi(2) + c.powi(2) + rr - minor.powi(2);
             let four = T::from_f64(4.0);
             let eight = T::from_f64(8.0);
             let g0 = four * big_a * a - eight * rr * a;
             let g1 = four * big_a * b - eight * rr * b;
             let g2 = four * big_a * c;
-            (n, (g0.powi(2) + g1.powi(2) + g2.powi(2)).sqrt())
+            (g0.powi(2) + g1.powi(2) + g2.powi(2)).sqrt()
         }
-        _ => return None,
-    })
+    };
+    Some((n, gradient))
 }
 
 /// **The window past the end of `[t0, t1]` the door certifies**: the
@@ -366,6 +327,7 @@ pub fn end_window<T: Decide>(
     let local = local(carrier, span, end).ok_or(EndRootRefusal::NoLane)?;
     let speed = local.speed(carrier).ok_or(EndRootRefusal::NoLane)?;
     let (n, g) = composite(surface, &local).ok_or(EndRootRefusal::NoLane)?;
+    let n = n.0;
     let run = local.run;
     // The order: the least `j ≥ 1` decided nonzero; a coefficient in band
     // stops the walk.
@@ -740,13 +702,13 @@ mod rows {
         let (n, g) = composite(&bend(), &local).unwrap();
         let charge = |s: f64| -> f64 {
             (0..p)
-                .map(|j| (n[j].abs() + b.zero() * g / 2.0_f64.powi(j as i32)) * s.powi(j as i32))
+                .map(|j| (n.at(j).abs() + b.zero() * g / 2.0_f64.powi(j as i32)) * s.powi(j as i32))
                 .sum()
         };
         let (mut lo, mut hi) = (0.0_f64, 2.0_f64);
         for _ in 0..200 {
             let mid = 0.5 * (lo + hi);
-            if 0.5 * n[p].abs() * mid.powi(p as i32) > charge(mid) {
+            if 0.5 * n.at(p).abs() * mid.powi(p as i32) > charge(mid) {
                 hi = mid;
             } else {
                 lo = mid;
@@ -843,6 +805,34 @@ mod rows {
                 }
             }
         }
+    }
+
+    /// An end on a thin ring is posed by its tube: on 100 m by 0.1 m the
+    /// constant term rounds under 1e-12 there, and past 1e-6 by the centre.
+    #[test]
+    fn an_end_on_a_thin_ring_is_posed_by_its_tube() {
+        use geom_core::test_support::RawEnds as _;
+        let (big, r) = (100.0, 0.1);
+        let frame = geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let ring: Surface<geom_core::Interval> = Surface::Torus {
+            frame,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
+        }
+        .fixture_at(geom_core::lift::Embed);
+        let line: Curve3<geom_core::Interval> = Curve3::Line(geom::Line {
+            origin: Point3::new(big + 0.6 * r, 0.0, 0.8 * r),
+            dir: geom_core::UnitVec3::squared(Vec3::new(0.3, 0.5, -0.4)),
+        })
+        .fixture_at(geom_core::lift::Embed);
+        let span = [0.0, 0.05].map(geom_core::Interval::from_f64).into();
+        let local = local(&line, span, SpanEnd::Start).unwrap();
+        let (n, _) = composite(&ring, &local).unwrap();
+        let c0 = n.at(0);
+        assert!(c0.hi() - c0.lo() < 1e-10, "{c0:?}");
     }
 
     /// A carrier the door has no lane for.

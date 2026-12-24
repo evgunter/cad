@@ -78312,9 +78312,9 @@ mod torus_carrier_rows {
     /// coefficients drift from the polynomial both of the others spell.
     #[test]
     fn the_torus_quartic_reads_alike_in_its_three_spellings() {
+        use geom_core::canonical_form::CanonicalSurface;
         use geom_core::spline::compose::{
-            CanonicalSurface, CurveCertData, ImplicitSurface, canonical_composite,
-            implicit_composite,
+            CurveCertData, ImplicitSurface, canonical_composite, implicit_composite,
         };
         let psi = upright();
         let kv = geom_core::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots");
