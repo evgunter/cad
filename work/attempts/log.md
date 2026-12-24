@@ -210,3 +210,9 @@ PR 10503: one review says approve with fixes and one says not mergeable, for the
 - **PR 10613** (readers in turn) merged as `a3dcbbe94e` on a red gate, every red traced on the PR: two that PR 10709 had cured since, a slow row that PR 10684 cured, and one filed main red. The readers' row stays open for the readings that other units own.
 - **PR 10716** (rows only) merged: 10502's disc row and far-oval row can now go red for what they guard. New row, P2, M: `a-foots-seed-is-a-bare-parameter-so-a-sought-place-can-be-stored`.
 - Out: line-edge-met (P0, being written), glue-where-faces-meet and found-roads (first commits pushed), pair-walk's fix pass, ladders' last merge, band-reading's fix pass, link-readings.
+
+## 2026-12-24 17:50 UTC — PR 10731 (the P0) in review; four tilted-cut rows are red on main
+
+- **PR 10731** (`attempts/line-edge-met`): the kernel tests pass hosted at three ε. The reviewer's interim: 0 wrong of 3 million points against an oracle with no ray, and the merge base wrong at once. On main a Boolean loses a whole block beside an L-prism (42 of 42 built poses). The lint red is main's, from PR 10658, fixed there by `a522756204`.
+- **Four tilted-cut rows are red on main** (slow set), since main now certifies leaves that they pin as parted: `a_tilted_cut_at_narrow_widths_…`, `a_tilted_cut_read_on_a_later_aim_…`, `where_the_door_carries_the_cut_to_the_subtract_…`, `the_tilted_cuts_certified_set_ends_short_…`. PR 10503 rewrites those pins, so they are re-taken there and not twice.
+- **Correction to the slow drives after PR 10567**: 16 rows had aborted on a small stack and 2 were cut off, unreported. The 16 run again at CI's stack.
