@@ -8,7 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Point3, Tol, Vec3};
-use topo::splitting::{SplitError, SplitResult, split};
+use topo::splitting::{PlaneSide, SplitError, SplitFinishError, SplitResult, split};
 
 /// The unit drum, `z` from 0 to 1, cut through `(cos φ, sin φ, 0)` leaning
 /// `ψ` off the wall.
@@ -47,18 +47,34 @@ fn what_a_tilted_cut_leaves_of_a_drum_finishes() {
     }
 }
 
-/// **Where its face is not read at the tip, the bigger side is refused
-/// typed.** The body is valid: this holds the refusal's kind until it is read.
+/// **Elsewhere the bigger side is refused `Departure` at an edge its wall and the
+/// cut's face share.** The body is valid: this holds the refusal's kind until
+/// the tip is read.
 #[test]
-fn a_tilted_cut_whose_tip_is_read_from_neither_face_refuses_typed() {
+fn the_bigger_side_of_a_tilted_cut_is_refused_departure_at_the_cuts_edge() {
+    use topo::clearance::{CertificateArm, EngineRefusal, SharedCell};
     for (psi, phi) in [(1e-2, 0.86), (1e-2, 2.2), (1e-3, 2.2)] {
-        let why = cut(psi, phi).expect_err("the tip is read from neither face");
-        let said = format!("{why:?}");
+        let got = cut(psi, phi).map(|_| ());
+        let Err(SplitError::Finish(SplitFinishError::ResultNotAtRest {
+            side: PlaneSide::Below,
+            findings,
+        })) = &got
+        else {
+            panic!("ψ {psi:e}, φ {phi}: the bigger side is refused at rest: {got:?}");
+        };
         assert!(
-            said.contains("side: Below")
-                && said.contains("EmbeddingUncertified")
-                && said.contains("arm: Departure"),
-            "ψ {psi:e}, φ {phi}: {said}"
+            matches!(
+                findings.as_slice(),
+                [topo::ValidationError::EmbeddingUncertified {
+                    refusal: EngineRefusal::Uncertified {
+                        shared: SharedCell::Edge(_),
+                        arm: CertificateArm::Departure,
+                        ..
+                    },
+                    ..
+                }]
+            ),
+            "ψ {psi:e}, φ {phi}: at an edge the wall and the cut share: {findings:?}"
         );
     }
 }

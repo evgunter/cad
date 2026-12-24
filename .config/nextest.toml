@@ -30,7 +30,7 @@ fail-fast = false
 failure-output = "immediate-final"
 # A drum cut a slight tilt off its wall, at places round its rim (this box, ci profile, alone):
 #    7.1 s  sweep::all what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed::what_a_tilted_cut_leaves_of_a_drum_finishes
-#    5.8 s  sweep::all what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed::a_tilted_cut_whose_tip_is_read_from_neither_face_refuses_typed
+#    5.8 s  sweep::all what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed::the_bigger_side_of_a_tilted_cut_is_refused_departure_at_the_cuts_edge
 # A nearly osculating sphere read, carried and certified at rest at its node
 # (this box, opt 1, alone; at ε 1e-12 its refusal takes 80 s), and the same
 # node a millimetre from the wall's side, refused:
@@ -2813,7 +2813,7 @@ not (
   (binary_id(sweep::all) & (test(=pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one) | test(=pinned_corners_at_the_loft_door::a_second_foot_clear_of_the_band_builds) | test(=pinned_corners_at_the_loft_door::a_second_foot_within_the_band_of_the_other_cap_is_a_sliver))) |
   (binary_id(step-import::all) & (test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_back_within_the_band_of_the_face_it_left_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::a_blade_builds_where_its_edge_clears_the_floor_and_not_where_it_comes_back) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_hugs_the_face_it_left_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::a_blade_builds_over_a_floor_on_a_ball_or_a_ring) | test(=an_edge_back_within_the_band_of_a_face_it_left::a_blade_on_a_cones_ruling_is_held_by_its_tie) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_tied_only_within_the_faces_plane_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_keeps_rising_is_embedded_and_a_level_one_is_not) | test(=a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_that_rises_from_the_vertex_it_touches_the_floor_at_builds) | test(=a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_lying_along_the_floor_is_not_certified))) |
   (binary_id(sweep::all) & (test(=a_rigid_turn_keeps_a_slivers_volume::the_faces_beside_a_slivers_ellipse_run_its_width) | test(=a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume))) |
-  (binary_id(sweep::all) & (test(=what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed::what_a_tilted_cut_leaves_of_a_drum_finishes) | test(=what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed::a_tilted_cut_whose_tip_is_read_from_neither_face_refuses_typed))) |
+  (binary_id(sweep::all) & (test(=what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed::what_a_tilted_cut_leaves_of_a_drum_finishes) | test(=what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed::the_bigger_side_of_a_tilted_cut_is_refused_departure_at_the_cuts_edge))) |
   (binary_id(sweep::all) & test(=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below)) |
   (binary_id(sweep::all) & test(=a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall)) |
   (binary_id(topo) & test(=clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier)) |

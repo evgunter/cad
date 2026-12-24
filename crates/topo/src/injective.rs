@@ -231,8 +231,9 @@
 //!   the carrier from the vertex goes unread;
 //! - **the depth** ([`bends_onto_face`]): at a straight-angle corner,
 //!   where the other edge's rate off the separator (the read edge's curve
-//!   continued) is zero at the vertex but for a rounding, and at a horn of two
-//!   curves, where tier 3's tie leaves that rate undecided up to its band
+//!   continued) is zero at the vertex but for a rounding, and at a horn, of two
+//!   curves or, at a vertex the pair shares alone, of a cylinder's parallel and
+//!   a curve, where tier 3's tie leaves that rate undecided up to its band
 //!   ([`horn_beside`], [`HornRay::opens`]), the edge is read on its bend's
 //!   side, and it may stand on the other side beside the vertex by up to
 //!   the depth, decided within the band on its own, beside the vertex's
@@ -15939,11 +15940,11 @@ fn corner_of(
 ///    standing across beside `V` within the depth, decided within ε
 ///    ([`bends_onto_face`]); at a plane's horn of two curves, where `O` runs
 ///    back along `E`'s own ray, by the same bend and depth where tier 3's tie
-///    puts `O` on the face's side ([`horn_beside`]); at a plane's horn read
-///    from its curve, where
-///    no order of contact decides the line, by tier 3's tie putting the
-///    curve past the line toward its face, within the tie's conceded
-///    first-order terms ([`horn_graph`]); over its whole length in `R`, so its far end
+///    puts `O` on the face's side ([`horn_beside`]); at a horn read
+///    from its curve, on a plane or a cylinder, where no order of contact
+///    decides the line, by tier 3's tie putting the
+///    curve past the line or parallel toward its face, within the tie's
+///    conceded first-order terms ([`horn_graph`]); over its whole length in `R`, so its far end
 ///    `F`, where it is in `R`, is there too ([`far_end`]). The vertices
 ///    admitted in reach are `V` and `F`, and for a curve `E`'s other
 ///    end, which the run read passes outside `R`.
@@ -16547,14 +16548,10 @@ fn lens_reading(
     whole: bool,
     band: Band,
 ) -> Option<Reading> {
-    let Surface::Cylinder { .. } = s else {
-        return None;
-    };
     if whole {
         return None;
     }
-    let parallel =
-        |r: &Rim| matches!(r.uses.as_slice(), [u] if u.iso.is_some_and(|i| i.held == Axis::V));
+    let parallel = |r: &Rim| chart_parallel(s, r).is_some();
     let curve = |r: &Rim| match r.uses.as_slice() {
         [u] if is_curved(s, r) => u.curve.clone().filter(|c| {
             c.harmonic().is_some() || matches!(c.row(), geom_brep::Pcurve::Projected(_))
@@ -17463,9 +17460,10 @@ fn leaves_curve(
 /// **Planes are the scope, not a condition of the argument.** The bend and
 /// the depth are read in the chart on any surface. On a chart with a
 /// periodic axis [`reading_in`] gives two tangent curves no reading, so a
-/// cylinder's horn of two curves is not read beside the one it shares, and no
-/// body measured has one. Where one of the two is a parallel it is read from
-/// either ([`present_line_corner`], [`horn_graph`]).
+/// cylinder's horn of two curves is not read beside the one it shares
+/// (`work/embedgate/a-cylinders-horn-of-two-arcs-beside-a-shared-arc-is-read-from-neither-arc.md`).
+/// Where one of the two is a parallel it is read from either
+/// ([`present_line_corner`], [`horn_graph`]).
 fn horn_beside(
     piece: &Piece<'_>,
     th: &Through,
@@ -17739,9 +17737,14 @@ fn curve_onward(
 /// beside decided strictly on that side wherever the cell stops
 /// ([`corner_beside`], [`walls_read`] through [`wall_past`]), each read
 /// over `R` and the cell together, which holds the cell's part across the
-/// line; the vertices in reach are [`corner_reach`]'s. A cylinder's horn,
-/// whose curve leaves along the parallel's own ray, is told by no rate at the
-/// vertex; it is read from tier 3's tie there ([`lens_leaves`]).
+/// line; the vertices in reach are [`corner_reach`]'s.
+///
+/// **A cylinder's horn**, whose curve leaves along the parallel's own ray, is
+/// read from tier 3's tie there ([`lens_leaves`]) where its rate does not put
+/// it on the face's side. A curve that rises across the parallel first is
+/// refused by its rate at any size, however far within ε; the tie concedes it
+/// where that slope, levered at the tie's arm, is within ε. Where the tie does
+/// not, the rate's own refusal stands: a reflex corner is `Structural`.
 fn present_line_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -17902,18 +17905,15 @@ fn present_line_corner<'a>(
             band,
         )
         .or_else(|unread| {
-            // A cylinder's horn: `O` leaves along the parallel's own ray,
-            // tied there by tier 3, and is read from that tie at its one end
-            // as a lens is at its two ([`lens_leaves`]).
-            let tied = (held == Axis::V && parallels_are_lines(surface))
-                .then(|| {
-                    let at = [Some(at_vertex), Some(end)];
-                    LensVertex::tied(b, c.vertex, point(vm), (e.key, o.key), at)
-                })
-                .flatten()
-                .ok_or(unread)?;
+            // A cylinder's horn, by the doc, read from its one tied end as a
+            // lens is from its two.
+            let at = [Some(at_vertex), Some(end)];
+            let tied = chart_parallel(surface, e)
+                .and_then(|_| LensVertex::tied(b, c.vertex, point(vm), (e.key, o.key), at));
             let (_, n, _) = rect_jet(surface, walked.x, walked.y);
-            lens_leaves(o, &walked, h, (n, sigma), &[tied], band)
+            tied.is_some_and(|tied| lens_leaves(o, &walked, h, (n, sigma), &[tied], band).is_ok())
+                .then_some(())
+                .ok_or(unread)
         })?;
     }
     if let Some(f) = &second {
@@ -18477,12 +18477,24 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 }
 
 /// **Whether a surface's parallels are straight lines of a chart whose metric
-/// is one all over**, square to one fixed direction in space: a cylinder's.
-/// There a horn between a parallel and a curve is read by the curve's height
-/// along that direction ([`present_line_corner`], [`horn_graph`],
-/// [`present_vertex_corner`]).
+/// is the same at every point**, each in a plane square to one fixed direction
+/// in space: a cylinder's. There a lens or a horn between a parallel and a
+/// curve is read by the curve's height along that direction
+/// ([`chart_parallel`], [`present_vertex_corner`]).
 fn parallels_are_lines(surface: &Surface<Interval>) -> bool {
     matches!(surface, Surface::Cylinder { .. })
+}
+
+/// **An edge that is such a parallel** ([`parallels_are_lines`]), which its
+/// loop runs once: its use and its line. A lens's or a horn's straight side on
+/// a cylinder ([`lens_reading`], [`present_line_corner`], [`horn_graph`]).
+fn chart_parallel<'r>(surface: &Surface<Interval>, r: &'r Rim) -> Option<(&'r Use, Iso)> {
+    match r.uses.as_slice() {
+        [u] if parallels_are_lines(surface) => {
+            u.iso.filter(|i| i.held == Axis::V).map(|iso| (u, iso))
+        }
+        _ => None,
+    }
 }
 
 /// **Whether a line's and a curve's corner at a vertex the pair shares
@@ -18704,9 +18716,17 @@ fn vertex_side(
 /// from the tie ([`after_quadrant`], [`present_plane_corner`]); it is
 /// `Local`, which leaves the corner to that reading; a cylinder's, which has
 /// no such reading at a vertex alone, is the quadrant about its ray
-/// ([`present_horn`]), as two curves' is. A tied corner whose
+/// ([`present_horn`]), as two curves' is. A tied corner `B` puts on the face's
+/// side is read at its angle first, as an untied one is, and about the ray only
+/// where no lean's quadrant reads it. A tied corner whose
 /// parting is not decided onto the face's side may be the full turn about
 /// `V`, truly reflex, and is `Structural` as an untied one is.
+///
+/// **The slide of the corner from `V`'s stored point** is not asked here, as
+/// [`present_curves_corner`] asks it: tier 3 re-certified both edges with each
+/// end within ε of its vertex ([`geom_brep::Certificate::ends`]), and a
+/// separator through the vertex asks the slide again of the corner it reads
+/// ([`Presented::slid_from`]).
 fn present_vertex_corner<'a>(
     piece: &Piece<'a>,
     v: VertexKey,
@@ -18753,23 +18773,35 @@ fn present_vertex_corner<'a>(
         let across = jet.du * n[0] + jet.dv * n[1];
         parts_toward(end.parting(), across).then_some(())
     };
+    let leg = |chart: &ChartCurve| Leg {
+        chart: chart.clone(),
+        end,
+        t_v: tv,
+        span,
+    };
+    let angle = match enclosure_sign_as(side, SELF_INTERSECTION_CORNER) {
+        Some(Sign::Positive) => {
+            present_quadrant(piece, v, &[line, other], vc, axes, &[leg(&chart)], band)
+        }
+        Some(Sign::Negative) if horn().is_none() => Err(Unpresented::Structural(Stuck::at(v))),
+        _ => Err(Unpresented::Local(None)),
+    };
     // A cylinder's horn is the quadrant about its ray, both edges its legs
     // ([`present_horn`]). A plane's is left to the line's reading.
-    let ray = parallels_are_lines(surface)
-        .then(|| horn_ray(surface, b, v, (o, &chart), e))
-        .flatten();
-    if let Some(ray) = ray {
+    let ray = || {
+        parallels_are_lines(surface)
+            .then(|| horn_ray(surface, b, v, (o, &chart), e))
+            .flatten()
+    };
+    if let Err(Unpresented::Local(_)) = &angle
+        && let Some(ray) = ray()
+    {
         let path = wall_paths(surface, e, band).and_then(|p| <[ChartPath; 1]>::try_from(p).ok());
         let (Some([(path, along)]), Some(at_v)) = (path, End::of(e, v)) else {
             return Err(Unpresented::Local(None));
         };
         let legs = [
-            Leg {
-                chart,
-                end,
-                t_v: tv,
-                span,
-            },
+            leg(&chart),
             Leg {
                 chart: path,
                 end: at_v,
@@ -18779,27 +18811,7 @@ fn present_vertex_corner<'a>(
         ];
         return present_horn(piece, v, [other, line], vc, &ray, &legs, band);
     }
-    match enclosure_sign_as(side, SELF_INTERSECTION_CORNER) {
-        Some(Sign::Positive) => {}
-        Some(Sign::Negative) if horn().is_none() => {
-            return Err(Unpresented::Structural(Stuck::at(v)));
-        }
-        _ => return Err(Unpresented::Local(None)),
-    }
-    present_quadrant(
-        piece,
-        v,
-        &[line, other],
-        vc,
-        axes,
-        &[Leg {
-            chart,
-            end,
-            t_v: tv,
-            span,
-        }],
-        band,
-    )
+    angle
 }
 
 /// **A corner of two curves at a vertex the pair shares alone**: the
@@ -20562,9 +20574,9 @@ fn lens_graph(
 
 /// **A horn read from its curve** ([`graph_read`], through a
 /// corner whose read edge `E` is the curve and whose other edge `O` is a
-/// plane's line or a cylinder's parallel that runs back along `E`'s own ray, which [`leaving`] decides at
-/// no order): `E` is decided onto `O`'s face side from the one tied end
-/// at second order by tier 3's tie ([`lens_leaves`]), as
+/// plane's line or a cylinder's parallel that runs back along `E`'s own ray,
+/// which [`leaving`] decides at no order): `E` is decided onto `O`'s face side
+/// from the one tied end at second order by tier 3's tie ([`lens_leaves`]), as
 /// [`present_plane_corner`] reads a horn from its line and [`lens_graph`]
 /// a lens from its curve. The side is the tie's, never read off the
 /// edges' directions.
@@ -20590,17 +20602,16 @@ fn lens_graph(
 /// So `O`, and its far end with it, lies on `E`'s face side wherever it
 /// is in `R`, as an edge [`leaving`] decides onto the face's side does,
 /// and is admitted as one. `O` is a line its loop runs once
-/// ([`chart_line`]): a slit has no one face side. A parallel is a side of the
-/// chart at one height along the axis, which is what [`lens_leaves`] reads by,
-/// and its face side is read off `E`'s, as [`lens_graph`] reads a lens's: the
-/// tie decides `E` on that side of it or the horn is not read.
+/// ([`chart_line`], [`chart_parallel`]): a slit has no one face side. Which
+/// side of `O` its face is on is `O`'s own traversal's to say, a parallel's
+/// ([`face_side`]) as a line's.
 #[allow(clippy::too_many_arguments)]
 fn horn_graph(
     piece: &Piece<'_>,
     th: &Through,
     h: &ChartCurve,
     column: Axis,
-    (onward, above): (bool, bool),
+    onward: bool,
     l: &Leaving,
     vertex: [Interval; 2],
     reach: ((f64, f64), (f64, f64)),
@@ -20610,17 +20621,14 @@ fn horn_graph(
     let (Some(e), Some(o)) = (b.edges.get(th.corner.read), b.edges.get(th.corner.other)) else {
         return false;
     };
-    // The direction across `O` and the side of it the face is on. A plane's
-    // is the line's own. A cylinder's parallel is the curve's, as a lens's is
-    // ([`lens_graph`]): `E`'s face is between the two, so toward `E` from `O`.
+    // The direction across `O` and the side of it the face is on.
     let (n, face) = if let Some(line) = chart_line(piece.surface, b, o) {
         (line.n, 1.0)
-    } else if parallels_are_lines(piece.surface)
-        && column == Axis::U
-        && matches!(o.uses.as_slice(), [u] if u.iso.is_some_and(|i| i.held == Axis::V))
+    } else if let Some((u, iso)) = chart_parallel(piece.surface, o)
+        && let Some(side) = face_side(u, iso, b.orientation())
     {
         let (_, axis, _) = rect_jet(piece.surface, reach.0, reach.1);
-        (axis, if above { -1.0 } else { 1.0 })
+        (axis, side)
     } else {
         return false;
     };
@@ -20628,16 +20636,16 @@ fn horn_graph(
         return false;
     }
     let reach = Presented::corner_rect(piece.surface, Map::Chart, reach);
-    // Asked at the curve's end the reading walks from, `th.end`: where
-    // `E` is closed at `V` two ties join it to `O` there, one at each of
-    // `E`'s ends, and only the end read through `V` names the one whose
-    // run `lens_leaves` decides.
+    // Asked at `O`'s end at `V` and at the curve's end the reading walks
+    // from, `th.end`: where `E` is closed at `V` two ties join it to `O`
+    // there, one at each of `E`'s ends, and only the end read through `V`
+    // names the one whose run `lens_leaves` decides.
     LensVertex::tied(
         b,
         th.corner.vertex,
         vertex,
         (o.key, e.key),
-        [None, Some(th.end)],
+        [End::of(o, th.corner.vertex), Some(th.end)],
     )
     .is_some_and(|end| lens_leaves(e, &reach, h, (n, face), &[end], band).is_ok())
 }
@@ -21297,7 +21305,7 @@ fn graph_read(
     // end is admitted in reach by the first `clear` alone. Of the arms
     // below, two keep that `R` with such an edge: where [`leaving`]
     // decides the edge onto the face's side, which puts it strictly there
-    // wherever it is in `R`, its far end with it; and a plane's horn read
+    // wherever it is in `R`, its far end with it; and a horn read
     // from its curve ([`horn_graph`]), where tier 3's tie puts the curve
     // past the line toward the line's face, so the line, its far end with
     // it, is on the curve's face side within the tie's concession. The run
@@ -21519,9 +21527,9 @@ fn graph_read(
                         GraphRun::Alone,
                     );
                 }
-                // A plane's horn: the line runs back along the curve's own
-                // ray and tier 3's tie puts the curve past it toward its
-                // face ([`horn_graph`]). Only where [`leaving`] decides
+                // A horn: the line, or a cylinder's parallel, runs back along
+                // the curve's own ray and tier 3's tie puts the curve past it
+                // toward its face ([`horn_graph`]). Only where [`leaving`] decides
                 // nothing: a line within the band of the tangent, tilted
                 // toward the curve, is decided reflex at first order while
                 // the tie still holds within its conceded terms, and the
@@ -21531,17 +21539,7 @@ fn graph_read(
                     && th.corner.on != OnShared::Run
                     && !th.stops
                     && th.far.is_none()
-                    && horn_graph(
-                        piece,
-                        th,
-                        p.chart,
-                        column,
-                        (onward, above),
-                        &l,
-                        vertex,
-                        (x, y),
-                        band,
-                    );
+                    && horn_graph(piece, th, p.chart, column, onward, &l, vertex, (x, y), band);
                 if th.corner.on == OnShared::Run || th.stops || !(l.leaves == Leaves::Face || horn)
                 {
                     // The other edge is not decided onto the face's side
@@ -21959,7 +21957,7 @@ fn stops_at_vertex(
 /// Held by the callers, not here: the curve's other lifts and `O`'s
 /// other copies by whole turns miss `R` ([`apart`], [`no_other_copy`]
 /// through [`leaving`]), and `O` leaves onto the curve's face side:
-/// strictly, by [`leaving`], or, at a plane's horn read from its curve,
+/// strictly, by [`leaving`], or, at a horn read from its curve,
 /// within tier 3's tie's conceded first-order terms ([`horn_graph`]).
 fn stops_by(
     piece: &Piece<'_>,
@@ -56137,10 +56135,11 @@ mod presentation_rows {
     /// A cylinder face's horn at `(1, ½)` (vertex 1) between the parallel
     /// `v = ½` (edge 10) and the plane section `v = ½ + s·(cos(t − φ) −
     /// cos φ)`, `u = 1 + t` (edge 11), which leave it along the parallel,
-    /// the section below by `s·t²/2` and rising off it first by `tan φ =
-    /// lean / s`. Each runs on to `reach[i]` past the vertex. The face is
-    /// between them where `between`, else all round. Tier 3's tie puts the
-    /// section past the parallel along `tied` times the axis, none at zero.
+    /// the section below by `t²/4` and rising off it first at the slope
+    /// `lean`, `tan φ = lean / 0.5`. Each runs on to `reach[i]` past the
+    /// vertex. The face is between them where `between`, else all round. Tier
+    /// 3's tie puts the section past the parallel along `tied` times the axis,
+    /// none at zero.
     fn parallels_horn(lean: f64, reach: [f64; 2], between: bool, tied: f64) -> Boundary {
         let (sin, cos) = 1.0_f64.sin_cos();
         let (s, phi) = (0.5_f64.hypot(lean), lean.atan2(0.5));
@@ -56227,28 +56226,44 @@ mod presentation_rows {
         b
     }
 
-    /// The edge a [`parallels_horn`] is read by in a cell about its tip,
-    /// its edge at index `shared` on the shared cell with the vertex:
-    /// `None` where it is not read by that edge alone.
-    fn horn_read_by(b: &Boundary, shared: usize) -> Option<EdgeKey> {
+    /// The cell about a [`parallels_horn`]'s tip its rows read.
+    const TIP: ((f64, f64), (f64, f64)) = ((0.98, 1.02), (0.48, 0.52));
+
+    /// A [`parallels_horn`] presented in `cell`, its edges `shared` and its
+    /// tip on the shared cell: the edge it is read by, `None` where that is
+    /// its tip alone.
+    fn horn_read(
+        b: &Boundary,
+        shared: &[usize],
+        cell: ((f64, f64), (f64, f64)),
+    ) -> Result<Option<EdgeKey>, Unpresented> {
         let s = cylinder();
         let local = Local {
             edges: vec![0, 1],
             vertices: vec![vertex(1)],
         };
-        let piece = quadrant_piece(&s, b, &local, 1, ((0.98, 1.02), (0.48, 0.52)));
-        let Ok(Presentation::Of(q)) = present_chart(&piece, &[shared], &[vertex(1)], band()) else {
-            return None;
+        let piece = quadrant_piece(&s, b, &local, 1, cell);
+        let read = present_chart(&piece, shared, &[vertex(1)], band())?;
+        let Presentation::Of(q) = read else {
+            panic!("read as one rectangle or not at all")
         };
         let along = match &q.zero {
+            Zero::Point(_, _, v) if *v == vertex(1) => return Ok(None),
             Zero::Side(_, along) => along,
             Zero::Curve(_, c) if c.run.is_none() => &c.along,
-            _ => return None,
+            zero => panic!("read by its tip or one edge: {zero:?}"),
         };
-        match *along.edges.as_slice() {
-            [k] => Some(k),
-            _ => None,
-        }
+        let [k] = *along.edges.as_slice() else {
+            panic!("read by one edge: {:?}", along.edges)
+        };
+        Ok(Some(k))
+    }
+
+    /// The edge a [`parallels_horn`] is read by about its tip, its edge at
+    /// index `shared` on the shared cell: `None` where it is not read by that
+    /// edge alone.
+    fn horn_read_by(b: &Boundary, shared: usize) -> Option<EdgeKey> {
+        horn_read(b, &[shared], TIP).ok().flatten()
     }
 
     /// **A cylinder's horn of a parallel and a curve is read from its shared
@@ -56256,11 +56271,13 @@ mod presentation_rows {
     /// ([`present_line_corner`] and [`horn_graph`], through
     /// [`lens_leaves`]): a rod's wall between its rim and a slanted face's
     /// section tangent to it. Its complement is not read, nor is it with the
-    /// tie put the other way or none kept. A section that rises over the
-    /// parallel before it falls is conceded where the rise, levered at the
-    /// tie's arm, is within ε, and no farther. Red if the horn is read from
-    /// one of its edges alone, or without the tie, or without the rate at the
-    /// vertex.
+    /// tie put the other way or none kept, or kept at another end of either
+    /// edge. A section that rises over the parallel before it falls is conceded
+    /// where the rise, levered at the tie's arm, is within ε, and no farther;
+    /// past that its rate is the parallel's reading's refusal, reflex at any
+    /// depth. Red if the horn is read from one of its edges alone, or without
+    /// the tie, or by an end the tie is not of, or without the rate at the
+    /// vertex, or if the tie's refusal hides the rate's.
     #[test]
     fn a_parallels_horn_is_read_from_either_edge_by_its_tie() {
         let short = [0.8; 2];
@@ -56281,35 +56298,44 @@ mod presentation_rows {
                     "edge {shared} shared: {what}"
                 );
             }
-            let lean = |rise: f64| rise * band().zero() / 0.5;
-            assert_eq!(
-                read(lean(0.1), true, -1.0),
-                own,
-                "edge {shared} shared: 0.1 eps"
-            );
-            for rise in [30.0, 3000.0] {
+            for (at, what) in [(0, "the parallel's"), (1, "the curve's")] {
+                let mut b = parallels_horn(0.0, short, true, -1.0);
+                let ties = b.facts.as_mut().and_then(|f| f.ties.get_mut(&vertex(1)));
+                ties.expect("the horn's tie")[0].ends[at] = End::Finish;
                 assert_eq!(
-                    read(lean(rise), true, -1.0),
+                    horn_read_by(&b, shared),
                     None,
-                    "edge {shared} shared: {rise} eps over"
+                    "edge {shared} shared: the tie at {what} other end"
                 );
+            }
+            for (rise, conceded) in [
+                (0.1, true),
+                (0.98, true),
+                (1.01, false),
+                (30.0, false),
+                (3000.0, false),
+            ] {
+                let b = parallels_horn(rise * band().zero() / 0.5, short, true, -1.0);
+                let read = horn_read(&b, &[shared], TIP);
+                let what = format!("edge {shared} shared: {rise} eps over, {read:?}");
+                if conceded {
+                    assert_eq!(read, Ok(own), "{what}");
+                } else {
+                    assert!(read.is_err(), "{what}");
+                }
+                // At the finest ε a rise of 30 ε is within what the walk
+                // tells the parallel's rate to, and stays undecided.
+                if shared == 0 && rise > 1000.0 {
+                    assert!(matches!(read, Err(Unpresented::Structural(_))), "{what}");
+                }
             }
         }
     }
 
-    /// Whether a [`parallels_horn`] is read at its tip, the vertex the shared
-    /// cell alone.
-    fn horn_read_alone(b: &Boundary) -> bool {
-        let s = cylinder();
-        let local = Local {
-            edges: vec![0, 1],
-            vertices: vec![vertex(1)],
-        };
-        let piece = quadrant_piece(&s, b, &local, 1, ((0.98, 1.02), (0.48, 0.52)));
-        matches!(
-            present_chart(&piece, &[], &[vertex(1)], band()),
-            Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Point(_, _, v) if v == vertex(1))
-        )
+    /// Whether a [`parallels_horn`] is read in `cell` at its tip, the vertex
+    /// the shared cell alone.
+    fn horn_read_alone(b: &Boundary, cell: ((f64, f64), (f64, f64))) -> bool {
+        horn_read(b, &[], cell) == Ok(None)
     }
 
     /// **A cylinder's horn of a parallel and a curve at a vertex shared alone
@@ -56318,26 +56344,40 @@ mod presentation_rows {
     /// tip to tip. Its complement is not read, nor is it with the tie put the
     /// other way or none kept. A section that rises over the parallel before
     /// it falls is conceded where it stands within ε over it, and no farther
-    /// ([`HornRay::opens`]).
+    /// ([`HornRay::opens`]), by its least bend over the whole cell. A section
+    /// that falls away at a decided slope is no horn, and is read at its angle;
+    /// at one too slight for that, about its ray. Red if the bend is read at the
+    /// tip alone, a tied corner's angle is not read, or its slope's sign alone
+    /// takes it from its tie.
     #[test]
     fn a_parallels_horn_at_a_vertex_alone_is_read_about_its_ray() {
         // Its curvature is a half there, so a slope `r` rises `r²` over.
         for (rise, conceded) in [(0.5, true), (0.98, true), (1.01, false), (30.0, false)] {
             let lean = (rise * band().zero()).sqrt();
+            let b = parallels_horn(lean, [0.8; 2], true, -1.0);
+            assert_eq!(horn_read_alone(&b, TIP), conceded, "{rise} eps over");
+            // Three tenths of a radian on, the section bends a twentieth less.
+            let wide = ((0.98, 1.3), TIP.1);
             assert_eq!(
-                horn_read_alone(&parallels_horn(lean, [0.8; 2], true, -1.0)),
-                conceded,
-                "{rise} eps over"
+                horn_read_alone(&b, wide),
+                rise < 0.9,
+                "{rise} eps over, in a wide cell"
             );
         }
+        // At a slope no quadrant's lean fits in, a rounding among them, the
+        // corner opens and is read about its ray.
+        for lean in [-0.5, -2.0, -1e-15, -1e-6] {
+            let b = parallels_horn(lean, [0.8; 2], true, -1.0);
+            assert!(horn_read_alone(&b, TIP), "opening at slope {lean}");
+        }
         let horn = |between, tied| parallels_horn(0.0, [0.8; 2], between, tied);
-        assert!(horn_read_alone(&horn(true, -1.0)), "the horn");
+        assert!(horn_read_alone(&horn(true, -1.0), TIP), "the horn");
         for (between, tied, what) in [
             (false, -1.0, "the complement"),
             (true, 1.0, "tied away"),
             (true, 0.0, "no tie kept"),
         ] {
-            assert!(!horn_read_alone(&horn(between, tied)), "{what}");
+            assert!(!horn_read_alone(&horn(between, tied), TIP), "{what}");
         }
         let s = cylinder();
         let local = Local {
@@ -56348,12 +56388,11 @@ mod presentation_rows {
             edges: Vec::new(),
             vertices: vec![vertex(1)],
         };
-        let cell = ((0.98, 1.02), (0.48, 0.52));
         let tip = horn(true, -1.0);
         let certified = |other: &Boundary| {
             let (a, b) = (
-                quadrant_piece(&s, &tip, &local, 1, cell),
-                quadrant_piece(&s, other, &local, 2, cell),
+                quadrant_piece(&s, &tip, &local, 1, TIP),
+                quadrant_piece(&s, other, &local, 2, TIP),
             );
             matches!(
                 certify_pair(&a, &b, &near, band()),
@@ -56370,7 +56409,11 @@ mod presentation_rows {
     /// radian short of the vertex, so that its copy a turn back ends in the
     /// cell behind the tip, bounds the face there too, and the corner is read
     /// from neither edge nor at its tip. Half a radian short, out of reach of
-    /// every reading, it is read. Red if a tied curve's copies are not looked for.
+    /// every reading, it is read. At the tip alone two scans each hold it, told
+    /// apart by a section run past a turn, whose copy crosses the cell with
+    /// neither end in it (the legs' copies), and by an edge that ends in the
+    /// cell and has no copy there (the vertices in reach). Red if a tied curve's
+    /// copies are not looked for, or either of the quadrant's two scans is not.
     #[test]
     fn a_parallels_horn_beside_its_own_copy_a_turn_on_is_not_read() {
         let turn = core::f64::consts::TAU;
@@ -56387,11 +56430,19 @@ mod presentation_rows {
                     );
                 }
                 assert_eq!(
-                    horn_read_alone(&b),
+                    horn_read_alone(&b, TIP),
                     read,
                     "edge {long} stops {short_by} short of a turn, the vertex shared alone"
                 );
             }
+        }
+        for (reach, what) in [
+            ([0.8, turn + 0.5], "the section past a turn"),
+            ([0.8, 0.01], "the section ending in the cell"),
+            ([0.01, 0.8], "the parallel ending in the cell"),
+        ] {
+            let b = parallels_horn(0.0, reach, true, -1.0);
+            assert!(!horn_read_alone(&b, TIP), "{what}");
         }
     }
 
