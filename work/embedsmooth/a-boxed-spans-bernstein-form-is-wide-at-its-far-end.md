@@ -5,7 +5,7 @@ title: A boxed row's Bernstein form is wide at its far end, so a crease that clo
 status: open
 opened: 2026-12-24
 priority: P2
-cost: S
+cost: E
 ---
 
 

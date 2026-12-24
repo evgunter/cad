@@ -5,7 +5,7 @@ title: Where a crease's sign jumps at a knot the edge reads no class or a mixed 
 status: open
 opened: 2026-12-24
 priority: P2
-cost: S
+cost: E
 ---
 
 Found by the review of PR 10661. Two cases where what an edge reads turns on where a wall's knot lies, and not on the shape.
