@@ -2516,6 +2516,7 @@ mod beside_end_index_rows {
             geom_core::Margin::of(5e-9),
             band(),
         )
+        .map_err(geom_core::Escalation::erased)
         .unwrap_err();
         Placed {
             meetings: Vec::new(),

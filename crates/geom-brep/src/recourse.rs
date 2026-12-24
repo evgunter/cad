@@ -1508,6 +1508,7 @@ mod tests {
                 Margin::of(m),
                 band(),
             )
+            .map_err(geom_core::Escalation::erased)
             .unwrap_err()
         };
         for cause in [rejected(5e-10), rejected(-1.0)] {
@@ -1559,6 +1560,7 @@ mod tests {
                     Margin::of(m),
                     band,
                 )
+                .map_err(geom_core::Escalation::erased)
                 .unwrap_err(),
                 MarginDiag::value(m),
             )
@@ -1570,6 +1572,7 @@ mod tests {
                     Margin::of(Interval::from_bounds(lo, hi)),
                     band,
                 )
+                .map_err(geom_core::Escalation::erased)
                 .unwrap_err(),
                 MarginDiag::enclosure(lo, hi),
             )
@@ -1681,6 +1684,7 @@ mod tests {
             Margin::of(-1e-3),
             band,
         )
+        .map_err(geom_core::Escalation::erased)
         .unwrap_err();
         assert_eq!(gate.margin.rejected_sign(), Some(Sign::Negative));
         let cause = |m: f64| Indeterminate {

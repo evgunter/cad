@@ -961,6 +961,7 @@ mod tests {
                 Margin::of(m),
                 band,
             )
+            .map_err(geom_core::Escalation::erased)
             .unwrap_err()
         };
         let unit = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);

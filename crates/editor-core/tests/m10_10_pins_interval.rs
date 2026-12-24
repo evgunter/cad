@@ -461,14 +461,14 @@ fn m10_10_the_walked_rows_envelope_is_a_theorem_over_the_box() {
     let (shapes, _, _) = replay(&doc, &ParamBox::of(&analyzed), SymRules::shipped(), tol);
     let split = crate::m10_8_harness::split(&shapes);
     assert_eq!(
-        split.get(geom_brep::EnvelopeRead::Envelope.erased()),
+        split.get(&geom_brep::EnvelopeRead::Envelope.erased()),
         Some(&[16, 0])
     );
     // The walk's branches are definite sign decisions read off the
     // value, deciding each loop's closure joint as it does every other.
     assert_eq!(split.get("pcurve_fidelity_branch"), None);
     assert_eq!(
-        split.get(topo::PcurveJointRead::Branch.erased()),
+        split.get(&topo::PcurveJointRead::Branch.erased()),
         Some(&[0, 34])
     );
 }

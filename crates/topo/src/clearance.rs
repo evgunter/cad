@@ -4095,14 +4095,14 @@ where
                 ) {
                     Least::Parted => None,
                     Least::AtBand(separation) => Some(EngineRefusal::BandGap {
-                        predicate: bound.predicate(),
+                        predicate: bound.predicate().erased(),
                         a: x.face,
                         b: y.face,
                         separation,
                         near: None,
                     }),
                     Least::Undecided(separation) => Some(EngineRefusal::BracketBudget {
-                        predicate: bound.predicate(),
+                        predicate: bound.predicate().erased(),
                         a: x.face,
                         b: y.face,
                         max_bracket_pairs: DEFAULT_MAX_BRACKET_PAIRS,

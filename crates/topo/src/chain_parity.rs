@@ -539,7 +539,10 @@ mod tests {
             for _ in 0..2 {
                 let margin = Margin::of(0.5 * (band.zero() + band.escalate()));
                 let _ = pending.read(
-                    || decide(geom_core::test_support::StandIn::Reading, margin, band),
+                    || {
+                        decide(geom_core::test_support::StandIn::Reading, margin, band)
+                            .map_err(geom_core::Escalation::erased)
+                    },
                     |r| r.err(),
                 );
             }

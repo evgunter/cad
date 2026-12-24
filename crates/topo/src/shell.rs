@@ -7239,6 +7239,7 @@ mod a_band_corner_names_its_face {
             geom_core::Margin::of(0.5e-9),
             geom_core::Band::new(1e-10, 1e-9).unwrap(),
         )
+        .map_err(geom_core::Escalation::erased)
         .unwrap_err();
         let corner = ReplaceFaceError::CornerSection {
             vertex,

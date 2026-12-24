@@ -7839,7 +7839,7 @@ pub(crate) const SPAN_PRECISION_RECOURSE: &str = "make the straight edges along 
 /// ([`SPAN_PRECISION_RECOURSE`]), never a move apart.
 pub(crate) fn is_span_precision(predicate: Option<geom_core::Predicate>) -> bool {
     matches!(
-        predicate.and_then(geom_core::Predicate::decided::<CensusRead>),
+        predicate.and_then(<CensusRead as geom_core::Decision>::of),
         Some(
             CensusRead::SpanOrderCharged
                 | CensusRead::EdgeEdgeOverlapCharged
@@ -16347,6 +16347,7 @@ mod tests {
             Margin::of(5e-9),
             band(),
         )
+        .map_err(geom_core::Escalation::erased)
         .expect_err("a margin in the gap escalates");
         match chart_region_finding(pair, ChartRegionError::Escalated(diag)) {
             ValidationError::CensusEscalated { cause } => assert_eq!(cause, diag),

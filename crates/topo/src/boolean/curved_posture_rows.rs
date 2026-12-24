@@ -258,6 +258,7 @@ fn a_pose_rung_in_its_zero_band_is_the_zero_posture() {
         geom_core::Margin::of(0.0_f64),
         b,
     )
+    .map_err(geom_core::Escalation::erased)
     .err()
     .unwrap_or_else(|| panic!("a zero reading is rejected"));
     let gap = geom_core::k_stats::decide_nonzero(
@@ -265,6 +266,7 @@ fn a_pose_rung_in_its_zero_band_is_the_zero_posture() {
         geom_core::Margin::of((b.zero() + b.escalate()) / 2.0),
         b,
     )
+    .map_err(geom_core::Escalation::erased)
     .err()
     .unwrap_or_else(|| panic!("a reading in the gap is undecided"));
     let rung = |diag| {
@@ -550,6 +552,7 @@ fn a_refused_window_is_read_alike_by_both_maps() {
         geom_core::Margin::of(0.0_f64),
         b,
     )
+    .map_err(geom_core::Escalation::erased)
     .err()
     .unwrap_or_else(|| panic!("a zero reading is rejected"));
     let cone = geom::Surface::Cone {

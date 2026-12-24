@@ -4602,6 +4602,7 @@ mod section_error_standing_rows {
             Margin::of(5e-9_f64),
             band,
         )
+        .map_err(geom_core::Escalation::erased)
         .expect_err("a margin between the band's edges is undecided");
         let rows: [(&str, SectionError, Result<Refusal, Aborts>); 21] = [
             (

@@ -10171,6 +10171,7 @@ mod tests {
                     Margin::of(x * three / three - x),
                     band,
                 )
+                .map_err(geom_core::Escalation::erased)
                 .unwrap_err()
             },
         );
@@ -12008,6 +12009,7 @@ mod tests {
                     Margin::of(x * three / three - x),
                     band,
                 )
+                .map_err(geom_core::Escalation::erased)
                 .unwrap_err()
             },
         );

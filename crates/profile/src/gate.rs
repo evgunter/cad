@@ -6,6 +6,7 @@
 //! door's site by an exhaustive match. No ending is looked up by a
 //! name: the key rides the payload and the K stream, never the routing.
 
+use geom_core::decision::Decision;
 use geom_core::{Band, COINCIDENCE_RECOURSE, Decide, EndingKind, Sign};
 
 use crate::fillet_recourse::{

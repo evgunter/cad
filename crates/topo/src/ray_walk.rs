@@ -844,11 +844,14 @@ mod tests {
             band(),
         )
         .map_err(|_| RayFault::Fatal("a clear margin decides"))?;
-        crossing_side(decide(
-            geom_core::test_support::StandIn::Reading,
-            Margin::of(margin),
-            band(),
-        ))
+        crossing_side(
+            decide(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(margin),
+                band(),
+            )
+            .map_err(geom_core::Escalation::erased),
+        )
         .map(|side| Strict::of_inside(side == Sign::Positive))
         .map_err(|fault| fault.map(|_| "in band"))
     }
@@ -949,11 +952,14 @@ mod tests {
                         return Err(RayFault::InBand(RayExhausted));
                     }
                     let inside = geom_core::Interval::from_bounds(4e-9, 6e-9);
-                    crossing_side(decide(
-                        geom_core::test_support::StandIn::Reading,
-                        Margin::of(inside),
-                        band(),
-                    ))
+                    crossing_side(
+                        decide(
+                            geom_core::test_support::StandIn::Reading,
+                            Margin::of(inside),
+                            band(),
+                        )
+                        .map_err(geom_core::Escalation::erased),
+                    )
                     .map(|_| Strict::In)
                     .map_err(|fault| fault.map(|_| VolumeUncertified))
                 },
@@ -1222,6 +1228,7 @@ mod tests {
                         Margin::of(at),
                         band(),
                     )
+                    .map_err(geom_core::Escalation::erased)
                     .unwrap_err();
                     assert!(diag.terminal_sliver, "{diag:?}");
                     Err(RayFault::InBand(Sliver(diag)))
@@ -1338,7 +1345,8 @@ mod tests {
                     geom_core::test_support::StandIn::Reading,
                     Margin::of(a.0 - b.0),
                     band(),
-                ),
+                )
+                .map_err(geom_core::Escalation::erased),
             ) {
                 (true, Err(_)) => Err(RayFault::InBand("pair")),
                 _ => Ok(()),

@@ -334,8 +334,7 @@ pub mod twins {
         /// `predicate`'s streams in both runs; an empty stream where a run
         /// did not fire it.
         #[must_use]
-        pub fn of(predicate: impl Into<Predicate>, small: &'a Streams, large: &'a Streams) -> Self {
-            let predicate = predicate.into();
+        pub fn of(predicate: Predicate, small: &'a Streams, large: &'a Streams) -> Self {
             let read = |s: &'a Streams| s.get(&predicate).map_or(&[][..], Vec::as_slice);
             Twins {
                 predicate,

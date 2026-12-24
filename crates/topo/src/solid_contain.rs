@@ -6427,6 +6427,7 @@ mod spline_crossing_rows {
             Margin::of(at),
             band,
         )
+        .map_err(geom_core::Escalation::erased)
         .unwrap_err();
         assert!(diag.terminal_sliver, "{diag:?}");
         let face = FaceKey::default();

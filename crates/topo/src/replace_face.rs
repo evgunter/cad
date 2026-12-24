@@ -7775,6 +7775,7 @@ mod spline_corner {
             geom_core::Margin::of(0.5e-9),
             Band::new(1e-10, 1e-9).unwrap(),
         )
+        .map_err(geom_core::Escalation::erased)
         .unwrap_err();
         assert!(
             matches!(

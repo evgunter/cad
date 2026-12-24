@@ -6510,6 +6510,7 @@ mod side_ladder_rows {
                 Margin::of(m),
                 band,
             )
+            .map_err(geom_core::Escalation::erased)
             .map(|sign| (sign != Sign::Zero).then_some(sign))
         };
         let side = |margins: [f64; 3]| {
@@ -6556,6 +6557,7 @@ mod side_ladder_rows {
                     Margin::of(m),
                     band,
                 )
+                .map_err(geom_core::Escalation::erased)
                 .map(|sign| (sign != Sign::Zero).then_some(sign))?)
             })
         };
@@ -6614,6 +6616,7 @@ mod side_ladder_rows {
                             Margin::of(margin),
                             band,
                         )
+                        .map_err(geom_core::Escalation::erased)
                         .map(|sign| (sign != Sign::Zero).then_some(sign))?)
                     })
                 },
@@ -7411,7 +7414,8 @@ mod tests {
                 margin: MarginDiag::value(3e-8),
             },
             band,
-        );
+        )
+        .erased();
         let cases = [
             (
                 LoopDecision::Ray,

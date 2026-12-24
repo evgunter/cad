@@ -4222,6 +4222,7 @@ mod tests {
                             margin,
                             band,
                         )
+                        .map_err(geom_core::Escalation::erased)
                         .map(|sign| panic!("in band, read {sign:?}"))
                         .unwrap_err();
                         Err(R::Undecided {

@@ -3699,7 +3699,8 @@ mod escalation_endings {
                 margin: MarginDiag::value(3e-8),
             },
             band,
-        );
+        )
+        .erased();
         let poisoned = Indeterminate {
             margin: MarginDiag::INVALID,
             ..read

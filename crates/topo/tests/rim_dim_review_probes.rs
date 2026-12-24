@@ -90,7 +90,7 @@ fn which_fixed_predicates_fire_in_the_twin_configs() {
     // coincident mid-parameter residual, so a nonzero one would mean
     // some other margin is riding under this name.
     let witness = counts
-        .get(geom_brep::CertifyRead::WitnessAtMid.erased())
+        .get(&geom_brep::CertifyRead::WitnessAtMid.erased())
         .copied()
         .expect("geom_brep::CertifyRead::WitnessAtMid fires in these configs");
     assert_eq!(

@@ -585,7 +585,8 @@ fn first_within_answers_the_first_deferred_cause() {
         geom_core::test_support::StandIn::Reading,
         Margin::of(margins[0]),
         band(),
-    );
+    )
+    .map_err(geom_core::Escalation::erased);
     let got = out.err().map(|cause| format!("{:?}", cause.margin));
     let first = want.err().map(|cause| format!("{:?}", cause.margin));
     assert!(first.is_some(), "the first margin is in band");

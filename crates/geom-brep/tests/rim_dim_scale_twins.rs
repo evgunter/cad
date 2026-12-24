@@ -171,7 +171,7 @@ fn rim_level_streams(surface: &Surface<Probe>, edges: &[LoopEdge<Probe>]) -> (St
 fn rim_level_margins(surface: &Surface<Probe>, edges: &[LoopEdge<Probe>]) -> (Vec<f64>, bool) {
     let (streams, refused) = rim_level_streams(surface, edges);
     let margins = streams
-        .get(geom_brep::RimRead::Level.erased())
+        .get(&geom_brep::RimRead::Level.erased())
         .map_or(&[][..], Vec::as_slice)
         .iter()
         .map(|s| s.margin.abs())
@@ -490,7 +490,7 @@ fn the_cone_flux_lane_decides_lengths_at_both_scales() {
     let (mm, m) = (streams(mm), streams(m));
     let escalate = band().escalate();
     for name in LENGTHS {
-        let pairs = Twins::of(name, &mm, &m).decisive_pairs(Pairing::Site, |_| true);
+        let pairs = Twins::of(*name, &mm, &m).decisive_pairs(Pairing::Site, |_| true);
         assert!(
             !pairs.is_empty(),
             "{name} decides nothing definite on these faces"
