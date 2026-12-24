@@ -337,7 +337,12 @@ fn a_tilted_neutral_plane_still_sets_the_angle_with_the_pull() {
     let draft = Draft {
         neutral: NeutralPlane {
             origin: Point3::new(0.0, 0.0, 1.0),
-            normal: UnitVec3::new(m, "test_axis", geom_core::Band::linear(tol()).unwrap()).unwrap(),
+            normal: UnitVec3::new(
+                m,
+                geom_core::test_support::StandIn::Reading,
+                geom_core::Band::linear(tol()).unwrap(),
+            )
+            .unwrap(),
         },
         ..from_level(0.0, 5.0 * DEG)
     };
@@ -371,7 +376,7 @@ fn a_leaning_pivot_line_caps_the_angle() {
             origin: Point3::new(0.0, 0.0, 0.5),
             normal: UnitVec3::new(
                 Vec3::new(-0.25, 0.0, 1.0),
-                "test_axis",
+                geom_core::test_support::StandIn::Reading,
                 geom_core::Band::linear(tol()).unwrap(),
             )
             .unwrap(),
@@ -915,7 +920,7 @@ fn a_wall_that_passes_its_neighbours_plane_drafts_from_a_level_plane_alone() {
             origin: Point3::new(4.0, 1.5, 1.0),
             normal: UnitVec3::new(
                 Vec3::new(0.0, -by, 1.0),
-                "test_axis",
+                geom_core::test_support::StandIn::Reading,
                 geom_core::Band::linear(tol()).unwrap(),
             )
             .unwrap(),
