@@ -144,6 +144,8 @@ mod a_flat_frustum_revolves;
 mod a_flipped_shallow_dimple;
 #[path = "a_groove_at_a_shafts_root_continues_its_wall.rs"]
 mod a_groove_at_a_shafts_root_continues_its_wall;
+#[path = "a_grown_bands_reach.rs"]
+mod a_grown_bands_reach;
 #[path = "a_jogged_shared_row_line_is_restated.rs"]
 mod a_jogged_shared_row_line_is_restated;
 #[path = "a_keel_on_a_bores_ruling.rs"]

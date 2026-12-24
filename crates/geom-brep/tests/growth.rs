@@ -42,7 +42,7 @@ fn probe() {
                 g.chord(),
                 g.fold(),
                 g.sections().len(),
-                g.swept().len()
+                g.region().map_or(0, |r| r.pieces().len())
             ),
             Err(e) => println!("{a} {side:?} {kind:?} {r}: {e:?} in {t:?}"),
         }
@@ -74,7 +74,7 @@ fn probe() {
                 g.chord().least,
                 g.fold().least,
                 g.sections().len(),
-                g.swept().len()
+                g.region().map_or(0, |r| r.pieces().len())
             ),
             Err(e) => println!("{what} {kind:?} {r}: {e:?} in {t:?}"),
         }

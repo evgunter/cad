@@ -1,0 +1,444 @@
+//! **The reach of a band with no axis** (`blend/reach/grown.rs`), asked
+//! directly: no carve builds one yet.
+//!
+//! What stands clear of the band, and by how much, is known in closed form
+//! at each pose here. The hand-made regions are read against bodies that
+//! are no part of the blended one, which costs no boolean; the two
+//! witnesses are read whole, seams and all.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom::Surface;
+use geom_brep::growth::{Grown, Growth, Stretch, grow};
+use geom_brep::{Convexity, FaceSense, SurfaceSide};
+use geom_core::{Arc2, Band, Point2, Point3, Real, Size, Tol, Vec3};
+use profile::{Profile, RawLoop, Segment, SketchPlane};
+use sweep::blend::{BlendError, BlendRequest, Meet};
+use sweep::test_support::{GrownBand, band_reach, brick, finished, grown_reach};
+use sweep::{ExtrudeSide, Extrusion, extrude};
+use topo::{AtRestBody, Body, EdgeKey, EntityId, FaceKey};
+
+const MM: f64 = 1e-3;
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+fn band() -> Band {
+    Band::linear(tol()).unwrap()
+}
+
+/// `plane`'s circles of radii `r` about `(x, y)`, the first the outline and
+/// the rest holes, extruded by `h`.
+fn rods(plane: SketchPlane<f64>, circles: &[(f64, f64, f64)], h: f64) -> Body<f64> {
+    let circle = |&(r, x, y): &(f64, f64, f64)| {
+        RawLoop::new([(
+            Point2::new(x + r, y),
+            Segment::Arc(Arc2 {
+                centre: Point2::new(x, y),
+                radius: r,
+                sweep: f64::pi() * 2.0,
+            }),
+        )])
+    };
+    let profile = Profile::new(plane, circles.iter().map(circle).collect())
+        .validate(tol())
+        .unwrap();
+    let extrusion = Extrusion::Distance {
+        depth: h,
+        side: ExtrudeSide::Along,
+    };
+    extrude(&profile, extrusion, tol()).unwrap().body
+}
+
+/// A rod along `x` from `x0`, of radius `r` about `(y, z)`.
+fn rod_along_x(r: f64, (y, z): (f64, f64), x0: f64, h: f64) -> Body<f64> {
+    let rod = rods(SketchPlane::yz(), &[(r, 0.0, 0.0)], h);
+    let to = geom_core::RigidMotion::translation(Vec3::new(x0, y, z)).unwrap();
+    topo::transform_rigid(&*finished("rod", rod, tol()), &to).unwrap()
+}
+
+fn faces_of(b: &Body<f64>, e: EdgeKey) -> [FaceKey; 2] {
+    let edge = b.get_edge(e).unwrap();
+    [edge.he_plus, edge.he_minus].map(|h| {
+        let l = b.get_half_edge(h).unwrap().parent_loop;
+        b.get_loop(l).unwrap().face
+    })
+}
+
+/// A band of a body: its growth, its edges and its supports.
+struct Asked {
+    growth: Growth,
+    edges: Vec<EdgeKey>,
+    supports: [Vec<FaceKey>; 2],
+    convexity: Convexity,
+}
+
+impl Asked {
+    fn band(&self) -> GrownBand<'_> {
+        GrownBand {
+            growths: std::slice::from_ref(&self.growth),
+            named: self.edges[0],
+            edges: &self.edges,
+            supports: [&self.supports[0], &self.supports[1]],
+            convexity: self.convexity,
+        }
+    }
+}
+
+/// The ball of radius `r` grown from the closed chain `edges`, one pair of
+/// surfaces all round, on the material's side of a convex one.
+fn asked(b: &Body<f64>, edges: Vec<EdgeKey>, convexity: Convexity, r: f64) -> Asked {
+    let surface = |f: FaceKey| b.get_face(f).unwrap().surface;
+    let first = faces_of(b, edges[0]);
+    let mut supports = first.map(|f| vec![f]);
+    for &e in &edges {
+        for f in faces_of(b, e) {
+            let i = usize::from(surface(f) != surface(first[0]));
+            assert_eq!(surface(f), surface(first[i]), "one pair of surfaces");
+            if !supports[i].contains(&f) {
+                supports[i].push(f);
+            }
+        }
+    }
+    let side = |f: FaceKey| {
+        let outward = b.get_face(f).unwrap().sense == FaceSense::ALONG;
+        if outward == (convexity == Convexity::Convex) {
+            SurfaceSide::Inner
+        } else {
+            SurfaceSide::Outer
+        }
+    };
+    let curve = |e: EdgeKey| {
+        let curve = b.get_edge(e).unwrap().curve;
+        b.get_curve_geom(curve).unwrap().certified().unwrap()
+    };
+    let extent = edges
+        .iter()
+        .map(|&e| {
+            let (t0, t1) = curve(e).params();
+            let at = |i: u32| {
+                curve(e)
+                    .carrier()
+                    .eval(t0 + (t1 - t0) * f64::from(i) / 64.0)
+            };
+            (0..64).map(|i| (at(i + 1) - at(i)).norm()).sum::<f64>()
+        })
+        .sum();
+    let c = curve(edges[0]);
+    let growth = grow(
+        first.map(|f| b.face_surface(f).unwrap()),
+        first.map(side),
+        Stretch {
+            from: c.carrier().eval(c.params().0),
+            toward: c.carrier().deriv(c.params().0),
+            to: None,
+        },
+        extent,
+        (Grown::Ball, r),
+        band(),
+    )
+    .expect("the blend grows");
+    Asked {
+        growth,
+        edges,
+        supports,
+        convexity,
+    }
+}
+
+/// The edges between two cylinders of unlike axes, joined into loops.
+fn crossing_loops(b: &Body<f64>) -> Vec<Vec<EdgeKey>> {
+    let axis = |f: FaceKey| match b.face_surface(f).unwrap() {
+        Surface::Cylinder { frame, .. } => Some(frame.axis()),
+        _ => None,
+    };
+    let mut left: Vec<EdgeKey> = b
+        .edges()
+        .map(|(e, _)| e)
+        .filter(|&e| {
+            let [f, g] = faces_of(b, e).map(axis);
+            f.zip(g).is_some_and(|(f, g)| f.dot(g).abs() < 0.5)
+        })
+        .collect();
+    let mut loops = Vec::new();
+    while let Some(e) = left.pop() {
+        let (from, mut at) = b.edge_vertices(e).unwrap();
+        let mut chain = vec![e];
+        while at != from {
+            let next = left
+                .iter()
+                .position(|&e| {
+                    let (v, w) = b.edge_vertices(e).unwrap();
+                    v == at || w == at
+                })
+                .expect("the loop closes");
+            let next = left.remove(next);
+            let (v, w) = b.edge_vertices(next).unwrap();
+            at = if v == at { w } else { v };
+            chain.push(next);
+        }
+        loops.push(chain);
+    }
+    loops
+}
+
+/// The mouth at `x > 0` of a hole of radius 3 mm along `x` through a shaft
+/// of radius 10 mm along `z`, and a ball of `r` grown from it, made by hand.
+fn mouth(r: f64) -> Growth {
+    let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    let cylinder = |axis, u, r| Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), axis, u),
+        radius: geom::Radius::fixture(r, tol()),
+    };
+    let (shaft, hole) = (cylinder(z, x, 10.0 * MM), cylinder(x, z, 3.0 * MM));
+    let (y, h) = (3.0 * MM * 0.3f64.cos(), 3.0 * MM * 0.3f64.sin());
+    grow(
+        [&shaft, &hole],
+        [SurfaceSide::Inner, SurfaceSide::Outer],
+        Stretch {
+            from: Point3::new((1e-4 - y * y).sqrt(), y, h),
+            toward: Vec3::new(0.0, -h, y),
+            to: None,
+        },
+        19.0 * MM,
+        (Grown::Ball, r),
+        band(),
+    )
+    .expect("the hole's rim takes the ball")
+}
+
+/// Whether `growth`'s region is clear of `other`, none of whose faces is
+/// its support.
+fn clear_of(growth: &Growth, other: &Body<f64>) -> Result<(), BlendError> {
+    grown_reach(
+        other,
+        &[GrownBand {
+            growths: std::slice::from_ref(growth),
+            named: other.edges().next().unwrap().0,
+            edges: &[],
+            supports: [&[], &[]],
+            convexity: Convexity::Convex,
+        }],
+        band(),
+    )
+}
+
+fn assert_refused_as_a_bound(what: &str, got: Result<(), BlendError>) {
+    assert!(
+        matches!(
+            got,
+            Err(BlendError::FaceClearance {
+                at: EntityId::Face(_),
+                bounded: true,
+                ..
+            })
+        ),
+        "{what}: {got:?}"
+    );
+}
+
+/// **A rod beside the mouth** touches the region first at the top of the
+/// trim on the shaft, `(10, 0, 3 + r)`: there the ball's centre is at the
+/// height `3 + r`, and the trim curves away from it on both sides.
+#[test]
+fn a_rod_is_clear_of_the_region_up_to_the_trim() {
+    let r = 1.0 * MM;
+    let growth = mouth(r);
+    let beside = |gap: f64| {
+        let z = 3.0 * MM + r + 0.5 * MM + gap;
+        clear_of(
+            &growth,
+            &rod_along_x(0.5 * MM, (0.0, z), 5.0 * MM, 10.0 * MM),
+        )
+    };
+    for gap in [-1.0, -0.1, -0.01, -0.001] {
+        assert_refused_as_a_bound(&format!("{gap} mm into the region"), beside(gap * MM));
+    }
+    for gap in [0.01, 0.1, 1.0] {
+        let got = beside(gap * MM);
+        assert!(got.is_ok(), "{gap} mm clear of the region: {got:?}");
+    }
+}
+
+/// **What the region crosses wholly** shows it neither a vertex nor an
+/// edge: a sheet across the whole mouth, and a wire through it, each a
+/// hundredth of a millimetre thick. A sheet as thin that stands just past
+/// the region is clear.
+#[test]
+fn a_thin_sheet_and_a_wire_across_the_region_refuse() {
+    let growth = mouth(1.0 * MM);
+    let wide = (-30.0 * MM, 30.0 * MM);
+    let sheet = |y: f64| brick(wide, (y, y + 0.01 * MM), wide, tol());
+    assert_refused_as_a_bound("a sheet at y = 2.7", clear_of(&growth, &sheet(2.7 * MM)));
+    // The region ends at the trim on the shaft, `(3 + r)·10/(10 − r)`.
+    let end = 40.0 / 9.0 * MM;
+    assert_refused_as_a_bound(
+        "a sheet at the end",
+        clear_of(&growth, &sheet(end - 0.015 * MM)),
+    );
+    let got = clear_of(&growth, &sheet(end + 0.01 * MM));
+    assert!(got.is_ok(), "a sheet past the end: {got:?}");
+    // Along the hole's axis, inside the region where it stands 3.2 from it.
+    let wire = rod_along_x(0.005 * MM, (0.0, 3.2 * MM), -30.0 * MM, 60.0 * MM);
+    assert_refused_as_a_bound("a wire along the hole", clear_of(&growth, &wire));
+}
+
+/// **A rod's end rims beside a bore**, which the coaxial reach reads too:
+/// a bore along the rod, off its axis, stands `gap` from the band of either
+/// rim of a rod or of the ring round it. Whatever the coaxial reach refuses
+/// the general one refuses, and at a gap of a micrometre both are clear.
+#[test]
+fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
+    let mut read = 0;
+    for (big, bore, off, turn) in [
+        (10.0, 2.0, 0.0, 0.0),
+        (10.0, 3.0, 4.0, 0.0),
+        (10.0, 0.7, 7.5, 1.3),
+        (4.0, 1.5, 0.9, 2.9),
+        (25.0, 8.0, 11.0, 4.4),
+    ] {
+        for gap in [-0.5, -1e-2, -1e-4, 1e-3, 1e-2, 0.3] {
+            // The outer rim's fillet reaches in to the bore less the gap,
+            // and the bore's own out to the wall less it.
+            let r = big - off - bore - gap;
+            if r <= 0.0 {
+                continue;
+            }
+            let at = (
+                bore * MM,
+                off * MM * f64::cos(turn),
+                off * MM * f64::sin(turn),
+            );
+            let body = rods(
+                SketchPlane::xy(),
+                &[(big * MM, 0.0, 0.0), at],
+                3.0 * r * MM + 5.0 * MM,
+            );
+            for (e, _) in body.edges() {
+                let (v, w) = body.edge_vertices(e).unwrap();
+                if v != w {
+                    continue;
+                }
+                let req = BlendRequest {
+                    body: &body,
+                    records: &topo::ContactRecords::default(),
+                    meets: vec![Meet::Edge(e)],
+                    size: Size::given(r * MM, "r").unwrap(),
+                };
+                let coaxial = band_reach(&req, band());
+                let general = asked(&body, vec![e], Convexity::Convex, r * MM);
+                let general = grown_reach(&body, &[general.band()], band());
+                let what = format!("R {big} bore {bore} off {off} gap {gap}");
+                assert!(
+                    coaxial.is_err() || gap > 0.0,
+                    "{what}: the fixture's gap is a gap"
+                );
+                if coaxial.is_err() {
+                    assert!(
+                        general.is_err(),
+                        "{what}: the coaxial reach refuses {coaxial:?}"
+                    );
+                } else {
+                    assert!(general.is_ok(), "{what}: {general:?}");
+                    read += 1;
+                }
+            }
+        }
+    }
+    assert!(read > 0, "both were clear somewhere");
+}
+
+fn shaft_with_a_hole() -> AtRestBody<f64> {
+    let shaft = rods(
+        SketchPlane::xy_at(Point3::new(0.0, 0.0, -40.0 * MM)),
+        &[(10.0 * MM, 0.0, 0.0)],
+        80.0 * MM,
+    );
+    drilled(&finished("shaft", shaft, tol()), 3.0 * MM, 0.0)
+}
+
+/// `body` less a hole of radius `r` along `x` at the height `z`.
+fn drilled(body: &AtRestBody<f64>, r: f64, z: f64) -> AtRestBody<f64> {
+    let hole = finished(
+        "hole",
+        rod_along_x(r, (0.0, z), -20.0 * MM, 40.0 * MM),
+        tol(),
+    );
+    let cut = topo::subtract(body, &hole, tol()).unwrap();
+    cut.body().unwrap().body.clone()
+}
+
+fn within(body: &Body<f64>, asked: &[Asked]) -> Result<(), BlendError> {
+    let bands: Vec<GrownBand<'_>> = asked.iter().map(Asked::band).collect();
+    let now = std::time::Instant::now();
+    let got = grown_reach(body, &bands, band());
+    println!("read in {:?}: {got:?}", now.elapsed());
+    got
+}
+
+/// **The pipe tee**, radii 10 and 6 and a ball of 1, all in millimetres:
+/// its seam is three open edges, cut by the walls' own seams.
+#[test]
+fn the_pipe_tees_fillet_is_clear() {
+    let run = rods(
+        SketchPlane::xy_at(Point3::new(0.0, 0.0, -40.0 * MM)),
+        &[(10.0 * MM, 0.0, 0.0)],
+        80.0 * MM,
+    );
+    let branch = rod_along_x(6.0 * MM, (0.0, 0.0), 0.0, 40.0 * MM);
+    let tee = topo::union(
+        &finished("run", run, tol()),
+        &finished("branch", branch, tol()),
+        tol(),
+    )
+    .unwrap();
+    let tee = &tee.body().unwrap().body;
+    let mut loops = crossing_loops(tee);
+    assert_eq!(loops.len(), 1);
+    let seam = asked(tee, loops.pop().unwrap(), Convexity::Concave, 1.0 * MM);
+    assert_eq!(seam.edges.len(), 3, "the walls' seams cut it");
+    let got = within(tee, &[seam]);
+    assert!(got.is_ok(), "{got:?}");
+}
+
+/// **The hole of radius 3 across the shaft of radius 10**, each mouth
+/// alone and both at once, a ball of 1; and beside it a second hole, whose
+/// mouth on the shaft stands clear of the trim or in the strip.
+#[test]
+fn a_cross_holes_fillets_are_clear_until_another_hole_is_drilled_close() {
+    let mouths = |b: &Body<f64>, z: f64, r: f64| -> Vec<Asked> {
+        crossing_loops(b)
+            .into_iter()
+            .filter(|l| {
+                let (v, _) = b.edge_vertices(l[0]).unwrap();
+                let p = b.vertex_point(v).unwrap();
+                (p.z - z).abs() <= 3.001 * MM
+            })
+            .map(|l| asked(b, l, Convexity::Convex, r))
+            .collect()
+    };
+    let shaft = shaft_with_a_hole();
+    let mut both = mouths(&shaft, 0.0, 1.0 * MM);
+    assert_eq!(both.len(), 2);
+    assert!(within(&shaft, &both).is_ok(), "both mouths");
+    let one = both.pop().unwrap();
+    assert!(within(&shaft, &[one]).is_ok(), "one mouth");
+    assert!(within(&shaft, &both).is_ok(), "the other mouth");
+
+    for (gap, clear) in [(-0.2, false), (0.02, true)] {
+        // The second hole, of radius 1, at the top of the trim.
+        let two = drilled(&shaft, 1.0 * MM, 5.0 * MM + gap * MM);
+        for mouth in mouths(&two, 0.0, 1.0 * MM) {
+            let got = within(&two, &[mouth]);
+            if clear {
+                assert!(got.is_ok(), "{gap} mm from the trim: {got:?}");
+            } else {
+                assert!(
+                    matches!(got, Err(BlendError::RingClearance { bounded: true, .. })),
+                    "{gap} mm from the trim: {got:?}"
+                );
+            }
+        }
+    }
+}

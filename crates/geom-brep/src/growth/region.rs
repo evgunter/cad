@@ -1,0 +1,173 @@
+//! **The region a growth sweeps**, readable a piece at a time: what the
+//! blend takes off or fills, between the two supports and the band.
+//!
+//! **The region is the union of its arcs.** At a station `s` and a radius
+//! `ρ` the ball about `c` touches the supports at `c − ρ·m₀` and
+//! `c − ρ·m₁`, and `A(s, ρ)` is the short arc of it between them. The arcs
+//! over every `s` and every `ρ` up to the final radius are a continuous
+//! image of a solid, whose boundary goes once onto the two strips and the
+//! band, the boundary of the region (and, for an open edge, onto the arcs
+//! at its ends, where the next edge's region begins). A point of the
+//! region that no arc passes through would be one that this image misses
+//! while its boundary winds once about it, which cannot be.
+//!
+//! **Where the region meets its supports.** `φ` is 1-Lipschitz, so a point
+//! `p` of an arc has `φᵢ(p) ≥ φᵢ(c) − ρ = 0`, and zero only where `p` is
+//! the contact `c − ρ·mᵢ` itself. So all of the region is on the ball's
+//! side of the whole of each support, however the support comes back, and
+//! meets it in the strip its contacts sweep and nowhere else. A strip in
+//! turn meets the other support only in the edge: its point there would be
+//! the contact with both, and the supports' slopes are independent.
+
+use geom_core::interval::certification::Certification;
+use geom_core::interval::middle_of;
+use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Vec3};
+
+use super::support::{length, position};
+use super::tube::{Cell, Pair, jets};
+use super::{V3, boxed, greatest};
+
+/// The cells of every layer up to the final radius, with the supports they
+/// were proved of.
+#[derive(Clone, Debug)]
+pub struct Region {
+    pub(super) pair: Pair,
+    pub(super) cells: Vec<Cell>,
+    pub(super) size: Interval,
+}
+
+/// **A piece of the region**: a range of stations, of radii and of places
+/// along the arc, `0` at the first support's contact and `1` at the
+/// second's.
+#[derive(Clone, Copy, Debug)]
+pub struct Piece {
+    cell: usize,
+    station: Interval,
+    radius: Interval,
+    arc: Interval,
+}
+
+fn halved(x: Interval) -> [Interval; 2] {
+    let mid = middle_of(x);
+    x.ends().map_or([x; 2], |e| {
+        [
+            Interval::from_bounds(e.lo(), mid),
+            Interval::from_bounds(mid, e.hi()),
+        ]
+    })
+}
+
+impl Region {
+    /// Pieces that cover the region. Past an open edge's end they may run
+    /// on a little, along the same two supports.
+    #[must_use]
+    pub fn pieces(&self) -> Vec<Piece> {
+        self.over(Interval::from_bounds(0.0, 1.0))
+    }
+
+    /// Pieces that cover **the strip on `support`** (`0` or `1`): every
+    /// contact with it, from the edge out to the trim.
+    #[must_use]
+    pub fn strip(&self, support: usize) -> Vec<Piece> {
+        self.over(Interval::point(if support == 0 { 0.0 } else { 1.0 }))
+    }
+
+    fn over(&self, arc: Interval) -> Vec<Piece> {
+        self.cells
+            .iter()
+            .enumerate()
+            .map(|(cell, c)| Piece {
+                cell,
+                station: c.stations(),
+                radius: c.radii(),
+                arc,
+            })
+            .collect()
+    }
+
+    /// The centre over a piece, the supports' slopes there, and the radius.
+    ///
+    /// A cell is proved to hold one centre at each of its stations and
+    /// radii, inside its own box of offsets. A part of it is read by
+    /// meeting that box with images that keep every centre the box holds,
+    /// so it encloses the same one and proves nothing afresh.
+    fn center(&self, p: &Piece) -> (V3, [V3; 2], Interval) {
+        let cell = &self.cells[p.cell];
+        let c = cell.over(&self.pair, p.station, p.radius);
+        let m = jets(&self.pair, c).map(|j| j.m);
+        // The cell's radii are padded past its layer by rounding, and no
+        // radius is below zero.
+        let rho = (Interval::point(cell.rho) + p.radius).clamped_to(0.0, f64::MAX);
+        (c, m, rho)
+    }
+
+    /// A box about every point of the region in the piece.
+    #[must_use]
+    pub fn hold(&self, p: &Piece) -> Point3<Interval> {
+        let (c, [a, b], rho) = self.center(p);
+        let along = p.arc;
+        let toward = if along.width() > 0.0 {
+            let w = a + (b - a) * along;
+            // `|w|² = 1 − 2λ(1 − λ)(1 − a·b)`, and `λ(1 − λ)` is
+            // `1/4 − (λ − 1/2)²`.
+            let bulge = Interval::point(0.25) - (along - Interval::point(0.5)).sqr();
+            let square =
+                Interval::one() - Interval::point(2.0) * bulge * (Interval::one() - a.dot(b));
+            let n = square.sqrt();
+            let unit = |x: Interval| (x / n).clamped_to(-1.0, 1.0);
+            Vec3::new(unit(w.x), unit(w.y), unit(w.z))
+        } else if middle_of(along) < 0.5 {
+            a
+        } else {
+            b
+        };
+        boxed(c - toward * rho)
+    }
+
+    /// The piece's two halves, across what it is longest in.
+    #[must_use]
+    pub fn halves(&self, p: &Piece) -> [Piece; 2] {
+        let (_, [a, b], rho) = self.center(p);
+        // A choice of where to cut, which no enclosure rests on: the arc is
+        // at most `π/2` times its chord.
+        let turn = greatest(length(a - b)).min(2.0) * core::f64::consts::FRAC_PI_2;
+        let station = p.station.width();
+        let radius = p.radius.width();
+        let arc = p.arc.width() * greatest(rho) * turn;
+        if arc >= station && arc >= radius {
+            halved(p.arc).map(|arc| Piece { arc, ..*p })
+        } else if station >= radius {
+            halved(p.station).map(|station| Piece { station, ..*p })
+        } else {
+            halved(p.radius).map(|radius| Piece { radius, ..*p })
+        }
+    }
+
+    /// **How far past the trim a point `x` of `support` is**: the distance
+    /// from the other support of the centre of the ball of the final radius
+    /// that rests at `x`, less that radius. **Positive proves that `x` is
+    /// not in the strip. Zero or less proves nothing**: `x` may be in the
+    /// strip, or in one that another edge of the two supports would have.
+    ///
+    /// A point of the strip is the contact of a ball of some radius `ρ ≤ r`
+    /// about `c`, with `φ(c) = ρ` on the other support. `x` is `c − ρ·m`,
+    /// `m` the support's slope at `c`, and the slope is the same all the way
+    /// between them, since the growth reached `c` short of the support's own
+    /// centre of curvature. So `x + r·m` is `r − ρ` from `c`, and there
+    /// `φ ≤ ρ + (r − ρ) = r`. That rests on the other support's `φ` being
+    /// 1-Lipschitz on the segment between, and each kind's is on all of
+    /// space, across its axis too: it is the distance from a point, a line,
+    /// a plane or a circle, or for one nappe of a cone `d·cos − h·sin`, up
+    /// to a sign and a constant. Of `x + r·m` itself nothing is asked: no
+    /// ball need fit there.
+    ///
+    /// Read over a box it holds for each point of it, and a point that is
+    /// off the support by `δ` along its normal moves the reading by `δ` at
+    /// most.
+    #[must_use]
+    pub fn beyond<T: CertifiedBounds>(&self, support: usize, x: Point3<T>) -> Interval {
+        let x = position(x);
+        let m = self.pair[support].jet(x).m;
+        self.pair[1 - support].value(x + m * self.size) - self.size
+    }
+}

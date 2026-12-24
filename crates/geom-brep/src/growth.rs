@@ -36,9 +36,12 @@
 
 mod flat;
 mod read;
+mod region;
 mod stop;
 mod support;
 mod tube;
+
+pub use region::{Piece, Region};
 
 use geom::Surface;
 use geom_core::interval::certification::Certification;
@@ -162,25 +165,6 @@ pub struct Section {
     pub contacts: [Point3<Interval>; 2],
 }
 
-/// **A piece of the region a growth swept**: a run of stations over a range
-/// of sizes ([`Growth::swept`]).
-#[derive(Clone, Copy, Debug)]
-pub struct Piece {
-    /// A box about every section of the blend it covers.
-    pub bounds: Point3<Interval>,
-    /// The sizes it covers.
-    pub sizes: Interval,
-    /// Its place along the edge among the pieces of its own sizes, from
-    /// nought at the edge's start. A place in one range of sizes says
-    /// nothing of the same place in another, which is cut up afresh.
-    pub place: usize,
-    /// Whether it may hold the section at the edge's start, and at its
-    /// end, at any of its sizes. The blend's region at each end is within
-    /// the pieces so marked; both are `false` all round a closed edge. A
-    /// marked piece may run a little past the end it holds.
-    pub ends: [bool; 2],
-}
-
 /// **A blend that its edge grows into**, minted by [`grow`] alone.
 #[derive(Clone, Debug)]
 pub struct Growth {
@@ -189,7 +173,7 @@ pub struct Growth {
     chord: Reading,
     fold: Reading,
     sections: Vec<Section>,
-    swept: Vec<Piece>,
+    region: Option<Region>,
 }
 
 impl Growth {
@@ -231,18 +215,12 @@ impl Growth {
         &self.sections
     }
 
-    /// **The region the growth swept**, in pieces: every point that lies in
-    /// the blend's section at any size from nothing to the final one, at any
-    /// station of the edge, is in a piece whose sizes hold that size, so
-    /// what the blend takes off or fills is in their union.
-    ///
-    /// Pieces of one range of sizes stand together, the smallest sizes
-    /// first, and among them in order along the edge from its start, as
-    /// [`Self::sections`] is ordered: the growth never carries one station
-    /// past another.
+    /// **The region the growth swept**: what the blend takes off or fills.
+    /// `None` for a flat, whose feet are not kept at the sizes on the way,
+    /// and whose region meets its supports by an argument of its own.
     #[must_use]
-    pub fn swept(&self) -> &[Piece] {
-        &self.swept
+    pub fn region(&self) -> Option<&Region> {
+        self.region.as_ref()
     }
 }
 
@@ -395,7 +373,7 @@ impl Run {
             return Err(undecided(0.0, track.start.place()));
         }
         let goal = (asked + self.band.escalate()).next_up();
-        let mut swept = Vec::new();
+        let mut cells = Vec::new();
         let mut thick = FIRST_LAYER * asked;
         let mut reached = 0.0;
         // The chain at the size asked for, taken as the layers pass it.
@@ -419,14 +397,8 @@ impl Run {
             );
             match tried {
                 Ok(layer) => {
-                    for (place, cell) in layer.cells.iter().enumerate() {
-                        let x = cell.over(&self.pair, cell.stations(), cell.radii());
-                        swept.push(Piece {
-                            bounds: boxed(padded(x, to)),
-                            sizes: Interval::from_bounds(reached, to),
-                            place,
-                            ends: layer.beside_the_ends(place, cell.stations()),
-                        });
+                    if to <= asked {
+                        cells.extend(layer.cells.iter().cloned());
                     }
                     reached = to;
                     track = layer.top.clone();
@@ -479,7 +451,11 @@ impl Run {
             chord,
             fold,
             sections,
-            swept,
+            region: Some(Region {
+                pair: self.pair,
+                cells,
+                size: self.size,
+            }),
         })
     }
 
@@ -496,10 +472,4 @@ impl Run {
             at,
         })
     }
-}
-
-/// The box `x` grown by `r` every way.
-fn padded(x: V3, r: f64) -> V3 {
-    let r = Interval::from_bounds(-r, r);
-    Vec3::new(x.x + r, x.y + r, x.z + r)
 }

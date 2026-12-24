@@ -420,19 +420,6 @@ pub(super) struct Track {
 pub(super) struct Layer {
     pub(super) cells: Vec<Cell>,
     pub(super) top: Track,
-    /// An open edge's start and end, everywhere the layer takes them.
-    pub(super) ends: Option<[Vec<Spot>; 2]>,
-}
-
-impl Layer {
-    /// Whether the cell `i`, over its stations `s`, may hold a point of the
-    /// path of the edge's start, and of its end: never for a closed edge.
-    pub(super) fn beside_the_ends(&self, i: usize, s: Interval) -> [bool; 2] {
-        self.ends.as_ref().map_or([false; 2], |ends| {
-            ends.each_ref()
-                .map(|x| x.iter().any(|x| self.cells[i].may_hold(x, s)))
-        })
-    }
 }
 
 /// Chain the cells of one layer, the radii `from` to `to`, over the path
@@ -475,7 +462,7 @@ pub(super) fn layer(
             Some((vec![x.clone()], x.clone()))
         }
     };
-    let mut ends = match &track.end {
+    let ends = match &track.end {
         Some(end) => {
             let (starts, start) = pass(&track.start).ok_or(origin)?;
             let (ends, end) = pass(end).ok_or(goal)?;
@@ -519,7 +506,7 @@ pub(super) fn layer(
         let ahead = goal - last.c;
         let to_goal = ahead.dot(last.t);
         let beside = ahead.norm() < 2.0 * (to_goal.abs() + last.h);
-        match &mut ends {
+        match &ends {
             Some((starts, ends, _, end)) => {
                 if last.reaches(starts, ends) {
                     return Ok(Layer {
@@ -528,7 +515,6 @@ pub(super) fn layer(
                             start,
                             end: Some(end.clone()),
                         },
-                        ends: Some([core::mem::take(starts), core::mem::take(ends)]),
                     });
                 }
             }
@@ -543,7 +529,6 @@ pub(super) fn layer(
                     return Ok(Layer {
                         cells,
                         top: Track { start, end: None },
-                        ends: None,
                     });
                 }
             }

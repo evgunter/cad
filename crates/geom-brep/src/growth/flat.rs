@@ -18,8 +18,8 @@ use super::read::{bends_along, larger, least_over};
 use super::support::{Support, length};
 use super::tube::{Track, jets};
 use super::{
-    Grown, Growth, GrowthRefusal, Piece, Run, Section, Stop, StopKind, V3, Work, boxed, greatest,
-    least, middle, point_at, within,
+    Grown, Growth, GrowthRefusal, Run, Section, Stop, StopKind, V3, Work, boxed, greatest, least,
+    middle, point_at, within,
 };
 
 /// How many steps each reading of the grown flat may take.
@@ -298,7 +298,6 @@ impl Run {
             .map(|(i, c)| (i, (-c.h, c.h), 0))
             .collect();
         let mut sections = Vec::new();
-        let mut swept = Vec::new();
         let stops = |i: usize, size: Interval, at: V3| {
             GrowthRefusal::Stops(Stop {
                 kind: StopKind::FootRunsOut(i),
@@ -319,12 +318,6 @@ impl Run {
                         sa.e + sa.toward(pa) * self.size,
                         sb.e + sb.toward(pb) * self.size,
                     ];
-                    swept.push(Piece {
-                        bounds: boxed(super::padded(e, greatest(self.size))),
-                        sizes: Interval::hull(Interval::zero(), self.size),
-                        place: swept.len(),
-                        ends: chain.beside_the_ends(cell, Interval::from_bounds(a, b)),
-                    });
                     sections.push(Section {
                         center: boxed(e),
                         contacts: feet.map(boxed),
@@ -395,7 +388,7 @@ impl Run {
             chord,
             fold,
             sections,
-            swept,
+            region: None,
         })
     }
 }
