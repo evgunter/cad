@@ -99,3 +99,20 @@ moves**, by the predicate that the merge at rest uses. Ends decided one
 surface get one stored surface, so no nearly equal pair is minted, and an
 answer in the band refuses. The opened face's surface is not compared,
 because it is not read.
+
+## How the ends are built
+
+- **The offset doors need no change.** In the copy that becomes the cavity,
+  the opened region is replaced by real faces: on each rim edge its square end,
+  held still, and one far cap to close them. The kept faces then move together
+  through the door they use today. Tried on the box of 60 × 40 × 30 with all
+  twelve edges rounded at 4, opened at `t = 2`: the general door moves it, the
+  result validates at tier 2, and the rim corner lands at (4, 4, 28).
+- **The rim is one ring, then cut.** The copy's moved rim becomes a ring of
+  the opened region's face, and struts from old corners to moved ones cut that
+  annulus, one only where two neighbouring ends lie on different surfaces.
+- **A step's joint plane is held still too**, since it holds both `E` and
+  `E'`. The two ends share one corner before the move and have two after it,
+  and an edge of no length cannot be moved. So the copy starts one end parallel
+  to its place, a little along `E`, with the joint between the two, and the
+  move carries that end back. This has not been tried.
