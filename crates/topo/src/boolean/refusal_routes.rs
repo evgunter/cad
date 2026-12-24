@@ -1296,6 +1296,21 @@ pub(super) trait CoincidenceQuestion: geom_core::decision::Decision {
     fn coincidence(self) -> Coincide;
 }
 
+/// **A lower door's undecided margin the Boolean asks one coincidence
+/// of**, whichever reading left it: the margin is the door's own type,
+/// which only that door builds, so it is the fact the question is asked
+/// on. A door the Boolean asks two questions of has no such map.
+pub(super) trait MarginQuestion: core::ops::Deref<Target = Indeterminate> {
+    /// The coincidence the margin is raised under.
+    fn coincidence(&self) -> Coincide;
+}
+
+impl MarginQuestion for geom_brep::LocusMargin {
+    fn coincidence(&self) -> Coincide {
+        Coincide::TangentLocus
+    }
+}
+
 impl BooleanDecision {
     /// The decision a pierce point's face normal escalated on.
     pub(crate) const fn of_normal(decision: NormalDecision) -> Self {
@@ -2970,7 +2985,10 @@ pub(in crate::boolean) mod tests {
         let b = band();
         let diag = diag_of(MarginDiag::value((b.zero() + b.escalate()) / 2.0));
         let (pose, method) = (
-            |rung| CrossWhy::Pose(PoseRefusal::InBand { rung, diag }),
+            |rung| {
+                let diag = geom_brep::curve_face::PoseMargin::fixture(diag);
+                CrossWhy::Pose(PoseRefusal::InBand { rung, diag })
+            },
             |fault| CrossWhy::Method {
                 door: geom_brep::curve_face::Door::PlaneCrossing,
                 fault,
@@ -3826,6 +3844,7 @@ pub(in crate::boolean) mod tests {
         ));
         raises::<crate::FateRead>(sectors);
         raises::<crate::LineWedgeRead>(BooleanDecision::LineWedges);
+        raises::<geom_brep::ConicBendRead>(BooleanDecision::ConicBend);
         raises::<crate::ArcOrderRead>(BooleanDecision::Coincidence(
             Coincide::EdgeOnCurvedFace,
             DeclarationRead::Moot,
@@ -4180,6 +4199,10 @@ pub(in crate::boolean) mod tests {
             (R::EdgeHeading, join),
             (R::Facing, join),
             (
+                R::ConesShareApex,
+                BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
+            ),
+            (
                 R::ApexCoaxial,
                 BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
             ),
@@ -4191,6 +4214,9 @@ pub(in crate::boolean) mod tests {
                 Some((question, escalation.erased())),
                 "{reading:?}"
             );
+            if let Some(words) = crate::decision_words(reading.erased()) {
+                assert_eq!(words, question.subject(), "{reading:?}");
+            }
         }
     }
 
@@ -4228,7 +4254,29 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// The pierce's readings ask two questions, each reading one.
+    /// A touch's overlap raises under its locus's coincidence, with the read
+    /// its site hands over.
+    #[test]
+    fn a_touchs_overlap_raises_under_its_locus() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        let escalation = crate::validate::decide(
+            crate::TouchLocusRead::LineOverlap,
+            geom_core::Margin::of(mid),
+            b,
+        )
+        .expect_err("a margin inside the band");
+        assert_eq!(
+            BooleanError::with_read(escalation, Some(spent)).escalated(),
+            Some((
+                BooleanDecision::Coincidence(Coincide::TangentLocus, spent),
+                escalation.erased()
+            ))
+        );
+    }
+
+    /// The pierce's readings ask three questions, each reading one.
     #[test]
     fn a_pierce_reading_raises_under_its_own_question() {
         use crate::VertexGlueRead as R;
@@ -4243,6 +4291,10 @@ pub(in crate::boolean) mod tests {
             (R::PierceGermLine, sectors),
             (R::NodeCapsParallel, sectors),
             (R::HeldPierceCurved, BooleanDecision::PierceCurvature),
+            (
+                R::HeldOnCurved,
+                BooleanDecision::Coincidence(Coincide::VertexOnFace, DeclarationRead::Moot),
+            ),
         ] {
             let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
                 .expect_err("a margin inside the band");

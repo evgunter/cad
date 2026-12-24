@@ -1500,8 +1500,18 @@ pub enum EngineRefusal {
     /// faces: the pair whose split it refused, or the first pair of a
     /// level it could not start.
     Budget {
-        /// Which bound stopped the subdivision.
+        /// Which budget stopped the subdivision.
         stop: CellBudget,
+        /// The pair's face on the first side.
+        a: FaceKey,
+        /// Its face on the second side.
+        b: FaceKey,
+    },
+    /// A search on a cell pair of two faces could cut no finer, and no
+    /// budget moves that.
+    Floor {
+        /// Which search met it.
+        at: CellFloor,
         /// The pair's face on the first side.
         a: FaceKey,
         /// Its face on the second side.
@@ -1717,6 +1727,7 @@ impl EngineRefusal {
                 )
             }
             Self::Budget { stop, a, b } => format!("{stop:?} first={a:?} second={b:?}"),
+            Self::Floor { at, a, b } => format!("{at:?} first={a:?} second={b:?}"),
             Self::Unsupported {
                 carrier,
                 face,
@@ -1769,6 +1780,7 @@ impl EngineRefusal {
             Self::BandGap { .. } => "band_gap",
             Self::BracketBudget { .. } => "bracket_budget",
             Self::Budget { .. } => "budget",
+            Self::Floor { .. } => "floor",
             Self::Unsupported { .. } => "unsupported",
             Self::WitnessUnverified { .. } => "witness_unverified",
             Self::BoxDependent { .. } => "box_dependent",
@@ -1964,25 +1976,6 @@ impl EngineRefusal {
                         )?;
                         pair(f)
                     }
-                    CellBudget::Resolution => {
-                        f.write_str("a cell pair of ")?;
-                        pair(f)?;
-                        f.write_str(
-                            " could not be bisected: its midpoint lands on an endpoint, so the \
-                             f64 grid itself is the bound",
-                        )
-                    }
-                    CellBudget::RunFloor { of, stranger } => {
-                        f.write_str("beside a cell shared by ")?;
-                        pair(f)?;
-                        write!(
-                            f,
-                            ", the distance of {} to the other face reached a piece and a cell \
-                             neither of which halves, so the f64 grid itself is the bound, and \
-                             is still neither past the band nor within it",
-                            stranger.on(*of)
-                        )
-                    }
                     CellBudget::HeadCuts {
                         edge,
                         reached,
@@ -1998,18 +1991,6 @@ impl EngineRefusal {
                              not decided"
                         )
                     }
-                    CellBudget::HeadFloor { edge, reached } => {
-                        f.write_str("beside a cell shared by ")?;
-                        pair(f)?;
-                        write!(
-                            f,
-                            ", the edge {edge:?}, which meets it, was followed {reached:e} m \
-                             from it, where it is still within the band of the other face, \
-                             until it no longer went on, its next piece undecided at the least \
-                             length the reading cuts to, and where it leaves the band is not \
-                             decided"
-                        )
-                    }
                     CellBudget::WitnessCells { max_witness_cells } => {
                         f.write_str("beside a cell shared by ")?;
                         pair(f)?;
@@ -2021,7 +2002,48 @@ impl EngineRefusal {
                              live that may hold one"
                         )
                     }
-                    CellBudget::WitnessFloor => {
+                }
+            }
+            Self::Floor { at, a, b } => {
+                let pair = |f: &mut W| -> core::fmt::Result {
+                    write!(f, "face {a:?} of ")?;
+                    first(f)?;
+                    write!(f, " and face {b:?} of ")?;
+                    second(f)
+                };
+                match at {
+                    CellFloor::Cell => {
+                        f.write_str("a cell pair of ")?;
+                        pair(f)?;
+                        f.write_str(
+                            " could not be bisected: its midpoint lands on an endpoint, so the \
+                             f64 grid itself is the bound",
+                        )
+                    }
+                    CellFloor::Run { of, stranger } => {
+                        f.write_str("beside a cell shared by ")?;
+                        pair(f)?;
+                        write!(
+                            f,
+                            ", the distance of {} to the other face reached a piece and a cell \
+                             neither of which halves, so the f64 grid itself is the bound, and \
+                             is still neither past the band nor within it",
+                            stranger.on(*of)
+                        )
+                    }
+                    CellFloor::Head { edge, reached } => {
+                        f.write_str("beside a cell shared by ")?;
+                        pair(f)?;
+                        write!(
+                            f,
+                            ", the edge {edge:?}, which meets it, was followed {reached:e} m \
+                             from it, where it is still within the band of the other face, \
+                             until it no longer went on, its next piece undecided at the least \
+                             length the reading cuts to, and where it leaves the band is not \
+                             decided"
+                        )
+                    }
+                    CellFloor::Witness => {
                         f.write_str("beside a cell shared by ")?;
                         pair(f)?;
                         f.write_str(
@@ -2376,7 +2398,7 @@ impl StrangerPart {
     }
 }
 
-/// Which bound stopped the subdivision.
+/// Which budget stopped the subdivision.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CellBudget {
     /// One cell pair's split would have halved a cell at the depth floor
@@ -2392,24 +2414,6 @@ pub enum CellBudget {
         /// The bound.
         max_cell_pairs: usize,
     },
-    /// The cell could not be bisected: its midpoint on the split axis
-    /// lands on an endpoint, so the `f64` grid itself is the bound. A
-    /// work bound like the other two, typed separately because widening
-    /// a budget does not move it.
-    Resolution,
-    /// The injectivity question's part reading beside a shared cell, a
-    /// bracket of the distance from `stranger` to the other face, stopped
-    /// at the cutter's floor before its own budget ([`EngineRefusal::BracketBudget`]):
-    /// neither the piece of the part nor the cell of the face it
-    /// was read against halves (its midpoint lands on an end), so the
-    /// `f64` grid itself is the bound, and the bracket is still neither
-    /// past the band nor within it.
-    RunFloor {
-        /// The side whose face the part is of.
-        of: Which,
-        /// The part read: an edge, a vertex or an edge's rest.
-        stranger: StrangerPart,
-    },
     /// **An edge's reading from an end on what two faces share stopped on
     /// its cuts**, at a point of the edge still within the band of the
     /// other face (`docs/DESIGN.md` `[topology.tiers]`, an edge's head),
@@ -2423,16 +2427,6 @@ pub enum CellBudget {
         /// The bound.
         max_run_cuts: u32,
     },
-    /// The same reading stopped at such a point with no room left to cut
-    /// its next piece: the piece no longer halves on the `f64` grid, or is
-    /// undecided at a length so far under the band that it is not cut
-    /// further.
-    HeadFloor {
-        /// The edge.
-        edge: EdgeKey,
-        /// How far from its end the reading reached, in metres.
-        reached: f64,
-    },
     /// The injectivity question's wholeness search, for a face with no
     /// part off what it shares with the other, read this many of its
     /// cells, its budget, with cells still live that may hold a point of
@@ -2441,10 +2435,52 @@ pub enum CellBudget {
         /// The bound.
         max_witness_cells: u32,
     },
-    /// The same search met a cell that may hold such a point and does
-    /// not halve (its midpoint lands on an end), before its budget: the
-    /// `f64` grid itself is the bound.
-    WitnessFloor,
+}
+
+/// **Which search could cut no finer**: nothing it still had to cut has a
+/// midpoint strictly between its ends on the `f64` grid, or, of a head,
+/// is long enough to matter to the band. No budget moves it.
+///
+/// A search that cuts one thing at a time asks this of it before its
+/// budget, so one stopped by both there is stopped here. Two are not:
+/// the wholeness search has many cells live, and is
+/// [`CellBudget::WitnessCells`]'s while any is ([`Self::Witness`]); and an
+/// injectivity pair cut on past the walk's depth floor keeps the depth's
+/// refusal, the first it met, whatever stops it further down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CellFloor {
+    /// The walk's cell pair: its midpoint on the split axis lands on an
+    /// endpoint.
+    Cell,
+    /// The injectivity question's part reading beside a shared cell, a
+    /// bracket of the distance from `stranger` to the other face: neither
+    /// the piece of the part nor the cell of the face it was read against
+    /// halves, and the bracket is still neither past the band nor within
+    /// it.
+    Run {
+        /// The side whose face the part is of.
+        of: Which,
+        /// The part read: an edge, a vertex or an edge's rest.
+        stranger: StrangerPart,
+    },
+    /// The reading of an edge from an end on what two faces share
+    /// ([`CellBudget::HeadCuts`]), at a point still within the band of the
+    /// other face with no room left to cut its next piece: the piece no
+    /// longer halves, or is undecided at a length so far under the band
+    /// that it is not cut further.
+    Head {
+        /// The edge.
+        edge: EdgeKey,
+        /// How far from its end the reading reached, in metres.
+        reached: f64,
+    },
+    /// The injectivity question's wholeness search, for a face with no
+    /// part off what it shares with the other: every cell is read, and one
+    /// that may hold a point of the face more than the band from the other
+    /// face does not halve. A search with cells still live at its budget
+    /// is [`CellBudget::WitnessCells`]'s, whatever it met before: a cell
+    /// still live may yet hold the point.
+    Witness,
 }
 
 /// The predicate name of an escalation that no smaller box could decide,
@@ -3523,15 +3559,22 @@ impl Fine {
 /// given, a cell no wider than that many metres.
 #[derive(Debug, Clone, Copy)]
 struct Floor {
-    depth: u32,
+    /// `None` where no depth stops a cut, and the `f64` grid alone does.
+    depth: Option<u32>,
     wider_than: Option<f64>,
 }
 
 impl Floor {
+    /// No depth floor.
+    const NONE: Self = Self {
+        depth: None,
+        wider_than: None,
+    };
+
     /// The depth floor alone.
     const fn at(depth: u32) -> Self {
         Self {
-            depth,
+            depth: Some(depth),
             wider_than: None,
         }
     }
@@ -3541,7 +3584,7 @@ impl Floor {
     /// sliver's is its length. One that does not evaluate is not cut on.
     fn of(self, cell: &Cell) -> Option<u32> {
         let wide = |w: f64| diameter(&cell_box(&cell.enc)) > w;
-        (!self.wider_than.is_some_and(wide)).then_some(self.depth)
+        self.depth.filter(|_| !self.wider_than.is_some_and(wide))
     }
 }
 
@@ -3552,6 +3595,29 @@ enum Taken {
     /// Past the floor, one of the question's [`Fine`] splits: without it
     /// the pair is stopped here, by this bound.
     Past(CellBudget),
+}
+
+/// **Why the walk did not split a cell pair.**
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Unsplit {
+    /// The `f64` grid: no budget cuts the pair.
+    Grid,
+    /// The budget that stopped it.
+    Budget(CellBudget),
+}
+
+impl Unsplit {
+    /// The refusal of the pair of faces `a` and `b` it stopped.
+    fn refusal(self, a: FaceKey, b: FaceKey) -> EngineRefusal {
+        match self {
+            Self::Grid => EngineRefusal::Floor {
+                at: CellFloor::Cell,
+                a,
+                b,
+            },
+            Self::Budget(stop) => EngineRefusal::Budget { stop, a, b },
+        }
+    }
 }
 
 /// One walk's running state, as a [`Question`] reads and extends it.
@@ -3565,17 +3631,21 @@ struct Walk {
     next: Vec<Task>,
     /// What it may still split past the depth floor.
     fine: Option<Fine>,
+    /// Whether a pair above the depth floor was refused a split the pair
+    /// budget has no room for, the grid's among them.
+    over_pairs: bool,
 }
 
 impl Walk {
     /// **Split one cell pair into the `N` children `cut` yields, or
-    /// refuse it** naming the bound that stopped it: the depth floor,
+    /// refuse it** naming what stopped it: the `f64` grid, where `cut`
+    /// cannot bisect at any depth; then the depth floor,
     /// where `cut`'s cell is at it ([`at_floor`], at this walk's
     /// [`Budgets::max_cell_depth`]) and the walk has no [`Fine`] split
-    /// left for it, then the pair budget —
+    /// left for it; then the pair budget —
     /// enforced AT ADMISSION, exactly as the driver's leaf budget is,
     /// so a split is refused unless the leaf count it commits to still
-    /// fits — then the `f64` grid, where `cut` cannot bisect. A refusal
+    /// fits. A refusal
     /// is counted here; what it reports is the question's. `N` is
     /// `cut`'s array length, so the count admission prices is the count
     /// the split commits.
@@ -3583,7 +3653,7 @@ impl Walk {
         &mut self,
         task: Task,
         cut: impl Fn(Floor) -> Result<[CellPair; N], Uncut>,
-    ) -> Result<Taken, CellBudget> {
+    ) -> Result<Taken, Unsplit> {
         let r = &self.receipt;
         // What is already final, what this level has left to fold, and
         // what is queued for the next level.
@@ -3602,12 +3672,10 @@ impl Walk {
             }
             (made, _) => (made, Taken::Above),
         };
+        let over = committed + N > self.budgets.max_cell_pairs;
+        self.over_pairs |= over && taken == Taken::Above && !matches!(made, Err(Uncut::Floor));
         let bound = match made {
-            Err(Uncut::Floor) => at_the_floor,
-            _ if committed + N > self.budgets.max_cell_pairs => CellBudget::Pairs {
-                max_cell_pairs: self.budgets.max_cell_pairs,
-            },
-            Ok(children) => {
+            Ok(children) if !over => {
                 self.next.extend(children.map(|pair| Task { pair, ..task }));
                 self.receipt.splits += N - 1;
                 if let (Taken::Past(_), Some(fine)) = (taken, &mut self.fine) {
@@ -3615,12 +3683,18 @@ impl Walk {
                 }
                 return Ok(taken);
             }
-            Err(Uncut::Grid) => CellBudget::Resolution,
-        };
-        // Past the floor, whatever stops the split leaves it the floor's.
-        let bound = match taken {
-            Taken::Past(floor) => floor,
-            Taken::Above => bound,
+            Err(Uncut::Grid) => Unsplit::Grid,
+            // At the depth floor `cut` does not read the grid.
+            Err(Uncut::Floor) if matches!(cut(Floor::NONE), Err(Uncut::Grid)) => Unsplit::Grid,
+            Err(Uncut::Floor) => Unsplit::Budget(at_the_floor),
+            // Past the depth floor, a spent pair budget leaves the pair
+            // the floor's.
+            Ok(_) => Unsplit::Budget(match taken {
+                Taken::Past(floor) => floor,
+                Taken::Above => CellBudget::Pairs {
+                    max_cell_pairs: self.budgets.max_cell_pairs,
+                },
+            }),
         };
         self.receipt.refused += 1;
         Err(bound)
@@ -3649,6 +3723,7 @@ fn walk<T: Real, Q: Question<T>>(
         left: 0,
         next: Vec::new(),
         fine: q.fine(),
+        over_pairs: false,
     };
     let mut deepest = 0;
     while !frontier.is_empty() {
@@ -3881,13 +3956,14 @@ impl<W, F> Bound<'_, W, F> {
     /// first ([`Self::keep_below`]).
     fn stopped(
         &mut self,
-        split: Result<Taken, CellBudget>,
-        refusal: impl FnOnce(CellBudget) -> EngineRefusal,
+        split: Result<Taken, Unsplit>,
+        refusal: impl FnOnce(Unsplit) -> EngineRefusal,
     ) -> Option<EngineRefusal> {
         match split {
             Ok(Taken::Above) => None,
             Ok(Taken::Past(floor)) => {
-                self.floor_refusal.get_or_insert_with(|| refusal(floor));
+                self.floor_refusal
+                    .get_or_insert_with(|| refusal(Unsplit::Budget(floor)));
                 None
             }
             Err(stop) => Some(refusal(stop)),
@@ -4320,10 +4396,10 @@ where
                         };
                         let (a, b) = (x.face, y.face);
                         let refusal = |stop| match stop {
-                            CellBudget::Depth { .. } => {
+                            Unsplit::Budget(CellBudget::Depth { .. }) => {
                                 EngineRefusal::Uncertified { a, b, shared, arm }
                             }
-                            stop => EngineRefusal::Budget { stop, a, b },
+                            stop => stop.refusal(a, b),
                         };
                         if let Some(refusal) = self.stopped(split, refusal) {
                             return self.refuse_below(refusal);
@@ -4598,7 +4674,7 @@ where
             split_by(pair, x, y, axes, None, None, floor).map(|(lo, hi)| [lo, hi])
         });
         let (a, b) = (x.face, y.face);
-        let refusal = |stop| EngineRefusal::Budget { stop, a, b };
+        let refusal = |stop: Unsplit| stop.refusal(a, b);
         if let Some(refusal) = self.stopped(split_here, refusal) {
             if split.above {
                 self.upper_refusal.get_or_insert(refusal.clone());
@@ -5736,8 +5812,8 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
             walk.receipt.discharged += 1;
             return ControlFlow::Continue(());
         }
-        // A pair the walk cannot split — at the depth floor, past the
-        // pair budget, or on the `f64` grid — is REFUSED: it was
+        // A pair the walk cannot split — on the `f64` grid, at the depth
+        // floor, or past the pair budget — is REFUSED: it was
         // examined, and its own lower bound floors the bracket.
         match walk.split(task, |floor| {
             split(pair, x, y, floor).map(|(lo, hi)| [lo, hi])
@@ -5747,10 +5823,10 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
                     against.halved = against.halved.min(lo);
                 }
             }
-            Err(stop) => {
+            Err(_) => {
                 self.floor = self.floor.min(lo);
                 if let Some(against) = &mut self.against {
-                    against.spent |= matches!(stop, CellBudget::Pairs { .. });
+                    against.spent |= walk.over_pairs;
                 }
             }
         }
@@ -5975,7 +6051,8 @@ struct Against {
     halved: f64,
     /// Whether the bracket is still narrowing ([`geom_core::descent`]).
     descent: Option<Descent<()>>,
-    /// Whether a split was refused for the pair budget.
+    /// Whether a split was refused with the pair budget spent
+    /// ([`Walk::over_pairs`]).
     spent: bool,
     /// What the bracket says, once a level or the budget decides it.
     verdict: Option<Least>,
@@ -13736,6 +13813,7 @@ mod trv_rows {
                 left: 0,
                 next: Vec::new(),
                 fine: None,
+                over_pairs: false,
             };
             let _ =
                 <Bracket as Question<Interval>>::pair(&mut q, &mut walk, task(ca, cb), &wa, &wb);
@@ -15955,6 +16033,7 @@ mod bracket_rows {
             left: 0,
             next: Vec::new(),
             fine: None,
+            over_pairs: false,
         };
         let task = Task {
             k: 0,
@@ -16450,6 +16529,7 @@ mod first_finding_rows {
             left: 0,
             next: Vec::new(),
             fine: None,
+            over_pairs: false,
         };
         let task = Task {
             k: 0,
@@ -17863,9 +17943,9 @@ mod floor_rows {
     use geom_core::{Band, Tol};
 
     use super::{
-        Budgets, Cell, CellBudget, CellPair, CellReceipt, ClearanceBound, DEFAULT_MAX_CELL_DEPTH,
-        Fine, Floor, Open, Rect, Side, Sweep, Taken, Task, Uncut, Walk, Which, at_floor, cell_box,
-        cut, diameter, share, split,
+        Budgets, Cell, CellBudget, CellFloor, CellPair, CellReceipt, ClearanceBound,
+        DEFAULT_MAX_CELL_DEPTH, EngineRefusal, Fine, Floor, Open, Rect, Side, Sweep, Taken, Task,
+        Uncut, Unsplit, Walk, Which, at_floor, cell_box, cut, diameter, share, split,
     };
     use crate::injective::Axis;
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
@@ -18027,6 +18107,7 @@ mod floor_rows {
                     left: 2,
                     wider_than,
                 }),
+                over_pairs: false,
             };
             [0, 1, 2].map(|k| {
                 walk.split(Task { k, ..task }, |f| {
@@ -18036,8 +18117,114 @@ mod floor_rows {
         };
         let floor = CellBudget::Depth { max_cell_depth: 0 };
         let past = Ok(Taken::Past(floor));
-        assert_eq!(taken(0.1), [past, past, Err(floor)]);
-        assert_eq!(taken(10.0), [Err(floor); 3]);
+        let stopped = Err(Unsplit::Budget(floor));
+        assert_eq!(taken(0.1), [past, past, stopped]);
+        assert_eq!(taken(10.0), [stopped; 3]);
+    }
+
+    /// **A pair the `f64` grid does not cut is stopped by the grid, before
+    /// either budget**: the pair of cells one grid step wide, with the
+    /// depth dial at its windows, the depth dial out of the way, a split
+    /// past the depth floor to spend, and no room for a pair, each refuses
+    /// as [`CellFloor::Cell`]. A pair that does halve is the budget's that
+    /// stops it. A bracket still hears that the pair budget was spent
+    /// wherever a pair above the depth floor met it. Red where a budget is
+    /// asked first, or the grid is told as one.
+    #[test]
+    fn the_grid_stops_a_pair_before_either_budget() {
+        let mut body = crate::Body::<f64>::new();
+        let mut wall = |r| {
+            cyl_wall_sheet(
+                &mut body,
+                CylFrame::canonical(r),
+                (0.2, 1.4),
+                (0.0, 1.0),
+                Tol::witness(),
+            )
+        };
+        let faces = vec![wall(1.0), wall(1.1)];
+        let side = Side { body: &body, faces };
+        let windows = side.windows(Which::First).expect("each wall has a window");
+        let [x, y] = windows.of.as_slice() else {
+            panic!("two walls")
+        };
+        let step = |lo: f64| (lo, lo.next_up());
+        let whole = [Cell::of(x), Cell::of(y)];
+        let uncut = [x, y].map(|w| Cell::on(w, step(0.7), step(0.5)));
+        let stop = |[a, b]: [Cell; 2], max_cell_depth, max_cell_pairs, fine: Option<f64>| {
+            let pair = CellPair {
+                a,
+                b,
+                depth: 0,
+                fresh: false,
+            };
+            let mut walk = Walk {
+                budgets: Budgets {
+                    max_cell_depth,
+                    max_cell_pairs,
+                },
+                receipt: CellReceipt::default(),
+                left: 0,
+                next: Vec::new(),
+                fine: fine.map(|wider_than| Fine {
+                    left: 1,
+                    wider_than,
+                }),
+                over_pairs: false,
+            };
+            let task = Task {
+                k: 0,
+                i: 0,
+                j: 1,
+                pair,
+                open: Open {
+                    below: true,
+                    above: false,
+                },
+            };
+            let got = walk.split(task, |f| split(pair, x, y, f).map(|(p, q)| [p, q]));
+            assert_eq!(walk.receipt.refused, usize::from(got.is_err()));
+            (got, walk.over_pairs)
+        };
+        for (depth, pairs, fine, over) in [
+            (0, 1 << 16, None, false),
+            (0, 1 << 16, Some(0.0), false),
+            (0, 0, None, false),
+            (200, 1 << 16, None, false),
+            (200, 0, None, true),
+        ] {
+            assert_eq!(
+                stop(uncut, depth, pairs, fine),
+                (Err(Unsplit::Grid), over),
+                "dials {depth} and {pairs}, past the floor {fine:?}"
+            );
+        }
+        let depth = CellBudget::Depth { max_cell_depth: 0 };
+        let pairs = CellBudget::Pairs { max_cell_pairs: 0 };
+        assert_eq!(
+            stop(whole, 0, 0, None),
+            (Err(Unsplit::Budget(depth)), false)
+        );
+        assert_eq!(
+            stop(whole, 200, 0, None),
+            (Err(Unsplit::Budget(pairs)), true)
+        );
+        let k = crate::FaceKey::default();
+        assert_eq!(
+            [Unsplit::Grid, Unsplit::Budget(pairs)].map(|stop| stop.refusal(k, k)),
+            [
+                EngineRefusal::Floor {
+                    at: CellFloor::Cell,
+                    a: k,
+                    b: k
+                },
+                EngineRefusal::Budget {
+                    stop: pairs,
+                    a: k,
+                    b: k
+                },
+            ]
+        );
     }
 
     /// **Only the injectivity question splits past the floor, and at no
@@ -18080,8 +18267,8 @@ mod floor_rows {
         let windows = side.windows(Which::First).expect("the wall has a window");
         let x = &windows.of[0];
         let past = Floor {
-            depth: 40,
             wider_than: Some(1e-8),
+            ..Floor::at(40)
         };
         let thin = (0.7, 0.7 + 4.0 * f64::EPSILON);
         let sliver = Cell::on(x, thin, (0.0, 1.0));
@@ -18489,6 +18676,7 @@ mod pole_part_rows {
             left: 0,
             next: Vec::new(),
             fine: None,
+            over_pairs: false,
         };
         let mut t = task(i, j, a, b);
         t.pair.depth = 20;
@@ -20073,6 +20261,7 @@ pub(crate) mod vertex_alone_rows {
                 left: 0,
                 next: Vec::new(),
                 fine: None,
+                over_pairs: false,
             };
             let task = Task {
                 k: 0,

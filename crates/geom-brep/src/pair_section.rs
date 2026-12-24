@@ -263,7 +263,7 @@ pub enum PoseRefusal {
 impl From<PoseRefusal> for SectionError {
     fn from(refusal: PoseRefusal) -> Self {
         match refusal {
-            PoseRefusal::Undecided { diag, .. } => Self::Escalated(diag),
+            PoseRefusal::Undecided { diag, .. } => Self::undecided_on(diag),
         }
     }
 }
@@ -923,21 +923,23 @@ impl<T: Decide> SectionNode<T> {
         let mut along = None;
         for (j, ray) in self.rays().into_iter().enumerate() {
             let ray = ray.map(Real::without_tangent);
+            // question-mark: which — the answer names the ray that runs along `dir`.
             let sine = decide(
                 SectionSiteRead::NodeRay,
                 Margin::levered(dir.cross(ray).norm(), lever),
                 band,
             )
-            .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+            .map_err(|e| SiteRefusal::undecided(e.erased()))?;
             if sine != Sign::Zero {
                 continue;
             }
+            // question-mark: which — the same ray's sense, on the line the read above put it on.
             let sense = decide(
                 SectionSiteRead::NodeRaySense,
                 Margin::levered(dir.dot(ray), lever),
                 band,
             )
-            .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+            .map_err(|e| SiteRefusal::undecided(e.erased()))?;
             if sense == Sign::Positive && along.replace(j).is_some() {
                 return Err(SiteRefusal::Desync(
                     "a direction leaving a node runs along two of its rays",
@@ -1589,21 +1591,26 @@ fn domain_about(center: Point3<f64>, half_extent: f64, extent: f64) -> SsiDomain
 /// Zero whose neighbouring zero set is bounded in band
 /// ([`SsiError::SideCoincidence`] undecided); that refusal decided Zero
 /// instead is a defect `side_region` asserts against, and is
-/// [`SectionError::Unaccounted`] by name; and any other refusal, the
-/// reading's incapacity among them, is [`SectionError::Unaccounted`],
-/// carrying its cause.
+/// [`SectionError::Unaccounted`] by name; a cap of the kernel's that ran
+/// out ([`SsiError::ran_out`]: an arc's image on a wall) is that cap
+/// ([`SectionError::Spent`]); and any other refusal, the reading's
+/// incapacity among them, is [`SectionError::Unaccounted`], carrying its
+/// cause.
 pub(crate) fn whole_reading_refused(e: SsiError) -> SectionError {
     if let Some(predicate) = e.tangency() {
         return SectionError::Pinched { predicate };
     }
+    if let Some(cap) = e.ran_out() {
+        return SectionError::Spent(cap);
+    }
     match e {
         SsiError::Escalated { cause, .. } | SsiError::CertificateEscalated { cause, .. } => {
-            SectionError::Escalated(cause)
+            SectionError::undecided_on(cause)
         }
         SsiError::SideCoincidence {
             verdict: crate::ssi::BandVerdict::Undecided(cause),
             ..
-        } => SectionError::Escalated(cause),
+        } => SectionError::undecided_on(cause),
         defect @ SsiError::SideCoincidence {
             verdict: crate::ssi::BandVerdict::Refused(_),
             ..
@@ -2251,7 +2258,7 @@ const TUBE_PADS_NO_BAND: &str = "a component's tube pads no band";
 #[derive(Clone, Debug, PartialEq)]
 pub enum SiteRefusal {
     /// The reading in the band or poisoned.
-    Escalated(Indeterminate),
+    Escalated(SiteMargin),
     /// The site lies on no component, or on two: the site was not read
     /// from this section.
     Desync(&'static str),
@@ -2262,21 +2269,92 @@ pub enum SiteRefusal {
     Unwalked(geom::PieceWalkRefusal),
 }
 
+/// **What a site's reading left undecided** ([`SiteRefusal::Escalated`]):
+/// the reading, and which of a consumer's questions it answers. Only this
+/// crate builds one, from a reading of a site against its section.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SiteMargin {
+    reading: Indeterminate,
+    about: SiteQuestion,
+}
+
+/// What an undecided site reading is about, for a consumer that asks its
+/// own question of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SiteQuestion {
+    /// The site's gap off its component's carrier (`geom::CarrierRead::Gap`).
+    CarrierGap,
+    /// Anything else of where the site stands on its section.
+    Place,
+}
+
+impl SiteMargin {
+    /// The undecided reading.
+    #[must_use]
+    pub const fn reading(&self) -> Indeterminate {
+        self.reading
+    }
+
+    /// What it is about.
+    #[must_use]
+    pub const fn about(&self) -> SiteQuestion {
+        self.about
+    }
+
+    /// A margin a row states.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub const fn fixture(reading: Indeterminate, about: SiteQuestion) -> Self {
+        Self { reading, about }
+    }
+}
+
+/// Reads as the reading it holds.
+impl core::ops::Deref for SiteMargin {
+    type Target = Indeterminate;
+
+    fn deref(&self) -> &Indeterminate {
+        &self.reading
+    }
+}
+
+impl SiteRefusal {
+    /// The refusal of a site whose place an undecided reading leaves open.
+    const fn undecided(reading: Indeterminate) -> Self {
+        Self::Escalated(SiteMargin {
+            reading,
+            about: SiteQuestion::Place,
+        })
+    }
+}
+
 impl From<SiteRefusal> for CarryError {
     fn from(refusal: SiteRefusal) -> Self {
         match refusal {
-            SiteRefusal::Escalated(diag) => Self::Escalated(diag),
+            SiteRefusal::Escalated(margin) => Self::undecided(margin.reading()),
             SiteRefusal::Desync(what) => Self::Desync(what),
             SiteRefusal::Unwalked(why) => Self::Refused(CarryRefusal::Unwalked(why)),
         }
     }
 }
 
-impl From<geom::CarrierRefusal> for SiteRefusal {
-    fn from(refusal: geom::CarrierRefusal) -> Self {
-        refusal
-            .escalation()
-            .map_or_else(Self::Unwalked, Self::Escalated)
+impl SiteRefusal {
+    /// The refusal of a site read against its component's carrier. No
+    /// public `From`: that would let any crate fill the margin.
+    fn on_carrier(refusal: geom::CarrierRefusal) -> Self {
+        use geom::{CarrierEscalation, CarrierRefusal};
+        match refusal {
+            CarrierRefusal::Escalated(CarrierEscalation::Gap(reading)) => {
+                Self::Escalated(SiteMargin {
+                    reading,
+                    about: SiteQuestion::CarrierGap,
+                })
+            }
+            CarrierRefusal::Escalated(
+                CarrierEscalation::InBand(reading) | CarrierEscalation::Straddle(reading),
+            ) => Self::undecided(reading),
+            CarrierRefusal::Unwalked(why) => Self::Unwalked(why),
+        }
     }
 }
 
@@ -2845,17 +2923,18 @@ impl<T: Decide> PairSection<T> {
         for (slot, &p) in at.iter_mut().zip(&ends) {
             // Which end: the nearer of the carrier's two ends, decided;
             // a tie in the band escalates.
+            // question-mark: not-a-search — both cut ends must be placed on the branch.
             let side = geom_core::k_stats::decide_reported(
                 SectionSiteRead::CutEndSide,
                 Margin::of((p - end).norm() - (p - start).norm()),
                 band,
             )
-            .map_err(|e| CarryError::Escalated(e.erased()))?;
+            .map_err(|e| CarryError::undecided(e.erased()))?;
             let at_start = match side.sign {
                 Sign::Positive => true,
                 Sign::Negative => false,
                 Sign::Zero => {
-                    return Err(CarryError::Escalated(
+                    return Err(CarryError::undecided(
                         geom_core::k_stats::gate_rejection(
                             SectionSiteRead::CutEndSide,
                             side,
@@ -2873,12 +2952,13 @@ impl<T: Decide> PairSection<T> {
                 .padded(b.pad)
                 .map_err(|_| CarryError::Desync(TUBE_PADS_NO_BAND))?;
             let there = if at_start { start } else { end };
+            // question-mark: not-a-search — both cut ends must stand at the branch's ends.
             let gap = geom_core::k_stats::decide_reported(
                 SectionSiteRead::CutEndAtEnd,
                 Margin::of((p - there).norm()),
                 padded,
             )
-            .map_err(|e| CarryError::Escalated(e.erased()))?;
+            .map_err(|e| CarryError::undecided(e.erased()))?;
             if gap.sign != Sign::Zero {
                 return Err(CarryError::Desync(
                     "a listed cut end lies on its branch, not at the branch's end",
@@ -3541,7 +3621,7 @@ fn carried_node_ends(
             band,
         )
         .map_err(|e| match e {
-            SectionError::Escalated(cause) => CarryError::Escalated(cause),
+            SectionError::Escalated(cause) => CarryError::undecided(cause.reading()),
             _ => CarryError::Desync(
                 "a marched arc's end names another ray than its tube's last box's sector",
             ),
@@ -4021,12 +4101,24 @@ pub enum CarryError {
     /// The section's own refusal.
     Refused(CarryRefusal),
     /// A reading in the band or poisoned.
-    Escalated(Indeterminate),
+    Escalated(CarryMargin),
     /// An invariant the carry holds by construction does not hold — the
     /// march and the classification disagree, or a structure the carry
     /// built is not the one it reads: a kernel fault, the payload naming
     /// what broke.
     Desync(&'static str),
+}
+
+crate::door_margin::door_margin! {
+    /// **What a section's carry left undecided** ([`CarryError::Escalated`]).
+    CarryMargin
+}
+
+impl CarryError {
+    /// The refusal of a carry an undecided reading leaves open.
+    pub(crate) const fn undecided(reading: Indeterminate) -> Self {
+        Self::Escalated(CarryMargin::of(reading))
+    }
 }
 
 impl From<CarryRefusal> for CarryError {
@@ -4045,9 +4137,10 @@ impl CarryError {
             Self::Refused(refusal) => write!(f, "{}", crate::recourse::read_at(refusal, at)),
             // The Indeterminate's Display carries the shared two-tolerance
             // recourse exactly once.
-            Self::Escalated(diag) => write!(
+            Self::Escalated(margin) => write!(
                 f,
-                "whether a reading of the marched section clears the band is undecided: {diag}"
+                "whether a reading of the marched section clears the band is undecided: {}",
+                margin.reading()
             ),
             Self::Desync(what) => write!(
                 f,
@@ -4059,6 +4152,39 @@ impl CarryError {
 }
 
 crate::ended_by_write!(CarryError);
+
+impl CarryRefusal {
+    /// **The cap this refusal stands on**, for a reader that tells a
+    /// construction not written from one whose work ran out: the march's,
+    /// or a side row's certificate's ([`SsiError::ran_out`]); `None` for
+    /// every other cause.
+    #[must_use]
+    pub const fn ran_out(&self) -> Option<geom_core::work::RanOut> {
+        match self {
+            Self::March(e) | Self::SideRow(e) => e.ran_out(),
+            Self::Unminted(_)
+            | Self::NoLane { .. }
+            | Self::Winds(_)
+            | Self::PadShort { .. }
+            | Self::TubeUnread(_)
+            | Self::PadsMeet { .. }
+            | Self::Unwalked(_)
+            | Self::CutEndsOnTwoArcs { .. } => None,
+        }
+    }
+}
+
+impl CarryError {
+    /// [`CarryRefusal::ran_out`]; `None` for a reading in the band or a
+    /// fault.
+    #[must_use]
+    pub const fn ran_out(&self) -> Option<geom_core::work::RanOut> {
+        match self {
+            Self::Refused(refusal) => refusal.ran_out(),
+            Self::Escalated(_) | Self::Desync(_) => None,
+        }
+    }
+}
 
 /// **Which stop ended two arcs' refinement** ([`CarryRefusal::PadsMeet`],
 /// `spline_implicit::cells::apart`): the two a refining loop stops on
@@ -4597,7 +4723,7 @@ impl<T: Decide> CarriedComponent<T> {
                 Ok(self.within_span(t, reach, band)?.map(|t| (t, reach)))
             }
             Ok(OnCarrier::Off) => Ok(None),
-            Err(refusal) => Err(refusal.into()),
+            Err(refusal) => Err(SiteRefusal::on_carrier(refusal)),
         }
     }
 
@@ -4728,7 +4854,7 @@ impl<T: Decide> CarriedComponent<T> {
         splice(record);
         decided
             .map(|()| t)
-            .map_err(|e| SiteRefusal::Escalated(e.erased()))
+            .map_err(|e| SiteRefusal::undecided(e.erased()))
     }
 
     /// **The witness `t` settled on the site's orthogonal foot**
@@ -4786,7 +4912,7 @@ impl<T: Decide> CarriedComponent<T> {
             // the carrier's centre of curvature, which the bend refuses
             // (`SectionSiteRead::SiteFootBend`): the witness stands for it.
             Err(FootUnsettled::Refused(FootRefusal::FlatSlope(Some(why)))) => {
-                return Err(SiteRefusal::Escalated(why));
+                return Err(SiteRefusal::undecided(why));
             }
             // No foot: the witness stands, its own reach with it, and
             // `foot_along` decides what it reads there.
@@ -4937,14 +5063,14 @@ impl<T: Decide> CarriedComponent<T> {
             let within = |by: f64| span.end_gap(t, SpanEnd::Start, GapMeter::Clear).less(by);
             let past_start =
                 decide_nonzero_reported(SectionSiteRead::SiteInSpan, within(along), band)
-                    .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+                    .map_err(|e| SiteRefusal::undecided(e.erased()))?;
             if past_start.0 == NonzeroSign::Negative {
                 // `t` at or above the start: its own gap, less the reach
                 // read the other way, is no reading past it.
                 let own =
                     decide_nonzero_reported(SectionSiteRead::SiteInSpan, within(-along), band)
-                        .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
-                return Err(SiteRefusal::Escalated(
+                        .map_err(|e| SiteRefusal::undecided(e.erased()))?;
+                return Err(SiteRefusal::undecided(
                     straddle(
                         SectionSiteRead::SiteInSpanPastStraddle,
                         decided_of(past_start),
@@ -5247,12 +5373,12 @@ fn clear_of<T: Decide>(
     match decide_nonzero(SectionSiteRead::SiteInSpan, gap.less(along), band) {
         Ok(NonzeroSign::Positive) => return Ok(true),
         Ok(NonzeroSign::Negative) => {}
-        Err(diag) => return Err(SiteRefusal::Escalated(diag.erased())),
+        Err(diag) => return Err(SiteRefusal::undecided(diag.erased())),
     }
     let reach = 2.0 * band.zero() + along;
     let past = |meter| span.end_gap(t, end, meter).less(-reach);
     let far = decide_nonzero_reported(SectionSiteRead::SiteInSpanPast, past(GapMeter::Clear), band)
-        .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+        .map_err(|e| SiteRefusal::undecided(e.erased()))?;
     if far.0 == NonzeroSign::Negative {
         return Ok(false);
     }
@@ -5261,14 +5387,14 @@ fn clear_of<T: Decide>(
         past(GapMeter::Within),
         band,
     )
-    .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+    .map_err(|e| SiteRefusal::undecided(e.erased()))?;
     match near.0 {
         NonzeroSign::Positive => Err(SiteRefusal::Desync(
             "a witness read past the span reads inside it nearer by twice the zero",
         )),
         // Past by more than the reach at the sup, nearer at the inf:
         // the carrier's speed over the gap leaves the site undecided.
-        NonzeroSign::Negative => Err(SiteRefusal::Escalated(
+        NonzeroSign::Negative => Err(SiteRefusal::undecided(
             straddle(
                 SectionSiteRead::SiteInSpanPastStraddle,
                 decided_of(near),
@@ -5292,12 +5418,13 @@ fn at_node<T: Decide>(
     let mut found = None;
     let mut apart = Vec::with_capacity(nodes.len());
     for (n, node) in nodes.iter().enumerate() {
+        // question-mark: which — the answer names the node the site stands at.
         let d = geom_core::k_stats::decide_reported(
             SectionSiteRead::SiteAtNode,
             Margin::norm3(p - node.point),
             band,
         )
-        .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+        .map_err(|e| SiteRefusal::undecided(e.erased()))?;
         match d.sign {
             Sign::Zero if found.is_some() => {
                 return Err(SiteRefusal::Desync(
@@ -5382,7 +5509,7 @@ impl<T: Decide> CarriedSection<T> {
                     // The site's distance from the node, decided off
                     // it, rejected: the reading near the crossing needs
                     // the site at it.
-                    Some(n) => SiteRefusal::Escalated(
+                    Some(n) => SiteRefusal::undecided(
                         geom_core::k_stats::gate_rejection(
                             SectionSiteRead::SiteAtNode,
                             apart[n],
@@ -5418,7 +5545,7 @@ impl<T: Decide> CarriedSection<T> {
             let at = apart.get(n).copied().ok_or(SiteRefusal::Desync(
                 "a node's box names a node not in its section",
             ))?;
-            return Err(SiteRefusal::Escalated(
+            return Err(SiteRefusal::undecided(
                 geom_core::k_stats::gate_rejection(
                     SectionSiteRead::SiteAtNode,
                     at,
@@ -5660,6 +5787,23 @@ mod wiring {
             component.reads(at(1.0 + 5e-9), band),
             Ok(None),
             "5e-9 past: off the arc"
+        );
+        // And what an undecided site is about: its gap off the carrier, or
+        // its place along it.
+        let about = |p| match component.reads(p, band) {
+            Err(super::SiteRefusal::Escalated(margin)) => Some(margin.about()),
+            _ => None,
+        };
+        let off = 1.0 + 1.25e-9;
+        assert_eq!(
+            about(Point3::new(off * 0.5_f64.cos(), off * 0.5_f64.sin(), 0.0)),
+            Some(super::SiteQuestion::CarrierGap),
+            "1.25e-9 off the circle: the gap"
+        );
+        assert_eq!(
+            about(at(1.0 + 2e-9)),
+            Some(super::SiteQuestion::Place),
+            "2e-9 past the end: the place"
         );
         assert!(
             matches!(component.reads(at(1.0 - 2e-9), band), Ok(Some(_))),
@@ -7544,6 +7688,47 @@ mod wiring {
             Ok(()),
             "`SsiLane::marched()` holds something other than its march"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
+mod whole_reading_rows {
+    use super::{CarryError, CarryRefusal, SectionError, whole_reading_refused};
+    use crate::{SsiError, WallImageStop};
+    use geom_core::work::{Allowed, Cap, Counted};
+
+    /// **A cap that ran out under a section's reading or its march is that
+    /// cap**, by its token, and neither the reading's incapacity nor a
+    /// construction not written.
+    #[test]
+    fn a_cap_that_ran_out_under_a_section_stays_that_cap() {
+        const CAP: Cap = Cap::new(
+            &Counted {
+                name: "a_rows_rounds",
+                unit: "rounds",
+            },
+            4,
+        );
+        let out = Allowed::fixed(CAP).ran_out(4);
+        for e in [
+            SsiError::WallImage(WallImageStop::Spent(out)),
+            SsiError::SectionSpent(out),
+        ] {
+            assert!(
+                matches!(whole_reading_refused(e.clone()), SectionError::Spent(got) if got == out),
+                "{e:?}"
+            );
+            for held in [CarryRefusal::March(e.clone()), CarryRefusal::SideRow(e)] {
+                assert_eq!(CarryError::Refused(held).ran_out(), Some(out));
+            }
+        }
+        let off = SsiError::WallImage(WallImageStop::AmbiguousBranch { t: 0.0, apart: 1.0 });
+        assert_eq!(off.ran_out(), None);
+        assert!(matches!(
+            whole_reading_refused(off),
+            SectionError::Unaccounted { .. }
+        ));
     }
 }
 

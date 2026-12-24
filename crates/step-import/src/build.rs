@@ -265,8 +265,9 @@ enum Running {
 /// An interpretation refusal where the file's statements are no
 /// description at its band ([`StepImportError::Interpretation`]),
 /// [`StepImportError::NotYetSupported`] where the kernel constructs none,
-/// and [`StepImportError::BuildEscalated`] where the run's band does not
-/// decide a construction.
+/// [`StepImportError::BuildEscalated`] where the run's band does not
+/// decide a construction, and [`StepImportError::BuildSpent`] where a cap
+/// of the kernel's is reached reading one.
 pub(crate) fn build<'a>(
     solid: &'a SolidSpec,
     tol: Tol,
@@ -485,6 +486,51 @@ fn not_yet(
         what,
         lane,
         file: geom_core::FileCoincidence::new(file.eps_in()),
+    }
+}
+
+/// The refusal of edge `id` whose construction `what` was being read when
+/// a cap of the kernel's was reached.
+fn spent(file: FileBand, id: u64, what: String, out: geom_core::work::RanOut) -> StepImportError {
+    StepImportError::BuildSpent {
+        entity: BuiltEntity::Edge,
+        id,
+        what,
+        out,
+        file: geom_core::FileCoincidence::new(file.eps_in()),
+    }
+}
+
+/// The refusal of edge `id` whose `what`, a construction read off a
+/// section, the section refused as `e` for no escalation: a cap reached
+/// as itself ([`spent`]), and every other cause as the lane that would
+/// construct it ([`unbuilt`]). The causes are named one by one, so one the
+/// section gains is placed here before it is told as a lane not written.
+fn section_refused(
+    file: FileBand,
+    id: u64,
+    what: String,
+    lane: &'static str,
+    e: geom_brep::SectionError,
+) -> StepImportError {
+    use geom_brep::SectionError as E;
+    match e {
+        E::Spent(out) => spent(file, id, what, out),
+        E::Escalated(_)
+        | E::ApexStandOff(_)
+        | E::CoincidentSurfaces
+        | E::WrongLane { .. }
+        | E::DegenerateOperand { .. }
+        | E::ConeAtTheBand { .. }
+        | E::RoutesToGeneralRung { .. }
+        | E::NoRegion { .. }
+        | E::Carrier(_)
+        | E::Size { .. }
+        | E::Spiric(_)
+        | E::Pinched { .. }
+        | E::Unordered { .. }
+        | E::NoMarch { .. }
+        | E::Unaccounted { .. } => unbuilt(file, id, format!("{what}: {e}"), lane),
     }
 }
 
@@ -1087,7 +1133,9 @@ fn served_pair(
                 Err(geom_brep::SectionError::Escalated(source)) if at_file => {
                     Err(ambiguous(id, &source, file))
                 }
-                Err(geom_brep::SectionError::Escalated(source)) => Err(escalated(file, id, source)),
+                Err(geom_brep::SectionError::Escalated(margin)) => {
+                    Err(escalated(file, id, margin.reading()))
+                }
                 Err(geom_brep::SectionError::CoincidentSurfaces) => Err(unbuilt(
                     file,
                     id,
@@ -1098,11 +1146,12 @@ fn served_pair(
                     ),
                     ONE_LOCUS_LANE,
                 )),
-                Err(e) => Err(unbuilt(
+                Err(e) => Err(section_refused(
                     file,
                     id,
-                    format!("the section of {}: {e}", pair_names(sa, sb)),
+                    format!("the section of {}", pair_names(sa, sb)),
                     SECTION_LANE,
+                    e,
                 )),
             }
         };
@@ -1153,16 +1202,24 @@ fn served_pair(
                 },
                 cause,
             ),
-            Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source),
-            Err(e) => unbuilt(
-                file,
-                id,
-                format!(
-                    "the section of {} carries no component: {e}",
-                    pair_names(sa, sb)
+            Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source.reading()),
+            Err(e) => match e.ran_out() {
+                Some(out) => spent(
+                    file,
+                    id,
+                    format!("the march of the section of {}", pair_names(sa, sb)),
+                    out,
                 ),
-                SECTION_LANE,
-            ),
+                None => unbuilt(
+                    file,
+                    id,
+                    format!(
+                        "the section of {} carries no component: {e}",
+                        pair_names(sa, sb)
+                    ),
+                    SECTION_LANE,
+                ),
+            },
             Ok(carried) => {
                 // The printed middle on no component at the file's band:
                 // the file's statements are no description there.
@@ -1248,8 +1305,8 @@ fn tangent(
                     crate::snap::UNCATALOGUED_LANE,
                 ));
             }
-            Err(geom_brep::TangentLocusError::Escalated(source)) => {
-                return Err(untouched(file, id, source));
+            Err(geom_brep::TangentLocusError::Escalated(margin)) => {
+                return Err(untouched(file, id, margin.reading()));
             }
             Err(geom_brep::TangentLocusError::Unsupported { what }) => {
                 return Err(unbuilt(
@@ -1272,7 +1329,7 @@ fn tangent(
             Ok(None) => geom_brep::shared_section_circle(sa, sb, band)
                 .map(|circle| circle.map(|circle| (Description::SharedRow, circle)))
                 .map_err(Err),
-            Err(geom_brep::SectionError::Escalated(source)) => Err(Err(source)),
+            Err(geom_brep::SectionError::Escalated(margin)) => Err(Err(margin.reading())),
             Err(e) => Err(Ok(e)),
         };
         match circle_at(eps_band) {
@@ -1313,11 +1370,12 @@ fn tangent(
             }
             Err(Err(source)) => return Err(untouched(file, id, source)),
             Err(Ok(e)) => {
-                return Err(unbuilt(
+                return Err(section_refused(
                     file,
                     id,
-                    format!("the tangency of {}: {e}", pair_names(sa, sb)),
+                    format!("the tangency of {}", pair_names(sa, sb)),
                     TANGENT_LANE,
+                    e,
                 ));
             }
         }
@@ -3064,6 +3122,69 @@ mod unit_direction_rows {
 mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
+
+    /// **A spent sweep is no construction the kernel lacks.** Two walls of
+    /// radii near 2.7 and 2.6, inscribed within 5e-6 and tilted 3e-9: their
+    /// section is built, and here its ruling sweep runs out of its cells
+    /// ([`geom_brep::SectionError::Spent`]). A cap reached is not "not
+    /// yet", so the import door may not name the lane that would write the
+    /// construction. Red where the pair's catch-all takes it.
+    #[test]
+    fn a_spent_sweep_is_not_told_as_a_construction_not_written() {
+        let tol = geom_core::Tol::witness();
+        let eps_band = geom_core::Band::linear(tol).unwrap();
+        let file = FileBand::test(1e-9);
+        let wall = |x: f64, axis: Vec3<f64>, u: Vec3<f64>, r: f64| Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(x, 0.0, 0.0), axis, u),
+            radius: geom::Radius::fixture(r, tol),
+        };
+        let a = wall(0.0, Vec3::unit_z(), Vec3::unit_x(), 2.727864781707204);
+        let b = wall(
+            0.1671662956178414,
+            Vec3::new(2.9356737829949397e-9, 9.178174983701108e-10, 1.0),
+            Vec3::new(1.0, 0.0, -2.9356737829949397e-9),
+            2.5606984262791084,
+        );
+        let spec = EdgeSpec {
+            start: 1,
+            end: 2,
+            carrier: Curve3::Line(geom::Line {
+                origin: Point3::new(2.727864781707204, 0.0, 0.0),
+                dir: geom_core::UnitVec3::squared(Vec3::unit_z()),
+            }),
+            t0: 0.0,
+            t1: 1.0,
+            reversed: false,
+            curve: None,
+        };
+        let ball = geom_brep::ExtentBall::fixture(
+            Point3::new(2.727864781707204, 0.0, 0.0),
+            2.9069246489806835,
+        );
+        let got = served_pair(
+            7,
+            &spec,
+            (&a, &b),
+            &geom_brep::Reach::Ball(ball),
+            geom_brep::LeverBounds::Exact(geom_core::Lever::curvature_radius(1.0)),
+            (file, eps_band),
+            |door| panic!("read elsewhere: {door:?}"),
+        );
+        let e = match got {
+            Err(e @ StepImportError::BuildSpent { .. }) => e,
+            Err(e) => panic!("the sweep runs out, and is told as that: {e:?}"),
+            Ok(_) => panic!("the sweep runs out"),
+        };
+        assert!(
+            e.render().ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
+            "{}",
+            e.render()
+        );
+        assert!(
+            !e.to_string().contains(geom_core::KERNEL_LIMIT_RECOURSE),
+            "the bare text ends at its payload: {e}"
+        );
+    }
 
     /// **A section circle takes only the edge that lies on it**: where the
     /// walls hold one, or are three ε from holding it, an edge clear of it

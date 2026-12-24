@@ -202,7 +202,7 @@ pub struct CylinderCylinderPose<T: Real> {
 /// `Ok` where the margin decides, the predicate named.
 fn read<T: Decide>(decision: CcDecision, value: T, band: Band) -> Result<Decided, SectionError> {
     geom_core::k_stats::decide_reported(decision, Margin::of(value), band)
-        .map_err(|e| SectionError::Escalated(e.erased()))
+        .map_err(SectionError::undecided)
 }
 
 impl<T: Decide> CylinderCylinderPose<T> {
@@ -287,18 +287,18 @@ impl<T: Decide> CylinderCylinderPose<T> {
         band: Band,
     ) -> Result<(CcStance<T>, RegionPlacement), SectionError> {
         let parallel = cylinder_axes_parallel_reported(reach, l1, l2, band)
-            .map_err(SectionError::Escalated)?;
+            .map_err(SectionError::axes_undecided)?;
         if parallel.sign == Sign::Zero {
             let at = parallel_axes_at(reach, l1, l2);
             let swing = parallel_swing(reach, l1, l2, at.d);
             let across = |decision: CcDecision, value: T| {
                 decide_across_reported([decision, decision.floor()], value, swing, band)
                     .map(|(sign, margin)| Decided { sign, margin })
-                    .map_err(|e| SectionError::Escalated(e.erased()))
+                    .map_err(SectionError::undecided)
             };
             let gap = parallel_cylinder_gap_reported((r1, r2), at.d, swing, band)
                 .map(|(sign, margin)| Decided { sign, margin })
-                .map_err(SectionError::Escalated)?;
+                .map_err(SectionError::undecided_on)?;
             // The inner level. Walls of one radius read it as their
             // axes' distance against zero, whose `Zero` is one surface;
             // walls of two radii as `d − |r₁ − r₂|`, whose `Zero` is a
