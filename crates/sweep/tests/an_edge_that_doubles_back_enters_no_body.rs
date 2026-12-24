@@ -13,9 +13,11 @@
 //! and no tube. With the sides' images minted anew nothing at rest sees
 //! the reversal either.
 //!
-//! A lens lies between two spline patches, its rim three edges of the
-//! circle they cross in. Neither patch has a period, so nothing but the
-//! edge's own certificate counts how often an edge goes round.
+//! A lens lies between a flat face, a plane or a spline patch, and a
+//! spline bowl, its rim three edges of the circle they cross in. Neither
+//! face has a period, so nothing but the edge's own certificate counts how
+//! often an edge goes round: without it the body finishes, at twice its
+//! volume.
 //!
 //! Red under the reading of how a carrier runs left out, at a section's
 //! certificate or at a pair's (`2 ε` and past), and under a carrier
@@ -25,8 +27,8 @@
 
 use std::sync::Arc;
 
-use geom::Curve3;
 use geom::test_support::hairpin::{flat_and_bowl, hairpin, rounds};
+use geom::{Curve3, Surface};
 use geom_brep::ssi::OneArcRefusal;
 use geom_brep::{
     AnalyticRung3Refusal, CertifyError, CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec,
@@ -197,10 +199,11 @@ fn a_pairs_edge_that_doubles_back_enters_no_body() {
     }
 }
 
-/// The lens under the flat patch and over the bowl, its rim three edges
-/// counter-clockwise from `(1, 0, 0)`, a third of the circle each and the
-/// first `more` radians on top.
-fn lens(more: f64, tol: Tol) -> Result<Body<f64>, EulerOpError> {
+/// The lens under the flat face, a plane where `plane` says so and a patch
+/// elsewhere, and over the bowl, its rim three edges counter-clockwise from
+/// `(1, 0, 0)`, a third of the circle each and the first `more` radians on
+/// top.
+fn lens(plane: bool, more: f64, tol: Tol) -> Result<Body<f64>, EulerOpError> {
     let third = core::f64::consts::TAU / 3.0;
     let (x, y) = (Vec3::unit_x(), Vec3::unit_y());
     let out = |k: usize| {
@@ -225,9 +228,12 @@ fn lens(more: f64, tol: Tol) -> Result<Body<f64>, EulerOpError> {
     // Each patch goes in on a solid of its own, so that the rim's
     // descriptions can name it.
     let mut patches = Vec::new();
-    for patch in flat_and_bowl() {
+    let [flat, bowl] = flat_and_bowl().map(|patch| Surface::Nurbs(Arc::new(patch)));
+    let level = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), x),
+    };
+    for surface in [if plane { level } else { flat }, bowl] {
         let own = b.mvfs(Point3::new(9.0, 9.0, 9.0), FaceSense::ALONG)?;
-        let surface = geom::Surface::Nurbs(Arc::new(patch));
         let sense = FaceSense::ALONG;
         let key = b.set_face_surface(own.face, FaceSurface::New { surface, sense })?;
         patches.push((key, own.solid));
@@ -271,10 +277,12 @@ fn lens(more: f64, tol: Tol) -> Result<Body<f64>, EulerOpError> {
 #[test]
 fn an_edge_that_goes_round_twice_enters_no_body() {
     let tol = Tol::witness();
-    let once = lens(0.0, tol).expect("the lens is described");
-    topo::finish(Built::of(once), tol).expect("the lens finishes");
-    let e = lens(core::f64::consts::TAU, tol)
-        .map(drop)
-        .expect_err("the rim's first edge goes round once more");
-    assert!(turns_back(&e), "{e:?}");
+    for plane in [false, true] {
+        let once = lens(plane, 0.0, tol).expect("the lens is described");
+        topo::finish(Built::of(once), tol).expect("the lens finishes");
+        let e = lens(plane, core::f64::consts::TAU, tol)
+            .map(drop)
+            .expect_err("the rim's first edge goes round once more");
+        assert!(turns_back(&e), "a plane {plane}: {e:?}");
+    }
 }

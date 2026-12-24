@@ -521,3 +521,47 @@ impl Behind {
             .over(s, heading, b, enough, work)
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    /// A box in which the section turns by 45° either way of its middle:
+    /// a carrier that backs up by `d` along a direction 40° off that
+    /// middle falls by `d cos 40°` along it, and the bound is `d`'s all the
+    /// same. Red under a fall along the axis read as one along the
+    /// section.
+    #[test]
+    fn a_fall_is_bounded_along_the_section_wherever_it_turns_in_the_box() {
+        let d = 1e-3;
+        let (sin, cos) = 40f64.to_radians().sin_cos();
+        // Out by one, back by `d`, and out again, a line each.
+        let stations = [0.0, 1.0, 1.0 - d, 2.0];
+        let spans: Vec<Channels<3>> = stations
+            .windows(2)
+            .zip([0.0, 1.0, 2.0])
+            .map(|(w, at)| Channels {
+                span: (at, at + 1.0),
+                homogeneous: [cos, sin, 0.0].map(|c| w.iter().map(|x| point(c * x)).collect()),
+                weights: vec![point(1.0); 2],
+            })
+            .collect();
+        let wide = Interval::hull(point(-1.0), point(1.0));
+        // The normals' cross product is `(1, [-1, 1], 0)`.
+        let normals = [
+            [point(0.0), point(0.0), point(1.0)],
+            [wide, point(-1.0), point(0.0)],
+        ];
+        let stretch = Stretch {
+            params: (0.0, 3.0),
+            normals: Some(normals),
+        };
+        let most = backs_up(&spans, &[stretch], 0.0, 1 << 8).expect("the box has a heading");
+        assert!(most >= d, "bounded by {most}");
+        assert!(
+            most <= 1.5 * d,
+            "bounded by {most}, no nearer than √2 allows"
+        );
+    }
+}

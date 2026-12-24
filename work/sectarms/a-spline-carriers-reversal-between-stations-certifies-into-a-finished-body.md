@@ -59,7 +59,11 @@ No wrong answer downstream is shown: a plane cut across the edge refuses
 - **A strut of `mev`**, on the same carrier as the described edge.
 - **A second turn round a closed section** certified, at two turns and at
   one and a half. In a body on a cylinder `finish` refused it
-  (`AzimuthPeriodExceeded`).
+  (`AzimuthPeriodExceeded`). **Where neither face has a period, the body
+  finished with a wrong volume:** on main at 76b0517c7, at 1e-9, a lens
+  between a plane or a flat spline patch and a spline bowl, one of its
+  rim's three edges going round once more, read 0.7854 with a pad of
+  2.4e-4, twice the true π/8.
 - **The kernel's own march**: it laid a carrier that doubled back by
   5.2 ε at ε 1e-6
   (`a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418`).
