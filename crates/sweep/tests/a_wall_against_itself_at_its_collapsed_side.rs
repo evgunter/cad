@@ -331,3 +331,65 @@ fn a_loft_turning_past_a_full_turn_crosses_itself() {
         );
     }
 }
+
+/// **A loft turned by less than a full turn is embedded**: the two shapes of
+/// [`a_loft_turning_past_a_full_turn_crosses_itself`], through sections placed
+/// evenly over the turn. Between two sections more than a radian apart a wall
+/// sags toward the hinge, so a cap's edge that leaves the hinge's corner is
+/// nearest the wall halfway round, and not at the cap's own side of it.
+///
+/// Red where an edge's head beside the wall ends by the cap's side alone: its
+/// rest then starts inside the band, and the lunes refuse. Red in time where
+/// the head asks a point door which side of the trim that foot is on: the
+/// pinned square at 6.0 takes over 400 s.
+fn turned_short_of_a_full_turn(total: f64, sections: u32, square: bool) {
+    let turns: Vec<f64> = (0..sections)
+        .map(|k| total * f64::from(k) / f64::from(sections - 1))
+        .collect();
+    let (shape, body) = if square {
+        let hinge = ([-1.0, -1.0, 0.0], [1.0, -1.0, 0.0]);
+        let body = wrapped(&pinned_square(), hinge.0, hinge.1, &turns);
+        ("a pinned square", body)
+    } else {
+        let lune = vec![profile::test_support::bulge_loop(vec![
+            (Point2::new(-1.0, 0.0), 0.0),
+            (Point2::new(1.0, 0.0), core::f64::consts::FRAC_PI_8.tan()),
+        ])];
+        ("a lune", wrapped(&lune, [0.0; 3], [1.0, 0.0, 0.0], &turns))
+    };
+    let got = verdict(shape, &body);
+    assert!(
+        matches!(got, Embedding::Embedded),
+        "{shape} turned {total} through {sections} sections: {got:?}"
+    );
+}
+
+#[test]
+fn a_lune_turned_3_5_is_embedded() {
+    turned_short_of_a_full_turn(3.5, 4, false);
+}
+
+#[test]
+fn a_lune_turned_4_5_is_embedded() {
+    turned_short_of_a_full_turn(4.5, 4, false);
+}
+
+#[test]
+fn a_lune_turned_6_2_is_embedded() {
+    turned_short_of_a_full_turn(6.2, 4, false);
+}
+
+#[test]
+fn a_lune_turned_6_0_through_six_sections_is_embedded() {
+    turned_short_of_a_full_turn(6.0, 6, false);
+}
+
+#[test]
+fn a_pinned_square_turned_6_0_is_embedded() {
+    turned_short_of_a_full_turn(6.0, 4, true);
+}
+
+#[test]
+fn a_pinned_square_turned_6_2_is_embedded() {
+    turned_short_of_a_full_turn(6.2, 4, true);
+}
