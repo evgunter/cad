@@ -210,6 +210,10 @@ def aliases(body, name):
 
 def folds(body):
     """The (offset, name) of each `let mut` in `body` that is a fold."""
+    # A closure decides through one of these in its own text, so a body
+    # with none decides nothing.
+    if not DECIDED.search(body):
+        return []
     lines = body.split("\n")
     decided = deciding(body)
     found = []
@@ -219,13 +223,15 @@ def folds(body):
             continue
         decl_line = body.count("\n", 0, m.start())
         assign = re.compile(r"(?<![\w.])" + re.escape(name) + r"(?:\.\d+)?\s*=(?!=)")
-        uses = re.compile(r"\b(?:" + "|".join(re.escape(a) for a in sorted(aliases(body, name))) + r")\b")
+        uses = None
         hit = False
         for i in range(decl_line + 1, len(lines)):
             if not assign.search(lines[i]):
                 continue
             window = "\n".join(lines[max(decl_line + 1, i - 6):i + 1])
             for d in decided.finditer(window):
+                if uses is None:
+                    uses = re.compile(r"\b(?:" + "|".join(re.escape(a) for a in sorted(aliases(body, name))) + r")\b")
                 close = matching_paren(window, d.end() - 1)
                 if uses.search(window[d.end():close]):
                     hit = True

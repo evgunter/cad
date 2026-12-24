@@ -137,6 +137,7 @@ SPELLS_OPTIONAL = re.compile("|".join(BOTH))
 # Only the mechanism's own home spells a reading inside an optional
 # body (`at_build`, `at_rest`, `read_at`).
 HOME = "crates/geom-brep/src/recourse.rs"
+# Each reading with the path every spelling of it goes through.
 KEYS = [
     ("build", re.compile(r"\bReading::Build\b|\brecourse::at_build\s*\(")),
     ("at_rest", re.compile(r"\bReading::AtRest\b|\brecourse::at_rest\s*\(")),
@@ -152,8 +153,8 @@ for path in files:
     with open(path, encoding="utf-8") as fh:
         code = without_test_mods(strip(fh.read()))
     rows = code.split("\n")
-    for pat, spells in ((DISPLAY, SPELLS), (OPTIONAL, SPELLS_OPTIONAL)):
-        if pat is OPTIONAL and path == HOME:
+    for pat, word, spells in ((DISPLAY, "Display", SPELLS), (OPTIONAL, "ReadAt", SPELLS_OPTIONAL)):
+        if word not in code or (pat is OPTIONAL and path == HOME):
             continue
         for m in pat.finditer(code):
             body = code[m.end() - 1:matching(code, m.end() - 1) + 1]
@@ -164,7 +165,7 @@ for path in files:
         continue
     read.append(path)
     before = sum(counts.values())
-    for key, pat in KEYS:
+    for key, pat in KEYS if any(p in code for p in ("Reading::", "recourse::", "ReadAt::")) else ():
         for m in pat.finditer(code):
             # A site as `site_markers.py` reads it: the file, its line,
             # the reading's last word, its ordinal among that word's

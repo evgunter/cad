@@ -71,7 +71,8 @@ sites_path, lines_path, files_path = sys.argv[1:4]
 MINT = "crates/topo/src/pcurves.rs"
 MINT_DIR = "crates/topo/src/pcurves/"
 DECISION = "crates/topo/src/pcurves/decision.rs"
-MOVER = re.compile(r"\.(shift_branch)\(|(?<![\w])(shift_v_branch|sphere_twin|lever_periods|branches_astride_as|unwrap_tie)\(")
+MOVERS = ("shift_v_branch", "sphere_twin", "lever_periods", "branches_astride_as", "unwrap_tie")
+MOVER = re.compile(r"\.(shift_branch)\(|(?<![\w])(" + "|".join(MOVERS) + r")\(")
 MAKER = re.compile(r"(?<![\w])(?<!struct )(JointElement)\(")
 CFG_TEST_MOD = re.compile(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
 FN = re.compile(r"\bfn\s+(\w+)[^{;]*\{")
@@ -97,9 +98,9 @@ with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", enc
         lines = code.split("\n")
         in_mint = path == MINT or path.startswith(MINT_DIR)
         found = []
-        if not in_mint:
+        if not in_mint and any(name in code for name in ("shift_branch", *MOVERS)):
             found += [(m, "mover", m.group(1) or m.group(2)) for m in MOVER.finditer(code)]
-        for m in MAKER.finditer(code):
+        for m in MAKER.finditer(code) if "JointElement" in code else ():
             if path == DECISION:
                 fns = [(f.group(1), f.end() - 1, matching(code, f.end() - 1)) for f in FN.finditer(code)]
                 inside = [f for f in fns if f[1] < m.start() <= f[2]]

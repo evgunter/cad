@@ -157,7 +157,7 @@ with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", enc
         for n, row in enumerate(rows, 1):
             # A site as `site_markers.py` reads it: the file, its line, the
             # word `atan2`, its ordinal on the line, and the line's text.
-            for k, _ in enumerate(CALL.finditer(row), 1):
+            for k, _ in enumerate(CALL.finditer(row) if "atan2" in row else (), 1):
                 text = row.replace("\t", " ")
                 sites.write(f"{path}\t{n}\tatan2\t{k}\t{text}\n")
                 total += 1

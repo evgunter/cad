@@ -109,7 +109,8 @@ RECORD = re.compile(r"^(.*?\.rs):(\d+):(.*)$")
 for l in sys.stdin:
     m = RECORD.match(l.rstrip("\n"))
     if m:
-        lines[m.group(1)].append((int(m.group(2)), m.group(3)))
+        f, n, code = m.groups()
+        lines[f].append((int(n), code))
 # A half-edge expression read for its start: `get_half_edge(H)` and,
 # within the next 80 characters (across lines), `.start`.
 def starts(text, h):
@@ -143,7 +144,7 @@ for f, ls in lines.items():
     idx_of = lambda pos: bisect.bisect_right(offs, pos) - 1
     names, name = [], "-"
     for _, t in ls:
-        m = re.search(r"\bfn\s+(\w+)", t)
+        m = re.search(r"\bfn\s+(\w+)", t) if "fn" in t else None
         if m:
             name = m.group(1)
         names.append(name)
