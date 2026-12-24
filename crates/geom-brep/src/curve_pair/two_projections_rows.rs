@@ -17,9 +17,9 @@ use super::span::Span;
 /// A segment's ends.
 type Seg<T> = (Point3<T>, Point3<T>);
 
-/// The router's answer to whether two segments stand apart, and how many
-/// readings it left open.
-fn stands_apart<T: geom::StoresFoot>(a: Seg<T>, b: Seg<T>) -> (Option<Sign>, usize) {
+/// The router's answers to whether two segments stand apart and, where they do
+/// not, whether they lie end to end, and how many readings it left open.
+fn answers<T: geom::StoresFoot>(a: Seg<T>, b: Seg<T>) -> ([Option<Sign>; 2], usize) {
     let on = |(p, q): Seg<T>| {
         let run: Vec3<T> = q - p;
         (Curve3::line(p, UnitVec3::squared(run)), run.norm())
@@ -32,9 +32,18 @@ fn stands_apart<T: geom::StoresFoot>(a: Seg<T>, b: Seg<T>) -> (Option<Sign>, usi
         band(),
     );
     let log = bracket.finish();
-    let apart = EdgePairPose::StandsApart.erased();
-    let answer = log.verdicts.iter().find(|v| v.predicate == apart);
-    (answer.map(|v| v.sign), log.escalations.len())
+    let answer = [EdgePairPose::StandsApart, EdgePairPose::EndToEnd].map(|asked| {
+        let mut verdicts = log.verdicts.iter();
+        let of = verdicts.find(|v| v.predicate == asked.erased());
+        of.map(|v| v.sign)
+    });
+    (answer, log.escalations.len())
+}
+
+/// The first of the [`answers`] alone.
+fn stands_apart<T: geom::StoresFoot>(a: Seg<T>, b: Seg<T>) -> (Option<Sign>, usize) {
+    let ([apart, _], open) = answers(a, b);
+    (apart, open)
 }
 
 fn point(x: f64, y: f64, z: f64) -> Point3<f64> {
@@ -85,6 +94,30 @@ fn an_edge_standing_on_one_that_slides_is_read_from_where_it_stands() {
     }
 }
 
+/// **A post that ends on a rail's middle is not end to end with it**, in
+/// either order, though the rail projects on the post's end. Where the post's
+/// foot is boxed the gap along the post is open at zero, and the one along
+/// the rail, which is far below it, settles the question: nothing is left
+/// open. Red with any zero gap a yes, and with the open gap kept.
+#[test]
+fn an_edge_that_ends_on_anothers_middle_is_not_end_to_end_with_it() {
+    let no = [Some(Sign::Zero); 2];
+    let (rail, post) = (
+        (point(0.0, 0.0, 0.0), point(2.0, 0.0, 0.0)),
+        (point(1.0, 0.0, 0.0), point(1.0, 1.0, 0.0)),
+    );
+    let mut foot = up(post.0);
+    foot.y = Interval::from_bounds(-5e-9, 5e-9);
+    let boxed = ((up(rail.0), up(rail.1)), (foot, up(post.1)));
+    assert_eq!(answers(rail, post), (no, 0));
+    assert_eq!(answers(post, rail), (no, 0));
+    assert_eq!(answers(boxed.0, boxed.1), (no, 0));
+    assert_eq!(answers(boxed.1, boxed.0), (no, 0));
+    let next = (point(2.0, 0.0, 0.0), point(3.0, 0.0, 0.0));
+    let yes = [Some(Sign::Zero), Some(Sign::Positive)];
+    assert_eq!(answers(rail, next), (yes, 0), "two in a row");
+}
+
 /// A drawn segment pair: on a grid that lines up ends and right angles in
 /// half the draws, and anywhere in the rest.
 fn drawn(rng: &mut fuzz::Rng) -> (Seg<f64>, Seg<f64>) {
@@ -109,19 +142,20 @@ fn drawn(rng: &mut fuzz::Rng) -> (Seg<f64>, Seg<f64>) {
 }
 
 /// **The order of the two does not choose the answer**, at `f64` and over a
-/// box. Red with either line's readings asked alone.
+/// box. Red with either line's readings asked alone, and with any zero gap an
+/// end to end.
 #[test]
 fn either_order_gives_one_answer() {
     let mut rng = fuzz::start("two_projections_order");
     let mut apart = 0;
     for _ in 0..fuzz::scaled(20_000) {
         let (a, b) = drawn(&mut rng);
-        let (one, other) = (stands_apart(a, b).0, stands_apart(b, a).0);
+        let (one, other) = (answers(a, b).0, answers(b, a).0);
         assert_eq!(one, other, "{a:?} {b:?}, {}", fuzz::replay());
-        apart += usize::from(one == Some(Sign::Positive));
+        apart += usize::from(one[0] == Some(Sign::Positive));
         let half = rng.log_uniform(1e-9, 1e-2);
         let (a, b) = ((slid(a.0, half), up(a.1)), (slid(b.0, half), up(b.1)));
-        let (one, other) = (stands_apart(a, b).0, stands_apart(b, a).0);
+        let (one, other) = (answers(a, b).0, answers(b, a).0);
         assert_eq!(one, other, "{a:?} {b:?}, {}", fuzz::replay());
     }
     assert!(apart > 1000, "pairs apart: {apart}");
