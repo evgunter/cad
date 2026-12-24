@@ -1,0 +1,318 @@
+//! **Where a corner is divided** ([`Star::place`]).
+//!
+//! A divider is a direction the walk chose, not one the body holds: any
+//! direction inside a corner that leaves less than a half turn on either
+//! side cuts it into convex pieces. A reader still asks which side of a
+//! partner's face a divider leaves to, and which side of a divider a
+//! partner's edge does, so a divider standing along either makes a
+//! reading of nothing in the operands, and one in band of it refuses a
+//! pose that nothing is in band of. So a corner's dividers are placed
+//! against all that is read beside them ([`Around`]), each in the middle
+//! of the widest gap those directions leave where it may stand.
+//!
+//! It is a choice and decides nothing: every place it can pick is a valid
+//! one, so it is made on the value channel, and two gaps as wide as each
+//! other to rounding may be picked either way.
+
+use core::f64::consts::{FRAC_PI_2, PI, TAU};
+
+use geom_core::{Decide, Vec3};
+
+/// **What the corners at one point are read against**: the directions of
+/// the edges leaving it, and the normals of the plane faces and tangent
+/// planes through it. It is the point's and not a pair's: two readings of
+/// one vertex must cut its corners at one place, their cuts being ordered
+/// by the pieces they lie in, and two corners in one plane are read
+/// against each other's dividers, which one set puts at one place or well
+/// apart. Each is held by its value, so a dual or a symbolic build
+/// divides a corner where its base does.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Around {
+    /// The directions edges leave the point along.
+    edges: Vec<Vec3<f64>>,
+    /// The normals of the planes through the point.
+    planes: Vec<Vec3<f64>>,
+}
+
+/// `x`'s value; `None` where it reads none.
+fn value<T: Decide>(x: Vec3<T>) -> Option<Vec3<f64>> {
+    Some(Vec3::new(x.x.middle()?, x.y.middle()?, x.z.middle()?))
+}
+
+impl Around {
+    /// One plane through the point, by its normal: a splitting plane, a
+    /// pierced face's tangent plane.
+    pub(crate) fn plane<T: Decide>(normal: Vec3<T>) -> Self {
+        Self {
+            edges: Vec::new(),
+            planes: value(normal).into_iter().collect(),
+        }
+    }
+
+    /// One edge leaving the point along `dir`.
+    pub(crate) fn edge<T: Decide>(dir: Vec3<T>) -> Self {
+        Self {
+            edges: value(dir).into_iter().collect(),
+            planes: Vec::new(),
+        }
+    }
+
+    /// `star`'s edges and faces too.
+    pub(crate) fn with<T: Decide>(mut self, star: &super::Star<T>) -> Self {
+        let edges = star.bounds.iter().filter(|b| b.real());
+        self.edges.extend(edges.filter_map(|b| value(b.dir.get())));
+        self.planes
+            .extend(star.sectors.iter().filter_map(|s| match s.at {
+                super::StarFace::Tangent(normal) => value(normal.vec()),
+                super::StarFace::Apex(_) => None,
+            }));
+        self
+    }
+
+    /// The directions that `ray` sweeps through beside what is around,
+    /// as angles from its start in `[0, 2π)`. `ray(ψ)` turns about an
+    /// axis, in a plane or on a cone, so its component along any `x` is
+    /// `c + a·cos ψ + b·sin ψ`: it passes an edge where that peaks, and a
+    /// plane where the component along its normal is zero. An `x` whose
+    /// component turns by no more than `flat` is passed nowhere: the ray's
+    /// own plane, one that lies along it, an edge square to it.
+    fn beside<T: Decide>(&self, ray: impl Fn(f64) -> Vec3<T>, flat: f64) -> Option<Vec<f64>> {
+        let [start, side, back] = [ray(0.0), ray(FRAC_PI_2), ray(PI)].map(value);
+        let (start, side, back) = (start?, side?, back?);
+        let wave = |x: &Vec3<f64>| {
+            let c = 0.5 * (x.dot(start) + x.dot(back));
+            (x.dot(start) - c, x.dot(side) - c, c)
+        };
+        let mut angles = Vec::new();
+        for x in &self.edges {
+            let (a, b, _) = wave(x);
+            if a.hypot(b) > flat {
+                angles.push(b.atan2(a));
+            }
+        }
+        for n in &self.planes {
+            let (a, b, c) = wave(n);
+            let (r, peak) = (a.hypot(b), b.atan2(a));
+            if r > flat && c.abs() < r {
+                let off = (-c / r).acos();
+                angles.extend([peak - off, peak + off]);
+            }
+        }
+        Some(angles.into_iter().map(|t| t.rem_euclid(TAU)).collect())
+    }
+}
+
+/// The directions the corner of a plane of unit normal `n`, from the unit
+/// `start` counter-clockwise to `end`, is divided at ([`dividers`]), from
+/// its end.
+pub(crate) fn plane_dividers<T: Decide>(
+    around: &Around,
+    (start, end, n): (Vec3<T>, Vec3<T>, Vec3<T>),
+    flat: f64,
+) -> Option<Vec<Vec3<T>>> {
+    let ray =
+        |angle: f64| start * T::from_f64(angle.cos()) + n.cross(start) * T::from_f64(angle.sin());
+    Some(
+        dividers(around, ray, end, flat)?
+            .into_iter()
+            .map(ray)
+            .collect(),
+    )
+}
+
+/// **Where a corner that `ray` sweeps from its start (`ψ = 0`) to `end`,
+/// its other edge's direction, is divided**: the dividers' angles from
+/// the end back to the start, the orbit's order. One divider, or three
+/// where a corner near a whole turn leaves one no room: whichever stand
+/// clearer. `flat` is the sine under which a direction or a plane lies
+/// along the corner's own face. `None` where a component reads no value.
+pub(super) fn dividers<T: Decide>(
+    around: &Around,
+    ray: impl Fn(f64) -> Vec3<T>,
+    end: Vec3<T>,
+    flat: f64,
+) -> Option<Vec<f64>> {
+    let own = Around {
+        edges: vec![value(end)?],
+        planes: Vec::new(),
+    };
+    let turn = *own.beside(&ray, 0.0)?.first()?;
+    // A divided corner is no less than a half turn but by the band, so an
+    // end read just past the start stands a whole turn round.
+    let turn = if turn < FRAC_PI_2 { TAU } else { turn };
+    let beside = around.beside(&ray, flat)?;
+    let one = widest(&beside, (turn - PI).max(0.0), turn.min(PI));
+    // Each a quarter of the turn from the next, give or take an eighth:
+    // no piece is wider than half the turn.
+    let quarters =
+        [0.75, 0.5, 0.25].map(|k| widest(&beside, turn * (k - 0.125), turn * (k + 0.125)));
+    let clear = quarters.iter().fold(f64::INFINITY, |m, q| m.min(q.1));
+    Some(if one.1 >= clear {
+        vec![one.0]
+    } else {
+        quarters.map(|q| q.0).to_vec()
+    })
+}
+
+/// The middle of the widest gap `beside` leaves between `lo` and `hi`,
+/// and how far it stands from what bounds the gap.
+fn widest(beside: &[f64], lo: f64, hi: f64) -> (f64, f64) {
+    let mut stops: Vec<f64> = beside
+        .iter()
+        .copied()
+        .filter(|t| lo < *t && *t < hi)
+        .collect();
+    stops.extend([lo, hi]);
+    stops.sort_by(f64::total_cmp);
+    stops
+        .windows(2)
+        .map(|gap| (0.5 * (gap[0] + gap[1]), 0.5 * (gap[1] - gap[0])))
+        .reduce(|a, b| if b.1 > a.1 { b } else { a })
+        .unwrap_or((lo, 0.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ray(t: f64) -> Vec3<f64> {
+        Vec3::new(t.cos(), t.sin(), 0.0)
+    }
+
+    fn around(edges: &[f64], planes: &[Vec3<f64>]) -> Around {
+        Around {
+            edges: edges.iter().map(|&t| ray(t)).collect(),
+            planes: planes.to_vec(),
+        }
+    }
+
+    /// With nothing beside it a straight corner is cut square to its
+    /// edges, a reflex one at its bisector and a whole turn in quarters.
+    #[test]
+    fn a_corner_beside_nothing_is_cut_evenly() {
+        for (end, want) in [
+            (PI, vec![0.5 * PI]),
+            (1.3 * PI, vec![0.65 * PI]),
+            (0.0, vec![1.5 * PI, PI, 0.5 * PI]),
+        ] {
+            let got = dividers(&Around::default(), ray, ray(end), 1e-9).unwrap_or_default();
+            assert_eq!(got.len(), want.len(), "{end}: {got:?}");
+            for (g, w) in got.iter().zip(&want) {
+                assert!((g - w).abs() < 1e-12, "{end}: {got:?}");
+            }
+        }
+    }
+
+    /// **Every divider stands clear of what is beside it, and every piece
+    /// is under a half turn**, over corners from a half turn to a whole
+    /// one, an edge and a plane beside them at every place: clear by a
+    /// share of the turn that falls only with how much is beside it.
+    #[test]
+    fn a_divider_stands_clear_and_leaves_convex_pieces() {
+        for i in 0..=40 {
+            let end = PI * (1.0 + f64::from(i) / 40.0);
+            for j in 0..72 {
+                let edge = f64::from(j) * TAU / 72.0;
+                for k in 0..36 {
+                    let trace = f64::from(k) * PI / 36.0;
+                    let normal = Vec3::new(-trace.sin(), trace.cos(), 0.4);
+                    let got = dividers(&around(&[edge], &[normal]), ray, ray(end), 1e-9)
+                        .unwrap_or_default();
+                    assert!(got.len() == 1 || got.len() == 3, "{got:?}");
+                    for d in &got {
+                        for t in [edge, trace, trace + PI] {
+                            let off = (d - t).cos().acos();
+                            assert!(off > PI / 33.0, "{end}, {edge}, {trace}: {got:?}");
+                        }
+                    }
+                    let mut stops = vec![end];
+                    stops.extend(&got);
+                    stops.push(0.0);
+                    for w in stops.windows(2) {
+                        assert!(w[0] > w[1] && w[0] - w[1] < PI, "{end}: {stops:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Two gaps as wide as each other are picked between by rounding, and
+    /// either pick stands as clear.
+    #[test]
+    fn two_equal_gaps_leave_either_pick_as_clear() {
+        for nudge in [-1e-15, 0.0, 1e-15] {
+            let trace = Vec3::new(-1.0, nudge, 0.0);
+            let got = dividers(&around(&[], &[trace]), ray, ray(PI), 1e-9).unwrap_or_default();
+            assert_eq!(got.len(), 1);
+            assert!((got[0] - FRAC_PI_2).abs() > 0.25 * PI - 1e-12, "{got:?}");
+        }
+    }
+
+    /// **Two corners in one plane, one of each solid, are cut at one place
+    /// or well apart**: each is read against the other's dividers, so the
+    /// two are placed against one set, both corners' edges in it. The
+    /// corners turn opposite ways, as two solids' faces that meet do, at
+    /// every angle to each other, either first, with an edge beside them
+    /// that makes two gaps equal or none.
+    #[test]
+    fn two_coplanar_corners_are_cut_at_one_place_or_apart() {
+        let back = |t: f64| ray(-t);
+        for i in 0..720 {
+            let turn = f64::from(i) * TAU / 720.0 + 3e-9;
+            for beside in [None, Some(0.5 * PI), Some(turn + 0.5 * PI)] {
+                for flip in [false, true] {
+                    let mut edges = vec![0.0, PI, turn, turn + PI];
+                    edges.extend(beside);
+                    if flip {
+                        edges.reverse();
+                    }
+                    let around = around(&edges, &[]);
+                    let a = dividers(&around, ray, ray(PI), 1e-9).unwrap_or_default();
+                    // The other's ray starts at `turn` and turns back.
+                    let from = |t: f64| back(t - turn);
+                    let b = dividers(&around, from, from(PI), 1e-9).unwrap_or_default();
+                    for (x, y) in a
+                        .iter()
+                        .flat_map(|&x| b.iter().map(move |&y| (x, turn - y)))
+                    {
+                        let apart = (x - y).cos().clamp(-1.0, 1.0).acos();
+                        assert!(
+                            apart < 1e-7 || apart > PI / 24.0,
+                            "turned {turn}, {beside:?}: {apart} apart"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Two directions beside each other within the band count as one: the
+    /// gap between them is never the one a divider stands in, nor does
+    /// the second move it by more than their distance.
+    #[test]
+    fn two_directions_within_the_band_count_as_one() {
+        for t in [0.3, 0.5 * PI, 2.0] {
+            let place = |edges: &[f64]| {
+                dividers(&around(edges, &[]), ray, ray(PI), 1e-9).unwrap_or_default()[0]
+            };
+            let (one, two) = (place(&[t]), place(&[t, t + 1e-8]));
+            assert!((one - t).abs() > 0.25 * PI - 1e-7 && (two - t).abs() > 0.25 * PI - 1e-7);
+            assert!(
+                (one - two).abs() < 2e-8 || (t - 0.5 * PI).abs() < 1e-7,
+                "{one}, {two}"
+            );
+        }
+    }
+
+    /// A plane along the corner's own has no trace in it: rounding turns
+    /// no divider.
+    #[test]
+    fn a_plane_along_the_corners_own_turns_no_divider() {
+        let along = Vec3::new(3e-17, -2e-17, 1.0);
+        let got = dividers(&around(&[], &[along]), ray, ray(PI), 1e-9).unwrap_or_default();
+        assert!(
+            got.len() == 1 && (got[0] - FRAC_PI_2).abs() < 1e-12,
+            "{got:?}"
+        );
+    }
+}

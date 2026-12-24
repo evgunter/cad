@@ -87,6 +87,7 @@ use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Lever, Margin, Point3, Sign, Vec3};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::refusal_routes::{BOUNDS_PARALLEL, Parallelism};
 use super::{
@@ -98,7 +99,7 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::{Proven, proven};
 use crate::sector_face::{ConeApex, SectorFaceError};
 use crate::sector_shape::SlitTips;
-use crate::star::{Datum, Star, StarFace, StarFault};
+use crate::star::{Around, Datum, Star, StarFace, StarFault};
 use crate::validate::decide;
 use geom_brep::sector_shape::SectorFault;
 
@@ -484,7 +485,8 @@ impl<T: geom_core::Real> BoolSector<T> {
 /// Builds the sector array of `vertex`'s neighbourhood (module docs): its
 /// star ([`Star`]), convex in its own geometry and refined against
 /// `datums`, read as one sector per pair of consecutive bounds
-/// ([`BoolSector::of_star`]). The pierce refines against the pierced
+/// ([`BoolSector::of_star`]). The star's corners are divided clear of the
+/// plane of normal `pierced`, the pierced face's tangent plane. The pierce refines against the pierced
 /// face's tangent plane; the vertex–vertex lane against the partner
 /// vertex's faces ([`datums_of`]), which only a cone's apex on either side
 /// can turn the side of along a sector.
@@ -493,40 +495,101 @@ pub(super) fn build_sectors<T: crate::props::AtRestPolicy>(
     operand: Operand,
     vertex: VertexKey,
     tips: &SlitTips,
+    pierced: Vec3<T::Value>,
     datums: &[Datum<T>],
     band: Band,
 ) -> Result<Vec<BoolSector<T>>, BooleanError> {
     let refused = |fault| star_fault(fault, operand, vertex, band);
     let mut star = Star::walk(body, vertex, tips, band).map_err(refused)?;
+    star.place(&Around::plane(pierced), band);
     star.refine(datums, band).map_err(refused)?;
     Ok(BoolSector::of_star(&star, body, operand, band))
 }
 
-/// **A vertex–vertex pair's sectors**: each vertex's star refined against
-/// the other's faces as it is at the shared point ([`datums_of`]), which
-/// only a cone's apex on either side can turn the side of along a sector,
-/// so that the pair search's bound codes decide each sector's interior.
-pub(super) fn pair_sectors<T: crate::props::AtRestPolicy>(
-    sites: [(&Body<T>, VertexKey, &SlitTips); 2],
-    band: Band,
-) -> Result<[Vec<BoolSector<T>>; 2], BooleanError> {
-    let [a, b] = Operand::BOTH.map(|operand| {
-        let (body, vertex, tips) = sites[operand.index()];
-        Star::walk(body, vertex, tips, band)
-            .map_err(|fault| star_fault(fault, operand, vertex, band))
-    });
-    let (mut a, mut b) = (a?, b?);
-    let faces = |star: &Star<T>| datums_of(&star.sectors.iter().map(|s| s.at).collect::<Vec<_>>());
-    let (for_a, for_b) = (faces(&b), faces(&a));
-    for (operand, star, datums) in [(Operand::A, &mut a, &for_a), (Operand::B, &mut b, &for_b)] {
-        let vertex = star.vertex;
-        star.refine(datums, band)
-            .map_err(|fault| star_fault(fault, operand, vertex, band))?;
+/// **The stars of every vertex a pair reads**, their corners divided
+/// ([`Star::place`]) clear of all the edges and faces, of both solids,
+/// that the pairs join at their point. One star per vertex, whatever
+/// pairs it is in: a pair reads it off here ([`PairStars::sectors`]) and
+/// refines a copy.
+pub(super) struct PairStars<T: geom_core::Real>(
+    BTreeMap<(Operand, VertexKey), Result<Star<T>, StarFault>>,
+);
+
+impl<T: crate::props::AtRestPolicy> PairStars<T> {
+    /// The stars of `pairs`' vertices, each an A vertex and a B vertex of
+    /// `bodies`. A vertex whose walk refuses is kept as its refusal, which
+    /// the first pair to read it hands on.
+    pub(super) fn of(
+        bodies: [(&Body<T>, &SlitTips); 2],
+        pairs: &[(VertexKey, VertexKey)],
+        band: Band,
+    ) -> Self {
+        let mut stars = BTreeMap::new();
+        // The points: the vertices joined by pairs, in the pairs' order.
+        let mut points: Vec<BTreeSet<(Operand, VertexKey)>> = Vec::new();
+        for &(a, b) in pairs {
+            let mut point = BTreeSet::from([(Operand::A, a), (Operand::B, b)]);
+            points.retain(|other| {
+                let apart = point.is_disjoint(other);
+                if !apart {
+                    point.extend(other);
+                }
+                apart
+            });
+            points.push(point);
+        }
+        for point in points {
+            let mut around = Around::default();
+            for &(operand, vertex) in &point {
+                let (body, tips) = bodies[operand.index()];
+                let star = Star::walk(body, vertex, tips, band);
+                if let Ok(star) = &star {
+                    around = around.with(star);
+                }
+                stars.insert((operand, vertex), star);
+            }
+            for key in point {
+                if let Some(Ok(star)) = stars.get_mut(&key) {
+                    star.place(&around, band);
+                }
+            }
+        }
+        Self(stars)
     }
-    Ok([
-        BoolSector::of_star(&a, sites[0].0, Operand::A, band),
-        BoolSector::of_star(&b, sites[1].0, Operand::B, band),
-    ])
+
+    /// **A vertex–vertex pair's sectors**: each vertex's star refined
+    /// against the other's faces as it is at the shared point
+    /// ([`datums_of`]), which only a cone's apex on either side can turn
+    /// the side of along a sector, so that the pair search's bound codes
+    /// decide each sector's interior.
+    pub(super) fn sectors(
+        &self,
+        bodies: [&Body<T>; 2],
+        pair: (VertexKey, VertexKey),
+        band: Band,
+    ) -> Result<[Vec<BoolSector<T>>; 2], BooleanError> {
+        let star = |operand, vertex| match self.0.get(&(operand, vertex)) {
+            Some(Ok(star)) => Ok(star.clone()),
+            Some(Err(fault)) => Err(star_fault(*fault, operand, vertex, band)),
+            None => Err(BooleanError::ClassificationInvariant {
+                what: "a vertex pair whose stars were not walked",
+            }),
+        };
+        let (mut a, mut b) = (star(Operand::A, pair.0)?, star(Operand::B, pair.1)?);
+        let faces =
+            |star: &Star<T>| datums_of(&star.sectors.iter().map(|s| s.at).collect::<Vec<_>>());
+        let (for_a, for_b) = (faces(&b), faces(&a));
+        for (operand, star, datums) in [(Operand::A, &mut a, &for_a), (Operand::B, &mut b, &for_b)]
+        {
+            let vertex = star.vertex;
+            star.refine(datums, band)
+                .map_err(|fault| star_fault(fault, operand, vertex, band))?;
+        }
+        Ok([
+            BoolSector::of_star(&a, bodies[0], Operand::A, band),
+            BoolSector::of_star(&b, bodies[1], Operand::B, band),
+        ])
+    }
 }
 
 /// Each of a partner vertex's faces as a datum its sectors are refined

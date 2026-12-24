@@ -14,6 +14,7 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::Proven;
 
 use super::departure::Departure;
+use super::place::{Around, dividers, plane_dividers};
 use crate::sector_face::{ConeApex, SectorCarrier, SectorFaceError, VertexFace};
 use crate::sector_shape::{
     SlitTips, apex_corner_shape, apex_extrema_inside, apex_over_half_turn, tangent_extrema_inside,
@@ -225,6 +226,35 @@ pub(crate) enum StarFault {
     Cut(FaceKey, Indeterminate),
 }
 
+impl<T: Decide> Sector<T> {
+    /// The directions the corner from `end` to `start` is divided at,
+    /// clear of `around` ([`dividers`]), from its end: turned from the
+    /// start about the face's normal, or at a cone's apex round its axis.
+    /// What stands within the band's zero of the face over the corner's
+    /// length lies along it.
+    fn divided(
+        &self,
+        end: Vec3<T>,
+        start: Vec3<T>,
+        around: &Around,
+        band: Band,
+    ) -> Option<Vec<Vec3<T>>> {
+        let flat = band.zero() / self.seam.length().middle()?;
+        match self.at {
+            StarFace::Tangent(normal) => plane_dividers(around, (start, end, normal.vec()), flat),
+            StarFace::Apex(apex) => {
+                let ray = |angle: f64| apex.ruling_from(start, T::from_f64(angle));
+                Some(
+                    dividers(around, ray, end, flat)?
+                        .into_iter()
+                        .map(ray)
+                        .collect(),
+                )
+            }
+        }
+    }
+}
+
 impl<T: Real> Star<T> {
     /// Sector `k`'s CCW-first bound, its start.
     pub(crate) fn start(&self, k: usize) -> &Bound<T> {
@@ -419,6 +449,48 @@ impl<T: Decide> Star<T> {
             star.sectors.extend(corner.sectors);
         }
         Ok(star)
+    }
+
+    /// **The star's corners divided clear of what they are read
+    /// against** ([`super::place`]): every corner the walk cut is cut
+    /// again, clear of `around` and of the star's own edges and faces. A
+    /// reader calls it before it refines, whose cuts are the datums' own.
+    pub(crate) fn place(&mut self, around: &Around, band: Band) {
+        let around = around.clone().with(self);
+        let n = self.bounds.len();
+        let (mut bounds, mut sectors) = (Vec::with_capacity(n), Vec::with_capacity(n));
+        let mut k = 0;
+        while k < n {
+            let (own, sector) = (self.bounds[k], self.sectors[k]);
+            let cuts = self.bounds[k + 1..]
+                .iter()
+                .take_while(|b| !b.real())
+                .count();
+            let next = self.start(k + cuts).dir;
+            let placed = match self.bounds.get(k + 1).map(|b| b.leaves) {
+                Some(Leaves::Divider(was)) => sector
+                    .divided(own.dir.get(), next.get(), &around, band)
+                    .map(|dirs| {
+                        let n = match sector.at {
+                            StarFace::Tangent(normal) => Some(normal.vec()),
+                            StarFace::Apex(_) => None,
+                        };
+                        let bound = |dir: Vec3<T>| Bound {
+                            he: own.he,
+                            dir: UnitVec3::squared(dir),
+                            leaves: Leaves::Divider(Divider::of(&sector, dir, n, was.reach)),
+                        };
+                        dirs.into_iter().map(bound).collect::<Vec<_>>()
+                    }),
+                _ => None,
+            };
+            bounds.push(own);
+            // A corner that reads no value is left as the walk cut it.
+            bounds.extend(placed.unwrap_or_else(|| self.bounds[k + 1..=k + cuts].to_vec()));
+            sectors.resize(bounds.len(), sector);
+            k += 1 + cuts;
+        }
+        (self.bounds, self.sectors) = (bounds, sectors);
     }
 
     /// **The star refined against `datums`** (module docs of

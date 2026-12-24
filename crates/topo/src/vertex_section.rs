@@ -45,7 +45,7 @@ use crate::chord_join::{SectionCase, WallSection, wall_section};
 use crate::entity::{FaceKey, VertexKey};
 use crate::sector_shape::SlitTips;
 use crate::splitting::{EntryFault, PlaneSide, SplitReduceError, bound_side};
-use crate::star::{Bound, Corner, Datum, Orbit, Star, StarFault};
+use crate::star::{Around, Bound, Corner, Datum, Orbit, Star, StarFault};
 use crate::validate::decide_reported;
 
 geom_core::decisions! {
@@ -488,6 +488,7 @@ fn entered_faces<T: Decide>(
                     bounds,
                     sectors,
                 };
+                corner.place(&Around::plane(plane.normal.get()), band);
                 corner
                     // question-mark: not-a-search — every corner is entered or not by its own reading.
                     .refine_first(pieces, &[Datum::Plane(plane.normal.get())], band)

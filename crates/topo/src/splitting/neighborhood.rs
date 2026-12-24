@@ -33,7 +33,7 @@ use crate::bound_side::{BoundSide, BoundSupport, Descent, Side};
 use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::sector_face::{SectorCarrier, SectorFaceError};
 use crate::sector_shape::SlitTips;
-use crate::star::{Bound, Datum, Star, StarFault};
+use crate::star::{Around, Bound, Datum, Star, StarFault};
 use geom_brep::sector_shape::SectorFault;
 
 impl SectorFaceError {
@@ -114,6 +114,7 @@ pub(super) fn split_star<T: Decide>(
         };
         return Err(SplitReduceError::CurvedBooleanUnsupported { face: s.face, kind });
     }
+    star.place(&Around::plane(normal), band);
     star.refine(&[Datum::Plane(normal)], band)
         .map_err(refused)?;
     Ok(star)
