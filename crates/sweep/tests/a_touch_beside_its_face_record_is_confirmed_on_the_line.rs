@@ -349,7 +349,8 @@ fn a_rod_on_a_puck_builds() {
 /// left, and those of the ends that went are used up.
 ///
 /// Mutant: the carry reading an edge's piece with no face record beside
-/// it, red: every cut refuses `Unread`.
+/// it, red: every cut refuses `Unread`. The same for the pieces the cut
+/// takes away, red: the block round the upper end refuses `Unread`.
 #[test]
 fn a_touch_divided_by_an_operation_keeps_its_records() {
     let (disc, boss) = (done(disc(1.0)), done(boss(vec![rim(0.0)], 1.0)));
@@ -377,4 +378,13 @@ fn a_touch_divided_by_an_operation_keeps_its_records() {
         };
         holds_the_touch("less a slab", &r.body, ends);
     }
+    // A block that takes the upper end and leaves both faces standing.
+    let at = SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.7));
+    let block = crate::line_contact_support::rect(0.9, -0.1, 1.1, 0.12);
+    let tool = done(extruded(at, vec![block], 0.2, tol()));
+    let got = topo::subtract(&touching.body, &tool, tol());
+    let Ok(BooleanResult::Body(r)) = got else {
+        panic!("less a block round the upper end: {got:?}");
+    };
+    holds_the_touch("less a block", &r.body, &[DOWN]);
 }
