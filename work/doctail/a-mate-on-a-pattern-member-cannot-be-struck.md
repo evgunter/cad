@@ -2,10 +2,12 @@
 id: a-mate-on-a-pattern-member-cannot-be-struck
 kind: issue
 title: a mate reading one member of a pattern cannot be struck or replaced: its index is left an unread variable, and the document refuses to save
-status: open
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: E
+closed: 2026-12-24
+pr: 10254
 ---
 
 
@@ -40,3 +42,7 @@ document no save takes; the viewer's bundle door runs that check itself
 
 `a_pattern_members_axis_and_plane_become_one_frame_mate`
 (`crates/viewer/tests/one_mate.rs`) takes the offer there.
+
+## Closed (2026-12-24)
+
+PR 10254, by the fix that this row asks for: the counts and the releases come from one census, `read_sites`.

@@ -4,6 +4,8 @@ kind: issue
 title: the blend and shell tools drop a pick on a split's half the frame after it, and say that an edit removed it
 status: open
 opened: 2026-12-23
+priority: P2
+cost: M
 ---
 
 With the blend tool open, a click on an edge of a split's half is held for

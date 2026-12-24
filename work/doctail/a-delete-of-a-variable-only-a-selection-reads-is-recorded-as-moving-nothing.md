@@ -4,6 +4,8 @@ kind: issue
 title: the walks over definitions leave out a selection's reads, so deleting a variable that only a selection reads is recorded as not structural
 status: open
 opened: 2026-12-23
+priority: P3
+cost: E
 ---
 
 `Doc::definition_edges` (`crates/editor-core/src/doc.rs:1540`) lists what each

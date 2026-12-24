@@ -4,6 +4,8 @@ kind: issue
 title: deleting a named variable that something reads lands, and can leave a document that the save then refuses
 status: open
 opened: 2026-12-23
+priority: P2
+cost: M
 ---
 
 `DocEdit::DeleteVar` takes a named variable out whatever reads it
