@@ -1299,6 +1299,8 @@ mod germ_torus_components;
 mod germ_torus_doors;
 #[path = "germ_torus_rods.rs"]
 mod germ_torus_rods;
+#[path = "germs_along_a_spline_edge.rs"]
+mod germs_along_a_spline_edge;
 #[path = "join1_delta_probes.rs"]
 mod join1_delta_probes;
 #[path = "join1_mechanisms.rs"]
@@ -1652,6 +1654,8 @@ mod session_box_reach;
 
 #[path = "a_grazed_rim_never_pinches.rs"]
 mod a_grazed_rim_never_pinches;
+#[path = "an_opened_face_is_no_wall.rs"]
+mod an_opened_face_is_no_wall;
 #[path = "letterform_intersects_in_every_order.rs"]
 mod letterform_intersects_in_every_order;
 #[path = "pole_ball_shells.rs"]

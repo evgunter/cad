@@ -37,7 +37,7 @@ crates/geom-brep/src/pcurve_cache/projected.rs 5
 crates/geom-brep/src/pcurve_cache/speed.rs 2
 crates/geom-brep/src/pcurve_cache/test_support_channel_moves.rs 1
 crates/geom-brep/src/props/cone_shape.rs 1
-crates/geom-brep/src/props/curved.rs 11
+crates/geom-brep/src/props/curved.rs 10
 crates/geom-brep/src/reach.rs 1
 crates/geom-brep/src/ssi/certify.rs 4
 crates/geom-brep/src/tangent.rs 1
@@ -91,7 +91,7 @@ crates/topo/src/boolean/ops.rs 1
 crates/topo/src/boolean/point_touch.rs 1
 crates/topo/src/boolean/reduce.rs 1
 crates/topo/src/cell_region.rs 1
-crates/topo/src/census.rs 2
+crates/topo/src/census.rs 3
 crates/topo/src/census/curved.rs 1
 crates/topo/src/census/depth_gap.rs 1
 crates/topo/src/chain_parity.rs 1
@@ -110,7 +110,7 @@ crates/topo/src/merge_faces.rs 1
 crates/topo/src/offset_axial.rs 5
 crates/topo/src/pcurves/site.rs 1
 crates/topo/src/pcurves_rings.rs 1
-crates/topo/src/props.rs 6
+crates/topo/src/props.rs 5
 crates/topo/src/props/settle.rs 1
 crates/topo/src/readback.rs 1
 crates/topo/src/region.rs 5
