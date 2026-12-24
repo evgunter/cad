@@ -1,0 +1,122 @@
+--- /root/.local/share/cad-work/lever/facets/crates/topo/src/merge_faces.rs	2026-12-24 20:48:11.680738004 +0000
++++ proto/crates/topo/src/merge_faces.rs	2026-12-24 21:22:43.163339773 +0000
+@@ -1274,6 +1274,9 @@
+     band: Band,
+     tol: Tol,
+ ) -> Vec<UnmergedPair> {
++    if std::env::var("RULE").is_ok() {
++        return Vec::new();
++    }
+     let mut found = Vec::new();
+     let mut curved = Vec::new();
+     let mut regions = FaceRegions::of(body, band);
+@@ -2447,6 +2450,8 @@
+         // Each mergeable edge, with the continuation it stands on.
+         let mut neighbors: BTreeMap<FaceKey, Vec<(FaceKey, Continuation<T>)>> = BTreeMap::new();
+         let mut any = false;
++        let rule = std::env::var("RULE").unwrap_or_default();
++        let mut doubt: Vec<(FaceKey, FaceKey)> = Vec::new();
+         let mut regions = FaceRegions::of(self, ctx.band);
+         for (_, hp, hm) in self.adjacent_pairs() {
+             let (fp, fm) = (hp.face, hm.face);
+@@ -2455,7 +2460,14 @@
+                     let sense = |f| self.proven_face(f).record().sense;
+                     Continuation::glued((sense(fp) == sense(fm)) == (p == m))
+                 }
+-                _ => Self::faces_continue(&mut regions, hp, hm, &records)?,
++                _ => match Self::faces_continue(&mut regions, hp, hm, &records) {
++                    Ok(read) => read,
++                    Err(_) if rule != "" => {
++                        doubt.push((fp, fm));
++                        None
++                    }
++                    Err(error) => return Err(error),
++                },
+             };
+             if let Some(continuation) = continues {
+                 // A door's verdict groups the two faces it was read over.
+@@ -2470,6 +2482,54 @@
+                 any = true;
+             }
+         }
++        if rule != "" {
++            let mut near: BTreeMap<FaceKey, BTreeSet<FaceKey>> = BTreeMap::new();
++            for (&f, l) in &neighbors {
++                near.entry(f).or_default().extend(l.iter().map(|x| x.0));
++            }
++            if rule == "run" {
++                for &(a, b) in &doubt {
++                    near.entry(a).or_default().insert(b);
++                    near.entry(b).or_default().insert(a);
++                }
++            }
++            let mut seen: BTreeSet<FaceKey> = BTreeSet::new();
++            for &f in near.keys() {
++                if seen.contains(&f) {
++                    continue;
++                }
++                let mut comp = BTreeSet::from([f]);
++                let mut todo = vec![f];
++                while let Some(g) = todo.pop() {
++                    for &h in &near[&g] {
++                        if comp.insert(h) {
++                            todo.push(h);
++                        }
++                    }
++                }
++                seen.extend(comp.iter().copied());
++                let run: Vec<FaceKey> =
++                    self.faces().map(|x| x.0).filter(|x| comp.contains(x)).collect();
++                let held = self.class_token(&run, &[], ctx.band).is_ok();
++                if std::env::var("SAY").is_ok() {
++                    eprintln!("   run of {} held {held}", run.len());
++                }
++                if held {
++                    if rule == "run" {
++                        for &(a, b) in doubt.iter().filter(|x| comp.contains(&x.0)) {
++                            let c = Continuation::glued(true);
++                            neighbors.entry(a).or_default().extend(c.clone().map(|c| (b, c)));
++                            neighbors.entry(b).or_default().extend(c.map(|c| (a, c)));
++                        }
++                    }
++                } else {
++                    for g in &comp {
++                        neighbors.remove(g);
++                    }
++                }
++            }
++            any = !neighbors.is_empty();
++        }
+         if !any && glued.is_empty() {
+             // Nothing merged, so `self` is as found: the join door
+             // stages its own clone.
+--- /root/.local/share/cad-work/lever/facets/crates/step-import/src/one_record.rs	2026-12-24 20:48:11.478296537 +0000
++++ proto/crates/step-import/src/one_record.rs	2026-12-24 21:34:29.977432892 +0000
+@@ -113,10 +113,11 @@
+                 .map(|joins| (kept, joins))
+                 .ok_or(())
+         };
+-        moves.push(
+-            topo::first_that_holds(first, rest, read)
+-                .map_err(|()| refusal(solid, &worn, (*first, set), &links, file))?,
+-        );
++        match topo::first_that_holds(first, rest, read) {
++            Ok(m) => moves.push(m),
++            Err(()) if std::env::var("RULE").is_ok() => {}
++            Err(()) => return Err(refusal(solid, &worn, (*first, set), &links, file)),
++        }
+     }
+     for (kept, joins) in moves {
+         for join in joins {
+@@ -192,7 +193,10 @@
+                 farthest(solid, w.faces.iter().filter(facing), on)
+             };
+             let apart = max_bound(off(a, sense, b.record)?, off(b, sense == agree, a.record)?);
+-            (file.read(Reading::OneRecord, apart) == Read::Zero).then_some(apart)
++            let read = file.read(Reading::OneRecord, apart);
++            (read == Read::Zero
++                || read == Read::InBand && std::env::var("RULE").is_ok_and(|r| r == "run"))
++            .then_some(apart)
+         })
+         .reduce(f64::min)
+ }

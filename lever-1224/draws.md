@@ -21,3 +21,7 @@ B, round 2 (2026-12-24): moved on 1 (an unheld set stays whole), 3 (asked once; 
 A, round 2 (2026-12-24): moved on 2 (a run links pairs not decided two), held on 3 (new argument: the dimple) and on 4.
 Harness totals so far: B 258,460 tokens (119,931 ms in round 2).
 A: 331,938 tokens after round 2 as the harness reports.
+
+C, round 2 (2026-12-24, 21:36Z): built and ran its rule on a scratch copy; firmer on 2 (not-two links), held on 3 (asked again), changed 4 (the run is closed before it acts, not repeated). Harness figure at the end of round 2: 182,875, lower than round 1's 366,386, so its context was compacted and the figure is not cumulative. By message, cumulative: input 84, output 81,860, cache write 1,166,831, cache read 7,722,864.
+
+Round 3: sent with all three second reports and `undecided-faces/round-3-prompt.md`. Open: what links a set (A and C against B), and whether the question is asked again (A and B against C).
