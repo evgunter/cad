@@ -69,6 +69,11 @@ impl = re.compile(r'^\s*(?:unsafe\s+)?impl\b[^{;(]*\b' + TYPES + r'\s*<')
 trait_impl = re.compile(r'^\s*(?:unsafe\s+)?impl\b[^{;(]*\bfor\s+(?:\w+::)*(?:Lever|ExtentBall)\s*<')
 
 
+# What every reference, impl and alias below spells: a line with none of
+# these is none of them.
+SPELLED = re.compile('Lever|ExtentBall|Reach|' + '|'.join(FREE))
+
+
 def normalised(code):
     code = re.sub(r'\s*::\s*', '::', code)
     return qualified.sub(r'\1::', turbofish.sub(r'\1::', code))
@@ -84,6 +89,8 @@ lines_for = option('--lines')
 counts = {}
 for rec in sys.stdin:
     path, ln, code = rec.rstrip('\n').split(':', 2)
+    if not SPELLED.search(code):
+        continue
     code = normalised(code)
     own = set(declared.findall(code))
     for m in word.finditer(code):

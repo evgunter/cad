@@ -252,6 +252,19 @@ gate_base_tree() {
   fi
 }
 
+# gate_base_same REF PATHSPEC... — whether the working tree holds, under the
+# paths a census reads, exactly what REF does: no tracked file differs and
+# no file, ignored or not, is there that git does not track. A git that
+# cannot say answers no.
+gate_base_same() {
+  local ref=$1 p specs=() others
+  shift
+  for p in "$@"; do specs+=(":(glob)$p"); done
+  git diff --quiet "$ref" -- "${specs[@]}" 2>/dev/null || return 1
+  others=$(git ls-files --others -- "${specs[@]}" 2>/dev/null) || return 1
+  [ -z "$others" ]
+}
+
 # gate_base_renames REF PATH... — `OLD NEW` for every file git's rename
 # detection moved under PATH between REF and the working tree, so REF's
 # count follows its file. Stops the gate if git cannot list them.
@@ -304,7 +317,9 @@ gate_ratchet() {
 # `census_of_tree [--counts-only]`: run from a tree's root, it reads that
 # tree and prints its counter's `COUNT KIND N PATH` lines (and, unless
 # `--counts-only`, the rest of its report). The base's half runs in the
-# background while the gate reads its own tree.
+# background while the gate reads its own tree. Where the two trees are the
+# same under what the census reads (`gate_base_same`), one run of the
+# counter is both, and the base's half does not run.
 #
 # gate_base_census_start SPEC... — extracts the base's SPECs
 # (`gate_base_tree`) and starts `census_of_tree --counts-only` there.
@@ -314,7 +329,7 @@ GATE_BASE_CENSUS_SPECS=()
 gate_base_census_start() {
   gate_base_require || return 1
   GATE_BASE_CENSUS_SPECS=("$@")
-  gate_base_census_run "$GATE_BASE"
+  gate_base_same "$GATE_BASE" "$@" || gate_base_census_run "$GATE_BASE"
 }
 
 gate_base_census_run() {
@@ -330,13 +345,18 @@ gate_base_census_run() {
 gate_base_census_compare() {
   local now=$1 out=$2
   shift 2
-  gate_ratchet "$now" "$out" "" gate_base_census_at "$@"
+  gate_ratchet "$now" "$out" "" gate_base_census_at "$now" "$@"
 }
 
-# One commit's half of it; the base's is already running.
+# One commit's half of it; the base's is already running, or is NOW itself.
 gate_base_census_at() {
-  local ref=$1 to=$2 status=0
-  shift 2
+  local ref=$1 to=$2 now=$3 status=0
+  shift 3
+  if [ -z "$GATE_BASE_CENSUS_PID" ] && gate_base_same "$ref" "${GATE_BASE_CENSUS_SPECS[@]}"; then
+    cp "$now" "$to.counts"
+    gate_base_renames "$ref" "$@" > "$to.renames"
+    return 0
+  fi
   [ -n "$GATE_BASE_CENSUS_PID" ] || gate_base_census_run "$ref"
   wait "$GATE_BASE_CENSUS_PID" || status=$?
   GATE_BASE_CENSUS_PID=

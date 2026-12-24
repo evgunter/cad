@@ -136,18 +136,17 @@ gate() {
   printf '%s\n' "${GATE_PRODUCTION_FILES[@]}" > "$files"
   if ! python3 -I - "$now" "$lines" > "$sites" <<'PY'
 import sys
+with open(sys.argv[1], encoding="utf-8") as fh:
+    sites = [p for p in map(str.split, fh) if len(p) == 5 and p[0] == "SITE"]
+wanted = {f"{path}:{line}" for _, _, path, line, _ in sites}
 code = {}
 with open(sys.argv[2], encoding="utf-8") as fh:
     for rec in fh:
         p = rec.rstrip("\n").split(":", 2)
-        if len(p) == 3 and p[1].isdigit():
-            code[(p[0], int(p[1]))] = p[2]
-with open(sys.argv[1], encoding="utf-8") as fh:
-    for rec in fh:
-        p = rec.split()
-        if len(p) == 5 and p[0] == "SITE":
-            _, shape, path, line, word = p
-            print("\t".join([path, line, word, "1", shape, code.get((path, int(line)), "")]))
+        if len(p) == 3 and f"{p[0]}:{p[1]}" in wanted:
+            code[f"{p[0]}:{p[1]}"] = p[2]
+for _, shape, path, line, word in sites:
+    print("\t".join([path, line, word, "1", shape, code.get(f"{path}:{line}", "")]))
 PY
   then
     gate_error "$(gate_name): the site list could not be written — the markers were not read, which is not a pass"

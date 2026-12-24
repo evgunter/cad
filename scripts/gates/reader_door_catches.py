@@ -109,8 +109,14 @@ def arm_body(text, i):
     return text[i + 2 : j]
 
 
+def spells(text, names):
+    return any(name in text for name in names)
+
+
 def door_catches(text, names):
     """Each call of a door in `names` whose outcome is caught: its offset."""
+    if not spells(text, names):
+        return
     call = re.compile(
         r"(?<![\w.])(?:[\w:]+::)?(" + "|".join(names) + r")\s*(?:::<[^()]*>)?\s*\("
     )
@@ -245,6 +251,7 @@ def main(argv):
             continue
         files.setdefault(parts[0], []).append((int(parts[1]), parts[2]))
     sites = 0
+    items = ("unlogged", "detached")    # what every named item's name holds
     named = re.compile(
         r"(?<![\w.])(?:[\w:]+::)?(check_unlogged|unlogged_but_escalations|unlogged|detached|map_detached)\s*(?:::<[^()]*>)?\s*\("
     )
@@ -262,7 +269,8 @@ def main(argv):
             starts.append((at, n))
             at += len(line) + 1
         text = "\n".join(line for _, line in numbered)
-        for m in named.finditer(text):
+        held = text if spells(text, items) else ""
+        for m in named.finditer(held):
             if re.search(r"fn\s+$", text[max(0, m.start() - 8) : m.start()]):
                 continue
             print(f"NAMED {path} {line_at(starts, m.start())} {m.group(1)}")
@@ -271,10 +279,10 @@ def main(argv):
         # written (it stands in no fn, so it carries no reason). A named
         # item taken as a value (`let f = unlogged::<u8>;`, `.map(detached)`)
         # is a call site of its own: its fn carries the reason.
-        for m in aliased.finditer(text):
+        for m in aliased.finditer(held):
             print(f"NAMED {path} {line_at(starts, m.start())} {m.group(1)}-alias")
-        uses = [u.span() for u in re.finditer(r"\buse\s[^;]*;", text)]
-        for m in valued.finditer(text):
+        uses = [u.span() for u in re.finditer(r"\buse\s[^;]*;", held)]
+        for m in valued.finditer(held):
             if any(a <= m.start() < b for a, b in uses):
                 continue
             print(f"NAMED {path} {line_at(starts, m.start())} {m.group(1)}")
@@ -282,8 +290,9 @@ def main(argv):
             continue
         hits = []
         hits += [("cast", o, w) for o, w in pattern_catches(text, r"RayFault::InBand\b")]
-        hits += [("unanswered", o, w) for o, w in pattern_catches(
-            text, r"\bUnanswered::\w+|\bSideUnread::(InBand|Fallback)\b")]
+        if spells(text, ("Unanswered::", "SideUnread::")):
+            hits += [("unanswered", o, w) for o, w in pattern_catches(
+                text, r"\bUnanswered::\w+|\bSideUnread::(InBand|Fallback)\b")]
         hits += [("unanswered", m.start(), "into_attempts")
                  for m in re.finditer(r"\.\s*into_attempts\s*\(", text)]
         hits += [("logged", o, w) for o, w in door_catches(text, LOGGED_DOORS)]

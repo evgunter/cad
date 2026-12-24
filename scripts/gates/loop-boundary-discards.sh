@@ -163,16 +163,23 @@ DEFER='(continue|break|return)([^A-Za-z0-9_]|$)'
 # cannot tell a type that mirrors a loop's boundary from any other enum
 # of two variants by its shape alone; the marker is the declaration's
 # promise, and a reviewer reads it.
+#
+# It also sets `SPELLED`, what every text the matchers accept holds: the
+# name of one of the enums, or, for `Self::`, of one of the two variants.
 gate_build_matchers() {
-  local mirrors='' name variants
+  local mirrors='' name variants marked=()
+  SPELLED='LoopBoundary|BoundaryMember|Cycle|Empty'
+  mapfile -t marked < <(gate_grep -lF '[loop-boundary-mirror]' "${GATE_SOURCE_FILES[@]}")
   # Each marked enum's name and variants, `name|v1|v2…` a line: a doc or
   # attribute run holding the marker, then the `enum` line it heads.
   while IFS= read -r name; do
     [ -n "$name" ] || continue
     variants=${name#*|}
     name=${name%%|*}
-    [ -n "$variants" ] && mirrors="${mirrors}|${PATH_PREFIX}${name}::(${variants})"
-  done < <(awk '
+    [ -n "$variants" ] || continue
+    mirrors="${mirrors}|${PATH_PREFIX}${name}::(${variants})"
+    SPELLED="$SPELLED|$name"
+  done < <([ "${#marked[@]}" -eq 0 ] || awk '
     /^[[:space:]]*([/][/]|#[[])/ { if (index($0, "[loop-boundary-mirror]")) marked = 1; next }
     marked && match($0, /enum [A-Z][A-Za-z0-9_]*/) {
       name = substr($0, RSTART + 5, RLENGTH - 5); inside = 1; vs = ""; marked = 0; next
@@ -182,7 +189,7 @@ gate_build_matchers() {
     inside && match($0, /^[[:space:]]*[A-Z][A-Za-z0-9_]*[[:space:]]*[({,]/) {
       v = substr($0, RSTART, RLENGTH); gsub(/[^A-Za-z0-9_]/, "", v)
       vs = (vs == "" ? v : vs "|" v)
-    }' "${GATE_SOURCE_FILES[@]}" 2>/dev/null | sort -u)
+    }' "${marked[@]}" 2>/dev/null | sort -u)
   ENUM="((${PATH_PREFIX}LoopBoundary|Self)::(Cycle|Empty)|${PATH_PREFIX}BoundaryMember::(Isolated|Edge)${mirrors})"
   local pat="${ENUM} ?([{][^;{}]*[}]|[(][^;()]*[)])"
   LET_RE="^let (${pat}|[A-Za-z_][A-Za-z0-9_:]*[(]${pat}[)]) = [^;]*else *[{] *${DEFER}"
@@ -205,19 +212,22 @@ gate() {
   # matcher that did not run is not a clean scan; this gate reads
   # through awk rather than grep, so `gate_grep`'s marker cannot speak
   # for it and the check is written here instead.
-  if ! (gate_rust_code --skip-cfg-test "${GATE_SOURCE_FILES[@]}") > "$lineview"; then
+  gate_build_matchers
+  # Only a file that spells what the matchers read can hold a site.
+  local -a spelled=()
+  mapfile -t spelled < <(gate_grep -lE "$SPELLED" "${GATE_SOURCE_FILES[@]}")
+  if ! (gate_rust_code --skip-cfg-test ${spelled[@]+"${spelled[@]}"}) > "$lineview"; then
     gate_error "$(gate_name): the shared Rust reader could not build the code-only line view, so what it did not match is unknown — that is not a pass"
     exit 1
   fi
-  if ! (gate_rust_code --skip-cfg-test --window "$WINDOW" "${GATE_SOURCE_FILES[@]}") > "$winview"; then
+  if ! (gate_rust_code --skip-cfg-test --window "$WINDOW" ${spelled[@]+"${spelled[@]}"}) > "$winview"; then
     gate_error "$(gate_name): the shared Rust reader could not build the code-only window view, so what it did not match is unknown — that is not a pass"
     exit 1
   fi
-  if [ ! -s "$lineview" ] || [ ! -s "$winview" ]; then
-    gate_error "$(gate_name): the shared Rust reader returned NOTHING over $GATE_SCAN_FILES source file(s) — the scan decided nothing, which is not a pass"
+  if [ "${#spelled[@]}" -gt 0 ] && { [ ! -s "$lineview" ] || [ ! -s "$winview" ]; }; then
+    gate_error "$(gate_name): the shared Rust reader returned NOTHING over ${#spelled[@]} source file(s) — the scan decided nothing, which is not a pass"
     exit 1
   fi
-  gate_build_matchers
   export LBD_ANCHOR="$ANCHOR_RE" LBD_LET="$LET_RE" LBD_ARM="$ARM_RE"
   if ! report=$({ cat "$lineview"; printf '===\n'; cat "$winview"; } \
     | gate_record_awk '
