@@ -172,9 +172,10 @@
 //!   on a cone (a distance less a radius, metres).
 //! - **`SolidPointRead::Vertex`**: a ray's distance from a vertex of
 //!   an edge it is read against (metres); in band ⇒ a corner, Zero ⇒ a
-//!   graze. **`SolidPointRead::Edge`**: the lower end of the
+//!   graze. **`SolidPointRead::Edge`**: either end of the
 //!   enclosed gap between the ray and a line edge's line, read by the
-//!   census's closest read (`census::line_passes`); not Positive ⇒ the
+//!   census's closest read (`census::line_passes`); the lower Positive ⇒
+//!   the ray passes the edge, the upper not Positive ⇒ the
 //!   ray meets the edge where **`SolidPointRead::EdgeSpan`** puts
 //!   the closest point definitely inside the edge.
 //!   **`SolidPointRead::Winding`**: the turn of a face's loops about
@@ -2811,7 +2812,10 @@ enum RootSide {
 ///   is.
 /// - **An edge** whose lines' gap is within the band ([`edge_gap`]) and
 ///   whose closest point lies definitely inside it is met; one whose
-///   gap nothing read sets the ray aside there. One whose
+///   gap nothing read sets the ray aside there. The gap is enclosed by its
+///   rounding over the sine of the lines' angle, so between lines nearly
+///   parallel it is wide: its lower end alone shows the edge passed, and
+///   its upper end alone shows it met. One whose
 ///   closest point lies definitely past an end is nearest the ray at
 ///   that end, which is read as its vertex. One whose closest point is
 ///   in band of an end is marked a graze there, which no reading here
@@ -2863,18 +2867,23 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         meets.lines.insert(pass.edge);
         meets.read.insert(pass.edge);
         meets.clear.insert(pass.edge);
-        let Some(gap) = Reach::of(
-            geom_core::k_stats::decide_magnitude(rows.edge(), Margin::of(pass.gap[0]), band)
-                .map_err(N::erase),
-        )
-        .met() else {
+        let [near, far] = pass.gap;
+        let least =
+            geom_core::k_stats::decide_magnitude_reported(rows.edge(), Margin::of(near), band)
+                .map_err(N::erase);
+        if matches!(least, Ok((geom_core::k_stats::Magnitude::Positive, _))) {
             continue;
-        };
+        }
         let faces = [pass.faces.0, pass.faces.1];
         let [lo, hi] = pass.along;
         let at = geom::mid_param(lo, hi);
-        if edge_gap::start(ray, (at, at), rows, band) == edge_gap::Start::Behind {
-            continue;
+        match edge_gap::start(ray, (lo, hi), rows, band) {
+            edge_gap::Start::Behind => continue,
+            edge_gap::Start::Straddles => {
+                meets.mark(faces, at, Mark::Graze);
+                continue;
+            }
+            edge_gap::Start::Ahead => {}
         }
         // Where the lines come closest, against each end of the edge:
         // inside it, past it (the edge's nearest point to the ray is that
@@ -2909,12 +2918,13 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         if !inside {
             continue;
         }
-        let gap = gap.map_err(|diag| edge_gap::set_aside(pass.faces.0, diag))?;
+        let gap = Gap::enclosed(rows.edge(), least, far, band)
+            .map_err(|diag| edge_gap::set_aside(pass.faces.0, diag))?;
         meets.meet(Met {
             edge: pass.edge,
             faces,
             at,
-            span: (at, at),
+            span: (lo, hi),
             cross: [Cross::Plane; 2],
             gap,
         });
@@ -5731,6 +5741,9 @@ mod r1_generic_poses;
 mod torus_predicate_rows;
 
 #[cfg(test)]
+mod near_parallel_rows;
+
+#[cfg(test)]
 mod partial_rows;
 
 #[cfg(test)]
@@ -6644,10 +6657,7 @@ mod reach_tests {
             at: root - off,
             span: (root - off, root - off),
             cross: [Cross::Root(0); 2],
-            gap: Reach::of(Ok(geom_core::k_stats::Magnitude::Zero))
-                .met()
-                .and_then(Result::ok)
-                .expect("a decided Zero is a gap"),
+            gap: Gap::ON_CARRIER,
         };
         let (mut decided, mut in_band) = (0, 0);
         for i in 0..400 {

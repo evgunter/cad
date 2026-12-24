@@ -413,7 +413,7 @@ fn passes<T: geom::StoresFoot>(
                 let gap = Margin::of(span.span().foot(r, near, band).gap());
                 let read = geom_core::k_stats::decide_magnitude(geom::CarrierRead::Gap, gap, band);
                 let read = read.map_err(geom_core::Escalation::erased);
-                Passes::Inside(s, Gap::bounded(read, refused))
+                Passes::Inside(s, Gap::bounded(read, || refused))
             }
             Err(_) => Passes::Unwalked,
         },
@@ -642,13 +642,10 @@ mod straddle_rows {
     #[test]
     fn an_unplaced_passage_is_folded_as_a_met_one_is() {
         use super::{Folded, fold};
-        use geom_core::k_stats::Magnitude;
         let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
         let rows = crate::rows::AIMED_RAY;
         let ray = geom::Ray::new(Point3::origin(), geom_core::UnitVec3::exact_x());
-        let met = crate::solid_contain::Reach::of(Ok(Magnitude::Zero))
-            .met()
-            .unwrap();
+        let met = Ok(super::Gap::ON_CARRIER);
         let unplaced = Err(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::enclosure(0.0, 0.4),
             band,
