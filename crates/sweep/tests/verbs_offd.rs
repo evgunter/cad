@@ -71,10 +71,8 @@ fn coned_tube() -> Body<f64> {
 }
 
 /// A tube whose outer wall is TWO cones of different half-angles: the
-/// rim between them is `(cone, cone)`, a pair with no route arm and no
-/// closed form claimed for it. This is the C5 row's fixture — the
-/// gate's own refusal, on a pair whose general-rung arm has not
-/// retired.
+/// rim between them is `(cone, cone)`, whose section the general rung
+/// marches.
 fn double_coned_tube() -> Body<f64> {
     revolved(&[(0.4, 0.0), (0.8, 0.0), (0.6, 0.3), (0.4, 0.7)])
 }
@@ -285,29 +283,42 @@ fn the_radius_floor_refuses_typed() {
     );
 }
 
-/// **The offset door's own boundary.** A cone's rims are intersections
-/// with the walls either side. `cone × cone` is routed (the general
-/// rung marches it), but the offset door derives a moved edge only from
-/// a closed-form section, so the moved cone cannot be re-stated against
-/// its untouched neighbour: the door refuses naming the pair and its
-/// section's verdict, before any mutation.
+/// **A cone moves against a cone.** The rim between two coaxial cones is
+/// a section the general rung marches, and the moved cone's follows it:
+/// a fit of the circle where `r = 0.8 − 2z/3 + 0.05·√(1 + 4/9)` meets
+/// `r = 0.75 − z/2`, up the untouched cone. The body is the outer walls'
+/// two frusta less the bore.
 #[test]
-fn an_undescribable_neighbor_pair_refuses_typed() {
+fn a_cone_moves_along_its_cone_neighbour() {
+    let tol = Tol::witness();
     let mut body = double_coned_tube();
     let face = cone_face_with_tan(&body, 0.2 / 0.3);
-    let e = topo::replace_face_offset(&mut body, face, 0.05, Tol::witness())
-        .expect_err("the cone's neighbours have no closed-form section");
+    topo::replace_face_offset(&mut body, face, 0.05, tol)
+        .unwrap_or_else(|e| panic!("{}", e.render(geom_brep::recourse::Reading::Build)));
+    // The door hands back a body whose rows its finish mints, and the
+    // finish validates it at rest.
+    let body = sweep::test_support::finished("the moved tube", body, tol);
+    let foot = 0.8 + 0.05 * (1.0_f64 + 4.0 / 9.0).sqrt();
+    let z = 6.0 * (foot - 0.75);
+    let rim = 0.75 - z / 2.0;
+    let on_rim = body
+        .vertex_points()
+        .filter(|(_, p)| {
+            (p.x.hypot(p.z) - rim).abs() < 4.0 * tol.eps() && (p.y - z).abs() < 4.0 * tol.eps()
+        })
+        .count();
+    assert_eq!(on_rim, 1, "the rim's vertex stands at r {rim}, height {z}");
+    let frustum =
+        |a: f64, b: f64, h: f64| core::f64::consts::PI * h * (a * a + a * b + b * b) / 3.0;
+    let want = frustum(foot, rim, z) + frustum(rim, 0.4, 0.7 - z) - frustum(0.4, 0.4, 0.7);
+    let got = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap()
+        .enclosure
+        .volume;
+    // The rim is a fit within ε, over walls of 6 m² at most.
     assert!(
-        matches!(
-            e,
-            ReplaceFaceError::EdgeSection {
-                kind: geom::SurfaceKind::Cone,
-                other_kind: geom::SurfaceKind::Cone,
-                ..
-            }
-        ),
-        "expected the door's section refusal naming (cone, cone), got {e_at}",
-        e_at = e.render(geom_brep::recourse::Reading::Build)
+        (got - want).abs() < 1e-9 + 6.0 * tol.eps(),
+        "{got}, want {want}"
     );
 }
 

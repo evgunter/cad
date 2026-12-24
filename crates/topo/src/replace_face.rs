@@ -3852,7 +3852,8 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
     // The kind pair routes; the arm is asked whether it serves this
     // pose, over the edge's region.
     let region = region?;
-    let posed = pose_route(new_surface, neighbour, &region, band).map_err(|e| match e {
+    let posed = |over: &geom_brep::Reach<T>| {
+        let posed = pose_route(new_surface, neighbour, over, band).map_err(|e| match e {
         geom_brep::SectionError::Escalated(source)
         | geom_brep::SectionError::ApexStandOff(source) => {
             ReplaceFaceError::Escalated { source }
@@ -3876,37 +3877,85 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
              {other:?}"
         ),
     })?;
-    if !posed.implemented {
-        return Err(ReplaceFaceError::NeighborPoseUnroutable {
-            edge,
-            kind,
-            other_kind,
-            why: posed.note,
-        });
-    }
+        if !posed.implemented {
+            return Err(ReplaceFaceError::NeighborPoseUnroutable {
+                edge,
+                kind,
+                other_kind,
+                why: posed.note,
+            });
+        }
+        Ok(())
+    };
     let esc = |source| ReplaceFaceError::Escalated { source };
-    let read_over =
-        match moved_region(old, (t0, t1), (new_surface, neighbour), &region, band).map_err(esc)? {
-            Ok(read_over) => read_over,
-            Err(cause) => return Err(ReplaceFaceError::MovedEdgeOffRegion { edge, cause }),
-        };
     let unlaned = || ReplaceFaceError::NurbsLaneUnsupported {
         edge,
         scalar: T::NAME,
     };
-    let section = crate::offset_derive::section_of(
-        || marches.walls.ok_or_else(unlaned),
-        marches.general,
-        (new_surface, new_slot),
-        (neighbour, neighbour_slot),
-        (old, (t0, t1)),
-        &read_over
-            .as_ref()
-            .map_or_else(|| region.clone(), |b| geom_brep::Reach::Ball(*b)),
-        extent,
-        band,
-        esc,
-    )?;
+    let read = |k: usize| {
+        if k == 0 {
+            posed(&region)?;
+        }
+        let read_over = match moved_region(
+            old,
+            (t0, t1),
+            (new_surface, neighbour),
+            &region,
+            region_width(k),
+            band,
+        )
+        .map_err(esc)?
+        {
+            Ok(read_over) => read_over,
+            Err(cause) => return Err(ReplaceFaceError::MovedEdgeOffRegion { edge, cause }),
+        };
+        if let (1.., Some(ball)) = (k, read_over) {
+            posed(&geom_brep::Reach::Ball(ball))?;
+        }
+        let section = crate::offset_derive::section_of(
+            || marches.walls.ok_or_else(unlaned),
+            marches.general,
+            (new_surface, new_slot),
+            (neighbour, neighbour_slot),
+            (old, (t0, t1)),
+            &read_over
+                .as_ref()
+                .map_or_else(|| region.clone(), |b| geom_brep::Reach::Ball(*b)),
+            extent,
+            band,
+            esc,
+        )?;
+        Ok((read_over, section))
+    };
+    // Two ruled walls' loops are cut by the ball they are read over, and a
+    // cut can land in the band wherever the ball's edge happens to fall:
+    // the ball is this door's choice, so a wider one is read then.
+    let ruled = |k| matches!(k, geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone);
+    let widths = if marches.general.is_some() && ruled(kind) && ruled(other_kind) {
+        REGION_WIDTHS
+    } else {
+        1
+    };
+    let (read_over, section) = {
+        use geom_core::ladder::{Answering, Climb, Rung, climb};
+        let in_band = |got: &Result<(_, Result<_, SectionVerdict>), ReplaceFaceError<T>>| match got
+        {
+            Err(ReplaceFaceError::Escalated { source }) => !source.margin.is_invalid(),
+            Ok((_, Err(verdict))) => verdict.march_in_band(),
+            _ => false,
+        };
+        match climb(Answering::First, 0..widths, |k| {
+            let got = read(k);
+            if in_band(&got) {
+                Rung::InBand(got)
+            } else {
+                Rung::Answers(got)
+            }
+        }) {
+            Climb::Answered { answer: got, .. } | Climb::Undecided(got) => got?,
+            Climb::Passed => unreachable!("a region's reading answers or is kept"),
+        }
+    };
     let (carrier, iso, over, refused) = match section {
         Ok(crate::offset_derive::Sectioned { carrier, iso, over }) => (carrier, iso, over, None),
         // A marched section at a scalar with no march: refused by name.
@@ -5698,6 +5747,23 @@ fn read_ends<T: Decide>(
     Ok(())
 }
 
+/// How many balls a moved edge's section is read across, in turn
+/// ([`region_width`]).
+const REGION_WIDTHS: usize = 4;
+
+/// **The width of the `k`-th ball a moved edge's section is read across**,
+/// over the one its slide asks for: a wider one is read only where the
+/// last's edge cut the section within the band. The widest holds the whole
+/// loop of an edge that is a third of it or more.
+fn region_width<T: Real>(k: usize) -> T {
+    match k {
+        0 => T::one(),
+        1 => T::from_f64(1.25),
+        2 => T::from_f64(1.75),
+        _ => T::from_f64(3.0),
+    }
+}
+
 /// **The ball a moved edge's section is read across**, for a pair whose
 /// section is read across the region
 /// ([`geom_brep::pair_section::reads_region`]; a sphere or torus side
@@ -5705,7 +5771,8 @@ fn read_ends<T: Decide>(
 /// those take `None`): the old edge's ball, inflated by twice the
 /// first-order slide of the section along the two surfaces,
 /// `(|r_a| + |r_b|) / sin θ`, each `r` a surface's residual at the old
-/// edge's middle and `θ` the angle between their normals there.
+/// edge's middle and `θ` the angle between their normals there; the whole
+/// `wide` times over ([`region_width`]).
 ///
 /// **The radius is a hit-rate heuristic, not a bound.** It is read at
 /// one point and to first order: the slide is larger where `sin θ` dips
@@ -5726,6 +5793,7 @@ fn moved_region<T: Decide>(
     (t0, t1): (T, T),
     (a, b): (&Surface<T>, &Surface<T>),
     region: &geom_brep::Reach<T>,
+    wide: T,
     band: Band,
 ) -> Result<Result<Option<geom_brep::ExtentBall<T>>, MovedEdgeCause>, Indeterminate> {
     if !geom_brep::pair_section::reads_region(a.kind(), b.kind()) {
@@ -5746,7 +5814,7 @@ fn moved_region<T: Decide>(
     let slide = (geom_brep::implicit_residual(a, mid).abs()
         + geom_brep::implicit_residual(b, mid).abs())
         / sine;
-    let radius = ball.radius() + T::from_f64(2.0) * slide;
+    let radius = (ball.radius() + T::from_f64(2.0) * slide) * wide;
     // A move past the float range: the range readings downstream refuse
     // it (`VertexBeyondRange`, the mint's), and this reading is not read.
     if !geom_core::is_finite_length(radius) {
@@ -6388,7 +6456,7 @@ mod pose_reach_rows {
         let march = <f64 as crate::AtRestPolicy>::ssi_lane().filter(|_| marches);
         // The door's own region: the edge's, grown by the slide.
         let region = span(old, over);
-        let region = super::moved_region(old, over, (a, b), &region, band())
+        let region = super::moved_region(old, over, (a, b), &region, 1.0, band())
             .expect("the dihedral is decided")
             .expect("the walls cross at the edge's middle")
             .map_or(region, Reach::Ball);

@@ -259,13 +259,18 @@ fn frustum(t: f64) -> AtRestBody<f64> {
     finished("the frustum", body, tol)
 }
 
-/// A rod of radius 4 mm out of `of(0)`, off its axis, shelled by 1 mm:
+/// A rod of radius 4 mm out of `of(0)`, its axis `off` the other's and
+/// its seams turned `spin`, shelled by 1 mm:
 /// its cavity is held to the same rod, inset, out of `of(1 mm)`.
-fn a_rod_out_of_it_shells(label: &str, of: impl Fn(f64) -> AtRestBody<f64>) {
+fn a_rod_out_of_it_shells(
+    label: &str,
+    (off, spin): (f64, f64),
+    of: impl Fn(f64) -> AtRestBody<f64>,
+) {
     let t = 0.001;
     let joined = |t: f64| {
-        let shift = Vec3::new(0.0, 0.003, 0.0);
-        united(&of(t), &rod_x(0.004 - t, (0.0, REACH - t), 1.0, shift))
+        let shift = Vec3::new(0.0, off, 0.0);
+        united(&of(t), &rod_x(0.004 - t, (0.0, REACH - t), spin, shift))
     };
     let body = joined(0.0);
     let want = volume(&body) - volume(&joined(t));
@@ -277,13 +282,13 @@ fn a_rod_out_of_it_shells(label: &str, of: impl Fn(f64) -> AtRestBody<f64>) {
 /// carries, and asks no kind.
 #[test]
 fn a_rod_on_a_cone_shells() {
-    a_rod_out_of_it_shells("a rod on a cone", frustum);
+    a_rod_out_of_it_shells("a rod on a cone", (0.003, 1.0), frustum);
 }
 
 /// **A rod on a ball, off its centre, shells.**
 #[test]
 fn a_rod_on_a_ball_shells() {
-    a_rod_out_of_it_shells("a rod on a ball", |t| {
+    a_rod_out_of_it_shells("a rod on a ball", (0.002, 0.3), |t| {
         let tol = Tol::witness();
         let ball = ball_poled_z(BIG - t, Vec3::new(0.0, 0.0, 0.0), tol);
         finished("the ball", ball, tol)
