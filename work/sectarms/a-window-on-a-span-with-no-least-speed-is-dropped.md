@@ -62,6 +62,27 @@ as standing past it.
   wrong on spans with no positive bound, about 170 of the poses being
   plain crossings.
 
+## The middle's speed as a metre
+
+A second fault of the same kind, found by PR 10377's review: a reader
+metred its span's gaps by the speed at the middle parameter, which reads
+a gap as none where the curve is slow there. At zero speed every window
+is dropped, and in `boolean/overlap.rs` (`sort_params`) every cut of an
+edge reads as one. That needs no cusp: a certified edge may be slow at
+its middle.
+
+- `overlap` then answers `Ok(false)`, with no refusal, for two faces that
+  meet in a corner 0.05 wide bounded by slow edges
+  (`holdings_rows::a_corner_bounded_by_slow_edges_is_an_overlap`). Its
+  callers (`holdings.rs`, `nary.rs` `lift`) take that as "holds no part
+  of that member face" and leave the face out of the record.
+- **No union was made to finish with such a record.** Driven at the
+  three zeros, a union whose spline edge lies in another body's face
+  plane is refused, typed, at the pair's judgement
+  (`SplineCrossingUnsettled`, `Tangency`), at ordinary speed as at slow.
+  If that refusal is ever lifted, this reading is what stands behind it.
+- `line_runs.rs` had the same metre, and its callers hand it lines only.
+
 ## Whether a boolean finishes wrong by it
 
 Driven on `main` at `2f52809662`, ε 1e-6: a unit cylinder's top rim restated as a closed cubic with one slow stretch, against a box, by union, cut and common, beside the same rim as its exact circle.
