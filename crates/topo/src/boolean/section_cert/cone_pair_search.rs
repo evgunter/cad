@@ -821,6 +821,8 @@ enum Outcome {
     /// Answered, and no grid within the budget resolves the section.
     Untraced,
     Refused(geom_core::Predicate),
+    /// Out of the named cap's work.
+    Spent(&'static str),
 }
 
 /// How far from every degeneracy, in units of [`must_answer`]'s scale,
@@ -1114,8 +1116,23 @@ fn check(k: &Frame, pose: &Pose) -> (Outcome, Vec<String>) {
     let mut bad = Vec::new();
     let (parts, single) = match &sec {
         Section::Components { parts, single } => (parts.clone(), *single),
+        // A sweep out of cells is owed an answer where a tangency is ruled
+        // out, as a refusal at the band is.
+        Section::Spent(cap) => {
+            let name = cap.cap().name();
+            if !matches!(back, Section::Tangent(_) | Section::Spent(_)) {
+                bad.push(format!("one order R-spent, the other {back:?}"));
+            }
+            if clear >= must_answer(k.scale) {
+                bad.push(format!(
+                    "{clear:.3e} m off every degeneracy ({:.1e} of the must-answer floor), out of {name}",
+                    clear / must_answer(k.scale)
+                ));
+            }
+            return (Outcome::Spent(name), bad);
+        }
         &Section::Tangent(name) => {
-            if !matches!(back, Section::Tangent(_)) {
+            if !matches!(back, Section::Tangent(_) | Section::Spent(_)) {
                 bad.push(format!("one order R-tan, the other {back:?}"));
             }
             if clear >= must_answer(k.scale) && !region_cut(name) {
@@ -1246,6 +1263,7 @@ fn the_general_pose_cone_rows_agree_with_the_traced_section() {
             let key = match outcome {
                 Outcome::Answered => "answered".to_owned(),
                 Outcome::Untraced => "answered, untraced".to_owned(),
+                Outcome::Spent(cap) => format!("R-spent {cap}"),
                 Outcome::Refused(row) => {
                     // The farthest a refusal stood off every degeneracy,
                     // as a share of the must-answer floor.
@@ -1339,6 +1357,7 @@ pub(super) fn dump_line(
             format!(r#"{{"parts": [{}], "single": {single}}}"#, parts.join(", "))
         }
         Section::Tangent(name) => format!("\"R-tan {name}\""),
+        Section::Spent(cap) => format!("\"R-spent {}\"", cap.cap().name()),
         other => format!("\"{}\"", format!("{other:?}").replace('"', "")),
     };
     format!(
@@ -1402,7 +1421,12 @@ fn agrees(k: &Frame, pose: &Pose) -> Outcome {
 /// witnesses — and which refuses at some `ε`: [`agrees`], and a
 /// refusal at this run's says so by name.
 fn answers_or_stands_down(k: &Frame, pose: &Pose) {
-    if let Outcome::Refused(row) = agrees(k, pose) {
+    let stood = match agrees(k, pose) {
+        Outcome::Refused(row) => Some(row.to_string()),
+        Outcome::Spent(cap) => Some(cap.to_owned()),
+        Outcome::Answered | Outcome::Untraced => None,
+    };
+    if let Some(row) = stood {
         test_utils::vacuity::stood_down(
             &pose.what,
             &format!(
