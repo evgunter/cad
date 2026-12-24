@@ -212,14 +212,41 @@ fn as_the_door_answers(
     }
 }
 
+/// `list`, which lists `shown` alone, reads the result alone once `shown`
+/// is united with the body that it shows, picked in either order.
+fn the_other_list_takes_the_result(
+    session: &mut DocSession,
+    list: RecipeNodeId,
+    shown: RecipeNodeId,
+    bodies: &[(&str, RecipeNodeId, Option<u32>)],
+) {
+    let one = bodies.iter().find(|(name, ..)| *name == "in the product");
+    let (_, one, _) = *one.expect("the zoo holds one");
+    for picks in [[shown, one], [one, shown]] {
+        let mut tool = BooleanTool::default();
+        tool.set_operation(BooleanOp::Union);
+        for pick in picks {
+            tool.pick_at(session.committed_doc(), pick, None);
+        }
+        let op = session.combine_offer(&tool.spec().expect("two picks")).op;
+        let out = session.perform(op.expect("a list of the \u{2294} holds nothing up"));
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        let made = out.made.expect("the union");
+        let reads = session.committed_doc().upstream(list);
+        assert_eq!(reads, [made], "the list reads the result");
+        assert!(session.perform(SessionOp::Undo).refusal.is_none());
+    }
+}
+
 /// **Every combine the Boolean tool offers lands**, whichever two bodies
 /// are picked, in one space or in two.
 ///
 /// *Breaks if* a combine of operands in one space is offered unjudged: a
 /// family cut by a member of itself is several cuts, and a body cut by a
 /// `⊔` that holds it is nothing; or if a `⊔` cannot be united with a body
-/// it lists, picked in either order; or if it can where something reads the
-/// `⊔` beside the product, and would lose the body.
+/// it lists, picked in either order; or if it can where a copy or a feature
+/// reads the `⊔` beside the product, and would lose the body. Another list
+/// of the `⊔` loses nothing: the result takes the `⊔`'s place there too.
 #[test]
 fn every_combine_offered_lands() {
     let Zoo {
@@ -237,11 +264,15 @@ fn every_combine_offered_lands() {
         2 => Some(pncad::document::Node::Assemble { members: of_it() }),
         _ => Some(pncad::document::Node::Union { members: of_it() }),
     };
-    let read = reader.is_some();
+    let lists_it = matches!(reader, Some(pncad::document::Node::Assemble { .. }));
+    let loses_it = reader.is_some() && !lists_it;
     if let Some(reader) = reader {
-        let (doc, _) = common::inserted(session.committed_doc(), reader, Tol::witness());
+        let (doc, reader) = common::inserted(session.committed_doc(), reader, Tol::witness());
         session = common::inline_without_door(doc, Tol::witness());
         session.pump();
+        if lists_it {
+            the_other_list_takes_the_result(&mut session, reader, shown, &bodies);
+        }
     }
     let mut withheld = Vec::new();
     // An intersect takes what a union does.
@@ -274,7 +305,7 @@ fn every_combine_offered_lands() {
         "Subtract family with member",
         "Subtract in the product with the product's \u{2294}",
     ];
-    if read {
+    if loses_it {
         want.extend([
             "Subtract the product's \u{2294} with in the product",
             "Union in the product with the product's \u{2294}",
