@@ -442,11 +442,10 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
             std::mem::take(&mut run.written),
         );
         let (appearance, unfinished) = whole(&run.of.order, &nodes);
-        Ok(Evaluation {
-            appearance,
-            unfinished,
-            ..run.evaluation(nodes, written)
-        })
+        let mut ev = run.evaluation(nodes, written);
+        ev.appearance = appearance;
+        ev.unfinished = unfinished;
+        Ok(ev)
     }
 }
 

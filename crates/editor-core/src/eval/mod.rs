@@ -5518,9 +5518,9 @@ fn pinned<T: topo::AtRestPolicy + Decide>(
     ran: Result<Evaluation<T>, Underway<T>>,
     tol: Tol,
 ) -> Result<Evaluation<T>, Underway<T>> {
-    ran.map(|ev| Evaluation {
-        pin: opts.pin.then(|| crate::persist::content_pin(doc, tol)),
-        ..ev
+    ran.map(|mut ev| {
+        ev.pin = opts.pin.then(|| crate::persist::content_pin(doc, tol));
+        ev
     })
 }
 

@@ -263,15 +263,14 @@ fn every_evaluation_literal_stamps_the_document() {
             sites.push(format!("{name}:{line}"));
         }
     }
-    // NOT VACUOUS, and the count is the claim: two literals, both in
-    // `eval/mod.rs`. A third would be a fourth constructor and has to
-    // be read before this number moves.
+    // NOT VACUOUS, and the count is the claim: two literals, the whole
+    // refusal's in `eval/mod.rs` and a run's in `eval/underway.rs`. A
+    // third would be another constructor and has to be read before this
+    // list moves.
+    sites.sort();
     assert_eq!(sites.len(), 2, "the constructor sites moved: {sites:?}");
-    for site in &sites {
-        assert!(
-            site.starts_with("eval/mod.rs:"),
-            "an `Evaluation` literal outside `eval/mod.rs`: {site}"
-        );
+    for (site, file) in sites.iter().zip(["eval/mod.rs:", "eval/underway.rs:"]) {
+        assert!(site.starts_with(file), "the sites moved: {sites:?}");
     }
 }
 
