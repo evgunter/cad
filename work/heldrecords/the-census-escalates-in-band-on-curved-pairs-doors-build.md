@@ -19,12 +19,9 @@ on a curved pair, where today's gate (`census::confirm_only`) reads
 nothing and they build or refuse as they pin. By predicate, variant
 (ii), every ε measured:
 
-- `curve_pair_span_past_reach_straddle` (11 rows, 1e-6 and 1e-12):
-  `a_lune_on_a_cap_reads_at_its_width` ×2, `a_shallow_dome_holds_at_its_circle`
-  ×2, `band_open_mixed_chain_shapes::a_kinked_junction_refuses_chain_not_g1`,
-  `bisector_nodes` ×3, `shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root`
-  (all `crates/sweep/tests/`). One shape of it is held by
-  `work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`.
+- `pm_census_ef_curved_residual` (2 rows, 1e-6 and 1e-12):
+  `a_lune_on_a_cap_reads_at_its_width` ×2 (`crates/sweep/tests/`), found behind
+  the straddle below when that was cured.
 - `curve_pair_pose_root_gap` (6 rows, 1e-6):
   `self_intersection_proves_injectivity`'s cut-cone rows
   (`a_cone_cut_out_through_its_base_holds_in_every_placement` and five
@@ -53,3 +50,16 @@ For each predicate, either the census decides the pair outside the
 band for these shapes, or the escalation is the right answer and the
 row that pins a build is rewritten (an in-band body refuses typed). The
 flip waits on it.
+
+## 2026-12-24: the span's straddle is cured
+
+`curve_pair_span_past_reach_straddle` was the first cause here, 11 rows at 1e-6
+and 1e-12: the two lune rows, `a_shallow_dome_holds_at_its_circle` ×2,
+`a_kinked_junction_refuses_chain_not_g1`, `bisector_nodes` ×3 and
+`a_dome_short_of_tangent_shells_at_its_upper_root`. Each was a line and a conic's
+root past a span's end (`crates/geom-brep/src/curve_pair/pose.rs`, "A root past a
+span's end").
+
+Measured in variant (ii) over those files' rows, main and the fix: 86 findings on
+that reading to none at 1e-6, and 70 to none at 1e-12. The nine rows that are not
+the lunes' answer as they do with the gate as it is.

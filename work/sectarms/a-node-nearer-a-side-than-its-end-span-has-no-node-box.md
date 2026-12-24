@@ -2,8 +2,9 @@
 id: a-node-nearer-a-side-than-its-end-span-has-no-node-box
 kind: issue
 title: A node nearer the wall's side than its arcs' end spans has no node box, so a loop from it back to it refuses
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
 priority: P3
 cost: M
 ---
@@ -35,3 +36,13 @@ on a nearly osculating node that is millimetres. The grades
 
 The loop is carried to its node, or the refusal names the node's side as
 what stops it.
+
+## Closed
+
+2026-12-23, by PR 10021. With its reading of a chain's node ends the loop
+is carried to its node where ε is 1e-8 or 1e-9 of the ball's radius, and
+certifies at rest
+(`node_rows::a_nearly_osculating_node_against_a_side_is_carried_to`, whose
+pose is scaled so that each ε reads the same). At 1e-7 the loop's margin
+is in band, and at 1e-10 its start is not placed within ε: neither refusal
+is about the side.

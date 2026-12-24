@@ -2,8 +2,10 @@
 id: a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census
 kind: issue
 title: A Level root past a span, on one stretch with a found end meeting, escalates the census where main read it apart
-status: open
+status: closed
 opened: 2026-11-20
+closed: 2026-12-24
+branch: boxfinish/a-found-meeting-accounts-for-one-root
 priority: P2
 cost: M
 ---
@@ -127,3 +129,23 @@ pair refuses (`curve_pair_pose_slant_tight`).
 
 A lean below the zero that turns over the arc, read as flat, is not
 argued either.
+
+## Closed
+
+A line and a conic's root that reads in the zero, decided past a span's end, is
+no candidate (`pose.rs` `line_conic`, `an_end_answers`; the module docs, "A
+root past a span's end"). The argument is not on the roots' parts, as above. A
+pair in the zero and on the spans is walked to the root on its own side of `R`'s
+extremes, and the walk leaves the spans at an end. How far apart the two curves
+can be there is bounded, by the escalation, the zero, the conic's bend and the
+line's lean. A root is dropped only where every end is proved within the
+escalation, so found or held, or past that bound, so not on the way.
+
+The poses above, with the rows' filters for them taken out: `review_curved` and
+`review_curved_plate` had 10 runs on main at the default ε and 22 at 1e-6 whose
+census escalated so. None does now, at 1e-6, 1e-9 or 1e-12, and each body is at
+its closed-form volume.
+
+What the row held beside it, whether a stretch with a candidate holds one part
+alone, is
+`a-leaning-pairs-stretch-about-an-extreme-may-hold-a-second-part-no-candidate-reads`.

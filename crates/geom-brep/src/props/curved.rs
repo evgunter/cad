@@ -35,7 +35,7 @@ use geom_core::{
 };
 
 use super::closure::{self, ChartLoop, EdgeTurn, Joint, turn_about, turn_arms};
-use super::{FaceContribution, LoopEdge, PropsCheck, PropsError, loop_vector_area};
+use super::{FaceAnchor, FaceContribution, LoopEdge, PropsCheck, PropsError, loop_vector_area};
 use crate::dihedral::{decide, decide_reported};
 use crate::implicit::cone_offset;
 use crate::pcurve_cache::{BranchMiss, IsoFamily, Period, Ruling, ruling_miss};
@@ -1378,7 +1378,7 @@ fn require_zero<N: geom_core::decision::Names, T: Decide>(
 ) -> Result<(), PropsError> {
     match classify_as(name, margin, band, premise.check())? {
         Sign::Zero => Ok(()),
-        Sign::Positive | Sign::Negative => Err(premise.refusal(name.predicate().name())),
+        Sign::Positive | Sign::Negative => Err(premise.refusal(name.predicate())),
     }
 }
 
@@ -1858,19 +1858,17 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
 // Cylinder
 // ---------------------------------------------------------------------
 
-/// **A cylinder face's flux and area over ALL its loops**, in closed
-/// form, by Green's theorem on the chart ([`cylinder_chart`]).
-///
-/// `p·n = R` on the face and the chart's area element is `R du dv`, so
-/// with `A` the signed chart area the flux is `R·(R·A) + origin·A⃗` and
-/// the area `R·|A|` — `R²·(−Σ∮ v du) + origin·A⃗`, each ring summed with
-/// its own winding, no sense bit read (the traversal carries the side).
-///
-/// `origin` is read as a point: where the caller slid it to a place
-/// (`surface_anchored_at`), the flux's real value moves with that place
-/// by `δ·(â·A⃗)` for a slide `δ` along the axis, zero for a boundary on
-/// the cylinder and of the band's order for one on it within the band
-/// (`work/nearpoint/a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point.md`).
+/// **A cylinder face's flux and area over ALL its loops**, read at the
+/// face (`[geom-brep.face-anchored.shape]`): its flux about the world
+/// origin `c` is `(a − c)·A⃗ + S(a)`, `a` the face's anchor ([`super::face_anchor`]
+/// over its vertices' stored points), `A⃗` its boundary's vector area summed about
+/// the anchor's lever ([`cylinder_vector_area`]), and `S(a) = ∫(x − a)·n dA`
+/// the face's own shape term ([`cylinder_shape`]); its area is `R·|A|`,
+/// `A` the chart area ([`cylinder_chart`]). Each loop is summed with its own
+/// winding and no sense bit is read: the traversal carries the side. The
+/// axis origin is no lever of any term: it enters only through the
+/// anchor's offset from the axis, read error-free ([`Real::axis_foot`]),
+/// so a face's reading is its own wherever its record is anchored.
 fn cylinder_face<T: Decide>(
     origin: Point3<T>,
     axis: UnitVec3<T>,
@@ -1878,27 +1876,217 @@ fn cylinder_face<T: Decide>(
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
-    let chart = cylinder_chart(origin, axis, radius, loops, band)?;
-    let mut va = Vec3::new(T::zero(), T::zero(), T::zero());
-    for edges in loops {
-        va = va + loop_vector_area(edges, origin)?;
-    }
-    let flux = radius.powi(2) * chart.area + (origin - Point3::origin()).dot(va);
+    let anchor = cylinder_anchor(loops)?;
+    let chart = cylinder_chart(origin, axis, radius, loops, anchor, band)?;
+    let va = cylinder_vector_area(loops, anchor.lever)?;
+    let shape = cylinder_shape(origin, axis.get(), radius, anchor, &chart.rims, va);
     Ok(FaceContribution {
-        flux,
+        flux: anchor.from(Point3::origin()).dot(va) + shape,
         area: radius * chart.area.abs(),
     })
 }
 
+/// **A cylinder face's boundary vector area**, `Σ_loops (1/2)∮(p − l)×dp`
+/// about `l`, its anchor's lever, as [`loop_vector_area`] reads it: the
+/// loops closed through their vertices' stored points
+/// (`[geom-brep.face-anchored.closed]`), whose closing segments take a
+/// whole rim's chord, a turn on, back to its vertex, leaving only the
+/// product of the two ends' offsets from it. A loop that states no
+/// vertex points has no closing segments, so there each rim's chord is
+/// run to its end as [`rim_end`] reads it: a whole rim's chord is then
+/// exactly zero where its stored span is the period bit for bit. Its
+/// stored end, a turn on, rounds to about `ε·R` off its start, and
+/// crossed with the lever (as far as the face's own extent) that would
+/// leave `ε·R·h` in the flux of a band whose vector area is zero: a
+/// needle's `R²·h` to `ε·h/R`.
+fn cylinder_vector_area<T: Decide>(
+    loops: &[&[LoopEdge<T>]],
+    lever: Point3<T>,
+) -> Result<Vec3<T>, PropsError> {
+    let half = T::from_f64(0.5);
+    let mut va = Vec3::new(T::zero(), T::zero(), T::zero());
+    for edges in loops {
+        for e in edges.iter() {
+            // Any other edge, and every edge of a loop closed through
+            // its vertices, is [`loop_vector_area`]'s own, its
+            // traversal's sign and closing segments taken there.
+            let term = match e.carrier {
+                Curve3::Circle(circle) if e.closure_path().is_none() => {
+                    let term = super::loop_area::arc_vector_area_to(
+                        e,
+                        rim_end(e),
+                        lever,
+                        circle.axis(),
+                        circle.radius().powi(2),
+                    ) * half;
+                    if e.forward { term } else { -term }
+                }
+                _ => loop_vector_area(core::slice::from_ref(e), lever)?,
+            };
+            va = va + term;
+        }
+    }
+    Ok(va)
+}
+
+/// **A rim's end at `t1`, read a turn back where it makes a whole
+/// turn**: where its stored span is at least the period `τ` as the
+/// scalar reads it, the point `τ` short of its stored end, which is its
+/// start bit for bit at `f64` where the stored span is `τ` bit for bit;
+/// its stored end elsewhere. The choice is not a count of turns: a span
+/// short of `τ` keeps its stored end, and at an enclosure only a span at
+/// the turn itself reads both, which stand an `ε·R` apart. The face's
+/// vector area reads it where its loop states no vertex points
+/// ([`cylinder_vector_area`]); its chart's rims read
+/// their stored ends, where the two differ only by `τ`'s rounding times
+/// the radius, under an ulp of the curvature term.
+fn rim_end<T: Decide>(e: &LoopEdge<T>) -> Point3<T> {
+    let past = e.t1 - e.t0 - T::tau();
+    let back = e.carrier.eval(e.t0 + past);
+    let stored = e.carrier.eval(e.t1);
+    let pick = |s: T, b: T| (-past).select_le_zero(b, s);
+    Point3::new(
+        pick(stored.x, back.x),
+        pick(stored.y, back.y),
+        pick(stored.z, back.z),
+    )
+}
+
+/// A cylinder face's anchor: its loops' ([`super::loops_anchor`]).
+fn cylinder_anchor<T: Decide>(loops: &[&[LoopEdge<T>]]) -> Result<FaceAnchor<T>, PropsError> {
+    super::loops_anchor(loops).ok_or(PropsError::DegenerateFace)
+}
+
+/// **A cylinder face's shape term about its anchor `a`**, `S(a) = ∫(x −
+/// a)·n dA` over the face: with `f` the anchor's foot on the axis, `ρ`
+/// its distance from it, `e` the direction from `f` to it and `u` the
+/// azimuth from `e`, a point of the wall stands `(x − a)·n = R·(1 − cos u)
+/// − d·cos u` off the anchor's tangent plane, `d = ρ − R` the anchor's
+/// offset from the cylinder. So
+///
+/// `S = R²·∬(1 − cos u) du dv − d·(A⃗·e)`,
+///
+/// neither a difference of terms at the radius' scale: the first is of
+/// one sign over the face, the second the anchor's own stand-off. The
+/// first is a curvature term read by Green on the chart, `−R²·Σ_rims (v −
+/// v_a)·(Δu − Δsin u)`, `Δu` the rim's signed turn, `Δsin u` the change
+/// of `sin u` between its ends and `v − v_a` its level less the anchor's
+/// ([`ChartRim::rise`]); a ruling has no `du` and adds nothing, and the
+/// loops' zero total winding makes the sum free of the anchor's level. A
+/// rim wholly on the anchor's side of the axis (both its ends in front
+/// of it, its turn under a half) reads `Δu − Δsin u` as `g(u₁) − g(u₀)`,
+/// `g(t) = t − sin t` ([`Real::less_sin`], its series near zero), its
+/// ends' azimuths from `e` read inside a quarter turn of it, so far from
+/// any branch of the angle; there the two would cancel to the cube of the
+/// turn. Any other rim reads `Δu − Δsin u` as it stands, `sin u` read off
+/// its ends' arms ([`closure::turn_arms`]) with no angle formed, and there
+/// nothing cancels: the rim turns past a quarter of `e`, or by a half.
+/// Read the other way, a rim reads its exact negative. The second term
+/// reads `d` error-free at `f64` ([`Real::axis_foot`]): the anchor stands
+/// within the vertices' rounding of the wall, and `d` is read to its own
+/// digits wherever the axis origin lies. An enclosure reads `d` through
+/// the plain foot, since the anchor it reads is no stated point
+/// (`work/nearpoint/an-interval-cylinder-reads-its-anchors-offset-at-the-axis-origins-distance.md`).
+///
+/// This form serves an anchor more than half the radius from the axis,
+/// a wall spanning little of its circle, where `R²·A` and `ρ·(A⃗·e)`
+/// agree in their leading digits. Nearer the axis the plain `S = R²·A −
+/// w⊥·A⃗` (`w⊥` the anchor's offset across the axis) is read instead: its
+/// integrand `R − w⊥·n` stays above `R/2`, and it needs no `e`, which an
+/// anchor on the axis does not have.
+fn cylinder_shape<T: Decide>(
+    origin: Point3<T>,
+    axis: Vec3<T>,
+    radius: T,
+    anchor: FaceAnchor<T>,
+    rims: &[ChartRim<T>],
+    va: Vec3<T>,
+) -> T {
+    let arr = |v: Vec3<T>| [v.x, v.y, v.z];
+    let pt = |p: Point3<T>| [p.x, p.y, p.z];
+    let foot = T::axis_foot(
+        pt(anchor.lever),
+        arr(anchor.offset),
+        pt(origin),
+        arr(axis),
+        radius,
+    );
+    let [rx, ry, rz] = foot.radial;
+    let radial = Vec3::new(rx, ry, rz);
+    let rho = radial.norm();
+    // On the axis the far form below goes unread, but is still
+    // evaluated: the first rim's direction from its centre stands for
+    // the anchor's there, so it reads no zero direction
+    // ([`cylinder_chart`] refuses a face with no rim).
+    let fallback = rims.first().map_or(radial, |rim| rim.start - rim.centre);
+    let pick = |a: T, b: T| rho.select_le_zero(a, b);
+    let from = Vec3::new(
+        pick(fallback.x, radial.x),
+        pick(fallback.y, radial.y),
+        pick(fallback.z, radial.z),
+    );
+    let along = pick(va.dot(fallback) / fallback.norm(), va.dot(radial) / rho);
+    // Each rim's `Δu − Δsin u`, in its traversal: off its ends' arms
+    // about `e` (`cos u`, `sin u` times the arms' lengths).
+    let curvature = rims.iter().fold(T::zero(), |sum, rim| {
+        let (c0, s0) = turn_arms(axis, from, rim.start - rim.centre);
+        let (c1, s1) = turn_arms(axis, from, rim.end - rim.centre);
+        let sin = |c: T, s: T| s / (c.powi(2) + s.powi(2)).sqrt();
+        // Wholly on the anchor's side: both ends in front, under a half
+        // turn between them, so the rim runs the short way between two
+        // azimuths inside a quarter turn of `e`.
+        let front = c0.min(c1).min(T::pi() - rim.du.abs());
+        // atan2: turn — each end arm's angle from `e`, atan2(cross, dot)
+        let ahead = s1.atan2(c1).less_sin() - s0.atan2(c0).less_sin();
+        let past = rim.du - (sin(c1, s1) - sin(c0, s0));
+        sum - rim.rise * front.select_le_zero(past, ahead)
+    });
+    let far = radius.powi(2) * curvature - foot.offset * along;
+    // An anchor within half the radius of the axis (a wall spanning
+    // much of its circle) reads the plain form: `(x − a)·n = R − w⊥·n`
+    // with `|w⊥| = ρ ≤ R/2` keeps the integrand above `R/2`, so
+    // `R²·A − w⊥·A⃗` loses nothing to cancellation, and its direction
+    // `e` is read nowhere.
+    let swept = rims
+        .iter()
+        .fold(T::zero(), |sum, rim| sum - rim.rise * rim.du);
+    let near = radius.powi(2) * swept - radial.dot(va);
+    (rho + rho - radius).select_le_zero(near, far)
+}
+
+/// A rim's carrier centre and its traversal ends, as a loop's edges
+/// give them.
+type RimCircle<T> = (Point3<T>, (Point3<T>, Point3<T>));
+
+/// One rim of a cylinder face as its chart reads it ([`cylinder_chart`]).
+#[derive(Clone, Copy)]
+struct ChartRim<T: Real> {
+    /// The rim's level less the face anchor's, `(c − a)·k`, read as one
+    /// difference of the stored centre and the anchor's lever
+    /// ([`Real::difference_dot`]) and the anchor's short offset: a short
+    /// face's height carries its own digits wherever the face lies.
+    rise: T,
+    /// Its signed turn `Δu` about the axis, in its traversal.
+    du: T,
+    /// Its traversal start.
+    start: Point3<T>,
+    /// Its traversal end.
+    end: Point3<T>,
+    /// Its centre on the axis.
+    centre: Point3<T>,
+}
+
 /// A cylinder face's signed chart area and boundary length
 /// ([`cylinder_chart`]).
-struct CylinderChart<T> {
-    /// `A = −Σ∮ v du`, in rad·m: positive exactly when the stored
+struct CylinderChart<T: Real> {
+    /// `A = −Σ∮ (v − v_a) du`, in rad·m: positive exactly when the stored
     /// traversal winds the region about the chart normal `+r̂`.
     area: T,
     /// The boundary's length in metres: `R·|Δu|` per rim, the length of
     /// each ruling.
     length: T,
+    /// Every rim of every loop, in loop order.
+    rims: Vec<ChartRim<T>>,
 }
 
 /// **The one home of a cylinder face's chart Green form.**
@@ -1921,24 +2109,34 @@ struct CylinderChart<T> {
 /// boundary of its own and cannot be seen here — the callers hand every
 /// loop. A contractible ring wound the same way as its face refuses
 /// (`FaceRead::RingWinding`, [`require_holes_wound_against`]). The zero
-/// total winding is what makes the sum anchor-free, and
-/// the sum is formed against the anchor `v_m` at the middle of the
-/// face's level range — `−Σ (v − v_m)·Δu`, equal to `−Σ v·Δu` in exact
-/// arithmetic — so a short face far along the axis keeps the
-/// conditioning of `Δu·(v₁ − v₀)` instead of cancelling `v₀·Δu`
-/// against `v₁·Δu`.
+/// total winding is what makes the sum free of where levels are counted
+/// from, and the sum is formed against the face's `anchor`, each rim's
+/// level less the anchor's ([`ChartRim::rise`]) — `−Σ (v − v_a)·Δu` —
+/// so a short face keeps the conditioning of `Δu·(v₁ − v₀)`, read from
+/// the face's own points, however far along the axis it lies and
+/// however far its record's origin lies from it.
 ///
 /// Every edge is admitted by [`cylinder_boundary`]'s decisions (an
 /// axial line on the surface, a rim on it); the level extent must be
 /// definite, and a face with no rim bounds no area.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 fn cylinder_chart<T: Decide>(
     origin: Point3<T>,
     axis: UnitVec3<T>,
     radius: T,
     loops: &[&[LoopEdge<T>]],
+    anchor: FaceAnchor<T>,
     band: Band,
 ) -> Result<CylinderChart<T>, PropsError> {
-    let mut rims = Vec::new();
+    let k = axis.get();
+    let (pt, arr) = (|p: Point3<T>| [p.x, p.y, p.z], |v: Vec3<T>| [v.x, v.y, v.z]);
+    let rise_of = |centre: Point3<T>| {
+        T::difference_dot(pt(centre), pt(anchor.lever), arr(k)) - anchor.offset.dot(k)
+    };
+    let mut rims: Vec<ChartRim<T>> = Vec::new();
     let mut levels = Vec::new();
     let mut length = T::zero();
     // Per loop: its first rim's index in `rims`, and its line length.
@@ -1954,13 +2152,35 @@ fn cylinder_chart<T: Decide>(
                 length = length + (e.p1() - e.p0()).norm();
             }
         }
-        for rim in &b.rims {
-            rims.push((rim.level.0, rim.d_u_sign.unit::<T>() * rim.dt.get()));
+        // The parse mints one rim per circle in loop order, so the loop's
+        // circles and its parsed rims pair one to one; a count that
+        // disagrees refuses ([`cylinder_windings`] names it the same way).
+        let circles: Vec<RimCircle<T>> = edges
+            .iter()
+            .filter_map(|e| match e.carrier {
+                Curve3::Circle(circle) => Some((circle.frame().origin(), e.traversal_ends())),
+                _ => None,
+            })
+            .collect();
+        if circles.len() != b.rims.len() {
+            return Err(PropsError::NotIsoRectangle {
+                what: "a cylinder loop whose circles and parsed rims differ in number",
+            });
+        }
+        for (rim, (centre, (start, end))) in b.rims.iter().zip(circles) {
+            rims.push(ChartRim {
+                rise: rise_of(centre),
+                du: rim.d_u_sign.unit::<T>() * rim.dt.get(),
+                start,
+                end,
+                centre,
+            });
         }
         levels.extend(b.levels.iter().map(|l| l.0));
         spans.push((first_rim, length - length_before));
     }
-    let windings = cylinder_windings(origin, axis.get(), radius, loops, &rims, &spans, band)?;
+    let turns: Vec<(T, T)> = rims.iter().map(|r| (r.rise, r.du)).collect();
+    let windings = cylinder_windings(origin, k, radius, loops, &turns, &spans, band)?;
     let (lo, hi) = min_max(levels.iter().copied())?;
     require_extent(Margin::of(hi - lo), band)?;
     if rims.is_empty() {
@@ -1968,20 +2188,19 @@ fn cylinder_chart<T: Decide>(
             what: "curved face without a rim (non-sphere)",
         });
     }
-    let anchor = geom::bracket_mid((lo, hi));
-    // One loop's anchored chart area and boundary length.
+    // One loop's chart area about the anchor's level, and boundary length.
     let loop_chart = |rims: &[(T, T)], lines: T| {
         (
-            strip_area(rims.iter().copied(), anchor),
+            strip_area(rims.iter().copied(), T::zero()),
             rims.iter().fold(lines, |l, &(_, du)| l + radius * du.abs()),
         )
     };
-    let (area, length) = loop_chart(&rims, length);
+    let (area, length) = loop_chart(&turns, length);
     if spans.len() > 1 {
-        let holes = cylinder_holes(&rims, &spans, &windings, loop_chart, radius);
+        let holes = cylinder_holes(&turns, &spans, &windings, loop_chart, radius);
         require_holes_wound_against(FaceRead::AreaSide, (radius * area, length), &holes, band)?;
     }
-    Ok(CylinderChart { area, length })
+    Ok(CylinderChart { area, length, rims })
 }
 
 /// **The strip form of a chart's Green area**, `−Σ (v − v_m)·Δu`: each
@@ -2192,7 +2411,7 @@ fn cylinder_material_sign<T: Decide>(
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<MaterialSign, PropsError> {
-    let chart = cylinder_chart(origin, axis, radius, loops, band)?;
+    let chart = cylinder_chart(origin, axis, radius, loops, cylinder_anchor(loops)?, band)?;
     chart_area_side(radius * chart.area, chart.length, band)
 }
 
@@ -4249,13 +4468,13 @@ fn require_rim_only_closed<T: Decide>(
     arm: T,
     band: Band,
 ) -> Result<(), PropsError> {
-    let name = ConeFaceRead::RimOnlyClosed.key();
+    let name = ConeFaceRead::RimOnlyClosed;
     match Period::angle().whole_turn(TurnRows::exact(name), du, Exact::new(arm), band) {
         Ok(true) => {}
-        Ok(false) => return Err(Premise::Inventory.refusal(name)),
+        Ok(false) => return Err(Premise::Inventory.refusal(name.key())),
         Err(undecided) => {
             return Err(PropsError::Escalated {
-                cause: undecided.diag,
+                cause: undecided.diag.erased(),
                 check: Premise::Inventory.check(),
             });
         }
@@ -4597,7 +4816,7 @@ fn require_solid_angle_as<N: geom_core::decision::Names, T: Decide>(
     )? {
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(PropsError::SphereLoop {
-            what: name.predicate().name(),
+            what: name.predicate(),
         }),
     }
 }
@@ -4831,7 +5050,7 @@ fn require_on_loop<N: geom_core::decision::Names, T: Decide>(
     match classify_as(name, margin, band, PropsCheck::Inventory)? {
         Sign::Zero => Ok(()),
         Sign::Positive | Sign::Negative => Err(PropsError::SphereLoop {
-            what: name.predicate().name(),
+            what: name.predicate(),
         }),
     }
 }
@@ -5896,7 +6115,7 @@ fn require_span_within_period<N: geom_core::decision::Names, T: Decide, R: TurnR
     };
     let extent = Extent::forward(forward, t0, t1, forward_rate, band).map_err(|n| match n {
         NotForward::Undecided(cause) => escalated(N::erase(cause)),
-        NotForward::Zero(_) | NotForward::Reversed(_) => refuse(forward.predicate().name()),
+        NotForward::Zero(_) | NotForward::Reversed(_) => refuse(forward.predicate()),
     })?;
     let (rate, rows) = rate(extent);
     if Period::angle()
@@ -5905,7 +6124,7 @@ fn require_span_within_period<N: geom_core::decision::Names, T: Decide, R: TurnR
     {
         Ok(extent)
     } else {
-        Err(refuse(rows.turn().predicate().name()))
+        Err(refuse(rows.turn().predicate()))
     }
 }
 
@@ -6655,7 +6874,7 @@ fn torus_chart<T: Decide>(
 /// to within `≈ Kε/minor`, half a turn clear of either mark, and the
 /// marks decide; a gap on a mark is no rim's.
 fn torus_lift_as<T: Decide>(at: T, angle: T, minor: T, band: Band) -> Result<(i32, T), PropsError> {
-    let name = TorusFaceRead::LiftTurns.key();
+    let name = TorusFaceRead::LiftTurns;
     let period = Period::angle();
     period
         .decide(
@@ -6670,7 +6889,7 @@ fn torus_lift_as<T: Decide>(at: T, angle: T, minor: T, band: Band) -> Result<(i3
                 cause,
                 check: PropsCheck::Inventory,
             },
-            BranchMiss::OnMark(_) => PropsError::NotIsoRectangle { what: name },
+            BranchMiss::OnMark(_) => PropsError::NotIsoRectangle { what: name.key() },
         })
 }
 
@@ -7495,10 +7714,7 @@ fn fold_chain<T: Decide>(
             (lo.edge.t0, hi.edge.t1),
             minor,
             band,
-            [
-                MeridianRead::PiecesForward.key(),
-                MeridianRead::PiecesWinding.key(),
-            ],
+            [MeridianRead::PiecesForward, MeridianRead::PiecesWinding],
             |what| PropsError::SpanUncertified { what },
         )?;
     }
@@ -7558,20 +7774,15 @@ fn torus_meridian_orient<T: Decide>(
                 what: UnitDirection::Arm.key(),
             },
         })?;
-    let frame = RigidMotion::from_aim_and_reference(
-        center,
-        aim,
-        c_c - center,
-        MeridianRead::Radial.key(),
-        band,
-    )
-    .map_err(|e| {
-        torus_frame_refused(
-            e.error,
-            MeridianRead::Radial.key(),
-            "torus meridian radial length not measurable",
-        )
-    })?;
+    let frame =
+        RigidMotion::from_aim_and_reference(center, aim, c_c - center, MeridianRead::Radial, band)
+            .map_err(|e| {
+                torus_frame_refused(
+                    e.error,
+                    MeridianRead::Radial.key(),
+                    "torus meridian radial length not measurable",
+                )
+            })?;
     let tau = frame.v().get();
     let orient = classify_as(
         MeridianRead::Orient,
@@ -7723,7 +7934,7 @@ mod torus_lift_rows {
                     .unwrap_or_else(|e| panic!("k = {k}: {e:?}"));
                 assert_eq!(turns, k, "k = {k}: the lift's whole turns");
                 decide(
-                    "torus_lift_row",
+                    geom_core::test_support::StandIn::Reading,
                     Margin::of(level - (b + Sym::from_f64(f64::from(k)) * Sym::tau())),
                     band,
                 )
@@ -8145,12 +8356,12 @@ mod pole_climb_rows {
         );
         assert_eq!(
             escalated(read(at(3e-9, 0.5))),
-            Some(SphereFaceRead::PoleCircle.key()),
+            Some(SphereFaceRead::PoleCircle.erased()),
             "in band, over the arc"
         );
         assert_eq!(
             escalated(read(at(3e-10, 1.0 + 5e-9 / cap.sin()))),
-            Some(SphereFaceRead::PoleOnArc.key()),
+            Some(SphereFaceRead::PoleOnArc.erased()),
             "Zero, its foot in band of the arc's end"
         );
         // A circle about the pole: the pole on its axis, its foot anywhere.
@@ -8178,12 +8389,12 @@ mod pole_climb_rows {
         );
         assert_eq!(
             escalated(pole(3e-9, 0.0)),
-            Some(SphereFaceRead::PoleCircle.key()),
+            Some(SphereFaceRead::PoleCircle.erased()),
             "on the axis of a circle in band"
         );
         assert_eq!(
             escalated(pole(2e-10, 3e-9)),
-            Some(SphereFaceRead::PoleCircle.key()),
+            Some(SphereFaceRead::PoleCircle.erased()),
             "a band off the axis of a circle within ε, its foot in the span"
         );
     }
@@ -8421,7 +8632,7 @@ mod ruling_on_wall_rows {
                 for (spelling, radius) in [("r", r), ("|r|", r.abs())] {
                     let q = x * r;
                     let d = geom_core::k_stats::decide_reported(
-                        "ruling_on_wall_row",
+                        geom_core::test_support::StandIn::Reading,
                         Margin::of(segment_off_cylinder(q, q, radius)),
                         band,
                     )
@@ -8482,7 +8693,7 @@ mod ruling_on_wall_rows {
                 ];
                 for (name, chart, p) in charts {
                     let d = geom_core::k_stats::decide_reported(
-                        "iso_chart_row",
+                        geom_core::test_support::StandIn::Reading,
                         Margin::of(chart.distance(p)),
                         band,
                     )

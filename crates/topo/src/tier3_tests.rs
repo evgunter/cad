@@ -1162,7 +1162,7 @@ fn the_carrier_poison_read_reads_every_scalar() {
 /// **An elliptic arc's perimeter lever holds the arc, whichever
 /// semi-axis is stored first** (`geom_brep::props::closed_segment_term`,
 /// read by the merge's role assigner, check 6 and the boolean join's
-/// `ring_run_ccw`), on an ellipse the mint certifies with `minor >
+/// `ring_run_turn`), on an ellipse the mint certifies with `minor >
 /// major`. The lever is no less than an inscribed polygon's length and
 /// within a tenth of it. A lever of `|Δ|·major` reads it too short, a
 /// lower bound on the arc length, which overstates the metered width.

@@ -148,7 +148,7 @@
 //! so no sheet. The join leaves one where it cuts a face flush with the
 //! other operand along two coincident edges and keeps the piece between
 //! them: across a slit whose face the other solid glues away
-//! (`join::glued_slit_roles`, `join::resolve_roles_geometric`), and
+//! (`join::fold_record`, `join::resolve_roles_geometric`), and
 //! along a pinch line two operands' faces meet on. [`merge_slivers`]
 //! runs in the output stage, after the coplanar merge. Where no other
 //! edge lies along the sliver's line, the only sheets there are the two

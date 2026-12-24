@@ -67,6 +67,8 @@ mod a_lifted_direction_encloses_a_unit;
 mod a_line_records_its_stride;
 #[path = "a_radius_is_decided_before_it_is_read.rs"]
 mod a_radius_is_decided_before_it_is_read;
+#[path = "a_segment_names_the_zero_its_verb_chose_it_on.rs"]
+mod a_segment_names_the_zero_its_verb_chose_it_on;
 #[path = "a_stored_line_reaches_its_end.rs"]
 mod a_stored_line_reaches_its_end;
 #[path = "a_thin_loop_is_read_by_its_gaps.rs"]

@@ -20,3 +20,91 @@ dispatched.
   need it yet") was this track's first row under another name. It is
   folded in here, and the two *Not yet* links in
   `crates/geom-brep/README.md` point at the P0 row.
+
+## 2026-12-24 — the fork weighed; three questions to Ev (PR 10289)
+
+Two designers, two rounds; reports, questions and scripts are on
+`analysis/design-fork/canal-band`. They agree on what is put to Ev: the
+setback as straight-line distance, the band as what the edge grows into,
+and a fitted face's contact read from its description.
+
+**Settled here, being means or following from ratified text:**
+
+- **The band is `Approx` with a second description**: the supports by
+  value, their sides, the length, ball or chamfer, and a witness for the
+  branch. One rational quadratic section across, a cubic along. Its two
+  long edges are the fit's boundary rows, and nothing is marched between
+  band and support, which is ill-posed at a tangency.
+- **No centre curve is stored.** The certifier finds one again by a fixed
+  `f64` solve at the fit's stations, interpolates it on the fit's knots,
+  and admits it by the bounds.
+- **The certificate has five parts**: the centre against each support, the
+  section's radius about it, each row at its foot (as the cross product of
+  `P − c` with the support's normal), that the fit covers the arc, and the
+  branch, once round. The foot limb matters: a row known only to lie
+  within ε of both surfaces can slip along a tangency by about `√(2εr)`,
+  1400 ε on the tee.
+- **A trim's selector** is an index into the band's description. The
+  designers crossed over twice on calling it the row or the foot. It is
+  one datum either way.
+- **A pair whose closed form exists but is not built** (a torus coaxial
+  with a plane, the chamfer of any coaxial pair) keeps refusing under its
+  own name, by "Zero takes the closed form" (`[verdicts.consumers]`).
+  Serving it by a fit was the other view. The two missing arms land with
+  this work, and then nobody meets the case.
+
+**Measured** (sampled in numpy, not enclosed, nothing run in the kernel):
+the tee needs about 135–150 stations at ε = 1e-9, and its fit's normal is
+off by ±6e-7 at the trims at 128. The cross-hole's fillet folds from about
+r = 3.03 mm, and at 3.5 its spine reaches a node. The setback's two
+readings differ by 5.2e-5 mm there.
+
+**Provenance** of the text that the PR changes: the setback sentence came
+with the chamfer's own unit (August) as a record of what it did, and no
+ruling on it was found. C8 descends from the ratified CURVED-DESIGN.
+
+## 2026-12-24 — PR 10289 answered and merged; the first unit
+
+Ev said yes to all three questions, so nothing of the build waits on a
+ruling. First unit, needing nothing from the survey:
+`a-blend-whose-closed-form-is-coaxial-and-unbuilt-refuses`, difficulty M,
+review tier **single, full**: it writes two exact arms in a table that has
+siblings, but which root an arm takes on a torus's meridian is a claim to
+falsify, and not one to read and believe.
+
+## 2026-12-24 — the survey, and the build cut into units
+
+The survey is `canal/survey-probes`, `canal-survey-report.md`. A stand-in band between two coaxial cylinders goes
+through edges, pcurves, finish, mass properties, mesh, STL and a rigid
+move as an `Approx` face today. So the build is the band, its validity,
+its contact, its reach and the carve, and not the readers. What it found
+otherwise:
+
+- a closed fit that is within ε in position still closes with a kink that
+  tier 3 refuses, so the closing is smooth by construction;
+- a fitted face's volume takes minutes, now a row;
+- at `Interval` neither body builds even before the blend: two crossing
+  cylinders have no section there (`GermSectionUnbuilt`). So the witnesses
+  are `f64` ones, whatever this track does;
+- STEP export and every boolean that reaches a fitted face refuse, as rows
+  elsewhere say. They do not stand in the way of the witnesses;
+- the embedding certificate, asked by itself, runs out of its budget of
+  pairs on a smooth `Approx` band (65536) and not on a plain spline. The
+  finish does not ask it. To be measured again on a real band.
+
+Tiers, set before any draw: the fit and its certificate, difficulty H,
+**dual** (every later reader trusts it); the growth, H, **dual** (it says
+which body is built); the volume's cost, M, **single, full**. The machine
+is the limit, so these three run in cloud sessions of their own.
+
+The cloud sessions were refused a start (a limit on how many run at once),
+so the fit and the growth run on the orchestrator's machine, sharing its
+build slot with the coaxial arms. The volume's lane is a created session
+that waits for a start (branch `canal/fitted-volume`), and one message to
+it asks again.
+
+The band's type is on `canal/band-fit`, so the contact unit is dispatched
+on top of it (`canal/band-contact`). Difficulty H on a second look, since
+every reader of the contact class goes through it. Review tier **dual**,
+for its broad effect. The fit serves planes, cylinders and spheres first;
+cones and tori are to be a row.
