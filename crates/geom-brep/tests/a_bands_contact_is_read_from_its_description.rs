@@ -810,3 +810,238 @@ fn a_fitted_bands_edges_read_as_described() {
 fn small_reach() -> geom_brep::ReachBounds<'static, f64> {
     geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(0.05))
 }
+
+mod mut_always {
+    #[test]
+    fn a_fillets_edge_reads_tangent_where_it_measures_as_a_crease() {
+        super::a_fillets_edge_reads_tangent_where_it_measures_as_a_crease();
+    }
+    #[test]
+    fn an_opposed_fillet_is_the_end_its_balls_side_gives() {
+        super::an_opposed_fillet_is_the_end_its_balls_side_gives();
+    }
+    #[test]
+    fn the_bend_is_the_balls_against_the_supports_toward_it() {
+        super::the_bend_is_the_balls_against_the_supports_toward_it();
+    }
+    #[test]
+    fn a_chamfers_edge_is_a_crease_unless_its_stations_refute_it() {
+        super::a_chamfers_edge_is_a_crease_unless_its_stations_refute_it();
+    }
+    #[test]
+    fn a_replaced_support_is_measured() {
+        super::a_replaced_support_is_measured();
+    }
+    #[test]
+    fn a_support_no_band_is_certified_against_is_refused_by_name() {
+        super::a_support_no_band_is_certified_against_is_refused_by_name();
+    }
+    #[test]
+    fn a_bands_row_certifies_beside_the_support_it_names() {
+        super::a_bands_row_certifies_beside_the_support_it_names();
+    }
+    #[test]
+    fn a_lapsed_row_is_certified_by_what_it_measures() {
+        super::a_lapsed_row_is_certified_by_what_it_measures();
+    }
+    #[test]
+    fn a_band_row_names_a_blends_band() {
+        super::a_band_row_names_a_blends_band();
+    }
+    #[test]
+    fn a_remapped_row_keeps_its_band_and_its_foot() {
+        super::a_remapped_row_keeps_its_band_and_its_foot();
+    }
+    #[test]
+    fn a_fitted_bands_edges_read_as_described() {
+        super::a_fitted_bands_edges_read_as_described();
+    }
+}
+
+mod mut_bend {
+    #[test]
+    fn a_fillets_edge_reads_tangent_where_it_measures_as_a_crease() {
+        super::a_fillets_edge_reads_tangent_where_it_measures_as_a_crease();
+    }
+    #[test]
+    fn an_opposed_fillet_is_the_end_its_balls_side_gives() {
+        super::an_opposed_fillet_is_the_end_its_balls_side_gives();
+    }
+    #[test]
+    fn the_bend_is_the_balls_against_the_supports_toward_it() {
+        super::the_bend_is_the_balls_against_the_supports_toward_it();
+    }
+    #[test]
+    fn a_chamfers_edge_is_a_crease_unless_its_stations_refute_it() {
+        super::a_chamfers_edge_is_a_crease_unless_its_stations_refute_it();
+    }
+    #[test]
+    fn a_replaced_support_is_measured() {
+        super::a_replaced_support_is_measured();
+    }
+    #[test]
+    fn a_support_no_band_is_certified_against_is_refused_by_name() {
+        super::a_support_no_band_is_certified_against_is_refused_by_name();
+    }
+    #[test]
+    fn a_bands_row_certifies_beside_the_support_it_names() {
+        super::a_bands_row_certifies_beside_the_support_it_names();
+    }
+    #[test]
+    fn a_lapsed_row_is_certified_by_what_it_measures() {
+        super::a_lapsed_row_is_certified_by_what_it_measures();
+    }
+    #[test]
+    fn a_band_row_names_a_blends_band() {
+        super::a_band_row_names_a_blends_band();
+    }
+    #[test]
+    fn a_remapped_row_keeps_its_band_and_its_foot() {
+        super::a_remapped_row_keeps_its_band_and_its_foot();
+    }
+    #[test]
+    fn a_fitted_bands_edges_read_as_described() {
+        super::a_fitted_bands_edges_read_as_described();
+    }
+}
+
+mod mut_incidence {
+    #[test]
+    fn a_fillets_edge_reads_tangent_where_it_measures_as_a_crease() {
+        super::a_fillets_edge_reads_tangent_where_it_measures_as_a_crease();
+    }
+    #[test]
+    fn an_opposed_fillet_is_the_end_its_balls_side_gives() {
+        super::an_opposed_fillet_is_the_end_its_balls_side_gives();
+    }
+    #[test]
+    fn the_bend_is_the_balls_against_the_supports_toward_it() {
+        super::the_bend_is_the_balls_against_the_supports_toward_it();
+    }
+    #[test]
+    fn a_chamfers_edge_is_a_crease_unless_its_stations_refute_it() {
+        super::a_chamfers_edge_is_a_crease_unless_its_stations_refute_it();
+    }
+    #[test]
+    fn a_replaced_support_is_measured() {
+        super::a_replaced_support_is_measured();
+    }
+    #[test]
+    fn a_support_no_band_is_certified_against_is_refused_by_name() {
+        super::a_support_no_band_is_certified_against_is_refused_by_name();
+    }
+    #[test]
+    fn a_bands_row_certifies_beside_the_support_it_names() {
+        super::a_bands_row_certifies_beside_the_support_it_names();
+    }
+    #[test]
+    fn a_lapsed_row_is_certified_by_what_it_measures() {
+        super::a_lapsed_row_is_certified_by_what_it_measures();
+    }
+    #[test]
+    fn a_band_row_names_a_blends_band() {
+        super::a_band_row_names_a_blends_band();
+    }
+    #[test]
+    fn a_remapped_row_keeps_its_band_and_its_foot() {
+        super::a_remapped_row_keeps_its_band_and_its_foot();
+    }
+    #[test]
+    fn a_fitted_bands_edges_read_as_described() {
+        super::a_fitted_bands_edges_read_as_described();
+    }
+}
+
+mod mut_serves {
+    #[test]
+    fn a_fillets_edge_reads_tangent_where_it_measures_as_a_crease() {
+        super::a_fillets_edge_reads_tangent_where_it_measures_as_a_crease();
+    }
+    #[test]
+    fn an_opposed_fillet_is_the_end_its_balls_side_gives() {
+        super::an_opposed_fillet_is_the_end_its_balls_side_gives();
+    }
+    #[test]
+    fn the_bend_is_the_balls_against_the_supports_toward_it() {
+        super::the_bend_is_the_balls_against_the_supports_toward_it();
+    }
+    #[test]
+    fn a_chamfers_edge_is_a_crease_unless_its_stations_refute_it() {
+        super::a_chamfers_edge_is_a_crease_unless_its_stations_refute_it();
+    }
+    #[test]
+    fn a_replaced_support_is_measured() {
+        super::a_replaced_support_is_measured();
+    }
+    #[test]
+    fn a_support_no_band_is_certified_against_is_refused_by_name() {
+        super::a_support_no_band_is_certified_against_is_refused_by_name();
+    }
+    #[test]
+    fn a_bands_row_certifies_beside_the_support_it_names() {
+        super::a_bands_row_certifies_beside_the_support_it_names();
+    }
+    #[test]
+    fn a_lapsed_row_is_certified_by_what_it_measures() {
+        super::a_lapsed_row_is_certified_by_what_it_measures();
+    }
+    #[test]
+    fn a_band_row_names_a_blends_band() {
+        super::a_band_row_names_a_blends_band();
+    }
+    #[test]
+    fn a_remapped_row_keeps_its_band_and_its_foot() {
+        super::a_remapped_row_keeps_its_band_and_its_foot();
+    }
+    #[test]
+    fn a_fitted_bands_edges_read_as_described() {
+        super::a_fitted_bands_edges_read_as_described();
+    }
+}
+
+mod mut_demand {
+    #[test]
+    fn a_fillets_edge_reads_tangent_where_it_measures_as_a_crease() {
+        super::a_fillets_edge_reads_tangent_where_it_measures_as_a_crease();
+    }
+    #[test]
+    fn an_opposed_fillet_is_the_end_its_balls_side_gives() {
+        super::an_opposed_fillet_is_the_end_its_balls_side_gives();
+    }
+    #[test]
+    fn the_bend_is_the_balls_against_the_supports_toward_it() {
+        super::the_bend_is_the_balls_against_the_supports_toward_it();
+    }
+    #[test]
+    fn a_chamfers_edge_is_a_crease_unless_its_stations_refute_it() {
+        super::a_chamfers_edge_is_a_crease_unless_its_stations_refute_it();
+    }
+    #[test]
+    fn a_replaced_support_is_measured() {
+        super::a_replaced_support_is_measured();
+    }
+    #[test]
+    fn a_support_no_band_is_certified_against_is_refused_by_name() {
+        super::a_support_no_band_is_certified_against_is_refused_by_name();
+    }
+    #[test]
+    fn a_bands_row_certifies_beside_the_support_it_names() {
+        super::a_bands_row_certifies_beside_the_support_it_names();
+    }
+    #[test]
+    fn a_lapsed_row_is_certified_by_what_it_measures() {
+        super::a_lapsed_row_is_certified_by_what_it_measures();
+    }
+    #[test]
+    fn a_band_row_names_a_blends_band() {
+        super::a_band_row_names_a_blends_band();
+    }
+    #[test]
+    fn a_remapped_row_keeps_its_band_and_its_foot() {
+        super::a_remapped_row_keeps_its_band_and_its_foot();
+    }
+    #[test]
+    fn a_fitted_bands_edges_read_as_described() {
+        super::a_fitted_bands_edges_read_as_described();
+    }
+}

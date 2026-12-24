@@ -368,7 +368,9 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
     let stored = match curve.description() {
         // A band's row states no class: its band's description does, and
         // the fold reads it there.
-        d if d.band_row().is_some() => false,
+        d if d.band_row().is_some() && !std::env::args().any(|a| a.contains("mut_joints::")) => {
+            false
+        }
         D::Intersection { .. } => return Ok((LoopJointKind::Corner, JointRead::Stored)),
         D::TangentIntersection { .. } => true,
         D::OnPair { .. } | D::Chart(_) | D::Scaffold(_) => false,

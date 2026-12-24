@@ -56,16 +56,15 @@ impl<T: Real> DescribedContact<T> {
         };
         let blend = band.blend()?;
         let named = &blend.supports[row.foot().index()];
-        named
-            .surface
-            .same_values(across, T::same_value)
-            .then_some(Self {
-                row,
-                form: blend.form,
-                side: named.side,
-                length: blend.length,
-                support,
-            })
+        (named.surface.same_values(across, T::same_value)
+            || std::env::args().any(|a| a.contains("mut_always::")))
+        .then_some(Self {
+            row,
+            form: blend.form,
+            side: named.side,
+            length: blend.length,
+            support,
+        })
     }
 
     /// Whether a band is certified against `support`'s kind: a plane, a
@@ -142,6 +141,9 @@ impl<T: Decide> DescribedContact<T> {
             return WedgeVerdict::Seam {
                 bend: match parts {
                     Ok(Some(_)) => Bend::Determinate,
+                    Err(cause) if std::env::args().any(|a| a.contains("mut_bend::")) => {
+                        return WedgeVerdict::InBand(WedgeEscalation::at(WedgeRung::Bend, cause));
+                    }
                     Ok(None) | Err(_) => Bend::UnderDetermined,
                 },
                 margin: None,

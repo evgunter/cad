@@ -619,3 +619,276 @@ fn a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
         "{refused:?}"
     );
 }
+
+mod mut_always {
+    #[test]
+    fn tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse() {
+        super::tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse();
+    }
+    #[test]
+    fn each_piece_of_a_split_edge_reads_the_description() {
+        super::each_piece_of_a_split_edge_reads_the_description();
+    }
+    #[test]
+    fn a_caps_joints_and_the_demanded_description_are_the_bands() {
+        super::a_caps_joints_and_the_demanded_description_are_the_bands();
+    }
+    #[test]
+    fn a_moved_and_a_mirrored_band_still_names_its_supports() {
+        super::a_moved_and_a_mirrored_band_still_names_its_supports();
+    }
+    #[test]
+    fn a_replaced_support_leaves_its_edge_to_the_measure() {
+        super::a_replaced_support_leaves_its_edge_to_the_measure();
+    }
+    #[test]
+    fn an_offset_of_a_support_refuses_and_names_the_blend() {
+        super::an_offset_of_a_support_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn a_blend_of_the_fillets_own_edges_leaves_them() {
+        super::a_blend_of_the_fillets_own_edges_leaves_them();
+    }
+    #[test]
+    fn a_band_is_restated_where_a_glue_keeps_another_record() {
+        super::a_band_is_restated_where_a_glue_keeps_another_record();
+    }
+    #[test]
+    fn a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
+        super::a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend();
+    }
+}
+
+mod mut_describe {
+    #[test]
+    fn tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse() {
+        super::tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse();
+    }
+    #[test]
+    fn each_piece_of_a_split_edge_reads_the_description() {
+        super::each_piece_of_a_split_edge_reads_the_description();
+    }
+    #[test]
+    fn a_caps_joints_and_the_demanded_description_are_the_bands() {
+        super::a_caps_joints_and_the_demanded_description_are_the_bands();
+    }
+    #[test]
+    fn a_moved_and_a_mirrored_band_still_names_its_supports() {
+        super::a_moved_and_a_mirrored_band_still_names_its_supports();
+    }
+    #[test]
+    fn a_replaced_support_leaves_its_edge_to_the_measure() {
+        super::a_replaced_support_leaves_its_edge_to_the_measure();
+    }
+    #[test]
+    fn an_offset_of_a_support_refuses_and_names_the_blend() {
+        super::an_offset_of_a_support_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn a_blend_of_the_fillets_own_edges_leaves_them() {
+        super::a_blend_of_the_fillets_own_edges_leaves_them();
+    }
+    #[test]
+    fn a_band_is_restated_where_a_glue_keeps_another_record() {
+        super::a_band_is_restated_where_a_glue_keeps_another_record();
+    }
+    #[test]
+    fn a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
+        super::a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend();
+    }
+}
+
+mod mut_join {
+    #[test]
+    fn tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse() {
+        super::tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse();
+    }
+    #[test]
+    fn each_piece_of_a_split_edge_reads_the_description() {
+        super::each_piece_of_a_split_edge_reads_the_description();
+    }
+    #[test]
+    fn a_caps_joints_and_the_demanded_description_are_the_bands() {
+        super::a_caps_joints_and_the_demanded_description_are_the_bands();
+    }
+    #[test]
+    fn a_moved_and_a_mirrored_band_still_names_its_supports() {
+        super::a_moved_and_a_mirrored_band_still_names_its_supports();
+    }
+    #[test]
+    fn a_replaced_support_leaves_its_edge_to_the_measure() {
+        super::a_replaced_support_leaves_its_edge_to_the_measure();
+    }
+    #[test]
+    fn an_offset_of_a_support_refuses_and_names_the_blend() {
+        super::an_offset_of_a_support_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn a_blend_of_the_fillets_own_edges_leaves_them() {
+        super::a_blend_of_the_fillets_own_edges_leaves_them();
+    }
+    #[test]
+    fn a_band_is_restated_where_a_glue_keeps_another_record() {
+        super::a_band_is_restated_where_a_glue_keeps_another_record();
+    }
+    #[test]
+    fn a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
+        super::a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend();
+    }
+}
+
+mod mut_joints {
+    #[test]
+    fn tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse() {
+        super::tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse();
+    }
+    #[test]
+    fn each_piece_of_a_split_edge_reads_the_description() {
+        super::each_piece_of_a_split_edge_reads_the_description();
+    }
+    #[test]
+    fn a_caps_joints_and_the_demanded_description_are_the_bands() {
+        super::a_caps_joints_and_the_demanded_description_are_the_bands();
+    }
+    #[test]
+    fn a_moved_and_a_mirrored_band_still_names_its_supports() {
+        super::a_moved_and_a_mirrored_band_still_names_its_supports();
+    }
+    #[test]
+    fn a_replaced_support_leaves_its_edge_to_the_measure() {
+        super::a_replaced_support_leaves_its_edge_to_the_measure();
+    }
+    #[test]
+    fn an_offset_of_a_support_refuses_and_names_the_blend() {
+        super::an_offset_of_a_support_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn a_blend_of_the_fillets_own_edges_leaves_them() {
+        super::a_blend_of_the_fillets_own_edges_leaves_them();
+    }
+    #[test]
+    fn a_band_is_restated_where_a_glue_keeps_another_record() {
+        super::a_band_is_restated_where_a_glue_keeps_another_record();
+    }
+    #[test]
+    fn a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
+        super::a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend();
+    }
+}
+
+mod mut_glue {
+    #[test]
+    fn tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse() {
+        super::tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse();
+    }
+    #[test]
+    fn each_piece_of_a_split_edge_reads_the_description() {
+        super::each_piece_of_a_split_edge_reads_the_description();
+    }
+    #[test]
+    fn a_caps_joints_and_the_demanded_description_are_the_bands() {
+        super::a_caps_joints_and_the_demanded_description_are_the_bands();
+    }
+    #[test]
+    fn a_moved_and_a_mirrored_band_still_names_its_supports() {
+        super::a_moved_and_a_mirrored_band_still_names_its_supports();
+    }
+    #[test]
+    fn a_replaced_support_leaves_its_edge_to_the_measure() {
+        super::a_replaced_support_leaves_its_edge_to_the_measure();
+    }
+    #[test]
+    fn an_offset_of_a_support_refuses_and_names_the_blend() {
+        super::an_offset_of_a_support_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn a_blend_of_the_fillets_own_edges_leaves_them() {
+        super::a_blend_of_the_fillets_own_edges_leaves_them();
+    }
+    #[test]
+    fn a_band_is_restated_where_a_glue_keeps_another_record() {
+        super::a_band_is_restated_where_a_glue_keeps_another_record();
+    }
+    #[test]
+    fn a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
+        super::a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend();
+    }
+}
+
+mod mut_support {
+    #[test]
+    fn tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse() {
+        super::tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse();
+    }
+    #[test]
+    fn each_piece_of_a_split_edge_reads_the_description() {
+        super::each_piece_of_a_split_edge_reads_the_description();
+    }
+    #[test]
+    fn a_caps_joints_and_the_demanded_description_are_the_bands() {
+        super::a_caps_joints_and_the_demanded_description_are_the_bands();
+    }
+    #[test]
+    fn a_moved_and_a_mirrored_band_still_names_its_supports() {
+        super::a_moved_and_a_mirrored_band_still_names_its_supports();
+    }
+    #[test]
+    fn a_replaced_support_leaves_its_edge_to_the_measure() {
+        super::a_replaced_support_leaves_its_edge_to_the_measure();
+    }
+    #[test]
+    fn an_offset_of_a_support_refuses_and_names_the_blend() {
+        super::an_offset_of_a_support_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn a_blend_of_the_fillets_own_edges_leaves_them() {
+        super::a_blend_of_the_fillets_own_edges_leaves_them();
+    }
+    #[test]
+    fn a_band_is_restated_where_a_glue_keeps_another_record() {
+        super::a_band_is_restated_where_a_glue_keeps_another_record();
+    }
+    #[test]
+    fn a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
+        super::a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend();
+    }
+}
+
+mod mut_demand {
+    #[test]
+    fn tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse() {
+        super::tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse();
+    }
+    #[test]
+    fn each_piece_of_a_split_edge_reads_the_description() {
+        super::each_piece_of_a_split_edge_reads_the_description();
+    }
+    #[test]
+    fn a_caps_joints_and_the_demanded_description_are_the_bands() {
+        super::a_caps_joints_and_the_demanded_description_are_the_bands();
+    }
+    #[test]
+    fn a_moved_and_a_mirrored_band_still_names_its_supports() {
+        super::a_moved_and_a_mirrored_band_still_names_its_supports();
+    }
+    #[test]
+    fn a_replaced_support_leaves_its_edge_to_the_measure() {
+        super::a_replaced_support_leaves_its_edge_to_the_measure();
+    }
+    #[test]
+    fn an_offset_of_a_support_refuses_and_names_the_blend() {
+        super::an_offset_of_a_support_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn a_blend_of_the_fillets_own_edges_leaves_them() {
+        super::a_blend_of_the_fillets_own_edges_leaves_them();
+    }
+    #[test]
+    fn a_band_is_restated_where_a_glue_keeps_another_record() {
+        super::a_band_is_restated_where_a_glue_keeps_another_record();
+    }
+    #[test]
+    fn a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
+        super::a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend();
+    }
+}

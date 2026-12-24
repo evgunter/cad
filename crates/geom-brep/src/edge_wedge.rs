@@ -571,7 +571,9 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
         };
         // A settled class the band's description states is stored as the
         // band's row, whatever the class.
-        if let Some(described) = &self.described {
+        if let Some(described) = &self.described
+            && !std::env::args().any(|a| a.contains("mut_demand::"))
+        {
             return Ok(crate::MustCarryDescription::Intrinsic(
                 crate::EdgeDescriptionSpec::Intersection {
                     pair,
