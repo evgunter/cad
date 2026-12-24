@@ -67,12 +67,8 @@ geom_core::decisions! {
         Center,
         /// The two axes are parallel.
         AxisParallel,
-        /// A stretch between two cuts has a length.
-        CoverPiece,
         /// Two stretches abut.
         CoverAbut,
-        /// A junction is within a rim's extent.
-        InExtent,
         /// Which of two cuts comes first.
         CoverOrder,
         /// Which side a rider leaves the seam to.
@@ -83,6 +79,24 @@ geom_core::decisions! {
         RimAxisSense,
         /// A point is on the seam.
         CoverOnLocus,
+    }
+}
+
+geom_core::decisions! {
+    /// The rim's readings that no site raises: an undecided one is taken
+    /// as an answer, so the family has no question.
+    pub enum RimWedgeUnraisedRead {
+        /// A stretch between two cuts has a length: undecided, the two cuts
+        /// are one place on the locus and no stretch lies between them.
+        CoverPiece,
+    }
+}
+
+geom_core::decisions! {
+    /// Where on a rim the touch along it runs.
+    pub enum TouchExtentRead {
+        /// A junction's end is within a stretch of the touch.
+        InExtent,
     }
 }
 
@@ -240,7 +254,7 @@ pub(crate) enum RimRouting {
 ///
 /// # Errors
 ///
-/// [`Indeterminate`] naming the rim-identity predicate that landed in
+/// [`Escalation`] naming the rim-identity predicate that landed in
 /// the band.
 pub(crate) fn shared_rim<T: Decide>(
     a: &Body<T>,
@@ -248,7 +262,7 @@ pub(crate) fn shared_rim<T: Decide>(
     b: &Body<T>,
     fb: FaceKey,
     band: Band,
-) -> Result<Option<(Rim<T>, geom_core::MarginDiag)>, Indeterminate> {
+) -> Result<Option<(Rim<T>, geom_core::MarginDiag)>, Escalation<RimWedgeRead>> {
     rims(a, fa, b, fb, Answering::First, band)
 }
 
@@ -264,7 +278,7 @@ pub(crate) fn rim_exists<T: Decide>(
     b: &Body<T>,
     fb: FaceKey,
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, Escalation<RimWedgeRead>> {
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     rims(a, fa, b, fb, Answering::Any, band).map(|rim| rim.is_some())
 }
@@ -277,7 +291,7 @@ fn rims<T: Decide>(
     fb: FaceKey,
     answering: Answering,
     band: Band,
-) -> Result<Option<(Rim<T>, geom_core::MarginDiag)>, Indeterminate> {
+) -> Result<Option<(Rim<T>, geom_core::MarginDiag)>, Escalation<RimWedgeRead>> {
     // A pair decided one answers whatever another pair read: the ladder
     // whose answer is a pair decided one.
     let bs = face_boundary_circles(b, fb);
@@ -285,7 +299,7 @@ fn rims<T: Decide>(
         .into_iter()
         .flat_map(|ra| bs.iter().map(move |&rb| (ra, rb)));
     climb(answering, pairs, |(ra, rb)| {
-        Rung::of_reading(same_circle(ra, rb, band).map(|one| one.map(|margin| (ra, margin))))
+        Rung::of_asked(same_circle(ra, rb, band).map(|one| one.map(|margin| (ra, margin))))
     })
     .into_reading()
 }
@@ -300,7 +314,7 @@ fn same_circle<T: Decide>(
     ra: Rim<T>,
     rb: Rim<T>,
     band: Band,
-) -> Result<Option<geom_core::MarginDiag>, Indeterminate> {
+) -> Result<Option<geom_core::MarginDiag>, Escalation<RimWedgeRead>> {
     match read_identity(
         [
             (RimWedgeRead::Radius, Margin::of(ra.radius() - rb.radius())),
@@ -400,8 +414,12 @@ pub(crate) enum Departure {
 /// construction it was asked about, a fault.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum RimUnread {
-    /// A margin the band does not decide.
-    InBand(Indeterminate),
+    /// A reading of this module's the band does not decide.
+    InBand(Escalation<RimWedgeRead>),
+    /// A margin of another reader that the band does not decide: a face's
+    /// containment door at a piece's midpoint, or the meeting of a face's
+    /// edge with the rim.
+    ReaderInBand(ReaderMargin),
     /// A face's containment door gave a piece's midpoint no verdict and
     /// read no margin.
     Unplaced {
@@ -414,6 +432,25 @@ pub(crate) enum RimUnread {
     Fault(&'static str),
 }
 
+/// **A margin that another reader could not decide for the rim's**: a face's
+/// containment door, placing a touch piece's midpoint, or the reader of two
+/// edges' meetings, on a face's edge and the rim. Those readers' readings are
+/// of families that ask other questions elsewhere, so what fixes this one's is
+/// where it was asked. Its field is this module's, and only
+/// [`RimUnread::of_door`] and [`crossings`] fill it, from the reader's own
+/// refusal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ReaderMargin {
+    diag: Indeterminate,
+}
+
+impl ReaderMargin {
+    /// The reading.
+    pub(crate) fn reading(self) -> Indeterminate {
+        self.diag
+    }
+}
+
 /// Why a face's containment door placed a piece's midpoint nowhere, on
 /// no margin ([`RimUnread::Unplaced`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -424,9 +461,26 @@ pub(crate) enum Unplaced {
     Door(ContainError),
 }
 
-impl From<Indeterminate> for RimUnread {
-    fn from(diag: Indeterminate) -> Self {
-        Self::InBand(diag)
+impl From<Escalation<RimWedgeRead>> for RimUnread {
+    fn from(why: Escalation<RimWedgeRead>) -> Self {
+        Self::InBand(why)
+    }
+}
+
+impl RimUnread {
+    /// The containment door's refusal of a piece's midpoint on `side`'s
+    /// face, by its standing ([`ContainError::refusal`]): a margin is a
+    /// reading in band, the rest leave the piece unplaced.
+    fn of_door(side: PairSide, refusal: ContainError) -> Self {
+        match refusal.refusal() {
+            Ok(geom_core::ladder::Refusal::Margin(diag)) => {
+                Self::ReaderInBand(ReaderMargin { diag })
+            }
+            _ => Self::Unplaced {
+                side,
+                why: Unplaced::Door(refusal),
+            },
+        }
     }
 }
 
@@ -537,7 +591,7 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(
         // between them.
         if !matches!(
             crate::validate::decide(
-                RimWedgeRead::CoverPiece,
+                RimWedgeUnraisedRead::CoverPiece,
                 Margin::of((s1 - s0) * scale),
                 band
             ),
@@ -586,7 +640,7 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(
                 // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
                 let abut = climb(Answering::Any, [(ahi, blo), (alo, bhi)], |(x, y)| {
                     let gap = (rim.point_at(x) - rim.point_at(y)).norm();
-                    Rung::decide(RimWedgeRead::CoverAbut, Margin::of(gap), band, |d| {
+                    Rung::asked(RimWedgeRead::CoverAbut, Margin::of(gap), band, |d| {
                         (d.sign == geom_core::Sign::Zero).then_some(x)
                     })
                 })
@@ -657,7 +711,7 @@ pub(crate) enum OnTouch {
 
 impl<T: Decide> Touch<T> {
     /// **Where `p`, a point decided on `rim`, lies against the touch**
-    /// (`RimWedgeRead::InExtent`, metered along the rim): inside a
+    /// (`TouchExtentRead::InExtent`, metered along the rim): inside a
     /// stretch, where the touch stops, or off it.
     ///
     /// # Errors
@@ -668,26 +722,29 @@ impl<T: Decide> Touch<T> {
         rim: Rim<T>,
         p: Point3<T>,
         band: Band,
-    ) -> Result<OnTouch, Indeterminate> {
+    ) -> Result<OnTouch, Escalation<TouchExtentRead>> {
         use geom_core::Sign::{Positive, Zero};
         let tau = geom::conic_period::<T>().length();
         let at = locus_param(rim, p);
         let meter = |m: T| {
-            crate::validate::decide(RimWedgeRead::InExtent, Margin::of(m * rim.radius()), band)
+            crate::validate::decide(
+                TouchExtentRead::InExtent,
+                Margin::of(m * rim.radius()),
+                band,
+            )
         };
         let (mut inside, mut starts, mut stops) = (Vec::new(), Vec::new(), Vec::new());
         let mut point = false;
         for &(lo, hi, rides) in &self.pieces {
             // A stretch all the way round has no end of its own.
-            if meter(tau - (hi - lo)).map_err(Escalation::erased)? == Zero {
+            if meter(tau - (hi - lo))? == Zero {
                 inside.push(rides);
                 continue;
             }
             let past = at - lo - tau * ((at - lo) / tau).floor();
-            let from_start = meter(past).map_err(Escalation::erased)?;
-            let to_stop = meter(hi - lo - past).map_err(Escalation::erased)?;
-            let at_start =
-                from_start == Zero || meter(tau - past).map_err(Escalation::erased)? == Zero;
+            let from_start = meter(past)?;
+            let to_stop = meter(hi - lo - past)?;
+            let at_start = from_start == Zero || meter(tau - past)? == Zero;
             match (at_start, from_start, to_stop) {
                 (true, _, Zero) => {
                     starts.push(rides);
@@ -728,15 +785,18 @@ impl<T: Decide> Touch<T> {
 ///
 /// # Errors
 ///
-/// [`Indeterminate`] where a difference lands in the band.
-fn sort_params<T: Decide>(params: &mut Vec<T>, scale: T, band: Band) -> Result<(), Indeterminate> {
+/// [`Escalation`] where a difference lands in the band.
+fn sort_params<T: Decide>(
+    params: &mut Vec<T>,
+    scale: T,
+    band: Band,
+) -> Result<(), Escalation<RimWedgeRead>> {
     let mut out: Vec<T> = Vec::with_capacity(params.len());
     for &p in params.iter() {
         let mut at = out.len();
         for (i, &q) in out.iter().enumerate() {
             // question-mark: not-a-search — sort_params is a sort, which needs every comparison.
-            if crate::validate::decide(RimWedgeRead::CoverOrder, Margin::of((p - q) * scale), band)
-                .map_err(Escalation::erased)?
+            if crate::validate::decide(RimWedgeRead::CoverOrder, Margin::of((p - q) * scale), band)?
                 == geom_core::Sign::Negative
             {
                 at = i;
@@ -817,11 +877,7 @@ impl<T: Decide> FaceOnLocus<T> {
             // inside, and is the rung's last read; the start's own refusal is an `and_then`, not a
             // `?`.
             let covers = inside(s - lo).and_then(|lo_in| Ok(lo_in && inside(hi - s)?));
-            Rung::of_reading(
-                covers
-                    .map(|covers| covers.then_some(sign))
-                    .map_err(Escalation::erased),
-            )
+            Rung::of_asked(covers.map(|covers| covers.then_some(sign)))
         };
         let rides = self
             .rides
@@ -886,7 +942,6 @@ fn contains<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
     band: Band,
 ) -> Result<Option<bool>, RimUnread> {
-    let unread = |why| RimUnread::Unplaced { side, why };
     let held = crate::held::Held::in_band(p);
     let read = match placement_on_carrier(body, face, held, band).map(|(at, _, _)| at) {
         Ok(read) => read,
@@ -896,14 +951,7 @@ fn contains<T: geom_brep::ScalarLanes>(
         // boundary curve outside its envelope.
         Err(ContainError::ArcEndClearOfCorners(_)) => return Ok(None),
         Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
-        // Any other refusal, by its standing ([`ContainError::refusal`]):
-        // a margin is the escalation, the rest leave the piece unread.
-        Err(e) => {
-            return Err(match e.refusal() {
-                Ok(geom_core::ladder::Refusal::Margin(diag)) => diag.into(),
-                _ => unread(Unplaced::Door(e)),
-            });
-        }
+        Err(e) => return Err(RimUnread::of_door(side, e)),
     };
     match read {
         CurvedPlacement::Trim(Some(FaceContainment::In)) => Ok(Some(true)),
@@ -917,7 +965,10 @@ fn contains<T: geom_brep::ScalarLanes>(
         CurvedPlacement::Trim(Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_))) => {
             Ok(None)
         }
-        CurvedPlacement::Trim(None) => Err(unread(Unplaced::Trim)),
+        CurvedPlacement::Trim(None) => Err(RimUnread::Unplaced {
+            side,
+            why: Unplaced::Trim,
+        }),
     }
 }
 
@@ -959,8 +1010,7 @@ fn reach_as<T: geom::StoresFoot>(
             // traversal decided square to it has no direction to read.
             // question-mark: not-a-search — reach reads every arc's traversal.
             let sign: geom_core::Sign =
-                crate::validate::decide_nonzero(RimWedgeRead::RimTraversal, Margin::of(cos), band)
-                    .map_err(geom_core::Escalation::erased)?
+                crate::validate::decide_nonzero(RimWedgeRead::RimTraversal, Margin::of(cos), band)?
                     .into();
             // The arc's span in the rim's own sense: from where the
             // traversal against the rim's tangent says it starts.
@@ -996,7 +1046,7 @@ fn curve_sense<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
     rim: Rim<T>,
     band: Band,
-) -> Result<geom_core::Sign, Indeterminate> {
+) -> Result<geom_core::Sign, Escalation<RimWedgeRead>> {
     match curve.carrier() {
         geom::Curve3::Circle(the_circle) => {
             let frame = the_circle.frame();
@@ -1006,7 +1056,6 @@ fn curve_sense<T: Decide>(
                 Margin::of(axis.dot(rim.axis().get())),
                 band,
             )
-            .map_err(Escalation::erased)
         }
         _ => Ok(geom_core::Sign::Positive),
     }
@@ -1018,12 +1067,12 @@ fn curve_sense<T: Decide>(
 ///
 /// # Errors
 ///
-/// The distance's [`Indeterminate`] in band.
+/// The distance's [`Escalation`] in band.
 pub(crate) fn on_rim<T: Decide>(
     rim: Rim<T>,
     p: Point3<T>,
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, Escalation<RimWedgeRead>> {
     let (h, rho) = geom::Line {
         origin: rim.center(),
         dir: rim.axis(),
@@ -1031,8 +1080,7 @@ pub(crate) fn on_rim<T: Decide>(
     .height_and_distance(p);
     let off = (h.powi(2) + (rho - rim.radius()).powi(2)).sqrt();
     Ok(
-        crate::validate::decide(RimWedgeRead::CoverOnLocus, Margin::of(off), band)
-            .map_err(Escalation::erased)?
+        crate::validate::decide(RimWedgeRead::CoverOnLocus, Margin::of(off), band)?
             == geom_core::Sign::Zero,
     )
 }
@@ -1044,12 +1092,12 @@ pub(crate) fn on_rim<T: Decide>(
 ///
 /// # Errors
 ///
-/// The identity's [`Indeterminate`] in band.
+/// The identity's [`Escalation`] in band.
 pub(crate) fn circle_is_rim<T: Decide>(
     circle: geom::Circle<T>,
     rim: Rim<T>,
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, Escalation<RimWedgeRead>> {
     let Some(of) = rim_of(&geom::Curve3::Circle(circle)) else {
         return Ok(false);
     };
@@ -1059,8 +1107,9 @@ pub(crate) fn circle_is_rim<T: Decide>(
 /// **Where an edge meets the rim strictly inside itself**, as any two
 /// edges' meetings are read ([`crate::census::meet_unlogged_past`]), the rim
 /// a span of its whole turn: `None` where the reader reached a limit of its
-/// own ([`geom_brep::curve_pair::MeetKind::Unread`]). Where it refuses and the
-/// two are shown to stand apart everywhere, they do not meet.
+/// own ([`geom_brep::curve_pair::MeetKind::Unread`]). Where it leaves the
+/// question open and the two are shown to stand apart everywhere, they do not
+/// meet.
 ///
 /// A meeting at an end of the edge is left to its reader: an end on the
 /// rim is read by its own distance ([`on_rim`]). One at the rim's seam,
@@ -1068,7 +1117,7 @@ pub(crate) fn circle_is_rim<T: Decide>(
 ///
 /// # Errors
 ///
-/// A meeting in band ([`RimUnread::InBand`]), and a fault of the reader.
+/// A meeting in band ([`RimUnread::ReaderInBand`]), and a fault of the reader.
 fn crossings<T: geom::StoresFoot>(
     curve: &geom_brep::EdgeCurve<T>,
     rim: Rim<T>,
@@ -1080,18 +1129,24 @@ fn crossings<T: geom::StoresFoot>(
         &Span::new(curve.carrier(), curve.params()),
         &Span::new(&whole, Locus::<T>::period()),
         Some((&[], rim.axis().get())),
+        crate::census::MeetingAsked::Whole,
         band,
     );
-    let met = match met {
-        Ok(met) => met,
-        Err(_) if !unread => return Ok(Some(Vec::new())),
-        Err(refusal) => {
-            return match refusal.fault.kind() {
-                MeetKind::Escalated(diag) | MeetKind::Touch(diag) => Err(diag.into()),
-                MeetKind::Unread(_) => Ok(None),
-                MeetKind::Fault { what } => Err(RimUnread::Fault(what)),
-            };
-        }
+    let open = match &met {
+        Ok(met) => met.undecided,
+        Err(refusal) => Some(refusal.fault),
+    };
+    if let (true, Some(fault)) = (unread, open) {
+        return match fault.kind() {
+            MeetKind::Escalated(diag) | MeetKind::Touch(diag) => {
+                Err(RimUnread::ReaderInBand(ReaderMargin { diag }))
+            }
+            MeetKind::Unread(_) => Ok(None),
+            MeetKind::Fault { what } => Err(RimUnread::Fault(what)),
+        };
+    }
+    let Ok(met) = met else {
+        return Ok(Some(Vec::new()));
     };
     let inside = |m: &Meeting<T>| match m.on_a {
         Hit::On { .. } => Some(m.point),
@@ -1106,7 +1161,7 @@ pub(crate) fn rides<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
     rim: Rim<T>,
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, Escalation<RimWedgeRead>> {
     match curve.carrier() {
         geom::Curve3::Circle(circle) => {
             same_circle(Rim::of_circle(circle), rim, band).map(|one| one.is_some())
@@ -1506,7 +1561,11 @@ mod redfirst {
     /// margins owes, stated in BAND UNITS so it means the same thing at
     /// every ε the matrix runs. `shared_rim` reads circles off face
     /// boundaries, which no unit fixture in this crate can mint.
-    fn rim_identity(ra: &Rim<f64>, rb: &Rim<f64>, band: Band) -> Result<bool, Indeterminate> {
+    fn rim_identity(
+        ra: &Rim<f64>,
+        rb: &Rim<f64>,
+        band: Band,
+    ) -> Result<bool, Escalation<RimWedgeRead>> {
         same_circle(*ra, *rb, band).map(|one| one.is_some())
     }
 
@@ -1525,7 +1584,7 @@ mod redfirst {
             5.06 + (b.zero() + b.escalate()) * 0.5,
         );
         match rim_identity(&base, &in_band, b) {
-            Err(d) => assert_eq!(d.predicate, Some(RimWedgeRead::Radius.erased())),
+            Err(d) => assert_eq!(d.decision(), RimWedgeRead::Radius),
             Ok(v) => panic!("in-band must escalate, not answer {v}"),
         }
         let definite = circle([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.06 + b.escalate() * 1e6);
@@ -1546,7 +1605,7 @@ mod redfirst {
             5.06,
         );
         match rim_identity(&base, &in_band, b) {
-            Err(d) => assert_eq!(d.predicate, Some(RimWedgeRead::Center.erased())),
+            Err(d) => assert_eq!(d.decision(), RimWedgeRead::Center),
             Ok(v) => panic!("in-band must escalate, not answer {v}"),
         }
         let definite = circle([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.06);
@@ -1955,7 +2014,7 @@ mod arc_end_rows {
         assert!(
             matches!(
                 contains((&body, cap, PairSide::First), q, narrow),
-                Err(RimUnread::InBand(ref d)) if is_straddle(d)
+                Err(RimUnread::ReaderInBand(ref r)) if is_straddle(&r.reading())
             ),
             "the band's parting escalates: {:?}",
             contains((&body, cap, PairSide::First), q, narrow)
@@ -1981,7 +2040,7 @@ mod arc_end_rows {
         ));
         let got = departures(&body, cap, &block.body, block.top_face, rim, narrow);
         assert!(
-            matches!(got, Err(RimUnread::InBand(ref d)) if is_straddle(d)),
+            matches!(got, Err(RimUnread::ReaderInBand(ref r)) if is_straddle(&r.reading())),
             "the touch piece at the arc's end escalates: {got:?}"
         );
     }
@@ -2143,7 +2202,7 @@ mod boundary_midpoint_rows {
             "{what}: a midpoint on the boundary is not placed, never `NoEdge`"
         );
         assert!(
-            matches!(got[1], Err(RimUnread::InBand(Indeterminate { predicate: Some(p), .. })) if p == predicate),
+            matches!(got[1], Err(RimUnread::ReaderInBand(r)) if r.reading().predicate == Some(predicate)),
             "{what}: a midpoint in the band escalates on `{predicate}`, got {:?}",
             got[1]
         );
@@ -2230,10 +2289,9 @@ mod boundary_midpoint_rows {
             assert!(
                 matches!(
                     run,
-                    Err(RimUnread::InBand(Indeterminate {
-                        predicate: Some(read),
-                        ..
-                    })) if read == RimWedgeRead::CoverOrder.erased()),
+                    Err(RimUnread::InBand(r))
+                        if r.decision() == RimWedgeRead::CoverOrder
+                ),
                 "alpha {alpha}: at the run's K the piece escalates, got {run:?}"
             );
         }

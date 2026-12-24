@@ -76,11 +76,15 @@ pub(crate) use crate::combine::boolean_op_label;
 vocabulary! {
     /// The profile editor's add-loop choices: the templates a loop
     /// starts as (`crate::drafts::template_steps`) — one complete-loop
-    /// step, a circle or a rectangle, or a chain of verbs to edit.
+    /// step, a circle, an ellipse or a rectangle, or a chain of verbs to edit.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub(crate) enum ShapeKind {
         /// A circle.
         Circle = "circle",
+        /// A whole ellipse. *Not yet:* beside another loop it draws and
+        /// the profile refuses it, naming the pair
+        /// (`work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`).
+        Ellipse = "ellipse",
         /// A centred rectangle.
         Rectangle = "rectangle",
         /// A chain of authoring verbs — the whole PATHS vocabulary.

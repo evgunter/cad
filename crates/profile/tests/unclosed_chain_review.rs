@@ -5,7 +5,7 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::print_stderr)]
 
 use geom_core::{Arc2, ArcSweep, Point2, Tol};
-use profile::path::prefix::{Prefix, drawable_prefix};
+use profile::path::prefix::{Curved, Prefix, drawable_prefix};
 use profile::path::program::{replay_open_recording, replay_recording};
 use profile::structure::{Piece, PieceRole};
 use profile::{ArcData, ArcSide, ReplayErrorKind, Step, Target, TipState};
@@ -313,7 +313,10 @@ fn legs(p: &Prefix) -> Vec<Leg> {
             piece: p.structure.pieces[k],
             from: vertices[k],
             to: vertices[(k + 1) % vertices.len()],
-            arc: arcs[k],
+            arc: arcs[k].map(|curve| match curve {
+                Curved::Arc(arc) => arc,
+                Curved::Ellipse(e) => panic!("no chain here draws an ellipse arc: {e:?}"),
+            }),
         })
         .collect()
 }
