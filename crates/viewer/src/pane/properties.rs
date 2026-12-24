@@ -393,7 +393,7 @@ impl ViewerBehavior<'_> {
     fn relations_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
         let doc = self.session.doc();
         let related =
-            crate::relations::relations(doc, &doc.read_index(), node, self.session.part_files());
+            crate::relations::relations(doc, doc.read_index(), node, self.session.part_files());
         // Aimed over the document the rows are drawn from, so a row
         // offers the button exactly where it shows the read; a value
         // gesture's scratch shares the committed graph, whose door the
@@ -741,7 +741,7 @@ impl ViewerBehavior<'_> {
                 format!(
                     "{} = {} ({} cop{plural})",
                     crate::nodes::spelled_var(&row.label),
-                    crate::props::variable_label(self.session.committed_doc(), row.body.id()),
+                    row.body,
                     row.copies
                 ),
             )

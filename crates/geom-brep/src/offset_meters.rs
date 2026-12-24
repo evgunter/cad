@@ -166,29 +166,21 @@ use crate::shape_operator::FundamentalForms;
 /// the refusal names the numbers, so that consumer will know.
 pub const OFFSET_METER_LADDER: [usize; 2] = [16, 64];
 
-/// The two offset meters: each is one decision, a clearance that passes
-/// on a positive margin (D4 ¶1 (i)), and this is its closed type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Meter {
-    /// [`offset_normal_floor`]: is the chart normal bounded away from
-    /// degeneracy?
-    NormalFloor,
-    /// [`offset_curvature_headroom`]: does `|d|` stay inside the fold
-    /// radius on the side the face bends toward?
-    CurvatureHeadroom,
+geom_core::decisions! {
+    /// The two offset meters: each is one decision, a clearance that
+    /// passes on a positive margin (D4 ¶1 (i)), and this is its closed
+    /// type.
+    pub enum Meter {
+        /// [`offset_normal_floor`]: is the chart normal bounded away from
+        /// degeneracy?
+        NormalFloor,
+        /// [`offset_curvature_headroom`]: does `|d|` stay inside the fold
+        /// radius on the side the face bends toward?
+        CurvatureHeadroom,
+    }
 }
 
 impl Meter {
-    /// The predicate name the meter's classification carries into its
-    /// escalation's payload.
-    #[must_use]
-    pub const fn predicate(self) -> &'static str {
-        match self {
-            Self::NormalFloor => "offset_normal_floor",
-            Self::CurvatureHeadroom => "offset_curvature_headroom",
-        }
-    }
-
     /// The meter's decision: its lever, the size its margin measures,
     /// and what it passes on. A definite refusal read over a body at
     /// rest is still the lever's: the stored description's base and
@@ -582,8 +574,10 @@ pub fn patch_regularity(cells: &[PatchCell]) -> PatchRegularity {
 pub fn offset_normal_floor(reg: &PatchRegularity, band: Band) -> Result<(), MeterError> {
     let meter = Meter::NormalFloor;
     let margin = Margin::over_lever_down(reg.floor, reg.speed_lever().get());
-    let decided = decide_reported(meter.predicate(), margin, band)
-        .map_err(|source| MeterError::Escalated { meter, source })?;
+    let decided = decide_reported(meter, margin, band).map_err(|source| MeterError::Escalated {
+        meter,
+        source: source.erased(),
+    })?;
     match Refused::of(decided, band) {
         None => Ok(()),
         Some(verdict) => Err(MeterError::NormalFloor {
@@ -1505,8 +1499,12 @@ pub enum MeterResult {
 /// ambiguity band or is refused.
 pub fn offset_curvature_headroom(coll: &PatchCollapse, band: Band) -> Result<(), MeterError> {
     let meter = Meter::CurvatureHeadroom;
-    let decided = decide_reported(meter.predicate(), Margin::of(coll.headroom), band)
-        .map_err(|source| MeterError::Escalated { meter, source })?;
+    let decided = decide_reported(meter, Margin::of(coll.headroom), band).map_err(|source| {
+        MeterError::Escalated {
+            meter,
+            source: source.erased(),
+        }
+    })?;
     match Refused::of(decided, band) {
         None => Ok(()),
         Some(verdict) => Err(MeterError::CurvatureHeadroom {
@@ -1582,7 +1580,7 @@ mod tests {
             source: Indeterminate {
                 margin,
                 band: band(),
-                predicate: Some(meter.predicate()),
+                predicate: Some(meter.key()),
                 terminal_sliver: false,
             },
         }
