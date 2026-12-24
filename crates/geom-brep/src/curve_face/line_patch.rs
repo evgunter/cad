@@ -32,7 +32,8 @@
 //!   the region, so no point of it is on the line; or every along-line
 //!   coefficient is decided past the band behind the span's start or
 //!   ahead of its end (`SplineFaceRead::PastTheEnd`).
-//! - **At most one crossing** where the residuals' gradients lie in
+//! - **At most one crossing** where the map to the two residuals is shown
+//!   one-to-one, in either of two ways. Where the residuals' gradients lie in
 //!   cones apart (`LinePatchRead::Cone`): the hulls of the quotient-rule
 //!   numerators `w·∂N − N·∂w` (the gradient times `w²`, whose sign it is
 //!   since `w > 0`), met over every part, bound each gradient to a box,
@@ -51,6 +52,21 @@
 //!   integral of `det(∇r₁(s), ∇r₂(t))`, every integrand of the boxes' one
 //!   sign. The map is one-to-one on the region, and the sign is
 //!   `d·(S_u × S_v)` there, the crossing's incidence.
+//!   Or where the partials turn together (`LinePatchRead::Turning`). With
+//!   `J` the matrix of the two gradients and `B` any fixed one that turns
+//!   the residuals' plane onto the chart's, `J·B` is read entry by entry
+//!   over the parts, each a Bernstein form of its own, and shown definite:
+//!   `xᵀ·J·B·x` is of one sign for every `x ≠ 0`. Two points that the map
+//!   sends to one value have a chord `e = B·x` along which `∫ J·e = 0`,
+//!   yet `xᵀ·∫ J·B·x` is of that sign. So the map is one-to-one, and
+//!   `det J` has the sign of `det B`, since a definite matrix's
+//!   determinant is positive. On a chart whose two directions run nearly
+//!   along each other (a screw's wall, whose sections and helices meet at
+//!   about the angle that it climbs at), the cones of the gradients are
+//!   apart only where neither turns by that angle. A region so small may be
+//!   narrower than the band, and nothing would read a crossing in it. The
+//!   two turn together there, and this test asks only that they turn by
+//!   less than a right angle or so.
 //! - **Exactly one** where, one-to-one, the image of the region's
 //!   boundary under `(r₁, r₂)` winds round the origin, read by the parity
 //!   of a ray from it ([`boundary_parity`]): the boundary's rows (each
@@ -130,7 +146,7 @@ use geom::NurbsSurface;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, prove};
 use geom_core::spline::pieces::binomial;
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
 use crate::pcurve_cache::spline_incidence::{Cell, Control, Cut, Fraction};
@@ -141,6 +157,8 @@ geom_core::decisions! {
     pub enum LinePatchRead {
         /// A region is one-to-one onto the residuals' plane.
         Cone,
+        /// The partials of a region turn together.
+        Turning,
         /// A boundary row's side of the parity ray.
         Winding,
         /// A crossing is placed within the band along the line.
@@ -405,6 +423,17 @@ impl<T: Real> Form<T> {
         Self { du, dv, c }
     }
 
+    /// The same form's coefficients at one degree more along `u`
+    /// (`along_u`) or `v`.
+    fn elevated(&self, along_u: bool) -> Self {
+        let one = Self {
+            du: usize::from(along_u),
+            dv: usize::from(!along_u),
+            c: vec![T::one(); 2],
+        };
+        self.times(&one)
+    }
+
     /// The product's coefficients, of the degrees' sums: each the sum of
     /// the factors' products weighted by binomials, over the product's.
     fn times(&self, other: &Self) -> Self {
@@ -628,20 +657,40 @@ impl<T: Decide> Walk<T> {
         })
     }
 
+    /// The incidence of a region shown one-to-one by either test (module
+    /// docs): the cone test, which asks less of a region whose partials
+    /// change length, or the turning test, which asks less of one whose
+    /// partials turn together.
+    fn one_to_one(&self, region: &Region<T>) -> Option<Sign> {
+        let Frame { n1, n2, .. } = self.frame;
+        let parts: Vec<[Form<T>; 4]> = region
+            .parts
+            .iter()
+            .map(|part| self.gradients(part, [n1, n2]))
+            .collect();
+        Self::cones_apart(&parts).or_else(|| Self::turn_together(&parts))
+    }
+
+    /// The boxes of four numbers read off every part's forms.
+    fn boxes<const N: usize>(
+        parts: &[[Form<T>; 4]],
+        of: impl Fn(&[Form<T>; 4]) -> [Vec<T>; N],
+    ) -> Option<[(T, T); N]> {
+        let mut boxes: [Option<(T, T)>; N] = [None; N];
+        for forms in parts {
+            for (b, values) in boxes.iter_mut().zip(of(forms)) {
+                *b = Some(joined(*b, hull(values.into_iter())?));
+            }
+        }
+        let read: Vec<(T, T)> = boxes.into_iter().collect::<Option<_>>()?;
+        read.try_into().ok()
+    }
+
     /// **The cone test** (module docs): the sign of the corner
     /// determinants of the gradient boxes met over every part, where every
     /// one is proved that sign.
-    fn one_to_one(&self, region: &Region<T>) -> Option<Sign> {
-        let Frame { n1, n2, .. } = self.frame;
-        let mut boxes: [Option<(T, T)>; 4] = [None; 4];
-        for part in &region.parts {
-            for (k, b) in self.gradient_boxes(part, [n1, n2])?.into_iter().enumerate() {
-                boxes[k] = Some(joined(boxes[k], b));
-            }
-        }
-        let [Some(a_u), Some(a_v), Some(b_u), Some(b_v)] = boxes else {
-            return None;
-        };
+    fn cones_apart(parts: &[[Form<T>; 4]]) -> Option<Sign> {
+        let [a_u, a_v, b_u, b_v] = Self::boxes(parts, |f| f.each_ref().map(|f| f.c.clone()))?;
         let mut sign = None;
         for au in [a_u.0, a_u.1] {
             for av in [a_v.0, a_v.1] {
@@ -663,12 +712,57 @@ impl<T: Decide> Walk<T> {
         sign
     }
 
-    /// The boxes of one cell's quotient-rule numerators, `w²·∂rᵢ` along
-    /// `u` and `v`, for `n₁` then `n₂`: `[n₁ u, n₁ v, n₂ u, n₂ v]`. A
-    /// part's derivatives are over its own unit parameters, so each box is
-    /// scaled by the part's rectangle into the chart's parameters, the
-    /// one scale every part's gradients are read at.
-    fn gradient_boxes(&self, cell: &Cell<T>, normals: [Vec3<T>; 2]) -> Option<[(T, T); 4]> {
+    /// **The turning test** (module docs): the sign of `det B`, where `J·B`
+    /// is shown definite over every part.
+    fn turn_together(parts: &[[Form<T>; 4]]) -> Option<Sign> {
+        let middle = |k: usize| {
+            let all = parts.iter().flat_map(|f| &f[k].c);
+            let (n, sum) = all.fold((0.0, 0.0), |(n, sum), x| {
+                (n + 1.0, sum + x.middle().unwrap_or(f64::NAN))
+            });
+            sum / n
+        };
+        // `B`: the adjugate of the middle over the size of its
+        // determinant, so that `J·B` is near the identity or its negative.
+        // Any numbers are as sound.
+        let [a, b, c, d] = [0, 1, 2, 3].map(middle);
+        let size = (a * d - b * c).abs();
+        let back = [d / size, -b / size, -c / size, a / size];
+        if !back.iter().all(|x| x.is_finite()) {
+            return None;
+        }
+        let [p, q, r, s] = back.map(T::from_place);
+        let proved = |x: T| prove(LinePatchRead::Turning, Margin::sign_of(x)).ok();
+        let sign = proved(p * s - q * r).filter(|s| *s != Sign::Zero)?;
+        // The symmetric part of `J·B`, twice its last entry, on
+        // coefficients of one degree: read entry by entry, what the two
+        // partials turn by alike cancels in the last.
+        let [xx, yy, xy] = Self::boxes(parts, |[a, b, c, d]| {
+            let (a, b) = (a.elevated(true).c, b.elevated(false).c);
+            let (c, d) = (c.elevated(true).c, d.elevated(false).c);
+            let each = |f: &dyn Fn(usize) -> T| (0..a.len()).map(f).collect::<Vec<T>>();
+            [
+                each(&|k| a[k] * p + b[k] * r),
+                each(&|k| c[k] * q + d[k] * s),
+                each(&|k| a[k] * q + b[k] * s + c[k] * p + d[k] * r),
+            ]
+        })?;
+        let least = match (proved(xx.0), proved(yy.0), proved(xx.1), proved(yy.1)) {
+            (Some(Sign::Positive), Some(Sign::Positive), ..) => xx.0 * yy.0,
+            (.., Some(Sign::Negative), Some(Sign::Negative)) => xx.1 * yy.1,
+            _ => return None,
+        };
+        let four = T::integer(4);
+        let definite = |x: T| proved(four * least - x.powi(2)) == Some(Sign::Positive);
+        (definite(xy.0) && definite(xy.1)).then_some(sign)
+    }
+
+    /// One cell's quotient-rule numerators, `w²·∂rᵢ` along `u` and `v`,
+    /// for `n₁` then `n₂`: `[n₁ u, n₁ v, n₂ u, n₂ v]`. A part's
+    /// derivatives are over its own unit parameters, so each is scaled by
+    /// the part's rectangle into the chart's parameters, the one scale
+    /// every part's gradients are read at.
+    fn gradients(&self, cell: &Cell<T>, normals: [Vec3<T>; 2]) -> [Form<T>; 4] {
         let (pu, pv) = (self.pu, self.pv);
         // Weights scaled to at most one, so each numerator is at most the
         // gradient over the cell.
@@ -684,25 +778,24 @@ impl<T: Decide> Walk<T> {
         };
         let w = form(&|h| h[3]);
         let [u0, u1, v0, v1] = cell.rect;
-        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — Walk::gradient_boxes:
-        //   a part's width scales its numerator boxes into chart parameters, a place lifted into T
+        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — Walk::gradients:
+        //   a part's width scales its numerators into chart parameters, a place lifted into T
         let scale = [
             T::from_computed(1.0 / (u1 - u0)),
             T::from_computed(1.0 / (v1 - v0)),
         ];
-        let mut out = Vec::with_capacity(4);
-        for n in normals {
+        let of = |n: Vec3<T>, along_u: bool| {
             let r = form(&|h| n.x * h[0] + n.y * h[1] + n.z * h[2]);
-            for (k, along_u) in [true, false].into_iter().enumerate() {
-                let g = w
-                    .times(&r.derivative(along_u))
-                    .less(&r.times(&w.derivative(along_u)));
-                let (lo, hi) = hull(g.c.into_iter())?;
-                // A positive scale keeps each hull's order.
-                out.push((lo * scale[k], hi * scale[k]));
+            let mut g = w
+                .times(&r.derivative(along_u))
+                .less(&r.times(&w.derivative(along_u)));
+            for c in &mut g.c {
+                *c = *c * scale[usize::from(!along_u)];
             }
-        }
-        out.try_into().ok()
+            g
+        };
+        let [n1, n2] = normals;
+        [of(n1, true), of(n1, false), of(n2, true), of(n2, false)]
     }
 
     /// The along-line coefficients' least and greatest, over every part.
@@ -1109,39 +1202,178 @@ pub fn read_measured<T: Decide>(
     band: Band,
     measure: &mut Measure,
 ) -> Result<Vec<PatchCrossing<T>>, PatchRefusal<T>> {
-    let o = line.origin;
-    let about = Vec3::new(o.x, o.y, o.z);
-    let Some(Cut { cells, pu, pv }) = Cut::<T>::of(chart, about) else {
-        return Err(PatchRefusal::Whole(MeetFault::Unsupported {
-            pose: "a spline chart that does not cut to Bézier cells",
-        }));
+    let Some(Cut { cells, pu, pv }) = Cut::<T>::of(chart, about(line)) else {
+        return Err(uncut());
     };
-    let domain = cells.iter().fold(
-        [
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-        ],
-        |d, c| {
-            [
-                d[0].min(c.rect[0]),
-                d[1].max(c.rect[1]),
-                d[2].min(c.rect[2]),
-                d[3].max(c.rect[3]),
-            ]
+    let start = cells.clone();
+    walk(
+        line,
+        span,
+        Cells {
+            start,
+            cut: cells,
+            degrees: (pu, pv),
         },
+        chart,
+        band,
+        measure,
+    )
+}
+
+/// **[`read`] on `surface`'s chart, by what is known of it**: a screw's
+/// wall is read over the parts of it that its flat section leaves within
+/// the band of the line
+/// ([`geom::surfaces::screw_fit::ScrewNet::near_line`]), each the stored
+/// net's own cell read as any other is. The rest is proved past the band
+/// from the line, which is what the walk's own first test would read of
+/// it. Any other chart is walked whole, and so is a wall whose section
+/// does not answer, which is reported.
+///
+/// # Errors
+///
+/// As [`read`]'s, and a surface with no spline chart.
+pub fn read_on<T: Decide>(
+    line: &geom::Line<T>,
+    span: (T, T),
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<Vec<PatchCrossing<T>>, PatchRefusal<T>> {
+    read_on_measured(line, span, surface, band, &mut Measure::default())
+}
+
+/// [`read_on`], counting what it cost into `measure`.
+///
+/// # Errors
+///
+/// As [`read_on`]'s.
+pub fn read_on_measured<T: Decide>(
+    line: &geom::Line<T>,
+    span: (T, T),
+    surface: &geom::Surface<T>,
+    band: Band,
+    measure: &mut Measure,
+) -> Result<Vec<PatchCrossing<T>>, PatchRefusal<T>> {
+    let Some(chart) = surface.spline_chart() else {
+        return Err(PatchRefusal::Whole(MeetFault::Desync));
+    };
+    if let Some(near) = near_parts(line, span, surface, band) {
+        let cells = Cells::about_parts(chart, about(line), &near).ok_or_else(uncut)?;
+        return walk(line, span, cells, chart, band, measure);
+    }
+    geom::surfaces::screw::screw_took_general_route(surface, "a line across a face");
+    read_measured(line, span, chart, band, measure)
+}
+
+/// The parts of a screw's wall that may lie within the band of the line
+/// over `span`; `None` on any other surface, and where the section does
+/// not say.
+fn near_parts<T: Decide>(
+    line: &geom::Line<T>,
+    span: (T, T),
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Option<Vec<(usize, usize)>> {
+    let net = surface.approx()?.screw_net()?;
+    let read = |x: T| x.structure_ends().map(Interval::from);
+    let (o, d) = (line.origin, line.dir.get());
+    let origin = Point3::new(read(o.x)?, read(o.y)?, read(o.z)?);
+    let dir = Vec3::new(read(d.x)?, read(d.y)?, read(d.z)?);
+    let (a, b) = (span.0.structure_ends()?, span.1.structure_ends()?);
+    // A point whose foot lies past an end by more than the band is clear
+    // of the span. Twice it leaves room for a direction that is unit to
+    // rounding.
+    let within = band.escalate();
+    let over = (
+        a.lo().min(b.lo()) - 2.0 * within,
+        a.hi().max(b.hi()) + 2.0 * within,
     );
+    net.near_line((origin, dir), over, within)
+}
+
+/// The point that a chart's cells are held about.
+fn about<T: Real>(line: &geom::Line<T>) -> Vec3<T> {
+    line.origin - Point3::origin()
+}
+
+/// The refusal of a chart that does not cut.
+fn uncut<T>() -> PatchRefusal<T> {
+    PatchRefusal::Whole(MeetFault::Unsupported {
+        pose: "a spline chart that does not cut to Bézier cells",
+    })
+}
+
+/// **What a walk reads**: the cells that it starts from, and the cut that
+/// a region grown about a crossing is restricted from, which holds every
+/// cell beside one of those.
+struct Cells<T> {
+    start: Vec<Cell<T>>,
+    cut: Vec<Cell<T>>,
+    degrees: (usize, usize),
+}
+
+impl<T: Decide> Cells<T> {
+    /// The cells of `parts`, each its place along `u` and along `v`, and
+    /// those beside them: a cell is grown by half its size each way, on
+    /// even knots within the cells next to it.
+    fn about_parts(
+        chart: &NurbsSurface<T>,
+        centre: Vec3<T>,
+        parts: &[(usize, usize)],
+    ) -> Option<Self> {
+        let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
+        let (nu, nv) = (ku.runs().count() - 1, kv.runs().count() - 1);
+        let beside = |k: usize, n: usize| k.saturating_sub(1)..(k + 2).min(n);
+        let with: std::collections::BTreeSet<(usize, usize)> = parts
+            .iter()
+            .flat_map(|&(i, j)| beside(i, nu).flat_map(move |a| beside(j, nv).map(move |b| (a, b))))
+            .collect();
+        let mut start = Vec::with_capacity(parts.len());
+        let mut cut = Vec::with_capacity(with.len());
+        for part in with {
+            let cell = Cell::of_chart(chart, centre, part)?;
+            if parts.binary_search(&part).is_ok() {
+                start.push(cell.clone());
+            }
+            cut.push(cell);
+        }
+        Some(Self {
+            start,
+            cut,
+            degrees: (ku.degree(), kv.degree()),
+        })
+    }
+}
+
+/// The walk of [`read`] over `cells` of `chart`.
+fn walk<T: Decide>(
+    line: &geom::Line<T>,
+    span: (T, T),
+    cells: Cells<T>,
+    chart: &NurbsSurface<T>,
+    band: Band,
+    measure: &mut Measure,
+) -> Result<Vec<PatchCrossing<T>>, PatchRefusal<T>> {
+    let Cells {
+        start,
+        cut,
+        degrees: (pu, pv),
+    } = cells;
+    let (Some(ku), Some(kv)) = (
+        chart.knot_values_u().breakpoint_values(),
+        chart.knot_values_v().breakpoint_values(),
+    ) else {
+        return Err(uncut());
+    };
     let walk = Walk {
         frame: Frame::of(line),
         span,
         pu,
         pv,
         band,
-        cut: cells.clone(),
-        domain,
+        cut,
+        domain: [ku[0], ku[ku.len() - 1], kv[0], kv[kv.len() - 1]],
     };
-    let mut stack: Vec<Cell<T>> = cells.into_iter().rev().collect();
+    let mut stack: Vec<Cell<T>> = start.into_iter().rev().collect();
     let mut claims: Vec<[f64; 4]> = Vec::new();
     let (mut found, mut unread) = (Vec::new(), Vec::new());
     let mut visits = 0usize;

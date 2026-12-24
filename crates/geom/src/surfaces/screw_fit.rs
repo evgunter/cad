@@ -55,6 +55,7 @@
 //! interval arithmetic, whatever the scalar.
 
 mod contact;
+mod line;
 mod measure;
 mod span;
 
