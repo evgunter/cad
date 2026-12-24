@@ -45,17 +45,17 @@ fn rectangle(left: f64, right: f64, half: f64) -> AuthoredNode {
 fn two_solids() -> (Recorder, RecipeNodeId, RecipeNodeId) {
     let mut r = Recorder::new();
     let [first, middle, last] = [1.0, 1.1, 1.0].map(|right| r.insert(rectangle(-1.0, right, 1.0)));
-    let up = |profile: RecipeNodeId| LoftSection {
+    let up = |profile: RecipeNodeId, height: f64| LoftSection {
         id: None,
         profile: profile.into(),
         station: vec![StationMove::Slide {
             along: Axis3::Z,
-            by: len(0.5 * scale()),
+            by: len(height * scale()),
         }],
     };
     let loft = r.insert(Node::Loft {
         first: first.into(),
-        then: vec![up(middle), up(last)],
+        then: vec![up(middle, 0.5), up(last, 1.0)],
         v_degree: Formula::count(2),
         first_id: None,
     });
@@ -186,38 +186,42 @@ fn a_store_serves_a_familys_need() {
     }
 }
 
-/// **An instance needs what its part's product was built from needed**,
-/// its shell's 2 where the product is a copy of the shell, and 1 where the
-/// shell stands beside the product, which the instance holds none of. A
-/// run at 1 over that one is served the instance and reports the same.
-///
-/// Mutants: an instance that reports its own node's need alone reports 1 for
-/// the first; one that reports the part's whole run reports 2 for the
-/// second.
-#[test]
-fn an_instance_needs_what_its_parts_product_needed() {
+/// What a host of one instance of `part` with the product `product`
+/// reports at 2, and then at 1 over that run, which is served it.
+fn instanced(part: ProfileDoc, product: RecipeNodeId) -> [(u32, [u32; 1]); 2] {
     let tol = Tol::witness();
-    let (part, needs_2, needs_1) = two_shells();
     let mut store = crate::fixture::resolver::PartStore::default();
-    let refs = [needs_2, needs_1]
-        .map(|product| store.insert(crate::fixture::place(part.clone(), product).0, tol));
+    let doc_ref = store.insert(crate::fixture::place(part, product).0, tol);
     let resolved = crate::fixture::resolver::with_resolver(store);
     let at = |factor| EvalOptions {
         resolver: resolved.resolver.clone(),
         ..times(factor)
     };
-    std::thread::scope(|scope| {
-        for (doc_ref, need) in refs.into_iter().zip([2, 1]) {
-            let at = &at;
-            scope.spawn(move || {
-                let doc = ProfileDoc::empty_derived("needing-part-host", tol);
-                let (doc, instance) = insert(doc, crate::fixture::mated_instance(doc_ref));
-                let doc = crate::fixture::assemble_world_copies(doc);
-                let fresh = run(&doc, None, &at(2));
-                assert_eq!(needs(&fresh, [instance]), (need, [need]));
-                let carried = run(&doc, Some(&fresh), &at(1));
-                assert_eq!(needs(&carried, [instance]), (need, [need]));
-            });
-        }
-    });
+    let doc = ProfileDoc::empty_derived("needing-part-host", tol);
+    let (doc, instance) = insert(doc, crate::fixture::mated_instance(doc_ref));
+    let doc = crate::fixture::assemble_world_copies(doc);
+    let fresh = run(&doc, None, &at(2));
+    let served = run(&doc, Some(&fresh), &at(1));
+    assert_eq!(served.reused, served.order.len(), "every node is served");
+    [&fresh, &served].map(|ev| needs(ev, [instance]))
+}
+
+/// **An instance needs what its part's product was built from needed**: 2
+/// where the product is a copy of the shell that needs it.
+///
+/// Mutant: an instance that reports its own node's need alone reports 1.
+#[test]
+fn an_instance_needs_what_its_parts_product_needed() {
+    let (part, needs_2, _) = two_shells();
+    assert_eq!(instanced(part, needs_2), [(2, [2]); 2]);
+}
+
+/// **What stands beside a part's product is none of an instance's need**:
+/// the part builds the shell that needs 2, and its product is the other.
+///
+/// Mutant: an instance that reports its part's whole run reports 2.
+#[test]
+fn an_instance_needs_nothing_of_what_stands_beside_its_parts_product() {
+    let (part, _, needs_1) = two_shells();
+    assert_eq!(instanced(part, needs_1), [(1, [1]); 2]);
 }
