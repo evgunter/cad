@@ -434,6 +434,10 @@ it, and answers where they meet.
 - **A stretch with one meeting is that meeting.** With none or several
   it escalates, since between two meetings in one stretch the curves are
   never clearly apart, and they might as well be one run.
+  A meeting names what its stretch took in beside its own point: a span's
+  far end, or a place where the curves cross or come nearest
+  (`Meetings::joined`). So a reader that excuses a meeting, as the vertex
+  that two edges share, sees where it would excuse a fold or a crossing.
 - **A touch is an arc and not a point.** Two curves that touch stay
   within the band for a while. The answer gives a point and the arc.
   Whether the curves cross there, and on which side of each the other

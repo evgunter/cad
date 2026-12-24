@@ -31,15 +31,19 @@ lines drawn, none got through). That is luck of the neighbours, and
 `validate::judge_joints` says that it leaves the retrace to the pair pass:
 *"an overlap the simplicity pass has already refused"*.
 
-**2. A crossing inside a meeting is not told.** Two arcs that meet at a vertex
-in a cusp, on circles that nearly touch from inside, run within ε of each other
-for 0.03 to 0.33 m and cross in it. `seg` reads the crossing at its place. The
-instance gives one meeting, at the shared vertex. The rows are the eight of
-`a_cusp_on_near_concentric_carriers_refuses_its_crossing`
-(`crates/profile/tests/rejections.rs`), and one of
-`a_compound_joint_escalates_only_where_its_readings_disagree`. At `f64`,
-`judge_joints` and `judge_opposite` pass all eight, so **a pass that excuses
-the meeting at the shared vertex accepts them.**
+**A leg folded back so that its far end is within the zero of the one before it
+is said**: that end is in the meeting's `joined`
+(`a_line_folded_back_along_its_neighbour_is_not_the_joint_alone`). What is not
+said is a run that stops short of either's end, two legs that lie within ε for a
+while and then part.
+
+**2. A crossing inside a meeting is told.** Two arcs that meet at a vertex in a
+cusp, on circles that nearly touch from inside, run within ε of each other for
+0.03 to 0.33 m and cross in it. `seg` reads the crossing at its place. The pose
+offers that crossing beside the joint, and the pair refuses, or its meeting names
+the crossing in `joined`
+(`crates/geom-brep/src/curve_pair/pose.rs`, "A root at a found meeting"). A caller
+excuses a shared vertex only where its meeting took in nothing.
 
 ## Owed
 
@@ -56,6 +60,6 @@ spans first stand clear:
 side at the joint is `judge_joints`' reading today, and there must not be two:
 one asks the other.
 
-**Closes when** the differential lists no `StretchAsAPoint`, a folded leg of
-lines and one of arcs is refused by its own pair, and the eight cusps refuse
-through the instance.
+**Closes when** a meeting says how far it runs, on which side of each other the
+two are at its ends, and a leg that lies along the one before it for a while is
+refused by its own pair.

@@ -27,7 +27,7 @@ fn err(p: &profile::Profile<f64>) -> ProfileError {
 const KNOWN: plane::Known = &[
     (
         "a_compound_joint_escalates_only_where_its_readings_disagree",
-        plane::Shows::These(&["SegEscalates", "StretchAsAPoint"]),
+        plane::Shows::These(&["SegEscalates", "StretchNamesWhatItTookIn"]),
     ),
     (
         "a_cusp_on_near_concentric_carriers_refuses_its_crossing",
@@ -54,6 +54,7 @@ const KNOWN: plane::Known = &[
     (
         "near_concentric_arcs_read_their_tangency_on_each_carrier",
         plane::Shows::These(&[
+            "InstanceRefuses geom_brep::MeetRead::PairGap",
             "InstanceRefuses geom_brep::MeetRead::Stretch",
             "InstanceRefuses geom_brep::SpanRead::EndChord",
         ]),

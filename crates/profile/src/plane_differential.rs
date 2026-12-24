@@ -82,6 +82,7 @@ fn fuzzed<T: Lane>((source, draw, may_refuse): (&str, Draw, f64), n: usize) {
             Ok(Some(Difference::SegEscalates)) => "seg escalates",
             Ok(Some(Difference::SegTouchesPastAnArcsEnd)) => "seg touches past an arc's end",
             Ok(Some(Difference::OneStretchNamedElsewhere)) => "one stretch, named elsewhere",
+            Ok(Some(Difference::StretchNamesWhatItTookIn)) => "a stretch that says so",
             Ok(Some(Difference::StretchAsAPoint)) => "a stretch as a point",
             Ok(Some(Difference::KindLeftOpen)) => "a kind left open",
             Ok(Some(Difference::AnEndOwnsTheMeeting)) => "an end owns the meeting",

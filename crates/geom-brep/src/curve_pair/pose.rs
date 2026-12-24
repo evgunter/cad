@@ -794,38 +794,53 @@
 //!
 //! # A root at a found meeting
 //!
-//! **A found meeting accounts for the root at it, and for no other.** Two
-//! circles that nearly share a centre stay within the zero of each other for
-//! centimetres, and can cross inside that stretch: with centres 1.7e-8 m apart
-//! and radii of a metre, 0.24 m from where they come nearest. So an end can be
-//! within the zero of the other span far from every root, and the spans change
-//! sides at a root that the end does not stand at.
+//! **A found meeting accounts for the root at it, and for no other**, where the
+//! pair is given as in one plane ([`Coplanarity::Given`]). Two circles that
+//! nearly share a centre stay within the zero of each other for centimetres, and
+//! can cross inside that stretch: with centres 1.7e-8 m apart and radii of a
+//! metre, 0.24 m from where they come nearest. So an end can be within the zero
+//! of the other span far from every root, and the spans change sides at a root
+//! that the end does not stand at.
 //!
 //! **A root is at another place of the pair where it stands within the zero of
-//! the flatter circle's tangent there**: a chord too shallow to be told from a
-//! touch. A chord `c` stands `c²/2r` off the tangent at its end, and on the
-//! first circle `c² = 2r₁²(1 − cos Δ)`, `Δ` the angle between. (The rounder
-//! circle leaves its tangent sooner, and by that alone a sliver within the zero
-//! would be two crossings in one order of the pair and a touch in the other.)
-//! Every root of two circles that is at no found meeting is offered, solved for
-//! by itself. Where a meeting is at one, the other is its reflection. The pair is a touch where
-//! an extreme is within the zero and the roots are at the extreme.
+//! the flatter conic's tangent there**: a chord too shallow to be told from a
+//! touch. A chord `c` of a circle stands `c²/2r` off the tangent at its end, and
+//! on the first circle `c² = 2r₁²(1 − cos Δ)`, `Δ` the angle between. (The
+//! rounder circle leaves its tangent sooner, and by that alone a sliver within
+//! the zero would be two crossings in one order of the pair and a touch in the
+//! other.)
 //!
-//! An offered root that is on both spans is a meeting beside the found one.
-//! Where the spans stay within the band between the two, they are two meetings
-//! in one stretch, which escalates (`MeetRead::Stretch`, C5). Where it is off
-//! a span it is none, so a cusp whose arcs only touch, or whose crossing is
-//! behind its joint, is one meeting.
+//! **What is offered beside the found meetings:**
 //!
-//! **A line and a conic need no such reading**, a line being its own tangent.
-//! It holds of the conic's too. Let `J` be a found meeting `h`
-//! from the line, `h` within the zero, and `X` the root on its side of the
-//! extremes. The conic is convex, so from `J` to `X` it runs on the line's side
-//! of its tangent at `J`: at `X` that tangent is at a height from `0` to `h`
-//! over the line, and `X` is no farther from it than that. From an extreme
-//! within the zero the same holds of both roots. **Two ellipses in one plane,
-//! and an ellipse and a circle, divide nothing out**: the subdivision offers
-//! every root, whatever the ends found.
+//! - **where the curves have no root**, by the sign of the extreme that comes
+//!   nearest: nothing. The residual runs one way from a found meeting to that
+//!   extreme, so where the extreme is within the zero the meeting's stretch
+//!   takes it in;
+//! - **where the roots are at an extreme within the zero**, a touch by the
+//!   above: the extreme. A leg folded back over its neighbour is this where the
+//!   lens between them is shallow, its far crossing one with the touch, and the
+//!   touch then stands away from the joint;
+//! - **else** every root that is at no found meeting. Where a meeting is at one,
+//!   the other is its reflection.
+//!
+//! **Two ellipses, and an ellipse and a circle, divide nothing out**: the
+//! subdivision offers every root, whatever the ends found. Each found meeting
+//! then takes away the root nearest it, where that is at it
+//! ([`beside_the_found`]), and a touch whose crossings are not at it is offered
+//! as those ([`cut_deep`]).
+//!
+//! An offered place on both spans is a meeting beside the found one. Where a run
+//! joins it to that, the meeting says that its stretch took the place in
+//! (`Meetings::joined`), and where the two are two meetings of one stretch the
+//! pair escalates (`MeetRead::Stretch`, C5). Off a span it is none, so a cusp
+//! whose arcs only touch, or whose crossing is behind its joint, is one meeting.
+//!
+//! **Over a box the roots are as wide as the rounding over the angle they cross
+//! at**, and one that cannot be told from the found meeting is offered: the pair
+//! refuses (`MeetRead::PairGap`) where its middle would answer.
+//!
+//! **A pair read as in one plane ([`Coplanarity::Read`]) is offered no touch.**
+//! Its readers take a meeting as a point, and excuse none.
 //!
 //! # A root past a span's end
 //!
@@ -1010,8 +1025,8 @@
 //!
 //! **At a touch** (`EdgePairPose::TouchZero`), for a line and a conic read level
 //! and for two circles in one plane whose roots are at the extreme ("A root at a
-//! found meeting"), whichever and however many meetings are
-//! found: the distance at an extreme is proved within the zero, and the other
+//! found meeting", which offers the extreme to a pair given in one plane),
+//! whichever and however many meetings are found: the distance at an extreme is proved within the zero, and the other
 //! extreme is past it. A pair on the carriers within `e` of each other lies to
 //! one side of that extreme, `R` monotone between, so the walk to it is the one
 //! of "A root past a span's end" with the extreme for `ρ`, bounded as there: every
@@ -4241,8 +4256,9 @@ enum Owed<'c, T: geom_core::Real> {
 /// **The roots still owed** (module docs, "The spans' ends, and deflation"),
 /// `known` the meetings already found, each at `angle` on the conic, and
 /// `touches` whether the pair is within the zero at an extreme that reads so far
-/// off in the plane, at an angle, and its roots are one with that extreme. None is owed at a touch, nor where a meeting is
-/// found on each side of the extremes. A side that is left open
+/// off in the plane, at an angle, and its roots are one with that extreme. None
+/// is owed at a touch, nor by their sides where a meeting is found on each side
+/// of the extremes. A side that is left open
 /// (`EdgePairPose::RootSide`) parts nothing, and the root is offered.
 fn owed<'c, T: Decide>(
     r: &Range<T>,

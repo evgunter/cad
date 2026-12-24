@@ -269,7 +269,10 @@ pub struct Meetings<T: geom_core::Real> {
     ///
     /// **A reader that excuses a meeting, as the vertex that two edges share,
     /// excuses these too, and reads them first.** Empty for a meeting that is
-    /// no more than its point.
+    /// no more than its point, so a pair at a shared vertex is that vertex alone
+    /// only where this is. Filled for every pair, and the census and the other
+    /// readers in space do not read it: each takes a meeting as a point. A
+    /// reader that moves onto [`InOnePlane`] reads it.
     pub joined: Box<[(usize, Meeting<T>)]>,
 }
 

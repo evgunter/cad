@@ -109,8 +109,13 @@ pub enum Difference {
     /// names a point of it, `seg` the carriers' and the instance the end that is
     /// on it.
     OneStretchNamedElsewhere,
+    /// `seg` reads an overlap, or a crossing in a stretch where the instance has
+    /// a meeting that is not at it, and the instance names what that meeting's
+    /// stretch took in (`Meetings::joined`). Neither is wrong, and a pass that
+    /// excuses the meeting reads that it excuses more.
+    StretchNamesWhatItTookIn,
     /// `seg` reads an overlap, or a crossing in a stretch where the instance
-    /// has a meeting that is not at it. `seg` is right: the run is longer than a
+    /// has a meeting that is not at it, and says no more of. `seg` is right: the run is longer than a
     /// point, or the segments cross in it, and the meeting does not say so
     /// (`work/ovoid/a-meeting-does-not-say-how-far-its-stretch-runs.md`).
     StretchAsAPoint,
@@ -194,6 +199,9 @@ enum Said {
     Points(Vec<(P, Kind)>),
     /// They share a run of positive length.
     Run,
+    /// They meet at these points, and a stretch of one took in more than its
+    /// point.
+    Beside(Vec<(P, Kind)>),
     /// It refuses.
     Undecided(Option<geom_core::Predicate>),
 }
@@ -232,12 +240,17 @@ fn by_the_instance<T: Lane>(
             _ => None,
         }),
         Ok(met) if met.shares_a_run() => Said::Run,
-        Ok(met) => Said::Points(
-            met.points
-                .iter()
+        Ok(met) => {
+            let points = met.points.iter();
+            let points = points
                 .map(|m| ((m.point.x.mid(), m.point.y.mid()), m.kind.into()))
-                .collect(),
-        ),
+                .collect();
+            if met.joined.is_empty() {
+                Said::Points(points)
+            } else {
+                Said::Beside(points)
+            }
+        }
     }
 }
 
@@ -468,8 +481,15 @@ const SEG_REACHES: f64 = 2.002;
 /// **Whether a crossing `chord` from a meeting stands apart from it**: past
 /// `zero` from the tangent there of the flatter of the two, `chord²/2r`. Short
 /// of that the two are one, a chord too shallow to be told from a touch; and so
-/// is any beside a line, which is its own tangent.
-fn a_crossing_apart(pair: [Shape; 2], chord: f64, zero: f64) -> bool {
+/// is any beside a line, which is its own tangent. Two circles that touch from
+/// inside to their own rounding, `slack`, do not cross, wherever the root of
+/// that rounding puts it.
+fn a_crossing_apart(pair: [Shape; 2], chord: f64, (zero, slack): (f64, f64)) -> bool {
+    if let [Shape::Arc { c, r, .. }, Shape::Arc { c: d, r: q, .. }] = pair
+        && (far(c, d) - (r - q).abs()).abs() <= slack
+    {
+        return false;
+    }
     let bend = pair.map(|s| match s {
         Shape::Line(..) => 0.0,
         Shape::Arc { r, .. } => 1.0 / r,
@@ -565,7 +585,14 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
             .map(|&(p, _)| less(p, origin))
             .collect::<Vec<_>>()
     };
+    let (met, stretch) = match met {
+        Said::Beside(m) => (Said::Points(m), Difference::StretchNamesWhatItTookIn),
+        met => (met, Difference::StretchAsAPoint),
+    };
     match (seg, met) {
+        (Said::Beside(_), _) | (_, Said::Beside(_)) => {
+            unreachable!("`seg` names no stretch, and the instance's is taken apart above")
+        }
         (Said::Undecided(_), Said::Undecided(_)) => Ok(None),
         (_, Said::Undecided(why)) => Ok(Some(Difference::InstanceRefuses(why))),
         (Said::Undecided(_), Said::Points(m)) if m.is_empty() => {
@@ -583,7 +610,7 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
             }
         }
         (Said::Run, Said::Run) => Ok(None),
-        (Said::Run, Said::Points(m)) if !m.is_empty() => Ok(Some(Difference::StretchAsAPoint)),
+        (Said::Run, Said::Points(m)) if !m.is_empty() => Ok(Some(stretch)),
         (Said::Run, Said::Points(_)) => wrong("seg reads an overlap and the instance none"),
         (Said::Points(c), Said::Run) => {
             let Some(ends) = overlap([s, o], (escalate, zero + slack)) else {
@@ -646,8 +673,8 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                         }
                         let found = if other.iter().any(|&q| held(p, q)) {
                             let crosses = seg_alone && crosses.contains(&p);
-                            if crosses && a_crossing_apart([s, o], nearest, zero + slack) {
-                                Difference::StretchAsAPoint
+                            if crosses && a_crossing_apart([s, o], nearest, (zero + slack, slack)) {
+                                stretch
                             } else {
                                 Difference::OneStretchNamedElsewhere
                             }
@@ -702,8 +729,10 @@ pub fn judge_ray<T: Lane>(r: &RayAsRead<T>, band: Band) -> Result<Option<RayDiff
         (None, Said::Undecided(_)) => Ok(None),
         (None, _) => Ok(Some(RayDifference::SegGrazes)),
         (Some(_), Said::Undecided(_)) => Ok(Some(RayDifference::InstanceRefuses)),
-        (Some(n), Said::Points(m)) if m.len() == n => Ok(None),
-        (Some(n), Said::Points(m)) => Err(format!("seg counts {n}, the instance {m:?}: {r:?}")),
+        (Some(n), Said::Points(m) | Said::Beside(m)) if m.len() == n => Ok(None),
+        (Some(n), Said::Points(m) | Said::Beside(m)) => {
+            Err(format!("seg counts {n}, the instance {m:?}: {r:?}"))
+        }
         (Some(n), Said::Run) => Err(format!("seg counts {n}, the instance a run: {r:?}")),
     }
 }

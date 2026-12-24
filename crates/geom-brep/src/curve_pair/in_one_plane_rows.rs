@@ -1637,7 +1637,7 @@ fn a_two_leg_loop_that_crosses_beside_each_vertex_is_not_its_vertices_alone() {
         (SpanEnd::Stop, SpanEnd::Stop),
         (SpanEnd::Start, SpanEnd::Start),
     ];
-    let (d, g) = (1e5 * Z, 50.0 * Z);
+    let (d, g) = (1e8 * Z, 50.0 * Z);
     // The circles are `d(1 − cos θ) − g` apart at `θ`.
     let at = |off: f64| (1.0 - (g + off * Z) / d).acos();
     for (off, sound) in [(0.0, true), (0.9, false), (-0.9, true)] {
@@ -1650,5 +1650,31 @@ fn a_two_leg_loop_that_crosses_beside_each_vertex_is_not_its_vertices_alone() {
         ];
         let label = format!("ends {off}ε past the crossings");
         assert_eq!(excused(&label, legs, &vertices), sound, "{label}");
+    }
+}
+
+/// **A line folded back along the line before it is not their joint alone**,
+/// where its far end is within the zero of that line: its stretch takes that end
+/// in. One that turns off, and is past the band at its end, is.
+#[test]
+fn a_line_folded_back_along_its_neighbour_is_not_the_joint_alone() {
+    let joint = [(SpanEnd::Stop, SpanEnd::Start)];
+    for long in [1e-3, 1e-2, 0.1, 0.5, 2.0] {
+        for (off, sound) in [
+            (0.0, false),
+            (0.2, false),
+            (-0.5, false),
+            (0.9, false),
+            (1e3, true),
+        ] {
+            // A turn over the whole leg's length, or the neighbour's where that
+            // is the shorter.
+            let legs = [
+                Flat::Line([-1.0, 0.0], [0.0, 0.0]),
+                Flat::Line([0.0, 0.0], [-long, off * Z * long.max(1.0)]),
+            ];
+            let label = format!("{long} m back, {off}ε off");
+            assert_eq!(excused(&label, legs, &joint), sound, "{label}");
+        }
     }
 }
