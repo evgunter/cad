@@ -137,9 +137,12 @@ macro_rules! at_scalar {
             }
 
             /// **A wall that comes back through the top past its shared
-            /// edge's end, either end, is never embedded.** Red where a wall is read as its
-            /// edge's half-plane with no convexity decided: the part of it
-            /// over the edge's line is then left out.
+            /// edge's end, either end, is never embedded.** The pair is
+            /// refused as a sliver by its distance off the shared edge,
+            /// before any presentation of the wall is asked, so this row
+            /// stays green with no convexity decided. What holds the
+            /// presentation itself is `injective`'s
+            /// `a_whole_face_not_convex_or_shared_off_its_frame_is_local`.
             #[test]
             fn a_wall_that_crosses_the_top_past_its_edges_end_is_not_embedded() {
                 for (what, section) in [("the hook", HOOK), ("the hook back", HOOK_BACK)] {
