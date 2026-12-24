@@ -302,6 +302,53 @@ fn two_edges_that_stop_in_a_touchs_arc_answer_as_the_touch() {
     }
 }
 
+/// **A middle in a touch's arc answers as the touch does where an edge ends
+/// in the arc too**: the small arc stops `0.9ε` past the touch, and the unit
+/// arc's own middle is in the arc beside that end, on the part of it that the
+/// small one runs along. The middle is a point of both edges and no end of
+/// either. Red where it is read by its tangents, as it is where the end's
+/// meeting stands for the touch and none is found.
+#[test]
+fn a_middle_beside_an_end_in_the_arc_answers_as_the_touch() {
+    for (unit, small, arc) in small_by_unit() {
+        for (end, ahead) in [(arc, false), (-arc, true)] {
+            for part in [0.7, 0.3, -0.3, -0.7] {
+                let mut body = Body::<f64>::new();
+                let mid = end * part;
+                let fa = unit.add(&mut body, (None, None));
+                let ends = if ahead {
+                    (Some(end), None)
+                } else {
+                    (None, Some(end))
+                };
+                let fb = small.add(&mut body, ends);
+                let geo = snapshot(&body);
+                let on = FaceContainment::OnEdge(arc_of(&body, fa));
+                for facing_first in [true, false] {
+                    let q = if facing_first { unit } else { small }.point(mid);
+                    let (x, y, at) = if facing_first {
+                        (fa, fb, on)
+                    } else {
+                        (fb, fa, FaceContainment::OnEdge(arc_of(&body, fb)))
+                    };
+                    let mut read = Vec::new();
+                    let said = meets_at(
+                        &body,
+                        &geo,
+                        (x, at),
+                        (y, Facing::Same),
+                        q,
+                        band(),
+                        &mut read,
+                    );
+                    let what = format!("{small:?}, the end {end:e}, the middle {mid:e}");
+                    assert_eq!(said, Ok(small.below), "{what}: {read:?}");
+                }
+            }
+        }
+    }
+}
+
 /// **[`an_edge_that_stops_in_a_touchs_arc_answers_as_the_touch`] on every
 /// pair of closed kinds**, a line, a circle and an ellipse touching at either
 /// vertex, from near the size of the other to a twentieth of it, `0.9ε` apart
