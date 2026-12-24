@@ -1966,7 +1966,6 @@ mod threaded {
         /// nothing is seen there after its last word.
         fn poll(&mut self) -> Option<EvalSeen> {
             if let Some(last) = self.inner.poll() {
-                self.current = None;
                 return Some(last);
             }
             let (generation, doc, watch) = self.current.as_ref()?;

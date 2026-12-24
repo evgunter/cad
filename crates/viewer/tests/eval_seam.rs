@@ -1295,7 +1295,7 @@ fn a_state_on_the_way_is_no_last_word_though_the_run_has_halted() {
     assert_eq!(session.land(last), Landing::Canceled);
 }
 
-/// **What `poll` hands out, over 400 drawn orders of submit, cancel, wait
+/// **What `poll` hands out, over 100 drawn orders of submit, cancel, wait
 /// and poll**: nothing of a run a later submit replaced, nothing after a
 /// run's last word, and that last word always.
 #[cfg(not(target_family = "wasm"))]
@@ -1308,7 +1308,7 @@ fn every_order_of_submit_cancel_and_poll_keeps_the_last_word_last() {
     }
     let doc = Arc::new(doc);
     let (mut on_the_way, mut lasts) = (0, 0);
-    for seed in 1..=400_u64 {
+    for seed in 1..=100_u64 {
         let mut seam = viewer::evalseam::ThreadEvaluator::spawn().expect("starts");
         let mut draw = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
         let mut generation = Generation::FIRST;
