@@ -687,10 +687,11 @@ mod tests {
         };
         let [x, y, z] = world_axes::<f64>();
         let read = |other: &Body<f64>, axes: &[UnitVec3<f64>]| {
+            let (on_unit, on_other) = (top(&unit), top(other));
             let bracket = geom_core::k_stats::Bracket::open();
             let apart = apart(
-                (&unit, Item::Face(top(&unit))),
-                (other, Item::Face(top(other))),
+                (&unit, Item::Face(on_unit)),
+                (other, Item::Face(on_other)),
                 axes,
                 0.0,
                 band,
