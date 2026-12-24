@@ -187,7 +187,7 @@ pub(crate) fn stops_past_the_join(e: &BooleanError) -> bool {
 /// (its volume and tier 3, and `point_in_solid` wherever it answers:
 /// [`volume_and_points`], at one sampled point at least); where `tie`,
 /// any op may instead escalate the matcher's ranking
-/// (`bool_join_nearest`, [`tie_in_band`]). `meet` is first held
+/// (`topo::GermJoinRead::Nearest`, [`tie_in_band`]). `meet` is first held
 /// to the Monte Carlo. Each op's body, and the sampled points
 /// `point_in_solid` read over them all.
 fn answers(
@@ -206,7 +206,7 @@ fn answers(
         let what = format!("{pose}, {label}");
         match (w, r) {
             (_, Err(BooleanError::Escalated { diag, .. }))
-                if tie && diag.predicate == Some("bool_join_nearest") =>
+                if tie && diag.predicate == Some(topo::GermJoinRead::Nearest.key()) =>
             {
                 bodies.push(None);
             }

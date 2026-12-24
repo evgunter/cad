@@ -12,7 +12,7 @@
 //! and passed: `topo::mass_properties` then certified a **19%-low**
 //! volume with `volume_pad = 0.0` (#649).
 //!
-//! The one named predicate is `props_rim_level`: **every rim sits at
+//! The one named predicate is `geom_brep::RimRead::Level`: **every rim sits at
 //! one of the face's two extreme `v`-levels**. `w(v)`, the total
 //! `u`-measure at height `v`, can change only at a rim level (between
 //! levels the boundary is meridians, which move no `u`-endpoint), so
@@ -248,7 +248,7 @@ fn cone_plus_domain_and_the_rectangle_both_measure() {
     assert_eq!(
         require_iso_rectangle(&s, &plus, band()),
         Err(PropsError::NotIsoRectangle {
-            what: "props_rim_level"
+            what: geom_brep::RimRead::Level.key()
         })
     );
 }
@@ -307,7 +307,7 @@ fn sphere_plus_domain_and_the_rectangle_both_measure() {
     assert_eq!(
         require_iso_rectangle(&s, &plus, band()),
         Err(PropsError::NotIsoRectangle {
-            what: "props_rim_level"
+            what: geom_brep::RimRead::Level.key()
         })
     );
 }
@@ -818,7 +818,7 @@ fn the_material_side_gate_reads_a_torus_l_domain_at_every_rotation() {
 /// the one carried beside its level, not `√(1 − s²)` completed off the
 /// sine, which near a pole is off by `≈ u/cos v` (up to all of `kε` at
 /// ε = 1e-12) and refused or escalated these windows as
-/// `props_rim_level`. The flux lane measures them either way.
+/// `geom_brep::RimRead::Level`. The flux lane measures them either way.
 #[test]
 fn a_sphere_window_with_a_rim_near_a_pole_is_an_iso_rectangle() {
     fn window<T: geom_core::Decide>(rc: f64) -> Vec<LoopEdge<T>> {
