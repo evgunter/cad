@@ -2438,3 +2438,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **PR 10241** is on main as `cc5e9e85325` (11:52Z): `Refusal::Capped`, one work factor stated by the call, and the offset fit as the first question on them. The row `a-reached-cap-has-no-typed-refusal-of-its-own` stays open: units 2 and 3 are PR 10551, in its fix pass, and 4 to 8 follow.
 - Not run on the merged code: `sweep`, `viewer` and the doctests, which `closure.yml` runs. A red there is ours first.
+
+## 2026-12-24 12:45Z: PR 10173 did not slow the graze row; what tested PR 10241
+
+- **PR 10173's last slow row** (`a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded`), at opt-level 2, side by side: 1,541 s at the merge's first parent and 1,608 s at the merge, one run each. Both pass and the 20 readings it prints are the same, counts included. Nothing to mend.
+- **PR 10241's own CI run was cancelled by its merge**, and the `closure` run that went on (green) tests only what that run leaves out: `bvh`, `geom`, `profile`, `step-export`, `stl`. So `sweep`, `viewer` and the doctests run locally on the merged main (`197e982e43b`) since 12:41Z. The entry of 11:52Z said that `closure.yml` runs them; it does not.
