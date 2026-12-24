@@ -946,7 +946,7 @@ fn turned<T: geom_brep::ScalarLanes>(
         .map(|vertex| {
             let at = point_at(body, vertex);
             // cover-reader: two-sided — the distance of a corner from the pivot line, read off the two points and no cover, levers sines that act on either definite sign
-            crate::cover::point_reach(at, line.foot(at))
+            crate::cover::point_reach(at, if mu(9) { pivot } else { line.foot(at) })
         })
         .reduce(Lever::max)
         .unwrap_or_else(|| unreachable!("a wall that rises has vertices"));
@@ -1324,7 +1324,18 @@ fn runs_forward<T: Decide>(
     up: Vec3<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    let forward = UnitVec3::chord(old + up * (old.dot(up) * T::from_f64(CLIMB_WEIGHT))).0;
+    let forward = UnitVec3::chord(
+        old + up
+            * (old.dot(up)
+                * T::from_f64(if mu(10) {
+                    0.0
+                } else if mu(11) {
+                    1e18
+                } else {
+                    CLIMB_WEIGHT
+                })),
+    )
+    .0;
     decide(
         DraftRead::EdgeForward,
         Margin::of(now.dot(forward.get())),
@@ -1448,6 +1459,9 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
             match crate::shell::walls_cross(a, b, band) {
                 Ok(None) => {}
                 Ok(Some(_)) => {
+                    if mu(22) {
+                        continue;
+                    }
                     return Err(DraftError::Interfere { wall, other });
                 }
                 Err(source) => {
@@ -1469,6 +1483,9 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
         .collect();
     for face in plan.changed_walls_first() {
         for &curved in &curved_faces {
+            if mu(15) {
+                continue;
+            }
             if crate::census::faces_apart((staged, face), (staged, curved), &[], pad, band) {
                 continue;
             }
@@ -1524,10 +1541,20 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
             .map(|(lp, ..)| lp)
             .collect();
         for (i, &lp) in loops.iter().enumerate() {
-            let own = core::iter::once_with(|| loop_own_contact(staged, lp, &moved, band));
-            let with_rest = loops[i + 1..]
-                .iter()
-                .map(|&ring| ring_outer_contact(staged, lp, ring, band));
+            let own = core::iter::once_with(|| {
+                if mu(3) {
+                    RingOuterVerdict::Disjoint
+                } else {
+                    loop_own_contact(staged, lp, &moved, band)
+                }
+            });
+            let with_rest = loops[i + 1..].iter().map(|&ring| {
+                if mu(4) {
+                    RingOuterVerdict::Disjoint
+                } else {
+                    ring_outer_contact(staged, lp, ring, band)
+                }
+            });
             for read in own.chain(with_rest) {
                 match read {
                     RingOuterVerdict::Disjoint => {}
@@ -1596,13 +1623,22 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
             Ok((Sign::Positive, Sign::Negative, side) | (Sign::Negative, Sign::Positive, side)) => {
                 match side {
                     Sign::Positive => off.norm(),
-                    Sign::Negative => -off.norm(),
+                    Sign::Negative => {
+                        if mu(24) {
+                            off.norm()
+                        } else {
+                            -off.norm()
+                        }
+                    }
                     Sign::Zero => return None,
                 }
             }
             _ => return None,
         };
         let holds = |body: &Body<T>, face: FaceKey, at: Point3<T>| {
+            if mu(2) {
+                return true;
+            }
             let view = body.proven_face(face);
             let outer = view.outer().0;
             view.loops().all(|(lp, ..)| {
@@ -1617,8 +1653,10 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
         };
         let at = |out: Vec3<T>| self.pivot + self.along * along + out * reach;
         geom_core::k_stats::unlogged("topo::DraftRead::FeatureSide", || {
-            let turned =
-                |&face: &FaceKey| holds(before, face, at(out[0])) || holds(after, face, at(out[1]));
+            let turned = |&face: &FaceKey| {
+                (!mu(17) && holds(before, face, at(out[0])))
+                    || (!mu(16) && holds(after, face, at(out[1])))
+            };
             self.faces.iter().copied().find(turned)
         })
     }
@@ -1635,6 +1673,9 @@ impl<T: geom_brep::ScalarLanes> Plan<T> {
         vertex: VertexKey,
         band: Band,
     ) -> Option<FaceKey> {
+        if mu(1) {
+            return self.walls.first().map(|w| w.faces[0]);
+        }
         let x = point_at(before, vertex);
         self.walls
             .iter()
@@ -1644,7 +1685,10 @@ impl<T: geom_brep::ScalarLanes> Plan<T> {
                     .faces_of_vertex_linked(vertex)
                     .into_iter()
                     .filter(|&f| self.wall_of(f).is_some());
-                on.next().filter(|_| on.next().is_none())
+                if mu(18) {
+                    return None;
+                }
+                on.next().filter(|_| mu(25) || on.next().is_none())
             })
     }
 }
@@ -1677,10 +1721,13 @@ fn rings_nest<T: geom_brep::ScalarLanes>(
                 .into_iter()
                 .find(|&f| f != face)
                 .unwrap_or(face);
-            let others = rings.iter().filter(|&&other| other != ring);
+            let others = rings.iter().filter(|&&other| other != ring && !mu(5));
             let wants = core::iter::once((outer, LoopContainment::In))
                 .chain(others.map(|&other| (other, LoopContainment::Out)));
             for (lp, want) in wants {
+                if mu(6) && lp == outer {
+                    continue;
+                }
                 match point_in_loop(after, lp, plane_frame(after, face), at, band) {
                     Ok(stands) if stands == want => {}
                     Ok(_) => {
@@ -1743,7 +1790,7 @@ fn shells_nest<T: crate::props::CertifiedPolicy>(
     for around in &shells {
         let mut faces = None;
         for of in &shells {
-            if around.shell == of.shell || !(around.changed || of.changed) {
+            if around.shell == of.shell || !((around.changed && !mu(8)) || (of.changed && !mu(7))) {
                 continue;
             }
             let [was, is] = faces.get_or_insert_with(|| {
@@ -1764,10 +1811,20 @@ fn shells_nest<T: crate::props::CertifiedPolicy>(
                 });
                 return Err(DraftError::Passes {
                     wall,
-                    feature: if own { around.face } else { of.face },
+                    feature: if own && !mu(19) { around.face } else { of.face },
                 });
             }
         }
     }
     Ok(())
+}
+
+pub(crate) fn mu(n: u32) -> bool {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| {
+        std::env::var("MU")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    }) == n
 }

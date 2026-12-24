@@ -11270,19 +11270,37 @@ pub(crate) fn loop_own_contact<T: geom::StoresFoot>(
         .iter()
         .enumerate()
         .flat_map(|(i, a)| edges[i + 1..].iter().map(move |b| (a, b)))
-        .filter(|((_, ea, _), (_, eb, _))| ea != eb && (moved(*ea) || moved(*eb)));
+        .filter(|((_, ea, _), (_, eb, _))| {
+            ea != eb
+                && if crate::draft::mu(12) {
+                    moved(*ea) && moved(*eb)
+                } else {
+                    moved(*ea) || moved(*eb)
+                }
+        });
     RingOuterVerdict::of_pairs(pairs.map(|(&(ha, ea, va), &(hb, eb, vb))| {
         let apart = |of: [VertexKey; 2], from: [VertexKey; 2]| -> Vec<VertexKey> {
             of.into_iter().filter(|v| !from.contains(v)).collect()
         };
         let (own, other) = (apart(va, vb), apart(vb, va));
-        if own.is_empty() && other.is_empty() && straight(ha) && straight(hb) {
+        if !crate::draft::mu(13)
+            && own.is_empty()
+            && other.is_empty()
+            && straight(ha)
+            && straight(hb)
+        {
             return RingOuterVerdict::Contact(RingContact::Edge {
                 ring_edge: ea,
                 outer_edge: eb,
             });
         }
+        if crate::draft::mu(14) && (own.len() < 2 || other.len() < 2) {
+            return RingOuterVerdict::Disjoint;
+        }
         strokes_contact(body, (&own, &[ha]), (&other, &[hb]), band).unwrap_or_else(|| {
+            if crate::draft::mu(20) {
+                return RingOuterVerdict::Disjoint;
+            }
             if own.len() == 2 && other.len() == 2 {
                 segments_contact(body, normal, &[ha], &[hb], band)
             } else {
