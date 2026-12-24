@@ -546,6 +546,70 @@ fn an_arc_is_asked_in_the_strip_between_the_cell_and_the_rim() {
     );
 }
 
+/// **A wall pinched at its rim is parted from the cap across it**, through to
+/// the certificate, tier 3's crease between them. The cap is the plane `z = 0`
+/// outside the rim, pinched too, by two lines leaving the vertex along the
+/// rim's tangent: no reading takes it there, so the plane it lies on parts the
+/// pair and the wall's reading is all that signs it. With an arc that falls
+/// across the rim, or with no tie, the pair is not parted. Red if the corner
+/// is not read, or read whatever its arcs do.
+#[test]
+fn a_wall_pinched_at_its_rim_is_parted_from_the_cap_across_it() {
+    let crease = |b: Boundary| {
+        b.with_stated_runs(&[edge(10)], 1.0).with_class(
+            edge(10),
+            crate::EdgeClass::Crease(geom_brep::Convexity::Concave),
+        )
+    };
+    let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+    let mut cap = disk(1.0, x, false, geom_brep::FaceSense::ALONG);
+    cap.edges[0].key = edge(10);
+    cap.edges.push(segment(30, [1, 4], (1.0, 0.0), (1.0, 1.0)));
+    cap.edges.push(segment(31, [5, 1], (1.0, -1.0), (1.0, 0.0)));
+    cap.vertices = BTreeMap::from([(vertex(1), Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)))]);
+    let cap = crease(cap);
+    let (plane, tube) = (floor(), cylinder());
+    let near = Near {
+        edges: vec![(0, 0)],
+        vertices: vec![vertex(1)],
+    };
+    let parted = |arms: &[Arm], ties: Ties, h: f64| {
+        let b = crease(tied(arms, 1, Stored::Angle, ties));
+        let local = Local {
+            edges: vec![0, 1, 2],
+            vertices: vec![vertex(1)],
+        };
+        let piece = |face, surface, boundary, u| Piece {
+            toward: None,
+            face,
+            surface,
+            whole: false,
+            boundary,
+            u,
+            v: (-h, h),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let wall = piece(face(1), &tube, &b, (-h, h));
+        let cap = piece(face(2), &plane, &cap, (1.0 - h, 1.0 + h));
+        let got = certify_pair(&wall, &cap, &near, band());
+        (matches!(got, Outcome::Certified { .. }), format!("{got:?}"))
+    };
+    let (onto, off) = (halves(0.75, 0.0), halves(-0.75, 0.0));
+    let across = [off[0].clone(), onto[1].clone()];
+    for h in [0.1, 1e-3, 1e-6] {
+        let (read, got) = parted(&onto, Ties::Kept, h);
+        assert!(read, "a cell of {h}: {got}");
+        for (what, arms, ties) in [
+            ("an arc across", &across, Ties::Kept),
+            ("no tie", &onto, Ties::Absent),
+        ] {
+            let (read, got) = parted(arms, ties, h);
+            assert!(!read, "{what}, a cell of {h}: {got}");
+        }
+    }
+}
+
 /// **Two such walls on one cylinder, on one side of the rim they share, are
 /// a cusp**: folded back over each other, they meet all along it, and are
 /// never parted.
