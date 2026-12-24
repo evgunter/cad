@@ -365,14 +365,14 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
 }
 
 /// **A leaf is not parted by the pairs its wider boxes let through.** Over
-/// a leaf 0.06 rad wide at `-0.35` the census is handed pairs of edges and
+/// a leaf 0.1 rad wide at `-0.35` the census is handed pairs of edges and
 /// faces the witness's boxes pass by. It decides each apart, which leaves
 /// nothing on the record (`geom_core::k_stats::read_candidate`), so the
-/// leaf holds the witness's record. With the read
-/// door shut one such pair is undecided over the leaf and apart at the
-/// witness: its escalation stays, and the drive splits the leaf. Red with
-/// a pair read apart kept (more verdicts than the witness's), and with an
-/// undecided one dropped.
+/// leaf holds the witness's record. With the read door shut, some pairs of
+/// edges are undecided over the leaf and apart at the witness: each stays
+/// on the record with its escalation and its name, and the drive splits the
+/// leaf. Red with a pair read apart kept (more verdicts than the
+/// witness's), and with an undecided one dropped.
 #[test]
 fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
     use editor_core::analysis::{BoxAxis, ParamBox};
@@ -386,7 +386,7 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
         &EvalOptions::default(),
         tol,
     );
-    let (lo, hi) = (-0.38, -0.32);
+    let (lo, hi) = (-0.40, -0.30);
     let axes = std::collections::BTreeMap::from([(theta, BoxAxis::Varying { lo, hi })]);
     let opts = EvalOptions {
         param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
@@ -401,11 +401,14 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
                 evaluate(&doc, None, &CancelToken::new(), &opts, tol)
             })
             .0;
-        let at = |ev: &Evaluation<Sym<Interval>>| {
-            let stand = ev.stand(takers[0]).expect("the taker builds");
-            stand.escalations().len()
-        };
-        let escalations = at(&ev);
+        let stand = ev.stand(takers[0]).expect("the taker builds");
+        let escalations = stand.escalations().len();
+        let undecided = stand
+            .marks()
+            .iter()
+            .filter_map(geom_core::k_stats::Mark::candidate)
+            .filter(|(read, _)| *read == geom_core::k_stats::CandidateRead::Undecided)
+            .count();
         if door == "open" {
             assert_eq!(escalations, 0, "door open: the leaf decides everything");
             assert_eq!(
@@ -414,7 +417,10 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
                 "door open: the leaf holds the witness's record"
             );
         } else {
-            assert!(escalations > 0, "door shut: the undecided pair stays");
+            assert!(
+                escalations > 0 && undecided > 0,
+                "door shut: an undecided pair stays: {escalations} escalations, {undecided} named"
+            );
         }
     }
 }
