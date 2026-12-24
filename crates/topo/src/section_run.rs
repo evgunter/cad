@@ -70,6 +70,10 @@ const OWN_REST: u32 = 32;
 /// times, over its span.
 pub(crate) struct Rim<T: Decide> {
     edges: Vec<RimEdge<T>>,
+    /// PROBE: the face's surface and sense, and the edges it walks along
+    /// their carriers.
+    face: Option<(geom::Surface<T>, geom_brep::FaceSense)>,
+    along: std::collections::BTreeMap<EdgeKey, bool>,
 }
 
 struct RimEdge<T: Decide> {
@@ -84,9 +88,12 @@ impl<T: Decide> Rim<T> {
     /// curve, since a boundary not known whole bounds no run.
     pub(crate) fn of(body: &Body<T>, face: FaceKey) -> Option<Self> {
         let mut used = std::collections::BTreeMap::new();
+        let mut ways = std::collections::BTreeMap::new();
         for (_, members, _) in body.proven_face(face).boundary_by_loop() {
             for member in members {
-                if let BoundaryMember::Edge { edge, .. } = member {
+                if let BoundaryMember::Edge { he, edge, .. } = member {
+                    let plus = body.get_edge(edge.key()).is_some_and(|e| e.he_plus == he);
+                    ways.insert(edge.key(), plus);
                     used.entry(edge.key()).or_insert((edge, 0_usize)).1 += 1;
                 }
             }
@@ -99,7 +106,15 @@ impl<T: Decide> Rim<T> {
                 Some((key, curve.carrier().clone(), curve.params()))
             })
             .collect();
-        Some(Self::bounded_by(edges?))
+        let mut rim = Self::bounded_by(edges?);
+        rim.along = ways;
+        rim.face = body
+            .proven_face(face)
+            .surface()
+            .ok()
+            .zip(body.get_face(face))
+            .map(|(surface, f)| (surface.clone(), f.sense));
+        Some(rim)
     }
 
     /// The boundary of `edges`, each its key, its carrier and its span,
@@ -117,7 +132,11 @@ impl<T: Decide> Rim<T> {
                 }
             })
             .collect();
-        Self { edges }
+        Self {
+            edges,
+            face: None,
+            along: std::collections::BTreeMap::new(),
+        }
     }
 
     /// PROBE: each edge's ends, and the range along `along` it covers.
@@ -157,9 +176,53 @@ impl<T: Decide> Rim<T> {
         let tau = station.tangent().normalize();
         let level = tau.dot(p - Point3::origin());
         let far = T::from_f64(f64::MAX);
+        let own_way = self.along.get(&own).copied();
+        let inward = self
+            .face
+            .as_ref()
+            .zip(own_way)
+            .and_then(|((s, sense), way)| {
+                if s.spline_chart().is_some() {
+                    return None;
+                }
+                let n = geom_brep::implicit_gradient(s, p).normalize();
+                let n = if *sense == geom_brep::FaceSense::ALONG {
+                    n
+                } else {
+                    -n
+                };
+                let m = n.cross(if way { tau } else { -tau });
+                let round = match s {
+                    geom::Surface::Plane { .. } => far,
+                    _ => geom_brep::curvature_lever_arm(s, p).length() * T::from_f64(0.25),
+                };
+                Some((m, round))
+            });
         let nearest = |pieces: &Pieced<T>| {
             let near = pieces.nearest_from(&Site::Point(p));
             let along = pieces.range_along(tau);
+            let near: Vec<_> = match &inward {
+                None => near,
+                Some((m, round)) => {
+                    let base = m.dot(p - Point3::origin());
+                    let front = pieces.range_along(*m);
+                    near.into_iter()
+                        .zip(front)
+                        .map(|(near, front)| match (near, front) {
+                            (Some(near), Some((lo, hi))) => {
+                                let pad =
+                                    (lo.abs() + hi.abs() + base.abs()) * T::from_f64(ROUNDING);
+                                // Wholly behind the edge.
+                                Some(match (hi - base - pad).structure_bracket() {
+                                    Some((_, most)) if most <= 0.0 => near.max(*round),
+                                    _ => near,
+                                })
+                            }
+                            (near, _) => near,
+                        })
+                        .collect()
+                }
+            };
             near.into_iter()
                 .zip(along)
                 .map(|(near, along)| match (near, along) {
@@ -194,6 +257,15 @@ impl<T: Decide> Rim<T> {
             None => nearest(&own.carrier.pieces_over(&own.rest_beside(station))),
         };
         let run = others.min(again);
+        if std::env::var_os("METER_DEBUG").is_some() {
+            eprintln!(
+                "  others {:?} again {:?} accel {:?} tau {:?}",
+                others.structure_bracket(),
+                again.structure_bracket(),
+                carrier_speed::accel_hi(&own.carrier).structure_bracket(),
+                tau.x.structure_bracket()
+            );
+        }
         // The boundary meets the plane again wherever the edge leaves it
         // once, so a run no crossing ends is a reading that missed one.
         let run = if run

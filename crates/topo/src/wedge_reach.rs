@@ -797,7 +797,10 @@ impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
                     if b - a <= 1e-15 {
                         continue;
                     }
-                    for f in [1.0 / 64.0, 0.5, 63.0 / 64.0] {
+                    // At the cut, where the run is continuous, and a hair to
+                    // either side, where it jumps.
+                    let hair = 1.0 / f64::from(1 << 20);
+                    for f in [0.0, hair, 0.5, 1.0 - hair, 1.0] {
                         at.push(t0 + span * T::from_f64(a + (b - a) * f));
                     }
                 }
@@ -817,6 +820,15 @@ impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
                         self.reader.run_across(self.faces[k], edge, &station)
                     }
                 });
+                if std::env::var_os("METER_DEBUG").is_some() {
+                    eprintln!(
+                        "RUN {edge:?} {:?} at {:?}: {:?} {:?}",
+                        self.carrier.kind(),
+                        t.structure_bracket(),
+                        a.length().structure_bracket(),
+                        b.length().structure_bracket()
+                    );
+                }
                 joint = joint.max(a.min(b));
                 best = [best[0].max(a), best[1].max(b)];
             }
