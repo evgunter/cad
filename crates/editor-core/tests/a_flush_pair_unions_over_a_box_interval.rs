@@ -25,9 +25,10 @@ use std::sync::Arc;
 use editor_core::analysis::{BoxAxis, ParamBox};
 use editor_core::drive::SymbolicDials;
 use editor_core::eval::NodeValue;
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, CancelToken, Coord, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    Node, ProfileDoc, RecipeNodeId, TargetAxis, UnitSym, VarDecl, VarName, evaluate,
+    Node, ProfileDoc, RecipeNodeId, TargetAxis, UnitSym, VarDecl, VarName,
 };
 use geom_core::k_stats::Role;
 use geom_core::{Decide, Interval, Sign, Sym, Tol};

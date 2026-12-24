@@ -21,7 +21,8 @@
 use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
-use editor_core::{CancelToken, EvalOptions, Evaluation, NodeStanding, ProfileDoc, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Evaluation, NodeStanding, ProfileDoc};
 use geom_core::{Interval, Sym, SymRules, Tol};
 
 /// The pad at its certifying width (`m10_9_pins_interval`'s
