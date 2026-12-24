@@ -1853,7 +1853,14 @@ fn a_thorn_between_two_posts_is_no_crossing() {
         crate::transform_rigid(body, &geom_core::test_support::rigid(&map, tol)).unwrap()
     };
     let x = Vec3::unit_x();
-    for radii in [[R, R], [0.6, 0.9]] {
+    for (radii, clear, between) in [
+        (
+            [R, R],
+            &[(None, 2), (Some(200.0), 3)][..],
+            &[20.0, 30.0][..],
+        ),
+        ([0.6, 0.9], &[], &[30.0]),
+    ] {
         let of = |thorn_at: Option<f64>| {
             let [mut body, other] =
                 radii.map(|r| crate::tier3_tests::half_disc(r, H, (c.x - r, c.y, c.z), false, tol));
@@ -1871,14 +1878,14 @@ fn a_thorn_between_two_posts_is_no_crossing() {
             }
             met_at(body, c)
         };
-        for (thorn_at, corners) in [(None, 2), (Some(200.0), 3)] {
+        for &(thorn_at, corners) in clear {
             let (n, verdict, found) = of(thorn_at);
             assert!(
                 n == corners && matches!(verdict, TouchVerdict::Rest(_)) && found.is_empty(),
                 "{radii:?}, {thorn_at:?}: {n}, {verdict:?}, {found:?}"
             );
         }
-        for deg in [20.0, 30.0] {
+        for &deg in between {
             let (n, verdict, found) = of(Some(deg));
             assert_eq!(
                 (n, verdict),

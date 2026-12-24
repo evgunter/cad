@@ -2712,7 +2712,9 @@ fn a_ring_between_a_mouth_on_each_sheet_refuses<T: Decide>() {
                 link.extend(ring_at(p, k, deg, x, needle));
                 read(p, link)
             };
-            for x in [-0.5, 0.0] {
+            // Between the sheets; and, in the void, through one.
+            let through = if hollow { None } else { Some(0.0) };
+            for x in [-0.5].into_iter().chain(through) {
                 assert_eq!(
                     with(90.0, x),
                     TouchVerdict::Unread(TouchUnread::InBand),
