@@ -58,6 +58,8 @@ The same holds one layer up. 16 mutants ran in the PR's own suite: "copies alway
 - **Killed**: no copies asked; axis clearance not asked; the rim's sign flipped; a strut that never touches.
 - **Not finished**: the un-normalised aim in `side_reader.rs`. The suite was still running after 390 s, against about 40 s for the others, and I ended it. The fix is held by speed, and no assertion had failed.
 
+These mutants ran against the PR's own suite only, so another suite in `topo`, `mesh` or `geom-brep` may hold some of them.
+
 The first two survivors are the questions that MAJOR 1 is about.
 
 ### MINOR 3. Refusals say things that are not true of a screw's wall
@@ -93,7 +95,7 @@ The one check run on the frozen head, `merge ref`, failed. The PR body discloses
 4. **A general route is reported: HELD for the stages the PR names, NOT for all readers** (MINOR 5). Timed at three ε for 1 to 40 turns, and to 80 at 1e-9, build, tier 3, mass, mesh and STEP. Mass stays under 0.03 s. Build, tier 3, mesh and STEP grow about with the turns, except that the rod's build and tier 3 at 1e-6 go from 2.0 s and 1.4 s at 20 turns to 24 s and 26 s at 40. That is the side at infinity, which the PR body discloses.
 5. **Every certifying scalar: HELD by the suite's own test**, a dual refused by type included. I read the `T` re-entry and ran nothing further. The re-entry has its own row.
 6. **Other verbs: HELD.** A plane or a brick that crosses the rod, spring or bar is refused by type in split and booleans, as are fillet, chamfer and shell (shell with a false reason, MINOR 3). Disjoint and enclosing booleans, move and mirror are right, the climb changes sign under a mirror, and the walls re-certify. No panic. Scaling and re-charting were not run.
-7. **The two side defects: HELD by inspection.** `mint.rs` keeps the order of the candidates and only defers the feet, so a loft's answer cannot change. `side_reader.rs:485` makes the normal a unit one, as `sector_face.rs:190` and `sphere_region.rs:619` do. I did not re-run the loft suites. No test holds either fix by an assertion (MAJOR 2).
+7. **The two side defects: HELD by inspection.** `mint.rs` keeps the order of the candidates and only defers the feet, so a loft's answer cannot change. `side_reader.rs:485` makes the normal a unit one, as `sector_face.rs:190` and `sphere_region.rs:619` do. I did not re-run the loft suites. No assertion in the PR's own suite holds either fix (MAJOR 2). I did not mutate them against the other suites of `topo`.
 8. **The interface: HELD, with MINOR 4.** `Beside`, `Around` and `Across` read clearly. A tap or a die cannot be cut yet, because booleans refuse the wall. That is disclosed and has a row.
 9. **The tests can fail: BROKEN**, by MAJOR 2.
 10. **The PR body's numbers: HELD.** My release timings of the build, in seconds, beside the body's in brackets, with one other process running: ε 1e-9 rod 20 0.28 (0.32), rod 40 0.52 (0.54), spring 20 0.71 (0.49); ε 1e-6 rod 20 2.0 (1.4), rod 40 24.1 (17.2), spring 20 1.5 (1.7); ε 1.37e-12 rod 20 3.5 (3.5), rod 40 6.0 (7.6), spring 20 2.5 (3.0). The 20-turn rod reads 459.144076 to 459.144084 mm³, which holds the exact 459.144081. What the body does not say is that a spring's mesh and a coarse spring's tier 3 also grow with the turns (spring 40 at 1e-9: mesh 6.3 s at 1e-4 m, 2 million triangles), as any mesh of more surface must.
