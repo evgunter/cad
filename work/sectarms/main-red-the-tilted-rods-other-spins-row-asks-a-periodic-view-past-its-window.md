@@ -90,3 +90,10 @@ rebase. On main `6003877ad8` the same row passes whole at 1e-12
 between was not named. Recorded as one more pose the class reached,
 not as a live stop. — (SSIARITH orchestrator)
 
+
+## 2026-12-24: not seen in the rows that replace it
+
+`sectarms/guard-two-implicit-faces` replaces the row with four, which run the
+other spins at tilts 0.5 to 0.7 under every op and both orders. None shows
+this at 1e-6, 1e-9 or 1e-12. The cause was not looked for, so whether it is
+gone or no longer reached is open.
