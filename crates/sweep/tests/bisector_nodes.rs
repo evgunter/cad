@@ -686,7 +686,9 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                             [lune, lune, Built, Built, Built, lune],
                             "{cut}: the cells that keep the lune refuse it, the others build"
                         );
-                        // In band from `√escalate`, Zero at every offset below.
+                        // In band from `√escalate`, Zero at every offset below;
+                        // at the least ε no tolerance a run admits decides a
+                        // width in band, so it too stands as a limit.
                         let in_band = matches!(roots, Some(f) if f >= 1.0);
                         for (op, r, _) in &cells {
                             let Err(e) = r else {
@@ -694,7 +696,7 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                             };
                             let standing = e.refusal();
                             assert!(
-                                if in_band {
+                                if in_band && tol.eps() > test_utils::least_eps() {
                                     matches!(standing, Ok(Refusal::Margin(_) | Refusal::InBand))
                                 } else {
                                     standing == Ok(Refusal::Limit)
@@ -817,7 +819,8 @@ enum Owes {
     /// act built reads, stands unbuilt (`Refusal::Limit`), and in band it
     /// is the operands' ill-conditioning: ranked by its margin, or
     /// `Refusal::InBand` where the gate's other findings on the same lune
-    /// carry none.
+    /// carry none, and `Refusal::Limit` at the least ε, where no
+    /// smaller tolerance is left to decide it (D4 ¶4).
     Lune,
     /// *One cap past the station* at `2·√escalate`: every cell builds, but
     /// where the volume's quadrature does not resolve the cap's sliver at
