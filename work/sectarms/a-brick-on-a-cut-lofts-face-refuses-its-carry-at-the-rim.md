@@ -2,8 +2,11 @@
 id: a-brick-on-a-cut-lofts-face-refuses-its-carry-at-the-rim
 kind: issue
 title: Main regressed: a brick standing on a cut loft's face refuses CarryRefused DivisionUnread at the loft's own rim
-status: open
+status: closed
+branch: sectarms/a-spline-end-on-a-plane-is-met
+pr: 10867
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P0
 cost: E
 ---
