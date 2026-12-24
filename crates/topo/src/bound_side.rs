@@ -620,7 +620,7 @@ pub(crate) struct Tie<T: geom_core::Real> {
     /// What made the tie.
     pub by: TiedBy,
     /// The predicate that decided the tie.
-    pub predicate: &'static str,
+    pub predicate: geom_core::Predicate,
     /// The Zero, with the margin it was decided on (the charge's, for a
     /// tie the charge made); or, for a tie the slack made, the sign the
     /// band decided.
@@ -750,7 +750,7 @@ impl<T: geom_core::Real> ReadFault<T> {
             Self::Charge(Classified { margin, band }) => Indeterminate {
                 margin,
                 band,
-                predicate: Some(BoundSideRead::SectorSideCurved.key()),
+                predicate: Some(BoundSideRead::SectorSideCurved.erased()),
                 terminal_sliver: false,
             },
         }
@@ -776,7 +776,7 @@ pub(crate) enum BoundSideFault<T: geom_core::Real> {
 /// [`first_order_as`]'s reading: a side with the bound's displacement off
 /// the face's tangent plane, in metres, and the predicate and decision
 /// it was read on; or a tie.
-type Settled<T> = Result<(Side, T, &'static str, Decided), Tie<T>>;
+type Settled<T> = Result<(Side, T, geom_core::Predicate, Decided), Tie<T>>;
 
 /// The first order of [`read`] before its charge: a side with the
 /// bound's displacement off the face's tangent plane in metres, or a tie.
@@ -792,11 +792,12 @@ fn first_order_as<T: Decide>(
     let lever = reach.lever();
     // The two rows the support picks between, spelled where the census
     // reads them.
-    const BOOL_ENTERS_MATERIAL: &str = geom_brep::EntersRead::Enters.key();
+    const BOOL_ENTERS_MATERIAL: geom_core::Predicate = geom_brep::EntersRead::Enters.erased();
     let (predicate, d) = match reach {
-        BoundSupport::Chord { base, far } => {
-            (BoundSideRead::ChordSide.key(), Distance::of(far, base, n))
-        }
+        BoundSupport::Chord { base, far } => (
+            BoundSideRead::ChordSide.erased(),
+            Distance::of(far, base, n),
+        ),
         BoundSupport::Extent(_) | BoundSupport::Conic { .. } | BoundSupport::Bisector { .. } => {
             geom_brep::departure_arm(lever, rd.band).map_err(|escalation| {
                 ReadFault::Departure {
@@ -822,7 +823,7 @@ fn first_order_as<T: Decide>(
             decided,
         }))
     };
-    match metric::settle_reported(predicate, d, rd) {
+    match metric::settle_reported(geom_core::Handed(predicate), d, rd) {
         Ok(Decided {
             sign: Sign::Zero,
             margin,
@@ -974,7 +975,7 @@ pub(crate) fn read<T: Decide>(
                 face,
                 rd,
                 by: TiedBy::Charge,
-                predicate: BoundSideRead::SectorSideCurved.key(),
+                predicate: BoundSideRead::SectorSideCurved.erased(),
                 decided: cleared,
             })),
             Some(refused) => Err(BoundSideFault::Charge(refused)),
@@ -1075,7 +1076,7 @@ impl<T: Decide> Tie<T> {
                     face,
                     rd,
                     by: TiedBy::Band,
-                    predicate: geom_brep::EntersRead::EntersArm.key(),
+                    predicate: geom_brep::EntersRead::EntersArm.erased(),
                     decided: Decided {
                         sign: Sign::Zero,
                         margin: escalation.diag().margin,
@@ -1316,7 +1317,7 @@ impl<T: Decide> Tie<T> {
             return Err(ReadFault::Unwitnessed(Indeterminate {
                 margin: geom_core::MarginDiag::INVALID,
                 band: rd.band,
-                predicate: Some(BoundSideRead::Unwitnessed.key()),
+                predicate: Some(BoundSideRead::Unwitnessed.erased()),
                 terminal_sliver: false,
             }));
         };
@@ -1354,7 +1355,7 @@ impl<T: Decide> Tie<T> {
 }
 
 /// The parting's reading, and a charge tie's jet ([`Tie::descend`]).
-const TANGENT_SECTOR_ORDER2: &str = geom_brep::EntersRead::SectorOrder2.key();
+const TANGENT_SECTOR_ORDER2: geom_brep::EntersRead = geom_brep::EntersRead::SectorOrder2;
 
 /// **A sector's bounds' curves and its face's carrier**
 /// (`boolean::sectors::BoolSector::carried`).
@@ -1567,7 +1568,7 @@ mod tests {
             };
             assert_eq!(
                 tie.predicate,
-                BoundSideRead::ChordSide.key(),
+                BoundSideRead::ChordSide.erased(),
                 "the chord's tie"
             );
             assert_eq!(tie.descend().unwrap(), want, "{bend:?}");
@@ -2479,7 +2480,7 @@ mod tests {
                         Err(ReadFault::Witness(Indeterminate {
                             predicate: Some(read),
                             ..
-                        })) if read == BoundSideRead::WitnessSide.key()),
+                        })) if read == BoundSideRead::WitnessSide.erased()),
                     "{what}: a witness against its parting refuses"
                 );
                 let (cylinder, p, arc) = arc_into_a_cylinder(shift, 0.9);
