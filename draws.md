@@ -3,3 +3,7 @@
 - Protocol 1a8bbd36424. Letter H, tier dual (a wrong class stores a wrong edge on every body), both logged before the draw.
 - 2026-12-24T08:46:45Z: byte 196, arm OO (R2 a second Opus). R1 is an Opus. Concurrent, on the frozen head f704d6d0c1; the unit's own diff is against lever/line-hinge-base (a899e87c35).
 - Review A (R1), session dispatched 08:48:20Z, report 10:46:32Z, 1 h 58 min. Opus 5.6 as served. Tokens: input 1,880, output 88,278, cache write 555,101, cache read 18,338,668. APPROVE-WITH-FIXES: MAJOR 2, MINOR 5, NOTE 3. Blinding and isolation reported kept.
+- Blind coder's byte 158: X = review A, Y = review B.
+- Review B (R2), session dispatched 08:48:22Z, report 11:00:04Z, 2 h 12 min. Opus 5.6 as served. Tokens: input 6,461, output 85,256, cache write 499,901, cache read 14,666,136. APPROVE-WITH-FIXES: MAJOR 4, MINOR 3, NOTE 2. Blinding and isolation reported kept.
+- Implementer's session at 08:45Z, before the fix pass: read off the events at the row.
+- Fix list sent 11:05Z: every ranked finding of both TAKEN; the cure of the unfinished doors (A-M1, B-M1, B-M2) goes to the next unit, the stale class (B-M3) to a row; A-n1, A-n2, A-n3 and the meter's part of A-M2 and B-M3 passed to RESTFRONT.
