@@ -255,7 +255,7 @@ geom_core::decisions! {
         /// undecided, the refusal is the turn's.
         RunCornerOnChord,
         /// Which way a ring run on a plane turns, Zero where it goes back
-        /// along its chord ([`planar_run_turn`]).
+        /// along its chord ([`flat_run_turn`]).
         RingRunTurn,
     }
 }
@@ -4542,11 +4542,26 @@ fn ring_run_turn<T: crate::props::AtRestPolicy>(
     let run = (h1, h2);
     let wound = match closing {
         IslandClosing::Planar(normal, curve) => {
-            let corners = corners.as_deref();
-            return planar_run_turn((body, face), run, (normal, curve), corners, band);
+            let closing = curve.run_closing(h1, face)?;
+            let turn = || {
+                body.planar_run_winding(run, RunClosing::of(closing.as_ref()), normal, band)
+                    .map_err(|RunMissesEnd| desync("ring-run arc did not close"))
+            };
+            return flat_run_turn((body, face), run, turn, corners.as_deref(), band);
         }
         IslandClosing::Wall(section) => {
-            crate::chord_join::chart_island_winding(body, face, run, section, band)?
+            let island = crate::chord_join::chart_island_region(body, face, run, section, band)?;
+            let sense = body.proven_face(face).sense();
+            let turn = || {
+                Ok(LoopWinding::Wound(island.turn(band).map(|about_out| {
+                    if sense.same_sense() {
+                        about_out
+                    } else {
+                        about_out.flip()
+                    }
+                })))
+            };
+            return flat_run_turn((body, face), run, turn, corners.as_deref(), band);
         }
         IslandClosing::Quadric(curve) => {
             let closing = curve.run_closing(h1, face)?;
@@ -4581,15 +4596,16 @@ fn ring_run_turn<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// [`ring_run_turn`] on a plane: one question with two attempts, the
-/// loop's turn and then, where that is not read, whether its `corners`
+/// [`ring_run_turn`] on a plane or on a wall unrolled into one: one
+/// question with two attempts, the `turn` of the loop about the face's
+/// outward normal and then, where that is not read, whether its `corners`
 /// stand on its chord. In turn ([`geom_core::k_stats::read_in_turn`]), so
 /// that a run read as going back along its chord holds no undecided turn
 /// on its record.
-fn planar_run_turn<T: crate::props::AtRestPolicy>(
+fn flat_run_turn<T: crate::props::AtRestPolicy>(
     (body, face): (&Body<T>, FaceKey),
-    (h1, h2): (HalfEdgeKey, HalfEdgeKey),
-    (normal, curve): (Vec3<T>, &SegmentCurve<T>),
+    run: (HalfEdgeKey, HalfEdgeKey),
+    turn: impl Fn() -> Result<LoopWinding, BooleanError>,
     corners: Option<&[VertexKey]>,
     band: Band,
 ) -> Result<RunTurn, BooleanError> {
@@ -4601,8 +4617,7 @@ fn planar_run_turn<T: crate::props::AtRestPolicy>(
         ending: AttemptEnd::Unread,
         report,
     };
-    let closing = curve.run_closing(h1, face)?;
-    let ends = run_ends(body, (h1, h2))?;
+    let ends = run_ends(body, run)?;
     let read = read_in_turn(
         GermJoinUnraisedRead::RingRunTurn,
         [Ask::Turn, Ask::Corners],
@@ -4610,24 +4625,17 @@ fn planar_run_turn<T: crate::props::AtRestPolicy>(
             // Each attempt is a check: a run that turns has a corner off
             // its chord, so the two cannot answer differently.
             checking(|| match ask {
-                Ask::Turn => {
-                    let run = RunClosing::of(closing.as_ref());
-                    match body
-                        .planar_run_winding((h1, h2), run, normal, band)
-                        .map_err(|RunMissesEnd| BooleanError::JoinDesync {
-                            what: "ring-run arc did not close",
-                        })? {
-                        LoopWinding::Wound(Ok(turn)) => Ok(Ok(turn.into())),
-                        LoopWinding::Wound(Err(loop_)) => Ok(Err(unread(Some(loop_)))),
-                        LoopWinding::EnclosesNothing => Ok(Ok(Sign::Zero)),
-                        LoopWinding::Unsupported(Unwound::Uncertified | Unwound::Undescribed) => {
-                            Err(BooleanError::from(JoinError::RingIslandUnread {
-                                face,
-                                kind: geom::SurfaceKind::Plane,
-                            }))
-                        }
+                Ask::Turn => match turn()? {
+                    LoopWinding::Wound(Ok(turn)) => Ok(Ok(turn.into())),
+                    LoopWinding::Wound(Err(loop_)) => Ok(Err(unread(Some(loop_)))),
+                    LoopWinding::EnclosesNothing => Ok(Ok(Sign::Zero)),
+                    LoopWinding::Unsupported(Unwound::Uncertified | Unwound::Undescribed) => {
+                        Err(BooleanError::from(JoinError::RingIslandUnread {
+                            face,
+                            kind: keyed_surface(body, face).1.kind(),
+                        }))
                     }
-                }
+                },
                 Ask::Corners => {
                     let Some(corners) = corners else {
                         return Ok(Err(unread(None)));

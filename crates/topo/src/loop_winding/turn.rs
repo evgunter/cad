@@ -1,6 +1,7 @@
 //! **Which way a planar loop turns** (`docs/DESIGN.md`
 //! `[topology.operators]`): the one reader, behind
-//! [`super`]'s doors.
+//! [`super`]'s doors. A loop on a cylinder's wall is one, once the wall is
+//! unrolled ([`super::wall`]).
 //!
 //! # What is asked
 //!
@@ -64,9 +65,10 @@ use geom_core::decision::Escalation;
 use geom_core::k_stats::{AttemptEnd, Ended, Pick, checking, choose, read_in_turn};
 use geom_core::{
     Band, Certifies, Decide, Indeterminate, Interval, Lit, Margin, NonzeroSign, Point3, Real, Sign,
-    SizedPass, Vec3, lit,
+    SizedPass, SpanLocate, Vec3, lit,
 };
 
+use super::wall::Wave;
 use super::{ENCLOSURE_PIECES, Traversed, Unwound};
 use crate::entity::EdgeKey;
 use crate::props::{AtRestPolicy, QuadLaneOf};
@@ -268,7 +270,42 @@ pub(crate) struct Side<'a, T: Real> {
     /// Where the loop leaves it.
     pub(crate) to: Point3<T>,
     /// Its curve as run; `None` for a chord.
-    pub(crate) curve: Option<Traversed<'a, T>>,
+    pub(crate) curve: Option<Run<'a, T>>,
+}
+
+/// A side's curve, the span it covers, and whether the loop runs it with
+/// its parameter.
+pub(crate) type Run<'a, T> = ((Carried<'a, T>, (T, T)), bool);
+
+/// What a side runs along.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Carried<'a, T: Real> {
+    /// An edge's own carrier.
+    Curve(&'a Curve3<T>),
+    /// A section of a cylinder's wall, unrolled.
+    Wave(Wave<T>),
+}
+
+impl<'a, T: SpanLocate> Carried<'a, T> {
+    /// An edge's curve as the loop runs it.
+    pub(crate) fn run(((curve, span), forward): Traversed<'a, T>) -> Run<'a, T> {
+        ((Carried::Curve(curve), span), forward)
+    }
+
+    fn eval(&self, t: T) -> Point3<T> {
+        match self {
+            Carried::Curve(curve) => curve.eval(t),
+            Carried::Wave(wave) => wave.eval(t),
+        }
+    }
+
+    /// Whether its area is read by an enclosure alone.
+    fn is_enclosed(&self) -> bool {
+        match self {
+            Carried::Curve(curve) => segment_kind(curve) == SegmentKind::Enclosed,
+            Carried::Wave(_) => false,
+        }
+    }
 }
 
 /// Twice the signed area a loop encloses, and its length: at the
@@ -346,10 +383,9 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         dropped: usize,
         normal: Vec3<T>,
     ) -> Result<Self, Unwound> {
-        let enclosed = sides.iter().any(|s| {
-            s.curve
-                .is_some_and(|((c, _), _)| segment_kind(c) == SegmentKind::Enclosed)
-        });
+        let enclosed = sides
+            .iter()
+            .any(|s| s.curve.is_some_and(|((curve, _), _)| curve.is_enclosed()));
         let measured = if enclosed {
             let lane = T::quad_lane().ok_or(Unwound::Uncertified)?;
             Measured::Enclosed(lane, lane.enclosed_sum(&sides, normal)?)
@@ -357,7 +393,10 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             let terms: Vec<_> = sides
                 .iter()
                 .map(|s| {
-                    let term = s.curve.and_then(|(c, fwd)| closed_segment_term(c, fwd));
+                    let term = s.curve.and_then(|((curve, span), fwd)| match curve {
+                        Carried::Curve(curve) => closed_segment_term((curve, span), fwd),
+                        Carried::Wave(wave) => Some(wave.term(span, fwd)),
+                    });
                     (s.from, s.to, term)
                 })
                 .collect();
@@ -475,7 +514,10 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     fn off_side(&self, m: Point3<T>, outline: &Outline<'_, T>) -> T {
         if let Some(((carrier, span), _)) = outline.side.curve
             && !outline.side.is_chord()
-            && let Some(distance) = carrier.distance_within(m, span)
+            && let Some(distance) = match carrier {
+                Carried::Curve(curve) => curve.distance_within(m, span),
+                Carried::Wave(_) => None,
+            }
         {
             return distance;
         }
@@ -737,7 +779,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             let at = |i: u64, n: u64| T::station(t0, t1, i, n);
             let mut pieces = vec![((0, 1), first, last)];
             while let Some(((i, n), a, b)) = pieces.pop() {
-                let length = piece_length(carrier, (at(i, n), at(i + 1, n)));
+                let length = piece_length(&carrier, (at(i, n), at(i + 1, n)));
                 let ends = self.flat(a, q).norm() + self.flat(b, q).norm();
                 let off = (ends - length) * T::lit(lit!(0.5));
                 // How finely an edge is cut is a choice: every piece kept
@@ -894,10 +936,15 @@ fn keep_most<T: Decide, I>(kept: &mut Vec<(T, I)>, most: usize, item: (T, I)) {
 }
 
 /// An upper bound on the length of `carrier` over `span`.
-fn piece_length<T: AtRestPolicy>(carrier: &Curve3<T>, (a, b): (T, T)) -> T {
-    match carrier {
-        Curve3::Nurbs(_) | Curve3::Periodic(_) => geom::carrier_speed::length_hi(carrier, a, b),
-        _ => geom::carrier_speed::speed_sup_between(carrier, a, b).to_meters((b - a).abs()),
+fn piece_length<T: AtRestPolicy>(carrier: &Carried<'_, T>, (a, b): (T, T)) -> T {
+    match *carrier {
+        Carried::Wave(wave) => wave.length_hi((a, b)),
+        Carried::Curve(curve @ (Curve3::Nurbs(_) | Curve3::Periodic(_))) => {
+            geom::carrier_speed::length_hi(curve, a, b)
+        }
+        Carried::Curve(curve) => {
+            geom::carrier_speed::speed_sup_between(curve, a, b).to_meters((b - a).abs())
+        }
     }
 }
 
@@ -921,7 +968,7 @@ impl<T: Real> Side<'_, T> {
     /// Whether the side is its chord.
     fn is_chord(&self) -> bool {
         self.curve
-            .is_none_or(|((carrier, _), _)| matches!(carrier, Curve3::Line(_)))
+            .is_none_or(|((carrier, _), _)| matches!(carrier, Carried::Curve(Curve3::Line(_))))
     }
 }
 
@@ -979,7 +1026,10 @@ impl EnclosedSum {
         normal: Vec3<T>,
     ) -> Result<Self, Unwound> {
         let point = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
-        let edge = |((c, span), fwd): Traversed<'_, T>| {
+        let edge = |((c, span), fwd): Run<'_, T>| {
+            let Carried::Curve(c) = c else {
+                unreachable!("an unrolled wall has no edge that is read by an enclosure alone")
+            };
             let (carrier, span) = lane.lift_traversed(c, span);
             SegmentQ::of((&carrier, span), fwd).ok_or(Unwound::Uncertified)
         };

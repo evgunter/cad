@@ -123,8 +123,9 @@ use crate::live::{NoArea, linked};
 use crate::null::EdgeExtent;
 
 pub(crate) mod turn;
+pub(crate) mod wall;
 
-use turn::{LoopTurnEdge, LoopTurnUnread, Region, Side};
+use turn::{Carried, LoopTurnEdge, LoopTurnUnread, Region, Side};
 
 geom_core::decisions! {
     /// Which way a loop winds in a curved face's chart.
@@ -292,7 +293,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let run = self.run_halves((h1, h2)).ok_or(RunMissesEnd)?;
         let end = self.half_end(h2);
         let curve = match closing {
-            RunClosing::Curve(carrier, params) => Some(((carrier, params), true)),
+            RunClosing::Curve(carrier, params) => Some(Carried::run(((carrier, params), true))),
             RunClosing::Straight => None,
         };
         let (mut sides, dropped) = match self.sides_of(&run) {
@@ -351,7 +352,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             name: LoopTurnEdge::Closing,
             from: start,
             to: start,
-            curve: Some(((carrier, params), true)),
+            curve: Some(Carried::run(((carrier, params), true))),
         };
         Self::winding_of(Ok((vec![side], 0)), normal, band)
     }
@@ -468,7 +469,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 name: LoopTurnEdge::Edge(hd.edge),
                 from: self.linked_vertex_point(hd.start, EntityId::HalfEdge(he), "start"),
                 to: self.linked_vertex_point(end, EntityId::HalfEdge(he), "end"),
-                curve: curve.map(|c| ((c.carrier(), c.params()), claim.plus)),
+                curve: curve.map(|c| Carried::run(((c.carrier(), c.params()), claim.plus))),
             });
         }
         Ok((sides, runs.values().filter(|&&n| n > 1).count()))
@@ -529,17 +530,17 @@ fn wind_steps<T: crate::props::AtRestPolicy>(
 
 /// [`wind_steps`]' sides.
 #[cfg(test)]
-fn step_sides<'a, T: Real>(
+fn step_sides<'a, T: geom_core::SpanLocate>(
     steps: &[(geom_core::Point3<T>, Option<Traversed<'a, T>>)],
     end: geom_core::Point3<T>,
     closes: bool,
 ) -> Vec<Side<'a, T>> {
     let ends = steps.iter().skip(1).map(|s| s.0).chain([end]);
-    let side = |from, to, curve| Side {
+    let side = |from, to, curve: Option<Traversed<'a, T>>| Side {
         name: LoopTurnEdge::Closing,
         from,
         to,
-        curve,
+        curve: curve.map(Carried::run),
     };
     let mut sides: Vec<_> = steps
         .iter()
@@ -562,3 +563,6 @@ mod spline_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod turn_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod wall_rows;
