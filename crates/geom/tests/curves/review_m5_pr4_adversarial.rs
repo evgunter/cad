@@ -727,8 +727,8 @@ fn f4_sphere_composite_hand_check_degree1() {
     println!("[F4] degree-1 sphere composite matches hand algebra: [{b0}, {b1}, {b2}]");
 }
 
-/// F4/doc-honesty: is `compose`'s binomial row really exact through its
-/// cap? Its rows are `geom_core::spline::pieces::binomial`, formed in
+/// F4/doc-honesty: is `compose`'s binomial row really exact through row
+/// 56? Its rows are `geom_core::spline::pieces::binomial`, formed in
 /// integers; compare that against u128 exact binomials.
 #[test]
 fn f4_binomial_row_exactness_probe() {
@@ -755,8 +755,8 @@ fn f4_binomial_row_exactness_probe() {
     }
     // The MINOR-1 pin, moved with the fold: the rows are exact through
     // n = 56 and FIRST hold an unrepresentable value at C(57, 25),
-    // which is why compose documents BINOM_EXACT_MAX = 56 and refuses
-    // beyond it rather than serving a rounded weight. (The
+    // which is why compose reads the rows beyond it as enclosures and
+    // never as rounded weights. (The
     // multiplicative recurrence the rows replaced first rounded at
     // n = 55, an intermediate product past 2^53.)
     match first_bad {
