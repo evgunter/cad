@@ -239,7 +239,17 @@ fn composes<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     let edges = [a, b].concat();
     let one = match verb.run(body, &edges, size) {
         Ok(one) => one,
-        Err(e) if stops_as_alone(verb, body, [a, b], size, &e.error) => return,
+        Err(e) if stops_as_alone(verb, body, [a, b], size, &e.error) => {
+            println!("ESCAPE {what}: {:.300}", format!("{:?}", e.error));
+            for (k, r) in [("a", a), ("b", b)] {
+                println!(
+                    "   {k}: {:.300}",
+                    verb.run(body, r, size)
+                        .map_or_else(|e| format!("{:?}", e.error), |_| "builds".into())
+                );
+            }
+            return;
+        }
         Err(e) => panic!("{what}: one call builds, got {:?}", e.error),
     };
     let (v1, w1) = check(&what, body, &edges, &one, dv);
@@ -509,11 +519,14 @@ fn two_bands_that_meet_on_their_shared_face_refuse_at_a_meter() {
                         assert!(gap > 0.0, "{what}: built");
                         check(&what, &body, &edges, &out, dv);
                     }
-                    Err(e) if gap > 0.0 => assert!(
-                        stops_as_alone(verb, &body, [&a, &b], SIZE, &e.error),
-                        "{what}: refused, {:?}",
-                        e.error
-                    ),
+                    Err(e) if gap > 0.0 => {
+                        assert!(
+                            stops_as_alone(verb, &body, [&a, &b], SIZE, &e.error),
+                            "{what}: refused, {:?}",
+                            e.error
+                        );
+                        println!("ESCAPE {what}: {:.300}", format!("{:?}", e.error));
+                    }
                     Err(e) => met_at_a_meter(&what, &e.error),
                 }
             }
@@ -535,3 +548,6 @@ fn two_bands_that_meet_on_their_shared_face_refuse_at_a_meter() {
     both::<f64>(&[0.0, -5.0 * eps, -0.01, -1.5 * SIZE]);
     both::<Interval>(&[0.0, -0.01]);
 }
+
+#[path = "band_rims_review.rs"]
+mod review;
