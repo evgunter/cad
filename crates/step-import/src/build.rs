@@ -1523,7 +1523,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
             // The ruling from the apex to `p`: along `+axis` on the nappe
             // that opens that way, against it on the mirror nappe (the
             // kernel's cone is the complete double-nappe locus).
-            let (s, c) = half_angle.sin_cos();
+            let (s, c) = slope.sin_cos();
             let c = if along < 0.0 { -c } else { c };
             geom_core::UnitVec3::stated(axis * c + radial * s)
                 .map(|dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir })))

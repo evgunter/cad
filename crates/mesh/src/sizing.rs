@@ -471,8 +471,8 @@ pub(crate) fn spiric_step(target: f64, major: f64, minor: f64, offset: f64) -> f
 /// one-chord face to the apex (`ruled_walk::Rows::zip_sides`), lies in the
 /// walked triangle it divides, in its plane. The worst walked triangle is a chord of the largest rim against
 /// the next row, certifying at δ where that rim's chords span `h`.
-pub(crate) fn cone_grid_step(target: f64, half_angle: f64, rho_max: f64) -> f64 {
-    sagitta_step(target, rho_max * geom_core::Real::cos(half_angle))
+pub(crate) fn cone_grid_step(target: f64, slope: geom::ConeSlope<f64>, rho_max: f64) -> f64 {
+    sagitta_step(target, rho_max * slope.cos())
 }
 
 /// The sphere chart's two grid steps `(h_u, h_v)` — azimuth and
@@ -816,7 +816,7 @@ pub(crate) fn torus_grid_steps(target: f64, major: f64, minor: f64) -> (f64, f64
 pub(crate) fn cone_face_rho_max(
     body: &topo::Body<f64>,
     fk: topo::FaceKey,
-    half_angle: f64,
+    slope: geom::ConeSlope<f64>,
 ) -> Result<f64, TessellateError> {
     let mut rho_max: Option<f64> = None;
     for (hek, ek, curve) in outer_loop_curves(body, fk)? {
@@ -835,7 +835,7 @@ pub(crate) fn cone_face_rho_max(
                     "a cone face's edge that is neither a circle nor a ruling carries no \
                      stored chart image, so the face's radius range is unread",
                 )?;
-                w.v_min.abs().max(w.v_max.abs()) * geom_core::Real::sin(half_angle)
+                w.v_min.abs().max(w.v_max.abs()) * slope.sin()
             }
         };
         rho_max = Some(rho_max.map_or(rho, |m: f64| m.max(rho)));

@@ -651,7 +651,7 @@ fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
         }
         Surface::Cone { slope, .. } => {
             let (rho, z) = sheet_of(s.axis_line()?, x);
-            Some(rho * half_angle.cos() - z.abs() * half_angle.sin())
+            Some(rho * slope.cos() - z.abs() * slope.sin())
         }
         Surface::Torus { ring, .. } => {
             let major_radius = ring.major_radius();
@@ -703,8 +703,8 @@ fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> 
         },
         Surface::Cone { slope, .. } => SheetFn::Cone {
             q: T::zero(),
-            cos: half_angle.cos(),
-            sin: half_angle.sin(),
+            cos: slope.cos(),
+            sin: slope.sin(),
             sigma: one,
         },
         Surface::Torus { ring, .. } => {
@@ -801,8 +801,8 @@ fn sheet_fn<T: Decide + Bounds>(
             (
                 SheetFn::Cone {
                     q: z,
-                    cos: half_angle.cos(),
-                    sin: half_angle.sin(),
+                    cos: slope.cos(),
+                    sin: slope.sin(),
                     sigma: one,
                 },
                 rho + T::from_f64(1.5) * tilt(axis) * lever(apex),

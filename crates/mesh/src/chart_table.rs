@@ -104,7 +104,10 @@ pub(crate) enum Analytic {
     Cylinder { radius: f64 },
     /// A cone: `v` slant metres from the apex, ruled in `v`, with the
     /// face's largest radius.
-    Cone { slope: f64, rho_max: f64 },
+    Cone {
+        slope: geom::ConeSlope<f64>,
+        rho_max: f64,
+    },
     /// A sphere: `v` latitude, with the cosine of the face's latitude
     /// nearest the equator.
     Sphere { radius: f64, widest: f64 },
@@ -234,9 +237,7 @@ impl<'a> AnalyticRow<'a> {
                     what: "an analytic chart row for a plane or a spline surface",
                 });
             }
-            Surface::Cone { slope, .. } => {
-                crate::sizing::cone_face_rho_max(body, fk, half_angle.get())?
-            }
+            Surface::Cone { slope, .. } => crate::sizing::cone_face_rho_max(body, fk, slope)?,
             Surface::Sphere { .. } => crate::sizing::sphere_face_widest_cos(body, fk, surface)?,
             Surface::Cylinder { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => f64::NAN,
         };
@@ -297,7 +298,7 @@ impl<'a> AnalyticRow<'a> {
                 radius: radius.get(),
             },
             Surface::Cone { slope, .. } => Analytic::Cone {
-                slope: half_angle.get(),
+                slope,
                 rho_max: self.window,
             },
             Surface::Sphere { radius, .. } => Analytic::Sphere {
@@ -330,7 +331,7 @@ impl<'a> AnalyticRow<'a> {
         match self.kind() {
             Analytic::Cylinder { radius } => (sagitta_step(target, radius), f64::INFINITY),
             Analytic::Cone { slope, rho_max } => {
-                (cone_grid_step(target, half_angle, rho_max), f64::INFINITY)
+                (cone_grid_step(target, slope, rho_max), f64::INFINITY)
             }
             Analytic::Sphere { radius, widest } => sphere_grid_steps(target, radius, widest),
             Analytic::Torus { major, minor } | Analytic::Spindle { major, minor } => {
@@ -481,7 +482,7 @@ impl<'a> AnalyticRow<'a> {
                 // (a face lies on one, and its window may end at the apex).
                 let root = |v: f64| v.signum() * v.abs().sqrt();
                 let (s0, s1) = (root(v0), root(v1));
-                let widest = hv / (hu * geom_core::Real::sin(half_angle));
+                let widest = hv / (hu * slope.sin());
                 let n = ceil_count(2.0 * (s1 - s0) * widest.sqrt(), hv)?;
                 // `2·cos α·ρ ≤ cos α·ρ_max·(1 − cos(hu/2))`, in slants.
                 let certified = 0.5 * cert::cone_chord_sag(1.0, widest, widest, hu);
@@ -591,7 +592,7 @@ impl<'a> AnalyticRow<'a> {
             Surface::Sphere { frame, radius, .. } => {
                 cert::cert_sphere(frame.origin(), radius.get(), tri)
             }
-            Surface::Cone { slope, .. } => cert::cert_cone(half_angle.get(), uv, singular),
+            Surface::Cone { slope, .. } => cert::cert_cone(slope, uv, singular),
             Surface::Torus { ring, .. } => {
                 cert::cert_torus(ring.major_radius(), ring.minor_radius(), uv)
             }
@@ -693,7 +694,7 @@ impl<'a> AnalyticRow<'a> {
     /// none of them, nor the spline row, answers.
     pub(crate) fn development(&self) -> Option<f64> {
         match self.kind() {
-            Analytic::Cone { slope, .. } => Some(<f64 as geom_core::Real>::sin(half_angle)),
+            Analytic::Cone { slope, .. } => Some(slope.sin()),
             Analytic::Cylinder { .. }
             | Analytic::Sphere { .. }
             | Analytic::Torus { .. }

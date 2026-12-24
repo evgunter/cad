@@ -153,9 +153,9 @@ pub(crate) enum Recognition {
         kind: PromotedKind,
         /// The length the estimator could not answer on (meters): for
         /// a margin read at the file's band, the one that fell inside
-        /// ε_in; for the cone's quarter-turn decline, the samples'
+        /// ε_in; for the cone's decline as wide as a plane, the samples'
         /// separation along the axis, too short against their radial
-        /// run for any half-angle ([`estimate_cone`]).
+        /// run for any cone ([`estimate_cone`]).
         margin: f64,
     },
 }
@@ -244,7 +244,7 @@ pub(crate) fn recognize(patch: &NurbsSurface<f64>, file: FileBand) -> Recognitio
 ///
 /// `Err(margin)` is the estimator declining at the band, as the
 /// cylinder's is: the sphere's, at a radius the file's band does not
-/// read positive; the cone's, at a slope no half-angle holds.
+/// read positive; the cone's, at a slope no cone holds.
 type Estimator = fn(&NurbsSurface<f64>, FileBand) -> Result<Option<Surface<f64>>, f64>;
 
 /// The curved-kind certificate (module docs): `candidate` and its
@@ -645,24 +645,22 @@ fn seam_reference(
 /// `Δρ/Δh` and the apex where `ρ` reaches zero, the axis oriented so the
 /// slope is positive (the patch on the opening nappe).
 ///
-/// A slope whose angle is no half-angle ([`geom::HalfAngle::new`]: one
-/// so steep its arctangent rounds to a quarter turn) is no cone the
-/// kernel can pose: the estimator declines with the length that vanished,
-/// the two samples' separation along the axis, `|h₂ − h₀|`, which the
-/// slope `Δρ/Δh` divides by and which is too short against their radial
-/// run `Δρ` for `atan` to land under `RIGHT`.
+/// A slope no cone holds ([`geom::ConeSlope::new`]: one as wide as a
+/// plane's) is no cone the kernel can pose: the estimator declines with
+/// the length that vanished, the two samples' separation along the axis,
+/// `|h₂ − h₀|`, which the slope `Δρ/Δh` divides by.
 fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Result<Option<Surface<f64>>, f64> {
     let Some((frame, slope, rise)) = cone_pose(patch, file) else {
         return Ok(None);
     };
-    match geom::HalfAngle::new(geom_core::Real::atan(slope)) {
-        Ok(half_angle) => Ok(Some(Surface::Cone { frame, slope })),
+    match geom::ConeSlope::new(slope) {
+        Ok(slope) => Ok(Some(Surface::Cone { frame, slope })),
         Err(_) => Err(rise),
     }
 }
 
 /// [`estimate_cone`]'s frame, its slope `tan α` and the two samples'
-/// separation along the axis `|h₂ − h₀|`, before the half-angle is
+/// separation along the axis `|h₂ − h₀|`, before the slope is
 /// minted.
 fn cone_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f64>, f64, f64)> {
     let s0 = curvature_at(patch, DIAGONAL[0], DIAGONAL[0])?;

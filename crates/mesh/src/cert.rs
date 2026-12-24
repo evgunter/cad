@@ -295,15 +295,16 @@ fn finite_or_nan(value: f64) -> f64 {
 /// nappe: non-apex corners with `v` of both signs are no triangle of one
 /// nappe, and certify nothing (`+∞`). An input that is not finite, or
 /// slants whose product is past `f64`'s range, answers NaN.
-pub fn cert_cone(half_angle: f64, uv: [[f64; 2]; 3], pole: [bool; 3]) -> f64 {
-    if !all_finite(uv.iter().flatten().copied().chain([half_angle])) {
+pub fn cert_cone(slope: geom::ConeSlope<f64>, uv: [[f64; 2]; 3], pole: [bool; 3]) -> f64 {
+    if !all_finite(uv.iter().flatten().copied()) {
         return f64::NAN;
     }
     let off = |i: usize| !pole[i];
     if (0..3).any(|i| off(i) && uv[i][1] > 0.0) && (0..3).any(|i| off(i) && uv[i][1] < 0.0) {
         return f64::INFINITY;
     }
-    let k = geom_core::Real::sin(half_angle) * geom_core::Real::cos(half_angle);
+    let (sin, cos) = slope.sin_cos();
+    let k = sin * cos;
     // Slants off the apex; an apex corner's is zero.
     let v = [0, 1, 2].map(|i| if off(i) { uv[i][1].abs() } else { 0.0 });
     let mut bound: f64 = 0.0;

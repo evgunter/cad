@@ -406,7 +406,7 @@ fn mint_band(
     let turned = seam_frame(frame, u_seam);
     let carrier = match surface {
         Surface::Cone { slope, .. } => crate::signed_zero::plus_zero_curve(
-            geom::pole_form::cone_generator(turned.motion(), half_angle.get()),
+            geom::pole_form::cone_generator(turned.motion(), slope),
         ),
         // The meridian's parameter starts at the pole its axis points to, so
         // about the axis run back it grows with `v`, as every other arm's
