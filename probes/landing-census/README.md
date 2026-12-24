@@ -50,6 +50,7 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   main where the table has it as red on main too (`raw/resttab.py`).
 - `no-verdict.tsv`: the 34 of them with no verdict, and whether a refused body
   already shows before the cap (`raw/undec.py`).
+- `raw/missing.py`: the slow tests of a build that no run of the census has asked;
 - `witnesses.md`: solids to ask that no test builds.
 - `raw/buckets.py`: counts the refused tests by arm, shared cell and face kinds.
 - `raw/kinds.py <test>...`: runs tests under the pair logger, which re-asks
