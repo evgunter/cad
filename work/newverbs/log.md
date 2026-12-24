@@ -190,3 +190,8 @@ Nothing dispatched.
   beside a curved face refuses, so a part with filleted upright edges
   drafts before it is filleted and not after: the row
   `a-wall-beside-a-curved-face-cannot-be-drafted` is the likely next one.
+- 2026-12-24 — **Threads, Ev's second answer** (PR 10203): one sweep whose
+  motion has several forms, yes; a thread is a solid, placed and
+  subtracted, yes. "Always real geometry" stays open until the prototype
+  and the scale measurement report, so the PR carries no `[ev]` until
+  then, and it merges whole after that answer.
