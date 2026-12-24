@@ -3,7 +3,7 @@ id: a-part-name-in-the-host-is-spelled-in-the-parts-ids
 kind: issue
 title: A part's name enters the host verbatim, so its node id is the part's, read by host doors as the host's
 status: open
-priority: P2
+priority: P1
 opened: 2026-10-23
 cost: M
 ---
@@ -87,3 +87,34 @@ A further option the readings do not list, for Ev and not decided here:
 seed `Mint::empty` with the `DocumentId`, so two documents' ids cannot
 collide at all. Viability is unknown: ids are persisted (D9) and every
 saved document's ids were drawn from the unseeded chain.
+
+## A delete in the host breaks a fillet on a copy (2026-12-23, the second review of PR 10107)
+
+Raised to P1: this loses a person's work, and it takes no rare document.
+A part saved as a new file and then holding a copy of the old one is
+enough, since the two share every id up to there.
+
+Driven in the app: a host that began as `pin` holds a copy of `pin`, with
+a fillet on two of the copy's edges. Selecting the host's own Extrude 1
+shows "Delete and 1 dependent feature, stranding 2 names", and both names
+are the copy's. After the delete:
+
+- the notice says that Fillet 1 refuses, which is false in that session:
+  the feature still reads Ok, and goes on doing so when the file is opened
+  again in the same process;
+- saved, and opened in a new process, Fillet 1 fails: "this fillet's edge
+  0 is stranded: a node not in this document was deleted".
+
+Two causes. `stranded_references` (`crates/editor-core/src/edit.rs`)
+compares `carrier.name().node == deleted`. `ResolveError::part_name`
+(`crates/editor-core/src/resolve/mod.rs`) asks the mint log, which a
+shared id passes, so evaluation takes the copy's name for a deleted node's.
+Neither asks where the name is read. The pass in `edit.rs` that matches a
+dropped profile step against every carrier's name reads the same way (read,
+not run). The red test is `a_deleted_host_feature_strands_no_name_of_a_copys`
+on `ux/review-part-version-tests-2`.
+
+PR 10107 places each name that it *says* by the node, variable or sentence
+that reads it. Of the two readings above, that is the first, and it is what
+a name scoped by its read (DM4) asks for: a door asks where the name is
+read, and never whether its id is one the host has minted.
