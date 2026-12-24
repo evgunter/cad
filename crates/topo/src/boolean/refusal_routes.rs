@@ -704,26 +704,23 @@ impl Coincide {
 }
 
 /// **A same-direction parallelism reading** ([`super::sectors::parallel_same_as`]):
-/// the name its levered sine is decided under, and the coincidence an
-/// in-band reading refuses as. Each reading's one home: the sites that
-/// read it pass it, and [`super::decision_words`] states its words.
+/// the name its levered sine is decided under. Each reading's one home:
+/// the sites that read it pass it, and [`super::decision_words`] states
+/// its words, its question's.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Parallelism {
     pub predicate: super::sectors::SectorPairRead,
-    pub coincide: Coincide,
 }
 
 /// Two bound directions of one vertex's sectors, read along one ray.
 pub(super) const BOUNDS_PARALLEL: Parallelism = Parallelism {
     predicate: crate::boolean::sectors::SectorPairRead::BoundsParallel,
-    coincide: Coincide::Sectors,
 };
 
 /// Two directions mentioned at one site, read along one ray: an edge of
 /// one solid along an edge of the other.
 pub(super) const RAY_COLLINEAR: Parallelism = Parallelism {
     predicate: crate::boolean::sectors::SectorPairRead::EdgesCollinear,
-    coincide: Coincide::EdgeOnEdge,
 };
 
 /// Every [`Parallelism`] reading.
@@ -3868,6 +3865,38 @@ pub(in crate::boolean) mod tests {
             assert_eq!(
                 BooleanError::from(escalation).escalated(),
                 Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+    }
+
+    /// The sector pass's readings ask four coincidences, each reading
+    /// one.
+    #[test]
+    fn a_sector_reading_raises_under_its_own_question() {
+        use crate::SectorPairRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        for (reading, which) in [
+            (R::Wall, Coincide::Sectors),
+            (R::RunsIntoBend, Coincide::Sectors),
+            (R::CrescentAcross, Coincide::Sectors),
+            (R::Crescent, Coincide::Sectors),
+            (R::RunAhead, Coincide::Sectors),
+            (R::CutOnRay, Coincide::Sectors),
+            (R::BoundsParallel, Coincide::Sectors),
+            (R::GermTiePlane, Coincide::EdgeOnPlane),
+            (R::DepartureSense, Coincide::SectorSide),
+            (R::EdgesCollinear, Coincide::EdgeOnEdge),
+        ] {
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((
+                    BooleanDecision::Coincidence(which, DeclarationRead::Moot),
+                    escalation.erased()
+                )),
                 "{reading:?}"
             );
         }

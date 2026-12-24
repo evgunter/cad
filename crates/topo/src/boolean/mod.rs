@@ -99,7 +99,7 @@ pub use recl::ReclassifyRead;
 pub use reduce::ReduceRead;
 pub use reduce::factored_crossing::{CrossingsApartRead, FactoredCrossingRead};
 pub use section_cert::SectionCertRead;
-pub use sectors::SectorPairRead;
+pub use sectors::{DeclaredSectorRead, SectorPairRead, SectorUnaskedRead};
 pub use spline_known::SplineKnownRead;
 pub use stretch_reading::StretchReadingRead;
 pub use trace::TraceRead;
@@ -366,7 +366,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         .iter()
         .find(|reading| reading.predicate.erased() == predicate)
     {
-        return Some(reading.coincide.subject());
+        use refusal_routes::OneQuestion as _;
+        return Some(reading.predicate.question().subject());
     }
     // `geom_core`'s lever on a dimensionless direction, which the narrow
     // phase's normals read.
@@ -736,21 +737,19 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::boolean::sectors::SectorPairRead as R;
         return Some(match read {
             R::DepartureSense => Coincide::SectorSide.subject(),
-            R::Wall | R::CutOnRay | R::DividerSection | R::RunsIntoBend => {
-                Coincide::Sectors.subject()
-            }
-            R::EntersRise
-            | R::LumpSenses
-            | R::JunctionSite
-            | R::JunctionBoundRidesRim
-            | R::BoundSideOfLocus
-            | R::GermTiePlane
+            R::Wall | R::CutOnRay | R::RunsIntoBend => Coincide::Sectors.subject(),
+            R::GermTiePlane
             | R::CrescentAcross
             | R::Crescent
             | R::RunAhead
             | R::BoundsParallel
             | R::EdgesCollinear => return None,
         });
+    }
+    if let Some(sectors::SectorUnaskedRead::DividerSection) =
+        geom_core::decision::Decision::of(predicate)
+    {
+        return Some(Coincide::Sectors.subject());
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::sector_shape::ApexSectorRead as R;
