@@ -110,6 +110,9 @@ failure-output = "immediate-final"
 #   0.28 s  editor-core::all eval10_section_reads_the_nominal::a_seed_on_a_section_radius_moves_the_lofted_wall
 #   0.28 s  editor-core::all e6_split_reads_interval::a_budget_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid
 #   0.26 s  editor-core::all intent_dprime3_assemble_product_slot::a_placed_seat_made_the_product_is_at_rest
+# Drives the app over two documents, thirty frames in all (this box, opt 1,
+# beside a build):
+#   0.60 s  viewer app::properties_pane_tests::a_run_that_stopped_leaves_what_is_drawn_as_it_was
 # Edits to a document past its member budget. Each run of one lists 65,536
 # members before it stops, 0.22 s (this box, opt 1, alone):
 #   0.51 s  viewer::all review_10479::a_copy_before_the_row_that_runs_out_can_still_be_moved
@@ -4046,6 +4049,7 @@ not (
   (binary_id(editor-core::all) & test(=review_10194::review_no_door_panics_on_a_read_whose_body_is_gone)) |
   (binary_id(viewer::all) & (test(=review_10194::review_each_door_answers_over_a_stranded_source) | test(=review_10194::driven::review_no_surface_says_an_unnamed_variable))) |
   (binary_id(editor-core::all) & (test(=a_nodes_result_at_the_symbolic_scalar_is_its_keys::a_leaf_served_its_values_counts_its_products_gather) | test(=a_blends_remedy_reviewed::a_chamfer_ten_times_its_disc_states_a_size) | test(=e6_split_reads_interval::a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_child) | test(=dsc_checks::touching_placements_are_the_lints_contact_and_no_at_rest_finding) | test(=a_run_over_a_memo_is_the_run_from_nothing::the_host_this_file_drives_evaluates) | test(=m4_pr6_golden::golden_document_evaluates_green_at_its_pinned_eps) | test(=eval10_section_reads_the_nominal::a_seed_on_a_section_radius_moves_the_lofted_wall) | test(=e6_split_reads_interval::a_budget_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid) | test(=intent_dprime3_assemble_product_slot::a_placed_seat_made_the_product_is_at_rest))) |
+  (binary_id(viewer) & test(=app::properties_pane_tests::a_run_that_stopped_leaves_what_is_drawn_as_it_was)) |
   (binary_id(viewer::all) & (test(=review_10479::a_copy_before_the_row_that_runs_out_can_still_be_moved) | test(=review_10479::a_document_over_its_budget_can_be_brought_back) | test(=review_10479::a_document_past_its_budget_takes_a_gesture_on_geometry_that_settled) | test(=review_10479::a_document_past_its_budget_takes_an_edit_that_does_not_read_the_row) | test(=review_10479::a_mate_the_document_refuses_says_why_past_its_budget) | test(=review_10479::an_edit_that_reads_the_row_that_ran_out_is_said_to_be_untried) | test(=review_10479::driven::the_app_takes_what_does_not_read_the_row_and_says_what_it_could_not_try))) |
   (binary_id(viewer::all) & test(=review_10401::a_kept_name_is_a_walked_one_after_every_edit)) |
   (binary_id(viewer::all) & (test(=checks_at_rest::review_checks_settle_after_the_edit_that_overtook_them_is_cancelled) | test(=frame_policy::review_no_index_is_expected_once_the_seam_is_at_rest))) |
