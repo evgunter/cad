@@ -32,7 +32,7 @@ the header of the module that meets it.
 | C5 curve against face | `src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `src/curve_face/`; `crates/topo/src/boolean/{face_reading,stretch_reading}.rs`, `crates/topo/src/spline_region.rs` |
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/boolean/carrier_pair.rs` |
-| C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
+| C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`, `section_circle.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
 | C8 fillets | `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs`, `interval.rs`, `spline/hull.rs`, `spline/compose/`; who may use it is in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
@@ -82,8 +82,23 @@ a swept wall. It was picked by construction, so nothing about finding it
 needs proof. What is certified is that it lies on each surface, by its
 image there, and that along its whole length the two walls either cross
 or touch. A row that does neither refuses, and so does one that reaches
-a cone's apex. Where another branch near a spline wall's row cannot be
-told apart from it, that escalates, as a coincidence in the band.
+a cone's apex.
+
+A spline wall's row that is within ε of the partner, on whichever side of
+it, can be the edge. The edge's curve has to run along the row within ε.
+All through its tube the wall has to leave the row with a slope of one
+sign, except at an end where the two surfaces touch, which is read as a
+node (C5). Any curve there in which the stored surfaces exactly meet is
+then joined to the row through wall that is itself within ε of the
+partner. That strip is a coincidence ([tolerance.epsilon]), so the curve
+is no second branch. The strip has to end within the wall whose slope was
+read, and where the tube is too shallow to hold it, the wall beside it is
+read deeper. The strip's width is not compared with ε. A search may still find such a
+curve. Where it can tell the curve from the row it returns the curve,
+and both are within ε of the two surfaces. Where it cannot, it
+escalates. *Not yet*: which of the two it returns can turn on a
+difference below ε
+(`work/sectarms/a-search-beside-a-zero-row-picks-its-curve-by-a-sub-eps-sign.md`).
 
 *Named by a witness.* The curve is the branch through a given point, so
 the proof has to show that there is one branch there, and that this is
@@ -97,9 +112,11 @@ it:
 3. **It is the only branch near.** In a tube round the carrier, an
    enclosure of the surfaces' crossing angle excludes zero, and the
    section is shown to enter and leave each box of the tube once. So the
-   tube holds one arc, and it runs the carrier's whole length. *Not yet*:
-   the part of a tube past a closed wall's seam, beside an edge that does
-   not cross it there, is not read
+   tube holds one arc, and it runs the carrier's whole length. Where the
+   carrier runs within ε of a side of a spline wall, that side is the one
+   piece, by the rule for a row above. *Not yet*: the part of a tube past a
+   closed wall's seam, beside an edge that does not cross it there, is not
+   read
    (`work/sectarms/limb-3-does-not-read-its-tube-across-a-seam-beside-the-image.md`).
 
 Limbs 1 and 2 are owed by every carrier, whatever made it. Limb 3 proves
@@ -107,6 +124,15 @@ two things: how steeply the surfaces cross along the edge, and how far
 off the next branch is. Where a pair's closed form already gives both,
 no tube is needed (`intersect::tube_bounds`).
 
+- **An edge is placed by its distance from the surfaces, and not from
+  the curve where they exactly meet.** It lies within ε of both, and it
+  stands for the one piece of their intersection in its tube, where
+  pieces that a coincident strip joins count as one. Where the stored
+  surfaces exactly meet beside it, that curve lies within about
+  2ε over the sine of their angle. Where they touch there is no such
+  bound, since a change below ε in the surfaces can move that curve much
+  farther than ε, or remove it. The figure describes the pair and says
+  nothing against the edge, so it is stated and nothing refuses on it.
 - **Only a measured value shows a miss.** The bound of limb 2 is an
   upper bound. When it will not come down far enough, that says nothing
   about the input. So it refuses as a limit of the kernel, and never as
@@ -317,14 +343,22 @@ kinds its rung, and the pose then says whether a closed form serves.
   anything.
 - *Not built*: a spindle torus with anything
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
-  and two cones through one apex, two on parallel axes with one
-  aperture, and a cone whose apex touches a torus that it is not coaxial
-  with (`work/sectcone/three-cone-poses-have-no-section.md`).
+  and two cones through one apex, and a cone whose apex touches a torus
+  that it is not coaxial with
+  (`work/sectcone/three-cone-poses-have-no-section.md`). Two cones of one
+  aperture on parallel axes meet in one plane's conic, which the section
+  value reads elsewhere and its door lists for the Boolean
+  (`ClosedDoor::on_the_value`); *Not yet*: a parabola or a hyperbola
+  there carries nothing, as plane × cone's does
+  (`work/sectcone/two-cones-of-one-aperture-meet-in-an-open-conic-that-carries-nothing.md`),
+  and each cone's seam, parallel to a generator of the other, pierces it
+  unsettled
+  (`work/sectcone/a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled.md`).
 
 `Surface::Approx` (O2) is met through its fit. Its distance from what it
 approximates is the face's claim (O3, O5), and is not added to the
 edge's. So such an edge lies within `2ε/sin θ` of the curve described,
-for a crossing angle `θ`. Nothing enforces that figure.
+for a crossing angle `θ`. That figure is stated and not enforced (C2).
 
 *When two surfaces are tangent.* A sphere, a cylinder and a torus are
 the points at a fixed distance from a point, a line or a circle, their
@@ -467,11 +501,16 @@ The fourth has one question and one answer, for every reader:
   between, the boundary point belongs to another crossing. Where the
   span is shown to meet no part of the boundary so, the crossing's own
   point says which side it is on. Where neither is shown, or two such
-  points are decided apart, the reading refuses. Today
-  `Stored::part_about` gives the part of the span to read,
-  `Stored::until` decides what lies in between, and `stored_beside`
-  gives the point's parameter the tangent of the equation that it
-  solves.
+  points are decided apart, the reading refuses. This holds of a root
+  that the end rule gives to an end as of any other, so the boundary is
+  read before the end rule: where the span meets a member of the face's
+  boundary on the run between such a root and its end, apart from the
+  end, it meets that member there and is split there, and each piece's
+  end owns what its own run joins. Which side of the boundary the root
+  falls on changes nothing. Today `Stored::part_about` gives the part of
+  the span to read, `Stored::until` decides what lies in between, and
+  `stored_beside` gives the point's parameter the tangent of the
+  equation that it solves.
 - **A surface with no signed distance is given none.** A point is on a
   spline by a certified foot, and off it by a lower bound on its
   distance.
@@ -485,7 +524,10 @@ The fourth has one question and one answer, for every reader:
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
-- a boundary meeting on the run that joins a root to its end
+- a boundary meeting on the run that joins a root to its end is not yet
+  read as the span's meeting with that member: with the root on the
+  face the reading refuses, and with the end on it the meeting is not
+  seen
   (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
 - a run that joins several roots
   (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
@@ -1070,9 +1112,12 @@ document stores its recipe, and an import derives its own. This is the
 rule for faces and for edges alike. A scalar with no fitting lane
 refuses `ApproxLaneUnsupported`.
 
-- *Not yet*: an edge cut from a proved curve is proved again over its
-  own span
-  (`work/sect/a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span.md`).
+- *Not yet*: a section edge does not read the proof its curve was found
+  with where one of the surfaces is a cone
+  (`work/sect/a-marched-sections-edge-on-a-cone-is-proved-again.md`) or a
+  spline wall
+  (`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`).
+  It is proved again.
 
 **O6 — The area of a spline or fitted wall is as tight as a fixed grid
 makes it.** The enclosure is sound, and no tolerance drives its width.
