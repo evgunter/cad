@@ -13,11 +13,12 @@
 //! `grown::footing`, for an edge that no arm covers and the requested
 //! edges its ball rolls on into. The second cannot be handed the first's
 //! reading, since the battery stops at the first link it refuses and has
-//! not read the edges after it. The blend spells no other wedge read (a class, a gradient or normal
-//! alignment, a jet, a material curvature, a walk or a station minted by
-//! hand), and reads its faces' outward normals at exactly the three
-//! sites that read the ARM's geometry (`battery::outward` and the
-//! link's two normals for `classify_arm`), none of which decides a sign.
+//! not read the edges after it. The blend spells no other wedge read (a
+//! class, a gradient or normal alignment, a jet, a material curvature,
+//! a walk or a station minted by hand), and reads its faces' outward
+//! normals at exactly the three sites that read the ARM's geometry
+//! (`battery::outward` and the link's two normals for `classify_arm`),
+//! none of which decides a sign.
 //! The `#[cfg(test)]` modules are blanked first: a row there naming a
 //! read is not a second spelling.
 
