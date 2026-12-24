@@ -1,7 +1,7 @@
 //! **An edge no arm covers is judged by the blend it grows into**, on
-//! bodies: a blend that cannot exist refuses with why, one that can refuses
-//! as not built, and a request that stops where the edge runs on smoothly
-//! is told that before either. The lengths are in metres; what the reading
+//! bodies: a blend that cannot exist refuses with why, a chamfer that can
+//! refuses as not built, and a request that stops where the edge runs on
+//! smoothly is told that before either. The lengths are in metres; what the reading
 //! itself proves is `crates/geom-brep/tests/growth.rs`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -110,8 +110,8 @@ fn ungrown(b: &AtRestBody<f64>, on: &[EdgeKey], size: f64, kind: BlendKind) -> U
 }
 
 /// **A 4 mm fillet at a 3 mm hole in a 10 mm shaft is refused because the
-/// ball does not fit, at 3.5; a 3.4 mm one because its band folds; and a
-/// 1 mm one only because it is not built.** At both of the hole's rims, the
+/// ball does not fit, at 3.5, and a 3.4 mm one because its band folds.** At
+/// both of the hole's rims, the
 /// one that is a single edge and the one that the seams cut in three.
 #[test]
 fn a_holes_rim_is_told_what_is_true_of_its_blend() {
@@ -133,10 +133,6 @@ fn a_holes_rim_is_told_what_is_true_of_its_blend() {
             panic!("{folded:?}");
         };
         assert_eq!(margin.predicate, BlendDecision::SpineRegularity.key());
-        assert!(matches!(
-            refused(&b, &rim, 0.001, BlendKind::Fillet),
-            BlendError::SpineUnsupported { .. }
-        ));
     }
     assert_eq!(cut, [1, 3], "one rim whole and one that the seams cut");
 }
@@ -217,21 +213,13 @@ fn parts_run_out(b: &AtRestBody<f64>, rim: &[EdgeKey]) {
     }
 }
 
-/// **The tee's rim, which its walls' seams cut in three, is judged whole**,
-/// whatever else is requested beside it, and part of it is told that it
-/// stops short.
+/// **Part of the tee's rim, which its walls' seams cut in three, is told
+/// that it stops short.** The whole of it is filleted
+/// (`a_fillet_along_two_crossing_cylinders_is_carved`).
 #[test]
-fn a_tees_rim_is_judged_whole_or_told_that_it_stops_short() {
+fn part_of_a_tees_rim_is_told_that_it_stops_short() {
     let b = tee();
     let rim = rim(&b, 1.0);
     assert_eq!(rim.len(), 3);
-    let backwards: Vec<EdgeKey> = rim.iter().rev().copied().collect();
-    let all: Vec<EdgeKey> = b.edges().map(|(e, _)| e).collect();
-    for on in [&rim, &backwards, &all] {
-        assert!(matches!(
-            refused(&b, on, 0.001, BlendKind::Fillet),
-            BlendError::SpineUnsupported { .. }
-        ));
-    }
     parts_run_out(&b, &rim);
 }

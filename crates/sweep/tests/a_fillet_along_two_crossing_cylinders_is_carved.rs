@@ -1,0 +1,311 @@
+//! **A fillet along a closed run of edges that no arm covers is a body**:
+//! the rim where a branch leaves a pipe, which the walls' seams cut in
+//! three, and the two rims of a hole across a shaft, one a single closed
+//! edge and one cut in three. Each is one fitted band, at rest under every
+//! tier, meshed closed, and of the volume that its definition gives.
+//! Lengths are in metres.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::f64::consts::{PI, TAU};
+
+use geom_core::{Arc2, Point2, Point3, RigidMotion, Tol, Vec3};
+use profile::{Profile, RawLoop, Segment, SketchPlane};
+use sweep::blend::build::Blended;
+use sweep::blend::fillet_edges;
+use sweep::{ExtrudeSide, Extrusion, extrude};
+use topo::{AtRestBody, ContactMark, EdgeKey, FaceKey};
+
+const PIPE: f64 = 0.010;
+const PIPE_LONG: f64 = 0.080;
+const BRANCH: f64 = 0.006;
+const BRANCH_LONG: f64 = 0.040;
+const HOLE: f64 = 0.003;
+const BALL: f64 = 0.001;
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// A rod of radius `r`, `h` long from `plane`'s origin along its normal.
+fn rod(plane: SketchPlane<f64>, r: f64, h: f64) -> AtRestBody<f64> {
+    let ring = RawLoop::new([(
+        Point2::new(r, 0.0),
+        Segment::Arc(Arc2 {
+            centre: Point2::new(0.0, 0.0),
+            radius: r,
+            sweep: TAU,
+        }),
+    )]);
+    let profile = Profile::new(plane, vec![ring]).validate(tol()).unwrap();
+    let depth = Extrusion::Distance {
+        depth: h,
+        side: ExtrudeSide::Along,
+    };
+    let made = extrude(&profile, depth, tol()).unwrap().body;
+    topo::test_support::finished("rod", made, tol())
+}
+
+fn pipe() -> AtRestBody<f64> {
+    let foot = Point3::new(0.0, 0.0, -0.5 * PIPE_LONG);
+    rod(SketchPlane::xy_at(foot), PIPE, PIPE_LONG)
+}
+
+fn tee() -> AtRestBody<f64> {
+    let branch = rod(SketchPlane::yz(), BRANCH, BRANCH_LONG);
+    let made = topo::union(&pipe(), &branch, tol()).unwrap();
+    made.body().unwrap().body.clone()
+}
+
+fn shaft() -> AtRestBody<f64> {
+    let back = RigidMotion::translation(Vec3::new(-0.020, 0.0, 0.0)).unwrap();
+    let hole = topo::transform_rigid(&*rod(SketchPlane::yz(), HOLE, 0.040), &back).unwrap();
+    let hole = topo::test_support::finished("hole", hole, tol());
+    let made = topo::subtract(&pipe(), &hole, tol()).unwrap();
+    made.body().unwrap().body.clone()
+}
+
+/// The edges between two cylinders of unlike radii, on the side of x that
+/// `side` names.
+fn rim(b: &AtRestBody<f64>, side: f64) -> Vec<EdgeKey> {
+    b.edges()
+        .map(|(e, _)| e)
+        .filter(|&e| {
+            let (f, g) = topo::readback::edge_sides(b, e).unwrap().faces();
+            let walls = [f, g]
+                .iter()
+                .all(|&f| matches!(b.face_surface(f).unwrap(), geom::Surface::Cylinder { .. }));
+            let curve = b.get_edge(e).unwrap().curve;
+            let curve = b.get_curve_geom(curve).unwrap().certified().unwrap();
+            let (t0, t1) = curve.params();
+            walls && f != g && curve.carrier().eval(0.5 * (t0 + t1)).x * side > 0.0
+        })
+        .collect()
+}
+
+type V3 = [f64; 3];
+
+fn dot(a: V3, b: V3) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+fn scaled(a: V3, s: f64) -> V3 {
+    a.map(|x| x * s)
+}
+
+fn plus(a: V3, b: V3) -> V3 {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+/// How far from `p` along `d` the wall of radius `r` about the coordinate
+/// axis `axis` is first met.
+fn hit(p: V3, d: V3, r: f64, axis: usize) -> f64 {
+    let [i, j] = [(axis + 1) % 3, (axis + 2) % 3];
+    let a = d[i] * d[i] + d[j] * d[j];
+    let b = p[i] * d[i] + p[j] * d[j];
+    let c = p[i] * p[i] + p[j] * p[j] - r * r;
+    let disc = b * b - a * c;
+    if disc < 0.0 {
+        return f64::INFINITY;
+    }
+    [(-b - disc.sqrt()) / a, (-b + disc.sqrt()) / a]
+        .into_iter()
+        .find(|t| *t > 0.0)
+        .unwrap_or(f64::INFINITY)
+}
+
+/// **The volume between a ball rolled round one rim and the two walls**:
+/// the wall of radius `big` about z, the ball on its side `side` (+1
+/// outside), and the wall of radius `small` about x, the ball outside it.
+///
+/// Written from the definition alone. The ball's centre runs on the two
+/// offset cylinders. In the plane square to its path lie the ball's two
+/// contacts, and the ray from the centre at each angle between them leaves
+/// the ball at its radius and meets the nearer wall at a root of a
+/// quadratic. A plane square to a path of curvature `k` sweeps
+/// `1 − k·offset` per unit of length.
+fn between(big: f64, side: f64, small: f64) -> f64 {
+    let (far, near) = (big + side * BALL, small + BALL);
+    let (steps, half) = (400, 80);
+    let mut total = 0.0;
+    for k in 0..steps {
+        let (sin, cos) = (TAU * (f64::from(k) + 0.5) / f64::from(steps)).sin_cos();
+        let (y, z) = (near * cos, near * sin);
+        let x = (far * far - y * y).sqrt();
+        let c = [x, y, z];
+        // dy = −z and dz = y; d²y = −y and d²z = −z.
+        let dx = y * z / x;
+        let ddx = -(z * z - y * y + dx * dx) / x;
+        let (d1, d2) = ([dx, -z, y], [ddx, -y, -z]);
+        let speed = dot(d1, d1).sqrt();
+        let along = scaled(d1, 1.0 / speed);
+        let square = plus(d2, scaled(along, -dot(d2, along)));
+        let bend = scaled(square, 1.0 / (speed * speed));
+        let to_big = scaled([-side * x, -side * y, 0.0], 1.0 / far);
+        let to_small = scaled([0.0, -y, -z], 1.0 / near);
+        let turn = dot(to_big, to_small).acos();
+        let ray = |s: f64| {
+            let (a, b) = (((1.0 - s) * turn).sin(), (s * turn).sin());
+            scaled(
+                plus(scaled(to_big, a), scaled(to_small, b)),
+                1.0 / turn.sin(),
+            )
+        };
+        let walls = |s: f64| (hit(c, ray(s), big, 2), hit(c, ray(s), small, 0));
+        let sliver = |s: f64| {
+            let (a, b) = walls(s);
+            let r = a.min(b);
+            (r * r - BALL * BALL) / 2.0 - dot(bend, ray(s)) * (r * r * r - BALL * BALL * BALL) / 3.0
+        };
+        // The rim, where the nearer wall changes.
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..60 {
+            let mid = 0.5 * (lo + hi);
+            let (a, b) = walls(mid);
+            if a < b { lo = mid } else { hi = mid }
+        }
+        let simpson = |p: f64, q: f64| {
+            let h = (q - p) / f64::from(2 * half);
+            let at = |i: i32| sliver(p + h * f64::from(i));
+            let inner: f64 = (1..2 * half)
+                .map(|i| if i % 2 == 1 { 4.0 } else { 2.0 } * at(i))
+                .sum();
+            // The contacts, where the ray leaves the ball on the wall.
+            let ends: f64 = [(p, at(0)), (q, at(2 * half))]
+                .into_iter()
+                .map(|(s, v)| if s == 0.0 || s == 1.0 { 0.0 } else { v })
+                .sum();
+            h / 3.0 * (ends + inner)
+        };
+        total += speed * turn * (simpson(0.0, lo) + simpson(lo, 1.0)) * TAU / f64::from(steps);
+    }
+    total
+}
+
+/// What two crossed cylinders share on one side of the wide one's axis.
+fn shared(big: f64, small: f64) -> f64 {
+    let n = 2000;
+    // y = small·sin a.
+    let h = PI / f64::from(n);
+    (0..n)
+        .map(|i| {
+            let (s, c) = (-0.5 * PI + h * (f64::from(i) + 0.5)).sin_cos();
+            2.0 * (small * c).powi(2) * (big * big - (small * s).powi(2)).sqrt() * h
+        })
+        .sum()
+}
+
+/// What rounding a rod's end circle takes off: the corner beside a quarter
+/// disc, turned about the axis.
+fn rounded_off(r: f64) -> f64 {
+    let area = (1.0 - PI / 4.0) * BALL * BALL;
+    TAU * ((r - BALL) * area + BALL * BALL * BALL / 6.0)
+}
+
+fn pipe_volume() -> f64 {
+    PI * PIPE * PIPE * PIPE_LONG
+}
+
+fn faces(b: &AtRestBody<f64>, e: EdgeKey) -> [FaceKey; 2] {
+    let (f, g) = topo::readback::edge_sides(b, e).unwrap().faces();
+    [f, g]
+}
+
+/// The blended body is at rest under every tier, meshes closed, and holds
+/// `volume`; each run of `runs` (each of its edges in the source) has one
+/// band, whose edges are a trim on each wall, tangent there, and one slit.
+fn assert_blended(what: &str, of: &Blended<f64>, runs: &[Vec<EdgeKey>], volume: f64) {
+    let body = &of.body;
+    assert_eq!(topo::validate(body), Ok(()), "{what}");
+    assert_eq!(topo::validate_closed(body), Ok(()), "{what}");
+    assert_eq!(topo::validate_geometric(body, tol()), Ok(()), "{what}");
+    let marks = topo::contact_marks(body, tol())
+        .unwrap_or_else(|e| panic!("{what}: tier 3 refuses the body: {e:?}"));
+    for run in runs {
+        let mut wanted = run.clone();
+        wanted.sort_unstable();
+        let bands: Vec<FaceKey> = of
+            .naming
+            .bands
+            .iter()
+            .filter(|(_, edges)| {
+                let mut edges = edges.clone();
+                edges.sort_unstable();
+                edges == wanted
+            })
+            .map(|(f, _)| *f)
+            .collect();
+        let [band] = bands[..] else {
+            panic!("{what}: one band for the run {run:?}: {bands:?}");
+        };
+        assert!(of.band_faces.contains(&band));
+        assert!(body.face_surface(band).unwrap().approx().is_some());
+        let around: Vec<EdgeKey> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| faces(body, e).contains(&band))
+            .collect();
+        let slits = around.iter().filter(|&&e| faces(body, e) == [band; 2]);
+        assert_eq!(slits.count(), 1, "{what}: the band has one slit");
+        for &e in &around {
+            if faces(body, e) != [band; 2] {
+                assert_eq!(marks.get(e), Some(&ContactMark::Tangent), "{what}: {e:?}");
+            }
+        }
+    }
+    let mesh = mesh::tessellate(body, 1e-4, tol())
+        .unwrap_or_else(|e| panic!("{what}: the body meshes: {e:?}"));
+    mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: the mesh closes: {e:?}"));
+    let read = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+        .unwrap_or_else(|e| panic!("{what}: the body measures: {e:?}"))
+        .enclosure;
+    println!(
+        "{what}: volume {} ± {}, wanted {volume}",
+        read.volume, read.volume_pad
+    );
+    // The quadrature's own error is under 1e-14 m³.
+    assert!(
+        (read.volume - volume).abs() <= read.volume_pad + 1e-14,
+        "{what}: {} ± {} is not {volume}",
+        read.volume,
+        read.volume_pad
+    );
+    // The band's own volume is seven orders above that, so a band left out
+    // or turned over is caught.
+    assert!(read.volume_pad < 1e-12, "{what}: ± {}", read.volume_pad);
+}
+
+/// **A pipe tee with every edge filleted at 1 mm.** The rim's three edges
+/// bear one band.
+#[test]
+fn a_tee_is_filleted_all_over() {
+    let b = tee();
+    let run = rim(&b, 1.0);
+    assert_eq!(run.len(), 3, "the walls' seams cut the rim in three");
+    let all: Vec<EdgeKey> = {
+        let line = |e: EdgeKey| {
+            let curve = b.get_edge(e).unwrap().curve;
+            let curve = b.get_curve_geom(curve).unwrap().certified().unwrap();
+            matches!(curve.carrier(), geom::Curve3::Line(_))
+        };
+        b.edges().map(|(e, _)| e).filter(|&e| !line(e)).collect()
+    };
+    let made = fillet_edges(&b, &all, BALL, tol())
+        .unwrap_or_else(|e| panic!("the tee fillets: {}: {:?}", e, e.error));
+    let sharp = pipe_volume() + PI * BRANCH * BRANCH * BRANCH_LONG - shared(PIPE, BRANCH);
+    let volume = sharp + between(PIPE, 1.0, BRANCH) - 2.0 * rounded_off(PIPE) - rounded_off(BRANCH);
+    assert_blended("the tee", &made, &[run], volume);
+}
+
+/// **A shaft with both rims of its cross-hole filleted at 1 mm**, one a
+/// single closed edge and one that the seams cut in three.
+#[test]
+fn a_shafts_cross_hole_is_filleted_at_both_rims() {
+    let b = shaft();
+    let runs = [-1.0, 1.0].map(|side| rim(&b, side));
+    assert_eq!(runs.each_ref().map(Vec::len), [1, 3]);
+    let made = fillet_edges(&b, &runs.concat(), BALL, tol())
+        .unwrap_or_else(|e| panic!("the shaft fillets: {}: {:?}", e, e.error));
+    let volume = pipe_volume() - 2.0 * shared(PIPE, HOLE) - 2.0 * between(PIPE, -1.0, HOLE);
+    assert_blended("the shaft", &made, &runs, volume);
+}
