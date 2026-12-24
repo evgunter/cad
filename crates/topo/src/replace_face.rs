@@ -1098,9 +1098,18 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::NurbsLaneUnsupported { .. }
             | Self::TogetherAxialUnsupported { .. }
             | Self::TogetherAxialMeetingLine { .. } => Ok(geom_core::ladder::Refusal::Limit),
+            // A march or an image that reached a cap of the kernel's: a
+            // limit of its work, and no arm not built.
+            Self::EdgeSection {
+                verdict:
+                    crate::offset_derive::SectionVerdict::Ssi(e)
+                    | crate::offset_derive::SectionVerdict::FromMiddle(e),
+                ..
+            } if e.ran_out().is_some() => Ok(geom_core::ladder::Refusal::Unsettled),
             // An over-range offset is a limit (DESIGN `[sizes]` Q6): the
             // offset's radius past the range, and a section's size past
-            // it, take the inner refusal's own standing. Every other
+            // it, take the inner refusal's own standing, as a section's
+            // sweep out of cells does. Every other
             // offset and section refusal mixes classes and aborts below.
             Self::Offset {
                 error:
@@ -1114,7 +1123,8 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::EdgeSection {
                 verdict:
                     crate::offset_derive::SectionVerdict::Closed(
-                        refused @ geom_brep::SectionError::Size { .. },
+                        refused @ (geom_brep::SectionError::Size { .. }
+                        | geom_brep::SectionError::Spent(_)),
                     ),
                 ..
             } => refused.refusal(),
@@ -3478,8 +3488,14 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 geom_brep::SectionError::ApexStandOff(source) => {
                     ReplaceFaceError::Escalated { source }
                 }
-                // `route_pose` returns only an escalation or a
-                // dispatch naming the wrong arm or seat — this
+                spent @ geom_brep::SectionError::Spent(_) => ReplaceFaceError::EdgeSection {
+                    edge,
+                    kind,
+                    other_kind,
+                    verdict: crate::offset_derive::SectionVerdict::Closed(spent),
+                },
+                // `route_pose` returns only an escalation, a sweep out
+                // of cells or a dispatch naming the wrong arm or seat — this
                 // kernel's own bug, not the body's (its `# Errors`);
                 // every other variant is answered inside it and
                 // never returned.
@@ -3496,7 +3512,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 | geom_brep::SectionError::NoMarch { .. }
                 | geom_brep::SectionError::Unaccounted { .. }
                 | geom_brep::SectionError::Spiric(_)) => unreachable!(
-                    "{edge:?}: `route_pose` answers only an escalation, a torus refusal or a misdispatch, and \
+                    "{edge:?}: `route_pose` answers only an escalation, a spent sweep, a torus refusal or a misdispatch, and \
                  returned {other:?}"
                 ),
             },
@@ -3979,6 +3995,12 @@ fn arm_serves<T: Decide>(
             source: margin.reading(),
         },
         E::ApexStandOff(source) => ReplaceFaceError::Escalated { source },
+        spent @ E::Spent(_) => ReplaceFaceError::EdgeSection {
+            edge,
+            kind: a.kind(),
+            other_kind: b.kind(),
+            verdict: crate::offset_derive::SectionVerdict::Closed(spent),
+        },
         // As at `neighbour_section`: every other variant is answered
         // inside `route_pose` and never returned.
         other @ (E::WrongLane { .. }
@@ -3994,8 +4016,8 @@ fn arm_serves<T: Decide>(
         | E::NoMarch { .. }
         | E::Unaccounted { .. }
         | E::Spiric(_)) => unreachable!(
-            "{edge:?}: `route_pose` answers only an escalation, a torus refusal or a \
-             misdispatch, and returned {other:?}"
+            "{edge:?}: `route_pose` answers only an escalation, a spent sweep, a torus \
+             refusal or a misdispatch, and returned {other:?}"
         ),
     })?;
     if posed.implemented {
