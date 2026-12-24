@@ -2,10 +2,12 @@
 id: a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again
 kind: issue
 title: A chord on a spline wall stores a net of its own and is proved again, since no edge door there reads a component's certificate
-status: review
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P1
 cost: M
+pr: 10717
 ---
 
 Left by the build of
@@ -51,14 +53,17 @@ through the wall's images, and the certificate holds those images
 (`locus_certificate`, `Prover::Charts`). `edge_nurbs::spline_crossing` asks
 each edge its crossing angle over its own extent, whether its proof is read
 or made (`LocusCertificate::of_spline_edge`). A chord stores the whole
-curve, and `cut_arc` is gone. With it the volume lane reads a side an ulp
-off a knot (`props/quad/trimmed.rs`, `knot_piece`), which such a chord's
-image leaves beside it.
+curve, and `cut_arc` is gone. Such a chord's image leaves the side beside
+it an ulp off a knot, which the volume lane reads up to the knot
+(`props/quad/trimmed.rs`, `composite_piece`).
 
 A loop's chord reads its component's certificate too, past the base turn
 as within it: the images span one turn, and each foot is read whole turns
 back (`edge_nurbs::Run`). At an enclosure an interval past the turn is
 still no piece of what was proved, so such a chord is proved again there.
+
+The spline lanes' older rows still run doors that no edge runs:
+`the-spline-lanes-rows-run-three-doors-no-edge-runs`.
 
 What is left of a whole net's cost an edge:
 `work/pcert/a-spline-walls-row-is-bounded-over-its-carriers-whole-net-for-each-edge.md`.
