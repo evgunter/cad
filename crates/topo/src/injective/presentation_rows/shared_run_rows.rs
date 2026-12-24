@@ -861,12 +861,14 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
 /// unshared conic leaving it at a slope known to a bracket about zero and
 /// bending up, onto the face. It may stand across the first continued by
 /// the bracket's half-width squared over twice its bend, the depth. A tenth
-/// of ε: the shared conic is read alone, continued past the vertex, its
-/// zero on the shared cell. So it is where the slope is decided down, off
-/// the face, and the bend brings it back within the depth
-/// ([`crate::order_two::bends_past`] reads a rate by its size). Five ε: the
-/// two are read as one run, past it. Bending down, away from the face: the
-/// run at any depth. A cone's focal row has no second derivative read
+/// of ε, and 0.999 of the band's zero: the shared conic is read alone,
+/// continued past the vertex, its zero on the shared cell. So it is where
+/// the slope is decided down, off the face, and the bend brings it back
+/// within the depth ([`crate::order_two::bends_past`] reads a rate by its
+/// size); a slope decided by as much as the depth's limit is a corner at an
+/// angle, and no run. At 1.001 of the zero, and at five ε: the two are read
+/// as one run, past it. Bending down, away from the face: the run at any
+/// depth. A cone's focal row has no second derivative read
 /// (`geom_brep::NoSecondRate`), so there the first is the run too.
 ///
 /// Red in the first where a periodic chart reads a straight angle only as
@@ -887,6 +889,8 @@ fn a_conic_at_a_straight_angle_is_read_alone_only_within_the_depth() {
     let eps = geom_core::Tol::witness().eps();
     let wide = |depth: f64| (2.0 * BEND * depth * eps).sqrt();
     let (within, past) = (wide(0.1), wide(5.0));
+    let zero = band().zero() / eps;
+    let (just_within, just_past) = (wide(0.999 * zero), wide(1.001 * zero));
     for on in [On::Cylinder, On::Cone] {
         let s = on.surface();
         // In the cell about the vertex, its columns up to `end`; the
@@ -994,8 +998,24 @@ fn a_conic_at_a_straight_angle_is_read_alone_only_within_the_depth() {
                 BEND,
                 0.0,
                 0.02,
-                alone,
+                alone.clone(),
                 "leaving off the face and back within the depth",
+            ),
+            (
+                (-just_within, just_within),
+                BEND,
+                0.0,
+                0.02,
+                alone,
+                "just within the depth",
+            ),
+            (
+                (-just_past, just_past),
+                BEND,
+                0.0,
+                0.02,
+                run.clone(),
+                "just past the depth",
             ),
             (
                 (-within, within),

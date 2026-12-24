@@ -17081,6 +17081,10 @@ fn no_other_copy(
 /// alone, and the depth it could stand across beside the vertex, levered
 /// into metres by the larger of the chart's two speeds over `R` and
 /// decided within ε, a concession beside the vertex's own.
+///
+/// The depth is asked before a rate that falls over all the columns is a
+/// reflex corner. In columns narrower than the dip the rate falls throughout,
+/// and the dip is the one wider columns concede.
 #[allow(clippy::too_many_arguments)]
 fn leaving(
     piece: &Piece<'_>,
@@ -17168,8 +17172,8 @@ fn leaving_edge(
     };
     let leaves = match enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS) {
         Some(Sign::Positive) => Leaves::Face,
-        Some(Sign::Negative) => Leaves::Reflex,
         _ if at_order_two() => Leaves::Face,
+        Some(Sign::Negative) => Leaves::Reflex,
         _ => Leaves::Undecided,
     };
     Some(Leaving {
@@ -17323,7 +17327,11 @@ fn line_advances(l: &Leaving, column: Axis, toward: Sign) -> bool {
 /// levered into metres by the larger of the chart's two speeds over `R`
 /// and decided within ε, a concession beside the vertex's own. The bend
 /// is read over the columns' `g′` and `g″` (`ts`), so halving the piece
-/// does not tighten those.
+/// does not tighten those. No notch is read so ([`present_notch`], which
+/// needs the edge on the curve's far side): both its edges are spiric rows,
+/// which have no second derivative read (`geom_brep::NoSecondRate`). Were
+/// one given, a notch must ask no second order, or one whose edge falls by
+/// less than the depth would be read as leaving onto the face.
 ///
 /// **At a plane's horn** `η′` holds zero at the vertex too, and the edge
 /// leaves back along the curve's own ray, over the columns the curve came
@@ -52732,20 +52740,21 @@ mod presentation_rows {
     /// **A rate at the vertex decided against the bend is read by its depth**
     /// ([`bends_onto_face`]): the curve `v = A(1 − cos t) − d·sin t` leaves
     /// the vertex falling, at `d`, and rises past the line again; its depth
-    /// `d²/(2A)` at 0.8 of the band's zero is conceded and at 1.25 is not,
-    /// from its start and from its finish. Red if a rate with a sign is
-    /// refused for it: at a point scalar a zero's rounding has one.
+    /// `d²/(2A)` at 0.999 of the band's zero is conceded and at 1.001 is not,
+    /// from its start and from its finish. The span is short, so the walk's
+    /// first piece holds the bend to within 1e-4 of `A`. Red if a rate with a
+    /// sign is refused for it: at a point scalar a zero's rounding has one.
     #[test]
     fn a_rate_decided_against_the_bend_is_read_by_its_depth() {
         let a = 0.1;
-        for (depth, read) in [(0.8, true), (1.25, false)] {
+        for (depth, read) in [(0.999, true), (1.001, false)] {
             let d = (2.0 * a * depth * band().zero()).sqrt();
             for (end, span, way) in [
-                (End::Start, (0.0, 4.0), 1.0),
-                (End::Finish, (-4.0, 0.0), -1.0),
+                (End::Start, (0.0, 0.4), 1.0),
+                (End::Finish, (-0.4, 0.0), -1.0),
             ] {
                 let h = bending(way, a, iv0(-way * d), 0.0);
-                let got = off_the_line(h, span, end, -1.0, 0.5);
+                let got = off_the_line(h, span, end, -1.0, 0.2);
                 assert_eq!(
                     got.is_ok(),
                     read,
@@ -53050,19 +53059,23 @@ mod presentation_rows {
     /// **A straight edge whose rate off the curve is decided is read by its
     /// depth where it falls** ([`leaving_edge`]): the rim of
     /// [`rim_off_the_curve`] on a unit cylinder, the curve's slope at the
-    /// vertex a point either side of zero. At a depth of 0.8 of the band's
-    /// zero the corner is read alone whichever way the slope points; at 1.25
+    /// vertex a point either side of zero. At a depth of 0.999 of the band's
+    /// zero the corner is read alone whichever way the slope points; at 1.001
     /// it is one run either way. Red if a slope with a sign is refused for it.
+    ///
+    /// **And in columns narrower than the dip alike**, a tenth of the slope
+    /// wide, over which an edge that falls at the vertex falls throughout. Red
+    /// if that is a reflex corner before its depth is asked.
     #[test]
     fn a_straight_edge_that_falls_is_read_by_its_depth() {
-        let cell = (-0.05, 0.05);
-        for (depth, want) in [(0.8, "alone"), (1.25, "run")] {
+        for (depth, want) in [(0.999, "alone"), (1.001, "run")] {
             let d = slope_for_depth(depth).hi();
-            for slope in [-d, d] {
+            for (slope, w) in [(-d, 0.01), (d, 0.01), (-d, 0.1 * d)] {
                 assert_eq!(
-                    rim_off_the_curve(1.0, iv0(slope), 0.0, cell),
+                    rim_off_the_curve(1.0, iv0(slope), 0.0, (-w, w)),
                     want,
-                    "a slope of {slope:e}, a depth of {depth} of the band's zero"
+                    "a slope of {slope:e}, a depth of {depth} of the band's zero, \
+                     the columns {w:e} either side"
                 );
             }
         }
