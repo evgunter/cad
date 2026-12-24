@@ -622,7 +622,7 @@ fn the_edge_and_twin_witnesses_build() {
             "prism ∪ cube: Escalated { decision: Crossing(OnEdge)",
             "prism ∩ cube: Escalated { decision: Crossing(OnEdge)",
             "prism ∖ cube: Escalated { decision: Crossing(OnEdge)",
-            "predicate: Some(\"bool_contact_vertex\")",
+            "predicate: Some(\"topo::ContainRead::Vertex\")",
         ],
         the_edge_and_twin_witnesses_build_row,
     );
