@@ -6214,11 +6214,7 @@ pub(super) fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             let (column, (v0, v1), (t0, t1)) = if from_first {
                 (column, (zero, one), (zero, one))
             } else {
-                (
-                    geom_brep::nurbs_iso::reversed_column(&column),
-                    (one, zero),
-                    (-one, zero),
-                )
+                (column.reversed(), (one, zero), (-one, zero))
             };
             stated = Some(EdgeDescriptionSpec::wrap_iso(s1, one, v0, v1, t0, t1));
             (Curve3::Nurbs(std::sync::Arc::new(column)), t0, t1)

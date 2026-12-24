@@ -398,7 +398,7 @@ fn a_trim_of_each_direction_certifies_as_its_own_row() {
     for (foot, support) in FEET {
         let edge = Beside::of(fillet(), foot, support());
         let forward = row_of(foot);
-        let back = forward.reversed().unwrap();
+        let back = forward.reversed();
         for (carrier, span, backward) in
             [(&forward, (0.5, RUN), false), (&back, (-RUN, -0.5), true)]
         {

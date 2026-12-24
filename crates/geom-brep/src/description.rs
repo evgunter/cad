@@ -328,7 +328,7 @@ impl BandRow {
 
     /// **The same row where the edge's carrier is the fit's boundary row
     /// run back**, at `t` the row's point at `u = −t`
-    /// ([`crate::nurbs_iso::reversed_column`]).
+    /// ([`geom::Curve3::reversed`]).
     ///
     /// The direction is stated because no maker of the edge is free to
     /// choose it. A trim is cut by a `mef` whose plus half stays in the

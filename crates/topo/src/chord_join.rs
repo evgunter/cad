@@ -8839,7 +8839,8 @@ mod run_back_rows {
     };
     use geom_core::{Point3, UnitVec3};
 
-    use crate::entity::{FaceKey, SurfaceKey};
+    use crate::entity::FaceKey;
+    use crate::geometry::SurfaceKey;
 
     /// **A chord run back along a band's edge states the row run back**,
     /// as its carrier is: from `t` on the edge to `−t` on the chord.

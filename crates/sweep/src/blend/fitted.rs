@@ -42,7 +42,7 @@ use std::sync::Arc;
 use geom::{BlendForm, BlendSupport, Curve3, NormalSide, NurbsSurface, Surface};
 use geom_brep::curve_face::{MeetingKind, OnSpan, Pose, cross};
 use geom_brep::curve_pair::{Span, SpanEnd};
-use geom_brep::nurbs_iso::{boundary_iso_v, reversed_column};
+use geom_brep::nurbs_iso::boundary_iso_v;
 use geom_brep::{
     BlendFitError, BlendFoot, FaceSense, OffsetFitError, OffsetFitLaneOf, SpineStretch, StretchEnd,
     SurfaceSide,
@@ -438,12 +438,9 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
         let trim = |i: usize| {
             let back = (halves[i] == plus) != part.forward;
             let (a, b) = (places[ix][i], places[ix + 1][i]);
-            let Curve3::Nurbs(whole) = &rows[i] else {
-                unreachable!("a fit's boundary row is a spline")
-            };
             ContactCarrier::Row {
                 row: if back {
-                    Curve3::Nurbs(Arc::new(reversed_column(whole)))
+                    rows[i].reversed()
                 } else {
                     rows[i].clone()
                 },
