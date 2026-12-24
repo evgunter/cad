@@ -1506,11 +1506,8 @@ fn a_short_arc_in_the_edges_zero_is_its_ends() {
         let alpha = 2.0 * f64::asin(len / (2.0 * r));
         let c = Curve3::circle(centre, -Vec3::unit_z(), geom_core::Size::fixture(r), seam);
         assert!(c.eval(alpha / 2.0).y < 0.0, "the arc bulges into the face");
-        assert_eq!(
-            off_face(&body, face, &surface, &c, (0.0, alpha), band()),
-            Ok(true),
-            "{len:e} long"
-        );
+        let read = off_face(&body, face, &surface, &c, (0.0, alpha), band());
+        assert!(matches!(read, Ok(true)), "{len:e} long: {read:?}");
     }
 }
 
