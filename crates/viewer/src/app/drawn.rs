@@ -124,12 +124,20 @@ impl Drawn {
     }
 
     /// The landed run, while it is the committed document's and the one
-    /// drawn: whose acts can be pressed.
+    /// drawn.
     pub(super) fn current<'s>(&self, session: &'s DocSession) -> Option<Current<'s>> {
         let drawn = self.run()?.generation();
         session
             .current()
             .filter(|_| session.landed_generation() == Some(drawn))
+    }
+
+    /// Whether what is said is of the current run ([`Self::current`]), and so
+    /// whether an act beside it can be pressed. The words outlive their run:
+    /// they stand while the checks of the one drawn since are out.
+    pub(super) fn live(&self, session: &DocSession) -> bool {
+        let of = self.said.of.map(|((run, _), _)| run);
+        self.current(session).is_some() && of.is_some() && of == session.landed_generation()
     }
 
     /// The landed run is `landed`: what is said is of it where it is the

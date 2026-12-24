@@ -2637,6 +2637,18 @@ mod threaded {
             (seam, begins, go)
         }
 
+        /// The next answer. One that never comes is a failure and not a hang.
+        fn answer_of<D>(mut poll: impl FnMut() -> Option<D>) -> D {
+            let begun = std::time::Instant::now();
+            loop {
+                if let Some(done) = poll() {
+                    return done;
+                }
+                assert!(begun.elapsed().as_secs() < 60, "an answer comes");
+                std::thread::yield_now();
+            }
+        }
+
         /// **A job put while another runs begins when that one ends, with
         /// no call on the window's side between** (the slip that stopped a
         /// drag from drawing: PR 10425). Begun by the window's next look
@@ -2663,12 +2675,7 @@ mod threaded {
                 assert!(seam.busy(), "and the newest is still to come");
             }
             go.send(()).expect("the worker waits");
-            let done = loop {
-                match seam.poll() {
-                    Some(done) => break done,
-                    None => std::thread::yield_now(),
-                }
-            };
+            let done = answer_of(|| seam.poll());
             assert_eq!(done, (11, false), "the newest, run whole");
             assert!(!seam.busy());
         }
@@ -2686,12 +2693,7 @@ mod threaded {
             for _ in 0..2 {
                 go.send(()).expect("the worker waits");
             }
-            let done = loop {
-                match seam.poll() {
-                    Some(done) => break done,
-                    None => std::thread::yield_now(),
-                }
-            };
+            let done = answer_of(|| seam.poll());
             assert_eq!(done, (4, false));
             assert_eq!(begins.try_iter().collect::<Vec<_>>(), [4]);
         }
@@ -2735,8 +2737,7 @@ mod threaded {
             let answers = |seam: &mut Coalescing<IndexRequest>| {
                 let mut keys = Vec::new();
                 while seam.busy() {
-                    keys.extend(seam.poll().map(|done| done.key));
-                    std::thread::yield_now();
+                    keys.push(answer_of(|| seam.poll()).key);
                 }
                 keys
             };

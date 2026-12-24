@@ -2948,7 +2948,7 @@ impl ViewerApp {
         let mut open = true;
         let mut taken = None;
         let landed = self.session.landed_pair();
-        let live = self.drawn.current(&self.session).is_some();
+        let live = self.drawn.live(&self.session);
         let loses = |lead: &crate::recourse::Lead| {
             crate::offer::Lost::all_go(&self.drafts.opening_loses(&self.tools, lead.way(), landed))
         };
@@ -3596,7 +3596,7 @@ impl ViewerApp {
         // are offered to the product in the Checks window and their own
         // Properties, never as a row of buttons here.
         if !self.drawn.said.recourse.is_empty() {
-            let live = self.drawn.current(&self.session).is_some();
+            let live = self.drawn.live(&self.session);
             let room = shown - (ui.cursor().left() - begun);
             let offered = ui.add_enabled_ui(live, |ui| {
                 crate::widgets::offer_controls_on_a_line(
@@ -15577,10 +15577,21 @@ mod properties_pane_tests {
                 .collect();
             assert_eq!(rest, stood, "frame {frame}");
         }
+        let (act, at) = (stood.iter())
+            .find(|(run, _)| run.starts_with("Assert "))
+            .map(|(run, rect)| (run, rect.center()))
+            .expect("the row's act");
+        driven.click_at(at);
+        let mut pressed = listed(&mut driven);
+        pressed.retain(|(run, _)| run != crate::frame::BEHIND_LINE);
+        assert_eq!(pressed, stood, "a press of {act:?} does nothing yet");
+        assert!(driven.app.tools.assertion().is_none(), "nor opens its tool");
         withheld.job().let_go = true;
         driven.quiet();
         assert_eq!(listed(&mut driven), stood, "once they are in");
         assert!(!driven.app.session.checking());
+        driven.click_at(at);
+        assert!(driven.app.tools.assertion().is_some(), "it is taken now");
     }
 
     /// **A quick check never reads pending over a drag**, whether a run
@@ -16316,8 +16327,13 @@ mod properties_pane_tests {
     /// plate's product reads deleted under the slot, the product badge
     /// says so and offers a drawn body to the product, and one click on
     /// the painted offer answers it.
+    ///
+    /// **While the checks of the next run are out it stands, and cannot be
+    /// pressed.**
     #[test]
     fn a_stranded_products_recourse_is_painted_beside_its_badge() {
+        let withheld = Withheld::default();
+        withheld.job().let_go = true;
         let mut driven = Driven::with_seams(Vec::new(), |app| {
             let tol = pncad::tolerance::witness();
             let doc = app.session.committed_doc().clone();
@@ -16330,7 +16346,8 @@ mod properties_pane_tests {
                 pncad::document::DocEdit::DeleteNode { id: product },
                 tol,
             );
-            app.session = crate::session::DocSession::inline(doc, tol);
+            app.session = crate::session::DocSession::inline(doc, tol)
+                .with_checker(Box::new(withheld.clone()));
             app.session.pump();
         });
         driven.settle();
@@ -16356,6 +16373,24 @@ mod properties_pane_tests {
             (offer.1.center().y - checks.1.center().y).abs() <= 1.0,
             "the recourse is on the reads' row: {offer:?} against {checks:?}"
         );
+        withheld.job().let_go = false;
+        let doc = driven.app.session.committed_doc();
+        let node = (doc.ids().iter().copied())
+            .find(|id| matches!(doc.node(*id), Some(Node::Extrude { .. })))
+            .expect("the plate");
+        driven.app.perform_batch(vec![SessionOp::SetSlot {
+            node,
+            slot: SlotId::Distance,
+            value: crate::props::SlotValue::Continuous(0.011),
+        }]);
+        driven.frame(Vec::new());
+        assert!(driven.app.session.checking(), "the premise");
+        let edited = driven.app.session.generation();
+        driven.click(&offer.0);
+        driven.frame(Vec::new());
+        assert_eq!(driven.app.session.generation(), edited, "not pressed");
+        withheld.job().let_go = true;
+        driven.quiet();
         driven.click(&offer.0);
         driven.quiet();
         assert!(
