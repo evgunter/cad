@@ -5,13 +5,15 @@
 //! band.
 //!
 //! Two readers ask it: the boolean, of an edge whose face it glued
-//! tangent to another, and the census, of the record of such a touch.
+//! tangent to another, along a line or a circle, and the census, of the
+//! record of such a touch along a line ([`at_rest`]).
 
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, meet};
 use geom_core::{Band, Decide, Point3, Real};
 
 use crate::body::Body;
 use crate::entity::FaceKey;
+use crate::faces_meet::{faces_meet, meet_ball};
 
 /// How an edge meets the curve two surfaces are tangent along
 /// ([`span_on_locus`]).
@@ -149,7 +151,8 @@ pub(crate) fn of_faces<T: geom_brep::ScalarLanes>(
 }
 
 /// **The line two faces of `body` are tangent along, as their surfaces
-/// give it** ([`of_faces`]), read over what the two faces' covers share.
+/// give it** ([`of_faces`]), read over the extent the two faces' own record is
+/// ([`crate::faces_meet`]).
 /// `None` where that does not read or the two derive no line. It says
 /// nothing of whether either face holds a stretch of the line.
 pub(crate) fn at_rest<T: geom_brep::ScalarLanes>(
@@ -157,9 +160,8 @@ pub(crate) fn at_rest<T: geom_brep::ScalarLanes>(
     [a, b]: [FaceKey; 2],
     band: Band,
 ) -> Option<geom::Curve3<T>> {
-    // cover-reader: two-sided — what the two faces' covers share is the region their tangency is read over, as the glue door and the confirm of the two faces' own record read it
-    let [ca, cb] = [a, b].map(|f| crate::cover::face_cover(body, f, band).ok());
-    let reach = geom_brep::ExtentBall::of_cover_boxed(&ca?.meet(cb?)).readable()?;
+    let faces = faces_meet((body, a), (body, b), band).ok()?;
+    let reach = meet_ball(&faces.meet).ok()?;
     let surface = |f| body.face(f)?.surface().ok();
     let (sa, sb) = (surface(a)?, surface(b)?);
     match of_faces((body, a, sa), (body, b, sb), reach, band) {

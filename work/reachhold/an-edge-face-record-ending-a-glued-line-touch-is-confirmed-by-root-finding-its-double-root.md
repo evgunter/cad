@@ -76,7 +76,8 @@ Where a face–face record beside an edge–face one says that a face the
 edge bounds touches the other face, the census derives the line the two
 are tangent along on this body, and reads the record where the edge meets
 that line (`census/point.rs` `edge_on_tangent_line`). The meetings are
-the crossing layer's reading (`boolean/reduce.rs` `span_on_locus`). With
+the crossing layer's reading (`tangent_line.rs` `span_on_locus`), and the
+edge's own `κ_rel` against the face there must be clear of zero (C3). With
 no such face–face record, no such line, or no meeting inside the edge,
 the record is read as before, by the edge against the surface.
 
@@ -90,6 +91,13 @@ the record is read as before, by the edge against the surface.
 
 What stays:
 
+- A subtract or an intersection that cuts across the touch writes no
+  record at the end it makes. The boss's cuts refused before this item
+  and now finish without that record, so the next unit,
+  `work/reachhold/a-subtract-through-a-line-touch-records-no-touch-at-the-end-it-cuts.md`,
+  merges right after it.
+- A rim tangent to the line itself is still in band
+  (`work/reachhold/a-rim-tangent-to-a-tangent-line-refuses-in-band.md`).
 - How a record names the glue's decision, on the HELDRECORDS row above.
   This confirm reads no citation, so a record that cites the wrong
   decision is not refused for it. That holds of every kind of record.

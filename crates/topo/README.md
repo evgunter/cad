@@ -52,6 +52,7 @@ Each module's header has its own rules and what it does not do yet.
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
 | Where an edge meets the line or circle that two surfaces are tangent along | `tangent_line.rs` |
+| The extent that two faces' touch is read over | `faces_meet.rs` |
 | The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_balls.rs`, `face_reach.rs` |
 | A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies) |
 | A point against a spline face's edges | `spline_trim.rs`, `chain_parity.rs` |
@@ -187,7 +188,12 @@ of touch it is follows from the two cells.
   (CURVED-DESIGN C7). The curve is the edge's own where an edge lies in
   a face, and otherwise comes from the two surfaces, by the closed form
   that the operation used. A record of the touch at each end bounds it,
-  unless it closes. An end with none is `UnrecordedContact`.
+  unless it closes. An end with none is `UnrecordedContact`. *Not yet*:
+  the gate does not ask it of two faces that touch along a line
+  (`work/censusread/a-two-carrier-curve-touch-has-no-bounded-locus.md`).
+  A subtract or an intersection that cuts across such a touch writes no
+  record at the end it makes
+  (`work/reachhold/a-subtract-through-a-line-touch-records-no-touch-at-the-end-it-cuts.md`).
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside
@@ -203,13 +209,12 @@ of touch it is follows from the two cells.
   by bisection. It is certified to be strictly inside both. Where a face
   is one of the two, `κ_rel` must also be clearly positive. Whether the
   *solids* cross there is read from the faces round it.
-  - **An edge that ends a line touch** is read off that line. Where a
-    face–face record says that a face the edge bounds touches the other
+  - **An edge that ends a line touch** has its point on that line. Where
+    a face–face record says that a face the edge bounds touches the other
     face, and the two surfaces are tangent along a line, the point is
-    where the edge meets the line, and `κ_rel` is the two faces'. The
-    edge leaves the other face there to second order or slower, so read
-    against the surface it would be in band. With no such record beside
-    it, it is read against the surface.
+    where the edge meets the line. Against the surface it would be a
+    double root, which lies in the band. With no such record beside it,
+    it is read against the surface.
 - **A patch** is two faces on one surface, facing opposite ways, whose
   areas definitely overlap. The overlap is exact where both outlines are
   straight lines in the chart, as on a plane, or on a cylinder cut

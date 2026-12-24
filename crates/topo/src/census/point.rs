@@ -7,7 +7,9 @@
 //! built: the record is confirmed where the pose is a nondegenerate
 //! touch (`Tangent`, its relative curvature definitely positive) strictly
 //! inside the edge's span, and the touch point strictly inside both
-//! cells. A face pair is found on the closed-form lane of the two
+//! cells. An edge that ends a line touch is read off that line instead
+//! ([`edge_on_tangent_line`]): its point is where it meets the line, and
+//! its relative curvature against the face is read there. A face pair is found on the closed-form lane of the two
 //! carriers, and confirmed there when three readings hold: the relative
 //! curvature `κ_rel` of the two carriers across the point is definitely
 //! positive (their second-order separation, levered by the curved
@@ -36,6 +38,9 @@ geom_core::decisions! {
     pub enum PointTouchRead {
         /// The two part at second order.
         Kappa,
+        /// An edge parts from the face at second order, where it meets
+        /// the line its own face and that one are tangent along.
+        KappaOnLine,
         /// The two are at one point.
         Gap,
         /// The point stands off the sphere's centre.
@@ -530,8 +535,9 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
 /// it are the crossing layer's reading
 /// ([`crate::tangent_line::span_on_locus`]).
 ///
-/// Met where a meeting strictly inside the edge is strictly inside `face`;
-/// stale where the edge has such meetings and `face`'s trim leaves out
+/// Met where a meeting strictly inside the edge is strictly inside `face`,
+/// and the edge leaves `face`'s carrier there with a relative curvature
+/// clear of zero ([`leaves`]), in band otherwise; stale where the edge has such meetings and `face`'s trim leaves out
 /// every one. The line is read where the two faces share no stretch of it
 /// too: two pieces of a cut touch may not, and the trim answers for them.
 ///
@@ -548,6 +554,7 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
 ) -> Option<Read> {
     use crate::tangent_line::{LocusMeetings, span_on_locus};
     let line = crate::tangent_line::at_rest(body, [wall, face], band)?;
+    let surface = body.face(face)?.surface().ok()?;
     let span = curved::span_of(body, edge, band, &mut Vec::new())?;
     let at = (body, body.proven_edge(edge));
     let met = span_on_locus(&span.span(), at, line, band).unwrap_or_else(|fault| {
@@ -562,7 +569,10 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     let mut unread = Vec::new();
     let reads: Vec<_> = inside
         .into_iter()
-        .map(|(_, p)| in_face(body, face, p, band, &mut unread))
+        .map(|(t, p)| match in_face(body, face, p, band, &mut unread) {
+            Some(true) => leaves(&span, (t, p), surface, band, &mut unread),
+            read => read,
+        })
         .collect();
     if reads.is_empty() {
         return None;
@@ -575,6 +585,36 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
         return Some(Read::Pushed);
     }
     Some(Read::Stale)
+}
+
+/// Whether the edge of `span` leaves `surface` about its meeting at `t`,
+/// `p`: its `κ_rel` against it ([`geom_brep::curve_touch_kappa`]) clear of
+/// zero, levered by the edge's own extent from below, no longer than
+/// either's radius of curvature there. The edge lies in the closed side
+/// of `surface` that its own face's carrier does, so only the size is
+/// read. In the band, `None`, pushed: an edge that runs along the line at
+/// the meeting, or crosses it so nearly along it that it never leaves the
+/// band.
+fn leaves<T: geom_brep::ScalarLanes>(
+    span: &curved::EdgeSpan<T>,
+    (t, p): (T, Point3<T>),
+    surface: &geom::Surface<T>,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Option<bool> {
+    let carrier = span.carrier();
+    let (t0, t1) = span.span().params();
+    let extent = geom_brep::edge_extent_inf(carrier, t0, t1);
+    let arm = geom_brep::within_carrier_bend(extent, carrier, t)
+        .min(geom_brep::curvature_lever_arm(surface, p));
+    let kappa = geom_brep::curve_touch_kappa(surface, carrier, t).abs();
+    decided_as(
+        PointTouchRead::KappaOnLine,
+        Margin::sagitta(kappa, arm),
+        band,
+        errors,
+    )
+    .map(|sign| sign == Sign::Positive)
 }
 
 /// **A curved edge lying on a face's carrier, read in the carrier for a

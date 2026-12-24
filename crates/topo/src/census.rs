@@ -14285,7 +14285,9 @@ enum Among<'r> {
     /// Every record its body holds. They bound a curve touch's ends.
     Records(&'r Declared),
     /// For a pair asked alone ([`RecordConfirm::meets`]), the face pairs
-    /// recorded as touching: no record bounds an end.
+    /// recorded as touching. A curve touch's ends are not asked for: the
+    /// other records are not placed yet, and the gate that reads the
+    /// finished list asks ([`confirm_records`]).
     Faces(&'r TouchingFaces),
 }
 
@@ -14843,8 +14845,11 @@ pub(crate) fn line_passes<T: Real>(
 
 /// **A record's confirm pass, one pair at a time**: whether two cells'
 /// interiors meet in `body`, decided as [`confirm_records`]
-/// decides a record of them, so a record placed by this answer is one
-/// the census confirms. The body is read once, at [`Self::of`]. The
+/// decides a record of them, beside the face pairs it is handed
+/// ([`TouchingFaces`]). The carry hands it every pair of two faces'
+/// pieces, more than it records, so the gate, which reads beside the
+/// records themselves, may still refuse a record placed by this answer.
+/// The body is read once, at [`Self::of`]. The
 /// chart-region door is the caller's, as at every census door: without
 /// it a face–face pair is outside the confirm's lanes.
 pub(crate) struct RecordConfirm<'b, T: crate::props::AtRestPolicy> {

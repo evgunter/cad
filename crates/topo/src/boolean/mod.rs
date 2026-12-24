@@ -256,6 +256,7 @@ use crate::coincidence::{Cited, Cites};
 use crate::contact::GlueClass;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, ShellKey, VertexKey};
 use crate::euler::EulerOpError;
+use crate::faces_meet::{FacesMeet, faces_meet, meet_ball};
 use crate::line_runs::{FaceUnread, LineRun, line_runs_through_faces, line_through_both_faces};
 use crate::live::Proven;
 use crate::meeting::{CONIC_EDGES_RECOURSE, CONIC_OUTLINE_RECOURSE, meeting_recourse};
@@ -943,6 +944,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(match read {
             R::Gap | R::Centre | R::Radii | R::Kappa => {
                 "whether two curved faces of the body touch at a point"
+            }
+            R::KappaOnLine => {
+                "how sharply an edge of the body bends away from a face that it touches at a point"
             }
         });
     }
@@ -9813,50 +9817,6 @@ pub(in crate::boolean) const MEET_UNREAD: crate::contact::ContactRefusal =
                meet's ball does not read",
         reach: crate::contact::ContactReach::Unread,
     };
-
-/// **Two faces' covers and what they share** ([`faces_meet`]).
-pub(in crate::boolean) struct FacesMeet<'b, T: geom_core::Real> {
-    /// The two faces, in the pair's order.
-    faces: [(&'b Body<T>, FaceKey); 2],
-    /// Each face's cover, in the pair's order.
-    covers: [geom::cover::Cover<T>; 2],
-    /// What both covers share ([`geom::cover::Cover::meet`]).
-    meet: geom::cover::Cover<T>,
-}
-
-/// Two faces' covers and their meet ([`FacesMeet`]).
-///
-/// # Errors
-///
-/// The side whose face has no cover.
-pub(in crate::boolean) fn faces_meet<'b, T: geom_brep::ScalarLanes>(
-    (a, fa): (&'b Body<T>, FaceKey),
-    (b, fb): (&'b Body<T>, FaceKey),
-    band: Band,
-) -> Result<FacesMeet<'b, T>, geom_brep::PairSide> {
-    // cover-reader: two-sided — each face's cover, and what both meet, is the region a face pair's touch is read over, at the glue door and at rest: the meet's ball levers the carrier rows and the table's orientation, and the two covers' shared run off the locus (geom_brep::shared_run) the table's second order; a bigger cover reads a tilt or a bend in band as definite and refuses a true tangency or reads a cusp the faces do not hold, a smaller one reads a definite tilt or bend in band, or a run Zero, and glues a touch the faces leave
-    let ca = crate::cover::face_cover(a, fa, band).map_err(|_| geom_brep::PairSide::First)?;
-    // cover-reader: two-sided — each face's cover, and what both meet, is the region a face pair's touch is read over, at the glue door and at rest: the meet's ball levers the carrier rows and the table's orientation, and the two covers' shared run off the locus (geom_brep::shared_run) the table's second order; a bigger cover reads a tilt or a bend in band as definite and refuses a true tangency or reads a cusp the faces do not hold, a smaller one reads a definite tilt or bend in band, or a run Zero, and glues a touch the faces leave
-    let cb = crate::cover::face_cover(b, fb, band).map_err(|_| geom_brep::PairSide::Second)?;
-    let meet = ca.clone().meet(cb.clone());
-    Ok(FacesMeet {
-        faces: [(a, fa), (b, fb)],
-        covers: [ca, cb],
-        meet,
-    })
-}
-
-/// [`tangent_extent`]'s ball of a meet: about its box centre, so a scalar
-/// that cannot order two equal radii reads one centre, not the swing of
-/// two; out to the nearer of the meet's far point and the box's corner,
-/// so two long faces crossing in a small square lever over the square.
-fn meet_ball<T: geom_brep::ScalarLanes>(
-    meet: &geom::cover::Cover<T>,
-) -> Result<geom_brep::ExtentBall<T>, geom_brep::PairSide> {
-    geom_brep::ExtentBall::of_cover_boxed(meet)
-        .readable()
-        .ok_or(geom_brep::PairSide::Second)
-}
 
 /// **The extent a face pair's touch along `locus` is read over**
 /// ([`contact_verify::TouchReach`], tier 3′): the two faces' meet's

@@ -956,6 +956,10 @@ fn faces_beside(
 /// record of it. The sides hold disjoint keys. A conventional vertex
 /// reads as its closed edge.
 ///
+/// Each pair is read beside the face pairs that `rows` name in the same
+/// body ([`faces_beside`]), since an edge that ends a line touch is read
+/// off the line its own face and the other touch along.
+///
 /// A row that lands nowhere, every pair read definitely, is **consumed**
 /// where:
 ///

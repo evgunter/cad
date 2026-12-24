@@ -49,7 +49,7 @@ Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACT
   takes their tops off, finish at `Bar::Tier3Prime` with a face–face
   record that nothing bounds at the end the block cut. The poses, and the
   subtract's own half, are on
-  `work/heldrecords/a-subtract-through-a-line-touch-records-no-touch-at-the-end-it-cuts.md`.
+  `work/reachhold/a-subtract-through-a-line-touch-records-no-touch-at-the-end-it-cuts.md`.
   By hand: a boss whose flat cap is tangent to a disc's wall, handed the
   face–face record and the record of one of its two ends, finishes
   (`sweep/tests/a_touch_beside_its_face_record_is_confirmed_on_the_line.rs`,

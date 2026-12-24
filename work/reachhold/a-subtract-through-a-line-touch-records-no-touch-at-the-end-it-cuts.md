@@ -34,7 +34,22 @@ writes no record there, and the result finishes at `Bar::Tier3Prime`.
   the slab `z ∈ [0.45, 0.55]` it has the two at `0.2` and `0.8` and none
   at the slab's two walls.
 
-The boss does the same with its rim's vertices on the ruling or off it.
+The boss does the same with its rim's vertices on the ruling or off it,
+in both orders of the union, and so does an intersection with the same
+blocks: `∩ [0.45, 0.55]` holds the face–face record alone, with neither
+end recorded. The square-ended rod beside the disc does it too.
+
+**The boss's cuts are new with `reachhold/line-touch-end-confirm`.**
+Without it, no such body came out:
+
+| Pose, both union orders | Without it | With it |
+|---|---|---|
+| Rim vertices on the ruling: less `z ≥ 0.6`, `[0.45, 0.55]`, `[0.25, 0.75]` or `z ≤ 0.4` | the union builds, each cut refuses `CarryRefused { Unread }` | builds, with no record at the cut |
+| The same body `∩` the top or the bottom block | refuses the same way | the same |
+| Rim vertices off the ruling | the union refuses `Census(Touch)` | the union, the cuts and the `∩`s build, with no record at the cut |
+
+The discs do it on main, and the rod does with the new reading switched
+off.
 
 Two other cuts do write the record, an edge–edge one:
 

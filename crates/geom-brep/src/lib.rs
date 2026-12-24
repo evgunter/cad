@@ -410,7 +410,8 @@ pub use ssi::{BoundaryRead, MarchRead, PairTangency, PartnerZeroRead, SectionLim
 pub use ssi::{charted_nurbs_mints, implicit_pair_marches};
 pub use tangent::TangentRead;
 pub use tangent::{
-    TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet, tangent_span_bounds,
+    TangentJet, TangentSpanBounds, curve_touch_kappa, tangent_certificate_lane, tangent_jet,
+    tangent_span_bounds,
 };
 pub use within_band::WithinBandRead;
 pub use within_band::{

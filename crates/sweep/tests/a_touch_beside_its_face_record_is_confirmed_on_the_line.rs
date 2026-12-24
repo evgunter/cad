@@ -148,8 +148,7 @@ fn gate(
 const UP: Point3<f64> = Point3::new(1.0, 0.0, 0.8);
 const DOWN: Point3<f64> = Point3::new(1.0, 0.0, 0.2);
 
-/// **A true record finishes**: each of the two arcs of the boss's rim,
-/// and the rim of a bore through the boss that is tangent to the ruling.
+/// **A true record finishes**: each of the two arcs of the boss's rim.
 #[test]
 fn the_record_of_an_edge_that_meets_the_line_in_the_face_is_confirmed() {
     let p = pose(&disc(1.0), &boss(vec![rim(0.0)], 1.0), 1.0);
@@ -159,10 +158,61 @@ fn the_record_of_an_edge_that_meets_the_line_in_the_face_is_confirmed() {
         let got = gate("the rim", &p, Some((p.cap, p.wall)), (at, p.wall));
         assert_eq!(got, Gate::Finishes, "the rim at {at:?}, the faces swapped");
     }
+}
+
+/// **An edge that leaves the face more slowly than to second order is
+/// left in band**, though it meets the line in the face: `κ_rel` is the
+/// edge's own (C3). The rim of a bore is tangent to the ruling, so it
+/// leaves the wall to fourth order, and its union refuses. A straight
+/// edge crosses the ruling so nearly along it that it stays in the band
+/// of the wall from end to end; crossing it at a tenth it is confirmed.
+/// The bore's union is right, and is owed
+/// (`work/reachhold/a-rim-tangent-to-a-tangent-line-refuses-in-band.md`).
+///
+/// Mutant: the edge's `κ_rel` not asked, red: both finish.
+#[test]
+fn an_edge_that_leaves_the_face_past_second_order_is_left_in_band() {
     let q = bored(0.0);
     let at = (Point3::new(1.0, 0.0, 0.5), q.wall);
     let got = gate("the bore", &q, Some((q.wall, q.cap)), at);
-    assert_eq!(got, Gate::Finishes, "the bore's rim");
+    assert_eq!(got, Gate::InBand, "the bore's rim");
+    let bore = circle((0.1, 0.0), 0.1, PI / 2.0);
+    let (disc, bored) = (done(disc(1.0)), done(boss(vec![rim(0.0), bore], 1.0)));
+    for (a, b) in [(&disc, &bored), (&bored, &disc)] {
+        let got = topo::union(a, b, tol());
+        assert!(
+            matches!(
+                got,
+                Err(topo::BooleanError::Escalated {
+                    decision: topo::BooleanDecision::Census(topo::CensusDecision::Touch),
+                    ..
+                })
+            ),
+            "the bored boss on the disc: {got:?}"
+        );
+    }
+    let shallow = Band::linear(tol()).unwrap().zero().sqrt();
+    for (slant, want) in [(0.1, Gate::Finishes), (shallow, Gate::InBand)] {
+        let corners = [
+            (-0.3 * slant, -0.3),
+            (0.5, -0.3),
+            (0.5, 0.3),
+            (0.3 * slant, 0.3),
+        ];
+        let four = profile::test_support::bulge_loop(sweep::test_support::corners(&corners));
+        let mut body = self::disc(1.0);
+        let host = body.solids().next().unwrap().0;
+        let piece = topo::graft_disjoint(&mut body, &boss(vec![four], 1.0)).unwrap();
+        let p = Pose {
+            wall: face_at(&body, host, Point3::new(1.0, 0.0, 0.4)),
+            far: face_at(&body, host, Point3::new(-1.0, 0.0, 0.4)),
+            cap: face_at(&body, piece, Point3::new(1.0, 0.1, 0.4)),
+            body,
+        };
+        let at = (Point3::new(1.0, 0.0, 0.5), p.wall);
+        let got = gate("the slant", &p, Some((p.wall, p.cap)), at);
+        assert_eq!(got, want, "an edge crossing the ruling at {slant:e}");
+    }
 }
 
 /// The boss bored by `r = 0.1`, the bore's rim passing the ruling at `s`,
@@ -174,13 +224,17 @@ fn bored(s: f64) -> Pose {
 
 /// **With no record that the edge's wall and the face touch, nothing says
 /// the two are tangent**, and the record stays in band: no face–face
-/// record, or one of the disc's other wall.
+/// record, one of the disc's other wall, or one of the wall and a face
+/// the edge does not bound, the boss's far cap.
 #[test]
 fn an_edge_record_with_no_record_of_its_faces_beside_it_is_left_in_band() {
     let p = pose(&disc(1.0), &boss(vec![rim(0.0)], 1.0), 1.0);
+    let piece = p.body.solid_of_face(p.cap).unwrap();
+    let end = face_at(&p.body, piece, Point3::new(2.0, -0.05, 0.4));
     for (what, faces) in [
         ("no face record", None),
         ("a record of the other wall", Some((p.far, p.cap))),
+        ("a record of the far cap", Some((p.wall, end))),
     ] {
         assert_eq!(gate(what, &p, faces, (UP, p.wall)), Gate::InBand, "{what}");
     }
@@ -269,12 +323,19 @@ fn a_meeting_the_faces_trim_leaves_out_is_not_a_touch() {
     };
     let start = Point2::new(0.3, 0.0);
     let whole = profile::RawLoop::new([(start, profile::Segment::Arc(turn))]);
-    let p = pose(&disc(0.7), &boss(vec![whole], 1.0), 1.0);
+    let p = pose(&disc(0.7), &boss(vec![whole.clone()], 1.0), 1.0);
     let got = alone(&p, Point3::new(1.0, -0.3, 0.5));
     assert_eq!(
         got,
         Ok(true),
         "one closed rim, its upper meeting past the wall"
+    );
+    let p = pose(&disc(0.8 + gap), &boss(vec![whole], 1.0), 1.0);
+    let got = alone(&p, Point3::new(1.0, -0.3, 0.5));
+    assert_eq!(
+        got,
+        Ok(true),
+        "one closed rim, its upper meeting in band of the wall's end"
     );
 }
 
@@ -343,48 +404,53 @@ fn a_rod_on_a_puck_builds() {
     }
 }
 
-/// **An operation that divides such a touch carries its records.** The
-/// boss on the disc, cut by a plane and by a block across the ruling and
-/// beside it: each result holds the records of the touch's ends that are
-/// left, and those of the ends that went are used up.
+/// **An operation that divides such a touch carries its records**, in
+/// either order of the union before it. The boss on the disc, cut by a
+/// plane and by a block across the ruling and beside it: each result
+/// holds the records of the touch's ends that are left, and those of the
+/// ends that went are used up.
+///
+/// This row asks for the ends that were there. **The subtract that cuts
+/// across the ruling makes an end that nothing records**, against C3
+/// (`work/reachhold/a-subtract-through-a-line-touch-records-no-touch-at-the-end-it-cuts.md`).
 ///
 /// Mutant: the carry reading an edge's piece with no face record beside
 /// it, red: every cut refuses `Unread`. The same for the pieces the cut
-/// takes away, red: the block round the upper end refuses `Unread`.
+/// takes away, red: the block round the upper end refuses `Unread`. The
+/// face pair handed over in one order, red in one of the unions.
 #[test]
 fn a_touch_divided_by_an_operation_keeps_its_records() {
     let (disc, boss) = (done(disc(1.0)), done(boss(vec![rim(0.0)], 1.0)));
-    let Ok(BooleanResult::Body(touching)) = topo::union(&disc, &boss, tol()) else {
-        panic!("the boss on the disc");
-    };
-    holds_the_touch("the union", &touching.body, &[UP, DOWN]);
-    let across = (Point3::new(0.0, 0.0, 0.6), UnitVec3::exact_z());
-    let along = (Point3::new(0.0, 0.1, 0.0), UnitVec3::exact_y());
-    for ((origin, normal), above, below) in
-        [(across, &[UP][..], &[DOWN][..]), (along, &[], &[UP, DOWN])]
-    {
-        let plane = topo::splitting::SplitPlane { origin, normal };
-        let cut = topo::split(&touching.body, &plane, tol()).unwrap();
-        holds_the_touch("above", cut.above.body().unwrap(), above);
-        holds_the_touch("below", cut.below.body().unwrap(), below);
-    }
-    let square = crate::line_contact_support::rect(-3.0, -3.0, 3.0, 3.0);
-    for (z, h, ends) in [(0.6, 1.0, &[DOWN][..]), (0.45, 0.1, &[UP, DOWN])] {
-        let at = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
-        let tool = done(extruded(at, vec![square.clone()], h, tol()));
-        let got = topo::subtract(&touching.body, &tool, tol());
-        let Ok(BooleanResult::Body(r)) = got else {
-            panic!("less a slab from {z}: {got:?}");
+    for (order, a, b) in [("disc first", &disc, &boss), ("boss first", &boss, &disc)] {
+        let Ok(BooleanResult::Body(touching)) = topo::union(a, b, tol()) else {
+            panic!("the boss on the disc, {order}");
         };
-        holds_the_touch("less a slab", &r.body, ends);
+        holds_the_touch(order, &touching.body, &[UP, DOWN]);
+        let across = (Point3::new(0.0, 0.0, 0.6), UnitVec3::exact_z());
+        let along = (Point3::new(0.0, 0.1, 0.0), UnitVec3::exact_y());
+        for ((origin, normal), above, below) in
+            [(across, &[UP][..], &[DOWN][..]), (along, &[], &[UP, DOWN])]
+        {
+            let plane = topo::splitting::SplitPlane { origin, normal };
+            let cut = topo::split(&touching.body, &plane, tol()).unwrap();
+            holds_the_touch("above", cut.above.body().unwrap(), above);
+            holds_the_touch("below", cut.below.body().unwrap(), below);
+        }
+        let square = crate::line_contact_support::rect(-3.0, -3.0, 3.0, 3.0);
+        // The last leaves both faces standing round the end it takes.
+        let round = crate::line_contact_support::rect(0.9, -0.1, 1.1, 0.12);
+        for (what, tool, (z, h), ends) in [
+            ("top", &square, (0.6, 1.0), &[DOWN][..]),
+            ("slab", &square, (0.45, 0.1), &[UP, DOWN]),
+            ("block round the upper end", &round, (0.7, 0.2), &[DOWN]),
+        ] {
+            let at = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
+            let tool = done(extruded(at, vec![tool.clone()], h, tol()));
+            let got = topo::subtract(&touching.body, &tool, tol());
+            let Ok(BooleanResult::Body(r)) = got else {
+                panic!("{order}, less the {what}: {got:?}");
+            };
+            holds_the_touch(what, &r.body, ends);
+        }
     }
-    // A block that takes the upper end and leaves both faces standing.
-    let at = SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.7));
-    let block = crate::line_contact_support::rect(0.9, -0.1, 1.1, 0.12);
-    let tool = done(extruded(at, vec![block], 0.2, tol()));
-    let got = topo::subtract(&touching.body, &tool, tol());
-    let Ok(BooleanResult::Body(r)) = got else {
-        panic!("less a block round the upper end: {got:?}");
-    };
-    holds_the_touch("less a block", &r.body, &[DOWN]);
 }

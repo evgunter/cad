@@ -202,6 +202,7 @@ pub(crate) mod face_boundary;
 pub mod face_boxes;
 pub mod face_normal;
 pub(crate) mod face_reach;
+pub(crate) mod faces_meet;
 mod finish;
 #[cfg(test)]
 mod fit_mutants;
