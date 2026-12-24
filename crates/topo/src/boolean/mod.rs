@@ -283,7 +283,7 @@ pub use fate::{SubstitutedFace, UncutFace};
 // join's own predicate.
 pub(crate) use edge_join::joinable_at_rest;
 pub use edge_join::{
-    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided,
+    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
     is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge,
 };
 pub use holdings::{Held, HeldRefusal, Holdings};
@@ -505,6 +505,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Order | R::Apart => CrossingDecision::Order.subject(),
             R::EndReach => CrossingDecision::OnEdge.subject(),
             R::BracketScalarOrder => return None,
+            // A meter, as `EndRunRead::Budget` is: no decision to name.
+            R::EndOwed => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
