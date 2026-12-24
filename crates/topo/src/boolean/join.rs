@@ -173,6 +173,7 @@ use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
+use super::fan::FanRead;
 use super::shell_witness::{Reading, complex_side};
 use super::{
     BooleanDecision, BooleanError, BooleanReduction, Coincide, DeclarationRead, HalfGerm, Operand,
@@ -207,6 +208,8 @@ geom_core::decisions! {
         Nearest,
         /// A partner is on the germ's ruling.
         OnRuling,
+        /// Two germs' cones share an apex.
+        ShareApex,
         /// An apex is on the other's axis.
         ApexCoaxial,
         /// Which way a foot heads.
@@ -262,6 +265,7 @@ impl super::refusal_routes::OneQuestion for GermJoinRead {
             | Self::LineTravel
             | Self::Nearest
             | Self::OnRuling
+            | Self::ShareApex
             | Self::FootHeading
             | Self::FootAhead
             | Self::EdgeHeading
@@ -494,9 +498,7 @@ fn segment_arm<T: Decide>(
     // Two cones through one apex meet in rulings through it, the plane
     // they span their straight lane's.
     if let (geom::Surface::Cone { frame: f1, .. }, geom::Surface::Cone { frame: f2, .. }) = (sa, sb)
-        && super::fan::cones_share_apex(f1.origin(), f2.origin(), band).map_err(|diag| {
-            BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag)
-        })?
+        && super::fan::cones_share_apex(FanRead::ShareApex, f1.origin(), f2.origin(), band)?
     {
         return Ok(KindArm::Apex);
     }
@@ -2552,7 +2554,7 @@ fn two_rulings<T: crate::props::AtRestPolicy>(
         ) => {
             let p1 = cone_frame_2.origin();
             let p2 = cone_frame.origin();
-            super::fan::cones_share_apex(p1, p2, band).map_err(join_escalate)?
+            super::fan::cones_share_apex(GermJoinRead::ShareApex, p1, p2, band)?
         }
         _ => false,
     })
@@ -3734,8 +3736,8 @@ pub(super) fn pair_section_straight_at<T: Decide>(
         // so they meet in rulings through it, straight
         // (`fan::cones_share_apex`).
         (Sf::Cone { frame: f1, .. }, Sf::Cone { frame: f2, .. })
-            if super::fan::cones_share_apex(f1.origin(), f2.origin(), band)
-                .map_err(StraightError::section)? =>
+            if super::fan::cones_share_apex(FanRead::ShareApex, f1.origin(), f2.origin(), band)
+                .map_err(|undecided| StraightError::section(undecided.erased()))? =>
         {
             Ok(())
         }

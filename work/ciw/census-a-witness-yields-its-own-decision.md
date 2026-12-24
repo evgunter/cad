@@ -89,7 +89,7 @@ Every production site under `crates/topo/src/boolean` that raises a
 `BooleanError::Escalated` was read (about 110), before any was
 converted. Converted since: `zip.rs`, `insert.rs`,
 `ops/interior_cuts.rs`, `node.rs`, `factored_crossing.rs`, `fate.rs`,
-`slit.rs`, `vtxfac.rs`, `sectors.rs` and `join.rs`. Until
+`slit.rs`, `vtxfac.rs`, `sectors.rs`, `join.rs` and `fan.rs`. Until
 this unit lands, `BooleanError::Escalated { decision, diag }` has public
 fields, so a Boolean site can raise a reading under any
 `BooleanDecision`: the typed `Escalation<D>` guarantees its key only
@@ -119,9 +119,11 @@ one raise each states its question in full until then: `Period::decide`'s
 - `ReduceRead::VertexFaceSide`: `VertexOnFace`, `VertexOnCurvedFace` and
   `VertexOnCoveredFace`.
 - `FanRead::Parallel`: `CornerCrossing` for two unglued planes, otherwise
-  `Sectors`.
+  `Sectors`. Split: the second is `FanRead::SheetsParallel`, chosen where
+  the pair is, at the decide call.
 - `FanRead::ShareApex` (`fan::cones_share_apex`): `Section` in `join.rs`'s
-  arm and its straight lane, `Join` in its `two_rulings`.
+  arm and its straight lane, `Join` in its `two_rulings`. Split: the door
+  takes its caller's reading, and the second is `GermJoinRead::ShareApex`.
 - `star::germ_line`'s reading: `SelfCheck::GermLine` in `insert.rs`,
   `Sectors` in `vtxfac.rs`.
 
@@ -137,7 +139,7 @@ the family with no such question is split off.
   `EdgeOnCurvedFace`.
 - `DeclaredSectorRead::{LumpSenses, BoundSideOfLocus}`: `TangentSide`;
   `{JunctionSite, JunctionBoundRidesRim}`: `Rim`, each with the pair's read.
-- `FanRead::Nappe`: `Sectors`, with the caller's read or none.
+- `FanNappeRead::Nappe`: `Sectors`, with the caller's read or none.
 - `ReduceRead::VertexFaceSide`, each of its three.
 
 `ReduceRead::VertexFaceSide` waits for two of step 4's: `VertexRefusal`
@@ -157,7 +159,7 @@ and `MintedRefusal::InBand` erase it before its site.
 | `GermJoinRead::PlaneNormal`, `ConeApexPlane` (now `GermJoinUnraisedRead`, as the next two) | a desync |
 | `GermJoinRead::SeamGermSide` | no side code |
 | `GermJoinRead::SeamGermOnPlane` | the refusal is carried (`HoldingUnread`) |
-| `FanRead::PlaneNormal` | `ClassificationInvariant` |
+| `FanRead::PlaneNormal` (now `FanUnraisedRead`) | `ClassificationInvariant` |
 
 Four of these become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
 `DividerSection` and `SeamGermSide`. `Ray`'s site argues it: in the bisector
@@ -182,6 +184,10 @@ escalation of the family that decided it.
   (`rim_exists`, `shared_rim`, `on_rim`, `circle_is_rim`),
   `GermLineFault::Undecided`, `OrderFault`, `same_sense`,
   `StarFault::Cut`, `BoundSideFault` and `ReadFault`,
+  `ApexSectorRead::Within` (decided in `fan.rs` and `sectors.rs`, which
+  erase it and state `Sectors` with the caller's read; its family is the
+  root's, and its other readings are raised under a rung's question, so
+  `Within` needs a family of its own),
   `VertexRefusal`, `link::Unread`, `census::WedgeRefusal::Undecided` and
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
   `DescribeRefusal::OffFace`, and `vertex_at` / `one_vertex_at`.
@@ -208,8 +214,7 @@ private.
 **The order, in small PRs.** Each touches a few files, compiles by
 itself, moves no margin, and is one row here. A PR of steps 2 and 3 lists
 each site it converts with its reading and its question before and after.
-Under way: step 1, and `zip.rs`, `insert.rs`,
-`ops/interior_cuts.rs`, `node.rs` and `factored_crossing.rs` of step 2.
+Under way: steps 1 to 3.
 
 1. *Readers first.* `BooleanError` gets an accessor for its question and
    its reading, and the matches on `Escalated { decision, diag }` outside

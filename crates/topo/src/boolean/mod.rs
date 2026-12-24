@@ -87,7 +87,7 @@ pub use carrier_touch::CarrierTouchRead;
 pub use combine::PlacedGraftError;
 pub use edge_join::EdgeJoinRead;
 pub use face_reading::FaceReadingRead;
-pub use fan::FanRead;
+pub use fan::{FanNappeRead, FanRead, FanUnraisedRead};
 pub use insert::InsertRead;
 pub use join::{GermJoinRead, GermJoinUnraisedRead};
 pub use node::{NodeRead, NodeUnraisedRead};
@@ -778,11 +778,14 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::boolean::fan::FanRead as R;
         return Some(match read {
-            R::Side | R::Nappe | R::Coaxial | R::OneCone | R::Meet | R::BoundsAlong => {
+            R::Side | R::Coaxial | R::OneCone | R::Meet | R::BoundsAlong => {
                 Coincide::Sectors.subject()
             }
-            R::Parallel | R::ShareApex | R::PlaneNormal => return None,
+            R::Parallel | R::SheetsParallel | R::ShareApex => return None,
         });
+    }
+    if let Some(fan::FanNappeRead::Nappe) = geom_core::decision::Decision::of(predicate) {
+        return Some(Coincide::Sectors.subject());
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::boolean::join::GermJoinRead as R;
@@ -794,6 +797,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::LineTravel
             | R::Nearest
             | R::OnRuling
+            | R::ShareApex
             | R::FootHeading
             | R::FootAhead
             | R::EdgeHeading
