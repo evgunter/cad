@@ -127,6 +127,53 @@ fn a_part_that_crosses_itself_is_reported_at_every_copy() {
     assert_eq!(gate.findings, in_place, "the gate reports each");
 }
 
+/// **A part with an own pair that escalates and finds nothing is not
+/// clean**: its pairs are read in place, so the escalation reaches the
+/// gate's log at every copy, as with every pair read in place. The part
+/// is two towers on one base, a slot of 15 ε between them, one top 5 ε
+/// above the other: a corner beside the slot is in the band of the other
+/// top's plane and decided off that top. Red where only what finds
+/// something keeps a part from being clean.
+#[test]
+fn an_own_pair_that_escalates_and_finds_nothing_is_read_in_place() {
+    let eps = tol().get().eps;
+    let (slot, step) = (15.0 * eps, 5.0 * eps);
+    let towers = [
+        (0.0, 0.0),
+        (2.0 + slot, 0.0),
+        (2.0 + slot, 1.0 + step),
+        (1.0 + slot, 1.0 + step),
+        (1.0 + slot, 0.5),
+        (1.0, 0.5),
+        (1.0, 1.0),
+        (0.0, 1.0),
+    ];
+    let body = crate::test_support_fixtures::prism_z::<f64>(&towers, 0.0, 1.0, tol()).body;
+    let part = crate::finish(crate::Built::of(body), tol()).unwrap();
+    let escalated = |copies| {
+        let graft = row_of::<f64>(&part, copies, [4.0, 0.0, 0.0]);
+        let scope = geom_core::k_stats::Bracket::open();
+        let in_place = census_and_certify(
+            graft.body(),
+            &ContactRecords::default(),
+            band(),
+            tol(),
+            f64::region_lane(),
+        );
+        let read = scope.finish().escalations;
+        assert!(in_place.is_empty(), "the pair finds nothing: {in_place:?}");
+        let scope = geom_core::k_stats::Bracket::open();
+        let gate = crate::finish_assembled(graft, tol()).unwrap();
+        let logged = scope.finish().escalations;
+        assert!(gate.findings.is_empty(), "{:?}", gate.findings);
+        assert_eq!(logged, read, "{copies} copies");
+        logged.len()
+    };
+    let one = escalated(1);
+    assert!(one > 0, "the premise: an own pair escalates");
+    assert_eq!(escalated(3), 3 * one);
+}
+
 /// **A contact between two copies is found and recorded** as with every
 /// pair read in place: three bricks stacked face on face, whose contact
 /// the face-pair arm finds, and three meeting along an edge, whose
