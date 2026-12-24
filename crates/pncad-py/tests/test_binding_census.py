@@ -1343,21 +1343,6 @@ BOUND_AS = {
     # What a frame fails to be a placement crosses as the refusal of
     # the door that met it, on `EditError.variant`.
     "FrameFault": "EditError.variant",
-    # THE SHELL DOOR'S OWN REFUSAL, curated at `pncad::document`
-    # beside the two `CheckEvidence` arms that carry it, and its
-    # discriminant is the word those arms publish: `band`, `props`,
-    # `escalated`, `zero_volume`, `straddles`, `ray_in_band`, `corner`, `ray`
-    # or `sign_unresolved`.
-    # `CheckEvidence.reason`
-    # is the same refusal's sentence — the kernel's own prose — and
-    # this is the branchable half beside it, so a caller stops
-    # substring-matching the sentence to learn which shell refusal
-    # escalated the count.
-    #
-    # Its own fields do not cross: which shell, and the mass-properties
-    # failure under `props`, are the shell door's vocabulary and this
-    # entry claims the discriminant and nothing more.
-    "ShellClassifyError": "CheckEvidence.inner_variant",
     # THE TIER-3′ CENSUS VOCABULARY, at the one door on this surface
     # whose discriminant crosses in a SEQUENCE.
     #
@@ -2677,6 +2662,11 @@ NOT_BOUND = {
     "PassedOn": SHAPE,
     "SiteSpeaker": SHAPE,
     "Spelled": SHAPE,
+    # The same question as the document's own doors ask it, of a name and
+    # of each level it carries. Every door a script calls has asked it.
+    "Level": SHAPE,
+    "ReadIn": SHAPE,
+    "Whose": SHAPE,
     # The name tables a speaker says names within: the binding speaks
     # each door's message itself, so the table it scopes by is its own.
     "NameTables": SHAPE,
@@ -2804,6 +2794,8 @@ NOT_BOUND = {
     "Copied": f"{GAP}: B-READS the operation output, or the piece, a placement copies",
     "CopyOf": f"{GAP}: B-READS a placement by what it copies, and which of its copies it is",
     "CopyIndex": f"{GAP}: B-READS every placement by what it copies",
+    "SpaceOf": f"{GAP}: B-READS what stands in a space, and which of those that read alike it is",
+    "SpaceIndex": f"{GAP}: B-READS every space by what stands in it",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",

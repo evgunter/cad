@@ -2,10 +2,11 @@
 id: interval-oblique-join-frame-ties-on-its-own-circles
 kind: issue
 title: The join order at Interval ties crossings that share u in truth: an axis-plane cut along a cylinder, and one great circle of normals per face direction under the oblique frame
-status: open
+status: dispatched
 opened: 2026-10-10
 priority: P2
 cost: M
+branch: boxfinish/a-second-cuts-ties-are-ties
 ---
 
 

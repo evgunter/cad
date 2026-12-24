@@ -328,7 +328,13 @@ one, and nothing downstream gates it again. What a finish has shown is a
 fact about its support, so it is carried wherever that support is
 unchanged and derived wherever it is not: a face pair's embedding, an
 edge's or a pcurve row's certificate, a moved body's verdict (an
-isometry changes only where it lies in the session box). The finish also
+isometry changes only where it lies in the session box). A support is
+what the check read, and may be less than a face: an edge, two loops, or
+one number that sums up a face. A fact that holds at every point of a
+region holds on any part of it, and is carried there. A fact that rests
+on one place in the region is carried only while that place remains. A
+fact that was asked relative to a boundary, or to what two cells share,
+is asked again where that has changed. The finish also
 completes the body's pcurve rows, so no producer mints rows to close a
 body; it derives a missing row and refuses a stale one, never replacing
 it. *Not yet at the box scalars* (`Interval`, `Sym`), where a sweep's or
@@ -771,8 +777,10 @@ Conversely, a file the kernel exports from a finished body imports, at
 the tolerance the body was built at, to a body within ε of it. *Not
 yet:* a staircase of steps each under ε
 (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
-and a prism folded just past the band
+a prism folded just past the band
 (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
+and a pipe whose two bends have nearly equal rings
+(`work/importgate/a-pipe-of-two-nearly-equal-bends-does-not-re-import.md`),
 refuse.
 
 **ε belongs to the document.** A document records the ε it was authored
@@ -1478,6 +1486,25 @@ operation.
 **Reading is the only dependency.** Nothing consumes anything, so an
 operand stays a first-class value after a boolean reads it.
 
+**An operation answers for what it changed.** `[operations.local]` A
+result is its operand except where the operation changed it: the cells it
+made, divided, trimmed or removed. Everything else that the result holds
+is the operand's (its cells, and the facts that its finish kept), and is
+neither computed nor decided again. So an operation's work grows with
+what it changes and with what lies near that, and not with the body that
+it is applied to, and a run of small operations costs the sum of them. A
+first finish, and an operation that alters the whole body, cost the whole
+body. The means:
+
+- a fact is kept with its support ([one-way.places]);
+- a finished body carries a spatial index, so that a search starts at
+  the change.
+
+*Not yet:* there is no such index, and most stages of an operation still
+walk the whole body
+(`work/perf/a-chain-of-cuts-re-checks-the-whole-body-at-every-cut.md`
+lists them).
+
 **Bodies and operators.** `[operations.operators]` A body variable is
 defined by exactly one construction, one-input operation (a fillet, a
 shell, a split, a mirror), operator over bodies or placement, or as a
@@ -1561,8 +1588,13 @@ is refused.
 kind says what is meant:
 
 - A **list seat** (`union`, `intersect`, `assemble`, a subtract's tool)
-  takes a family whole, or its members spelled as reads (`[A, …holes]`
-  splices one).
+  takes a family whole, a family less members it names by key, or its
+  members spelled as reads. (`[A, …holes]` splices a family, and
+  `[A, …holes less holes[k]]` all of it but one.) So a list that shows a
+  family can go on showing the rest of it, whatever its count becomes,
+  once one member has been used elsewhere. *Not yet*: a family less a
+  member cannot be written
+  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
 - A **one-body seat** handed a family is refused by kind, with the
   recourse `{k in xs: op(xs[k])}`, so "each member" is always written as
   a binder: `subtract(plate, holes)` is one plate with every member cut

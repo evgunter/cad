@@ -56,7 +56,7 @@ pub(crate) use anchor::{PieceLines, derive_naming, validated_naming};
 pub use carry::{Carry, Citing};
 pub use class::NodeErrorClass;
 pub use counters::EvalCounters;
-pub(crate) use framed::{Frame, GraftIn, Uncountable};
+pub(crate) use framed::{Frame, GraftIn};
 pub use framed::{Framed, Held};
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
 pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
@@ -3275,9 +3275,20 @@ impl NodeErrorKind {
         match self {
             Self::Blend { site, .. } | Self::Boolean { site, .. } => &site.entries,
             Self::FoldStep { refusal, .. } => refusal.site(),
+            // A family refuses where its member did.
+            Self::MemberRefused { source, .. } => source.site(),
             _ => &[],
         }
     }
+}
+
+/// A family's member said by the values of its indices: `k = 1`.
+pub(crate) fn member_at(at: &[(crate::VarId, i64)], by: crate::Speaker<'_>) -> crate::Sentence {
+    crate::Sentence::joined(
+        at.iter()
+            .map(|&(index, value)| sentence!(by.read(index), format_args!(" = {value}"))),
+        ", ",
+    )
 }
 
 // LIB-DOORS F6 (reopened on review): the human-readable rendering the
@@ -3739,12 +3750,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 )
             }
             Self::MemberRefused { at, source } => {
-                let at = crate::Sentence::joined(
-                    at.iter().map(|&(index, value)| {
-                        sentence!(by.read(index), format_args!(" = {value}"))
-                    }),
-                    ", ",
-                );
+                let at = member_at(at, by);
                 say!(f, "the member at ", at, " refused: ", Said(&**source, by))
             }
             Self::TwoBinders { a, b } => say!(
@@ -4586,6 +4592,15 @@ pub struct EvalOptions {
     /// enters no key: a run under it is the same run at any budget.
     /// [`DEFAULT_MEMBER_BUDGET`] by default.
     pub member_budget: u64,
+    /// **Whether a refused operation is asked what builds in its place**:
+    /// a blend too big for its face then says the size that fits
+    /// ([`crate::FailureLever::Slot`]), found by building blends, up to
+    /// [`sweep::blend::build::MOST_EDGES`] edges of them. For a run whose
+    /// refusals a person reads: `true` by default, and `false` in every
+    /// run a door makes for its own answer ([`Stop::options`]), a drive's
+    /// leaves among them. The cancel token is polled between two builds.
+    /// It enters no key: only a refusal reads it, and no memo serves one.
+    pub remedies: bool,
 }
 
 /// **The member budget a run has unless its caller states another**
@@ -4643,11 +4658,14 @@ impl Stop {
         }
     }
 
-    /// `opts`, held to this stop's budget.
+    /// `opts`, held to this stop's budget, and searching for no remedy
+    /// ([`EvalOptions::remedies`]): the door reads its runs for its own
+    /// answer, and nobody is shown their refusals' levers.
     #[must_use]
     pub fn options(&self, opts: EvalOptions) -> EvalOptions {
         EvalOptions {
             member_budget: self.member_budget,
+            remedies: false,
             ..opts
         }
     }
@@ -5156,6 +5174,7 @@ impl Default for EvalOptions {
             #[cfg(any(test, feature = "test-support"))]
             computing_twist: None,
             member_budget: DEFAULT_MEMBER_BUDGET,
+            remedies: true,
         }
     }
 }
@@ -5554,6 +5573,8 @@ impl PriorRefusal {
                 computing_twist: _,
             // Decides how far the run gets, never a value.
             member_budget: _,
+            // Read by a refusal alone, and no value is one.
+            remedies: _,
         } = opts;
         #[cfg(any(test, feature = "test-support"))]
         if prior.twist != RunLane::of(opts).twist {
@@ -6382,6 +6403,8 @@ where
             seeding: crate::analysis::Seeding::default(),
             symbols: false,
             pin: false,
+            // Read for its values beside this run's, which is the one shown.
+            remedies: false,
             ..opts.clone()
         };
         geom_core::k_stats::detached(|| {
@@ -6412,6 +6435,7 @@ where
                 seeding: crate::analysis::Seeding::default(),
                 symbols: false,
                 pin: false,
+                remedies: false,
                 ..opts.clone()
             };
             let ev = geom_core::k_stats::detached(|| {
@@ -6535,6 +6559,7 @@ where
         #[cfg(any(test, feature = "test-support"))]
         twist: opts.computing_twist,
         boolean_sweep: opts.boolean_sweep,
+        remedies: opts.remedies.then_some(cancel),
         parts: &entry.reached,
         lane: wire::LaneEnv {
             params: &env,
@@ -7124,8 +7149,11 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
         parted: doc
             .appearance()
             .keys()
-            .map(|key| key.at)
-            .filter(|&body| doc.reaches_instance(body))
+            .filter(|key| {
+                doc.read_of(crate::doc::NameCarrier::of_key(key))
+                    .parts(&key.name)
+            })
+            .cloned()
             .collect(),
     };
     appearance::resolve(doc.appearance(), order, &states, &reads)
@@ -7273,6 +7301,15 @@ where
             tol,
         ),
     };
+    // A cancel stops a refused node's search for what builds in its place
+    // ([`EvalOptions::remedies`]), and a refusal that says less than the
+    // whole search would is no result to keep.
+    if op_env.remedies.is_some()
+        && matches!(step.result, NodeResult::Failed(_))
+        && cancel.is_canceled()
+    {
+        return Err(Canceled);
+    }
     #[cfg(debug_assertions)]
     own_bodies(id, &step);
     Ok(step)

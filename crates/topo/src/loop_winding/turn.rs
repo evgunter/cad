@@ -101,7 +101,7 @@ geom_core::decisions! {
 
 /// The ledger row of the reader's choices, on which no answer rests
 /// (`docs/predicate-dimension-audit.md`).
-const CHOICES: &str = "F64";
+const CHOICES: &str = "F65";
 
 /// How far, in shares of ε, the pieces of a curved edge are cut before
 /// a point beside it is given up: a piece this short that does not stand

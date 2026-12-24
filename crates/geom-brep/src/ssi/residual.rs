@@ -5,7 +5,7 @@
 //! rectangle (C5).
 //!
 //! The forms are the curve × face table's
-//! ([`geom_core::spline::compose::CanonicalSurface`]): `z`,
+//! ([`geom_core::canonical_form::CanonicalSurface`]): `z`,
 //! `x² + y² − R²`, `cos²α·(x² + y²) − sin²α·z²`, `x² + y² + z² − r²` and
 //! `(x² + y² + z² + R² − r²)² − 4R²(x² + y²)`, in metres, metres² three
 //! times and metres⁴. The plane's divisor is 1: its form is the
@@ -26,7 +26,7 @@
 //!   only where `R > r`, which [`ImplicitForm::of`] decides of the operand
 //!   before anything reads it. On the cone it is `ρ cos α + |z| sin α`,
 //!   zero at the apex alone, so the ceiling there is the lesser of that
-//!   quotient and `√|f|` ([`Meters::apex_root`]).
+//!   quotient and `√|f|` ([`Meters::certified`]).
 //!
 //! **The cone's zero set is the double cone**, both nappes through the
 //! apex, as every section of carriers reads it (C5). Its form is a
@@ -41,10 +41,10 @@
 //! `‖∇f‖` over the region it is read on ([`ImplicitForm::gradient_sup`]).
 
 use geom::{Surface, SurfaceKind};
+use geom_core::canonical_form::CanonicalSurface;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::Magnitude;
-use geom_core::spline::compose::CanonicalSurface;
 use geom_core::{Band, Bounds, Ends, Indeterminate, Interval, Margin, Point3, Vec3};
 
 use super::enclose::Box3;
