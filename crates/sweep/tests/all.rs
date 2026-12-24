@@ -94,6 +94,8 @@ mod a_closed_rider_lying_in_a_face;
 mod a_coaxial_kiss_along_a_circle;
 #[path = "a_cone_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
 mod a_cone_across_a_lofted_wall_is_joined_on_its_section_value;
+#[path = "a_cone_cap_whose_rim_overruns_its_crossing_is_refused.rs"]
+mod a_cone_cap_whose_rim_overruns_its_crossing_is_refused;
 #[path = "a_cone_cavitys_cap_holds_across_its_hyperbola.rs"]
 mod a_cone_cavitys_cap_holds_across_its_hyperbola;
 #[path = "a_cone_on_a_torus_meridian_in_every_order.rs"]

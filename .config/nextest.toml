@@ -2778,6 +2778,9 @@ failure-output = "immediate-final"
 #    0.25 s  sweep::all blend_seam_split_rim::the_three_rims_fillet_in_sequence_to_one_valid_solid
 #    0.25 s  sweep::all split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half
 #    0.25 s  sweep::all reach_aligned_half_rods::a_half_rod_stack_intersects_and_subtracts_at_every_seam_turn
+# A body whose rim's ends stand either side of ε of a crossing, two built
+# and finished, four refused (local, opt-level 1):
+#   6.5 s    sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings
 default-filter = """
 not (
   (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=clearance::part_distance::head_end_rows::a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
@@ -3139,11 +3142,21 @@ not (
   (binary_id(topo) & test(=torus_region::tests::a_patch_bounded_by_spline_edges_reads_its_side)) |
   (binary_id(topo) & (test(=spline_region::rows::a_face_across_a_closed_charts_seam_reads_its_region_and_its_hole) | test(=spline_region::rows::the_ring_door_moves_a_spline_faces_rings_into_its_outer_loops_region) | test(=spline_region::rows::a_placeholder_at_each_joint_across_a_closed_charts_seam_reads_as_the_bare_face))) |
   (binary_id(topo) & test(=torus_region::tests::a_spline_patch_reaching_a_crest_reads_no_wrong_side)) |
-  (binary_id(topo) & test(=torus_region::crest_leg_rows::at_each_border_between_the_surfaces_no_station_is_lost)) |
+  (binary_id(topo) & test(=torus_region::crest_leg_rows::at_the_border_between_the_plane_and_the_sphere_no_station_is_lost)) |
   (binary_id(topo) & test(=torus_region::crest_leg_rows::a_sheets_parallels_read_an_edge_off_it_on_its_side)) |
   (binary_id(topo) & test(=torus_region::crest_leg_rows::a_leg_crosses_a_strip_narrower_than_its_edges_stands_in_order)) |
   (binary_id(topo) & test(=torus_region::crest_leg_rows::between_the_crests_and_the_equators_every_station_reads_its_side)) |
-  (binary_id(topo) & test(=torus_region::crest_leg_rows::by_an_equator_no_station_reads_a_wrong_side)) |
+  (binary_id(topo) & test(=torus_region::crest_leg_rows::by_an_equator_every_station_reads_its_side)) |
+  (binary_id(topo) & test(=ruled_region::cone_stand_rows::a_station_by_an_edges_foot_reads_no_wrong_side)) |
+  (binary_id(topo) & test(=ruled_region::cone_stand_rows::an_edge_on_the_other_nappe_is_no_crossing)) |
+  (binary_id(topo) & test(=ruled_region::cone_stand_rows::at_the_border_between_the_plane_and_the_sphere_no_station_is_lost)) |
+  (binary_id(topo) & test(=ruled_region::cone_stand_rows::on_a_wide_cone_no_station_reads_a_wrong_side)) |
+  (binary_id(topo) & test(=ruled_region::cone_stand_rows::beside_a_parallel_every_station_reads_its_side)) |
+  (binary_id(topo) & test(=ruled_region::cone_stand_rows::beside_a_spline_no_station_reads_a_wrong_side)) |
+  (binary_id(topo) & test(=ruled_region::cone_stand_rows::beside_an_ellipse_every_station_reads_its_side)) |
+  (binary_id(topo) & test(=sphere_region::sphere_stand_rows::beside_a_circle_no_path_reads_a_wrong_side)) |
+  (binary_id(topo) & test(=sphere_region::sphere_stand_rows::beside_a_spline_no_path_reads_a_wrong_side)) |
+  (binary_id(topo) & test(=sphere_region::sphere_stand_rows::on_a_wide_sphere_every_path_reads_its_side)) |
   (binary_id(topo) & test(=torus_region::crest_leg_rows::by_the_crests_every_station_reads_its_side)) |
   (binary_id(topo) & test(=torus_region::crest_leg_rows::by_the_crests_every_station_reads_its_side_at_interval)) |
   (binary_id(topo) & test(=boolean::slit::marched_rider::a_marched_edge_reads_off_a_crossed_surface_and_never_off_its_own)) |
@@ -3587,6 +3600,7 @@ not (
   (binary_id(geom-brep) & (test(=curve_pair::span_rows::a_box_read_as_its_witness_holds_no_member_placed_otherwise) | test(=pcurve_cache::carrier_image_rows::a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band) | test(=props::quad::trimmed::tests::q12_a_knot_inside_the_old_sliver_guard_is_still_cut) | test(=props::quad::trimmed::tests::an_area_no_level_narrows_is_read_once) | test(=pcurve_cache::circle_lane_rows::the_torus_charge_holds_on_every_family) | test(=pcurve_cache::carrier_image_rows::the_entry_is_the_carriers_sheet_however_the_far_sheet_is_cut) | test(=pcurve_cache::speed_net_rows::a_net_that_spends_its_budget_is_bounded_where_its_open_parts_are))) |
   (binary_id(topo) & (test(=review_d18::valid_fixtures_never_refuse_a_kill_anchor) | test(=transform::chain_rows::a_brick_moved_forty_times_keeps_its_lines_unit_and_on_their_vertices))) |
   (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6)) |
+  (binary_id(sweep::all) & test(=a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings)) |
   (binary_id(sweep::all) & (test(=band_co_requested_boundary::a_ladder_hosts_co_requested_box_edge_is_metered_exactly_by_the_ring_arm) | test(=band_co_requested_boundary::a_plane_link_on_an_annulus_hosts_outer_cycle_closes_at_the_squares_corners) | test(=band_subdivided_side_walls::a_split_rim_is_joined_before_it_blends) | test(=blend2_r2_probes::r2_p2_lantern_triple_equality_off_the_fixture_radius) | test(=blend2_r2_probes::r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call) | test(=blend4_r1_probes::p1_an_oblique_all_concave_cavity_carves_to_its_own_steiner_form) | test(=blend_band_reach::an_island_clear_of_the_band_builds) | test(=blend_bore_two_rims::each_wall_seam_is_split_once_per_band_and_named_after_its_source) | test(=blend_seam_split_rim::a_seam_split_rim_removes_what_its_one_edge_twin_removes) | test(=blend_seam_split_rim::the_three_rims_fillet_in_sequence_to_one_valid_solid) | test(=fillet_h5_hostless_rim::a_hostless_rim_composes_with_a_shared_wall_neighbour) | test(=fillet_h5_hostless_rim::the_plane_hosted_rim_carves_on_either_material_side) | test(=fillet_h5_hostless_rim_interval::the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides) | test(=fillet_h5_r2_probes::two_hostless_rims_sharing_no_wall_compose_in_one_call) | test(=reach_aligned_half_rods::a_half_rod_stack_intersects_and_subtracts_at_every_seam_turn) | test(=reach_cone_split::cuts_through_a_cap_and_the_apex_region) | test(=reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt) | test(=reach_cone_split::tilted_cuts_across_the_elliptic_range_are_exact_on_both_nappes) | test(=rehome_rings_lune::an_oblique_cut_carries_a_lune_bore_with_its_half) | test(=review_fillet_h5_r1_probes::r1_two_hostless_rims_of_one_body_compose_in_one_call) | test(=review_m6_surgery_probes::p7_dev1_radius_sweep_margin_is_structurally_zero) | test(=split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half)))
 )
 """
