@@ -675,7 +675,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::JunctionReach
             | R::JunctionRimReach
             | R::JunctionWindowsApart
-            | R::ConeRootNappe => return None,
+            | R::ConeRootNappe
+            | R::TouchInStretch => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -997,7 +998,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::DiscCarrier | R::ArcEndVertex | R::CurvedCarrier => {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
-            R::Vertex
+            R::PlaneCarrier
+            | R::Vertex
             | R::EdgeLength
             | R::Edge
             | R::EdgeSide
