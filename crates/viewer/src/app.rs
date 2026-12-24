@@ -2210,6 +2210,14 @@ impl ViewerApp {
         }
     }
 
+    /// **A count's refused text goes with what it counts**, said
+    /// ([`Drafts::retain_counts`]).
+    fn follow_the_counts(&mut self, notices: &mut Vec<frame::Message>) {
+        let doc = self.session.committed_doc();
+        let gone = self.drafts.retain_counts(&self.tools, doc);
+        notices.extend(gone.iter().map(crate::offer::TextGone::notice));
+    }
+
     /// Perform one frame's whole batch of operations, keeping the
     /// refusal worth showing.
     ///
@@ -2230,6 +2238,7 @@ impl ViewerApp {
         let mut notices = core::mem::take(&mut self.notices);
         let answered = self.tools.take_answered();
         self.follow_the_placement_editor(&mut notices);
+        self.follow_the_counts(&mut notices);
         // A tool opened, closed or swapped since the last batch — a
         // Cancel in its panel, the previous batch's commit — retires
         // what the line says about the tool that was open. Before the
@@ -2344,6 +2353,12 @@ impl ViewerApp {
                     tools: &mut self.tools,
                 },
             );
+            // **The rest of a drag whose press was refused is no news**:
+            // the press said why, and the line keeps it.
+            if (outcome.refusal.as_ref()).is_some_and(crate::session::Refusal::is_of_no_drag) {
+                performed.pop();
+                continue;
+            }
             answered_save_choice |= answers && outcome.refusal.is_none();
             // **Where an outcome's news reaches the user**: what this
             // operation's document transition took out of the display
@@ -2518,6 +2533,7 @@ impl ViewerApp {
         // closed) or in it (an undo, a replaced document) — is said, here
         // and only here.
         self.follow_the_placement_editor(&mut notices);
+        self.follow_the_counts(&mut notices);
         let left = self.tools.take_dropped(self.session.landed_pair());
         let mut drafted = self.drafts.take_dropped();
         // One editor left is said once, whatever of it went.

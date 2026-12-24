@@ -1290,6 +1290,15 @@ impl Refusal {
         }
     }
 
+    /// **Whether this refuses a move or a release for want of a drag**: it
+    /// follows a press that was refused, or a drag that was let go of.
+    pub(crate) fn is_of_no_drag(&self) -> bool {
+        matches!(
+            self,
+            Self::NoGesture | Self::Display(DisplayFault::NoFreeMove)
+        )
+    }
+
     /// The refusal a frame should show, given the one it already has.
     ///
     /// Strictly better wins; ties keep the incumbent, so within one

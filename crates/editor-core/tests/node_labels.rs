@@ -1136,7 +1136,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
     assert_eq!(
         changed.spoken(&doc),
         format!(
-            "a structural parameter changed on the derivation path: slot {} of {plate}",
+            "a count changed on the derivation path: slot {} of {plate}",
             SlotId::VDegree.label()
         )
     );
