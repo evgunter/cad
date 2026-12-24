@@ -7,6 +7,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 priority: P3
 cost: E
+pr: 10831
 ---
 
 `crates/sweep/tests/ray_wall_margin_twins.rs`,
