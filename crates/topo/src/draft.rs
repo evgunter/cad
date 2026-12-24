@@ -78,8 +78,8 @@
 //!   vertices over the neutral plane do not reach zero. A neutral plane
 //!   through an end of the wall crosses it;
 //! - **a wall sweeps past its neighbour** ([`DraftError::SweptPast`]): an
-//!   edge would be left with no length, or run backwards, since the walls
-//!   at its two ends have passed each other;
+//!   edge would be left with no length, or run or climb the other way,
+//!   which is more than has to be refused (`runs_forward`);
 //! - **two walls interfere**: two faces, one of them changed, meet away
 //!   from where they are joined ([`DraftError::Interfere`]), or a wall
 //!   has passed a whole feature without crossing it, or has carried its
@@ -360,14 +360,15 @@ pub enum DraftError<T: Real> {
         /// What the planes do instead.
         fault: CornerFault,
     },
-    /// An edge would be left with no length: the faces at its ends have
-    /// passed each other.
+    /// An edge would be left with no length, or run or climb the other
+    /// way from the neutral plane.
     SweptPast {
-        /// The drafted wall.
+        /// The drafted wall at the edge.
         wall: FaceKey,
-        /// The face it swept past.
+        /// Another face at the edge: the one that the wall has passed,
+        /// where the two stand at its two ends.
         neighbour: FaceKey,
-        /// The edge between them.
+        /// The edge.
         edge: EdgeKey,
     },
     /// Two faces meet at the angle, away from every edge and vertex they
@@ -560,8 +561,8 @@ impl<T: Real> DraftError<T> {
                 edge,
             } => write!(
                 f,
-                "at the draft angle face {wall} sweeps past face {neighbour}, and edge {edge} \
-                 between them has no length left. Recourse: {}",
+                "at the draft angle edge {edge}, where faces {wall} and {neighbour} meet it, has \
+                 no length left, or runs or climbs the other way. Recourse: {}",
                 Q::Sweep.lever()
             ),
             Self::Interfere { wall, other } => write!(
@@ -1303,17 +1304,22 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
 /// a part in a million up.
 const CLIMB_WEIGHT: f64 = 1_048_576.0;
 
-/// **Whether an edge still runs the way it ran**, with a length: `now` its
-/// chord after the draft and `old` its chord before.
+/// **Whether an edge still climbs from the neutral plane as it climbed**,
+/// or, level with the plane, still runs as it ran, and with a length:
+/// `now` its chord after the draft and `old` its chord before.
 ///
-/// An edge of a drafted wall turns about the point where it meets the
-/// neutral plane, and no wall turns through that plane, so an edge that
-/// climbs from the plane goes on climbing, however far it turned, and its
-/// climb says which way it runs. An edge level with the plane does not
-/// turn at all, and its old direction says it. The edge is read along one
+/// An edge level with the plane does not turn. The edge is read along one
 /// direction that is each of these where it holds: the old chord with its
 /// climb weighed up. So no edge is asked whether it is level, which one
 /// that climbs by a hair could not answer.
+///
+/// No wall turns through the neutral plane, so the line in which two
+/// faces meet keeps its climb while the corner between them stays convex,
+/// or stays concave, and there an edge that climbs the other way runs
+/// backwards. **It refuses more than it need**: where a wall passes its
+/// neighbour's plane, the corner goes from the one to the other and a
+/// sound edge climbs the other way too
+/// (`work/newverbs/a-draft-that-turns-a-convex-edge-concave-refuses.md`).
 ///
 /// # Errors
 ///
@@ -1334,9 +1340,9 @@ fn runs_forward<T: Decide>(
     .map_err(geom_core::decision::Escalation::erased)
 }
 
-/// The two faces that pass each other where `edge` lost its length: one
-/// at each of its ends, neither of them a side of it, a drafted one first
-/// where there is one. Where neither end's is drafted, a drafted side of
+/// The two faces that a refused `edge` is reported with: one at each of
+/// its ends, neither of them a side of it, a drafted one first where there
+/// is one. Where neither end's is drafted, a drafted side of
 /// the edge stands for the first.
 fn passed_at<T: Real>(
     body: &Body<T>,

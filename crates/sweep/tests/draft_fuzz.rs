@@ -11,6 +11,10 @@
 //!
 //! A refusal is not judged: the oracle samples, so it cannot say that a
 //! draft it finds nothing wrong with was one to serve.
+//!
+//! **It seldom reaches a hole's or a nested shell's own readings**: a
+//! draft that compares no two loops of a face, or asks two shells one way
+//! only, passes it. The named rows of `draft_plane_walls.rs` hold those.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

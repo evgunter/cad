@@ -11238,7 +11238,12 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
 /// [`ring_outer_contact`] reads an edge of each of two loops. An edge
 /// pair that shares a vertex is read off its other ends, which find one
 /// edge folded back along the other; two straight edges that share a
-/// vertex meet in no second point.
+/// vertex meet in no second point, unless one runs along the other.
+///
+/// The census answers this too (`census.rs`, passes 2, 5 and 5′), but as
+/// findings over every pair of a whole body against its contact records.
+/// This is asked of a body still being made, of the edges that moved, and
+/// its answer names the two that meet, for a refusal.
 ///
 /// It says nothing of an edge on a carrier [`reads_carrier`] leaves out,
 /// nor of a second meeting of a line and a curve that share a vertex.
@@ -11265,23 +11270,16 @@ pub(crate) fn loop_own_contact<T: geom::StoresFoot>(
             Some((he, half.edge, [half.start, end]))
         })
         .collect();
-    let straight = |he| matches!(meet_segment(body, he), Some((_, MeetSegment::Line { .. })));
     let pairs = edges
         .iter()
         .enumerate()
         .flat_map(|(i, a)| edges[i + 1..].iter().map(move |b| (a, b)))
         .filter(|((_, ea, _), (_, eb, _))| ea != eb && (moved(*ea) || moved(*eb)));
-    RingOuterVerdict::of_pairs(pairs.map(|(&(ha, ea, va), &(hb, eb, vb))| {
+    RingOuterVerdict::of_pairs(pairs.map(|(&(ha, _, va), &(hb, _, vb))| {
         let apart = |of: [VertexKey; 2], from: [VertexKey; 2]| -> Vec<VertexKey> {
             of.into_iter().filter(|v| !from.contains(v)).collect()
         };
         let (own, other) = (apart(va, vb), apart(vb, va));
-        if own.is_empty() && other.is_empty() && straight(ha) && straight(hb) {
-            return RingOuterVerdict::Contact(RingContact::Edge {
-                ring_edge: ea,
-                outer_edge: eb,
-            });
-        }
         strokes_contact(body, (&own, &[ha]), (&other, &[hb]), band).unwrap_or_else(|| {
             if own.len() == 2 && other.len() == 2 {
                 segments_contact(body, normal, &[ha], &[hb], band)
@@ -19229,6 +19227,94 @@ mod tests {
                 "the walk from corner {start}: the crossing ring is refused; got {got:?}"
             );
         }
+    }
+
+    /// [`loop_own_contact`] on the outer loop over `outer`, in `z = 0`,
+    /// with side `i` running from corner `i` and the sides `moved` moved;
+    /// `arc` draws a side as the arc about a centre.
+    fn own_contact(
+        outer: &[(f64, f64)],
+        arc: Option<(usize, (f64, f64))>,
+        moved: &[usize],
+    ) -> RingOuterVerdict {
+        let tol = Tol::witness();
+        let at = |(x, y): (f64, f64)| Point3::new(x, y, 0.0);
+        let corners: Vec<Point3<f64>> = outer.iter().copied().map(at).collect();
+        let (mut body, he) = lamina(&corners, tol);
+        plane_every_face(&mut body, tol);
+        let r#loop = body.get_half_edge(he).unwrap().parent_loop;
+        let side = |body: &Body<f64>, i: usize| {
+            let ends = [corners[i], corners[(i + 1) % corners.len()]];
+            loop_cycle_of(body, r#loop)
+                .unwrap()
+                .into_iter()
+                .find(|&he| {
+                    let (a, b) = edge_endpoints(body, he).unwrap();
+                    [a, b] == ends || [b, a] == ends
+                })
+                .map(|he| body.get_half_edge(he).unwrap().edge)
+                .expect("the side is in the loop")
+        };
+        if let Some((i, centre)) = arc {
+            let edge = side(&body, i);
+            recarry_as_arc(&mut body, edge, at(centre), tol);
+        }
+        let moved: Vec<EdgeKey> = moved.iter().map(|&i| side(&body, i)).collect();
+        let band = Band::linear(tol).unwrap();
+        loop_own_contact(&body, r#loop, &|e| moved.contains(&e), band)
+    }
+
+    /// **A loop that crosses itself is read where either side of the
+    /// crossing moved**, and not where neither did.
+    #[test]
+    fn a_loop_that_crosses_itself_is_read_from_either_side() {
+        // Side 3 comes down through side 0, at (1, 0).
+        let outline = [(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (1.0, 3.0), (1.0, -1.0)];
+        for moved in [&[0][..], &[3], &[0, 3]] {
+            let read = own_contact(&outline, None, moved);
+            assert!(
+                matches!(
+                    read,
+                    RingOuterVerdict::Contact(RingContact::EdgesMeet { .. })
+                ),
+                "{moved:?}: {read:?}"
+            );
+        }
+        let read = own_contact(&outline, None, &[1, 2]);
+        assert!(matches!(read, RingOuterVerdict::Disjoint), "{read:?}");
+    }
+
+    /// **A side folded back along the one before it is read**, though the
+    /// two share a corner: no other pair with that side meets.
+    #[test]
+    fn a_side_folded_back_along_its_neighbour_is_read() {
+        let outline = [(0.0, 0.0), (4.0, 0.0), (2.0, 0.0), (2.0, 3.0), (0.0, 3.0)];
+        let read = own_contact(&outline, None, &[1]);
+        assert!(
+            matches!(
+                read,
+                RingOuterVerdict::Contact(RingContact::VertexOnEdge { .. })
+                    | RingOuterVerdict::Contact(RingContact::OuterVertexOnEdge { .. })
+            ),
+            "{read:?}"
+        );
+    }
+
+    /// **An arc that dips through the far side of its own loop is read**,
+    /// and one that bulges away from it is clear.
+    #[test]
+    fn an_arc_through_the_far_side_of_its_loop_is_read() {
+        let outline = [(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)];
+        let dips = own_contact(&outline, Some((2, (2.0, 1.2))), &[2]);
+        assert!(
+            matches!(
+                dips,
+                RingOuterVerdict::Contact(RingContact::EdgesMeet { .. })
+            ),
+            "{dips:?}"
+        );
+        let bulges = own_contact(&outline, Some((2, (2.0, 0.8))), &[2]);
+        assert!(matches!(bulges, RingOuterVerdict::Disjoint), "{bulges:?}");
     }
 
     /// The lamina on the plane `z = 0.4·x` whose loops stand over the
