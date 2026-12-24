@@ -1708,13 +1708,9 @@ Flagged, NOT fixed here (dispositions):
   lesser of the two ends' (`Period::inside_by`), which is one number on
   both copies.
 
-  *Not yet:* `Span::witness_params` keeps the naming
-  about the span's middle (`Span::branch`): its witnesses are sample
-  points, not an extent an answer rests on, but that naming ties at the
-  middle's antipode, where the two lanes can read other witnesses
-  (`work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`).
-  A naming cut at the ends would move that tie onto the ends, where a
-  shared vertex's feet land.
+  `Span::witness_params` asks a foot's place first, on the turn from the
+  start, and takes a witness only from one inside, where
+  the naming about the middle (`Span::branch`) has no tie.
 
   **Carried as `k_stats::unlogged("F31", ..)`**, and the window end as
   `k_stats::choose(.., "F31")`, all at `Band::least()`. Their K samples
@@ -2495,7 +2491,7 @@ Flagged, NOT fixed here (dispositions):
   census decides nothing differently.
 
   **A refusal's escalations stay on the log.** The scope is
-  `k_stats::unlogged_but_escalations`, given `Result::is_err`: it
+  `k_stats::unlogged_but_escalations`: it
   drops the route's verdicts and marks, and where the meeting refuses
   it forwards every escalation the meeting raised to the enclosing
   frame. `meet` runs at the `Interval` leaf as well as at the witness,
@@ -2513,6 +2509,21 @@ Flagged, NOT fixed here (dispositions):
   certifies no leaf short of its crossing, on 104 such escalations,
   `curve_carrier_piece_clear_by` and `curve_pair_walk_held_end`, all
   from meetings that returned `Ok`).
+
+  **A run beside an end left undecided answers one question of two.**
+  That the two share a run is decided whichever way the end is read.
+  Whether the run is all of their meeting is not, and
+  `Meetings::undecided` says so. The scope is told which its caller asks
+  (`MeetingAsked`). The boolean's placement asks for the whole
+  (`RecordConfirm::edges_meet`) and refuses without it, and so does tier
+  3's arm on two edges of one loop, for which that end may be a second
+  place the loop meets itself, and the census's reading of a touch's arc
+  (`touch_answers`), which a list cut short may lack. For those three the
+  escalations are forwarded. For every other caller a run, or a meeting, is the answer,
+  and they go. Rows: `topo`
+  `a_run_beside_an_undecided_end_is_not_alone`,
+  `a_box_over_a_run_beside_an_open_end_cues_the_reader_of_the_whole` and
+  `loop_crossing_rows::a_run_beside_an_end_in_band`.
 
   **What the verdicts steered still reaches the node**:
   1. *A meeting placed on both interiors is a finding* (or confirms a
@@ -2550,8 +2561,8 @@ Flagged, NOT fixed here (dispositions):
   the finding `LoopSelfMeetingUndecided`, and its escalations stay.
 
   The margins and their dimensions are `curve_pair`'s own rows.
-  **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** given
-  the refusal, where the reader rests an answer on it. Not
+  **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** where
+  the question asked is left open and the reader rests an answer on it. Not
   a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `census::curved::tests::the_census_reads_a_curved_meeting_off_the_log`
   and `an_undecided_meeting_reaches_the_log_as_an_escalation`, and
@@ -2913,6 +2924,25 @@ Flagged, NOT fixed here (dispositions):
   it. **Carried as `k_stats::choose(.., "F66")`**, its tie keeping the
   witness. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
   move.
+
+- **F67** (added by BOXFINISH's foot-reading unit)
+  `geom-brep/src/curve_pair/span.rs` `Span::witness_params`: a foot's
+  place on its span (`Span::place_param`: its chord to each end, then its
+  side of each, in metres), which chooses the points a shared run is read
+  at. Lengths, so their margins fit dimensionally. What keeps them off the
+  logged doors is WHAT they decide.
+  - Decided, the place adds two points or none. Each point is read on both
+    spans on the log, and a run is one read inside both.
+  - Undecided, it adds none, and **its escalation is handed on**: another
+    member may add two, so the record rests on it. The answer does not,
+    since an overlap no point is found in refuses by its ends.
+  - Logged, a chord that is an identity at the pair's own reading of an end
+    and none at the foot would be a verdict at `f64` and nothing over a box.
+
+  **Carried as `k_stats::unlogged_but_escalations("F67", ..)`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `geom-brep` `a_witness_is_taken_from_a_foot_inside_its_span` and
+  `a_foot_a_box_leaves_undecided_never_parts_the_lanes_in_silence`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

@@ -16,8 +16,8 @@
 //!
 //! **Ends first, then candidates.** Each span's ends are read against the
 //! other span at each of their feet there. Then each span's middle, and the
-//! points halfway between one span's end and the feet of the other's ends
-//! held to the span, one of which a positive-length overlap holds, are read on both spans: on
+//! points halfway from one span's ends to the feet of the other's that lie
+//! inside it ([`Span::witness_params`]), are read on both spans: on
 //! the span each was read from at its own parameter there, and on the other
 //! at each of its feet. A foot is the carrier's closed-form parameter where
 //! it inverts (a line, a circle), and otherwise the middle of the first of
@@ -77,7 +77,7 @@
 //!
 //! **The run.** The *run* is the pairs of the window within `e` of each
 //! other. Where the polished pair is itself one of them (its gap `|w|`
-//! in the zero band, `PairWalkRead::PairGap`), an end of a span the
+//! in the zero band, `MeetRead::PairGap`), an end of a span the
 //! run would cross can be read off the other carrier:
 //!
 //! - Every pair of the run lies within `m₋` of `(p, q)` along both
@@ -116,14 +116,12 @@ use geom_core::k_stats::{
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign, SupSpeed, Vec3};
 
 use super::span::Span;
-use super::{Both, Found, MeetFault, MeetRefusal, Meeting, Meetings};
+use super::{Both, Found, MeetFault, MeetRead, MeetRefusal, Meeting, Meetings};
 use crate::roots::Unsettled;
 
 geom_core::decisions! {
     /// What the walk of two edges reads, piece against piece.
     pub enum PairWalkRead {
-        /// A pair of points stands apart.
-        PairGap,
         /// A polishing step brings the two closer.
         PolishStep,
         /// A piece stands off the point.
@@ -803,8 +801,8 @@ fn pieces_apart<T: Decide>(
 type Witness<T> = (Point3<T>, bool, T);
 
 /// **The witness points** (module docs): each span's middle, and the
-/// points halfway between each of its ends and the feet on it of the
-/// other span's ends, held to it ([`Span::witness_params`]), each with its
+/// points halfway from each of its ends to the feet on it of the other
+/// span's ends that lie inside it ([`Span::witness_params`]), each with its
 /// span (`true` the first) and its parameter there.
 fn witnesses<T: geom::StoresFoot>(
     ra: &Read<'_, '_, T>,
@@ -819,7 +817,7 @@ fn witnesses<T: geom::StoresFoot>(
         }
         points.extend(
             r.span
-                .witness_params(ends)
+                .witness_params(ends, band)
                 .into_iter()
                 .map(|t| (r.curve().eval(t), first, t)),
         );
@@ -1322,7 +1320,7 @@ fn return_steps<T: geom::StoresFoot>(
         }
     }
     let foot = carrier.foot_within(q, run.ends, run.first, band);
-    let gap = decide_reported(PairWalkRead::PairGap, Margin::of(foot.gap()), band)
+    let gap = decide_reported(MeetRead::PairGap, Margin::of(foot.gap()), band)
         .map_err(geom_core::decision::Escalation::erased)?;
     if gap.sign == Sign::Zero {
         // The carrier's own certificate names the parameter: this foot where
@@ -1408,6 +1406,7 @@ fn one_spline_run_back<T: geom::StoresFoot>(
             shared: turned(met.shared),
             points: all(met.points),
             beside: all(met.beside.into()).into(),
+            undecided: met.undecided,
         })),
         Err(refusal) => Err(MeetRefusal {
             fault: refusal.fault,
@@ -1521,8 +1520,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
 
     use geom::Curve3;
-    use geom_core::k_stats::decide;
-    use geom_core::{Band, Margin, Point3, Sign, Vec3};
+    use geom_core::{Band, Point3, Vec3};
 
     use super::{
         Arcs, ParamSide, Piece, Read, at_end, read_polished, step_taken, stop_log, window,
@@ -1986,17 +1984,11 @@ mod tests {
         for (lift, carried) in [(0.0, true), (1e-6, false)] {
             let (x, cross) = axis_and_cross(ta, lift);
             let (a, b) = (Span::new(&x, (0.0, 1.0)), Span::new(&cross, (-1.0, 1.0)));
-            let candidate = crate::curve_pair::Candidate {
-                point: x.eval(ta),
-                ta,
-                tb: 0.0,
-                bound: None,
-                root: crate::curve_pair::Root::Own,
-            };
+            let pair = crate::curve_pair::Pair::of(&a, &b, (ta, 0.0));
             let mut read = None;
             let left = escalated(|| {
                 let places = (at_end(&a, ta, band).1, at_end(&b, 0.0, band).1);
-                read = Some(super::super::pair_both(&a, &b, candidate, places, band).0);
+                read = Some(super::super::pair_both(&a, &b, &pair, places, band).0);
             });
             assert_eq!(
                 left.contains(&chord),
@@ -2113,15 +2105,9 @@ mod tests {
             geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
         );
         let (a, b) = (Span::new(&x, (0.0, 1.0)), Span::new(&up, (-1.0, 1.0)));
-        let candidate = crate::curve_pair::Candidate {
-            point: x.eval(1.5),
-            ta: 1.5,
-            tb: 0.0,
-            bound: None,
-            root: crate::curve_pair::Root::Own,
-        };
+        let pair = crate::curve_pair::Pair::of(&a, &b, (1.5, 0.0));
         let places = (at_end(&a, 1.5, band).1, at_end(&b, 0.0, band).1);
-        let (read, _) = crate::curve_pair::pair_both(&a, &b, candidate, places, band);
+        let (read, _) = crate::curve_pair::pair_both(&a, &b, &pair, places, band);
         assert!(matches!(read, Ok(None)), "off the first span: {read:?}");
     }
 
@@ -2288,9 +2274,9 @@ mod tests {
     /// the pieces near it, up to about the band's escalation from the
     /// joint; a witness halfway between such a seed and the spline's end
     /// lies a few nanometres off the joint, in the band's gap of both
-    /// spans' ends. Polished, every foot is the joint, and every witness
-    /// lies within the zero band of the joint or past the band from it.
-    /// Red where the seeds are taken as feet.
+    /// spans' ends. Polished, every foot is the joint, an end of both spans,
+    /// and gives none: the witnesses are the two middles, and no end's place
+    /// is left undecided. Red where the seeds are taken as feet.
     #[test]
     fn the_walks_witnesses_stand_on_polished_feet() {
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -2309,24 +2295,17 @@ mod tests {
         ));
         let edge = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_y());
         let (a, b) = (Span::new(&spline, (0.0, 1.0)), Span::new(&edge, (0.0, 1.0)));
-        let points: Vec<_> = witnesses(&Read::of(&a), &Read::of(&b), band)
-            .unwrap()
-            .into_iter()
-            .map(|(q, _, _)| q)
-            .collect();
-        let off = |q: &Point3<f64>| {
-            decide(
-                geom_core::test_support::StandIn::Reading,
-                Margin::norm3(*q - Point3::origin()),
-                band,
-            )
-        };
-        assert!(
-            points.iter().any(|q| off(q) == Ok(Sign::Zero)),
-            "a witness at the joint: {points:?}"
-        );
-        for q in &points {
-            assert!(off(q).is_ok(), "{q:?} lies in the band's gap of the joint");
+        let points = witnesses(&Read::of(&a), &Read::of(&b), band).unwrap();
+        assert_eq!(points.len(), 2, "{points:?}");
+        for (span, other) in [(&a, &b), (&b, &a)] {
+            let feet: Vec<f64> = other
+                .ends()
+                .flat_map(|(_, q)| super::polished_feet(&Read::of(span), q, band).unwrap())
+                .collect();
+            let bracket = geom_core::k_stats::Bracket::open();
+            let _ = span.witness_params(feet.iter().copied(), band);
+            let left = bracket.finish().escalations;
+            assert!(left.is_empty(), "the feet {feet:?}: {left:?}");
         }
     }
 
