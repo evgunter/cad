@@ -3582,7 +3582,9 @@ pub enum UncoveredCause {
 impl UncoveredCause {
     /// **The cause of `face`'s having no cover**, `why`, read off `body`:
     /// the carrier's refusal first (a net's state, then a datum), else
-    /// the boundary entity that left an unbounded carrier unread.
+    /// the boundary entity that left an unbounded carrier unread, the one
+    /// the refusal stands by where there are several
+    /// ([`crate::cover::FaceUncovered::deciding`]).
     #[must_use]
     pub(crate) fn of<T: Real>(
         body: &Body<T>,
@@ -3611,81 +3613,70 @@ impl UncoveredCause {
                 .first()
                 .map_or(Self::Unnamed(kind), |&datum| Self::Datum(kind, datum));
         }
-        match why.boundary().first() {
+        match why.deciding() {
             Some(BoundaryUnknown::Edge(_, edge)) => Self::Edge(edge.clone()),
             Some(BoundaryUnknown::Vertex(_)) => Self::LoneVertex,
             None => Self::NoLoop(kind),
         }
     }
 
-    /// **What the cause says, and its recourse**: a pending face, the
-    /// placeholder's recourse (describe the surface); a described net or a
-    /// datum that describes no shape, a lone vertex that is no point and a
-    /// face no loop bounds, the defect ending; a boundary edge, its own
-    /// standing ([`crate::cover::EdgeUncovered::refusal`]), a reading not
-    /// built yet or a defect.
-    fn words(&self, at: ReadAt) -> (String, &'static str) {
+    /// **What the cause says.** Its ending is the refusal's
+    /// ([`uncovered_ending`]).
+    fn words(&self) -> String {
         match self {
-            Self::NotDescribed => (
-                "a face has no surface described yet: it is still pending the description a \
-                 construction gives it"
-                    .to_owned(),
-                geom_brep::recourse::PENDING_SURFACE_RECOURSE,
-            ),
-            Self::PoisonedNet => (
+            Self::NotDescribed => "a face has no surface described yet: it is still pending the \
+                 description a construction gives it"
+                .to_owned(),
+            Self::PoisonedNet => {
                 "a face's surface description holds invalid numbers, so it describes no shape"
-                    .to_owned(),
-                defect_ending(at),
-            ),
-            Self::InfiniteNet => (
+                    .to_owned()
+            }
+            Self::InfiniteNet => {
                 "a face's surface description stores a control point that is not a finite \
                  number, so it describes no shape"
-                    .to_owned(),
-                defect_ending(at),
+                    .to_owned()
+            }
+            Self::Datum(kind, datum) => format!(
+                "{} face's surface stores {} that is {}, so it describes no shape",
+                with_article(kind.adjective()),
+                with_article(&datum_words(datum.name())),
+                poison_words(matches!(
+                    datum,
+                    geom::SurfaceDatum::Normal
+                        | geom::SurfaceDatum::Axis
+                        | geom::SurfaceDatum::URef
+                )),
             ),
-            Self::Datum(kind, datum) => (
-                format!(
-                    "{} face's surface stores {} that is {}, so it describes no shape",
-                    with_article(kind.adjective()),
-                    with_article(&datum_words(datum.name())),
-                    poison_words(matches!(
-                        datum,
-                        geom::SurfaceDatum::Normal
-                            | geom::SurfaceDatum::Axis
-                            | geom::SurfaceDatum::URef
-                    )),
-                ),
-                defect_ending(at),
+            Self::Unnamed(kind) => format!(
+                "{} face's surface computes a point that is not a finite number, so it \
+                 describes no shape",
+                with_article(kind.adjective())
             ),
-            Self::Unnamed(kind) => (
-                format!(
-                    "{} face's surface computes a point that is not a finite number, so it \
-                     describes no shape",
-                    with_article(kind.adjective())
-                ),
-                defect_ending(at),
-            ),
-            Self::Edge(edge) => (
-                format!("{edge}, on the boundary of a face, so the face's region is not bounded"),
-                match edge.refusal() {
-                    Ok(geom_core::ladder::Refusal::Limit) => geom_core::NOT_YET_ENDING,
-                    _ => defect_ending(at),
-                },
-            ),
-            Self::LoneVertex => (
-                "a lone vertex on the boundary of a face is not a finite point, so the face's \
-                 region is not bounded"
-                    .to_owned(),
-                defect_ending(at),
-            ),
-            Self::NoLoop(kind) => (
-                format!(
-                    "{} face has no loop that bounds it on its unbounded surface",
-                    with_article(kind.adjective())
-                ),
-                defect_ending(at),
+            Self::Edge(edge) => {
+                format!("{edge}, on the boundary of a face, so the face's region is not bounded")
+            }
+            Self::LoneVertex => "a lone vertex on the boundary of a face is not a finite point, \
+                 so the face's region is not bounded"
+                .to_owned(),
+            Self::NoLoop(kind) => format!(
+                "{} face has no loop that bounds it on its unbounded surface",
+                with_article(kind.adjective())
             ),
         }
+    }
+}
+
+/// **The recourse of a face with no cover, at `at`**: a pending face, the
+/// placeholder's recourse (describe the surface); any other, its standing
+/// at rest ([`crate::cover::FaceUncovered::at_rest`]), a reading not built
+/// yet or a defect.
+fn uncovered_ending(why: &crate::cover::FaceUncovered, at: ReadAt) -> &'static str {
+    if why.is_pending() {
+        return geom_brep::recourse::PENDING_SURFACE_RECOURSE;
+    }
+    match why.at_rest() {
+        Ok(_) => NOT_YET_ENDING,
+        Err(Aborts) => defect_ending(at),
     }
 }
 
@@ -5177,9 +5168,10 @@ pub(crate) fn classify_point_in_solid(
 
 /// Its standing is the payload's own ([`ChartRegionError::refusal`]),
 /// except where the ladder's is a control a finished body does not reach
-/// past: a loop that is a lone vertex, and a face with no region, end at
-/// rest in the defect ending and abort; and an escalation, or a trim's
-/// incidence read, stands as its at-rest ending's decision does.
+/// past: a loop that is a lone vertex, and a face with no outline, end at
+/// rest in the defect ending and abort
+/// ([`crate::cover::FaceUncovered::at_rest`]); and an escalation, or a
+/// trim's incidence read, stands as its at-rest ending's decision does.
 fn classify_chart_region(
     e: &ChartRegionError,
     at: ReadAt,
@@ -5259,13 +5251,13 @@ fn classify_chart_region(
         ChartRegionError::NoOutline(_) => {
             return (LONE_LOOP.into(), defect_ending(at).into(), Err(Aborts));
         }
-        ChartRegionError::FaceUncovered(_) => {
+        ChartRegionError::FaceUncovered(why) => {
             return (
                 "a face's region cannot be bounded (its carrier or a boundary edge has no \
                  cover)"
                     .into(),
-                defect_ending(at).into(),
-                Err(Aborts),
+                uncovered_ending(why, at).into(),
+                why.at_rest(),
             );
         }
         // A plane trim edge's incidence read: its reason from the one
@@ -5535,15 +5527,13 @@ impl ValidationError {
                 },
                 past.recourse()
             ),
-            Self::SessionBoxUncovered { cause, .. } => {
-                let (cause, recourse) = cause.words(door);
-                write!(
-                    f,
-                    "{cause}, so the kernel cannot show the body inside the \
-                     {SESSION_BOX_EXTENT:e} m session box{}",
-                    tail(&recourse)
-                )
-            }
+            Self::SessionBoxUncovered { why, cause, .. } => write!(
+                f,
+                "{}, so the kernel cannot show the body inside the \
+                 {SESSION_BOX_EXTENT:e} m session box{}",
+                cause.words(),
+                tail(&uncovered_ending(why, door))
+            ),
             Self::Band { error } => write!(
                 f,
                 "the tolerance the body was checked at is not usable: {}",
@@ -6592,16 +6582,7 @@ impl ValidationError {
             Self::FaceThroughEdgeWedgeUndecided { why, .. }
             | Self::BoundaryCrossesItselfUndecided { why, .. } => why.at_rest().1,
             Self::CoincidentWedgesOverlapUndecided { why, .. } => why.at_rest_on_line().1,
-            Self::SessionBoxUncovered { cause, .. } => match cause {
-                UncoveredCause::Edge(why) => why.refusal(),
-                UncoveredCause::NotDescribed
-                | UncoveredCause::PoisonedNet
-                | UncoveredCause::InfiniteNet
-                | UncoveredCause::Datum(..)
-                | UncoveredCause::Unnamed(_)
-                | UncoveredCause::LoneVertex
-                | UncoveredCause::NoLoop(_) => Err(Aborts),
-            },
+            Self::SessionBoxUncovered { why, .. } => why.at_rest(),
             // A decision of the finding's own, through its one ending.
             Self::SliverDihedral { check, cause, .. } => check.end(cause).standing(rest),
             // Its Zero is a size the model chose, an arm too short or a gap
