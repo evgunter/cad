@@ -2,11 +2,13 @@
 id: an-offset-wall-against-a-crossing-cylinder-refuses-as-a-vertex-disagreement
 kind: issue
 title: a pipe tee cannot be shelled: an offset wall against a crossing cylinder has no section its edge can follow
-status: dispatched
+status: closed
 opened: 2026-10-31
 priority: P0
 cost: H
 branch: shell/marched-moved-edge
+closed: 2026-12-24
+pr: 10381
 ---
 
 
@@ -83,3 +85,7 @@ ends open.
   `a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses`,
   `a-corner-of-three-curved-walls-does-not-shell`,
   `two-seams-that-end-at-one-loop-vertex-part-when-shelled`.
+
+Closed by PR 10381 (2026-12-24). A shell whose moved edges run into each other
+refuses by name (`replace_face::moved_edges_apart`) instead of returning a broken
+body.
