@@ -257,7 +257,7 @@ fn the_bound_beside_a_pair_holds_its_closest_pair() {
                     let v = Vec3::new(f64::cos(phi), -f64::sin(phi), 0.0);
                     let q = Point3::new(0.0, 0.0, h) + v * beta;
                     let pair = Along::two_sided((p, u), (q, v));
-                    let Some(bound) = pair.beside((q - p).norm(), k, span) else {
+                    let Some(bound) = pair.beside((q - p).norm(), k, span).unwrap() else {
                         continue;
                     };
                     read += 1;

@@ -114,7 +114,7 @@
 use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
-use geom_core::k_stats::{Pick, choose, decide, decide_reported, prove, straddle};
+use geom_core::k_stats::{Pick, choose, decide, decide_reported, proved, straddle};
 use geom_core::{Band, Decide, Margin, Point3, Sign, SupSpeed, Vec3};
 
 use super::span::Span;
@@ -255,7 +255,11 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
             Arcs::Toward(ParamSide::Above) => (u, u + width),
             Arcs::Toward(ParamSide::Below) => (u - width, u),
         };
-        if prove(PairWalkRead::SpeedFloor, Margin::of(lo)) == Ok(Sign::Positive) {
+        if proved(
+            PairWalkRead::SpeedFloor,
+            Margin::of(lo),
+            "the speed at the parameter is read next",
+        ) {
             let width = reach / lo;
             return if geom_core::is_finite_length(width) {
                 geom::carrier_speed::curvature_hi_over(self.curve(), run(width))
@@ -271,7 +275,11 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
         let half = speed * T::from_f64(0.5);
         let width = reach / half;
         let bend = geom::carrier_speed::accel_hi_over(self.curve(), run(width));
-        if prove(PairWalkRead::SpeedNear, Margin::of(half - bend * width)) == Ok(Sign::Positive) {
+        if proved(
+            PairWalkRead::SpeedNear,
+            Margin::of(half - bend * width),
+            "the whole carrier's bound stands, and what reads the curvature decides on it",
+        ) {
             bend / half.powi(2)
         } else {
             self.curvature
@@ -672,8 +680,9 @@ pub(super) fn crosses<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`MeetFault::Escalated`] where the two could lie apart in the band's gap;
-/// [`Unsettled::Meter`] where past it, or where no closest pair is proved: a
+/// [`MeetFault::Escalated`] where the two could lie apart in the band's gap,
+/// or whether a closest pair is proved is undecided; [`Unsettled::Meter`]
+/// where they could lie apart past it, or where no closest pair is proved: a
 /// touch, whose arc is one meeting and no one point of it nearer than the
 /// next. Either carries the meetings found.
 pub(super) fn placed<T: Decide>(
@@ -692,11 +701,9 @@ pub(super) fn placed<T: Decide>(
         let ((p, da), (q, db)) = (ra.curve().ders1(s), rb.curve().ders1(t));
         let curvature =
             ra.curvature_near(s, span, Arcs::Around) + rb.curvature_near(t, span, Arcs::Around);
-        let off = super::polish::Along::two_sided((p, da), (q, db)).beside(
-            (q - p).norm(),
-            curvature,
-            span,
-        );
+        let off = super::polish::Along::two_sided((p, da), (q, db))
+            .beside((q - p).norm(), curvature, span)
+            .map_err(|gap| MeetFault::Escalated(gap.erased()))?;
         super::pose::spread_held(off.map(|off| two * off), band)
     };
     match met.points.iter().filter(|m| holds(m)).try_for_each(read) {

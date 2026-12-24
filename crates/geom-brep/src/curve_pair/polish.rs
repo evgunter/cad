@@ -204,14 +204,27 @@ impl<T: Decide> Along<T> {
     /// pair is"): `σ_w/(μ − K·ρ/√2 − G·K/μ)`, `μ = g/√2`, for every closest
     /// pair within `span = ρ` of it along both carriers and no further apart
     /// than its own gap `gap = G`, `curvature = K` the carriers' summed
-    /// curvature there. `None` where the divisor is not proved positive
-    /// (`PolishRead::Placed`), as on a touch's arc.
-    pub(super) fn beside(&self, gap: T, curvature: T, span: T) -> Option<T> {
+    /// curvature there. `None` where the divisor is not positive
+    /// (`PolishRead::Placed`), as on a touch's arc, or the curvature has no
+    /// bound.
+    ///
+    /// # Errors
+    ///
+    /// The divisor's sign undecided, which a narrower enclosure may settle.
+    pub(super) fn beside(
+        &self,
+        gap: T,
+        curvature: T,
+        span: T,
+    ) -> Result<Option<T>, geom_core::decision::Escalation<PolishRead>> {
+        if !geom_core::is_finite_length(curvature) {
+            return Ok(None);
+        }
         let root = T::from_f64(2.0).sqrt();
         let least = self.g / root;
         let left = least - curvature * span / root - gap * curvature / least;
-        (prove(PolishRead::Placed, Margin::of(left)) == Ok(Sign::Positive))
-            .then(|| self.slack / left)
+        let sign = prove(PolishRead::Placed, Margin::of(left))?;
+        Ok((sign == Sign::Positive).then(|| self.slack / left))
     }
 
     /// **The two-sided reading** at `p` with tangent `da` and `q` with
