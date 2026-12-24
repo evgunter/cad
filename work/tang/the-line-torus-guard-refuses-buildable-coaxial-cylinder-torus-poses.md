@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-01
 priority: P2
 cost: M
+refs: [dev1-cylinder-sphere-circle-locus-arm, the-line-torus-door-misses-silently-within-the-band]
 ---
 
 
@@ -36,8 +37,7 @@ rest and turned, at ε default, 1e-6 and 1e-12):
   the line × torus door can miss within the band, so it stays.
 
 A torus in a bore of radius `R + r` is the same pose from outside the
-block (`a_torus_in_a_bore_refuses_typed`; its own row,
-`a-rim-locus-tangency-through-two-faces-interiors-mints-no-face-face-row`).
+block (`a_torus_in_a_bore_refuses_typed`).
 
 ## The work
 
@@ -64,3 +64,7 @@ them. `a_coaxial_cylinder_and_torus_refuse_typed` and
 The work is unchanged. Gluing these needs the line × torus door to stop
 missing within the band. Then the guard can admit a ruling that crosses
 the circle.
+
+## Merged from `a-rim-locus-tangency-through-two-faces-interiors-mints-no-face-face-row`
+
+The torus in a bore of radius `R + r` (`a_torus_in_a_bore_refuses_typed`) is this row's too. When the guard admits a ruling that crosses the circle, that pose must also mint the face–face row for the circle running through both faces' interiors, as the ball in a bore and the torus on a plate do (C7, `crates/topo/README.md`), and `census`'s `tangent_pair_at_rest` must read the same circle.

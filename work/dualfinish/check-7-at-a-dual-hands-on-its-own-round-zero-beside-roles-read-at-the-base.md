@@ -1,7 +1,7 @@
 ---
 id: check-7-at-a-dual-hands-on-its-own-round-zero-beside-roles-read-at-the-base
 kind: issue
-title: Check 7 at a dual hands on its own round-0 parts as the body certificate, beside roles read at the base
+title: The _structural validation doors: at a dual check 7 hands on its own round-0 parts beside roles read at the base, and elsewhere they are the certified doors with less reach
 status: open
 opened: 2026-12-12
 cost: M
@@ -41,3 +41,9 @@ Any bound that excludes a dual stops these compiling, so the switch re-states or
 By bound, in the switch (`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`, unit 5). The dual finish becomes copy-out-and-run-the-base, so nothing runs tier 3 at a dual, and the structural doors' bound then excludes a dual. It is not closed by a check, and not by handing the base's brackets back with the roles, which would make a second finding look like one.
 
 - 2026-12-20 — moved from BOXFINISH to DUALFINISH by the track split (BOXFINISH log, 2026-12-20).
+
+## Merged from `the-structural-doors-are-the-certified-doors-less-the-quadratures-reach` (2026-12-24, tracker clean-up)
+
+**The switch (PR 9610) landed without this.** `validate_geometric_structural` and its three siblings still take `T: Decide + Bounds + AtRestPolicy`, which a dual meets, so the finding above stands and nothing else is scheduled to close it.
+
+At a certifying scalar the same doors now give the certified doors' verdicts on every body that the closed form computes, and refuse typed (`VolumeUncomputable`) on a face that needs the quadrature. Their callers outside `topo`'s tests are an example and nothing in production. So settle first whether they stay at all (`[simple.checks]` retires a door that exists only for checks). If they stay, bar a dual by their bound, and pin the quadrature refusal, which no topo row holds today.

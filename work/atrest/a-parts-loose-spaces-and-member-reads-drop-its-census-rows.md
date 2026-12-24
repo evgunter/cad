@@ -1,7 +1,7 @@
 ---
 id: a-parts-loose-spaces-and-member-reads-drop-its-census-rows
 kind: issue
-title: A part's loose spaces never cross the seam, and a member read of an instance drops the part's census rows
+title: A space other than the world is census-checked nowhere, in a part or in the document itself
 status: open
 opened: 2026-10-19
 priority: P1
@@ -66,3 +66,8 @@ Moved from `work/intent/` by `git mv`, id and body unchanged: residue of INTENT'
 
 - 2026-12-23 — P1, from P3: a design page marks this as *Not yet*, and a
   host gates `Ok` over a part's space that refuses, and says nothing.
+
+- 2026-12-24 (tracker clean-up) — the member-read half is done: `copy_of`
+  (`crates/editor-core/src/eval/wire.rs`) carries its source's `Carry`,
+  records and census rows together. What is left is the first half as
+  restated at D′1.

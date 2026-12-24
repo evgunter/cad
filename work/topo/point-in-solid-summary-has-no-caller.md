@@ -2,11 +2,12 @@
 id: point-in-solid-summary-has-no-caller
 kind: issue
 title: PointInSolidError::summary has no caller, and its doc says the census reads it
-status: open
+status: closed
 priority: P4
 cost: E
 refs: [tier-three-renders-every-carried-curved-containment-refusal-as-not-yet]
 opened: 2026-10-06
+closed: 2026-12-24
 ---
 
 ## What
@@ -35,3 +36,7 @@ that caller and match `Loop` by arm the way `of_point_in_solid` does.
 Moved from TOPO to TOPOTAIL when TOPO dropped to P2 and split on its priority seam (`work/topotail/log.md`). TOPO kept the Euler surgery doors; this row is a torn-record, refusal-recourse or code-hygiene row, or a parked boolean or placement row.
 
 - 2026-11-02 — moved from TOPOTAIL to TOPO by `git mv` when TOPOTAIL merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TOPOTAIL had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`boolean`'s side reading calls it: `crates/topo/src/side_reader.rs` renders `PointInSolidError::summary` in two arms.
