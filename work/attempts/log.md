@@ -73,3 +73,7 @@ PR 10501, both reviews on 01346653df: APPROVE-WITH-FIXES, no MAJOR, no wrong cer
 - **An answer that adds or drops a name reads as a parting where it should read as a turn.** Every `impl Answer` states the same names in every answer.
 - **A sliver beside a poisoned reading is not final.** Decided by me: "final" is a claim about every smaller box, and a poison can go on one. The other choice, final at once as before, refuses sooner, but claims what nobody showed. The cost is leaves bisected to the budget; the lane compares leaf counts.
 - Part 2 waits for these three, and each site it moves gets a row that compares a box with its members.
+
+## 2026-12-24 13:21 UTC — one-sided's fix pass is accepted
+
+PR 10499 at 20dcafcbeb. I read the fix pass whole. Both MAJORs are closed at the cause: `geom_core::bisect` records what a walk halved for want of as the walk runs out, so no caller can drop it, and a set-aside ray rests on the orders lacked in every cluster summed. `k_stats::Wanting` is the one way for a refusal to rest on several undecided tests: one escalation, final only where all are. It merges main and runs the slow rows that it could move; the rest of the slow set does not hold it up.
