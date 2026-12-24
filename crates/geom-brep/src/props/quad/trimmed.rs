@@ -3057,6 +3057,18 @@ fn trimmed_rounds<T: Decide>(
             + poly.gap_u * col_f * v_reach
             + poly.boundary_defect * p_bound;
         let flux = widen(flux_raw, pad_f);
+        if std::env::var_os("LOFT_PROBE_PADS").is_some() {
+            eprintln!(
+                "    trimmed round {round} degrees ({p_u}, {p_v}) box u {tb_u:?} v {tb_v:?}: raw {flux_raw:?} \
+                 remainder {remainder:.2e} lune {:.2e} vertex {:.2e} sliver {:.2e} gap {:.2e} \
+                 envelope {:.2e}, pieces {pieces}",
+                poly.lune_f,
+                poly.vertex_pad * sup_f,
+                poly.sliver * sup_f,
+                poly.gap_u * col_f * v_reach,
+                poly.boundary_defect * p_bound,
+            );
+        }
         if !entered {
             entered = true;
             held = Some(climb_area(

@@ -941,7 +941,7 @@ fn probe_scheduled(
                     !is_cut[k]
                         && far[k] <= arm
                         && cell_bend(&whole[k])
-                            .is_none_or(|b| b * arm.max(0.0) >= 1.0 || arm <= 0.0)
+                            .is_none_or(|b| b * arm.max(0.0) >= 1.0 - 1e-9 || arm <= 0.0)
                 })
                 .collect();
             if next.is_empty() {
