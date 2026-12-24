@@ -1,0 +1,21 @@
+diff --git a/crates/profile/src/meeting.rs b/crates/profile/src/meeting.rs
+index 7374b8d96..e17c50b55 100644
+--- a/crates/profile/src/meeting.rs
++++ b/crates/profile/src/meeting.rs
+@@ -142,6 +142,7 @@ pub(crate) fn contacts<T: StoresFoot>(
+     if met.shares_a_run() {
+         return Ok(PairOutcome::Overlap);
+     }
++    let fault_is_none = fault.is_none();
+     let mut read = Vec::new();
+     let mut unread = fault.map(refused);
+     // `beside` is empty: no line or conic meets itself.
+@@ -162,7 +163,7 @@ pub(crate) fn contacts<T: StoresFoot>(
+             }
+         };
+         let decides = match kind {
+-            CKind::Crossing | CKind::Tangency => true,
++            CKind::Crossing | CKind::Tangency => fault_is_none,
+             CKind::Touch => !beside_shared(m, shared),
+             CKind::SharedVertex => false,
+         };

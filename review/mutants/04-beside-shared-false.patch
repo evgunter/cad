@@ -1,0 +1,13 @@
+diff --git a/crates/profile/src/meeting.rs b/crates/profile/src/meeting.rs
+index 7374b8d96..8464c5df9 100644
+--- a/crates/profile/src/meeting.rs
++++ b/crates/profile/src/meeting.rs
+@@ -163,7 +163,7 @@ pub(crate) fn contacts<T: StoresFoot>(
+         };
+         let decides = match kind {
+             CKind::Crossing | CKind::Tangency => true,
+-            CKind::Touch => !beside_shared(m, shared),
++            CKind::Touch => { let _ = beside_shared(m, shared); true },
+             CKind::SharedVertex => false,
+         };
+         if decides {

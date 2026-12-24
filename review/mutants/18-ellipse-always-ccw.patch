@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/curve_pair/plane.rs b/crates/geom-brep/src/curve_pair/plane.rs
+index 48d8c2c2e..5c6a529b0 100644
+--- a/crates/geom-brep/src/curve_pair/plane.rs
++++ b/crates/geom-brep/src/curve_pair/plane.rs
+@@ -229,7 +229,7 @@ impl<T: Decide> SketchSpan<T> {
+         b: Point2<T>,
+         ellipse: Ellipse2<T>,
+     ) -> Result<Self, SketchSpanRefusal> {
+-        let turn = turn_of(ellipse.sweep)?;
++        let _ = turn_of(ellipse.sweep)?; let turn = ArcSweep::Ccw;
+         for semi in [ellipse.semi_u, ellipse.semi_v] {
+             Size::new(semi).map_err(SketchSpanRefusal::SemiAxis)?;
+         }

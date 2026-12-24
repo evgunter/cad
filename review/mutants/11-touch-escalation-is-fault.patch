@@ -1,0 +1,14 @@
+diff --git a/crates/profile/src/meeting.rs b/crates/profile/src/meeting.rs
+index 7374b8d96..70c18e269 100644
+--- a/crates/profile/src/meeting.rs
++++ b/crates/profile/src/meeting.rs
+@@ -182,7 +182,8 @@ pub(crate) fn contacts<T: StoresFoot>(
+ /// says how the two meet.
+ fn refused(fault: MeetFault) -> PairRefusal {
+     match fault.kind() {
+-        MeetKind::Escalated(source) | MeetKind::Touch(source) => PairRefusal::Undecided(source),
++        MeetKind::Escalated(source) => PairRefusal::Undecided(source),
++        MeetKind::Touch(_) => PairRefusal::Unread(PairUnread::Kind),
+         MeetKind::Unread(why) => PairRefusal::Unread(PairUnread::Reading(why)),
+         MeetKind::Fault { what } => PairRefusal::Unread(PairUnread::Fault { what }),
+     }

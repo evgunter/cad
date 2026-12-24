@@ -1,0 +1,14 @@
+diff --git a/crates/profile/src/meeting.rs b/crates/profile/src/meeting.rs
+index 7374b8d96..320bd3738 100644
+--- a/crates/profile/src/meeting.rs
++++ b/crates/profile/src/meeting.rs
+@@ -143,7 +143,8 @@ pub(crate) fn contacts<T: StoresFoot>(
+         return Ok(PairOutcome::Overlap);
+     }
+     let mut read = Vec::new();
+-    let mut unread = fault.map(refused);
++    if let Some(f) = fault { return Err(refused(f)); }
++    let mut unread = None;
+     // `beside` is empty: no line or conic meets itself.
+     for m in &met.points {
+         let (kind, point) = match (shared_at(m, shared), m.kind) {

@@ -1,0 +1,13 @@
+diff --git a/crates/profile/src/meeting.rs b/crates/profile/src/meeting.rs
+index 7374b8d96..6fcd3cb7b 100644
+--- a/crates/profile/src/meeting.rs
++++ b/crates/profile/src/meeting.rs
+@@ -133,7 +133,7 @@ pub(crate) fn contacts<T: StoresFoot>(
+         Err(refusal) => (
+             geom_brep::curve_pair::Meetings {
+                 shared: refusal.shared,
+-                points: refusal.found,
++                points: Vec::new(),
+                 beside: refusal.beside,
+             },
+             Some(refusal.fault),

@@ -1,0 +1,13 @@
+diff --git a/crates/profile/src/meeting.rs b/crates/profile/src/meeting.rs
+index 7374b8d96..d3b677fe1 100644
+--- a/crates/profile/src/meeting.rs
++++ b/crates/profile/src/meeting.rs
+@@ -83,7 +83,7 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
+         SegKind::Ellipse(g) => (SketchSpan::ellipse(a, b, g.ellipse), g.full_turn),
+     };
+     let span = span.map_err(|why| PairRefusal::Unread(PairUnread::Span(why)))?;
+-    Ok(if whole { span.endless() } else { span })
++    let _ = whole; Ok(span)
+ }
+ 
+ /// Which shared vertex a meeting is, where it stands at the two ends that

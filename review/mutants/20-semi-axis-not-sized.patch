@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/curve_pair/plane.rs b/crates/geom-brep/src/curve_pair/plane.rs
+index 48d8c2c2e..6c2098a52 100644
+--- a/crates/geom-brep/src/curve_pair/plane.rs
++++ b/crates/geom-brep/src/curve_pair/plane.rs
+@@ -231,7 +231,7 @@ impl<T: Decide> SketchSpan<T> {
+     ) -> Result<Self, SketchSpanRefusal> {
+         let turn = turn_of(ellipse.sweep)?;
+         for semi in [ellipse.semi_u, ellipse.semi_v] {
+-            Size::new(semi).map_err(SketchSpanRefusal::SemiAxis)?;
++            let _ = semi;
+         }
+         let phase = ellipse.phase_at(a);
+         let (carrier, stop) = placed_ellipse(a, ellipse, turn, phase, Affine3::identity())

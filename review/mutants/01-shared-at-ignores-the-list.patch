@@ -1,0 +1,13 @@
+diff --git a/crates/profile/src/meeting.rs b/crates/profile/src/meeting.rs
+index 7374b8d96..655d59de9 100644
+--- a/crates/profile/src/meeting.rs
++++ b/crates/profile/src/meeting.rs
+@@ -97,7 +97,7 @@ fn shared_at<T: Decide>(m: &Meeting<T>, shared: &[SharedEnds]) -> Option<SharedE
+         (SpanEnd::Start, SpanEnd::Stop) => SharedEnds::StartToEnd,
+         _ => return None,
+     };
+-    shared.contains(&at).then_some(at)
++    let _ = shared; Some(at)
+ }
+ 
+ /// Whether a meeting stands at an end that is a shared vertex, on one span

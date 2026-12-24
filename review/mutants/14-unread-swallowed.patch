@@ -1,0 +1,12 @@
+diff --git a/crates/profile/src/meeting.rs b/crates/profile/src/meeting.rs
+index 7374b8d96..fe9d86c46 100644
+--- a/crates/profile/src/meeting.rs
++++ b/crates/profile/src/meeting.rs
+@@ -172,6 +172,7 @@ pub(crate) fn contacts<T: StoresFoot>(
+         read.push(Contact { point, kind });
+     }
+     match unread {
++        Some(_) if !read.is_empty() => Ok(PairOutcome::Contacts(read)),
+         Some(refusal) => Err(refusal),
+         None => Ok(PairOutcome::Contacts(read)),
+     }

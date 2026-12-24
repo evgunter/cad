@@ -1,0 +1,13 @@
+diff --git a/crates/profile/src/meeting.rs b/crates/profile/src/meeting.rs
+index 7374b8d96..2bc1d03a2 100644
+--- a/crates/profile/src/meeting.rs
++++ b/crates/profile/src/meeting.rs
+@@ -139,7 +139,7 @@ pub(crate) fn contacts<T: StoresFoot>(
+             Some(refusal.fault),
+         ),
+     };
+-    if met.shares_a_run() {
++    if false && met.shares_a_run() {
+         return Ok(PairOutcome::Overlap);
+     }
+     let mut read = Vec::new();

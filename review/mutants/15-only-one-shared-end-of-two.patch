@@ -1,0 +1,12 @@
+diff --git a/crates/profile/src/meeting.rs b/crates/profile/src/meeting.rs
+index 7374b8d96..4b32c76ea 100644
+--- a/crates/profile/src/meeting.rs
++++ b/crates/profile/src/meeting.rs
+@@ -128,6 +128,7 @@ pub(crate) fn contacts<T: StoresFoot>(
+     shared: &[SharedEnds],
+     band: Band,
+ ) -> Result<PairOutcome<T>, PairRefusal> {
++    let shared = &shared[..shared.len().min(1)];
+     let (met, fault) = match InOnePlane::in_sketch(span(s1)?, span(s2)?).meet(band) {
+         Ok(met) => (met, None),
+         Err(refusal) => (

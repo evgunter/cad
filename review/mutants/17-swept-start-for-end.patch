@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/curve_pair/plane.rs b/crates/geom-brep/src/curve_pair/plane.rs
+index 48d8c2c2e..4ca4183dd 100644
+--- a/crates/geom-brep/src/curve_pair/plane.rs
++++ b/crates/geom-brep/src/curve_pair/plane.rs
+@@ -239,7 +239,7 @@ impl<T: Decide> SketchSpan<T> {
+         Ok(Self(InPlane {
+             carrier,
+             params: (T::zero(), stop),
+-            ends: [lifted(a), lifted(b)],
++            ends: [lifted(b), lifted(a)],
+             endless: false,
+         }))
+     }

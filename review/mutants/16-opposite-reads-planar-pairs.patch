@@ -1,0 +1,13 @@
+diff --git a/crates/profile/src/validate.rs b/crates/profile/src/validate.rs
+index b0ccdb114..c6322765b 100644
+--- a/crates/profile/src/validate.rs
++++ b/crates/profile/src/validate.rs
+@@ -2752,7 +2752,7 @@ fn judge_opposite<T: Decide>(
+         ),
+         [_, _, _] => (0..3).try_for_each(|si| {
+             let leaving = (si + 2) % 3;
+-            if seg::on_the_planar_reader(&segs[si], &segs[leaving]) {
++            if false && seg::on_the_planar_reader(&segs[si], &segs[leaving]) {
+                 return Ok(());
+             }
+             let corner = seg::touches(&segs[si], segs[leaving].a, band);

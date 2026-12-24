@@ -1,0 +1,13 @@
+diff --git a/crates/profile/src/seg.rs b/crates/profile/src/seg.rs
+index bac54c2ba..1392df1bf 100644
+--- a/crates/profile/src/seg.rs
++++ b/crates/profile/src/seg.rs
+@@ -2251,7 +2251,7 @@ pub(crate) enum PairRefusal {
+ /// below move onto it by
+ /// `work/ovoid/profile-validation-reads-its-pairs-through-the-plane-instance.md`.
+ pub(crate) fn on_the_planar_reader<T: Real>(s1: &Seg<T>, s2: &Seg<T>) -> bool {
+-    [s1, s2]
++    [s1]
+         .iter()
+         .any(|s| matches!(s.kind, SegKind::Ellipse(_)))
+ }

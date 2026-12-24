@@ -1,0 +1,13 @@
+diff --git a/crates/profile/src/meeting.rs b/crates/profile/src/meeting.rs
+index 7374b8d96..1f0ee76a0 100644
+--- a/crates/profile/src/meeting.rs
++++ b/crates/profile/src/meeting.rs
+@@ -152,7 +152,7 @@ pub(crate) fn contacts<T: StoresFoot>(
+                 let kind = match kind {
+                     MeetingKind::Crossing => CKind::Crossing,
+                     MeetingKind::Touch { .. } => CKind::Tangency,
+-                    MeetingKind::AtEnd | MeetingKind::Along => CKind::Touch,
++                    MeetingKind::AtEnd | MeetingKind::Along => CKind::Crossing,
+                     MeetingKind::Undecided => {
+                         unread.get_or_insert(PairRefusal::Unread(PairUnread::Kind));
+                         continue;
