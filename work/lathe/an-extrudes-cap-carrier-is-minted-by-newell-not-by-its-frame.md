@@ -2,10 +2,11 @@
 id: an-extrudes-cap-carrier-is-minted-by-newell-not-by-its-frame
 kind: issue
 title: An extrude's cap carrier is minted by Newell's method, not as the frame's plane D10 describes
-status: open
+status: closed
 opened: 2026-10-23
 priority: P1
 cost: M
+closed: 2026-12-24
 ---
 
 Found by the designer pair on MSOLVE's `a-plane-poses-foot-outgrows-the-coincidence-doors-budget` (record on `analysis/design-fork/msolve-plane-foot-sym-budget`), and filed by its implementer on PR 5624.
@@ -19,3 +20,15 @@ So in the `Sym` replay the cap's normal is a normalised Newell sum over the prof
 **What it costs, measured** (PR 10004's lane, 2026-12-23). On a face turned by full-precision numbers, the Newell normal's `n·n − 1` doesn't fold to zero in the symbolic tier, whichever vertex the sum starts from: at ±1e-4 it reads ±3.7e-7. Its coefficients outgrow the tier's 256-bit cap (`rational::COEFF_BITS`); at 2048 bits every case folds. So over a box, any reading on a turned face that needs its normal to be a unit keeps an enclosure of zero. P1, since D10 promises what the code does not do.
 
 **Done when** the cap carrier is the frame's plane at the extrude's depth, as D10 describes, or D10's sentence is corrected to what the code does. The latter would be a change to ratified text, so it goes to Ev.
+
+## Closed (2026-12-24): done by PR 6972
+
+`sweep::swept::cap_plane` is the station's frame, run back where the
+normal is negated: nothing is fitted to the vertices, for the extrude,
+the partial revolve, the loft and the path sweep alike, and
+`newell_plane` has no caller left in `crates/sweep/src`. The row
+`a_sweep_keeps_the_frame_it_is_handed::a_slab_over_a_depth_box_stores_exact_caps_and_walls`
+holds it at `Sym<Interval>`. The cost quoted above was measured on
+`topo`'s `prism_ops` test bodies, which still take their planes from
+Newell's method, and on no extrude. What it says of a Newell normal
+stays with `work/sym/a-plane-poses-normal-read-off-a-face-is-opaque-to-the-unit-relation-at-sym.md`.
