@@ -2823,3 +2823,10 @@ step, that the dual has no such door at all.
 - **PRs 10797, 10833 and 10835** conflict with each other in two places only: test rows at one spot of `line_patch.rs`, and the reached-cap row's list. Both are resolved in a scratch merge, which is being compiled whole.
 - **The fork on a bound inside a margin's arithmetic** is in round 3. Rounds 1 and 2 agreed on the type, the lever and the volume's store. PR 8421's clause 3 (over a parameter box a lane computes at the pair) had been named in no first report, nor in my statement of the question: a statement about a certified lane names what Ev has ruled on lanes.
 - **Filed** `an-upper-bound-past-the-band-is-told-as-a-definite-refusal` (P1): check 4's envelope, past the band, refuses as a definite answer, and by reading a leaf that does so is told as a proven flip and not split.
+
+## 2026-12-24 23:06Z: PRs 10797, 10833 and 10835 merged; the bound fork is settled and in build
+
+- **Merged:** PR 10797 (23:02Z, `bb9e448c2a8`; four rows closed), PR 10833 (23:03Z, `bd226976fc2`) and PR 10835 (23:04Z, `10a73c176ad`). The three were compiled together with main, whole workspace and all targets, before the first went in. The fast sets of `geom-core`, `geom`, `geom-brep` and `topo` run on the merged main now. The lanes end the slower runs that they had going.
+- **The fork on a bound inside a margin's arithmetic ended agreed after four rounds**, three designers, each of whom moved more than once. Nothing for Ev: PR 8421's clause 3 had settled where a lane computes over a box. The decision is `briefs/fork-bound/decision.md` on `scalar/briefs` @ `f673909b88d`, and the rows carry it.
+- **Dispatched:** `scalar/a-bound-answers-the-side-it-bounds` (P1's), `scalar/held-is-arithmetic-over-a-bound`, and `scalar/the-last-numbers-with-no-tangent` (three marks that no unit had). Each M, single full. Check 4's envelope and the volume follow them.
+- The places lane has its last five marks free.

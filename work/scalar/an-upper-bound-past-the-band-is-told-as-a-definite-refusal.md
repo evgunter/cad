@@ -43,9 +43,13 @@ wherever one is decided, with the measured case as a row and one leaf
 through the drive; and the callers of `Margin::bound` are swept for the
 same reading (17 or so in `crates/*/src`). Its first step is the row
 through the drive, which says whether the cost above is real.
-Design: how a margin says that its bound is one-sided is question E4 of
-the fork on a bound inside a margin's arithmetic, and the build goes with
-that fork's.
+
+**Decided (2026-12-24).** A decision on a bare bound holds two ends of one
+quantity and answers the sign on which they agree; otherwise it is one
+undecided, splittable escalation over them. `Margin::bound` goes, so that no
+site can take a definite sign from a lone upper bound. "Is a miss shown?" is
+another question, with an answer type of its own. In work on
+`scalar/a-bound-answers-the-side-it-bounds`.
 
 `work/lever/a-spline-gaps-upper-bound-past-the-band-refuses-as-a-definite-evidence-miss.md`
 is the same fault in `step-import`.
