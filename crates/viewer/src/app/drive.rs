@@ -2853,6 +2853,43 @@ mod axis_pick_review {
         }
     }
 
+    /// **An extrude pressed on a profile that its last change left without
+    /// a value goes in at no depth of its own making**: held or landed, the
+    /// button is closed or the depth is the profile's. Red if the press
+    /// makes an extrude a centimetre deep, unsaid.
+    #[test]
+    fn review_10755_delta_an_extrude_of_a_profile_without_a_value_is_no_centimetre_deep() {
+        let square = polygon(&[[0.0, 0.0], [0.1, 0.0], [0.1, 0.1], [0.0, 0.1]]);
+        let crossed = polygon(&[[0.0, 0.0], [0.1, 0.1], [0.1, 0.0], [0.0, 0.1]]);
+        let mut open = square.clone();
+        open.pop();
+        let depth = |bad: &[Step<f64>], held: bool| {
+            let (mut driver, gate) = started(&[square.clone()]);
+            let node = profile(&driver);
+            driver.select(node).expect("selected");
+            driver.settle().expect("settles");
+            gate.store(!held, Ordering::SeqCst);
+            let op = edited(&driver, node, bad, &[0, 1, 2, 3]);
+            driver.app.perform_batch(vec![op]);
+            driver.step(Vec::new());
+            if !held {
+                driver.settle().expect("settles");
+            }
+            assert_eq!(driver.session().busy(), held, "the premise");
+            let at = driver.find("Extrude", 0).expect("the button");
+            press_held(&mut driver, at);
+            let doc = driver.session().committed_doc();
+            let made = (doc.ids().into_iter())
+                .find(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })));
+            let depth = made.map(|id| crate::props::slot_literal(doc, id, SlotId::Distance).ok());
+            gate.store(true, Ordering::SeqCst);
+            depth
+        };
+        let made = [&crossed, &open].map(|bad| (depth(bad, true), depth(bad, false)));
+        let none = (None, None);
+        assert_eq!(made, [none, none], "(held, landed) of crossed and unclosed");
+    }
+
     /// **An extrude of a changed profile on a body waits for the run**,
     /// and says so: its size would take working the body out in the frame.
     /// Red if the press goes in at a depth read off nothing, or the button
