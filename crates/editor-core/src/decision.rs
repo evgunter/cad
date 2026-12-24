@@ -28,7 +28,7 @@ pub(crate) fn words(predicate: geom_core::Predicate) -> Option<&'static str> {
 }
 
 /// The second column of `table`'s row for `predicate`.
-fn lookup<V: Copy>(table: &[(&str, V)], predicate: geom_core::Predicate) -> Option<V> {
+fn lookup<V: Copy>(table: &[(geom_core::Predicate, V)], predicate: geom_core::Predicate) -> Option<V> {
     table
         .iter()
         .find(|(name, _)| *name == predicate)
@@ -62,7 +62,7 @@ macro_rules! decisions {
             pub(crate) const ALL: &[Self] = &[$(Self::$variant),*];
 
             /// The key of the decision it renders.
-            pub(crate) const fn name(self) -> &'static str {
+            pub(crate) const fn name(self) -> geom_core::Predicate {
                 match self {
                     $(Self::$variant => $name.erased(),)*
                 }
@@ -133,7 +133,7 @@ mod census {
     /// with no row would end in the missing-recourse note.
     #[test]
     fn every_rendered_decision_has_a_row_and_words() {
-        let rows: BTreeSet<&str> = Decision::ALL.iter().map(|d| d.name()).collect();
+        let rows: BTreeSet<geom_core::Predicate> = Decision::ALL.iter().map(|d| d.name()).collect();
         assert_eq!(rows.len(), Decision::ALL.len(), "a name has two rows");
         for (name, _) in crate::names::DECISION_WORDS
             .iter()

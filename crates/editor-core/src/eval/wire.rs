@@ -1707,7 +1707,7 @@ geom_core::decisions! {
 
 /// What each of this layer's decisions decides, in words
 /// (`crate::decision::words` reads them).
-pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
+pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
     (
         EvalRead::DirectionNorm.erased(),
         geom_core::DIRECTION_LENGTH_SUBJECT,

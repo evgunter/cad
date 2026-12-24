@@ -69,7 +69,7 @@ impl NameRead {
 /// refusal or a diagnosis states in place of the predicate's name
 /// (which is routing, kept to `Debug`): a clause with no colon or dash
 /// of its own.
-pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
+pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
     (
         NameRead::OnMemberEdge.erased(),
         "a point's place along an edge",
