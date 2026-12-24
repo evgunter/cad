@@ -1643,8 +1643,13 @@ impl Drafts {
             SessionOp::CreateLabelled { creation, .. } => creation.op(),
             op => op,
         };
-        if let Some(edit) = &mut self.profile_edit {
-            edit.undone = matches!(op, SessionOp::Undo);
+        let undone = match op {
+            SessionOp::Undo => Some(true),
+            SessionOp::Redo | SessionOp::EditProfile { .. } => Some(false),
+            _ => None,
+        };
+        if let (Some(edit), Some(undone)) = (&mut self.profile_edit, undone) {
+            edit.undone = undone;
         }
         // An undo or a redo may step across the entry that a profile
         // field's text was typed over: the field shows another value now,
@@ -3927,31 +3932,18 @@ mod tests {
     }
 
     /// **Refused text held for a profile slot is released when the
-    /// program may have been reshaped under it** — an editor change landing
-    /// on its node, an undo or a redo — since the slot's number then
-    /// names whichever argument took it. An op that reshapes nothing,
-    /// or a history move with the text held on a slot that is not a
-    /// profile step's, keeps it.
+    /// history is stepped**: the step may be across the value that it was
+    /// typed over. An op that steps nothing, or a step with the text held
+    /// on a slot that is not a profile step's, keeps it.
     #[test]
-    fn a_held_refused_expression_is_released_when_its_program_may_reshape() {
+    fn a_held_refused_expression_is_released_when_the_history_is_stepped() {
         use pncad::document::{SlotId, StepArg};
 
-        let (doc, mut drafts, profile) = authored_as_a_square();
-        let base = drafts
-            .profile_edit(&doc, profile)
-            .expect("held")
-            .base()
-            .clone();
+        let (_, mut drafts, profile) = authored_as_a_square();
         let slot = SlotId::Profile {
             loop_: 0,
             step: 1,
             arg: StepArg::TargetX,
-        };
-        let apply = |node| SessionOp::EditProfile {
-            node,
-            base: base.clone(),
-            loops: Vec::new(),
-            ids: Vec::new(),
         };
         let hold = |drafts: &mut Drafts, target| {
             drafts.expr_target = Some(target);
@@ -3959,7 +3951,6 @@ mod tests {
         };
         let held = |drafts: &Drafts| drafts.expr_target.is_some() && !drafts.expr_text.is_empty();
         for (target, op, kept) in [
-            ((profile, slot), apply(profile), false),
             ((profile, slot), SessionOp::Undo, false),
             ((profile, slot), SessionOp::Redo, false),
             ((profile, slot), SessionOp::Hover(None), true),

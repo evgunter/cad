@@ -81,7 +81,8 @@ keys all read, and a test holds this copy to it.
 - **Text typed in a field and not in the document goes with what the
   field was of**, and the status line says so: by an Undo or a Redo, by
   the button or by the key, by a Delete, and, in the profile editor, by
-  selecting something else.
+  selecting something else. Text refused in a step's field is that
+  step's: a change to the other rows leaves it there.
 - **A page has only the keys that a browser gives it.** Ctrl+N is the
   browser's, and on a Mac so is ⌘Y, so a page neither says nor reads
   them.
@@ -824,17 +825,22 @@ fix it, which `recourse` turns into offers.
   names the node. Callouts leave most of the picture free, and those
   left out are counted in one corner. Which are tried does not depend on
   the camera, and one that loses its point does not push another.
-- **The status section** in the Properties pane says all of it, and is
-  the only place that does.
+- **The Properties pane** says all of it, once, and is the only place
+  that does: in the node's status section, or, for a refusal of a
+  profile's steps, in the profile editor under it.
 - **The graph's box** has a glyph in its tone, and no words. **The
   toolbar** names each failed node as a link.
 - **An unfinished outline is no failure** ("A create gesture commits the
-  node"). Its box has a quiet glyph of its own, its status section says
-  what it still needs in the profile editor's words, the picture draws it
-  as it draws any profile, and no callout and no toolbar link names it.
-- **A profile's steps are refused in one set of words**, the profile
-  editor's. The status section says the refusal above the step list, and
-  the editor under it does not say it again.
+  node"). Its box has a quiet glyph of its own, the profile editor says
+  what it still needs, the picture draws it as it draws any profile, and
+  no callout and no toolbar link names it.
+- **What is said of a profile's steps stands where the person writes
+  them**, since the rows scroll and what stands over them can be out of
+  sight. A refused step is said under its row, what a loop needs to close
+  under that loop's rows, beside **Add step**, and what is wrong with the
+  loops together under all of them. The status section over the editor
+  names the state alone, and everywhere that the editor is not open says
+  the whole.
 - **A broken requirement is no failure, and is drawn where one is.**
   Its node evaluated, and its answer is that the part is not what was
   asked for. `nodes::Requirement` is that one value: broken, undecided,
@@ -1072,7 +1078,8 @@ What follows:
   step that cannot follow the one before it is a failure, said at that
   step. A row with no verb yet has nothing to write, and is the
   editor's: an undo takes it back while adding it was the last change,
-  and steps the history otherwise.
+  and steps the history otherwise. It then stays, unless what is undone
+  is the step that it stands beside.
 - **A change to a placement that the document's door refuses** is held as
   a draft with its reason, and is committed whole with the first later
   change that makes it pass. Undo takes back a held change first
