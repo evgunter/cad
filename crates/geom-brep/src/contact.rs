@@ -4063,7 +4063,7 @@ mod tests {
             let quartic = q
                 .iter()
                 .enumerate()
-                .map(|(j, &q)| q * binomial::<T>(3, j) / binomial::<T>(4, j + 1));
+                .map(|(j, &q)| q * binomial_at::<T>(3, j) / binomial_at::<T>(4, j + 1));
             let form = core::iter::once(T::zero()).chain(quartic).collect();
             let piece = |origin: u32, from: f64, form| {
                 let map = ParamMap::Affine(T::one(), c(from));
