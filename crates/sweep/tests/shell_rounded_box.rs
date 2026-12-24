@@ -112,7 +112,7 @@ fn shells(rounded: Rounded) {
         ("open at the top", vec![top(&body)], within(t)),
     ] {
         let at = format!("{rounded:?}, {how}");
-        let shelled = topo::shell_open(&body, t, &open, tol)
+        let shelled = topo::shell_open(&body, t, &open, tol, geom_core::WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("{at}: {e}"))
             .body;
         assert_eq!(topo::validate_geometric(&shelled, tol), Ok(()), "{at}");
@@ -185,7 +185,7 @@ fn one_round_beside_a_creased_wall_shells_closed() {
             (Point2::new(0.0, d), 0.0),
         ];
         let body = finished("the bar", prism(section, h, tol), tol);
-        let shelled = topo::shell_open(&body, t, &[], tol)
+        let shelled = topo::shell_open(&body, t, &[], tol, geom_core::WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("a crease of {crease} degrees: {e}"))
             .body;
         assert_eq!(

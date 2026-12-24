@@ -14,7 +14,7 @@ Filed by ONECOPY's `onecopy/line-placement` lane, which gave every other axis ho
 
 All in `crates/geom-brep/src/props/curved.rs`. Each takes or holds a surface of revolution's axis as a loose `(origin|apex|center, axis)` pair:
 - **cylinder:** `cylinder_face`, `cylinder_chart`, `cylinder_windings`, `cylinder_material_sign`, `cylinder_boundary`;
-- **cone:** `cone_face_closed_form` (pub), `cone_face_read`, `cone_loops`, `require_on_cone`, `require_cone_circle`, `require_cone_ellipse`, `require_cone_generator`, `cone_material_sign`, `require_cone_loop_vertices_distinct`, `cone_joints`, `cone_loop_winding`, `cone_boundary`;
+- **cone:** `cone_face_contribution` (pub), `cone_face_read`, `cone_loops`, `require_on_cone`, `require_cone_circle`, `require_cone_ellipse`, `require_cone_generator`, `cone_material_sign`, `require_cone_loop_vertices_distinct`, `cone_joints`, `cone_loop_winding`, `cone_boundary`;
 - **torus:** `torus_parse`, `torus_rims_at_extremes`, `torus_ends`, `torus_chart`, `torus_chart_loop`, `torus_face`, `torus_material_sign`, `sheet_material_sign`, `sheet_apex_jumps`, `torus_boundary`, `torus_classify`, `torus_meridian_orient`;
 - **struct:** `SphereArc` (its `center`, `axis`).
 
