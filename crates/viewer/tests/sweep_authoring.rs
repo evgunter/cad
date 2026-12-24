@@ -484,7 +484,7 @@ fn a_paths_outline_is_its_legs_and_no_line_back() {
 
     let (preview, _) = sketch::drawn(
         (sketch::profile_plane(), sketch::ReadAs::Path),
-        &[steps.clone()],
+        std::slice::from_ref(&steps),
         tol,
         1.0e-4,
     );
