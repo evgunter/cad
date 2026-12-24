@@ -5164,11 +5164,16 @@ pub(crate) fn held_station<T: Real>(domain: (f64, f64), held: (T, T), i: u32, sa
     match schedule_fraction(i, samples).get() {
         0.0 => held.0,
         1.0 => held.1,
-        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
-        //   held_station: an interior station of a fixed sample schedule, a point the schedule
-        //   chose (the ends are the carrier's held ends)
-        _ => T::from_f64(schedule_param(domain.0, domain.1, i, samples)),
+        _ => chosen_station(domain, i, samples),
     }
+}
+
+/// [`held_station`]'s interior station: the point the schedule chose.
+pub(crate) fn chosen_station<T: Real>(domain: (f64, f64), i: u32, samples: u32) -> T {
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+    //   chosen_station: an interior station of a fixed sample schedule, a point the schedule
+    //   chose (the ends are the carrier's held ends)
+    T::from_f64(schedule_param(domain.0, domain.1, i, samples))
 }
 
 /// The share `i` of `samples − 1` of a uniform `samples`-point

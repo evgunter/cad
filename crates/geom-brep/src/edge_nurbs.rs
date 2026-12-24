@@ -92,6 +92,7 @@ use crate::carrier_image::WallFoot;
 use crate::pcurve_cache::IsoImageRead;
 use crate::pcurve_cache::Pcurve;
 use crate::ssi::certify::SectionLimbRead;
+use crate::{ChartAxis, ChartLine};
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::decision::Escalation;
@@ -1649,15 +1650,114 @@ pub fn probe_pick<T: Decide>(
     band: Band,
     candidates: impl IntoIterator<Item = Pcurve<T>>,
 ) -> Result<Option<Pcurve<T>>, Indeterminate> {
+    first_within(
+        what,
+        candidates,
+        band,
+        probe_miss(carrier, (t0, span), surface),
+    )
+}
+
+/// [`probe_pick`]'s reading of a candidate: the largest of its three
+/// misses.
+fn probe_miss<T: Decide>(
+    carrier: &Curve3<T>,
+    (t0, span): (T, T),
+    surface: &Surface<T>,
+) -> impl Fn(&Pcurve<T>) -> geom_core::Margin<T> {
     let at = [t0, t0 + span * T::from_f64(0.25), t0 + span].map(|t| (t, carrier.eval(t)));
-    first_within(what, candidates, band, |cand| {
+    move |cand| {
         let miss = |&(t, point): &(T, Point3<T>)| {
             let uv = cand.eval(t);
             point.distance(surface.eval(uv.x, uv.y))
         };
         let [start, quarter, end] = at.each_ref().map(miss);
         geom_core::Margin::of(quarter.max(start).max(end))
-    })
+    }
+}
+
+/// **An iso line that measured chart feet place**: a proposal, its feet
+/// the `f64` the inversion found ([`crate::FittedLane::chart_foot`]) until
+/// the lane's door admits the line by [`probe_pick`]'s probe
+/// ([`crate::FittedLane::admit_line`]). What the description or the chart
+/// states of it is in `T`.
+#[derive(Clone, Copy, Debug)]
+pub enum MeasuredLine<T> {
+    /// The column at the start's foot, under a stated moving map.
+    Column {
+        /// The start's foot.
+        foot: Point2<f64>,
+        /// The moving coordinate at the parameter zero.
+        at0: T,
+        /// The moving coordinate's rate.
+        rate: T,
+    },
+    /// A line whose moving map the two ends' feet measure.
+    Through {
+        /// The start's foot and the end's.
+        feet: [Point2<f64>; 2],
+        /// The coordinate the line holds.
+        axis: ChartAxis,
+        /// The value it is held at: a boundary of the chart, or `None`
+        /// for the start's foot's own.
+        held: Option<T>,
+    },
+}
+
+impl<T: Real> MeasuredLine<T> {
+    /// The iso image over the edge's interval `(t0, span)`, the feet
+    /// through the door's `lift`.
+    fn entered(&self, (t0, span): (T, T), lift: &geom_core::solved::NetLift<'_, T>) -> Pcurve<T> {
+        match *self {
+            Self::Column { foot, at0, rate } => Pcurve::IsoLine {
+                line: ChartLine::column(lift.enter(foot.x)),
+                at0,
+                rate,
+            },
+            Self::Through { feet, axis, held } => {
+                let [from, to] = feet.map(|foot| {
+                    let (fixed, moving) = match axis {
+                        ChartAxis::U => (foot.x, foot.y),
+                        ChartAxis::V => (foot.y, foot.x),
+                    };
+                    (fixed, lift.enter(moving))
+                });
+                let rate = (to.1 - from.1) / span;
+                Pcurve::IsoLine {
+                    line: ChartLine {
+                        axis,
+                        value: held.unwrap_or_else(|| lift.enter(from.0)),
+                    },
+                    at0: from.1 - rate * t0,
+                    rate,
+                }
+            }
+        }
+    }
+}
+
+/// [`crate::FittedLane::admit_line`]'s body: [`probe_pick`] over lines
+/// that measured feet place, each entered inside the solved-value door
+/// ([`geom_core::solved::decide_admit_line`]). The admitted line is a
+/// plain value of the body, as a crossing's parameter is: the carrier's
+/// place on the chart determines it, and the row's certificate checks it
+/// over the whole span.
+pub(crate) fn admit_line<T: geom_core::Certifies>(
+    what: impl geom_core::Names,
+    carrier: &Curve3<T>,
+    (t0, span): (T, T),
+    surface: &Surface<T>,
+    band: Band,
+    candidates: impl IntoIterator<Item = MeasuredLine<T>>,
+) -> Result<Option<Pcurve<T>>, Indeterminate> {
+    Ok(geom_core::solved::decide_admit_line(
+        what,
+        candidates,
+        band,
+        |line: &MeasuredLine<T>, lift| line.entered((t0, span), lift),
+        probe_miss(carrier, (t0, span), surface),
+    )?
+    .map(|admitted| admitted.into_parts().0))
 }
 
 /// **The first candidate whose margin decides Zero**, in order: the
@@ -3402,16 +3502,8 @@ fn schedule_feet<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     (wall, image): (&NurbsSurface<T>, &NurbsCurve2<f64>),
     band: Band,
 ) -> Vec<Point2<f64>> {
-    let (domain, ends) = crate::carrier_net::carrier_span(carrier, params);
-    let at = |x: T| x.middle().unwrap_or(f64::NAN);
-    let feet = (0..PXN_FIT_SAMPLES).map(|i| {
-        image.eval(at(crate::certify::held_station(
-            domain,
-            ends,
-            i,
-            PXN_FIT_SAMPLES,
-        )))
-    });
+    let span = crate::carrier_net::carrier_span(carrier, params);
+    let feet = (0..PXN_FIT_SAMPLES).map(|i| image.eval(span.station(i, PXN_FIT_SAMPLES).middle()));
     crate::chart_cover::laps::named(wall, feet.collect(), band)
 }
 

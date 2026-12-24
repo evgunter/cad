@@ -147,6 +147,7 @@ use geom_core::{
     Interval, Margin, Real, Sign, SpanLocate as _, Vec3,
 };
 
+use crate::carrier_net::Station;
 use crate::certify::CertCheck;
 use crate::certify::{CERT_SAMPLES, sample_param};
 use crate::dihedral::{decide_positive, decide_reported};
@@ -614,7 +615,8 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     at: &mut Refused,
 ) -> Result<(f64, f64), SsiError> {
     use crate::pcurve_cache::projected::Offset;
-    let ((t0, t1), (h0, h1)) = crate::carrier_net::carrier_span(carrier, params);
+    let span = crate::carrier_net::carrier_span(carrier, params);
+    let (t0, t1) = span.domain;
     // The reader runs once, when limb 1 refuses (to locate its uncleared
     // parts) or for limb 2: limb 1's samples are the cheaper check and go
     // first.
@@ -649,8 +651,8 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     let mut worst = 0.0_f64;
     for i in 0..CERT_SAMPLES {
         let t = sample_param(t0, t1, i);
-        let station = crate::certify::held_station((t0, t1), (h0, h1), i, CERT_SAMPLES);
-        let floor = meter.floor(carrier.eval(station)).ok_or_else(unread)?;
+        let station = span.station(i, CERT_SAMPLES).on(carrier);
+        let floor = meter.floor(station).ok_or_else(unread)?;
         worst = worst.max(floor);
         let decided =
             crate::within_band::MissMeter::<T>::decide(SectionLimbRead::OnLocus, floor, band);
@@ -750,7 +752,8 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     at: &mut Refused,
 ) -> Result<(f64, f64), SsiError> {
     // The carrier's held span, whose parameter the pcurve shares.
-    let ((t0, t1), (h0, h1)) = crate::carrier_net::carrier_span(carrier, params);
+    let span = crate::carrier_net::carrier_span(carrier, params);
+    let (t0, t1) = span.domain;
     // Limb 2's hull: `S(P(t)) − C(t)` enclosed as one composite, cut
     // at `cuts` besides the round's grid, in metres.
     let (pknots, pweights) = (pcurve.knots_f64_interim(), pcurve.weights_f64_interim());
@@ -774,8 +777,8 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     let mut worst = 0.0_f64;
     for i in 0..CERT_SAMPLES {
         let t = sample_param(t0, t1, i);
-        let th = crate::certify::held_station((t0, t1), (h0, h1), i, CERT_SAMPLES);
-        let c = carrier.eval(th);
+        let station = span.station(i, CERT_SAMPLES);
+        let c = station.on(carrier);
         // Warm-start from the trace's own pcurve: the projection is a
         // *check*, and starting it where the trace says the foot is
         // makes a disagreement visible rather than hidden by a global
@@ -785,7 +788,11 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         // a foot's distance is the sample's, decided either way; a best
         // iterate that is no foot can show the sample on the surface and
         // nothing else, so it is undecided otherwise, never a miss.
-        let [u, v] = escape.seed(pcurve.eval(th).map(|x| x.middle().unwrap_or(f64::NAN)));
+        let [u, v] = escape.seed(
+            station
+                .on_image(pcurve)
+                .map(|x| x.middle().unwrap_or(f64::NAN)),
+        );
         let (proj, short) = match crate::stopped_foot::foot(
             surface.project_from_seed(c, u, v),
             band,
@@ -852,18 +859,22 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     // names the refusal; it is not part of what the certificate states,
     // so it is decided outside the verdict log (ledger row F21).
     let carrier_on_surface = |tb: f64| {
-        let th = if tb == t0 {
-            h0
+        let station = if tb == t0 {
+            span.ends[0]
         } else if tb == t1 {
-            h1
+            span.ends[1]
         } else {
             // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
             //   place: the image-miss tell's break: an interior point limb 2's subdivision chose,
             //   where the carrier's foot is read (the ends are the carrier's held ends)
-            T::from_f64(tb)
+            Station::Held(T::from_f64(tb))
         };
-        let [u, v] = escape.seed(pcurve.eval(th).map(|x| x.middle().unwrap_or(f64::NAN)));
-        let c = carrier.eval(th);
+        let [u, v] = escape.seed(
+            station
+                .on_image(pcurve)
+                .map(|x| x.middle().unwrap_or(f64::NAN)),
+        );
+        let c = station.on(carrier);
         // The run's best iterate, whatever stopped it: its distance can
         // show the carrier on the surface and nothing else.
         let foot = surface.project_from_seed(c, u, v).best;
@@ -4806,8 +4817,9 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     // the f64 lane a point, not an enclosure of the exact end, which the
     // end checks then read within ε of
     // (`work/ssiarith/limb3-carrier-ends-read-at-f64-points.md`).
-    let (_, (t0, t1)) = crate::carrier_net::carrier_span(carrier, params);
-    let ends = [t0, t1].map(|t| Box3::point_of(carrier.eval(t)));
+    let ends = crate::carrier_net::carrier_span(carrier, params)
+        .ends
+        .map(|end| Box3::point_of(end.on(carrier)));
     // The extent levers the clearance; its upper end is the ladder's
     // widest rung.
     let widest = extent.ends().map_or(f64::NAN, Ends::hi);

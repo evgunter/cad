@@ -281,6 +281,28 @@ impl<T: geom_core::Certifies> FittedLane<T> {
     ) -> Result<Vec<Point2<f64>>, PcurveCertifyError> {
         (self.chart_foot_lane)(point, wall, band)
     }
+
+    /// **The first iso line of `candidates` that holds the carrier over
+    /// `(t0, span)`**, by the pick every iso candidate is judged by
+    /// ([`crate::probe_pick`]), admitted by it: the feet the lines are
+    /// placed by ([`FittedLane::chart_foot`]) enter `T` inside the
+    /// solved-value door ([`geom_core::solved::decide_admit_line`]), and
+    /// a line leaves only where its probe decided it on.
+    ///
+    /// # Errors
+    ///
+    /// The first in-band candidate's [`Indeterminate`] where none holds.
+    pub fn admit_line(
+        self,
+        what: impl geom_core::Names,
+        carrier: &Curve3<T>,
+        interval: (T, T),
+        surface: &Surface<T>,
+        band: Band,
+        candidates: Vec<crate::MeasuredLine<T>>,
+    ) -> Result<Option<crate::Pcurve<T>>, geom_core::Indeterminate> {
+        crate::edge_nurbs::admit_line(what, carrier, interval, surface, band, candidates)
+    }
 }
 
 /// **A [`FittedLane`] as a pass that runs at every scalar holds it**:
@@ -343,6 +365,20 @@ pub trait FittedLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         wall: &NurbsSurface<T>,
         band: Band,
     ) -> Result<Vec<Point2<f64>>, PcurveCertifyError>;
+
+    /// [`FittedLane::admit_line`].
+    ///
+    /// # Errors
+    /// The pick's own.
+    fn admit_line(
+        self,
+        what: impl geom_core::Names,
+        carrier: &Curve3<T>,
+        interval: (T, T),
+        surface: &Surface<T>,
+        band: Band,
+        candidates: Vec<crate::MeasuredLine<T>>,
+    ) -> Result<Option<crate::Pcurve<T>>, geom_core::Indeterminate>;
 }
 
 impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
@@ -387,6 +423,18 @@ impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
     ) -> Result<Vec<Point2<f64>>, PcurveCertifyError> {
         (self.chart_foot_lane)(point, wall, band)
     }
+
+    fn admit_line(
+        self,
+        what: impl geom_core::Names,
+        carrier: &Curve3<T>,
+        interval: (T, T),
+        surface: &Surface<T>,
+        band: Band,
+        candidates: Vec<crate::MeasuredLine<T>>,
+    ) -> Result<Option<crate::Pcurve<T>>, geom_core::Indeterminate> {
+        FittedLane::admit_line(self, what, carrier, interval, surface, band, candidates)
+    }
 }
 
 impl<T: Real> FittedLaneOf<T> for geom_core::NoLane {
@@ -429,6 +477,18 @@ impl<T: Real> FittedLaneOf<T> for geom_core::NoLane {
         _wall: &NurbsSurface<T>,
         _band: Band,
     ) -> Result<Vec<Point2<f64>>, PcurveCertifyError> {
+        match self {}
+    }
+
+    fn admit_line(
+        self,
+        _what: impl geom_core::Names,
+        _carrier: &Curve3<T>,
+        _interval: (T, T),
+        _surface: &Surface<T>,
+        _band: Band,
+        _candidates: Vec<crate::MeasuredLine<T>>,
+    ) -> Result<Option<crate::Pcurve<T>>, geom_core::Indeterminate> {
         match self {}
     }
 }

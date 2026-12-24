@@ -58,11 +58,11 @@
 //! degree ([`crate::memo`]). [`has_span_nets`] names the kinds that have
 //! span nets: the curved closed forms.
 
-use geom::Curve3;
+use geom::{Curve3, NurbsCurve2};
 use geom_core::interval::Interval;
 use geom_core::scalar_map::Included;
 use geom_core::spline::{KnotVector, SpanLocate};
-use geom_core::{Bounds, CertifiedBounds, Ends, Point3, Real, Vec3};
+use geom_core::{Bounds, CertifiedBounds, Decide, Ends, Point2, Point3, Real, Vec3};
 
 /// The Taylor degree of each span's polynomial in the net limb 2's
 /// rounds read; the remainder is the next coefficient.
@@ -853,25 +853,93 @@ fn factored_bernstein(h: &Harmonic, a: f64, b: f64, n: usize) -> [Vec<Interval>;
 }
 
 /// **The interval a carrier's certificate spans**: the `f64` domain
-/// the schedules and the composite cut, and its ends as the carrier
-/// holds them. A spline spans its own knot domain, which its pcurves
-/// are fitted on; any other carrier the outer ends of `params` (its
-/// bracket's, so the span covers the edge's interval at every scalar),
-/// held there. The edge certificate and the mint's image read this one
-/// rule, so the image one certifies is the image the other stores.
-/// Both certify, and the bound says so: the span is no reading a dual
-/// build takes.
+/// the schedules and the composite cut, and where its two ends are read.
+/// A spline spans its own knot domain, which its pcurves are fitted on,
+/// and holds its ends; any other carrier spans the outer ends of `params`
+/// (its bracket's, so the span covers the edge's interval at every
+/// scalar), and those are places. The edge certificate and the mint's
+/// image read this one rule, so the image one certifies is the image the
+/// other stores. Both certify, and the bound says so: the span is no
+/// reading a dual build takes.
 pub(crate) fn carrier_span<T: CertifiedBounds>(
     carrier: &Curve3<T>,
     params: (T, T),
-) -> ((f64, f64), (T, T)) {
+) -> CarrierSpan<T> {
     if let Curve3::Nurbs(net) = carrier {
-        return (net.domain(), net.knot_values().domain());
+        let (t0, t1) = net.knot_values().domain();
+        return CarrierSpan {
+            domain: net.domain(),
+            ends: [Station::Held(t0), Station::Held(t1)],
+        };
     }
     let (lo, hi) = outer_ends(params);
-    // from_computed: owed(census-rows-whose-bracket-read-re-enters-the-scalar-are-filed-as-payload-or-selection) — carrier_span:
-    //   a bracket read re-entered, filed Payload
-    ((lo, hi), (T::from_computed(lo), T::from_computed(hi)))
+    CarrierSpan {
+        domain: (lo, hi),
+        ends: [Station::Place(lo), Station::Place(hi)],
+    }
+}
+
+/// [`carrier_span`]'s answer.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CarrierSpan<T> {
+    /// The span, on the value channel.
+    pub(crate) domain: (f64, f64),
+    /// Where its start and its end are read.
+    pub(crate) ends: [Station<T>; 2],
+}
+
+impl<T: Real> CarrierSpan<T> {
+    /// Station `i` of a uniform `samples`-point schedule over the span:
+    /// the ends themselves, and every other the point the schedule chose
+    /// ([`crate::certify::chosen_station`]).
+    pub(crate) fn station(&self, i: u32, samples: u32) -> Station<T> {
+        match i {
+            0 => self.ends[0],
+            _ if i == samples - 1 => self.ends[1],
+            _ => Station::Held(crate::certify::chosen_station(self.domain, i, samples)),
+        }
+    }
+}
+
+/// **A parameter a certificate evaluates at**: one the carrier or the
+/// schedule holds in `T`, or a place (`geom-core` README, DL5.2). A
+/// place never leaves as a `T`: what is evaluated there does, at a scalar
+/// that carries no tangent.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Station<T> {
+    /// A value held in `T`.
+    Held(T),
+    /// A place.
+    Place(f64),
+}
+
+impl<T: SpanLocate<Value = T>> Station<T> {
+    /// The carrier's point here.
+    pub(crate) fn on(self, carrier: &Curve3<T>) -> Point3<T> {
+        match self {
+            Self::Held(t) => carrier.eval(t),
+            Self::Place(t) => carrier.eval_at(t),
+        }
+    }
+
+    /// The image's chart point here.
+    pub(crate) fn on_image(self, image: &NurbsCurve2<T>) -> Point2<T> {
+        match self {
+            Self::Held(t) => image.eval(t),
+            Self::Place(t) => image.eval_at(t),
+        }
+    }
+}
+
+impl<T: Decide> Station<T> {
+    /// The number a reader on the value channel takes here: a held
+    /// value's middle, NaN where it has none.
+    pub(crate) fn middle(self) -> f64 {
+        match self {
+            Self::Held(t) => t.middle().unwrap_or(f64::NAN),
+            Self::Place(t) => t,
+        }
+    }
 }
 
 /// **An edge interval's outer ends**: the lowest point of either end's
