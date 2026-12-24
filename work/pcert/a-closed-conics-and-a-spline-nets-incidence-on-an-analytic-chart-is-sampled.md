@@ -123,7 +123,7 @@ certificate, on all five charts and the spindle. It does not touch:
 ## Witness: a line on two analytic surfaces' `OnPair` misses the cone at its apex (2026-12-23)
 
 From `embedgate/edge-on-its-surfaces`, run at `f64`, ε 1e-9, on main
-`96df2b587a`. The `OnPair` arm's nine samples are not a bound for a `Line`
+`96df2b587a`, and the same on `90fd3a146f0` (2026-12-24), which has PR 10440. The `OnPair` arm's nine samples are not a bound for a `Line`
 either, where a surface of the pair is a cone. The pair is the 45° cone about
 `z` and its tangent plane along the ruling through `(1, 0, 1)`; the line is that
 ruling moved `δ` along `y`, in the plane, from `1` below the apex to `1.13`
