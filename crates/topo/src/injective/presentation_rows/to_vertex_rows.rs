@@ -5,6 +5,11 @@
 
 use super::*;
 
+test_utils::gated_to![
+    "crates/topo/src/injective.rs",
+    "crates/topo/src/injective/presentation_rows/to_vertex_rows.rs",
+];
+
 type V = [f64; 3];
 
 fn dot(a: V, b: V) -> f64 {
@@ -224,15 +229,19 @@ fn asked(f: &Face, g: &Face, cells: (Rect, Rect)) -> (Outcome, Option<Outcome>) 
 
 /// **A pair beside its vertex is parted as one that holds it**: two faces a
 /// shallow angle apart, one over the other, in cells within the band of each
-/// other, a fiftieth as wide as they are far from the vertex. Their own
-/// cells split; grown to the vertex they are certified. Red where the cells
-/// are not grown.
+/// other, a fiftieth as wide as they are far from the vertex; and the same
+/// with the lower face reflex at the vertex. Their own cells split; grown to
+/// the vertex they are certified. Red where the cells are not grown.
 #[test]
 fn a_pair_beside_its_vertex_is_parted_as_one_that_holds_it() {
-    for angle in [300.0, 1e5].map(|k| k * band().zero()) {
-        // The planes' common line runs across both sectors' middle.
-        let about = core::f64::consts::FRAC_PI_2;
-        let f = Face::fan(0.0, about, (-0.7, 0.6), [2, 3, 20]);
+    // The planes' common line runs across the upper sector's middle, and the
+    // reflex face runs on past it on one side.
+    let about = core::f64::consts::FRAC_PI_2;
+    for (below, angle) in [(-0.7, 0.6), (-2.2, 1.4)]
+        .into_iter()
+        .flat_map(|below| [300.0, 1e5].map(|k| (below, k * band().zero())))
+    {
+        let f = Face::fan(0.0, about, below, [2, 3, 20]);
         let g = Face::fan(-angle, about, (-0.5, 0.8), [4, 5, 40]);
         assert_eq!(common(&f, &g), None, "they meet at the vertex alone");
         let out = 0.5 * band().escalate() / angle;
@@ -240,10 +249,11 @@ fn a_pair_beside_its_vertex_is_parted_as_one_that_holds_it() {
             let p = [out * turn.cos(), out * turn.sin(), 0.0];
             let cells = [&f, &g].map(|face| Face::cell(face.under(p), out / 50.0));
             let (own, grown) = asked(&f, &g, (cells[0], cells[1]));
-            assert!(matches!(own, Outcome::Split { .. }), "{angle}: {own:?}");
+            let what = format!("over {below:?}, {angle:e} apart, at {turn}");
+            assert!(matches!(own, Outcome::Split { .. }), "{what}: {own:?}");
             assert!(
                 matches!(grown, Some(Outcome::Certified { .. })),
-                "{angle}, {turn}: {grown:?}"
+                "{what}: {grown:?}"
             );
         }
     }
@@ -326,20 +336,18 @@ fn faces_that_part_at_the_vertex_and_come_back_are_never_certified_there() {
     }
 }
 
-/// **Drawn faces and cells**: sectors of every width, one in three of them
-/// reflex at the vertex, where the least rectangle takes in ground outside
-/// the face; their planes `1e-6` to 1.5 rad apart about a line drawn at any heading, and cells
-/// drawn at any distance from the vertex and any width. No pair that shares
-/// a run is certified in cells that both hold a point of it, so none that a
-/// smaller pair of cells would show to cross; pairs that share nothing but
-/// the vertex are, often, reflex ones too. Red where a grown pair is
-/// certified unread, or none is grown.
+/// **No pair that shares a run of points is certified in cells that both
+/// hold one**, so none that a smaller pair of cells would show to cross.
+/// Drawn faces and cells: sectors of every width, a third of them reflex at
+/// the vertex, where the least rectangle takes in ground outside the face;
+/// planes up to 1.5 rad apart about a line at any heading; cells about a
+/// point of the run, at any distance from the vertex and of any width. Red
+/// where a grown pair is certified unread.
 #[test]
-fn drawn_pairs_are_certified_only_where_they_share_nothing() {
-    let mut rng = test_utils::fuzz::pinned_sweep("to_vertex", 0x5eed_2510_7e57_0001);
-    let (mut parted, mut reflex, mut crossing) = (0, 0, 0);
-    for _ in 0..200 {
-        let tilt = rng.log_uniform(1e3 * band().zero().min(1e-9), 1.5);
+fn no_pair_that_shares_a_run_is_certified_where_its_cells_hold_it() {
+    let mut rng = test_utils::fuzz::start("to_vertex");
+    for _ in 0..test_utils::fuzz::scaled(200) {
+        let tilt = rng.log_uniform(1e-6, 1.5);
         let about = rng.range(0.0, core::f64::consts::TAU);
         let mut sector = |mid: f64| {
             let half = if rng.unit() < 0.33 {
@@ -349,37 +357,20 @@ fn drawn_pairs_are_certified_only_where_they_share_nothing() {
             };
             (mid - half, mid + half)
         };
-        let (sf, sg) = (sector(0.0), sector(0.3));
-        let f = Face::fan(0.0, about, sf, [2, 3, 20]);
-        let g = Face::fan(tilt, about, sg, [4, 5, 40]);
-        let out = rng.log_uniform(1e-7, 0.3);
-        // About a point of the run where there is one, and else of `f`.
-        let run = common(&f, &g).filter(|(a, b)| dot(along(*b, *a, -1.0), *b).abs() > 1e-6);
-        let p = match run {
-            Some((a, b)) => {
-                let far = if dot(a, a) > dot(b, b) { a } else { b };
-                far.map(|x| x * out)
-            }
-            None => {
-                let a = rng.range(sf.0, sf.1);
-                [out * a.cos(), out * a.sin(), 0.0]
-            }
+        let f = Face::fan(0.0, about, sector(0.0), [2, 3, 20]);
+        let g = Face::fan(tilt, about, sector(0.3), [4, 5, 40]);
+        let (out, wide) = (rng.log_uniform(1e-7, 0.3), rng.log_uniform(1e-2, 1.0));
+        let Some((a, b)) = common(&f, &g) else {
+            continue;
         };
-        let half = out * rng.log_uniform(1e-2, 1.0);
-        let cells = [&f, &g].map(|face| Face::cell(face.under(p), half));
+        let far = if dot(a, a) > dot(b, b) { a } else { b };
+        let p = far.map(|x| x * out);
+        let cells = [&f, &g].map(|face| Face::cell(face.under(p), out * wide));
         let (_, grown) = asked(&f, &g, (cells[0], cells[1]));
-        match (run, grown) {
-            (Some(_), Some(got)) => panic!("{f:?} {g:?} share {run:?}: {got:?}"),
-            (Some(_), None) => crossing += 1,
-            (None, got) => {
-                parted += usize::from(got.is_some());
-                let turned = f.corners.len() > 3 || g.corners.len() > 3;
-                reflex += usize::from(got.is_some() && turned);
-            }
-        }
+        assert!(
+            grown.is_none(),
+            "{f:?} {g:?} share {a:?} to {b:?}, asked about {p:?}: {grown:?}; {}",
+            test_utils::fuzz::replay()
+        );
     }
-    assert!(
-        parted > 20 && reflex > 3 && crossing > 20,
-        "{parted} {reflex} {crossing}"
-    );
 }
