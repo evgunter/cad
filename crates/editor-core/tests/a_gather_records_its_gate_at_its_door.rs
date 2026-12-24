@@ -341,12 +341,42 @@ fn a_gather_of_a_gather_confirms_the_inner_ones_records_at_every_lane() {
     assert_eq!(symbolic, witness, "Sym<Interval>");
 }
 
+/// **Four takers of one gather hold one log, one after another and side by
+/// side**, at both plain scalars: each logs what counting the gather asked,
+/// whichever of them asked first.
+///
+/// Red where the counting is logged by its first asker alone: one after
+/// another the first of the four then holds one verdict more than the rest,
+/// and side by side as many of them do as asked before one had answered.
+#[test]
+fn four_takers_of_one_gather_hold_one_log_whoever_asks_first() {
+    fn alike<T: editor_core::eval::OwnRecord>(lane: &str) {
+        let (doc, _, takers) = gathered(touching, 0.01, 4);
+        let run = |parallel| {
+            let opts = EvalOptions {
+                parallel,
+                ..EvalOptions::default()
+            };
+            let ev: Evaluation<T> =
+                evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+            takers.iter().map(|&t| record(&ev, t)).collect::<Vec<_>>()
+        };
+        let serial = run(false);
+        for (how, takers) in [("one after another", &serial), ("side by side", &run(true))] {
+            for (k, log) in takers.iter().enumerate() {
+                assert_eq!(log, &serial[0], "{lane}, {how}: taker {k}");
+            }
+        }
+    }
+    alike::<f64>("f64");
+    alike::<Interval>("Interval");
+}
+
 /// **A read of a gather's census verdict asks its gate nothing of its
 /// own**, at every lane: it logs none of the gate's decisions, and the
 /// same at the box scalars as at `f64` (borders'
 /// `a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`,
-/// for a `⊔`'s gate; the read's own session-box ask is still its first
-/// reader's).
+/// for a `⊔`'s gate; what the read asks of its own every reader logs).
 #[test]
 fn a_census_verdict_read_of_a_gather_logs_none_of_its_gate() {
     let tol = Tol::witness();

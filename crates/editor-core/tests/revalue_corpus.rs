@@ -888,7 +888,8 @@ rows! {
 /// each certified edge and of each carrier's stored extent, and four more
 /// of a run's end (`geom_brep::EndRunRead::At`, PR 9793). A contact's touch
 /// is read once for its record and not found first and read again, three
-/// decisions fewer for each of four: 3115 compared. Which
+/// decisions fewer for each of four. The splitter asks no area of its
+/// section, one fewer (PR 10664): 3114 compared. Which
 /// way a loop turns is no choice among them: its reader records the
 /// answer, and here only what its attempts read, as checks (`topo`'s
 /// `loop_winding::turn`).
@@ -900,7 +901,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 3115,",
+            "compared: 3114,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],

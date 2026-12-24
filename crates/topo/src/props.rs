@@ -64,7 +64,9 @@ use crate::live::{AreaLoops, AreaMiss, CycleLoop, FaceView};
 use crate::shell::{ShellError, Shelled};
 use crate::validate::ValidationError;
 
-/// Exact-B-rep integral properties of a body.
+/// Exact-B-rep integral properties of a body: the sum of its solids' own
+/// (DESIGN `[topology.amounts]`), so material or a wall that two solids
+/// share counts in both. The measure of the merged material is the union's.
 ///
 /// A face with a closed form contributes it, evaluated at the scalar;
 /// a curved-CUT face (M5 PR 11) contributes a **certified quadrature
@@ -2364,6 +2366,26 @@ impl SignLimit {
                  quadrature runs"
             }
         }
+    }
+
+    /// The sentence of a solid whose volume's sign is not read, ended in
+    /// `ending`: [`Self::ending`], or a door's own where it has more that
+    /// helps.
+    pub(crate) fn unread_volume(
+        self,
+        f: &mut core::fmt::Formatter<'_>,
+        volume: Option<(f64, f64)>,
+        ending: &str,
+    ) -> core::fmt::Result {
+        write!(
+            f,
+            "the sign of a solid's volume cannot be read: {}",
+            self.words()
+        )?;
+        if let Some((lo, hi)) = volume {
+            write!(f, "; the volume lies in [{lo:e}, {hi:e}] m³")?;
+        }
+        write!(f, ". {ending}")
     }
 
     /// The refusal's ending: a capability limit, never a defect.
@@ -5011,13 +5033,15 @@ mod measure_door_rows {
     }
 
     /// **No multiple of ε times the area bounds what a move changes, and a
-    /// claim is not held as though one did.** Two tetrahedra the at-rest
-    /// gate keeps: a hair a few ε across, whose volume a move changes by
-    /// 2.645·ε·A, and the regular one 10ε wide, by 1.246·ε·A. The factor
-    /// `1 + 2/K + 4/(3K²)`, 1.213, bounds neither, and a claim within that
+    /// claim is not held as though one did.** Two tetrahedra: a hair a few
+    /// ε across, whose volume a move changes by 2.645·ε·A, and the regular
+    /// one 10ε wide, by 1.246·ε·A. The at-rest gate keeps the second, and
+    /// refuses the first, whose faces a move could turn over, so both are
+    /// asked with no gate. The factor `1 + 2/K + 4/(3K²)`, 1.213, bounds neither, and a claim within that
     /// many ε·A is undetermined on both.
     ///
-    /// Red where an edge adds nothing to the change.
+    /// Red where an edge adds nothing to the change, and where the gate
+    /// keeps the hair or refuses the other.
     #[test]
     fn a_hair_is_not_held_within_a_multiple_of_its_area() {
         let tol = Tol::witness();
@@ -5032,7 +5056,7 @@ mod measure_door_rows {
             [ring * c, ring * s, -tall]
         });
         // How far the volume does change, over ε·A.
-        for (what, base, changes) in [
+        for (what, base, changes, kept) in [
             (
                 "the hair",
                 [
@@ -5054,22 +5078,20 @@ mod measure_door_rows {
                 ]
                 .map(|corner| corner.map(|x| x * eps)),
                 2.645,
+                false,
             ),
-            ("the regular one", round, 1.246),
+            ("the regular one", round, 1.246, true),
         ] {
-            let body = crate::test_support_meeting::apex_pyramid_kept(
-                &base,
-                &crate::test_support_meeting::Pose::turn(
-                    "as drawn",
-                    [0.0, 0.0, 1.0],
-                    0.0,
-                    [0.0; 3],
-                ),
+            use crate::test_support_meeting as fixture;
+            let body: Body<f64> = fixture::posed_pyramid_ungated(
+                &fixture::about_the_apex(&base),
+                fixture::MEET,
+                &fixture::Pose::turn("as drawn", [0.0, 0.0, 1.0], 0.0, [0.0; 3]),
                 tol,
-            )
-            .unwrap_or_else(|e| panic!("{what}: the gate keeps it: {e:?}"));
+            );
             let faces = crate::query::all_faces(&body);
-            let props = crate::test_support::pinned_volume(what, &body, tol);
+            let props =
+                crate::props::measure_body_structural(&body, tol).expect("planar faces measure");
             let (volume, ea) = (props.volume, eps * props.surface_area);
             let candidate = 1.0 + 2.0 / k + 4.0 / (3.0 * k * k);
             assert!(candidate < changes, "{what}: the factor is short of it");
@@ -5081,6 +5103,13 @@ mod measure_door_rows {
             );
             assert!(change >= changes * 0.999 * ea, "{what}: {}", change / ea);
             assert_eq!(ask(1.001 * change), HOLDS, "{what}: within the bound");
+            let findings = crate::validate::validate_geometric(&body, tol).err();
+            let unread =
+                |e: &ValidationError| matches!(e, ValidationError::LoopTurnUndecided { .. });
+            let turned = findings.iter().flatten().any(unread);
+            assert_eq!(turned, !kept, "{what}: {findings:?}");
+            let gated = <f64 as AtRestPolicy>::finish(crate::Built::of(body), tol);
+            assert_eq!(gated.is_ok(), kept, "{what}: {:?}", gated.err());
         }
     }
 
@@ -10229,6 +10258,21 @@ pub trait AtRestPolicy:
     /// [`AtRestPolicy::shell_door`].
     fn quad_lane() -> Option<Self::QuadLane>;
 
+    /// **Which way a loop turns, read at this scalar's base**, on the
+    /// values it holds: `None` at a scalar with a quadrature lane
+    /// ([`Self::quad_lane`]), which reads its own. A dual has no
+    /// certified enclosure of an edge's area, and a turn is one bit, which
+    /// carries no tangent. Sealed by its token, so the loop's reader
+    /// (`crate::loop_winding`) is its one caller.
+    #[doc(hidden)]
+    fn turn_at_base(
+        _: crate::lane_seal::Token,
+        _loop: crate::lane_seal::BaseLoop<'_, Self>,
+        _band: Band,
+    ) -> Option<crate::lane_seal::BaseTurn> {
+        None
+    }
+
     /// **The roles of `selections` of `body` read at this scalar's
     /// base**, one per selection in their order: `None` at a scalar that
     /// reads its own, which is one with a quadrature lane
@@ -11154,6 +11198,16 @@ where
 
     fn quad_lane() -> Option<Self::QuadLane> {
         None
+    }
+
+    fn turn_at_base(
+        _: crate::lane_seal::Token,
+        of: crate::lane_seal::BaseLoop<'_, Self>,
+        band: Band,
+    ) -> Option<crate::lane_seal::BaseTurn> {
+        Some(crate::lane_seal::BaseTurn(Body::<T>::winding_of_values(
+            of, band,
+        )))
     }
 
     fn roles_at_base(

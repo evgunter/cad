@@ -1033,8 +1033,13 @@ fn settle_by(
     Some(best)
 }
 
-/// The fixed iteration count of [`settle_by`] (D9): enough bisections
-/// to cut any `f64` bracket to adjacent floats.
+/// The most steps [`settle_by`] and [`place_implicit_root`] take, a fixed
+/// count (D9): enough bisections to cut any `f64` bracket to adjacent
+/// floats. Each ends by itself where it stalls.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the root it had come to is the one that goes on, and can be the end that
+/// is stored.
 const SECTION_SETTLE_ITERS: usize = 128;
 
 #[cfg(test)]
