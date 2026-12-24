@@ -6587,12 +6587,13 @@ fn on_the_moved_pair(carrier: &Curve3<f64>, span: (f64, f64), d: f64, eps: f64, 
 /// The seven in-box rows: the plane × cubic wall pair moved by `d` along
 /// `y` and `z`, at the far rows' ε and distances
 /// (`crate::shared::tol::FAR_ROWS`). Read in world coordinates both
-/// plane × wall doors certify these seven too; the hazard the plane ×
-/// wall re-posing answers is measured on other poses at the same ε: a
-/// plane grazing the wall, tilted toward its normal
-/// ([`a_plane_grazing_a_far_wall_certifies_read_about_its_own_point`]),
-/// and a plane across the far folded strip (`implicit_chart_section.rs`),
-/// each of which refuses its tube when read in world coordinates.
+/// plane × wall doors certify these seven too, as they do a plane grazing
+/// the wall
+/// ([`a_plane_grazing_a_far_wall_certifies_read_about_its_own_point`]) and
+/// one across the far folded strip (`implicit_chart_section.rs`): no
+/// plane × wall row in the session box is red under
+/// `SSI_MARCH_MUTANT=world-coordinates`, and wall × wall ones are
+/// (`nurbs_nurbs_section.rs`).
 const SEVEN_ROWS: [(f64, f64); 7] = crate::shared::tol::FAR_ROWS;
 
 /// **The seven in-box rows certify, read about a point of their own**
@@ -6674,9 +6675,8 @@ fn the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is() {
 /// least ε at 900 m and `2e-12` at 990 m
 /// (`crate::shared::tol::ADMITTED_EPS`): re-posed, each
 /// certifies one branch whose carrier lies on both moved surfaces within
-/// 2ε. Read in world coordinates these rows refuse `TubeNotOneArc`,
-/// undecided, after about 30 s: red under
-/// `SSI_MARCH_MUTANT=world-coordinates`.
+/// 2ε. They certify read in world coordinates too, so this row holds the
+/// answer and not the re-posing.
 #[test]
 fn a_plane_grazing_a_far_wall_certifies_read_about_its_own_point() {
     let n = Vec3::new(-0.3, 1.0, 0.1);

@@ -5,13 +5,9 @@
 //! section is read about the pair's own point and written back
 //! (`geom_brep::ImplicitSection::read_about`, `geom_brep::Section::branch_about`),
 //! so each derives. Read in world coordinates the wall × wall section
-//! refuses from 520 m at the least ε (`TubeNotOneArc`, undecided), red under
+//! refuses from 300 m at the least ε (`TubeNotOneArc`, undecided), red under
 //! `SSI_MARCH_MUTANT=world-coordinates`. The plane × wall section derives
-//! in world coordinates too at these rows; the hazard its re-posing
-//! answers is measured on other poses at the same ε, in geom-brep's rows:
-//! a plane grazing a far wall, tilted toward the wall's normal, and a
-//! plane across the far folded strip refuse their tubes when read in
-//! world coordinates. These rows are geom-brep's far rows
+//! in world coordinates too at these rows, as at geom-brep's. These rows are geom-brep's far rows
 //! (`tests/shared/tol.rs`, `FAR_ROWS`), copied here: a test of another
 //! crate cannot reach that module.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

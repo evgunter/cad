@@ -19,7 +19,7 @@
 //! `6.25e4` m, spend none of the pcurve certificate's envelope on
 //! `u_ref·u_ref − 1`.
 //!
-//! At 1e-12 the `off = 600, l = 0.1, b = 1e-4` cell passes validation:
+//! At the least ε the `off = 600, l = 0.1, b = 1e-4` cell passes validation:
 //! the arc and its neighbour's crossing is their shared vertex, which
 //! the line's span reads in band at this width, and the segments' ends
 //! settle it. It refuses at the extrude's attachment gate instead

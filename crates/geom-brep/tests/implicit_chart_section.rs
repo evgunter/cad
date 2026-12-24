@@ -403,10 +403,9 @@ fn pair_section_components(
 /// (`crate::shared::tol::ADMITTED_EPS`): `plane_nurbs_ssi` and
 /// `pair_section` read whole each certify the two lines, the reading at a
 /// seed on each line ([`ImplicitSection::read_about`]) certifies that
-/// line, and each branch lies on both moved surfaces. Read in world
-/// coordinates every door refuses its tube (`TubeNotOneArc`, or
-/// `pair_section`'s accounting short of it), after about 4.5 s: red under
-/// `SSI_MARCH_MUTANT=world-coordinates`. The section read whole on the
+/// line, and each branch lies on both moved surfaces. They
+/// certify read in world coordinates too, so this row holds the answer and
+/// not the re-posing. The section read whole on the
 /// world operands is no door of these: only its march is read about the
 /// anchor, and its one-arc walk refuses here
 /// (`work/ssiarith/the-implicit-section-read-whole-certifies-a-far-pair-in-world-coordinates.md`).

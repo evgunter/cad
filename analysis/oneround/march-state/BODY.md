@@ -315,7 +315,20 @@ Three kernel changes that neither side had.
 - `m5_pr7_ssi::a_loop_past_the_step_budget_refuses_typed_at_the_wall` counts 2 refused rounds, as on this branch before the merge. Main's new text had 4.
 - `implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs` at the least ε refused undecided at an end in limb 3. It now spends its step budget: limb 2 reads 19 to 21 float spacings of the 10⁸ form at any number of samples. It costs 60 to 100 s there, against about 3 s at 1e-9, and is in the slow set. It is not main's placing of the root (the same with it switched off). The cause read is that main's limb 3 now places that end, so the section goes on to limb 2; this was not bisected.
 
-**Runs on this merge:** in progress; the results replace this line before it lands.
+**What `world-coordinates` still turns red.** Wall × wall does, inside the session box: the seven spline-pair rows, and topo's wall × wall row from 300 m. For plane × wall only the 1e8 m case does, which is outside the box. The grazing plane and the plane across the far folded strip, which refused in world coordinates before this merge, now certify there too, so no plane × wall row in the box shows a need for its re-posing. Which of main's changes did that was not bisected. The rows' docs say so, and earlier sections of this body that call those two rows red describe the heads before this merge.
+
+**Runs on this merge** (local, dev profile, `--profile ci`, on `f99bf9fccd`; what follows it is docs, the body and main merged again):
+
+| | 1e-9 | least ε (1.37e-12) | 1e-6 |
+|---|---|---|---|
+| The six listed rows | 6/6 | 6/6 | 5/6, main's filed `a_spline_ending_past_the_seam…` |
+| `ssi`, `contact`, `locus_certificate`, `pair_section::spline*`, the three section test files and topo's far-door file, slow rows included | 647/647 | 647/647 | 647/647 |
+| geom-brep and topo, fast set | 9,923/9,923 | not run | not run |
+
+- Mutants, of 12 rows: `moved-proof-rounds` reds 1, `a_proof_off_the_worlds_grid_or_pair_is_not_moved`; `world-coordinates` reds 5.
+- Not run: `pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height` (integration file), stopped past 33 minutes; the other crates' suites, the viewer's story and the doc gate.
+
+**Main merged again, at `a3dcbbe94e`:** one conflict, in the slow-set list's comments. On it, clippy over the workspace (all targets and features) and every gate pass; geom-brep and topo's fast set is 10,246/10,246 at 1e-9; and the far rows, the osculating node, the very large sphere and the `ssi::pose`, `ssi::boundary` and `locus_certificate` rows are 136/136 at the least ε. Main moved once more before landing; that merge is checked by clippy alone, over the workspace's every target.
 
 ## Local runs before this merge
 
