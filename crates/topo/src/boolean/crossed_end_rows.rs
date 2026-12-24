@@ -15,7 +15,7 @@
 
 use super::curved_lane_spline_rows::spline_sheet;
 use crate::Body;
-use crate::boolean::{Cell, GluedPairs, Operand};
+use crate::boolean::{BooleanError, Cell, GluedPairs, Operand};
 use crate::test_support_fixtures::{
     CylFrame, bezier_arc_sheet, brick, cone_cap, cyl_wall_sheet, domed_cube, mapped_cube, prism_z,
     seamless_drum, sphere_cap,
@@ -25,8 +25,13 @@ use geom_core::{Point3, Tol, Vec3};
 /// A point, and whether a margin decided `A`'s vertex there on `B`.
 type Landing = ([f64; 3], bool);
 
-/// Every identity `A`'s direction of the sweep placed a vertex of `a` by.
+/// [`swept`] of a pair the sweep reads.
 fn landings(a: &Body<f64>, b: &Body<f64>) -> Vec<Landing> {
+    swept(a, b).unwrap_or_else(|e| panic!("the sweep reads the pair: {e:?}"))
+}
+
+/// Every identity `A`'s direction of the sweep placed a vertex of `a` by.
+fn swept(a: &Body<f64>, b: &Body<f64>) -> Result<Vec<Landing>, BooleanError> {
     let (mut x, mut y) = (a.clone(), b.clone());
     let mut acc = super::ContactAcc::default();
     super::sweep_direction(
@@ -42,10 +47,10 @@ fn landings(a: &Body<f64>, b: &Body<f64>) -> Vec<Landing> {
         &mut Vec::new(),
         &crate::separating::OperandAxes::new(),
         Tol::witness(),
-    )
-    .unwrap_or_else(|e| panic!("the sweep reads the pair: {e:?}"));
+    )?;
     let (_, rows) = acc.finish();
-    rows.iter()
+    let landed = rows
+        .iter()
         .map(|row| {
             let (Operand::A, Cell::Vertex(w)) = row.cells[0] else {
                 panic!("the sweep places a vertex of A: {row:?}");
@@ -53,7 +58,8 @@ fn landings(a: &Body<f64>, b: &Body<f64>) -> Vec<Landing> {
             let p = x.resolve_vertex_point(w, crate::live::Proven);
             ([p.x, p.y, p.z], row.margin.is_some())
         })
-        .collect()
+        .collect();
+    Ok(landed)
 }
 
 /// `got` is `want`, in any order, each point within `1e-9`.
@@ -270,5 +276,115 @@ fn a_touch_and_a_boundary_landing_take_their_margin() {
             ([0.6, -0.8, 0.0], false),
             ([0.6, -0.8, 1.0], false),
         ],
+    );
+}
+
+/// The dips [`a_dip_within_the_band_is_never_two_crossings`] reads: half
+/// the band's zero, and ten times its escalation.
+fn dips() -> [f64; 2] {
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    [0.5 * band.zero(), 10.0 * band.escalate()]
+}
+
+/// **An edge that dips through a face by less than the band is never two
+/// crossings**, though its two roots stand far more than the band apart:
+/// each lane reads how deep the edge goes, and not the roots' chord. Such a
+/// dip is one coincidence, so a circle's is one touch, by a margin, and a
+/// lane with no arm for a touch refuses. Ten escalations deep it is two
+/// crossings, and nothing coincides. Red where two roots stand for a dip the
+/// band reads zero, and red where a crossing past it takes a margin.
+#[test]
+fn a_dip_within_the_band_is_never_two_crossings() {
+    let tol = Tol::witness();
+    let h = 0.5f64.sqrt();
+    // The tilted plane of `a_touch_and_a_boundary_landing_take_their_margin`,
+    // moved in along its normal by `dip`.
+    let tilted = |dip: f64| {
+        let map = |a: f64, b: f64, c: f64| {
+            let (a, b) = (2.0 * a - 1.0, 2.0 * b - 1.0);
+            let out = 1.0 + h * (a + c - dip);
+            let z = 1.0 + h * (c - a - dip);
+            Point3::new(0.6 * out - 0.8 * b, 0.8 * out + 0.6 * b, z)
+        };
+        swept(&drum(), &mapped_cube::<f64>(map, tol))
+    };
+    let rod = |dip: f64| {
+        let rod = brick((1.0 - dip, 3.0), (-3.0, 3.0), (0.25, 0.75), tol);
+        swept(&rod, &drum())
+    };
+    // The arc is `y = x(2 − x)`, its top at `(1, 1)`.
+    let lid = |dip: f64| {
+        let (sheet, _) = bezier_arc_sheet(1.0, 1.0, tol);
+        let lid = brick((-1.0, 3.0), (1.0 - dip, 3.0), (-1.0, 1.0), tol);
+        swept(&sheet, &lid)
+    };
+    let [within, past] = dips();
+
+    assert_landings(
+        "a circle within the band of a plane",
+        &tilted(within).unwrap(),
+        &[([0.6, 0.8, 1.0], true)],
+    );
+    let on_wall = rod(within);
+    assert!(
+        matches!(on_wall, Err(BooleanError::CurvedPierceUnsupported { .. })),
+        "a line within the band of a cylinder: {on_wall:?}"
+    );
+    let on_lid = lid(within);
+    assert!(
+        matches!(on_lid, Err(BooleanError::Escalated { .. })),
+        "a spline within the band of a plane: {on_lid:?}"
+    );
+
+    let (c, y) = (1.0 - past / h, 1.0 - past);
+    let s = (1.0 - c * c).sqrt();
+    assert_landings(
+        "a circle dipping through a plane",
+        &tilted(past).unwrap(),
+        &[s, -s].map(|s| ([0.6 * c - 0.8 * s, 0.8 * c + 0.6 * s, 1.0], false)),
+    );
+    let half = (1.0 - y * y).sqrt();
+    assert_landings(
+        "a line dipping through a cylinder",
+        &rod(past).unwrap(),
+        &crossings(&[(y, half), (y, -half)], (0.25, 0.75)),
+    );
+    // A searched root this shallow is placed to the band off the plane, not
+    // along it.
+    let on_lid = lid(past).unwrap();
+    let placed = |side: f64| {
+        on_lid.iter().any(|&([x, at, _], decided)| {
+            (x - 1.0) * side > 0.0 && (at - y).abs() < within && !decided
+        })
+    };
+    assert!(
+        on_lid.len() == 2 && placed(1.0) && placed(-1.0),
+        "a spline dipping through a plane: {on_lid:?}"
+    );
+}
+
+/// [`a_dip_within_the_band_is_never_two_crossings`], for a line through the
+/// top of the dome of [`a_crossing_of_a_spline_face_takes_no_margin`]:
+/// `z = 1.1 − (x − ½)²·⅖` along `y = ½`.
+#[test]
+fn a_dip_within_the_band_of_a_spline_face_is_never_two_crossings() {
+    let tol = Tol::witness();
+    let post = |dip: f64| {
+        let post = brick((-1.0, 2.0), (-1.0, 0.5), (1.1 - dip, 3.0), tol);
+        swept(&post, &domed_cube().0)
+    };
+    // The box walk isolates two roots this near a touch only well past the
+    // band.
+    let ([within, _], past) = (dips(), 1e-4_f64);
+    let on_dome = post(within);
+    assert!(
+        matches!(on_dome, Err(BooleanError::SplineCrossingUnsettled { .. })),
+        "a line within the band of a spline face: {on_dome:?}"
+    );
+    let half = (2.5 * past).sqrt();
+    assert_landings(
+        "a line dipping through a spline face",
+        &post(past).unwrap(),
+        &[half, -half].map(|s| ([0.5 + s, 0.5, 1.1 - past], false)),
     );
 }

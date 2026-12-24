@@ -166,15 +166,14 @@ fn drum_less(tool: &AtRestBody<f64>) -> BooleanBody<f64> {
     )
 }
 
-/// **A crossing on a curved edge or a curved face is no vertex identity
-/// either**: the piece past the crossing is read against the same face
-/// again, for the edge's other crossing, and starts at the vertex the
-/// crossing minted. A brick side at `x = 0.6` crosses each rim of the unit
-/// drum twice, at `y = ±0.8`; a brick inside the drum's height sends four
-/// straight edges through its wall. Red where the piece's end is decided
-/// against the face that minted it: one row for each crossing.
+/// **A crossing of a curved edge is no vertex identity either**: the piece
+/// past it is read against the same face again, for the edge's other
+/// crossing, and starts at the vertex the crossing minted. A brick side at
+/// `x = 0.6` crosses each rim of the unit drum twice, at `y = ±0.8`. Red
+/// where the piece's end is decided against the face that minted it: one row
+/// for each crossing.
 #[test]
-fn a_crossing_read_twice_emits_no_vertex_fusion() {
+fn a_curved_edges_crossing_emits_no_vertex_fusion() {
     let side = box_of(
         (0.6, 2.0),
         (-2.0, 2.0),
@@ -186,7 +185,13 @@ fn a_crossing_read_twice_emits_no_vertex_fusion() {
     for (y, z) in [(-0.8, 0.0), (0.8, 0.0), (-0.8, 1.0), (0.8, 1.0)] {
         vertex_at(&r.body, [0.6, y, z]);
     }
+}
 
+/// [`a_curved_edges_crossing_emits_no_vertex_fusion`], of a curved face: a
+/// brick inside the drum's height sends four straight edges through its
+/// wall.
+#[test]
+fn a_curved_faces_crossing_emits_no_vertex_fusion() {
     let slot = box_of((0.0, 2.0), (-0.6, 0.6), (0.25, 0.75), "a slot in the wall");
     let r = drum_less(&slot);
     assert!(fusions(&r).is_empty(), "{:?}", r.coincidences);
