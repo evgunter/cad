@@ -2140,7 +2140,8 @@ FAMILIES: dict[str, str] = {
 #: Rust, so no Python value is ever one of these. The naming table and
 #: its provenance payloads (`NameTable`, `SeatingRefusal`,
 #: `DuplicateName`, `EntityNamed`, `KindMismatch`, `ShortTie`,
-#: `ProfileEdgeRef`, `ProfileVertexRef`, `edge_name`, `face_name` —
+#: `ProfileEdgeRef`, `ProfileVertexRef`, `RegionRef`, `edge_name`,
+#: `face_name` —
 #: key-to-name inversions with no key to invert), the declared-contact
 #: interior (`ContactPair`, `ContactRefusal`,
 #: `ContactRecords` — `ContactRecords` is behind
@@ -3418,6 +3419,14 @@ NOT_BOUND = {
     "ConstructedLoop": INTERIOR,
     "ProfileProgram": INTERIOR,
     "ProfileVertexRef": INTERIOR,
+    # Which region of a profile a cap's name says it closes: provenance
+    # inside a name, as `ProfileVertexRef` is.
+    "RegionRef": INTERIOR,
+    # Test doors behind `pncad`'s `test-support` feature: a cap's role
+    # and region, for a suite that spells a name without evaluating. The
+    # wheel is never built with it.
+    "cap_role": INTERIOR,
+    "swept_region": INTERIOR,
     "ProgramArcData": INTERIOR,
     "ProgramStep": INTERIOR,
     "ProgramTarget": INTERIOR,
