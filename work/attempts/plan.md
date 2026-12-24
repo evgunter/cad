@@ -28,7 +28,7 @@ The band reading and the one-sided test both edit `solid_contain`'s `edge_meets`
 1. `attempts/ladder-sites`, part 2 of the kept rungs (part 1 landed as PR 10501).
 2. `attempts/band-reading` (PR 10504), then `attempts/curved-edge-sign`.
 3. `attempts/pair-walk` (PR 10503), then `attempts/on-demand` (PR 10525): a ray's vertices and edge ends, read only where the count reaches them.
-4. `attempts/found-roads` and `attempts/link-readings`, each on its own.
+4. `attempts/meet-records-its-answer`, which replaces `attempts/found-roads` (PR 10859), and `attempts/link-readings`, each on its own.
 
 ### Then, in order
 

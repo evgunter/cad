@@ -286,3 +286,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-24, 22:45Z
 
 - **PR 10503's fix pass is in** (d31a1668f0 pushed): all eleven items answered, 1,600 draws with none parted, and 45 leaves of the pocket cut certify with every member checked on its witness's record. The pass is large and brings a mechanism of its own (`k_stats::leave_once`: a frame holds a shared reading once), so it gets one more review, of the pass alone, on the head with PR 10725 merged.
+
+2026-12-24, 23:00Z
+
+- **PR 10859 is to be replaced by a smaller change**, found by its own lane: `curve_pair::meet` keeps its route off the record and records its answer, as topo's census does already (ledger row F54). On the review's draw it leaves 0 parted boxes at four seeds, where main leaves 28, 17 and 36 at three of them and PR 10859 leaves 2, 1 and 1; as many boxes answer. PR 10859's review is stopped, and the PR closes once topo, sweep and editor-core pass on the new change.
+- What it gives up is a guard: an undecided reading that `meet` passes over in silence shows today as a parted leaf, and would then certify. So the unit owes a list of every such place, and a check of the answers, not the records, at the members of boxes that answer. Branch: `attempts/meet-records-its-answer`, off main.
