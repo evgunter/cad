@@ -369,7 +369,7 @@ fn a_dip_within_the_band_is_never_two_crossings() {
     );
     let on_lid = lid(within);
     assert!(
-        matches!(on_lid, Err(BooleanError::Escalated { .. })),
+        matches!(on_lid, Err(BooleanError::Escalated(..))),
         "a spline within the band of a plane: {on_lid:?}"
     );
 

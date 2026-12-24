@@ -1020,10 +1020,7 @@ pub(crate) const EXTENT_LEVER: &str =
 
 /// The Boolean's refusal of a loop whose turn is not read.
 pub(super) fn loop_turn_refused(unread: crate::LoopTurnUnread) -> super::BooleanError {
-    super::BooleanError::Escalated {
-        decision: BooleanDecision::LoopTurn(unread.why),
-        diag: unread.gap,
-    }
+    Asked::new(BooleanDecision::LoopTurn(unread.why), unread.gap).raise()
 }
 
 /// **Which of the kernel's own checks escalated**
@@ -1318,16 +1315,26 @@ pub(super) trait MarginQuestion: core::ops::Deref<Target = Indeterminate> {
     fn coincidence(&self) -> Coincide;
 }
 
-/// **A question and the undecided reading it is asked of.** Only the maps
-/// below pair the two, each a total function of what a lower door or a pass
+/// **A question and the undecided reading it is asked of**, as
+/// [`BooleanError::Escalated`](super::BooleanError::Escalated) and
+/// [`BooleanError::CurvedPierceEscalated`](super::BooleanError::CurvedPierceEscalated)
+/// hold it. Only the maps of this module pair the two, each a total function of what a lower door or a pass
 /// of the Boolean refused with, so a site that holds one can say where the
 /// refusal stands and not which question it asks. The refusals of a
 /// crossing reading hold their reading erased, and what fills them is the
 /// code that refuses: the question follows from the variant.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Asked {
+pub struct Asked {
     decision: BooleanDecision,
     diag: Indeterminate,
+}
+
+impl core::ops::Deref for Asked {
+    type Target = Indeterminate;
+
+    fn deref(&self) -> &Indeterminate {
+        &self.diag
+    }
 }
 
 impl Asked {
@@ -1339,12 +1346,28 @@ impl Asked {
         Self::new(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag)
     }
 
+    /// The question.
+    #[must_use]
+    pub const fn decision(&self) -> BooleanDecision {
+        self.decision
+    }
+
+    /// The reading that came out in band.
+    #[must_use]
+    pub const fn reading(&self) -> Indeterminate {
+        self.diag
+    }
+
+    /// A question and a reading paired by hand, for a row that compares or
+    /// renders a refusal without running the operation that raises it.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(super) const fn fixture(decision: BooleanDecision, diag: Indeterminate) -> Self {
+        Self::new(decision, diag)
+    }
+
     /// The refusal, naming no edge.
     pub(super) const fn raise(self) -> super::BooleanError {
-        super::BooleanError::Escalated {
-            decision: self.decision,
-            diag: self.diag,
-        }
+        super::BooleanError::Escalated(self)
     }
 
     /// The refusal, at the edge of `operand` and the other's face it was
@@ -1359,8 +1382,7 @@ impl Asked {
             operand,
             face,
             edge,
-            decision: self.decision,
-            diag: self.diag,
+            asked: self,
         }
     }
 
@@ -3544,7 +3566,7 @@ pub(in crate::boolean) mod tests {
                 MarginDiag::INVALID,
             ] {
                 let diag = diag_of(margin);
-                let text = BooleanError::Escalated { decision, diag }
+                let text = BooleanError::escalated_on(decision, diag)
                     .render(geom_brep::recourse::Reading::Build);
                 let label = format!("{decision:?} at {margin}");
                 let problems = short_of_the_guard(&text, &[]);
@@ -3660,7 +3682,7 @@ pub(in crate::boolean) mod tests {
                 };
                 let text = format!(
                     "{WRAPPER} {}",
-                    BooleanError::Escalated { decision, diag }
+                    BooleanError::escalated_on(decision, diag)
                         .render(geom_brep::recourse::Reading::Build)
                 );
                 let words = text.split_whitespace().count();
@@ -3782,13 +3804,13 @@ pub(in crate::boolean) mod tests {
             Some(crate::boolean::ContainDecision::Carrier),
             "the carrier rung names itself"
         );
-        let text = BooleanError::Escalated {
-            decision: BooleanDecision::Containment {
+        let text = BooleanError::escalated_on(
+            BooleanDecision::Containment {
                 decision,
                 escalation,
             },
             diag,
-        }
+        )
         .render(geom_brep::recourse::Reading::Build);
         assert!(
             text.ends_with(
@@ -3907,10 +3929,7 @@ pub(in crate::boolean) mod tests {
             .render(geom_brep::recourse::Reading::Build);
             let boolean = crate::boolean::reduce::plane_refused::<f64>(
                 why,
-                |diag| BooleanError::Escalated {
-                    decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
-                    diag,
-                },
+                |margin| Asked::of_plane_pose(margin, DeclarationRead::Moot),
                 || panic!("{why:?}: a plane window with a margin reads as the frontier"),
             )
             .expect_err("the map refuses every window")
@@ -4064,12 +4083,12 @@ pub(in crate::boolean) mod tests {
             geom_core::Tol::witness(),
         )
         .expect_err("the bent neighbours are too flat to call");
-        let BooleanError::Escalated { decision, diag } = err else {
+        let Some((decision, diag)) = err.escalated() else {
             panic!("the gate escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::Neighbours(PlaneRung::Parallel));
         let text =
-            BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
+            BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
         let problems = short_of_the_guard(&text, &[]);
         assert!(problems.is_empty(), "{problems:?}: {text}");
         assert!(
@@ -4253,10 +4272,7 @@ pub(in crate::boolean) mod tests {
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::Neighbours(PlaneRung::Parallel),
-                    ..
-                }
+                BooleanError::Escalated(asked) if matches!(asked.decision(), BooleanDecision::Neighbours(PlaneRung::Parallel))
             ),
             "the bend reads in band over the arc's diameter: {err:?}"
         );

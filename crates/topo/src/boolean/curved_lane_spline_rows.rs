@@ -467,7 +467,11 @@ fn an_uncovered_spline_touching_a_wall_escalates() {
     let (a, _, edge) = spline_sheet(TANGENT, [1.0; 3], -Vec3::unit_y());
     let (b, _) = tangent_wall();
     match sweep_a(&a, &b) {
-        Err(BooleanError::CurvedPierceEscalated { edge: e, diag, .. }) => {
+        Err(BooleanError::CurvedPierceEscalated {
+            edge: e,
+            asked: diag,
+            ..
+        }) => {
             assert_eq!(e, edge, "located at the spline");
             assert_eq!(
                 diag.predicate,

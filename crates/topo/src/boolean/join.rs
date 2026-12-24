@@ -2119,7 +2119,7 @@ fn along_sign<T: Decide>(
 /// straddling the band's edge), which stops it.
 fn kept(e: BooleanError) -> Undecided<Box<BooleanError>> {
     match &e {
-        BooleanError::Escalated { diag, .. } => Undecided::of(*diag).map(|_| Box::new(e)),
+        BooleanError::Escalated(diag) => Undecided::of(*diag).map(|_| Box::new(e)),
         _ => Undecided::Aborts(Box::new(e)),
     }
 }
@@ -6802,13 +6802,10 @@ mod self_check_rows {
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::LoopTurn(crate::LoopTurnWhy::Together(
+                BooleanError::Escalated(asked) if matches!(asked.decision(), BooleanDecision::LoopTurn(crate::LoopTurnWhy::Together(
                         [crate::LoopTurnEdge::Edge(_), crate::LoopTurnEdge::Closing]
                             | [crate::LoopTurnEdge::Closing, crate::LoopTurnEdge::Edge(_)]
-                    )),
-                    ..
-                }
+                    )))
             ),
             "{err:?}"
         );
@@ -7240,10 +7237,11 @@ mod folded_run_rows {
     /// edges near each other, or, where `crosses`, the kernel's own defect.
     fn unread(r: &Result<Halves, BooleanError>, crosses: bool) -> bool {
         match r {
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::LoopTurn(why),
-                ..
-            }) => crosses == (*why == crate::LoopTurnWhy::Crosses),
+            Err(BooleanError::Escalated(asked))
+                if let BooleanDecision::LoopTurn(why) = asked.decision() =>
+            {
+                crosses == (why == crate::LoopTurnWhy::Crosses)
+            }
             _ => false,
         }
     }
@@ -8663,7 +8661,7 @@ mod first_pair_rows {
     }
 
     fn escalates_nearest(got: &Result<Option<(Slot, Slot)>, BooleanError>) -> bool {
-        matches!(got, Err(BooleanError::Escalated { diag, .. })
+        matches!(got, Err(BooleanError::Escalated(diag))
             if diag.predicate == Some(GermJoinRead::Nearest.erased()))
     }
 
@@ -8704,7 +8702,7 @@ mod first_pair_rows {
         ]);
         let got = first_pair(poisoned, band);
         assert!(
-            matches!(&got, Err(BooleanError::Escalated { diag, .. }) if diag.margin.is_invalid()),
+            matches!(&got, Err(BooleanError::Escalated(diag)) if diag.margin.is_invalid()),
             "a poisoned entry dropped escalates: {got:?}"
         );
     }
@@ -8765,7 +8763,7 @@ mod first_pair_rows {
         poisoned[2].1.chord = f64::NAN;
         let got = first_pair(by_germ(poisoned), band);
         assert!(
-            matches!(&got, Err(BooleanError::Escalated { diag, .. }) if diag.margin.is_invalid()),
+            matches!(&got, Err(BooleanError::Escalated(diag)) if diag.margin.is_invalid()),
             "a poisoned chord escalates: {got:?}"
         );
     }
@@ -9298,10 +9296,7 @@ mod of_join_rows {
         };
         assert!(matches!(
             of_join(end(SectionEndReading::OnPlane)),
-            BooleanError::Escalated {
-                decision: BooleanDecision::EdgeOnFaces,
-                diag: d,
-            } if d == diag()
+            BooleanError::Escalated(d) if matches!(d.decision(), BooleanDecision::EdgeOnFaces) && d.reading() == diag()
         ));
         let joins = |refusal: JoinError| {
             let kept = format!("{refusal:?}");
@@ -9768,11 +9763,14 @@ mod cone_apex_plane_interval_rows {
                 );
                 let read = match got {
                     Ok(_) => Plane,
-                    Err(BooleanError::Escalated {
-                        decision:
-                            BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
-                        ..
-                    }) => NappeUnread,
+                    Err(BooleanError::Escalated(asked))
+                        if matches!(
+                            asked.decision(),
+                            BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot)
+                        ) =>
+                    {
+                        NappeUnread
+                    }
                     Err(BooleanError::JoinDesync { .. }) => NoPlane,
                     Err(e) => panic!("pi/2 - h = {off:e}, w = {w:e}: {e:?}"),
                 };

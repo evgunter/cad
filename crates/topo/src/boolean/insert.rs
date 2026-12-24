@@ -4227,10 +4227,7 @@ mod tests {
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::SelfCheck(SelfCheck::GermLine),
-                    ..
-                }
+                BooleanError::Escalated(asked) if matches!(asked.decision(), BooleanDecision::SelfCheck(SelfCheck::GermLine))
             ),
             "{err:?}"
         );
@@ -4846,10 +4843,7 @@ mod tests {
                         tie(sign),
                         band
                     ),
-                    Err(BooleanError::Escalated {
-                        decision: super::super::BooleanDecision::Coincidence(Coincide::Sectors, _),
-                        ..
-                    })
+                    Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), super::super::BooleanDecision::Coincidence(Coincide::Sectors, _))
                 ),
                 "a tie that {what} refuses"
             );

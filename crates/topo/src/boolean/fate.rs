@@ -2099,13 +2099,10 @@ mod tests {
         assert!(
             matches!(
                 err,
-                CutError::Refused(BooleanError::Escalated {
-                    decision: BooleanDecision::LoopTurn(crate::LoopTurnWhy::Together([
+                CutError::Refused(BooleanError::Escalated(asked)) if matches!(asked.decision(), BooleanDecision::LoopTurn(crate::LoopTurnWhy::Together([
                         crate::LoopTurnEdge::Closing,
                         crate::LoopTurnEdge::Closing,
-                    ])),
-                    ..
-                })
+                    ])))
             ),
             "{err:?}"
         );
@@ -2207,10 +2204,11 @@ mod corner_bounds_rows {
     /// The straddle a corner refuses with, under `name`.
     fn straddles(got: Result<Holds, BooleanError>, name: geom_core::Predicate) {
         match got {
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::Coincidence(..),
-                diag,
-            }) => assert_eq!(diag.predicate, Some(name)),
+            Err(BooleanError::Escalated(diag))
+                if matches!(diag.decision(), BooleanDecision::Coincidence(..)) =>
+            {
+                assert_eq!(diag.predicate, Some(name))
+            }
             other => panic!("the corner refuses with {name}, got {other:?}"),
         }
     }
@@ -2663,10 +2661,7 @@ mod bisector_rows {
         assert!(
             matches!(
                 bisector(&sector(3e-7), band),
-                Err(BooleanError::Escalated {
-                    decision: crate::boolean::BooleanDecision::Coincidence(..),
-                    ..
-                })
+                Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), crate::boolean::BooleanDecision::Coincidence(..))
             ),
             "3e-7 short of a half-turn: in band at the nearer reach"
         );
@@ -2830,7 +2825,7 @@ mod tip_count_rows {
                 gap: SlitFaceGap::TipUnread,
                 ..
             }) => Err(None),
-            Err(BooleanError::Escalated { diag, .. })
+            Err(BooleanError::Escalated(diag))
                 if diag.predicate == Some(super::FateRead::Corner.erased()) =>
             {
                 Err(Some(match diag.margin.diagnostic_f64_for_error_text() {

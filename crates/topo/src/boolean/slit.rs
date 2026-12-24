@@ -1984,7 +1984,7 @@ fn holding<T: crate::props::AtRestPolicy>(
     // in it.
     let crossed_only = !names.ends && !names.record;
     let unplaced = |read: BooleanError| match read {
-        BooleanError::Escalated { .. }
+        BooleanError::Escalated(..)
         | BooleanError::EdgeInFace {
             gap: EdgeInFaceGap::Unread(_),
             ..
@@ -2751,7 +2751,7 @@ mod torus_rows {
         assert!(
             matches!(
                 &read,
-                Err(crate::boolean::BooleanError::Escalated { diag, .. })
+                Err(crate::boolean::BooleanError::Escalated(diag))
                     if geom_core::test_support::escalated(
                         diag,
                         geom_brep::SectionLimbRead::HullValue,
@@ -6190,7 +6190,7 @@ mod curved_carrier_rows {
     #[test]
     fn an_undecided_spiric_reading_escalates() {
         let escalated = |r: &Result<Placed, crate::boolean::BooleanError>| {
-            matches!(r, Err(crate::boolean::BooleanError::Escalated { .. }))
+            matches!(r, Err(crate::boolean::BooleanError::Escalated(..)))
         };
         let b = band();
         let wall = |offset: f64, big: f64, small: f64| geom::Surface::Cylinder {
@@ -6286,14 +6286,16 @@ mod piece_rung_rows {
             face: FaceKey::default(),
             gap: EdgeInFaceGap::Unread(why),
         };
-        let in_band = || BooleanError::Escalated {
-            decision: super::BooleanDecision::VertexOnVertex,
-            diag: geom_core::Indeterminate {
-                margin: geom_core::MarginDiag::value(5e-9),
-                band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
-                terminal_sliver: false,
-            },
+        let in_band = || {
+            BooleanError::escalated_on(
+                super::BooleanDecision::VertexOnVertex,
+                geom_core::Indeterminate {
+                    margin: geom_core::MarginDiag::value(5e-9),
+                    band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
+                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                    terminal_sliver: false,
+                },
+            )
         };
         let got = pieces_hold(
             [
@@ -6353,10 +6355,7 @@ mod parting_order_rows {
     fn is_escalated(r: &Result<bool, BooleanError>) -> bool {
         matches!(
             r,
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::PartingOrder,
-                ..
-            })
+            Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), BooleanDecision::PartingOrder)
         )
     }
 

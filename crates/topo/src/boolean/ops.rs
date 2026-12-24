@@ -2047,9 +2047,9 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
 fn cut_in_made<C>(made: Result<C, BooleanError>) -> Result<Result<C, BooleanError>, BooleanError> {
     match made {
         Ok(cut) => Ok(Ok(cut)),
-        Err(
-            e @ (BooleanError::Escalated { .. } | BooleanError::ClassificationInvariant { .. }),
-        ) => Err(e),
+        Err(e @ (BooleanError::Escalated(..) | BooleanError::ClassificationInvariant { .. })) => {
+            Err(e)
+        }
         Err(e) => Ok(Err(e)),
     }
 }
@@ -11214,14 +11214,15 @@ mod tests {
             .enumerate()
         {
             match worded(got) {
-                Err(Ok(BooleanError::Escalated {
-                    decision: BooleanDecision::SeamJet,
-                    diag,
-                })) => assert_eq!(
-                    diag.predicate,
-                    Some(geom_brep::WedgeRead::SecondOrder.erased()),
-                    "order {order}: the escalation is the station's sagitta"
-                ),
+                Err(Ok(BooleanError::Escalated(diag)))
+                    if matches!(diag.decision(), BooleanDecision::SeamJet) =>
+                {
+                    assert_eq!(
+                        diag.predicate,
+                        Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                        "order {order}: the escalation is the station's sagitta"
+                    )
+                }
                 other => panic!("order {order}: an in-band bend must refuse typed, got {other:?}"),
             }
         }
@@ -11240,10 +11241,7 @@ mod tests {
             assert!(
                 matches!(
                     got,
-                    Err(Ok(BooleanError::Escalated {
-                        decision: BooleanDecision::LeverArm(LeverArm::Seam),
-                        ..
-                    }))
+                    Err(Ok(BooleanError::Escalated(asked))) if matches!(asked.decision(), BooleanDecision::LeverArm(LeverArm::Seam))
                 ),
                 "an in-band arm is the seam lever's refusal, got {got:?}"
             );
@@ -11481,10 +11479,7 @@ mod tests {
             assert!(
                 matches!(
                     worded(got),
-                    Err(Ok(BooleanError::Escalated {
-                        decision: BooleanDecision::SeamWedge,
-                        ..
-                    }))
+                    Err(Ok(BooleanError::Escalated(asked))) if matches!(asked.decision(), BooleanDecision::SeamWedge)
                 ),
                 "order {order}: the in-band wedge refuses as the seam's wedge, got {got:?}"
             );
@@ -11741,10 +11736,7 @@ mod tests {
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::EdgeOnFaces,
-                    diag,
-                } if diag == in_band
+                BooleanError::Escalated(diag) if matches!(diag.decision(), BooleanDecision::EdgeOnFaces) && diag.reading() == in_band
             ),
             "a line chord read in band of its face is the edge's reading: {err:?}"
         );

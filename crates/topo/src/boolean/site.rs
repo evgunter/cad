@@ -399,7 +399,7 @@ macro_rules! each_cited {
             // whole, and no entity.
             BooleanError::Band(_)
             | BooleanError::CurvedSectorSideUnsupported { .. }
-            | BooleanError::Escalated { .. }
+            | BooleanError::Escalated(..)
             | BooleanError::SeamUnspanned { .. }
             | BooleanError::TangencyUnsupported
             | BooleanError::InvalidInput { .. }

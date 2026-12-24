@@ -203,7 +203,7 @@ fn refuses_its_departure(pose: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, o
             "b ∖ a" => topo::subtract(b, a, tol),
             _ => unreachable!("an op of the six"),
         };
-        let refused = matches!(&out, Err(BooleanError::Escalated { .. }))
+        let refused = matches!(&out, Err(BooleanError::Escalated(..)))
             && format!("{out:?}").contains(topo::SectorPairRead::FaceDeparture.key());
         assert!(
             refused,

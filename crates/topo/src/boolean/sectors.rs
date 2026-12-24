@@ -3765,12 +3765,16 @@ pub(super) fn charge_clears<T: Decide>(
         Err(
             refused @ (BooleanError::CurvedSectorSideUnsupported { .. }
             | BooleanError::PierceLeverUnread { .. }
-            | BooleanError::ClassificationInvariant { .. }
-            | BooleanError::Escalated {
-                decision: BooleanDecision::PierceCurvature,
-                ..
-            }),
+            | BooleanError::ClassificationInvariant { .. }),
         ) => Err(refused),
+        Err(refused)
+            if matches!(
+                refused.escalated(),
+                Some((BooleanDecision::PierceCurvature, _))
+            ) =>
+        {
+            Err(refused)
+        }
         _ => Ok(()),
     }
 }
@@ -4590,10 +4594,7 @@ mod tests {
         assert!(
             matches!(
                 bisector_zero_refusal(on, band),
-                BooleanError::Escalated {
-                    decision: BooleanDecision::BisectorSide,
-                    ..
-                }
+                BooleanError::Escalated(asked) if matches!(asked.decision(), BooleanDecision::BisectorSide)
             ),
             "refused as the bisector's side"
         );
@@ -4668,10 +4669,7 @@ mod tests {
         assert!(
             matches!(
                 &over,
-                Err(BooleanError::Escalated {
-                    decision: BooleanDecision::Coincidence(Coincide::CornerCrossing, _),
-                    diag,
-                }) if diag.predicate == Some(FanRead::Parallel.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), BooleanDecision::Coincidence(Coincide::CornerCrossing, _)) && diag.predicate == Some(FanRead::Parallel.erased())
             ),
             "overlapping, the corner's tilt: {over:?}"
         );
@@ -4782,11 +4780,11 @@ mod tests {
             b,
         )
         .expect_err("an in-band direction escalates");
-        let BooleanError::Escalated { decision, diag } = &err else {
+        let Some((decision, diag)) = err.escalated() else {
             panic!("an escalation: {err:?}");
         };
         assert_eq!(
-            *decision,
+            decision,
             BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
         );
         assert_eq!(diag.predicate, Some(WithinSectorRead::Within.erased()));
@@ -4879,11 +4877,11 @@ mod tests {
                 b,
             )
             .expect_err("in band");
-            let BooleanError::Escalated { decision, diag } = &err else {
+            let Some((decision, diag)) = err.escalated() else {
                 panic!("{which:?}: an escalation: {err:?}");
             };
             assert_eq!(
-                *decision,
+                decision,
                 BooleanDecision::Coincidence(which, DeclarationRead::Moot),
                 "the caller's coincidence"
             );
@@ -4970,10 +4968,10 @@ mod tests {
         for arm in [(z + e) / 2.0, 0.5 * z] {
             let err = direction_sense(u, u, geom_core::test_support::fixture_lever(arm), b)
                 .expect_err("a short arm refuses");
-            let BooleanError::Escalated { decision, diag } = &err else {
+            let Some((decision, diag)) = err.escalated() else {
                 panic!("{arm:e}: an escalation: {err:?}");
             };
-            assert_eq!(*decision, BooleanDecision::DirectionSense, "{arm:e}");
+            assert_eq!(decision, BooleanDecision::DirectionSense, "{arm:e}");
             assert_eq!(
                 diag.predicate,
                 Some(GermOrderRead::Sense.erased()),
@@ -5025,7 +5023,7 @@ mod tests {
             let err = direction_sense(u, u, geom_core::test_support::fixture_lever(arm), b)
                 .expect_err("a short arm refuses");
             let log = bracket.finish();
-            let BooleanError::Escalated { diag, .. } = err else {
+            let BooleanError::Escalated(diag) = err else {
                 panic!("{arm:e}: an escalation: {err:?}");
             };
             assert_eq!(
@@ -5275,11 +5273,11 @@ mod tests {
                     usize::from(inside),
                     "{what}: the pair's records"
                 ),
-                Err(BooleanError::Escalated {
-                    decision:
-                        BooleanDecision::Coincidence(Coincide::Sectors | Coincide::SectorSide, _),
-                    ..
-                }) => {}
+                Err(BooleanError::Escalated(asked))
+                    if matches!(
+                        asked.decision(),
+                        BooleanDecision::Coincidence(Coincide::Sectors | Coincide::SectorSide, _)
+                    ) => {}
                 Err(e) => panic!("{what}: refused untyped: {e:?}"),
             }
         }
@@ -5790,10 +5788,11 @@ mod tests {
                                     "On, but a point leaves the band: {what}"
                                 );
                             }
-                            Err(BooleanError::Escalated {
-                                decision: BooleanDecision::ConicBend,
-                                ..
-                            }) => refused += 1,
+                            Err(BooleanError::Escalated(asked))
+                                if matches!(asked.decision(), BooleanDecision::ConicBend) =>
+                            {
+                                refused += 1
+                            }
                             other => panic!("{what}: {other:?}"),
                         }
                     }
@@ -5865,10 +5864,7 @@ mod tests {
         let conic_bend = |r: &Result<SideCode, BooleanError>| {
             matches!(
                 r,
-                Err(BooleanError::Escalated {
-                    decision: BooleanDecision::ConicBend,
-                    ..
-                })
+                Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), BooleanDecision::ConicBend)
             )
         };
         let (dir, reach) = quarter_arc(Vec3::new(0.0, 0.0, 1.0));
@@ -5970,7 +5966,7 @@ mod tests {
     #[test]
     fn the_charge_resolves_the_slope_against_the_band_at_every_radius() {
         let charge_escalated = |r: Result<SideCode, BooleanError>| {
-            matches!(r, Err(BooleanError::Escalated { diag, .. })
+            matches!(r, Err(BooleanError::Escalated(diag))
                 if diag.predicate == Some(BoundSideRead::SectorSideCurved.erased()))
         };
         let b = band();
@@ -6239,7 +6235,7 @@ mod tests {
             b,
         )
         .expect_err("an in-band sagitta escalates the reading");
-        let BooleanError::Escalated { decision, diag } = err else {
+        let Some((decision, diag)) = err.escalated() else {
             panic!("the reading escalates: {err:?}");
         };
         assert_eq!(
@@ -6254,7 +6250,7 @@ mod tests {
             Some(geom_brep::EntersRead::SectorOrder2.erased())
         );
         let text =
-            BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
+            BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
         assert!(
             text.starts_with(
                 "which way a face of one solid curves away from a face of the other that it \
@@ -6312,7 +6308,7 @@ mod tests {
             b,
         )
         .expect_err("an in-band extent escalates the arm gate");
-        let BooleanError::Escalated { decision, diag } = err else {
+        let Some((decision, diag)) = err.escalated() else {
             panic!("the arm gate escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::LeverArm(LeverArm::SectorSide));
@@ -6327,7 +6323,7 @@ mod tests {
             })
         );
         let text =
-            BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
+            BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
         assert_eq!(recourse_markers(&text), 1, "{text}");
         assert!(
             subjectless_escalations(&text).is_empty() && stage_prefixes(&text, &[]).is_empty(),
@@ -6389,11 +6385,8 @@ mod tests {
         );
         assert!(
             matches!(
-                err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::LeverArm(LeverArm::SectorSide),
-                    ..
-                }
+                err.escalated(),
+                Some((BooleanDecision::LeverArm(LeverArm::SectorSide), _))
             ) && text.contains(&format!("margin {quoted:e} lies within the zero band"))
                 && text.ends_with(&ending)
                 && !text.contains("kernel bug"),
@@ -6411,7 +6404,7 @@ mod tests {
             b,
         )
         .expect_err("an in-band extent escalates the arm gate");
-        let BooleanError::Escalated { decision, diag } = err else {
+        let Some((decision, diag)) = err.escalated() else {
             panic!("the arm gate escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::LeverArm(LeverArm::SectorSide));
@@ -6420,7 +6413,7 @@ mod tests {
             Some(geom_brep::EntersRead::EntersArm.erased())
         );
         let text =
-            BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
+            BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
         assert!(
             text.contains(&format!("margin {mid:e} lies inside the ambiguity band")),
             "{text}"
@@ -6450,13 +6443,10 @@ mod tests {
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::Coincidence(
+                BooleanError::Escalated(asked) if matches!(asked.decision(), BooleanDecision::Coincidence(
                         Coincide::SectorSide,
                         DeclarationRead::Moot
-                    ),
-                    ..
-                }
+                    ))
             ),
             "{err:?}"
         );
@@ -6760,7 +6750,7 @@ mod tests {
         assert_eq!(run(0.5).unwrap(), SideCode::Out);
         let inband_arm = (b.zero() * b.escalate()).sqrt().sqrt();
         match run(inband_arm) {
-            Err(BooleanError::Escalated { diag, .. }) => {
+            Err(BooleanError::Escalated(diag)) => {
                 assert_eq!(
                     diag.predicate,
                     Some(geom_brep::EntersRead::SectorOrder2.erased())
@@ -6784,7 +6774,7 @@ mod tests {
         assert!(
             matches!(
                 lump_at(toward(x), short_then_long.clone(), 0.5),
-                Err(BooleanError::Escalated { .. })
+                Err(BooleanError::Escalated(..))
             ),
             "the bound along +x reads its own side's run, in band"
         );
@@ -6827,7 +6817,7 @@ mod tests {
         assert!(
             matches!(
                 lump(sides([apart, apart]), 0.5),
-                Err(BooleanError::Escalated { .. })
+                Err(BooleanError::Escalated(..))
             ),
             "a run whose near end is in band escalates however long its far end"
         );
@@ -7066,11 +7056,10 @@ mod tests {
         assert!(
             matches!(
                 side_code(dir, bound, normal, within, b),
-                Err(BooleanError::CurvedSectorSideUnsupported { .. }
-                    | BooleanError::Escalated {
-                        decision: BooleanDecision::PierceCurvature,
-                        ..
-                    })
+                Err(BooleanError::CurvedSectorSideUnsupported { .. })
+            ) || matches!(
+                side_code(dir, bound, normal, within, b),
+                Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), BooleanDecision::PierceCurvature)
             ),
             "read at the lever the side refuses: {:?}",
             side_code(dir, bound, normal, within, b)
@@ -7385,10 +7374,7 @@ mod cut_ray_rows {
     fn sectors_coincide(got: Result<bool, BooleanError>) -> bool {
         matches!(
             got,
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::Coincidence(Coincide::Sectors, _),
-                ..
-            })
+            Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), BooleanDecision::Coincidence(Coincide::Sectors, _))
         )
     }
 
@@ -8224,10 +8210,7 @@ mod edge_on_carrier_rows {
         assert!(
             matches!(
                 undecided,
-                Err(BooleanError::Escalated {
-                    decision: BooleanDecision::Coincidence(Coincide::CornerCrossing, _),
-                    ..
-                })
+                Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), BooleanDecision::Coincidence(Coincide::CornerCrossing, _))
             ),
             "{undecided:?}"
         );

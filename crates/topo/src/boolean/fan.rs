@@ -804,14 +804,17 @@ mod rows {
             )
         };
         let crossing = |got: &Result<Meeting<f64>, BooleanError>| match got {
-            Err(BooleanError::Escalated {
-                decision:
+            Err(BooleanError::Escalated(diag))
+                if matches!(
+                    diag.decision(),
                     super::super::BooleanDecision::Coincidence(
                         Coincide::CornerCrossing,
                         DeclarationRead::Moot,
-                    ),
-                diag,
-            }) if diag.predicate == Some(FanRead::Parallel.erased()) => *diag,
+                    )
+                ) && diag.predicate == Some(FanRead::Parallel.erased()) =>
+            {
+                *diag
+            }
             other => panic!("unglued planes refuse on the tilt: {other:?}"),
         };
         let zero = 0.1 * b.zero();
@@ -959,7 +962,7 @@ mod rows {
                         Ok(Meeting::Rays(rays)) => {
                             assert!(rays.is_empty(), "apertures apart, {what}")
                         }
-                        Err(BooleanError::Escalated { .. }) if !apart && !coaxial => {}
+                        Err(BooleanError::Escalated(..)) if !apart && !coaxial => {}
                         other => panic!("apertures apart, {what}: {other:?}"),
                     }
                     // Apertures half the tilt apart: they still cross, and
@@ -975,7 +978,7 @@ mod rows {
                             );
                         }
                         Ok(Meeting::Coincident(_)) => assert!(!apart, "shared, {what}: {got:?}"),
-                        Err(BooleanError::Escalated { .. }) if !apart && !coaxial => {}
+                        Err(BooleanError::Escalated(..)) if !apart && !coaxial => {}
                         other => panic!("shared, {what}: {other:?}"),
                     }
                     if apart {

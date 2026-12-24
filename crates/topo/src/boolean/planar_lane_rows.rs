@@ -319,7 +319,7 @@ fn a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand() {
         .into_iter()
         .flat_map(|along| read(5e-3, 5e-3 * along))
         .collect();
-    let in_band = |got: &Result<(), _>| matches!(got, Err(BooleanError::Escalated { .. }));
+    let in_band = |got: &Result<(), _>| matches!(got, Err(BooleanError::Escalated(..)));
     assert!(near.iter().any(in_band), "{near:?}");
     assert!(
         near.iter().all(|got| got.is_ok() || in_band(got)),

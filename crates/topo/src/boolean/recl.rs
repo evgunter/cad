@@ -2858,7 +2858,7 @@ mod tests {
         got: &Result<(EdgeEdge, FlankRead), BooleanError>,
     ) -> Option<geom_core::Predicate> {
         match got {
-            Err(BooleanError::Escalated { diag, .. }) => diag.predicate,
+            Err(BooleanError::Escalated(diag)) => diag.predicate,
             _ => None,
         }
     }
@@ -2906,10 +2906,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated {
-                    decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
-                    diag,
-                }) if diag.predicate == Some(geom_brep::EntersRead::Enters.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(geom_brep::EntersRead::Enters.erased())
             ),
             "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -2964,10 +2961,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated {
-                    decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
-                    diag,
-                }) if diag.predicate == Some(BoundSideRead::ChordSide.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(BoundSideRead::ChordSide.erased())
             ),
             "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3023,10 +3017,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated {
-                    decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
-                    diag,
-                }) if diag.predicate == Some(BoundSideRead::ChordSide.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(BoundSideRead::ChordSide.erased())
             ),
             "2e-4 at 40: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3348,10 +3339,8 @@ mod tests {
             Some(0),
         );
         let log = bracket.finish();
-        let Err(BooleanError::Escalated {
-            decision: crate::boolean::BooleanDecision::BisectorSide,
-            diag,
-        }) = got
+        let Some((crate::boolean::BooleanDecision::BisectorSide, diag)) =
+            got.as_ref().err().and_then(BooleanError::escalated)
         else {
             panic!(
                 "the graze between two Out keys refuses as the bisector's own decision: {got:?}"
@@ -3674,11 +3663,11 @@ mod tests {
                 let err =
                     run((&pa.body, fa), (&pb.body, fb), arm, class).expect_err("the tie refuses");
                 let log = bracket.finish();
-                let BooleanError::Escalated { decision, diag } = &err else {
+                let Some((decision, diag)) = err.escalated() else {
                     panic!("{label}, {class:?}: an escalation: {err:?}");
                 };
                 assert_eq!(
-                    *decision,
+                    decision,
                     BooleanDecision::Coincidence(Coincide::FlankSense, read),
                     "{label}, {class:?}"
                 );
@@ -3740,11 +3729,11 @@ mod tests {
         );
         for (arm, label) in arms {
             let err = run((&ca, fca), (&cb, fcb), arm, None).expect_err("the tie refuses");
-            let BooleanError::Escalated { decision, .. } = &err else {
+            let Some((decision, _)) = err.escalated() else {
                 panic!("{label}: an escalation: {err:?}");
             };
             assert_eq!(
-                *decision,
+                decision,
                 BooleanDecision::Coincidence(Coincide::CurvedFlankSense, DeclarationRead::Moot),
                 "{label}"
             );
@@ -3821,11 +3810,11 @@ mod tests {
             &Default::default(),
         )
         .expect_err("the sense at an in-band arm refuses");
-        let BooleanError::Escalated { decision, diag } = &err else {
+        let Some((decision, diag)) = err.escalated() else {
             panic!("an escalation: {err:?}");
         };
         assert_eq!(
-            *decision,
+            decision,
             BooleanDecision::DirectionSense,
             "{err_at}",
             err_at = err.render(geom_brep::recourse::Reading::Build)
@@ -4045,7 +4034,7 @@ mod tests {
                 Wedge::at_bound(&sb, 0),
                 None,
             ) {
-                Err(BooleanError::Escalated { decision, diag }) => (decision, diag),
+                Err(BooleanError::Escalated(asked)) => (asked.decision(), asked.reading()),
                 other => panic!("a typed escalation: {other:?}"),
             }
         };
@@ -4188,10 +4177,11 @@ mod tests {
                 Wedge::in_sector(0),
                 None,
             ) {
-                Err(BooleanError::Escalated {
-                    decision: BooleanDecision::Coincidence(which, _),
-                    ..
-                }) => which,
+                Err(BooleanError::Escalated(asked))
+                    if let BooleanDecision::Coincidence(which, _) = asked.decision() =>
+                {
+                    which
+                }
                 other => panic!("a coincidence: {other:?}"),
             }
         };
@@ -4641,11 +4631,11 @@ mod tests {
             Some(face(Vec3::new(0.0, (1.0 - mid * mid).sqrt(), mid))),
         )
         .expect_err("a line within the band of the face refuses");
-        let BooleanError::Escalated { decision, .. } = &err else {
+        let Some((decision, _)) = err.escalated() else {
             panic!("an escalation: {err:?}");
         };
         assert_eq!(
-            *decision,
+            decision,
             BooleanDecision::Coincidence(Coincide::SectorSide, DeclarationRead::Moot),
             "{err_at}",
             err_at = err.render(geom_brep::recourse::Reading::Build)

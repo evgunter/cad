@@ -594,10 +594,10 @@ mod crossing_rows {
         let told = |on_wall: bool| {
             let edge = (Operand::B, EdgeKey::default(), on_wall);
             match boundary_crossing(&body, edge, face, &near, (-0.3, 0.3), band) {
-                Err(e @ BooleanError::CurvedPierceEscalated { decision, .. }) => {
+                Err(e @ BooleanError::CurvedPierceEscalated { asked, .. }) => {
                     let text = e.render(geom_brep::recourse::Reading::Build);
                     (
-                        decision,
+                        asked.decision(),
                         text.contains("an edge on a curved face's carrier"),
                     )
                 }
@@ -671,11 +671,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 attempt(0.8),
-                Err(BooleanError::CurvedPierceEscalated {
-                    decision: BooleanDecision::CurveMeeting,
-                    ref diag,
-                    ..
-                }) if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased())
+                Err(BooleanError::CurvedPierceEscalated { asked: diag, .. }) if matches!(diag.decision(), BooleanDecision::CurveMeeting) && diag.predicate == Some(geom_brep::MeetRead::Stretch.erased())
             ),
             "the end 0.8·z off the ruling and the crossing 16·z in, one stretch: {:?}",
             attempt(0.8)

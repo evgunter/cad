@@ -107,7 +107,7 @@ fn the_same_blocks_a_sliver_apart_refuse_in_band() {
         panic!("the sliver refuses: {:?}", failure(&ev, union));
     };
     assert!(
-        matches!(**e, topo::BooleanError::Escalated { .. }),
+        matches!(**e, topo::BooleanError::Escalated(..)),
         "an in-band refusal: {e:?}"
     );
 }

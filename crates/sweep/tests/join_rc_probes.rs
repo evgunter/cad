@@ -222,7 +222,7 @@ fn reflex_corner_a_hair_off_flush_passes_its_own_census() {
         let p = reflex_pose(profile, 0.003, sx, sy, tol());
         let what = format!("{profile} turned 0.003° (sx, sy) = ({sx}, {sy}) {op}");
         match reflex_run(&p, op, tol()) {
-            Err(e @ topo::BooleanError::Escalated { .. }) if coarse => {
+            Err(e @ topo::BooleanError::Escalated(..)) if coarse => {
                 println!("{what}: refused in band at ε = {}: {e:?}", tol().eps());
                 refused += 1;
             }

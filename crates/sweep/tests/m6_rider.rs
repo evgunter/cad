@@ -92,7 +92,7 @@ fn in_band_clearance_escalates_through_the_funnel() {
     let err =
         union(&a, &b, SweepStrategy::Realized).expect_err("an in-band clearance cannot classify");
     match &err {
-        BooleanError::CurvedPierceEscalated { diag, .. } => {
+        BooleanError::CurvedPierceEscalated { asked: diag, .. } => {
             assert_eq!(
                 diag.predicate,
                 Some(geom_brep::EdgeFacePose::Extreme.erased()),

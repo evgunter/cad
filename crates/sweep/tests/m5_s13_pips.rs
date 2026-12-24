@@ -387,7 +387,7 @@ fn in_band_extent_escalates_instead_of_answering() {
     let slab = finished("the slab", slab::<f64>(), Tol::witness());
     let err =
         topo::union(&slab, &b, Tol::witness()).expect_err("an in-band extent must not answer");
-    let BooleanError::Escalated { .. } = err else {
+    let BooleanError::Escalated(..) = err else {
         panic!("expected the extent trilean's escalation, got {err:?}");
     };
 }

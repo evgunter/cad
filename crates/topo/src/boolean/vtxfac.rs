@@ -4546,10 +4546,7 @@ mod tests {
         assert!(
             matches!(
                 ring_groups(&refs, band),
-                Err(BooleanError::Escalated {
-                    decision: super::super::BooleanDecision::VertexOnVertex,
-                    ..
-                })
+                Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), super::super::BooleanDecision::VertexOnVertex)
             ),
             "two pierces a band apart escalate"
         );
@@ -4769,10 +4766,8 @@ mod tests {
                 let bracket = geom_core::k_stats::Bracket::open();
                 let got = resolve_on_entries(&mut one_sided, band);
                 let log = bracket.finish();
-                let Err(BooleanError::Escalated {
-                    decision: super::super::BooleanDecision::BisectorSide,
-                    diag,
-                }) = got
+                let Some((super::super::BooleanDecision::BisectorSide, diag)) =
+                    got.as_ref().err().and_then(BooleanError::escalated)
                 else {
                     panic!("{what}: the bisector's Zero refuses as its own decision: {got:?}");
                 };
@@ -5038,13 +5033,10 @@ mod tests {
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
-                    decision: super::super::BooleanDecision::Coincidence(
+                BooleanError::Escalated(asked) if matches!(asked.decision(), super::super::BooleanDecision::Coincidence(
                         Coincide::Sectors,
                         DeclarationRead::Moot
-                    ),
-                    ..
-                }
+                    ))
             ),
             "{err:?}"
         );
@@ -6056,8 +6048,8 @@ mod tests {
             let rays = [[1.0, 0.0, lift], [0.0, 1.0, 1.0], [0.0, -1.0, 1.0]];
             match (read(&rays, plane, false), want) {
                 (Ok(got), Some(want)) => assert_eq!(got, want, "lifted {lift}"),
-                (Err(BooleanError::Escalated { decision, .. }), None) => assert_eq!(
-                    decision,
+                (Err(BooleanError::Escalated(asked)), None) => assert_eq!(
+                    asked.decision(),
                     super::super::BooleanDecision::Coincidence(
                         Coincide::SectorSide,
                         DeclarationRead::Moot
@@ -6347,10 +6339,7 @@ mod tests {
     fn sectors_coincide(r: &Result<Vec<usize>, BooleanError>) -> bool {
         matches!(
             r,
-            Err(BooleanError::Escalated {
-                decision: super::super::BooleanDecision::Coincidence(Coincide::Sectors, _),
-                ..
-            })
+            Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), super::super::BooleanDecision::Coincidence(Coincide::Sectors, _))
         )
     }
 

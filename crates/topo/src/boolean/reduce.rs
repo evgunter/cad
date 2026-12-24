@@ -8737,11 +8737,11 @@ mod declaration_order_rows {
             let Err(err) = got else {
                 panic!("{class:?}: the in-band arm refuses");
             };
-            let BooleanError::Escalated { decision, .. } = err else {
+            let Some((decision, _)) = err.escalated() else {
                 panic!("{class:?}: an escalation: {err:?}");
             };
             assert_eq!(
-                *decision,
+                decision,
                 BooleanDecision::Coincidence(
                     which,
                     class.map_or(DeclarationRead::Moot, DeclarationRead::Spent)
@@ -8788,11 +8788,11 @@ mod declaration_order_rows {
             .map(|class| (class, run(class, profile, 0.25)))
             .collect();
         for (class, got) in &runs {
-            let Err(err @ BooleanError::CurvedPierceEscalated { decision, .. }) = got else {
+            let Err(err @ BooleanError::CurvedPierceEscalated { asked, .. }) = got else {
                 panic!("{class:?}: the in-band arm escalates: {got:?}");
             };
             assert_eq!(
-                *decision,
+                asked.decision(),
                 BooleanDecision::WallRoots(crate::boolean::WallRung::Discriminant),
                 "{class:?}"
             );
@@ -8847,7 +8847,7 @@ mod declaration_order_rows {
         got: &Result<E, BooleanError>,
     ) -> BooleanDecision {
         match got {
-            Err(BooleanError::Escalated { decision, .. }) => *decision,
+            Err(BooleanError::Escalated(asked)) => asked.decision(),
             other => panic!("{label}: an escalation: {other:?}"),
         }
     }
@@ -9137,20 +9137,19 @@ mod declaration_order_rows {
             operand: Operand::A,
             face,
             edge: at,
-            decision,
-            diag,
+            asked,
         } = &got
         else {
             panic!("an escalation, located: {got:?}");
         };
         assert_eq!((*face, *at), (yw, edge_key), "at the arc and the tube");
         assert_eq!(
-            *decision,
+            asked.decision(),
             BooleanDecision::ArcTorusRoots,
             "the lane's own decision"
         );
         assert_eq!(
-            diag.predicate,
+            asked.predicate,
             Some(geom_brep::EdgeFacePose::TorusPlaneHeight.erased())
         );
         let text = got.render(geom_brep::recourse::Reading::Build);
@@ -9222,7 +9221,7 @@ mod declaration_order_rows {
                 ),
                 "{label}: the corner refuses on its own bound: {got:?}"
             );
-            let Err(BooleanError::Escalated { diag, .. }) = &got else {
+            let Err(BooleanError::Escalated(diag)) = &got else {
                 panic!("{label}: an escalation: {got:?}");
             };
             let m = diag
@@ -9289,13 +9288,13 @@ mod wall_root_tests {
         let Err(err) = got else {
             panic!("an in-band discriminant escalates");
         };
-        let BooleanError::Escalated { decision, diag } = err else {
+        let Some((decision, diag)) = err.escalated() else {
             panic!("the lane escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::WallRoots(WallRung::Discriminant));
         assert_eq!(diag.predicate, Some(geom_brep::EdgeFacePose::Disc.erased()));
         let text =
-            BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
+            BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
         assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
         assert_eq!(
             text,
@@ -10334,7 +10333,7 @@ mod arc_end_rows {
         assert!((stored - end).norm() <= zero, "another corner: {stored:?}");
         let got = read(-0.3, 1.12);
         assert!(
-            matches!(&got, Err(crate::boolean::BooleanError::Escalated { .. })),
+            matches!(&got, Err(crate::boolean::BooleanError::Escalated(..))),
             "the line passes the corner in the band's gap: {got:?}"
         );
     }
@@ -10741,13 +10740,13 @@ mod spline_face_rows {
                     why: geom_brep::roots::Unsettled::Floor,
                     ..
                 }) if c <= 0.5 => {}
-                Err(BooleanError::Escalated {
-                    decision:
+                Err(BooleanError::Escalated(asked))
+                    if matches!(
+                        asked.decision(),
                         crate::boolean::BooleanDecision::Crossing(
                             crate::boolean::CrossingDecision::OnEdge,
-                        ),
-                    ..
-                }) if (1.0..=5.0).contains(&c) => {}
+                        )
+                    ) && (1.0..=5.0).contains(&c) => {}
                 Err(BooleanError::CurvedPierceEscalated { .. }) if c == 10.0 => {}
                 Ok(CurvedEvent::Pierce {
                     p,
@@ -11276,10 +11275,10 @@ mod line_root_lane_tests {
         band: Band,
     ) -> BooleanDecision {
         let got = crossing_mapped(&geom::Curve3::Line(line), span, surface, band);
-        let Err(BooleanError::Escalated { decision, .. }) = got else {
+        let Err(BooleanError::Escalated(asked)) = got else {
             panic!("the lane escalates: {got:?}");
         };
-        decision
+        asked.decision()
     }
 
     /// A margin in the band's gap, between its zero and its escalation.
@@ -11379,10 +11378,10 @@ mod conic_root_lane_tests {
             Vec3::new(1.0, 0.0, 0.0),
         );
         let got = crossing_mapped(&circle, (0.0, 1.0), surface, band);
-        let Err(BooleanError::Escalated { decision, diag }) = got else {
+        let Err(BooleanError::Escalated(asked)) = got else {
             panic!("the lane escalates: {got:?}");
         };
-        (decision, diag.predicate)
+        (asked.decision(), asked.predicate)
     }
 
     /// A residual in the witness band's gap, between its zero and its
@@ -12249,7 +12248,7 @@ mod end_rule_rows {
         let quoted: Vec<_> = [(9.5, 1.0), (3.0, 1.0), (3.0, 0.5)]
             .into_iter()
             .map(|(along, sin)| match read(pole, into(sin), along) {
-                Err(BooleanError::Escalated { diag, .. }) => diag.predicate,
+                Err(BooleanError::Escalated(diag)) => diag.predicate,
                 got => panic!(
                     "a root {along}ε along from a start {}ε off: {got:?}",
                     along * sin
