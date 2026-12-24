@@ -531,7 +531,7 @@ impl<T: Decide> Body<T> {
                 None,
                 edge_data
                     .certified()
-                    .map(geom_brep::EdgeCurve::certificate)
+                    .map(geom_brep::Kept::of_edge)
                     .as_slice(),
             )
             .map_err(|error| EulerOpError::DescriptionUncertified {
@@ -1112,7 +1112,7 @@ impl<T: Decide> Body<T> {
             let kept = self
                 .stored_curve_as(edge, Arg("redescriptions"))
                 .ok()
-                .map(geom_brep::EdgeCurve::certificate);
+                .map(geom_brep::Kept::of_edge);
             let curve = crate::policy_lane::attach(
                 origin,
                 spec,
@@ -1515,7 +1515,7 @@ impl<T: Decide> Body<T> {
             origin,
             EdgeSubject::Keyed(edge),
             Some(edge),
-            None,
+            &[],
             curve,
             p_start,
             p_end,
@@ -5254,6 +5254,48 @@ mod tests {
         );
     }
 
+    /// **A shared row's image follows its wall through a renaming that
+    /// turns the pair's key order over**: the pair is held in key order and
+    /// the images in the pair's, so renaming the first wall to a key past
+    /// the second's moves its image to the second place.
+    #[test]
+    fn a_renamed_shared_row_keeps_each_image_on_its_wall() {
+        use geom_brep::{ChartAxis, ChartLine, CurveSelector, Pcurve, SharedRow, Structural};
+        let mut surfaces = slotmap::SlotMap::<SurfaceKey, ()>::with_key();
+        let [first, other, last] = [(); 3].map(|()| surfaces.insert(()));
+        let column = |value: f64| Pcurve::IsoLine {
+            line: ChartLine {
+                axis: ChartAxis::U,
+                value,
+            },
+            at0: 0.0,
+            rate: 1.0,
+        };
+        let pair = SurfacePair::new(first, other);
+        let row = SharedRow::new(pair, (first, column(0.25)), (other, column(0.75))).unwrap();
+        let spec = EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: CurveSelector::Structural(Structural::SharedRow(row)),
+        };
+        for renamed in [first, last] {
+            let moved = super::rekeyed(spec.clone(), |k| if k == first { renamed } else { k });
+            let EdgeDescriptionSpec::Intersection {
+                pair,
+                selector: CurveSelector::Structural(Structural::SharedRow(row)),
+            } = moved
+            else {
+                panic!("a shared row stays one: {moved:?}");
+            };
+            assert_eq!(pair, SurfacePair::new(renamed, other));
+            for (wall, value) in [(renamed, 0.25), (other, 0.75)] {
+                let Some(Pcurve::IsoLine { line, .. }) = row.image_on(pair, wall) else {
+                    panic!("{wall:?} has its column");
+                };
+                assert!((line.value - value).abs() < 1e-15, "{wall:?} on {line:?}");
+            }
+        }
+    }
+
     /// The two adjacency readings, row by row: the at-rest one adds
     /// face identity to the gate's surface-only one, so they part
     /// exactly on a description whose wrap flag disagrees with the face
@@ -5411,37 +5453,5 @@ mod tests {
             !body.stored_description_adjacent(edge),
             "a non-wrap chart on a one-face edge is incoherent at rest"
         );
-    }
-
-    /// **A re-keyed row's images follow their surfaces**, whichever way the
-    /// kept key sorts against the other wall's: a shared row holds its
-    /// images in its pair's key order, and the retired key sorts after the
-    /// other wall's where the kept one sorts before it.
-    #[test]
-    fn a_rekeyed_shared_rows_images_follow_their_walls() {
-        use geom_brep::{CurveSelector, Pcurve, SharedRow, Structural};
-        let mut arena: slotmap::SlotMap<SurfaceKey, ()> = slotmap::SlotMap::with_key();
-        let [low, wall, high] = [(); 3].map(|()| arena.insert(()));
-        let row = |v: f64| Pcurve::iso_line_for_tests([0.0, v], [1.0, 0.0]).unwrap();
-        for (retired, kept) in [(high, low), (low, high)] {
-            let pair = SurfacePair::new(wall, retired);
-            let shared = SharedRow::new(pair, (wall, row(0.25)), (retired, row(0.75))).unwrap();
-            let spec = EdgeDescriptionSpec::<f64>::Intersection {
-                pair,
-                selector: CurveSelector::Structural(Structural::SharedRow(shared)),
-            };
-            let EdgeDescriptionSpec::Intersection {
-                pair,
-                selector: CurveSelector::Structural(Structural::SharedRow(moved)),
-            } = super::rekeyed(spec, |k| if k == retired { kept } else { k })
-            else {
-                panic!("a shared row stays one")
-            };
-            assert_eq!(pair, SurfacePair::new(wall, kept));
-            for (on, v) in [(wall, 0.25), (kept, 0.75)] {
-                let image = moved.image_on(pair, on).expect("an image on its wall");
-                assert_eq!(format!("{image:?}"), format!("{:?}", row(v)));
-            }
-        }
     }
 }

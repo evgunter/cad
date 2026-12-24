@@ -1634,11 +1634,15 @@ fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
 /// by content ([`geom::Curve3::same_content`]) and stands at `kept`'s
 /// parameter `tw` at the vertex, its interval is one of that carrier with
 /// `tw` at one end, so its far end `gx` is the joined edge's far
-/// parameter. `None` otherwise, or where `gx` does not lie past `tw` away
-/// from `kept`. Exact, since a split restates its parent's carrier
-/// verbatim on both children; at a scalar whose values are not plain
-/// constants (an interval wider than a point, a derivative, a symbol)
-/// nothing carries.
+/// parameter. Two chords of one section are spans of one curve, and one
+/// that leaves its site backward holds it run back
+/// ([`geom::Curve3::reversed`]), whose point at `t` is the curve's
+/// own at `−t`: such a `gone` is read at its negated parameters. `None`
+/// otherwise, or where `gx` does not lie past `tw` away from `kept`.
+/// Exact, since a split restates its parent's carrier verbatim on both
+/// children, and running a curve back is exact; at a scalar whose values
+/// are not plain constants (an interval wider than a point, a
+/// derivative, a symbol) nothing carries.
 fn carried_far<T: Decide>(
     carrier: &geom::Curve3<T>,
     tw: T,
@@ -1646,13 +1650,20 @@ fn carried_far<T: Decide>(
     gone: &geom::Curve3<T>,
     (gw, gx): (T, T),
 ) -> Option<T> {
-    let at_tw = matches!(
-        (gw.plain_constant(), tw.plain_constant()),
-        (Some(x), Some(y)) if x == y
-    );
-    if !(at_tw && carrier.same_content(gone)) {
+    let at_tw = |gw: T| {
+        matches!(
+            (gw.plain_constant(), tw.plain_constant()),
+            (Some(x), Some(y)) if x == y
+        )
+    };
+    let run_back = || carrier.same_content(&gone.reversed());
+    let gx = if at_tw(gw) && carrier.same_content(gone) {
+        gx
+    } else if at_tw(-gw) && run_back() {
+        -gx
+    } else {
         return None;
-    }
+    };
     let past = if backward { tw - gx } else { gx - tw };
     let pick = geom_core::k_stats::choose(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
     matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
@@ -2194,6 +2205,49 @@ mod carry {
         }
     }
 
+    /// **A curve beside itself run back carries at the negated
+    /// parameters**, of every kind: two chords of one section that leave
+    /// their sites opposite ways hold its curve and that curve run back,
+    /// and a clamped net has no walk to fall back on, so the join refuses
+    /// where this reads nothing. Red under a carry of the same curve
+    /// alone, and under one that answers in the reversed curve's own
+    /// parameter.
+    #[test]
+    fn a_curve_beside_itself_run_back_carries_at_the_negated_parameters() {
+        for (kind, kept, twin) in carriers() {
+            let back = geom::Curve3::reversed;
+            let gone = back(&kept);
+            assert_eq!(
+                carried_far(&kept, 0.4, false, &gone, (-0.4, -0.7)),
+                Some(0.7),
+                "{kind}: forward"
+            );
+            assert_eq!(
+                carried_far(&kept, 0.4, true, &gone, (-0.4, -0.2)),
+                Some(0.2),
+                "{kind}: backward"
+            );
+            assert_eq!(
+                carried_far(&gone, -0.4, true, &kept, (0.4, 0.7)),
+                Some(-0.7),
+                "{kind}: the kept one the one run back"
+            );
+            let near = f64::next_up(-0.4);
+            for (what, gone, at) in [
+                ("a twin's reversal", back(&twin), (-0.4, -0.7)),
+                ("another parameter", gone.clone(), (near, -0.7)),
+                ("the parameter not negated", gone.clone(), (0.4, 0.7)),
+                ("the kept one's side", gone.clone(), (-0.4, -0.3)),
+            ] {
+                assert_eq!(
+                    carried_far(&kept, 0.4, false, &gone, at),
+                    None,
+                    "{kind}: {what}"
+                );
+            }
+        }
+    }
+
     /// **The carry and the reading off the carrier name one parameter**
     /// (ledger row F39, the premise `carried_far` is read unlogged on):
     /// where `gone` lies on `kept`'s very carrier, the parameter
@@ -2449,7 +2503,9 @@ mod join_door {
                     })
             })
             .unwrap();
-        let out = crate::replace_face_offset(&mut body, far, 0.25, tol).unwrap();
+        let out =
+            crate::replace_face_offset(&mut body, far, 0.25, tol, geom_core::WorkAllowance::ONE)
+                .unwrap();
         assert!(out.joins.is_empty(), "{:?}", out.joins);
         assert_eq!(joinable_vertices(&body, band).unwrap(), vec![made.vertex]);
         assert_ne!(body.arena_counts(), whole, "the split stands");
@@ -2515,10 +2571,16 @@ mod join_door {
                 body.join_edges(band(), Tol::witness()).unwrap().len()
             }),
             ("replace_face_offset", |body, still| {
-                crate::replace_face_offset(body, still[0], 0.25, Tol::witness())
-                    .unwrap()
-                    .joins
-                    .len()
+                crate::replace_face_offset(
+                    body,
+                    still[0],
+                    0.25,
+                    Tol::witness(),
+                    geom_core::WorkAllowance::ONE,
+                )
+                .unwrap()
+                .joins
+                .len()
             }),
             ("offset_planes_together", |body, still| {
                 crate::offset_planes_together(body, &moved(body, still), band(), Tol::witness())
@@ -4285,7 +4347,14 @@ mod spline_face {
                     })
                     .unwrap();
                 let plus = crate::readback::edge_sides_of(body, e, d).plus.face;
-                on_plus.insert(body.face_surface(plus).unwrap().spline_chart().is_some());
+                on_plus.insert(
+                    body.face(plus)
+                        .unwrap()
+                        .surface()
+                        .unwrap()
+                        .spline_chart()
+                        .is_some(),
+                );
                 assert_eq!(says(&split), Says::Stays, "angle {angle:e}");
             }
         }
@@ -4335,7 +4404,7 @@ mod spline_face {
                 says(&split)
             );
             let creased = split.0.faces().any(|(f, _)| {
-                let chart = split.0.face_surface(f).unwrap().spline_chart();
+                let chart = split.0.face(f).unwrap().surface().unwrap().spline_chart();
                 chart.is_some_and(|net| !crate::validate::surface_crease_errors(f, net).is_empty())
             });
             assert!(creased, "{k}: check 1 names the crease");
