@@ -25,7 +25,13 @@
 //! in the visit, as a depth cap does, and the walk passes the read
 //! budget that wall implies ([`Budget::implied_by_halvings`],
 //! [`Budget::implied_by_depth`]), which never binds first.
+//!
+//! **A walk that spends its budget rests on what it halved for.** A piece
+//! halved on a test that was undecided says so ([`Step::HalveWanting`]),
+//! and the walk puts those readings on the record as it runs out, so no
+//! caller's exit can take [`Exhausted`] for a walk that decided every test.
 
+use crate::k_stats::Wanting;
 use crate::{Margin, Real, SupSpeed};
 use std::collections::VecDeque;
 
@@ -55,11 +61,16 @@ pub enum Step<P, R> {
     Settled,
     /// Read its two halves, the first before the second.
     Halve([P; 2]),
+    /// [`Self::Halve`], for want of these one-sided tests
+    /// ([`crate::k_stats::one_sided`]): the halves cover the piece, so they
+    /// leave nothing unless the walk runs out.
+    HalveWanting([P; 2], Wanting),
     /// The walk's question is answered, by `R`: stop.
     Stop(R),
 }
 
-/// The walk ran past its budget.
+/// The walk ran past its budget. What it halved for want of
+/// ([`Step::HalveWanting`]) is on the record already.
 #[derive(Clone, Copy, Debug)]
 pub struct Exhausted;
 
@@ -167,14 +178,20 @@ fn walk<P, R>(
     halve: impl Fn(&mut VecDeque<P>, [P; 2]),
 ) -> Result<Option<R>, Exhausted> {
     let mut due: VecDeque<P> = roots.into_iter().collect();
+    let mut wanting = Wanting::default();
     while let Some(piece) = due.pop_front() {
         if budget.left == 0 {
+            let _ = wanting.rests();
             return Err(Exhausted);
         }
         budget.left -= 1;
         match visit(piece) {
             Step::Settled => {}
             Step::Halve(halves) => halve(&mut due, halves),
+            Step::HalveWanting(halves, want) => {
+                wanting = wanting.then(want);
+                halve(&mut due, halves);
+            }
             Step::Stop(answer) => return Ok(Some(answer)),
         }
     }
@@ -230,6 +247,37 @@ mod rows {
         };
         assert_eq!(order(false), ["r", "ra", "raa", "rab", "rb", "rba", "rbb"]);
         assert_eq!(order(true), ["r", "ra", "rb", "raa", "rab", "rba", "rbb"]);
+    }
+
+    /// **A walk that runs out leaves what it halved for want of**, whatever
+    /// its caller makes of [`Exhausted`]; one that settles leaves nothing.
+    #[test]
+    fn a_walk_that_runs_out_leaves_what_it_halved_for_want_of() {
+        use crate::k_stats::{Bracket, Wanting, one_sided};
+        let band = crate::Band::new(1e-9, 1e-6).unwrap_or_else(|e| panic!("{e:?}"));
+        let run = |reads: usize| {
+            let bracket = Bracket::open();
+            let visit = |depth: u32| -> Step<u32, ()> {
+                if depth == 3 {
+                    return Step::Settled;
+                }
+                let mut wanting = Wanting::default();
+                wanting.note(&one_sided(
+                    crate::test_support::StandIn::Reading,
+                    crate::Margin::of(1e-7),
+                    band,
+                    "a row's own",
+                ));
+                Step::HalveWanting([depth + 1; 2], wanting)
+            };
+            let walked = bisect_within([0], &mut Budget::new(reads), visit);
+            (walked.is_ok(), bracket.finish())
+        };
+        let whole = Budget::implied_by_depth(1, 3).left();
+        let (settled, left) = run(whole);
+        assert!(settled && left.escalations.is_empty() && left.verdicts.is_empty());
+        let (settled, left) = run(whole - 1);
+        assert!(!settled && left.escalations.len() == 1 && left.verdicts.is_empty());
     }
 
     /// Walks `roots` pieces, halving every piece above `depth` and
