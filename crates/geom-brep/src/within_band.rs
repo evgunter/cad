@@ -386,7 +386,10 @@ fn line_on_plane<T: Decide + Bounds + CertifiedEnclosure>(
             geom::SurfaceKind::Plane,
             end.cause,
             (end.reach, end.width),
-            extent.map_or(f64::NAN, Ends::mag),
+            (
+                crate::carrier_net::outer_ends((t0, t1)),
+                extent.map_or(f64::NAN, Ends::mag),
+            ),
         ))
     };
     let answer = match (first, last) {

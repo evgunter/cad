@@ -2700,15 +2700,23 @@ fn free_residual<T: Decide>(
 /// ([`AnalyticRung3Refusal::Stalled`]), and a smaller box is the remedy. At
 /// a point scalar it is the kernel's limit, by the end's own width: `reach`
 /// is the far side of the distance's enclosure, `width` the height's own
-/// width, and there is nothing to halve.
+/// width, and there is nothing to halve. An end with no finite enclosure
+/// there is no width of rounding: the line over `span` has none, and is
+/// refused as limb 2 refuses such a carrier.
 pub(crate) fn end_undecided<T: Decide>(
     operand: geom::SurfaceKind,
     cause: Indeterminate,
     (reach, width): (f64, f64),
-    extent: f64,
+    (span, extent): ((f64, f64), f64),
 ) -> AnalyticRung3Refusal {
     match T::WITNESS {
         geom_core::Witness::Exact => AnalyticRung3Refusal::Stalled { operand, cause },
+        geom_core::Witness::Inexact if !reach.is_finite() => {
+            AnalyticRung3Refusal::CarrierEnclosure(crate::CarrierEnclosureRefusal {
+                kind: geom::CurveKind::Line,
+                span,
+            })
+        }
         geom_core::Witness::Inexact => AnalyticRung3Refusal::KernelLimit {
             operand,
             bound: reach,

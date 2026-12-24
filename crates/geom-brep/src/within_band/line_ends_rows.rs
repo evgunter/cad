@@ -125,6 +125,25 @@ fn a_height_with_no_value_at_some_member_is_not_within() {
     assert_eq!(within, [true, false, false], "{reads:?}");
 }
 
+/// **At a point scalar an end with no finite height is told as a line with
+/// no enclosure**, and not as one that rounding leaves wide: the line's
+/// start is no number, or is infinite, or the span ends at no number. Red
+/// where it is told as the kernel's limit.
+#[test]
+fn an_end_with_no_finite_height_is_no_width_of_rounding() {
+    for (start, last) in [(f64::NAN, 1.0), (f64::INFINITY, 1.0), (0.0, f64::NAN)] {
+        let (read, _) = over_the_floor((start, 0.0, 0.0), (0.0, last));
+        let Err(BandRefusal::Limit(crate::AnalyticRung3Refusal::CarrierEnclosure(refusal))) = read
+        else {
+            panic!("from {start} to {last}: {read:?}");
+        };
+        assert_eq!(refusal.kind, geom::CurveKind::Line);
+        if last.is_finite() {
+            assert_eq!(refusal.span, (0.0, last));
+        }
+    }
+}
+
 /// Whether each escalation on `log` is a terminal sliver.
 fn slivers(log: &Recorded) -> Vec<bool> {
     log.escalations
