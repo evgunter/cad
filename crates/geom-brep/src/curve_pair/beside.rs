@@ -55,11 +55,11 @@
 use core::convert::Infallible;
 
 use geom::{Curve3, CurveKind};
-use geom_core::bisect::{Exhausted, Step, bisect, reach};
+use geom_core::bisect::{Step, bisect, reach};
 use geom_core::k_stats::{Ended, read_in_turn};
 use geom_core::{Band, Margin, MarginTerms, Point3, Sign, SupSpeed, Vec3};
 
-use super::apart::{NotApart, least_way, parts};
+use super::apart::{NotApart, PartsUnread, least_way, parts};
 use super::span::{Span, SpanEnd, halves};
 use crate::dihedral::decide_positive;
 use crate::half_angle::SPLITS;
@@ -256,17 +256,16 @@ fn run_along<T: geom::StoresFoot>(carrier: &Curve3<T>, (l, r): (T, T), d: Vec3<T
 ///
 /// # Errors
 ///
-/// [`Exhausted`] where a spline is not shown to be made of such parts: a
-/// cusp, or a turn back within the band.
+/// [`PartsUnread`] where a spline is not shown to be made of such parts.
 pub fn parts_that_run_on<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     band: Band,
-) -> Result<Vec<(T, T)>, Exhausted> {
+) -> Result<Vec<(T, T)>, PartsUnread> {
     match span.carrier().kind() {
         CurveKind::Line | CurveKind::Circle | CurveKind::Ellipse | CurveKind::Spiric => {
             Ok(vec![span.params()])
         }
-        CurveKind::Nurbs | CurveKind::Periodic => parts(span, band).ok_or(Exhausted),
+        CurveKind::Nurbs | CurveKind::Periodic => parts(span, band),
     }
 }
 

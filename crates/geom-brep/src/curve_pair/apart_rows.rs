@@ -191,27 +191,228 @@ fn a_spiric_is_not_read() {
     assert!(door(&oval, &at) && door(&at, &oval), "the walk's");
 }
 
-/// **No pair is shown apart that a sample of it brings within the band**,
-/// over random cubics, and most that stand apart are shown.
-#[test]
-fn no_random_pair_is_shown_apart_wrongly() {
-    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
-    let mut next = || {
+/// Uniform draws of `(0, 1)`.
+fn draws(mut state: u64) -> impl FnMut() -> f64 {
+    move || {
         state ^= state << 13;
         state ^= state >> 7;
         state ^= state << 17;
         (state >> 11) as f64 / (1u64 << 53) as f64
-    };
-    let (mut shown, mut clear) = (0, 0);
-    for _ in 0..40 {
-        let mut curve = |shift: f64| {
-            let net: Vec<[f64; 2]> = (0..5).map(|_| [next(), 0.6 * next() + shift]).collect();
-            cubic(2, |s| net[(s * 4.0).round() as usize])
+    }
+}
+
+/// The planar spline on `(0, 1)` of `degree` over the interior knots
+/// `inner`.
+fn over(inner: &[f64], degree: usize, net: &[[f64; 2]], weights: Vec<f64>) -> Curve3<f64> {
+    let ends = |x: f64| core::iter::repeat_n(x, degree + 1);
+    let knots = ends(0.0).chain(inner.iter().copied()).chain(ends(1.0));
+    let knots = KnotVector::clamped(knots.collect(), degree).unwrap();
+    let net = net.iter().map(|&[x, y]| Point3::new(x, y, 0.0)).collect();
+    Curve3::Nurbs(Arc::new(NurbsCurve3::new(knots, net, weights).unwrap()))
+}
+
+/// A random spline: of degree two to six, a knot of it repeated or within
+/// a hair of another at times, half of them rational, their poles in the
+/// unit square flattened by 0.6 and moved up by `shift`.
+fn random(next: &mut impl FnMut() -> f64, shift: f64) -> Curve3<f64> {
+    let below = |x: f64, n: usize| (x * n as f64) as usize;
+    let degree = 2 + below(next(), 5);
+    let mut inner = Vec::new();
+    for _ in 0..below(next(), 4) {
+        let at = 0.05 + 0.9 * next();
+        let times = if next() < 0.3 {
+            1 + below(next(), degree)
+        } else {
+            1
         };
-        let (a, b) = (curve(0.0), curve(0.15));
-        let said = read((&a, (0.0, 2.0)), (&b, (0.0, 2.0)));
+        inner.extend(core::iter::repeat_n(at, times));
+        if next() < 0.2 && times < degree {
+            inner.push(at + 10.0_f64.powf(-3.0 - 10.0 * next()));
+        }
+    }
+    inner.sort_by(f64::total_cmp);
+    let count = inner.len() + degree + 1;
+    let net: Vec<_> = (0..count).map(|_| [next(), 0.6 * next() + shift]).collect();
+    let rational = next() < 0.5;
+    let weight = |x: f64| {
+        if rational {
+            (3.0 * (x - 0.5)).exp()
+        } else {
+            1.0
+        }
+    };
+    let weights = (0..count).map(|_| weight(next())).collect();
+    over(&inner, degree, &net, weights)
+}
+
+/// **Two points of a part are never nearer than half the way between them
+/// along it**, less what a part leaves out: `|C(s) − C(t)| ≥ ½·l − 3λ/2`,
+/// `l` the way and `λ` a quarter of the zero band. Read at `cuts` even
+/// places of each part, `l` as the polygon's. The parts run end to end over
+/// the whole of `run`.
+fn runs_on(c: &Curve3<f64>, run: (f64, f64), parts: &[(f64, f64)], cuts: u32) {
+    assert_eq!((parts[0].0, parts[parts.len() - 1].1), run);
+    assert!(parts.windows(2).all(|w| w[0].1 == w[1].0), "{parts:?}");
+    let left = 0.25 * band().zero();
+    for &(l, r) in parts {
+        let at = |k: u32| c.eval(l + (r - l) * f64::from(k) / f64::from(cuts));
+        let points: Vec<_> = (0..=cuts).map(at).collect();
+        for (i, &p) in points.iter().enumerate() {
+            let (mut way, mut last) = (0.0, p);
+            for &q in &points[i + 1..] {
+                way += (q - last).norm();
+                last = q;
+                let gap = (q - p).norm();
+                assert!(
+                    gap >= 0.5 * way - 1.5 * left - 1e-14,
+                    "({l}, {r}): {gap} on {way}"
+                );
+            }
+        }
+    }
+}
+
+/// **No part of a random spline closes on itself** ([`runs_on`]), and most
+/// are cut into parts.
+///
+/// Red against: a leg that leans the other way taken into a part.
+#[test]
+fn no_part_of_a_random_spline_comes_back_to_itself() {
+    let mut next = draws(0x1234_5678_9abc_def1);
+    let mut cut = 0;
+    for _ in 0..60 {
+        let c = random(&mut next, 0.0);
+        if let Ok(parts) = crate::curve_pair::parts_that_run_on(&Span::new(&c, (0.0, 1.0)), band())
+        {
+            runs_on(&c, (0.0, 1.0), &parts, 60);
+            cut += usize::from(parts.len() > 1);
+        }
+    }
+    assert!(cut > 30, "{cut}");
+}
+
+/// **What a part leaves out is counted in all**: a smooth sextic whose
+/// pieces each go on along `x` by two legs and round a loop by four
+/// shorter ones, a sixty-fourth of the band each. The loop is many bands
+/// across, and each leg of it far under one.
+///
+/// Red against: legs left out by how long each is.
+#[test]
+fn legs_too_short_to_read_do_not_add_up_to_a_loop() {
+    let zero = band().zero();
+    let (on, off, spans) = (1.01 * zero / 64.0, 0.99 * zero / 64.0, 3000);
+    let mut at = [2.0, -0.2];
+    let mut net = vec![
+        [0.0, 0.0],
+        [0.3, -0.1],
+        [0.8, -0.18],
+        [1.2, -0.2],
+        [1.6, -0.2],
+    ];
+    net.push([at[0] - on, at[1]]);
+    for k in 0..spans {
+        // Once round and on by 0.4 of a turn, but never straight back.
+        let turn = (504.0 * (f64::from(k) + 0.5) / f64::from(spans)) % 360.0;
+        let turn = if turn < 180.0 {
+            turn.min(140.0)
+        } else {
+            turn.max(220.0)
+        };
+        let (sin, cos) = turn.to_radians().sin_cos();
+        at[0] += on;
+        net.push(at);
+        for _ in 0..4 {
+            at = [at[0] + off * cos, at[1] + off * sin];
+            net.push(at);
+        }
+        at[0] += on;
+    }
+    let [x, y] = at;
+    net.extend([[x + on, y], [x + 0.4, y], [x + 0.8, y], [x + 1.2, -0.18]]);
+    net.extend([[x + 1.7, -0.1], [4.0, 0.0]]);
+    let count = f64::from(spans + 2);
+    let inner: Vec<f64> = (1..=spans + 1)
+        .flat_map(|k| core::iter::repeat_n(f64::from(k) / count, 5))
+        .collect();
+    let c = over(&inner, 6, &net, vec![1.0; net.len()]);
+    // The crossing the loop makes is no artefact of the drawing: two places
+    // of it within a band, tens of bands of it between.
+    if let Ok(parts) = crate::curve_pair::parts_that_run_on(&Span::new(&c, (0.0, 1.0)), band()) {
+        runs_on(&c, (0.0, 1.0), &parts, 600);
+        panic!("no part is as long as the escalation: {parts:?}");
+    }
+}
+
+/// **A span as short as rounding says no way and costs nothing**: two knots
+/// a hair apart, and a run that starts a hair before a knot, on a cubic
+/// arch. Every piece runs on, so the spline is one part.
+///
+/// Red against: a piece with no way of its own refused.
+#[test]
+fn a_hair_between_two_knots_is_no_part() {
+    let net = [
+        [0.0, 0.0],
+        [0.7, 0.2],
+        [1.5, 0.3],
+        [2.5, 0.3],
+        [3.3, 0.2],
+        [4.0, 0.0],
+    ];
+    let one = |c: &Curve3<f64>, run: (f64, f64)| {
+        let parts = crate::curve_pair::parts_that_run_on(&Span::new(c, run), band());
+        assert_eq!(parts, Ok(vec![run]), "{run:?}");
+    };
+    for hair in [1e-16, 1e-13, 1e-11, 1e-10, 1e-9, 1e-8] {
+        one(&over(&[0.5, 0.5 + hair], 3, &net, vec![1.0; 6]), (0.0, 1.0));
+        one(&over(&[0.5], 3, &net[..5], vec![1.0; 5]), (0.5 - hair, 1.0));
+        one(&over(&[0.5], 3, &net[..5], vec![1.0; 5]), (0.0, 0.5 + hair));
+    }
+}
+
+/// **A spline is cut in time its spans set**, and is read however many it
+/// has: five thousand of them, each a piece that runs on.
+///
+/// Red against: a cap on the pieces a spline may have.
+#[test]
+fn a_spline_of_many_spans_is_cut() {
+    let c = skin(5000, 0.0);
+    let parts = crate::curve_pair::parts_that_run_on(&Span::new(&c, (0.0, 5000.0)), band());
+    runs_on(&c, (0.0, 5000.0), &parts.unwrap(), 60);
+}
+
+/// **Control points held too loosely say no way**, and that is why a box of
+/// them is not cut.
+#[test]
+fn a_net_held_too_loosely_is_not_cut() {
+    use crate::curve_pair::PartsUnread;
+    let cut = |wide: f64| {
+        let x = |x: f64| Interval::from_bounds(x - wide, x + wide);
+        let net = [[0.0, 0.0], [1.0, 1.0], [2.0, 0.0]];
+        let net = net.map(|[a, b]| Point3::new(x(a), x(b), Interval::from_f64(0.0)));
+        let knots = geom_core::spline::Knots::from(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+        );
+        let weights = vec![Interval::from_f64(1.0); 3];
+        let c = NurbsCurve3::new(knots.fixture_at(Interval::from_f64), net.to_vec(), weights);
+        let c = Curve3::Nurbs(Arc::new(c.unwrap()));
+        let run = (Interval::from_f64(0.0), Interval::from_f64(1.0));
+        crate::curve_pair::parts_that_run_on(&Span::new(&c, run), band()).map(|p| p.len())
+    };
+    assert!(cut(1e-6).is_ok());
+    assert_eq!(cut(2.0), Err(PartsUnread::Loose));
+}
+
+/// **No pair is shown apart that a sample of it brings within the band**,
+/// over random splines ([`random`]), and most that stand apart are shown.
+#[test]
+fn no_random_pair_is_shown_apart_wrongly() {
+    let mut next = draws(0x9e37_79b9_7f4a_7c15);
+    let (mut shown, mut clear) = (0, 0);
+    for _ in 0..60 {
+        let (a, b) = (random(&mut next, 0.0), random(&mut next, 0.35));
+        let said = read((&a, (0.0, 1.0)), (&b, (0.0, 1.0)));
         let on =
-            |c: &Curve3<f64>| -> Vec<_> { (0..=80).map(|k| c.eval(k as f64 / 40.0)).collect() };
+            |c: &Curve3<f64>| -> Vec<_> { (0..=80).map(|k| c.eval(k as f64 / 80.0)).collect() };
         let (pa, pb) = (on(&a), on(&b));
         let least = pa
             .iter()
@@ -237,7 +438,7 @@ fn no_random_pair_is_shown_apart_wrongly() {
             assert_eq!(said, Ok(()), "{least}");
         }
     }
-    assert!(shown >= clear && clear > 5 && shown < 36, "{shown} {clear}");
+    assert!(shown >= clear && clear > 5 && shown < 50, "{shown} {clear}");
 }
 
 /// **At an enclosure scalar every member is read**: a box of radii that

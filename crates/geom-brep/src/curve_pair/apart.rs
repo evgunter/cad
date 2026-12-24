@@ -27,6 +27,7 @@ use geom_core::{Band, Decide, Point3, SpanLocate, Vec3};
 
 use super::Span;
 use nets::{Net, Node, Run, Way, across, between, search, strip};
+pub use parts::PartsUnread;
 pub(super) use parts::parts;
 
 /// How many pairs of pieces, or of runs of them, one pair of spans may
@@ -230,71 +231,83 @@ fn arcs<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Option<Vec<Vec<Weig
     )
 }
 
-/// **A spline's Bézier pieces over `(t0, t1)`**, by knot insertion at its
-/// scalar ([`geom::NurbsCurve3::refine_knots`]). A span whose ends are
-/// wider than points is cut outside them, so its pieces hold it.
+/// **A spline's Bézier pieces over `(t0, t1)`**, one for each knot span
+/// that the run meets, cut from that span's own window
+/// ([`SpanLocate::restrict_windows`]), so a spline of many spans takes as
+/// long as its spans are many. A run whose ends are wider than points is
+/// cut outside them, so its pieces hold it.
 fn spline<T: Decide>(curve: &geom::NurbsCurve3<T>, span: (T, T)) -> Option<Vec<Bezier<T>>> {
-    let degree = curve.degree();
-    let knots: Vec<(T, usize)> = curve.knot_values().runs().collect();
-    let runs: Vec<(f64, usize)> = knots
-        .iter()
-        .map(|&(value, times)| (value.value_channel(), times))
-        .collect();
-    let (&(lo, _), &(hi, _)) = (runs.first()?, runs.last()?);
+    let (degree, knots) = (curve.degree(), curve.knot_values());
+    if degree == 0 || !knots.is_point() {
+        return None;
+    }
+    let held = knots.values();
     let (a, b) = outer(span)?;
-    let (a, b) = (a.max(lo), b.min(hi));
-    if degree == 0 || !(lo <= a && a < b && b <= hi) {
-        return None;
-    }
-    let mut breaks: Vec<f64> = runs.iter().map(|&(v, _)| v).chain([a, b]).collect();
-    breaks.sort_by(f64::total_cmp);
-    breaks.dedup();
-    let mut add = Vec::new();
-    for &x in breaks.iter().filter(|&&x| lo < x && x < hi) {
-        let have = runs.iter().find(|&&(v, _)| v == x).map_or(0, |&(_, m)| m);
-        add.extend(core::iter::repeat_n(x, degree.checked_sub(have)?));
-    }
-    let cut = if add.is_empty() {
-        curve.clone()
-    } else {
-        curve.refine_knots(&add).ok()?
+    let (a, b) = (
+        a.max(held.first()?.point_value()?),
+        b.min(held.last()?.point_value()?),
+    );
+    // A cut's value at the scalar: the run's own end where that is a point.
+    let own = |x: f64, end: T| match end.point_value() {
+        Some(at) if at == x => end,
+        _ => T::from_f64(x),
     };
-    let (points, weights) = (cut.control(), cut.weights());
-    if points.len() != (breaks.len() - 1) * degree + 1 {
-        return None;
-    }
-    let node = |k: usize| {
-        let (p, w) = (points[k], weights[k]);
-        Weighted {
-            at: [p.x * w, p.y * w, p.z * w],
-            weight: w,
-            held: None,
+    let mut pieces = Vec::new();
+    for index in degree..held.len().checked_sub(degree + 1)? {
+        let Some(window) = curve.span(index) else {
+            continue;
+        };
+        let (lo, hi) = (held[index].point_value()?, held[index + 1].point_value()?);
+        let (from, to) = (a.max(lo), b.min(hi));
+        if from >= to {
+            continue;
         }
-    };
-    // The parameter a break stands for: the span's own end, or its knot.
-    let at = |x: f64| {
-        if x == a {
-            return Some((span.0, 0));
-        }
-        if x == b {
-            return Some((span.1, 0));
-        }
-        let knot = runs.iter().position(|&(v, _)| v == x)?;
-        Some(knots[knot])
-    };
-    let pieces: Vec<Bezier<T>> = breaks
-        .windows(2)
-        .enumerate()
-        .filter(|(_, ends)| a <= ends[0] && ends[1] <= b)
-        .map(|(k, ends)| {
-            let ((from, times), (to, _)) = (at(ends[0])?, at(ends[1])?);
-            Some(Bezier {
-                net: (k * degree..=(k + 1) * degree).map(node).collect(),
-                run: (from, to),
-                creased: times >= degree,
+        let nodes: Vec<[T; 4]> = (window.span().window())
+            .map(|k| {
+                let (p, w) = (curve.control()[k], curve.weights()[k]);
+                [p.x * w, p.y * w, p.z * w, w]
             })
-        })
-        .collect::<Option<_>>()?;
+            .collect();
+        let lines: [Vec<T>; 4] = core::array::from_fn(|c| nodes.iter().map(|n| n[c]).collect());
+        let start = if from == lo {
+            held[index]
+        } else {
+            own(a, span.0)
+        };
+        let stop = if to == hi {
+            held[index + 1]
+        } else {
+            own(b, span.1)
+        };
+        let [x, y, z, w] = T::restrict_windows(
+            lines.each_ref().map(Vec::as_slice),
+            window.span(),
+            held,
+            (from, to),
+            (start, stop),
+        );
+        let creased = || {
+            let copies = held[..=index].iter().rev();
+            copies
+                .take_while(|knot| knot.point_value() == Some(lo))
+                .count()
+                >= degree
+        };
+        pieces.push(Bezier {
+            net: (0..=degree)
+                .map(|k| Weighted {
+                    at: [x[k], y[k], z[k]],
+                    weight: w[k],
+                    held: None,
+                })
+                .collect(),
+            run: (
+                if from == a { span.0 } else { held[index] },
+                if to == b { span.1 } else { held[index + 1] },
+            ),
+            creased: from > a && creased(),
+        });
+    }
     (!pieces.is_empty()).then_some(pieces)
 }
 

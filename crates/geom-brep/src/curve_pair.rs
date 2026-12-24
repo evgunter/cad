@@ -63,6 +63,7 @@ pub mod span;
 mod tangent;
 mod walk;
 
+pub use apart::PartsUnread;
 pub use beside::{BesideRead, apart_past_ends, parts_that_run_on};
 pub use kind::{Flank, MeetingKind, Parting};
 pub use on_surface::OnSurfaceRead;
