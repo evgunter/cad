@@ -170,11 +170,6 @@
 //!   One whose region cannot be read refuses only within a ball holding
 //!   it: **`bool_wall_outline_reach`** on a wall, **`bool_cone_partial_reach`**
 //!   on a cone (a distance less a radius, metres).
-//! - **The full-turn route** ([`wrap_rims`], the sphere's chart):
-//!   **`bool_wrap_rim`** decides whether an unmated boundary circle is an
-//!   iso-line of the coordinate the face does not wrap — coaxial (the
-//!   sine between the axes levered by the circle's radius; the centre's
-//!   distance off the axis, metres).
 //! - **`bool_point_in_solid_vertex`**: a ray's distance from a vertex of
 //!   an edge it is read against (metres); in band ⇒ a corner, Zero ⇒ a
 //!   graze. **`bool_point_in_solid_edge`**: the lower end of the
@@ -214,7 +209,6 @@
 pub(crate) use crate::rows::RayRows;
 use geom_core::UnitVec3;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
-use geom_core::period::{Exact, Extent, Period, TurnRows, Within};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real as _, Sign, Vec3};
 
 use crate::body::Body;
@@ -242,7 +236,7 @@ use crate::region::RegionRefusal;
 use crate::ruled_region::{RuledFaceRegion, ruled_face_region};
 use crate::sphere_region::{SphereFaceRegion, sphere_face_region};
 use crate::spline_trim::{Patch, Rect, Trim, bezier_cells};
-use crate::surface_group::{WrapRims, coaxial_margins, surface_group, wrap_rims};
+use crate::surface_group::surface_group;
 use crate::torus_region::{TorusFaceRegion, torus_face_region};
 use geom::Surface;
 use geom_core::Tol;
@@ -1256,8 +1250,7 @@ pub(crate) const POINT_AXIS: &str = "bool_point_axis";
 /// the box rules' one map), read along directions that turn with the
 /// body: each planar face's outward normal, and the axis from the
 /// faces' anchor to the point asked ([`crate::separating`]'s
-/// candidates, each read both ways; this scalar carries no bracket to
-/// merge a normal with its negation by). World axes are not read: a
+/// candidates, each read both ways). World axes are not read: a
 /// turned body's world hull widens with the turn, so a verdict read on
 /// them would be the pose's. The hull is padded by the sweep pad, as
 /// [`crate::separating`] pads each item it reads; a point asked is
@@ -1280,7 +1273,7 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
     pub(crate) fn of(body: &'b Body<T>, faces: &'b [FaceKey], band: Band) -> Self {
         use crate::separating::{self, Item};
         let items = || faces.iter().map(|&f| Item::Face(f));
-        let fixed = separating::face_axes(faces.iter().map(|&f| (body, f)), band, None)
+        let fixed = separating::face_axes(faces.iter().map(|&f| (body, f)), band)
             .into_iter()
             .filter_map(|dir| Some((dir, separating::support_along(body, items(), dir, band)?)))
             .collect();
@@ -1516,487 +1509,6 @@ pub(super) fn torus_elevation<T: Decide>(
     }
     .height_and_distance(p);
     ((rho - major_radius).powi(2) + h.powi(2)).sqrt() - minor_radius
-}
-
-/// The unit radial direction of the chart ruling at azimuth `u`:
-/// `u_ref·cos u + (â × u_ref)·sin u`. The one spelling of the chart's
-/// azimuth frame, shared by the window construction and the junction
-/// test.
-pub(super) fn chart_dir<T: Decide>(axis: Vec3<T>, u_ref: Vec3<T>, u: T) -> Vec3<T> {
-    let (s, c) = u.sin_cos();
-    u_ref * c + axis.cross(u_ref) * s
-}
-
-/// Whether a face's azimuth window `raw` on a sphere of `radius` is
-/// definitely short of one turn (`bool_sphere_trim_period`, the turn
-/// rule at the radius).
-pub(crate) fn trim_window_short<T: Decide>(
-    raw: (T, T),
-    radius: T,
-    band: Band,
-) -> Result<bool, Indeterminate> {
-    let rows = TurnRows::exact("bool_sphere_trim_period");
-    Period::angle()
-        .strictly_partial(
-            rows,
-            Extent::between(raw.0, raw.1),
-            Exact::new(radius),
-            band,
-        )
-        .map_err(|undecided| undecided.diag)
-}
-
-/// **A sphere face's exact chart rectangle**, for the face class the
-/// sphere chart rectangle can actually express — the rectangle the
-/// sphere arm of the face boxes bounds a face by
-/// (`cover::sphere_window`). Point containment does not read it: a
-/// trimmed sphere face's region is read from its boundary arcs
-/// ([`crate::sphere_region`]).
-///
-/// # The class
-///
-/// No rings, and every boundary edge a chart iso-line of the sphere —
-/// a **latitude rim** (circle whose axis is the polar axis, centred on
-/// it, at the radius the sphere's own geometry fixes) or a **meridian
-/// great circle** (centred at the sphere centre, at the sphere's own
-/// radius, axis perpendicular to the polar axis). Those are the two
-/// classes the analytic sphere chart mints, and together they make the
-/// face exactly the rectangle `[azimuth] × [latitude]` its boundary
-/// pins. A face outside the class answers `None` — the honest
-/// remainder, never a rectangle that misstates it.
-///
-/// # The latitude window is NOT an axial one, and that is the point
-///
-/// A sphere's latitude extremes are carried here as the exact
-/// `(axial, radial)` PAIR of each extreme boundary latitude —
-/// `(w·â, |w − â(w·â)|)`, the unnormalized point on the chart's
-/// meridian half-plane — and never as the axial offset alone, nor as
-/// the latitude SINE.
-///
-/// The reason is a lever, not a convenience. An axial separation is
-/// `R·|Δ cos v|`, which collapses like `sin v̄` as either pole is
-/// approached: two latitudes a millimetre apart across a pole differ
-/// axially by micrometres, so an axial margin calls them the same
-/// level and a rectangle that is not one passes. The pair form instead
-/// meters the separation of two latitudes by the 2-D cross product
-/// `ρ₁h₂ − h₁ρ₂ = R² sin(v₂ − v₁)` — the SINE of the latitude
-/// difference, levered by `R`, which is the arc-length convention and
-/// is bounded below by nothing at a pole: at `v₁ = 0` it is exactly
-/// `R sin v₂`, the geodesic distance from the pole. Both components of
-/// each pair come straight from geometry (a rim's own radius, a
-/// vertex's own radial norm), so neither is recovered from the other
-/// by a subtraction that cancels near a pole.
-///
-/// # The pole-in-edge-interior invariant
-///
-/// A meridian arc that runs THROUGH a pole breaks the rectangle in both
-/// coordinates at once, and the azimuth half is the sharper of the two.
-///
-/// * **Azimuth.** The window comes from each boundary edge's closed-form
-///   chart image, and a meridian's image is a constant-azimuth iso-line.
-///   An arc through a pole is not one: its azimuth jumps by π there. The
-///   loop walk carries a pole junction exactly — it reads the loop's own
-///   orientation to pin the branch — but it carries it at a VERTEX,
-///   which a pole interior to an edge is not.
-/// * **Latitude.** The extreme is then interior to the edge, where a
-///   fold over boundary levels never looks. (The props lane's own
-///   version of this is now folded from the stored span rather than from
-///   endpoints, so that half could in principle be lifted the same way.
-///   The azimuth half cannot, so lifting it alone would buy nothing.)
-///
-/// The premise is therefore CHECKED rather than assumed: a meridian edge
-/// with a pole strictly inside its span takes the face out of the class,
-/// and the caller's typed refusal stands.
-///
-/// # Errors
-///
-/// [`PointInSolidError`] — escalations from the class predicates; a
-/// face with no outline as [`no_outline`] reads it.
-///
-/// # Panics
-///
-/// Where `face`, its outer loop (a link of the face), a boundary
-/// half-edge's edge or that edge's curve does not resolve (D2 row 4): a
-/// torn curve is not null scaffolding. The
-/// links hold at rest and, on the reduction's working copies, by
-/// [`crate::live::OPERATORS_KEEP_LINKS`].
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
-pub(crate) fn sphere_chart_trim<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    face: FaceKey,
-    (sphere, center, radius, axis): (&geom::Surface<T>, Point3<T>, T, UnitVec3<T>),
-    band: Band,
-) -> Result<Option<SphereChartTrim<T>>, PointInSolidError> {
-    let escalate = |diag| PointInSolidError::Escalated { face, diag };
-    let f = body.proven_face(face);
-    // The class is a face bounded by its outline alone: a ring of
-    // either kind takes it out.
-    if !f.record().rings.is_empty() {
-        return Ok(None);
-    }
-    let arm = geom_brep::uniform_curvature_arm(sphere);
-    let first = f.area_loops().map_err(no_outline)?.outer().first();
-    // A definite class miss is `None` (the honest remainder); an
-    // in-band one escalates — the two-tolerance pair.
-    let zero_as = |name: &'static str, m: Margin<T>| -> Result<bool, PointInSolidError> {
-        match decide(name, m, band).map_err(escalate)? {
-            Sign::Zero => Ok(true),
-            Sign::Positive | Sign::Negative => Ok(false),
-        }
-    };
-    // A record miss past `face` answers `CorruptFace` and a torn edge
-    // or curve panics: the walk's `CorruptFace` raises are
-    // `torn-body-refusal-families-beyond-the-six-doors`' to split.
-    let mut levels: Vec<(T, T)> = Vec::new();
-    // A point's own exact meridian-half-plane pair.
-    let axis_line = geom::Line {
-        origin: center,
-        dir: axis,
-    };
-    for he in body
-        .loop_cycle(first)
-        .ok_or(PointInSolidError::CorruptFace { face })?
-    {
-        let he_data = body
-            .get_half_edge(he)
-            .ok_or(PointInSolidError::CorruptFace { face })?;
-        // Every boundary VERTEX is a latitude the face attains.
-        let v = *body
-            .get_vertex(he_data.start)
-            .and_then(|v| body.get_point(v.point))
-            .ok_or(PointInSolidError::CorruptFace { face })?;
-        levels.push(axis_line.height_and_distance(v));
-        let edge = body.linked_edge(he_data.edge, EntityId::HalfEdge(he), "edge");
-        let Some(curve) = edge.certified() else {
-            // Null scaffolding: no carrier, so no class claim and no
-            // latitude of its own beyond the vertex above.
-            continue;
-        };
-        let (t0, t1) = curve.params();
-        let geom::Curve3::Circle(conic_k) = *curve.carrier() else {
-            return Ok(None);
-        };
-        let (c_c, n_c, u_c) = (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
-        let r_c = conic_k.radius();
-        let w = c_c - center;
-        // A unit-vector cross/dot is a SINE or COSINE (dimensionless)
-        // and is levered by the radius; a length difference is already
-        // metres.
-        if zero_as(
-            "bool_sphere_iso_meridian",
-            Margin::levered(
-                n_c.dot(axis.get()),
-                geom_brep::ExtentBall::of_covered(curve.carrier().cover().as_ref().ok()).lever(),
-            ),
-        )? {
-            // A meridian GREAT circle: centred at the sphere centre,
-            // at the sphere's own radius.
-            if !zero_as("bool_sphere_iso_meridian", Margin::of(w.norm()))?
-                || !zero_as("bool_sphere_iso_meridian", Margin::of(r_c - radius))?
-            {
-                return Ok(None);
-            }
-            // The pole invariant (header). On this carrier the two
-            // poles are the points whose radial direction is ±â, so
-            // the in-span test is THE cosine-window construction with
-            // `r̂ = ±â` — no vertex lookup and no `atan2`.
-            let half = T::from_f64(0.5);
-            let width = t1 - t0;
-            // The edge's own turn, as its certificate decided it.
-            let Some(turn) = curve.turn().copied() else {
-                unreachable!("check 2 mints a turn for every circle")
-            };
-            match turn.turn() {
-                Within::Short => {}
-                // A full-period meridian edge runs through BOTH poles
-                // and has no angular gate to test: out of the class.
-                Within::Whole => return Ok(None),
-            }
-            let m_hat = chart_dir(n_c, u_c, geom::mid_param(t0, t1));
-            let (_, c_h) = (width * half).sin_cos();
-            for pole in [axis.get(), axis.get() * (T::zero() - T::one())] {
-                match decide(
-                    "bool_sphere_trim_pole_interior",
-                    Margin::levered(
-                        pole.dot(m_hat) - c_h,
-                        geom_brep::ExtentBall::of_covered(sphere.cover().as_ref().ok()).lever(),
-                    ),
-                    band,
-                )
-                .map_err(escalate)?
-                {
-                    // The pole is strictly inside this edge: the
-                    // latitude extreme is interior and no fold over
-                    // boundary levels can see it.
-                    Sign::Positive => return Ok(None),
-                    // At an endpoint (already folded above) or off
-                    // the span: latitude is monotone along the edge.
-                    Sign::Zero | Sign::Negative => {}
-                }
-            }
-        } else {
-            // A latitude RIM: coaxial with the polar axis, centred on
-            // it, and seated on the sphere (`|w|² + r_c² = R²`).
-            let [tilt, off] = coaxial_margins(
-                geom::Line {
-                    origin: center,
-                    dir: axis,
-                },
-                &conic_k,
-            );
-            if !zero_as("bool_sphere_iso_rim", tilt)?
-                || !zero_as("bool_sphere_iso_rim", off)?
-                || !zero_as(
-                    "bool_sphere_iso_rim",
-                    Margin::of((w.norm_squared() + r_c.powi(2)).sqrt() - radius),
-                )?
-            {
-                return Ok(None);
-            }
-            // The rim's own exact pair — its radius IS the radial
-            // component, with no square root anywhere near a pole.
-            levels.push((w.dot(axis.get()), r_c));
-        }
-    }
-    // The window is the lift's: the face's boundary in the chart,
-    // decided here at the band, since containment reads bodies
-    // mid-operation too. A face whose outer loop has an image with no
-    // closed-form box, a joint that names no branch, or a turn on the
-    // chart's singular set that nothing decides, is out of the class,
-    // NOT a broken body: only the in-band arm is an escalation. A key
-    // that does not resolve, or a boundary that does not close in its
-    // chart, is not a class statement, and keeps the arena claim's own
-    // door.
-    let raw = {
-        use crate::chart_window::ChartWindowError;
-        match crate::chart_window::face_azimuth_window(body, face, band) {
-            Ok(Some(w)) => w,
-            Ok(None) | Err(ChartWindowError::Unread | ChartWindowError::Singular(_)) => {
-                return Ok(None);
-            }
-            Err(ChartWindowError::Escalated(diag)) => return Err(escalate(diag)),
-            Err(ChartWindowError::Stale(_) | ChartWindowError::NotClosed(_)) => {
-                return Err(PointInSolidError::CorruptFace { face });
-            }
-            Err(ChartWindowError::PendingFace(_)) => {
-                return Err(PointInSolidError::PendingFace { face });
-            }
-        }
-    };
-    // A face that ALONE wraps the azimuth ([`wrap_rims`], asked first)
-    // attains every azimuth of its latitude range, so its azimuth window
-    // is the whole turn (`None`). Any other face trims by its window, which must then be
-    // definitely narrower than a period: a window that reads a whole
-    // turn on a face that does not wrap alone has a gap the window
-    // cannot see (a zone merged with half a cap), and one wider than a
-    // period is a walk that wrapped more than once. Both are out of the
-    // class.
-    //
-    // Latitude's only critical points are the poles, so the levels of
-    // the edges that BOUND the face bound it unless it encloses a pole
-    // none of them reaches; the levels of an edge the face holds on both
-    // sides (a strut, its own seam) are points of the face and bound
-    // nothing. On a face that does not wrap alone the period gate is
-    // what excludes the enclosed pole: a loop that steps around one is a
-    // walk reading a whole turn. On a face that wraps alone the bounding
-    // edges are exactly its rims, so only their levels enter the fold,
-    // with any pole the face's vertices reach: a single rim level is a
-    // cap, whose far pole no rim sees, and keeps no window unless a
-    // vertex sits on that pole.
-    let (az, levels) = match wrap_rims(
-        body,
-        face,
-        WrapRims {
-            axis: geom::Line {
-                origin: center,
-                dir: axis,
-            },
-        },
-        band,
-    )? {
-        Some(rims) => {
-            let mut bounding: Vec<(T, T)> = rims
-                .iter()
-                .map(|rim| ((rim.center() - center).dot(axis.get()), rim.radius()))
-                .collect();
-            for level in levels {
-                if zero_as("bool_sphere_trim_pole_end", Margin::of(level.1))? {
-                    bounding.push(level);
-                }
-            }
-            (None, bounding)
-        }
-        None => {
-            if !trim_window_short(raw, radius, band).map_err(escalate)? {
-                return Ok(None);
-            }
-            (Some(raw), levels)
-        }
-    };
-    // Only a face that wraps alone can leave no level: one with no rim
-    // and no vertex on a pole has no unmated boundary at all, so it is
-    // the whole sphere (a slit closed on itself), which nothing trims.
-    let Some((&first, rest)) = levels.split_first() else {
-        return Ok(Some(SphereChartTrim {
-            az: None,
-            north: None,
-            south: None,
-        }));
-    };
-    let Some((north, south)) =
-        latitude_extremes(first, rest, (radius, arm), band).map_err(escalate)?
-    else {
-        return Ok(None);
-    };
-    Ok(Some(SphereChartTrim { az, north, south }))
-}
-
-/// A sphere face's chart rectangle: the azimuth window its boundary
-/// walk pins, and its two extreme latitudes, each as its exact
-/// `(axial, radial)` pair on the meridian half-plane.
-///
-/// A `None` END is a constraint the face does not have, not a missing
-/// datum: a face that wraps the azimuth alone attains every azimuth of
-/// its latitudes, and a latitude window that reaches a POLE cannot be
-/// excluded on that side — every latitude is at least the north pole's
-/// and at most the south pole's. Carrying those as `None` rather than as
-/// a margin against the pole is what keeps the margins honest:
-/// `sin(v - v_pole)` degenerates to `sin v`, which is Zero at BOTH poles
-/// and would call the far pole a graze.
-pub(crate) struct SphereChartTrim<T> {
-    /// The azimuth window on the surface's chart (`u_ref` at zero,
-    /// increasing about the axis), definitely narrower than a turn, or
-    /// `None` for a face that wraps alone.
-    pub az: Option<(T, T)>,
-    /// The extreme latitude nearest the `+axis` pole, or `None` when
-    /// the face reaches that pole.
-    pub north: Option<(T, T)>,
-    /// The extreme latitude nearest the `−axis` pole, or `None` when
-    /// the face reaches that pole.
-    pub south: Option<(T, T)>,
-}
-
-/// The dimensionless sine of the latitude difference `v_b − v_a`
-/// between two meridian-half-plane pairs on a radius-`r` sphere:
-/// `(h_a ρ_b − ρ_a h_b)/r²`. Positive exactly when `b` lies further
-/// from the `+axis` pole than `a`, and its levered magnitude is the
-/// arc-length separation — the lever that does not collapse at a pole.
-fn latitude_sine<T: geom_core::Real>(a: (T, T), b: (T, T), r: T) -> T {
-    (a.0 * b.1 - a.1 * b.0) / r.powi(2)
-}
-
-/// Is `b` further from the `+axis` pole than `a`? A total order on the
-/// meridian half-plane, in two exact steps.
-///
-/// The primary key is the non-collapsing sine of the latitude
-/// difference. It answers everywhere except one place: it is
-/// `sin(v_b − v_a)`, so it is Zero both when the two latitudes are
-/// EQUAL and when they are ANTIPODAL — and on a half-plane whose
-/// latitudes run `[0, π]` the antipodal case is exactly the two poles,
-/// which is the ordinary shape of a lune's boundary, not an exotic one.
-/// The tie-break is therefore the axial difference, and it is exact in
-/// precisely the case it is asked: a Zero sine means the axial gap is
-/// either ~0 (the same latitude, either order is right) or ~2R (the two
-/// poles, no cancellation anywhere near it). The collapsing regime an
-/// axial comparison has — two nearby latitudes at a pole — is the one
-/// regime the sine has already decided.
-fn latitude_after<T: Decide>(
-    a: (T, T),
-    b: (T, T),
-    (radius, arm): (T, Lever<T>),
-    band: Band,
-) -> Result<bool, Indeterminate> {
-    match decide(
-        "bool_sphere_trim_latitude",
-        Margin::levered(latitude_sine(a, b, radius), arm),
-        band,
-    )? {
-        Sign::Positive => Ok(true),
-        Sign::Negative => Ok(false),
-        Sign::Zero => Ok(matches!(
-            decide("bool_sphere_trim_antipode", Margin::of(a.0 - b.0), band)?,
-            Sign::Positive
-        )),
-    }
-}
-
-/// Folds the boundary latitudes (`first`, then `rest`: a set with at
-/// least one level) to the window's two extremes, and resolves each end
-/// against its pole.
-///
-/// The fold's own comparison is [`latitude_after`], whose primary key
-/// is the same non-collapsing sine the membership margins use, so its
-/// in-band arm is a **deterministic tie-break** (D9) and not a verdict:
-/// two candidates it cannot separate are within a band-width of ARC
-/// LENGTH of each other, and the membership margins downstream are arc
-/// lengths against that same band — so a query the tie-break could move
-/// is a query already within a band of the window edge, whose verdict
-/// is a graze either way. The tie-break can turn a definite verdict
-/// into a graze; it can never turn `In` into `Out`.
-///
-/// An end that IS a pole becomes `None` — no constraint on that side.
-/// `Ok(None)` overall is a face the window cannot describe: both
-/// extremes at one pole is a face with no latitude extent at all.
-#[allow(clippy::type_complexity)] // the two window ends, each optional
-fn latitude_extremes<T: Decide>(
-    first: (T, T),
-    rest: &[(T, T)],
-    (radius, arm): (T, Lever<T>),
-    band: Band,
-) -> Result<Option<(Option<(T, T)>, Option<(T, T)>)>, Indeterminate> {
-    let (mut lo, mut hi) = (first, first);
-    for &e in rest {
-        if latitude_after(e, lo, (radius, arm), band)? {
-            lo = e;
-        }
-        if latitude_after(hi, e, (radius, arm), band)? {
-            hi = e;
-        }
-    }
-    // A window END at a pole is a constraint the face does not have.
-    // Which pole it is comes from the axial sign, whose margin at
-    // `ρ = 0` is the full radius — the one place an axial comparison is
-    // unambiguous.
-    let resolve = |end: (T, T), want: Sign| -> Result<Option<Option<(T, T)>>, Indeterminate> {
-        match decide("bool_sphere_trim_pole_end", Margin::of(end.1), band)? {
-            Sign::Positive => Ok(Some(Some(end))),
-            Sign::Zero | Sign::Negative => {
-                match decide("bool_sphere_trim_pole_end", Margin::of(end.0), band)? {
-                    s if s == want => Ok(Some(None)),
-                    // The window's low end sits at the SOUTH pole (or
-                    // its high end at the north): the face has no
-                    // latitude extent, and no rectangle describes it.
-                    _ => Ok(None),
-                }
-            }
-        }
-    };
-    // A boundary with only ONE distinct latitude and no pole on it
-    // does not pin a rectangle: the face's own latitude extreme is then
-    // INTERIOR to it — a full cap, whose pole no boundary edge reaches
-    // — and a window folded from the boundary would report the face as
-    // its own rim. The pole-in-edge-interior invariant's face-level
-    // twin, and the same reason: an extreme no boundary walk can see.
-    if matches!(
-        decide(
-            "bool_sphere_trim_latitude",
-            Margin::levered(latitude_sine(lo, hi, radius), arm),
-            band,
-        )?,
-        Sign::Zero
-    ) && matches!(
-        decide("bool_sphere_trim_antipode", Margin::of(lo.0 - hi.0), band)?,
-        Sign::Zero
-    ) {
-        return Ok(None);
-    }
-    let (Some(lo), Some(hi)) = (resolve(lo, Sign::Positive)?, resolve(hi, Sign::Negative)?) else {
-        return Ok(None);
-    };
-    Ok(Some((lo, hi)))
 }
 
 /// Is `p` (already in the face's plane) within the face's region —
@@ -3595,9 +3107,15 @@ fn turned_inside<T: Decide>(
 /// is `u·w` to rounding; at `Interval` and `Sym` a part along the
 /// normal that two points' enclosures share is never squared into the
 /// dot. It chooses no frame ([`Vec3::orthonormal_basis`] selects one).
+///
+/// Kept for a value the read door does not narrow
+/// ([`geom_core::Real::meet_readings`] says which): on a boxed body whose
+/// margins hold an opaque value, `u·w` sums the squared width of the
+/// height its points share, and no ray reads the body's side.
 fn planar_cross_dot<T: Decide>(normal: Vec3<T>, u: Vec3<T>, w: Vec3<T>) -> (T, T) {
     (normal.dot(u.cross(w)), normal.cross(u).dot(normal.cross(w)))
 }
+
 /// **The turn of `face`'s loops about `p`**, about `normal`, every point
 /// of them first carried by `map` (the identity for a planar face, which
 /// `p` lies in; an image of a curved face in the plane `p`'s image lies
@@ -3730,7 +3248,9 @@ pub(crate) fn along_half<T: Decide>(
 /// distance, and is the distance where `m` and the edge lie in one
 /// plane across `n̂`. At `f64` the two readings agree to rounding
 /// there; at `Interval` and `Sym` a part along the normal that the
-/// points' enclosures share is not summed.
+/// points' enclosures share is not summed, which is what it is kept for,
+/// at a value the read door does not narrow
+/// ([`geom_core::Real::meet_readings`] says which).
 pub(crate) fn edge_clearance<T: Decide>(
     body: &Body<T>,
     e: &crate::live::FaceEdge,
@@ -6152,7 +5672,8 @@ mod torn_hop_rows {
 #[test]
 #[allow(clippy::unwrap_used, reason = "a row over its own fixture")]
 fn a_short_arc_edges_room_is_its_distance() {
-    use geom_core::{Bounds as _, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let tol = Tol::witness();
     let zero = tol.eps();
     let of = |x: f64| Interval::from_bounds(x, x);

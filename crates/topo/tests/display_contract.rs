@@ -127,8 +127,10 @@ fn readback_error_display_names_its_content_not_its_struct() {
             vec!["face", "does not resolve", "stale", "lineage"],
         ),
         (
-            ReadbackError::NoCanonicalFrame { carrier: "NURBS" },
-            vec!["NURBS", "no canonical frame", "convention"],
+            ReadbackError::NoCanonicalFrame {
+                carrier: topo::CarrierKind::Surface(geom::SurfaceKind::Nurbs),
+            },
+            vec!["nurbs surface", "no canonical frame", "convention"],
         ),
         (
             ReadbackError::NoCarrier,

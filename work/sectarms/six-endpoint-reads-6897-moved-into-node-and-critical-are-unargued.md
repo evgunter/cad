@@ -2,10 +2,11 @@
 id: six-endpoint-reads-6897-moved-into-node-and-critical-are-unargued
 kind: issue
 title: Six endpoint reads PR 6897 left in ssi/node.rs and sweep/critical.rs neither ask is_certified() nor carry an argument; the census is pinned at main's counts
-status: open
+status: closed
 opened: 2026-11-17
 priority: P2
 cost: E
+closed: 2026-12-22
 ---
 
 
@@ -65,3 +66,7 @@ The per-cell critical-point decision
 with the box), and of squares `range` builds from two `f64` ends; the
 roster's note carries that argument. `hessian_over`'s 2 in `ssi/node.rs`
 are what is left.
+
+## Closed 2026-12-22
+
+The six reads go through `Bounds::ends`, which asks; the census that pinned them is deleted.

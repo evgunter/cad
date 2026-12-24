@@ -264,10 +264,10 @@ impl<T: geom_core::Bounds> Along<T> {
     /// bracket for a reader that decides against a band moved by it
     /// (`geom_core::solved::Reach`): `arc` at its bracket's upper end,
     /// rounded up a step where it is not zero, so the `f64` bounds the arc
-    /// at every scalar. NaN where it is poison, which bounds nothing.
+    /// at every scalar. NaN where it does not certify, which bounds nothing.
     #[must_use]
     pub fn metres(self) -> f64 {
-        let arc = self.arc.hi();
+        let arc = self.arc.ends().map_or(f64::NAN, geom_core::Ends::hi);
         if arc > 0.0 { arc.next_up() } else { arc }
     }
 }
@@ -285,7 +285,10 @@ impl<T: geom_core::Bounds> Along<T> {
 impl<T: geom_core::CertifiedBounds> geom_core::solved::Encloses for Held<T> {
     fn over(&self) -> (f64, f64) {
         let (lo, hi) = self.along().over;
-        (lo.lo(), hi.hi())
+        (
+            lo.ends().map_or(f64::NAN, geom_core::Ends::lo),
+            hi.ends().map_or(f64::NAN, geom_core::Ends::hi),
+        )
     }
 
     fn length(&self) -> f64 {
@@ -1411,26 +1414,11 @@ pub fn cross<T: crate::ScalarLanes>(
     // is refused, [`place_by_runs`]); on every other door's methods an
     // uncertified run reads as not joined. The pose reads first and
     // places a touch three ways on every arm ([`super::pose`]'s
-    // `reaches`): on a line near-tangent to a cylinder, with an end within
-    // the band of the wall, it refuses there where this gate would not
-    // (`work/oneround/the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall.md`).
-    // A line's run from a root to an end on a plane is read at the end
-    // alone ([`super::carrier_distance::line_run_from_a_root`]).
+    // `reaches`).
     let three_ways = matches!(door, Door::ConicTorus | Door::ConicQuadric);
-    let affine = matches!(
-        (span.carrier(), surface),
-        (geom::Curve3::Line(_), geom::Surface::Plane { .. })
-    );
-    let on = |run| {
-        let reading = if affine {
-            super::carrier_distance::line_run_from_a_root(surface, span.carrier(), run, band)
-        } else {
-            super::carrier_distance::run_reading(surface, span.carrier(), run, band)
-        };
-        match reading {
-            RunReading::Uncertified(_) if !three_ways => RunReading::Off,
-            reading => reading,
-        }
+    let on = |run| match super::carrier_distance::run_reading(surface, span.carrier(), run, band) {
+        RunReading::Uncertified(_) if !three_ways => RunReading::Off,
+        reading => reading,
     };
     let fault = |readings| Walked::whole(params, MeetFault::Contradiction { readings });
     let desync = || Walked::whole(params, MeetFault::Desync);
