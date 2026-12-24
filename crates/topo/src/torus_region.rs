@@ -259,14 +259,12 @@ type Leg<T> = region::Leg<T, Round<T>>;
 /// its certified carrier, and crossed by the curve × face table's ring
 /// composite at the region's scalar ([`region::meetings`]).
 ///
-/// Null scaffolding, a zero-length copy of a vertex (its two ends on one
-/// point), bounds nothing and is left out; an uncertified edge between
-/// two points answers `None`.
+/// `None` too where [`region::boundary`] reads a gap in the boundary.
 ///
 /// # Errors
 ///
-/// [`PointInSolidError::CorruptFace`] for a surface that is not a torus,
-/// or an outer loop with no cycle.
+/// [`PointInSolidError::CorruptFace`] for a surface that is not a torus; a
+/// face with no outline as [`region::boundary`] refuses it.
 ///
 /// # Panics
 ///
