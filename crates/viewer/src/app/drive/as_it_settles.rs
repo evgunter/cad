@@ -22,8 +22,9 @@ const PAST_A_GLANCE: usize = 8;
 struct Bench {
     driver: Driver,
     paced: PacedEvaluator,
-    /// The extrudes of the plate and of the block.
+    /// The extrudes of the plate, the cutter and the block.
     plate: RecipeNodeId,
+    cutter: RecipeNodeId,
     height: RecipeNodeId,
     /// What the cut reads: the plate and the cutter, in one space.
     inputs: [RecipeNodeId; 2],
@@ -68,8 +69,8 @@ impl Bench {
         };
         let (doc, block) = stood(&doc, height);
         let (doc, plate_there) = stood(&doc, plate);
-        let (doc, cutter) = stood(&doc, cutter);
-        let inputs = [plate_there, cutter];
+        let (doc, cutter_there) = stood(&doc, cutter);
+        let inputs = [plate_there, cutter_there];
         let cut = Node::Subtract {
             from: inputs[0].into(),
             tool: inputs[1].into(),
@@ -95,6 +96,7 @@ impl Bench {
             driver,
             paced,
             plate,
+            cutter,
             height,
             inputs,
             cut,
@@ -145,9 +147,16 @@ impl Bench {
 
     fn click_at(&mut self, [x, y, z]: [f64; 3]) {
         let at = self.driver.at_point(Point3::new(x, y, z)).expect("in view");
-        self.driver
-            .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
-            .expect("clicked");
+        // The run goes on, so nothing here waits for the app to be at rest.
+        self.driver.step(vec![egui::Event::PointerMoved(at)]);
+        for pressed in [true, false] {
+            self.driver.step(vec![egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+        }
     }
 
     fn says(&self, text: &str) -> bool {
@@ -178,11 +187,7 @@ fn a_block_is_drawn_and_picked_while_the_cut_beside_it_is_worked_out() {
     bench.click_at([0.07, 0.01, 0.015]);
     bench.frames(2);
     let selected = bench.driver.session().selection().clone();
-    assert_eq!(
-        selected.node(bench.driver.session().doc()),
-        Some(block),
-        "{selected:?}"
-    );
+    assert_eq!(selected.seat_node(), Some(block), "{selected:?}");
     // The cut's place refuses one, and the selection stays.
     bench.frames(PAST_A_GLANCE);
     assert!(matches!(
@@ -279,45 +284,43 @@ fn cancel_draws_the_inputs_of_what_was_being_worked_out() {
 }
 
 /// **No frame shows neither a body nor what stood in its place**: of a
-/// document that opens, a node's inputs stand from the first result on, and
-/// go in the frame in which its own body comes.
+/// document that opens, what a node reads stands from its first picture on,
+/// and goes in the frame in which the node's own body comes.
 ///
 /// *Red if* an owed node with no last body is drawn as nothing.
 #[test]
 fn an_opening_document_draws_the_inputs_until_the_body_is_there() {
     let mut bench = Bench::at_rest();
     let doc = bench.driver.session().doc().clone();
-    let paced = PacedEvaluator::default();
-    bench.driver.app.session = DocSession::new(doc, Tol::witness(), Box::new(paced.clone()));
+    let paced = PacedEvaluator::by_steps();
+    bench.driver.app.session = DocSession::new(doc, Tol::witness(), Box::new(paced));
     bench.driver.app.document_replaced();
-    paced.hold(Some(bench.cut));
-    let inputs: BTreeSet<_> = bench.inputs.into();
-    let mut seen = Vec::new();
-    for frame in 0..40 {
-        if frame == 25 {
-            paced.hold(None);
-        }
+    let [plate_there, cutter_there] = bench.inputs;
+    // What draws the block, the plate and the cutter, one after another.
+    let places = [
+        vec![bench.height, bench.block],
+        vec![bench.plate, plate_there, bench.cut],
+        vec![bench.cutter, cutter_there, bench.cut],
+    ];
+    let mut reached = [None; 3];
+    let mut stood_in = false;
+    for frame in 0..60 {
         bench.frames(1);
         let Some(index) = bench.driver.app.drawn.index() else {
-            assert!(seen.is_empty(), "a picture went away at frame {frame}");
+            assert_eq!(reached, [None; 3], "a picture went away at frame {frame}");
             continue;
         };
         assert!(index.held().is_empty(), "it never had a body");
         let drawn: BTreeSet<_> = index.parts().iter().map(|part| part.node()).collect();
-        if seen.last() != Some(&drawn) {
-            seen.push(drawn);
+        for (place, reached) in places.iter().zip(&mut reached) {
+            let shows = place.iter().position(|node| drawn.contains(node));
+            assert!(shows >= *reached, "frame {frame}: {drawn:?} of {place:?}");
+            *reached = shows;
         }
+        stood_in |= drawn.is_superset(&bench.inputs.into());
     }
-    assert!(
-        seen.iter().any(|drawn| drawn.is_superset(&inputs)),
-        "{seen:?}"
-    );
-    assert_eq!(seen.last(), Some(&[bench.cut, bench.block].into()));
-    // What was once drawn of the plate's place is drawn until the cut is.
-    for pair in seen.windows(2) {
-        let lost: Vec<_> = pair[0].difference(&pair[1]).collect();
-        assert!(lost.is_empty() || pair[1].contains(&bench.cut), "{seen:?}");
-    }
+    assert!(stood_in, "the inputs are drawn");
+    assert_eq!(bench.drawn()[0], [bench.cut, bench.block].into());
 }
 
 /// **A tool takes nothing drawn in the place of a node still being worked
@@ -338,13 +341,12 @@ fn a_tool_refuses_an_input_drawn_in_the_place_of_a_waiting_node() {
     bench.click_at(on_the_plate);
     bench.frames(2);
     let selected = bench.driver.session().selection().clone();
-    let doc = bench.driver.session().doc();
-    assert_eq!(selected.node(doc), Some(bench.inputs[0]));
+    assert_eq!(selected.seat_node(), Some(bench.inputs[0]));
     bench
         .driver
         .app
         .perform_batch(vec![SessionOp::Select(Selection::None)]);
-    bench.driver.click("Fillet…", 0).expect("the tool");
+    bench.driver.app.tools.open(crate::tools::ToolKind::Blend);
     bench.frames(2);
     bench.click_at(on_the_plate);
     bench.frames(2);
@@ -357,7 +359,7 @@ fn a_tool_refuses_an_input_drawn_in_the_place_of_a_waiting_node() {
 
 /// **What reads the node being worked out waits, by name**: its box in the
 /// graph, and the requirement on it, which is pending; what reads something
-/// else is answered at once.
+/// else waits for no node.
 ///
 /// *Red if* a node's own box is all that is marked, or a requirement keeps
 /// the answer of the run before.
@@ -393,7 +395,15 @@ fn what_reads_the_cut_waits_for_it_by_name_and_nothing_else_does() {
     };
     assert_eq!(owed, Owed::Waiting { on: bench.cut });
     assert!(said.is_some_and(|said| said.to_string().contains("is worked out")));
-    assert_eq!(bench.row(of_the_cutter), RowStatus::Ok);
+    // The run is held, and the other is next: it waits for nothing.
+    let other = bench.row(of_the_cutter);
+    assert!(matches!(
+        other,
+        RowStatus::Underway {
+            owed: Owed::Queued,
+            said: None
+        }
+    ));
     let stands = |node| {
         let row = bench.driver.session().node_row(node).expect("a row");
         row.requirement().expect("a requirement").judged()
@@ -410,11 +420,11 @@ fn what_reads_the_cut_waits_for_it_by_name_and_nothing_else_does() {
     assert_eq!(glyph(bench.block), Some("⏺"));
 }
 
-/// **An undo while the cut is held draws what it was, whole**: the last
-/// bodies are of the picture's nodes, and a node with its result again is a
-/// part of the picture and no longer held.
+/// **What stands in for a node is of the picture's nodes, and goes with the
+/// wait for it**: an undo while the cut is held draws the cut that was
+/// there, whole, and a node taken out of the document has no last body.
 ///
-/// *Red if* a held body outlives the wait for its node.
+/// *Red if* a held body outlives the wait for its node, or its node.
 #[test]
 fn an_undo_draws_the_cut_that_was_there() {
     let mut bench = Bench::at_rest();
@@ -423,20 +433,20 @@ fn an_undo_draws_the_cut_that_was_there() {
     bench.until_held();
     bench.frames(PAST_A_GLANCE);
     assert_eq!(bench.drawn()[1], [bench.cut].into(), "the premise");
-    // Two edits, one of each height; the hold stays, and the cut that is
-    // back is not worked out again.
     bench.paced.hold(None);
-    bench.driver.settle().expect("settles");
-    bench.paced.hold(Some(bench.cut));
-    bench
-        .driver
-        .app
-        .perform_batch(vec![SessionOp::DeleteNode { node: bench.block }]);
+    bench.driver.app.perform_batch(vec![SessionOp::Undo]);
     bench.driver.settle().expect("settles");
     let [drawn, held] = bench.drawn();
-    assert_eq!((drawn, held), ([bench.cut].into(), BTreeSet::new()));
-    let kept = bench.driver.app.drawn.last();
-    assert!(kept.of_node(bench.block).is_empty(), "it is not kept");
+    assert_eq!(
+        (drawn, held),
+        ([bench.cut, bench.block].into(), BTreeSet::new())
+    );
+    let ops = vec![SessionOp::DeleteNode { node: bench.block }];
+    bench.driver.app.perform_batch(ops);
+    bench.driver.settle().expect("settles");
+    let last = bench.driver.app.drawn.last();
+    assert!(!last.of_node(bench.cut).is_empty());
+    assert!(last.of_node(bench.block).is_empty(), "it is not kept");
 }
 
 /// An index seam that builds nothing and keeps what it was asked for.
@@ -519,7 +529,7 @@ fn opened_at(seam: Box<dyn crate::evalseam::EvalService>) -> (Vec<f64>, f64) {
 fn a_document_opens_part_by_part_at_the_tolerance_its_whole_opens_at() {
     let (whole, opens) = opened_at(Box::new(crate::evalseam::InlineEvaluator::new()));
     assert_eq!(whole, [opens]);
-    let (parts, last) = opened_at(Box::new(PacedEvaluator::default()));
+    let (parts, last) = opened_at(Box::new(PacedEvaluator::by_steps()));
     assert_eq!(last.to_bits(), opens.to_bits());
     let (settled, parts) = parts.split_last().expect("pictures");
     assert_eq!(settled.to_bits(), opens.to_bits());

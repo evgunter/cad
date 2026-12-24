@@ -21,6 +21,8 @@
 #![allow(clippy::panic)]
 
 use editor_core::test_support::evaluate;
+#[cfg(test)]
+use pncad::document::Owed;
 use pncad::document::{
     AuthoredNode, CancelToken, ContentPin, Dimension, Doc, DocEdit, DocRef, DocumentId, EditError,
     EvalOptions, Evaluation, Formula, FreeVar, LoopProgram, Node, NodeErrorKind, PartFault,
@@ -1367,9 +1369,10 @@ pub fn drawn_plane(legs: &[[f32; 3]]) -> Option<DrawnPlane> {
 /// machine at any speed.
 ///
 /// A run is worked out when it is asked for, on one thread, so node after
-/// node in the document's order; its states are kept, and handed out one a
-/// poll. While a node is held, none after the one in which it
-/// runs is; a cancel then stops the run there.
+/// node in the document's order; its states are kept, and a poll hands out
+/// the newest, or the next one ([`Self::by_steps`]). While a node is held,
+/// none after the one in which it runs is; a cancel then stops the run
+/// before it.
 #[cfg(test)]
 #[derive(Clone, Default)]
 pub struct PacedEvaluator(std::sync::Arc<std::sync::Mutex<Paced>>);
@@ -1387,6 +1390,7 @@ struct Paced {
     /// The held node, once the state in which it runs has been handed out.
     stands_at: Option<RecipeNodeId>,
     quiet: bool,
+    by_steps: bool,
 }
 
 #[cfg(test)]
@@ -1410,7 +1414,8 @@ impl Paced {
                 .lock()
                 .expect("unpoisoned")
                 .push(state(Err(run.clone())));
-            if stop && hold.is_some_and(|node| runs(run, node)) {
+            let next = hold.and_then(|node| run.owed(node));
+            if stop && matches!(next, Some(Owed::Queued | Owed::Running)) {
                 cancel.cancel();
             }
         });
@@ -1424,11 +1429,18 @@ impl Paced {
 /// Whether `node` is being worked out in `run`.
 #[cfg(test)]
 fn runs(run: &pncad::document::Underway<f64>, node: RecipeNodeId) -> bool {
-    run.owed(node) == Some(pncad::document::Owed::Running)
+    run.owed(node) == Some(Owed::Running)
 }
 
 #[cfg(test)]
 impl PacedEvaluator {
+    /// One that hands out every state of a run, one a poll.
+    pub fn by_steps() -> Self {
+        let paced = Self::default();
+        paced.0.lock().expect("unpoisoned").by_steps = true;
+        paced
+    }
+
     /// Hold every run where `node` begins; `None` lets them go on.
     pub fn hold(&self, node: Option<RecipeNodeId>) {
         self.0.lock().expect("unpoisoned").hold = node;
@@ -1475,11 +1487,20 @@ impl crate::evalseam::EvalService for PacedEvaluator {
         if paced.quiet || (paced.stands_at.is_some() && paced.stands_at == paced.hold) {
             return None;
         }
-        let next = paced.states.pop_front()?;
-        paced.stands_at = match &next.ran {
-            Err(run) if run.halted().is_none() => paced.hold.filter(|&node| runs(run, node)),
-            _ => None,
-        };
+        let mut next = paced.states.pop_front()?;
+        loop {
+            paced.stands_at = match &next.ran {
+                Err(run) if run.halted().is_none() => paced.hold.filter(|&node| runs(run, node)),
+                _ => None,
+            };
+            if paced.by_steps || paced.stands_at.is_some() {
+                break;
+            }
+            match paced.states.pop_front() {
+                Some(later) => next = later,
+                None => break,
+            }
+        }
         if paced.states.is_empty() {
             paced.asked = None;
         }

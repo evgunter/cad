@@ -2175,7 +2175,7 @@ impl DocSession {
     /// ([`Self::name_run`]), so the last verdict stands rather than
     /// none. Called after every operation and every landing.
     fn judge_selection(&mut self) {
-        let asked = match self.derived.selection.node(self.doc()) {
+        let asked = match self.derived.selection.seat_node() {
             Some(node) => self.name_run_of(node),
             None => self.name_run(),
         };

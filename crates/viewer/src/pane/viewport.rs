@@ -2656,7 +2656,7 @@ impl ViewerBehavior<'_> {
                 if let Ok(SessionOp::Select(selection)) = &op
                     && self.tools.open_kind().is_some()
                     && let Some(run) = self.session.landed_run().filter(|run| run.goes_on())
-                    && let Some(on) = selection.node(self.session.doc())
+                    && let Some(on) = selection.seat_node()
                     && let Some(node) = index.in_place_of_one_owed(on, |id| run.owed(id).is_some())
                 {
                     op = Err(crate::pickindex::PickError::NotYet { node });
