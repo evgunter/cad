@@ -113,14 +113,10 @@ enum Seat<T: geom_core::Real> {
         /// The copy's line's foot, in its own coordinates.
         copy_foot: Point3<T>,
     },
-    /// A pivot mate: `t` is `point − R · copy_point`, the two poses' own
-    /// points.
-    Point {
-        /// The target's point, on the line the mate's spin turns about.
-        point: Point3<T>,
-        /// The copy's point, in its own coordinates.
-        copy_point: Point3<T>,
-    },
+    /// A pivot mate: the target's point, on the line the mate's spin
+    /// turns about. It leaves no slide, so nothing re-reads the
+    /// translation it fixes.
+    Point(Point3<T>),
     /// A direction mate fixes no translation.
     Free,
 }
@@ -553,7 +549,7 @@ impl<T: SolveScalar> Chart<T> {
                 offset,
             } => Seat::Depth(offset - copy_offset),
             MatedHold::Line { copy_foot, foot } => Seat::Line { foot, copy_foot },
-            MatedHold::Point { copy_point, point } => Seat::Point { point, copy_point },
+            MatedHold::Point { point, .. } => Seat::Point(point),
             MatedHold::Free => Seat::Free,
         };
         Some((mated.dir, mated.copy_dir, seat))
@@ -638,7 +634,7 @@ impl<T: SolveScalar> Chart<T> {
     /// line its spin turns about.
     fn line(&self) -> Option<Point3<T>> {
         match self.seat {
-            Seat::Line { foot: at, .. } | Seat::Point { point: at, .. } => Some(at),
+            Seat::Line { foot: at, .. } | Seat::Point(at) => Some(at),
             Seat::Depth(_) | Seat::Free => None,
         }
     }
@@ -656,11 +652,7 @@ impl<T: SolveScalar> Chart<T> {
                 let across = (foot - Point3::origin()) - *r * (copy_foot - Point3::origin());
                 Some(across.dot(self.carried(a)))
             }
-            Seat::Point { point, copy_point } => {
-                let at = (point - Point3::origin()) - *r * (copy_point - Point3::origin());
-                Some(at.dot(self.carried(a)))
-            }
-            Seat::Depth(_) | Seat::Line { .. } | Seat::Free => None,
+            Seat::Depth(_) | Seat::Line { .. } | Seat::Point(_) | Seat::Free => None,
         }
     }
 
@@ -740,7 +732,7 @@ impl<T: SolveScalar> Chart<T> {
         match self.seat {
             Seat::Depth(_) => v - d * d.dot(v),
             Seat::Line { .. } => d * d.dot(v),
-            Seat::Point { .. } => Vec3::zero(),
+            Seat::Point(_) => Vec3::zero(),
             Seat::Free => v,
         }
     }
@@ -812,7 +804,7 @@ impl<T: SolveScalar> Chart<T> {
                 let stand_off = match self.seat {
                     Seat::Depth(_) => Some(by * d.dot(u)),
                     Seat::Line { .. } => Some(off_a_line(d, u, by)),
-                    Seat::Point { .. } => Some(by),
+                    Seat::Point(_) => Some(by),
                     Seat::Free => None,
                 };
                 if let Some(stand_off) = stand_off {
@@ -829,7 +821,7 @@ impl<T: SolveScalar> Chart<T> {
         match self.seat {
             Seat::Depth(_) => 2,
             Seat::Line { .. } => 1,
-            Seat::Point { .. } => 0,
+            Seat::Point(_) => 0,
             Seat::Free => 3,
         }
     }

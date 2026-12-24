@@ -332,9 +332,10 @@ fn on_plane(
 }
 
 /// **A flag of a face and its edge holds the face's plane, the edge's
-/// line and the side the face lies on**, over every face of an L-shaped
-/// prism with every edge of it: the normal outward, the side into the
-/// face, and the line running with the face on its left. A plane cut by
+/// line and the side the face lies on**, over the two walls of an
+/// L-shaped prism that meet at its inner corner, and its top and bottom:
+/// the normal outward, the side into the face, and the line running with
+/// the face on its left. A plane cut by
 /// the wall across the edge is the same flag where the edge is convex,
 /// and lies on the line's other side at the one that is not, where the
 /// wall's material is the other way.
@@ -354,7 +355,8 @@ fn a_flag_lies_on_its_faces_side_of_the_edge() {
     let top = cells.face([0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
     let bottom = cells.face([0.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
     let mut asked = Vec::new();
-    for k in 0..n {
+    // The tread, which ends at the inner corner, and the riser from it.
+    for k in [2, 3] {
         let (d, left) = (run(k), up.cross(run(k)));
         let here = || wall(k);
         let above = cells.edge(at(k, 1.0), array(d));
@@ -752,6 +754,7 @@ impl Bolted {
 fn a_pivot_mate_seats_a_rim_on_a_rim_and_leaves_the_spin() {
     let b = bolted("pivot_seat");
     let mut runs = Vec::new();
+    let (foot, mouth) = (b.bolt_rim(2.0), b.rim());
     for sense in [MateSense::Same, MateSense::Opposed] {
         let mut turned = Vec::new();
         for spin in [0.0, 0.7] {
@@ -765,15 +768,18 @@ fn a_pivot_mate_seats_a_rim_on_a_rim_and_leaves_the_spin() {
                 }
             };
             let mate = Mate {
-                on: b.bolt_rim(0.0).into(),
-                to: b.rim().into(),
+                on: foot.clone().into(),
+                to: mouth.clone().into(),
                 sensed: Some(Sensed { sense, orient }),
             };
             let (doc, _) = fixture::mated(b.doc.clone(), b.copy, mate, &[(Coord::SPIN, ang(spin))]);
             let (at, to) = (stands(&doc, b.copy), stands(&doc, b.stood));
-            let mouth = to.transform_point(p(HOLE));
+            let centre = to.transform_point(p(HOLE));
             assert!(
-                close(at.transform_point(p([0.0; 3])) - mouth, Vec3::zero()),
+                close(
+                    at.transform_point(p([0.0, 0.0, 2.0])) - centre,
+                    Vec3::zero()
+                ),
                 "{sense:?} at {spin}: centre on centre"
             );
             let (axis, hole) = (at.linear.c2, to.linear.c2);
@@ -905,8 +911,8 @@ fn a_pivot_mate_holds_a_sense_and_a_flag_mate_none() {
 
 /// **A flag's slide may read a direction that runs along its line, and no
 /// other**: along the base's front edge, read off a face, the copy moves
-/// by the number that way; across it the value refuses where it
-/// evaluates.
+/// by the number that way; square to it, or a little off it, the value
+/// refuses where it evaluates.
 #[test]
 fn a_flags_slide_reads_a_direction_along_its_line() {
     let (doc, base, stood) = stood_base(empty("flag_read_slide"));
@@ -932,24 +938,30 @@ fn a_flags_slide_reads_a_direction_along_its_line() {
         let ran = to.linear * v(n);
         assert!((at.translation.dot(ran) - by).abs() < 1e-9, "along {n:?}");
     }
-    let across = written(
-        &doc,
-        copy,
-        vec![mate],
-        vec![(along([0.0, -1.0, 0.0]), len(0.8))],
-    )
-    .expect("the door reads no geometry");
-    let refused = refused(&across, copy);
-    assert!(
-        matches!(
-            refused,
-            MateFault::NoChart {
-                why: NoChartWhy::ReadSlidesDoNotSpan,
-                ..
-            }
-        ),
-        "{refused:?}"
-    );
+    // The base's end's normal, turned a little about its upright edge.
+    let end = under.face([4.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let upright = under.edge([4.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+    let turned = pose(PoseDef::Spin {
+        pose: plane(stood, &end).into(),
+        about: fixture::axis(cell(stood, &upright)).into(),
+        by: ang(0.01),
+    });
+    let oblique = Coord::SlideAlong(RoleRead::through(turned, PoseRole::Normal));
+    for off in [along([0.0, -1.0, 0.0]), oblique] {
+        let doc = written(&doc, copy, vec![mate.clone()], vec![(off, len(0.8))])
+            .expect("the door reads no geometry");
+        let refused = refused(&doc, copy);
+        assert!(
+            matches!(
+                refused,
+                MateFault::NoChart {
+                    why: NoChartWhy::ReadSlidesDoNotSpan,
+                    ..
+                }
+            ),
+            "{refused:?}"
+        );
+    }
 }
 
 /// **A gesture that mates a standing copy moves it the least way**: a flag
