@@ -1227,7 +1227,10 @@ mod pairs {
             .map(|(w, r)| {
                 format!(
                     "PAIR {w}: {}",
-                    r.map_or_else(|e| e.chars().take(300).collect(), |()| "SAME".into())
+                    r.map_or_else(
+                        |e| e.chars().take(300).collect::<String>(),
+                        |()| String::from("SAME")
+                    )
                 )
             })
             .collect();
