@@ -65,7 +65,7 @@ fn the_flat_on_a_round_rimmed_disc_moves_either_way() {
         .collect();
     for d in [-5e-4, 5e-5, 5e-4] {
         let mut moved = cut.clone().into_body();
-        topo::replace_faces_offset(&mut moved, &flat, d, tol)
+        topo::replace_faces_offset(&mut moved, &flat, d, tol, geom_core::WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("the flat moves by {d}: {e:?}"));
         let moved = finished("the moved disc", moved, tol);
         let got = topo::mass_properties(&moved, tol, topo::test_support::pinned_resolution(tol))
