@@ -1173,18 +1173,37 @@ fn lune(delta: f64) -> f64 {
     delta * delta / 2.0
 }
 
+/// Whether two faces shown to part by `least` part by no more than that
+/// lune's width, to the rounding it is read with: the width is the
+/// difference of two lengths of about the rod's radius, 1, and is held to
+/// one step of that size. A lune twice as wide is past it while the lune is
+/// wider than the step (`δ` past `2e-8`, so at ε 1e-9 and above, and not at
+/// 1e-12, where the width is under any rounding).
+fn within_the_lune(least: f64, delta: f64) -> bool {
+    least <= lune(delta) * (1.0 + 1e-6) + f64::EPSILON
+}
+
+/// The slack does not take a wider lune for this one, at the row's offset
+/// short of `√band` at ε 1e-9.
+#[test]
+fn a_lune_twice_as_wide_is_not_within_the_lune() {
+    let delta = 3e-7;
+    assert!(within_the_lune(lune(delta), delta));
+    assert!(!within_the_lune(2.0 * lune(delta), delta));
+}
+
 /// Whether `r` refuses at the result's gate with every finding the width
 /// of the lune the cap stands `delta` off its node to leave: a tie at its
 /// tip read narrow (`TieRefused::Narrow`), in the zero where `zero`, else in
 /// band; or an edge of it whose two faces are shown to part by no more
-/// than that width ([`lune`]), so that check 4 reads no crease there and
+/// than that width ([`within_the_lune`]), so that check 4 reads no crease there and
 /// check 2 no crossing.
 fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, delta: f64, zero: bool) -> bool {
     // The least the faces are shown to part by, off the finding's margin.
     let within = |margin: geom_core::MarginDiag| {
         use geom_core::ErrorTextReading::{Enclosure, Value};
         match margin.diagnostic_f64_for_error_text() {
-            Value(least) | Enclosure { lo: least, .. } => least <= lune(delta) * (1.0 + 1e-6),
+            Value(least) | Enclosure { lo: least, .. } => within_the_lune(least, delta),
             geom_core::ErrorTextReading::Invalid => false,
         }
     };
