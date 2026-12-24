@@ -1765,6 +1765,25 @@ mod placeholder_rows {
         };
         let l = seed.r#loop;
         assert!(bounds_a_region(&body, seed.face, [(&tree, l), (&cycle, l)]).is_ok());
+
+        // Each of the two loops is held to it, whichever comes first.
+        let point = body
+            .mvfs(Point3::new(5.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
+        let lone = Tree {
+            edges: Vec::new(),
+            closed: Vec::new(),
+            whole: false,
+        };
+        for loops in [
+            [(&cycle, l), (&lone, point.r#loop)],
+            [(&lone, point.r#loop), (&cycle, l)],
+        ] {
+            assert!(matches!(
+                bounds_a_region(&body, seed.face, loops),
+                Err(JoinError::DegenerateSection { .. })
+            ));
+        }
     }
 }
 
