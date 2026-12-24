@@ -2570,3 +2570,15 @@ its runs not started, and main conflicted with it, in the numbered list of
 `ssi.rs`. The fix pass is read and accepted: each door that swallowed a spent
 cap (the import, both edge doors, the SSI door, the Boolean's guard, fallback
 and cut-ins) keeps its token. Clippy is green on the merge; its rows run here.
+
+## 2026-12-24 18:58Z: two reds of main's met while landing PR 10672
+
+- `test_binding_census` missed `TangentReading` (contact-depth C). One line,
+  mended in PR 10775.
+- `ray_wall_margin_twins`, which ran only after PR 10769 was merged: a parallel's
+  distance less the band, on `RuledRegionRead::Component`, since PR 10580. Filed to
+  EMBED, `main-red-the-ray-wall-twins-read-a-parallels-distance-less-the-band`.
+
+PR 10672's own rows are green, 10,845 of 10,845, on a main that had moved by the time
+they ended (`SectionError::Escalated` now holds a `SectionMargin`). Its second merge is
+held to compiling and linting, and lands on that.
