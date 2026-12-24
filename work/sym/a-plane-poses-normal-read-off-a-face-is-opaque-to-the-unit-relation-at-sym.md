@@ -70,3 +70,18 @@ cannot show it together with the start's height: one identity of both parts
 freezes at 256 bits, where each part is decided alone. The cost of a wider
 ring on four documents, and what it decides, are on
 `work/sym/coefficient-ring-width-is-not-monotone-in-reach.md`.
+
+**The same direction's `|d|² − 1` is lost too**, and with it any reading
+that rests on `d` being unit. On random splits and booleans over a box
+(`review/held-line-1`'s draws, the drive's rules with no retry), an edge
+held on its two planes' line had its end check undecided 178 times. In 138
+`|d|² − 1` was undecided, and in 136 so was the part along the line,
+`t − w·d`, whose true value is zero. Two of them:
+
+| `|d|² − 1` | `t − w·d` | `t` |
+|---|---|---|
+| ± 5.9e-9 | ± 5.9e-9 | 0.92 m |
+| ± 1.1e-6 | ± 2.1e-5 | 3.3 to 3.4 m |
+
+A ring retry at 1024 bits brought back 71 of the 235 draws that such edges
+lose against main, with the drive's own retry in both (861 draws).
