@@ -89,6 +89,13 @@ slotmap = { workspace = true }
 # = false` above means this is the ONLY test target: a suite file not
 # `#[path]`-declared in all.rs does not compile and does not run, which
 # all.rs's own `every_suite_file_is_aggregated` catches.
+# Throwaway survey probes (branch canal/survey-probes).
+stl = { path = "../stl" }
+
+[[test]]
+name = "canal_survey"
+path = "tests/canal_survey/main.rs"
+
 [[test]]
 name = "all"
 path = "tests/all.rs"
