@@ -848,22 +848,32 @@ fn a_circle_kissing_a_face_stands_over_the_edge_it_leaves_along() {
 /// each lies in its own plane.
 #[test]
 fn two_oblique_cuts_of_a_shaft_read_their_side() {
+    // The second pair's lower cut leans too far out of square to the shaft
+    // for its plane to be a wall.
+    cuts_read_their_side(&[(0.0, 0.2, -0.1), (0.0, 0.2, 2.5)]);
+}
+
+/// The same of cuts leaving farther apart, and of two steep ones.
+#[test]
+fn two_oblique_cuts_far_apart_read_their_side() {
+    cuts_read_their_side(&[
+        (-0.3, 0.3, -0.1),
+        (0.1, 0.9, -0.1),
+        (1.9, 2.6, -0.1),
+        (-0.3, 0.3, -2.5),
+    ]);
+}
+
+/// Pairs of cuts through one point of the unit shaft, the lower's and the
+/// higher's rise along it and the lower's lean.
+fn cuts_read_their_side(pairs: &[(f64, f64, f64)]) {
     let (p, out, side) = (Point3::new(1.0, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y());
     let cut = |rise: f64, lean: f64, back| {
         let ahead = (side + Vec3::unit_z() * rise).normalize();
         let m = ahead.cross(out + side.cross(out) * lean).normalize();
         conic(cylinder_cut(p, m).unwrap(), p, ahead, 1.0, back)
     };
-    // The last pairs' lower cuts lean too far out of square to the shaft for
-    // their planes to be a wall.
-    for (low, high, lean) in [
-        (0.0, 0.2, -0.1),
-        (-0.3, 0.3, -0.1),
-        (0.1, 0.9, -0.1),
-        (1.9, 2.6, -0.1),
-        (0.0, 0.2, 2.5),
-        (-0.3, 0.3, -2.5),
-    ] {
+    for &(low, high, lean) in pairs {
         for back in [false, true] {
             let (a, b) = (cut(high, 0.2, back), cut(low, lean, false));
             for (n, sign) in [(out, NonzeroSign::Positive), (-out, NonzeroSign::Negative)] {

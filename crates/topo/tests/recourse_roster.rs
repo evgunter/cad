@@ -1109,7 +1109,10 @@ const INDIRECT: &[(&str, &str)] = &[
     ("validate.rs: ring_outer_contact_about_as: $name", FORWARDS),
     ("validate.rs: tier3_local_checks_marked: body", CARRIER_CALL),
     ("validate.rs: wedge_holds_named: ", ACCESSOR_LIKE_A_DOOR),
-    ("validate.rs: wedge_holds_named: length", NOT_FIRST),
+    (
+        "validate.rs: wedge_holds_named: (name, names.straddle())",
+        ROW_AND_STRADDLE,
+    ),
     (
         "vertex_section.rs: posed: (VERTEX_SECTION_SINE, VERTEX_SECTION_SINE_STRADDLE)",
         ROW_AND_STRADDLE,
