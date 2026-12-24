@@ -953,3 +953,279 @@ fn every_corpus_documents_edit_keeps_only_the_answer_the_door_would_give() {
         println!("{}: {again} of {} asked again", cd.name, after.all().len());
     }
 }
+
+/// Review rows for PR 10773 (reviewer B): what the lane's own rows hold
+/// fixed and a session does not.
+mod review_10773_b {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn the_scene() -> (Scene, EvalOptions) {
+        let mut store = PartStore::new();
+        let part_ref = store.insert(part(1.0), Tol::witness());
+        let held = with_resolver(store);
+        (scene(part_ref), held)
+    }
+
+    /// **A row is answered alike whatever is asked beside it, and in
+    /// whatever order**, from a store filled by other askings of the same
+    /// document: each node's rows alone and then all, all and then each
+    /// alone, the nodes in the other order, and each node's first row.
+    #[test]
+    fn review_a_row_is_answered_alike_in_whatever_company() {
+        let (scene, held) = the_scene();
+        let doc = &scene.doc;
+        let all = rows(doc, &held);
+        let whole = Asked::rows(doc, all.clone(), &held);
+        let t0 = Instant::now();
+        let fresh = whole.proved(&KeptProofs::default());
+        println!(
+            "{} nodes, {} rows, fresh in {:?}",
+            all.len(),
+            whole.all().len(),
+            t0.elapsed()
+        );
+        let alike = |asked: &Asked<'_>, kept: &KeptProofs, what: &str| {
+            assert_eq!(
+                asked.proved(kept),
+                asked.proved(&KeptProofs::default()),
+                "{what}"
+            );
+        };
+        // Each node alone first, then all of them.
+        let kept = KeptProofs::default();
+        for (n, set) in all.iter().enumerate() {
+            let alone = Asked::rows(doc, vec![set.clone()], &held);
+            alike(
+                &alone,
+                &kept,
+                &format!("node {n} alone, into a filling store"),
+            );
+        }
+        assert_eq!(whole.proved(&kept), fresh, "all, after each alone");
+        // All first, then each alone, then the other order, then firsts.
+        let kept = KeptProofs::default();
+        assert_eq!(whole.proved(&kept), fresh);
+        for (n, set) in all.iter().enumerate() {
+            let alone = Asked::rows(doc, vec![set.clone()], &held);
+            alike(&alone, &kept, &format!("node {n} alone, after all"));
+        }
+        let mut other = all.clone();
+        other.reverse();
+        alike(&Asked::rows(doc, other, &held), &kept, "the other order");
+        let mut firsts = all.clone();
+        for (_, rows) in &mut firsts {
+            rows.truncate(1);
+        }
+        alike(&Asked::rows(doc, firsts, &held), &kept, "each node's first");
+        assert_eq!(whole.proved(&kept), fresh, "and all again");
+    }
+
+    /// **A door canceled at any moment keeps only answers the door would
+    /// give**: the same store is asked again and again, each asking
+    /// canceled a slice of time in, until one runs to its end; and what it
+    /// then says is what a door with nothing kept says.
+    #[test]
+    fn review_a_door_canceled_over_and_over_keeps_only_its_own_answers() {
+        let (scene, held) = the_scene();
+        let asked = Asked::with(&scene.doc, &held);
+        let t0 = Instant::now();
+        let fresh = asked.proved(&KeptProofs::default());
+        let whole = t0.elapsed();
+        // Each slice a little longer than the last, so that a question
+        // longer than the first is reached in the end.
+        for slices in [16u32, 6] {
+            let kept = KeptProofs::default();
+            let slice = whole / slices;
+            let mut canceled = 0u32;
+            let said = loop {
+                let stop = Stop::default();
+                let token = stop.cancel.clone();
+                let after = slice + slice * canceled / 3 + Duration::from_micros(137);
+                let hand = std::thread::spawn(move || {
+                    std::thread::sleep(after);
+                    token.cancel();
+                });
+                let said = coincide::prove_keeping(
+                    asked.doc,
+                    &asked.lent(),
+                    asked.opts.resolver.as_ref(),
+                    Tol::witness(),
+                    &stop,
+                    &kept,
+                );
+                hand.join().expect("the canceling hand");
+                match said {
+                    Ok(said) => break said,
+                    Err(_) => canceled += 1,
+                }
+                assert!(canceled < 200, "it gets nowhere in slices from {slice:?}");
+            };
+            println!("slices of {slice:?}: canceled {canceled} times");
+            assert_eq!(said, fresh, "after {canceled} cancels, slices of {slice:?}");
+            assert_eq!(asked.proved(&kept), fresh, "and asked again");
+            assert_eq!(asked.unkept(&kept), vec![]);
+        }
+    }
+
+    /// **Two workers on one store, each at a document of its own**: the
+    /// check worker reads the store for the document of now while the
+    /// door's still proves the one before. Each is answered as a door with
+    /// nothing kept answers it.
+    #[test]
+    fn review_two_workers_on_one_store_each_get_their_own_documents_answers() {
+        let (scene, held) = the_scene();
+        let before = scene.doc.clone();
+        let after = set(&before, "h", 1.5);
+        let beside = set(&before, "off", 0.125);
+        let kept = KeptProofs::default();
+        let fresh = |doc: &ProfileDoc| Asked::with(doc, &held).proved(&KeptProofs::default());
+        let want = [fresh(&before), fresh(&after), fresh(&beside)];
+        let docs = [before, after, beside];
+        let turn = |worker: usize, turn: usize, kept: &KeptProofs| {
+            let at = (worker + turn) % 3;
+            let asked = Asked::with(&docs[at], &held);
+            assert_eq!(
+                asked.proved(kept),
+                want[at],
+                "worker {worker}, turn {turn}, document {at}"
+            );
+            asked.unkept(kept)
+        };
+        // One after another, each finds its answers kept.
+        let in_turn = KeptProofs::default();
+        for worker in 0..3 {
+            for at in 0..3 {
+                assert_eq!(turn(worker, at, &in_turn), vec![], "in turn");
+            }
+        }
+        // Side by side: the answers are each document's own. FAILS AT
+        // HEAD on the second assertion: what a worker has just proved is
+        // not found kept.
+        std::thread::scope(|scope| {
+            for worker in 0..3usize {
+                let (turn, kept) = (&turn, &kept);
+                scope.spawn(move || {
+                    for at in 0..3usize {
+                        let unkept = turn(worker, at, kept);
+                        assert_eq!(unkept, vec![], "worker {worker}, turn {at}");
+                    }
+                });
+            }
+        });
+    }
+
+    /// **A revolve about a line of another profile drawn on the same
+    /// frame** (`a_line_of_a_profile_on_the_same_frame_is_in_its_coordinates`):
+    /// the evaluator reads that other profile (`Doc::upstream`), so the
+    /// cut a proof is handed must hold it, and a proof on the cut says
+    /// what one on the whole document says.
+    ///
+    /// FAILS AT HEAD (`33b386d74b7`): the cut leaves the other profile
+    /// out, the revolve refuses in the replay, and every row is left
+    /// `Refused` where the document leaves it `Numeric`.
+    #[test]
+    fn review_a_revolve_about_another_profiles_line_is_proved_on_its_cut_as_on_the_document() {
+        use crate::fixture::{ang, len2};
+        use editor_core::{
+            DrawnOn, DrawnPiece, LoopProgram, PieceRole, Pose2Def, ProfileProgram, ProgramStep,
+            ProgramTarget, VarId,
+        };
+        let doc = ProfileDoc::empty_derived("review-10773-b-line", Tol::witness());
+        let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+        let (doc, datum) = insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+        let frame = doc.output(datum, 0).expect("a datum defines its frame");
+        let drawn = |points: &[[f64; 2]]| {
+            let steps = (points.iter().enumerate())
+                .map(|(k, &p)| match k {
+                    0 => ProgramStep::At(len2(p)),
+                    _ => ProgramStep::LineTo(ProgramTarget::Point(len2(p))),
+                })
+                .chain([ProgramStep::LineTo(ProgramTarget::Start)])
+                .collect();
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::Chain(steps)],
+                ids: Vec::new(),
+                on: Some(DrawnOn {
+                    frame: Operand::Var(frame),
+                    faces: Vec::new(),
+                }),
+            })
+        };
+        let (doc, inner) = insert(
+            doc,
+            drawn(&[[2.0, 0.0], [3.0, 0.0], [3.0, 1.0], [2.0, 1.0]]),
+        );
+        let (doc, outer) = insert(
+            doc,
+            drawn(&[[3.0, 0.0], [4.0, 0.0], [4.0, 1.0], [3.0, 1.0]]),
+        );
+        let (doc, other) = insert(doc, drawn(&[[0.0, 0.0], [0.0, 1.0], [-1.0, 0.5]]));
+        let side = match doc.node(other) {
+            Some(Node::Profile(program)) => DrawnPiece {
+                step: program.ids[0][1],
+                role: PieceRole::Leg,
+                member: Vec::new(),
+            },
+            other => panic!("a profile: {other:?}"),
+        };
+        let about = |profile: RecipeNodeId| Node::Revolve {
+            profile: profile.into(),
+            axis: Pose2Def::along(side.clone()).into(),
+            angle: ang(core::f64::consts::TAU),
+        };
+        let (doc, a) = insert(doc, about(inner));
+        let (doc, b) = insert(doc, about(outer));
+        assert!(
+            doc.upstream(a).contains(&other),
+            "the premise: it reads the other"
+        );
+        // The washer with the washer around it, and with a block whose
+        // sides are in the planes of its caps.
+        let body = |doc: &ProfileDoc, node| doc.output(node, 0).expect("a body").into();
+        let rings = Bodies::spelled(vec![body(&doc, a), body(&doc, b)]);
+        let (rings, ring_union) = insert(doc.clone(), Node::Union { members: rings });
+        let square = drawn(&[[2.25, 0.0], [2.75, 0.0], [2.75, 1.0], [2.25, 1.0]]);
+        let (blocked, square) = insert(doc.clone(), square);
+        let raised = Node::Extrude {
+            profile: square.into(),
+            distance: len(0.25),
+        };
+        let (blocked, block) = insert(blocked, raised);
+        let both = Bodies::spelled(vec![body(&blocked, a), body(&blocked, block)]);
+        let (blocked, block_union) = insert(blocked, Node::Union { members: both });
+        let proven = |proofs: &[Vec<Proof>]| {
+            let all = proofs.iter().flatten();
+            all.filter(|proof| matches!(proof, Proof::Structural(_)))
+                .count()
+        };
+        let mut rows = 0;
+        for (what, doc, union) in [
+            ("two washers", &rings, ring_union),
+            ("a washer and a block", &blocked, block_union),
+        ] {
+            let ev = evaluated(doc, &EvalOptions::default());
+            let failure = fixture::own_failure(&ev, union).map(|e| format!("{:?}", e.kind));
+            let asked = Asked::of(doc);
+            rows += asked.all().len();
+            let on_cut = asked.proved(&KeptProofs::default());
+            let on_doc = asked.proved(&KeptProofs::uncut());
+            println!(
+                "{what}: {} rows (the union: {failure:?}); proven on the cut {}, on the document {}",
+                asked.all().len(),
+                proven(&on_cut),
+                proven(&on_doc)
+            );
+            for (cut, whole) in on_cut.iter().flatten().zip(on_doc.iter().flatten()) {
+                if cut != whole {
+                    println!("  on the cut: {cut:?}\n  on the document: {whole:?}");
+                }
+            }
+            assert_eq!(
+                on_cut, on_doc,
+                "{what}: a proof on a cut says otherwise than on the document"
+            );
+        }
+        assert!(rows > 0, "the premise: some coincidence is decided");
+    }
+}
