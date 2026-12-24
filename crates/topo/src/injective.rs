@@ -72567,6 +72567,71 @@ mod tied_rows {
         }
     }
 
+    /// **[`about_cylinder`] takes nothing of the stored frames for granted**:
+    /// about the unit cylinder round `z`, a wall whose axis is tilted, and one
+    /// whose frame's stored axis and reference are each a thousandth long, an
+    /// error put in by hand: a frame is squared where it is built, so the
+    /// error there is a rounding, too small to show. The chart is `c + v·b + r·(cos u·X + sin u·Y)` in the frame as stored,
+    /// `Y = b × X`, and both derivatives are read off it at points of each
+    /// cell by the plain vectors `w`, `Φ_u` and `Φ_uu`. Red if `e·e′` or
+    /// `|e′|² − |e|²` is taken as zero, or if the tilt's `a·e` is.
+    #[test]
+    fn a_cylinder_about_a_carrier_is_differentiated_in_the_frame_it_is_stored_in() {
+        let (sin, cos) = 0.3_f64.sin_cos();
+        let (d, r) = (0.05, 0.9);
+        let long = 1.001;
+        for (what, b, x, longer) in [
+            ("tilted", [sin, 0.0, cos], [cos, 0.0, -sin], false),
+            ("a long frame", [0.0, 0.0, long], [long, 0.0, 0.0], true),
+        ] {
+            let v = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
+            let lifted = |[x, y, z]: [f64; 3]| v3(x, y, z);
+            let frame = if longer {
+                let square =
+                    geom::Frame::new(p3(d, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0));
+                let one = |x: Interval| x.ends().is_some_and(|e| e.lo() > 0.5);
+                square.fixture_at(|x| if one(x) { iv0(long) } else { x })
+            } else {
+                geom::Frame::new(p3(d, 0.0, 0.0), lifted(b), lifted(x))
+            };
+            let wall = Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(iv0(r), Tol::witness()),
+            };
+            let (psi, _) = near_coaxial(0.0, 1.0, &motions()[0]);
+            let (b, x) = (v(b), v(x));
+            let y = b.cross(x);
+            for cell in [(0.0, 0.1), (0.7, 0.8), (-1.6, -1.5), (2.0, 2.4)] {
+                for h in [-0.3, 0.0, 0.4] {
+                    let p = piece(&wall, cell, (h, h + 0.05), Zero::None);
+                    let read = about_cylinder(&psi, &p, p.x, p.y).unwrap();
+                    for k in 0..=8 {
+                        let t = f64::from(k) / 8.0;
+                        let (u, h) = (cell.0 + (cell.1 - cell.0) * t, h + 0.05 * t);
+                        let (s, c) = u.sin_cos();
+                        // Square to the carrier's axis, `z`.
+                        let flat = |q: Vec3<f64>| Vec3::new(q.x, q.y, 0.0);
+                        let w = flat(Vec3::new(d, 0.0, 0.0) + b * h + (x * c + y * s) * r);
+                        let (du, duu) = ((y * c - x * s) * r, (x * c + y * s) * -r);
+                        let rho = w.norm();
+                        let rate = w.dot(du) / rho;
+                        let bend = flat(du).norm_squared() + w.dot(duu);
+                        let second = (bend - rate * rate) / rho;
+                        for (name, i, f) in
+                            [("rate", read.rate, rate), ("second", read.second, second)]
+                        {
+                            assert!(
+                                i.ends()
+                                    .is_some_and(|e| e.lo() <= f + 1e-14 && f - 1e-14 <= e.hi()),
+                                "{what}, {name} at u {u}, v {h}: {f:e} in {i:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// **Two near-coaxial walls beside a shared ruling are signed where
     /// they part and not where they cross**, the axes a centimetre apart at
     /// the default ε. The two circles meet at azimuths `±θ` of the second
