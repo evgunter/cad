@@ -383,7 +383,7 @@ impl<T: Real> RoundWall<T> {
                 let size = section.greatest_radius();
                 let radius = size.get();
                 Some(Self {
-                    frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    frame: Frame::of_motion(&geom_core::RigidMotion::world()),
                     radius,
                     stretch: Some(Stretch {
                         own: frame,
