@@ -978,6 +978,32 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    /// The value `T`'s ([`Real::cone_foot`]); the derivative the plain
+    /// formulas' chain rule.
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        let plain = crate::real::plain_cone_foot(at, by, apex, k, half_angle);
+        let value = |p: [Self; 3]| p.map(|x| x.value);
+        let posed = T::cone_foot(
+            value(at),
+            value(by),
+            value(apex),
+            value(k),
+            half_angle.value,
+        );
+        let read = |value: T, plain: Self| Self { value, ..plain };
+        crate::ConeFoot {
+            radial: core::array::from_fn(|i| read(posed.radial[i], plain.radial[i])),
+            height: read(posed.height, plain.height),
+            offset: read(posed.offset, plain.offset),
+        }
+    }
+
     /// The value `T`'s ([`Real::harmonic_belly`]); the derivative the
     /// plain formula's chain rule.
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
@@ -1187,6 +1213,14 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
                 deriv: self.deriv.map(|a| -(s * a)),
             },
         )
+    }
+
+    /// The bound's value through `T`'s door, and the rule's own tangent.
+    fn left_out(self) -> Self {
+        Self {
+            value: self.value.left_out(),
+            deriv: self.deriv.map(|_| T::zero()),
+        }
     }
 
     /// `(a − sin a, 2·sin²(a/2)·a')`: the value is `T`'s door verbatim,

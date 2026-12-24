@@ -13553,7 +13553,8 @@ fn net_sampled_incidence<T: Decide>(
 /// engine, which holds the scalar's bracket bound; it is read over
 /// `window` only where the sampled read showed no miss.
 ///
-/// - The bound within the band: on.
+/// - The bound within the band: on, and the bound is the answer, in
+///   metres.
 /// - A measured miss past the band at a break: off
 ///   ([`IncidenceRead::Off`]).
 /// - Anything else (a floor or a bound in the band, an enclosure that
@@ -13575,7 +13576,7 @@ pub(crate) fn read_net_bound<T: Decide>(
         &Surface<T>,
         Band,
     ) -> Result<projected::OffsetRead, PcurveCertifyError>,
-) -> Result<(), PcurveCertifyError> {
+) -> Result<f64, PcurveCertifyError> {
     debug_assert!(
         surface.spline_chart().is_none() && carrier.kind() == geom::CurveKind::Nurbs,
         "read_net_bound reads a spline net on an analytic chart"
@@ -13583,7 +13584,7 @@ pub(crate) fn read_net_bound<T: Decide>(
     let sampled = read_incidence(carrier, window.0, window.1, surface, band);
     #[cfg(test)]
     if mutants::net_bound_sampled() {
-        return sampled;
+        return sampled.map(|()| 0.0);
     }
     if let Err(sampled) = sampled
         && !matches!(&sampled, PcurveCertifyError::Incidence(r) if !r.read().is_definite())
@@ -13591,8 +13592,9 @@ pub(crate) fn read_net_bound<T: Decide>(
         return Err(sampled);
     }
     let read = offset(carrier, window, surface, band);
+    let bound = read.as_ref().map_or(f64::NAN, projected::OffsetRead::upper);
     crate::edge_nurbs::limb2(carrier, window, surface, read, None, band)
-        .map(drop)
+        .map(|_| bound)
         .map_err(|refusal| net_bound_refusal::<T>(refusal, surface, carrier, band))
 }
 

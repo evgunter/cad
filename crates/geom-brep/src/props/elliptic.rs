@@ -28,7 +28,7 @@ use geom_core::{Band, Decide, Point3, Real, Vec3};
 
 use super::closure::{self, ChartLoop, EdgeTurn, Joint, turn_about, turn_arms};
 use super::curved::{
-    FaceRead, MaterialSign, chart_area_side, cylinder_vector_area, require_ellipse_span,
+    FaceRead, MaterialSign, chart_area_side, loops_vector_area, require_ellipse_span,
     require_holes_wound_against, require_rim_span,
 };
 use super::{FaceContribution, LoopEdge, PropsCheck, PropsError};
@@ -260,7 +260,7 @@ pub(super) fn face<T: Decide>(
     // A face of no width is refused rather than integrated.
     chart_area_side(read.area, read.length, band)?;
     let anchor = super::loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
-    let va = cylinder_vector_area(loops, anchor.lever)?;
+    let va = loops_vector_area(loops, anchor.lever)?;
     let shape = shape(&wall, anchor.at(), &read.sections, va);
     Ok(FaceContribution {
         flux: anchor.from(Point3::origin()).dot(va) + shape,

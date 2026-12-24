@@ -179,6 +179,7 @@ pub use chart_point::{
     NoClosedInverse,
 };
 pub use convention::SquareFrame;
+pub use cover::stored::{Stored, StoredExtent, StoredPoint};
 pub use curves::one_foot::{self, FootRead, StoresFoot};
 pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_second_derivative_sup};
 #[cfg(any(test, feature = "test-support"))]

@@ -1943,6 +1943,11 @@ mod tests {
     #[test]
     fn contfp_tags_a_point_in_band_of_an_edge_as_the_boundary_question() {
         use geom_brep::recourse::Reading;
+        // At the least ε only the valued tighten stands down.
+        let offers = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "contfp_tags_a_point_in_band_of_an_edge_as_the_boundary_question",
+        );
         let body = crate::fixtures::ops_holed_box(Tol::witness()).body;
         let band = Band::linear(Tol::witness()).unwrap();
         let m = 0.5 * (band.zero() + band.escalate());
@@ -1975,8 +1980,9 @@ mod tests {
         );
         assert_eq!(escalation, Escalation::Margin);
         let ending = placement_ending(decision, escalation, &diag, Reading::AtRest);
-        assert!(
+        assert_eq!(
             ending.contains("if this distance is intended, tighten the tolerance below"),
+            offers,
             "{ending}"
         );
     }

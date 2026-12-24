@@ -1467,14 +1467,23 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// edge (C7, `geom_brep::contact`), by the joint's wedge fold
 /// (`edge_wedge::fold`) and again by the certificate's crease check
 /// (`certify::edge_contact`): signs of definite crease margins, numeric
-/// only, the full washer 394 → 570 and the partial 640 → 872. Whether a
-/// line lies on a plane is then asked at the line's two ends, each a
-/// theorem, where limb 2 asked once at a free parameter: 24 decisions for
-/// 12 on the partial washer, 497 → 509, and the full asks none.
+/// only, the full washer 394 → 570 and the partial 640 → 872. Each
+/// certification of an edge then asks the stored extent of the edge's
+/// carrier once, after its box (`geom_brep::SessionBoxRead::StoredReach`),
+/// numeric only: a line's axis point or a circle's centre. An edge is
+/// certified where it is minted and again where it is restated, so the
+/// count is of certifications and not of edges. The full washer
+/// mints twelve (its profile's four lines, their four swept copies and
+/// four latitudes) and restates eight (the latitudes and the wraps'
+/// meridians), 570 → 590; the partial certifies 24 times, 872 → 896.
+/// Whether a line lies on a plane is then asked at the line's two ends,
+/// each a theorem, where limb 2 asked once at a free parameter: 24
+/// decisions for 12 on the partial washer, 497 → 509, and the full asks
+/// none.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 291, 570), "the full washer");
-    assert_eq!(washer_counts(false), (true, 509, 872), "the partial washer");
+    assert_eq!(washer_counts(true), (true, 291, 590), "the full washer");
+    assert_eq!(washer_counts(false), (true, 509, 896), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world

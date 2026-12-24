@@ -131,7 +131,7 @@ fn slant(site: geom_core::Point3<Interval>, loops: &[Vec<LoopEdge<Interval>>]) -
         let cover = e
             .carrier
             .cover_over(geom::cover::ParamWindow::new(e.t0, e.t1));
-        cover.map_or(at(f64::NAN), |cover| far.max(cover.distance_range(&site).1))
+        cover.map_or(at(f64::NAN), |cover| far.max(cover.farthest_from(&site)))
     })
 }
 

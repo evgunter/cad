@@ -67,6 +67,8 @@ mod a_foreign_carrier_splits_at_each_c0_knot;
 mod a_leaning_round_body_crosses_the_wire;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
 mod a_line_beside_a_straight_spline_joins;
+#[path = "a_line_two_planes_meet_in_is_stored_in_the_box.rs"]
+mod a_line_two_planes_meet_in_is_stored_in_the_box;
 #[path = "a_promoted_kind_is_the_same_whichever_way_the_net_runs.rs"]
 mod a_promoted_kind_is_the_same_whichever_way_the_net_runs;
 #[path = "a_promotion_no_edge_carries_is_not_reported.rs"]

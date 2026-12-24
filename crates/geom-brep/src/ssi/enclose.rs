@@ -1143,7 +1143,26 @@ impl ChartPhi<'_> {
         let b = w.map_or_else(refused_box, |w| {
             boxes.rect_box_unless(w, |b| decides(value(b)))
         });
-        value(b)
+        let read = value(b);
+        if super::exhaust::excludes_zero(read) {
+            return read;
+        }
+        w.and_then(|w| ChartPhi::from(form).at_point(boxes, w))
+            .map_or(read, |fine| read.meet(fine))
+    }
+
+    /// `φ` where `w` is a single chart point and the wall's numbers there
+    /// are points, read past an `f64`'s resolution
+    /// ([`ImplicitForm::value_at`](super::residual::ImplicitForm::value_at));
+    /// `None` elsewhere. It costs as much as the box again, so
+    /// [`ChartPhi::over_unless`] asks it where the box's reading holds
+    /// zero.
+    pub(crate) fn at_point<T: CertifiedBounds>(
+        self,
+        boxes: &NurbsBoxes<'_, T>,
+        w: UvWindow,
+    ) -> Option<Interval> {
+        self.0.value_at(&boxes.bounded_point(w)?)
     }
 
     /// Whether `φ` is certified clear of zero over the window `w`:
@@ -2808,12 +2827,28 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         // few ulps of the point (or `u²` of its terms where they
         // cancel), where the interval sums are as wide as their terms'
         // rounding.
-        let at = match self.point_reading(win, (u, v)) {
-            Some([dx, dy, dz]) => [x.meet(dx), y.meet(dy), z.meet(dz)],
-            None => [x, y, z],
+        let fine = self
+            .point_reading(win, (u, v))
+            .map(|p| p.map(super::compensated::ErrorBounded::enclosure));
+        let at = match fine {
+            Some([Some(dx), Some(dy), Some(dz)]) => [x.meet(dx), y.meet(dy), z.meet(dz)],
+            _ => [x, y, z],
         };
         let [x, y, z] = self.seat.map_or(at, |s| s.point(at));
         Point3::new(x, y, z)
+    }
+
+    /// The wall's world point where `w` is a single chart point of its
+    /// domain, by [`Self::point_reading`]; `None` for a wider window, one
+    /// off the domain, or a wall boxed in a frame of its own ([`Seat`]).
+    fn bounded_point(&self, w: UvWindow) -> Option<[super::compensated::ErrorBounded; 3]> {
+        let (u, v) = (w.u.start(), w.v.start());
+        let c = self.clamped(w);
+        let point = (w.u.end(), w.v.end()) == (u, v) && (c.u.start(), c.v.start()) == (u, v);
+        if self.seat.is_some() || !point {
+            return None;
+        }
+        self.point_reading(self.surface.window_at(u, v)?, (u, v))
     }
 
     /// [`super::compensated::nurbs_point`] on `win` at `(u, v)`, where
@@ -2823,7 +2858,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         &self,
         win: SurfaceWindow<'_, T>,
         (u, v): (f64, f64),
-    ) -> Option<[Interval; 3]> {
+    ) -> Option<[super::compensated::ErrorBounded; 3]> {
         let point = |x: T| x.ends()?.point();
         let (ku, kv) = self
             .held
@@ -4506,7 +4541,7 @@ pub(super) mod tests {
     /// middle and stand `0.005(x² − y²)` apart to second order, so the
     /// section runs along the chart's diagonals and crosses at a sine of
     /// about a hundredth of its distance from the middle in metres.
-    fn nearly_osculating() -> (NurbsSurface<f64>, Surface<f64>) {
+    pub(in crate::ssi) fn nearly_osculating() -> (NurbsSurface<f64>, Surface<f64>) {
         let k = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
             .expect("clamped quadratic");
         let bern = |a: f64| [a * 0.01, -a * 0.01, a * 0.01];
@@ -4525,6 +4560,34 @@ pub(super) mod tests {
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         (wall, ball)
+    }
+
+    /// **A wall boxed in a frame of its own is read at no point as the
+    /// world's**: [`nearly_osculating`], seated about a window at a point of
+    /// the section, where the box's reading holds zero. The seated wall has
+    /// no point reading, and `φ` read on it holds the world's fine value.
+    /// Red against the seat not asked: the world's point is then put
+    /// through the partner written in the seat, which stands about another
+    /// origin.
+    #[test]
+    fn a_seated_wall_has_no_point_reading_of_the_world() {
+        let (wall, ball) = nearly_osculating();
+        let form = super::super::residual::ImplicitForm::of(&ball).expect("a sphere");
+        let boxes = NurbsBoxes::new(&wall);
+        let w = UvWindow::new(0.5, 0.5, 0.5, 0.5).expect("a point");
+        let partner = ChartPhi(&form);
+        let world = partner.at_point(&boxes, w).expect("a value");
+        let seated = partner.seat_about(&boxes, Some(w));
+        assert!(seated.boxes.bounded_point(w).is_none());
+        let phi = ChartPhi(&seated.form);
+        let b = seated.boxes.rect_box(w);
+        let box_reading = seated.form.value(seated.form.framed(b));
+        assert!(
+            box_reading.lo() <= 0.0 && 0.0 <= box_reading.hi(),
+            "FIXTURE: the box's reading holds zero: {box_reading:?}"
+        );
+        assert!(phi.at_point(&seated.boxes, w).is_none());
+        assert!(box_reading.lo() <= world.lo() && world.hi() <= box_reading.hi());
     }
 
     /// **A window's transverse margin follows the surfaces' relative
