@@ -131,9 +131,9 @@
 //!     that is a first harmonic in the first circle's angle: `r₁² + |w|²`
 //!     and `2r₁d·cos`, `w` all of the offset between the centres and `d`
 //!     the part of it in the first's plane. The offset along the first's
-//!     axis stays in the constant: a small first circle leans within the
-//!     band of a large one's plane, and by thousands of the band over the
-//!     way to its centre. Its extremes less `r₂` are the residual's, and
+//!     axis stays in the constant: a small first circle within the band of a
+//!     large one's plane can lean enough that `|w|` is past `d` by many times
+//!     the band. Its extremes less `r₂` are the residual's, and
 //!     its roots are read from them (below);
 //!   - **two ellipses, or an ellipse and a circle**: the first's level on
 //!     the second, of degree two in the first's angle, goes to the
@@ -2622,13 +2622,17 @@ fn coplanar_circles<T: Decide>(
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let (ra, rb) = (ka.speed_hi(), kb.speed_hi());
+    // The centres' offset, its part along the first's axis, and the rest of
+    // it, in the first's plane.
     let w = ka.frame().origin() - kb.frame().origin();
-    // The centres' offset along the first's axis, which the first's lean
-    // makes of their distance, and the rest of it, in the first's plane.
     let along = w.dot(ka.axis());
-    let w = w - ka.axis() * along;
-    let d = w.norm();
-    if !definite_as(EdgePairPose::Centres, Margin::norm3(w), band)? {
+    let across = w - ka.axis() * along;
+    let d = across.norm();
+    if !definite_as(EdgePairPose::Centres, Margin::norm3(across), band)? {
+        // `along` is not asked here. With `d` in the zero and `along` past the
+        // escalation the first circle stands near square to the second's plane,
+        // so one read in that plane is no wider than the band: its points are
+        // one point to a reader, and an end that meets is found or left open.
         // The one-curve gap is at most `d + |r₁ − r₂|` plus the slant, so
         // radii whose gap reads zero all round with the centres' are one
         // curve but for the one-curve reading's own rounding charge.
@@ -2640,25 +2644,28 @@ fn coplanar_circles<T: Decide>(
             }))
         };
     }
-    // `|C₁(θ) − c₂|²` is `r₁² + d² + along² + 2r₁d·cos(θ − θ_hi)`, a first
-    // harmonic whose swing is `4r₁d`. At its extremes `|C₁(θ) − c₂|` is `|r₁ − d|`
-    // and `r₁ + d` in the first's plane, `along` to one side. How far its square
-    // stands past `r₂²` there needs no root, and over that root and `r₂` is how
-    // far it stands past `r₂`. `θ_hi` is the angle of `w`.
-    let past = |x: T| (x - rb) * (x + rb) + along.powi(2);
-    let off = |x: T| past(x) / ((x.powi(2) + along.powi(2)).sqrt() + rb);
+    // `|C₁(θ) − c₂|² = r₁² + |w|² + 2r₁d·cos(θ − θ_hi)`, `θ_hi` the angle of
+    // `across`: a first harmonic of swing `4r₁d`. `excess` is how far it stands
+    // past `r₂²` at an extreme, with no root taken, and `metres` is that over a
+    // divisor which makes it the distance past `r₂`; only its scale away from
+    // zero is the divisor's.
+    let excess = |x: T| (x - rb) * (x + rb) + along.powi(2);
+    let metres = |x: T| excess(x) / ((x.powi(2) + along.powi(2)).sqrt() + rb);
     let (near, far) = ((ra - d).abs(), ra + d);
-    let (lo, hi) = (off(near), off(far));
+    let (lo, hi) = (metres(near), metres(far));
     let swing = T::from_f64(4.0) * ra * d;
-    let toward = Azimuth::of(w.dot(ka.plane_basis().1), w.dot(ka.plane_basis().0))
-        .principal_as(EdgePairPose::Branch, Band::least());
+    let toward = Azimuth::of(
+        across.dot(ka.plane_basis().1),
+        across.dot(ka.plane_basis().0),
+    )
+    .principal_as(EdgePairPose::Branch, Band::least());
     let range = Range {
         lo,
         hi,
         at_hi: toward,
         roots: RootsFrom::Crossings {
-            cross_lo: (T::zero() - past(near)) / swing,
-            cross_hi: past(far) / swing,
+            cross_lo: (T::zero() - excess(near)) / swing,
+            cross_hi: excess(far) / swing,
         },
     };
     let touches = |extreme: T, at: T| {

@@ -2,8 +2,8 @@
 //! they cross, whichever comes first** (`pose`'s `coplanar_circles` and
 //! `coplanar_ellipses`). A small conic whose lean keeps it within the band of
 //! a large one's plane is read with it in one plane. The large one is not in
-//! the small one's plane: over the metre between their centres the lean comes
-//! to thousands of the band.
+//! the small one's plane: laid there, the metre between their centres is short by
+//! up to `16 ε`.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -97,6 +97,27 @@ fn a_small_leaning_circles_two_crossings_are_said_in_either_order() {
     }
 }
 
+/// **The extremes count the offset as the roots do**: a circle of radius
+/// `0.17 µm` on the rim of one of `0.16 m`, leaning `4.9 mrad`, a draw of the
+/// search below. Red where the offset along the first's axis is in the roots and
+/// not in the extremes: the small one first reads no meeting.
+#[test]
+fn a_leaning_circles_extremes_count_the_offset_too() {
+    let r = 0.159_162_683_781_498_25;
+    let q = 1.662_589_982_149_301_6e-7;
+    let large = Conic {
+        half: (r, r),
+        ..UNIT
+    };
+    let small = Conic {
+        at: [0.159_162_664_026_237_5, 0.0],
+        half: (q, q),
+        lean: -4.947_012_661_586_978_5e-3,
+        to: 0.917_093_737_144_046,
+    };
+    assert_eq!(counts::<f64>(&large, &small), [Some(2); 2]);
+}
+
 /// Two circles in the plane, each through the other's centre: of radius
 /// `0.5 + p[0]` about the origin, its axis leaning by `lean` toward `+x`, and of
 /// `0.5 + p[1]` about `(0.5 + p[2], p[3])`. In both orders, each meeting's place
@@ -134,7 +155,9 @@ fn through_centres<T: StoresFoot>(p: [T; 4], lean: f64) -> [Vec<[T; 3]>; 2] {
 /// first's least distance from the second's centre is zero there, where a root
 /// has no derivative. Each meeting's tangent against a difference quotient, by
 /// each radius and either way of the centre, in one plane and leaning. Red where
-/// a meeting's tangent is taken through that root.
+/// the roots are taken through that root and a meeting's tangent through them;
+/// today it is read from the equations that the meeting solves, whatever the
+/// roots carry (`super::tangent`).
 #[test]
 fn circles_through_each_others_centres_carry_their_tangents() {
     let h = 1e-6;
@@ -213,8 +236,8 @@ fn crossings(large: &Conic, small: &Conic) -> Option<usize> {
 }
 
 /// **A search over leaning pairs of unequal sizes**, each a circle or an
-/// ellipse, closed, the small one about a point near the large one's rim and
-/// leaning as far as the band lets it be read in one plane, toward any side. No
+/// ellipse, closed, the small one about a point near the large one's rim,
+/// anywhere round it, and leaning as far as the band lets it be read in one plane, toward any side. No
 /// order answers with fewer meetings than there are.
 #[test]
 fn no_order_answers_with_fewer_meetings_than_a_leaning_pair_has() {
@@ -228,8 +251,15 @@ fn no_order_answers_with_fewer_meetings_than_a_leaning_pair_has() {
             _ => (a, a * rng.range(0.3, 0.99)),
         };
         let (large, half) = (half(r), half(q));
+        // Off the large one's rim along its normal, anywhere round it.
+        let (sin, cos) = rng.range(0.0, TAU).sin_cos();
+        let slope = (cos / large.0).hypot(sin / large.1);
+        let off = rng.range(-1.2, 1.2) * q / slope;
         let small = Conic {
-            at: [r + rng.range(-1.2, 1.2) * q, 0.0],
+            at: [
+                cos * (large.0 + off / large.0),
+                sin * (large.1 + off / large.1),
+            ],
             half,
             lean: (rng.range(-0.95, 0.95) * Z / q).clamp(-0.1, 0.1),
             to: rng.range(0.0, TAU),

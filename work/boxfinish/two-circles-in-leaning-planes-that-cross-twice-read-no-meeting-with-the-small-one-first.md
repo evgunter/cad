@@ -61,7 +61,7 @@ first's plane. The code had `d²` in the constant. With `|w|²` it is exact in
 either order, and flat pairs read as before.
 
 `crates/geom-brep/src/curve_pair/leaning_pair_rows.rs` holds the pose and a search
-over leaning pairs, either curve a circle or an ellipse: 39,498 pairs in both
-orders, no answer short. The ellipse arm reads each point by its level in the
+over leaning pairs, either curve a circle or an ellipse, the small one anywhere
+round the large one's rim, in both orders: 39,459 pairs at effort 100 (seed `0xf728499b2f2ab2e0`), no answer short. The ellipse arm reads each point by its level in the
 other's own plane, which drops nothing, and never had the fault. The search finds
 the old line at its default depth.
