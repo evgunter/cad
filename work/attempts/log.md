@@ -216,3 +216,12 @@ PR 10503: one review says approve with fixes and one says not mergeable, for the
 - **PR 10731** (`attempts/line-edge-met`): the kernel tests pass hosted at three ε. The reviewer's interim: 0 wrong of 3 million points against an oracle with no ray, and the merge base wrong at once. On main a Boolean loses a whole block beside an L-prism (42 of 42 built poses). The lint red is main's, from PR 10658, fixed there by `a522756204`.
 - **Four tilted-cut rows are red on main** (slow set), since main now certifies leaves that they pin as parted: `a_tilted_cut_at_narrow_widths_…`, `a_tilted_cut_read_on_a_later_aim_…`, `where_the_door_carries_the_cut_to_the_subtract_…`, `the_tilted_cuts_certified_set_ends_short_…`. PR 10503 rewrites those pins, so they are re-taken there and not twice.
 - **Correction to the slow drives after PR 10567**: 16 rows had aborted on a small stack and 2 were cut off, unreported. The 16 run again at CI's stack.
+
+## 2026-12-24 17:56 UTC — PR 10731 reviewed: APPROVE-WITH-FIXES
+
+No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, where the base has 27 wrong. The defect also read Out inside a solid.
+
+- **The opposite fault passed every row** of the PR: a met edge read as passed. The reviewer's two rows go in.
+- **Taken:** the rule, passed or met or unplaced, becomes one function over both ends of the interval, on `census::enclosure_reading` if it can be. The defect was an interval read by hand, and the first cure read it by hand again in two places.
+- **Not taken:** a pose built of 16 needles that now refuses (2 of 445); that an unplaced edge is never final where its width is only rounding; a second vertex asked by `shell_witness`, which would only have hidden this.
+- To check by the lane: `boolean/reduce.rs` near 4563, "not shown positive" taken as "no stretch between two windows".
