@@ -29,4 +29,8 @@ It is main's red, not PR 9591's: the PR does not touch `curve_pair/pose/window/`
 `work/cpair/a-touch-window-fuzz-seed-contradicts-the-dense-distance-at-1e-12.md` (open) is the same oracle's sibling row, `…_at_a_touch`, at seeds 0x810fa45f837dd426 and 0x9ac83e19a6f5b5a3. Not root-caused here. A contradiction against the dense distance is a soundness question until shown otherwise; pin the seed as a deterministic row beside the fix.
 
 - 2026-12-23: also red at seed `0x208ab4352b7956aa` (`CAD_FUZZ_EFFORT=1`), ε 1e-12, draw 33 at `f64`, `Recedes`. Found by the review of PR 9842 at `ef6b94220b`, whose diff changes no executable line.
+<<<<<<< HEAD
 - 2026-12-24: also red at seed `0xda8c29601c19b6c2` (`CAD_FUZZ_EFFORT=1`), ε 1e-12, draw 32, two `Recedes` readings. Found by the slow set of PR 10260 at `1541ba5339`, which changes nothing under `curve_pair`; not replayed on main.
+=======
+- 2026-12-23: also red at seed `0x5ce812fcaa0d7cbe` (`CAD_FUZZ_EFFORT=1`), the row's 1e-12 band, draw 18 at `f64`, two `Recedes`. Found by PR 9817's local runs at `87d6e42772`, whose diff does not touch `curve_pair/pose/window/`.
+>>>>>>> origin/main

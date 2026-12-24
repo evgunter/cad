@@ -24,6 +24,15 @@ use geom_core::sym::{Rung, SymRegistration, with_session_rules};
 use geom_core::tolerance::Tol;
 use geom_core::{Decide, ParamSymbol, Real, Sym, SymBudget, SymCounts, SymRules, Witness};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        Registered,
+        TwoKinds,
+        WitnessKind,
+    }
+}
+
 pub(crate) fn budget() -> SymBudget {
     SymBudget {
         max_terms: 4096,
@@ -106,14 +115,14 @@ fn margin_at<T: Real>(build: impl FnOnce() -> Sym<T>) -> T {
 /// `numeric Zero` under an equality test and slip past every
 /// `assert_ne!` that reads this label, which is the one direction it
 /// may not fail in.
-pub(crate) fn label(
-    out: Result<Sign, geom_core::predicate::Indeterminate>,
+pub(crate) fn label<D: geom_core::Decision>(
+    out: Result<Sign, geom_core::Escalation<D>>,
     counts: SymCounts,
 ) -> String {
     match out {
         Ok(Sign::Zero) if counts.symbolic > 0 => "proven".to_owned(),
         Ok(s) => format!("numeric {s:?}"),
-        Err(e) => format!("refused {:?}", e.margin),
+        Err(e) => format!("refused {:?}", e.source().margin),
     }
 }
 
@@ -136,7 +145,7 @@ where
             let ((out, probe), decisions) = record(|| {
                 let m = build();
                 (
-                    geom_core::k_stats::decide("sym11_witness_kind", Margin::of(m), band()),
+                    geom_core::k_stats::decide(Asked::WitnessKind, Margin::of(m), band()),
                     m.value().sign_within(band()).map(|d| d.sign),
                 )
             });
@@ -284,7 +293,7 @@ fn sym11_values_built_outside_the_session_are_absent_to_the_instrument() {
     let x0 = ADVERSARY_X[0];
     let decide = |m: Sym<f64>| {
         let (_, decisions) = record(|| {
-            geom_core::k_stats::decide("sym11_witness_kind", Margin::of(m), band()).map(|_| ())
+            geom_core::k_stats::decide(Asked::WitnessKind, Margin::of(m), band()).map(|_| ())
         });
         contradiction::check(&decisions).expect("inside the session")
     };
@@ -343,7 +352,7 @@ fn sym11_a_contradicted_registration_is_the_registrations_event() {
         let y = Sym::<f64>::param(ParamSymbol::new(test_utils::symbol_id("y")), x0 + d);
         let reg = y.register_equal(x, tol);
         let (out, decisions) =
-            record(|| geom_core::k_stats::decide("sym11_registered", Margin::of(y - x), band));
+            record(|| geom_core::k_stats::decide(Asked::Registered, Margin::of(y - x), band));
         (
             reg,
             out,
@@ -484,9 +493,9 @@ fn sym11_one_session_at_two_witness_kinds_panics() {
             1.0,
             2.0,
         );
-        let _ = geom_core::k_stats::decide("sym11_two_kinds", Margin::of(xi - xi), band);
+        let _ = geom_core::k_stats::decide(Asked::TwoKinds, Margin::of(xi - xi), band);
         let x = Sym::<f64>::param(ParamSymbol::new(test_utils::symbol_id("x")), 0.5);
-        let _ = geom_core::k_stats::decide("sym11_two_kinds", Margin::of(x - x), band);
+        let _ = geom_core::k_stats::decide(Asked::TwoKinds, Margin::of(x - x), band);
     });
 }
 
