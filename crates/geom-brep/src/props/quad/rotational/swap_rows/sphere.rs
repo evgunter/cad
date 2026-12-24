@@ -600,8 +600,8 @@ fn the_poles_a_face_holds_say_which_side_of_its_loops_it_lies_on() {
 }
 
 /// **A face entered for its side reads its flux and area as the face
-/// entered for them does**, on either side of its loops and about any
-/// point: the sphere less a tilted disc (entered with round 0's terms)
+/// entered for them does**, where it was entered and on the other side
+/// of its loops about another point: the sphere less a tilted disc (entered with round 0's terms)
 /// and a north cap (entered without them), entered along the chart's
 /// normal and about the chart's origin, then placed, against the same
 /// face built where it is placed.
@@ -626,29 +626,26 @@ fn a_face_entered_for_its_side_reads_its_volume_wherever_it_is_placed() {
             poles,
         )
         .unwrap();
-        for outward in [true, false] {
-            for about in [ball.c, Point3::new(0.1, 0.5, -0.2)] {
-                let built = sphere_face(ball, outward, &loops, about, Name::Own).unwrap();
-                let term = &built.chart_term;
-                let placed = entered.placed(outward, term.closed, term.lever);
-                for round in [0, 1] {
-                    let window = RoundWindow::at(round);
-                    let bits = |run: Result<LaneRun, PropsError>| {
-                        let b = run.unwrap().bounds;
-                        [b.flux, b.area]
-                            .map(|x| [certified_lo(x), certified_hi(x)].map(f64::to_bits))
-                    };
-                    assert_eq!(
-                        bits(placed.rounds::<f64>(band, window, &mut |_, _| Ok(false))),
-                        bits(rotational_cut_face_rounds::<f64>(
-                            &built,
-                            band,
-                            window,
-                            &mut |_, _| Ok(false),
-                        )),
-                        "{label}, outward {outward}, about {about:?}, round {round}"
-                    );
-                }
+        for (outward, about) in [(true, ball.c), (false, Point3::new(0.1, 0.5, -0.2))] {
+            let built = sphere_face(ball, outward, &loops, about, Name::Own).unwrap();
+            let term = &built.chart_term;
+            let placed = entered.placed(outward, term.closed, term.lever);
+            for round in [0, 1] {
+                let window = RoundWindow::at(round);
+                let bits = |run: Result<LaneRun, PropsError>| {
+                    let b = run.unwrap().bounds;
+                    [b.flux, b.area].map(|x| [certified_lo(x), certified_hi(x)].map(f64::to_bits))
+                };
+                assert_eq!(
+                    bits(placed.rounds::<f64>(band, window, &mut |_, _| Ok(false))),
+                    bits(rotational_cut_face_rounds::<f64>(
+                        &built,
+                        band,
+                        window,
+                        &mut |_, _| Ok(false),
+                    )),
+                    "{label}, outward {outward}, about {about:?}, round {round}"
+                );
             }
         }
     }

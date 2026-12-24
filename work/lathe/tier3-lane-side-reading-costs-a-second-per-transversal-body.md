@@ -2,8 +2,9 @@
 id: tier3-lane-side-reading-costs-a-second-per-transversal-body
 kind: issue
 title: Tier 3's lane side reading more than doubles validate_geometric on the transversal cylinder/ball bodies
-status: open
+status: closed
 opened: 2026-11-25
+closed: 2026-12-24
 priority: P1
 cost: M
 ---
@@ -68,3 +69,24 @@ in the 2026-12-23 section of
 A blocker of `work/sect/a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build.md` (P1), which is parked on it: 16 % of the main thread's instructions
 of ball ∪ rod once PRs 9957 and 9707 are in (that row's 2026-12-23
 section). (SECT orchestrator)
+
+## 2026-12-24: check 7 reads the faces check 6 entered
+
+The second assembly was still there on main `eac34807b4`. Check 6 now
+hands check 7 each face it entered (`topo::props::EnteredFaces`), and
+check 7 places it at its own sense and flux centre instead of assembling
+it again. By callgrind (`--release`, default ε, the whole process: one
+operation and three validations of its result), the volume's workers did
+this many 10⁹ instructions, before and after:
+
+| body | whole process | the volume's workers |
+|---|---|---|
+| ball ∪ rod | 135.1 → 109.2 | 25.8 → 0.04 |
+| ball ∖ stub | 91.6 → 77.1 | 14.3 → 0.02 |
+
+The side reading itself is unchanged. It is now where the face's one
+assembly is paid. A face that check 7 reads past round 0 is still entered
+again for each window, which is
+`work/perf/quadrature-setup-is-re-derived-per-round-window.md`.
+The counts of assemblies are held by
+`crates/sweep/tests/a_face_the_lane_sides_is_assembled_once.rs`.
