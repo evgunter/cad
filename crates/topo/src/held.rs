@@ -265,7 +265,12 @@ mod tests {
         for (u, v) in STATIONS {
             let station = wall.eval_at(u, v);
             let residual = geom_brep::implicit_residual(&wall, station);
-            let read = check_unlogged("held_test", Margin::of(residual).value(), band(), "F38");
+            let read = check_unlogged(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(residual).value(),
+                band(),
+                "F38",
+            );
             assert!(
                 !matches!(read, Ok(Sign::Positive | Sign::Negative)),
                 "station ({u}, {v}) reads definitely off its own carrier: {read:?}"
@@ -333,7 +338,12 @@ mod tests {
         };
         let off = wall.eval_at(0.3, 0.1) + frame.axis() * Interval::from_f64(3e-12);
         let residual = geom_brep::implicit_residual(&wall, off);
-        let read = check_unlogged("held_test", Margin::of(residual).value(), band(), "F38");
+        let read = check_unlogged(
+            geom_core::test_support::StandIn::Reading,
+            Margin::of(residual).value(),
+            band(),
+            "F38",
+        );
         assert!(
             read.is_err(),
             "the point reads undecided, not definite: {read:?}"

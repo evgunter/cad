@@ -30,9 +30,9 @@ const TAU: f64 = core::f64::consts::TAU;
 /// The sphere under every row: R = 10 mm about +Z at the origin.
 const RS: f64 = 0.010;
 /// The branch door's winding decide.
-const NAME: &str = geom_brep::MeridianRead::SpanWinding.key();
+const NAME: geom_core::Predicate = geom_brep::MeridianRead::SpanWinding.erased();
 /// The flux lane's winding decide, asked of every arc.
-const ARC_NAME: &str = geom_brep::SphereFaceRead::ArcSpanWinding.key();
+const ARC_NAME: geom_core::Predicate = geom_brep::SphereFaceRead::ArcSpanWinding.erased();
 
 fn sphere() -> Surface<f64> {
     Surface::Sphere {
@@ -127,7 +127,7 @@ fn parse_disp<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> Disp {
             Disp::Admit
         }
         Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(geom_brep::SphereFaceRead::LoopCusp.key()) =>
+            if cause.predicate == Some(geom_brep::SphereFaceRead::LoopCusp.erased()) =>
         {
             Disp::Admit
         }
@@ -136,8 +136,16 @@ fn parse_disp<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> Disp {
         {
             Disp::Escalate
         }
-        Err(PropsError::SpanUncertified { what }) if *what == NAME => Disp::Refuse,
-        Err(PropsError::SphereLoop { what }) if *what == ARC_NAME => Disp::Refuse,
+        Err(PropsError::SpanUncertified { what })
+            if *what == geom_brep::MeridianRead::SpanWinding.key() =>
+        {
+            Disp::Refuse
+        }
+        Err(PropsError::SphereLoop { what })
+            if *what == geom_brep::SphereFaceRead::ArcSpanWinding.key() =>
+        {
+            Disp::Refuse
+        }
         Err(e) => Disp::Other(format!("{e:?}")),
     }
 }

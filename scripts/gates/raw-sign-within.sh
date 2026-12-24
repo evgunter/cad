@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# raw-sign-within.sh — a production `.sign_within(` outside the scalar
+# raw-sign-within.sh — a production `.sign_within(` or
+# `.hull_bound_within(` (the same decision of a bound) outside the scalar
 # impls and the `k_stats` doors is registered, per file.
 #
 # WHY. `k_stats::decide` and its siblings note the predicate's name for
@@ -11,7 +12,7 @@
 # registered here, beside why it is not a decision, or go through a door.
 #
 # A READ THAT DECIDES NOTHING SAYS SO WHERE IT IS: a `// NO-DECISION:
-# <why>` line directly above the `.sign_within(` line settles it, and it
+# <why>` line directly above the call's line settles it, and it
 # is not counted. The why is the site's own, read beside the code it
 # argues for, and a marker with no why is not one.
 #
@@ -30,7 +31,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 REGISTER=scripts/gates/raw-sign-within.counts
-CALL_RE='\.sign_within[[:space:]]*\('
+CALL_RE='(\.|::)(sign|hull_bound)_within[[:space:]]*\('
 EXEMPT_RE='^crates/geom-core/src/(predicate|k_stats|interval|dual|sym|sym/read)\.rs:'
 
 # The `FILE:LINE:TEXT` records whose line is not directly under a
@@ -78,6 +79,18 @@ gate_plant_clean() {
 plant_unregistered() {
   mkdir -p "$1/crates/planted/src"
   printf 'pub fn f(x: f64) -> bool { x.sign_within(Band::least()).is_ok() }\n' \
+    > "$1/crates/planted/src/lib.rs"
+}
+
+plant_unregistered_bound() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn f(x: f64) -> bool { x.hull_bound_within(Band::least()).is_ok() }\n' \
+    > "$1/crates/planted/src/lib.rs"
+}
+
+plant_unregistered_path() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn f(x: f64) -> bool { Decide::hull_bound_within(x, Band::least()).is_ok() }\n' \
     > "$1/crates/planted/src/lib.rs"
 }
 
@@ -130,6 +143,8 @@ gate_selftest() {
   gate_selftest_clean
   gate_selftest_without_tool grep "it is grep saying it could not search"
   gate_selftest_case "$want" plant_unregistered
+  gate_selftest_case "$want" plant_unregistered_bound
+  gate_selftest_case "$want" plant_unregistered_path
   gate_selftest_case "$want" plant_stale_entry
   gate_selftest_passes "a registered raw site" plant_registered
   gate_selftest_passes "a read inside the k_stats funnel" plant_in_a_door
@@ -138,7 +153,7 @@ gate_selftest() {
   gate_selftest_passes "a read marked NO-DECISION with its why" plant_marked
   gate_selftest_case "$want" plant_marked_without_a_why
   gate_selftest_case "$want" plant_marked_too_far_above
-  printf '%s selftest OK: passes a clean tree, a registered site, a marked site, the funnel, a test module and a comment; fires on an unregistered site, a stale entry, a marker with no why and one not directly above, and stays RED when grep cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean tree, a registered site, a marked site, the funnel, a test module and a comment; fires on an unregistered site of either decision, a stale entry, a marker with no why and one not directly above, and stays RED when grep cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

@@ -523,7 +523,7 @@ fn a_refused_blends_verdicts_are_the_ones_its_own_size_took() {
     let sized = |record: &[geom_core::k_stats::Verdict]| {
         record
             .iter()
-            .filter(|v| v.predicate == sweep::blend::BlendDecision::Size.key())
+            .filter(|v| v.predicate == sweep::blend::BlendDecision::Size.erased())
             .count()
     };
     assert_eq!(

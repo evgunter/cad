@@ -42,7 +42,13 @@
 //!   both `TangentIntersection`, citing the faces' two surface keys, and
 //!   the locus one regular curve at the vertex: the surfaces definitely
 //!   transverse there, or, for the tangent arm, definitely determined
-//!   one order up (`geom_brep::WedgeRead::SecondOrder`).
+//!   one order up (`geom_brep::WedgeRead::SecondOrder`). A spline face has no implicit
+//!   form to read its normal off, so beside one the pair is read as the
+//!   describer of its edges reads it, at the vertex's place on the face's
+//!   own chart, off each edge's image there ([`class_beside_a_spline`]).
+//!   A vertex on an interior crease of the chart is never joined; a face
+//!   with no one normal there otherwise refuses typed
+//!   ([`JoinReading::SplineFace`]).
 //! - **an iso family of one chart**: both faces on one surface key,
 //!   both edges `Chart` images in it on one iso family, and the chart
 //!   regular at the vertex.
@@ -282,6 +288,10 @@ impl JoinUndecided {
                 JoinEscalation::Margin(diag)
             }
             JoinReading::CarrierUnwalked(why) => JoinEscalation::Unwalked(*why),
+            JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag))) => {
+                JoinEscalation::Margin(diag)
+            }
+            JoinReading::SplineFace(_) => JoinEscalation::SplineFace,
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(e)) => {
                 JoinEscalation::Image(e)
             }
@@ -295,13 +305,16 @@ impl JoinUndecided {
     pub fn diag(&self) -> Option<&Indeterminate> {
         match self.escalation() {
             JoinEscalation::Margin(diag) => Some(diag),
-            JoinEscalation::Unwalked(_) | JoinEscalation::Image(_) => None,
+            JoinEscalation::Unwalked(_) | JoinEscalation::SplineFace | JoinEscalation::Image(_) => {
+                None
+            }
         }
     }
 
     /// What this refusal is to a ladder ([`geom_core::ladder::Refusal`]):
     /// a margin in band ranked by it, an unwalked carrier by its own
-    /// standing, an image's refusal an abort. A reader at rest ends a
+    /// standing, a spline face not read a limit, an image's refusal an
+    /// abort. A reader at rest ends a
     /// margin that could not be read in its lever and a note, and stands
     /// it as a ladder keeps it ([`geom_core::ladder::Kept::of`]).
     ///
@@ -312,6 +325,7 @@ impl JoinUndecided {
         match self.escalation() {
             JoinEscalation::Margin(diag) => Ok(geom_core::ladder::Refusal::Margin(*diag)),
             JoinEscalation::Unwalked(why) => Ok(why.refusal()),
+            JoinEscalation::SplineFace => Ok(geom_core::ladder::Refusal::Limit),
             JoinEscalation::Image(_) => Err(geom_core::ladder::Aborts),
         }
     }
@@ -329,7 +343,9 @@ impl JoinUndecided {
         match self.escalation() {
             // reads-at: build — the image's escalation is the join's, built at the Boolean
             JoinEscalation::Image(e) => e.standing(geom_brep::recourse::Reading::Build),
-            JoinEscalation::Margin(_) | JoinEscalation::Unwalked(_) => self.refusal(),
+            JoinEscalation::Margin(_)
+            | JoinEscalation::Unwalked(_)
+            | JoinEscalation::SplineFace => self.refusal(),
         }
     }
 }
@@ -340,6 +356,8 @@ enum JoinEscalation<'a> {
     Margin(&'a Indeterminate),
     /// A spline carrier's piece walk that could not run.
     Unwalked(geom::PieceWalkRefusal),
+    /// A spline face not read at the vertex, with no margin to decide.
+    SplineFace,
     /// An image's chart class refused.
     Image(&'a geom_brep::PcurveCertifyError),
 }
@@ -369,6 +387,46 @@ pub enum JoinReading {
     /// Whether an edge lies on the other's carrier: a spline's walk that
     /// could not run.
     CarrierUnwalked(geom::PieceWalkRefusal),
+    /// Whether the edges' two faces cross at the vertex: a spline face
+    /// among them that could not be read there.
+    SplineFace(SplineFaceUnread),
+}
+
+/// Why a spline face was not read at a join's vertex
+/// ([`JoinReading::SplineFace`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SplineFaceUnread {
+    /// Its chart has no one normal at the vertex: the vertex lies within
+    /// the band of an interior crease of the chart, or on or within the band
+    /// of the line where a closed chart's two ends meet or of a point where
+    /// the chart's normal vanishes.
+    NoNormal(geom_brep::CreaseReading),
+    /// It has no image of the edge in its chart to read the vertex's
+    /// place off.
+    Unplaced,
+    /// The faces read as meeting smoothly at a place read off a fit,
+    /// which is not every admitted fit's reading.
+    SmoothAtAFit,
+}
+
+impl core::fmt::Display for SplineFaceUnread {
+    /// The whole sentence: which edge, and what of its face could not be
+    /// read. A distance in the band ends in the lever its margin sizes;
+    /// every other arm is a limit of the reading, "not yet".
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        use crate::merge_faces::EdgeDescribeFailure as Failure;
+        let failure = match self {
+            Self::NoNormal(_) => Failure::Crease,
+            Self::Unplaced => Failure::Unplaced,
+            Self::SmoothAtAFit => Failure::SmoothAtAFit,
+        };
+        write!(
+            f,
+            "{JOIN_SUBJECT} could not be read at one of them: {}. {}",
+            failure.clause(),
+            geom_core::NOT_YET_ENDING
+        )
+    }
 }
 
 /// The whole refusal: a regularity reading asks [`JOIN_SUBJECT`], a
@@ -389,12 +447,14 @@ impl JoinUndecided {
         match &self.reading {
             JoinReading::Regularity(diag)
             | JoinReading::Crease(diag)
-            | JoinReading::Carrier(diag) => write!(
+            | JoinReading::Carrier(diag)
+            | JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag))) => write!(
                 f,
                 "{}",
                 diag.undecided(JOIN_SUBJECT, diag.ending(geom_core::COINCIDENCE_RECOURSE))
             ),
             JoinReading::CarrierUnwalked(why) => write!(f, "{}", UnwalkedCarrier(*why)),
+            JoinReading::SplineFace(why) => write!(f, "{why}"),
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)) => write!(
                 f,
                 "{}",
@@ -662,7 +722,7 @@ fn kept_edge(first: Crease, second: Crease) -> Option<Kept> {
 ///
 /// [`JoinUndecided`] where a regularity reading at `w` lands in the
 /// margin band.
-fn joinable<T: geom_brep::ScalarLanes>(
+fn joinable<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     w: VertexKey,
     pass: &Pass<'_>,
@@ -869,9 +929,18 @@ fn joinable<T: geom_brep::ScalarLanes>(
         [Some(read), None] | [None, Some(read)] => read.bounds(),
         [None, None] => return Ok(None),
     };
-    let class = geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
-        .map_err(|e| regularity(e.diag()))?
-        .class();
+    let class = if [surf_f, surf_g].iter().any(|s| s.spline_chart().is_some()) {
+        match class_beside_a_spline(body, w, [(e1, s1), (e2, s2)], p, reach, band)
+            .map_err(undecided)?
+        {
+            Some(class) => class,
+            None => return Ok(None),
+        }
+    } else {
+        geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
+            .map_err(|e| regularity(e.diag()))?
+            .class()
+    };
     let regular = match (locus, class) {
         (Locus::Transverse, geom_brep::DihedralClass::Transverse) => true,
         (Locus::Tangent, geom_brep::DihedralClass::Smooth) => {
@@ -889,6 +958,71 @@ fn joinable<T: geom_brep::ScalarLanes>(
     } else {
         Ok(None)
     }
+}
+
+/// **The class of a pair with a spline face at the join's vertex `w`**,
+/// at its point `p`: read once from each of `edges`, a spline face at
+/// that edge's own parameter of `w` on its image in the face's chart
+/// ([`crate::pcurves::seam_face_at`]), the reading the pair's edges were
+/// described by at their middles. Transverse only where both edges read
+/// it so.
+///
+/// The chart's point there is the vertex by two certificates the edge
+/// holds: its image is within ε of its carrier over the whole edge, ends
+/// included (geom-brep's README, C4), and its carrier's ends are pinned
+/// within ε of its vertices (tier 3's check 2). So the wall's normal is
+/// read within 2 ε of `p`, as at an edge's middle it is within ε.
+///
+/// `None` where the vertex lies on an interior crease run of a spline
+/// face's chart: each edge has the face's normal on its own side of the
+/// run and the pair has no one class there, so the vertex is one the knot
+/// structure puts there, by its multiplicity and not by how far the
+/// normal turns (module docs, on an edge's own crease).
+///
+/// # Errors
+///
+/// Either edge's reading undecided, or a spline face not read there.
+fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    w: VertexKey,
+    edges: [(EdgeKey, crate::readback::EdgeSides); 2],
+    p: geom_core::Point3<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<Option<geom_brep::DihedralClass>, JoinReading> {
+    use crate::pcurves::SeamUnread;
+    use geom_brep::DihedralClass::{Smooth, Transverse};
+    let mut class = Transverse;
+    for (e, sides) in edges {
+        let at_w = Piece::of(body, e, w).map(|piece| piece.at_w);
+        let face = |side: crate::readback::EdgeSide| {
+            let surface = body.proven_face(side.face).expect_described();
+            crate::pcurves::seam_face_at(body, side.half_edge, surface, at_w, band)
+                .ok_or(JoinReading::SplineFace(SplineFaceUnread::Unplaced))
+        };
+        let faces = [face(sides.plus)?, face(sides.minus)?];
+        for side in &faces {
+            match side.interior_crease(band) {
+                None => {}
+                Some(Ok(_)) => return Ok(None),
+                Some(in_band) => {
+                    return Err(JoinReading::SplineFace(SplineFaceUnread::NoNormal(in_band)));
+                }
+            }
+        }
+        match crate::pcurves::seam_reading(faces, p, reach, band) {
+            Ok(Transverse) => {}
+            Ok(Smooth) => class = Smooth,
+            Err(SeamUnread::Lever(e)) => return Err(JoinReading::Regularity(e.diag())),
+            Err(SeamUnread::Crease(reading)) => {
+                return Err(JoinReading::SplineFace(SplineFaceUnread::NoNormal(reading)));
+            }
+            Err(SeamUnread::SmoothAtAFit) => {
+                return Err(JoinReading::SplineFace(SplineFaceUnread::SmoothAtAFit));
+            }
+        }
+    }
+    Ok(Some(class))
 }
 
 /// One edge of a join at `w`, read off the arena once: its certified
@@ -1096,7 +1230,7 @@ fn tangent_at<T: Decide>(
 ///
 /// [`JoinUndecided`] for the first vertex, in arena order, whose
 /// reading lands in `band`.
-pub fn joinable_vertices<T: geom_brep::ScalarLanes>(
+pub fn joinable_vertices<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
 ) -> Result<Vec<VertexKey>, JoinUndecided> {
@@ -1117,7 +1251,7 @@ pub fn joinable_vertices<T: geom_brep::ScalarLanes>(
 /// (`Err`). A finished body holds neither: every finisher ends with the
 /// join, and a reading in the band is a size the run's tolerance cannot
 /// tell from a regular point, which a tighter tolerance can.
-pub(crate) fn joinable_at_rest<T: geom_brep::ScalarLanes>(
+pub(crate) fn joinable_at_rest<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
 ) -> Vec<Result<VertexKey, JoinUndecided>> {
@@ -1281,7 +1415,8 @@ impl JoinRefusal {
                 reading:
                     JoinReading::Regularity(diag)
                     | JoinReading::Crease(diag)
-                    | JoinReading::Carrier(diag),
+                    | JoinReading::Carrier(diag)
+                    | JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag))),
                 ..
             })
             | Self::Undecided(JoinUndecided {
@@ -1303,6 +1438,10 @@ impl JoinRefusal {
                 reading: JoinReading::CarrierUnwalked(why),
                 ..
             }) => write!(f, "{}", UnwalkedCarrier(*why)),
+            Self::Undecided(JoinUndecided {
+                reading: JoinReading::SplineFace(why),
+                ..
+            }) => write!(f, "{why}"),
             Self::Undecided(JoinUndecided {
                 reading: JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(e)),
                 ..
@@ -2419,7 +2558,7 @@ mod undecided_text {
         let diag = Indeterminate {
             margin: MarginDiag::enclosure(-2e-9, 5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeRead::Arm.key()),
+            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
             terminal_sliver: false,
         };
         let refusal = JoinRefusal::Undecided(JoinUndecided {
@@ -2486,7 +2625,10 @@ mod undecided_text {
                 geom_brep::PcurveCertifyError::Escalated {
                     check: geom_brep::PcurveCheck::ChartClass,
                     sample: 0,
-                    cause: diag("pcurve_probe", MarginDiag::value(3e-9)),
+                    cause: diag(
+                        geom_core::test_support::StandIn::Reading.erased(),
+                        MarginDiag::value(3e-9),
+                    ),
                 },
                 false,
             ),
@@ -2502,7 +2644,10 @@ mod undecided_text {
                 geom_brep::PcurveCertifyError::Escalated {
                     check: geom_brep::PcurveCheck::ChartWinding,
                     sample: 0,
-                    cause: diag("pcurve_probe", MarginDiag::value(3e-9)),
+                    cause: diag(
+                        geom_core::test_support::StandIn::Reading.erased(),
+                        MarginDiag::value(3e-9),
+                    ),
                 },
                 true,
             ),
@@ -2588,7 +2733,7 @@ mod undecided_text {
     }
 
     /// The undecided escalation at `margin`, read by `predicate`.
-    fn diag(predicate: &'static str, margin: MarginDiag) -> Indeterminate {
+    fn diag(predicate: geom_core::Predicate, margin: MarginDiag) -> Indeterminate {
         Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).unwrap(),
@@ -2615,14 +2760,14 @@ mod undecided_text {
     fn the_booleans_undecided_join_ends_once() {
         let regularity = |margin| {
             boolean_text(JoinReading::Regularity(diag(
-                geom_brep::WedgeRead::Arm.key(),
+                geom_brep::WedgeRead::Arm.erased(),
                 margin,
             )))
         };
         let chart_class = |margin| {
             boolean_text(JoinReading::ChartClass(
                 geom_brep::IsoFamilyRefusal::Undecided(diag(
-                    geom_brep::ChartClass::RadialMoving.key(),
+                    geom_brep::ChartClass::RadialMoving.erased(),
                     margin,
                 )),
             ))
@@ -3820,11 +3965,12 @@ mod pair_carrier {
 /// of [`JoinReading`], built here because the samples beside the row may
 /// not spell the engine's names (`scripts/gates/engine-leaves.sh`). Red
 /// where an arm's standing parts from its ending: a margin in band, an
-/// unwalked carrier, a chart class undecided or a chart image refused.
+/// unwalked carrier, a spline face not read, a chart class undecided or a
+/// chart image refused.
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod at_rest_standing {
-    use super::{JoinReading, JoinUndecided};
+    use super::{JoinReading, JoinUndecided, SplineFaceUnread};
     use crate::ValidationError;
     use geom_core::{Band, Indeterminate, MarginDiag};
 
@@ -3833,7 +3979,7 @@ mod at_rest_standing {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let readings = [
@@ -3842,6 +3988,10 @@ mod at_rest_standing {
             JoinReading::Carrier(diag),
             JoinReading::CarrierUnwalked(geom::PieceWalkRefusal::Exhausted),
             JoinReading::CarrierUnwalked(geom::PieceWalkRefusal::Unbounded),
+            JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag))),
+            JoinReading::SplineFace(SplineFaceUnread::NoNormal(Ok(diag.margin))),
+            JoinReading::SplineFace(SplineFaceUnread::Unplaced),
+            JoinReading::SplineFace(SplineFaceUnread::SmoothAtAFit),
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)),
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(
                 geom_brep::PcurveCertifyError::IntervalNotForward,
@@ -3861,5 +4011,487 @@ mod at_rest_standing {
             })
             .collect();
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+}
+
+/// **The pair read beside a spline face** ([`class_beside_a_spline`]): the
+/// unit cube, its front face's upper edge split at its middle, with the
+/// front face's surface, and in one row the top's, replaced under its own
+/// key by a net whose last row is that edge's line and whose slope there
+/// each row draws. The corner the wall makes with the top is the row's one
+/// variable, so each row reads the vertex alone.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod spline_face {
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+
+    use geom::{NurbsSurface, Surface};
+    use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Interval, Point3, Tol, Vec3};
+
+    use super::{JoinReading, JoinUndecided, Pass, SplineFaceUnread, joinable, joinable_at_rest};
+    use crate::body::Body;
+    use crate::entity::VertexKey;
+    use crate::props::AtRestPolicy;
+    use crate::test_support_fixtures::{describe_as_intersections, geometric_cube};
+
+    /// One knot at the vertex's parameter would be `[0, 0, 0, 1, 1, 1]`'s
+    /// none, `SIMPLE`'s one and `CREASE`'s two.
+    const PLAIN: &[f64] = &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+    const SIMPLE: &[f64] = &[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0];
+    const CREASE: &[f64] = &[0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0];
+
+    /// [`wall_from`] the unit segment of `x` at `y = 0`, `z = 1`.
+    fn wall(knots: &[f64], down: &[Vec3<f64>], weights: &[f64]) -> Surface<f64> {
+        // The Greville abscissas, so the row runs at unit speed in `u`.
+        let row: Vec<_> = (0..down.len())
+            .map(|i| Point3::new(0.5 * (knots[i + 1] + knots[i + 2]), 0.0, 1.0))
+            .collect();
+        wall_from(knots, &row, down, weights)
+    }
+
+    /// The chart `(u, v)`, degree 2 in `u` over `knots` and 1 in `v`, whose
+    /// row `v = 1` is `row` and whose row `v = 0` lies `down` from it, one
+    /// vector per control point.
+    fn wall_from(
+        knots: &[f64],
+        row: &[Point3<f64>],
+        down: &[Vec3<f64>],
+        weights: &[f64],
+    ) -> Surface<f64> {
+        let ku = KnotVector::clamped(knots.to_vec(), 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let (mut control, mut w) = (Vec::new(), Vec::new());
+        for ((&top, &d), &weight) in row.iter().zip(down).zip(weights) {
+            control.extend([top + d, top]);
+            w.extend([weight; 2]);
+        }
+        Surface::Nurbs(Arc::new(NurbsSurface::new(ku, kv, control, w).unwrap()))
+    }
+
+    /// Straight down: the wall square to the top.
+    fn square() -> Vec3<f64> {
+        Vec3::new(0.0, 0.0, -1.0)
+    }
+
+    /// The unit cube, each edge the intersection of its two planes.
+    fn cube<T: AtRestPolicy>() -> Body<T> {
+        let tol = Tol::witness();
+        let mut body = geometric_cube::<T>(tol).body;
+        describe_as_intersections(&mut body, tol);
+        body
+    }
+
+    /// [`split_in`] the plain cube.
+    fn split_beside(front: Surface<f64>, top: Option<Surface<f64>>) -> (Body<f64>, VertexKey) {
+        split_in(cube(), Some(front), top)
+    }
+
+    /// `body`, a [`cube`], with its front face's upper edge split and the
+    /// surfaces of that edge's two faces replaced, where given; and the
+    /// split vertex.
+    fn split_in<T: AtRestPolicy>(
+        mut body: Body<T>,
+        front: Option<Surface<f64>>,
+        top: Option<Surface<f64>>,
+    ) -> (Body<T>, VertexKey) {
+        let tol = Tol::witness();
+        let on_edge = |v| {
+            let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            p.y.value_channel() == 0.0 && p.z.value_channel() == 1.0
+        };
+        let edge = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (a, b) = body.edge_vertices(e).unwrap();
+                on_edge(a) && on_edge(b)
+            })
+            .unwrap();
+        let (s1, s2) = crate::readback::edge_sides(&body, edge).unwrap().surfaces();
+        let flat_z = |s: &Surface<T>| matches!(s, Surface::Plane { frame, .. } if frame.axis().z.value_channel().abs() > 0.5);
+        let (front_key, top_key) = if flat_z(body.get_surface(s1).unwrap()) {
+            (s2, s1)
+        } else {
+            (s1, s2)
+        };
+        let curve = body.get_curve_geom(body.get_edge(edge).unwrap().curve);
+        let (t0, t1) = curve
+            .and_then(crate::CurveGeom::certified)
+            .unwrap()
+            .params();
+        let w = body
+            .split_edge(edge, T::from_f64(0.5) * (t0 + t1), tol)
+            .unwrap()
+            .vertex;
+        let p = body.get_point(body.get_vertex(w).unwrap().point).unwrap();
+        assert_eq!([p.x, p.y, p.z].map(|c| c.value_channel()), [0.5, 0.0, 1.0]);
+        for (key, surface) in [(front_key, front), (top_key, top)] {
+            if let Some(surface) = surface {
+                *body.surface_mut(key).unwrap() = surface.fixture_at(geom_core::lift::Embed);
+            }
+        }
+        (body, w)
+    }
+
+    /// What the join says of the vertex.
+    #[derive(Clone, Debug, PartialEq)]
+    enum Says {
+        Joins,
+        Stays,
+        Refuses(JoinReading),
+    }
+
+    /// The join's answer at the vertex, which check 11's reading agrees
+    /// with.
+    fn says<T: AtRestPolicy>((body, w): &(Body<T>, VertexKey)) -> Says {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let none = BTreeSet::new();
+        let says = match joinable(body, *w, &Pass::of(body, &none), band) {
+            Ok(Some(_)) => Says::Joins,
+            Ok(None) => Says::Stays,
+            Err(JoinUndecided { vertex, reading }) => {
+                assert_eq!(vertex, *w);
+                Says::Refuses(reading)
+            }
+        };
+        let at_rest = joinable_at_rest(body, band)
+            .into_iter()
+            .find_map(|read| match read {
+                Ok(v) => (v == *w).then_some(Says::Joins),
+                Err(why) => (why.vertex == *w).then_some(Says::Refuses(why.reading)),
+            })
+            .unwrap_or(Says::Stays);
+        assert_eq!(at_rest, says, "check 11 reads the vertex as the join does");
+        says
+    }
+
+    #[test]
+    fn a_vertex_beside_a_spline_wall_joins() {
+        for (what, wall) in [
+            ("a plain net", wall(PLAIN, &[square(); 3], &[1.0; 3])),
+            ("a simple knot", wall(SIMPLE, &[square(); 4], &[1.0; 4])),
+            (
+                "a swaying net",
+                wall(
+                    PLAIN,
+                    &[
+                        square() + Vec3::new(0.0, -0.4, 0.0),
+                        square() + Vec3::new(0.1, 0.6, 0.0),
+                        square(),
+                    ],
+                    &[1.0; 3],
+                ),
+            ),
+        ] {
+            assert_eq!(says(&split_beside(wall, None)), Says::Joins, "{what}");
+        }
+    }
+
+    /// The pair is read at `Interval` as at `f64`: the square corner joins
+    /// and the crease's vertex stays.
+    #[test]
+    fn a_vertex_beside_a_spline_wall_reads_at_interval() {
+        for (knots, want) in [(SIMPLE, Says::Joins), (CREASE, Says::Stays)] {
+            let count = knots.len() - 3;
+            let front = wall(knots, &vec![square(); count], &vec![1.0; count]);
+            let split = split_in(cube::<Interval>(), Some(front), None);
+            assert_eq!(says(&split), want);
+        }
+    }
+
+    #[test]
+    fn a_vertex_between_two_spline_faces_joins() {
+        let top = wall(PLAIN, &[Vec3::new(0.0, 1.0, 0.0); 3], &[1.0; 3]);
+        let front = wall(SIMPLE, &[square(); 4], &[1.0; 4]);
+        assert_eq!(says(&split_beside(front, Some(top))), Says::Joins);
+    }
+
+    /// The wall leaves the top at a corner of slope `1 + slope` at the
+    /// edge's ends and `slope` at the vertex, where a slope of zero is the
+    /// wall tangent to the top. Up a ladder of slopes from far under the
+    /// band to far over it the answer is that the vertex stays, then that
+    /// the wedge is undecided, then the join, and never goes back.
+    #[test]
+    fn a_vertex_where_the_wall_turns_tangent_is_joined_only_past_the_band() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let mut seen = Vec::new();
+        for k in (-8_i32..=25).step_by(3) {
+            let slope = band.zero() * 10f64.powf(f64::from(k) / 4.0);
+            let down = |h: f64| Vec3::new(0.0, 1.0, -h);
+            let front = wall(
+                PLAIN,
+                &[down(slope + 1.0), down(slope - 1.0), down(slope + 1.0)],
+                &[1.0; 3],
+            );
+            seen.push(match says(&split_beside(front, None)) {
+                Says::Stays => 0,
+                Says::Refuses(JoinReading::Regularity(diag)) => {
+                    assert!(!diag.margin.is_invalid(), "{diag:?}");
+                    1
+                }
+                Says::Joins => 2,
+                other => panic!("slope {slope:e}: {other:?}"),
+            });
+        }
+        assert!(seen.is_sorted(), "{seen:?}");
+        for answer in 0..3 {
+            assert!(seen.contains(&answer), "{answer} in {seen:?}");
+        }
+    }
+
+    /// The wall is folded by `angle` across a knot line, of multiplicity its
+    /// degree, that ends at the vertex. The two edges are one line, so both
+    /// sides' normals agree at the vertex itself and part below it: the
+    /// vertex stays by the knot alone, whatever the angle, none included,
+    /// as an edge's own crease keeps it. Read with the wall on either side
+    /// of the edge.
+    #[test]
+    fn a_vertex_on_a_crease_of_the_wall_stays_at_every_angle() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let mut on_plus = BTreeSet::new();
+        for angle in [
+            0.0,
+            0.3 * band.zero(),
+            0.5 * (band.zero() + band.escalate()),
+            30.0 * band.escalate(),
+            0.2,
+        ] {
+            let (sin, cos) = angle.sin_cos();
+            // `down` as it leaves the edge, the wall being the front face or
+            // the top.
+            let folded = |straight: Vec3<f64>, turned: Vec3<f64>| {
+                let mid = (straight + turned) * 0.5;
+                let down = [straight, straight, mid, turned, turned];
+                wall(CREASE, &down, &[1.0; 5])
+            };
+            let front = folded(square(), Vec3::new(0.0, sin, -cos));
+            let top = folded(Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, cos, sin));
+            for (front, top) in [(Some(front), None), (None, Some(top))] {
+                let split = split_in(cube::<f64>(), front, top);
+                let (body, w) = &split;
+                let (e, d) = body
+                    .edges()
+                    .find(|&(e, _)| {
+                        let (a, b) = body.edge_vertices(e).unwrap();
+                        a == *w || b == *w
+                    })
+                    .unwrap();
+                let plus = crate::readback::edge_sides_of(body, e, d).plus.face;
+                on_plus.insert(body.face_surface(plus).unwrap().spline_chart().is_some());
+                assert_eq!(says(&split), Says::Stays, "angle {angle:e}");
+            }
+        }
+        assert_eq!(on_plus.len(), 2, "the wall on each side of the edge");
+    }
+
+    /// The wall holds one of the two edges and curls away under the other,
+    /// which so has no place on its chart: the vertex refuses, whichever of
+    /// the two the join reads first.
+    #[test]
+    fn a_wall_that_holds_one_edge_alone_refuses() {
+        let row = |ys: [f64; 4]| {
+            let at = |(x, y)| Point3::new(x, y, 1.0);
+            [0.0, 0.25, 0.75, 1.0]
+                .into_iter()
+                .zip(ys)
+                .map(at)
+                .collect::<Vec<_>>()
+        };
+        for ys in [[0.0, 0.0, 0.0, 0.3], [0.3, 0.0, 0.0, 0.0]] {
+            let front = wall_from(SIMPLE, &row(ys), &[square(); 4], &[1.0; 4]);
+            assert_eq!(
+                says(&split_beside(front, None)),
+                Says::Refuses(JoinReading::SplineFace(SplineFaceUnread::Unplaced)),
+                "{ys:?}"
+            );
+        }
+    }
+
+    /// A flat wall whose net holds a crease run beside the vertex, on either
+    /// side: the wall's arm is bounded over its whole net, and no bound is
+    /// read across a crease, so the vertex refuses though the wall is smooth
+    /// at it. No finished body holds such a wall: check 1 refuses a face
+    /// chart with an interior crease, wherever on the chart it runs.
+    #[test]
+    fn a_wall_creased_away_from_the_vertex_refuses_and_finishes_no_body() {
+        for k in [0.3, 0.7] {
+            let front = wall(
+                &[0.0, 0.0, 0.0, k, k, 1.0, 1.0, 1.0],
+                &[square(); 5],
+                &[1.0; 5],
+            );
+            let split = split_beside(front, None);
+            assert!(
+                matches!(says(&split), Says::Refuses(JoinReading::Regularity(_))),
+                "{k}: {:?}",
+                says(&split)
+            );
+            let creased = split.0.faces().any(|(f, _)| {
+                let chart = split.0.face_surface(f).unwrap().spline_chart();
+                chart.is_some_and(|net| !crate::validate::surface_crease_errors(f, net).is_empty())
+            });
+            assert!(creased, "{k}: check 1 names the crease");
+        }
+    }
+
+    /// The two edges meet at the vertex a height `h` off the straight, so at
+    /// an angle of about `4 h`, on a wall creased where they meet: they are
+    /// two edges, and stay two below, in and above the band. On a wall with
+    /// no crease there the bend is no curve of the pair: past the band the
+    /// edges are not described on it, and below the two are one edge, which
+    /// the join certifies whole.
+    #[test]
+    fn two_edges_at_an_angle_join_only_where_one_smooth_wall_holds_both() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let up = |x: f64, y: f64| Point3::new(x, y, 1.0);
+        // The split cube bent to `h`, or `None` where an edge refuses.
+        let bent = |h: f64, front: Surface<f64>| {
+            let (mut body, w) = split_beside(front, None);
+            let at = body.get_vertex(w).unwrap().point;
+            *body.points.get_mut(at).unwrap() = up(0.5, -h);
+            let halves: Vec<_> = body
+                .edges()
+                .map(|(e, _)| (e, body.edge_vertices(e).unwrap()))
+                .filter(|&(_, (a, b))| a == w || b == w)
+                .collect();
+            assert_eq!(halves.len(), 2);
+            for (e, (a, b)) in halves {
+                let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                let (p, q) = (p(a), p(b));
+                let (s1, s2) = crate::readback::edge_sides(&body, e).unwrap().surfaces();
+                let mut spec = EdgeCurveSpec::line_between(p, q);
+                spec.description = EdgeDescriptionSpec::Intersection {
+                    pair: SurfacePair::new(s1, s2),
+                    selector: CurveSelector::Witness(p.lerp(q, 0.5)),
+                };
+                body.set_edge_curve(e, spec, tol).ok()?;
+            }
+            Some((body, w))
+        };
+        let below = 0.3 * band.zero();
+        let inside = 0.5 * (band.zero() + band.escalate());
+        for h in [below, inside, 30.0 * band.escalate(), 0.05] {
+            let row = [
+                up(0.0, 0.0),
+                up(0.25, -0.5 * h),
+                up(0.5, -h),
+                up(0.75, -0.5 * h),
+                up(1.0, 0.0),
+            ];
+            let creased = bent(h, wall_from(CREASE, &row, &[square(); 5], &[1.0; 5]))
+                .unwrap_or_else(|| panic!("{h:e}: each edge lies on its own piece"));
+            assert_eq!(says(&creased), Says::Stays, "creased, {h:e}");
+
+            let plain = bent(h, wall(PLAIN, &[square(); 3], &[1.0; 3]));
+            assert_eq!(plain.is_some(), h == below, "plain, {h:e}");
+            if let Some((mut body, w)) = plain {
+                let joins = body.join_edges(band, tol).expect("the two are one edge");
+                assert_eq!(joins.iter().map(|j| j.vertex).collect::<Vec<_>>(), [w]);
+            }
+        }
+    }
+
+    /// A crease in the band of the vertex refuses, on its own distance.
+    #[test]
+    fn a_vertex_in_the_band_of_a_crease_refuses() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let k = 0.5 + 0.5 * (band.zero() + band.escalate());
+        let knots = [0.0, 0.0, 0.0, k, k, 1.0, 1.0, 1.0];
+        let front = wall(&knots, &[square(); 5], &[1.0; 5]);
+        match says(&split_beside(front, None)) {
+            Says::Refuses(JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag)))) => {
+                assert!(!diag.margin.is_invalid(), "{diag:?}");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The wall pinches to nothing at the vertex, plain or weighted, so its
+    /// chart has no normal there: the length off the pinch reads zero, or
+    /// no length at all where nothing about it changes, and both refuse.
+    #[test]
+    fn a_vertex_where_the_walls_normal_vanishes_refuses() {
+        for weights in [[1.0; 3], [1.0, 2.0, 1.0]] {
+            // Zero at the middle: `d0 w0 + 2 d1 w1 + d2 w2 = 0`.
+            let pinched = square() * (-1.0 / weights[1]);
+            let front = wall(PLAIN, &[square(), pinched, square()], &weights);
+            let says = says(&split_beside(front, None));
+            assert!(
+                matches!(
+                    says,
+                    Says::Refuses(JoinReading::SplineFace(SplineFaceUnread::NoNormal(_)))
+                ),
+                "{weights:?}: {says:?}"
+            );
+        }
+    }
+
+    /// A wall that does not hold the edge gives the vertex no place on its
+    /// chart.
+    #[test]
+    fn a_vertex_with_no_place_on_the_wall_refuses() {
+        let mut lifted = Vec::new();
+        for x in [0.0, 0.5, 1.0] {
+            lifted.extend([Point3::new(x, 0.3, 0.0), Point3::new(x, 0.3, 1.5)]);
+        }
+        let front = Surface::Nurbs(Arc::new(
+            NurbsSurface::new(
+                KnotVector::clamped(PLAIN.to_vec(), 2).unwrap(),
+                KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                lifted,
+                vec![1.0; 6],
+            )
+            .unwrap(),
+        ));
+        assert_eq!(
+            says(&split_beside(front, None)),
+            Says::Refuses(JoinReading::SplineFace(SplineFaceUnread::Unplaced))
+        );
+    }
+
+    /// **The join door refuses whole** (`Body::join_edges`): one of the
+    /// cube's ordinary edges split at its middle, a joinable vertex and the
+    /// first in arena order, then the wall's edge, whose vertex lies in the
+    /// band of the wall's crease. The door refuses before any kill, so the
+    /// ordinary vertex is not joined either and the body is exactly as it
+    /// was.
+    #[test]
+    fn a_join_refused_in_the_band_leaves_the_body_as_found() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body = cube::<f64>();
+        let at_back = |body: &Body<f64>, v| {
+            let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            p.y == 1.0
+        };
+        let line = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (a, b) = body.edge_vertices(e).unwrap();
+                at_back(&body, a) && at_back(&body, b)
+            })
+            .unwrap();
+        let ordinary = body.split_edge(line, 0.5, tol).unwrap().vertex;
+        let k = 0.5 + 0.5 * (band.zero() + band.escalate());
+        let knots = [0.0, 0.0, 0.0, k, k, 1.0, 1.0, 1.0];
+        let front = wall(&knots, &[square(); 5], &[1.0; 5]);
+        let (mut body, w) = split_in(body, Some(front), None);
+        let read = joinable_at_rest(&body, band);
+        assert!(
+            matches!(&read[..], [Ok(first), Err(why)] if *first == ordinary && why.vertex == w),
+            "the ordinary vertex is read first: {read:?}"
+        );
+        let before = format!("{body:?}");
+        let got = body.join_edges(band, tol);
+        assert!(
+            matches!(got, Err(crate::BooleanError::JoinUndecided(_))),
+            "{got:?}"
+        );
+        assert_eq!(format!("{body:?}"), before, "refused, so untouched");
     }
 }

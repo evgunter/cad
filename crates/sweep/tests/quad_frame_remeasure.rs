@@ -167,9 +167,16 @@ fn lofted_loop(
             #[allow(clippy::cast_precision_loss)]
             let s = i as f64 / (stations - 1) as f64;
             let (p, d) = spine.ders1((t1 - t0).mul_add(s, t0));
-            let aim = UnitVec3::new(d, "probe_tangent", band).unwrap();
+            let aim = UnitVec3::new(d, geom_core::test_support::StandIn::Reading, band).unwrap();
             SketchPlane::from_frame(
-                RigidMotion::from_aim_and_reference(p, aim, roll, "probe_roll", band).unwrap(),
+                RigidMotion::from_aim_and_reference(
+                    p,
+                    aim,
+                    roll,
+                    geom_core::test_support::StandIn::Reading,
+                    band,
+                )
+                .unwrap(),
             )
         })
         .collect();
