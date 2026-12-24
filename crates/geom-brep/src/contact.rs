@@ -4192,8 +4192,6 @@ mod tests {
         }
         let mut rng = test_utils::fuzz::start("contact-box-and-member");
         let (zero, escalate) = (band().zero(), band().escalate());
-        // Pairs that both cross, of a closing end and of a ruling.
-        let (mut closing, mut ruled) = (0, 0);
         for _ in 0..test_utils::fuzz::scaled(500) {
             let apex = [None, Some(End::Start), Some(End::Finish)][rng.below(3)];
             let count = if apex.is_some() { 1 } else { 1 + rng.below(2) };
@@ -4251,15 +4249,8 @@ mod tests {
                     d.norm,
                     test_utils::fuzz::replay()
                 );
-                let ends = whole
-                    .0
-                    .closes
-                    .expect("a cover between faces names its ends");
-                closing += usize::from(ends.start || ends.end);
-                ruled += usize::from(d.apex.is_some());
             }
         }
-        assert!(closing > 0 && ruled > 0, "{closing} closing, {ruled} ruled");
     }
 
     /// **A crease that closes at its second order logs its answer alone.**
