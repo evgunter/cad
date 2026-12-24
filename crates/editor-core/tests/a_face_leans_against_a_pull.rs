@@ -771,7 +771,8 @@ fn the_bounds_hold_the_marched_run() {
         }
         kinds.insert(format!("{kind:?}"));
         for (k, &[x, y, z]) in pulls.iter().enumerate() {
-            let pull = UnitVec3::new(Vec3::new(x, y, z), "test_pull", band).unwrap();
+            let pull =
+                UnitVec3::new(Vec3::new(x, y, z), topo::PoseQueryRead::UnitNorm, band).unwrap();
             let FaceLean { with, against } = face_lean(body, face, pull, band).unwrap();
             for (run, e) in [(with, pull.get()), (against, -pull.get())] {
                 let (truth, leans) = marched(body, face, e);
@@ -943,7 +944,7 @@ fn a_run_its_bounds_do_not_settle_refuses_as_a_straddle() {
 fn runs(body: &topo::Body<f64>, kind: SurfaceKind, pull: [f64; 3]) -> Vec<FaceLean<f64>> {
     let band = Band::linear(Tol::witness()).unwrap();
     let [x, y, z] = pull;
-    let pull = UnitVec3::new(Vec3::new(x, y, z), "test_pull", band).unwrap();
+    let pull = UnitVec3::new(Vec3::new(x, y, z), topo::PoseQueryRead::UnitNorm, band).unwrap();
     body.faces()
         .filter(|(face, _)| topo::readback::face_carrier_kind(body, *face) == Ok(kind))
         .map(|(face, _)| face_lean(body, face, pull, band).unwrap())
