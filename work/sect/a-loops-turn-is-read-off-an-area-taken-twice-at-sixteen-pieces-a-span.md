@@ -8,6 +8,7 @@ closed: 2026-12-24
 priority: P1
 cost: E
 branch: sect/turn-by-sign
+pr: 10881
 ---
 
 
@@ -59,7 +60,8 @@ is the same reading of pieces as pieces a span, in the volume lane.
 
 `EnclosedSum` holds each count's enclosure once it is taken, and climbs
 from one piece a span (`ENCLOSURE_PIECES`: 1, 4, 16, 128, 1024, 8192).
-Callgrind, 10⁹ instructions, whole process, and the reader's share of it:
+Callgrind, 10⁹ instructions, whole process, and the reader's share of it,
+before SCALAR's PR 10675 was merged in:
 
 | | before | after |
 |---|---|---|
