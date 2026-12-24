@@ -414,9 +414,10 @@ fn a_side_along_an_edge_the_pair_does_not_share_is_no_seam_of_it() {
 /// side on the two arcs is said to lie on them and nothing is said of its ends.
 /// It is given no parameters, so the graph over their circle does not read it
 /// ([`Along::under_graph`]); a side on them forty ulps wide has them. Red if the
-/// side's width is not asked. As thin a side a tenth of a radian past the arcs
-/// is not on them, and has none either: the face runs on there, its points
-/// beside that side `0.19` and more from every point of both arcs.
+/// side's width is not asked. A cell a tenth of a radian past the arcs has no
+/// side on them, however thin it is, and is not read
+/// ([`sides_are_the_faces`]): the face runs on there, its points in the cell
+/// `0.19` and more from every point of both arcs.
 #[test]
 fn a_side_of_no_width_has_no_parameters() {
     let s = ring(2.0);
@@ -430,26 +431,32 @@ fn a_side_of_no_width_has_no_parameters() {
         let gap = (on_ring(1.6, v + off) - on_ring(1.5, v)).norm();
         assert!(certified_lo(gap) > 0.19, "no arc is there: {gap:?}");
     }
-    for (at, ulps, on, has) in [
-        (1.6, 16, false, false),
-        (1.0, 16, true, false),
-        (1.0, 40, true, true),
-    ] {
+    let read = |at: f64, ulps: u32| {
         let cell = (
             (at, at + f64::from(ulps) * f64::EPSILON),
             (v - 0.1, v + 0.1),
         );
-        let read = on_wall(&s, &b, &local, (&[0, 1], &[vertex(1)]), cell);
+        on_wall(&s, &b, &local, (&[0, 1], &[vertex(1)]), cell)
+    };
+    for ulps in [16, 40] {
+        let past = read(1.6, ulps);
+        assert!(
+            matches!(past, Err(Unpresented::Local(None))),
+            "{ulps} ulps past the arcs"
+        );
+    }
+    for (ulps, has) in [(16, false), (40, true)] {
+        let read = read(1.0, ulps);
         let Ok(Presentation::Of(q)) = read else {
-            panic!("at {at}, {ulps}: not read: {:?}", read.err());
+            panic!("{ulps} ulps: not read: {:?}", read.err());
         };
         let Zero::Side(_, a) = &q.zero else {
-            panic!("at {at}, {ulps}: {:?}", q.zero);
+            panic!("{ulps} ulps: {:?}", q.zero);
         };
         assert_eq!(
             (a.edges.len(), a.on_edges, a.params.is_some()),
-            (2, on, has),
-            "at {at}, {ulps} ulps"
+            (2, true, has),
+            "{ulps} ulps"
         );
     }
 }
