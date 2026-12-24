@@ -67,14 +67,18 @@
 //! curve's curvature alone, and the walk stops at the floor the curve's
 //! own bend sets.
 //!
-//! A carrier with no closed-form distance and foot (a cone, a spline)
-//! localizes nothing, and the door stays.
+//! A carrier with no one reach (a cone, whose reach shrinks to nothing at
+//! its apex) or no closed-form distance and foot (a spline) localizes
+//! nothing, and the door stays. A run of a span is shorter than the span,
+//! and is walked on a cone too ([`Walk::read_run`]).
 
 use geom_core::interval::certified_hi;
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Sign, SupSpeed};
 
 use super::BooleanError;
-use super::face_reading::{MedialDistance, ball_off_face, cluster_off_face, distance, reach};
+use super::face_reading::{
+    MedialDistance, ball_off_face, cluster_off_face, distance, foot, reach, reach_over,
+};
 use super::stretch_reading::{Class, NO_NEAREST_POINT, RunOutcome, RunWalk};
 use crate::body::Body;
 use crate::boxes;
@@ -134,7 +138,7 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
         return Ok(false);
     };
     let carrier = span.carrier();
-    let speed = geom::carrier_speed::speed_range(carrier).1;
+    let speed = geom::carrier_speed::speed_sup(carrier);
     let half = T::from_f64(0.5);
     let escalate = band.escalate_width().at::<T>();
     // A piece's ball: about its middle's foot on the carrier, holding
@@ -270,7 +274,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         Walk {
             carrier,
             surface,
-            speed: geom::carrier_speed::speed_range(carrier).1,
+            speed: geom::carrier_speed::speed_sup(carrier),
             bend,
             rho,
             floor: certified_hi(geom_core::bisect::tangency_floor(
@@ -299,7 +303,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         let walk = geom_core::bisect::bisect(roots, |(a, b)| {
             let mid = (a + b) * half;
             let ell = geom_core::bisect::reach(self.speed, (a, b));
-            let Some((dist, _, normal)) = distance(self.surface, carrier.eval(mid)) else {
+            let Some((dist, _, normal)) = foot(self.surface, carrier.eval(mid)) else {
                 return Step::Stop(Err(Unwalked(NO_NEAREST_POINT)));
             };
             let curl = piece_curl(self.rho, self.bend, dist, ell, |axis_gap| {
@@ -433,7 +437,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         window: (T, T),
         band: Band,
     ) -> Result<RunOutcome<T>, BooleanError> {
-        let Some(rho) = reach(surface) else {
+        let Some(rho) = reach_over(surface, span.carrier(), window, band) else {
             return Ok(RunOutcome::Held(NO_NEAREST_POINT));
         };
         // Every `?` and `Err` below is a `ClassificationInvariant`:

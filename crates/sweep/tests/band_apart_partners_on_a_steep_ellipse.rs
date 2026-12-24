@@ -28,7 +28,7 @@
 //! no along-section slack. Both poses take the true neighbour and run on
 //! to the finish, where the merge's pcurve span check meters the
 //! finger's arc at the ellipse's speed over the arc itself, about `k/√2`
-//! there (`geom::carrier_speed::speed_between`), so the `24ε` arc at
+//! there (`geom::carrier_speed::speed_inf_between`), so the `24ε` arc at
 //! `k = 10` and the `12ε` arc at `k = 60` read forward and every op
 //! builds at its closed form. The tier-3′ census reads the arc's length
 //! at the same speed (`topo::CensusSpeedRead::Floor`), and two arcs of
@@ -178,8 +178,7 @@ fn pad_ceiling(tol: Tol) -> f64 {
 /// each face's boundary against itself, and is `SOUND` at the default ε.
 #[test]
 fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
-    // Pinned red at ε 1e-6 and 1e-12, where the `k = 60` union stops
-    // differently at each
+    // Pinned red at ε 1e-6, where the `k = 60` union stops on its pad
     // (`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`).
     let eps = Tol::witness().eps();
     test_utils::pinned_red::row(
@@ -195,20 +194,7 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
             "pad=5.7e-4",
             "want=892.480215737",
         ],
-        || {
-            test_utils::pinned_red::row(
-                eps,
-                &[1e-12],
-                "the steep ellipse at ε 1e-12",
-                // The census escalates at the pierce span's straddle alone.
-                &[
-                    "k = 60, A ∪ B: tier 3′ passes",
-                    "hi: 1.099209804842071e-11",
-                    "predicate: Some(\"topo::CensusRead::PierceSpanStraddle\")",
-                ],
-                build_at_the_closed_form,
-            );
-        },
+        build_at_the_closed_form,
     );
 }
 

@@ -118,6 +118,7 @@ fn rim_pinned<T: Decide>(
             band,
         )
         .holds()
+        .map_err(Escalation::erased)
     })
 }
 
@@ -390,13 +391,18 @@ impl<T: Decide> Piece<T> {
 }
 
 /// Section `i`'s segments as [`clearance`] reads them.
+///
+/// # Errors
+///
+/// [`LoftError::Skin`] of an ellipse arc, whose section curve the skin
+/// refuses first.
 fn pieces<T: Decide>(
     strips: &Strips<T>,
     canonical: &ValidatedProfile<T>,
     place: &SketchPlane<T>,
     i: usize,
     tol: Tol,
-) -> Vec<Piece<T>> {
+) -> Result<Vec<Piece<T>>, LoftError> {
     strips
         .iter()
         .zip(canonical.loops())
@@ -405,9 +411,10 @@ fn pieces<T: Decide>(
             lp.iter().enumerate().map(move |(j, strip)| {
                 let c = &strip[i];
                 let ends = (c[0], c[c.len() - 1]);
-                let seg = SweptSeg::forward(profile_loop, j);
+                let seg = SweptSeg::forward(profile_loop, j)
+                    .map_err(|unbuilt| LoftError::Skin(crate::skin::section_ellipse(i, unbuilt)))?;
                 let spec = placed_segment_spec(&seg, place.frame(), ends.0, tol);
-                Piece {
+                Ok(Piece {
                     at: LoopSegment {
                         loop_index: l,
                         segment: j,
@@ -415,7 +422,7 @@ fn pieces<T: Decide>(
                     ends,
                     carrier: spec.carrier,
                     span: (spec.param_start, spec.param_end),
-                }
+                })
             })
         })
         .collect()
@@ -474,14 +481,14 @@ fn clearance<T: geom::StoresFoot>(
     tol: Tol,
 ) -> Result<(), LoftError> {
     let (base, far) = (
-        pieces(strips, &canonical[slab], &places[slab], slab, tol),
+        pieces(strips, &canonical[slab], &places[slab], slab, tol)?,
         pieces(
             strips,
             &canonical[slab + 1],
             &places[slab + 1],
             slab + 1,
             tol,
-        ),
+        )?,
     );
     for x in &base {
         for y in &far {
@@ -535,7 +542,8 @@ fn clearance<T: geom::StoresFoot>(
 /// Whether the curve-pair reader verified a meeting of two segments, one
 /// an arc, that is not a pinned corner they share (`shared`) read at an
 /// end of both. A refusal of the reader verifies only the meetings it
-/// decided before it ([`curve_pair::MeetRefusal::found`]).
+/// decided before it, one whose place it does not hold among them
+/// ([`curve_pair::MeetRefusal::meets`]).
 ///
 /// # Errors
 ///
@@ -563,7 +571,7 @@ fn arc_pair_meets<T: geom::StoresFoot>(
         Err(refusal) => match refusal.fault.kind() {
             MeetKind::Fault { what } => Err(what),
             MeetKind::Escalated(_) | MeetKind::Touch(_) | MeetKind::Unread(_) => {
-                Ok(refusal.found.iter().any(off_shared))
+                Ok(refusal.meets(off_shared))
             }
         },
     }

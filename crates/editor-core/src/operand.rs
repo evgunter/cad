@@ -111,13 +111,15 @@ impl Operand {
     }
 
     /// The names this operand authors a selection of, its body's
-    /// included.
+    /// included, each with the body it is read in.
     #[must_use]
-    pub fn selected_names(&self) -> Vec<&crate::names::StableName> {
+    pub fn selected_names(
+        &self,
+    ) -> Vec<(&crate::BodyRead<crate::Formula>, &crate::names::StableName)> {
         match self {
             Self::Select { body, names } => {
                 let mut held = body.read.selected_names();
-                held.extend(names);
+                held.extend(names.iter().map(|name| (&**body, name)));
                 held
             }
             Self::Pose(def) => def
@@ -247,6 +249,12 @@ pub enum OperandSlot {
     Selection,
     /// The faces a shell opens into rims.
     Open,
+    /// The walls a draft turns.
+    Walls,
+    /// A draft's neutral plane.
+    Neutral,
+    /// The direction a draft's part is pulled in.
+    Pull,
     /// The face a face frame is read off.
     Face,
     /// Traced face `i` of a profile drawn on a frame
@@ -312,6 +320,7 @@ impl OperandSlot {
         match self {
             Self::Selection => Some(format!("edge {reference}")),
             Self::Open => Some(format!("open face {reference}")),
+            Self::Walls => Some(format!("wall {reference}")),
             Self::Face => Some("face".to_owned()),
             Self::Traced(i) => Some(format!("traced face {i}")),
             Self::Measured(_, i) | Self::Cleared(i) => Some(format!("reference {i}")),
@@ -332,6 +341,9 @@ impl OperandSlot {
             Self::Target => "target".to_owned(),
             Self::Selection => "selection".to_owned(),
             Self::Open => "open faces".to_owned(),
+            Self::Walls => "walls".to_owned(),
+            Self::Neutral => "neutral plane".to_owned(),
+            Self::Pull => "pull".to_owned(),
             Self::Face => "face".to_owned(),
             Self::Traced(i) => format!("traced face {}", ordinal(i)),
             Self::Side { constraint, side } => {
@@ -364,19 +376,19 @@ impl OperandSlot {
             Self::Axis => SlotKind::Is(VarKind::Axis),
             Self::AxisLine => SlotKind::Is(VarKind::Axis2),
             Self::Frame => SlotKind::Is(VarKind::Frame),
-            Self::Tool | Self::Plane => SlotKind::Is(VarKind::Plane),
+            Self::Tool | Self::Plane | Self::Neutral => SlotKind::Is(VarKind::Plane),
             Self::Target | Self::From | Self::Cut(_) | Self::Member(_) | Self::Body => {
                 SlotKind::Is(VarKind::Body)
             }
             Self::Members | Self::Cuts | Self::Of => SlotKind::Is(VarKind::Bodies),
             Self::Space => SlotKind::Is(VarKind::Space),
             Self::Selection => SlotKind::Is(VarKind::Edges),
-            Self::Open => SlotKind::Is(VarKind::Faces),
+            Self::Open | Self::Walls => SlotKind::Is(VarKind::Faces),
             Self::Face | Self::Traced(_) => SlotKind::Is(VarKind::Face),
             // A mate's pose, of whichever kind; the door asks that its
             // two sides agree (`MateFault::KindsDiffer`).
             Self::Side { .. } => SlotKind::Pose(crate::pose::PoseAdmits::Any),
-            Self::Along { .. } => SlotKind::Pose(crate::pose::PoseAdmits::Heading),
+            Self::Along { .. } | Self::Pull => SlotKind::Pose(crate::pose::PoseAdmits::Heading),
             Self::About { .. } => SlotKind::Is(VarKind::Axis),
             Self::Measured(verb, _) => SlotKind::Measured(verb),
             Self::Cleared(_) => SlotKind::Cleared,
@@ -384,6 +396,19 @@ impl OperandSlot {
             // is placed member by member, `{k in xs: place(xs[k])}`.
             Self::Source => SlotKind::Is(VarKind::Body),
             Self::Input => SlotKind::Placeable,
+        }
+    }
+}
+
+impl OperandSlot {
+    /// The word that agrees with the field's label ([`Self::label`]) as a
+    /// sentence's subject: `one` for a label that names one thing, `many`
+    /// for one that names several.
+    #[must_use]
+    pub fn agree(self, one: &'static str, many: &'static str) -> &'static str {
+        match self {
+            Self::Open | Self::Walls | Self::Cuts | Self::Members => many,
+            _ => one,
         }
     }
 }
@@ -754,6 +779,19 @@ impl<R> Bodies<R> {
                 .enumerate()
                 .map(|(i, read)| ((seats.each)(i), read.read_mut()))
                 .collect(),
+        }
+    }
+
+    /// **The entries of the list this is**: a family read whole is the one
+    /// splice of it.
+    #[must_use]
+    pub fn entries(&self) -> Vec<Spell<R>>
+    where
+        R: Clone,
+    {
+        match self {
+            Self::Family(read) => vec![Spell::All(read.clone())],
+            Self::Spelled(entries) => entries.clone(),
         }
     }
 
