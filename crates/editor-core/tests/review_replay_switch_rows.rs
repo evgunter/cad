@@ -87,8 +87,8 @@ fn a_dual_builds_refusals_are_its_plain_builds_finding_for_finding() {
 /// dual over a box scalar refuses, or builds, where its base does not.
 ///
 /// **Pinned red at the least ε**: `path_sweeps`' turn refuses at both
-/// scalars, `Interval` at leg 2's edge description and the dual, whose
-/// same reading passes, at its finish
+/// scalars on one reading, edge `21v1`'s envelope on surface `10v1`,
+/// `Interval` as it describes the edge and the dual at its finish
 /// (`work/boxfinish/a-dual-over-interval-passes-a-described-edge-its-base-refuses-in-band-at-1e-12.md`).
 #[test]
 fn a_dual_over_interval_stands_where_interval_stands() {
@@ -99,11 +99,13 @@ fn a_dual_over_interval_stands_where_interval_stands() {
         &[
             "parts from Interval at 1 nodes",
             "path_sweeps",
-            "base refused PathSweep(Build { place: Some(Leg { leg: 2 })",
-            "Escalated { check: MappedSource",
-            "Enclosure { lo: 0.0, hi: 1.0140788532468717e-12",
-            "dual refused PathSweep(Build { place: None, source: NotFinished",
-            "predicate: Some(\"geom_brep::EnvelopeRead::Envelope\")",
+            "base refused PathSweep(Build { place: None, source: Op { source: \
+             DescriptionUncertified { edge: Keyed(EdgeKey(21v1)), error: Row { surface: \
+             SurfaceKey(10v1), refusal: ImageEscalated { check: Envelope",
+            "dual refused PathSweep(Build { place: None, source: NotFinished { findings: \
+             NotFinished { findings: [EdgeCertification { edge: EdgeKey(21v1), error: Row { \
+             surface: SurfaceKey(10v1), refusal: ImageEscalated { check: Envelope",
+            "Enclosure { lo: 0.0, hi: 1.43686",
         ],
         a_dual_over_interval_stands_where_interval_stands_row,
     );

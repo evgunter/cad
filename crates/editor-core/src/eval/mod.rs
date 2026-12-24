@@ -52,7 +52,7 @@ pub(crate) use wire::unit as unit_direction;
 pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
 
 pub use anchor::{CanonicalSegment, LoopAnchor, ProfileNaming, ProfilePieces, ProfileValue};
-pub(crate) use anchor::{derive_naming, validated_naming};
+pub(crate) use anchor::{PieceLines, derive_naming, validated_naming};
 pub use carry::{Carry, Citing};
 pub use class::NodeErrorClass;
 pub use counters::EvalCounters;
@@ -126,6 +126,8 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// ([`EvalOptions::boolean_sweep`]), which no key hashes: what a run
     /// holds its prior to ([`PriorRefusal::Options`]).
     pub(crate) boolean_sweep: topo::SweepStrategy,
+    /// The allowance its refusals were made at ([`refusals_hold_at`]).
+    pub(crate) allowance: geom_core::WorkAllowance,
     /// **The run refused before building anything** ([`Self::refused_whole`]):
     /// every node carries one refusal the run raised up front — a
     /// tolerance conflict, a parameter box or a seed its scalar cannot
@@ -159,6 +161,9 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// [`Self::nodes`] ([`Self::written`]); filled by profile evaluation
     /// alone. **Not persisted.**
     pub(crate) written: BTreeMap<RecipeNodeId, Arc<WrittenLoops>>,
+    /// The outlines that are only unfinished and that nothing reads
+    /// ([`Self::unfinished`]). **Not persisted.**
+    pub(crate) unfinished: BTreeSet<RecipeNodeId>,
     /// Completed, canceled or exhausted (spec D5's typed partial result).
     pub outcome: EvalOutcome,
     /// How many nodes actually ran their op this evaluation (spec D4's
@@ -213,6 +218,10 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// The parts this run entered and evaluated, carried for the run
     /// that names it as its prior.
     parts: parts::Carried<T>,
+    /// **What the runs before a run that stopped short left**, for the
+    /// run that names it as its own prior ([`Unreached`]). `None` on a
+    /// run that completed, and on one that had no prior to read.
+    unreached: Option<Unreached<T>>,
     /// **The nominal `f64` evaluation this run built beside itself**, for
     /// a clearance's verifier or a profile's traces, at a lane that is
     /// not that evaluation: the prior of the one the next run builds.
@@ -224,6 +233,83 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// unwind across an evaluation can interrupt the resolver or leave
     /// the evaluation's own state torn.
     resolver: Option<std::panic::AssertUnwindSafe<Arc<dyn crate::part::PartResolver>>>,
+}
+
+/// **The rest of a stopped run's memo**: what the runs before it left
+/// that it did not reach, and the part rows of them all. A run the next
+/// edit stops answers for a prefix alone, and the next run may read a
+/// node as the stopped one did (the edit was elsewhere), or as the last
+/// completed one did (the edit was undone), so both are offered and the
+/// node's own keys choose.
+///
+/// It is the memo's alone: no reader of the evaluation sees it, whose
+/// nodes are the ones it reached.
+///
+/// **It holds the results of nodes deleted since**, until a run
+/// completes: undoing the deletion before then finds them. So it is
+/// bounded by the distinct nodes of the documents run since the last
+/// completed one, and not by how many runs stopped, each node holding
+/// its newest result and the completed run's.
+#[derive(Debug)]
+struct Unreached<T: topo::AtRestPolicy + Decide> {
+    /// The newest result of each node the run did not reach, of the runs
+    /// that stopped since one completed.
+    stopped: BTreeMap<RecipeNodeId, NodeResult<T>>,
+    /// The results of the last run that completed, or, where none has, of
+    /// the first run.
+    completed: Arc<BTreeMap<RecipeNodeId, NodeResult<T>>>,
+    parts: parts::Carried<T>,
+}
+
+impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
+    /// **The node's results as the next run's memo holds them**, newest
+    /// first: this run's, and where it stopped short, those of the runs
+    /// before it ([`Unreached`]). Each is served at its own keys.
+    fn remembered(&self, id: RecipeNodeId) -> impl Iterator<Item = &NodeResult<T>> {
+        let before = self.unreached.as_ref();
+        self.nodes
+            .get(&id)
+            .or_else(|| before?.stopped.get(&id))
+            .into_iter()
+            .chain(before.and_then(|before| before.completed.get(&id)))
+    }
+
+    /// The part rows its remembered results were built over.
+    fn remembered_parts(&self) -> &parts::Carried<T> {
+        self.unreached
+            .as_ref()
+            .map_or(&self.parts, |unreached| &unreached.parts)
+    }
+
+    /// **What a run that stopped at `nodes` leaves of this, its prior**:
+    /// `None` where the two hold different builds of one part, since an
+    /// instance's keys name its part by reference alone and a row could
+    /// then answer for a value built over the other.
+    fn unreached_by(
+        &self,
+        nodes: &BTreeMap<RecipeNodeId, NodeResult<T>>,
+        parts: &parts::Carried<T>,
+    ) -> Option<Unreached<T>> {
+        let parts = parts.beside(self.remembered_parts())?;
+        let Some(before) = &self.unreached else {
+            return Some(Unreached {
+                stopped: BTreeMap::new(),
+                completed: Arc::new(self.nodes.clone()),
+                parts,
+            });
+        };
+        Some(Unreached {
+            stopped: before
+                .stopped
+                .iter()
+                .chain(&self.nodes)
+                .filter(|(id, _)| !nodes.contains_key(id))
+                .map(|(&id, result)| (id, result.clone()))
+                .collect(),
+            completed: Arc::clone(&before.completed),
+            parts,
+        })
+    }
 }
 
 impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
@@ -619,6 +705,19 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         self.written.get(&id).map(|loops| &**loops)
     }
 
+    /// **Whether `id` is an outline that is only unfinished, and that
+    /// nothing reads**: a node with no value because its steps have not
+    /// made a loop, or a path, yet ([`NodeErrorKind::is_unfinished`]),
+    /// or a profile with no loop written, whose value is the empty
+    /// region. A surface says it quietly. Once
+    /// something in the document reads it, it is a failure: this node's,
+    /// where it has no value, and the reader's, where the region it reads
+    /// is empty.
+    #[must_use]
+    pub fn unfinished(&self, id: RecipeNodeId) -> bool {
+        self.unfinished.contains(&id)
+    }
+
     /// **A scalar variable's value in this run** (D10): at this run's
     /// scalar, each measured value under it the one its measure computed
     /// here, every other input the lane environment's
@@ -681,7 +780,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
                 doc.observed_outputs(var)
                     .first()
                     .and_then(|out| doc.operation_of(*out)),
-                crate::Sentence::from(source.to_string()),
+                crate::spoken::spoken_by(&source, doc),
             ),
         })
     }
@@ -1011,15 +1110,6 @@ impl<T: topo::AtRestPolicy + Decide> NodeResult<T> {
         }
     }
 
-    /// **The members, if the node was evaluated once per member**
-    /// ([`Self::Members`]).
-    pub(in crate::eval) fn members(&self) -> Option<&Arc<members::Members<T>>> {
-        match self {
-            Self::Members(family) => Some(&family.members),
-            Self::Ok(_) | Self::Failed(_) | Self::Poisoned { .. } => None,
-        }
-    }
-
     /// The family of members, if the node is no one value
     /// ([`Self::Members`]).
     pub(in crate::eval) fn family(&self) -> Option<&Arc<FamilyResult<T>>> {
@@ -1146,12 +1236,15 @@ pub struct FamilyResult<T: topo::AtRestPolicy + Decide> {
     /// A family is shared, never cloned ([`Stand::Family`]), so
     /// every reader of one run gathers it once.
     pub(crate) gathered: Gathered<T>,
+    /// Its last gather as a product ([`NodeValue`]'s `whole`).
+    pub(crate) whole: Arc<crate::product::KeptGather<T>>,
 }
 
 /// **A family's gather memo** ([`FamilyResult::bodies`]): each port's
 /// family of bodies, gathered at most once. A cache, not a part of the
 /// result: its `Debug` says nothing of what it holds, so a result reads
 /// the same whether or not a reader has gathered it yet.
+#[derive(Clone)]
 pub(crate) struct Gathered<T: topo::AtRestPolicy + Decide>(
     [std::sync::OnceLock<FamilyBodies<T>>; 2],
 );
@@ -1169,6 +1262,26 @@ impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for Gathered<T> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
+    /// **This family served again**, where a run reused every member of
+    /// it: its own members, names and kept gathers, for the run to write
+    /// its scope's record on.
+    fn served(&self) -> Self {
+        Self {
+            node: self.node,
+            members: Arc::clone(&self.members),
+            carry: self.carry.clone(),
+            coincidences: Arc::clone(&self.coincidences),
+            verdicts: Arc::clone(&self.verdicts),
+            escalations: Arc::clone(&self.escalations),
+            marks: Arc::clone(&self.marks),
+            content_key: self.content_key,
+            naming_key: self.naming_key,
+            sym: Arc::clone(&self.sym),
+            gathered: self.gathered.clone(),
+            whole: Arc::clone(&self.whole),
+        }
+    }
+
     /// The family word it lands in, for typed operand mismatches, as
     /// [`ValuePayload::kind_name`] says a value's: `family`.
     pub fn kind_name(&self) -> &'static str {
@@ -1527,6 +1640,10 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// match — content certifies the geometry, naming certifies the
     /// node-id-embedding names half (see [`NamingKey`]).
     pub naming_key: NamingKey,
+    /// **Its last gather as a product read whole**, or as the holder of
+    /// a picked piece ([`crate::product::KeptGather`]), kept for the
+    /// evaluations that reuse the value.
+    pub(crate) whole: Arc<crate::product::KeptGather<T>>,
 }
 
 impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
@@ -1571,6 +1688,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             content_key: ContentKey(0),
             naming_key: NamingKey(0),
             sym: Arc::default(),
+            whole: Arc::default(),
         }
     }
 }
@@ -1602,6 +1720,7 @@ impl NodeValue<f64> {
             content_key: ContentKey(0),
             naming_key: NamingKey(0),
             sym: Arc::default(),
+            whole: Arc::default(),
         }
     }
 
@@ -1709,12 +1828,14 @@ impl Evaluation<f64> {
             tolerance: tolerance_of(tol),
             lane: RunLane::default(),
             boolean_sweep: topo::SweepStrategy::Realized,
+            allowance: geom_core::WorkAllowance::ONE,
             whole_refusal: false,
             prior_refused: None,
             recomputed: order.len(),
             order,
             nodes,
             written: BTreeMap::new(),
+            unfinished: BTreeSet::new(),
             outcome: EvalOutcome::Completed,
             reused: 0,
             part_evaluations: 0,
@@ -1726,6 +1847,7 @@ impl Evaluation<f64> {
             parts_sym: Vec::new(),
             sym_table: geom_core::sym::table(),
             parts: parts::Carried::none(),
+            unreached: None,
             rebuild: None,
             resolver: None,
         }
@@ -1926,6 +2048,16 @@ pub(crate) mod phrase {
 }
 
 impl<T: topo::AtRestPolicy + Decide> ValuePayload<T> {
+    /// **Whether this is a profile with no loop written**: the outline
+    /// nobody has started, whose value is the empty region.
+    #[must_use]
+    pub fn is_empty_outline(&self) -> bool {
+        matches!(
+            self,
+            Self::Profile(profile) if profile.written.written_steps().is_empty()
+        )
+    }
+
     /// **This value as one body**: its body (a `Body` value or a
     /// boolean's non-empty result), `Some(None)` for a boolean's empty
     /// result, `None` for a value that is no body. The one rule for
@@ -2127,7 +2259,7 @@ pub enum WrittenLoop {
     Closed(profile::ConstructedLoop<f64>),
     /// The loop's replay refused at a step. `drawn` is the prefix before
     /// it the edit preview draws too
-    /// ([`profile::path::prefix::drawable_prefix`]), `None` where no
+    /// ([`profile::path::prefix::Short`]), `None` where no
     /// leg before it draws; `anchor` is where the loop starts
     /// ([`profile::path::prefix::loop_anchor`]), the place a loop that
     /// drew nothing is at.
@@ -2145,6 +2277,22 @@ pub enum WrittenLoop {
         /// Where the loop is.
         anchor: Option<geom_core::Point2<f64>>,
     },
+}
+
+impl WrittenLoop {
+    /// `steps` as read by [`profile::path::prefix::read_loop`].
+    pub(crate) fn of(
+        read: Result<profile::path::prefix::LoopRead, Box<profile::path::prefix::Short>>,
+        steps: &[profile::Step<f64>],
+    ) -> Self {
+        match read {
+            Ok((lp, ..)) => Self::Closed(lp),
+            Err(short) => Self::Cut {
+                drawn: short.prefix,
+                anchor: profile::path::prefix::loop_anchor(steps),
+            },
+        }
+    }
 }
 
 /// **A place a refusal names on the loops a failed profile wrote**
@@ -2399,9 +2547,11 @@ pub enum NodeErrorKind {
     },
     /// A profile loop's program refused at REPLAY (LIB-SWITCH §4b) —
     /// the driver's typed refusal carried unaltered, with the loop
-    /// coordinate ([`profile::ReplayError`] carries the step). The
-    /// geometry class is V1 class 2: legal at rest, refused under this
-    /// binding.
+    /// coordinate ([`profile::ReplayError`] carries the step): a step
+    /// that does not follow the one before it, a chain that ends before
+    /// it closes ([`Self::is_unfinished`]), or geometry that refuses
+    /// under this binding. Every one is legal at rest. Of several loops
+    /// refused, the first refused for more than being unfinished.
     ProfileReplay {
         /// The refusing loop (program order).
         loop_: u32,
@@ -2544,6 +2694,15 @@ pub enum NodeErrorKind {
         /// The read: the variable that is gone, or the named source the
         /// operand reads it through.
         var: crate::VarId,
+    },
+    /// **The piece a revolve's axis runs along is not drawn**: the
+    /// profile's program no longer holds its step, or the block it is a
+    /// member of has fewer members. The line follows its piece and is
+    /// never pointed at another (PATHS-DESIGN §1b); the repair is an edit
+    /// naming the axis again.
+    AxisPiece {
+        /// The piece.
+        piece: crate::DrawnPiece,
     },
     /// **A name of a selection the node reads failed to resolve** (D10:
     /// the N5 ladder runs in the selection, [`crate::VarDef::Select`]).
@@ -2780,7 +2939,7 @@ pub enum NodeErrorKind {
     /// The ambient tolerance could not form a classification band.
     Band(geom_core::BandError),
     /// A slot the wiring expected was absent from the node's evaluated
-    /// values, which only a kernel bug reaches (`Node::slots` and its
+    /// values, which only a kernel bug reaches (`Doc::slots` and its
     /// wire disagreeing). Raised by the slot readers of the patterns,
     /// the loft's stations and the instance picks; every other reader panics on the same state
     /// (`wire`'s `declared`).
@@ -3009,7 +3168,7 @@ pub enum NodeErrorKind {
         /// The second operand's carrier class.
         b: &'static str,
         /// The funnel predicate that decided them non-parallel.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
     },
     /// The measured expression has no closed form for the carrier pair
     /// it was asked about (E3's honest v1 scope).
@@ -3090,18 +3249,45 @@ impl NodeErrorKind {
         }
     }
 
+    /// **Whether the node is an outline that is only unfinished**: a
+    /// profile or path that ends before it makes the loop or the path,
+    /// whose steps, at every member, follow one another and can each be
+    /// drawn, and whose closed loops have no fault that stands whatever
+    /// the open ones become. A fault of
+    /// these is said first, so an outline refused for being unfinished
+    /// has none. **Whether an open chain's sides cross, or cross a loop
+    /// beside it, is asked once it closes**, and not here. The answer
+    /// depends on values: a step whose geometry refuses, refuses at this
+    /// binding ([`profile::path::prefix::Short`]). Whether it is said as
+    /// a failure is [`Evaluation::unfinished`]'s.
+    #[must_use]
+    pub fn is_unfinished(&self) -> bool {
+        match self.raised() {
+            Self::ProfileReplay { error, .. } => error.is_unfinished(),
+            _ => false,
+        }
+    }
+
     /// **Where this refusal stands**, in its operands' names
-    /// ([`SiteEntry`]): a boolean's and a blend's own site, a fold
-    /// step's refusal's. Empty for every other arm, and for a refusal
-    /// that cites no entity.
+    /// ([`SiteEntry`]): a boolean's and a blend's own site, read through
+    /// a refusal that quotes one ([`Self::raised`]). Empty for every
+    /// other arm, and for a refusal that cites no entity.
     #[must_use]
     pub fn site(&self) -> &[SiteEntry] {
-        match self {
+        match self.raised() {
             Self::Blend { site, .. } | Self::Boolean { site, .. } => &site.entries,
-            Self::FoldStep { refusal, .. } => refusal.site(),
             _ => &[],
         }
     }
+}
+
+/// A family's member said by the values of its indices: `k = 1`.
+pub(crate) fn member_at(at: &[(crate::VarId, i64)], by: crate::Speaker<'_>) -> crate::Sentence {
+    crate::Sentence::joined(
+        at.iter()
+            .map(|&(index, value)| sentence!(by.read(index), format_args!(" = {value}"))),
+        ", ",
+    )
 }
 
 // LIB-DOORS F6 (reopened on review): the human-readable rendering the
@@ -3145,7 +3331,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 f,
                 format_args!(
                     "the expression at slot {} failed to evaluate: ",
-                    slot.label()
+                    by.slot_here(*slot)
                 ),
                 Said(source, by)
             ),
@@ -3193,14 +3379,30 @@ impl crate::spoken::Say for NodeErrorKind {
                 member,
                 error,
             } => {
+                let path = error.vocabulary() == profile::Vocabulary::Path;
+                // The step order in the words of the person who writes
+                // it; the geometry in its own sentence.
+                if let Some(order) = profile::path::words::Order::of(error) {
+                    if path {
+                        f.write_str("the path")?;
+                    } else {
+                        write!(f, "profile loop {loop_}{}", AtMember(member))?;
+                    }
+                    return write!(
+                        f,
+                        "{order}. {}",
+                        crate::sentence::Recourse(order.recourse())
+                    );
+                }
                 let told = crate::spoken::ToldText::new(error.clone());
-                match error.vocabulary() {
-                    profile::Vocabulary::Path => say!(f, "the path refused at ", told),
-                    _ => say!(
+                if path {
+                    say!(f, "the path refused at ", told)
+                } else {
+                    say!(
                         f,
                         format_args!("profile loop {loop_}{} refused at ", AtMember(member)),
                         told
-                    ),
+                    )
                 }
             }
             Self::Trace(refusal) => write!(f, "the profile's trace refused at {refusal}"),
@@ -3340,6 +3542,14 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }
+            Self::AxisPiece { piece } => write!(
+                f,
+                "its axis runs along a {} that is no longer drawn. {}",
+                piece.role,
+                crate::sentence::Recourse(
+                    "turn it about another straight piece, or about the profile's x or y axis"
+                )
+            ),
             // What was read has gone, and an unnamed source of it has
             // nothing of its own to be called by. A document keeps no
             // word of what a deleted variable was, so a body seat says
@@ -3539,12 +3749,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 )
             }
             Self::MemberRefused { at, source } => {
-                let at = crate::Sentence::joined(
-                    at.iter().map(|&(index, value)| {
-                        sentence!(by.read(index), format_args!(" = {value}"))
-                    }),
-                    ", ",
-                );
+                let at = member_at(at, by);
                 say!(f, "the member at ", at, " refused: ", Said(&**source, by))
             }
             Self::TwoBinders { a, b } => say!(
@@ -3768,6 +3973,138 @@ impl core::fmt::Display for NodeErrorKind {
 }
 
 impl NodeErrorKind {
+    /// **What this refusal holds of another**: the one list of the arms
+    /// that wrap a refusal. [`Self::raised`], [`Self::capped`] and
+    /// [`Self::carried`] read it, and what looks past a member or a step
+    /// reads [`Self::raised`], so nothing lists the arms again.
+    ///
+    /// Exhaustive, and a row reads each arm that is declared with a
+    /// refusal in it against what is answered here
+    /// (`wrapped_rows::every_arm_that_wraps_a_refusal_says_so`).
+    fn holds(&self) -> Holds<'_> {
+        match self {
+            Self::MemberRefused { source, .. } => Holds::Quoted(source),
+            Self::FoldStep { refusal, .. } => Holds::Quoted(refusal),
+            Self::Part { doc_ref, fault } => {
+                fault
+                    .carried_held()
+                    .map_or(Holds::Own(None), |(node, refusal, held)| {
+                        Holds::Carried(CarriedLevel {
+                            document: CarriedIn::Part { doc_ref, held },
+                            node,
+                            refusal,
+                        })
+                    })
+            }
+            Self::Mate(fault) => fault.carried().map_or(Holds::Own(None), |(node, refusal)| {
+                Holds::Carried(CarriedLevel {
+                    document: CarriedIn::ThisDocument,
+                    node,
+                    refusal,
+                })
+            }),
+            // The one operation whose questions read an allowance.
+            Self::Shell(refusal) => Holds::Own(refusal.capped()),
+            Self::NotFinished { findings } | Self::UnfinishedLeaf { findings, .. } => {
+                Holds::Own(findings.capped())
+            }
+            Self::Expr { .. }
+            | Self::Profile(_)
+            | Self::RepeatedProfile { .. }
+            | Self::ProfileReplay { .. }
+            | Self::ProfileLaneReplay { .. }
+            | Self::Trace(_)
+            | Self::Extrude(_)
+            | Self::Revolve(_)
+            | Self::Tube(_)
+            | Self::Split(_)
+            | Self::ContactCarry { .. }
+            | Self::Blend { .. }
+            | Self::Boolean { .. }
+            | Self::Transform(_)
+            | Self::Mirror(_)
+            | Self::Motion(_)
+            | Self::Skin { .. }
+            | Self::Loft(_)
+            | Self::PathSweep(_)
+            | Self::MissingInput { .. }
+            | Self::UnresolvedRead { .. }
+            | Self::SelectResolve { .. }
+            | Self::ToleranceConflict { .. }
+            | Self::ParamBox { .. }
+            | Self::Seed { .. }
+            | Self::RecordRefused
+            | Self::RecordMispaired(_)
+            | Self::WrongOperand { .. }
+            | Self::EmptyOperand { .. }
+            | Self::PastSessionBox { .. }
+            | Self::MemberOutOfRange { .. }
+            | Self::TwoBinders { .. }
+            | Self::YieldsNothing { .. }
+            | Self::IndexCount { .. }
+            | Self::IndexCountOutOfRange { .. }
+            | Self::NoSuchPiece { .. }
+            | Self::PieceShape { .. }
+            | Self::DegenerateDirection { .. }
+            | Self::NonFiniteDirection { .. }
+            | Self::UnderflowedDirection { .. }
+            | Self::Band(_)
+            | Self::MissingSlot { .. }
+            | Self::Escalated { .. }
+            | Self::MeasureEscalated { .. }
+            | Self::PlacementAxisEscalated { .. }
+            | Self::PoseDirectionEscalated { .. }
+            | Self::PoseRead { .. }
+            | Self::PoseDegenerate { .. }
+            | Self::PoseScalar { .. }
+            | Self::CountOutOfRange { .. }
+            | Self::UnschedulableCycle
+            | Self::Naming(_)
+            | Self::ShellLaneUnsupported { .. }
+            | Self::WitnessBifurcation(_)
+            | Self::SpaceMismatch { .. }
+            | Self::CrossingUnverified { .. }
+            | Self::MeasureRefUnreadable { .. }
+            | Self::MeasureNonFinite { .. }
+            | Self::MeasureNotParallel { .. }
+            | Self::MeasureUnsupported(_)
+            | Self::PayloadExpr { .. }
+            | Self::AssertionDimension { .. }
+            | Self::AxisPiece { .. } => Holds::Own(None),
+        }
+    }
+
+    /// **The refusal itself, where this one quotes it**: a family's at
+    /// one member and a fold's at one step are the same node's refusal
+    /// with the place added, so what repairs them, or answers them, is
+    /// read off the refusal inside. Any other kind is its own.
+    #[must_use]
+    pub fn raised(&self) -> &Self {
+        let mut kind = self;
+        while let Holds::Quoted(inner) = kind.holds() {
+            kind = inner;
+        }
+        kind
+    }
+
+    /// **The cap this refusal reached** (DESIGN `[failure]`), or `None`
+    /// where more work is not what it lacks: what a caller reads to run
+    /// again at a larger [`EvalOptions::allowance`]. A refusal that holds
+    /// another answers for it, whether it quotes it ([`Self::raised`]) or
+    /// carries another node's ([`Self::carried_chain`]), since a part is
+    /// evaluated under its instancing run's allowance.
+    #[must_use]
+    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
+        let mut kind = self;
+        loop {
+            kind = match kind.holds() {
+                Holds::Own(capped) => return capped,
+                Holds::Quoted(inner) => inner,
+                Holds::Carried(level) => level.refusal.kind(),
+            };
+        }
+    }
+
     /// **The refusal this one carries, when it carries one**: the node
     /// that raised it and the refusal itself — the exception written
     /// over this type's `Display`, as a value.
@@ -3776,17 +4113,21 @@ impl NodeErrorKind {
     /// node's refusal, and one whose product was poisoned carries the refusal of
     /// the node that poisoned it, in the REFERENCED document's id space; a mate whose
     /// placer's own row cannot state its refusal carries the placer's,
-    /// in the mate's document. One step only: a surface reads the whole
+    /// in the mate's document. A refusal that quotes one of the two
+    /// ([`Self::raised`], a family of instances at one member) carries
+    /// what it carries. One step only: a surface reads the whole
     /// chain through [`NodeErrorKind::carried_chain`].
-    ///
-    /// Every other arm holds no [`NodeRefusal`]; the two that forward a
-    /// fault enum ask that enum, whose own reading is exhaustive.
     #[must_use]
     pub fn carried(&self) -> Option<(RecipeNodeId, &NodeRefusal)> {
-        match self {
-            Self::Part { fault, .. } => fault.carried(),
-            Self::Mate(fault) => fault.carried(),
-            _ => None,
+        self.carries().map(|level| (level.node, level.refusal))
+    }
+
+    /// The level this refusal carries. A mate's is in the document this
+    /// refusal was raised in, said as [`CarriedIn::ThisDocument`].
+    fn carries(&self) -> Option<CarriedLevel<'_>> {
+        match self.raised().holds() {
+            Holds::Carried(level) => Some(level),
+            Holds::Own(_) | Holds::Quoted(_) => None,
         }
     }
 
@@ -3827,6 +4168,18 @@ impl NodeErrorKind {
             next: CarriedChain::step(self, CarriedIn::ThisDocument),
         }
     }
+}
+
+/// **What a refusal holds of another** ([`NodeErrorKind::holds`]).
+enum Holds<'a> {
+    /// None: the refusal is its own, with the cap it reached, if it
+    /// reached one.
+    Own(Option<geom_core::descent::Capped>),
+    /// The same node's, at one part of its work, which its sentence
+    /// quotes.
+    Quoted(&'a NodeErrorKind),
+    /// Another node's, which its sentence points at.
+    Carried(CarriedLevel<'a>),
 }
 
 /// **Which document a carried refusal's node is in.** A node number
@@ -3919,20 +4272,13 @@ impl<'a> CarriedChain<'a> {
     /// in the part; a mate's is in `outer`, the document `kind` itself
     /// was raised in.
     fn step(kind: &'a NodeErrorKind, outer: CarriedIn<'a>) -> Option<CarriedLevel<'a>> {
-        let (node, refusal, document) = match kind {
-            NodeErrorKind::Part { doc_ref, fault } => {
-                let (node, refusal, held) = fault.carried_held()?;
-                (node, refusal, CarriedIn::Part { doc_ref, held })
-            }
-            _ => {
-                let (node, refusal) = kind.carried()?;
-                (node, refusal, outer)
-            }
-        };
-        Some(CarriedLevel {
-            document,
-            node,
-            refusal,
+        let level = kind.carries()?;
+        Some(match level.document {
+            CarriedIn::ThisDocument => CarriedLevel {
+                document: outer,
+                ..level
+            },
+            CarriedIn::Part { .. } => level,
         })
     }
 }
@@ -4386,6 +4732,36 @@ pub struct EvalOptions {
     /// enters no key: a run under it is the same run at any budget.
     /// [`DEFAULT_MEMBER_BUDGET`] by default.
     pub member_budget: u64,
+    /// **What the run lets each of the kernel's questions spend**
+    /// (DESIGN `[failure]`): a work factor, at least 1, times every cap
+    /// it reaches, which today are the offset fit's two
+    /// (`geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP` and
+    /// `OFFSET_FIT_WORK`). A node that reached a cap says so
+    /// ([`NodeErrorKind::capped`]), and a run at a larger factor may
+    /// answer it.
+    ///
+    /// It decides whether a node has a value, never which, so it enters
+    /// no key and the document records none: a run at one factor reads a
+    /// prior made at another. A prior serves values alone, so a node it
+    /// refused is asked again under this run's allowance, whatever that
+    /// is, and a node it answered keeps its answer at a smaller one. A
+    /// build of record ([`evaluate_recorded`]) is no prior: what it
+    /// refused stays refused in the run bound to it, so one that refused
+    /// anything is the record of runs at its own allowance alone
+    /// ([`RecordMispairing::Options`]), and one that answered everything
+    /// is the record of a run at any.
+    ///
+    /// [`geom_core::WorkAllowance::ONE`] by default.
+    pub allowance: geom_core::WorkAllowance,
+    /// **Whether a refused operation is asked what builds in its place**:
+    /// a blend too big for its face then says the size that fits
+    /// ([`crate::FailureLever::Slot`]), found by building blends, up to
+    /// [`sweep::blend::build::MOST_EDGES`] edges of them. For a run whose
+    /// refusals a person reads: `true` by default, and `false` in every
+    /// run a door makes for its own answer ([`Stop::options`]), a drive's
+    /// leaves among them. The cancel token is polled between two builds.
+    /// It enters no key: only a refusal reads it, and no memo serves one.
+    pub remedies: bool,
 }
 
 /// **The member budget a run has unless its caller states another**
@@ -4397,13 +4773,13 @@ pub struct EvalOptions {
 pub const DEFAULT_MEMBER_BUDGET: u64 = 65_536;
 
 /// **What stops a run the kernel starts on its caller's behalf**: the
-/// caller's cancel token and member budget together
-/// ([`EvalOptions::member_budget`]). A door that builds the options of
+/// caller's cancel token, member budget and work allowance together
+/// ([`EvalOptions::member_budget`], [`EvalOptions::allowance`]). A door that builds the options of
 /// the evaluations it runs (a drive's leaves, a stackup's passes, a
-/// clearance replay) takes one from its caller, so a cancel or a budget
+/// clearance replay) takes one from its caller, so what
 /// the caller set reaches every evaluation inside it. A door handed
 /// whole [`EvalOptions`] takes the token alone: its options carry the
-/// budget.
+/// rest.
 #[derive(Debug, Clone)]
 pub struct Stop {
     /// The caller's token: canceling it cancels every evaluation the
@@ -4411,26 +4787,32 @@ pub struct Stop {
     pub cancel: CancelToken,
     /// The member budget each evaluation the door runs is held to.
     pub member_budget: u64,
+    /// What each evaluation the door runs lets a question spend.
+    pub allowance: geom_core::WorkAllowance,
 }
 
 impl Default for Stop {
-    /// A token nobody else holds, and [`DEFAULT_MEMBER_BUDGET`]: a run
-    /// whose caller states neither.
+    /// A token nobody else holds, [`DEFAULT_MEMBER_BUDGET`], and every
+    /// cap as its question states it: a run whose caller states none of
+    /// them.
     fn default() -> Self {
         Self {
             cancel: CancelToken::new(),
             member_budget: DEFAULT_MEMBER_BUDGET,
+            allowance: geom_core::WorkAllowance::ONE,
         }
     }
 }
 
 impl Stop {
-    /// `cancel`, at the one default budget ([`DEFAULT_MEMBER_BUDGET`]).
+    /// `cancel`, at the one default budget ([`DEFAULT_MEMBER_BUDGET`])
+    /// and allowance.
     #[must_use]
     pub fn canceled_by(cancel: &CancelToken) -> Self {
         Self {
             cancel: cancel.clone(),
             member_budget: DEFAULT_MEMBER_BUDGET,
+            allowance: geom_core::WorkAllowance::ONE,
         }
     }
 
@@ -4440,14 +4822,19 @@ impl Stop {
         Self {
             cancel: cancel.clone(),
             member_budget: opts.member_budget,
+            allowance: opts.allowance,
         }
     }
 
-    /// `opts`, held to this stop's budget.
+    /// `opts`, held to this stop's budget and allowance, and searching for no
+    /// remedy ([`EvalOptions::remedies`]): the door reads its runs for its own
+    /// answer, and nobody is shown their refusals' levers.
     #[must_use]
     pub fn options(&self, opts: EvalOptions) -> EvalOptions {
         EvalOptions {
             member_budget: self.member_budget,
+            allowance: self.allowance,
+            remedies: false,
             ..opts
         }
     }
@@ -4581,8 +4968,12 @@ impl ComputingTwist {
             check: geom_core::RigidCheck::Col0Unit,
         };
         let band = geom_core::Band::linear(tol).map_err(|_| not_unit)?;
-        let axis = geom_core::UnitVec3::new(lift(self.axis), "computing twist axis", band)
-            .map_err(|_| not_unit)?;
+        let axis = geom_core::UnitVec3::new(
+            lift(self.axis),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .map_err(|_| not_unit)?;
         geom_core::RigidMotion::rotation_then_translation(axis, number(self.angle), lift(self.by))
     }
 }
@@ -4616,14 +5007,15 @@ impl ComputingTwist {
 /// `f64` where it answers). Sealed: no scalar outside this crate can
 /// claim it.
 pub trait ProfileLane: profile_lane::Sealed {
-    /// The first pass's validated form as this lane's, where this lane
+    /// The first pass's validated form, and the lines along its straight
+    /// pieces, as this lane's, where this lane
     /// is the first pass: `f64`, with `params` binding every variable
     /// to `nominal`'s bits. `None` on every other scalar.
     fn pass_one<'p>(
-        _validated: &'p profile::ValidatedProfile<f64>,
+        _first: (&'p profile::ValidatedProfile<f64>, &'p PieceLines<f64>),
         _params: &crate::expr::VarEnv<Self>,
         _nominal: &crate::expr::VarEnv<f64>,
-    ) -> Option<&'p profile::ValidatedProfile<Self>> {
+    ) -> Option<(&'p profile::ValidatedProfile<Self>, &'p PieceLines<Self>)> {
         None
     }
 
@@ -4686,11 +5078,11 @@ mod profile_lane {
 
 impl ProfileLane for f64 {
     fn pass_one<'p>(
-        validated: &'p profile::ValidatedProfile<f64>,
+        first: (&'p profile::ValidatedProfile<f64>, &'p PieceLines<f64>),
         params: &crate::expr::VarEnv<f64>,
         nominal: &crate::expr::VarEnv<f64>,
-    ) -> Option<&'p profile::ValidatedProfile<f64>> {
-        binds_nominal(params, nominal).then_some(validated)
+    ) -> Option<(&'p profile::ValidatedProfile<f64>, &'p PieceLines<f64>)> {
+        binds_nominal(params, nominal).then_some(first)
     }
 
     fn is_first_pass(
@@ -4951,6 +5343,8 @@ impl Default for EvalOptions {
             #[cfg(any(test, feature = "test-support"))]
             computing_twist: None,
             member_budget: DEFAULT_MEMBER_BUDGET,
+            allowance: geom_core::WorkAllowance::ONE,
+            remedies: true,
         }
     }
 }
@@ -5194,12 +5588,20 @@ pub enum RecordMispairing {
     /// The record decided at another tolerance.
     Tolerance,
     /// The record was built over other options: another parameter box,
-    /// symbols, a seed, or another computing frame.
+    /// symbols, a seed, another computing frame, or, where it refused
+    /// anything, another [`EvalOptions::allowance`].
     Options,
     /// The document instantiates a part, and the record crossed the
     /// document seam over no resolver where the run has one, or over one
     /// where the run has none: the parts it built are not the run's.
     Resolver,
+}
+
+impl RecordMispairing {
+    /// Which options [`Self::Options`] is about, as every sentence that
+    /// says it does.
+    pub(crate) const WHICH_OPTIONS: &str = "(a parameter box, symbols, a seed, a computing \
+        frame, or another work factor, larger or smaller, where the record refused anything)";
 }
 
 impl core::fmt::Display for RecordMispairing {
@@ -5219,9 +5621,10 @@ impl core::fmt::Display for RecordMispairing {
                  another document under the part's pin",
             ),
             Self::Tolerance => f.write_str("the build of record decided at another tolerance"),
-            Self::Options => f.write_str(
-                "the build of record was built over other options (a parameter box, symbols, \
-                 a seed or a computing frame)",
+            Self::Options => write!(
+                f,
+                "the build of record was built over other options {}",
+                Self::WHICH_OPTIONS
             ),
             Self::Resolver => f.write_str(
                 "the build of record crossed the document seam over no resolver where this \
@@ -5266,6 +5669,20 @@ pub enum PriorRefusal {
     Table,
 }
 
+/// **Whether refusals made at `made_at` are a run's at `run`**: at the
+/// same allowance alone. The allowance decides whether a node has a
+/// value and never which, so an answer serves a run at any, and a
+/// refusal, of whatever kind, serves none at another: which refusal a
+/// node ends in can move with the work it was allowed, and a refusal's
+/// reader is told the factor it was made at. The one spelling for a store that
+/// serves refusals ([`PriorRefusal::of`]), for a build of record, whose
+/// refused nodes its runs refuse unasked ([`RecordBinding::of`]), and for
+/// a prior's part, whose row holds what the part refused
+/// ([`parts::PartStore::enter`]).
+fn refusals_hold_at(made_at: geom_core::WorkAllowance, run: geom_core::WorkAllowance) -> bool {
+    made_at == run
+}
+
 /// **What a run holds its prior to** ([`PriorRefusal::of`]): the
 /// document it is of, the options an op reads and no key hashes, and the
 /// expression table its values were built under. An evaluation's own
@@ -5278,11 +5695,16 @@ pub(crate) struct PriorSeat {
     twist: Option<[u64; 7]>,
     symbols: bool,
     boolean_sweep: topo::SweepStrategy,
+    /// The allowance its refusals were made at, where it serves any: a
+    /// drive's store does, and a refusal holds only for the allowance
+    /// that made it. `None` for an evaluation, which serves values alone.
+    refused_at: Option<geom_core::WorkAllowance>,
     table: Option<u64>,
 }
 
 impl PriorSeat {
-    /// The seat of runs of `doc` at `opts` under the table `table`.
+    /// The seat of a store that serves runs of `doc` at `opts` under the
+    /// table `table`, their refusals among what it serves.
     pub(crate) fn of(doc: &Doc<ProfileProgram>, opts: &EvalOptions, table: Option<u64>) -> Self {
         Self {
             document: doc.id(),
@@ -5290,6 +5712,7 @@ impl PriorSeat {
             twist: RunLane::of(opts).twist,
             symbols: opts.symbols,
             boolean_sweep: opts.boolean_sweep,
+            refused_at: Some(opts.allowance),
             table,
         }
     }
@@ -5301,6 +5724,7 @@ impl PriorSeat {
             twist: prior.lane.twist,
             symbols: prior.lane.symbols,
             boolean_sweep: prior.boolean_sweep,
+            refused_at: None,
             table: prior.sym_table,
         }
     }
@@ -5349,12 +5773,23 @@ impl PriorRefusal {
                 computing_twist: _,
             // Decides how far the run gets, never a value.
             member_budget: _,
+            // Compared where the prior serves refusals: it decides
+            // whether there is a value, never which.
+            allowance,
+            // Read by a refusal alone, and no value is one.
+            remedies: _,
         } = opts;
         #[cfg(any(test, feature = "test-support"))]
         if prior.twist != RunLane::of(opts).twist {
             return Some(Self::Options);
         }
         if (prior.symbols, prior.boolean_sweep) != (*symbols, *boolean_sweep) {
+            return Some(Self::Options);
+        }
+        if prior
+            .refused_at
+            .is_some_and(|made_at| !refusals_hold_at(made_at, *allowance))
+        {
             return Some(Self::Options);
         }
         (!prior_under_this_table(prior.table)).then_some(Self::Table)
@@ -5453,7 +5888,8 @@ where
 /// `record` is a build of this run's input: the base-scalar evaluation
 /// of the same document, at the same version (its content pin, so it
 /// was run with [`EvalOptions::pin`]), at the same tolerance, over the
-/// same options with no seed ([`EvalOptions::of_record`]), that built
+/// same options with no seed ([`EvalOptions::of_record`]), the
+/// allowance aside where the record refused nothing, that built
 /// something. A record that is not refuses every node
 /// ([`NodeErrorKind::RecordMispaired`], naming the first input it read
 /// otherwise). A record that did not complete built nothing at the
@@ -5606,6 +6042,16 @@ impl RecordBinding {
             return Err(RecordMispairing::Resolver);
         }
         let parts = Arc::new(record.parts.records());
+        // What the record refused, here or in a part, this run refuses
+        // before asking.
+        let refused_any = record
+            .nodes
+            .values()
+            .any(|r| matches!(r, NodeResult::Failed(_)))
+            || parts::refused_any(&parts);
+        if refused_any && !refusals_hold_at(record.allowance, opts.allowance) {
+            return Err(RecordMispairing::Options);
+        }
         let failed = record
             .nodes
             .iter()
@@ -5690,8 +6136,9 @@ impl RecordBinding {
 pub(crate) enum Memo<'a, T: topo::AtRestPolicy + Decide, R> {
     None,
     /// An earlier result: an evaluation for a run, its value for a node,
-    /// served where its keys are this run's.
-    Held(&'a R),
+    /// served where its keys are this run's. A node of a run that stopped
+    /// short may have two ([`Evaluation::remembered`]), the newer first.
+    Held(&'a R, Option<&'a R>),
     /// A drive's store, at this leaf's box.
     Store(&'a store::NodeStore<T>, &'a crate::analysis::ParamBox),
 }
@@ -5713,17 +6160,34 @@ pub(crate) type NodePrior<'a, T> = Memo<'a, T, NodeValue<T>>;
 /// The memo a family is handed: an earlier evaluation's members, each
 /// served at its own keys, or the drive's store, where each member is an
 /// entry of its own.
-pub(crate) type FamilyPrior<'a, T> = Memo<'a, T, Arc<members::Members<T>>>;
+pub(crate) type FamilyPrior<'a, T> = Memo<'a, T, Arc<FamilyResult<T>>>;
+
+impl<'a, T: topo::AtRestPolicy + Decide, R> Memo<'a, T, R> {
+    /// The memo of whichever of the two is held.
+    fn either(newer: Option<&'a R>, older: Option<&'a R>) -> Self {
+        newer
+            .or(older)
+            .map_or(Self::None, |first| Self::Held(first, newer.and(older)))
+    }
+
+    /// The held results, the newer first.
+    fn each(self) -> impl Iterator<Item = &'a R> {
+        match self {
+            Self::Held(newer, older) => Some(newer).into_iter().chain(older),
+            Self::None | Self::Store(..) => None.into_iter().chain(None),
+        }
+    }
+}
 
 impl<'a, T: topo::AtRestPolicy + Decide> Prior<'a, T> {
     fn run(prior: Option<&'a Evaluation<T>>) -> Self {
-        prior.map_or(Self::None, Self::Held)
+        prior.map_or(Self::None, |prior| Self::Held(prior, None))
     }
 
     fn seat(&self) -> Option<PriorSeat> {
         match self {
             Self::None => None,
-            Self::Held(prior) => Some(PriorSeat::of_run(prior)),
+            Self::Held(prior, _) => Some(PriorSeat::of_run(prior)),
             Self::Store(store, _) => Some(*store.seat()),
         }
     }
@@ -5733,7 +6197,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> Prior<'a, T> {
     /// in each replay.
     fn parts(&self) -> Option<&'a parts::Carried<T>> {
         match self {
-            Self::Held(prior) => Some(&prior.parts),
+            Self::Held(prior, _) => Some(prior.remembered_parts()),
             Self::None | Self::Store(..) => None,
         }
     }
@@ -5784,9 +6248,11 @@ pub(crate) fn evaluate_served<T: OwnRecord>(
 /// ([`members::eval_family`]) — spec D5's cooperative yield points; a
 /// canceled run returns the completed prefix with
 /// [`EvalOutcome::Canceled`], a family canceled part-way holding no
-/// result. A `parallel` request runs as the serial
-/// walk, and is checked between nodes, while a symbolic session or
-/// shape report is installed ([`EvalOptions::parallel`]).
+/// result. Handed on as a prior, a run that stopped short serves what it
+/// finished and what the runs before it left, each at its own keys. A
+/// `parallel` request runs as the serial walk, and is checked between
+/// nodes, while a symbolic session or shape report is installed
+/// ([`EvalOptions::parallel`]).
 ///
 /// A scalar that is not its own build of record, a dual, evaluates
 /// through [`evaluate_recorded`] instead (DUAL-DESIGN DL3): `T` is
@@ -6061,8 +6527,8 @@ where
     // about other geometry; and it is a prior UNDER the options an op
     // reads and no key hashes ([`PriorRefusal::Options`]). Refused
     // HERE, once, before the schedule is even built, which is what
-    // makes the per-node lookup below (`prior.and_then(|p|
-    // p.nodes.get(&id))`) and the part rows carried from the prior
+    // makes the per-node lookup below ([`Evaluation::remembered`]) and
+    // the part rows carried from the prior
     // (`parts::PartStore::enter`) reads of a run this one could have
     // been, rather than a check repeated per node.
     let (prior, prior_refused) = match prior
@@ -6145,7 +6611,7 @@ where
     let asserts_clearance = T::clearance_lane().is_some() && doc_asserts_a_clearance(doc);
     // Its memo is the rebuild the prior built.
     let rebuilt = match prior {
-        Prior::Held(prior) => prior.rebuild.as_deref(),
+        Prior::Held(prior, _) => prior.rebuild.as_deref(),
         Prior::None | Prior::Store(..) => None,
     };
     let nominal_ev = ((doc_reads_a_trace(doc) || (asserts_clearance && opts.param_box.is_none()))
@@ -6157,6 +6623,8 @@ where
             seeding: crate::analysis::Seeding::default(),
             symbols: false,
             pin: false,
+            // Read for its values beside this run's, which is the one shown.
+            remedies: false,
             ..opts.clone()
         };
         geom_core::k_stats::detached(|| {
@@ -6187,6 +6655,7 @@ where
                 seeding: crate::analysis::Seeding::default(),
                 symbols: false,
                 pin: false,
+                remedies: false,
                 ..opts.clone()
             };
             let ev = geom_core::k_stats::detached(|| {
@@ -6250,7 +6719,8 @@ where
     let mut admission = Admission::new(&sched.order, opts.member_budget);
     let mut store = reached.is_none().then(|| {
         let store = parts::PartStore::<T>::new(opts.resolver.as_ref(), opts.boolean_sweep, tol)
-            .with_symbols(opts.symbols);
+            .with_symbols(opts.symbols)
+            .with_allowance(opts.allowance);
         #[cfg(any(test, feature = "test-support"))]
         let store = store.with_twist(opts.computing_twist);
         store
@@ -6310,6 +6780,8 @@ where
         #[cfg(any(test, feature = "test-support"))]
         twist: opts.computing_twist,
         boolean_sweep: opts.boolean_sweep,
+        allowance: opts.allowance,
+        remedies: opts.remedies.then_some(cancel),
         parts: &entry.reached,
         lane: wire::LaneEnv {
             params: &env,
@@ -6461,6 +6933,20 @@ where
     // result DAG — canceled prefixes resolve what completed and report
     // the rest as typed losses carrying their standing.
     let resolved_appearance = resolve_appearance(doc, &order, &nodes);
+    let unreached = match prior {
+        Prior::Held(prior, _) if outcome != EvalOutcome::Completed => {
+            prior.unreached_by(&nodes, &entry.carried)
+        }
+        Prior::Held(..) | Prior::None | Prior::Store(..) => None,
+    };
+    let unfinished = (nodes.iter())
+        .filter(|(_, result)| match (result.value(), result.error()) {
+            (Some(value), _) => value.payload.is_empty_outline(),
+            (None, refused) => refused.is_some_and(|e| e.kind.is_unfinished()),
+        })
+        .map(|(&id, _)| id)
+        .filter(|&id| doc.read_by(id).is_empty())
+        .collect();
     Evaluation {
         epoch: opts.epoch,
         document: doc.id(),
@@ -6468,11 +6954,13 @@ where
         tolerance: tolerance_of(tol),
         lane: RunLane::of(opts),
         boolean_sweep: opts.boolean_sweep,
+        allowance: opts.allowance,
         whole_refusal: false,
         prior_refused,
         order,
         nodes,
         written,
+        unfinished,
         outcome,
         recomputed,
         reused,
@@ -6485,6 +6973,7 @@ where
         parts_sym: entry.built,
         sym_table: geom_core::sym::table(),
         parts: entry.carried,
+        unreached,
         rebuild: nominal_ev.map(Box::new),
         resolver: opts.resolver.clone().map(std::panic::AssertUnwindSafe),
     }
@@ -6763,11 +7252,13 @@ where
         tolerance: tolerance_of(tol),
         lane: RunLane::of(opts),
         boolean_sweep: opts.boolean_sweep,
+        allowance: opts.allowance,
         whole_refusal: true,
         prior_refused,
         order,
         nodes,
         written: BTreeMap::new(),
+        unfinished: BTreeSet::new(),
         outcome: EvalOutcome::Completed,
         recomputed: 0,
         reused: 0,
@@ -6780,6 +7271,7 @@ where
         parts_sym: Vec::new(),
         sym_table: geom_core::sym::table(),
         parts: parts::Carried::none(),
+        unreached: None,
         rebuild: None,
         resolver: opts.resolver.clone().map(std::panic::AssertUnwindSafe),
     }
@@ -6881,8 +7373,11 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
         parted: doc
             .appearance()
             .keys()
-            .map(|key| key.at)
-            .filter(|&body| doc.reaches_instance(body))
+            .filter(|key| {
+                doc.read_of(crate::doc::NameCarrier::of_key(key))
+                    .parts(&key.name)
+            })
+            .cloned()
             .collect(),
     };
     appearance::resolve(doc.appearance(), order, &states, &reads)
@@ -6917,23 +7412,32 @@ where
     // family's listing and its value as well as each member's step,
     // which opens the member's own inside it.
     let _mints = node_mints(op_env.mints, id, &[]).enter();
-    let held = match prior {
-        Prior::Held(p) => Some(p)
+    let mut held = match prior {
+        Prior::Held(p, _) => Some(p)
             .filter(|p| {
                 parts::instantiated(doc, id)
-                    .is_none_or(|part| op_env.parts.carried_from(&p.parts, &part, tol))
+                    .is_none_or(|part| op_env.parts.carried_from(p.remembered_parts(), &part, tol))
             })
-            .and_then(|p| p.result(id)),
+            .map(|p| p.remembered(id)),
         Prior::None | Prior::Store(..) => None,
-    };
+    }
+    .into_iter()
+    .flatten();
     let (prior, family_prior) = match prior {
         Prior::None => (NodePrior::None, FamilyPrior::None),
-        Prior::Held(_) => (
-            held.and_then(NodeResult::value)
-                .map_or(NodePrior::None, NodePrior::Held),
-            held.and_then(NodeResult::members)
-                .map_or(FamilyPrior::None, FamilyPrior::Held),
-        ),
+        Prior::Held(..) => {
+            let (newer, older) = (held.next(), held.next());
+            (
+                NodePrior::either(
+                    newer.and_then(NodeResult::value),
+                    older.and_then(NodeResult::value),
+                ),
+                FamilyPrior::either(
+                    newer.and_then(NodeResult::family),
+                    older.and_then(NodeResult::family),
+                ),
+            )
+        }
         // A part's run is entered in each replay, and the instance's
         // keys name the part by reference alone (`store`).
         Prior::Store(..) if parts::instantiated(doc, id).is_some() => {
@@ -7021,6 +7525,15 @@ where
             tol,
         ),
     };
+    // A cancel stops a refused node's search for what builds in its place
+    // ([`EvalOptions::remedies`]), and a refusal that says less than the
+    // whole search would is no result to keep.
+    if op_env.remedies.is_some()
+        && matches!(step.result, NodeResult::Failed(_))
+        && cancel.is_canceled()
+    {
+        return Err(Canceled);
+    }
     #[cfg(debug_assertions)]
     own_bodies(id, &step);
     Ok(step)
@@ -7399,14 +7912,25 @@ where
     // (D10): a deleted operation leaves its readers unresolved, and a
     // selection's or a pose definition's readers when it was what they
     // read.
-    if let Some((slot, var)) = node.operand_rows().into_iter().find_map(|(slot, read)| {
+    if let Some((slot, read, gone)) = node
+        .operand_rows()
+        .into_iter()
+        .find_map(|(slot, read)| Some((slot, read, doc.unresolved_read(read)?)))
+    {
+        let piece = doc.var(gone).and_then(|held| held.def().pose2()?.piece());
         // A named source whose body is gone is what a person wrote at
         // the seat, and the body has no name left to say it by.
         let named = |var: &crate::VarId| doc.source(*var).is_some() && doc.var_name(*var).is_some();
-        doc.unresolved_read(read)
-            .map(|gone| (slot, Some(read).filter(named).unwrap_or(gone)))
-    }) {
-        return fail(bracket, NodeErrorKind::UnresolvedRead { slot, var });
+        let kind = match piece {
+            Some(piece) => NodeErrorKind::AxisPiece {
+                piece: piece.clone(),
+            },
+            None => NodeErrorKind::UnresolvedRead {
+                slot,
+                var: Some(read).filter(named).unwrap_or(gone),
+            },
+        };
+        return fail(bracket, kind);
     }
     let stands = match upstream_stands(doc, (id, node), results) {
         Ok(stands) => stands,
@@ -7435,11 +7959,11 @@ where
     // them (`tag::slot`). A nominal that refuses refuses the NODE, in
     // the shape a lane refusal already has: no reader of that nominal
     // could have read it either.
-    let slot_values = match slots::eval_slots(node, env) {
+    let slot_values = match slots::eval_slots(doc, node, env) {
         Ok(v) => v,
         Err((slot, source)) => return fail(bracket, NodeErrorKind::Expr { slot, source }),
     };
-    let nominal_values = match slots::eval_slots(node, op_env.lane.nominal) {
+    let nominal_values = match slots::eval_slots(doc, node, op_env.lane.nominal) {
         Ok(v) => v,
         Err((slot, source)) => return fail(bracket, NodeErrorKind::Expr { slot, source }),
     };
@@ -7552,7 +8076,9 @@ where
                                     )
                                 });
                                 let on = drawn.as_ref().map(|d| d.on.clone());
-                                wire::written_loops(&loops, &kind, on, tol, T::motion_f64)
+                                wire::ProfileRefused::unresolved(kind.clone(), loops, tol)
+                                    .written(on, tol, T::motion_f64)
+                                    .1
                             })
                             .flatten();
                         return failed(bracket, kind, written.map(Arc::new));
@@ -7560,23 +8086,13 @@ where
                 };
             let pre = match wire::prepare_profile(&resolved, &program.ids, tol) {
                 Ok(pre) => pre,
-                Err(kind) => {
+                Err(refused) if first_pass => {
                     // What the refused program wrote is drawn in its
                     // place, on the frame it is drawn on.
-                    let loops: Vec<_> = resolved.loops.iter().cloned().map(Ok).collect();
-                    let written = first_pass
-                        .then(|| {
-                            wire::written_loops(
-                                &loops,
-                                &kind,
-                                drawn.map(|d| d.on),
-                                tol,
-                                T::motion_f64,
-                            )
-                        })
-                        .flatten();
+                    let (kind, written) = refused.written(drawn.map(|d| d.on), tol, T::motion_f64);
                     return failed(bracket, kind, written.map(Arc::new));
                 }
+                Err(refused) => return fail(bracket, refused.kind),
             };
             // The lane's form: the first pass's validated form where the
             // `f64` lane IS the first pass (`ProfileLane`), and otherwise
@@ -7587,7 +8103,7 @@ where
             // does: otherwise two evaluations differing only in a profile
             // seed would hit each other's memo.
             let form = match op_env.lane.pass_one(&pre) {
-                Some(first) => wire::ProfileForm::FirstPass(first.clone()),
+                Some((first, lines)) => wire::ProfileForm::FirstPass(first.clone(), lines.clone()),
                 None => {
                     let lane_traces = crate::trace::Traces {
                         faces: drawn.as_ref().map(|d| d.faces.as_slice()),
@@ -7767,7 +8283,8 @@ where
     // cannot serve a coincidental id collision from another document.
     let held = match prior {
         NodePrior::None => None,
-        NodePrior::Held(v) => Some(v)
+        NodePrior::Held(..) => prior
+            .each()
             .filter(|v| match (&input, rebuild_read(v)) {
                 (wire::OpInput::Clearance { .. }, Some(hold)) => match hold {
                     crate::clearance::RebuildHold::Stood(read) => op_env
@@ -7778,7 +8295,7 @@ where
                 },
                 _ => true,
             })
-            .filter(|v| v.content_key == content_key && v.naming_key == naming_key)
+            .find(|v| v.content_key == content_key && v.naming_key == naming_key)
             .map(|v| NodeResult::Ok(v.clone())),
         // A reader of a door's census is built in every leaf
         // (`store::bars_the_store`).
@@ -7868,6 +8385,7 @@ where
                     content_key,
                     naming_key,
                     sym: Arc::default(),
+                    whole: Arc::default(),
                 }
             }),
             reused: false,
@@ -8071,13 +8589,27 @@ mod tag {
         /// `z` lie), each read's role and tree in field order, then each scalar's value and its
         /// nominal under [`slot`]'s `NOMINAL`; `SOURCE` for a source of a
         /// member ([`crate::VarDef::Source`]), its number of indices and
-        /// each index's value.
+        /// each index's value; `LINE` for a line of a profile, and its
+        /// arm ([`line_arm`]).
         pose {
             READ = 1,
             OUTPUT = 2,
             SELECTION = 3,
             DEFINITION = 4,
             SOURCE = 5,
+            LINE = 6,
+        }
+        /// The line of its profile a revolve turns about
+        /// ([`crate::Pose2Def`]), after `LINE`: one of the profile's own
+        /// axes moved, whose numbers are slots, or the line along a
+        /// piece, with the piece's written loop and step, its role and
+        /// its member; `GONE` for a piece whose step the profile no
+        /// longer holds.
+        line_arm {
+            X = 1,
+            Y = 2,
+            ALONG = 3,
+            GONE = 4,
         }
         /// A pose definition's arm ([`crate::pose::PoseDef`]).
         pose_arm retires [4, 8, 9] {
@@ -8998,15 +9530,15 @@ where
         }
         // Fully expressed by tag plus slots: their whole recipe payload
         // is either an input edge (excluded from the key by design — the
-        // inputs' own keys carry it) or a slot expression, fed below.
+        // inputs' own keys carry it) or a slot expression, fed below. The
+        // line a revolve turns about is a pose word.
         Node::Extrude {
             profile: _,
             distance: _,
         }
         | Node::Revolve {
             profile: _,
-            axis_through: _,
-            axis_heading: _,
+            axis: _,
             angle: _,
         }
         | Node::Sweep {
@@ -10167,6 +10699,9 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         }
     }
 }
+
+#[cfg(test)]
+mod wrapped_rows;
 
 #[cfg(test)]
 #[allow(clippy::panic, clippy::expect_used)]

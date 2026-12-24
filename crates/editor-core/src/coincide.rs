@@ -45,8 +45,8 @@
 //! the construction its bundle states (`[placement.placement]`), so no
 //! replay reads the fold: the door reads what the mates state, and
 //! replays where they state nothing; the replay reads two cylinders'
-//! axes as the mates state them, and their radii (each wall's rims its
-//! own radius, and the two radii one) and senses off its carriers.
+//! axes as the mates state them, and their radii and senses off its
+//! carriers.
 //! Only a bundle the doors admit states anything
 //! ([`crate::mate::solve::admits`]). A standoff equates no face's plane with another's, and a
 //! copy another bundle moves holds the face where the mate does not
@@ -288,14 +288,15 @@ pub enum Rung {
     SameConstruction,
     /// The kernel's carrier-pair verdict, run on the two cells'
     /// carriers in the replay at `Sym`, decided them one carrier, every
-    /// Zero it stands on proven by the symbolic tier; for two planes
-    /// whose verdict over their faces did not discharge, their verdict
+    /// Zero it stands on proven by the symbolic tier, the ones the
+    /// carriers' forms were chosen on among them; for two planes whose verdict over their faces did not discharge, their verdict
     /// over the ball enclosing them did.
     CarrierVerdict,
     /// A margin read in the replay at `Sym` is proven zero by the
     /// symbolic tier: the deciding margin, or a traced sweep's heading
     /// off the traced face's axis, the one component of the trace
-    /// statement the first rung left ([`traced`]).
+    /// statement the first rung left ([`traced`]). Every Zero a form it
+    /// reads was chosen on is proven too.
     MarginIdentity,
 }
 
@@ -577,7 +578,7 @@ pub enum Component {
     /// The two axes are not shown one.
     Axis,
     /// The axes are one; the radii are equal only at the current values,
-    /// or a wall's two ends are.
+    /// or a wall is a cylinder only at them (its two ends' radii).
     Radius,
     /// The axes are one; the replay did not read the radii (it did not
     /// run on the row, or took other decisions there).

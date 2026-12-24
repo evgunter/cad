@@ -324,7 +324,7 @@ fn each_window_reading_holds_on_a_dense_distance() {
 const CONTRADICTED_SEED: u64 = 0x4071_461b_4c68_8a45;
 
 /// **The seed that contradicted a receding reading holds**
-/// (`work/cpair/a-window-reading-at-f64-is-contradicted-by-the-dense-distance-since-7131s-squaring.md`).
+/// (`work/cpair/a-touch-window-fuzz-seed-contradicts-the-dense-distance-at-1e-12.md`).
 /// At the needle's band (zero 1e-12) its draw 7 is a piece 1.5e-13 long of
 /// a circle of radius 457, 290 m out, on an arc no ring bounds, whose
 /// distance does not recede as densely sampled, and whose bounds say it

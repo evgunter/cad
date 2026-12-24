@@ -314,7 +314,7 @@ fn the_ball_room_recourse_is_followed_by_a_ball_that_fits() {
         matches!(
             err,
             BlendError::BallDoesNotFit { margin, .. }
-                if margin.predicate == sweep::blend::BlendDecision::BallRoom.key() && margin.sign == Sign::Negative
+                if margin.predicate == sweep::blend::BlendDecision::BallRoom.erased() && margin.sign == Sign::Negative
         ),
         "a ball past half the sphere does not fit, got {err:?}"
     );
@@ -339,7 +339,7 @@ fn the_knife_recourse_is_followed_by_a_ball_that_fits_the_crescent() {
                 margin,
                 refusal: KnifeRefusal::NoRoom { .. },
                 ..
-            } if margin.predicate == sweep::blend::BlendDecision::KnifeRoom.key() && margin.sign == Sign::Negative
+            } if margin.predicate == sweep::blend::BlendDecision::KnifeRoom.erased() && margin.sign == Sign::Negative
         ),
         "a ball wider than the crescent has no room, got {err:?}"
     );

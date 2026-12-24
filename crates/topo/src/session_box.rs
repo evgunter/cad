@@ -902,7 +902,12 @@ mod tests {
         let tol = Tol::witness();
         let drum = crate::test_support_fixtures::seamless_drum::<f64>(100.0, 1.0, tol);
         let band = geom_core::Band::linear(tol).unwrap();
-        let z = geom_core::UnitVec3::new(geom_core::Vec3::unit_z(), "z", band).unwrap();
+        let z = geom_core::UnitVec3::new(
+            geom_core::Vec3::unit_z(),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let turn = geom_core::RigidMotion::rotation(z, core::f64::consts::FRAC_PI_2).unwrap();
         let out =
             geom_core::RigidMotion::translation(geom_core::Vec3::new(905.0, 0.0, 0.0)).unwrap();
@@ -1051,7 +1056,7 @@ mod tests {
         let band = geom_core::Band::linear(tol).unwrap();
         let axis = geom_core::UnitVec3::new(
             geom_core::Vec3::new(1.0, 2.0_f64.sqrt(), 3.0_f64.sqrt()),
-            "a turn off every axis",
+            geom_core::test_support::StandIn::Reading,
             band,
         )
         .unwrap();
@@ -1121,7 +1126,7 @@ mod tests {
         let band = geom_core::Band::linear(tol).unwrap();
         let axis = geom_core::UnitVec3::new(
             geom_core::Vec3::new(1.0, 2.0_f64.sqrt(), 3.0_f64.sqrt()),
-            "a turn off every axis",
+            geom_core::test_support::StandIn::Reading,
             band,
         )
         .unwrap();
@@ -1218,7 +1223,12 @@ mod tests {
         // along the xy diagonal, its ends 849 m out, and its image turned
         // onto x by `transform::map_isometry`, which asks nothing.
         let band = geom_core::Band::linear(tol).unwrap();
-        let z = geom_core::UnitVec3::new(geom_core::Vec3::unit_z(), "z", band).unwrap();
+        let z = geom_core::UnitVec3::new(
+            geom_core::Vec3::unit_z(),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let turn = |a: f64| geom_core::RigidMotion::rotation(z, a).unwrap();
         let diagonal = turn(core::f64::consts::FRAC_PI_4);
         let bar = crate::test_support_fixtures::mapped_cube::<f64>(
@@ -1481,7 +1491,7 @@ mod tests {
                     "{what}, {tier}: the box's refusal of {faces} faces, alone: {errors:?}"
                 );
                 for error in &errors {
-                    let said = error.to_string();
+                    let said = error.render(geom_brep::recourse::Reading::AtRest);
                     assert!(
                         said.starts_with(says)
                             && said.contains("session box")

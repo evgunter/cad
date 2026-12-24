@@ -381,7 +381,7 @@ use geom_core::ladder::{
 };
 use geom_core::{
     Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, NOT_YET_ENDING, Real,
-    Sign, Tol,
+    Sign, Tol, WorkAllowance,
 };
 use slotmap::SecondaryMap;
 
@@ -746,6 +746,40 @@ pub enum ShellError<T: Real> {
 }
 
 impl<T: Real> ShellError<T> {
+    /// **The cap this refusal reached**, or `None` where more work is
+    /// not what it lacks: a wall's fit, at the cavity or at a rim's lift
+    /// ([`ReplaceFaceError::capped`]), and the one question under this
+    /// verb that spends an allowance.
+    #[must_use]
+    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
+        match self {
+            Self::Face { error, .. } | Self::Lift { error, .. } => error.capped(),
+            Self::Band { .. }
+            | Self::Thickness { .. }
+            | Self::NoSolid
+            | Self::Roles { .. }
+            | Self::Partition { .. }
+            | Self::WallClearance { .. }
+            | Self::OffsetsCross { .. }
+            | Self::CavityCrosses { .. }
+            | Self::CavityUncertified { .. }
+            | Self::ChartSenseMixed { .. }
+            | Self::OpenFaceStale { .. }
+            | Self::OpenFaceRepeated { .. }
+            | Self::OpenFacesExhaustShell { .. }
+            | Self::OpenFacesDisconnect { .. }
+            | Self::OpenFaceChartPartial { .. }
+            | Self::Insert { .. }
+            | Self::OpenFaceRimNotExpressible { .. }
+            | Self::Rim { .. }
+            | Self::Escalated { .. }
+            | Self::RimSeamMixed { .. }
+            | Self::Join { .. }
+            | Self::Carry { .. } => None,
+            Self::NotValid { findings } => findings.capped(),
+        }
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
@@ -1134,6 +1168,8 @@ impl<T: Real> AsShelled<'_, T> {
             R::Fit {
                 error:
                     F::BoundNotFinite {
+                        out,
+                        open,
                         d,
                         tolerance,
                         best: None,
@@ -1142,9 +1178,28 @@ impl<T: Real> AsShelled<'_, T> {
                 ..
             } => write!(
                 f,
-                "no refinement of the offset surface's fit could bound its error for a wall {} m \
-                 thick, so it cannot be certified to {tolerance} m. Recourse: use a thicker wall",
+                "{}, for a wall {} m thick, so it is not certified to {tolerance} m. Recourse: \
+                 use a thicker wall",
+                geom_brep::offset_fit::stopped_open(*out, *open),
                 d.abs()
+            ),
+            R::Fit {
+                error:
+                    F::OpenAtWall {
+                        capped,
+                        open,
+                        d,
+                        tolerance,
+                        ..
+                    },
+                ..
+            } => write!(
+                f,
+                "{}, for a wall {} m thick, so it is not certified to {tolerance} m. Recourse: \
+                 {}, or use a thicker wall",
+                geom_brep::offset_fit::stopped_open(Some(capped.ran_out()), *open),
+                d.abs(),
+                capped.lever()
             ),
             // The thickness gate passes only a finite, positive wall, and
             // the tolerance is the run's witness.
@@ -1642,6 +1697,10 @@ pub struct ShellRetired {
 /// the witness travels down the offset chain and the number is read
 /// once, at the site that classifies the residual.
 ///
+/// `allowance` is what the call lets such a fit's refinement spend
+/// ([`WorkAllowance`]): it decides whether a cavity comes back, and never
+/// which.
+///
 /// The operand is a finished body (module docs, "The operand is at
 /// rest"): an inside-out or stale-row body refuses where it is gated,
 /// at the scalar's finish ([`crate::finish`](fn@crate::finish)), and never reaches the verb.
@@ -1665,11 +1724,12 @@ pub fn shell<F: crate::FinishedBody>(
     body: &F,
     thickness: F::Scalar,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<Shelled<F::Scalar>, ShellError<F::Scalar>>
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    shell_open(body, thickness, &[], tol)
+    shell_open(body, thickness, &[], tol, allowance)
 }
 
 /// The opened hollow: [`shell`], then the designated faces re-authored
@@ -1700,11 +1760,12 @@ pub fn shell_open<F: crate::FinishedBody>(
     thickness: F::Scalar,
     open_faces: &[FaceKey],
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<Shelled<F::Scalar>, ShellError<F::Scalar>>
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    shell_open_at(body, thickness, open_faces, tol)
+    shell_open_at(body, thickness, open_faces, tol, allowance)
 }
 
 /// [`shell_open`] at its scalar: the body of the door
@@ -1716,6 +1777,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     thickness: T,
     open_faces: &[FaceKey],
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<Shelled<T>, ShellError<T>> {
     let body: &Body<T> = operand;
     let mut naming = ShellNaming::default();
@@ -1945,6 +2007,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 &moves,
                 band,
                 tol,
+                allowance,
                 false,
             ),
         };
@@ -2229,7 +2292,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             ),
             OffsetDoor::Planar | OffsetDoor::General => {
                 crate::offset_general::offset_surfaces_together_staged(
-                    &mut out, &moves, band, tol, false,
+                    &mut out, &moves, band, tol, allowance, false,
                 )
             }
         };
@@ -3997,8 +4060,8 @@ fn along<T: Decide>(
     };
     let forward = curve.carrier().clone();
     let mut found = stretch(&forward, near)?.map(|ab| (forward.clone(), ab));
+    let reversed = forward.reversed();
     if found.is_none()
-        && let Some(reversed) = forward.reversed()
         && let Some(mid) = reversed.param_near(forward.eval(near), T::zero())
     {
         found = stretch(&reversed, mid)?.map(|ab| (reversed, ab));
@@ -4280,7 +4343,7 @@ mod pcurve_finding_endings {
         let cause = geom_core::Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(crate::pcurves::PcurveJointRead::VStretch.key()),
+            predicate: Some(crate::pcurves::PcurveJointRead::VStretch.erased()),
             terminal_sliver: false,
         };
         for (finding, defect) in [
@@ -5896,7 +5959,7 @@ fn moved_walls<T: Decide>(
                             | geom::Curve3::Nurbs(_)
                             | geom::Curve3::Periodic(_) => EdgeArc::Arc(ArcPiece::along(
                                 curve.carrier(),
-                                geom::carrier_speed::speed_range(curve.carrier()).1,
+                                geom::carrier_speed::speed_sup(curve.carrier()),
                                 cover
                                     .as_ref()
                                     .and_then(|c| c.as_ref().ok())
@@ -6763,7 +6826,7 @@ mod tests {
                     end,
                     curve: EdgeArc::Arc(ArcPiece::along(
                         carrier,
-                        geom::carrier_speed::speed_range(carrier).1,
+                        geom::carrier_speed::speed_sup(carrier),
                         carrier
                             .cover_over(geom::cover::ParamWindow::new(params.0, params.1))
                             .ok()
@@ -7294,7 +7357,7 @@ mod tests {
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let stale = FaceKey::default();
         assert!(matches!(
-            shell_open(&finished("the brick", body, tol), 0.1, &[stale], tol),
+            shell_open(&finished("the brick", body, tol), 0.1, &[stale], tol, geom_core::WorkAllowance::ONE),
             Err(ShellError::OpenFaceStale { face }) if face == stale
         ));
     }
@@ -7380,7 +7443,7 @@ mod gate_reads_carried_records {
     fn the_shell_refuses_a_carried_record_its_gate_does_not_confirm() {
         let tol = Tol::witness();
         let operand = kiss_holding_a_false_record(tol);
-        match shell(&operand, 0.1, tol) {
+        match shell(&operand, 0.1, tol, geom_core::WorkAllowance::ONE) {
             Err(ShellError::NotValid { findings }) => {
                 assert!(the_false_record_alone(&findings), "{findings:?}");
             }
@@ -7403,7 +7466,7 @@ mod gate_reads_carried_records {
             .map(|(a, _)| a)
             .next()
             .expect("the fixture's face-face record");
-        match shell_open(&operand, 0.1, &[open], tol) {
+        match shell_open(&operand, 0.1, &[open], tol, geom_core::WorkAllowance::ONE) {
             Err(ShellError::Carry { refusal }) => assert!(
                 format!("{refusal:?}").starts_with("Unread { record: 1,"),
                 "{refusal:?}"
@@ -7437,10 +7500,11 @@ mod a_band_corner_names_its_face {
         let (body, vertex) = (prism.body, prism.top[0]);
         let (edge, _) = body.edges().next().unwrap();
         let source = geom_core::k_stats::decide(
-            "shell_band_corner_row",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Margin::of(0.5e-9),
             geom_core::Band::new(1e-10, 1e-9).unwrap(),
         )
+        .map_err(geom_core::Escalation::erased)
         .unwrap_err();
         let corner = ReplaceFaceError::CornerSection {
             vertex,

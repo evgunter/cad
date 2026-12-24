@@ -5,6 +5,7 @@ title: the pcurve envelope check escalates at the Interval scalar on a wide shal
 status: open
 opened: 2026-10-01
 priority: P2
+cost: M
 ---
 
 Found by PCERT's `pcert/at-rest-rows-mandatory` (pcurve rows mandatory
@@ -92,3 +93,7 @@ the enclosure of that rotation (`geom::Frame::map_scalar`), and at `f64`
 its stored axes are read as it. So the wide-arc cells' Interval envelope
 no longer carries the `u_ref·u_ref − 1` term described above; whether
 they now certify at 1e-9 is for this row's next read.
+
+## Clean-up (2026-12-24)
+
+Priced in the tracker clean-up.

@@ -309,16 +309,13 @@ fn same_circle<T: Decide>(
 ) -> Result<Option<geom_core::MarginDiag>, Indeterminate> {
     match read_identity(
         [
+            (RimWedgeRead::Radius, Margin::of(ra.radius() - rb.radius())),
             (
-                RimWedgeRead::Radius.key(),
-                Margin::of(ra.radius() - rb.radius()),
-            ),
-            (
-                RimWedgeRead::Center.key(),
+                RimWedgeRead::Center,
                 Margin::norm3(ra.center() - rb.center()),
             ),
             (
-                RimWedgeRead::AxisParallel.key(),
+                RimWedgeRead::AxisParallel,
                 // The tilt pinned at `ra`'s centre, levered at both
                 // circles' far distance from there: their union's.
                 Margin::levered(
@@ -894,7 +891,7 @@ fn locus_param<T: Decide>(locus: Locus<T>, p: Point3<T>) -> T {
         Locus::Line(line) => line.param(p),
         Locus::Rim(rim) => {
             let d = p - rim.center();
-            // atan2: awaits-6443 — topo::rim_wedge, rewritten by ONEDOOR PR 6443
+            // atan2: awaits-6443 — kindstructs/frame-azimuth-waits-on-the-frame-module
             let th = d
                 .dot(rim.axis().get().cross(rim.u_ref()))
                 .atan2(d.dot(rim.u_ref()));
@@ -998,14 +995,16 @@ fn reach_as<T: Decide>(
             };
             let cos = along.dot(tangent) / (along.norm() * tangent.norm());
             let name = match locus {
-                Locus::Rim(_) => RimWedgeRead::RimTraversal.key(),
-                Locus::Line(_) => RimWedgeRead::LineTraversal.key(),
+                Locus::Rim(_) => RimWedgeRead::RimTraversal,
+                Locus::Line(_) => RimWedgeRead::LineTraversal,
             };
             // A riding edge runs the locus one way or the other: a
             // traversal decided square to it has no direction to read.
             // question-mark: not-a-search — reach reads every arc's traversal.
             let sign: geom_core::Sign =
-                crate::validate::decide_nonzero(name, Margin::of(cos), band)?.into();
+                crate::validate::decide_nonzero(name, Margin::of(cos), band)
+                    .map_err(geom_core::Escalation::erased)?
+                    .into();
             let span = match locus {
                 Locus::Line(_) => {
                     let (u, w) = (locus_param(locus, p0), locus_param(locus, p1));
@@ -1258,7 +1257,7 @@ fn crossings<T: Decide>(
                     if maybe_nonzero(rr) {
                         let ratio = -qc / rr;
                         if maybe_not_positive(ratio.abs() - T::one()) {
-                            // atan2: awaits-6443 — topo::rim_wedge, rewritten by ONEDOOR PR 6443
+                            // atan2: awaits-6443 — kindstructs/frame-azimuth-waits-on-the-frame-module
                             let alpha = qb.atan2(qa);
                             let delta = ratio.max(-T::one()).min(T::one()).acos();
                             candidates.push(at(alpha + delta));
@@ -1290,7 +1289,7 @@ fn crossings<T: Decide>(
             let mut kept = Vec::new();
             for q in candidates {
                 let d = q - ce;
-                // atan2: awaits-6443 — topo::rim_wedge, rewritten by ONEDOOR PR 6443
+                // atan2: awaits-6443 — kindstructs/frame-azimuth-waits-on-the-frame-module
                 let ang = ae.dot(e1.cross(d)).atan2(e1.dot(d));
                 let ang = ang - tau * (ang / tau).floor();
                 if inside(ang * re) && inside((span - ang) * re) && on_locus(locus, q, band)? {
@@ -1322,7 +1321,7 @@ pub(crate) fn rides<T: Decide>(
             read_identity(
                 [t0, t1].map(|t| {
                     let off = line.distance(curve.carrier().eval(t));
-                    (RimWedgeRead::LineCollinear.key(), Margin::of(off))
+                    (RimWedgeRead::LineCollinear, Margin::of(off))
                 }),
                 band,
             )
@@ -1742,7 +1741,7 @@ mod redfirst {
             5.06 + (b.zero() + b.escalate()) * 0.5,
         );
         match rim_identity(&base, &in_band, b) {
-            Err(d) => assert_eq!(d.predicate, Some(RimWedgeRead::Radius.key())),
+            Err(d) => assert_eq!(d.predicate, Some(RimWedgeRead::Radius.erased())),
             Ok(v) => panic!("in-band must escalate, not answer {v}"),
         }
         let definite = circle([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.06 + b.escalate() * 1e6);
@@ -1763,7 +1762,7 @@ mod redfirst {
             5.06,
         );
         match rim_identity(&base, &in_band, b) {
-            Err(d) => assert_eq!(d.predicate, Some(RimWedgeRead::Center.key())),
+            Err(d) => assert_eq!(d.predicate, Some(RimWedgeRead::Center.erased())),
             Ok(v) => panic!("in-band must escalate, not answer {v}"),
         }
         let definite = circle([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.06);
@@ -2168,7 +2167,7 @@ mod arc_end_rows {
         let q = beside_the_arc_end(end, zero);
         let narrow = Band::new(zero, 1.25 * zero).unwrap();
         let is_straddle =
-            |d: &Indeterminate| d.predicate == Some(geom_brep::SpanRead::EndStraddle.key());
+            |d: &Indeterminate| d.predicate == Some(geom_brep::SpanRead::EndStraddle.erased());
         assert!(
             matches!(
                 contains((&body, cap, PairSide::First), q, narrow),
@@ -2310,7 +2309,7 @@ mod boundary_midpoint_rows {
     /// geometry's answer `clear`.
     fn assert_rows(
         got: [Result<Departure, RimUnread>; 3],
-        predicate: &str,
+        predicate: geom_core::Predicate,
         clear: Departure,
         what: &str,
     ) {
@@ -2380,7 +2379,7 @@ mod boundary_midpoint_rows {
             });
             assert_rows(
                 arc,
-                geom::CarrierRead::Gap.key(),
+                geom::CarrierRead::Gap.erased(),
                 Departure::Untouched,
                 &format!("tangent arc, theta {theta}"),
             );
@@ -2421,7 +2420,7 @@ mod boundary_midpoint_rows {
             }
             assert_rows(
                 turn,
-                ContainRead::Edge.key(),
+                ContainRead::Edge.erased(),
                 Departure::Opposite,
                 &format!("shallow corner, theta {theta}"),
             );
@@ -2482,7 +2481,7 @@ mod boundary_midpoint_rows {
                     Err(RimUnread::InBand(Indeterminate {
                         predicate: Some(read),
                         ..
-                    })) if read == RimWedgeRead::CoverOrder.key()),
+                    })) if read == RimWedgeRead::CoverOrder.erased()),
                 "theta {theta}: at the run's K the piece escalates, got {run:?}"
             );
         }
@@ -2533,7 +2532,7 @@ mod boundary_midpoint_rows {
             });
             assert_rows(
                 got,
-                geom::CarrierRead::Gap.key(),
+                geom::CarrierRead::Gap.erased(),
                 Departure::Untouched,
                 &format!("tangent circle, alpha {alpha}"),
             );

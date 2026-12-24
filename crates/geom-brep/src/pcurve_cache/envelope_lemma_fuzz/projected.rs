@@ -286,8 +286,7 @@ fn a_carrier_on_its_chart_images_exactly_at_f64_and_interval() {
 
 /// A seed whose draws hold a torus spline the `Interval` certificate
 /// reaches at ε 1e-12 only on the chart as stored: on its frame squared
-/// again ([`super::super::orthonormal_chart`]) it escalates
-/// `pcurve_envelope`.
+/// again it escalates `pcurve_envelope`.
 const EXACTNESS_WIDE_FRAME_SEED: u64 = 0xbb3d_a7f6_656d_a9e2;
 
 /// **The exactness sweep at the seed that draws the width an enclosure
@@ -1476,8 +1475,8 @@ fn a_line_near_a_ruling_certifies_and_its_envelope_dominates() {
 }
 
 /// A seed whose draws hold a line the `Interval` certificate reaches at
-/// ε 1e-12 only on the chart as stored: on its frame squared again
-/// ([`super::super::orthonormal_chart`]) it escalates `pcurve_envelope`.
+/// ε 1e-12 only on the chart as stored: on its frame squared again it
+/// escalates `pcurve_envelope`.
 const LINE_WIDE_FRAME_SEED: u64 = 0x2464_932a_c03c_aa76;
 
 /// **The line-near-a-ruling sweep at the seed that draws the width an

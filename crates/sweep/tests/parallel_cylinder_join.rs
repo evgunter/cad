@@ -873,12 +873,10 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
         let tipped = seams_on_the_walls(axis, 2.15 * zero / 3.2);
         for (op, r, _) in tipped.runs() {
             let axes_angle = matches!(
-                &r,
-                Err(e @ BooleanError::Escalated {
-                    decision: topo::BooleanDecision::CylinderAxes,
-                    diag,
-                }) if diag.predicate == Some(geom_brep::CcDecision::Parallel.key())
-                    && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
+                r.as_ref().err().and_then(|e| Some((e, e.escalated()?))),
+                Some((e, (topo::BooleanDecision::CylinderAxes, diag)))
+                    if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased())
+                        && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
             );
             assert!(
                 axes_angle || !witness && matches!(&r, Err(BooleanError::Escalated { .. })),
@@ -1026,12 +1024,10 @@ fn one_face_walls_read_their_axes_as_an_angle() {
         for (op, r, _) in tipped.runs() {
             assert!(
                 matches!(
-                    &r,
-                    Err(e @ BooleanError::Escalated {
-                        decision: topo::BooleanDecision::CylinderAxes,
-                        diag,
-                    }) if diag.predicate == Some(geom_brep::CcDecision::Parallel.key())
-                        && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
+                    r.as_ref().err().and_then(|e| Some((e, e.escalated()?))),
+                    Some((e, (topo::BooleanDecision::CylinderAxes, diag)))
+                        if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased())
+                            && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
                 ),
                 "{} | {op}: {:?}",
                 tipped.label,

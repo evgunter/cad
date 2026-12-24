@@ -109,7 +109,7 @@ fn a_turned_sliver_validates_and_measures_its_own_volume() {
                     [topo::ValidationError::Pcurve { finding }]
                         if crate::common::frame_cost::pcurve_escalates(
                             finding,
-                            geom_brep::EnvelopeRead::Envelope.key(),
+                            geom_brep::EnvelopeRead::Envelope.erased(),
                             TURNED_IN_BAND.1,
                         )
                 );

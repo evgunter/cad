@@ -109,8 +109,12 @@ pub(super) fn build_full<T: Decide + topo::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<Revolved<T, Body<T>>, RevolveError> {
-    let outer = collapse_runs(&loops[0], &classes[0], 0, band)?;
-    let runs = super::axis::analyze_contact(&outer.segs, &outer.cls, 0)?;
+    let AxisContact {
+        outer,
+        runs,
+        gaps,
+        holes,
+    } = axis_contact(frame, loops, classes, band)?;
     let (mut out, pockets) = match runs[..] {
         [] if profile::validate::is_full_turn(&outer.segs) => {
             (build_turn_lamina(frame, &outer, theta, tol)?, Vec::new())
@@ -124,27 +128,21 @@ pub(super) fn build_full<T: Decide + topo::AtRestPolicy>(
             Vec::new(),
         ),
         _ => {
-            let (filled, pockets) = gap_stretches(frame, &outer, &runs, band)?;
+            let Some((filled, pockets)) = gaps else {
+                unreachable!("several axis runs leave stretches between them")
+            };
             let wire = Wire::of(&outer, filled.start, filled.len);
             (build_wire(frame, &wire, theta, band, tol)?, pockets)
         }
     };
 
-    for (li, (segs, cls)) in loops.iter().zip(classes).enumerate().skip(1) {
-        // A hole touching the axis contradicts its validated strict
-        // containment (interior points of an `r ≥ 0` region are
-        // strictly off-axis) — reachable only through a tolerance
-        // disagreement between validation and this run; refused typed.
-        if cls.verts.iter().any(|v| v.pinned) {
-            return Err(RevolveError::HoleTouchesAxis { loop_index: li });
-        }
-        let col = collapse_runs(segs, cls, li, band)?;
+    for (li, col) in (1..).zip(holes) {
         let hole = if profile::validate::is_full_turn(&col.segs) {
             build_turn_lamina(frame, &col, theta, tol)
         } else {
             build_lamina(frame, li, &col, theta, band, tol)
         }?;
-        let n = segs.len();
+        let n = loops[li].len();
         let origin = CavityOrigin::Hole { loop_index: li };
         let grafted = insert_pocket(&mut out, hole, origin)?;
         out.bands.push(grafted.bands);
@@ -210,6 +208,54 @@ fn fill<K: Copy>(into: &mut [Option<K>], from: &[Option<K>]) {
 struct Stretch {
     start: usize,
     len: usize,
+}
+
+/// **How a profile's loops meet the axis of a full turn**, their walls'
+/// runs collapsed.
+pub(super) struct AxisContact<T: Decide> {
+    /// The outer loop, collapsed.
+    outer: Collapsed<T>,
+    /// Its maximal runs along the axis.
+    runs: Vec<AxisRun>,
+    /// The stretches between them, where there are several
+    /// ([`gap_stretches`]).
+    gaps: Option<(Stretch, Vec<Stretch>)>,
+    /// The holes, collapsed: loop `li` is `holes[li - 1]`.
+    holes: Vec<Collapsed<T>>,
+}
+
+/// [`AxisContact`], or the refusal of loops that a full turn would
+/// pinch: decided, and nothing built. [`build_full`] builds what this
+/// answers, and [`super::revolve_admits`] asks it alone.
+pub(super) fn axis_contact<T: Decide>(
+    frame: &AxisFrame<T>,
+    loops: &[Vec<SweptSeg<T>>],
+    classes: &[LoopClasses<T>],
+    band: Band,
+) -> Result<AxisContact<T>, RevolveError> {
+    let outer = collapse_runs(&loops[0], &classes[0], 0, band)?;
+    let runs = super::axis::analyze_contact(&outer.segs, &outer.cls, 0)?;
+    let gaps = (runs.len() > 1)
+        .then(|| gap_stretches(frame, &outer, &runs, band))
+        .transpose()?;
+    let holes = (loops.iter().zip(classes).enumerate().skip(1))
+        .map(|(li, (segs, cls))| {
+            // A hole touching the axis contradicts its validated strict
+            // containment (interior points of an `r ≥ 0` region are
+            // strictly off-axis) — reachable only through a tolerance
+            // disagreement between validation and this run; refused typed.
+            if cls.verts.iter().any(|v| v.pinned) {
+                return Err(RevolveError::HoleTouchesAxis { loop_index: li });
+            }
+            collapse_runs(segs, cls, li, band)
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(AxisContact {
+        outer,
+        runs,
+        gaps,
+        holes,
+    })
 }
 
 /// The stretches between a loop's axis runs (k ≥ 2), sorted by what
@@ -494,7 +540,7 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
     for (j, he) in hes.iter().enumerate() {
         let Some(f) = swept.faces[j] else { continue };
         if let WallClass::Wall {
-            kind: WallKind::Plane { outward },
+            kind: WallKind::Plane { outward, .. },
             ..
         } = cls.walls[j]
         {
@@ -910,7 +956,7 @@ fn build_wire<T: Decide + topo::AtRestPolicy>(
     let mut pole_killed = [false, false];
     for i in 0..k {
         let WallClass::Wall {
-            kind: WallKind::Plane { outward },
+            kind: WallKind::Plane { outward, .. },
             ..
         } = walls[i]
         else {

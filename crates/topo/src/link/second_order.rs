@@ -1,6 +1,7 @@
 //! **A tangent link one order down, at a ray where its first order
-//! ties** ([`super::rest::one_material`]): a cusp corner's face, which
-//! side of the shared tangent its two edges bend to ([`cusp`]); a ray
+//! ties** ([`super::rest::one_material`]): a face between two edges of one
+//! tangent (a cusp corner's, or one held inside both), which side of that
+//! tangent the two bend to ([`cusp`]); a ray
 //! where every sheet is a horn, the thorn they bound ([`thorns`]); and a
 //! ray where sheets' bounds or planes meet without an edge they share,
 //! whether the sheets part across it ([`parts`]); and two sheets on one
@@ -12,7 +13,7 @@
 //! The picture these read, the cut square to the tied ray scaled by
 //! `2/s²`, and why a sign read at the arm with the first order's residue
 //! charged ([`Reading::charged`]) is the germ's, are argued once, in
-//! `crates/topo/README.md` beside the first-order link claim. Every
+//! `crates/topo/src/link/README.md` beside the first-order link claim. Every
 //! reading here is a sign of that picture at the arm `l`, the Taylor
 //! term `Δκ·l²/2` in metres ([`Distance::departure`], `Parted`), under
 //! the K row `LinkRead::SecondOrder`. Each reads a link of the direction
@@ -31,18 +32,16 @@ use geom_brep::LeverBounds;
 use geom_core::UnitVec3;
 use geom_core::ladder::{Climb, Rung, climb_agreeing};
 
+/// A sector's fan: its wedges, each its two rays.
+type Wedges<T> = Vec<(Dir<T>, Dir<T>)>;
+
 /// A tangent link: a link of the picture of directions.
 type TangentLink<T> = Link<T, Dir<T>>;
 
 /// The side of the plane through the point of unit normal `n` that the
 /// unit direction `v` reaches at the arm `arm` ([`metric::rise_sign`]).
 fn toward<T: Decide>(arm: LeverBounds<T>, v: Vec3<T>, n: Vec3<T>, rd: Reading<T>) -> Option<Sign> {
-    metric::rise_sign(
-        (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
-        arm,
-        (v, n),
-        rd,
-    )
+    metric::rise_sign((LinkRead::Plane, LinkRead::PlaneStraddle), arm, (v, n), rd)
 }
 
 /// A plane's normal or a sheet's direction the link holds as a bare
@@ -62,7 +61,7 @@ fn parting_sign<T: Decide>(
     band: Band,
 ) -> Option<Sign> {
     metric::settle_at_arm(
-        (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
+        (LinkRead::Plane, LinkRead::PlaneStraddle),
         arm,
         |l| Distance::parting_at(u, w, n, l),
         Reading::plain(band),
@@ -81,10 +80,7 @@ fn second<T: Decide>(
     charge: impl Fn(geom_core::Lever<T>) -> Reading<T>,
 ) -> Result<Sign, metric::Refusal> {
     metric::settle_charged_at_arm(
-        (
-            LinkRead::SecondOrder.key(),
-            LinkRead::SecondOrderStraddle.key(),
-        ),
+        (LinkRead::SecondOrder, LinkRead::SecondOrderStraddle),
         arm,
         rd.band,
         |l| (Distance::departure(Departure::Parted(x), n, l), charge(l)),
@@ -158,7 +154,7 @@ pub(super) fn cusp<T: Decide>(
 /// inside its material, or a needle's outside it: the polygon then winds
 /// a third value against the two the cone's region takes, which is an
 /// overlap wherever the cone reads one material (`rest::one_material`
-/// reads that, and the argument is `crates/topo/README.md`'s). A reading
+/// reads that, and the argument is `crates/topo/src/link/README.md`'s). A reading
 /// the band leaves undecided is [`TouchUnread::InBand`]; anything else is
 /// [`crate::CurvedUnread::Unreadable`]: a horn beside a sector along its
 /// ray, a ring of two horns (no vertex off a side), a polygon not convex,
@@ -319,7 +315,7 @@ fn beside<T: Decide>(
 /// at the arm, off the plane and square to the ray in it. A point, a
 /// tangent and a curvature vector fix a circle, so the two arcs lie on one
 /// circle as the band reads it, as two lines on one ray lie on one line.
-/// The argument: `crates/topo/README.md`, beside the first-order one.
+/// The argument: `crates/topo/src/link/README.md`, beside the first-order one.
 pub(super) fn one_circle<T: Decide>(
     (qa, a): (Dir<T>, Bound<T>),
     (qc, c): (Dir<T>, Bound<T>),
@@ -593,6 +589,140 @@ fn misses<T: Decide>(
     }
 }
 
+/// **The link with each seam that another sheet runs over joined**: two
+/// sectors that share an edge, on one carrier with one sense, made one
+/// sector where a third sector on its plane reaches that edge's ray and
+/// does not end there with it. `None` where nothing joins.
+///
+/// **It infers nothing.** The two faces name one surface by its key, so
+/// about the edge they are the two sides of one curve on one smooth
+/// sheet, which a chart or an author cut there: the sheet leaves the
+/// point in the union of the two sectors, with the one plane and the one
+/// bend that each read alone. A spline is not joined: one is cut where it
+/// creases, so its two sides may be two planes.
+///
+/// **The two are at most a whole turn together**, decided ([`Place`] of
+/// `a`'s first ray in `b`: outside it, or `b`'s last). A fan is kept by its
+/// two ends, so two that wind further would be joined as the turn or less
+/// left over, and the sheets on each other there would go unread. They stay
+/// two sectors, which lie on each other.
+///
+/// Every seam could be joined so. It is where the cut may hide a pair
+/// ([`lenses`]): another sheet on the plane reaches the edge's ray, holding
+/// it inside or ending there by an edge of its own, an arc that only leaves
+/// along it. Where that sheet ends there on the same edge or on one line
+/// with it ([`Bound::kept_with`]), the cut is where the two sheets meet (a
+/// crescent's cusp line), and it stays.
+///
+/// Two sectors cut along two edges join along one of them, and the other
+/// stays their one bound, at both ends of a whole turn.
+///
+/// The joined fan is cut afresh from its two ends, as a corner's is
+/// ([`super::corner_fan`]), so a sheet has one fan whichever seams cut it and
+/// in whatever order the link lists its faces.
+///
+/// Joining is sound at every seam of at most a whole turn, so a reading in
+/// band decides only whether a pair is found: one that places no sheet on
+/// the ray joins nothing for it, and the link refuses as it did.
+pub(super) fn joined<T: Decide>(link: &TangentLink<T>, rd: Reading<T>) -> Option<TangentLink<T>> {
+    let p = link.cone.p;
+    let parts = |sectors: &[Sector<T, Dir<T>>],
+                 faces: &[LinkFace<T>]|
+     -> Option<([usize; 2], Wedges<T>)> {
+        let tangent = |k: usize| faces[k].tangent.and_then(|t| Some((t.carrier?, t.bounds?)));
+        let ends = |k: usize| Some((sectors[k].wedges.first()?.0, sectors[k].wedges.last()?.1));
+        let on =
+            |k: usize, q: Dir<T>, r: Dir<T>| super::on_ray(p, sectors[k].outward, q, r, rd.into());
+        // Whether sector `k` ends on the ray `r` as `edge` does.
+        let meets = |k: usize, r: Dir<T>, edge: Bound<T>| {
+            let tags = faces[k].tangent.and_then(|t| t.bounds);
+            tags.zip(ends(k)).is_some_and(|([x, y], (q, w))| {
+                (x.kept_with(edge) && on(k, q, r)) || (y.kept_with(edge) && on(k, w, r))
+            })
+        };
+        // The fan of `a` and then `b`, which meet on the ray `r`, where the
+        // two are decided at most a whole turn: `a`'s first ray lies outside
+        // `b`, or on its last and not on `r`.
+        let fan = |a: usize, b: usize, r: Dir<T>| -> Option<Wedges<T>> {
+            let ((x, _), (_, y)) = (ends(a)?, ends(b)?);
+            let m = sectors[a].outward;
+            let off = |q: Dir<T>| {
+                matches!(
+                    Picture::turn(r, p, m, q, rd.into()).ok(),
+                    Some(Sign::Positive | Sign::Negative)
+                ) || Picture::ahead(r, p, q, rd.into()).ok() == Some(Sign::Negative)
+            };
+            let whole = match sectors[b].place(p, x, rd.into()).ok()? {
+                Place::Outside => false,
+                Place::Bound if on(b, y, x) && off(x) => true,
+                Place::Bound | Place::Inside => return None,
+            };
+            // A whole turn is one from `x`, no cusp: no bend is read.
+            let none = Vec3::zero();
+            let cut = super::corner_fan(sectors[a].apex, m, (x, y), [none; 2], whole, rd.band);
+            let Ok(super::CornerTurn::Fan(mut wedges)) = cut else {
+                return None;
+            };
+            if let Some(last) = wedges.last_mut() {
+                last.1 = y;
+            }
+            Some(wedges)
+        };
+        let n = sectors.len();
+        (0..n)
+            .flat_map(|a| (0..n).map(move |b| [a, b]))
+            .find_map(|[a, b]| {
+                let (Some((ka, [_, out])), Some((kb, [back, _])), Some((_, r)), Some((q, _))) =
+                    (tangent(a), tangent(b), ends(a), ends(b))
+                else {
+                    return None;
+                };
+                let spline = matches!(
+                    faces[a].surface,
+                    geom::Surface::Nurbs(_) | geom::Surface::Approx(_)
+                );
+                let third = |k: &usize| *k != a && *k != b;
+                let seam = a != b
+                    && ka == kb
+                    && !spline
+                    && faces[a].sense == faces[b].sense
+                    && out.edge == back.edge
+                    && on(a, r, q)
+                    && (0..n).filter(third).all(|k| !meets(k, r, out))
+                    && (0..n).filter(third).any(|k| {
+                        link.cone.side(&sectors[k], r, rd.into()) == Some(Sign::Zero)
+                            && matches!(
+                                sectors[k].place(p, r, rd.into()),
+                                Ok(Place::Inside | Place::Bound)
+                            )
+                    });
+                seam.then(|| fan(a, b, r)).flatten().map(|f| ([a, b], f))
+            })
+    };
+    let (mut sectors, mut faces) = (link.cone.sectors.clone(), link.faces.clone());
+    while let Some(([a, b], wedges)) = parts(&sectors, &faces) {
+        let end = faces[b].tangent.and_then(|t| t.bounds);
+        sectors[a].wedges = wedges;
+        if let (Some(t), Some([_, end])) = (&mut faces[a].tangent, end)
+            && let Some([_, last]) = &mut t.bounds
+        {
+            *last = end;
+        }
+        sectors.remove(b);
+        faces.remove(b);
+    }
+    (sectors.len() < link.cone.sectors.len()).then(|| Link {
+        cone: super::Cone {
+            sectors,
+            ..link.cone
+        },
+        faces,
+        horns: link.horns.clone(),
+        lobes: Vec::new(),
+        ball: (),
+    })
+}
+
 /// What a lens or a lune holds between its two sheets ([`lenses`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Lens {
@@ -604,7 +734,7 @@ pub(super) enum Lens {
 
 /// **The link's lenses and lunes, one order down**: pairs of sectors on
 /// one wedge `W`, `W` the whole of one of them, `j`, and the first or
-/// last wedge of the other, `i`, taken the other way round (or anywhere
+/// last part of the other, `i`, taken the other way round (or anywhere
 /// on `i` where it is a planar face's whole plane, [`along_a_line`]),
 /// each end of `W` closing ([`Close`]), and not both planes (two planes
 /// on each other are a slit, [`super::rest::one_material`]'s to refuse).
@@ -614,7 +744,7 @@ pub(super) enum Lens {
 /// read refuses as [`kind`] says; a sector in two pairs is
 /// [`crate::CurvedUnread::Unreadable`]; a pair whose ends do not close is
 /// none, and its sheets stay on each other. The argument:
-/// `crates/topo/README.md`, beside the first-order one.
+/// `crates/topo/src/link/README.md`, beside the first-order one.
 pub(super) fn lenses<T: Decide>(
     link: &TangentLink<T>,
     rd: Reading<T>,
@@ -667,7 +797,7 @@ enum Close {
     /// Both bounded there by the two edges of the horn with this index,
     /// which spans the gap between the sheets.
     Cap(usize),
-    /// `i` runs on past the end, which is a ray of its fan.
+    /// `i` runs on past the end, a direction inside its fan ([`held`]).
     Mouth,
     /// `j` is bounded there by a line edge lying in the planar face `i`'s
     /// plane, `i` running on past it ([`along_a_line`]): both faces hold
@@ -677,8 +807,8 @@ enum Close {
 
 /// **The pair `(i, j)` on one wedge** ([`lenses`]): `None` where it is no
 /// candidate — `j` not one wedge, `W`, `i` not holding `W` on its plane
-/// the other way round as its first or last wedge, both planes, or an
-/// end that does not close ([`Close`]); `Some(Err)` where it is one and
+/// the other way round from one of its bounds ([`held`]), both planes, or
+/// an end that does not close ([`Close`]); `Some(Err)` where it is one and
 /// does not read ([`kind`]).
 fn pair<T: Decide>(
     link: &TangentLink<T>,
@@ -699,20 +829,19 @@ fn pair<T: Decide>(
     let Some([i0, i1]) = ti.bounds else {
         return along_a_line(link, [i, j], ti, (c, d), [j0, j1], rd);
     };
-    // `j`'s two rays on two of `i`'s, on `i`'s plane, the other way round:
-    // the two sectors lie on one plane, turned over, so their outward
-    // normals are opposed.
-    let along = |(a, b): (Dir<T>, Dir<T>)| {
-        super::on_ray(p, s.outward, a, d, rd.into()) && super::on_ray(p, s.outward, b, c, rd.into())
+    // `W` on `i`'s plane the other way round, one end of it on `i`'s bound
+    // and the other on its bound or inside its fan.
+    let held = match held(link, i, (c, d), rd)? {
+        Ok(held) => held,
+        Err(why) => return Some(Err(why)),
     };
-    let (&first, &last) = (s.wedges.first()?, s.wedges.last()?);
-    let at_first = along(first);
-    if !at_first && !along(last) {
-        return None;
-    }
-    // `W` as `i` holds it, from its ray at `d` to its ray at `c`.
-    let (x, y) = if at_first { first } else { last };
-    let only = s.wedges.len() == 1;
+    // `i`'s rays at `d` and `c`, its own edge at each it is bounded at, and
+    // the rest of it, bounded where it was cut by `j`'s edge.
+    let ([x, y], [at_d, at_c], rest) = match held {
+        Held::Whole(rays) => (rays, [Some(i0), Some(i1)], None),
+        Held::First { rays, rest } => (rays, [Some(i0), None], Some((rest, [j0, i1]))),
+        Held::Last { rays, rest } => (rays, [None, Some(i1)], Some((rest, [i0, j1]))),
+    };
     // A horn's two edges leave its vertex along one ray (`corner_fan`'s
     // cusp), so its edge out is read on the ray and stands for both.
     let close = |ei: Option<Bound<T>>, ej: Bound<T>, ray: Dir<T>| match ei {
@@ -731,22 +860,81 @@ fn pair<T: Decide>(
             })
             .map(Close::Cap),
     };
-    let at_d = close(at_first.then_some(i0), j1, x)?;
-    let at_y = close((!at_first || only).then_some(i1), j0, y)?;
-    let ends = [(y, at_y), (x, at_d)];
-    let rest = ends
-        .iter()
-        .any(|(_, e)| matches!(e, Close::Mouth))
-        .then(|| {
-            let n = s.wedges.len();
-            let (wedges, bounds) = if at_first {
-                (s.wedges[1..].to_vec(), [j0, i1])
-            } else {
-                (s.wedges[..n - 1].to_vec(), [i0, j1])
-            };
-            less_wedge(link, i, ti, wedges, bounds)
-        });
+    let ends = [(y, close(at_c, j0, y)?), (x, close(at_d, j1, x)?)];
+    let rest = rest.map(|(wedges, bounds)| less_wedge(link, i, ti, wedges, bounds));
     Some(one_wedge(link, [i, j], (c, d), ends, rest, rd))
+}
+
+/// **Where sector `i`'s fan holds a pair's wedge `W`** ([`held`]), with
+/// `i`'s rays at `W`'s two ends, `W` running counterclockwise about `i`'s
+/// normal from the first to the second, and `i`'s fan past `W`.
+enum Held<T: Decide> {
+    /// `W` is all of it.
+    Whole([Dir<T>; 2]),
+    /// `W` is its first part, from its first ray.
+    First {
+        rays: [Dir<T>; 2],
+        rest: Vec<(Dir<T>, Dir<T>)>,
+    },
+    /// `W` is its last part, up to its last ray.
+    Last {
+        rays: [Dir<T>; 2],
+        rest: Vec<(Dir<T>, Dir<T>)>,
+    },
+}
+
+/// **The wedge `W` from `c` to `d` of another sector, held by sector
+/// `i`'s fan the other way round** ([`pair`]): from `d` to `c` about `i`'s
+/// normal, so the two normals are opposed, with one end on `i`'s bound on
+/// its side and the other on its other bound or inside the fan. A ray
+/// inside the fan is a direction of `i`'s plane like any other: `i` is cut
+/// there ([`Link::cut_at`]) whichever rays its fan was drawn with. `None`
+/// where `i` holds no such wedge; one whose cut is in band is
+/// [`TouchUnread::InBand`].
+fn held<T: Decide>(
+    link: &TangentLink<T>,
+    i: usize,
+    (c, d): (Dir<T>, Dir<T>),
+    rd: Reading<T>,
+) -> Option<Result<Held<T>, TouchUnread>> {
+    let p = link.cone.p;
+    let s = &link.cone.sectors[i];
+    let (&(first, _), &(_, last)) = (s.wedges.first()?, s.wedges.last()?);
+    let on = |q: Dir<T>, x: Dir<T>| super::on_ray(p, s.outward, q, x, rd.into());
+    if Picture::turn(d, p, s.outward, c, rd.into()).ok() != Some(Sign::Positive) {
+        return None;
+    }
+    // The fan's two parts at `q`, a ray inside it, with `i`'s ray there.
+    let parted = |q: Dir<T>| {
+        for (k, &(a, b)) in s.wedges.iter().enumerate() {
+            let (before, after) = (&s.wedges[..k], &s.wedges[k + 1..]);
+            if on(b, q) {
+                return Some(Ok((b, s.wedges[..=k].to_vec(), after.to_vec())));
+            }
+            match link.cut_at(s, (a, b), q, rd) {
+                Ok(None) => {}
+                Ok(Some(r)) => {
+                    let before = before.iter().copied().chain([(a, r)]).collect();
+                    let after = [(r, b)].into_iter().chain(after.iter().copied()).collect();
+                    return Some(Ok((r, before, after)));
+                }
+                Err(why) => return Some(Err(why)),
+            }
+        }
+        None
+    };
+    match (on(first, d), on(last, c)) {
+        (true, true) => Some(Ok(Held::Whole([first, last]))),
+        (true, false) => Some(parted(c)?.map(|(y, _, rest)| Held::First {
+            rays: [first, y],
+            rest,
+        })),
+        (false, true) => Some(parted(d)?.map(|(x, rest, _)| Held::Last {
+            rays: [x, last],
+            rest,
+        })),
+        (false, false) => None,
+    }
 }
 
 /// **Sector `i` less a pair's wedge**, as the remainder holds it
@@ -816,7 +1004,7 @@ fn one_wedge<T: Decide>(
 /// ([`crate::CurvedUnread::Unreadable`]; a reading in band,
 /// [`TouchUnread::InBand`]). The remainder's sector is `i` less the
 /// wedge, the rest of its turn, bounded by `j`'s edges. The argument:
-/// `crates/topo/README.md`, beside the lune's.
+/// `crates/topo/src/link/README.md`, beside the lune's.
 fn along_a_line<T: Decide>(
     link: &TangentLink<T>,
     [i, j]: [usize; 2],
@@ -901,7 +1089,7 @@ fn developable<T: Decide>(link: &TangentLink<T>, k: usize) -> bool {
 /// undecided is [`TouchUnread::InBand`]; any other reading that does not
 /// hold, or a face with no certified bend, is
 /// [`crate::CurvedUnread::Unreadable`].
-/// The argument: `crates/topo/README.md`, beside the first-order one.
+/// The argument: `crates/topo/src/link/README.md`, beside the first-order one.
 fn kind<T: Decide>(
     link: &TangentLink<T>,
     [i, j]: [usize; 2],

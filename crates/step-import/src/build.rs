@@ -16,7 +16,8 @@
 //! 2. **Carriers.** Each description's carrier is constructed at the run's
 //!    ε: the section nearest the printed carrier ([`topo::section_near`],
 //!    the pair section for the pairs it serves), the tangent locus
-//!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`]),
+//!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`],
+//!    [`geom_brep::shared_section_circle`]),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
 //!    seam generator. The printed carrier is then read on the built one
 //!    over its trim ([`description_gap`]): certified by locus where an arm
@@ -46,7 +47,7 @@ use geom_core::k_stats::decide;
 use geom_core::{Margin, Point3, Sign, Tol, Vec3};
 
 use crate::entities::{EdgeSpec, FaceSpec, SolidSpec, SurfaceRecord};
-use crate::error::{BuiltEntity, StepImportError};
+use crate::error::{BuildQuestion, BuiltEntity, StepImportError};
 use crate::interpret::Reading;
 use crate::interpret::{FileBand, Read};
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
@@ -70,6 +71,9 @@ pub(crate) enum Description {
     Intersection,
     /// The tangential contact of the two surfaces.
     Tangent,
+    /// The section circle two tube walls share, a row of both their
+    /// charts ([`geom_brep::shared_section_circle`]).
+    SharedRow,
     /// A spline wall's iso, a boundary column or row or an interior row
     /// a plane holds ([`level_iso`]): its chart image on the built
     /// carrier's parameter.
@@ -246,7 +250,7 @@ enum Running {
         len: f64,
     },
     /// The carrier is the iso run back, reflected through 0
-    /// (`geom_brep::reversed_column`): `−t`, exactly.
+    /// (`geom::NurbsCurve3::reversed`): `−t`, exactly.
     Mirror,
 }
 
@@ -484,18 +488,36 @@ fn not_yet(
 
 /// The build's escalation at the run's band, for edge `id`.
 fn escalated(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
-    escalated_at(file, (BuiltEntity::Edge, id), source)
+    escalated_at(
+        file,
+        (BuiltEntity::Edge, id),
+        BuildQuestion::Meeting,
+        source,
+    )
 }
 
-/// [`escalated`] for an entity of either kind.
+/// The escalation at the run's band of a reading that edge `id`'s
+/// surfaces, tangent at the file's, touch along it.
+fn untouched(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
+    escalated_at(
+        file,
+        (BuiltEntity::Edge, id),
+        BuildQuestion::Tangency,
+        source,
+    )
+}
+
+/// The build's escalation of `question` for an entity of either kind.
 fn escalated_at(
     file: FileBand,
     (entity, id): (BuiltEntity, u64),
+    question: BuildQuestion,
     source: geom_core::Indeterminate,
 ) -> StepImportError {
     StepImportError::BuildEscalated {
         entity,
         id,
+        question,
         source,
         file: geom_core::FileCoincidence::new(file.eps_in()),
     }
@@ -652,37 +674,83 @@ fn read_section(
     band: geom_core::Band,
 ) -> Result<Result<Curve3<f64>, topo::SectionVerdict>, geom_core::Indeterminate> {
     // Two planes meet in one line, which the section anchors at the plane
-    // across it through its seed's middle: seeded at the printed edge's
-    // middle along the printed direction, the anchor is that middle's foot
-    // on the line, so it stands where the edge is. Which line it is, the
-    // two planes alone fix: the printed digits choose its sense and slide
-    // the anchor along it.
+    // across it through its seed's middle: seeded at the world origin
+    // along the printed direction, the anchor is the line's own point
+    // nearest the origin, which the two planes alone fix, so the line's
+    // construction reads no digit the file printed but its sense
+    // ([`anchored_by_its_surfaces`]).
     let canonical;
-    let seed = if plane_normals(sa, sb).is_some() {
-        let middle = geom::mid_param(spec.t0, spec.t1);
+    let planes = plane_normals(sa, sb).is_some();
+    let seed = if planes {
         // A printed line's own direction, which its import adopted
         // (`unit_direction`); another carrier's tangent squared, its sense
         // all the seed reads.
         let dir = match &spec.carrier {
             Curve3::Line(line) => line.dir,
-            other => geom_core::UnitVec3::squared(other.deriv(middle)),
+            other => geom_core::UnitVec3::squared(other.deriv(geom::mid_param(spec.t0, spec.t1))),
         };
         canonical = Curve3::Line(geom::Line {
-            origin: spec.carrier.eval(middle),
+            origin: Point3::origin(),
             dir,
         });
         (&canonical, (0.0, 0.0))
     } else {
         (&spec.carrier, (spec.t0, spec.t1))
     };
-    topo::section_near(
+    let section = topo::section_near(
         Some(topo::SectionLane::f64()),
         (sa, sb),
         seed,
         region,
         extent,
         band,
-    )
+    )?;
+    Ok(section.map(|carrier| match carrier {
+        Curve3::Line(line) if planes => Curve3::Line(anchored_by_its_surfaces(line)),
+        carrier => carrier,
+    }))
+}
+
+/// **A line its surfaces state, stored in the session box**: `line` as it
+/// is where the box holds its origin, and otherwise from its point nearest
+/// the world's origin, of those the box holds. The session-box door asks a
+/// line's stored point ([`geom_brep::session_box::stored_past_reach`]), and
+/// a slender cone's apex, a cylinder's stated axis point or the point
+/// nearest the origin of a line past a corner can stand outside the box
+/// while the edge is in it; a line with an edge in the box has a point
+/// there.
+///
+/// It reads the line alone, never where the edge's printed carrier or its
+/// vertices stand: the export prints the anchor, and one computed from a
+/// printed anchor or from a vertex built on the line moves by a rounding
+/// at each round trip. The box is one box at every ε, so the anchor is too.
+fn anchored_by_its_surfaces(line: geom::Line<f64>) -> geom::Line<f64> {
+    const E: f64 = geom_core::tolerance::SESSION_BOX_EXTENT;
+    let (o, d) = (line.origin, line.dir.get());
+    let axes = [(o.x, d.x), (o.y, d.y), (o.z, d.z)];
+    if axes.iter().all(|(at, _)| at.abs() <= E) {
+        return line;
+    }
+    // The parameters at which every coordinate is in the box.
+    let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+    for (at, rate) in axes {
+        if rate != 0.0 {
+            let (a, b) = ((-E - at) / rate, (E - at) / rate);
+            lo = lo.max(a.min(b));
+            hi = hi.min(a.max(b));
+        } else if at.abs() > E {
+            return line;
+        }
+    }
+    // A line that misses the box has no point to store there.
+    if lo > hi {
+        return line;
+    }
+    let nearest = (Point3::origin() - o).dot(d);
+    geom::Line {
+        origin: o + d * nearest.clamp(lo, hi),
+        dir: line.dir,
+    }
 }
 
 /// A spline wall in the pair: the plane × wall or wall × wall section,
@@ -1016,7 +1084,7 @@ fn served_pair(
             .ok()
             .and_then(|carried| match carried.site(mid, file.band()) {
                 Ok(geom_brep::SiteReading::OnArc(foot)) => {
-                    Some(carried.components()[foot.component].carrier.clone())
+                    Some(carried.components()[foot.component].carrier().clone())
                 }
                 Ok(geom_brep::SiteReading::AtNode(_)) | Err(_) => None,
             });
@@ -1040,7 +1108,7 @@ fn served_pair(
                 let nearest = carried
                     .components()
                     .iter()
-                    .map(|c| gap_to(&c.carrier, mid))
+                    .map(|c| gap_to(c.carrier(), mid))
                     .fold(f64::INFINITY, f64::min);
                 file.agree_at(id, Reading::EdgeOnDescription, nearest)?;
                 unbuilt(
@@ -1068,10 +1136,12 @@ fn served_pair(
 }
 
 /// A tangency read at the file band: the tangent locus at the run, a
-/// ruling of a plane and a cylinder or of two parallel cylinders, or the
-/// parallel of a coaxial pair. A pair the run reads apart where the file
-/// reads it tangent is one the snap catalogue (`crate::snap`), run before
-/// this, has no construction for.
+/// ruling of a plane and a cylinder or of two parallel cylinders, the
+/// parallel of a coaxial pair, or the section circle two legs of a pipe
+/// share. No pair is of the last two kinds at once
+/// ([`geom_brep::shared_section_circle`]). A pair the run reads apart
+/// where the file reads it tangent is one the snap catalogue
+/// (`crate::snap`), run before this, has no construction for.
 fn tangent(
     id: u64,
     spec: &EdgeSpec,
@@ -1080,9 +1150,11 @@ fn tangent(
     extent: geom_brep::LeverBounds<f64>,
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Chosen, StepImportError> {
-    let locus = if geom_brep::tangent_locus_kinds(sa.kind(), sb.kind()) {
+    let (description, locus) = if geom_brep::tangent_locus_kinds(sa.kind(), sb.kind()) {
         match geom_brep::tangent_locus(sa, sb, region.ball(), eps_band) {
-            Ok(geom_brep::TangentLocus::Line { line, .. }) => Curve3::Line(line),
+            Ok(geom_brep::TangentLocus::Line { line, .. }) => {
+                (Description::Tangent, Curve3::Line(line))
+            }
             Err(geom_brep::TangentLocusError::NotTangent { .. }) => {
                 return Err(unbuilt(
                     file,
@@ -1095,7 +1167,7 @@ fn tangent(
                 ));
             }
             Err(geom_brep::TangentLocusError::Escalated(source)) => {
-                return Err(escalated(file, id, source));
+                return Err(untouched(file, id, source));
             }
             Err(geom_brep::TangentLocusError::Unsupported { what }) => {
                 return Err(unbuilt(
@@ -1112,15 +1184,19 @@ fn tangent(
         // pose: from above. A plane the file read tangent along a parallel
         // stands normal to that axis, where the row is Positive at any
         // extent past the band, so no import's outcome turns on the bound.
-        let coaxial = |band| match geom_brep::coaxial_tangent_circle(sa, sb, extent.above(), band) {
-            Ok(circle) => Ok(circle),
+        let circle_at = |band| match geom_brep::coaxial_tangent_circle(sa, sb, extent.above(), band)
+        {
+            Ok(Some(circle)) => Ok(Some((Description::Tangent, circle))),
+            Ok(None) => geom_brep::shared_section_circle(sa, sb, band)
+                .map(|circle| circle.map(|circle| (Description::SharedRow, circle)))
+                .map_err(Err),
             Err(geom_brep::SectionError::Escalated(source)) => Err(Err(source)),
             Err(e) => Err(Ok(e)),
         };
-        match coaxial(eps_band) {
-            Ok(Some(circle)) => circle,
+        match circle_at(eps_band) {
+            Ok(Some(found)) => found,
             Ok(None) => {
-                let at_file = match coaxial(file.band()) {
+                let at_file = match circle_at(file.band()) {
                     Ok(circle) => circle.is_some(),
                     Err(Err(source)) => return Err(ambiguous(id, &source, file)),
                     Err(Ok(_)) => false,
@@ -1128,10 +1204,19 @@ fn tangent(
                 let (what, lane) = if at_file {
                     (
                         format!(
-                            "{} read coaxial and tangent at the file's band and not at the run's",
+                            "{} read tangent along a circle at the file's band and not at the run's",
                             pair_names(sa, sb)
                         ),
                         crate::snap::UNCATALOGUED_LANE,
+                    )
+                } else if tubes(sa, sb) {
+                    (
+                        format!(
+                            "a tangency of {} along no circle of theirs (they read neither as \
+                             tangent about one axis nor as sharing a section circle)",
+                            pair_names(sa, sb)
+                        ),
+                        TANGENT_LANE,
                     )
                 } else {
                     (
@@ -1144,7 +1229,7 @@ fn tangent(
                 };
                 return Err(unbuilt(file, id, what, lane));
             }
-            Err(Err(source)) => return Err(escalated(file, id, source)),
+            Err(Err(source)) => return Err(untouched(file, id, source)),
             Err(Ok(e)) => {
                 return Err(unbuilt(
                     file,
@@ -1157,7 +1242,19 @@ fn tangent(
     };
     let carrier = running_with(id, locus, spec, file)?;
     on_description(id, spec, &carrier, file)?;
-    Ok(Chosen::built(Description::Tangent, carrier))
+    Ok(Chosen::built(description, carrier))
+}
+
+/// Whether [`geom_brep::shared_section_circle`] reads the pair: two ring
+/// tori, or one and a cylinder.
+fn tubes(a: &Surface<f64>, b: &Surface<f64>) -> bool {
+    matches!(
+        (a, b),
+        (
+            Surface::Torus { .. },
+            Surface::Torus { .. } | Surface::Cylinder { .. }
+        ) | (Surface::Cylinder { .. }, Surface::Torus { .. })
+    )
 }
 
 /// **One surface record on both sides** (a closed spline patch's seam is
@@ -1310,10 +1407,10 @@ fn deferred_carrier(
 /// station's cosine underflows, or a torus's past the floats) is not
 /// offered: it is no curve.
 ///
-/// A line is held at `p`'s foot on it, written as `p` less its residual:
-/// a file may place a cylinder's axis point, and a slender cone's apex,
-/// far from the wall, where the line's origin would be a long stored
-/// length and the walk back would round at that length.
+/// A ruling is held at the point the surface states, the cylinder's axis
+/// point moved out to the wall or the cone's apex, or in the session box
+/// where that is outside it ([`anchored_by_its_surfaces`]): `p` gives its azimuth
+/// and no part of its anchor.
 fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>> {
     let Some(frame) = surface.frame() else {
         return Vec::new();
@@ -1326,22 +1423,25 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
         return Vec::new();
     };
     match *surface {
-        Surface::Cylinder { radius, .. } => {
+        Surface::Cylinder { frame, radius, .. } => {
+            let origin = frame.origin() + radial * radius.get();
             // A direction not unit to rounding has no generator to offer.
             geom_core::UnitVec3::stated(axis)
-                .map(|axis| Curve3::line(p + radial * (radius.get() - rho), axis))
+                .map(|dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir })))
                 .into_iter()
                 .collect()
         }
-        Surface::Cone { half_angle, .. } => {
+        Surface::Cone {
+            frame, half_angle, ..
+        } => {
+            let origin = frame.origin();
             // The ruling from the apex to `p`: along `+axis` on the nappe
             // that opens that way, against it on the mirror nappe (the
             // kernel's cone is the complete double-nappe locus).
             let (s, c) = half_angle.sin_cos();
             let c = if along < 0.0 { -c } else { c };
-            let foot = p - (radial * c - axis * s) * (rho * c - along * s);
             geom_core::UnitVec3::stated(axis * c + radial * s)
-                .map(|ruling| Curve3::line(foot, ruling))
+                .map(|dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir })))
                 .into_iter()
                 .collect()
         }
@@ -1443,10 +1543,7 @@ fn running_with(
     let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
     match decide(Reading::BuiltSense, Margin::of(cosine), file.band()) {
         Ok(Sign::Positive) => Ok(built),
-        Ok(Sign::Negative) => built.reversed().ok_or(StepImportError::Topology {
-            id,
-            what: "internal: a built carrier that does not reverse",
-        }),
+        Ok(Sign::Negative) => Ok(built.reversed()),
         Ok(Sign::Zero) | Err(_) => {
             Err(file.refused(id, file.ambiguous(Reading::BuiltSense, cosine)))
         }
@@ -1845,7 +1942,7 @@ fn runs_along(iso: &geom::NurbsCurve3<f64>, spec: &EdgeSpec, file: FileBand) -> 
 
 /// **A wall's boundary column or row as the edge's carrier**, on the
 /// column's own parameter where the edge runs with it, or on the column
-/// run back (`geom_brep::reversed_column`), whose parameter `t` is the
+/// run back (`geom::NurbsCurve3::reversed`), whose parameter `t` is the
 /// wall's running coordinate `−t` ([`Running::Mirror`]), where the edge
 /// runs against it. The one home of that choice for every rung that
 /// carries an edge on a column (the iso rung, a cap's rim). `None` where
@@ -1858,7 +1955,7 @@ fn column_carrier(
     if runs_along(&iso, spec, file) {
         return Some((iso, Running::Own));
     }
-    let back = geom_brep::reversed_column(&iso);
+    let back = iso.reversed();
     runs_along(&back, spec, file).then_some((back, Running::Mirror))
 }
 
@@ -2311,13 +2408,10 @@ fn build_vertices(
             let fixed = match rooted(solid, sides, chosen, (edges, faces), printed, eps_band) {
                 Ok(Rooted::At(point)) => Some(point),
                 Ok(Rooted::Unfixed) => singular_point(solid, faces, printed, file)?,
+                // What the reading contradicts is built from the file, so
+                // the vertex's record is what is reported.
                 Ok(Rooted::Fault(what)) => {
-                    return Err(not_yet(
-                        file,
-                        (BuiltEntity::Vertex, v),
-                        format!("a vertex its description fixes: {what}"),
-                        ROOT_LANE,
-                    ));
+                    return Err(StepImportError::Topology { id: v, what });
                 }
                 Ok(Rooted::Unsupported(what)) => {
                     match singular_point(solid, faces, printed, file)? {
@@ -2332,7 +2426,14 @@ fn build_vertices(
                         }
                     }
                 }
-                Err(source) => return Err(escalated_at(file, (BuiltEntity::Vertex, v), source)),
+                Err(source) => {
+                    return Err(escalated_at(
+                        file,
+                        (BuiltEntity::Vertex, v),
+                        BuildQuestion::Meeting,
+                        source,
+                    ));
+                }
             };
             if let Some(point) = fixed {
                 place(v, point, &mut built, moves)?;
@@ -2503,8 +2604,9 @@ enum Rooted {
     /// root (a surface with no normal where it is sought among them): the
     /// vertex is fixed by a construction the kernel does not have.
     Unsupported(String),
-    /// A construction met a kernel fault: nothing decided reads past it.
-    Fault(String),
+    /// A construction's reading contradicts itself, in words: nothing
+    /// decided reads past it.
+    Fault(&'static str),
 }
 
 /// The first root, in edge then face order, of a face's surface along a
@@ -2602,8 +2704,9 @@ fn rooted(
 enum RootRead {
     /// A definite root: the vertex.
     At(Point3<f64>),
-    /// A kernel fault: nothing decided reads past it.
-    Fault(String),
+    /// A reading that contradicts itself, in words: nothing decided reads
+    /// past it.
+    Fault(&'static str),
     /// The construction does not fix the vertex here, in words: it does
     /// not solve this root, or its reading did not run to an answer or
     /// keep the crossing it found.
@@ -2628,7 +2731,7 @@ fn root_read(
     use topo::CornerVerdict as C;
     match answer {
         Ok(Ok(point)) => RootRead::At(point),
-        Ok(Err(C::Fault { what })) => RootRead::Fault(format!("{}: a kernel fault: {what}", at())),
+        Ok(Err(C::Fault { what })) => RootRead::Fault(what),
         Ok(Err(C::Unsupported { what })) => RootRead::Unsupported(format!("{}: {what}", at())),
         Ok(Err(verdict @ (C::Unread { .. } | C::Unstored { .. }))) => {
             RootRead::Unsupported(format!("{}: {verdict}", at()))
@@ -3009,7 +3112,7 @@ mod tests {
         .erased();
         let read = |v: C<f64>| root_read(Ok(Err(v)), at);
         assert!(
-            matches!(read(C::Fault { what: "x" }), RootRead::Fault(w) if w.contains("kernel fault")),
+            matches!(read(C::Fault { what: "x" }), RootRead::Fault("x")),
             "a fault fails loud"
         );
         let unread = C::Unread {
@@ -3862,9 +3965,48 @@ mod tests {
         );
     }
 
+    /// **A line is stored in the session box where the box holds a point
+    /// of it, and as stated otherwise**: bit for bit where its origin is
+    /// in the box; where it is outside, at the line's point nearest the
+    /// world's origin, or at the face of the box where that is outside too;
+    /// as stated where the line passes the box by, askew or along an axis. *Breaks if* the anchor of a line stated in the box
+    /// moves, or a far one is left outside.
+    #[test]
+    fn a_line_is_held_in_the_box_where_the_box_holds_a_point_of_it() {
+        let line = |o: [f64; 3], d: [f64; 3]| geom::Line {
+            origin: Point3::new(o[0], o[1], o[2]),
+            dir: geom_core::UnitVec3::squared(Vec3::new(d[0], d[1], d[2])),
+        };
+        let sig = |l: geom::Line<f64>| carrier_sig(&Curve3::Line(l));
+        let held = |l: geom::Line<f64>| {
+            let h = anchored_by_its_surfaces(l);
+            assert_eq!(carrier_sig(&Curve3::line(l.origin, h.dir)), sig(l));
+            h
+        };
+        for stated in [
+            line([1.0, 2.0, 3.0], [0.3, -0.4, 0.5]),
+            line([1000.0, -1000.0, 0.0], [1.0, 1.0, 0.0]),
+            line([1200.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            line([1500.0, 1500.0, 0.0], [1.0, -1.0, 0.0]),
+        ] {
+            assert_eq!(sig(held(stated)), sig(stated), "as stated: {stated:?}");
+        }
+        for (o, d, want) in [
+            ([0.0, 3.0, -5000.0], [0.0, 0.0, 1.0], [0.0, 3.0, 0.0]),
+            ([0.0, 3.0, 5000.0], [0.0, 0.0, 1.0], [0.0, 3.0, 0.0]),
+            ([1300.0, 600.0, 0.0], [1.0, -1.0, 0.0], [950.0, 950.0, 0.0]),
+            // Nearest the origin at (1080, 540, 0), past the box.
+            ([1200.0, 300.0, 0.0], [1.0, -2.0, 0.0], [1000.0, 700.0, 0.0]),
+        ] {
+            let at = held(line(o, d)).origin;
+            let want = Point3::new(want[0], want[1], want[2]);
+            assert!(at.distance(want) < 1e-12, "{o:?}: held at {at:?}");
+        }
+    }
+
     /// **A wrap edge is the surface's own generator through the printed
     /// seam**: a cylinder's ruling at the printed azimuth (not its chart's
-    /// `u = 0`), a slender cone's held by the printed point and not by its
+    /// `u = 0`), a slender cone's held in the session box and not at its
     /// apex 1,000 km off, and a torus's two isos through a point, each on
     /// the torus. *Breaks if* the cone's ruling is stored at the apex.
     #[test]
@@ -3889,7 +4031,7 @@ mod tests {
             "the ruling passes through the point"
         );
         // A cone 10 m about its axis at the point, tapering 10 µm a metre:
-        // its apex 1,000 km below, its ruling held by the point.
+        // its apex 1,000 km below, its ruling held in the box.
         let cone = Surface::Cone {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, -1e6),
@@ -3904,8 +4046,8 @@ mod tests {
             panic!("a cone has one generator through a point: {rulings:?}");
         };
         assert!(
-            (ruling.origin - p).norm() < 1e-8,
-            "held by the point, not at the apex: {ruling:?}"
+            (ruling.origin - p).norm() < 1e-3,
+            "held at its point nearest the origin, not at the apex: {ruling:?}"
         );
         assert!(
             (ruling.dir.get().z.abs() - 1.0).abs() < 1e-9 && gap_to(&rulings[0], p) < 1e-8,

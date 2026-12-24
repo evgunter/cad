@@ -131,7 +131,7 @@ fn stored_frame(rng: &mut Rng) -> [V<f64>; 3] {
             geom_core::Point3::origin(),
             axis,
             reference,
-            "composed_frames",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Band::least(),
         );
         // Two directions that are one line state no frame: draw again.

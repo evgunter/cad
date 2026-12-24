@@ -141,7 +141,12 @@ fn interval_the_torus_barrel_hollows_and_encloses_its_corners() {
         "the barrel's wall is a torus at this scalar too"
     );
 
-    let hollow = match topo::shell(&finished("the operand", body.clone(), tol), iv(T), tol) {
+    let hollow = match topo::shell(
+        &finished("the operand", body.clone(), tol),
+        iv(T),
+        tol,
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(hollow) => hollow.body,
         Err(ShellError::NotValid { findings: errors }) if tol.eps() < DEFAULT_EPS => {
             let [ValidationError::SliverDihedral { edge, check, cause }] = errors.as_slice() else {
@@ -153,7 +158,7 @@ fn interval_the_torus_barrel_hollows_and_encloses_its_corners() {
             };
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::WedgeRead::SecondOrder.key()),
+                Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 "the escalation at {edge:?} is not the dihedral classifier's own"
             );
             assert_eq!(
@@ -316,7 +321,7 @@ fn interval_the_sphere_lune_rim_encloses_its_corners() {
                     },
                     ..
                 },
-            } if *read == geom_brep::EnvelopeRead::MapResidual.key())
+            } if *read == geom_brep::EnvelopeRead::MapResidual.erased())
     };
     let cavity = match topo::test_support::completed(cavity, tol) {
         Ok(cavity) => cavity,
@@ -380,7 +385,12 @@ fn interval_the_klein_elbow_hollows_to_its_measured_volume() {
     )
     .expect("the elbow revolves")
     .body;
-    match topo::shell(&finished("the operand", body.clone(), tol), iv(0.05), tol) {
+    match topo::shell(
+        &finished("the operand", body.clone(), tol),
+        iv(0.05),
+        tol,
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(hollow) => {
             let props = topo::mass_properties(
                 &hollow.body,
@@ -451,6 +461,6 @@ fn envelope_escalation(finding: &topo::ValidationError) -> bool {
                 },
                 ..
             },
-        } if cause.predicate == Some(geom_brep::EnvelopeRead::Envelope.key())
+        } if cause.predicate == Some(geom_brep::EnvelopeRead::Envelope.erased())
     )
 }

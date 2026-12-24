@@ -68,7 +68,7 @@ fn a_moved_cylinders_axis_is_decided_along_its_caps_normal() {
                 parted += usize::from(!w.same_bits(*n) && !w.same_bits(-*n));
                 let across = Margin::levered(w.cross(*n).norm(), fixture_lever(H));
                 assert_eq!(
-                    decide("a_moved_cylinders_axis", across, band).ok(),
+                    decide(geom_core::test_support::StandIn::Reading, across, band).ok(),
                     Some(Sign::Zero),
                     "after turn {k}: {w:?} against {n:?}"
                 );

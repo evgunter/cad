@@ -189,10 +189,11 @@
 //!   (`geom_brep::Reach`'s module docs); the cover is the face's reach
 //!   there to its constructions' looseness, as its boundary edges'
 //!   covers are. A cover TIGHTER than its face is the unsound direction.
-//! - the carrier doors' face ball (`carrier_pair::face_ball`, the ball
+//! - the carrier doors' face ball (`face_balls::face_ball`, the ball
 //!   of [`face_cover`]) sizes the consumed extent their tilts are
 //!   levered over: a bigger ball REFUSES more, and a face with no cover
-//!   refuses its pair (`PairUnread::Extent`).
+//!   refuses its pair (`PairUnread::Extent`). Two splines' nets are
+//!   compared whole, over no ball.
 //! - the tangent witness's span (`boolean::witness_span`, each face's
 //!   cover's range along the line) bounds the overlap the glue door and
 //!   the at-rest confirm read the line over: a bigger range admits a
@@ -209,11 +210,12 @@
 //!   face's own [`face_cover`], met toward each face of the box it reaches
 //!   past with the face's support that way (`face_reach_along`): a looser
 //!   cover refuses a body that lies
-//!   in the box, and only as a limit (`SessionBoxUnshown`). A cover that
-//!   or support that held less than its face would admit a body past the
-//!   box, since stage 2 admits on the lesser of the two: that is the soundness the torus window's open
-//!   row bears on (`work/boxes/torus-box-window-does-not-bound-a-clockwise-face.md`,
-//!   latent while no door mints a clockwise torus face at rest). From inside, points known to lie on the body: each
+//!   in the box, and only as a limit (`SessionBoxUnshown`). A cover or
+//!   support that held less than its face would admit a body past the
+//!   box, since stage 2 admits on the lesser of the two: that is why the
+//!   torus window reads which side of its loop the face is on, and gives
+//!   a clockwise face, the complement, no rectangle
+//!   (`crate::cover`'s `is_bounded_side`). From inside, points known to lie on the body: each
 //!   edge's [`edge_cover`] read along the world axes (`Cover::box_in`)
 //!   from below through `geom_brep::edge_coordinate_along_below`, which
 //!   reads NO looseness (on a line the cover's box is its segment's, at
@@ -3387,7 +3389,9 @@ pub(crate) mod tests {
         let mut boxed = 0;
         for &c in &centres {
             for &aim in &aims {
-                let frame = BoxAxes::aimed(UnitVec3::new(aim, "aim", band).unwrap());
+                let frame = BoxAxes::aimed(
+                    UnitVec3::new(aim, geom_core::test_support::StandIn::Reading, band).unwrap(),
+                );
                 let rows = frame.rows();
                 let iframe: BoxAxes<Interval> =
                     BoxAxes::Rows([ivv(rows[0]), ivv(rows[1]), ivv(rows[2])]);
@@ -3803,7 +3807,8 @@ pub(crate) mod tests {
         let band = witness_band();
         for t in [1e-12f64, 1e-9, 1e-8, 1e-7, 1e-4, 1e-2] {
             let tilted = Vec3::new(t.sin(), 0.0, t.cos());
-            let unit = UnitVec3::new(tilted, "boxes_test_axis", band).unwrap();
+            let unit =
+                UnitVec3::new(tilted, geom_core::test_support::StandIn::Reading, band).unwrap();
             let (u_ref, _) = tilted.orthonormal_basis();
             let room = r * t.sin();
             let z = Vec3::unit_z();
@@ -3852,7 +3857,7 @@ pub(crate) mod tests {
             Vec3::new(-0.8, 0.2, 0.55),
             Vec3::new(0.6, 0.7, -0.4),
         ] {
-            let n = UnitVec3::new(aim, "boxes_test_axis", band).unwrap();
+            let n = UnitVec3::new(aim, geom_core::test_support::StandIn::Reading, band).unwrap();
             let (lo, hi) = edge_cover(&body, edge).unwrap().box_in(&BoxAxes::aimed(n));
             let (t0, t1) = curve.params();
             for i in 0..=20_000 {
@@ -3894,7 +3899,8 @@ pub(crate) mod tests {
                 Vec3::new(0.6, 0.7, -0.4),
                 Vec3::new(1.0, 0.0, 0.0),
             ] {
-                let n = UnitVec3::new(aim, "boxes_test_axis", band).unwrap();
+                let n =
+                    UnitVec3::new(aim, geom_core::test_support::StandIn::Reading, band).unwrap();
                 let frame = BoxAxes::aimed(n);
                 let rows = frame.rows();
                 let (lo, hi) = edge_cover(&body, edge).unwrap().box_in(&frame);
@@ -4566,8 +4572,10 @@ pub(crate) mod sphere_rect_rows {
             Vec3::new(0.2, -0.7, 0.6),
         ] {
             let aim = aim * (1.0 / aim.norm());
-            let frame =
-                BoxAxes::aimed(geom_core::UnitVec3::new(aim, "sphere_rect_rows", band).unwrap());
+            let frame = BoxAxes::aimed(
+                geom_core::UnitVec3::new(aim, geom_core::test_support::StandIn::Reading, band)
+                    .unwrap(),
+            );
             let (lo, _) = face_cover(&body, face, band).unwrap().box_in(&frame);
             let (_, hi) = crate::census::face_reach_in(&body, face, band, &frame).unwrap();
             close(&format!("the reach along {aim:?}"), (lo.x, hi.x), aim);

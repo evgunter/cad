@@ -1,5 +1,6 @@
 //! Test vocabulary over this crate's types, for the suites downstream.
 
+use crate::k_stats::Kept;
 use crate::{
     Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, Real, RigidMotion, Tol,
     Told,
@@ -31,6 +32,34 @@ fn raw_ends<T: crate::SpanLocate>(x: T) -> (f64, f64) {
     ends.unwrap_or((f64::NAN, f64::NAN))
 }
 
+/// Every cap times `factor`, for a row that states a factor.
+///
+/// # Panics
+///
+/// At a factor of 0, which is no factor.
+#[must_use]
+pub fn work_factor(factor: u32) -> crate::WorkAllowance {
+    assert!(factor > 0, "a work factor is at least 1");
+    crate::WorkAllowance::times(
+        core::num::NonZeroU32::new(factor).unwrap_or(core::num::NonZeroU32::MIN),
+    )
+}
+
+/// **A reached cap that no loop reached**, for a row that reads or prints
+/// a refusal carrying one: `cap` at `factor`, with `spent` of it used. A
+/// loop's own comes out of its [`Descent`](crate::descent::Descent).
+#[must_use]
+pub fn sample_capped_for_a_refusals_text(
+    cap: crate::work::Cap,
+    factor: u32,
+    spent: usize,
+) -> crate::descent::Capped {
+    match crate::descent::Capped::of(work_factor(factor).of(cap).ran_out(spent)) {
+        Some(capped) => capped,
+        None => unreachable!("a call's allowance states a factor"),
+    }
+}
+
 /// The upper end of a reporting margin: the point margin, or the
 /// enclosure's upper end; `NaN` for a poisoned reading, which no bound
 /// comparison passes. The rows that pin a refusal's bound against a
@@ -58,7 +87,7 @@ pub fn upper(margin: MarginDiag) -> f64 {
 ///   rigid-motion claim (fork 274). Squaring the brackets carries the
 ///   squaring's width, which main's raw, unsquared frame did not. The
 ///   width is the build's alone: check 4 reads the stored enclosure and
-///   does not square it again (`geom_brep`'s `orthonormal_chart`).
+///   does not square it again.
 ///   Mutant **F1X** (that squaring, at an `Exact` kind off the
 ///   stated-point path, stores the stated vectors raw) removes it.
 /// - **f64 squaring**: a frame squared at `f64` from stated directions,
@@ -108,9 +137,13 @@ crate::decisions! {
 /// `(lo, hi]`**: the window a frame-cost row
 /// ([`at_the_frame_cost_band`]) pins its refusal to.
 #[must_use]
-pub fn escalated(cause: &Indeterminate, predicate: &str, (lo, hi): (f64, f64)) -> bool {
+pub fn escalated(
+    cause: &Indeterminate,
+    predicate: impl crate::decision::Names,
+    (lo, hi): (f64, f64),
+) -> bool {
     let m = upper(cause.margin);
-    cause.predicate == Some(predicate) && m > lo && m <= hi
+    cause.predicate == Some(predicate.predicate()) && m > lo && m <= hi
 }
 
 /// The lower end of a reporting margin: the point margin, or the
@@ -157,6 +190,22 @@ pub fn default_k_band(eps: f64) -> Band {
     match Band::new(eps, crate::tolerance::DEFAULT_K * eps) {
         Ok(band) => band,
         Err(e) => panic!("the default-K band at {eps:e}: {e:?}"),
+    }
+}
+
+/// **What a claim on a bound answers** (DESIGN `[verdicts.bound]`),
+/// written out over the two ends of how far inside its bound the value
+/// is, in metres and negative past it; `None` where it is undecided. The
+/// rule the rows of [`decide_bound`](crate::k_stats::decide_bound) and of
+/// its readers are held to.
+#[must_use]
+pub fn claim_on_a_bound((lo, hi): (f64, f64), band: Band) -> Option<Kept> {
+    if lo >= -band.zero() {
+        Some(Kept::Holds)
+    } else if hi <= -band.escalate() {
+        Some(Kept::Fails)
+    } else {
+        None
     }
 }
 
@@ -313,11 +362,12 @@ pub fn least_turn_band_edge(tol: Tol, arm: f64) -> f64 {
 #[cfg(feature = "probe")]
 pub mod twins {
     use crate::Sign;
+    use crate::decision::Predicate;
     use crate::k_stats::{MarginSample, SampleOutcome};
     use std::collections::BTreeMap;
 
     /// One run's samples by predicate, each list in recording order.
-    pub type Streams = BTreeMap<&'static str, Vec<MarginSample>>;
+    pub type Streams = BTreeMap<Predicate, Vec<MarginSample>>;
 
     /// `samples` grouped by predicate, in recording order.
     #[must_use]
@@ -345,7 +395,7 @@ pub mod twins {
     #[derive(Clone, Copy, Debug)]
     pub struct Twins<'a> {
         /// The predicate both streams are of, for the messages.
-        pub predicate: &'a str,
+        pub predicate: Predicate,
         /// The smaller twin's samples, in recording order.
         pub small: &'a [MarginSample],
         /// The larger twin's samples, in recording order.
@@ -356,8 +406,8 @@ pub mod twins {
         /// `predicate`'s streams in both runs; an empty stream where a run
         /// did not fire it.
         #[must_use]
-        pub fn of(predicate: &'a str, small: &'a Streams, large: &'a Streams) -> Self {
-            let read = |s: &'a Streams| s.get(predicate).map_or(&[][..], Vec::as_slice);
+        pub fn of(predicate: Predicate, small: &'a Streams, large: &'a Streams) -> Self {
+            let read = |s: &'a Streams| s.get(&predicate).map_or(&[][..], Vec::as_slice);
             Twins {
                 predicate,
                 small: read(small),
@@ -435,9 +485,16 @@ pub mod twins {
         use super::*;
         use crate::Band;
 
+        crate::decisions! {
+            /// What these samples were taken under.
+            enum SupportAsked {
+                P,
+            }
+        }
+
         fn sample(margin: f64, band: (f64, f64), outcome: SampleOutcome) -> MarginSample {
             MarginSample {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 margin,
                 band_zero: band.0,
                 band_escalate: band.1,
@@ -467,7 +524,7 @@ pub mod twins {
                 sample(0.0, linear, SampleOutcome::Definite(Sign::Zero)),
             ];
             let twins = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             };
@@ -486,7 +543,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(2e-3, linear, POS)];
             let large = [sample(2.0, linear, POS), sample(1.0, linear, POS)];
             let twins = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             };
@@ -509,7 +566,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(5e-7, least(), POS)];
             let large = [sample(1.0, linear, POS), sample(9.0, linear, POS)];
             let _ = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             }
@@ -523,7 +580,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(2e-3, linear, POS)];
             let large = [sample(1.0, linear, POS), sample(2.0, linear, POS)];
             let _ = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             }

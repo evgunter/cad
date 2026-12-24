@@ -5,6 +5,7 @@ title: At Interval a cylinder section held on its arc carries its principal fram
 status: open
 opened: 2026-12-13
 priority: P2
+cost: M
 ---
 
 

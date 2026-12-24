@@ -95,7 +95,7 @@ fn band() -> Band {
 }
 
 fn unit_at<T: geom_core::Decide>(v: Vec3<T>) -> UnitVec3<T> {
-    UnitVec3::new(v, "cover_test_axis", band()).unwrap()
+    UnitVec3::new(v, geom_core::test_support::StandIn::Reading, band()).unwrap()
 }
 
 /// The angle of `p·cos t + q·sin t`'s crest, and its trough's.
@@ -1464,8 +1464,8 @@ fn the_nearest_distance_just_off_the_surface_is_the_offset() {
     for (what, f, i, q, size) in cases {
         let scale = (q - Point3::origin()).norm() + size;
         let tol = 64.0 * f64::EPSILON * scale;
-        let (nf, _) = f.distance_range(&Site::Point(q));
-        let (ni, _) = i.distance_range(&Site::Point(ipt(q)));
+        let nf = f.nearest_from(&Site::Point(q));
+        let ni = i.nearest_from(&Site::Point(ipt(q)));
         assert!(
             (nf - delta).abs() <= tol,
             "{what}: the f64 nearest {nf} against the offset {delta}"
@@ -1504,8 +1504,8 @@ fn an_ellipses_nearest_distance_reads_its_annulus() {
             frame.origin() + Vec3::new(3.0, 0.0, 1.0),
         ),
     ] {
-        let (nf, _) = f.distance_range(&Site::Point(q));
-        let (ni, _) = i.distance_range(&Site::Point(ipt(q)));
+        let nf = f.nearest_from(&Site::Point(q));
+        let ni = i.nearest_from(&Site::Point(ipt(q)));
         let exact = 2.0f64.sqrt();
         assert!(
             (nf - exact).abs() <= 1e-12,
@@ -1577,8 +1577,8 @@ fn the_nearest_distance_from_a_line_just_off_the_locus_is_the_offset() {
             };
             let scale = (origin - Point3::origin()).norm() + size;
             let tol = 64.0 * f64::EPSILON * scale;
-            let (nf, _) = f.distance_range(&Site::Line(line));
-            let (ni, _) = i.distance_range(&Site::Line(Line {
+            let nf = f.nearest_from(&Site::Line(line));
+            let ni = i.nearest_from(&Site::Line(Line {
                 origin: ipt(line.origin),
                 dir: line.dir.included::<geom_core::Interval>(),
             }));
@@ -1656,7 +1656,7 @@ fn the_farthest_distance_from_a_point_by_a_short_arc_is_the_chord() {
         let (a, b) = (carrier.eval(t0), carrier.eval(t1));
         let chord = (b - a).norm();
         let f = carrier.cover_over(ParamWindow::new(t0, t1)).unwrap();
-        let (_, far) = f.distance_range(&Site::Point(a));
+        let far = f.farthest_from(&Site::Point(a));
         assert!(
             far >= chord * (1.0 - 1e-9) && far <= chord * (1.0 + 1e-6),
             "{what}: the f64 farthest {far:e} against the chord {chord:e}"
@@ -1665,7 +1665,7 @@ fn the_farthest_distance_from_a_point_by_a_short_arc_is_the_chord() {
             .fixture_at(geom_core::lift::Stated(iv))
             .cover_over(ParamWindow::new(iv(t0), iv(t1)))
             .unwrap();
-        let (_, far) = i.distance_range(&Site::Point(ipt(a)));
+        let far = i.farthest_from(&Site::Point(ipt(a)));
         assert!(
             far.hi() >= chord,
             "{what}: the interval farthest {far:?} against the chord {chord:e}"
@@ -1780,7 +1780,7 @@ fn a_convex_hulls_least_distance_reaches_between_its_pieces() {
         dir: crate::stated_direction(Vec3::unit_y()),
     });
     assert_eq!(
-        pair().convex().distance_range(&line).0,
+        pair().convex().nearest_from(&line),
         0.0,
         "a line through the hull"
     );
@@ -1874,7 +1874,7 @@ fn a_carriers_surface_reads_its_level_about_its_own_site() {
         let hull = shell.clone().hull(inside);
         assert!(hull.about().is_empty(), "the {name}'s hull proposes none");
         assert!(
-            hull.range_about(&site).0 < level,
+            hull.nearest_about(&site) < level,
             "the {name}'s hull reads below it"
         );
         let convex = shell.clone().convex();
@@ -1883,20 +1883,20 @@ fn a_carriers_surface_reads_its_level_about_its_own_site() {
             "the {name}'s convex hull proposes none"
         );
         assert!(
-            convex.range_about(&site).0 < level,
+            convex.nearest_about(&site) < level,
             "the {name}'s convex hull reads below it"
         );
     }
     let solid = Cover::tube(&frame, 2.0, 0.5).unwrap();
     assert_eq!(
-        solid.range_about(&solid.about()[0]).0,
+        solid.nearest_about(&solid.about()[0]),
         0.0,
         "a solid tube lies at no level about its core"
     );
     let spindle = Cover::torus(&frame, 0.4, 0.5).unwrap();
     let site = spindle.about()[0];
     assert_eq!(
-        spindle.range_about(&site).0,
+        spindle.nearest_about(&site),
         0.0,
         "a spindle comes nearer its core"
     );
@@ -2002,7 +2002,7 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
     assert!(patch.about().is_empty(), "a patch proposes none");
     let core = core_about(frame.origin(), frame.axis(), 2.0);
     assert!(
-        patch.range_about(&core).0 < 0.5,
+        patch.nearest_about(&core) < 0.5,
         "a patch is no shell of its own"
     );
     let met = cone.clone().meet(wall.clone());
@@ -2016,6 +2016,114 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
     // nothing twice.
     let arc = Cover::arc(&frame, (0.5, 0.5), ParamWindow::new(0.0, 1.0)).unwrap();
     assert!(arc.about().is_empty(), "an arc none");
+}
+
+/// A cone of half-angle 45° from its apex, the origin, to height 1, its
+/// axis on the diagonal of `x` and `y`: the cone, its axis, and the unit
+/// direction across it in that plane.
+fn diagonal_cone() -> (Cover<f64>, Vec3<f64>, Vec3<f64>) {
+    let axis = Vec3::new(1.0, 1.0, 0.0).normalize();
+    let across = Vec3::new(1.0, -1.0, 0.0).normalize();
+    let window = ParamWindow::new(0.0, 1.0);
+    let cone = Cover::frustum(Point3::origin(), unit_at(axis), 1.0, window).unwrap();
+    (cone, axis, across)
+}
+
+/// **A frustum's farthest is its box's where that is the tighter**: the
+/// [`diagonal_cone`] from a site at height 2 and 1 off the axis. The slab
+/// about it reaches `√8` and its box `√6`.
+#[test]
+fn a_frustums_farthest_is_its_boxs_where_that_is_the_tighter() {
+    let (cone, axis, across) = diagonal_cone();
+    let site = Site::Point(Point3::origin() + axis * 2.0 + across);
+    let far = cone.farthest_from(&site);
+    assert!((far - 6f64.sqrt()).abs() < 1e-14, "the box's: {far}");
+}
+
+/// **Each end about a site is that site's, by its own name**: a segment
+/// out along `x` from 1 to 3, about the `z` axis, the origin and the unit
+/// circle about them.
+#[test]
+fn each_end_about_a_site_is_read_by_its_name() {
+    let ends = (Point3::new(1.0, 0.0, 0.0), Point3::new(3.0, 0.0, 0.0));
+    let out = Cover::segment(ends.0, ends.1).unwrap();
+    let axis = Line {
+        origin: Point3::origin(),
+        dir: unit_at(Vec3::unit_z()),
+    };
+    let unit = Core { axis, radius: 1.0 };
+    for (site, near, far) in [
+        (Around::Line(axis), 1.0, 3.0),
+        (Around::Point(Point3::origin()), 1.0, 3.0),
+        (Around::Circle(unit), 0.0, 2.0),
+    ] {
+        assert_eq!(out.nearest_about(&site), near, "{site:?}");
+        assert_eq!(out.farthest_about(&site), far, "{site:?}");
+        assert_eq!(out.range_about(&site), (near, far), "{site:?}");
+    }
+}
+
+/// **A region's distance is its box's where the box is the tighter**:
+/// inside a solid of revolution's slab, tube or ball and outside the box.
+///
+/// - The [`diagonal_cone`] from a point in its slab beside the apex,
+///   `0.6/√2` below its box.
+/// - A ring torus's piece about its azimuth zero, from the core's far side,
+///   which the whole tube holds, and from the core at the piece, which the
+///   whole tube's other side is `2.25` from.
+/// - A segment's convex hull, from a point its ball holds.
+#[test]
+fn a_distance_is_the_boxs_where_the_box_is_the_tighter() {
+    let close = |what: &str, read: f64, want: f64| {
+        assert!(
+            (read - want).abs() < 1e-14,
+            "{what}: read {read}, not {want}"
+        );
+    };
+    let site = |x, y, z| Site::Point(Point3::new(x, y, z));
+
+    let (cone, axis, across) = diagonal_cone();
+    let beside = Site::Point(Point3::origin() + axis * 0.2 - across * 0.8);
+    close(
+        "a frustum's nearest",
+        cone.nearest_from(&beside),
+        0.6 / 2f64.sqrt(),
+    );
+
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let turn = ParamWindow::new(-0.1, 0.1);
+    let ring = Cover::patch(&frame, (1.0, 0.25), turn, CoverSpan::Whole).unwrap();
+    let low = 0.75 * 0.1f64.cos();
+    close(
+        "a patch's nearest",
+        ring.nearest_from(&site(-1.0, 0.0, 0.0)),
+        1.0 + low,
+    );
+    let corner = Vec3::new(1.0 - low, 1.25 * 0.1f64.sin(), 0.25);
+    close(
+        "a patch's farthest",
+        ring.farthest_from(&site(1.0, 0.0, 0.0)),
+        corner.norm(),
+    );
+
+    let ends = (Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+    let hull = Cover::segment(ends.0, ends.1).unwrap().convex();
+    close(
+        "a convex hull's nearest",
+        hull.nearest_from(&site(0.0, 0.5, 0.0)),
+        0.5,
+    );
+}
+
+/// **A convex hull's nearest is its ball's where the ball is the
+/// tighter**: a unit sphere's hull from `(2, 2, 2)`, which stands `√12 − 1`
+/// from the ball and `√3` from the box.
+#[test]
+fn a_convex_hulls_nearest_is_its_balls_where_the_ball_is_the_tighter() {
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let hull = Cover::sphere(&frame, 1.0).unwrap().convex();
+    let near = hull.nearest_from(&Site::Point(Point3::new(2.0, 2.0, 2.0)));
+    assert!((near - (12f64.sqrt() - 1.0)).abs() < 1e-14, "read {near}");
 }
 
 /// **A cone's frustum holds its surface over the window, on any
@@ -2207,16 +2315,14 @@ fn an_arcs_cover_reads_no_farther_than_its_whole_conics_piece() {
             ParamWindow::new(t0, t1),
         )
         .unwrap()
-        .distance_range(&site)
-        .1;
+        .farthest_from(&site);
         let whole = Cover::piece(super::Piece::Arc(super::Arc {
             frame: ellipse.frame(),
             semi_u: ellipse.semi_u(),
             semi_v: ellipse.semi_v(),
             span: CoverSpan::Whole,
         }))
-        .distance_range(&site)
-        .1;
+        .farthest_from(&site);
         assert!(
             got <= whole,
             "the arc over [{t0}, {t1}]: its cover reads {got}, past its whole conic's {whole}"
@@ -2658,10 +2764,10 @@ fn a_centre_held_arcs_farthest_distance_holds_a_pieces_crest() {
         let (s, c) = t.sin_cos();
         let out = (e.plane_basis().0 * (c / a) + e.plane_basis().1 * (s / b)).normalize();
         let site = p - out * 50.0;
-        let (_, far) = Curve3::Ellipse(e)
+        let far = Curve3::Ellipse(e)
             .cover_over(ParamWindow::new(lo, hi))
             .unwrap()
-            .distance_range(&Site::Point(site));
+            .farthest_from(&Site::Point(site));
         let bulge = a * (1.0 - (0.5 * quarter).cos());
         assert!(
             far >= 50.0 - 1e-12 && far <= 50.0 + bulge,
@@ -2719,7 +2825,7 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
                     row.extend([bits(lo), bits(hi)]);
                 }
                 for s in sites {
-                    row.push(bits(cover.distance_range(s).0));
+                    row.push(bits(cover.nearest_from(s)));
                 }
                 Some(row)
             })

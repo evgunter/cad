@@ -182,6 +182,15 @@ pub enum SessionOp {
         /// The expression source.
         text: String,
     },
+    /// **Negate what a slot reads** ([`crate::props::negated_text`]), as one text
+    /// entered there: what it reads when this is carried out, so a value
+    /// typed before the press that asks for it is the one negated.
+    NegateSlot {
+        /// The node.
+        node: RecipeNodeId,
+        /// The slot.
+        slot: SlotId,
+    },
     /// **Accept a typed value's offer** (`DocSession::offered`): the
     /// slot reads the offered variable, by one `SetParam` (or
     /// `SetStructuralParam`) whose formula is the variable alone, so
@@ -868,8 +877,8 @@ pub enum SessionOp {
         /// The extrusion depth (`Length`).
         distance: Formula,
     },
-    /// Insert one revolve of an existing profile node about an axis
-    /// line in the profile's own plane — what the revolve button
+    /// Insert one revolve of an existing profile node about a line in
+    /// the profile's coordinates — what the revolve button
     /// commits. It lands unplaced, drawn in its own space, as an
     /// extrude does.
     /// A wrong-kind profile pick refuses [`Refusal::WrongNodeKind`] at
@@ -877,11 +886,9 @@ pub enum SessionOp {
     AddRevolve {
         /// The profile node revolved.
         profile: RecipeNodeId,
-        /// A point on the axis, in the profile's 2-D coordinates
-        /// (`Length`).
-        axis_through: [Formula; 2],
-        /// The axis's heading from the profile's x axis (`Angle`).
-        axis_heading: Formula,
+        /// The line it turns about: along a straight piece, or the
+        /// profile's x or y axis moved.
+        axis: pncad::document::Pose2Def<Formula>,
         /// The sweep angle (`Angle`); the chrome's default is a full
         /// turn.
         angle: Formula,
@@ -1774,6 +1781,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -1867,6 +1875,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -2130,6 +2139,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -2290,6 +2300,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -2407,6 +2418,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -2503,6 +2515,9 @@ pub enum Repicked {
     /// A frame the document defines, read as it is: the datum a profile
     /// is drawn on, by its frame.
     Frame(VarId),
+    /// The line a revolve turns about, whole: along a piece of its
+    /// profile, or one of the profile's axes moved.
+    Line(pncad::document::Pose2Def<Formula>),
     /// Entities picked on one body, by name: a blend's edges, a shell's
     /// open faces, read as their insert reads them.
     Entities {
@@ -2659,6 +2674,9 @@ pub struct OpOutcome {
     /// gesture's previews: a preview enters no history, so nothing it
     /// did has happened yet.
     pub maintenance: Vec<Maintenance>,
+    /// **The file a save wrote** ([`Saved`]): `None` for every operation
+    /// that is no save, and for one refused.
+    pub saved: Option<Saved>,
     /// **What the document's saved layout came to** — the frames an
     /// open could not restore and why, or a layout an open could not
     /// read or a save could not write ([`crate::layout`]). Neither
@@ -2680,6 +2698,27 @@ pub struct OpOutcome {
     /// **A handed-over file's name the document could not take**
     /// ([`SessionOp::OpenHanded`]): it opened untitled.
     pub unnamed: Option<Unnamed>,
+}
+
+/// **The file a save wrote**, said as other done things are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Saved {
+    /// The file, as a label names it.
+    pub file: String,
+    /// Whether it holds the document under an identity of its own, which
+    /// is now the document on screen ([`SessionOp::SaveAsNewDocument`]).
+    pub as_new: bool,
+}
+
+impl core::fmt::Display for Saved {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let as_new = if self.as_new {
+            " as a new document"
+        } else {
+            ""
+        };
+        write!(f, "saved {}{as_new}", self.file)
+    }
 }
 
 /// **A file's name that no document may have**, and why, in the words

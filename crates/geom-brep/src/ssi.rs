@@ -73,7 +73,7 @@
 //!
 //! Far-from-origin operands meet the projection and exhaustiveness
 //! machinery's own representation floors
-//! (`work/sectarms/a-chart-limb-1-foot-refuses-a-pose-far-from-the-origin.md`),
+//! (`work/sectarms/a-sphere-against-a-spline-wall-a-kilometre-across-settles-no-foot.md`),
 //! each a loud, typed refusal, never a silent miscertification.
 //!
 //! **Why cylinder×sphere first**: both operands' composites convert
@@ -136,6 +136,7 @@ use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{Band, Indeterminate, MarginDiag, Point3, Real, SizedPass};
 
 use crate::certify::CertCheck;
+use crate::locus_certificate::{LocusCertificate, fitted_span, net_over};
 use crate::recourse::{
     DoorCheck, End, ReadAt, Refused, RefusedArm, RefusedSide, SizedDecision, Unsized,
 };
@@ -167,7 +168,7 @@ pub use pair::{PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, Sec
 pub use refine::{RefineStop, RefusedRound, ResidualTrend, RoundMargin};
 pub use section::{BandVerdict, BoundarySection, SectionRoot, boundary_section};
 
-use enclose::{Box3, NurbsBoxes};
+use enclose::{Box3, JetOrder, NurbsBoxes, UvWindow};
 use exhaust::{RateClause, SweepFloor, UvRect};
 use march::{MarchContext, MarchTol, Readout, SlabEnd, Trace, march_both, trace_points};
 use system::ImplicitPairR3;
@@ -304,7 +305,7 @@ impl BranchBound {
 /// **Why the NURBS × NURBS boundary pass refused**
 /// ([`SsiError::PairBoundaryUnresolved`]). Only [`Self::Unresolved`] is a
 /// reading of the section (a tangency to a side, by its name
-/// `ssi_pair_boundary`); the others are the pass's incapacity.
+/// [`PairTangency::Boundary`]); the others are the pass's incapacity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairBoundaryCause {
     /// A face piece no cut resolved: the section touches or runs along a
@@ -552,9 +553,9 @@ pub enum SsiError {
     /// seeding floor is an extent's sixty-fourth (`m5_pr7_ssi.rs`'s
     /// `a_marched_door_reaches_an_empty_tube_ladder`); so does
     /// [`certify_rung3`] with a declared carrier. The
-    /// pcurve cache reports it in a sentence of its own; the plane ×
-    /// NURBS edge lane folds it into `Unsupported` through its wildcard
-    /// (`work/isotail/plane-nurbs-refusal-arms-with-no-ending.md`).
+    /// pcurve cache reports it in a sentence of its own, and the plane ×
+    /// NURBS edge lane carries it through as its own arm
+    /// (`edge_nurbs`'s `LadderEmpty`).
     TubeLadderEmpty {
         /// The extent the ladder was scaled from (meters): the caller's
         /// extent at [`certify_rung3`], the domain's
@@ -612,8 +613,10 @@ pub enum SsiError {
     /// spanning the carrier and nothing else, and the narrowest such rung
     /// is the narrowest probed. Its `cause` says what that rung found.
     TubeNotOneArc {
-        /// How many rungs were graphs over their chain but not proved
-        /// one arc.
+        /// How many rungs were read whole, as graphs over their chain, and
+        /// not proved one arc: a measure of the work, not of the ladder. A
+        /// rung is read no further than the first thing that refuses it, and
+        /// one so passed by is not counted unless it is the one reported.
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -1177,10 +1180,10 @@ impl core::fmt::Display for SsiError {
                 verdict.margin(),
                 certify::HalvedUntil(*stop)
             ),
-            Self::TubeNotOneArc { rungs, cause } => write!(
+            Self::TubeNotOneArc { cause, .. } => write!(
                 f,
-                "ssi: at {rungs} rungs the uniqueness tube was a graph but not proved one arc; \
-                 at the narrowest, {cause}"
+                "ssi: the uniqueness tube was a graph but at no rung proved one arc; at the \
+                 narrowest, {cause}"
             ),
             Self::FootPointInconclusive { t, last_distance } => write!(
                 f,
@@ -1484,24 +1487,24 @@ impl SsiError {
     /// escalation's own where it carries one, else the decision's row.
     /// `None` for every other refusal.
     #[must_use]
-    pub fn tangency(&self) -> Option<&'static str> {
-        let named = |verdict: &BandVerdict, row: &'static str| match verdict {
+    pub fn tangency(&self) -> Option<geom_core::Predicate> {
+        let named = |verdict: &BandVerdict, row: geom_core::Predicate| match verdict {
             BandVerdict::Undecided(cause) => cause.predicate.unwrap_or(row),
             BandVerdict::Refused(_) => row,
         };
         match self {
-            Self::TransversalityBand { .. } => Some(MarchRead::Transversality.key()),
+            Self::TransversalityBand { .. } => Some(MarchRead::Transversality.erased()),
             Self::BoundaryGraze { verdict, .. } => {
-                Some(named(verdict, BoundaryRead::Crossing.key()))
+                Some(named(verdict, BoundaryRead::Crossing.erased()))
             }
             Self::BoundaryTangent { verdict, .. } => {
-                Some(named(verdict, BoundaryRead::Strip.key()))
+                Some(named(verdict, BoundaryRead::Strip.erased()))
             }
-            Self::PairRowTangent => Some("ssi_pair_row"),
+            Self::PairRowTangent => Some(PairTangency::Row.erased()),
             Self::PairBoundaryUnresolved {
                 cause: PairBoundaryCause::Unresolved,
                 ..
-            } => Some("ssi_pair_boundary"),
+            } => Some(PairTangency::Boundary.erased()),
             _ => None,
         }
     }
@@ -1561,9 +1564,9 @@ impl SsiError {
         use crate::SectionError as E;
         use crate::pair_section::ConeDecision;
         let tangency = [
-            ConeDecision::SphereTangency.key(),
-            ConeDecision::SphereTangency.floor().key(),
-            crate::pair_section::ruling::RulingRead::Tangency.key(),
+            ConeDecision::SphereTangency.erased(),
+            ConeDecision::SphereTangency.floor().erased(),
+            crate::pair_section::ruling::RulingRead::Tangency.erased(),
         ];
         match refusal {
             E::Escalated(diag) if diag.predicate.is_some_and(|p| tangency.contains(&p)) => {
@@ -2228,16 +2231,12 @@ impl<'a, T: geom_core::CertifiedBounds> ChartedNurbs<'a, T> {
 /// One certified rung-3 branch of an intersection locus.
 #[derive(Clone, Debug)]
 pub struct SsiBranch {
-    /// The fitted carrier (C1 rung 3): a `Curve3::Nurbs`, or the
-    /// `Curve3::Periodic` of an ℝ³ branch that closed.
-    pub carrier: Curve3<f64>,
-    /// The carrier's parameter span.
-    pub params: (f64, f64),
+    /// The fitted carrier (C1 rung 3), its span and the three-limb
+    /// certificate over it: one value, so no branch holds a certificate
+    /// beside another carrier, and none is built without one.
+    locus: LocusCertificate<f64>,
     /// How the branch ends.
     pub end: BranchEnd,
-    /// The three-limb certificate. An `SsiBranch` cannot be built
-    /// without one.
-    pub certificate: SsiCertificate,
     /// The witness, `carrier(mid)` — unchanged from M2
     /// (`WitnessMidpoint`; S2 stays discharged).
     pub witness: Point3<f64>,
@@ -2257,8 +2256,102 @@ pub struct SsiBranch {
 }
 
 impl SsiBranch {
+    /// The branch `locus` certifies, its witness the carrier's middle.
+    fn of(
+        locus: LocusCertificate<f64>,
+        end: BranchEnd,
+        (pcurve_a, pcurve_b): (Option<NurbsCurve2<f64>>, Option<NurbsCurve2<f64>>),
+        march_tol: f64,
+    ) -> Self {
+        let (t0, t1) = locus.span();
+        Self {
+            witness: locus.carrier().mid_point(t0, t1),
+            locus,
+            end,
+            pcurve_a,
+            pcurve_b,
+            march_tol,
+        }
+    }
+
+    /// **A row's hand-built branch** on `carrier` over its unit domain,
+    /// imaged by `pcurve` on its wall: `limbs` beside a carrier they were
+    /// not read off, for a row on a reader of the numbers.
+    #[cfg(test)]
+    pub(crate) fn stand_in(
+        carrier: NurbsCurve3<f64>,
+        pcurve: NurbsCurve2<f64>,
+        limbs: SsiCertificate,
+        at: f64,
+    ) -> Self {
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+        };
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+        Self {
+            witness: carrier.eval(at),
+            locus: LocusCertificate::stand_in(
+                carrier,
+                (0.0, 1.0),
+                [&plane, &plane],
+                Band::new(1e-9, 1e-8).unwrap_or_else(|e| unreachable!("a stated band: {e:?}")),
+                Some(limbs),
+            ),
+            end: BranchEnd::Closed,
+            pcurve_a: None,
+            pcurve_b: Some(pcurve),
+            march_tol: 1e-9,
+        }
+    }
+
+    /// **A row's tampered branch**: this one with `limbs` for the numbers
+    /// its certificate left.
+    #[cfg(test)]
+    pub(crate) fn relimb(&mut self, limbs: SsiCertificate) {
+        let [a, b] = self.locus.pair();
+        self.locus = LocusCertificate::stand_in(
+            self.locus.carrier().clone(),
+            self.locus.span(),
+            [a, b],
+            self.locus.band(),
+            Some(limbs),
+        );
+    }
+
+    /// The fitted carrier (C1 rung 3): a `Curve3::Nurbs`, or the
+    /// `Curve3::Periodic` of a branch that closed.
+    #[must_use]
+    pub fn carrier(&self) -> &Curve3<f64> {
+        self.locus.carrier()
+    }
+
+    /// The carrier's parameter span.
+    #[must_use]
+    pub fn params(&self) -> (f64, f64) {
+        self.locus.span()
+    }
+
+    /// What the three limbs left.
+    #[must_use]
+    pub fn certificate(&self) -> &SsiCertificate {
+        self.locus
+            .limbs()
+            .unwrap_or_else(|| unreachable!("a branch's certificate is its search's"))
+    }
+
+    /// The certificate itself: the carrier, the span, the pair and the
+    /// band it was proved at.
+    #[must_use]
+    pub fn locus(&self) -> &LocusCertificate<f64> {
+        &self.locus
+    }
+
     /// **The clamped net the branch's certificate was taken on**: a
-    /// clamped carrier's own, and a closed ℝ³ branch's base opening
+    /// clamped carrier's own, and a closed branch's base opening
     /// ([`geom::PeriodicNurbs3::base_opening`]), the whole loop over
     /// [`Self::params`].
     ///
@@ -2268,11 +2361,7 @@ impl SsiBranch {
     /// builds a branch leaves.
     #[must_use]
     pub fn net(&self) -> std::sync::Arc<NurbsCurve3<f64>> {
-        match self.carrier.clamped_net(self.params) {
-            Some(Ok(net)) => net,
-            Some(Err(e)) => unreachable!("a branch's carrier over its own span: {e}"),
-            None => unreachable!("a branch's carrier is a fitted spline (C1 rung 3)"),
-        }
+        self.locus.net()
     }
 }
 
@@ -2687,10 +2776,10 @@ fn fit_loop(points: &[Point3<f64>]) -> Result<geom::PeriodicNurbs3<f64>, SsiErro
 /// the long span the fit leaves at the node.
 const NODE_CUBE_GRADE_SHARE: f64 = 1.0 / 4.0;
 
-/// An ℝ³ branch's fitted carrier: a clamped cubic where the march left
-/// the domain, a periodic one where it closed.
+/// A branch's fitted carrier: a clamped cubic where the branch has ends,
+/// a periodic one where it closed (C11).
 #[derive(Clone)]
-struct FittedR3 {
+struct Fitted {
     /// The clamped net the certificate reads, the whole branch: an open
     /// branch's carrier, and a loop's base opening, taken once at the
     /// loop's own base knot.
@@ -2699,7 +2788,7 @@ struct FittedR3 {
     periodic: Option<geom::PeriodicNurbs3<f64>>,
 }
 
-impl FittedR3 {
+impl Fitted {
     fn of(points: &[Point3<f64>], closed: bool) -> Result<Self, SsiError> {
         if closed {
             let periodic = fit_loop(points)?;
@@ -2708,15 +2797,16 @@ impl FittedR3 {
                 periodic: Some(periodic),
             })
         } else {
-            Ok(Self {
-                net: fit_branch(points)?,
-                periodic: None,
-            })
+            Ok(Self::open(fit_branch(points)?))
         }
     }
 
-    fn net(&self) -> &NurbsCurve3<f64> {
-        &self.net
+    /// An open branch's: the clamped net `net`.
+    fn open(net: NurbsCurve3<f64>) -> Self {
+        Self {
+            net,
+            periodic: None,
+        }
     }
 
     /// An open branch's carrier graded toward its node ends at grade
@@ -2759,10 +2849,7 @@ impl FittedR3 {
             .map_err(|_| SsiError::UnsupportedCertificate {
                 what: "the node grading's knot insertion refused distinct interior knots",
             })?;
-        Ok(Self {
-            net,
-            periodic: None,
-        })
+        Ok(Self::open(net))
     }
 
     fn carrier(self) -> Curve3<f64> {
@@ -2778,12 +2865,12 @@ impl FittedR3 {
 /// only makes the accounting harder.
 pub(crate) fn branch_tubes(branch: &SsiBranch, pair: (&Surface<f64>, &Surface<f64>)) -> Vec<Box3> {
     let (Some(Ok(c)), SsiTube::Spatial { radius, nodes, .. }) = (
-        branch.carrier.clamped_net(branch.params),
-        branch.certificate.tube,
+        branch.carrier().clamped_net(branch.params()),
+        branch.certificate().tube,
     ) else {
         return Vec::new();
     };
-    certify::counted_chain(&c, pair, (radius, branch.certificate.tube_boxes), nodes)
+    certify::counted_chain(&c, pair, (radius, branch.certificate().tube_boxes), nodes)
         .map(|chain| chain.into_iter().map(|(b, _, _)| b).collect())
         .unwrap_or_default()
 }
@@ -2804,7 +2891,7 @@ fn branch_chart_tubes(branch: &SsiBranch) -> Vec<UvRect> {
             layout,
             ..
         },
-    ) = (&branch.pcurve_b, branch.certificate.tube)
+    ) = (&branch.pcurve_b, branch.certificate().tube)
     else {
         return Vec::new();
     };
@@ -3017,6 +3104,20 @@ impl TraceDecision {
             // since both operands are refused at the door unless finite.
             Self::BoundarySection => End::Defect,
         }
+    }
+}
+
+geom_core::decisions! {
+    /// **What two spline walls' boundary pass finds tangent**, which no
+    /// single margin decided: the tangency [`SsiError::tangency`] reports
+    /// for it, beside those a decision of the trace reports.
+    pub enum PairTangency {
+        /// The walls' tangent planes turn through one another along a row
+        /// handed in ([`SsiError::PairRowTangent`]).
+        Row,
+        /// A section touches a side that nothing handed in covers
+        /// ([`SsiError::PairBoundaryUnresolved`]).
+        Boundary,
     }
 }
 
@@ -4363,7 +4464,7 @@ where
         };
         let branch = finish_r3(&sys, &trace, a, b, &domain, &ctx, band)?;
         let chain = branch_tubes(&branch, (a, b));
-        let cubes = match branch.certificate.tube {
+        let cubes = match branch.certificate().tube {
             SsiTube::Spatial { nodes, .. } => nodes.map(|h| h.is_some()),
             _ => [false; 2],
         };
@@ -4426,10 +4527,10 @@ fn finish_r3(
     use system::LocalSystem as _;
     let march_tol = seam_tol(ctx.tol, band)?;
     let closed = trace.end == BranchEnd::Closed;
-    let (carrier, cert) =
+    let locus =
         refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
-            let fitted = FittedR3::of(&points, closed)?;
+            let fitted = Fitted::of(&points, closed)?;
             // A node end's carrier is graded toward the node as the chart
             // lane's is (`ends::node_grades`), climbing while limb 3 cannot
             // read the tube there (`grades_on_r3`), up to
@@ -4441,17 +4542,12 @@ fn finish_r3(
             let mut level = 0;
             loop {
                 let carrier = fitted.graded((trace.end, level), (&points, deep))?;
-                match certify::certify_located(
-                    carrier.net(),
-                    certify::Lane::Spatial {
-                        pair: (a, b),
-                        slab: domain.slab(),
-                    },
-                    domain.extent,
-                    band,
-                    limbs,
-                ) {
-                    Ok(cert) => return Ok((carrier, cert)),
+                let lane = certify::Lane::Spatial {
+                    pair: (a, b),
+                    slab: domain.slab(),
+                };
+                match branch_limbs(carrier.carrier(), lane, domain.extent, band, limbs) {
+                    Ok(locus) => return Ok(locus),
                     Err(certify::Located { error, .. }) if noded && grades_on_r3(&error) => {
                         if level + 1 < ends::NODE_GRADE_LEVELS {
                             level += 1;
@@ -4469,19 +4565,37 @@ fn finish_r3(
                 }
             }
         })?;
-    let params = carrier.net().domain();
-    let carrier = carrier.carrier();
-    let witness = carrier.mid_point(params.0, params.1);
-    Ok(SsiBranch {
-        carrier,
-        params,
-        end: trace.end,
-        certificate: cert,
-        witness,
-        pcurve_a: None,
-        pcurve_b: None,
+    Ok(SsiBranch::of(
+        proved(locus),
+        trace.end,
+        (None, None),
         march_tol,
-    })
+    ))
+}
+
+/// **What refinement asks of a fitted `carrier`**
+/// ([`refine::refine_by_certificate`]): its certificate, or, where limb 3
+/// is asked alone, only that it holds, which certifies nothing.
+fn branch_limbs(
+    carrier: Curve3<f64>,
+    lane: certify::Lane<'_, f64>,
+    extent: f64,
+    band: Band,
+    limbs: certify::Limbs,
+) -> Result<Option<LocusCertificate<f64>>, certify::Located> {
+    match limbs {
+        certify::Limbs::All => LocusCertificate::searched(carrier, lane, extent, band).map(Some),
+        certify::Limbs::Tube => {
+            let net = net_over(&carrier, fitted_span(&carrier));
+            certify::certify_located(&net, lane, extent, band, limbs).map(|_| None)
+        }
+    }
+}
+
+/// The certificate refinement returned: it returns only what the three
+/// limbs passed, and never the answer of limb 3 asked alone.
+fn proved(locus: Option<LocusCertificate<f64>>) -> LocusCertificate<f64> {
+    locus.unwrap_or_else(|| unreachable!("refinement returns a carrier all three limbs passed"))
 }
 
 /// **The quadric lane's readout**, at every door that marches an
@@ -4802,6 +4916,225 @@ pub fn idealized_trace_r3(
     let trace = march_both(&sys, seed.to_array(), ctx, StepperMode::Idealized, band)?;
     let pts = trace_points::<2, 3, _, _>(&sys, &trace);
     Ok((pts, trace.end))
+}
+
+/// **A frame a spline wall's jets are written in** ([`spline_jet`]):
+/// orthonormal, about a pivot, enclosed. A quantity read along its axes is
+/// a component of the jet, so it costs no width for how the wall sits in
+/// the world.
+#[derive(Clone, Copy, Debug)]
+pub struct JetFrame(enclose::Seat);
+
+impl JetFrame {
+    /// The frame about `pivot` whose third axis is along `normal`, nonzero,
+    /// its first along `first`'s part square to that, and its second the
+    /// third across the first.
+    pub fn about(
+        pivot: Point3<f64>,
+        normal: geom_core::Vec3<f64>,
+        first: geom_core::Vec3<f64>,
+    ) -> Self {
+        Self(enclose::Seat::along(pivot, normal, first))
+    }
+}
+
+/// A closed rectangle of a spline wall's chart, `(u, v)`, either of no
+/// width: a coordinate line, and both a point.
+pub type SplineRect = ((f64, f64), (f64, f64));
+
+fn window_of((u, v): SplineRect) -> Option<UvWindow> {
+    UvWindow::new(u.0, u.1, v.0, v.1)
+}
+
+/// **A spline wall's point and first and second partials over `at`, in
+/// `frame`, read from inside `cell`**, enclosed
+/// ([`NurbsBoxes::jet_within`]). A partial with a jump at a knot inside
+/// `cell` is enclosed on both its sides; at a knot on a side of `cell`, on
+/// `cell`'s side alone. So a face that ends on a knot line is read there by
+/// its own partials, and not by the next span's.
+///
+/// Each channel's width follows the rectangle, where
+/// [`geom::NurbsSurface::ders`] at a wide interval grows with the basis'
+/// recurrence, and [`geom::NurbsSurface::rect_jet`] reads neither a
+/// rectangle of no width nor the second partials.
+///
+/// `None` for an `at` not inside `cell`, a `cell` not inside the knot
+/// domain, or a cell the net door refuses.
+pub fn spline_jet(
+    surface: &NurbsSurface<geom_core::Interval>,
+    frame: &JetFrame,
+    at: SplineRect,
+    cell: SplineRect,
+) -> Option<geom::SurfaceJet<geom_core::Interval>> {
+    NurbsBoxes::written_in(surface, frame.0).jet_within(
+        window_of(at)?,
+        window_of(cell)?,
+        JetOrder::Second,
+    )
+}
+
+/// **Whether a spline wall's first partials are continuous inside `cell`**:
+/// no crease strictly inside it, on either axis. A crease on a side of it
+/// is no crease of what [`spline_jet`] reads from inside.
+pub fn spline_is_c1_in(surface: &NurbsSurface<geom_core::Interval>, cell: SplineRect) -> bool {
+    window_of(cell).is_some_and(|w| NurbsBoxes::new(surface).first_order_continuous_in(w))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod spline_jet_rows {
+    //! The spline jet door at a knot: which side's partials it reads.
+
+    use geom_core::spline::{KnotVector, Knots};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Real as _, Vec3};
+
+    use super::{JetFrame, NurbsSurface, SplineRect, spline_is_c1_in, spline_jet};
+
+    fn knots(values: Vec<f64>, degree: usize) -> Knots<Interval> {
+        Knots::from(KnotVector::clamped(values, degree).unwrap()).fixture_at(Interval::from_f64)
+    }
+
+    /// `(u, v, z(u))`, quadratic in `u` with the `z` controls `z` over the
+    /// knots `inner` between 0 and 1, linear in `v`; `turned` exchanges the
+    /// two parameters.
+    fn sheet(inner: &[f64], z: &[f64], turned: bool) -> NurbsSurface<Interval> {
+        let mut u = vec![0.0; 3];
+        u.extend(inner);
+        u.extend([1.0; 3]);
+        let x: Vec<f64> = (0..z.len()).map(|i| (u[i + 1] + u[i + 2]) / 2.0).collect();
+        let v = [0.0, 1.0];
+        let point = |i: usize, y: f64| Point3::new(x[i], y, z[i]).map(Interval::from_f64);
+        let line = knots(vec![0.0, 0.0, 1.0, 1.0], 1);
+        let (ku, kv, points): (_, _, Vec<_>) = if turned {
+            let points = v.iter().flat_map(|&y| (0..z.len()).map(move |i| (i, y)));
+            (
+                line,
+                knots(u, 2),
+                points.map(|(i, y)| point(i, y)).collect(),
+            )
+        } else {
+            let points = (0..z.len()).flat_map(|i| v.map(|y| (i, y)));
+            (
+                knots(u, 2),
+                line,
+                points.map(|(i, y)| point(i, y)).collect(),
+            )
+        };
+        let weights = vec![Interval::from_f64(1.0); points.len()];
+        NurbsSurface::new(ku, kv, points, weights).unwrap()
+    }
+
+    /// `z`'s first and second partials along the curved parameter at
+    /// `at`, read from inside `cell`, both given along it.
+    fn read(
+        s: &NurbsSurface<Interval>,
+        turned: bool,
+        at: (f64, f64),
+        cell: (f64, f64),
+    ) -> [(f64, f64); 2] {
+        let world = JetFrame::about(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let rect = |r, v| -> SplineRect { if turned { (v, r) } else { (r, v) } };
+        let j = spline_jet(s, &world, rect(at, (0.25, 0.5)), rect(cell, (0.0, 1.0))).unwrap();
+        let (d, dd) = if turned { (j.dv, j.dvv) } else { (j.du, j.duu) };
+        [(d.z.lo(), d.z.hi()), (dd.z.lo(), dd.z.hi())]
+    }
+
+    fn near(read: (f64, f64), want: (f64, f64)) -> bool {
+        (read.0 - want.0).abs() < 1e-9 && (read.1 - want.1).abs() < 1e-9
+    }
+
+    /// **At a knot the partials are the cell's side's**: `z` with a second
+    /// derivative of 0 up to `½` and 8 past it (`z = 4(u − ½)²`), and one
+    /// creased there, of slope 0 and then 2. A point on the knot reads each
+    /// side's own from a cell ending there, as the whole cell's reading
+    /// does, and both from a cell across it. Red if the point reads the span
+    /// the knot starts, or a cell ending there both.
+    #[test]
+    fn a_partial_on_a_knot_is_read_from_inside_the_cell() {
+        let (below, above, across) = ((0.0, 0.5), (0.5, 1.0), (0.0, 1.0));
+        let at = (0.5, 0.5);
+        for turned in [false, true] {
+            let curved = sheet(&[0.5], &[0.0, 0.0, 0.0, 1.0], turned);
+            for (cell, want) in [
+                (below, (0.0, 0.0)),
+                (above, (8.0, 8.0)),
+                (across, (0.0, 8.0)),
+            ] {
+                for at in [at, cell] {
+                    let [_, second] = read(&curved, turned, at, cell);
+                    assert!(
+                        near(second, want),
+                        "turned {turned}, {at:?} in {cell:?}: {second:?}"
+                    );
+                }
+            }
+            let creased = sheet(&[0.5, 0.5], &[0.0, 0.0, 0.0, 0.5, 1.0], turned);
+            for (cell, want) in [
+                (below, (0.0, 0.0)),
+                (above, (2.0, 2.0)),
+                (across, (0.0, 2.0)),
+            ] {
+                for at in [at, cell] {
+                    let [first, _] = read(&creased, turned, at, cell);
+                    assert!(
+                        near(first, want),
+                        "turned {turned}, {at:?} in {cell:?}: {first:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A crease is asked of the inside of the cell**, on either axis: a
+    /// cell across it holds it, and one ending on it or aside of it does
+    /// not. A knot that leaves the first partials continuous is none.
+    #[test]
+    fn a_crease_on_a_cells_side_is_none_of_its_own() {
+        for turned in [false, true] {
+            let rect = |r| {
+                if turned {
+                    ((0.0, 1.0), r)
+                } else {
+                    (r, (0.0, 1.0))
+                }
+            };
+            let creased = sheet(&[0.5, 0.5], &[0.0, 0.0, 0.0, 0.5, 1.0], turned);
+            for (r, want) in [
+                ((0.0, 1.0), false),
+                ((0.4, 0.6), false),
+                ((0.0, 0.5), true),
+                ((0.5, 1.0), true),
+                ((0.6, 0.7), true),
+            ] {
+                assert_eq!(
+                    spline_is_c1_in(&creased, rect(r)),
+                    want,
+                    "turned {turned}, {r:?}"
+                );
+            }
+            let curved = sheet(&[0.5], &[0.0, 0.0, 0.0, 1.0], turned);
+            assert!(spline_is_c1_in(&curved, rect((0.0, 1.0))), "a simple knot");
+        }
+    }
+
+    /// A rectangle read from a cell that does not hold it reads nothing.
+    #[test]
+    fn a_rectangle_outside_its_cell_is_not_read() {
+        let s = sheet(&[0.5], &[0.0, 0.0, 0.0, 1.0], false);
+        let world = JetFrame::about(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let v = (0.0, 1.0);
+        assert!(spline_jet(&s, &world, ((0.4, 0.6), v), ((0.0, 0.5), v)).is_none());
+        assert!(spline_jet(&s, &world, ((0.4, 0.5), v), ((0.0, 0.5), v)).is_some());
+    }
 }
 
 #[cfg(test)]

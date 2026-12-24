@@ -29,6 +29,7 @@ pub fn quarter_tan(segment: &Segment<f64>) -> f64 {
     match segment {
         Segment::Line => 0.0,
         Segment::Arc(arc) => arc.quarter_tan(),
+        &profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
     }
 }
 
@@ -296,7 +297,8 @@ pub fn is_enclosing<T: Real>(err: &PathError<T>) -> bool {
 /// The K funnel name this suite's authored frame axes are decided
 /// under. One name for both, because which axis a refusal names is the
 /// refusal's own field.
-pub const FRAME_AXIS_SITE: &str = "profile_test_frame_axis";
+pub const FRAME_AXIS_SITE: geom_core::test_support::StandIn =
+    geom_core::test_support::StandIn::Reading;
 
 /// A frame witness from an authored pair — the mint every plane in
 /// this suite goes through, spelled once.
@@ -1415,7 +1417,7 @@ pub fn past_the_corner(e: &PathError<f64>) -> Option<&'static str> {
                 )
             ) =>
         {
-            Some(source.predicate.unwrap_or("<unnamed>"))
+            source.predicate.map(|p| p.name())
         }
         PathError::JunctionTurnWithinTolerance { .. } => Some("JunctionTurnWithinTolerance"),
         _ => None,
@@ -1467,7 +1469,7 @@ pub fn grid_a_overruns_inside_the_band() -> (usize, usize, usize) {
     grid_a(|n, _, _, res| {
         if let Err(e) = res
             && let PathError::Escalated { source, .. } = e.refusal()
-            && source.predicate == Some(profile::Gate::FilletLegFit.key())
+            && source.predicate == Some(profile::Gate::FilletLegFit.erased())
         {
             taken.insert(n);
         }
