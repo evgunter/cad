@@ -1153,7 +1153,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             let reads =
                 [0, 1].map(|k| span.read[k].map(|_| self.agreement_at(&span.ends[k], reach, band)));
             // A station that does not read is no span's to carry.
-            !reads.contains(&Some(None))
+            !reads.iter().any(|read| matches!(read, Some(None)))
                 && self.agrees_over(
                     span.ends,
                     reads.map(Option::flatten),
@@ -2049,7 +2049,7 @@ mod tests {
                     Vec3::unit_x(),
                     Vec3::unit_y(),
                 ),
-                radius: geom_core::Size::fixture(r),
+                radius: geom::Radius::fixture(r),
             }
         };
         for (a, b) in [(0.5, 2.0), (2.0, 0.5)] {
