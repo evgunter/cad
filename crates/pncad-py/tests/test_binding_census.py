@@ -2794,7 +2794,6 @@ NOT_BOUND = {
     "CopyIndex": f"{GAP}: B-READS every placement by what it copies",
     "SpaceOf": f"{GAP}: B-READS what stands in a space, and which of those that read alike it is",
     "SpaceIndex": f"{GAP}: B-READS every space by what stands in it",
-    "NodeWords": f"{GAP}: B-READS how the reader of a space index names a node",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",

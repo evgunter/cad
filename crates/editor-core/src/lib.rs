@@ -67,7 +67,7 @@ pub mod program;
 pub mod range;
 mod ratio;
 mod space_index;
-pub use space_index::{NodeWords, SpaceIndex, SpaceOf};
+pub use space_index::{SpaceIndex, SpaceOf};
 pub mod refactor;
 pub mod refusal;
 pub mod repetition;

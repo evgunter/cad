@@ -1579,8 +1579,8 @@ impl<P> Doc<P> {
     }
 
     /// **The first slot that reads `var`**, in document order, and its
-    /// node, an operand's slot among them ([`Self::slot`]): what an
-    /// unnamed variable is said by.
+    /// node: what an unnamed variable is said by. An operand's slot is
+    /// not among them.
     pub fn first_reader(&self, var: VarId) -> Option<(RecipeNodeId, crate::SlotId)>
     where
         P: crate::program::ProfilePayload,
@@ -1589,9 +1589,6 @@ impl<P> Doc<P> {
             crate::kept::derived();
             let mut first = BTreeMap::new();
             for (&id, node) in self.nodes.iter() {
-                if id == RecipeNodeId::WORLD {
-                    continue;
-                }
                 for slot in node.slots() {
                     if let Some(read) = self.slot(id, slot) {
                         first.entry(read).or_insert((id, slot));

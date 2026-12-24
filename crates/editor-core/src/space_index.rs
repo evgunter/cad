@@ -10,8 +10,8 @@ use crate::doc::Doc;
 use crate::node::{Node, RecipeNodeId};
 use crate::var::VarId;
 
-/// How a reader names a node of a document.
-pub type NodeWords<P> = fn(&Doc<P>, RecipeNodeId) -> String;
+/// How a reader names a node of a document ([`Doc::space_index`]).
+pub(crate) type NodeWords<P> = fn(&Doc<P>, RecipeNodeId) -> String;
 
 /// **One space, by what stands in it** ([`SpaceIndex::get`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,21 +54,18 @@ impl SpaceIndex {
         let mut index = BTreeMap::new();
         let mut alike: BTreeMap<Option<String>, Vec<VarId>> = BTreeMap::new();
         for id in doc.ids() {
-            let made = doc.node(id).is_some_and(Node::is_new_space);
-            let space = if made {
-                doc.outputs(id).first().copied()
+            let (space, node, labelled) = if doc.node(id).is_some_and(Node::is_new_space) {
+                let Some(&space) = doc.outputs(id).first() else {
+                    continue;
+                };
+                let node = first.get(&space).copied();
+                (space, node, doc.label(id).is_some())
             } else {
-                (doc.node_space(id)).filter(|&own| doc.operation_of(own) == Some(id))
+                match doc.node_space(id) {
+                    Some(own) if doc.operation_of(own) == Some(id) => (own, Some(id), false),
+                    _ => continue,
+                }
             };
-            let Some(space) = space else {
-                continue;
-            };
-            let node = if made {
-                first.get(&space).copied()
-            } else {
-                Some(id)
-            };
-            let labelled = made && doc.label(id).is_some();
             let unnamed = !labelled && doc.var_name(space).is_none();
             if unnamed {
                 let read = node.map(|node| said(doc, node));
@@ -91,9 +88,14 @@ impl SpaceIndex {
 impl<P: crate::program::ProfilePayload> Doc<P> {
     /// **Every space by what stands in it** ([`SpaceIndex`]), those that
     /// read alike numbered as `said` names nodes. Made once per document
-    /// for the first reader to ask; a reader with other words has its own
-    /// made each time.
-    pub fn space_index(&self, said: NodeWords<P>) -> Arc<SpaceIndex> {
+    /// for the first reader to ask. A second reader's is made again at
+    /// every question, so a second reader needs a slot of its own.
+    ///
+    /// The answer is kept under `said`'s address, so `said` reads nothing
+    /// but the document, never asks for a space's name (that asks here),
+    /// and is neither generic nor `#[inline]`, which may have several
+    /// addresses.
+    pub fn space_index(&self, said: fn(&Self, RecipeNodeId) -> String) -> Arc<SpaceIndex> {
         match self.kept.space_index.get() {
             Some((by, kept)) if core::ptr::fn_addr_eq(*by, said) => Arc::clone(kept),
             _ => {

@@ -113,7 +113,7 @@ pub use editor_core::{OperandRead, ReadIndex};
 pub use editor_core::{Copied, CopyIndex, CopyOf};
 // What stands in each space (`Doc::space_index`), for a reader that names
 // a space by it.
-pub use editor_core::{NodeWords, SpaceIndex, SpaceOf};
+pub use editor_core::{SpaceIndex, SpaceOf};
 // The delete door's companion query: which nodes a delete of one node
 // must take with it, in an order the door accepts. A GUI both states
 // the cost of the button and builds the sequence behind it from this.
