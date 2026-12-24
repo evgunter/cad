@@ -713,7 +713,8 @@ fn every_cut_into_a_partial_turn_sphere_face_refuses_at_the_gate() {
 /// told, and no other refusal is passed: one for want of a separator, and one
 /// where the reading of an edge's rest stops at the grid. The second is the pair
 /// on the short edge, whose corner is not cut there: topo's
-/// `the_refused_pair_of_the_azimuth_split_is_certified` holds why.
+/// `the_refused_pair_of_the_azimuth_split_is_certified` holds why. Why the first
+/// is refused is not traced.
 #[test]
 fn flat_faces_on_a_line_that_ends_at_two_arcs_are_embedded() {
     use topo::clearance::{

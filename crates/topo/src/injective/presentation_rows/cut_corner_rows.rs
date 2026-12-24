@@ -1180,9 +1180,13 @@ mod on_an_edge {
     /// **A partner that turns back over the line in the face's own plane is not
     /// certified**: the two lie on one side of it and overlap. Turned off that
     /// plane by half of ε in a metre, or 3 ε, inside the band, the two meet on
-    /// the line alone and are certified so: that they stand within the band of
-    /// each other is the asks' to refuse, as at any shared edge. Red where the
-    /// two pieces on the line are parted with no side read of the faces.
+    /// the line alone and are certified so. A body whose partner lies so over
+    /// the face is refused by the ask that reads each edge and vertex of a face,
+    /// off what the two share, against the other face, and names the part in the
+    /// band (`near_run_bodies`'
+    /// `a_lid_shallow_at_both_ends_of_its_edge_is_embedded_and_in_the_band_is_refused_by_name`).
+    /// Red where the two pieces on the line are parted with no side read of the
+    /// faces.
     #[test]
     fn a_partner_turned_back_in_the_faces_own_plane_is_not_certified() {
         let eps = Tol::witness().eps();
