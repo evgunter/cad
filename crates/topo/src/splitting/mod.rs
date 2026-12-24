@@ -1906,7 +1906,7 @@ mod gate_reads_carried_records {
                     (escalation.decision, escalation.cause.predicate),
                     (
                         crate::CensusDecision::Touch,
-                        Some(crate::boolean::CarrierPairRead::EveryPoint.erased())
+                        Some(crate::CarrierPairRead::EveryPoint.erased())
                     ),
                     "the decision and predicate: {err:?}"
                 );

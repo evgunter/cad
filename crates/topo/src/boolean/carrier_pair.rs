@@ -15,7 +15,7 @@ use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::face_normal::{face_plane, seated_carrier_desc};
 use crate::face_reach::face_witnesses;
-use crate::face_regions::{FaceRegions, face_ball};
+use crate::face_regions::{CarrierPairRead, FaceRegions, face_ball};
 use crate::live::BoundaryMember;
 
 mod verdict;
@@ -23,21 +23,6 @@ use verdict::Over;
 pub(in crate::boolean) use verdict::{CarrierUse, OneCarrierGlue};
 pub use verdict::{FacesParted, UnpartedReading};
 pub use verdict::{PairVerdict, SameCarrier};
-
-geom_core::decisions! {
-    /// What the face-pair door decides of a face against the other face's
-    /// carrier.
-    pub enum CarrierPairRead {
-        /// Every point of the face lies on the carrier.
-        EveryPoint,
-        /// Every point of the face stands clear of the carrier.
-        EveryFloor,
-        /// A point known on the face stands clear of the carrier.
-        SomePoint,
-        /// A point looked for inside a plane face lies on the face's plane.
-        InsidePoint,
-    }
-}
 
 /// **The one flush-pair door**: the carrier ladder for a single
 /// cross-body PLANAR face pair — [`carrier_pair_relation`] restricted

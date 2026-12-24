@@ -3128,7 +3128,7 @@ pub(in crate::boolean) mod tests {
         assert_the_gate_refuses_poison(
             &body,
             PoisonedDatum::Coincidence,
-            crate::boolean::CarrierPairRead::EveryPoint.erased(),
+            crate::CarrierPairRead::EveryPoint.erased(),
             "the coincidence of two faces of the first operand is measured on a datum that is \
              not finite",
         );

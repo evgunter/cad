@@ -83,7 +83,6 @@ mod face_reading;
 mod faces_first;
 mod stretch_reading;
 pub use arcs::ArcOrderRead;
-pub use carrier_pair::CarrierPairRead;
 pub use carrier_touch::CarrierTouchRead;
 pub use combine::PlacedGraftError;
 pub use edge_join::EdgeJoinRead;
@@ -260,6 +259,7 @@ use crate::coincidence::{Cited, Cites};
 use crate::contact::GlueClass;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, ShellKey, VertexKey};
 use crate::euler::EulerOpError;
+use crate::face_regions::CarrierPairRead;
 use crate::line_runs::{FaceUnread, LineRun, line_runs_through_faces, line_through_both_faces};
 use crate::live::Proven;
 use crate::meeting::{CONIC_EDGES_RECOURSE, CONIC_OUTLINE_RECOURSE, meeting_recourse};
@@ -416,7 +416,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         };
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
-        use carrier_pair::CarrierPairRead as R;
+        use CarrierPairRead as R;
         return Some(match read {
             // The face-pair door's claims (`carrier_pair::verdict`).
             R::EveryPoint => "whether every point of a face lies on another face's carrier",

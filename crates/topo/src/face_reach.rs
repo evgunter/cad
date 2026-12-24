@@ -50,7 +50,7 @@ pub(crate) fn face_extent<T: geom_brep::ScalarLanes>(
 /// region as [`face_region`] reads it, and each of the face's candidates
 /// ([`inside_candidates`]) the placement door decides in the face
 /// ([`crate::contain::face_placement_passed`] under
-/// [`crate::boolean::CarrierPairRead::InsidePoint`]), with how it was
+/// [`crate::CarrierPairRead::InsidePoint`]), with how it was
 /// placed. Read only where a pair's boundary points leave the pair in
 /// band. The token such a point is held as ([`geom_brep::InsidePoint`])
 /// is minted here and read only here: it does not leave this function.
@@ -118,7 +118,7 @@ fn inside_points<T: geom_brep::ScalarLanes>(
 
 /// **`q`, minted as a point inside `face`**, where the placement door
 /// decides it in the face ([`crate::contain::face_placement_passed`],
-/// under [`crate::boolean::CarrierPairRead::InsidePoint`]): a plane's point
+/// under [`crate::CarrierPairRead::InsidePoint`]): a plane's point
 /// with the margin that decided it on the plane, a curved face's with
 /// none. `None` for every other placement and for a refusal: nothing is
 /// known there. The boundary pass answers only a point on the boundary,
@@ -135,7 +135,7 @@ fn inside_point<T: geom_brep::ScalarLanes>(
         face,
         q,
         band,
-        crate::boolean::CarrierPairRead::InsidePoint,
+        crate::CarrierPairRead::InsidePoint,
     )
     .ok()?;
     let (placed, margin) = match (read.at, read.pass) {

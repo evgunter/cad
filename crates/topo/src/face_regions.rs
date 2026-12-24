@@ -13,6 +13,21 @@ use crate::body::Body;
 use crate::entity::FaceKey;
 pub(crate) use crate::face_reach::FaceRegionUnread;
 
+geom_core::decisions! {
+    /// What the face-pair door decides of a face against the other face's
+    /// carrier.
+    pub enum CarrierPairRead {
+        /// Every point of the face lies on the carrier.
+        EveryPoint,
+        /// Every point of the face stands clear of the carrier.
+        EveryFloor,
+        /// A point known on the face stands clear of the carrier.
+        SomePoint,
+        /// A point looked for inside a plane face lies on the face's plane.
+        InsidePoint,
+    }
+}
+
 /// **A face's consumed extent**: a ball enclosing every point of it, the
 /// region over which a verdict about its carrier is consumed: its
 /// cover's ball ([`crate::cover::face_cover`]), the carrier's met with

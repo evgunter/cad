@@ -6096,6 +6096,7 @@ fn wall_along_face<T: crate::props::AtRestPolicy>(
         Ok(Err(_)) => return in_band,
         Err(
             crate::boolean::PairUnread::Extent(_)
+            // engine-leaves: row work/onecopy/the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes
             | crate::boolean::PairUnread::InsideDisagrees { .. },
         ) => {
             return Err(BesideUnread::Touch(TouchUnread::Curved(
@@ -9165,6 +9166,7 @@ fn door_one<T: geom_brep::ScalarLanes>(
         Ok(Err(err)) => DoorOne::Undecided(err),
         // engine-leaves: row work/onecopy/the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes
         Ok(Ok(
+            // engine-leaves: row work/onecopy/the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes
             PairVerdict::TwoKinds | PairVerdict::NoOneRecord(_) | PairVerdict::NetsUndecided(_),
         ))
         | Err(_) => DoorOne::Neither,
@@ -30003,7 +30005,7 @@ mod in_band_readers {
                         predicate: Some(read),
                         ..
                     }
-                } if *read == crate::boolean::CarrierPairRead::EveryPoint.erased()
+                } if *read == crate::CarrierPairRead::EveryPoint.erased()
             )),
             "{errors:?}"
         );
