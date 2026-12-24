@@ -5,3 +5,5 @@
 - Frozen head 7a58bc61c26fb2764903cad4a501434891aae695, against main.
 - Implementation, as the harness reported it for the last run of the agent: 190943 tokens, 152 tool uses, 17750499 ms wall clock, waits for the shared build slot included.
 - Both reviewers are hosted as subagents of the volume lane's cloud session, on one machine.
+- Reports in: canal-rev-c is R1 (311703 tokens, 53 tool uses, 3709984 ms), canal-rev-d is R2 (279778 tokens, 44 tool uses, 2917950 ms). Both Opus 5.6 as the harness records it. Both MAJOR counts: 2 and 2.
+- Blinding byte 225: A is canal-rev-d, B is canal-rev-c.
