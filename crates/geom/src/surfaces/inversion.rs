@@ -41,7 +41,10 @@
 //!   ([`INVERT_SAME_FOOT`]), or it is [`INVERT_DEPTH`] deep. There it is
 //!   answered by Newton alone: a foot
 //!   reached within the cell stands for whatever feet the cell holds,
-//!   which lie that near it. Nothing proves it is the only one.
+//!   which lie that near it. Nothing proves it is the only one. A cell
+//!   proved to hold one foot at most is cut down to the floor too where
+//!   the foot stands so near the cell's edge that Newton's rounds to the
+//!   edge's other side.
 //!
 //! **What an answer establishes.** The cells that survive the discard
 //! and touch one another in the chart are a **patch**: one stretch of the
@@ -577,13 +580,10 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             let cuts_v = cv.a < mv && mv < cv.b && cv.b - cv.a > same.1 && run_v > small;
             let floor = depth >= INVERT_DEPTH || !(cuts_u || cuts_v);
             if what == Proved::One || floor {
-                // A proved cell's foot lies in it; a floor cell's within
-                // what the chart tells apart of it.
-                let slack = if what == Proved::One {
-                    (0.0, 0.0)
-                } else {
-                    same
-                };
+                // A proved cell's foot lies in it. At the floor, proved or
+                // not, it lies within what the chart tells apart of it: a
+                // foot beside the cell's edge can round to its other side.
+                let slack = if floor { same } else { (0.0, 0.0) };
                 let within =
                     |x: f64, (a, b): (f64, f64), slack: f64| a - slack <= x && x <= b + slack;
                 let landed = foot(self.project_from_seed(p, mu, mv)).filter(|foot| {
