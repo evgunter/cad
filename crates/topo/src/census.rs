@@ -14414,7 +14414,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         verdict,
     };
     let (carrier, overlap, reach) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
-        Ok(crate::boolean::RestTangent::Apart { .. }) => {
+        Ok(crate::boolean::RestTangent::Apart) => {
             errors.push(stale);
             return;
         }
@@ -14898,6 +14898,23 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
             (self.region, Reading::Record, Among::Faces(faces)),
             &mut errors,
         );
+        read_of(errors)
+    }
+
+    /// [`Self::meets`] of `edge` and `face`, for a row that asks it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::meets`].
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn edge_face_meets(
+        &self,
+        at: (EdgeKey, FaceKey),
+        faces: &TouchingFaces,
+    ) -> Result<bool, ValidationError> {
+        let mut errors = Vec::new();
+        let among = (self.band, Reading::Record, Among::Faces(faces));
+        confirm_edge_face(self.body, &self.geo, at, among, &mut errors);
         read_of(errors)
     }
 
@@ -24563,7 +24580,7 @@ mod two_carrier_records {
                     Ok(crate::boolean::RestTangent::Locus { overlap, .. }) => {
                         format!("Locus overlap {overlap:?}")
                     }
-                    Ok(crate::boolean::RestTangent::Apart { .. }) => "Apart".to_owned(),
+                    Ok(crate::boolean::RestTangent::Apart) => "Apart".to_owned(),
                     Ok(crate::boolean::RestTangent::NotTangent(verdict)) => {
                         format!("NotTangent {verdict:?}")
                     }

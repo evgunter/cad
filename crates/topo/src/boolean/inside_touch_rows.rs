@@ -648,23 +648,3 @@ fn a_reading_the_cover_rules_out_is_not_passed_over() {
         "a reading's fault: {fault:?}"
     );
 }
-
-/// **A meeting reader's kernel fault is no unread meeting.** Every other
-/// refusal of it leaves the meetings unread, for the crossing reading to
-/// answer.
-#[test]
-fn a_meeting_readers_fault_goes_out_as_one() {
-    use geom_brep::curve_pair::MeetFault;
-    for fault in [
-        MeetFault::Desync,
-        MeetFault::Contradiction { readings: "two" },
-    ] {
-        let got = super::fault_or_unread(fault);
-        assert!(
-            matches!(got, Err(BooleanError::ClassificationInvariant { .. })),
-            "{fault:?}: {got:?}"
-        );
-    }
-    let unread = super::fault_or_unread(MeetFault::Unsupported { pose: "the row's" });
-    assert!(unread.is_ok(), "{unread:?}");
-}

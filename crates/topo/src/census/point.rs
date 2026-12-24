@@ -526,9 +526,9 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
 /// carriers meet on that line alone, each in one closed side of the other,
 /// and `edge` meets `face`'s carrier exactly where it meets the line. The
 /// line is the one the two carriers derive on this body
-/// ([`crate::boolean::tangent_pair_at_rest`]), and the edge's meetings with
+/// ([`crate::tangent_line::at_rest`]), and the edge's meetings with
 /// it are the crossing layer's reading
-/// ([`crate::boolean::reduce::span_on_locus`]).
+/// ([`crate::tangent_line::span_on_locus`]).
 ///
 /// Met where a meeting strictly inside the edge is strictly inside `face`;
 /// stale where the edge has such meetings and `face`'s trim leaves out
@@ -546,20 +546,14 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Read> {
-    use crate::boolean::RestTangent;
-    use crate::boolean::reduce::{LocusMeetings, span_on_locus};
-    let Ok(RestTangent::Locus { carrier: line, .. } | RestTangent::Apart { carrier: line }) =
-        crate::boolean::tangent_pair_at_rest(body, wall, face, band)
-    else {
-        return None;
-    };
-    line.as_line()?;
+    use crate::tangent_line::{LocusMeetings, span_on_locus};
+    let line = crate::tangent_line::at_rest(body, [wall, face], band)?;
     let span = curved::span_of(body, edge, band, &mut Vec::new())?;
     let at = (body, body.proven_edge(edge));
     let met = span_on_locus(&span.span(), at, line, band).unwrap_or_else(|fault| {
         super::census_fault(
             format_args!("{edge:?} against the line {wall:?} and {face:?} are tangent along"),
-            &format!("{fault:?}"),
+            fault.what,
         )
     });
     let LocusMeetings::Points { inside, .. } = met else {

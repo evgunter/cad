@@ -9576,7 +9576,7 @@ pub(crate) struct TangentLine<T: Real> {
     /// The line, `origin + t·dir` with `dir` unit.
     pub(crate) carrier: geom::Curve3<T>,
     /// The union of the two faces' extents along it, widened by the
-    /// band's pad ([`witness_pad`]).
+    /// band's pad ([`crate::tangent_line::witness_pad`]).
     pub(crate) span: (T, T),
     /// Where both faces' extents along it meet: empty where `.0 > .1`.
     pub(crate) overlap: (T, T),
@@ -9585,7 +9585,7 @@ pub(crate) struct TangentLine<T: Real> {
 }
 
 /// [`TangentLine`] of `fa` on `a` and `fb` on `b`, their surfaces given,
-/// the carriers read across `reach` ([`geom_brep::tangent_locus_of_faces`]),
+/// the carriers read across `reach` ([`crate::tangent_line::of_faces`]),
 /// the two faces' meet ([`tangent_extent`]).
 ///
 /// # Errors
@@ -9599,18 +9599,7 @@ fn tangent_line<T: geom_brep::ScalarLanes>(
     reach: geom_brep::ExtentBall<T>,
     band: Band,
 ) -> Result<Result<TangentLine<T>, geom_brep::TangentLocusError>, UnreadFace> {
-    // Each face's padded reach along a direction, read in the frame it
-    // aims, so a face that does not reach the locus settles an in-band
-    // reading of the carriers.
-    let pad = witness_pad::<T>(band);
-    let extents = |across| {
-        let frame = geom::cover::BoxAxes::aimed(across);
-        [(a, fa), (b, fb)].map(|(body, face)| {
-            crate::census::face_reach_in(body, face, band, &frame)
-                .map(|(lo, hi)| (lo.x - pad, hi.x + pad))
-        })
-    };
-    match geom_brep::tangent_locus_of_faces(sa, sb, reach, band, extents) {
+    match crate::tangent_line::of_faces((a, fa, sa), (b, fb, sb), reach, band) {
         Ok(geom_brep::TangentLocus::Line { line, gap }) => {
             let (span, overlap) = witness_span(a, fa, b, fb, &line, band)?;
             Ok(Ok(TangentLine {
@@ -9631,10 +9620,7 @@ pub(crate) enum RestTangent<T: Real> {
     /// disjoint or meet at one point, as the glue door reads them
     /// ([`locus_through_both_faces`]): no span of the line is in both,
     /// so their interiors do not meet along it.
-    Apart {
-        /// The tangent line.
-        carrier: geom::Curve3<T>,
-    },
+    Apart,
     /// The two carriers derive no closed-form tangent line
     /// ([`geom_brep::TangentLocusError::Unsupported`]) and no coaxial
     /// circle ([`geom_brep::coaxial_tangent`]), and no reading decided
@@ -9724,11 +9710,7 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
     let (t0, t1) = line.overlap;
     match tangent_extents_meet((t0, t1), band) {
         Ok(true) => {}
-        Ok(false) => {
-            return Ok(RestTangent::Apart {
-                carrier: line.carrier,
-            });
-        }
+        Ok(false) => return Ok(RestTangent::Apart),
         Err(diag) => return Err(ContactRefusal::Escalated { diag }),
     }
     Ok(RestTangent::Locus {
@@ -11011,18 +10993,18 @@ fn route_rim<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// The pad a face's reach along a witness line is widened by: the
-/// band's sweep pad, a tolerance.
-fn witness_pad<T: Real>(band: Band) -> T {
-    crate::boxes::sweep_pad_width(band).at::<T>()
-}
-
 /// A face of a pair whose extent along a line does not read: its operand
 /// and why ([`witness_span`]).
 #[derive(Clone, Copy, Debug)]
 pub(in crate::boolean) struct UnreadFace {
     operand: Operand,
     what: &'static str,
+}
+
+impl From<crate::tangent_line::ReaderFault> for BooleanError {
+    fn from(crate::tangent_line::ReaderFault { what }: crate::tangent_line::ReaderFault) -> Self {
+        Self::ClassificationInvariant { what }
+    }
 }
 
 impl From<UnreadFace> for BooleanError {
@@ -11038,7 +11020,7 @@ impl From<UnreadFace> for BooleanError {
 /// face's span is its cover's range along the line
 /// ([`crate::cover::face_cover`], [`geom::cover::Cover::range_along`]),
 /// which holds every point of the face. The union is widened by the
-/// band's pad ([`witness_pad`], a tolerance: a witness point stands
+/// band's pad ([`crate::tangent_line::witness_pad`], a tolerance: a witness point stands
 /// within the band of each face, not on it), which can only meter the
 /// witness over more. The overlap is not: widened, it would read extents
 /// meeting at one point as meeting along a length, where no interiors
@@ -11064,7 +11046,7 @@ fn witness_span<T: geom_brep::ScalarLanes>(
         Ok((lo + at, hi + at))
     };
     let (sa, sb) = (span(a, fa, Operand::A)?, span(b, fb, Operand::B)?);
-    let pad = witness_pad::<T>(band);
+    let pad = crate::tangent_line::witness_pad::<T>(band);
     Ok((
         (sa.0.min(sb.0) - pad, sa.1.max(sb.1) + pad),
         (sa.0.max(sb.0), sa.1.min(sb.1)),
