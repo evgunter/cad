@@ -984,6 +984,11 @@ fn cavity_refusal_said(
         R::Budget { .. } => {
             "the search spent its budget with pairs of walls still undecided".into()
         }
+        R::Floor { .. } => {
+            "the search could cut no finer, at the resolution of a coordinate, with a pair of \
+             walls still undecided"
+                .into()
+        }
         R::BracketBudget { near: Some(_), .. } => {
             "a part of a wall's boundary may stand within the ambiguity band's width of a wall \
              it meets, undecided when the search for its distance spent its budget"
@@ -1036,7 +1041,7 @@ fn cavity_refusal_said(
 /// The ending of a refusal of an op's embedding question over
 /// faces it moved (the cavity's here, a drafted wall's in
 /// [`crate::draft`]):
-/// a refinement the band or a budget stopped is ended by the op's
+/// a refinement the band, a budget or the `f64` grid stopped is ended by the op's
 /// own `lever`, a
 /// carrier or touching pair no certificate reads yet is not yet built,
 /// and a scope with no face or a chart that did not evaluate is the
@@ -1051,6 +1056,7 @@ pub(crate) fn embedding_refusal_ending(
         | R::BandGap { .. }
         | R::BracketBudget { .. }
         | R::Budget { .. }
+        | R::Floor { .. }
         | R::WitnessUnverified { .. } => format!("Recourse: {lever}").into(),
         R::Unsupported { .. }
         | R::Uncertified { .. }

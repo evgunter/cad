@@ -99,9 +99,9 @@ use geom_brep::{NearRun, RunEdge, RunFrom, RunPart};
 use geom_core::{CertifiedEnclosure as _, Real as _, Vec3};
 
 use super::{
-    Band, Cell, CellBudget, CellRegion, EngineRefusal, Extent, FaceContainment, FaceRead, Hull,
-    Interval, Margin, NearPart, PartGap, Parting, PieceHull, Point3, Regions, Shared, SharedCell,
-    Sign, SingularLine, StrangerPart, Which, separation,
+    Band, Cell, CellBudget, CellFloor, CellRegion, EngineRefusal, Extent, FaceContainment,
+    FaceRead, Hull, Interval, Margin, NearPart, PartGap, Parting, PieceHull, Point3, Regions,
+    Shared, SharedCell, Sign, SingularLine, StrangerPart, Which, separation,
 };
 use crate::cell_region::{ClearedBy, FacePath, Near, NearPiece, Reach, centre, spline_domain};
 use crate::injective::Axis;
@@ -218,7 +218,7 @@ pub(crate) enum Read {
 pub(crate) enum RunStop {
     /// [`RUN_CUTS`] cuts, its budget.
     Cuts,
-    /// The cutter's floor: nothing left to cut. Of a part, neither the
+    /// The cutter's floor, asked before the budget: nothing left to cut. Of a part, neither the
     /// piece nor the cell it was read against halves, the `f64` grid itself
     /// the bound; of a head, that, or a piece too short to matter
     /// ([`gives_up`]).
@@ -1427,9 +1427,6 @@ pub(super) fn read_to_face<'a>(
         if idle >= stall {
             return Read::AtBand((low, high_at));
         }
-        if cuts >= RUN_CUTS {
-            return Read::Undecided(RunStop::Cuts, (low, high_at));
-        }
         let pair = live.remove(k);
         let kept = live.len();
         let halves = match pair.piece.stretch.over {
@@ -1438,14 +1435,16 @@ pub(super) fn read_to_face<'a>(
                 cell_halves(&pair.cell, w).map(|cells| cells.map(|cell| (pair.piece.clone(), cell)))
             }
         };
-        let cut = halves.is_some();
-        for (piece, cell) in halves.into_iter().flatten() {
+        // The floor before the budget: no cut is left for one to buy.
+        let Some(halves) = halves else {
+            return Read::Undecided(RunStop::Floor, (low, high_at));
+        };
+        if cuts >= RUN_CUTS {
+            return Read::Undecided(RunStop::Cuts, (low, high_at));
+        }
+        for (piece, cell) in halves {
             let kept_low = (pair.low, pair.paid_at);
             place(cell, &piece, kept_low, region, &mut high, &mut live);
-        }
-        if !cut {
-            // At the floor of both: keep it read, cut nothing more.
-            return Read::Undecided(RunStop::Floor, (low, high_at));
         }
         cuts += 1;
         // Whether the cut paid ([`STALL_CUTS`]). It pays where it lowers
@@ -1987,12 +1986,12 @@ fn head_to(
         if gives_up(feet, face, region, rest(reached), length, window) {
             break RunStop::Floor;
         }
-        if cuts >= RUN_CUTS {
-            break RunStop::Cuts;
-        }
         let Some([next, after]) = piece.halves() else {
             break RunStop::Floor;
         };
+        if cuts >= RUN_CUTS {
+            break RunStop::Cuts;
+        }
         cuts += 1;
         stack.push(after);
         stack.push(next);
@@ -3925,11 +3924,11 @@ fn across_its_longer_side(
 ///   its bracket;
 /// - a part's reading undecided at its budget: an
 ///   [`EngineRefusal::BracketBudget`] naming the part and its bracket;
-/// - one undecided at the cutter's floor ([`CellBudget::RunFloor`]), on
+/// - one undecided at the cutter's floor ([`CellFloor::Run`]), on
 ///   the two faces, which names no part;
 /// - a face with no part whose search for a point clear of the other
 ///   spent its budget ([`CellBudget::WitnessCells`]) or met a cell it
-///   cannot halve ([`CellBudget::WitnessFloor`]).
+///   cannot halve ([`CellFloor::Witness`]).
 pub(super) fn ask(
     (x, y): (&FaceRead<'_>, &FaceRead<'_>),
     sh: &Shared,
@@ -3963,33 +3962,37 @@ pub(super) fn ask(
                 .filter(|(v, _)| theirs.vertices.contains_key(v))
                 .map(|(_, &p)| p)
                 .collect();
-            let stop = match ask_times::timed(ask_times::Kind::Whole, || {
-                a_point_clear_of(own, &at, face, theirs, region, band)
-            }) {
-                Whole::Found => continue,
-                Whole::WithinBand(length) => {
-                    return Some(EngineRefusal::Sliver {
+            let (a, b) = (x.face, y.face);
+            return Some(
+                match ask_times::timed(ask_times::Kind::Whole, || {
+                    a_point_clear_of(own, &at, face, theirs, region, band)
+                }) {
+                    Whole::Found => continue,
+                    Whole::WithinBand(length) => EngineRefusal::Sliver {
                         predicate: ClearanceRead::SelfGap.erased(),
-                        a: x.face,
-                        b: y.face,
+                        a,
+                        b,
                         near: Some(Box::new(NearPart {
                             shared,
                             of,
                             stranger: StrangerPart::Face(w.face),
                             length,
                         })),
-                    });
-                }
-                Whole::Floor => CellBudget::WitnessFloor,
-                Whole::Spent => CellBudget::WitnessCells {
-                    max_witness_cells: WITNESS_CELLS,
+                    },
+                    Whole::Floor => EngineRefusal::Floor {
+                        at: CellFloor::Witness,
+                        a,
+                        b,
+                    },
+                    Whole::Spent => EngineRefusal::Budget {
+                        stop: CellBudget::WitnessCells {
+                            max_witness_cells: WITNESS_CELLS,
+                        },
+                        a,
+                        b,
+                    },
                 },
-            };
-            return Some(EngineRefusal::Budget {
-                stop,
-                a: x.face,
-                b: y.face,
-            });
+            );
         }
         for (stranger, at) in parts {
             match ask_times::timed(ask_times::Kind::Part, || {
@@ -4025,8 +4028,8 @@ pub(super) fn ask(
                     });
                 }
                 Read::Undecided(RunStop::Floor, _) => {
-                    return Some(EngineRefusal::Budget {
-                        stop: CellBudget::RunFloor,
+                    return Some(EngineRefusal::Floor {
+                        at: CellFloor::Run,
                         a: x.face,
                         b: y.face,
                     });

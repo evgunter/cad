@@ -217,6 +217,9 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
                 what: "cut-in: the loop's section was asked with no region to read it over",
             });
         }
+        // A sweep out of cells reads no section to cut in, and no margin
+        // in the band: the pair's refusal stands, as for every refusal
+        // left.
         Ok(geom_brep::SectionRead::Elsewhere(_)) | Err(_) => return Ok(None),
     };
     let carried = match section.carry(T::ssi_lane(), band) {

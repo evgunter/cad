@@ -1858,7 +1858,8 @@ fn a_far_origin_does_not_move_a_pins_offset() {
         | Section::Unordered(_)
         | Section::Intractable
         | Section::NoLane(_)
-        | Section::Unmarched => {
+        | Section::Unmarched
+        | Section::Spent(_) => {
             assert!(
                 !test_utils::kernel_limit::at_row(eps, &[geom_core::tolerance::DEFAULT_EPS]),
                 "the parallel reading refused at the default ε: {s:?}"

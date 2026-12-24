@@ -3642,8 +3642,10 @@ class NotDecided:
         (the search still had work here when it stopped), `"stalled"`
         (halvings past the proof's last move decided nothing), or the
         driver's own reason for the frontier interval: `"budget"`,
-        `"sliver_terminal"`, `"reads_no_variable"` (the deciding node
-        does not read the field, so no halving settles it), `"parted"`
+        `"resolution"` (the interval has no midpoint on the float grid,
+        so no budget moves it), `"sliver_terminal"`,
+        `"reads_no_variable"` (the deciding node does not read the
+        field, so no halving settles it), `"parted"`
         (the replay's decisions part from the current build's with none
         answered the other way), `"flip_crossing"` (a flip at the current
         value: never a difference), `"bifurcation"` or `"infeasible"`."""
@@ -3657,9 +3659,8 @@ class NotDecided:
         `"stalled"`."""
     @property
     def budget(self) -> Optional[str]:
-        """Which bound a `"budget"` ran out of — `"depth"` (the
-        halvings one side may take) or `"resolution"` (the float grid)
-        — and `None` for another reason."""
+        """Which bound a `"budget"` ran out of, `"depth"` (the
+        halvings one side may take), and `None` for another reason."""
     @property
     def predicate(self) -> Optional[str]:
         """The predicate a `"sliver_terminal"` could not decide."""

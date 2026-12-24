@@ -4036,8 +4036,9 @@ pub fn forget_branches(on: bool) {
     strum_discriminants(name(SectionUnbuiltKind), derive(strum::EnumIter))
 )]
 pub enum SectionUnbuilt {
-    /// The pair's section refused at the glue door, decided: an operand
-    /// whose radius is not definitely positive.
+    /// The pair's section refused at the glue door with no margin in the
+    /// band: an operand whose radius is not definitely positive, say, or a
+    /// sweep out of the cells it may read.
     Refused(geom_brep::SectionError),
     /// The section's carry refused, decided. A carry that escalated or
     /// desynced is not this: it refuses as the decision and as the join's

@@ -168,7 +168,7 @@ pub use editor_core::clearance::{
 /// what this list owes is its discriminant, as it is for every other
 /// carrier of a sealed key.
 pub use editor_core::clearance::{
-    CellBudget, CellReceipt, CertificateArm, DischargeWidths, EngineRefusal, NearPart,
+    CellBudget, CellFloor, CellReceipt, CertificateArm, DischargeWidths, EngineRefusal, NearPart,
     SelectionRefusal, SharedCell, StrangerPart, Which,
 };
 

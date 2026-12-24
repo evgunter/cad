@@ -780,6 +780,10 @@ pub enum RefusalReason {
         /// replaying it, which decided nothing.
         stopped_on: Option<Deciding>,
     },
+    /// The box could not be bisected: on every variable the deciding
+    /// node reads the midpoint lands on an endpoint, so the `f64` grid
+    /// itself is the bound. A floor and no budget: no setting changes it.
+    Resolution(Deciding),
     /// The leaf's deciding node reads no variable of the box, so both
     /// halves of any split replay it on the inputs it had here. Not a
     /// budget: no setting changes it.
@@ -822,12 +826,13 @@ impl RefusalReason {
             Self::Bifurcation(_) => ReasonClass::Bifurcation,
             Self::Infeasible => ReasonClass::Infeasible,
             Self::Budget { .. } => ReasonClass::Budget,
+            Self::Resolution(_) => ReasonClass::Resolution,
             Self::ReadsNoVariable(_) => ReasonClass::ReadsNoVariable,
         }
     }
 }
 
-/// Which bound stopped the refinement.
+/// Which budget stopped the refinement, each the caller's to widen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BudgetKind {
     /// Every variable the deciding node reads that the `f64` grid can
@@ -845,12 +850,6 @@ pub enum BudgetKind {
         /// The bound.
         max_leaves: usize,
     },
-    /// The box could not be bisected: on every variable the deciding
-    /// node reads the midpoint lands on an endpoint, so the `f64` grid
-    /// itself is the bound.
-    /// A work bound like the other two, and typed separately because
-    /// widening a budget does not move it.
-    Resolution,
 }
 
 /// The reasons a mass column can be attributed to.
@@ -868,6 +867,8 @@ pub enum ReasonClass {
     Infeasible,
     /// [`RefusalReason::Budget`].
     Budget,
+    /// [`RefusalReason::Resolution`].
+    Resolution,
     /// [`RefusalReason::ReadsNoVariable`].
     ReadsNoVariable,
 }
@@ -882,6 +883,7 @@ impl ReasonClass {
             Self::Bifurcation => "bifurcation",
             Self::Infeasible => "infeasible",
             Self::Budget => "budget",
+            Self::Resolution => "resolution",
             Self::ReadsNoVariable => "reads_no_variable",
         }
     }
@@ -1833,8 +1835,9 @@ pub(crate) fn drive_scheduled(
                 // "how many leaves one drive may produce" has to be
                 // the number it says.
                 //
-                // A deciding node that reads nothing of the box is asked
-                // first: no budget is why that leaf stops.
+                // A deciding node that reads nothing of the box, and one
+                // the grid cannot halve, are asked first: no budget is
+                // why that leaf stops.
                 LeafVerdict::Bisect(deciding) => {
                     let pending = level - i - 1;
                     let committed = certified.len() + refused.len() + pending + next.len();
@@ -1851,7 +1854,7 @@ pub(crate) fn drive_scheduled(
                         config.max_depth,
                     );
                     let unsplit = match split {
-                        Err(Unsplit::Unread) => Unsplit::Unread,
+                        Err(floor @ (Unsplit::Unread | Unsplit::Grid)) => floor,
                         _ if committed + 2 > config.max_leaves => {
                             Unsplit::Budget(BudgetKind::Leaves {
                                 max_leaves: config.max_leaves,
@@ -2527,8 +2530,10 @@ fn indeterminate(source: &geom_core::Indeterminate) -> Undecided {
 pub(crate) enum Unsplit {
     /// The deciding node reads no variable of the box.
     Unread,
-    /// Every variable it reads is at a bound, or the split would not
-    /// fit the leaf budget.
+    /// No variable it reads has a midpoint on the `f64` grid.
+    Grid,
+    /// Every variable it reads that the grid can still split is at the
+    /// depth bound, or the split would not fit the leaf budget.
     Budget(BudgetKind),
 }
 
@@ -2539,6 +2544,7 @@ impl Unsplit {
     pub(crate) fn refusal(self, deciding: Deciding) -> RefusalReason {
         match self {
             Self::Unread => RefusalReason::ReadsNoVariable(deciding),
+            Self::Grid => RefusalReason::Resolution(deciding),
             Self::Budget(kind) => RefusalReason::Budget {
                 kind,
                 stopped_on: Some(deciding),
@@ -2556,8 +2562,8 @@ impl Unsplit {
 /// # Errors
 ///
 /// [`Unsplit::Unread`] when the box varies in nothing the node reads;
-/// otherwise the budget that stopped it: the per-axis depth bound where
-/// it holds any variable the grid could still split, else the grid.
+/// [`Unsplit::Grid`] when the grid can split no variable it reads; else
+/// the per-axis depth bound.
 fn bisect(
     b: &Box_,
     root: &ParamBox,
@@ -2583,11 +2589,11 @@ fn bisect(
         .and_then(|axis| Some((axis, halves.remove(&axis)??)))
     else {
         let at_depth = halves.values().any(Option::is_some);
-        return Err(Unsplit::Budget(if at_depth {
-            BudgetKind::Depth { max_depth }
+        return Err(if at_depth {
+            Unsplit::Budget(BudgetKind::Depth { max_depth })
         } else {
-            BudgetKind::Resolution
-        }));
+            Unsplit::Grid
+        });
     };
     let mut depths = b.depths.clone();
     depths.insert(axis, depth(axis) + 1);
@@ -2814,12 +2820,14 @@ fn render_reason(r: &RefusalReason) -> String {
             let kind = match kind {
                 BudgetKind::Depth { max_depth } => format!("depth={max_depth}"),
                 BudgetKind::Leaves { max_leaves } => format!("leaves={max_leaves}"),
-                BudgetKind::Resolution => "resolution".to_owned(),
             };
             match stopped_on {
                 Some(deciding) => format!("budget {kind} {}", render_deciding(deciding)),
                 None => format!("budget {kind}"),
             }
+        }
+        RefusalReason::Resolution(deciding) => {
+            format!("resolution {}", render_deciding(deciding))
         }
         RefusalReason::ReadsNoVariable(deciding) => {
             format!("reads_no_variable {}", render_deciding(deciding))

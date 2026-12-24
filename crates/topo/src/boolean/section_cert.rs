@@ -598,6 +598,9 @@ pub(crate) enum Section<T: Real> {
     /// The components are the march's, and the march, or the reading of
     /// a marched loop, refused: R-march.
     Unmarched,
+    /// The count's sweep read all the cells it may, its cap named, with
+    /// one undecided: R-spent.
+    Spent(&'static str),
 }
 
 /// **A touch of two carriers**: a margin decided `Zero` on an arm whose
@@ -666,6 +669,9 @@ pub(crate) enum Refusal {
     /// R-march: the pair's components are the march's, and the march or
     /// the reading of its loops refused.
     Unmarched,
+    /// R-spent: the sweep that counts the components ran out of its cap,
+    /// named, which reads no margin in the band.
+    Spent(&'static str),
 }
 
 /// **W2's answer about one face**: whether every closed curve in its
@@ -736,6 +742,11 @@ impl Refusal {
                 "a curved face's section with a face of the other solid has components no \
                  closed form counts, and the march that lists them refused, so no crossing \
                  layer's silence can be read against them"
+            }
+            Self::Spent(_) => {
+                "a curved face's section with a face of the other solid is counted by a sweep \
+                 that read all the cells it may with one still undecided, so no crossing \
+                 layer's silence can be read against its components"
             }
         }
     }
@@ -1612,7 +1623,8 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
 /// **A pair the section value builds** ([`geom_brep::pair_section()`]),
 /// classified from it, its first surface `F`: a tangency it decided is a
 /// [`Touch`] at the point where the section is one point and R-tan
-/// otherwise; a pose question undecided, a closed-form count that
+/// otherwise; a count whose sweep ran out of its cap, R-spent; a pose
+/// question undecided, a closed-form count that
 /// pinches, and two tori decided one, R-tan, named by the decision; a
 /// crossing the closed form cannot order R-order; a radius not definitely
 /// positive, decided or not, R-reach: an operand's size is no tangency, and the pair has no arm
@@ -1655,6 +1667,7 @@ pub(super) fn of_pair_section<T: Decide>(
         Err(SectionError::Escalated(diag) | SectionError::ApexStandOff(diag)) => {
             return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
         }
+        Err(SectionError::SweepSpent(cap)) => return Section::Spent(cap.cap().name()),
         &Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),
         // A cone's aperture or seam guard decided `Zero` over the region:
         // a margin in the band's zero, which a tighter band may part.
@@ -1974,6 +1987,7 @@ pub(crate) fn certify_section_pair<T: Decide>(
         Section::Intractable => return Err(Refusal::Reach),
         Section::NoLane(scalar) => return Err(Refusal::NoLane(scalar)),
         Section::Unmarched => return Err(Refusal::Unmarched),
+        Section::Spent(cap) => return Err(Refusal::Spent(cap)),
     };
     let mut out = Vec::with_capacity(parts.len());
     for c in parts {

@@ -1558,7 +1558,8 @@ impl SsiError {
     /// The march's refusal of a cone pair's pose or section
     /// ([`crate::pair_section::ConeRuledPose`]) that was not built: a question in the
     /// band, an operand outside its convention, a pose pinched at the apex
-    /// or along a generator, or readings of the sweep that disagree.
+    /// or along a generator, a sweep out of the cells it may read, or
+    /// readings of the sweep that disagree.
     #[must_use]
     pub fn of_cone_section(refusal: crate::SectionError) -> Self {
         use crate::SectionError as E;
@@ -1584,6 +1585,10 @@ impl SsiError {
             E::Unaccounted { .. } => Self::UnsupportedCertificate {
                 what: "the cone pair's ruling sweep reads disagree, so its section is not \
                        accounted",
+            },
+            // The sweep is the pair's exhaustiveness count, by cells.
+            E::SweepSpent(cap) => Self::CellBudget {
+                budget: cap.allowed(),
             },
             E::Size { .. } => Self::UnsupportedCertificate {
                 what: "the cone pair's section circle is past what the representation \
