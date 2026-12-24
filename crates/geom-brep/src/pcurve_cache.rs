@@ -10806,13 +10806,16 @@ pub fn spline_net_opens<T: Decide>(
         crate::ChartAxis::U => (ChartClosure::UOpen, ChartClosure::UClosed),
         crate::ChartAxis::V => (ChartClosure::VOpen, ChartClosure::VClosed),
     };
-    let ended = |ending| Err(Ended { ending, report: () });
+    let ended = |ending| Ended { ending, report: () };
     let Ok(read) = read_in_turn(name, gaps, |gap| {
-        Ok::<_, core::convert::Infallible>(match decide(pair, gap, band) {
-            Ok(Sign::Positive) => Ok(Sign::Positive),
-            Ok(Sign::Zero | Sign::Negative) => ended(AttemptEnd::Unread),
-            Err(diag) => ended(diag.into()),
-        })
+        Ok::<_, core::convert::Infallible>(
+            decide(pair, gap, band)
+                .map_err(|diag| ended(diag.into()))
+                .and_then(|sign| match sign {
+                    Sign::Positive => Ok(sign),
+                    Sign::Zero | Sign::Negative => Err(ended(AttemptEnd::Unread)),
+                }),
+        )
     });
     read == Ok(Sign::Positive)
 }
