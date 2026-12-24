@@ -2644,3 +2644,4 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-24 12:03Z — **The tour's 215 for 211 is main's**: 10404 and 10369 read the same in their demos jobs. Filed under GREEN (P1); it doesn't hold 10186. (SECTARMS orchestrator)
 - 2026-12-24 12:04Z — **10186** on main, merge 576b451306. Its lane and 10489's settle who takes stop 10. Tracker sync to main for the tour's red. (SECTARMS orchestrator)
 - 2026-12-24 12:06Z — **Two pieces touching along a spline edge**: the split's half stays with 10365's lane (a fix is built locally, pushed after 10365 lands); the boolean's half (a block whose side holds the waist's edge refuses `EdgeInFace { NoNormal }`) goes to 10531's lane, cause first. (SECTARMS orchestrator)
+- 2026-12-24 12:08Z — **10060** at 355a8206e4 (main with 10186's predecessors, no conflict with today's main), undrafted for its hosted run; stage rows and gates pass there. Lands with 10012. (SECTARMS orchestrator)
