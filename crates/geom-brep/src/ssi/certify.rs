@@ -4159,8 +4159,9 @@ impl Tally {
 /// that rests on one raised at a rung being raised at every narrower one
 /// ([`probe_tube_chart`]): a rung cut short may stop before the window that
 /// raises it, and a narrower one read whole raises it then. A ladder that
-/// proves nothing costs a part of each rung's chain and one whole one, and another whole
-/// one for each narrower rung whose whole chain answers nothing.
+/// proves nothing costs a part of each rung's chain and one whole one, and
+/// another whole one for each narrower rung whose whole chain answers
+/// nothing.
 ///
 /// # Errors
 ///
