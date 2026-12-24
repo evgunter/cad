@@ -1210,3 +1210,287 @@ fn i_the_delete_gesture_in_a_chain_of_blends() {
     report(&b, &b0, &ev0, &left);
     repair(b, &ev0, &left);
 }
+
+/// The fillet on the very cut the gesture deletes.
+#[test]
+fn j_the_delete_gesture_with_the_fillet_on_the_deleted_cut() {
+    let (b0, held) = on_the_fifth();
+    let f = held[0].reader.unwrap();
+    let mut b = b0.clone();
+    println!("\n== C'. the gesture on cut5's tool, the fillet selecting on cut5 itself");
+    let old = names_of(&b, &held[0]);
+    println!("  fillet names before: {}", b.short(&old[0]));
+    let plan = editor_core::continuation::splice(&b.doc, b.tools[4])
+        .unwrap()
+        .unwrap();
+    for e in &plan.edits {
+        println!("  edit: {}", clip(&format!("{e:?}"), 160));
+    }
+    let tool = b.tools[4];
+    gesture(&mut b, tool);
+    let ev = eval(&b.doc);
+    println!(
+        "  fillet names after: {}",
+        b.short(&names_of(&b, &held[0])[0])
+    );
+    println!(
+        "  maintenance {:?}; fillet builds: {}",
+        b.maintenance,
+        ev.stand(f).is_ok()
+    );
+}
+
+/// One Subtract with a list of ten tools; an eleventh is added.
+#[test]
+fn j_a_list_of_tools_instead_of_a_chain() {
+    let mut b = chain();
+    let read = |id| BodyRead::plain(Operand::Node(id));
+    let tools: Vec<RecipeNodeId> = b.tools.clone();
+    let one = b.insert(
+        "cutLIST",
+        Node::Subtract {
+            from: read(b.plate),
+            tool: Bodies::spelled(tools.iter().copied().map(read).collect()),
+        },
+    );
+    let ev = eval(&b.doc);
+    let edge = one_on(&ev, one, EntityKind::Edge, TOP_FRONT);
+    let face = one_on(&ev, one, EntityKind::Face, LEFT);
+    let f = b.fillet("fillet@list", one, edge);
+    b.paint(one, face);
+    let held = vec![
+        Held {
+            what: "fillet@list",
+            reader: Some(f),
+            at: one,
+            kind: EntityKind::Edge,
+            on: TOP_FRONT,
+        },
+        Held {
+            what: "paint@list",
+            reader: None,
+            at: one,
+            kind: EntityKind::Face,
+            on: LEFT,
+        },
+    ];
+    b.fresh_count();
+    let start = (b, held);
+    let set = |b: &mut Bench, list: Vec<RecipeNodeId>| {
+        b.apply(
+            "SetMembers",
+            &DocEdit::SetMembers {
+                node: one,
+                members: Bodies::spelled(list.into_iter().map(read).collect()),
+            },
+        );
+    };
+    case(
+        "LIST1. an 11th tool added in the middle of the list",
+        &start,
+        |b| {
+            let (_, new) = b.tool("new", 4.5, 1.0, 0.1);
+            let mut list = tools.clone();
+            list.insert(4, new);
+            set(b, list);
+        },
+    );
+    case("LIST2. the 5th tool dropped from the list", &start, |b| {
+        let mut list = tools.clone();
+        list.remove(4);
+        set(b, list);
+    });
+    case("LIST3. the 5th and 6th tools swapped", &start, |b| {
+        let mut list = tools.clone();
+        list.swap(4, 5);
+        set(b, list);
+    });
+    case("LIST4. the delete gesture on the 5th tool", &start, |b| {
+        gesture(b, tools[4]);
+    });
+}
+
+/// The part, its last cut placed in its world, over an edit of the part.
+fn versions(edit: impl FnOnce(&mut Bench)) -> [ProfileDoc; 2] {
+    let mut b = chain();
+    let c10 = b.cuts[9];
+    b.doc = fixture::place(b.doc.clone(), c10).0;
+    let v1 = b.doc.clone();
+    edit(&mut b);
+    [v1, b.doc]
+}
+
+fn across(title: &str, edit: impl FnOnce(&mut Bench)) {
+    use crate::fixture::resolver::{PartStore, with_resolver};
+    let [v1, v2] = versions(edit);
+    let shelf = |doc: ProfileDoc| {
+        let mut store = PartStore::new();
+        let r = store.insert(doc, Tol::witness());
+        (with_resolver(store), r)
+    };
+    let (o1, r1) = shelf(v1);
+    let (o2, r2) = shelf(v2);
+    println!("\n== {title}");
+    println!(
+        "  one part id, two pins: {}",
+        r1.id == r2.id && r1.pin != r2.pin
+    );
+
+    // The host: the part, a block mated to the part's right side, a
+    // fillet of the part's top front edge, paint on the part's left.
+    let doc = ProfileDoc::empty_derived("perf-probe-assembly", Tol::witness());
+    let (doc, inst) = fixture::insert(doc, fixture::mated_instance(r1));
+    let ev = fixture::run(&doc, &o1);
+    let right = one_on(&ev, inst, EntityKind::Face, RIGHT);
+    let left = one_on(&ev, inst, EntityKind::Face, LEFT);
+    let edge = one_on(&ev, inst, EntityKind::Edge, TOP_FRONT);
+    let (doc, blk) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, copy) = fixture::insert(doc, fixture::stood(blk));
+    let cap = StableName {
+        kind: EntityKind::Face,
+        node: blk,
+        path: vec![RoleSeg::Cap(CapEnd::Start)],
+    };
+    let (doc, _) = fixture::constrain_at(
+        doc,
+        copy,
+        fixture::rest(
+            Operand::select(blk, vec![cap]),
+            Operand::select(inst, vec![right.clone()]),
+        ),
+    );
+    let (doc, fil) = fixture::insert(
+        doc,
+        Node::Fillet {
+            radius: len(R),
+            selection: Operand::select(inst, vec![edge.clone()]),
+        },
+    );
+    let at = last(&doc, inst);
+    let applied = doc
+        .apply(
+            &DocEdit::SetAppearance {
+                body: at,
+                name: left.clone(),
+                attr: Attr::Color(Rgba8::opaque(1, 2, 3)),
+            },
+            Tol::witness(),
+        )
+        .unwrap();
+    let doc = applied.doc;
+    let ev1 = fixture::run(&doc, &o1);
+    let tell = |doc: &ProfileDoc, ev: &Evaluation<f64>| {
+        for (what, n) in [("instance", inst), ("mated block", copy), ("fillet", fil)] {
+            println!(
+                "  {what}: builds {}; {}",
+                ev.stand(n).is_ok(),
+                ev.node_error(n).map_or(String::new(), |e| clip(
+                    &format!("{} :: {:?}", e.spoken(doc, ev), e.kind),
+                    700
+                ))
+            );
+        }
+        println!("  appearance losses: {}", ev.appearance.losses.len());
+    };
+    println!(" at version 1:");
+    tell(&doc, &ev1);
+    let moved = doc
+        .apply(
+            &DocEdit::UpdateReference {
+                node: inst,
+                new_pin: r2.pin,
+            },
+            Tol::witness(),
+        )
+        .expect("the update applies");
+    println!(
+        " UpdateReference applied; maintenance {:?}",
+        fixture::without_anonymous(&moved.maintenance)
+    );
+    let ev2 = fixture::run(&moved.doc, &o2);
+    tell(&moved.doc, &ev2);
+    let mut now = moved.doc.clone();
+    let mut edits = 0;
+    for (what, name, kind, on, sited) in [
+        ("mate's face", &right, EntityKind::Face, RIGHT, true),
+        ("fillet's edge", &edge, EntityKind::Edge, TOP_FRONT, true),
+        ("painted face", &left, EntityKind::Face, LEFT, false),
+    ] {
+        let answer = resolve_with_prior(
+            RunCtx {
+                doc: &moved.doc,
+                eval: &ev2,
+            },
+            RunCtx {
+                doc: &doc,
+                eval: &ev1,
+            },
+            at,
+            name,
+        );
+        let offers = match &answer {
+            Ok(Resolution::Failed(f)) => f.offers.len(),
+            _ => 0,
+        };
+        println!(
+            "  {what}: resolve answers {}; offers {offers}, rebind_suggestions {}; live there now: {}",
+            clip(&format!("{answer:?}"), 75),
+            rebind_suggestions(&ev2, name).len(),
+            named_on(&ev2, inst, kind, on).len()
+        );
+        if matches!(answer, Ok(Resolution::Resolved(_))) {
+            continue;
+        }
+        let to = one_on(&ev2, inst, kind, on);
+        let body = sited.then_some(at);
+        match now.apply(
+            &DocEdit::Rebind {
+                body,
+                from: name.clone(),
+                to: to.clone(),
+            },
+            Tol::witness(),
+        ) {
+            Ok(a) => {
+                edits += 1;
+                now = a.doc;
+            }
+            Err(e) => {
+                println!(
+                    "  {what}: the Rebind is REFUSED: {}",
+                    clip(&e.to_string(), 300)
+                );
+                // The other repair: clear, and paint again.
+                let clear = DocEdit::ClearAppearance {
+                    body: at,
+                    name: name.clone(),
+                    kind: AttrKind::Color,
+                };
+                let paint = DocEdit::SetAppearance {
+                    body: at,
+                    name: to,
+                    attr: Attr::Color(Rgba8::opaque(1, 2, 3)),
+                };
+                for edit in [clear, paint] {
+                    match now.apply(&edit, Tol::witness()) {
+                        Ok(a) => {
+                            edits += 1;
+                            now = a.doc;
+                        }
+                        Err(e) => println!("  {what}: also refused: {}", clip(&e.to_string(), 300)),
+                    }
+                }
+            }
+        }
+    }
+    println!(" after {edits} repairing edits in the assembly:");
+    tell(&now, &fixture::run(&now, &o2));
+}
+
+#[test]
+fn k_across_documents() {
+    across("G. the part gains a cut between 4 and 5", insert_cut);
+    across("G control. the part's hole 5 changes radius", |b| {
+        circle_arg(b, 4, StepArg::Radius, 0.3);
+    });
+}
