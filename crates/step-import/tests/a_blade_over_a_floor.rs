@@ -577,18 +577,6 @@ fn refused(edge: Edge) -> Vec<topo::ValidationError> {
     findings(&blade(edge))
 }
 
-/// Whether `errors` is the question's one refusal of an edge that leaves a
-/// vertex along a face with nothing it can read of how the two part.
-fn unread_tangency(errors: &[topo::ValidationError]) -> bool {
-    matches!(
-        errors,
-        [topo::ValidationError::EmbeddingUncertified {
-            refusal: topo::clearance::EngineRefusal::TangencyUnread { .. },
-            ..
-        }]
-    )
-}
-
 /// Whether `e` refuses the blade's edge along the floor at the origin, by
 /// the keys the import gives the three, for a cause `is` takes.
 fn at_the_origin(e: &topo::ValidationError, is: impl Fn(topo::AlongRefused) -> bool) -> bool {
