@@ -140,6 +140,8 @@ mod cusp_joints;
 mod ellipse_pairs;
 #[path = "ellipse_segment.rs"]
 mod ellipse_segment;
+#[path = "ellipse_to.rs"]
+mod ellipse_to;
 #[path = "enclose_refusal_r2_probes.rs"]
 mod enclose_refusal_r2_probes;
 #[path = "fillet_centre.rs"]
@@ -196,6 +198,8 @@ mod recorded_directions;
 mod review_fillet_recourse_arm_r2_probes;
 #[path = "unclosed_chain_review.rs"]
 mod unclosed_chain_review;
+#[path = "whole_ellipse.rs"]
+mod whole_ellipse;
 
 #[path = "review_r2_differential.rs"]
 mod review_r2_differential;

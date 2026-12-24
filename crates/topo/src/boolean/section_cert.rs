@@ -32,6 +32,30 @@
 //! places only: W4, where the section has exactly one component, and
 //! the no-event decision.
 //!
+//! # The two faces asked first (F1)
+//!
+//! A surface goes on past its face, and what it does there says nothing of
+//! the pair: a spline wall may graze, touch or run along a cylinder wholly
+//! past the cylinder face's rim. So a spline face against a face on an
+//! implicit surface is asked first whether a closed loop of `Σ` can lie
+//! inside both ([`super::faces_first`], over
+//! `geom_brep::pair_section::spline_implicit`'s `faces`, where the proof
+//! is). Where it cannot, the pair is cleared whole, whatever its surfaces
+//! do off the faces. The stage is asked before the section is classified,
+//! only clears, and on a decline the pair is read as below.
+//!
+//! A clear leaves two kinds of closed loop to others. One that crosses a
+//! side of the wall's chart is W1′'s, so every side a loop may cross must
+//! bound the wall's face. One that lies whole within the band of an edge of
+//! the implicit face is **on** that edge, and the edge's own read against
+//! the spline face answers for it (S′, below).
+//!
+//! The no-crossings path needs `Σ ∩ int F ∩ int G = ∅`, and it follows as
+//! under W4: every other component inside both interiors lies in cells of
+//! the wall where the surfaces are decided transverse, so the walk along it
+//! leaves one face across an edge that crosses the other (S), or it is
+//! within the band of an edge (S′).
+//!
 //! # The witnesses, per component
 //!
 //! - **W0, apart**: the section has no component: a closed form counts
@@ -250,6 +274,13 @@
 //!   reads as no event
 //!   (`work/germ/a-segment-just-inside-a-torus-reads-no-event.md`), past
 //!   the `2ε` a point touch needs.
+//! - **S′, at the end of an implicit face against a spline one** (F1): an
+//!   edge of the implicit face that a closed loop of the section inside
+//!   both faces stays within the band of is recorded or refused, and so is
+//!   one with a touch or a tangency of the surfaces within ε of it. The rim's
+//!   read against the wall finds it within the band all along the loop, and
+//!   refuses to the band's far edge, where F1 leaves a loop to the rim to
+//!   ε alone (`geom_brep`'s `faces/rows.rs` holds the two side by side).
 //! - **S**, sweep completeness. It holds with the conic × plane lane
 //!   (`reduce.rs` `sweep_direction`) examining every root, not only the
 //!   first, and giving a conic that lies in the face's plane the line
@@ -402,8 +433,9 @@
 //!   coincident (R-tan, named) and one in band escalates (R-tan). A
 //!   collapsed side not decided clear of the plane refuses at the door
 //!   (R-reach). Through the march door the boundary pass refuses a graze
-//!   or a side held tangent (R-tan, named), and the regularity sweep is
-//!   the guard's loop-free stage: the wall's normal bounded off the
+//!   or a side held tangent (R-tan, named), whatever the plane face
+//!   reaches (F1 has declined by here), and the regularity sweep reads
+//!   the surfaces loop-free: the wall's normal bounded off the
 //!   plane's, so no component closes in the wall's chart, each ending
 //!   on a side the pass found an end on; it clears by W1′ where every
 //!   such side bounds the wall, and is otherwise read whole. Any other
@@ -618,6 +650,9 @@ pub(crate) struct Touch<T: Real> {
 /// Why a component was cleared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Cleared {
+    /// F1, the pair whole: no component of the section lies inside both
+    /// faces ("The two faces asked first").
+    Faces,
     /// W1.
     Unbounded,
     /// W1′: the component reaches the named face's chart boundary.
@@ -1862,7 +1897,7 @@ pub(in crate::boolean) fn lone_tangent_parallel<T: Decide>(
 
 /// **Whether each side of `surface`'s chart `reach` names bounds a face
 /// on it** (W1′, [`crate::pcurves::chart_side_bounds`]), side by side.
-fn bounding<'a, T: Decide>(
+pub(super) fn bounding<'a, T: Decide>(
     reach: geom_brep::ChartReach,
     surface: &'a geom::Surface<T>,
     band: Band,
@@ -2041,7 +2076,7 @@ mod cone_pair_search;
 #[cfg(test)]
 mod cone_search;
 #[cfg(test)]
-mod search_kit;
+pub(super) mod search_kit;
 #[cfg(test)]
 #[path = "section_cert_axis_pose_rows.rs"]
 mod section_cert_axis_pose_rows;
@@ -2056,13 +2091,13 @@ mod section_cert_cone_rows;
 mod section_cert_parallel_tori_rows;
 #[cfg(test)]
 #[path = "section_cert_rows.rs"]
-pub(super) mod section_cert_rows;
+pub(crate) mod section_cert_rows;
 #[cfg(test)]
 #[path = "section_cert_spline_pair_rows.rs"]
 mod section_cert_spline_pair_rows;
 #[cfg(test)]
 #[path = "section_cert_spline_rows.rs"]
-mod section_cert_spline_rows;
+pub(super) mod section_cert_spline_rows;
 #[cfg(test)]
 #[path = "section_cert_square_rows.rs"]
 mod section_cert_square_rows;

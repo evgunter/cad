@@ -129,12 +129,16 @@ pub(crate) fn contacts<T: StoresFoot>(
     band: Band,
 ) -> Result<PairOutcome<T>, PairRefusal> {
     let (met, fault) = match InOnePlane::in_sketch(span(s1)?, span(s2)?).meet(band) {
-        Ok(met) => (met, None),
+        Ok(met) => {
+            let open = met.undecided;
+            (met, open)
+        }
         Err(refusal) => (
             geom_brep::curve_pair::Meetings {
                 shared: refusal.shared,
                 points: refusal.found,
                 beside: refusal.beside,
+                undecided: None,
             },
             Some(refusal.fault),
         ),

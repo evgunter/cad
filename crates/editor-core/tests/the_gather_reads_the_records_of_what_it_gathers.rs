@@ -15,9 +15,10 @@ use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     BodyRead, CancelToken, DocEdit, EvalOptions, Evaluation, Operand, Product, ProfileDoc,
-    RecipeNodeId, evaluate,
+    RecipeNodeId,
 };
 use geom_core::sym::{DriveMemo, with_session_memo_retry};
 use geom_core::{Interval, Sym, SymBudget, SymRetry, SymRules, Tol};
