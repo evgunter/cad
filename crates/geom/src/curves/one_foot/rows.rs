@@ -365,7 +365,7 @@ fn many_feet_on_a_spline_read_its_net_no_more_than_one() {
                             geom_core::tolerance::SESSION_BOX_EXTENT,
                         );
                         assert!(
-                            matches!(foot, super::Settled::Admitted { .. }),
+                            matches!(foot, Ok(super::Settled::Admitted { .. })),
                             "{what}, foot {k}: {foot:?}"
                         );
                     }
