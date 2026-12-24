@@ -15658,6 +15658,405 @@ mod properties_pane_tests {
         drop(withheld);
     }
 
+    /// The run the picture on screen is of (review of PR 10425).
+    fn picture_of(driven: &Driven) -> Option<crate::generation::Generation> {
+        driven
+            .app
+            .scene_key
+            .as_ref()
+            .map(crate::app::PictureKey::generation)
+    }
+
+    /// `two_blocks_apart` with a third block of no depth placed in the
+    /// world, so that its copy fails and the product does not gather; and
+    /// the first block, which is drawn all the same.
+    fn blocks_and_a_failed_copy(
+        tol: pncad::geom_core::Tol,
+    ) -> (
+        pncad::document::Doc<pncad::document::ProfileProgram>,
+        RecipeNodeId,
+    ) {
+        let (doc, blocks, _) = crate::test_support::two_blocks_apart(tol);
+        let section = crate::test_support::rectangle([0.2, 0.0], 0.02, 0.02);
+        let (doc, profile) = crate::test_support::inserted(&doc, section, tol);
+        let (doc, flat) = crate::test_support::inserted(
+            &doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: crate::test_support::len(0.0),
+            },
+            tol,
+        );
+        (crate::test_support::placed(&doc, flat, tol).0, blocks[0])
+    }
+
+    /// **A drag is drawn in a document whose product does not gather**, a
+    /// move on every `every`th frame, as one whose product gathers is.
+    #[test]
+    fn review_a_drag_beside_a_failed_copy_is_drawn() {
+        let mut drawn = Vec::new();
+        for (broken, every) in [(false, 1), (false, 2), (true, 1), (true, 2), (true, 3)] {
+            let mut first = None;
+            let mut driven = Driven::with_seams(Vec::new(), |app| {
+                let tol = pncad::tolerance::witness();
+                let (doc, node) = if broken {
+                    blocks_and_a_failed_copy(tol)
+                } else {
+                    let (doc, blocks, _) = crate::test_support::two_blocks_apart(tol);
+                    (doc, blocks[0])
+                };
+                first = Some(node);
+                app.session = crate::session::DocSession::inline(doc, tol)
+                    .with_checker(Box::new(quick_checker()));
+                app.picks = crate::pickcache::PickCache::inline();
+                app.fit = Box::new(crate::evalseam::InlineFitter::new());
+            });
+            driven.quiet();
+            assert_eq!(
+                driven.app.session.product_fault().is_some(),
+                broken,
+                "the premise"
+            );
+            let (node, slot) = (first.expect("a block"), SlotId::Distance);
+            driven
+                .app
+                .perform_batch(vec![SessionOp::BeginGesture { node, slot }]);
+            let mut pictures = std::collections::BTreeSet::new();
+            for step in 0..20u16 {
+                driven.app.perform_batch(vec![SessionOp::PreviewGesture {
+                    node,
+                    slot,
+                    value: 0.01 + 0.0005 * f64::from(step),
+                }]);
+                for _ in 0..every {
+                    driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+                    pictures.extend(picture_of(&driven));
+                }
+            }
+            drawn.push((broken, every, pictures.len()));
+        }
+        eprintln!("REVIEW pictures of 20 moves (broken, frames a move, pictures): {drawn:?}");
+        assert!(
+            drawn.iter().all(|(_, _, pictures)| *pictures >= 19),
+            "{drawn:?}"
+        );
+    }
+
+    /// **A product that does not gather is said on every frame of an edit
+    /// beside it**, as
+    /// it is on main, so that what stands after it is not carried away.
+    #[test]
+    fn review_the_product_badge_stands_through_an_edit() {
+        let mut first = None;
+        let mut driven = Driven::with_seams(Vec::new(), |app| {
+            let tol = pncad::tolerance::witness();
+            let doc = pncad::document::Doc::<pncad::document::ProfileProgram>::empty_derived(
+                "review-stranded",
+                tol,
+            );
+            let section = crate::test_support::rectangle([0.0, 0.0], 0.02, 0.02);
+            let (doc, profile) = crate::test_support::inserted(&doc, section, tol);
+            let (doc, block) = crate::test_support::inserted(
+                &doc,
+                Node::Extrude {
+                    profile: profile.into(),
+                    distance: crate::test_support::len(0.01),
+                },
+                tol,
+            );
+            let (doc, copy) = crate::test_support::placed(&doc, block, tol);
+            let (doc, _) = crate::test_support::edited(
+                &doc,
+                pncad::document::DocEdit::DeleteNode { id: copy },
+                tol,
+            );
+            first = Some(block);
+            app.session = crate::session::DocSession::inline(doc, tol)
+                .with_checker(Box::new(quick_checker()));
+            app.picks = crate::pickcache::PickCache::inline();
+        });
+        let read = |driven: &Driven, painted: &[(String, egui::Rect)]| {
+            let badge = driven.app.session.landed_pair().and_then(|(doc, _)| {
+                crate::frame::product_badge(driven.app.session.product_fault(), doc)
+            });
+            let checks = painted
+                .iter()
+                .find(|(run, _)| run.starts_with("checks:"))
+                .map(|(run, at)| (run.clone(), at.left()));
+            (badge.is_some(), checks)
+        };
+        let painted = driven.quiet();
+        let stood = read(&driven, &painted);
+        assert!(
+            stood.0,
+            "the premise: the product badge is drawn: {painted:?}"
+        );
+        let node = first.expect("a block");
+        let mut seen = vec![stood.clone()];
+        for step in 1..=3u16 {
+            driven.app.perform_batch(vec![SessionOp::SetSlot {
+                node,
+                slot: SlotId::Distance,
+                value: crate::props::SlotValue::Continuous(0.01 + 0.001 * f64::from(step)),
+            }]);
+            for _ in 0..4 {
+                let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+                seen.push(read(&driven, &painted));
+            }
+        }
+        eprintln!("REVIEW product badge, checks badge: {seen:#?}");
+        assert!(seen.iter().all(|now| now.0), "{seen:#?}");
+    }
+
+    /// **The Checks window lists what the badge counts**, over a drag
+    /// beside an overlap whose checks take a frame.
+    #[test]
+    fn review_the_checks_window_agrees_with_its_badge_over_a_drag() {
+        let mut first = None;
+        let mut driven = Driven::with_seams(Vec::new(), |app| {
+            let tol = pncad::tolerance::witness();
+            let mut doc = pncad::document::Doc::<pncad::document::ProfileProgram>::empty_derived(
+                "review-overlap",
+                tol,
+            );
+            for x in [0.0, 0.018] {
+                let section = crate::test_support::rectangle([x, 0.0], 0.02, 0.02);
+                let (with, profile) = crate::test_support::inserted(&doc, section, tol);
+                let (with, block) = crate::test_support::inserted(
+                    &with,
+                    Node::Extrude {
+                        profile: profile.into(),
+                        distance: crate::test_support::len(0.01),
+                    },
+                    tol,
+                );
+                first.get_or_insert(block);
+                doc = crate::test_support::placed(&with, block, tol).0;
+            }
+            app.session = crate::session::DocSession::inline(doc, tol)
+                .with_checker(Box::new(quick_checker()));
+            app.picks = crate::pickcache::PickCache::inline();
+        });
+        driven.app.checks_shown = true;
+        let read = |painted: &[(String, egui::Rect)]| {
+            let badge = painted
+                .iter()
+                .find(|(run, _)| run.starts_with("checks:"))
+                .map(|(run, _)| run.clone());
+            let rows = painted
+                .iter()
+                .filter(|(run, _)| run == crate::frame::DETAILS)
+                .count();
+            (badge, rows)
+        };
+        let stood = read(&driven.quiet());
+        assert_eq!(stood.1, 1, "the premise: one row: {stood:?}");
+        let (node, slot) = (first.expect("a block"), SlotId::Distance);
+        driven
+            .app
+            .perform_batch(vec![SessionOp::BeginGesture { node, slot }]);
+        let mut seen = Vec::new();
+        for step in 0..8u16 {
+            driven.app.perform_batch(vec![SessionOp::PreviewGesture {
+                node,
+                slot,
+                value: 0.01 + 0.0002 * f64::from(step),
+            }]);
+            seen.push(read(
+                &driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]),
+            ));
+        }
+        eprintln!("REVIEW badge, rows in the window: stood {stood:?}, dragged {seen:?}");
+        assert!(seen.iter().all(|now| *now == stood), "{seen:?}");
+    }
+
+    /// **A copy slid by its editor only ever moves forward on screen**: the
+    /// slide grows on every frame, over runs that take `runs` polls and an
+    /// index that takes `index` frames.
+    #[test]
+    fn review_a_slid_copy_never_goes_back() {
+        let mut faults = Vec::new();
+        for (runs, index) in [
+            (0, 2),
+            (1, 2),
+            (1, 3),
+            (2, 3),
+            (3, 3),
+            (3, 5),
+            (5, 3),
+            (6, 9),
+        ] {
+            let mut driven = Driven::with_seams(Vec::new(), |app| {
+                let doc = app.session.committed_doc().clone();
+                let tol = app.session.tol();
+                app.session = crate::session::DocSession::new(
+                    doc,
+                    tol,
+                    Box::new(Late::new(crate::evalseam::InlineEvaluator::new(), runs)),
+                )
+                .with_checker(Box::new(quick_checker()));
+                app.picks = crate::pickcache::PickCache::new(Box::new(Building {
+                    frames: index,
+                    polls: 0,
+                    running: None,
+                    waiting: None,
+                }));
+            });
+            driven.quiet();
+            let tool = crate::placement::PlacementEditor::edit(
+                driven.app.session.committed_doc(),
+                placement(),
+            )
+            .expect("the startup copy is a placement");
+            driven.app.tools.open_placement(tool);
+            let mut at = Vec::new();
+            for step in 1..=40u16 {
+                if let Some(tool) = driven.app.tools.placement_mut() {
+                    slide_x(tool, 0.0005 * f64::from(step));
+                }
+                driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+                let x = driven
+                    .app
+                    .scene
+                    .positions()
+                    .iter()
+                    .map(|at| at[0])
+                    .fold(f32::MIN, f32::max);
+                at.push((f64::from(x) * 1e4).round() / 10.0);
+            }
+            let back = at.windows(2).filter(|pair| pair[1] < pair[0]).count();
+            eprintln!("REVIEW runs {runs}, index {index}: back {back} times, x in mm {at:?}");
+            if back > 0 {
+                faults.push(format!("runs {runs}, index {index}: {back} times: {at:?}"));
+            }
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// **Whatever order runs, checks and indexes finish in, the picture
+    /// moves only to a later run, no pick is answered from another run's
+    /// index, the words kept are of the runs still to draw, and all of it
+    /// settles on the newest run** (claims 4, 5, 6, 8 and 11): edits, drags
+    /// taken back, undo, redo, cancels, and new documents, over seams of
+    /// many speeds.
+    #[test]
+    fn review_every_order_of_landings_settles_on_the_newest_run() {
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut next = move |below: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % below
+        };
+        for (runs, frames, checks) in [
+            (0, 1, 0),
+            (0, 3, 1),
+            (0, 5, 4),
+            (1, 2, 7),
+            (2, 1, 3),
+            (3, 4, 2),
+            (1, 6, 1),
+            (4, 9, 9),
+        ] {
+            let mut block = None;
+            let mut driven = Driven::with_seams(Vec::new(), |app| {
+                let tol = pncad::tolerance::witness();
+                let (doc, blocks, _) = crate::test_support::two_blocks_apart(tol);
+                block = Some(blocks[0]);
+                app.session = crate::session::DocSession::new(
+                    doc,
+                    tol,
+                    Box::new(Late::new(crate::evalseam::InlineEvaluator::new(), runs)),
+                )
+                .with_checker(Box::new(Late::new(
+                    crate::evalseam::InlineChecker::new(),
+                    checks,
+                )));
+                app.picks = crate::pickcache::PickCache::new(Box::new(Building {
+                    frames,
+                    polls: 0,
+                    running: None,
+                    waiting: None,
+                }));
+            });
+            driven.quiet();
+            let (node, slot) = (block.expect("a block"), SlotId::Distance);
+            let mut drawn = picture_of(&driven);
+            let mut most = 0;
+            for step in 0..90u16 {
+                let at = 0.005 + 0.0001 * f64::from(step);
+                let ops = match next(9) {
+                    0 | 1 => vec![SessionOp::SetSlot {
+                        node,
+                        slot,
+                        value: crate::props::SlotValue::Continuous(at),
+                    }],
+                    2 => vec![SessionOp::BeginGesture { node, slot }],
+                    3 | 4 => vec![SessionOp::PreviewGesture {
+                        node,
+                        slot,
+                        value: at,
+                    }],
+                    5 => vec![SessionOp::CancelGesture],
+                    6 => vec![SessionOp::Undo],
+                    7 => vec![SessionOp::Redo],
+                    _ => vec![SessionOp::CancelEvaluation, SessionOp::Reevaluate],
+                };
+                driven.app.perform_batch(ops);
+                for _ in 0..next(4) {
+                    driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+                    let now = picture_of(&driven);
+                    assert!(
+                        now >= drawn || now.is_none(),
+                        "{runs} {frames} {checks}, {step}"
+                    );
+                    drawn = now;
+                    if let Some(index) = driven.app.picks.index() {
+                        assert_eq!(
+                            Some(index.generation()),
+                            driven.app.session.landed_generation(),
+                            "{runs} {frames} {checks}, {step}"
+                        );
+                    }
+                    most = most.max(driven.app.runs_checks.len());
+                }
+            }
+            driven
+                .app
+                .perform_batch(vec![SessionOp::CancelGesture, SessionOp::Reevaluate]);
+            driven.quiet();
+            let app = &driven.app;
+            let newest = Some(app.session.generation());
+            assert_eq!(app.session.landed_generation(), newest);
+            assert_eq!(app.drawn_generation(), newest);
+            assert!(app.checks_of_the_picture().is_none());
+            let report = app.session.checks().expect("the registry ran");
+            assert!(report.pending.is_empty(), "{report}");
+            assert_eq!(app.runs_checks.len(), 1);
+            eprintln!(
+                "REVIEW runs {runs}, index {frames}, checks {checks}: at most {most} runs' words"
+            );
+            // A new document while the last one's checks still run.
+            driven.app.perform_batch(vec![SessionOp::SetSlot {
+                node,
+                slot,
+                value: crate::props::SlotValue::Continuous(0.03),
+            }]);
+            driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+            driven.app.perform_batch(vec![SessionOp::NewDocument {
+                name: "review-next".to_owned(),
+            }]);
+            let painted = driven.quiet();
+            assert!(!driven.app.session.checking());
+            assert!(
+                !painted
+                    .iter()
+                    .any(|(run, _)| run == crate::frame::CHECKS_PENDING),
+                "{painted:?}"
+            );
+        }
+    }
+
     /// Two blocks 10 mm apart, `clearance(left, right) ≥ 20 mm` asked of
     /// them and broken, and the requirement.
     fn too_close() -> (Driven, RecipeNodeId) {

@@ -246,6 +246,42 @@ fn the_coincidence_door_starts_when_the_checks_are_in() {
     assert_eq!(door.kept().requests.len(), 1, "no door for a document left");
 }
 
+/// **An edit cancelled while the landed run's checks were on their way
+/// leaves none of them pending** (review of PR 10425): nothing is running
+/// and nothing is owed, so a badge that says a check still runs says what
+/// is not so. The door is asked for the run that stays landed.
+#[test]
+fn review_checks_settle_after_the_edit_that_overtook_them_is_cancelled() {
+    let tol = Tol::witness();
+    let doc = crate::corpus::boss_tangent_by_value::document().doc;
+    let checks = HeldChecks::new();
+    let mut session =
+        DocSession::new(doc, tol, Box::new(InlineEvaluator::new())).with_checker(checks.shared());
+    session.pump();
+    let landed = session.landed_generation();
+    let outcome = session.perform(SessionOp::Reevaluate);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    let outcome = session.perform(SessionOp::CancelEvaluation);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    let first = checks.kept().requests.pop().expect("the landing's");
+    checks.kept().answers.push(checked(first));
+    for _ in 0..4 {
+        session.pump();
+    }
+    assert_eq!(
+        session.landed_generation(),
+        landed,
+        "the premise: cancelled"
+    );
+    assert!(!session.checking() && !session.proving(), "nothing runs");
+    let report = session.checks().expect("the registry ran");
+    assert!(
+        report.pending.is_empty(),
+        "and nothing is pending: {:?}",
+        report.pending
+    );
+}
+
 /// **The threaded seam answers the newest landing**, whole, and one
 /// dropped mid-job is not waited for.
 #[cfg(not(target_family = "wasm"))]
