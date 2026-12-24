@@ -3137,7 +3137,7 @@ pub fn rectangle_to_circle(
         [(-10.0, -5.0), (10.0, -5.0), (10.0, 5.0), (-10.0, 5.0)].map(|(x, y)| Point2::new(x, y)),
     );
     // East, north, west, south, each side a quarter turn.
-    let quarter = (core::f64::consts::PI / 8.0).tan();
+    let quarter = geom_core::Real::tan(core::f64::consts::PI / 8.0);
     let circle = profile::test_support::bulge_loop(
         [(r, 0.0), (0.0, r), (-r, 0.0), (0.0, -r)]
             .map(|(x, y)| (Point2::new(x, y), quarter))
