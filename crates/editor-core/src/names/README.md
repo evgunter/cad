@@ -118,9 +118,15 @@ tells apart only what that variable holds.
     that on.
   - **It re-points nothing and rebinds nothing** (REFERENCES DM6, N5). A
     selection is a read and a name, and an edit upstream changes neither.
-    A name passed on denotes the same entity, or what is left of it.
-    Where the entity is divided, merged or gone, the name does not
-    resolve, and says so.
+    A name passed on denotes the same entity: an edge whole, and a face
+    or what is left of it. Where a face is divided, an edge divided or
+    shortened, or either merged or gone, the name does not resolve, and
+    says so.
+  - **It never asks whether operations commute.** Each states what it
+    did to its own input, in the recipe's order, and passes a name on
+    only where it left the entity. So a reorder that changes the body
+    changes what the names that it reaches denote only through those
+    statements, and needs no comparison of one order with the other.
   - Paint stays on the body that it was put on, and on that body's
     copies. A paint key states its read, so paint stops at an operation
     that continues the body, although the name goes on.

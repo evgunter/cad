@@ -60,3 +60,13 @@ list of tools: adding, dropping or swapping a tool loses no selection.
 And across documents: after the early insertion, an assembly's mate and
 fillet on the placed part fail when the assembly takes the new version,
 with nothing reported by `UpdateReference` and nothing offered.
+
+**Where the order matters, run on the same branch**
+(`i_two_operations_in_both_orders`): twelve pairs of operations, each in
+both orders, with the wrappers over the continued body taken off today's
+names. Seven pairs build in both orders. In the four that give one solid,
+no name that both hold has two shapes. In the three that do not (a hole,
+a bite or a fillet, with a shell), 10 of the 108 names that both hold do,
+all of them faces of one role on one carrier with another extent. In the
+other five a fillet or chamfer selects an edge that the first operation
+shortened, and does not resolve. The build should keep these as rows.
