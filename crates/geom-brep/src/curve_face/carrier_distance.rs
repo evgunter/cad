@@ -636,19 +636,24 @@ impl<T: Decide> ConeLine<T> {
         }
     }
 
-    /// **A run beside the apex's plane whose crossing of it is not
-    /// placed**, a line lying in the plane among them. The elevation is
-    /// `ρ·cos α − |h|·sin α`: nowhere over the greater `ρ·cos α` of the
-    /// run's ends, `ρ` being convex along a line, and nowhere farther under
-    /// the cone than the greater `|h|·sin α`. The run stays where both are
-    /// within the band's zero, neither end off.
+    /// **A run whose crossing of the apex's plane is not placed**, the line
+    /// level with the plane or not told from one that is. The elevation is
+    /// `ρ·cos α − |h|·sin α`, and `ρ` is convex along a line. So it is
+    /// nowhere over the greater `ρ·cos α` of the run's ends, less the least
+    /// `|h|·sin α`, and nowhere under the cone by more than the greatest;
+    /// and nowhere farther from the end's than the run is long. The run
+    /// stays where both bounds are within the band's zero, neither end off.
     fn level(&self, run: Run<T>, open: Option<geom_core::Indeterminate>, band: Band) -> Between {
-        let (from, to) = (self.from_axis(run.root).rho, self.from_axis(run.end).rho);
-        let height = |t: T| self.height_at(t).abs();
-        let over = run_piece(from.max(to) * self.cos, band);
-        let under = run_piece(height(run.root).max(height(run.end)) * self.sin, band);
+        let [from, to] = [run.root, run.end].map(|t| (self.from_axis(t).rho, self.height_at(t)));
+        let (length, end) = ((run.end - run.root).abs(), self.dist(run.end));
+        let most = from.1.abs().max(to.1.abs());
+        let least = most - (to.1 - from.1).abs();
+        let over = from.0.max(to.0) * self.cos - least * self.sin;
+        let under = T::zero() - most * self.sin;
+        let over = run_piece(over.min(end + length), band);
+        let under = run_piece(under.max(end - length), band);
         match (over, under) {
-            (Ok(Sign::Zero), Ok(Sign::Zero)) => as_the_ends(open),
+            (Ok(Sign::Zero | Sign::Negative), Ok(Sign::Zero | Sign::Positive)) => as_the_ends(open),
             (over, under) => Between::Undecided(open.or(over.err()).or(under.err())),
         }
     }
