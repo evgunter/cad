@@ -444,6 +444,15 @@ impl<T: Decide> EdgeSpan<T> {
         span
     }
 
+    /// [`Self::of`], closed on no vertex.
+    #[cfg(test)]
+    pub(crate) fn of_endless(curve: Curve3<T>, span: (T, T)) -> Self {
+        Self {
+            read: Read::unheld(curve, span),
+            endless: true,
+        }
+    }
+
     /// A span of `curve` with its ends, owned by no edge
     /// ([`Read::unheld`]).
     #[cfg(test)]
