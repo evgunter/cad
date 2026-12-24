@@ -14,3 +14,4 @@ Round 1: each designer shown the two others' first reports, B with its probe dif
 - A saw designer C's timer source (no results) in a process listing, and added its coaxial-rod control after that.
 - After round 1: A 301,762 tokens in total.
 - After round 1: C 305,229 and B 162,259 tokens in total. Moved: A from the kind first to the fit alone; B from the fit alone to both; C holds both, fit first. Round 2 dispatched, each shown the two others' round-1 reports.
+- After round 2: A 325,665 and C 326,572 tokens in total. C was then asked to run the claim its round 2 rests on (does a closed-form section build over a box wider than eps), before round 3.
