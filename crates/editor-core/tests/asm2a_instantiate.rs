@@ -589,76 +589,90 @@ fn an_unmoved_instance_is_not_a_memo_hit_where_its_part_row_was_rebuilt() {
     );
 }
 
+/// [`PinBlind`], raising a run's token once it is asked for `at`.
+#[derive(Debug)]
+struct BlindUntil {
+    store: PinBlind,
+    at: DocumentId,
+    cancel: CancelToken,
+}
+
+impl PartResolver for BlindUntil {
+    fn resolve(&self, doc_ref: &DocRef, tol: Tol) -> Result<ProfileDoc, ResolveFailure> {
+        if doc_ref.id == self.at {
+            self.cancel.cancel();
+        }
+        self.store.resolve(doc_ref, tol)
+    }
+}
+
 /// **A stopped run does not join its part rows to a prior's that hold
-/// another build of the part** (`parts::Carried::beside`): a dual run
-/// under a record of other content rebuilds the part, and runs out of
-/// its budget at a row of copies before it reaches the instance. The run
-/// after it, under the same record, reads that rebuilt part, and not the
-/// instance the first run built over the other. Red if the rows are
-/// joined whatever they hold: the instance's keys name its part by pin
-/// alone, so the first run's body would answer for it.
+/// another build of a part** (`parts::Carried::beside`): a dual run under
+/// a record of other content rebuilds the first of two parts, and is
+/// cancelled while it reads the second, before it places either. The run
+/// after it, under the same record, places that rebuilt part, and not the
+/// instance the first run made of the other. Red if the rows are joined
+/// whatever they hold: the instance's keys name its part by pin alone, so
+/// the first run's body would answer for it.
 #[test]
 fn a_stopped_run_joins_no_rows_of_another_build_of_a_part() {
     let label = "asm2a-dual-stopped-other-content";
     let mut store = StubStore::default();
-    let doc_ref = store.insert(part(label, 0.0, 1.0), Tol::witness());
+    let first_ref = store.insert(part(label, 0.0, 1.0), Tol::witness());
+    let label_second = "asm2a-dual-stopped-second";
+    let second_ref = store.insert(part(label_second, 0.0, 1.0), Tol::witness());
     let opts = with_resolver(store);
-    let host = ProfileDoc::empty(
-        DocumentId::derive("asm2a-dual-stopped-other-content-asm"),
-        Tol::witness(),
+    let (doc, ids) = placed_assembly(
+        "asm2a-dual-stopped-other-content-asm",
+        &[first_ref, second_ref],
+        &opts,
     );
-    let (host, i) = fixture::index(host, "i", 5);
-    let (host, tile) = crate::blocks::block(host, (9.0, 9.5), (9.0, 9.5), 0.5);
-    let along = editor_core::Formula::mul(fixture::scalar_of(i), fixture::len(1.0)).unwrap();
-    let (host, row) = fixture::family_of(
-        host,
-        tile,
-        vec![(editor_core::Coord::slide(editor_core::TargetAxis::X), along)],
-    );
-    let (host, instance) = insert(host, fixture::mated_instance(doc_ref));
-    let doc = fixture::pinned(host, instance, &opts);
-    let cancel = CancelToken::new();
     let dual = |prior: Option<&Evaluation<geom_core::Dual64>>,
                 record: &Evaluation<f64>,
-                opts: &EvalOptions| {
+                opts: &EvalOptions,
+                cancel: &CancelToken| {
         editor_core::evaluate_recorded::<geom_core::Dual64>(
             &doc,
             prior,
             record,
-            &cancel,
+            cancel,
             opts,
             Tol::witness(),
         )
     };
-    let honest = evaluate::<f64>(&doc, None, &cancel, &opts.of_record(), Tol::witness());
-    let first = dual(None, &honest, &opts);
-    assert!(first.usable(instance).is_ok(), "the first builds the part");
-    let other = part(label, 0.0, 2.0);
-    let blind = EvalOptions {
-        resolver: Some(Arc::new(PinBlind(BTreeMap::from([(other.id(), other)])))),
+    let go = CancelToken::new();
+    let honest = evaluate::<f64>(&doc, None, &go, &opts.of_record(), Tol::witness());
+    let before = dual(None, &honest, &opts, &go);
+    assert!(before.usable(ids[0]).is_ok(), "it places the first part");
+
+    // Both parts answered otherwise, so both are read again.
+    let blind = || {
+        let others = [label, label_second].map(|label| part(label, 0.0, 2.0));
+        PinBlind(BTreeMap::from(others.map(|doc| (doc.id(), doc))))
+    };
+    let through = |resolver: Arc<dyn PartResolver>| EvalOptions {
+        resolver: Some(resolver),
         ..EvalOptions::default()
     };
-    let other_record = evaluate::<f64>(&doc, None, &cancel, &blind.of_record(), Tol::witness());
-    let short = EvalOptions {
-        member_budget: 1,
-        ..blind.clone()
-    };
-    let stopped = dual(Some(&first), &other_record, &short);
-    assert!(
-        matches!(stopped.outcome, editor_core::EvalOutcome::Exhausted { at, .. } if at == row),
-        "{:?}",
-        stopped.outcome
-    );
-    assert_eq!(stopped.part_evaluations, 1, "the part is rebuilt");
-    assert!(stopped.value(instance).is_none(), "and not yet placed");
+    let other_opts = through(Arc::new(blind()));
+    let other_record = evaluate::<f64>(&doc, None, &go, &other_opts.of_record(), Tol::witness());
+    let cancel = CancelToken::new();
+    let stopping = through(Arc::new(BlindUntil {
+        store: blind(),
+        at: second_ref.id,
+        cancel: cancel.clone(),
+    }));
+    let stopped = dual(Some(&before), &other_record, &stopping, &cancel);
+    assert_eq!(stopped.outcome, editor_core::EvalOutcome::Canceled);
+    assert!(stopped.stands().next().is_none(), "it placed neither");
 
-    let next = dual(Some(&stopped), &other_record, &blind);
-    assert_eq!(next.part_evaluations, 0, "the rebuilt part is carried");
-    let fresh = dual(None, &other_record, &blind);
-    assert!(fresh.usable(instance).is_ok());
+    let next = dual(Some(&stopped), &other_record, &other_opts, &go);
+    assert_eq!(next.part_evaluations, 1, "the first part is carried");
+    let fresh = dual(None, &other_record, &other_opts, &go);
+    assert!(fresh.usable(ids[0]).is_ok());
     assert_eq!(
-        format!("{:?}", next.stand(instance)),
-        format!("{:?}", fresh.stand(instance)),
+        format!("{:?}", next.stand(ids[0])),
+        format!("{:?}", fresh.stand(ids[0])),
         "the instance reads the content the record and the run read"
     );
 }

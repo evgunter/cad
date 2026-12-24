@@ -132,6 +132,27 @@ fn a_landing_over_an_unchanged_product_decides_nothing() {
     assert_eq!(said, landed(&thicker, &run(&thicker, None), &counting()));
 }
 
+/// **A cylinder split in two, both halves placed in the product, lands
+/// again deciding nothing**: the halves are read out of one value, and
+/// neither's gather replaces the other's at a landing.
+#[test]
+fn two_halves_of_one_split_land_again_deciding_nothing() {
+    let split = corpus::documents()
+        .into_iter()
+        .find(|d| d.name == "cut_cylinder")
+        .expect("the corpus has a split");
+    let first = run(&split.doc, None);
+    let bracket = Bracket::open();
+    let said = landed(&split.doc, &first, &counting());
+    assert!(said.starts_with("Ok"), "{said}");
+    assert!(!bracket.finish().verdicts.is_empty());
+    let edited = beside(&split.doc);
+    let ev = run(&edited, Some(&first));
+    let bracket = Bracket::open();
+    landed(&edited, &ev, &counting());
+    assert_eq!(bracket.finish().verdicts.len(), 0);
+}
+
 /// **Every corpus document lands the same over its memo as from
 /// nothing**, after an edit nothing reads and after its own bump, which
 /// changes what its product reads. Red if a gather or a count is served

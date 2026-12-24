@@ -1742,9 +1742,16 @@ fn cited<P: crate::program::ProfilePayload>(
 /// result for the next evaluation that reuses the value. A door's own
 /// census is kept by [`Census`].
 ///
-/// It answers only for the sources it was made from
-/// ([`GatheredFrom::is_from`]), compared each time and never presumed
-/// from where it is held. A refusal is not kept: it is read again.
+/// **It is compared, and no key of the value**: half of what a gather
+/// reads is the asker's (which variable reads the value, and at which of
+/// a split's halves or a copy's pieces), so it answers only for the
+/// sources it was made from ([`GatheredFrom::is_from`]). A refusal is
+/// not kept: it is read again.
+///
+/// It keeps one, the last asked. A landing gathers what the product slot
+/// reads and nothing else through here (an assembly's pieces are its
+/// door's [`Census`]), so two reads of one value replace each other when
+/// the slot moves from one to the other, and not at each landing.
 pub(crate) struct KeptGather<T: topo::AtRestPolicy + Decide>(
     std::sync::Mutex<Option<GatheredFrom<T>>>,
 );
