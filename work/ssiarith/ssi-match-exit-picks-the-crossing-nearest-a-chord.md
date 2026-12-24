@@ -4,7 +4,7 @@ kind: issue
 title: ssi/ends: match_exit pairs an uncapped march's exit with the unused crossing nearest where the leaving chord meets the side, a proximity guess; settle the exit onto the side and match by identity
 status: closed
 closed: 2026-12-24
-pr: 0
+pr: 10853
 opened: 2026-10-04
 priority: P1
 cost: M
