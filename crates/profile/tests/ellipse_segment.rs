@@ -47,6 +47,15 @@ fn chorded(ellipse: Ellipse2<f64>, from: f64, extent: f64) -> ProfileLoop<f64> {
     ])
 }
 
+/// How far `ellipse`'s arc from anomaly `from` stands off its chord, at the
+/// arc's middle.
+fn bow(ellipse: Ellipse2<f64>, from: f64) -> f64 {
+    let at = |s: f64| ellipse.on_phase(UnitVec2::of_angle(from + s * ellipse.sweep));
+    let (a, chord) = (at(0.0), at(1.0) - at(0.0));
+    let off = at(0.5) - a;
+    (chord.x * off.y - chord.y * off.x).abs() / chord.norm()
+}
+
 /// `ellipse` as the one segment of a loop, its vertex at anomaly `from`.
 fn whole(ellipse: Ellipse2<f64>, from: f64) -> ProfileLoop<f64> {
     RawLoop::new([(
@@ -541,6 +550,7 @@ fn a_sound_arc_is_never_called_inconsistent() {
     let mut rng = test_utils::fuzz::start("profile::a_sound_ellipse_arc");
     let (mut read, mut unresolved) = (0, 0);
     let thinnest = 1e2 * Tol::witness().eps();
+    let thin = 2.0 * Tol::witness().k() * Tol::witness().eps();
     for _ in 0..4_000 {
         // No thinner than a semi-axis the run's ε can read.
         let v = (1.0 / (1.5 * 10_f64.powf(rng.range(0.0, 6.0)))).max(thinnest);
@@ -572,6 +582,9 @@ fn a_sound_arc_is_never_called_inconsistent() {
             Err(ProfileError::EllipseBelowSceneResolution { .. }) => unresolved += 1,
             // A fact's own reading in the band.
             Err(ProfileError::Escalated { .. }) => {}
+            // An arc that bows from its chord by about the band: the reader's
+            // distance is from below, and reads under the bow.
+            Err(ProfileError::MeetingUndecided { .. }) if bow(ellipse, from) <= thin => {}
             Ok(_) => read += 1,
             Err(e) => panic!("{e:?} of a sound arc and its chord: {ellipse:?}"),
         }
@@ -787,7 +800,7 @@ fn an_arc_round_a_sharp_end_is_no_line() {
     let table = RawLoop::new([
         (end(-h), Segment::Ellipse(arc)),
         (end(h), Segment::Line),
-        (Point2::new(-2.0, 0.0), Segment::Line),
+        (Point2::new(0.0, -2.0), Segment::Line),
     ]);
     let got = validate(vec![table]).unwrap_or_else(|e| panic!("{e}"));
     assert!(holds_ellipse(&got));

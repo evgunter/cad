@@ -310,6 +310,66 @@ fn a_decided_crossing_outranks_an_end_in_the_band() {
     }
 }
 
+/// **A crossing at a whole ellipse's own vertex is a crossing**: its seam is
+/// no end, so nothing stops there.
+#[test]
+fn a_crossing_at_a_whole_ellipses_vertex_is_a_crossing() {
+    let across = RawLoop::new([
+        (p(3.0, 0.0), Segment::Line),
+        (p(1.0, 0.0), Segment::Line),
+        (p(1.0, 5.0), Segment::Line),
+        (p(3.0, 5.0), Segment::Line),
+    ]);
+    // The circle's own vertex is the ellipse's too.
+    let round = Arc2 {
+        centre: p(2.5, 0.5),
+        radius: 0.5_f64.sqrt(),
+        sweep: TAU,
+    };
+    for (name, other) in [
+        ("line", across),
+        ("circle", RawLoop::new([(p(2.0, 0.0), Segment::Arc(round))])),
+        ("ellipse", whole(ellipse((1.0, 0.0), (1.0, 2.0), TAU))),
+    ] {
+        for (lane, got) in numeric_lanes(&[whole(host()), other]) {
+            assert_eq!(said(&got), Some(Say::Crossing), "{name}, {lane}: {got:?}");
+        }
+    }
+}
+
+/// **A shallow crossing is never called clear**: two curves that dip a few
+/// bands into one another cross, or how they meet is said not to be read,
+/// which is no verdict on the profile.
+#[test]
+fn a_shallow_crossing_is_never_clear() {
+    let eps = Tol::witness().eps();
+    let mut unread = 0;
+    for deep in [12.0, 50.0, 1e3].map(|k| k * eps) {
+        for (name, other) in [
+            ("line", above(1.0 - deep)),
+            ("circle", circle((0.0, 1.5 - deep), 0.5)),
+            (
+                "ellipse",
+                whole(ellipse((0.0, 1.5 - deep), (1.0, 0.5), TAU)),
+            ),
+        ] {
+            for (lane, got) in numeric_lanes(&[whole(host()), other]) {
+                let what = format!("{name}, {deep:e} deep, {lane}");
+                match &got {
+                    Err(refused @ ProfileError::MeetingUnread { .. }) => {
+                        unread += 1;
+                        let text = refused.to_string();
+                        assert!(text.contains("says nothing about the profile"), "{text}");
+                    }
+                    Err(ProfileError::MeetingUndecided { .. }) => {}
+                    _ => assert_eq!(said(&got), Some(Say::Crossing), "{what}: {got:?}"),
+                }
+            }
+        }
+    }
+    assert!(unread > 0);
+}
+
 /// A flower's meridian with its belly stretched along the axis by
 /// `factor`: a disc line, a neck cone where there is one, the belly, a
 /// pucker cone, a lip line and the axis close.

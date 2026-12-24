@@ -144,7 +144,8 @@ pub(crate) fn contacts<T: StoresFoot>(
     }
     let mut read = Vec::new();
     let mut unread = fault.map(refused);
-    for m in met.points.iter().chain(&met.beside) {
+    // `beside` is empty: no line or conic meets itself.
+    for m in &met.points {
         let (kind, point) = match (shared_at(m, shared), m.kind) {
             (Some(at), _) => (CKind::SharedVertex, at.point(s1)),
             (None, kind) => {
