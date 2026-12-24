@@ -92,8 +92,10 @@ fn a_stopped_runs_names_resolve_as_in_the_whole_run() {
         .flat_map(|id| doc.outputs(id).to_vec())
         .filter(|&at| doc.holds_body(at))
         .collect();
-    let cell = reads[0];
-    let name = editor_core::all_faces(&whole, doc.operation_of(cell).expect("the block")).remove(0);
+    let name = (reads.iter())
+        .filter_map(|&at| doc.operation_of(at))
+        .find_map(|node| editor_core::all_faces(&whole, node).into_iter().next())
+        .expect("a body has faces");
     let (mut told, mut owed) = (0, 0);
     for budget in 0..8 {
         let run = evaluate::<f64>(&doc, None, &cancel, &opts(budget), tol)

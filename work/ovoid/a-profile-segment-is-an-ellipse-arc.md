@@ -118,7 +118,7 @@ lifting to the existing `Curve3::Ellipse`, as an arc lifts to
   variant to the same enum after this unit
   (`a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it`).
 - Crosses LATHE and STRUT (`sweep/src/swept.rs`, `extrude.rs`,
-  `revolve/*`), CARVEREST (`swept.rs`), RESTFRONT and ONEDOOR
+  `revolve/*`), LOFTMATCH (`swept.rs`), RESTFRONT and ONEDOOR
   (`topo/src/validate.rs`), CHROME, DOORS and VGEOM (`viewer/src/sketch.rs`),
   REFS (`names/emit_sweep.rs`), ONECOPY (`geom-core`'s arc home). Run
   `territory --base origin/main`; announce on PROFILE's log (the

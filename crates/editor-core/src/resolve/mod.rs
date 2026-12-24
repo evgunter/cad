@@ -323,20 +323,6 @@ impl ResolveError {
         })
     }
 
-    /// **Whether `name`, read in `read`, is a part's**: `read` reaches
-    /// an instance, whose copy carries its part's names verbatim, and
-    /// this document never minted the name's node. Rung 1 is the part's
-    /// own, decided there; issue
-    /// `a-part-name-in-the-host-is-spelled-in-the-parts-ids` holds what
-    /// that leaves open.
-    pub(crate) fn part_name<P: crate::program::ProfilePayload>(
-        name: &StableName,
-        read: crate::VarId,
-        doc: &Doc<P>,
-    ) -> bool {
-        !doc.has_minted(name.node) && doc.reaches_instance(read)
-    }
-
     /// Rung 1: the minting node must still be in the document, or the
     /// name is stranded. `None` when it is live.
     ///
@@ -350,8 +336,14 @@ impl ResolveError {
     /// document has nothing to add to either — ids are not reused, so
     /// a node the prior run held and this one does not is deleted,
     /// which is what `Doc::has_minted` already says.
-    pub(crate) fn node_gone<P>(name: &StableName, doc: &Doc<P>) -> Option<Self> {
-        if doc.node(name.node).is_some() {
+    /// A name an instance's copy brings in where it is read (`read`, in
+    /// `doc`) is the part's to have deleted, and is not asked.
+    pub(crate) fn node_gone<P: crate::program::ProfilePayload>(
+        name: &StableName,
+        doc: &Doc<P>,
+        read: crate::doc::ReadIn<'_, P>,
+    ) -> Option<Self> {
+        if doc.node(name.node).is_some() || read.brings_in(name) {
             return None;
         }
         Some(Self::NodeGone {
@@ -392,10 +384,15 @@ impl ResolveError {
     /// ladder does not use this: it reaches the same diagnosis only
     /// after its own rungs come up empty, and it can still bank a
     /// tombstone.
-    pub(crate) fn vanished_fallback(name: &StableName) -> Self {
+    ///
+    /// `read` is where the name is read.
+    pub(crate) fn vanished_fallback<P: crate::program::ProfilePayload>(
+        name: &StableName,
+        read: crate::doc::ReadIn<'_, P>,
+    ) -> Self {
         Self::Vanished {
             name: name.clone(),
-            diagnosis: Diagnosis::cause_not_in_evidence(name.node),
+            diagnosis: Diagnosis::cause_not_in_evidence(name, read),
             last_good: None,
         }
     }
@@ -746,7 +743,9 @@ impl Diagnosis {
     /// The total fallback, honest about its limits: the recorded
     /// reference disagrees with the recipe as it stands and the CAUSE
     /// IS NOT IN EVIDENCE. `NodeChanged` names the minting node as the
-    /// SITE of the disagreement, never a claim that an edit happened.
+    /// SITE of the disagreement, never a claim that an edit happened. A
+    /// part's name was minted by none of this document's nodes, and its
+    /// site is the part (`InAPart`).
     ///
     /// Reachable two ways, and the vocabulary is the same for both, so
     /// the value has one home: with no evidence to weigh — a
@@ -759,9 +758,16 @@ impl Diagnosis {
     /// the parting rung ([`Diagnosis::Parted`]) where it is on the
     /// path; a pruning no mark records, or a mark-free node, still
     /// lands here.
-    pub(crate) fn cause_not_in_evidence(node: RecipeNodeId) -> Self {
+    pub(crate) fn cause_not_in_evidence<P: crate::program::ProfilePayload>(
+        name: &StableName,
+        read: crate::doc::ReadIn<'_, P>,
+    ) -> Self {
+        let node = read.came_in(name);
         Self::RecipeEdit {
-            edit: RecipeEditRef::NodeChanged { node },
+            edit: match read.whose(name) {
+                crate::names::Whose::Part(Some(instance)) => RecipeEditRef::InAPart { instance },
+                _ => RecipeEditRef::NodeChanged { node },
+            },
         }
     }
 }
@@ -974,6 +980,12 @@ pub enum RecipeEditRef {
         /// The changed node.
         node: RecipeNodeId,
     },
+    /// The name is a part's: whatever changed, changed in the part this
+    /// instance copies.
+    InAPart {
+        /// The instance.
+        instance: RecipeNodeId,
+    },
     /// The id was never minted by this document — no edit of THIS
     /// document produced the reference (a foreign or corrupt name,
     /// surfaced honestly rather than blamed on a delete).
@@ -992,7 +1004,15 @@ impl crate::spoken::Say for RecipeEditRef {
             Self::NodeInserted { node } => say!(f, by.node(*node), " was inserted"),
             // A difference statement, not an edit claim — this arm is
             // the diff fallback's site vocabulary.
-            Self::NodeChanged { node } => say!(f, by.node(*node), "'s payload differs"),
+            Self::NodeChanged { node } => say!(f, by.node(*node), "'s definition differs"),
+            Self::InAPart { instance } => {
+                say!(
+                    f,
+                    "what changed is in the part ",
+                    by.node(*instance),
+                    " copies"
+                )
+            }
             Self::ForeignNode { node } => {
                 say!(f, by.node(*node), " was never minted by this document")
             }
@@ -1265,8 +1285,7 @@ pub fn resolve_underway<T: topo::AtRestPolicy + Decide>(
     name: &StableName,
 ) -> Result<Result<Resolution, (RecipeNodeId, Owed)>, ResolveRefusal> {
     let minted = crate::names::resolves_as(name);
-    let gone =
-        ResolveError::node_gone(minted, doc).is_some() && !ResolveError::part_name(minted, at, doc);
+    let gone = ResolveError::node_gone(minted, doc, doc.read_in(at)).is_some();
     if !gone && doc.var(at).is_some() && doc.holds_body(at) {
         let owed = [run.read_port(at).map(|(node, _)| node), Some(minted.node)]
             .into_iter()
@@ -1318,13 +1337,15 @@ pub fn stranded_at(
     if doc.node(node).is_some() {
         return None;
     }
-    Some(match ResolveError::node_gone(name, doc) {
-        Some(error) if name.node == node => Ok(Resolution::Failed(ResolutionFailure {
-            error,
-            offers: Vec::new(),
-        })),
-        _ => Err(ResolveRefusal::NodeNotHeld { node }),
-    })
+    Some(
+        match ResolveError::node_gone(name, doc, doc.read_nowhere()) {
+            Some(error) if name.node == node => Ok(Resolution::Failed(ResolutionFailure {
+                error,
+                offers: Vec::new(),
+            })),
+            _ => Err(ResolveRefusal::NodeNotHeld { node }),
+        },
+    )
 }
 
 /// Enriches one appearance loss with the full N5 ladder (spec D9's
@@ -1472,7 +1493,7 @@ trait PriorCtx {
     fn upstream<T: topo::AtRestPolicy + Decide>(
         &self,
         new: RunCtx<'_, T>,
-        name: &StableName,
+        minter: RecipeNodeId,
         path: &BTreeSet<RecipeNodeId>,
     ) -> Option<Diagnosis>;
     /// The last-good entry of `name` in the read `site` (none without
@@ -1495,7 +1516,7 @@ trait PriorCtx {
     fn group_resized<T: topo::AtRestPolicy + Decide>(
         &self,
         new: RunCtx<'_, T>,
-        site: crate::VarId,
+        at: (crate::VarId, RecipeNodeId),
         name: &StableName,
     ) -> Option<Diagnosis>;
     /// Whether the last-good run's table of the read `site` carries
@@ -1535,7 +1556,7 @@ impl PriorCtx for NoPrior {
     fn upstream<T: topo::AtRestPolicy + Decide>(
         &self,
         _new: RunCtx<'_, T>,
-        _name: &StableName,
+        _minter: RecipeNodeId,
         _path: &BTreeSet<RecipeNodeId>,
     ) -> Option<Diagnosis> {
         None
@@ -1561,7 +1582,7 @@ impl PriorCtx for NoPrior {
     fn group_resized<T: topo::AtRestPolicy + Decide>(
         &self,
         _new: RunCtx<'_, T>,
-        _site: crate::VarId,
+        _at: (crate::VarId, RecipeNodeId),
         _name: &StableName,
     ) -> Option<Diagnosis> {
         None
@@ -1624,7 +1645,7 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
     }
 
     /// The PATH scope (the scope rule: [`upstream_nodes`]): the lane
-    /// table over [`derivation_nodes`], answering `PredicateFlip`,
+    /// table over the nodes the name mentions, answering `PredicateFlip`,
     /// `StructuralParam` or `RecipeEdit`, with the name's own
     /// qualifier vocabulary ahead of it:
     ///
@@ -1670,10 +1691,10 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
     fn upstream<T: topo::AtRestPolicy + Decide>(
         &self,
         new: RunCtx<'_, T>,
-        name: &StableName,
+        minter: RecipeNodeId,
         path: &BTreeSet<RecipeNodeId>,
     ) -> Option<Diagnosis> {
-        let nodes = upstream_nodes(self.doc(), new.doc, name.node, path);
+        let nodes = upstream_nodes(self.doc(), new.doc, minter, path);
         let flips = diff_verdicts(self.ctx.eval, new.eval);
         let cause = match self.lanes(new, &flips, &nodes)? {
             Evidence::Flip(at, f) => UpstreamCause::PredicateFlip {
@@ -1687,7 +1708,7 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
             Evidence::Edit(edit) => UpstreamCause::RecipeEdit { edit },
         };
         Some(Diagnosis::Upstream {
-            node: name.node,
+            node: minter,
             cause,
         })
     }
@@ -1712,10 +1733,10 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
     fn group_resized<T: topo::AtRestPolicy + Decide>(
         &self,
         new: RunCtx<'_, T>,
-        site: crate::VarId,
+        at: (crate::VarId, RecipeNodeId),
         name: &StableName,
     ) -> Option<Diagnosis> {
-        group_resized(self.ctx.eval, new, site, name)
+        group_resized(self.ctx.eval, new, at, name)
     }
 
     fn tombstone<T: topo::AtRestPolicy + Decide>(
@@ -1801,10 +1822,9 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     name: &StableName,
 ) -> Resolution {
     let name = crate::names::resolves_as(name);
+    let read = new.doc.read_in(site);
     // 1. NodeGone: the minting node is not live.
-    if let Some(error) = ResolveError::node_gone(name, new.doc)
-        .filter(|_| !ResolveError::part_name(name, site, new.doc))
-    {
+    if let Some(error) = ResolveError::node_gone(name, new.doc, read) {
         return Resolution::Failed(ResolutionFailure {
             error,
             offers: Vec::new(),
@@ -1857,9 +1877,11 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
         offers.push(base);
     }
 
+    let minter = read.came_in(name);
+
     // 4. The minting node's standing decides Vanished vs
     //    Indeterminate.
-    if let Err(standing) = new.eval.built(name.node) {
+    if let Err(standing) = new.eval.built(minter) {
         return Resolution::Indeterminate(ResolveIndeterminate { standing });
     }
 
@@ -1893,7 +1915,8 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     });
     // A sited reference's path runs on to the read's node: the name left
     // that read's table there (a split piece whose side flipped).
-    let mut path = derivation_nodes(name);
+    let mut path = read.spells(name).nodes;
+    path.insert(minter);
     path.extend(new.eval.read_port(site).map(|(node, _)| node));
     let diagnosis = if let Some(through) = cascade {
         Diagnosis::Cascade { through }
@@ -1906,25 +1929,25 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
             // population-cancel blind spot, or a single-run resolve —
             // the N2 discriminators recorded IN the names themselves
             // are still evidence.
-            .or_else(|| border_delta(new.eval, site, name, |n| prior.carried(site, n)))
+            .or_else(|| border_delta(new.eval, (site, minter), name, |n| prior.carried(site, n)))
             // The upstream scope ([`upstream_nodes`]): below every
             // rung that names a cause ON the path, qualifier delta
             // included, because a path cause decided the name and an
             // upstream one only fed it.
-            .or_else(|| prior.upstream(new, name, &path))
+            .or_else(|| prior.upstream(new, minter, &path))
             // The parting rung: below every rung that names a cause,
             // since the log proves where the runs parted and not a turn,
             // and above the group-size rung, which states only the
             // result.
             .or_else(|| prior.parted(new, &path))
             // The group-size rung (`group_resized`'s docs).
-            .or_else(|| prior.group_resized(new, site, name))
+            .or_else(|| prior.group_resized(new, (site, minter), name))
             // Every rung above came up empty: no verdict flip, no doc
             // delta, no recorded qualifier delta, no parting at a mark,
             // and no group-size
             // change the rung could state (unchanged, or too large to
             // count).
-            .unwrap_or_else(|| Diagnosis::cause_not_in_evidence(name.node))
+            .unwrap_or_else(|| Diagnosis::cause_not_in_evidence(name, read))
     };
     let last_good = prior.tombstone(new, site, name);
     Resolution::Failed(ResolutionFailure {
@@ -2106,7 +2129,7 @@ fn cited_lines(name: &StableName, is_line: bool) -> Vec<&StableName> {
 /// has no `Borders` sibling left, and a rung below answers it.
 fn border_delta<T: topo::AtRestPolicy + Decide>(
     eval: &Evaluation<T>,
-    site: crate::VarId,
+    (site, minter): (crate::VarId, RecipeNodeId),
     name: &StableName,
     carried: impl Fn(&StableName) -> bool,
 ) -> Option<Diagnosis> {
@@ -2143,7 +2166,7 @@ fn border_delta<T: topo::AtRestPolicy + Decide>(
     }
     let walls: BTreeSet<&StableName> = walls.iter().collect();
     Some(Diagnosis::BorderDelta {
-        node: name.node,
+        node: minter,
         gone: was.difference(&walls).map(|&w| w.clone()).collect(),
         new: walls.difference(&was).map(|&w| w.clone()).collect(),
     })
@@ -2240,7 +2263,7 @@ fn border_delta<T: topo::AtRestPolicy + Decide>(
 fn group_resized<U: Decide + topo::AtRestPolicy, T: Decide + topo::AtRestPolicy>(
     prior: &Evaluation<U>,
     RunCtx { eval: new, .. }: RunCtx<'_, T>,
-    site: crate::VarId,
+    (site, minter): (crate::VarId, RecipeNodeId),
     name: &StableName,
 ) -> Option<Diagnosis> {
     let base = fragment_base(name)?;
@@ -2257,7 +2280,7 @@ fn group_resized<U: Decide + topo::AtRestPolicy, T: Decide + topo::AtRestPolicy>
     let (new_table, new_groups) = (new.table(var)?, new.groups(var)?);
     let now = group_reading(new_groups, &base)?;
     (was.size != now.size).then(|| Diagnosis::GroupResized {
-        node: name.node,
+        node: minter,
         was: was.size,
         now: now.size,
         cutters: group_cutters(
@@ -2739,42 +2762,48 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
     if let Some(m) = crate::ident::mispaired(doc.id(), eval.document) {
         return Err(m.into());
     }
-    let mut names: Vec<&StableName> = Vec::new();
+    // Each with where it is read.
+    let mut names: Vec<(crate::doc::ReadIn<'_, _>, &StableName)> = Vec::new();
+    let nowhere = doc.read_nowhere();
     // EXHAUSTIVE on purpose (the `walk_names` rule): the three groups
     // below are the doc's checked/unchecked split, and a future
     // `DocEdit` variant must join one of them or the compile breaks.
     // A wildcard here would enrol a new name-carrying edit in the
     // unchecked group silently, which is the one outcome the split is
     // there to prevent.
+    let sited =
+        |(body, name): (&crate::BodyRead<crate::Formula>, _)| (doc.read_authored(&body.read), name);
     match edit {
         DocEdit::InsertNode { node, .. } => {
-            names.extend(node.payload_names());
-            names.extend(node.selected_names());
+            names.extend(node.payload_names().into_iter().map(|name| (nowhere, name)));
+            names.extend(node.selected_names().into_iter().map(sited));
         }
         DocEdit::SetParam {
             value: crate::SlotValue::Read(read),
             ..
-        } => names.extend(read.selected_names()),
+        } => names.extend(read.selected_names().into_iter().map(sited)),
         DocEdit::SetLoftSections { first, then, .. } => {
-            names.extend(first.selected_names());
+            names.extend(first.selected_names().into_iter().map(sited));
             for section in then {
-                names.extend(section.profile.selected_names());
+                names.extend(section.profile.selected_names().into_iter().map(sited));
             }
         }
         DocEdit::SetDrawnOn { on: Some(on), .. } => {
-            names.extend(on.frame.selected_names());
+            names.extend(on.frame.selected_names().into_iter().map(sited));
             for face in &on.faces {
-                names.extend(face.selected_names());
+                names.extend(face.selected_names().into_iter().map(sited));
             }
         }
-        DocEdit::Rebind { to, .. } => names.push(to),
+        DocEdit::Rebind { body, to, .. } => {
+            names.push((body.map_or(nowhere, |body| doc.read_in(body)), to));
+        }
         DocEdit::AddConstraint { mate, .. } => {
-            names.extend(mate.on.read.selected_names());
-            names.extend(mate.to.read.selected_names());
+            names.extend(mate.on.read.selected_names().into_iter().map(sited));
+            names.extend(mate.to.read.selected_names().into_iter().map(sited));
         }
         DocEdit::SetConstraints { constraints, .. } => {
             for (_, read) in constraints.iter().flat_map(crate::mate::Constraint::reads) {
-                names.extend(read.selected_names());
+                names.extend(read.selected_names().into_iter().map(sited));
             }
         }
         // Name-carrying and deliberately unchecked here: an appearance
@@ -2816,9 +2845,13 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
         | DocEdit::SetYields { .. }
         | DocEdit::UpdateReference { .. } => {}
     }
-    for name in names {
+    for (read, name) in names {
         // Checkable = the minting node evaluated Ok. (Node existence
-        // itself is apply's own door.)
+        // itself is apply's own door.) A part's name is minted by none of
+        // this document's, and is left to the evaluation.
+        if read.parts(name) {
+            continue;
+        }
         if eval.built(name.node).is_ok() && lookup(eval, name).is_none() {
             return Err(EditError::NameUnresolvedInEvaluation {
                 name: doc.spoken_name(name),
@@ -2828,46 +2861,11 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
     crate::edit::apply(doc, edit, tol)
 }
 
-/// The nodes a name's derivation passes through: its minting node,
-/// every embedded operand name's nodes (recursively) and every
-/// discriminator partner's nodes — the localization set of N7 ("an edit
-/// renames nothing outside derivation paths that actually pass through
-/// the edited node").
-///
-/// A read a segment carries ([`crate::names::RoleSeg::From`]) is a
-/// variable, not a node: [`derivation_reads`] lists those, and the load
-/// door holds them to the mint log beside these.
-pub fn derivation_nodes(name: &StableName) -> BTreeSet<RecipeNodeId> {
-    let mut nodes = BTreeSet::from([name.node]);
-    for_each_inner(name, &mut |inner| {
-        nodes.insert(inner.node);
-    });
-    nodes
-}
-
-/// **The reads a name's derivation passes through**: every read a
-/// segment of the name, or of a name it embeds, carries in its own
-/// right ([`crate::names::RoleSeg::From`]). The entity derives from the
-/// input each names, and a read is an id rather than a name, so a walk
-/// that only visits embedded names would leave it out of every id check
-/// built on [`derivation_nodes`].
-pub fn derivation_reads(name: &StableName) -> BTreeSet<crate::VarId> {
-    let mut reads: BTreeSet<crate::VarId> = name
-        .path
-        .iter()
-        .filter_map(crate::names::read_edge)
-        .collect();
-    for_each_inner(name, &mut |inner| {
-        reads.extend(inner.path.iter().filter_map(crate::names::read_edge));
-    });
-    reads
-}
-
 /// The UPSTREAM node set of a name minted at `node`, and THE SCOPE
 /// RULE of the with-history lanes, stated here once.
 ///
 /// The lanes read two scopes, in order. The PATH is
-/// [`derivation_nodes`] (N1: the nodes the name mentions); evidence
+/// the nodes the name mentions (N1), a part's levels aside; evidence
 /// there is a cause that DECIDED the name, answered as
 /// `PredicateFlip`, `StructuralParam` or `RecipeEdit`, whose sentences
 /// say "on the derivation path". UPSTREAM is this set: every node
@@ -3069,7 +3067,8 @@ fn sense_partners<'a>(sense: &'a Sense, partners: Partners, f: &mut Vec<(&'a Sta
 
 /// [`walk_names`] with partners included — the localization walk (N7:
 /// a flip at a partner node re-qualifies the name).
-fn for_each_inner<'a>(name: &'a StableName, f: &mut impl FnMut(&'a StableName)) {
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn for_each_inner<'a>(name: &'a StableName, f: &mut impl FnMut(&'a StableName)) {
     walk_names(name, Partners::Include, f);
 }
 
@@ -3555,7 +3554,7 @@ mod walk_tests {
                 );
             }
             assert!(
-                derivation_nodes(&name).contains(&RecipeNodeId::new(0, 3)),
+                crate::test_support::derivation_nodes(&name).contains(&RecipeNodeId::new(0, 3)),
                 "{name:?}: on the derivation path"
             );
         }
