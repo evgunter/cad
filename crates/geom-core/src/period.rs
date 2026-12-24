@@ -1615,6 +1615,7 @@ mod period_rows {
             let m = gap - at * tau;
             asked.borrow_mut().push(m);
             crate::k_stats::decide(PeriodAsked::T, Margin::of(m), band())
+                .map_err(crate::Escalation::erased)
         };
         let on = |k: i32, side: f64| f64::from(k) + side;
         let mut k = 0;

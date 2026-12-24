@@ -305,6 +305,19 @@ mod tests {
         }
     }
 
+    /// A handed decision is decided under itself, and its undecided
+    /// reading is the bare one.
+    #[test]
+    fn a_handed_decision_is_recorded_as_itself() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let mid = (band.zero() + band.escalate()) / 2.0;
+        let got = k_stats::decide(Handed(Row::Order.erased()), Margin::of(mid), band);
+        assert_eq!(
+            got.unwrap_err().predicate.and_then(Row::of),
+            Some(Row::Order)
+        );
+    }
+
     #[test]
     fn a_key_is_the_crate_the_enum_and_the_variant() {
         assert_eq!(Row::Coincide.key(), "geom_core::Row::Coincide");
