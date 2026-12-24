@@ -853,11 +853,6 @@ fn uncountable<
     };
     let source = match body.countable(tol) {
         Ok(()) => return Ok(None),
-        Err(Uncountable::NotFinished(findings)) => {
-            return Ok(Some(CheckEvidence::NotAtRest {
-                errors: findings.as_slice().to_vec(),
-            }));
-        }
         Err(Uncountable::Shells(source)) => source,
     };
     match source {

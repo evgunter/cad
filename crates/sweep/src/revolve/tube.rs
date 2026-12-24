@@ -538,7 +538,7 @@ fn build<T: Decide + topo::AtRestPolicy>(
         partial::build_partial(&sketch_frame, &loops, &classes, theta, true, band, tol)
     }
     .map_err(TubeError::Revolve)?;
-    out.leaf(tol)
+    out.finish(tol)
         .map_err(|findings| TubeError::Revolve(RevolveError::NotFinished { findings }))
 }
 

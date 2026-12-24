@@ -59,6 +59,11 @@ pub struct Decision {
     /// What the margin is: the contradiction instrument counts a definite
     /// sign of a [`Asks::HullBound`] and does not walk it.
     pub asks: Asks,
+    /// Whether it was taken in an unlogged scope
+    /// ([`crate::k_stats::unlogged`] and its kin), so that no node's
+    /// record holds it: two builds of one document may take different
+    /// ones, which is why such a scope is off the log.
+    pub unlogged: bool,
 }
 
 thread_local! {
@@ -119,6 +124,7 @@ pub(super) fn note<T: Real>(node: SymId, value: T, asks: Asks) -> Option<usize> 
                 proven: false,
                 role: crate::k_stats::current_role(),
                 asks,
+                unlogged: crate::k_stats::off_the_record::here(),
             });
             v.len() - 1
         })

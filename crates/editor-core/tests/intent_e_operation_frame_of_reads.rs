@@ -102,7 +102,7 @@ fn two_copies_share_one_arc_and_a_third_builds_nothing() {
     let own = framed(&ev, source);
     for (copy, which) in [(first, "first"), (second, "second")] {
         assert!(
-            Arc::ptr_eq(framed(&ev, copy).holding().arc(), own.holding().arc()),
+            Arc::ptr_eq(framed(&ev, copy).finished(), own.finished()),
             "the {which} copy is the block's own Arc"
         );
     }
@@ -120,8 +120,8 @@ fn two_copies_share_one_arc_and_a_third_builds_nothing() {
     assert_eq!(built.rigid_maps, 0, "and it maps no body: {built:?}");
     assert!(
         Arc::ptr_eq(
-            framed(&again, third).holding().arc(),
-            framed(&again, source).holding().arc()
+            framed(&again, third).finished(),
+            framed(&again, source).finished()
         ),
         "the third copy is the block's own Arc"
     );
@@ -530,7 +530,7 @@ fn every_corpus_document_reads_alike_in_a_second_computing_frame() {
                 && let (ValuePayload::Body(p), ValuePayload::Body(t)) = (&p.payload, &t.payload)
             {
                 bodies += 1;
-                if !Arc::ptr_eq(p.holding().arc(), t.holding().arc())
+                if !Arc::ptr_eq(p.finished(), t.finished())
                     && p.relative(t).is_ok_and(|m| m.is_some())
                 {
                     moved += 1;
@@ -718,10 +718,7 @@ fn a_measure_between_two_copies_maps_no_body() {
         "the measure maps neither copy's body: {counted:?}"
     );
     assert!(
-        Arc::ptr_eq(
-            framed(&ev, up).holding().arc(),
-            framed(&ev, over).holding().arc()
-        ),
+        Arc::ptr_eq(framed(&ev, up).finished(), framed(&ev, over).finished()),
         "the premise: both references are the block's own Arc"
     );
 }

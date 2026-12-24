@@ -668,10 +668,14 @@ fn a_run_served_from_its_prior_counts_what_it_rests_on() {
 
 /// Two distinct circles of the toleranced radius `r` on two distinct
 /// sketches, each extruded, the second placed in the first's space, and
-/// a union reading both: two nodes whose records are content-identical
-/// (each registers its rim over the same expressions), and a reader of
-/// both.
-fn two_equal_features(tol: Tol) -> (ProfileDoc, [editor_core::RecipeNodeId; 4]) {
+/// a union reading both: two profiles whose records are content-identical
+/// (each registers its rim over the same expressions), an extrude of
+/// each, and a reader of both. The extrudes' own records are not equal:
+/// a finish leaves values no expression spells, each named under its
+/// node. Returns the profiles, the extrudes, the second's placement and
+/// the union.
+#[allow(clippy::type_complexity)]
+fn two_equal_features(tol: Tol) -> (ProfileDoc, [editor_core::RecipeNodeId; 6]) {
     use editor_core::{
         Bodies, Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node,
         ProfileProgram, UnitSym, VarName,
@@ -705,16 +709,17 @@ fn two_equal_features(tol: Tol) -> (ProfileDoc, [editor_core::RecipeNodeId; 4]) 
                 on: None,
             }),
         );
-        crate::fixture::insert(
+        let (doc, extrude) = crate::fixture::insert(
             doc,
             Node::Extrude {
                 profile: profile.into(),
                 distance: crate::fixture::len(1.0),
             },
-        )
+        );
+        (doc, [profile, extrude])
     };
-    let (doc, a) = feature(doc);
-    let (doc, b) = feature(doc);
+    let (doc, [profile_a, a]) = feature(doc);
+    let (doc, [profile_b, b]) = feature(doc);
     let (doc, b_here) = crate::fixture::slid(doc, a, b, [0.0, 0.0, 0.0]);
     let (doc, union) = crate::fixture::insert(
         doc,
@@ -722,15 +727,15 @@ fn two_equal_features(tol: Tol) -> (ProfileDoc, [editor_core::RecipeNodeId; 4]) 
             members: Bodies::spelled(vec![a.into(), b_here.into()]),
         },
     );
-    (doc, [a, b, b_here, union])
+    (doc, [profile_a, profile_b, a, b, b_here, union])
 }
 
 /// **Two distinct nodes with content-identical records are one record
 /// to a reader of both, and a drive over them is the same with the
 /// store on, off, and with every held entry forced into a duplicate.**
 /// A record's identity is its content (`geom_core::sym::NodeRecord`), so
-/// the union reads the two features' identical registrations once; what
-/// that collapses is idempotent (an identity recorded twice is one), and
+/// the union, built over both profiles through their extrudes, reads the
+/// profiles' identical registrations once; what that collapses is idempotent (an identity recorded twice is one), and
 /// no count or receipt sums over it.
 ///
 /// Mutant: de-duplicating by address (`EachOnce` keyed by the `Arc`'s
@@ -739,7 +744,7 @@ fn two_equal_features(tol: Tol) -> (ProfileDoc, [editor_core::RecipeNodeId; 4]) 
 #[test]
 fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
     let tol = Tol::witness();
-    let (doc, [a, b, b_here, union]) = two_equal_features(tol);
+    let (doc, [profile_a, profile_b, a, b, b_here, union]) = two_equal_features(tol);
     let root = ParamBox::of(&analyzed_box(&doc, &AnalysisPolicy::default()));
     let ev = with_session_memo_retry(
         budget(),
@@ -758,18 +763,22 @@ fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
         ),
         other => panic!("{id:?} reached its keys: {other:?}"),
     };
-    assert!(record(a).registrations() > 0, "a feature registers its rim");
+    let profile = record(profile_a);
+    assert!(profile.registrations() > 0, "a profile registers its rim");
     assert!(
-        a != b && record(a) == record(b),
+        profile_a != profile_b && profile == record(profile_b),
         "two distinct nodes, one record's content"
     );
-    // The union reads each feature's record and what it was built over
-    // (its profile's): the second feature's, and its profile's, are the
-    // first's content, so one record each.
+    // The union reads each extrude's record and what it was built over (its
+    // profile's): the second profile's is the first's content, so one
+    // record, and the extrudes' are one each.
     assert_eq!(
         record(union).read(),
-        record(a).read() + record(a).registrations() + record(b_here).registrations(),
-        "the union reads the two features' one record once"
+        profile.registrations()
+            + record(a).registrations()
+            + record(b).registrations()
+            + record(b_here).registrations(),
+        "the union reads the two profiles' one record once"
     );
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let run = |parallel, memo, forced| {

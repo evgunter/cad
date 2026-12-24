@@ -886,6 +886,16 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// name each row was decided under, and no verdict moves with it. PR
 /// 9538 renamed geom-core's rows, so the neck's keys moved, its
 /// placement being checked rigid; `plain_distance` decides none of them.
+///
+/// All four keys moved, and not the filter (`dropped=1` held on both),
+/// when a sweep's finish came to be logged at its own node at every
+/// scalar: each document's extrude holds its finish's rows beside its
+/// build's (`plain_distance`'s 929 rows become 1790, the neck's 2785
+/// become 5358), and no other node's rows moved. The finish asks each
+/// edge's certification again and check 4's dihedrals, and beside them
+/// the windings (`bool_ring_run_winding`), the vertices' rays
+/// (`tied_vertex_ray`), the walls' charts, the side at infinity
+/// (`side_read`) and the volume's sign (`positive_volume_exact`).
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();

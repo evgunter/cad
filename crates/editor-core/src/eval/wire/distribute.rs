@@ -81,27 +81,12 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
         })
     }
 
-    /// **Its body, taken** as a door that takes finished bodies takes it
-    /// ([`crate::eval::Held::finished`]), in its own frame.
-    pub(super) fn taken(&self, tol: Tol) -> Result<Arc<T::Finished>, NodeErrorKind> {
-        self.body
-            .holding()
-            .finished(tol)
-            .map_err(NodeErrorKind::unfinished(self.node))
-    }
-
-    /// **Its body placed in `into`'s frame** ([`topo::Placed`]): `own`,
-    /// its body already taken in its own frame ([`Self::taken`]), under
-    /// the motion into `into`, or alone where the two are one frame. The
-    /// door it is handed to moves it.
-    pub(super) fn placed_in<'a>(
+    /// **Its body placed in `into`'s frame** ([`crate::eval::Framed::placed_in`]).
+    pub(super) fn placed_in(
         &self,
         into: &crate::eval::Frame<T>,
-        own: &'a Arc<T::Finished>,
-    ) -> Result<topo::Placed<'a, T::Finished>, NodeErrorKind> {
-        self.body
-            .placed_in(into, own)
-            .map_err(NodeErrorKind::Motion)
+    ) -> Result<topo::Placed<'_, T::Finished>, NodeErrorKind> {
+        self.body.placed_in(into).map_err(NodeErrorKind::Motion)
     }
 
     /// Its names as the seat's table spells them: each holder's
@@ -268,7 +253,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
             .map_err(NodeErrorKind::Naming)?;
         let recited = out
             .carry
-            .contacts(body.holding().records())
+            .contacts(body.records())
             .into_owned()
             .recited(|b| match b {
                 topo::Backing::Decided(k) => vec![topo::Backing::Decided(
@@ -358,11 +343,12 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     let census = Some(Arc::new(crate::product::Census::new(
         id,
         Arc::clone(&pieces),
-        Some(crate::product::Decided::new(
-            Arc::clone(&fused),
-            (census_rows, reads),
+        Some(crate::product::Decided {
+            body: Arc::clone(&fused),
+            rows: census_rows,
+            reads,
             findings,
-        )),
+        }),
     )));
     Ok(OpOut::plain(
         ValuePayload::Boolean(BooleanValue::Body {

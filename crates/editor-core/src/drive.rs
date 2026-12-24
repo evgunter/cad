@@ -27,18 +27,6 @@
 //!    comparison. An assertion the leaf could not decide is still an
 //!    indeterminacy, and bisects under 1.
 //!
-//! **What a certified leaf has not had** (Ev on PR 6371, the box
-//! scalars' switch at `topo::AtRestPolicy::leaf`): at the box scalars a
-//! sweep door's body, and the body a `⊔` gathers its parts into, are
-//! tier 2 alone, and tier 3 runs only where a consumer takes one as a
-//! finished body (a Boolean's, a split's, a shell's or a blend's
-//! operand). So a leaf whose document is sweeps alone has had tier 2,
-//! not tier 3, over its box, and a leaf whose product is several parts
-//! has not been asked how they stand to each other: parts that touch at
-//! the witness may part or interfere elsewhere in a certified leaf. This
-//! holds until the switch's rows land
-//! (`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`).
-//!
 //! **What the wrapper adds, and what it does not** (ERROR-DESIGN E12).
 //! The numeric channel is `Interval`'s — `Sym<T>` computes every
 //! operation at `T` and mints a DAG node beside it, except where a

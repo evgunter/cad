@@ -9969,8 +9969,8 @@ pub trait AtRestPolicy:
     /// tiers 1 and 2, with the verdict kept beside the body, at a
     /// certifying scalar; at a dual the base scalar's own finish of the
     /// body copied out ([`crate::OverBase`]). Reached only through
-    /// [`AtRestPolicy::finish`] and [`AtRestPolicy::leaf`], whose
-    /// completion is the one constructor of its argument.
+    /// [`AtRestPolicy::finish`], whose completion is the one constructor
+    /// of its argument.
     ///
     /// # Errors
     ///
@@ -10012,163 +10012,6 @@ pub trait AtRestPolicy:
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished>;
-
-    /// **This scalar's leaf** ([`crate::LeafBody`]): what a sweep door
-    /// (extrude, revolve, loft, sweep) returns, and what an evaluator
-    /// holds between doors. [`Self::Finished`] at `f64` and `Probe`;
-    /// [`crate::Replay`], tier 2 alone, at the box scalars
-    /// (`Interval`, `Sym`); at a dual the base's leaf beside the dual
-    /// body ([`crate::OverBase`]). See [`AtRestPolicy::leaf`].
-    type Leaf: crate::LeafBody<Scalar = Self>;
-
-    /// **Whether [`AtRestPolicy::take`] finishes a leaf**, and so logs the
-    /// session box where it takes one: `true` at the box scalars
-    /// (`Interval`, `Sym`), whose leaf is tier 2 alone (a sweep's leaf
-    /// finished at each take, a `⊔`'s gate run once per value and its
-    /// record relogged at each take, [`crate::Replay`]); `false` at `f64`
-    /// and `Probe`, whose taker relogs the leaf's held finish; the base
-    /// scalar's at a dual, whose taker is the base's. A move's session-box ask
-    /// ([`crate::Replay::moved_by`]) is held off the moving node's verdict
-    /// log only where the taker logs the box of the same image, so both
-    /// lanes log it once; elsewhere the move logs it itself.
-    const TAKE_FINISHES: bool;
-
-    /// **THE SWITCH: a sweep door's own finish** (Ev on PR 6371,
-    /// 2026-11-02: "keep aiming for this final state, but … keep it
-    /// selectively disabled for now so it doesn't break everything").
-    ///
-    /// The final state is every door finishing its own result
-    /// ([`AtRestPolicy::finish`]). The doors behind the switch end in
-    /// this leaf instead: the sweep doors (extrude, revolve, loft, sweep,
-    /// the tube) and, in the evaluator, the `⊔` graft (whose gate, where it
-    /// runs, carries its arrivals' verdicts where they all came finished,
-    /// [`crate::Assembled::carries_its_arrivals`]). A move of a leaf
-    /// is a leaf of the same kind ([`crate::LeafBody::moved`]): at `f64`
-    /// and `Probe` the image is finished again as a plain body, held off
-    /// the log, and that re-finish goes with this switch. For a sweep's
-    /// leaf its record is what the box lane's taker decides of the same
-    /// body. For a `⊔`'s leaf it is not: the plain finish runs no census,
-    /// where the box lane's taker runs the `⊔`'s gate, so a moved `⊔`
-    /// leaf's two lanes log different vectors at its taker
-    /// (`work/boxfinish/a-moved-gather-leaf-is-finished-again-at-f64-without-its-census-so-the-lanes-part-at-its-taker.md`). A twisted or mirrored
-    /// Boolean result is a finished value and stays finished, with no
-    /// finish. At the box
-    /// scalars the leaf is tier 2 alone ([`crate::Replay`]): it does not
-    /// run tier 3, and the consumer that takes a finished body has it run
-    /// there, at the one taker door ([`crate::take`]; a `⊔`'s gate once per
-    /// value, its record relogged at each take): a Boolean's, a
-    /// split's, a shell's and a blend's operand, the product's
-    /// aggregate, an at-rest check, the STEP writer. That is the one
-    /// exception to "doors take finished bodies; none re-gates". Every
-    /// other door keeps the full finish.
-    ///
-    /// At `f64` and `Probe` the leaf is the finished body, finished here
-    /// with the finish's decisions held off this node's verdict log and
-    /// kept on the body, and the taker door relogs them where it takes
-    /// the body (`docs/predicate-dimension-audit.md` F34). So both lanes
-    /// log tier 3 at the taker, once, and the `f64` witness's verdict
-    /// vector is the box leaf's. At a dual it is the base's leaf of the
-    /// body copied out.
-    ///
-    /// It retires when the box scalars' tier 3 reads what the box
-    /// studies build: the rows
-    /// `work/boxfinish/the-side-reader-cannot-read-a-solids-orientation-over-a-box.md`,
-    /// `work/boxfinish/tier-3-at-every-box-replay-leaf-multiplies-the-decisions.md`
-    /// and
-    /// `work/boxfinish/check-7s-quadrature-refuses-interval-nurbs-walls-with-inexact-pcurve-ends.md`.
-    /// Deleting it (`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`
-    /// lists everything that goes) is `Leaf`, `leaf` and `take` going,
-    /// every `T::Leaf` read as `T::Finished` and every `T::leaf` as
-    /// `T::finish`.
-    ///
-    /// # Errors
-    ///
-    /// [`crate::NotFinished`]: the finish's findings, or tier 2's at
-    /// the box scalars; completion's refusal as [`ValidationError::Pcurve`].
-    fn leaf(built: crate::Built<Self>, tol: Tol) -> Result<Self::Leaf, crate::NotFinished> {
-        let (body, records) = built.into_parts();
-        let mut completed = crate::finish::complete(body, tol)?;
-        let refused = completed.take_refused();
-        crate::finish::with_refusals(Self::leaf_completed(completed, records, tol), refused)
-    }
-
-    /// **The leaf of a completed body** ([`AtRestPolicy::leaf`], its
-    /// completion run).
-    ///
-    /// # Errors
-    ///
-    /// As [`AtRestPolicy::leaf`], completion's aside.
-    fn leaf_completed(
-        body: crate::Completed<Self>,
-        records: crate::ContactRecords,
-        tol: Tol,
-    ) -> Result<Self::Leaf, crate::NotFinished>;
-
-    /// **A `⊔` graft's leaf** ([`AtRestPolicy::leaf`] of
-    /// [`AtRestPolicy::finish_assembled`]): its finished body and what
-    /// its census decided where the switch finishes it; at the box
-    /// scalars a replay holding the arrivals for the taker's census,
-    /// and no rows or findings.
-    ///
-    /// # Errors
-    ///
-    /// As [`AtRestPolicy::leaf`].
-    fn leaf_assembled(
-        assembled: crate::Assembled<Self>,
-        tol: Tol,
-    ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        let (assembled, refused) = assembled.completed(tol)?;
-        crate::finish::with_refusals(Self::leaf_assembled_completed(assembled, tol), refused)
-    }
-
-    /// **The leaf of a `⊔`'s graft whose rows are complete**
-    /// ([`AtRestPolicy::leaf_assembled`], its completion run).
-    ///
-    /// # Errors
-    ///
-    /// As [`AtRestPolicy::leaf_assembled`], completion's aside.
-    fn leaf_assembled_completed(
-        assembled: crate::CompletedAssembled<Self>,
-        tol: Tol,
-    ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished>;
-
-    /// **`leaf` as the finished body it is**, where the switch finishes
-    /// a leaf where it is built (`f64`, `Probe`); `None` at the box
-    /// scalars, whose leaf is tier 2 alone, and at a dual, whose leaf and
-    /// finished body are two pairs.
-    fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished>;
-
-    /// **The one taker door** ([`crate::take`]): `leaf` as the finished
-    /// body a door that takes finished bodies takes. At `f64` and `Probe`
-    /// the same `Arc`, its held finish record relogged
-    /// ([`AtRestPolicy::leaf`]); at a dual the base's taker on the base's
-    /// leaf, beside the same dual body; at the box
-    /// scalars a sweep's leaf finished here and logged, and a `⊔`'s leaf
-    /// through its gate's one run per value, that run's record relogged
-    /// here at every take ([`crate::Replay`]).
-    ///
-    /// # Errors
-    ///
-    /// [`crate::NotFinished`]: the finish's findings, where the taker
-    /// finishes.
-    fn take(
-        leaf: &std::sync::Arc<Self::Leaf>,
-        tol: Tol,
-    ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished>;
-
-    /// **What a `⊔`'s gate decided over `leaf`**, where `leaf` is a
-    /// `⊔`'s replay at a box scalar: the gate's one run
-    /// ([`crate::Replay`]'s), read and not logged, for a reader of the
-    /// `⊔`'s census verdict. Each taker logs that run's record
-    /// ([`AtRestPolicy::take`]); a census verdict is no taker. `None`
-    /// for any other leaf, and at a scalar whose leaf is the finished
-    /// body ([`AtRestPolicy::leaf_as_finished`]).
-    fn leaf_census(
-        _leaf: &std::sync::Arc<Self::Leaf>,
-        _tol: Tol,
-    ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
-        None
-    }
 
     /// **The tier-3′ census over a finished body and its contact
     /// records**: [`crate::AtRestBody::validate_pseudomanifold`]'s
@@ -10380,35 +10223,6 @@ impl AtRestPolicy for f64 {
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
         certifying::finish_assembled(assembled, tol)
     }
-    type Leaf = crate::AtRestBody<Self>;
-    const TAKE_FINISHES: bool = false;
-
-    /// The switch's held arm ([`crate::finish::held_leaf`]).
-    fn leaf_completed(
-        body: crate::Completed<Self>,
-        records: crate::ContactRecords,
-        tol: Tol,
-    ) -> Result<Self::Leaf, crate::NotFinished> {
-        crate::finish::held_leaf::completed(|| Self::finish_completed(body, records, tol))
-    }
-
-    fn leaf_assembled_completed(
-        assembled: crate::CompletedAssembled<Self>,
-        tol: Tol,
-    ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        crate::finish::held_leaf::assembled(assembled, tol)
-    }
-
-    fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished> {
-        Some(leaf)
-    }
-
-    fn take(
-        leaf: &std::sync::Arc<Self::Leaf>,
-        _tol: Tol,
-    ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        crate::finish::held_leaf::take(leaf)
-    }
 
     fn census_at_rest(
         body: &Self::Finished,
@@ -10538,35 +10352,6 @@ impl AtRestPolicy for geom_core::Probe {
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
         certifying::finish_assembled(assembled, tol)
     }
-    type Leaf = crate::AtRestBody<Self>;
-    const TAKE_FINISHES: bool = false;
-
-    /// The switch's held arm ([`crate::finish::held_leaf`]).
-    fn leaf_completed(
-        body: crate::Completed<Self>,
-        records: crate::ContactRecords,
-        tol: Tol,
-    ) -> Result<Self::Leaf, crate::NotFinished> {
-        crate::finish::held_leaf::completed(|| Self::finish_completed(body, records, tol))
-    }
-
-    fn leaf_assembled_completed(
-        assembled: crate::CompletedAssembled<Self>,
-        tol: Tol,
-    ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        crate::finish::held_leaf::assembled(assembled, tol)
-    }
-
-    fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished> {
-        Some(leaf)
-    }
-
-    fn take(
-        leaf: &std::sync::Arc<Self::Leaf>,
-        _tol: Tol,
-    ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        crate::finish::held_leaf::take(leaf)
-    }
 
     fn census_at_rest(
         body: &Self::Finished,
@@ -10694,42 +10479,6 @@ impl AtRestPolicy for geom_core::interval::Interval {
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
         certifying::finish_assembled(assembled, tol)
-    }
-    /// The switch's box-scalar arm ([`AtRestPolicy::leaf`]).
-    type Leaf = crate::Replay<Self>;
-    const TAKE_FINISHES: bool = true;
-
-    fn leaf_completed(
-        body: crate::Completed<Self>,
-        records: crate::ContactRecords,
-        _tol: Tol,
-    ) -> Result<Self::Leaf, crate::NotFinished> {
-        crate::Replay::of(crate::Built::completed(body, records))
-    }
-
-    fn leaf_assembled_completed(
-        assembled: crate::CompletedAssembled<Self>,
-        _tol: Tol,
-    ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        crate::finish::box_leaf::assembled(assembled)
-    }
-
-    fn leaf_as_finished(_leaf: &Self::Leaf) -> Option<&Self::Finished> {
-        None
-    }
-
-    fn take(
-        leaf: &std::sync::Arc<Self::Leaf>,
-        tol: Tol,
-    ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        crate::finish::box_leaf::take(leaf, tol)
-    }
-
-    fn leaf_census(
-        leaf: &std::sync::Arc<Self::Leaf>,
-        tol: Tol,
-    ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
-        crate::finish::box_leaf::census(leaf, tol)
     }
 
     fn census_at_rest(
@@ -10868,42 +10617,6 @@ where
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
         certifying::finish_assembled(assembled, tol)
     }
-    /// The switch's box-scalar arm ([`AtRestPolicy::leaf`]).
-    type Leaf = crate::Replay<Self>;
-    const TAKE_FINISHES: bool = true;
-
-    fn leaf_completed(
-        body: crate::Completed<Self>,
-        records: crate::ContactRecords,
-        _tol: Tol,
-    ) -> Result<Self::Leaf, crate::NotFinished> {
-        crate::Replay::of(crate::Built::completed(body, records))
-    }
-
-    fn leaf_assembled_completed(
-        assembled: crate::CompletedAssembled<Self>,
-        _tol: Tol,
-    ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        crate::finish::box_leaf::assembled(assembled)
-    }
-
-    fn leaf_as_finished(_leaf: &Self::Leaf) -> Option<&Self::Finished> {
-        None
-    }
-
-    fn take(
-        leaf: &std::sync::Arc<Self::Leaf>,
-        tol: Tol,
-    ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        crate::finish::box_leaf::take(leaf, tol)
-    }
-
-    fn leaf_census(
-        leaf: &std::sync::Arc<Self::Leaf>,
-        tol: Tol,
-    ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
-        crate::finish::box_leaf::census(leaf, tol)
-    }
 
     fn census_at_rest(
         body: &Self::Finished,
@@ -10924,7 +10637,7 @@ where
 }
 
 /// The dual arm: no certifying door is named, so nothing certifies at
-/// the dual (DL1). Every finish, leaf and take copies the body's base
+/// the dual (DL1). Every finish copies the body's base
 /// values out and runs the base scalar's own ([`crate::OverBase`]).
 impl<T: AtRestPolicy, D> AtRestPolicy for geom_core::Dual<T, D>
 where
@@ -11084,44 +10797,6 @@ where
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
         crate::over_base::finish_assembled_completed(assembled, tol)
-    }
-
-    /// The base's leaf over the dual body's copy.
-    type Leaf = crate::OverBase<Self, T::Leaf>;
-    const TAKE_FINISHES: bool = T::TAKE_FINISHES;
-
-    fn leaf_completed(
-        body: crate::Completed<Self>,
-        records: crate::ContactRecords,
-        tol: Tol,
-    ) -> Result<Self::Leaf, crate::NotFinished> {
-        crate::over_base::leaf_completed(body, records, tol)
-    }
-
-    fn leaf_assembled_completed(
-        assembled: crate::CompletedAssembled<Self>,
-        tol: Tol,
-    ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        crate::over_base::leaf_assembled_completed(assembled, tol)
-    }
-
-    fn leaf_as_finished(_leaf: &Self::Leaf) -> Option<&Self::Finished> {
-        None
-    }
-
-    /// The base's taker, on the base's leaf.
-    fn take(
-        leaf: &std::sync::Arc<Self::Leaf>,
-        tol: Tol,
-    ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        crate::over_base::take(leaf, tol)
-    }
-
-    fn leaf_census(
-        leaf: &std::sync::Arc<Self::Leaf>,
-        tol: Tol,
-    ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
-        crate::over_base::leaf_census(leaf, tol)
     }
 
     fn census_at_rest(

@@ -160,7 +160,7 @@ fn slab<T: Decide + topo::AtRestPolicy>(
 /// the sweep) and nothing on the others.
 fn the_slab_is_exact<T: Decide + topo::AtRestPolicy + Bounds>(lane: &str, depth: T)
 where
-    T::Leaf: Deref<Target = Body<T>>,
+    T::Finished: Deref<Target = Body<T>>,
 {
     let built = slab(SketchPlane::xy(), quad(T::one(), T::zero()), depth);
     let body: &Body<T> = &built.body;
@@ -659,7 +659,7 @@ fn quarter<T: Decide + topo::AtRestPolicy>(
 /// A partial revolve's end cap and its latitudes' `u_ref`s, in order.
 fn far_station<T: Real + topo::AtRestPolicy>(r: &sweep::Revolved<T>) -> Vec<Vec3<T>>
 where
-    T::Leaf: Deref<Target = Body<T>>,
+    T::Finished: Deref<Target = Body<T>>,
 {
     let RevolvedKind::Partial { end_cap, .. } = r.kind else {
         panic!("a partial revolve has caps")
@@ -1401,10 +1401,12 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// edge (C7, `geom_brep::contact`), by the joint's wedge fold
 /// (`edge_wedge::fold`) and again by the certificate's crease check
 /// (`certify::edge_contact`): signs of definite crease margins, numeric
-/// only, the full washer 394 → 570 and the partial 640 → 872.
+/// only, the full washer 394 → 570 and the partial 640 → 872. The door
+/// then finishes its body at this scalar as at `f64`, so the counts
+/// take in the finish's tier 3: the full washer 291 / 570 → 534 / 1825.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 291, 570), "the full washer");
+    assert_eq!(washer_counts(true), (true, 534, 1825), "the full washer");
     assert_eq!(washer_counts(false), (true, 497, 872), "the partial washer");
 }
 
@@ -1507,8 +1509,8 @@ fn a_disc_on_a_turned_plane_refuses_at_check_3_over_the_box() {
 
 /// How far one arc verb's slab gets over a box of `half` either way on
 /// the quantity that fixes its arc's radius: `"finished"`, or the stage
-/// that refused (`validation`, `door`, `finish`) and its refusal's text.
-/// A slab the door built is handed to `built` before it is finished.
+/// that refused (`validation`, `door`, or the door's `finish`) and its
+/// refusal's text. A slab the door finished is handed to `built`.
 fn verb_slab_stage(verb: &str, c: f64, half: f64, built: impl FnOnce(&Extruded<S>)) -> String {
     let q = boxed(0x9b0, c - half, c + half);
     let lp = profile::test_support::arc_verb_loop::<S>(verb, q, tol());
@@ -1519,13 +1521,11 @@ fn verb_slab_stage(verb: &str, c: f64, half: f64, built: impl FnOnce(&Extruded<S
     let side = ExtrudeSide::Along;
     let depth = lit(1.0);
     match extrude(&profile, Extrusion::Distance { depth, side }, tol()) {
+        Err(ExtrudeError::NotFinished { findings }) => format!("finish: {findings:?}"),
         Err(e) => format!("door: {e:?}"),
         Ok(slab) => {
             built(&slab);
-            match topo::take::<S>(&std::sync::Arc::new(slab.body), tol()) {
-                Err(e) => format!("finish: {e:?}"),
-                Ok(_) => "finished".to_owned(),
-            }
+            "finished".to_owned()
         }
     }
 }
@@ -1598,11 +1598,9 @@ fn verb_table_stage(verb: &str, c: f64, half: f64) -> String {
     let side = ExtrudeSide::Along;
     let depth = lit(1.0);
     match extrude(&profile, Extrusion::Distance { depth, side }, tol()) {
+        Err(ExtrudeError::NotFinished { findings }) => format!("finish: {findings:?}"),
         Err(e) => format!("door: {e:?}"),
-        Ok(slab) => match topo::take::<S>(&std::sync::Arc::new(slab.body), tol()) {
-            Err(e) => format!("finish: {e:?}"),
-            Ok(_) => "finished".to_owned(),
-        },
+        Ok(_) => "finished".to_owned(),
     }
 }
 

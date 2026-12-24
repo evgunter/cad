@@ -3,7 +3,7 @@
 //! asserted here, at the evaluation service: `evaluate_recorded` refuses
 //! every node its record built no value at, before the node runs, so no
 //! topo reading a dual reaches leans on a gate the record failed
-//! (`topo::Replay`'s "A tier-3 premise at a dual"). The same binding
+//! (`topo::OverBase`'s "A tier-3 premise at a dual"). The same binding
 //! inside a part is pinned beside the part fixtures, in
 //! `asm2a_instantiate`.
 

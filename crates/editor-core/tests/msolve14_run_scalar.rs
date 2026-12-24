@@ -2427,8 +2427,9 @@ fn a_part_instancing_document_is_admitted_to_the_range_search() {
 /// document's gather holds the bolt and its pattern's first copy in one
 /// place, so their faces, trims and corners are bit-equal at `f64` and of
 /// positive width over `± 1e-9` on the spacing, where the box holds the
-/// document's rounding many times over. A drive certifies a leaf on equal
-/// records, so every question the census asks of the pair is one both
+/// document's rounding many times over. The gather finishes at its door,
+/// so its node's record holds the census, and a drive certifies a leaf on
+/// equal records: every question the census asks of the pair is one both
 /// lanes ask.
 ///
 /// *Red where* a point scalar takes a shortcut an enclosure cannot:
@@ -2443,22 +2444,19 @@ fn a_gathers_finish_logs_alike_over_a_box() {
         .product()
         .and_then(|var| b.doc.operation_of(var))
         .expect("the product is a gather");
-    macro_rules! finished {
+    macro_rules! recorded {
         ($t:ty, $opts:expr) => {{
             let ev = run_at::<$t>(&b.doc, $opts, None);
-            let bracket = geom_core::k_stats::Bracket::open();
-            ev.value(gather)
-                .and_then(|v| v.payload.one_body().flatten())
-                .expect("the gather holds one body")
-                .holding()
-                .finished(Tol::witness())
-                .expect("the gather finishes");
-            let log = bracket.finish();
-            assert!(log.escalations.is_empty(), "{:?}", log.escalations);
-            log.verdicts
+            if let Some(e) = ev.node_error(gather) {
+                panic!("the gather finishes: {:?}", e.kind);
+            }
+            let held = ev.stand(gather).expect("the gather evaluates");
+            let escalations = held.escalations();
+            assert!(escalations.is_empty(), "{escalations:?}");
+            held.verdicts().to_vec()
         }};
     }
-    let witness = finished!(f64, &b.opts);
+    let witness = recorded!(f64, &b.opts);
     assert!(
         witness
             .iter()
@@ -2466,7 +2464,7 @@ fn a_gathers_finish_logs_alike_over_a_box() {
         "the census reads a declared pair"
     );
     let boxed = boxed(&b.doc, &b.opts, spacing(), -1e-9, 1e-9);
-    let leaf = crate::fixture::in_session(|| finished!(Boxed, &boxed));
+    let leaf = crate::fixture::in_session(|| recorded!(Boxed, &boxed));
     let parted = witness.iter().zip(&leaf).position(|(w, l)| w != l);
     assert_eq!(
         parted.map(|at| (at, &witness[at], &leaf[at])),

@@ -32,7 +32,6 @@ use geom_core::{
 use profile::{Profile, SketchPlane};
 use sweep::test_support::{brick, finished};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::LeafBody as _;
 use topo::clearance::{Budgets, Embedding};
 use topo::{AtRestBody, Body, FaceKey};
 

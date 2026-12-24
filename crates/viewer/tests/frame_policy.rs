@@ -1586,7 +1586,12 @@ fn findings_never_make_the_checks_badge_loud() {
     );
     let uncounted = finding(
         CheckId::Connectedness,
-        CheckEvidence::NotAtRest { errors: Vec::new() },
+        CheckEvidence::Unsupported {
+            source: topo::ShellClassifyError::SignUnresolved {
+                shell: topo::ShellKey::default(),
+                limit: topo::SignLimit::Quadrature,
+            },
+        },
         None,
     );
     assert_eq!(

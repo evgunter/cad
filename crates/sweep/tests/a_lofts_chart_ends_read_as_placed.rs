@@ -41,16 +41,14 @@ fn places<T: Real>() -> [SketchPlane<T>; 3] {
 }
 
 /// The `Interval` loft of `middle` between two [`quad`]s at `h = 1.2`,
-/// taken through `topo::take`, and its certified volume as `[lo, hi]`.
-fn taken_volume(middle: Interval) -> (f64, f64) {
+/// finished at its door, and its certified volume as `[lo, hi]`.
+fn finished_volume(middle: Interval) -> (f64, f64) {
     let ends = Interval::from_f64(1.2);
     let lofted =
         sweep::loft_body::<Interval>(&[quad(ends), quad(middle), quad(ends)], &places(), 2, tol())
-            .expect("the door builds the loft");
-    let finished = topo::take::<Interval>(&std::sync::Arc::new(lofted.body), tol())
-        .expect("the loft finishes at its taker");
+            .expect("the door finishes the loft");
     let m = topo::mass_properties(
-        &*finished,
+        &lofted.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -65,7 +63,7 @@ fn taken_volume(middle: Interval) -> (f64, f64) {
 /// part of its chart misses `8.4`.
 #[test]
 fn a_point_interval_loft_finishes_at_its_taker_and_holds_its_volume() {
-    let (lo, hi) = taken_volume(Interval::from_f64(1.2));
+    let (lo, hi) = finished_volume(Interval::from_f64(1.2));
     assert!(
         lo <= 8.4 && 8.4 <= hi && hi - lo < 1e-6,
         "the certified volume [{lo}, {hi}] holds the prism's 8.4"
@@ -81,7 +79,7 @@ fn a_point_interval_loft_finishes_at_its_taker_and_holds_its_volume() {
 #[test]
 fn a_loft_over_a_box_finishes_at_its_taker() {
     let (lo, hi) = box_about(1.2);
-    let (vlo, vhi) = taken_volume(Interval::from_bounds(lo, hi));
+    let (vlo, vhi) = finished_volume(Interval::from_bounds(lo, hi));
     assert!(
         vlo <= 8.4 && 8.4 <= vhi && vhi - vlo < 1e-6,
         "the boxed loft's volume [{vlo}, {vhi}] holds its member's 8.4"

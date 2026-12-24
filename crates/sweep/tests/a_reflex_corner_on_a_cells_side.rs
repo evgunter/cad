@@ -38,9 +38,8 @@ use geom_core::{
     Affine3, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Real, Tol, Vec3,
 };
 use profile::{Profile, RawLoop, SketchPlane};
-use sweep::test_support::{brick, finished, taken, tube_frame};
+use sweep::test_support::{brick, finished, tube_frame};
 use sweep::{Revolution, RevolveAxis, TubeWindow, revolve, tube_along_arc};
-use topo::LeafBody as _;
 use topo::clearance::{Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
 use topo::{AtRestBody, Body};
 
@@ -160,7 +159,7 @@ fn revolved_by<T: Scalar>(lp: profile::ProfileLoop<T>, by: Revolution<T>) -> AtR
         dir: geom_core::Vec2::new(T::zero(), T::one()),
     };
     let body = revolve(&profile, axis, by, tol()).unwrap().body;
-    taken::<T>(body, tol()).expect("the torus is a finished body")
+    body
 }
 
 /// The ring torus `(big_r, r)` about `y`, its profile two half circles,

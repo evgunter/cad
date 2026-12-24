@@ -708,7 +708,7 @@ test_utils::f6_variants! {
         Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
-        NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders,
+        NotFinished, PastSessionBox, MemberOutOfRange, MemberRefused, TwoBinders,
         YieldsNothing,
         IndexCount, IndexCountOutOfRange, NoSuchPiece, PieceShape,
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
@@ -1216,7 +1216,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             welded(levels)
         }
         NodeErrorKind::Boolean { .. } => Forward::Unwelded(UNWELDED_BOOLEAN),
-        NodeErrorKind::NotFinished { .. } | NodeErrorKind::UnfinishedLeaf { .. } => {
+        NodeErrorKind::NotFinished { .. } => {
             Forward::RenderedIn("crates/editor-core/tests/refusal_concision_at_rest.rs")
         }
         NodeErrorKind::PoseRead { .. }
@@ -1857,30 +1857,6 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                     placement: RecipeNodeId::new(0, tagged(2)),
                 },
                 found: topo::BoxFinding::Unshown(past_walls()),
-            },
-        ),
-        row(
-            "UnfinishedLeaf/read into another's frame",
-            NodeErrorKind::UnfinishedLeaf {
-                input: RecipeNodeId::new(0, tagged(3)),
-                into: Some(RecipeNodeId::new(0, tagged(4))),
-                findings: topo::NotFinished::for_tests(vec![
-                    topo::ValidationError::NegativeVolume {
-                        solid: topo::SolidKey::default(),
-                    },
-                ]),
-            },
-        ),
-        row(
-            "UnfinishedLeaf/NegativeVolume",
-            NodeErrorKind::UnfinishedLeaf {
-                input: RecipeNodeId::new(0, tagged(3)),
-                into: None,
-                findings: topo::NotFinished::for_tests(vec![
-                    topo::ValidationError::NegativeVolume {
-                        solid: topo::SolidKey::default(),
-                    },
-                ]),
             },
         ),
         row(
@@ -6905,7 +6881,7 @@ use editor_core::{AtRestEvidence, CheckEvidence, PiecesAnswer};
 test_utils::f6_variants! {
     /// `CheckEvidence`'s arms, for the `Check/` rows.
     const CHECK_EVIDENCE: CheckEvidence = [
-        Connectedness, Escalated, Unsupported, NotAtRest, UnprovenCoincidence, Interference,
+        Connectedness, Escalated, Unsupported, UnprovenCoincidence, Interference,
         CarriedInterference, CarriedCoincidence, AtRest, Unused,
     ];
 }
@@ -6950,7 +6926,6 @@ fn every_check_evidence_arm_has_a_row() {
             CheckEvidence::Connectedness { answer, .. } => answers.push(variant_identifier(answer)),
             CheckEvidence::Escalated { .. }
             | CheckEvidence::Unsupported { .. }
-            | CheckEvidence::NotAtRest { .. }
             | CheckEvidence::Interference { .. }
             | CheckEvidence::CarriedInterference { .. }
             | CheckEvidence::CarriedCoincidence { .. }
@@ -7351,15 +7326,6 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
         }))
     };
     vec![
-        (
-            "NotAtRest",
-            finding(
-                CheckId::Connectedness,
-                E::NotAtRest {
-                    errors: vec![inside_out(), inside_out()],
-                },
-            ),
-        ),
         (
             "UnprovenCoincidence(OneConstruction)",
             one_coincidence(R::OneConstruction, 7, 7),

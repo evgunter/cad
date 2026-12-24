@@ -217,11 +217,9 @@ pub enum Revolution<T: Real> {
 /// (partial: fixed point; full: pole/apex) — and a station inside a
 /// run has none either.
 #[derive(Debug)]
-pub struct Revolved<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
-    /// The built body, the door's leaf ([`topo::AtRestPolicy::leaf`]:
-    /// finished at `f64` and `Probe`, tier 2 alone at the box scalars);
-    /// construction state (`Body<T>`)
-    /// inside the builders. A cusp joint — the `.cusp()` door's, or a
+pub struct Revolved<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Finished> {
+    /// The built body, finished ([`topo::AtRestPolicy::finish`]);
+    /// construction state (`Body<T>`) inside the builders. A cusp joint — the `.cusp()` door's, or a
     /// raw-authored joint of the same shape — sweeps a latitude rim at
     /// material wedge 0 (2π on a hole loop), which tier 3 holds legal
     /// because its tangency is jet-determinate, read off the body: the
@@ -274,9 +272,9 @@ pub struct Revolved<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> 
 }
 
 impl<T: topo::AtRestPolicy> Revolved<T, Body<T>> {
-    /// The built body as its scalar's leaf ([`topo::AtRestPolicy::leaf`]),
-    /// every key kept.
-    pub(crate) fn leaf(self, tol: Tol) -> Result<Revolved<T>, topo::NotFinished> {
+    /// The built body finished ([`topo::AtRestPolicy::finish`]), every
+    /// key kept.
+    pub(crate) fn finish(self, tol: Tol) -> Result<Revolved<T>, topo::NotFinished> {
         let Self {
             body,
             solid,
@@ -289,7 +287,7 @@ impl<T: topo::AtRestPolicy> Revolved<T, Body<T>> {
             scalar,
         } = self;
         Ok(Revolved {
-            body: T::leaf(topo::Built::of(body), tol)?,
+            body: T::finish(topo::Built::of(body), tol)?,
             solid,
             shell,
             cavities,
@@ -1247,10 +1245,9 @@ fn partial_angle_reverses<T: Decide>(t: T, r_max: T, band: Band) -> Result<bool,
 ///
 /// The sketch placement is the profile's own; the axis and angle
 /// classify per the module docs' conventions (named trilean predicates
-/// throughout). The door ends in its scalar's leaf
-/// ([`topo::AtRestPolicy::leaf`]): on success the body is the scalar's
-/// leaf, finished at `f64` and `Probe` and tier 2 alone at the box
-/// scalars, and a body the leaf refuses is [`RevolveError::NotFinished`].
+/// throughout). The door ends in its scalar's finish
+/// ([`topo::AtRestPolicy::finish`]): a body it refuses is
+/// [`RevolveError::NotFinished`].
 ///
 /// # Errors
 ///
@@ -1273,7 +1270,7 @@ pub fn revolve<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Revolved<T>, RevolveError> {
     revolve_construction(profile, axis, revolution, tol)?
-        .leaf(tol)
+        .finish(tol)
         .map_err(|findings| RevolveError::NotFinished { findings })
 }
 

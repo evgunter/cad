@@ -784,23 +784,21 @@ pub(crate) struct Body {
 
 /// **The body a host handle reads**: a product's aggregate, or an
 /// evaluated value's body shared as the evaluation holds it (no copy).
-/// Both are finished ([`HostBody::finished`]); read as a body either way.
+/// Both are finished ([`HostBody::finished`]); what parts them is the
+/// records they declare ([`HostBody::records`]).
 #[derive(Clone)]
 pub(crate) enum HostBody {
     /// A product's aggregate, declaring none of its records.
     Plain(Arc<topo::AtRestBody<f64>>),
     /// An evaluated value's body, shared.
-    Held(pncad::document::Held<f64>),
+    Held(Arc<topo::AtRestBody<f64>>),
 }
 
 impl core::ops::Deref for HostBody {
     type Target = topo::Body<f64>;
 
     fn deref(&self) -> &topo::Body<f64> {
-        match self {
-            Self::Plain(body) => body,
-            Self::Held(body) => body,
-        }
+        self.finished()
     }
 }
 
@@ -808,13 +806,12 @@ impl HostBody {
     /// **The finished body**, as the mesher takes it.
     pub(crate) fn finished(&self) -> &topo::AtRestBody<f64> {
         match self {
-            Self::Plain(body) => body,
-            Self::Held(body) => body.at_f64(),
+            Self::Plain(body) | Self::Held(body) => body,
         }
     }
 
     /// **The contact records the body holds**: an evaluated value's own
-    /// ([`pncad::document::Held::records`]), none for a product's
+    /// ([`topo::AtRestBody::records`]), none for a product's
     /// aggregate.
     fn records(&self) -> topo::ContactRecords {
         match self {
@@ -833,7 +830,7 @@ impl From<Arc<topo::AtRestBody<f64>>> for HostBody {
 impl Body {
     /// **An evaluated value's body as the host holds it**: shared, not
     /// copied, as the read-out holds it, a moved body finished too.
-    pub(crate) fn host(body: pncad::document::Held<f64>) -> HostBody {
+    pub(crate) fn host(body: Arc<topo::AtRestBody<f64>>) -> HostBody {
         HostBody::Held(body)
     }
 
@@ -2989,9 +2986,7 @@ pub(crate) fn import_step(
             // decisions, which no document reads through this door.
             coincidences: _,
         }) => Ok(ImportReport {
-            body: Body::plain(Body::host(pncad::document::Held::Finished(Arc::new(
-                body.clone(),
-            )))),
+            body: Body::plain(Body::host(Arc::new(body.clone()))),
             certified: body,
             eps_in,
             normalizations: normalizations

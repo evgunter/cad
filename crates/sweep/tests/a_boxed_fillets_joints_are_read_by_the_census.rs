@@ -17,7 +17,6 @@ use geom_core::{Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, T
 use profile::{
     ArcCarrierScalar, ConstructedLoop, ConstructedProfile, Open, PathError, SketchPlane, Start,
 };
-use sweep::test_support::taken;
 use sweep::{ExtrudeSide, Extrusion, extrude};
 
 type Boxed = Sym<Interval>;
@@ -70,11 +69,9 @@ fn a_boxed_fillets_joints_are_read_by_the_census() {
                 depth: Boxed::from_f64(0.5),
                 side: ExtrudeSide::Along,
             };
-            let leaf = extrude(&profile, along, tol)
+            let body = extrude(&profile, along, tol)
                 .unwrap_or_else(|e| panic!("{what}: the door refuses {e:?}"))
                 .body;
-            let body = taken::<Boxed>(leaf, tol)
-                .unwrap_or_else(|e| panic!("{what}: the finish refuses {e:?}"));
             let read = body.validate_pseudomanifold(&topo::ContactRecords::default(), tol);
             assert!(read.is_ok(), "{what} ± {h:e}: {read:?}");
         });

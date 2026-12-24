@@ -190,12 +190,11 @@ impl ExtrudeSide {
 /// Everything [`extrude`] built, keyed: the body plus the handles tests
 /// and downstream passes (tessellation, mass properties) address it by.
 #[derive(Debug)]
-pub struct Extruded<T: topo::AtRestPolicy> {
-    /// The built body, the door's leaf ([`topo::AtRestPolicy::leaf`]):
-    /// finished at `f64` and `Probe`, tier 2 alone at the box scalars,
-    /// where the consumer that takes a finished body finishes it. A body
-    /// the leaf refuses refuses the door ([`ExtrudeError::NotFinished`]).
-    pub body: T::Leaf,
+pub struct Extruded<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Finished> {
+    /// The built body, finished ([`topo::AtRestPolicy::finish`]);
+    /// construction state (`Body<T>`) inside the builder. A body the
+    /// finish refuses refuses the door ([`ExtrudeError::NotFinished`]).
+    pub body: B,
     /// The solid.
     pub solid: SolidKey,
     /// Its single shell.
@@ -225,6 +224,8 @@ pub struct Extruded<T: topo::AtRestPolicy> {
     /// [`Extruded::start_vertex`] and the per-segment views; nothing
     /// outside this type spells it.
     pub reversed: bool,
+    /// The scalar the body is at.
+    pub(crate) scalar: core::marker::PhantomData<fn() -> T>,
 }
 
 /// One side wall of an extrusion: the run of profile segments it
@@ -263,7 +264,34 @@ fn sweep_order(reversed: bool, n: usize, c: usize) -> usize {
     if reversed { n - 1 - c } else { c }
 }
 
-impl<T: topo::AtRestPolicy> Extruded<T> {
+impl<T: topo::AtRestPolicy> Extruded<T, Body<T>> {
+    /// The built body finished ([`topo::AtRestPolicy::finish`]), every
+    /// key kept.
+    pub(crate) fn finish(self, tol: Tol) -> Result<Extruded<T>, topo::NotFinished> {
+        let Self {
+            body,
+            solid,
+            shell,
+            top,
+            bottom,
+            walls,
+            reversed,
+            scalar,
+        } = self;
+        Ok(Extruded {
+            body: T::finish(topo::Built::of(body), tol)?,
+            solid,
+            shell,
+            top,
+            bottom,
+            walls,
+            reversed,
+            scalar,
+        })
+    }
+}
+
+impl<T: topo::AtRestPolicy, B> Extruded<T, B> {
     /// The CANONICAL vertex where the sweep starts canonical segment
     /// `segment` of an `n`-segment loop: the segment's own start vertex,
     /// or on a reversed extrusion (which traverses each segment from its
@@ -1046,11 +1074,8 @@ fn rim_refused(
 /// is classified against the plane normal per the crate docs' direction
 /// conventions. The door runs its operators under one surgery scope
 /// (`topo::surgery`), so tier 1 is not re-derived per operator, and ends
-/// in its
-/// scalar's leaf ([`topo::AtRestPolicy::leaf`]): on success the body is
-/// the scalar's leaf, finished at `f64` and `Probe` and tier 2 alone at
-/// the box scalars, and a body the leaf refuses (a measured case at
-/// `f64`: a near-flat arc side on a tilted plane, where check 7 cannot
+/// in its scalar's finish ([`topo::AtRestPolicy::finish`]): a body it
+/// refuses (a measured case at `f64`: a near-flat arc side on a tilted plane, where check 7 cannot
 /// integrate the cap) is [`ExtrudeError::NotFinished`].
 ///
 /// # Errors
@@ -1072,6 +1097,19 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     extrusion: Extrusion<T>,
     tol: Tol,
 ) -> Result<Extruded<T>, ExtrudeError> {
+    extrude_construction(profile, extrusion, tol)?
+        .finish(tol)
+        .map_err(|findings| ExtrudeError::NotFinished { findings })
+}
+
+/// **[`extrude`] before its finish**: the built body in construction
+/// state, every key kept — what the door's construction decides,
+/// without the decisions its finish makes.
+pub(crate) fn extrude_construction<T: Decide + topo::AtRestPolicy>(
+    profile: &ValidatedProfile<T>,
+    extrusion: Extrusion<T>,
+    tol: Tol,
+) -> Result<Extruded<T, Body<T>>, ExtrudeError> {
     let band = Band::linear(tol).map_err(ExtrudeError::Band)?;
     if profile.loops().is_empty() {
         return Err(ExtrudeError::EmptyProfile);
@@ -1246,14 +1284,14 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
 
     body.close_already_checked();
     Ok(Extruded {
-        body: T::leaf(topo::Built::of(built), ctx.tol)
-            .map_err(|findings| ExtrudeError::NotFinished { findings })?,
+        body: built,
         solid: seed.solid,
         shell: seed.shell,
         top: top_face,
         bottom: bottom_face,
         walls,
         reversed: reverse,
+        scalar: core::marker::PhantomData,
     })
 }
 

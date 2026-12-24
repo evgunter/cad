@@ -65,7 +65,6 @@ all_classes! {
     PastSessionBoxLift,
     PastSessionBoxReflection,
     PastSessionBoxComputingFrame,
-    UnfinishedLeaf,
     MemberOutOfRange,
     MemberRefused,
     TwoBinders,
@@ -324,13 +323,6 @@ fn witness(class: C, tol: Tol) -> K {
         C::PastSessionBoxComputingFrame => past(super::super::StoodBy::ComputingFrame {
             operands: Some([n(3), n(4)]),
         }),
-        C::UnfinishedLeaf => K::UnfinishedLeaf {
-            input: n(3),
-            into: None,
-            findings: topo::NotFinished::for_tests(vec![topo::ValidationError::ScaffoldAtRest {
-                edge: topo::EdgeKey::default(),
-            }]),
-        },
         C::MemberOutOfRange => K::MemberOutOfRange {
             input: n(3),
             at: vec![7],

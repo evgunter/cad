@@ -22,7 +22,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use geom_core::k_stats;
 use geom_core::sym::with_session_rules;
@@ -86,9 +85,7 @@ fn a_bend_decides<T: Decide + topo::AtRestPolicy>(
         } else {
             tube_along_arc(frame, major, window, minor, tol)
         };
-        let leaf = tube.unwrap_or_else(|e| panic!("{what}: the door refuses {e:?}"));
-        topo::take::<T>(&Arc::new(leaf.body), tol)
-            .unwrap_or_else(|e| panic!("{what}: the finish refuses {e:?}"));
+        tube.unwrap_or_else(|e| panic!("{what}: the door refuses {e:?}"));
     });
     let answered = watch.finish();
     assert!(left.is_empty(), "{what}: {left:?}");
@@ -227,7 +224,6 @@ fn a_turned_pins_rim_runs_decide_over_its_radius() {
             side: ExtrudeSide::Along,
         };
         let pin = extrude(&profile, along, tol).expect("the pin builds").body;
-        let pin = topo::take::<Boxed>(&Arc::new(pin), tol).expect("the pin finishes");
         // The pin's axis runs `(0, −sin, cos)`; the cube's edge along z
         // passes `0.3` from it beside the pin's middle.
         let (y, z) = (

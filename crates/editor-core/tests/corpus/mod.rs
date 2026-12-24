@@ -502,14 +502,12 @@ pub fn finished_of<T: Decide + topo::AtRestPolicy>(
     ev: &Evaluation<T>,
     id: RecipeNodeId,
 ) -> std::sync::Arc<T::Finished> {
-    let held = match &ev.value(id).expect("node evaluated to a value").payload {
+    match &ev.value(id).expect("node evaluated to a value").payload {
         ValuePayload::Body(b) | ValuePayload::Boolean(BooleanValue::Body { body: b, .. }) => {
-            b.holding()
+            std::sync::Arc::clone(b.finished())
         }
         other => panic!("expected a single body, got {}", other.kind_name()),
-    };
-    held.finished(geom_core::Tol::witness())
-        .unwrap_or_else(|e| panic!("the node's body is finished: {e:?}"))
+    }
 }
 
 /// The single body a read holds: its output's body

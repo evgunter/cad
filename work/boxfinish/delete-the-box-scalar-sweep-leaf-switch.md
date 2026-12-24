@@ -2,11 +2,12 @@
 id: delete-the-box-scalar-sweep-leaf-switch
 kind: issue
 title: Delete the box-scalar sweep-leaf switch: the sweep doors finish their own result at every scalar
-status: open
+status: dispatched
 opened: 2026-11-02
 priority: P0
 cost: M
 refs: [f64-tier-3-reads-volume-uncomputable-in-band-on-hairline-revolves, 6371]
+branch: boxfinish/delete-sweep-leaf-switch
 ---
 
 The final state Ev ruled on PR 6371 (2026-11-02): "keep aiming for
@@ -191,6 +192,132 @@ it waits on the walls' edge gap and the plate's junction, whose rows
 carry the measurements.
 - 2026-12-20 — the wall's-aim row closed (`boxfinish/form-remainder-bound`) and leaves `blocked_on`: every face's own ray on the door's slab reads at `± 0.25`. (BOXFINISH form-remainder-bound lane)
 - 2026-12-21 — the plate's row closed (PR 9719: check 7 reads an enclosing scalar's own sum, and the plate certifies whole with the box arm off), so its last blocker leaves `blocked_on` and the row is open. Dispatch is the orchestrator's. (boxfinish/plate-past-the-junction lane)
+
+## 2026-12-22: step 1 measured, the deletion written, parked on two rows
+
+Main is `325afd1c27`, default ε. "Arm-off" is main with the box arms'
+leaf finished (`boxfinish/probe-arm-off-*`, `50407aaae7`): it holds the
+finish off the log and finishes a moved leaf again. "Deletion" is
+`boxfinish/delete-sweep-leaf-switch`, which does neither, so the two
+part where that matters.
+
+**Two defects the switch hides, both in the `⊔`'s census, which every
+`⊔` door runs at the box scalars once the switch is gone:**
+- `a-boxed-lofts-census-walks-its-spline-edge-pairs-past-any-practical-memory`:
+  two rows run out of memory. On main too, where something reads the census.
+- `a-chart-region-pair-logs-its-carrier-tilt-at-sym-and-not-at-f64-so-a-finished-census-parts-the-lanes`
+  (CHARTTAIL): `msolve14_run_scalar::a_part_instancing_document_is_admitted_to_the_range_search`
+  proves no ground (green on main). The lanes agree at the nominal (13,492
+  decisions each at the `⊔`) and part over `± 1e-9`.
+
+**Figures.**
+
+| | main | deletion |
+|---|---|---|
+| corpus finishes | 372 | 318 |
+| tour, first drive, alone on a 4-core box, two runs each | 39 s, 38 s | 55 s, 55 s |
+| tour, certified | 211 leaves, 94.9069% | the same |
+| tour, decisions (symbolic of all) | 102,663 of 275,407 | 200,900 of 568,466 |
+
+Why 318 and not the 389 above: 389 was measured before main's own later
+savings, which had main at 372. Arm-off reads 320, so 52 of the 54 are the
+gathers of sweeps, which now carry their members' verdicts, and 2 are
+`symmetric_plate`'s mirrored sweep, no longer finished again (6 to 4).
+
+**Red list.** `a` a pin the deletion re-cuts, `b` fixed, `c` a hidden
+defect, `=` the same failure on main.
+
+| row (`editor-core` unless said) | main pin | now | class |
+|---|---|---|---|
+| `m10_8_the_shipped_set_is_inert_on_straight_geometry` | 440/601 | 789/1207 | a, re-cut: the slab's finish. With the read door shut the finish leaves a reading undecided and the drive splits to 8 leaves (11723/17447), so the door joined the plain side |
+| `asm2a_instantiate::the_instantiate_node_records_..`; `kstats_bracket_rows::every_decision_..` | 1036; 929 | 1897; 1790 | a, re-cut: +861, the extrude's finish on its own node |
+| `corpus_finish_count` | 372 | 318 | a, not re-cut yet |
+| `product_finishes_once::localizing_takes_each_copy_once` | 26 | 25 | a, not re-cut; cause inferred (a leaf finished again) |
+| `a_dual_build_runs_its_plain_builds_finishes` | 0 apart | 7 documents, the dual one more each | a, not re-cut: `a-duals-gather-derives-the-verdicts-its-finished-arrivals-hold` at more gathers |
+| `a_drive_serves_a_node_result_once::two_nodes_with_one_records_content_..` | equal | `roots` differ | a, needs another fixture: a value with no expression is named under its node (`eval::node_mints`), and the finish now freezes forms over such values at the extrude; counts, identities and brackets are equal |
+| `m10_6_.. the_certifying_filter_moves_the_witness_key_..` | golden | both keys move | a by inference (added verdict rows); the rows are not diffed |
+| `m10_9_the_plates_registrants_..`; `m10_10` ×2; `sym_9` ×2; `decide_3_no_predicate_..`; `sweep` `a_revolves_latitude_identity_..` | 32; 196 and 16; 1638 and 1437/2166; 180; 291/570 | 56; 232 and 32; 3140 and 2717/4434; 198; 534/1813 | a by inference: the finish's decisions beside the build's. None re-cut, none traced predicate by predicate (`decide_3` and the sweep row are arm-off figures) |
+| `m10_10_the_plates_ceiling_is_the_flip`; `m10_3 the_certification_width_..`; `m10_sym_profile` ×2; `revalue_declared_tangency` | green | red | **cause not named**: not to be re-cut before it is |
+| `sweep` `each_arc_verbs_slab_..`, `a_ray_whose_own_crossing_..` (arm-off) | leaf built, taken after | the door refuses | a, the rows' harness: the first is re-spelled, the second needs a slab in construction state |
+| `onehome_switch_parity_interval` ×2 | under 1 s | out of memory | c |
+| `msolve14 a_part_instancing_document_..` | green | no ground | c |
+| a moved `⊔`'s lanes | parted | one vector | b |
+| `m10_4 a_loft_section_seed_..`; `revalue_cut_cylinder`; `m10_bulge` ×3 | red | red, with other text | red on main; `m10_bulge` gains the finish's counts, the other two's new text is not traced |
+| `loft_prism` (lanes at the nominal), `wavy_loft`, `m10_2` cusp loft, `coincidence_door` coaxial, `revalue` boss and plate apart | red | red | `=` |
+
+Arm-off over the other crates: `topo` 18 red of 6,119 (4 name the leaf,
+now re-spelled or gone; each other one is in the 12-21 nightly or has a
+`main-red` row), `sweep` 29 of 4,635 (28 names read off the
+log: the three above, 16 in that nightly, 9 others not run on main), the eleven lower crates 7 of 8,442 (5 in the nightly,
+2 with a `main-red` row).
+
+**Not finished.** The deletion's slow a–l shard lost its runner at 86 of
+403 with the loft rows running; its m–z shard at 386 of 402; arm-off's
+m–z log is lost. The two `a_fillets_spine` rows pass 540 s and time out on
+main's nightly as well. The deletion's `sweep` run (50958473918) had not
+ended.
+
+**The deletion's `topo`, whole with its slow set:** 12 red of 6,112, all
+red arm-off too, so none is the deletion's. Of the converted rows of
+`topo` and `sweep`, run apart: 105 pass of 108, and the three reds are the
+washer pin and the ray row above and one in the 12-21 nightly.
+
+**Done on the branch.** Everything under "What goes", and
+`CheckEvidence::NotAtRest` with its Python tag, which only the switch
+could raise. A placed operand's refusal that is not the session box's
+reads `NotFinished` (`NodeErrorKind::placed_in`), as a `⊔`'s graft does.
+`B` on `Lofted` and `Revolved` stays, defaulting to `T::Finished`: it also
+carries the builders' construction state. The acceptance rows:
+`a_gather_records_its_gate_at_its_door::a_mirrored_gather_under_a_union_driven_certifies_in_one_leaf`
+(the gather row's, driven), `topo`
+`a_moved_gather_logs_one_vector_at_f64_and_interval`, `sweep`
+`a_boxed_turn_decides_the_session_box_and_nothing_of_tier_3`. All three
+pass; none has been run under its mutant.
+
+**Left.** Name the five uncaused reds; re-cut the rest and
+`.config/nextest.toml`'s times; run each new row's mutant (each row's doc
+names it); `demo-tour certified` through its pins' export; `viewer`,
+`pncad-py`'s Python suite and clippy with all features, none of which was
+run; merge main; open the PR.
+
+## 2026-12-22, later: main merged, the five causes named
+
+Main `070c2daef1` (PRs 9750 and 9751) is merged at `9b416b0b89`. Measured on a 4-core container, the
+test profile at opt-level 1, default ε, both trees; 170 rows run on the branch, its reds and three more on main.
+
+**The two class-c defects are gone.** The two boxed-loft rows pass (13.4 s and 8.9 s), all 21
+`msolve14_run_scalar` rows pass, and PR 9751's gather row passes, re-aimed at the gather node's own record.
+
+**The five causes.** Each is a predicate the extrude's or the `⊔`'s own finish asks at its node, which
+main asked nowhere on that document.
+
+| row | predicate and door | trace |
+|---|---|---|
+| `m10_3` the certification width | `bool_ring_run_winding`, check 6, the slab's four side walls | The reading is `2A/P`, and over the box `A` takes the depth's low end where `P` takes its high end, so it clears from a low end of `(1 + depth_hi)·10ε`. Predicted 20, 30 and 40 ε for high ends 1, 2 and 3 m; measured 20.000, 30.000, 40.000. The gate exempts an undecided winding, but its escalation is on the node, so the leaf bisects. The true margin clears at 10ε. |
+| `m10_10` the plate's ceiling is the flip | `side_at_infinity_winding`, the side reader, the two holes' finishes | 14 of 38 windings undecided or invalid at `s = 0.624875` and `0.63`, none at `0.2`. Each is an aimed ray set aside; a later aim reads the side. No node holds an escalation and nothing refuses. |
+| `m10_sym_profile` the plain's ledger | `props_meridian_on_surface`, check 7, the two holes | 16 residuals, only with `decision_read` off (two of the four dial sets); each is a zero within 2.2e-19 that the decision read proves. None under the shipped set. |
+| `m10_sym_profile` the growth guard | `side_at_infinity_winding` 256, `side_at_infinity_vertex` 24, `bool_wall_turn_true` 14, `curve_carrier_clear` 4: the side reader's rays, all checks | They sum to the 298 frozen early forms, each on the coefficient bound. The instrument alone builds them, for definite margins; the replay's own receipt has `frozen 0`. |
+| `revalue_declared_tangency` | `curve_pair_walk_held_end`, the `⊔`'s census | Choice 5028 of 7824 reads 0 at `p0` and `4.2e-16` at `p1`, so the apart move parts there, as `cut_cylinder`'s does at its period mark. A second assertion stands behind it: 188 `curve_carrier_piece` and `_clear_by` readings of the point walk have no sign (in band, so the walk halves), where the row pins none. |
+
+None is a defect the switch hid. `m10_3`'s is a loose reading over a box: sound, and it costs the
+range between 10ε and `(1 + depth_hi)·10ε`.
+
+**A sixth, not on that list: `revalue_cut_cylinder`.** It is red on main with another count (3081 against
+its pin's 2569) and compares in step there. Here the in-step move parts too, at choice 3108 of 139,977,
+in the `⊔`'s census: `curve_foot_on` asked at `p0` (`-5.6e-17`, zero) and not at `p1`.
+
+**One hidden defect, on a row main has red for another cause:** `m10_4`'s boxed loft
+(`a-boxed-lofts-finish-reads-no-crease-beside-its-spline-walls-and-leaves-check-4-undecided`).
+
+**Red list, merged tree (26 of the 170, and `m10_4` run apart).**
+- Green on main, 16, the deletion's: `decide_3`; `m10_10` ×3; `m10_3`; `m10_6`; `m10_9`; `m10_sym_profile` ×2;
+  `localizing_takes_each_copy_once`; `corpus_finish_count` (318); the dual build's finishes;
+  `two_nodes_with_one_records_content_..`; `revalue_declared_tangency`; `sym_9` ×2. The counts are those in the table above
+  (`m10_9` 56, `m10_10` 232 and 32, `sym_9` 3140 and 2717/4434, `decide_3` 198). Main's `corpus_finish_count` passes at 372.
+- Red on both: `m10_bulge` ×3; `revalue` boss, plate and `cut_cylinder`; `m10_2`'s cusp loft; `wavy_loft`; `loft_prism`; `m10_4`;
+  `a_filleted_box_refuses_..` (`a-filleted-boxs-verdict-over-its-box-depends-on-the-machine`: it builds in this container).
+  Boss (2969/4779) and plate (3861/4061) read the same numbers on both trees.
+- No result: the rest of `editor-core`'s slow set, `topo` and `sweep`, on the merged tree.
 
 ## 2026-12-23: main certifies a box over which parts come apart and interfere
 

@@ -7110,8 +7110,8 @@ mod wavy_loft {
         let ValuePayload::Boolean(BooleanValue::Body { body: held, .. }) = &value.payload else {
             panic!("the union is a body");
         };
-        let read = topo::mass_properties(
-            &*held.holding().finished(t).expect("a finished body"),
+        let measured = topo::mass_properties(
+            &**held.finished(),
             t,
             topo::test_support::pinned_resolution(t),
         )

@@ -541,9 +541,7 @@ assert_eq!(lightened.kind, BooleanResultKind::Seamed);
 
 `union` and `subtract` take finished bodies (`AtRestBody`). Every
 operation finishes its own result, checking its geometry once, so one's
-result goes straight into the next. (That is at `f64`. At `Interval` and
-`Sym`, the scalars of a certified analysis, an extrude or a revolve is
-checked only through tier 2, and `topo::take` finishes it.)
+result goes straight into the next, at every scalar.
 
 They return a `BooleanResult`, either `Empty` or a body. **An empty
 result is a value and not an error**, so say which you expect. `kind`
@@ -1620,10 +1618,9 @@ let value = ev.usable(plate).expect("the plate evaluated");
 let ValuePayload::Body(body) = &value.payload else {
     panic!("an extrude yields a body");
 };
-// An evaluated value holds the body in its own coordinates; at `f64`
-// it is finished already (`Held::finished` hands back the same body),
+// An evaluated value holds the finished body, in its own coordinates,
 // which is what the measurement reads.
-let body = (*body.holding().finished(tol).expect("an f64 value holds a finished body")).clone();
+let body = body.finished().as_ref().clone();
 let props = mass_properties(&body, tol, Settle::Resolution(Length::from_meters(1e-6)).within(Budget::readings(4096.0)))?.met()?;
 let expected = 4.0 * 2.0 * 0.5 - core::f64::consts::PI * 0.25 * 0.25 * 0.5;
 assert!((props.volume - expected).abs() < 1e-9);

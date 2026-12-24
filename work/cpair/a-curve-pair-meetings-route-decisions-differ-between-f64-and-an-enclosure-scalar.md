@@ -74,3 +74,22 @@ is the same class from the build-record side.
   `meet` outside the census hands the subdivision driver escalations it
   cannot act on: refining the box does not change an answer that
   already decided.
+
+## 2026-12-23 — two Unions part on this route
+
+Measured on main `070c2daef1` over the corpus, each document evaluated at
+`f64` and at plain `Interval` with no box, each node's record compared per
+predicate: the Boolean's own `meet` parts the lanes at the `Union` of two
+documents, the caller outside the census this row asks about.
+
+| document | `f64` against `Interval` |
+|---|---|
+| `revolves_on_one_axis` | `curve_pair_pose_held_one_piece` 12:0, `curve_pair_walk_held_end` 42:30, `curve_pair_walk_span_order` 24:12, no other predicate |
+| `axis_projection` | the same three, 30:0, 177:144 and 83:53, and `bool_pair_gap` 326:485, which is the first to differ and has its own row (`work/boxes/the-narrow-phases-axis-key-drops-duplicate-normals-by-exact-bracket-so-the-lanes-read-different-axis-sets.md`) |
+
+The first difference in `revolves_on_one_axis` is `walk::held`'s
+`curve_pair_walk_held_end`, Zero at `f64`. At `Interval` the comparison
+does not decide, so `Side::held` answers "not held" and asks no further
+question. At `Sym<Interval>` on a zero-width box, where a drive's leaves
+are read, the same document records alike
+(`the_lanes_record_alike_at_the_nominal_interval::revolves_on_one_axis`).

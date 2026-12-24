@@ -1315,7 +1315,7 @@ impl<
 {
 }
 
-/// The football `(R, r)` revolved `by` at `T`, finished, and measured:
+/// The football `(R, r)` revolved `by` at `T` and measured:
 /// `(volume, area)` within the enclosure the measurement returns.
 fn finishes_at<T: Scalar>(
     what: &str,
@@ -1335,9 +1335,7 @@ fn finishes_at<T: Scalar>(
         dir: Vec2::new(0.0, 1.0).map(T::from_f64),
     };
     let built = revolve(&profile, axis, by, tol).unwrap_or_else(|e| panic!("{what}: {e}"));
-    let body = sweep::test_support::taken::<T>(built.body, tol)
-        .unwrap_or_else(|e| panic!("{what}: not finished: {e:?}"));
-    let got = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
+    let got = topo::mass_properties(&built.body, tol, topo::test_support::pinned_resolution(tol))
         .unwrap_or_else(|e| panic!("{what}: {e:?}"))
         .enclosure;
     for (name, want, mid, pad) in [

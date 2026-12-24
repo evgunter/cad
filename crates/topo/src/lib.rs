@@ -1174,40 +1174,14 @@ pub mod test_support {
         }
     }
 
-    /// A replay is a box scalar's leaf ([`crate::AtRestPolicy::leaf`]):
-    /// taken through the one taker door ([`crate::take`]), which finishes
-    /// it (a `⊔`'s gate once per value, relogged at each take).
-    impl<T: crate::AtRestPolicy<Leaf = crate::Replay<T>>> Finishing for crate::Replay<T>
-    where
-        T::Finished: Clone,
-    {
-        type Scalar = T;
-
-        #[allow(clippy::panic)]
-        #[track_caller]
-        fn finished(self, what: &str, tol: geom_core::Tol) -> T::Finished {
-            match crate::take::<T>(&std::sync::Arc::new(self), tol) {
-                Ok(body) => std::sync::Arc::unwrap_or_clone(body),
-                Err(e) => panic!("{what} is not a finished body: {e:?}"),
-            }
-        }
-    }
-
-    /// A dual's leaf ([`crate::OverBase`]): taken through the one taker
-    /// door, the base's taker on its base leaf.
     impl<S, B> Finishing for crate::OverBase<S, B>
     where
-        S: crate::AtRestPolicy<Leaf = Self>,
+        S: crate::AtRestPolicy<Finished = Self>,
     {
         type Scalar = S;
 
-        #[allow(clippy::panic)]
-        #[track_caller]
-        fn finished(self, what: &str, tol: geom_core::Tol) -> S::Finished {
-            match crate::take::<S>(&std::sync::Arc::new(self), tol) {
-                Ok(body) => std::sync::Arc::unwrap_or_clone(body),
-                Err(e) => panic!("{what} is not a finished body: {e:?}"),
-            }
+        fn finished(self, _what: &str, _tol: geom_core::Tol) -> Self {
+            self
         }
     }
 
@@ -1920,14 +1894,13 @@ pub use cover::CoverRead;
 pub use euler::VertexJoinRead;
 pub use face_boxes::{FaceBox, FaceBoxes};
 pub use face_normal::FaceNormalRead;
-pub use finish::{
-    AssembleError, Assembled, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
-    CensusEscalation, Censused, CensusedLeaf, Completed, CompletedAssembled, FindingFamily,
-    FinishedBody, HeldKind, KeptVerdict, KernelOnly, LeafBody, LeafCensus, MoveError, NotFinished,
-    Replay, finish, finish_assembled, points_in_session_box, session_box_at, take,
-};
 #[cfg(debug_assertions)]
-pub use finish::{finishes_on_this_thread, gates_on_this_thread};
+pub use finish::finishes_on_this_thread;
+pub use finish::{
+    AssembleError, Assembled, Built, CensusDecision, CensusEscalation, Censused, Completed,
+    CompletedAssembled, FindingFamily, FinishedBody, KeptVerdict, KernelOnly, MoveError,
+    NotFinished, finish, finish_assembled, points_in_session_box, session_box_at,
+};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use held::HeldRead;

@@ -976,7 +976,7 @@ struct PickEntry {
     /// The body tessellated: a value whose frame alone moved (a copy
     /// under a value edit) holds this same `Arc`, and is served this
     /// tessellation under its own frame.
-    body: crate::eval::Held<f64>,
+    body: Arc<topo::AtRestBody<f64>>,
     naming_key: NamingKey,
     /// The computing frame of the run the body was built in
     /// (`Evaluation::computing_frame`): no key hashes it, and a body
@@ -1307,8 +1307,8 @@ impl NodePick {
         else {
             return Err(NodePickError::NoSuchBody { node, body });
         };
-        let mesh = mesh::tessellate(body_arc.holding().at_f64(), delta, tol)
-            .map_err(NodePickError::Tessellate)?;
+        let mesh =
+            mesh::tessellate(body_arc.finished(), delta, tol).map_err(NodePickError::Tessellate)?;
         let pick = MeshPick::build_every_table(&mesh).map_err(NodePickError::Index)?;
         Ok(Self {
             document: eval.document,
@@ -1365,7 +1365,7 @@ impl NodePick {
                     entry.content_key == value.content_key && entry.naming_key == value.naming_key;
                 #[cfg(any(test, feature = "test-support"))]
                 let keyed = keyed && entry.built_in == eval.computing_frame();
-                keyed || entry.body.same(body_arc.holding())
+                keyed || Arc::ptr_eq(&entry.body, body_arc.finished())
             }
         {
             entry.picture = picture;
@@ -1389,9 +1389,8 @@ impl NodePick {
             return Ok(pick);
         }
         memo.node_misses += 1;
-        let tessellation =
-            tessellate_with(body_arc.holding().at_f64(), delta, tol, &mut memo.patches)
-                .map_err(NodePickError::Tessellate)?;
+        let tessellation = tessellate_with(body_arc.finished(), delta, tol, &mut memo.patches)
+            .map_err(NodePickError::Tessellate)?;
         let pick = MeshPick::build_with(&tessellation.mesh, &tessellation.keys, memo)
             .map_err(NodePickError::Index)?;
         let pick = Self {
@@ -1406,7 +1405,7 @@ impl NodePick {
             (node, body),
             PickEntry {
                 content_key: value.content_key,
-                body: body_arc.holding().clone(),
+                body: Arc::clone(body_arc.finished()),
                 naming_key: value.naming_key,
                 #[cfg(any(test, feature = "test-support"))]
                 built_in: eval.computing_frame(),

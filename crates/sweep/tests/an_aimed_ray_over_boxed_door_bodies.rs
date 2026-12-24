@@ -483,7 +483,25 @@ fn a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box() {
 /// unread at `± 0.5`.
 #[test]
 fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
-    let slab = &shapes()[0];
+    // The slab as the door builds it, before its finish: with the read
+    // door shut at `1 ± 0.5` no ray reads and the volume straddles zero,
+    // so the finish refuses the body this row reads.
+    let slab = &Shape {
+        build: |h, tol| {
+            let square = straight(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+            let profile = Profile::new(SketchPlane::<Boxed>::xy(), vec![bulge_loop(square)])
+                .validate(tol)
+                .map_err(|e| format!("{e:?}"))?;
+            let extrusion = Extrusion::Distance {
+                depth: h,
+                side: ExtrudeSide::Along,
+            };
+            sweep::test_support::extrude_construction(&profile, extrusion, tol)
+                .map(|built| built.body)
+                .map_err(|e| format!("{e:?}"))
+        },
+        ..shapes().swap_remove(0)
+    };
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     for depth in [0.5, 1.0, 1.5] {

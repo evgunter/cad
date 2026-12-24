@@ -1978,8 +1978,7 @@ type Taken = (
 
 /// **Each copy of a product as the intersection takes it**, taken once
 /// per localization however many interfering pairs it is in: its body
-/// finished in its own frame (a finished copy as it is, a leaf finished
-/// here, once), and its motion into the product's frame. Each pair hands
+/// in its own frame, and its motion into the product's frame. Each pair hands
 /// the two to the placed door, which moves them
 /// ([`topo::boolean_placed`]).
 struct Operands<'p> {
@@ -1999,19 +1998,15 @@ impl<'p> Operands<'p> {
         }
     }
 
-    /// Copy `i` finished in its own frame with its motion into the
-    /// product's, or why it is not.
-    fn get(&self, i: usize, tol: Tol) -> &Result<Taken, String> {
+    /// Copy `i` in its own frame with its motion into the product's, or
+    /// why there is none.
+    fn get(&self, i: usize) -> &Result<Taken, String> {
         self.read[i].get_or_init(|| {
             let copy = &self.product.copies[i].body;
             let motion = copy
                 .moving_into(&self.product.frame)
                 .map_err(|motion| crate::eval::NodeErrorKind::Motion(motion).to_string())?;
-            let body = copy
-                .holding()
-                .finished(tol)
-                .map_err(|refused| refused.to_string())?;
-            Ok((body, motion))
+            Ok((Arc::clone(copy.finished()), motion))
         })
     }
 }
@@ -2033,7 +2028,7 @@ fn intersection(
     b: usize,
     tol: Tol,
 ) -> Result<Option<topo::BooleanBody<f64>>, Unlocalized> {
-    let (body_a, body_b) = match (operands.get(a, tol), operands.get(b, tol)) {
+    let (body_a, body_b) = match (operands.get(a), operands.get(b)) {
         (Ok(x), Ok(y)) => (x, y),
         (Err(refusal), _) | (_, Err(refusal)) => {
             return Err(Unlocalized::Refused {

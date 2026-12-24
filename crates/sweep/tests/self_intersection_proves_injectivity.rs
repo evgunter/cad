@@ -63,7 +63,6 @@
 
 use core::f64::consts::TAU;
 use geom_core::scalar_map::Included as _;
-use topo::LeafBody as _;
 
 use geom::{NurbsCurve3, Surface};
 use geom_core::k_stats::decide;
@@ -1644,11 +1643,7 @@ fn stepped_ring<T: Scalar>() -> topo::AtRestBody<T> {
         .map(|(x, y)| Point2::new(x, y)),
     )]);
     let turn = Revolution::Partial(T::from_f64(1.5 * core::f64::consts::PI));
-    sweep::test_support::taken::<T>(
-        revolve(&profile, axis_y(), turn, tol()).unwrap().body,
-        tol(),
-    )
-    .expect("the ring is a finished body")
+    revolve(&profile, axis_y(), turn, tol()).unwrap().body
 }
 
 /// **The stepped ring is embedded with its thin cells read, where it
@@ -1727,11 +1722,7 @@ fn half_cone<T: Scalar>() -> topo::AtRestBody<T> {
         [(0.0, 0.0), (1.1, 0.0), (0.0, 0.9)].map(|(x, y)| Point2::new(x, y)),
     )]);
     let turn = Revolution::Partial(T::from_f64(core::f64::consts::PI));
-    sweep::test_support::taken::<T>(
-        revolve(&profile, axis_y(), turn, tol()).unwrap().body,
-        tol(),
-    )
-    .expect("the half cone is a finished body")
+    revolve(&profile, axis_y(), turn, tol()).unwrap().body
 }
 
 /// The verdict door over every face of a finished body, reading the
@@ -1914,11 +1905,7 @@ fn stepped_ring_off_the_grid<T: Scalar>() -> topo::AtRestBody<T> {
         .map(|(x, y)| Point2::new(x, y)),
     )]);
     let turn = Revolution::Partial(T::from_f64(1.3 * core::f64::consts::PI));
-    sweep::test_support::taken::<T>(
-        revolve(&profile, axis_y(), turn, tol()).unwrap().body,
-        tol(),
-    )
-    .expect("the ring is a finished body")
+    revolve(&profile, axis_y(), turn, tol()).unwrap().body
 }
 
 /// A stepped drum on its axis, no coordinate on the dyadic grid: radius
@@ -1938,13 +1925,9 @@ fn stepped_drum_off_the_grid<T: Scalar>() -> topo::AtRestBody<T> {
         ]
         .map(|(x, y)| Point2::new(x, y)),
     )]);
-    sweep::test_support::taken::<T>(
-        revolve(&profile, axis_y(), Revolution::Full, tol())
-            .unwrap()
-            .body,
-        tol(),
-    )
-    .expect("the drum is a finished body")
+    revolve(&profile, axis_y(), Revolution::Full, tol())
+        .unwrap()
+        .body
 }
 
 /// **Bodies built off the dyadic grid hold in every pose.** The
@@ -2019,10 +2002,9 @@ fn bevelled_plate<T: Scalar>(width: f64, phi: f64) -> Result<Body<T>, String> {
     )
     .validate(tol())
     .map_err(|e| format!("the profile: {e:?}"))?;
-    let built = extrude(&profile, to_offset(1.0), tol()).map_err(|e| format!("extrude: {e:?}"))?;
-    sweep::test_support::taken::<T>(built.body, tol())
-        .map(topo::AtRestBody::into_body)
-        .map_err(|e| format!("the finish: {e:?}"))
+    extrude(&profile, to_offset(1.0), tol())
+        .map(|built| built.body.into_body())
+        .map_err(|e| format!("extrude: {e:?}"))
 }
 
 /// **No body is built whose bevel is inside the band at its own
@@ -5269,11 +5251,7 @@ fn a_filleted_drum_certifies_across_its_fillet() {
     fn filleted<T: Scalar>() -> Body<T> {
         use sweep::blend::fillet_edges;
 
-        let drum = sweep::test_support::taken::<T>(
-            extrude(&disc::<T>(), to_offset(2.0), tol()).unwrap().body,
-            tol(),
-        )
-        .expect("the drum is a finished body");
+        let drum = extrude(&disc::<T>(), to_offset(2.0), tol()).unwrap().body;
         let rim: Vec<topo::EdgeKey> = drum
             .edges()
             .filter(|(_, e)| {
@@ -6172,11 +6150,7 @@ fn oblique_cut<T: Scalar>() -> topo::AtRestBody<T> {
     use core::f64::consts::PI;
     use geom_core::{Affine3, Vec3};
 
-    let drum = sweep::test_support::taken::<T>(
-        extrude(&disc::<T>(), to_offset(2.0), tol()).unwrap().body,
-        tol(),
-    )
-    .expect("the drum is a finished body");
+    let drum = extrude(&disc::<T>(), to_offset(2.0), tol()).unwrap().body;
     let tilt = Affine3::rotation_about_axis(Point3::new(0.0, 0.0, 1.0), Vec3::unit_y(), PI / 7.0);
     built(topo::subtract(&drum, &moved(&slab(1.0), &tilt), tol()))
 }
@@ -6939,7 +6913,7 @@ fn torus_cut_off_its_axis<T: Scalar>() -> topo::AtRestBody<T> {
     let ring = revolve(&profile, axis_y(), Revolution::Full, tol())
         .unwrap()
         .body;
-    let ring = sweep::test_support::taken::<T>(ring, tol()).expect("the torus is a finished body");
+    let ring = ring;
     let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
     built(topo::subtract(&ring, &moved(&slab(0.3), &turn), tol()))
 }
@@ -7056,8 +7030,7 @@ fn one_face_torus_cut<T: Scalar>() -> topo::AtRestBody<T> {
     let ring = revolve(&profile, axis_y(), Revolution::Full, tol())
         .unwrap()
         .body;
-    let ring = sweep::test_support::taken::<T>(ring, tol())
-        .expect("the one-face torus is a finished body");
+    let ring = ring;
     let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
     built(topo::subtract(&ring, &moved(&slab(0.3), &turn), tol()))
 }

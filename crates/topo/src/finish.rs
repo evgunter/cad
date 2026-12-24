@@ -17,13 +17,6 @@
 //! The refusal is [`NotFinished`]: every finding the gate made, none
 //! folded into another, each read through its family's one text and
 //! recourse ([`FindingFamily`]).
-//!
-//! A sweep door's result is the scalar's **leaf**
-//! ([`AtRestPolicy::Leaf`], [`LeafBody`]): its finished body wherever
-//! the switch at [`AtRestPolicy::leaf`] finishes it, a [`Replay`]
-//! (tier 2 alone) at the box scalars, where a consumer that takes a
-//! finished body finishes it ([`take`]), and the base's leaf beside the
-//! dual body at a dual.
 
 use core::fmt;
 use core::ops::Deref;
@@ -69,16 +62,15 @@ impl<T: Real> Built<T> {
     }
 
     /// The body and the records, apart: what the completing finish
-    /// ([`AtRestPolicy::finish`], [`AtRestPolicy::leaf`]) takes this
-    /// apart into, the body to complete and the records to hand on
-    /// beside the [`Completed`] body.
+    /// ([`AtRestPolicy::finish`]) takes this apart into, the body to
+    /// complete and the records to hand on beside the [`Completed`] body.
     pub(crate) fn into_parts(self) -> (Body<T>, ContactRecords) {
         (self.body, self.records)
     }
 
     /// A completed body with the records handed beside it, as the gate
-    /// reads them: what a scalar's `finish_completed` / `leaf_completed`
-    /// hands its constructor.
+    /// reads them: what a scalar's `finish_completed` hands its
+    /// constructor.
     ///
     /// Completion cannot have moved a record off its cells. A record
     /// names faces, edges and vertices ([`crate::Cell`]); completion
@@ -97,8 +89,8 @@ impl<T: Real> Built<T> {
 /// **What a `⊔` hands the gate** ([`AtRestPolicy::finish_assembled`]):
 /// the graft of its arrivals, the records they hold re-keyed through
 /// the graft, and which arrival each solid came by. A record enters it
-/// only off an arrival it grafts ([`Self::graft_finished`],
-/// [`Self::graft_leaf`]): no door hands it a list. The census inside
+/// only off an arrival it grafts ([`Self::graft_finished`]): no door
+/// hands it a list. The census inside
 /// the gate is this door's deciding operation (`[assertions]`): it
 /// records each touch between two arrivals and reports the rest; a
 /// record an arrival carried in that it does not confirm refuses.
@@ -121,14 +113,12 @@ pub struct Assembled<T: AtRestPolicy> {
 }
 
 /// **What a `⊔` knows of its arrivals, about its body**: which arrival
-/// each solid came by, and each arrival's kept tier-3 verdict in the body's keys and frame. An
-/// [`Assembled`] holds it beside the graft it is about; a `⊔`'s replay
-/// ([`Replay`]) holds it, unread, for its taker's gate
-/// ([`Replay::assembled`]), and moves it with its body
-/// ([`Self::moved`]).
+/// each solid came by, and each arrival's kept tier-3 verdict in the
+/// body's keys and frame. An [`Assembled`] holds it beside the graft it
+/// is about.
 #[derive(Clone)]
 pub(crate) struct Arrivals<T: AtRestPolicy> {
-    pub(crate) by_solid: Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
+    pub(crate) by_solid: std::collections::BTreeMap<crate::SolidKey, u32>,
     /// Each arrival's tier-3 verdict, moved with it and re-keyed into the
     /// graft, while every arrival so far came finished; `None` from the
     /// first that did not ([`Self::carries`]).
@@ -137,10 +127,9 @@ pub(crate) struct Arrivals<T: AtRestPolicy> {
 
 impl<T: AtRestPolicy> Arrivals<T> {
     /// **Whether the gate over these arrivals carries their verdicts**:
-    /// at least one arrival came, and every one came finished (a
-    /// [`Assembled::graft_finished`], or a [`Assembled::graft_leaf`]
-    /// whose leaf is a finished body at every lane). The one spelling of
-    /// the carry-or-derive decision: [`Assembled::carries_its_arrivals`]
+    /// at least one arrival came, and every one came finished with a
+    /// verdict ([`Assembled::graft_finished`]). The one spelling of the
+    /// carry-or-derive decision: [`Assembled::carries_its_arrivals`]
     /// and the gate (`AtRestBody::validate_assembled`, through
     /// [`Self::into_parts`]) read it.
     pub(crate) fn carries(&self) -> bool {
@@ -154,37 +143,11 @@ impl<T: AtRestPolicy> Arrivals<T> {
     pub(crate) fn into_parts(
         self,
     ) -> (
-        Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
+        std::collections::BTreeMap<crate::SolidKey, u32>,
         Option<Vec<KeptArrival<T>>>,
     ) {
         let carried = if self.carries() { self.kept } else { None };
         (self.by_solid, carried)
-    }
-
-    /// **These, about `source`'s image under `iso`**: the arrival map is
-    /// keys, which a move keeps; each kept
-    /// verdict moves with the body ([`KeptArrival::moved`]).
-    ///
-    /// # Errors
-    ///
-    /// As [`moved_kept`].
-    pub(crate) fn moved(
-        &self,
-        source: &Body<T>,
-        iso: &crate::Isometry<T>,
-    ) -> Result<Self, crate::TransformError> {
-        let Self { by_solid, kept } = self;
-        Ok(Self {
-            by_solid: Arc::clone(by_solid),
-            kept: kept
-                .as_ref()
-                .map(|kept| {
-                    kept.iter()
-                        .map(|arrival| arrival.moved(source, iso))
-                        .collect()
-                })
-                .transpose()?,
-        })
     }
 }
 
@@ -208,24 +171,10 @@ pub(crate) struct KeptArrival<T: AtRestPolicy> {
     pub(crate) facts: crate::Tier3Facts<T>,
 }
 
-impl<T: AtRestPolicy> KeptArrival<T> {
-    /// **This verdict on its body's image under `iso`** ([`moved_kept`]),
-    /// `source` the body it is kept about, in its keys.
-    pub(crate) fn moved(
-        &self,
-        source: &Body<T>,
-        iso: &crate::Isometry<T>,
-    ) -> Result<Self, crate::TransformError> {
-        let (sign, facts) = moved_kept(&self.sign, &self.facts, source, iso)?;
-        Ok(Self { sign, facts })
-    }
-}
-
 /// **What tier 3 kept about a body, moved with it**: the one door every
 /// mover of a value holding kept verdicts moves them through
-/// ([`crate::AtRestBody::moved_by`], [`Replay::moved_by`] through
-/// [`Arrivals::moved`], and [`moved_kept_by_motion`] for an arrival
-/// grafted at its motion), so the verdict and the body it is about stand
+/// ([`crate::AtRestBody::moved_by`], and [`moved_kept_by_motion`] for an
+/// arrival grafted at its motion), so the verdict and the body it is about stand
 /// in one frame. Check 7's runs are read about points that move with the
 /// body ([`crate::props::KeptSign::moved`]); tier 3's facts move their
 /// directions and, under a reflection, swap each tie's sides to their
@@ -280,34 +229,18 @@ impl<T: AtRestPolicy> fmt::Debug for KeptArrival<T> {
 /// let _ = topo::KeptVerdict::<f64> {
 ///     sign: todo!(),
 ///     facts: todo!(),
-///     held: None,
 /// };
 /// ```
 pub struct KeptVerdict<T: AtRestPolicy> {
     pub(crate) sign: Arc<crate::props::KeptSign<T>>,
     pub(crate) facts: Arc<crate::Tier3Facts<T>>,
-    pub(crate) held: Option<Arc<geom_core::k_stats::Recorded>>,
 }
-
-/// **Whether the box scalars' leaf is a finished body**: false while the
-/// switch makes it tier 2 alone ([`AtRestPolicy::leaf`]), read off the
-/// two box scalars' [`AtRestPolicy::TAKE_FINISHES`] (a taker that finishes
-/// is a leaf that is not finished). A `⊔` carries a leaf arrival's verdict only where
-/// this holds, so it logs the same verdicts at every lane: where it does
-/// not, a box lane's leaf is no finished body, and every lane derives
-/// ([`Assembled::graft_leaf`]). It goes with the switch
-/// (`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`).
-pub const BOX_SCALAR_LEAVES_ARE_FINISHED: bool =
-    !<geom_core::interval::Interval as AtRestPolicy>::TAKE_FINISHES
-        && !<geom_core::Sym<geom_core::interval::Interval> as AtRestPolicy>::TAKE_FINISHES;
 
 /// **A `⊔`'s graft whose pcurve rows are complete**: the argument of a
 /// scalar's verdict of a graft
-/// ([`AtRestPolicy::finish_assembled_completed`],
-/// [`AtRestPolicy::leaf_assembled_completed`]), as [`Completed`] is of a
-/// body's. It has no public constructor: only the completion
-/// [`AtRestPolicy::finish_assembled`] and [`AtRestPolicy::leaf_assembled`]
-/// run first makes one, so no caller hands a verdict a graft whose rows
+/// ([`AtRestPolicy::finish_assembled_completed`]), as [`Completed`] is of
+/// a body's. It has no public constructor: only the completion
+/// [`AtRestPolicy::finish_assembled`] runs first makes one, so no caller hands a verdict a graft whose rows
 /// were not completed.
 #[derive(Debug)]
 pub struct CompletedAssembled<T: AtRestPolicy> {
@@ -341,7 +274,7 @@ impl<T: AtRestPolicy> Assembled<T> {
             body: Body::new(),
             carried: ContactRecords::default(),
             arrivals: Arrivals {
-                by_solid: Arc::default(),
+                by_solid: std::collections::BTreeMap::new(),
                 kept: Some(Vec::new()),
             },
         }
@@ -356,15 +289,14 @@ impl<T: AtRestPolicy> Assembled<T> {
             body,
             carried: ContactRecords::default(),
             arrivals: Arrivals {
-                by_solid: Arc::new(arrivals),
+                by_solid: arrivals,
                 kept: None,
             },
         }
     }
 
     /// **Whether its gate carries its arrivals' verdicts**: every
-    /// arrival came finished ([`Self::graft_finished`], or a leaf that is
-    /// a finished body at every lane, [`Self::graft_leaf`]), so tier 3 of
+    /// arrival came finished ([`Self::graft_finished`]), so tier 3 of
     /// the graft is theirs, carried, and the gate derives none of it
     /// ([`AtRestPolicy::finish_assembled`]); and at least one came.
     #[must_use]
@@ -389,8 +321,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     /// **This graft, its pcurve rows completed** ([`complete_in_place`],
     /// as a [`CompletedAssembled`]),
     /// and completion's refusals for the door to report: what
-    /// [`AtRestPolicy::finish_assembled`] and
-    /// [`AtRestPolicy::leaf_assembled`] run first, as the finish of a
+    /// [`AtRestPolicy::finish_assembled`] runs first, as the finish of a
     /// body does. The records the arrivals carried and the arrival map
     /// are untouched: completion writes rows keyed by half-edge and
     /// changes no cell ([`Built::completed`]).
@@ -425,50 +356,12 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         tol: Tol,
     ) -> Result<crate::GraftKeys, AssembleError> {
         let image = motion
-            .map(|m| arrival.placed_image(&m, HeldKind::Finished.move_logs_its_ask::<T>(), tol))
+            .map(|m| arrival.placed_image(&m, tol))
             .transpose()
             // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
         let keys = self.graft(image.as_ref().unwrap_or(&**arrival), arrival.records())?;
         self.keep(arrival, arrival.kept_verdict(KernelOnly(())), motion, &keys);
-        Ok(keys)
-    }
-
-    /// **A leaf arrival grafted in** ([`Self::graft_finished`]), its
-    /// records with it ([`LeafBody::records`]): the finished body's
-    /// where the leaf is one, a box scalar's replay's unread, which the
-    /// taker's gate reads, and at a dual the base leaf's.
-    ///
-    /// # Errors
-    ///
-    /// [`AssembleError`].
-    // pcurve-posture: Transfers — an arrival grafted into a `⊔`'s aggregate — its placed image
-    // (`placed_image`) carries every pcurve row of a proper motion unchanged, then grafted
-    // tier1: survives — sugar over an asserting operator: calls `graft_disjoint_all_keyed` on the aggregate it
-    // holds — same body, same assertion; the records it carries beside are no part of the body
-    pub fn graft_leaf(
-        &mut self,
-        arrival: &T::Leaf,
-        motion: Option<geom_core::RigidMotion<T>>,
-        tol: Tol,
-    ) -> Result<crate::GraftKeys, AssembleError> {
-        let image = motion
-            .map(|m| arrival.placed_image(&m, HeldKind::Leaf.move_logs_its_ask::<T>(), tol))
-            .transpose()
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
-        let keys = self.graft(image.as_ref().unwrap_or(&**arrival), arrival.records())?;
-        // Carried only where every lane's leaf is a finished body, so
-        // every lane carries it; its held finish record is relogged here,
-        // as the taker that would have taken it relogs it ([`take`]).
-        let verdict = BOX_SCALAR_LEAVES_ARE_FINISHED
-            .then(|| T::leaf_as_finished(arrival))
-            .flatten()
-            .and_then(|finished| finished.kept_verdict(KernelOnly(())));
-        if let Some(record) = verdict.as_ref().and_then(|v| v.held.as_deref()) {
-            geom_core::k_stats::relog(record);
-        }
-        self.keep(arrival, verdict, motion, &keys);
         Ok(keys)
     }
 
@@ -522,60 +415,10 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
             })
             .map_err(AssembleError::Carry)?;
         self.carried.extend(carried.rows().iter().cloned());
-        Arc::make_mut(&mut self.arrivals.by_solid)
+        self.arrivals
+            .by_solid
             .extend(keys.solids().iter().map(|&solid| (solid, arrival)));
         Ok(keys)
-    }
-}
-
-/// **A `⊔` graft's leaf and what decides its census**
-/// ([`AtRestPolicy::leaf_assembled`]).
-pub enum CensusedLeaf<T: AtRestPolicy> {
-    /// Where the scalar's leaf is the finished body (`f64`, `Probe`, and
-    /// a dual over either): the gate ran at the door ([`Censused`]). `leaf`
-    /// and `body` are the leaf as its value holds it and as the census
-    /// reads it: one allocation at `f64` and `Probe`, and at a dual two
-    /// pairs over one dual body and one base.
-    Finished {
-        /// The leaf.
-        leaf: Arc<T::Leaf>,
-        /// The same body, finished.
-        body: Arc<T::Finished>,
-        /// The census's rows ([`Censused::rows`]).
-        rows: Vec<crate::OwnRow>,
-        /// The census's findings ([`Censused::findings`]).
-        findings: Vec<ValidationError>,
-    },
-    /// A box scalar's replay: no census has run, and its gate runs once
-    /// for every reader of the value ([`Replay::gate`]).
-    AtItsGate(Arc<T::Leaf>),
-}
-
-impl<T: AtRestPolicy> CensusedLeaf<T> {
-    /// The leaf, either way.
-    #[must_use]
-    pub fn into_leaf(self) -> Arc<T::Leaf> {
-        match self {
-            Self::Finished { leaf, .. } | Self::AtItsGate(leaf) => leaf,
-        }
-    }
-}
-
-impl<T: AtRestPolicy> fmt::Debug for CensusedLeaf<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Finished {
-                leaf: _,
-                body: _,
-                rows,
-                findings,
-            } => f
-                .debug_struct("CensusedLeaf::Finished")
-                .field("rows", &rows.len())
-                .field("findings", findings)
-                .finish_non_exhaustive(),
-            Self::AtItsGate(_) => f.write_str("CensusedLeaf::AtItsGate"),
-        }
     }
 }
 
@@ -694,8 +537,7 @@ pub trait FinishedBody:
     ) -> Result<(), MoveError>;
 
     /// **Its image under `motion`, the session box asked of it**: what a
-    /// graft places, `logged` as [`HeldKind::move_logs_its_ask`] says. The
-    /// box is asked of the body that holds the verdict: at a dual, the
+    /// graft places. The box is asked of the body that holds the verdict: at a dual, the
     /// base's image, beside which the dual body is mapped and asked
     /// nothing ([`crate::OverBase`]).
     ///
@@ -705,15 +547,8 @@ pub trait FinishedBody:
     fn placed_image(
         &self,
         motion: &geom_core::RigidMotion<Self::Scalar>,
-        logged: bool,
         tol: Tol,
     ) -> Result<Body<Self::Scalar>, MoveError>;
-
-    /// **Whether [`Self::moved_by`]'s ask reaches the node's verdict
-    /// log** ([`moved_and_asked`]): at `AtRestBody` always, the finish
-    /// carried and nothing else asking the image; at a dual's pair its
-    /// base's.
-    const MOVE_LOGS_ITS_ASK: bool;
 
     /// **This finished body under a rigid motion** ([`Self::moved_by`]).
     ///
@@ -755,21 +590,20 @@ pub trait FinishedBody:
 /// finding where the move asks one ([`FinishedBody::moved_by`]).
 #[derive(Debug)]
 pub enum MoveError {
-    /// The data map refused ([`moved_body`]): a state a finished body or
-    /// a leaf never holds, or an image the map cannot restate
+    /// The data map refused ([`moved_body`]): a state a finished body
+    /// never holds, or an image the map cannot restate
     /// ([`crate::TransformError::Unrestated`]).
     Map(crate::TransformError),
-    /// The image's finding: the session box, completion's refusal of a
-    /// row the move derives again, or a leaf's finish.
+    /// The image's finding: the session box, or completion's refusal of a
+    /// row the move derives again.
     NotFinished(NotFinished),
 }
 
 impl MoveError {
     /// **A rigid motion's refusal as findings**: its map refuses a state
-    /// a finished body or a leaf never holds, or an image it cannot
-    /// restate, returned typed ([`ValidationError::Unmovable`]) rather
-    /// than panicked on. A mirror's own refusals, which no motion makes,
-    /// are returned the same way.
+    /// a finished body never holds, or an image it cannot restate,
+    /// returned typed ([`ValidationError::Unmovable`]) rather
+    /// than panicked on.
     #[must_use]
     pub fn under_a_motion(self) -> NotFinished {
         use crate::transform::TransformError as E;
@@ -799,7 +633,6 @@ impl std::error::Error for MoveError {}
 
 impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
     type Scalar = T;
-    const MOVE_LOGS_ITS_ASK: bool = true;
 
     fn into_body(self) -> Body<T> {
         AtRestBody::into_body(self)
@@ -833,18 +666,15 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
     fn placed_image(
         &self,
         motion: &geom_core::RigidMotion<T>,
-        logged: bool,
         tol: Tol,
     ) -> Result<Body<T>, MoveError> {
-        moved_and_asked(self, &crate::Isometry::Proper(*motion), logged, tol)
+        moved_and_asked(self, &crate::Isometry::Proper(*motion), tol)
     }
 }
 
 /// **A body whose pcurve rows are complete**: the argument of a
-/// scalar's verdict ([`AtRestPolicy::finish_completed`],
-/// [`AtRestPolicy::leaf_completed`]), constructed only by the completion
-/// [`AtRestPolicy::finish`] and [`AtRestPolicy::leaf`] run first. It
-/// drops the rows on dead half-edges, keeps every stored row and derives
+/// scalar's verdict ([`AtRestPolicy::finish_completed`]), constructed
+/// only by the completion [`AtRestPolicy::finish`] runs first. It drops the rows on dead half-edges, keeps every stored row and derives
 /// each missing one (`crate::pcurves`' completion), so no producer mints
 /// to close and a stale row reaches the verdict to be refused. A face
 /// whose rows do not complete is left as found, its refusal held for the
@@ -915,7 +745,7 @@ pub(crate) fn with_refusals<F>(
 }
 
 /// Tiers 1 and 2 over `body`, as a check.
-fn closed<T: Real>(body: &Body<T>) -> Result<(), NotFinished> {
+pub(crate) fn closed<T: Real>(body: &Body<T>) -> Result<(), NotFinished> {
     geom_core::k_stats::checking(|| crate::validate::validate_closed(body))
         .map_err(NotFinished::new)
 }
@@ -933,8 +763,8 @@ pub(crate) fn refusals(
 }
 
 /// **`body`'s rows completed in place**: the one home of completion
-/// (`crate::pcurves`' completion), which [`complete`] — the finish's and
-/// the leaf's — runs, and which runs early where a reader inside the
+/// (`crate::pcurves`' completion), which [`complete`] — the finish's —
+/// runs, and which runs early where a reader inside the
 /// pipeline needs the rows: the result sort's ray probes
 /// (`crate::pieces`, at the Boolean's gate and a split's sides), the
 /// shell's cavity questions, and a mirror's image
@@ -1036,426 +866,13 @@ pub(crate) fn fed<T: AtRestPolicy, E>(
     )))
 }
 
-/// **A box scalar's leaf: a body that passed tier 2 alone**
-/// ([`crate::validate_closed`]), holding no verdict of its own. A `⊔`'s
-/// leaf also holds what the `⊔` knows of its arrivals ([`Arrivals`]),
-/// their kept verdicts among them, unread, in its body's keys and frame:
-/// its taker's gate carries them ([`Self::assembled`]), and its move moves
-/// them with the body ([`Self::moved_by`]).
-///
-/// It is a sweep door's leaf at the box scalars (`Interval`, `Sym`), not
-/// a finished body ([`AtRestPolicy::leaf`]): no door that takes a
-/// finished body accepts it, and the consumer that needs one finishes it
-/// ([`take`]).
-#[derive(Clone)]
-pub struct Replay<T: AtRestPolicy> {
-    body: Body<T>,
-    records: ContactRecords,
-    /// A `⊔`'s leaf at a box scalar: what the `⊔` knows of its
-    /// arrivals ([`Arrivals`]), for its taker's gate
-    /// ([`AtRestPolicy::take`]): the arrivals its census decides between,
-    /// and the verdicts they brought for it to carry. The replay reads
-    /// none of them; its move moves them with its body.
-    assembled: Option<Arrivals<T>>,
-    /// **A `⊔`'s one gate run** ([`Self::gate`]): what its gate decided
-    /// and the record it left, kept for every reader of this value.
-    gate: std::sync::OnceLock<GateRun<T>>,
-}
-
-/// **A `⊔`'s leaf at the box scalars**: the graft's replay
-/// ([`AtRestPolicy::leaf_assembled_completed`]), its taker
-/// ([`AtRestPolicy::take`]) and its census read
-/// ([`AtRestPolicy::leaf_census`]), which the `Interval` and `Sym` arms of
-/// [`AtRestPolicy`] both call. A sweep's box leaf is [`Replay::of`] the
-/// built body, which each arm calls.
-pub(crate) mod box_leaf {
-    use super::{
-        AtRestPolicy, CensusedLeaf, CompletedAssembled, LeafCensus, NotFinished, Replay, Tol,
-    };
-    use std::sync::Arc;
-
-    /// [`AtRestPolicy::leaf_assembled_completed`]: tier 2 over the graft;
-    /// its gate runs where it is first read ([`Replay::gate`]).
-    pub(crate) fn assembled<T: AtRestPolicy<Leaf = Replay<T>>>(
-        assembled: CompletedAssembled<T>,
-    ) -> Result<CensusedLeaf<T>, NotFinished> {
-        Ok(CensusedLeaf::AtItsGate(Arc::new(Replay::of_assembled(
-            assembled.into_assembled(),
-        )?)))
-    }
-
-    /// [`AtRestPolicy::take`]: a `⊔`'s leaf through its gate's one run,
-    /// that run's record relogged here; any other leaf finished here.
-    pub(crate) fn take<T: AtRestPolicy<Leaf = Replay<T>>>(
-        leaf: &Arc<Replay<T>>,
-        tol: Tol,
-    ) -> Result<Arc<T::Finished>, NotFinished> {
-        match leaf.gate(|assembled| T::finish_assembled(assembled, tol)) {
-            Some(run) => {
-                geom_core::k_stats::relog(&run.record);
-                run.outcome
-                    .as_ref()
-                    .map(|census| Arc::clone(&census.body))
-                    .map_err(Clone::clone)
-            }
-            None => T::finish(leaf.built(), tol).map(Arc::new),
-        }
-    }
-
-    /// [`AtRestPolicy::leaf_census`]: a `⊔`'s gate run, read and not
-    /// logged.
-    pub(crate) fn census<T: AtRestPolicy<Leaf = Replay<T>>>(
-        leaf: &Arc<Replay<T>>,
-        tol: Tol,
-    ) -> Option<Result<LeafCensus<T>, NotFinished>> {
-        leaf.gate(|assembled| T::finish_assembled(assembled, tol))
-            .map(|run| run.outcome.clone())
-    }
-}
-
-/// **The switch's leaf where it is the finished body** (`f64`, `Probe`;
-/// [`AtRestPolicy::leaf`]): the finish, its decisions held off this
-/// node's verdict log and kept on the body for the taker to relog
-/// (`docs/predicate-dimension-audit.md` F34), and that taker. A refusal
-/// has no taker: its record is relogged here, so the failure carries what
-/// its frame recorded on the way to it.
-pub(crate) mod held_leaf {
-    use super::{AtRestBody, AtRestPolicy, CensusedLeaf, CompletedAssembled, NotFinished};
-    use geom_core::k_stats::{Bracket, Recorded, relog};
-    use std::sync::Arc;
-
-    /// `finish` run inside a bracket: its outcome and the record it
-    /// left, that record relogged here where it refuses.
-    fn held<B>(
-        finish: impl FnOnce() -> Result<B, NotFinished>,
-    ) -> Result<(B, Recorded), NotFinished> {
-        let scope = Bracket::open();
-        let finished = finish();
-        let record = scope.finish();
-        match finished {
-            Ok(finished) => Ok((finished, record)),
-            Err(refused) => {
-                relog(&record);
-                Err(refused)
-            }
-        }
-    }
-
-    /// [`AtRestPolicy::leaf_completed`]: `finish`, that arm's
-    /// [`AtRestPolicy::finish_completed`], held.
-    pub(crate) fn completed<T: AtRestPolicy>(
-        finish: impl FnOnce() -> Result<AtRestBody<T>, NotFinished>,
-    ) -> Result<AtRestBody<T>, NotFinished> {
-        held(finish).map(|(body, record)| body.holding(record))
-    }
-
-    /// [`AtRestPolicy::leaf_assembled_completed`]: the `⊔`'s gate, held.
-    pub(crate) fn assembled<T>(
-        assembled: CompletedAssembled<T>,
-        tol: super::Tol,
-    ) -> Result<CensusedLeaf<T>, NotFinished>
-    where
-        T: AtRestPolicy<Finished = AtRestBody<T>, Leaf = AtRestBody<T>>,
-    {
-        let (censused, record) = held(|| T::finish_assembled_completed(assembled, tol))?;
-        let body = Arc::new(censused.body.holding(record));
-        Ok(CensusedLeaf::Finished {
-            leaf: Arc::clone(&body),
-            body,
-            rows: censused.rows,
-            findings: censused.findings,
-        })
-    }
-
-    /// [`AtRestPolicy::take`]: the same `Arc`, its held record relogged.
-    pub(crate) fn take<T>(leaf: &Arc<AtRestBody<T>>) -> Result<Arc<AtRestBody<T>>, NotFinished>
-    where
-        T: AtRestPolicy,
-    {
-        leaf.relog_held();
-        Ok(Arc::clone(leaf))
-    }
-}
-
-/// **What a `⊔`'s gate decided over its replay at a box scalar**
-/// ([`AtRestPolicy::leaf_census`]): the finished body, the census's rows
-/// and its findings ([`Censused`]).
-pub struct LeafCensus<T: AtRestPolicy> {
-    /// The finished body.
-    pub body: Arc<T::Finished>,
-    /// The census's rows ([`Censused::rows`]).
-    pub rows: Vec<crate::OwnRow>,
-    /// The census's findings ([`Censused::findings`]).
-    pub findings: Vec<ValidationError>,
-}
-
-impl<T: AtRestPolicy> Clone for LeafCensus<T> {
-    fn clone(&self) -> Self {
-        Self {
-            body: Arc::clone(&self.body),
-            rows: self.rows.clone(),
-            findings: self.findings.clone(),
-        }
-    }
-}
-
-/// **A `⊔`'s gate, run once over its replay**: what it decided, and the
-/// record its decisions left, which each taker relogs
-/// ([`Replay::gate`]).
-pub(crate) struct GateRun<T: AtRestPolicy> {
-    pub(crate) record: Arc<geom_core::k_stats::Recorded>,
-    pub(crate) outcome: Result<LeafCensus<T>, NotFinished>,
-}
-
-impl<T: AtRestPolicy> Clone for GateRun<T> {
-    fn clone(&self) -> Self {
-        Self {
-            record: Arc::clone(&self.record),
-            outcome: self.outcome.clone(),
-        }
-    }
-}
-
-impl<T: AtRestPolicy> fmt::Debug for Replay<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Self {
-            body,
-            records,
-            assembled,
-            gate,
-        } = self;
-        f.debug_struct("Replay")
-            .field("body", body)
-            .field("records", records)
-            .field("assembled", &assembled.is_some())
-            .field("gated", &gate.get().is_some())
-            .finish()
-    }
-}
-
-impl<T: AtRestPolicy> Replay<T> {
-    /// Tier 2 over `built`'s body, the replay kept where it passes,
-    /// holding the records it was handed, unread: a replay carries no
-    /// verdict, on its records as on its body.
-    ///
-    /// # Errors
-    ///
-    /// Tier 2's findings.
-    pub(crate) fn of(built: Built<T>) -> Result<Self, NotFinished> {
-        let Built { body, records } = built;
-        geom_core::k_stats::checking(|| crate::validate::validate_closed(&body))
-            .map_err(NotFinished::new)?;
-        Ok(Self {
-            body,
-            records,
-            assembled: None,
-            gate: std::sync::OnceLock::new(),
-        })
-    }
-
-    /// The body, the replay given up.
-    #[must_use]
-    pub fn into_body(self) -> Body<T> {
-        self.body
-    }
-
-    /// The contact records it was handed.
-    #[must_use]
-    pub fn records(&self) -> &ContactRecords {
-        &self.records
-    }
-
-    /// The body and its records as a door hands them to a gate: what
-    /// the box scalars' taker finishes ([`AtRestPolicy::take`]).
-    pub(crate) fn built(&self) -> Built<T> {
-        Built {
-            body: self.body.clone(),
-            records: self.records.clone(),
-        }
-    }
-}
-
-impl<T: AtRestPolicy> Replay<T> {
-    /// Tier 2 over a `⊔`'s graft, the replay holding the records its
-    /// arrivals carried and the arrivals themselves, for the taker
-    /// whose census decides between them.
-    ///
-    /// # Errors
-    ///
-    /// Tier 2's findings.
-    pub(crate) fn of_assembled(assembled: Assembled<T>) -> Result<Self, NotFinished> {
-        let Assembled {
-            body,
-            carried,
-            arrivals,
-        } = assembled;
-        geom_core::k_stats::checking(|| crate::validate::validate_closed(&body))
-            .map_err(NotFinished::new)?;
-        Ok(Self {
-            body,
-            records: carried,
-            assembled: Some(arrivals),
-            gate: std::sync::OnceLock::new(),
-        })
-    }
-
-    /// A `⊔`'s leaf as its door hands it to a gate; `None` for any
-    /// other leaf.
-    pub(crate) fn assembled(&self) -> Option<Assembled<T>> {
-        // The replay read none of its arrivals' verdicts; its taker's
-        // gate carries them, as a finish of the graft would.
-        Some(Assembled {
-            body: self.body.clone(),
-            carried: self.records.clone(),
-            arrivals: self.assembled.clone()?,
-        })
-    }
-
-    /// **A `⊔`'s gate, run once for every reader of this value**: its
-    /// census is part of its gate and is asked once per value, as the
-    /// `f64` leaf's finish is (`AtRestPolicy::leaf_assembled`). The first
-    /// reader runs `gate` over [`Self::assembled`], its decisions held off
-    /// that reader's log; each taker relogs them ([`AtRestPolicy::take`]),
-    /// and a reader of the census's verdict logs none
-    /// ([`AtRestPolicy::leaf_census`]). `None` for any other leaf.
-    ///
-    /// The run is keyed by the value alone. The gate reads the replay, its
-    /// scalar's lanes (`CertifiedLanes::held`, a function of the scalar),
-    /// the run's tolerance ([`Tol`] has one inhabitant in a process, so no
-    /// reader can ask at another), and at `Sym<T>` the symbolic session
-    /// installed on the thread (its budget, rules and registrations). A
-    /// `⊔`'s replay stays inside one session: a drive replays each leaf in
-    /// a session of its own, and its node store serves no value that
-    /// carries a census (`editor_core`'s `eval/store.rs`, "What is not
-    /// served"), so no two leaves, and no two sessions, read one replay's
-    /// run.
-    ///
-    /// `gate` nests no parallel work. A reader that arrives while another
-    /// is running it waits on this `OnceLock`, so `gate` must not wait on
-    /// a rayon pool: a pool thread blocked here, holding a task the running
-    /// gate waits on, would never wake (`editor_core`'s `eval/store.rs`
-    /// says why a claim holder is never waited on under rayon).
-    pub(crate) fn gate(
-        &self,
-        gate: impl FnOnce(Assembled<T>) -> Result<Censused<T>, NotFinished>,
-    ) -> Option<&GateRun<T>> {
-        let assembled = self.assembled()?;
-        Some(self.gate.get_or_init(|| {
-            #[cfg(debug_assertions)]
-            GATES.with(|n| n.set(n.get().saturating_add(1)));
-            let scope = geom_core::k_stats::Bracket::open();
-            let outcome = gate(assembled).map(|censused| LeafCensus {
-                body: Arc::new(censused.body),
-                rows: censused.rows,
-                findings: censused.findings,
-            });
-            GateRun {
-                record: Arc::new(scope.finish()),
-                outcome,
-            }
-        }))
-    }
-}
-
-impl<T: AtRestPolicy> Deref for Replay<T> {
-    type Target = Body<T>;
-
-    fn deref(&self) -> &Body<T> {
-        &self.body
-    }
-}
-
-impl<T: AtRestPolicy> Replay<T> {
-    /// **This replay under an isometry**: its data mapped, and every
-    /// family not up to isometry asked of the image
-    /// ([`asked_after_isometry`]), the session box: a move asks the box
-    /// whatever it moves. Its tier 2 is topology, which no map moves; what
-    /// a `⊔`'s replay holds of its arrivals is moved with the body
-    /// ([`Arrivals::moved`]: the arrival map as it is,
-    /// each kept verdict through [`moved_kept`], a reflection's side swap
-    /// included).
-    ///
-    /// **Two logs, and which one this ask reaches.** A node's VERDICT log
-    /// (`geom_core::k_stats`' record of the decisions a node made, which a
-    /// drive compares lane against lane) is not the decision counters the
-    /// census pins read (the symbolic and numeric tallies per predicate,
-    /// which count every decision made, logged or not). The ask always
-    /// runs, so it always counts: the `+1 numeric` session-box decision per
-    /// move the pins carry, whichever log it reaches. Where this scalar's taker finishes the leaf
-    /// ([`AtRestPolicy::TAKE_FINISHES`], the box scalars) it asks the box
-    /// of the same image and logs it there, so the ask is held off this
-    /// node's verdict log, as the `f64` and `Probe` leaf's moved finish is
-    /// ([`AtRestPolicy::leaf`], `docs/predicate-dimension-audit.md` F34),
-    /// and both lanes log the box once, at the taker. Where it does not
-    /// (`f64` and `Probe`, and a dual over either, whose taker is its
-    /// base's and finishes nothing), nothing
-    /// else would log it, so the ask is logged here. A refusal has no
-    /// taker: its record is relogged here at every scalar.
-    ///
-    /// # Errors
-    ///
-    /// [`MoveError::Map`] where the data map refuses ([`moved_body`]);
-    /// [`MoveError::NotFinished`] holding the session box's finding, or
-    /// completion's refusal of a row the image derives again
-    /// ([`moved_and_asked`]).
-    pub fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
-        let Self {
-            body: source,
-            records,
-            assembled,
-            gate: _,
-        } = self;
-        let body = moved_and_asked(source, iso, !T::TAKE_FINISHES, tol)?;
-        // What a `⊔`'s replay keeps for its taker is about this body in
-        // this frame, so it moves with it ([`moved_kept`]).
-        let assembled = assembled
-            .as_ref()
-            .map(|assembled| assembled.moved(source, iso))
-            .transpose()
-            .map_err(MoveError::Map)?;
-        // The image is another value, and its gate is its own.
-        Ok(Self {
-            body,
-            records: records.clone(),
-            assembled,
-            gate: std::sync::OnceLock::new(),
-        })
-    }
-}
-
-/// **Which kind of value a body is held as** ([`AtRestPolicy::Finished`]
-/// or [`AtRestPolicy::Leaf`]): what decides whether its move's ask
-/// reaches the verdict log ([`HeldKind::move_logs_its_ask`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HeldKind {
-    /// A finished body ([`FinishedBody`]).
-    Finished,
-    /// A sweep door's leaf ([`LeafBody`]).
-    Leaf,
-}
-
-impl HeldKind {
-    /// **Whether a move of a body held this way logs its ask** on the
-    /// node's verdict log, at `T` ([`FinishedBody::MOVE_LOGS_ITS_ASK`],
-    /// [`LeafBody::MOVE_LOGS_ITS_ASK`]).
-    #[must_use]
-    pub fn move_logs_its_ask<T: AtRestPolicy>(self) -> bool {
-        match self {
-            Self::Finished => <T::Finished as FinishedBody>::MOVE_LOGS_ITS_ASK,
-            Self::Leaf => <T::Leaf as LeafBody>::MOVE_LOGS_ITS_ASK,
-        }
-    }
-}
-
 /// **The one move-and-ask**: `body`'s data under `iso` ([`moved_body`]),
 /// its rows completed where the map owes any, and every family not up
-/// to isometry asked of the image
-/// ([`asked_after_isometry`]), the ask bracketed and relogged onto the
-/// node's verdict log where `logged`, and on a refusal always (a refusal
-/// has no taker to log it). Every move of a finished value, and every
-/// placed image a graft takes ([`FinishedBody::placed_image`]), asks
-/// through it (a dual's pair through its base's), each passing the rule of the kind it moves
-/// ([`HeldKind::move_logs_its_ask`]).
+/// to isometry asked of the image ([`asked_after_isometry`]), on the
+/// node's verdict log: the verdict is carried, so nothing else asks the
+/// image. Every move of a finished body, and every placed image a graft
+/// takes ([`FinishedBody::placed_image`]), asks through it (a dual's
+/// pair through its base's).
 ///
 /// A move keeps every row it can map, and derives again, here, the rows
 /// it cannot ([`Owed`]): a reflection's, every one, and the fitted rows
@@ -1468,16 +885,14 @@ impl HeldKind {
 /// holding the session box's finding, or the band's, or completion's
 /// refusal of a row the image derives again.
 ///
-/// Its callers are `AtRestBody`'s and `Replay`'s own moves and placed
-/// images, neither of which a dual holds (an `AtRestBody` is made only by
-/// a certifying finish, a `Replay` is a box scalar's leaf); a bound saying
-/// so cannot be spelled on their generic impls, whose `T: AtRestPolicy`
-/// does not imply it. A dual's pair moves and places through its base
-/// ([`crate::OverBase`]).
+/// Its callers are `AtRestBody`'s own moves and placed images, which no
+/// dual holds (an `AtRestBody` is made only by a certifying finish); a
+/// bound saying so cannot be spelled on its generic impls, whose
+/// `T: AtRestPolicy` does not imply it. A dual's pair moves and places
+/// through its base ([`crate::OverBase`]).
 pub(crate) fn moved_and_asked<T: AtRestPolicy>(
     body: &Body<T>,
     iso: &crate::Isometry<T>,
-    logged: bool,
     tol: Tol,
 ) -> Result<Body<T>, MoveError> {
     let (mut body, owed) = moved_body(body, iso, tol).map_err(MoveError::Map)?;
@@ -1489,13 +904,7 @@ pub(crate) fn moved_and_asked<T: AtRestPolicy>(
         Owed::Faces(faces) => refusals(crate::pcurves::complete_faces(&mut body, &faces, tol)),
         Owed::Whole => complete_in_place(&mut body, tol).map_err(MoveError::NotFinished)?,
     };
-    let scope = geom_core::k_stats::Bracket::open();
-    let asked = asked_after_isometry(&body, tol);
-    let record = scope.finish();
-    if asked.is_err() || !refused.is_empty() || logged {
-        geom_core::k_stats::relog(&record);
-    }
-    with_refusals(asked, refused).map_err(MoveError::NotFinished)?;
+    with_refusals(asked_after_isometry(&body, tol), refused).map_err(MoveError::NotFinished)?;
     Ok(body)
 }
 
@@ -1545,12 +954,11 @@ pub fn session_box_at<T: geom_brep::ScalarLanes + geom_core::Decide<Value = T>>(
 }
 
 /// [`session_box_at`] at any scalar: the body of the asks a finished body
-/// or a leaf makes of itself ([`FinishedBody::asked_at`]). Its callers
-/// are `AtRestBody`'s and `Replay`'s own: an `AtRestBody` is made only by
-/// a certifying finish, and a `Replay` is a box scalar's leaf, neither of
-/// which carries a tangent; the bound that says so on the pub door cannot
-/// be spelled on their generic impls, whose `T: AtRestPolicy` does not
-/// imply it. A dual's pair asks its base ([`crate::OverBase`]).
+/// makes of itself ([`FinishedBody::asked_at`]). Its callers are
+/// `AtRestBody`'s own: an `AtRestBody` is made only by a certifying
+/// finish, so its scalar carries no tangent; the bound that says so on
+/// the pub door cannot be spelled on its generic impl, whose
+/// `T: AtRestPolicy` does not imply it. A dual's pair asks its base ([`crate::OverBase`]).
 pub(crate) fn session_box_of<T: geom_brep::ScalarLanes>(
     own: &Body<T>,
     motion: &geom_core::RigidMotion<T>,
@@ -1612,12 +1020,12 @@ pub(crate) enum Owed {
 /// **`body` under `iso`**, the reflection's reversal included and its
 /// rows dropped ([`crate::mirror`]): the data map behind every `moved`
 /// door, and the rows the image owes ([`Owed`]). The door that takes the
-/// image derives them again ([`moved_and_asked`], a leaf's finish).
+/// image derives them again ([`moved_and_asked`]).
 ///
 /// # Errors
 ///
 /// The map's own refusal: a state the gate refuses, which a finished
-/// body or a leaf never holds, or an image the map cannot restate.
+/// body never holds, or an image the map cannot restate.
 pub(crate) fn moved_body<T: AtRestPolicy>(
     body: &Body<T>,
     iso: &crate::Isometry<T>,
@@ -1658,215 +1066,9 @@ pub(crate) fn moved_body<T: AtRestPolicy>(
     }
 }
 
-/// **What every scalar's leaf is** ([`AtRestPolicy::Leaf`]): a sweep
-/// door's result, read through [`Deref`] like a finished body. A
-/// consumer that takes a finished body takes it through the one taker
-/// door, [`take`].
-pub trait LeafBody:
-    Deref<Target = Body<Self::Scalar>> + Clone + fmt::Debug + Send + Sync + 'static
-{
-    /// The scalar this is the leaf of.
-    type Scalar: AtRestPolicy<Leaf = Self>;
-
-    /// The body, construction state again.
-    #[must_use]
-    fn into_body(self) -> Body<Self::Scalar>;
-
-    /// The contact records its door decided ([`FinishedBody::records`]).
-    #[must_use]
-    fn records(&self) -> &ContactRecords;
-
-    /// **This leaf under an isometry**, a leaf of the same kind: the
-    /// image's leaf at `f64` and `Probe` ([`AtRestPolicy::leaf`] of the
-    /// moved body, its finish held off the log), [`Replay::moved_by`] where
-    /// it is a replay. While the box-scalar switch lives a leaf's held
-    /// record must be what the box lane's taker decides of the same body,
-    /// and that taker runs tier 3 on the image, so a moved leaf is
-    /// finished again on its image; that re-finish goes with the switch,
-    /// and a finished value's move ([`FinishedBody::moved`]) runs none.
-    ///
-    /// # Errors
-    ///
-    /// [`MoveError::Map`] where the data map refuses ([`moved_body`]);
-    /// [`MoveError::NotFinished`] holding the image's leaf's findings,
-    /// the session box among them.
-    fn moved_by(&self, iso: &crate::Isometry<Self::Scalar>, tol: Tol) -> Result<Self, MoveError>;
-
-    /// **Whether this body, standing under `motion`, is in the session
-    /// box** ([`session_box_at`]): the question a placement asks of where
-    /// a copy stands, with no body moved. Asked of the body that holds the
-    /// verdict: at a dual, the base's ([`crate::OverBase`]). No default:
-    /// each finished type says which body it asks.
-    ///
-    /// # Errors
-    ///
-    /// As [`session_box_at`].
-    fn asked_at(
-        &self,
-        motion: &geom_core::RigidMotion<Self::Scalar>,
-        tol: Tol,
-    ) -> Result<(), MoveError>;
-
-    /// **Its image under `motion`, the session box asked of it**: what a
-    /// graft places, `logged` as [`HeldKind::move_logs_its_ask`] says. The
-    /// box is asked of the body that holds the verdict: at a dual, the
-    /// base's image, beside which the dual body is mapped and asked
-    /// nothing ([`crate::OverBase`]).
-    ///
-    /// # Errors
-    ///
-    /// As [`LeafBody::moved_by`].
-    fn placed_image(
-        &self,
-        motion: &geom_core::RigidMotion<Self::Scalar>,
-        logged: bool,
-        tol: Tol,
-    ) -> Result<Body<Self::Scalar>, MoveError>;
-
-    /// **Whether a move of this leaf logs its session-box ask** on the
-    /// node's verdict log, where the move asks alone
-    /// ([`moved_and_asked`]): at `f64` and `Probe` never, the image's
-    /// leaf finish being held off the log ([`AtRestPolicy::leaf`]); at a
-    /// replay as [`Replay::moved_by`] says.
-    const MOVE_LOGS_ITS_ASK: bool;
-
-    /// **This leaf under a rigid motion** ([`Self::moved_by`]).
-    ///
-    /// # Errors
-    ///
-    /// [`NotFinished`]: the image's leaf's findings, and a motion's map
-    /// refusal as [`MoveError::under_a_motion`] states it.
-    fn moved(
-        &self,
-        motion: &geom_core::RigidMotion<Self::Scalar>,
-        tol: Tol,
-    ) -> Result<Self, NotFinished> {
-        self.moved_by(&crate::Isometry::Proper(*motion), tol)
-            .map_err(MoveError::under_a_motion)
-    }
-
-    /// **This leaf's mirror image** ([`Self::moved_by`]).
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::moved_by`].
-    fn mirrored(
-        &self,
-        reflection: &crate::Reflection<Self::Scalar>,
-        tol: Tol,
-    ) -> Result<Self, MoveError> {
-        self.moved_by(&crate::Isometry::Improper(*reflection), tol)
-    }
-}
-
-impl<T: AtRestPolicy<Leaf = Self>> LeafBody for AtRestBody<T> {
-    type Scalar = T;
-    const MOVE_LOGS_ITS_ASK: bool = false;
-
-    fn into_body(self) -> Body<T> {
-        AtRestBody::into_body(self)
-    }
-
-    fn records(&self) -> &ContactRecords {
-        AtRestBody::records(self)
-    }
-
-    /// The image's data ([`moved_body`]) finished as a leaf
-    /// ([`AtRestPolicy::leaf`]). It does not go through
-    /// [`moved_and_asked`]: where the leaf is an `AtRestBody` (`f64`,
-    /// `Probe`, the duals) the leaf is the full finish of the image,
-    /// which asks every family, the session box among them, so the
-    /// move-and-ask's ask would be asked twice. The finish holds its
-    /// decisions off the log as the leaf's rule says
-    /// ([`Self::MOVE_LOGS_ITS_ASK`]).
-    fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
-        // The leaf's finish completes every row, the owed ones among them.
-        let (image, _owed) = moved_body(self, iso, tol).map_err(MoveError::Map)?;
-        // The image's gate reads its records again; the bar is its
-        // source's, which an isometry does not change.
-        T::leaf(Built::of(image).recording(self.records().clone()), tol)
-            .map(|image| image.at_the_bar_of(self))
-            .map_err(MoveError::NotFinished)
-    }
-
-    fn asked_at(&self, motion: &geom_core::RigidMotion<T>, tol: Tol) -> Result<(), MoveError> {
-        session_box_of(self, motion, tol)
-    }
-
-    fn placed_image(
-        &self,
-        motion: &geom_core::RigidMotion<T>,
-        logged: bool,
-        tol: Tol,
-    ) -> Result<Body<T>, MoveError> {
-        moved_and_asked(self, &crate::Isometry::Proper(*motion), logged, tol)
-    }
-}
-
-impl<T: AtRestPolicy<Leaf = Self>> LeafBody for Replay<T> {
-    type Scalar = T;
-    const MOVE_LOGS_ITS_ASK: bool = !T::TAKE_FINISHES;
-
-    fn into_body(self) -> Body<T> {
-        Replay::into_body(self)
-    }
-
-    fn records(&self) -> &ContactRecords {
-        Replay::records(self)
-    }
-
-    fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
-        Replay::moved_by(self, iso, tol)
-    }
-
-    fn asked_at(&self, motion: &geom_core::RigidMotion<T>, tol: Tol) -> Result<(), MoveError> {
-        session_box_of(self, motion, tol)
-    }
-
-    fn placed_image(
-        &self,
-        motion: &geom_core::RigidMotion<T>,
-        logged: bool,
-        tol: Tol,
-    ) -> Result<Body<T>, MoveError> {
-        moved_and_asked(self, &crate::Isometry::Proper(*motion), logged, tol)
-    }
-}
-
-/// **The one taker door** ([`AtRestPolicy::take`]): a scalar's leaf as
-/// the finished body a door that takes finished bodies takes. The same
-/// `Arc` where the leaf is the finished body (at `f64` and `Probe`, its
-/// held finish record relogged here; at a dual, as it is); at the box
-/// scalars a sweep's leaf finished here, logged, and a `⊔`'s gate run
-/// once per value, its record relogged here at every take.
-///
-/// # Errors
-///
-/// [`NotFinished`]: the finish's findings, at the box scalars.
-pub fn take<T: AtRestPolicy>(
-    leaf: &Arc<T::Leaf>,
-    tol: Tol,
-) -> Result<Arc<T::Finished>, NotFinished> {
-    T::take(leaf, tol)
-}
-
 #[cfg(debug_assertions)]
 thread_local! {
     static FINISHES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    static GATES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
-
-/// **The `⊔` gates run over a box scalar's replay on this thread so
-/// far** ([`Replay::gate`]), as [`finishes_on_this_thread`] counts
-/// finishes: a per-thread instrument, not a per-value count. A run is
-/// counted on the thread that first read the value. A caller reads a
-/// DIFFERENCE across an operation that runs on its own thread (a
-/// sequential evaluation's reads), and holds one value's runs to one by
-/// reading them all there.
-#[cfg(debug_assertions)]
-#[must_use]
-pub fn gates_on_this_thread() -> u64 {
-    GATES.with(std::cell::Cell::get)
 }
 
 /// One tier-3 run of a certifying scalar's finish
@@ -1878,7 +1080,7 @@ pub(crate) fn count_finish() {
 
 /// **The tier-3 finishes run on this thread so far**: each run of a
 /// certifying scalar's [`AtRestPolicy::finish`], refusals included,
-/// wherever it was reached from (a door's own, a leaf's, a taker's).
+/// wherever it was reached from.
 ///
 /// `cfg(debug_assertions)`-gated, as `editor_core::gathers_on_this_thread`
 /// is and for the same reason: this workspace's release profile keeps
@@ -2815,7 +2017,7 @@ mod tests {
         assert_eq!(asked, [FindingFamily::SessionBox]);
     }
 
-    /// The `fn finish` / `fn leaf` items written inside an
+    /// The `fn finish` / `fn finish_assembled` items written inside an
     /// `impl … AtRestPolicy for …` in `code` (a `code_only` view), each
     /// as the impl's self type and the item's name; and how many such
     /// impls `code` holds.
@@ -2843,7 +2045,7 @@ mod tests {
             impls += 1;
             let end = balanced_end(code, open).unwrap_or(code.len());
             let body = &code[open..end];
-            for name in ["finish", "leaf", "finish_assembled", "leaf_assembled"] {
+            for name in ["finish", "finish_assembled"] {
                 let spelled = body.match_indices("fn").any(|(f, _)| {
                     word_at(body, f, "fn") && {
                         let rest = body[f + 2..].trim_start();
@@ -2863,15 +2065,16 @@ mod tests {
     }
 
     /// **No scalar overrides the completing finish**: `AtRestPolicy::finish`
-    /// and `::leaf` are provided methods that complete the body and then
-    /// ask the required `finish_completed` / `leaf_completed`, and only
-    /// completion constructs their `Completed` argument — but a provided
+    /// and `::finish_assembled` are provided methods that complete the body
+    /// and then ask the required `finish_completed` /
+    /// `finish_assembled_completed`, and only completion constructs their
+    /// argument — but a provided
     /// method is overridable, so an impl that wrote its own `fn finish`
     /// would hand its verdict an uncompleted body. This row refuses one,
     /// in every crate's `src/` (the trait is public).
     #[test]
     #[allow(clippy::expect_used)] // a guard's failure mechanism
-    fn no_at_rest_policy_impl_writes_its_own_finish_or_leaf() {
+    fn no_at_rest_policy_impl_writes_its_own_finish() {
         let root = test_utils::source::repo_root(env!("CARGO_MANIFEST_DIR")).join("crates");
         let mut found = Vec::new();
         let mut impls = 0;
@@ -2905,7 +2108,7 @@ mod tests {
     #[test]
     fn the_override_reader_reads_an_override() {
         let code = test_utils::source::code_only(
-            "impl AtRestPolicy for f64 { fn finish_completed() {} fn leaf (b: B) {} }\n\
+            "impl AtRestPolicy for f64 { fn finish_completed() {} fn finish_assembled (b: B) {} }\n\
              impl crate::props::AtRestPolicy for Probe { fn finish<'a>() {} }\n\
              impl Other for f64 { fn finish() {} }",
         );
@@ -2913,7 +2116,10 @@ mod tests {
         assert_eq!(impls, 2);
         assert_eq!(
             found,
-            [("f64".to_string(), "leaf"), ("Probe".to_string(), "finish")]
+            [
+                ("f64".to_string(), "finish_assembled"),
+                ("Probe".to_string(), "finish")
+            ]
         );
     }
 }
