@@ -60,7 +60,8 @@ loop has not been turned yet, so I saw no wrong sense from it, but any later
 caller with a turned loop gets the wrong place (`span_on` takes any carrier).
 
 `two_united_crossing_rods_read_back` does not catch this, and neither does
-TAIL_TURBINE. No test in the PR reads a split loop back in either sense.
+TAIL_TURBINE: its edges are arcs of a marched loop, but it imports, so none
+of them meets this. No test reads back an arc of a loop that runs back.
 
 **M2. A seamless sphere band never imports.**
 `crates/step-import/src/normalize.rs:397`. DEMONSTRATED, sure.
@@ -281,8 +282,8 @@ Exercised: Q1, Q2, Q4, Q5, Q7. The first three matter most.
 - **Idiom and structure: 3.** `cut_at` is a small change to one ladder and
   moves nothing. Against it, S1 to S3.
 - **Test quality: 3.** The ringed walls are stated many ways and checked by
-  census and volume. But no test covers a sphere band, a split loop, or a
-  loop in each sense, and the first two are claimed.
+  census and volume. But no test covers a sphere band or an arc of a loop
+  that runs back, and both are claimed.
 - **Doc and comment honesty: 3.** The remainders are mostly filed with
   numbers. The sphere band, the "whichever way" closure and the gates line
   are not true.
