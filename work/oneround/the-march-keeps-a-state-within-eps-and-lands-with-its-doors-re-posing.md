@@ -2,12 +2,14 @@
 id: the-march-keeps-a-state-within-eps-and-lands-with-its-doors-re-posing
 kind: unit
 title: the march keeps a state within eps, refuses on its residual's arm, and lands with its door's re-posing
-status: dispatched
+status: closed
 opened: 2026-12-12
 priority: P1
 cost: H
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/march-state
+closed: 2026-12-24
+pr: 9607
 ---
 
 
