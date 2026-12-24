@@ -789,7 +789,7 @@ fn a_chart_with_a_datum_apart_is_read_off_before_its_ladder() {
                 predicate: Some(read),
                 ..
             }
-        )) if read == geom_brep::ChartIncidence::Torus.key())
+        )) if read == geom_brep::ChartIncidence::Torus.erased())
     {
         wrong.push(format!(
             "control: the mirror with only its major radius in band escalates on the read: {got:?}"
