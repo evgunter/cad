@@ -424,6 +424,73 @@ fn asked(what: &str, body: &AtRestBody<f64>, mode: &str, cap: u64, later: Vec<St
     watch.join().unwrap();
 }
 
+/// `n` random stations about each edge of each curved face that is no spline,
+/// from a few bands off it to its own size, each placed by the point door at a
+/// body's band and at the band a certified trim is placed at.
+fn sides(name: &str, size: f64, body: &B, n: usize) {
+    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut unit = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let bands = [Band::linear(tol()).unwrap(), Band::new(5e-10, 1e-9).unwrap()];
+    let edges: Vec<_> = body.edges().map(|(e, _)| e).collect();
+    for (face, _) in body.faces().map(|(k, f)| (k, f)).collect::<Vec<_>>() {
+        let surface = body.face(face).unwrap().surface().unwrap();
+        let kind = surface.kind();
+        let Some(frame) = surface.frame() else { continue };
+        if matches!(kind, geom::SurfaceKind::Plane) {
+            continue;
+        }
+        for &e in edges.iter().filter(|&&e| topo::edge_faces(body, e).contains(&face)) {
+            let spec = body.edge(e).and_then(topo::EdgeView::certified).unwrap().restated_spec();
+            for i in 0..n {
+                let ends = i % 3 == 0;
+                let share = if ends { (i / 3 % 2) as f64 } else { unit() };
+                let p = spec.carrier.eval(spec.param_start + (spec.param_end - spec.param_start) * share);
+                let (x, y, z) = frame.local(p);
+                let rho = x.hypot(y);
+                let u = y.atan2(x);
+                let v = match kind {
+                    geom::SurfaceKind::Torus | geom::SurfaceKind::Sphere => {
+                        let ring = if kind == geom::SurfaceKind::Torus { ring_of(surface) } else { 0.0 };
+                        z.atan2(rho - ring)
+                    }
+                    _ => {
+                        let at = |v: f64| frame.local(surface.eval_at(0.0, v)).2;
+                        (z - at(0.0)) / (at(1.0) - at(0.0))
+                    }
+                };
+                let long = matches!(kind, geom::SurfaceKind::Torus | geom::SurfaceKind::Sphere);
+                let off = |unit: &mut dyn FnMut() -> f64| {
+                    let far = 10f64.powf(-9.0 + unit() * (9.0 + (0.5 * size).log10()));
+                    if unit() < 0.5 { -far } else { far }
+                };
+                let du = off(&mut unit) / rho.max(1e-3 * size);
+                let dv = off(&mut unit) / if long { 0.25 * size } else { 1.0 };
+                let (du, dv) = match i % 4 { 1 => (du, 0.0), 2 => (0.0, dv), _ => (du, dv) };
+                let q = surface.eval_at(u + du, v + dv);
+                for (b, band) in bands.iter().enumerate() {
+                    let said = match topo::curved_face_containment(body, face, q, *band) {
+                        Ok(a) => format!("{a:?}"),
+                        Err(_) => "REFUSED".to_string(),
+                    };
+                    println!("AT {name} {size} {kind:?} {:?} {face:?} {e:?} {i} {b} | {said}", spec.carrier.kind());
+                }
+            }
+        }
+    }
+}
+
+/// A ring torus's major radius, off its chart.
+fn ring_of(surface: &geom::Surface<f64>) -> f64 {
+    let frame = surface.frame().unwrap();
+    let rho = |v: f64| frame.local(surface.eval_at(0.0, v)).0;
+    0.5 * (rho(0.0) + rho(PI))
+}
+
 fn main() {
     let arg: Vec<String> = std::env::args().collect();
     let fams = families();
@@ -434,6 +501,9 @@ fn main() {
     let size: f64 = arg[2].parse().unwrap();
     let cap: u64 = arg.get(4).map_or(180, |c| c.parse().unwrap());
     let f = &fams.iter().find(|(n, _)| *n == arg[1]).expect("a family of that name").1;
+    if arg[3] == "sides" {
+        return sides(&arg[1], size, &fin(f(size)), arg[4].parse().unwrap());
+    }
     // What refuses here is the building or the finish, not the ask.
     let w = format!("{} z={size}", arg[1]);
     let said = w.clone();

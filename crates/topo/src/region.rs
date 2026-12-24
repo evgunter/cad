@@ -1390,6 +1390,19 @@ pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
     p: QueryFoot<T>,
     band: Band,
 ) -> Result<bool, RegionRefusal> {
+    ray_walk::walk(
+        D::READ,
+        schedule(door),
+        |path| read_path(door, p, path, band).map(Strict::of_inside),
+        || RegionRefusal::RayExhausted,
+    )
+    .map(|side| side == Strict::In)
+}
+
+/// The paths [`walk`] tries, in order.
+pub(crate) fn schedule<T: geom_brep::ScalarLanes, D: Paths<T>>(
+    door: &D,
+) -> impl Iterator<Item = Path<T>> + '_ {
     let both = [(true, true), (true, false), (false, true), (false, false)];
     let singles = door
         .families()
@@ -1407,29 +1420,7 @@ pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
                 })
             })
     });
-    ray_walk::walk(
-        D::READ,
-        singles.chain(aimed),
-        |path| {
-            if !crate::probe_mut("log") {
-                return read_path(door, p, path, band).map(Strict::of_inside);
-            }
-            let clock = std::time::Instant::now();
-            let r = read_path(door, p, path, band).map(Strict::of_inside);
-            let mut said = format!("{r:?}").replace('\n', " ");
-            said.truncate(260);
-            let what = match path {
-                Path::Single { family, forward } => format!("single {family:?} {forward}"),
-                Path::Aimed { first, first_forward, then_forward, .. } => {
-                    format!("aimed {first:?} {first_forward} {then_forward}")
-                }
-            };
-            eprintln!("SIDEPATH {:.4}s {what} {said}", clock.elapsed().as_secs_f64());
-            r
-        },
-        || RegionRefusal::RayExhausted,
-    )
-    .map(|side| side == Strict::In)
+    singles.chain(aimed)
 }
 
 /// One path from `p`: whether `p` is in the face.
@@ -1818,6 +1809,72 @@ impl<T: Decide> Course<T> for Round<T> {
     fn span(&self) -> ((T, T), bool) {
         ((T::zero(), geom::conic_period::<T>().length()), true)
     }
+
+    /// A circle edge about the leg's own axis, by the distance between the
+    /// two circles ([`circles_apart`]), whatever `end` the leg has.
+    ///
+    /// A leg's plane cannot say it by a torus's top or bottom circle: there
+    /// a parallel well off another lies in its plane to second order, and
+    /// would be read as running along it.
+    ///
+    /// The distance is from the edge as stored, which may stand off the
+    /// surface. It stands off by no more than the band, so the edge's foot is
+    /// not on the leg either.
+    fn clear_of<N: geom_core::Names>(
+        &self,
+        edge: &RegionEdge<T>,
+        _end: Option<T>,
+        row: N,
+        band: Band,
+    ) -> bool {
+        if crate::probe_mut("old_side") || !matches!(edge.carrier, geom::Curve3::Circle(..)) {
+            return false;
+        }
+        let (Places::Round(leg), Places::Round(edge)) =
+            (self.values(), Places::values_of(&edge.carrier))
+        else {
+            unreachable!("both are circles")
+        };
+        decided_apart(circles_apart(&leg, &edge), row, band)
+    }
+}
+
+/// **The distance between two circles, from below**, sharp where they share
+/// an axis: every point of `b` is this far or farther from `a`. It says
+/// nothing, by being negative, of circles about axes far apart.
+///
+/// Turn `b` onto `a`'s axis about its own centre, the shorter way, and slide
+/// it square to that axis until the two share it. A point of it moves by at
+/// most its radius times `2·sin(θ/2) ≤ √2·sin θ`, `θ ≤ π/2` the angle turned,
+/// and then by how far its centre stood off the axis. Two circles about one
+/// axis are as far apart as their radii and their heights together say.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
+fn circles_apart<V: Decide>(a: &geom::Circle<V>, b: &geom::Circle<V>) -> V {
+    let axis = a.axis();
+    let between = b.frame().origin() - a.frame().origin();
+    let height = between.dot(axis);
+    let aside = (between - axis * height).norm();
+    let tilt = axis.cross(b.axis()).norm();
+    let wider = b.radius() - a.radius();
+    (wider.powi(2) + height.powi(2)).sqrt() - aside - V::lit(geom_core::lit!(2.0)) * b.radius() * tilt
+}
+
+/// **Whether a distance read from below is decided past the band.** What is
+/// undecided here decides nothing: the pair is then read by its crossing, as
+/// [`one_side_along`]'s is, and the escalation is superseded.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: the crossing reading past an undecided distance"
+)]
+fn decided_apart<N: geom_core::Names, V: Decide>(apart: V, row: N, band: Band) -> bool {
+    let (clear, log) = geom_core::k_stats::detached(|| {
+        matches!(decide(row, Margin::of(apart), band), Ok(Sign::Positive))
+    });
+    geom_core::k_stats::splice_superseded(log);
+    clear
 }
 
 /// A leg along a ruling of the door's surface ([`SurfaceCurve`]), from
