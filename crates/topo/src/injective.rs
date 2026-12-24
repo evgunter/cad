@@ -70595,7 +70595,7 @@ mod margin_reach_rows {
     fn spanned(edges: &[Rim], shared: &Rim) -> Option<Lever<Interval>> {
         let (carrier, _) = shared.over()?;
         let rim = Boundary::rim(edges)?;
-        let none = Lever::of_consumed_extent(iv0(0.0));
+        let none = geom_brep::ExtentBall::point(geom_core::Point3::origin()).lever();
         crate::wedge_reach::spanned(&crate::wedge_reach::RimPieces::of(&rim), carrier, none)
     }
 

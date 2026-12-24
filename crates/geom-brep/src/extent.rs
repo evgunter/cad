@@ -2615,10 +2615,7 @@ fn oval_middle<T: SpanLocate>(carrier: &Curve3<T>) -> Point3<T> {
 /// bound and never grants one.
 ///
 /// The spline is taken as the polygon through its pieces' starts
-/// ([`span_cuts`] of [`whole_span`]). The middle is the polygon's sides'
-/// middles, each weighed by its side's length, so that points crowded
-/// along one stretch of the parameter do not draw it there. The normal is
-/// Newell's sum about that middle.
+/// ([`span_cuts`] of [`whole_span`]), and its line is [`polygon_line`]'s.
 ///
 /// The face's run from the edge's middle, which reads a disc at its
 /// diameter, is past the disc's true run, its radius, and so is no bound
@@ -2630,29 +2627,38 @@ pub fn wound_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<(Line<T>, Point3
             Some((centre_line(carrier)?, carrier.eval(T::zero())))
         }
         Curve3::Nurbs(_) | Curve3::Periodic(_) => {
-            let at: Vec<Point3<T>> = span_cuts(carrier, whole_span(carrier)?)
+            let starts: Vec<Point3<T>> = span_cuts(carrier, whole_span(carrier)?)
                 .into_iter()
                 .map(|(t, _)| carrier.eval(t))
                 .collect();
-            let chords = || at.iter().zip(at.iter().cycle().skip(1));
-            let first = *at.first()?;
-            let (sum, length) = chords().fold(
-                (geom_core::Vec3::zero(), T::zero()),
-                |(sum, length), (&p, &q)| {
-                    let chord = (q - p).norm();
-                    (sum + (p.mid(q) - first) * chord, length + chord)
-                },
-            );
-            let origin = first + sum / length;
-            let area = chords().fold(geom_core::Vec3::zero(), |area, (&p, &q)| {
-                area + (p - origin).cross(q - origin)
-            });
-            geom::cover::is_direction(area).then(|| {
-                let dir = geom_core::UnitVec3::chord(area).0;
-                (Line { origin, dir }, first)
-            })
+            Some((polygon_line(&starts)?, *starts.first()?))
         }
     }
+}
+
+/// **The line through the middle of the closed polygon on `points`, along
+/// the normal of the area it goes round.** The middle is its sides'
+/// middles, each weighed by its side's length, so that points crowded
+/// along one stretch do not draw it there. The normal is Newell's sum
+/// about that middle. `None` where that sum does not read off zero.
+fn polygon_line<T: SpanLocate>(points: &[Point3<T>]) -> Option<Line<T>> {
+    let sides = || points.iter().zip(points.iter().cycle().skip(1));
+    let first = *points.first()?;
+    let (sum, length) = sides().fold(
+        (geom_core::Vec3::zero(), T::zero()),
+        |(sum, length), (&p, &q)| {
+            let side = (q - p).norm();
+            (sum + (p.mid(q) - first) * side, length + side)
+        },
+    );
+    let origin = first + sum / length;
+    let area = sides().fold(geom_core::Vec3::zero(), |area, (&p, &q)| {
+        area + (p - origin).cross(q - origin)
+    });
+    geom::cover::is_direction(area).then(|| Line {
+        origin,
+        dir: geom_core::UnitVec3::chord(area).0,
+    })
 }
 
 /// **The span of its parameter over which a carrier is whole, once**: a

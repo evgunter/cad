@@ -7,6 +7,7 @@ use core::f64::consts::{PI, TAU};
 use std::sync::Arc;
 
 use super::*;
+use geom_brep::ExtentBall;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Real as _};
 
@@ -54,7 +55,7 @@ fn lifted(edges: &[Used<f64>]) -> Vec<Used<Interval>> {
 
 /// No run known before.
 fn none<T: Decide>() -> Lever<T> {
-    Lever::of_consumed_extent(T::zero())
+    ExtentBall::point(Point3::origin()).lever()
 }
 
 /// The run [`spanned`] grants the face bounded by `edges` from the curve
@@ -139,7 +140,7 @@ fn a_cap_runs_from_its_fitted_section() {
 fn a_run_past_the_clearance_cuts_nothing() {
     let wide = lifted(&once(&[periodic(&turn(24, section))]));
     let asked = |run: f64| {
-        let run = Lever::of_consumed_extent(Interval::from_f64(run));
+        let run = ExtentBall::fixture(Point3::origin(), Interval::from_f64(run)).lever();
         geom_core::spline::restrictions::taken_by(|| {
             spanned(&RimPieces::of(&wide), &wide[0].0, run).is_some()
         })
