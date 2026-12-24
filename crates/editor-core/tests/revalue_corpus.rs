@@ -744,7 +744,11 @@ rows! {
     // The cutter's placement reads a variable, so both builds run its map
     // and decide its transform and unit norms alike (were `p0` to snap it
     // at rest, the builds would part at `topo::PoseQueryRead::UnitNorm`).
-    revalue_cut_cylinder: "cut_cylinder", Apart, 2214, [];
+    // A contact's crossing margin does not re-value, at every ε.
+    revalue_cut_cylinder: "cut_cylinder", Apart, 2214, [(
+        "geom_brep::ContactRead::Crossing",
+        "work/embedsmooth/revalue-declared-tangency-reads-a-contacts-touch-that-does-not-re-value.md"
+    )];
 }
 
 /// In step: moved apart, its `topo::SeparatingRead::Gap` margins are decided in

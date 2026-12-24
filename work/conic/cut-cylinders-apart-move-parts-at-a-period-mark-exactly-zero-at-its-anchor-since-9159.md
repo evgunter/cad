@@ -91,20 +91,39 @@ must refuse. The walk asked a question that has no answer anyone uses.
 **What landed.** `run_from` walks the sides of `from` on which copies
 `to + k·P` lie: copy 0, then out to the first copy on the far side, then
 bisect. It returns the run of the least copy not behind `from`. A copy is
-decided only where the run jumps, at `to ≡ from`. A `to` within a turn of
-`from` asks two sides wherever it lies. The tie rule at `from` is
-unchanged. `k = 0` still runs `to − from` bit for bit. For a `to` between
-half a turn and a turn ahead, the run is `to − from`, one rounding, where it
-was `((to − P) + P) − from`. F31's `run_from` entry in
+decided only where the run jumps, at `to ≡ from`. A tie counts as ahead and
+the walk asks on past it, as the `to` just above it does, so the sides
+asked are a function of the copy read: two from a turn behind `from` to
+short of a turn ahead, on `from` as a rounding either side of it (the old
+walk asked 3 on `from`, 3 a rounding off it). The count still steps by a
+side across `from ± P`: no walk of these sides can be constant across every
+jump, since its outcomes change only there and it is unbounded, and the old
+walk stepped at the antipode marks instead. `k = 0` still runs `to − from`
+bit for bit. A `to` in the upper half of a turn short of a copy
+`from + mP`, `m ≠ 0`, runs `(to + kP) − from`, one rounding fewer than the
+old `((to + (k − 1)P) + P) − from`. The tie rule is the old one wherever the
+tie falls, and that makes one enclosure sound that was not: one wider than
+half a period whose least copy ahead reaches past `from + P` (`to =
+[0.97, 8.63]` from 0) ran unclamped, missing its points' runs under 0.97;
+it now ties on the copy below and runs `[0, P]`. The gallop and bisect is
+`period.rs`'s `first_failing`, shared with `Period::decide`, which asks the
+marks it asked before. F31's `run_from` entry in
 `docs/predicate-dimension-audit.md` says so.
 
 **Pins.**
 - `editor-core` `revalue_corpus::revalue_cut_cylinder` is unpinned. It
-  holds under `Apart` at all three ε: 3091 compared, moved 2320 (default),
-  2288 (1e-6), 2214 (1e-12), no flips, nothing laundered. Its floor is 2214.
-- `geom-core` `period::period_rows::run_from_asks_alike_about_the_antipode`
-  (probe feature). It fails on the old `run_from` with `[NearMark,
-  RunBehind]` on the antipode.
+  holds under `Apart` at all three ε: 3095 compared, moved 2324 (default),
+  2292 (1e-6), 2218 (1e-12), no flips. Its floor is 2214. It owes
+  `geom_brep::ContactRead::Crossing` as laundered at every ε, on main's
+  `b28cc627a4` with the old `run_from` as with the new: EMBEDSMOOTH's
+  `revalue-declared-tangency-reads-a-contacts-touch-that-does-not-re-value`.
+- `geom-core` `period::period_rows`: `run_from_asks_alike_about_the_antipode`
+  and `run_from_asks_by_the_copy_it_reads` (the counts on `from`, on
+  `from ± P` and an ulp either side), `run_from_walks_to_a_far_copy_and_through_a_tie`
+  (the bisect, and a tie inside it and in either gallop, by the signs
+  asked), all under the probe feature; `run_from_reads_nan_where_there_is_no_copy`
+  (non-finite ends, past `i32::MAX` turns, two billion turns exactly) and
+  `run_from_at_an_enclosure_past_a_turn_runs_the_whole_turn`.
 
 **Sweep.** I searched for the shape: a reader that names a copy by `near`
 about a reference, then decides the copy's side of that reference, where

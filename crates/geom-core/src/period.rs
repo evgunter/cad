@@ -348,31 +348,29 @@ impl<T: Real> Period<T> {
     }
 }
 
-/// **The first `i ≥ 1` at which `holds` fails**, for a `holds` true at 0
-/// and monotone (true below some `i*`, false from it on): it gallops out
-/// 1, 2, 4, ... to the first failure, then bisects between it and the
-/// last success, so it asks O(log i*) and, out to 2, in a step-by-step
-/// walk's order. Each failure asked is nearer zero than the one before,
-/// so the last asked is the one returned. `None` where `holds` holds
-/// through `i32::MAX`.
-fn first_failing(mut holds: impl FnMut(i32) -> bool) -> Option<i32> {
+/// **The first `i ≥ 1` at which `ask` fails, with what it failed on**,
+/// for an `ask` that holds at 0 and is monotone (holds below some `i*`,
+/// fails from it on): it gallops out 1, 2, 4, ... to the first failure,
+/// then bisects between it and the last success, so it asks O(log i*)
+/// and, out to 2, in a step-by-step walk's order. `None` where `ask`
+/// holds through `i32::MAX`.
+fn first_failing<S>(mut ask: impl FnMut(i32) -> Result<(), S>) -> Option<(i32, S)> {
     let (mut held, mut failed) = (0, 1);
-    while holds(failed) {
-        if failed == i32::MAX {
-            return None;
+    let mut stop = loop {
+        match ask(failed) {
+            Err(why) => break why,
+            Ok(()) if failed == i32::MAX => return None,
+            Ok(()) => (held, failed) = (failed, failed.saturating_mul(2)),
         }
-        held = failed;
-        failed = failed.saturating_mul(2);
-    }
+    };
     while failed - held > 1 {
         let mid = held + (failed - held) / 2;
-        if holds(mid) {
-            held = mid;
-        } else {
-            failed = mid;
+        match ask(mid) {
+            Ok(()) => held = mid,
+            Err(why) => (failed, stop) = (mid, why),
         }
     }
-    Some(failed)
+    Some((failed, stop))
 }
 
 impl<T: Decide> Period<T> {
@@ -518,23 +516,14 @@ impl<T: Decide> Period<T> {
             },
         };
         // Mark 0 is cleared; the marks the gap clears are those nearer
-        // zero, so the first uncleared is found by `first_failing`, and
-        // its sign is the last uncleared one asked.
-        let mut stop_sign = None;
-        let Some(stop) = first_failing(|i| {
-            let (sign, past) = mark(i, up);
-            if !past {
-                stop_sign = Some(sign);
-            }
-            past
-        }) else {
-            return Err(unnamed());
-        };
-        across(
-            stop,
-            up,
-            stop_sign.expect("the walk stops on a mark it asked"),
-        )
+        // zero, so the walk stops on the first uncleared from zero.
+        match first_failing(|i| match mark(i, up) {
+            (_, true) => Ok(()),
+            (sign, false) => Err(sign),
+        }) {
+            Some((stop, sign)) => across(stop, up, sign),
+            None => Err(unnamed()),
+        }
     }
 
     /// **`t` renamed by whole periods to within half a period of
@@ -721,9 +710,9 @@ impl<T: Decide> Period<T> {
             }
         };
         let least = if ahead_of(0) {
-            first_failing(|i| ahead_of(-i)).map(|i| 1 - i)
+            first_failing(|i| if ahead_of(-i) { Ok(()) } else { Err(()) }).map(|(i, ())| 1 - i)
         } else {
-            first_failing(|i| !ahead_of(i))
+            first_failing(|i| if ahead_of(i) { Err(()) } else { Ok(()) }).map(|(i, ())| i)
         };
         match (tie, least) {
             (Some(k), _) => on_start(k),

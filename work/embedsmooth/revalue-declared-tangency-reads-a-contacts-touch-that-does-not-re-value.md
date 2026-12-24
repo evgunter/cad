@@ -37,3 +37,17 @@ No run separates that PR from the others of its range.
 
 **Why no check showed it.** The row is in the slow set, which a pull request's
 checks do not run.
+
+**`cut_cylinder` launders `Crossing` too** (CONIC's cross-program
+sitting, PR 10386, 2026-12-24). `revalue_corpus::revalue_cut_cylinder`
+reads `geom_brep::ContactRead::Crossing` as laundered at the default ε,
+1e-6 and 1e-12, on main `b28cc627a4` merged into PR 10386's branch, with
+that branch's `run_from` and with the one before it alike: `compared: 3095`,
+`flips: []`, `mode: Some(Apart)`, `ContactRead::Crossing` decided 296 times.
+On the branch at main `a4f1530b0b` it compared 3091 and laundered nothing. Between the two mains,
+PR 10275 logs an undecided contact piece's crossing; that it is the cause
+is inferred from the four added decisions, not bisected. The row now owes
+`ContactRead::Crossing` and names this row, so a fix reds it there.
+
+`revalue_declared_tangency` at `a4f1530b0b` read `Touch` alone, as here,
+at the default ε, run alone from main's test binary (PR 10386).

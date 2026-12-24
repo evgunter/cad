@@ -1632,10 +1632,18 @@ Flagged, NOT fixed here (dispositions):
     walked out from `k = 0` to the least copy not behind `from`, whose gap
     is the run. It asks no `period_near_mark`: the run is continuous at
     `from`'s antipode, so a mark there would decide a copy nothing reads.
-    A tie on a point takes the zero run, as
+    A tie counts as ahead and the walk asks on past it, so the sides asked
+    are a function of the copy read: two from a turn behind `from` to short
+    of a turn ahead, on `from` as a rounding either side of it. A `to` in
+    the upper half of a turn short of a copy `from + mP`, `m ≠ 0`, runs
+    `(to + kP) − from`, where `near`'s copy ran `((to + (k − 1)P) + P) −
+    from`. A tie on a point takes the zero run, as
     `at_or_above`'s closed end does; a tie on an enclosure astride `from`
     takes the hull of both runs, held to `[0, P]`, so it encloses every
-    run of its points. A point lift is not folded onto `from`, so a `to`
+    run of its points. That holds on whichever copy the tie falls, so an
+    enclosure whose least copy ahead reaches past `from + P` runs
+    `[0, P]`, where `near`'s copy ran it unclamped and missed its points'
+    runs short of its own start. A point lift is not folded onto `from`, so a `to`
     a hair behind `from` runs a hair short of a turn. Its readers
     (`topo::chord_join`'s oriented arcs and arc middles, `topo::shell`'s
     half-turn test) form an extent off it at `f64`, where the side is a
