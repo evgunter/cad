@@ -34,8 +34,9 @@
 //!
 //! **Only a proof makes one.** Its fields are private, and each
 //! constructor runs the limbs on the curve it then holds: the edge door's
-//! ([`LocusCertificate::of_edge`]) and a search's
-//! ([`LocusCertificate::searched`]).
+//! ([`LocusCertificate::of_edge`]), a search's
+//! ([`LocusCertificate::searched`]) and a known row's
+//! ([`LocusCertificate::of_row`]).
 //!
 //! **The agreement pin.** In every test build — this crate's, and every
 //! dependent's, whose dev-dependencies turn on this crate's
@@ -70,6 +71,7 @@ use crate::ssi::certify::{
     narrow_rung,
 };
 use crate::ssi::enclose::Box3;
+use crate::ssi::square_row::KnownRow;
 
 /// **C2's limbs over one support** (module docs): a curve, the span of it
 /// they were proved over, the surface pair and the band. Its fields are
@@ -467,6 +469,35 @@ impl LocusCertificate<f64> {
             Some(Search { limbs, region }),
             recorded,
         ))
+    }
+
+    /// **The certificate of a wall's row in a plane that the whole wall
+    /// climbs through** (`ssi::square_row`): the row, over its whole
+    /// domain, and how far the wall's points in the plane stand from it.
+    ///
+    /// # Errors
+    ///
+    /// The limbs' refusal.
+    pub(crate) fn of_row(
+        row: &KnownRow,
+        (wall, plane): (&geom::NurbsSurface<f64>, &geom::Frame<f64>),
+        extent: geom_core::Lever<geom_core::Interval>,
+        band: Band,
+    ) -> Result<(Self, f64), SsiError> {
+        let carrier = Curve3::Nurbs(Arc::new(row.curve().clone()));
+        let (proved, recorded) = k_stats::run_replayable(|| {
+            crate::ssi::square_row::limbs(row, (wall, plane), extent, band)
+        });
+        let (limbs, pad) = proved?;
+        let plane = Surface::Plane { frame: *plane };
+        let pair = [plane, Surface::Nurbs(Arc::new(wall.clone()))];
+        let search = Search {
+            limbs,
+            region: None,
+        };
+        let span = fitted_span(&carrier);
+        let held = Self::of(carrier, span, pair, band, Some(search), recorded);
+        Ok((held, pad))
     }
 
     /// The clamped net the limbs were proved on: the carrier over its

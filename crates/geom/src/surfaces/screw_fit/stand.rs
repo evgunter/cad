@@ -32,6 +32,11 @@ impl ScrewNet {
     /// is not finite.
     #[must_use]
     pub fn radii(&self) -> Option<WallRadii> {
+        *self.radii.get_or_init(|| self.read_radii())
+    }
+
+    /// [`Self::radii`]'s answer, read off the section.
+    fn read_radii(&self) -> Option<WallRadii> {
         let (p, knots) = (DEGREE, self.knots());
         let held = points(&knots);
         let (mut near, mut far) = (f64::INFINITY, 0.0_f64);

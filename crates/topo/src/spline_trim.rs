@@ -712,6 +712,9 @@ pub(crate) struct Trim<S> {
     /// against the fit itself is not ([`ChartBands::clear`]). Set from the
     /// chains alone ([`Chain`]).
     allowance: Option<geom_brep::FitAllowance>,
+    /// The stretch that bounds every window of the chart, where one does
+    /// ([`screw_stretch`]).
+    stretch: Option<geom_brep::ChartStretchInf<S>>,
 }
 
 /// **A loop's chain in a trim's chart** ([`TrimChart::chain`]): its
@@ -2155,7 +2158,8 @@ impl<S: Decide<Value = S>> Trim<S> {
             chains.push(sheet.chain(body, &lift).ok()?);
         }
         let mut chains = chains.into_iter();
-        let outer = sheet.trim(chains.next()?, piece_visits)?;
+        let mut outer = sheet.trim(chains.next()?, piece_visits)?;
+        outer.stretch = view.surface().ok().and_then(screw_stretch);
         outer.with_rings(cells, chains.collect(), band)
     }
 
@@ -2180,6 +2184,7 @@ impl<S: Decide<Value = S>> Trim<S> {
             periods,
             piece_visits,
             allowance: None,
+            stretch: None,
         })
     }
 
@@ -2392,9 +2397,8 @@ impl<S: Decide<Value = S>> Trim<S> {
             let Some(window) = window else {
                 return pending.stops(ChainSideStop::NoWindow);
             };
-            let [ou, ov] = self.origin_value();
             let arms = pending.read(
-                || window_arms(cells, window.shifted(ou, ov), chart),
+                || self.arms_over(cells, window, chart),
                 |arms| arms.as_ref().err().copied().flatten(),
             );
             let Ok(arms) = arms else { continue };
@@ -2764,6 +2768,53 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
     (!out.is_empty()).then_some(out)
 }
 
+/// A screw's wall's stretch, which bounds every window of its chart
+/// ([`geom_brep::chart_stretch_inf`]); `None` on every other surface.
+fn screw_stretch<T: Decide>(surface: &Surface<T>) -> Option<geom_brep::ChartStretchInf<T::Value>> {
+    surface.screw()?;
+    let read = geom_brep::chart_stretch_inf(surface);
+    Some(geom_brep::ChartStretchInf {
+        inf_u: read.inf_u.without_tangent(),
+        inf_v: read.inf_v.without_tangent(),
+        sup_u: read.sup_u.without_tangent(),
+        sup_v: read.sup_v.without_tangent(),
+        area_inf: read.area_inf.without_tangent(),
+    })
+}
+
+/// What a window's arms are ([`window_arms`]), the in-band one where one
+/// is.
+type Arms<T> = Result<(InfSpeed<T>, InfSpeed<T>), Option<Indeterminate>>;
+
+/// An arm's floor, not a number where it has none.
+fn arm_floor<T: Decide>(x: T) -> f64 {
+    x.structure_ends()
+        .map(geom_core::Ends::pair)
+        .map_or(f64::NAN, |(lo, _)| lo)
+}
+
+/// A gate's refusal as the window's reading keeps it.
+fn arms_refused(gate: crate::chart_region::ArmGate) -> Option<Indeterminate> {
+    match gate {
+        crate::chart_region::ArmGate::Unbounded => None,
+        crate::chart_region::ArmGate::Escalated(diag) => Some(diag),
+    }
+}
+
+impl<S: Decide<Value = S>> Trim<S> {
+    /// The arms over `window`, about the origin: the whole chart's where
+    /// one reading bounds it ([`Trim::stretch`]), and otherwise the cells'
+    /// ([`window_arms`]).
+    fn arms_over(&self, cells: &[Patch<S>], window: Rect, band: Band) -> Arms<S> {
+        let Some(stretch) = &self.stretch else {
+            let [ou, ov] = self.origin_value();
+            return window_arms(cells, window.shifted(ou, ov), band);
+        };
+        crate::chart_region::stretch_arms(stretch, SplineTrimRead::Arm, arm_floor, band)
+            .map_err(arms_refused)
+    }
+}
+
 /// **The chart's inf-side lever arms over `window`**: the least, over the
 /// Bézier cells the window overlaps, of each cell's arms restricted to
 /// the window ([`crate::chart_region::spline_chart_arms`], gated as the
@@ -2772,24 +2823,16 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
     cells: &[Patch<T>],
     window: Rect,
     band: Band,
-) -> Result<(InfSpeed<T>, InfSpeed<T>), Option<Indeterminate>> {
+) -> Arms<T> {
     let mut least: Option<(T, T)> = None;
     for cell in cells {
         let Some(part) = cell.rect.overlap(window) else {
             continue;
         };
         let surface = cell.restricted(part).surface().ok_or(None)?;
-        let floor = |x: T| {
-            x.structure_ends()
-                .map(geom_core::Ends::pair)
-                .map_or(f64::NAN, |(lo, _)| lo)
-        };
         let (au, av) =
-            crate::chart_region::spline_chart_arms(&surface, SplineTrimRead::Arm, floor, band)
-                .map_err(|gate| match gate {
-                    crate::chart_region::ArmGate::Unbounded => None,
-                    crate::chart_region::ArmGate::Escalated(diag) => Some(diag),
-                })?;
+            crate::chart_region::spline_chart_arms(&surface, SplineTrimRead::Arm, arm_floor, band)
+                .map_err(arms_refused)?;
         let (au, av) = (au.get(), av.get());
         least = Some(least.map_or((au, av), |(lu, lv)| (lu.min(au), lv.min(av))));
     }

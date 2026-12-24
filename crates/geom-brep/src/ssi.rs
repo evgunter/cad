@@ -121,6 +121,7 @@ pub(crate) mod pair;
 mod refine;
 pub(crate) mod residual;
 pub mod section;
+pub(crate) mod square_row;
 pub mod system;
 
 pub use boundary::BoundaryRead;
@@ -2139,23 +2140,6 @@ impl<'a, T: geom_core::CertifiedBounds> ChartedNurbs<'a, T> {
             own: Rc::new(boxes),
             on_grid: None,
         })
-    }
-
-    /// The chart of a screw's wall, whose `{u, v}` speeds `sup` bounds:
-    /// read once off the flat section for every turn
-    /// ([`geom::surfaces::screw_fit::ScrewNet::stretch`]), where a mint
-    /// would walk them.
-    pub(crate) fn of_screw(surface: &'a NurbsSurface<T>, sup: (f64, f64)) -> Self {
-        count_mint();
-        Self {
-            surface,
-            speeds: enclose::ChartSpeeds {
-                u: geom_core::SupSpeed::new(sup.0),
-                v: geom_core::SupSpeed::new(sup.1),
-            },
-            own: Rc::new(NurbsBoxes::new(surface)),
-            on_grid: None,
-        }
     }
 
     /// This chart with every chart enclosure, the speeds among them,

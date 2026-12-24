@@ -139,7 +139,7 @@ use super::{
 };
 use crate::ExtentBall;
 use crate::intersect::SectionError;
-use crate::screw_stand::ScrewStand;
+use crate::screw_stand::{ScrewStand, screw_stand};
 use crate::ssi::boundary::BoundaryPass;
 use crate::ssi::enclose::{Box3, NurbsBoxes, Seat, UvWindow};
 use crate::ssi::exhaust::UvRect;
@@ -196,6 +196,7 @@ mod rim_rows;
 #[cfg(test)]
 mod side_rows;
 mod sides;
+mod square_row;
 mod sweep;
 pub use curved::CurvedPartnerRead;
 pub use sweep::CellRead;
@@ -549,8 +550,7 @@ struct Pivot {
 impl Pivot {
     /// **The section read at the pivot**, at the padded band
     /// ([`Pivot::band`]), its form lifted onto the stored plane
-    /// ([`crate::ImplicitSection::lifted`]). A screw's wall's chart speeds
-    /// are one turn's ([`crate::ssi::ChartedNurbs::of_screw`]).
+    /// ([`crate::ImplicitSection::lifted`]).
     ///
     /// # Errors
     ///
@@ -561,19 +561,8 @@ impl Pivot {
         band: Band,
     ) -> Result<(crate::ImplicitSection<'a>, Band), SectionError> {
         let read_band = self.band(band)?;
-        let stretch = pose
-            .wall
-            .approx()
-            .and_then(|a| a.screw_net())
-            .and_then(|net| net.stretch());
-        let chart = |net| match stretch {
-            Some(read) => Ok(crate::ssi::ChartedNurbs::of_screw(net, read.sup)),
-            None => crate::ssi::ChartedNurbs::mint(net),
-        };
-        let wall = (pose.net(), chart);
-        let reading =
-            crate::ImplicitSection::of_charted(&self.plane, wall, pose.domain(), read_band)
-                .map_err(super::whole_reading_refused)?;
+        let reading = crate::ImplicitSection::of(&self.plane, pose.net(), pose.domain(), read_band)
+            .map_err(super::whole_reading_refused)?;
         Ok((reading.lifted(self.lift), read_band))
     }
 
@@ -796,7 +785,7 @@ pub(super) fn classified<T: Decide>(
 ) -> Result<PairSection<T>, SectionError> {
     let mut pose = SplineImplicitPose::served(a, b)?;
     // A screw's wall is read off its flat section, where that decides it.
-    match crate::screw_stand::screw_stand(&pose.wall, &pose.partner, band) {
+    match screw_stand(&pose.wall, &pose.partner, band) {
         None => {}
         Some(Err(diag)) => return Err(SectionError::Escalated(diag)),
         Some(Ok(ScrewStand::Clear)) => {
@@ -819,38 +808,6 @@ pub(super) fn classified<T: Decide>(
     }
     let lane = lane.ok_or(SectionError::NoMarch { scalar: T::NAME })?;
     lane.spline(pose, band)
-}
-
-/// **A screw's wall by a plane square to its axis** ([`ScrewStand::Row`]):
-/// the one row of its chart at the plane's height, certified on the chart
-/// lane and listed as a branch is. Nothing is searched: the stand says that
-/// it is the whole section.
-///
-/// # Errors
-///
-/// The row's certificate's refusal, and [`listed`]'s.
-fn screw_row(
-    pose: SplineImplicitPose<f64>,
-    (v, end): (f64, Option<crate::ssi::ChartEnd>),
-    band: Band,
-) -> Result<PairSection<f64>, SectionError> {
-    let pivot = pose.pivot();
-    let (branch, form) = {
-        let (reading, _) = pivot.reading(&pose, band)?;
-        let branch = reading
-            .known_row(v, end)
-            .map_err(super::whole_reading_refused)?;
-        (branch, reading.form().clone())
-    };
-    let partner = Bracketed {
-        surface: &pivot.plane,
-        form: &form,
-    };
-    let whole = Whole {
-        branches: vec![branch],
-        regions: Vec::new(),
-    };
-    listed(pose, partner, whole, None, band)
 }
 
 /// **The pair's classification, the march door's arm**: for a curved
@@ -879,7 +836,7 @@ pub(super) fn section(
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
     if let Some(row) = pose.row {
-        return screw_row(pose, row, band);
+        return square_row::section(pose, row, band);
     }
     if !pose.is_plane() {
         return curved::section(pose, band);
@@ -1033,7 +990,7 @@ fn never_empty_in_band(
     (net, form): (&geom::NurbsSurface<f64>, &ImplicitForm),
     band: Band,
 ) -> Result<(), SectionError> {
-    if !(whole.branches.is_empty() && whole.regions.is_empty()) {
+    if !(whole.out.branches.is_empty() && whole.regions.is_empty()) {
         return Ok(());
     }
     if let sweep::Declined::Floor(_, Some(why)) = declined {
@@ -1200,8 +1157,8 @@ fn contact_reach(region: &SsiBoundaryContact) -> ChartReach {
 /// ([`crate::ImplicitSection::region_rows`]), read off the one pass the
 /// outcome was.
 pub(super) struct Whole {
-    /// The branches the reading certified.
-    branches: Vec<SsiBranch>,
+    /// The outcome, its regions moved to `regions`.
+    out: crate::ssi::SsiOutcome,
     /// Each region with its row, in the pass's order.
     regions: Vec<RegionRow>,
 }
@@ -1231,10 +1188,7 @@ impl Whole {
                     .to_owned(),
             });
         }
-        Ok(Self {
-            branches: out.branches,
-            regions,
-        })
+        Ok(Self { out, regions })
     }
 }
 
@@ -1268,7 +1222,7 @@ impl Whole {
 fn listed(
     pose: SplineImplicitPose<f64>,
     partner: Bracketed<'_>,
-    Whole { branches, regions }: Whole,
+    Whole { out, regions }: Whole,
     listing: Option<&Listing<'_>>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
@@ -1311,9 +1265,9 @@ fn listed(
     let mut at_node: Vec<Vec<(usize, bool, usize)>> = vec![Vec::new(); nodes.len()];
     // Each branch with its shape and the nodes its ends stand at, its
     // carrier minted once the listing has named its rays.
-    let mut read: Vec<(SsiBranch, ComponentShape, Minted)> = Vec::with_capacity(branches.len());
+    let mut read: Vec<(SsiBranch, ComponentShape, Minted)> = Vec::with_capacity(out.branches.len());
     let extent = pose.ball().certified_diameter();
-    for b in branches {
+    for b in out.branches {
         let (shape, minted) = match b.end {
             BranchEnd::Closed => (ComponentShape::Loop, Ok([None, None])),
             BranchEnd::Rim { from, to } => (

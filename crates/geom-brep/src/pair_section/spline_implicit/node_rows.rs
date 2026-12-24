@@ -530,11 +530,11 @@ fn a_node_whose_rays_are_not_each_claimed_once_refuses() {
         let (pose, decided, mut out) = crossing();
         match edit {
             "doubled" => {
-                let again = out.branches[0].clone();
-                out.branches.push(again);
+                let again = out.out.branches[0].clone();
+                out.out.branches.push(again);
             }
             _ => {
-                out.branches.pop();
+                out.out.branches.pop();
             }
         }
         let got = listing(pose, &decided, out);

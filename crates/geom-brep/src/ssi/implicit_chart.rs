@@ -489,52 +489,11 @@ impl<'a> ImplicitSection<'a> {
     /// The march tolerance's refusal, [`SsiError::ChartRow`] where the
     /// row does not read, and the certificate's refusal.
     fn row_branch(&self, side: super::ChartSide) -> Result<SsiBranch, SsiError> {
-        let known = super::boundary::KnownRow::of(self.lane.wall.charted().surface(), side)?;
-        let (lo, hi) = known.domain();
-        self.known_branch(known, [(side, lo), (side, hi)])
-    }
-
-    /// **A row known before it is asked for, certified as a branch**: the
-    /// whole of the wall's row `v`, inside its chart, or along the end
-    /// that it is, on the chart lane as a marched branch is. An inside
-    /// row's two ends are where it meets the sides across it.
-    ///
-    /// # Errors
-    ///
-    /// As [`ImplicitSection::row_branch`]'s, and for a row inside the
-    /// chart that does not build.
-    pub(crate) fn known_row(
-        &self,
-        v: f64,
-        end: Option<super::ChartEnd>,
-    ) -> Result<SsiBranch, SsiError> {
-        use super::{ChartAxis, ChartEnd, ChartSide};
-        if let Some(end) = end {
-            return self.row_branch(ChartSide {
-                fixed: ChartAxis::V,
-                end,
-            });
-        }
-        let known = super::boundary::KnownRow::inside(self.lane.wall.charted().surface(), v)?;
-        let across = |end| ChartSide {
-            fixed: ChartAxis::U,
-            end,
-        };
-        self.known_branch(
-            known,
-            [(across(ChartEnd::Low), v), (across(ChartEnd::High), v)],
-        )
-    }
-
-    /// `known` certified, its ends at these sides and parameters.
-    fn known_branch(
-        &self,
-        known: super::boundary::KnownRow,
-        [from, to]: [(super::ChartSide, f64); 2],
-    ) -> Result<SsiBranch, SsiError> {
         use super::boundary::{BoundaryPoint, WALL_CHART};
         let ends = self.lane.ends()?;
-        let end = |(side, t)| BoundaryPoint {
+        let known = super::boundary::KnownRow::of(self.lane.wall.charted().surface(), side)?;
+        let (lo, hi) = known.domain();
+        let end = |t: f64| BoundaryPoint {
             chart: WALL_CHART,
             side,
             t,
@@ -543,8 +502,8 @@ impl<'a> ImplicitSection<'a> {
         ends.certified_row(
             known,
             super::BranchEnd::Rim {
-                from: end(from),
-                to: end(to),
+                from: end(lo),
+                to: end(hi),
             },
             march_tol,
         )

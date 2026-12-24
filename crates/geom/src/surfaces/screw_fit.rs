@@ -888,6 +888,8 @@ pub struct ScrewNet {
     net_sup: f64,
     /// [`Self::stretch`]'s answer.
     stretch: OnceLock<Option<WallStretch>>,
+    /// [`Self::radii`]'s answer.
+    radii: OnceLock<Option<WallRadii>>,
 }
 
 impl ScrewNet {
@@ -955,6 +957,7 @@ impl ScrewNet {
         }
         Ok(Self {
             stretch: OnceLock::new(),
+            radii: OnceLock::new(),
             of: s,
             section,
             spans,
