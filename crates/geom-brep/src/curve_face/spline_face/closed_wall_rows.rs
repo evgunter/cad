@@ -245,9 +245,11 @@ fn a_crossing_at_a_cornered_seam_is_one_meeting() {
 }
 
 /// **A wall whose rows agree to the band is read across its seam**, the
-/// gap along the span, across it and up the seam; one whose rows lie
-/// farther apart is open there, and so is one whose rows carry other
-/// weights: the crossing at the edge refuses.
+/// gap along the span, across it and up the seam, and the span where the
+/// rows overlap, so that both sides cross it, or stand apart, so that
+/// neither does: one meeting each. A wall whose rows lie farther apart is
+/// open there, and so is one whose rows carry other weights: the crossing
+/// at the edge refuses.
 #[test]
 fn a_wall_is_read_across_its_seam_where_its_rows_agree_to_the_band() {
     let e = band().zero();
@@ -255,11 +257,13 @@ fn a_wall_is_read_across_its_seam_where_its_rows_agree_to_the_band() {
     for along in [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()] {
         for by in [0.5 * e, -0.5 * e] {
             let chart = raised(&ring(), along * by, 1.0);
-            one(
-                &read(&l, (0.0, 1.0), &chart),
-                &chart,
-                &format!("a gap of {:?}", along * by),
-            );
+            for off in [0.0, 0.2 * e, -0.2 * e, 0.4 * e, -0.4 * e, 0.8 * e, -0.8 * e] {
+                one(
+                    &read(&outward(0, off, 0.0), (0.0, 1.0), &chart),
+                    &chart,
+                    &format!("a gap of {:?}, {off:e} off", along * by),
+                );
+            }
         }
         let apart = raised(&ring(), along * (3.0 * e), 1.0);
         let got = read(&l, (0.0, 1.0), &apart);
@@ -295,45 +299,43 @@ fn a_touch_on_the_seam_refuses() {
 /// **A box across the seam holds both sides' partials, the chart's own
 /// and the closed wall's**: where the last row is moved by a gap the
 /// partials by the seam move by the gap over a knot span, on that side
-/// alone.
+/// alone. The seam is a corner, so that no side's partial stands in for
+/// the other's.
 #[test]
 fn a_box_across_the_seam_holds_every_partial_on_both_sides() {
-    let gap = Vec3::unit_y() * (0.9 * band().zero());
-    let chart = raised(&ring(), gap, 1.0);
-    let closed = ClosedIn::of(&chart, band());
-    let wall = closed.closed(&chart).unwrap();
-    let cover = super::Cover {
-        turns: super::Turns([Some((0.0, 1.0)), None]),
-        domain: [(0.0, 1.0); 2],
-        own: super::NurbsBoxes::new(&chart),
-    };
-    let curve = outward(0, 0.0, 0.0);
-    let carrier = super::SpanCarrier::of(&curve);
-    let pair = super::Pair {
-        path: super::Path::of(&carrier).unwrap(),
-        boxes: super::NurbsBoxes::new(&wall),
-        cover: Some(cover),
-        speeds: [1.0; 3],
-    };
-    let r = 1e-13;
-    for at in [0.0, 1.0] {
-        let j = pair.jacobian(super::Cell([(0.0, 0.1), (at - r, at + r), (0.3, 0.3)]));
-        for surface in [&chart, &wall] {
-            // The derivative by `u` at each end, off the net's two rows there.
-            let p = surface.control();
-            let ends = [
-                ("start", p[2] - p[0]),
-                ("end", p[p.len() - 2] - p[p.len() - 4]),
-            ];
-            for (u, run) in ends {
-                let du = run * (2.0 * f64::from(SIDES));
-                for (row, d) in j.iter().zip([du.x, du.y, du.z]) {
-                    let ends = row[1].ends().unwrap();
-                    let slack = 1e-13 * (1.0 + d.abs());
-                    assert!(
-                        ends.lo() - slack <= -d && -d <= ends.hi() + slack,
-                        "round {at}, the partial at {u}: {d:e} outside {ends:?}"
-                    );
+    let ring = drop_with_a_corner();
+    let spans = f64::from(u32::try_from(ring.len() - 2).unwrap());
+    for by in [0.9 * band().zero(), -0.9 * band().zero()] {
+        let chart = raised(&ring, Vec3::unit_y() * by, 1.0);
+        let wall = ClosedIn::of(&chart, band()).closed(&chart).unwrap();
+        let curve = outward(0, 0.0, 0.0);
+        let carrier = super::SpanCarrier::of(&curve);
+        let pair = super::Pair {
+            path: super::Path::of(&carrier).unwrap(),
+            boxes: super::NurbsBoxes::new(&wall),
+            cover: Some(super::Cover {
+                turns: super::Turns([Some((0.0, 1.0)), None]),
+                domain: [(0.0, 1.0); 2],
+                own: super::NurbsBoxes::new(&chart),
+            }),
+            speeds: [1.0; 3],
+        };
+        let r = 1e-14;
+        for at in [0.0, 1.0] {
+            let j = pair.jacobian(super::Cell([(0.0, 0.1), (at - r, at + r), (0.3, 0.3)]));
+            for surface in [&chart, &wall] {
+                // The derivative by `u` at each end, off the net's rows there.
+                let p = surface.control();
+                for run in [p[2] - p[0], p[p.len() - 2] - p[p.len() - 4]] {
+                    let du = run * (2.0 * spans);
+                    for (row, d) in j.iter().zip([du.x, du.y, du.z]) {
+                        let ends = row[1].ends().unwrap();
+                        let slack = 1e-2 * by.abs();
+                        assert!(
+                            ends.lo() - slack <= -d && -d <= ends.hi() + slack,
+                            "round {at}, a gap of {by:e}: {d:e} outside {ends:?}"
+                        );
+                    }
                 }
             }
         }

@@ -1399,11 +1399,11 @@ pub fn isolate<T: CertifiedBounds>(
             }
         }
         // A box the test proves holds one solution; one whose narrowed box
-        // lies in a box already proved, or that holds a box already
-        // narrowed, is that meeting's, the solution there being the only one.
+        // lies in a box already proved is that meeting's, the solution
+        // there being the only one.
         if let Some((proved, k, pair, proof_block)) = proof {
             let root = pair.narrow(k);
-            let same = |f: &&mut Found| f.holds(root, turns) || turns.covers(proved, f.root);
+            let same = |f: &&mut Found| f.holds(root, turns);
             match found.iter_mut().find(same) {
                 Some(f) => f.isolating.push(proved),
                 // The one solution in an end's box is the end's.
@@ -1411,6 +1411,13 @@ pub fn isolate<T: CertifiedBounds>(
                 None => {
                     let mut isolating = vec![proved];
                     isolating.extend(pair.grown(root, proved, proof_block, band));
+                    // Proved beside a seam from one side, it is grown across
+                    // it too, so that it holds what the other side proves of
+                    // it where the rows overlap.
+                    if let Some((across, _)) = across.as_ref().filter(|_| proof_block != seam_block)
+                    {
+                        isolating.extend(across.grown(root, proved, seam_block, band));
+                    }
                     found.push(Found { root, isolating });
                 }
             }
