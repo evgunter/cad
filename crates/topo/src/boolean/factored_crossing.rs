@@ -65,7 +65,7 @@ impl crate::boolean::refusal_routes::CoincidenceQuestion for FactoredCrossingRea
 geom_core::decisions! {
     /// Whether two crossings read through the bisector planes are one.
     pub enum CrossingsApartRead {
-        /// Two crossings stand apart.
+        /// Two crossings, or a crossing and the node, stand apart.
         CrossingsApart,
     }
 }
@@ -374,17 +374,17 @@ struct PlaneReads<T> {
 /// where the carrier has no root lane against a plane (a spiric, a
 /// spline), or where `refused` answers a refused window `None`.
 ///
-/// `read` is what the reader read of the declaration for an end's plane
-/// distance in band, `refused` raises a window of
-/// a plane's answer, and `axis` is an axis of the pair, the planes'
+/// `read` is what the caller read of the declaration, for an end's plane
+/// distance in band; `refused` raises a window of a plane's answer; and
+/// `axis` is an axis of the pair, the planes'
 /// reference direction (no bisector plane holds an axis's normal, so the
 /// two are never parallel: `|â₁·n̂| = |â₁ ∓ â₂|/2 < 1`).
 ///
 /// # Errors
 ///
 /// [`BooleanError::Escalated`]: two crossings whose distance is in band
-/// (`VertexOnVertex`); an end's plane distance in band; `refused`'s, among them an end's
-/// meeting and its vertex's distance disagreeing
+/// (`VertexOnVertex`); an end's plane distance in band; `refused`'s,
+/// among them an end's meeting and its vertex's distance disagreeing
 /// ([`geom_brep::curve_face::ends_agree`]);
 /// [`BooleanError::ClassificationInvariant`] for a line whose ends
 /// straddle a plane exactly where its reading has no crossing strictly

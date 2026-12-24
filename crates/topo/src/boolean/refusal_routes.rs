@@ -5,7 +5,8 @@
 //!
 //! - [`BooleanDecision`]: which decision `BooleanError::Escalated`
 //!   escalated on, set at the site that wraps the escalation, or by the
-//!   reading itself where its family asks one question ([`OneQuestion`]).
+//!   reading itself where its family names its question ([`OneQuestion`],
+//!   [`CoincidenceQuestion`]).
 //!   [`BooleanDecision::written`] composes the whole sentence from the
 //!   decision and its verdict: a coincidence between the two solids its
 //!   subject ([`Coincide::subject`]) and its own ending from its own
@@ -24,7 +25,8 @@
 //!   [`NEIGHBOUR_OFFSET`], as their escalations do.
 //!
 //! A coincidence is a decision each wrap site states, naming which
-//! question it asks ([`Coincide`]) and carrying what the door read of
+//! question it asks ([`Coincide`]; the reading names it where its family
+//! is a [`CoincidenceQuestion`]) and carrying what the door read of
 //! the pair's declaration ahead of it ([`DeclarationRead`]), which only
 //! the declared-pairs lookup mints as settling: the refusal offers a
 //! declaration only where one read ahead would settle the question.
@@ -1305,7 +1307,8 @@ pub(super) trait OneQuestion: geom_core::decision::Decision {
 /// **A family of readings whose questions are coincidences of the two
 /// solids**: which coincidence is the reading's own, and what the site
 /// read of the pair's declaration ahead of it is the site's to hand over
-/// ([`super::BooleanError::with_read`]).
+/// ([`super::BooleanError::with_read`]). Such a family is no
+/// [`OneQuestion`]: a `?` would drop the read.
 pub(super) trait CoincidenceQuestion: geom_core::decision::Decision {
     /// The coincidence an undecided reading is raised under.
     fn coincidence(self) -> Coincide;

@@ -45,9 +45,9 @@ use crate::entity::VertexKey;
 use geom_core::scalar_map::MapScalar as _;
 
 geom_core::decisions! {
-    /// How the germs at one node are ordered.
+    /// How a wall stands at a point it shares with its partner.
     pub enum NodeRead {
-        /// Which way a wall faces at the node.
+        /// Which way a wall faces there.
         WallSense,
     }
 }
@@ -64,14 +64,14 @@ impl super::refusal_routes::OneQuestion for NodeRead {
 }
 
 geom_core::decisions! {
-    /// What the node pass reads again of facts already decided. No site
-    /// raises an undecided one: it is a fault of the kernel's, refused by
-    /// that name, so the family has no question.
+    /// The node pass's readings that no site raises: an undecided one is
+    /// taken as an answer or refused as the kernel's fault, so the family
+    /// has no question.
     pub enum NodeUnraisedRead {
-        /// A germ is along a ray of the node; no one ray along it is a
-        /// desync.
+        /// A germ is along a ray of the node: undecided, it is not that
+        /// ray, and a node with no one ray along the germ is a desync.
         Ray,
-        /// Which of an equal pair's two nodes a point is; neither is a
+        /// Which of an equal pair's two nodes a point is: undecided, a
         /// broken invariant.
         Side,
     }

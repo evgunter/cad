@@ -133,13 +133,16 @@ the family with no such question is split off.
 - `FanRead::Nappe`: `Sectors`, with the caller's read or none.
 - `ReduceRead::VertexFaceSide`, each of its three.
 
+`ReduceRead::VertexFaceSide` waits for two of step 4's: `VertexRefusal`
+and `MintedRefusal::InBand` erase it before its site.
+
 **2b. Readings no site raises.** They move to an enum with no question, so
 `?` on one does not compile. What an undecided one becomes today:
 
 | Reading | Undecided becomes |
 |---|---|
-| `NodeRead::Ray` | not the ray looked for; no single match is a desync |
-| `NodeRead::Side` | `ClassificationInvariant` |
+| `NodeRead::Ray` (now `NodeUnraisedRead`) | not the ray looked for; no single match is a desync |
+| `NodeRead::Side` (now `NodeUnraisedRead`) | `ClassificationInvariant` |
 | `VertexGlueRead::HeldCarrierDatum` | the two carriers are not one |
 | `VertexGlueRead::PierceApexPlane` | `ClassificationInvariant` |
 | `SectorPairRead::DividerSection` | no bound curve |
@@ -149,9 +152,9 @@ the family with no such question is split off.
 | `FanRead::PlaneNormal` | `ClassificationInvariant` |
 
 Four of them become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
-`DividerSection` and `SeamGermSide`. `Ray`'s site argues it: the four rays
-of a node are square to each other, so one at most is along the ray, and no
-one match refuses. For the other three, the PR that moves one reads whether its
+`DividerSection` and `SeamGermSide`. `Ray`'s site argues it: in the bisector
+pose a node's four rays are two square pairs of opposite ones, so one at most
+is along the ray, and no one match refuses. For the other three, the PR that moves one reads whether its
 site argues that this is sound, and files an issue where it does not.
 
 **3. The reading is a lower home's and arrives as a bare
@@ -222,13 +225,18 @@ Under way: step 1, and `zip.rs`, `insert.rs`,
 5. *`DeclarationRead`* (item 4 of the design), in `recl.rs`, `vtxfac.rs`,
    `insert.rs` and `sectors.rs`. 2a's maps already take the typed read as
    an argument, so this step narrows that argument's type and which
-   questions keep it, and no map is undone.
+   questions keep it, and no map is undone. The site still names the
+   coincidence once, to look the declaration up; a lookup under another
+   coincidence loses its offer silently. `recl.rs` and `vtxfac.rs` look up
+   under `TangentSide` a read `junction_lump` raises under `Rim`, harmless
+   while those doors admit no class. This step has the reading name it for
+   the lookup too.
 6. *The close*: `Escalated` holds the token with private fields,
    `BooleanError::coincidence` and the key-taking helpers go, and
    `decision_words` with them. By then no literal is left, so this is
    `mod.rs`, `ops.rs` and `refusal_routes.rs`.
 
 Steps 2 to 5 do not depend on one another except where a split precedes
-its module's map. geom-core's README and the row
+its module's map, and `reduce.rs` follows `VertexRefusal`. geom-core's README and the row
 `census-decided-names-are-a-closed-type` say a Boolean site can still
 mis-key an escalation; step 6 removes both sentences.
