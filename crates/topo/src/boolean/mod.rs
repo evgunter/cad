@@ -928,6 +928,10 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::AlignedAxialOverlap => {
                 "whether two faces of the body on one cylinder overlap along its axis"
             }
+            R::InTouchArc => "whether a point of an edge of the body is within the arc of a touch",
+            R::TouchNormal => {
+                "whether a face of the body faces the way the plane of a touch on it is read about"
+            }
             R::ConfirmVertices => "whether two vertices a contact record names lie at one point",
             R::ConfirmVertexFace => "whether a vertex a contact record names lies inside its face",
             R::ConfirmEdgeFace => {
