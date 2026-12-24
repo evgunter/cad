@@ -1629,6 +1629,8 @@ pub(crate) mod far_graze_rows;
 #[cfg(test)]
 mod found_meeting_rows;
 #[cfg(test)]
+mod joint_rows;
+#[cfg(test)]
 mod ladder_rows;
 #[cfg(test)]
 mod leaning_pair_rows;

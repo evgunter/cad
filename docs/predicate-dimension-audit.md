@@ -1823,8 +1823,9 @@ Flagged, NOT fixed here (dispositions):
 
 - **F35** (added by ONECOPY's choose-door unit)
   `curve_pair_walk_polish_step` — `geom-brep/src/curve_pair/walk.rs`
-  `step_taken`: whether a Gauss–Newton step that moves the polished point
-  `moved` metres is kept, against `16·slack`, sixteen times the most the
+  `step_taken`: whether a step that moves the polished point `moved`
+  metres is kept (the Gauss–Newton step, and where that is dropped the
+  least-norm one along the tangents), against `16·slack`, sixteen times the most the
   polished point can lie from where it started. A step kept or dropped
   picks between two sound points, and what keeps it off the logged
   doors is that **no reader can rest on the pick**:
@@ -1851,8 +1852,10 @@ Flagged, NOT fixed here (dispositions):
     kept), over the `geom-brep` and `topo` suites: `step_taken` is read
     31,304 times at `f64`, which keeps 25,997 steps and drops 5,305 (one
     of them a tie), and twice at `Interval`, which keeps one and drops
-    one, a tie. A dropped step ends the polish (`polish::pair`): the
-    iterate has not moved, so the next step would be the same one.
+    one, a tie. That was with the Gauss–Newton step alone, before the
+    least-norm one was tried after it. Where both are dropped the polish
+    ends (`polish::pair_held`): the iterate has not moved, so the next
+    steps would be the same.
     `editor-core`'s suite reaches no polish step. The move changes no
     outcome those suites reach; it is argued on the tie's soundness,
     which

@@ -57,11 +57,14 @@ pub(super) type Hold<T> = Option<(T, T)>;
 /// metres it moves the pair (read at `T` at the iterate): the pair. A
 /// step whose value is a point is taken at `T`; one that is an enclosure
 /// moves the iterate by its middle, and the search is `f64` structure
-/// from there on (module docs). Where the normal system is singular
-/// (parallel tangents) the step is the least-norm one along the common
-/// tangent ([`least_norm`]); a step with no finite bracket even so, or
-/// one `keep` refuses, ends the search where it stands: the iterate has
-/// not moved, so the next step would be the same one. A closed-form
+/// from there on (module docs). **Where the normal system is singular, or
+/// so near it that `keep` refuses its step, the step is the least-norm one
+/// along the tangents** ([`least_norm`]), held to the same `keep`: at a
+/// joint whose curves run on into each other the tangents' angle is a
+/// rounding's or a few, and the step such a system gives is a gap over
+/// that angle, metres long. Neither step moves the pair where neither has
+/// a finite bracket `keep` accepts, and the search ends where it stands:
+/// the next would be the same. A closed-form
 /// pose's polish (`Polish::closest`) reaches a singular system only at an
 /// enclosing scalar, where `nn` straddles zero at rounding: it starts at
 /// a crossing of the other carrier's plane, where a line is never
@@ -87,16 +90,11 @@ pub(super) fn pair_held<T: Decide>(
         let (w, n) = (pb - pa, da.cross(db));
         let nn = n.dot(n);
         let (ds, dt) = (w.cross(db).dot(n) / nn, w.cross(da).dot(n) / nn);
-        let (ds, dt) = if mid(ds).is_some() && mid(dt).is_some() {
-            (ds, dt)
-        } else {
-            least_norm(w, da, db)
-        };
         // A side whose step would leave its run is held at the run's end,
         // and the other side steps alone against it: projected
         // Gauss–Newton, so a pair closing on a held end is not left
         // halving the gap on the free side.
-        let (ds, dt) = match (outside(s + ds, hold_a), outside(t + dt, hold_b)) {
+        let held = |(ds, dt): (T, T)| match (outside(s + ds, hold_a), outside(t + dt, hold_b)) {
             (true, false) => {
                 let s1 = clamp(s + ds, hold_a);
                 (s1 - s, (a(s1).0 - pb).dot(db) / db.dot(db))
@@ -107,13 +105,19 @@ pub(super) fn pair_held<T: Decide>(
             }
             _ => (ds, dt),
         };
-        let moved = da.norm() * ds.abs() + db.norm() * dt.abs();
-        let (Some(ms), Some(mt)) = (mid(ds), mid(dt)) else {
+        let finite = |&(ds, dt): &(T, T)| Some((mid(ds)?, mid(dt)?));
+        let taken = core::iter::once((ds, dt))
+            .chain(core::iter::once_with(|| least_norm(w, da, db)))
+            .filter(|step| finite(step).is_some())
+            .map(held)
+            .find_map(|step| {
+                let (ds, dt) = step;
+                let middle = finite(&step)?;
+                keep(da.norm() * ds.abs() + db.norm() * dt.abs()).then_some((step, middle))
+            });
+        let Some(((ds, dt), (ms, mt))) = taken else {
             break;
         };
-        if !keep(moved) {
-            break;
-        }
         structure |= !(is_point(ds) && is_point(dt) && is_point(s) && is_point(t));
         if structure {
             let (Some(s0), Some(t0)) = (mid(s), mid(t)) else {
@@ -128,7 +132,47 @@ pub(super) fn pair_held<T: Decide>(
         }
         (s, t) = (clamp(s, hold_a), clamp(t, hold_b));
     }
+    #[cfg(test)]
+    let (s, t) = (wild::drawn(s, hold_a), wild::drawn(t, hold_b));
     (s, t)
+}
+
+/// **Every held polish answering a place drawn at random**, on a test
+/// thread that asks for it: what a reader concludes at a wild place
+/// (`super::joint_rows`). `cfg(test)` compiles it out of every other build.
+#[cfg(test)]
+pub(super) mod wild {
+    use core::cell::RefCell;
+
+    use geom_core::Decide;
+    use test_utils::fuzz::Rng;
+
+    use super::Hold;
+
+    std::thread_local! {
+        static DRAWS: RefCell<Option<Rng>> = const { RefCell::new(None) };
+    }
+
+    /// `f`, every held polish on this thread wild, drawn from `seed`.
+    pub(in super::super) fn during<R>(seed: u64, f: impl FnOnce() -> R) -> R {
+        DRAWS.set(Some(Rng::from_seed(seed)));
+        let out = f();
+        DRAWS.set(None);
+        out
+    }
+
+    /// `x`, or where the thread draws and `hold` holds it a place on that
+    /// run: either end once in four, else anywhere along it.
+    pub(super) fn drawn<T: Decide>(x: T, hold: Hold<T>) -> T {
+        DRAWS.with_borrow_mut(|draws| match (draws, hold) {
+            (Some(rng), Some((lo, hi))) => match rng.below(8) {
+                0 => lo,
+                1 => hi,
+                _ => lo + (hi - lo) * T::from_f64(rng.range(0.0, 1.0)),
+            },
+            _ => x,
+        })
+    }
 }
 
 /// Whether `x` reaches past the run `hold` holds it to, read on
@@ -147,7 +191,8 @@ fn outside<T: Decide>(x: T, hold: Hold<T>) -> bool {
     }
 }
 
-/// **The least-norm step where the tangents are parallel**: the step
+/// **The least-norm step along parallel tangents**, or nearly parallel
+/// ones: the step
 /// `(ds, dt)` of least length with `da·ds − db·dt = û(û·w)`, `û` along
 /// `da`, which is Gauss–Newton's where its normal system is singular.
 /// It moves the pair along the common tangent to close the gap's part

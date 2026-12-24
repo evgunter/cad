@@ -311,15 +311,17 @@ fn surely<N: geom_core::decision::Names, T: Decide>(
 /// Whether a polish step that moves its point `moved` metres is taken:
 /// while it moves less than `16·slack`, sixteen times the most the
 /// polished point can lie from where it started, so a step that runs off
-/// along the carrier is dropped. A polished parameter is read, never
+/// along the carrier is dropped, and the polish tries its other step
+/// (`polish::pair_held`). A polished parameter is read, never
 /// trusted, so the bound can lose a meeting's foot but never invent one.
 ///
 /// A heuristic's choice ([`geom_core::k_stats::choose`], ledger row F35),
 /// not a `<`, because an enclosure that straddles it is neither taken nor
 /// dropped by a `<`. **At a tie the step is dropped**: sound for the
-/// reason above. A dropped step leaves the point unpolished, and the
-/// window read at it (module docs) prunes only where its premise is proved,
-/// so an unproved premise escalates the Off rather than losing a meeting.
+/// reason above. A point both steps are dropped at is left where it
+/// stands, and the window read at it (module docs) prunes only where its
+/// premise is proved, so an unproved premise escalates the Off rather than
+/// losing a meeting.
 fn step_taken<T: Decide>(moved: T, slack: T) -> bool {
     match choose(
         PairWalkRead::PolishStep,

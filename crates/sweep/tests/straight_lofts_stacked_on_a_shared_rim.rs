@@ -109,6 +109,38 @@ fn two_square_lofts_stacked_almost_smoothly_unite() {
     stacked("almost smooth", (&low, l), (&high, h));
 }
 
+/// The walls run on into one another smoothly but for `d` of the upper
+/// loft's middle half-width, from nothing through a rounding to a hundredth
+/// of ε. The corner edges of the two then meet at the rim's vertices at an
+/// angle no reading tells from none, and each op reads them there alike: a
+/// difference is what it is taken from, and nothing is common. The union
+/// reads the same meetings, and is not refused at one.
+#[test]
+fn square_lofts_a_rounding_off_smooth_meet_at_the_rim_alone() {
+    let low = loft([1.0, 1.2, 1.0], [0.0, 0.5, 1.0]);
+    let hair = 1e-2 * tol().eps();
+    for d in [0.0, 1e-16, -1e-16, 1e-15, -1e-15, hair, -hair] {
+        let high = loft([1.0, 0.8 + d, 1.0], [1.0, 1.5, 2.0]);
+        let (l, h) = (barrel_volume(0.2), barrel_volume(d - 0.2));
+        for (order, a, b, va) in [("low, high", &low, &high, l), ("high, low", &high, &low, h)] {
+            let what = |op| format!("{op} of {order} at {d:e}");
+            holds(&what("difference"), topo::subtract(a, b, tol()), 6, va);
+            let common = topo::intersect(a, b, tol());
+            assert!(
+                matches!(common, Ok(BooleanResult::Empty)),
+                "{}: {common:?}",
+                what("intersection")
+            );
+            let union = topo::union(a, b, tol());
+            assert!(
+                !matches!(union, Err(BooleanError::CurvedPierceEscalated { .. })),
+                "{}: {union:?}",
+                what("union")
+            );
+        }
+    }
+}
+
 /// The upper loft's section at the rim is wider by 100 ε, so no wall's row
 /// is within ε of the other's: every op refuses, in both orders.
 #[test]

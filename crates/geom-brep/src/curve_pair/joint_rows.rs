@@ -1,0 +1,221 @@
+//! **Two splines that run on into each other at a joint** ([`super::meet`]):
+//! the corner edges of two lofts stacked on one rim, which share the rim's
+//! vertex and part there at an angle `Δ` from nothing up. The walk stops at
+//! the pieces beside the joint, whose polish meets tangents parallel to
+//! about `Δ` ([`super::polish::pair_held`]): its Gauss–Newton step is a gap
+//! over that angle, and the least-norm step is the one that reaches the
+//! joint.
+//!
+//! Beside them, the same curves where the joint is no meeting (they pass
+//! beside each other, or cross short of it at a small angle), and every
+//! pose read again from polished places drawn at random: **a polished place
+//! proposes and never decides**, so a wild one leaves a refusal, or the
+//! meetings the pair has.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+test_utils::gated_to![
+    "crates/geom-brep/src/curve_pair/polish.rs",
+    "crates/geom-brep/src/curve_pair/walk.rs",
+    "crates/geom-brep/src/curve_pair.rs",
+];
+
+use geom::{Curve3, NurbsCurve3};
+use geom_core::spline::KnotVector;
+use geom_core::{Band, Point3, Tol};
+
+use super::{Hit, MeetRefusal, Meetings, Span, SpanEnd, meet, polish};
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
+
+/// The band's zero, `ε`.
+fn eps() -> f64 {
+    band().zero()
+}
+
+/// The quadratic of three control points over `[0, 1]`.
+fn quadratic(net: [[f64; 3]; 3]) -> Curve3<f64> {
+    Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            net.map(|[x, y, z]| Point3::new(x, y, z)).to_vec(),
+            vec![1.0; 3],
+        )
+        .unwrap(),
+    ))
+}
+
+/// The lower corner edge: from `(1, 1, 0)` out and back to `(1, 1, 1)`,
+/// where it leans in at a slope of `0.8` along each wall.
+fn lower() -> [[f64; 3]; 3] {
+    [[1.0, 1.0, 0.0], [1.4, 1.4, 0.5], [1.0, 1.0, 1.0]]
+}
+
+/// The upper corner edge: from `(1, 1, 1)`, leaning in at `0.8 − Δ` along
+/// each wall, back to `(1, 1, 2)`.
+fn upper(delta: f64) -> [[f64; 3]; 3] {
+    let mid = 0.6 + 0.5 * delta;
+    [[1.0, 1.0, 1.0], [mid, mid, 1.5], [1.0, 1.0, 2.0]]
+}
+
+fn moved(net: [[f64; 3]; 3], by: [f64; 3]) -> [[f64; 3]; 3] {
+    net.map(|p| core::array::from_fn(|k| p[k] + by[k]))
+}
+
+fn reversed([p, q, r]: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    [r, q, p]
+}
+
+type Met = Result<Meetings<f64>, MeetRefusal<f64>>;
+
+/// `meet` of the two over the whole of each.
+fn read(a: &Curve3<f64>, b: &Curve3<f64>) -> Met {
+    meet(&Span::new(a, (0.0, 1.0)), &Span::new(b, (0.0, 1.0)), band())
+}
+
+/// Every angle the joint is read at, in slope along a wall.
+fn angles() -> impl Iterator<Item = f64> {
+    [
+        0.0, 4e-16, 4e-15, 4e-14, 4e-13, 4e-12, 4e-11, 4e-10, 4e-9, 4e-7, 4e-5, 4e-3,
+    ]
+    .into_iter()
+    .flat_map(|d| [d, -d])
+}
+
+/// The two hits of every meeting.
+fn hits(met: &Meetings<f64>) -> Vec<(Hit<f64>, Hit<f64>)> {
+    met.points.iter().map(|m| (m.on_a, m.on_b)).collect()
+}
+
+/// **A joint is one meeting, at the vertex, whatever the angle there**: in
+/// either order, and with either curve run the other way. Red at every
+/// angle a rounding opens where the search ends at a refused Gauss–Newton
+/// step: only the exactly parallel joint takes the least-norm one.
+#[test]
+fn two_curves_running_on_into_each_other_meet_once_at_the_joint() {
+    use SpanEnd::{Start, Stop};
+    for delta in angles() {
+        let nets = [
+            (lower(), Stop, upper(delta), Start),
+            (reversed(lower()), Start, upper(delta), Start),
+            (lower(), Stop, reversed(upper(delta)), Stop),
+        ];
+        for (a, at_a, b, at_b) in nets {
+            let (ca, cb) = (quadratic(a), quadratic(b));
+            for (met, want) in [
+                (read(&ca, &cb), (Hit::End(at_a), Hit::End(at_b))),
+                (read(&cb, &ca), (Hit::End(at_b), Hit::End(at_a))),
+            ] {
+                let met = met.unwrap_or_else(|e| panic!("Δ = {delta:e}, {want:?}: {e:?}"));
+                assert_eq!(hits(&met), [want], "Δ = {delta:e}");
+            }
+        }
+    }
+}
+
+/// **A joint the curves miss is no meeting**: the upper curve moved
+/// sideways, square to both, by a hundred ε and by a thousandth. The
+/// least-norm step takes the pair to the two ends, whose own gap is what is
+/// read there.
+#[test]
+fn two_curves_running_past_each_other_do_not_meet_at_the_ends() {
+    for delta in angles() {
+        for off in [100.0 * eps(), 1e-3] {
+            let side = off * core::f64::consts::FRAC_1_SQRT_2;
+            let (a, b) = (
+                quadratic(lower()),
+                quadratic(moved(upper(delta), [side, -side, 0.0])),
+            );
+            for met in [read(&a, &b), read(&b, &a)] {
+                let met = met.unwrap_or_else(|e| panic!("Δ = {delta:e}, {off:e} apart: {e:?}"));
+                assert_eq!(hits(&met), [], "Δ = {delta:e}, {off:e} apart");
+            }
+        }
+    }
+}
+
+/// `a` up the `z` axis to `z = 1`, and `b` from `z = 1 − 2h` up, crossing
+/// the axis at `z = 1 − h` so far off square that it stands `off` from
+/// `a`'s end there, `h = 0.01`.
+fn crossing_short_of_the_end(off: f64) -> (Curve3<f64>, Curve3<f64>) {
+    let h = 0.01;
+    let straight =
+        |p: [f64; 3], q: [f64; 3]| quadratic([p, core::array::from_fn(|k| 0.5 * (p[k] + q[k])), q]);
+    let at = |z: f64| [off * (z - 1.0 + h) / h, 0.0, z];
+    (
+        straight([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+        straight(at(1.0 - 2.0 * h), at(2.0)),
+    )
+}
+
+/// **A crossing at a small angle near an end is not the end's**: where the
+/// curves stand a hundred ε or more apart at the end, a meeting is inside
+/// both. A pose may refuse: the walk's budget runs out on some.
+#[test]
+fn a_crossing_at_a_small_angle_near_an_end_is_never_the_ends() {
+    for off in [100.0 * eps(), 1e4 * eps()] {
+        let (a, b) = crossing_short_of_the_end(off);
+        for met in [read(&a, &b), read(&b, &a)].into_iter().flatten() {
+            assert!(
+                matches!(hits(&met)[..], [(Hit::On { .. }, Hit::On { .. })]),
+                "{off:e} off at the end: {:?}",
+                hits(&met)
+            );
+        }
+    }
+}
+
+/// **A polished place proposes and never decides**: with every held polish
+/// answering a place drawn at random from its runs, their ends among them,
+/// each pose of this file reads the meetings it has or refuses. A place is
+/// where the pair is read (`super::walk::read_polished`): its window, its
+/// gap and each end's are read there again, so what a bad one costs is an
+/// answer.
+#[test]
+fn a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings() {
+    let mut poses: Vec<(String, Curve3<f64>, Curve3<f64>)> = Vec::new();
+    for delta in angles() {
+        poses.push((
+            format!("the joint at {delta:e}"),
+            quadratic(lower()),
+            quadratic(upper(delta)),
+        ));
+        for off in [100.0 * eps(), 1e-3] {
+            let side = off * core::f64::consts::FRAC_1_SQRT_2;
+            poses.push((
+                format!("the joint at {delta:e} missed by {off:e}"),
+                quadratic(lower()),
+                quadratic(moved(upper(delta), [side, -side, 0.0])),
+            ));
+        }
+    }
+    for off in [100.0 * eps(), 1e4 * eps(), 1e-2] {
+        let (a, b) = crossing_short_of_the_end(off);
+        poses.push((format!("a crossing {off:e} off at the end"), a, b));
+    }
+    let (mut answered, mut refused) = (0, 0);
+    for (k, (label, a, b)) in poses.iter().enumerate() {
+        let Ok(own) = read(a, b) else { continue };
+        for draw in 0..8 {
+            let seed = (8 * k as u64 + draw + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            let Ok(met) = polish::wild::during(seed, || read(a, b)) else {
+                refused += 1;
+                continue;
+            };
+            answered += 1;
+            let same = met.points.len() == own.points.len()
+                && met.points.iter().zip(&own.points).all(|(m, n)| {
+                    m.point.distance(n.point) <= band().escalate()
+                        && matches!(m.on_a, Hit::End(_)) == matches!(n.on_a, Hit::End(_))
+                        && matches!(m.on_b, Hit::End(_)) == matches!(n.on_b, Hit::End(_))
+                });
+            assert!(same, "{label}, draw {draw}: {met:?} against {own:?}");
+        }
+    }
+    assert!(
+        refused > 0 && answered > 0,
+        "the draws reach both: {answered} answered, {refused} refused"
+    );
+}
