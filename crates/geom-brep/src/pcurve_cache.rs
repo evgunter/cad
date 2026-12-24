@@ -13687,12 +13687,12 @@ pub enum IsoFamilyRefusal {
     Image(PcurveCertifyError),
     /// The cylinder arm's class reading was in the band
     /// (`ChartClass::RadialMoving`): a ruling or a moving carrier,
-    /// undecided; or a conic round it is level or not
+    /// undecided; or it was whether a conic round it is level
     /// (`ChartClass::CylinderAxial`). The mint takes the general form
-    /// there (D3), which lies on no family, so the family is the question. Its sentence is the
-    /// question ([`ISO_FAMILY_CLAUSE`]) and the payload, with no ending;
-    /// the join, which holds it, reads the escalation and writes its own
-    /// sentence on the same clause.
+    /// there (D3), which lies on no family, so the family is the
+    /// question. Its sentence is the question ([`ISO_FAMILY_CLAUSE`]) and
+    /// the payload, with no ending; the join, which holds it, reads the
+    /// escalation and writes its own sentence on the same clause.
     Undecided(Indeterminate),
 }
 
@@ -14975,8 +14975,8 @@ enum Axial {
 /// on a frame turned off the axes a rim's are a rounding off zero: a
 /// point at `f64`, an enclosure at `Interval`. The dropped drift is at
 /// most half of ε, so the envelope that is charged it keeps the other half
-/// for the image's own rounding, and check 4 charges it to the envelope's `Drift`
-/// ([`Axial::Dropped`]).
+/// for the image's own rounding, and check 4 charges it to the envelope's
+/// `Drift` ([`Axial::Dropped`]).
 ///
 /// # Errors
 ///
@@ -21222,6 +21222,15 @@ mod cylinder_rim_rows {
             "at f64 an amplitude past the band is kept"
         );
         let eps = Tol::witness().eps();
+        assert_eq!(
+            read(0.49 * eps, 0.0_f64).0.ok(),
+            Some((0.0, 0.0, Axial::Dropped)),
+            "a drift under half of ε is dropped"
+        );
+        assert!(
+            read(0.51 * eps, 0.0_f64).0.is_err(),
+            "one past it would leave the image's own rounding less than half"
+        );
         assert!(
             read(3.0 * eps, 0.0_f64).0.is_err(),
             "at f64 an amplitude in band is the question"

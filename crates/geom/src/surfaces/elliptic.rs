@@ -15,9 +15,9 @@
 //! [`Surface::over_ellipse`] is the door, and the same door is spelled for
 //! a wall stated by what sweeps it: [`Surface::swept_from_conic`], a conic
 //! and a direction, and [`Surface::swept_from_circle`], a circle and its
-//! lean, whose section is known without being read back. Circular against elliptic is a
-//! choice of form for one wall (`[verdicts.consumers]`), so it never
-//! refuses for being near.
+//! lean, whose section is known without being read back. Circular against
+//! elliptic is a choice of form for one wall (`[verdicts.consumers]`), so
+//! it never refuses for being near.
 
 use geom_core::k_stats::decide;
 use geom_core::lift::{Lift, TryLift};
@@ -265,10 +265,11 @@ impl<T: Decide> Surface<T> {
     /// and `Q` their squares and `R` their product, its semi-axes sum to
     /// `√(P + Q + 2D)`, `D` the area they span over `π`, and differ by
     /// `√((P − Q)² + 4R²)` over that sum: with how far the conic rises along
-    /// the wall, what the form is decided on, with no direction read. Only a wall stored as an ellipse's reads its
-    /// principal directions, whose angle is defined wherever the two are
-    /// apart. A round one's `u_ref` is the first semi-diameter's shadow,
-    /// which means nothing beyond being a direction of it.
+    /// the wall, what the form is decided on, with no direction read. Only a
+    /// wall stored as an ellipse's reads its principal directions, whose
+    /// angle is defined wherever the two are apart. A round one's `u_ref` is
+    /// the first semi-diameter's shadow, which means nothing beyond being a
+    /// direction of it.
     ///
     /// # Errors
     ///
@@ -351,8 +352,9 @@ impl<T: Decide> Surface<T> {
     ///
     /// With `N = √(1 + |lean|²)` the section's semi-axes are `radius`,
     /// square to the lean, and `radius/N` along it, and the circle rises by
-    /// `|lean|` of the second. Each frame is
-    /// `circle` turned by its own axes, so it is as rigid as `circle` is:
+    /// `|lean|` of the second. Each frame is `circle` turned by its own
+    /// axes, so it is as rigid as `circle` is:
+    ///
     /// - the round wall keeps `u_ref` over `circle`'s `u`, its azimuth `0`
     ///   the ruling through the circle's start; a zero lean turns nothing,
     ///   and the wall is the cylinder about `circle` of `radius`;
@@ -514,6 +516,76 @@ mod tests {
                 Err(NotARadius::NotPositive(_))
             ));
         }
+    }
+
+    /// **A leaned circle's wall is the one the general door sweeps**: at any
+    /// lean and turn, a point of either is on the other, their axes agree and
+    /// so do their forms, which part where the circle's rise along the wall
+    /// passes half of ε and not where the section stops being round. An
+    /// upright circle's wall is the cylinder about it, bit for bit.
+    ///
+    /// Mutants: the form read off the semi-axes alone; the lean's two spins
+    /// run in the other order, which leaves `u_ref` off the start's ruling.
+    #[test]
+    fn a_leaned_circle_sweeps_the_general_doors_wall() {
+        let half = 0.5 * band().zero();
+        let radius = 1.5;
+        let motion = geom_core::RigidMotion::rotation(geom_core::UnitVec3::exact_x(), 0.7)
+            .unwrap()
+            .with_origin(Point3::new(0.3, -2.0, 5.0));
+        let placed = Frame::of_motion(&motion);
+        let circle = Curve3::Circle(crate::Circle::new(placed, geom_core::Size::fixture(radius)));
+        for (lean, round) in [
+            (0.0, true),
+            (0.9 * half / radius, true),
+            (1.1 * half / radius, false),
+            (1e-5, false),
+            (0.4, false),
+            (7.0, false),
+        ] {
+            for turn in [0.0, 1.0, 2.5, -1.2] {
+                let at = geom_core::Vec2::new(lean * f64::cos(turn), lean * f64::sin(turn));
+                let wall = Surface::swept_from_circle(motion, radius, at, SizeRole::Given, band())
+                    .unwrap();
+                let along = placed.axis() + placed.u_ref() * at.x + placed.v_ref() * at.y;
+                let along = geom_core::UnitVec3::stated(along.normalize()).unwrap();
+                let conic = circle.conic().unwrap();
+                let general =
+                    Surface::swept_from_conic(conic, along, SizeRole::Given, band()).unwrap();
+                let what = format!("lean {lean}, turn {turn}");
+                assert_eq!(elliptic(&wall).is_none(), round, "{what}: the form");
+                assert_eq!(wall.kind(), general.kind(), "{what}: one form");
+                let f = general.frame().unwrap();
+                let (a, b) = match &general {
+                    Surface::Cylinder { radius, .. } => (radius.get(), radius.get()),
+                    s => elliptic(s).unwrap(),
+                };
+                for i in 0..16 {
+                    let t = f64::from(i) * 0.4;
+                    let q = wall.eval(t, 0.3 * t) - f.origin();
+                    let off = (q.dot(f.u_ref()) / a).hypot(q.dot(f.v_ref()) / b) - 1.0;
+                    assert!(off.abs() < 1e-13, "{what}: off the general wall by {off:e}");
+                }
+                if round {
+                    let start = placed.u_ref() - along.get() * placed.u_ref().dot(along.get());
+                    let u = wall.frame().unwrap().u_ref();
+                    assert!(u.cross(start).norm() < 1e-15, "{what}: the start's ruling");
+                }
+            }
+        }
+        let upright = Surface::swept_from_circle(
+            motion,
+            radius,
+            geom_core::Vec2::zero(),
+            SizeRole::Given,
+            band(),
+        )
+        .unwrap();
+        let about = Surface::Cylinder {
+            frame: placed,
+            radius: crate::Radius::fixture(radius, Tol::witness()),
+        };
+        assert_eq!(format!("{upright:?}"), format!("{about:?}"));
     }
 
     /// **A circle swept at a lean seeded at zero** is round at the value,

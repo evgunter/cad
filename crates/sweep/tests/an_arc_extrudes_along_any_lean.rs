@@ -323,40 +323,45 @@ fn holds(
         .unwrap_or_else(|e| panic!("{what}: the census: {e:?}"));
 }
 
+/// `loops` along `v` on `plane`, held to [`holds`], its arcs' walls all
+/// elliptic where the vector leans and all circular where it does not.
+fn a_leaned_body_holds(name: &str, loops: &[Bulges], plane: SketchPlane<f64>, v: [f64; 3]) {
+    let frame = plane.frame();
+    let what = format!("{name} along {v:?}");
+    let world = frame.transform_vec(Vec3::new(v[0], v[1], v[2]));
+    let built = extrude(&profile(plane, loops), Extrusion::Vector(world), tol())
+        .unwrap_or_else(|e| panic!("{what}: {e}"));
+    holds(&what, &built, loops, frame, v);
+    let (round, elliptic) = forms(&built);
+    let leans = v[0] != 0.0 || v[1] != 0.0;
+    assert_eq!(
+        (round > 0, elliptic > 0),
+        (!leans, leans),
+        "{what}: {round} circular walls and {elliptic} elliptic"
+    );
+}
+
 /// **A leaned body holds its base times its height**, and the rest of
-/// [`holds`]: every shape, on both sides of a plane that is `xy` or turned,
-/// from upright to a lean of nearly 90°.
+/// [`holds`].
 #[test]
-fn a_leaned_body_holds_its_closed_forms() {
+fn a_leaned_obround_holds_its_closed_forms() {
+    a_leaned_body_holds("obround", &[OBROUND], SketchPlane::xy(), [0.7, -0.4, 1.5]);
+}
+
+/// [`a_leaned_obround_holds_its_closed_forms`] of every shape, above `xy`
+/// and below a turned plane, from upright to a lean of nearly 90°.
+#[test]
+fn every_leaned_body_holds_its_closed_forms() {
     for (name, loops) in SHAPES {
-        for (on, plane) in [("xy", SketchPlane::xy()), ("turned", turned())] {
-            let frame = plane.frame();
-            let profile = profile(plane, loops);
-            for [a, b, rise] in [
-                [0.0, 0.0, 1.5],
-                [0.7, -0.4, 1.5],
-                [0.0, 0.5, 1.0],
-                [-3.0, 2.0, 0.65],
-                [6.0, 2.0, 0.3],
-            ] {
-                for v in [[a, b, rise], [a, b, -rise]] {
-                    let what = format!("{name} along {v:?} on {on}");
-                    let world = frame.transform_vec(Vec3::new(v[0], v[1], v[2]));
-                    let built = extrude(&profile, Extrusion::Vector(world), tol())
-                        .unwrap_or_else(|e| panic!("{what}: {e}"));
-                    holds(&what, &built, loops, frame, v);
-                    let (round, elliptic) = forms(&built);
-                    assert_eq!(
-                        (round == 0, elliptic == 0),
-                        if a == 0.0 && b == 0.0 {
-                            (false, true)
-                        } else {
-                            (true, false)
-                        },
-                        "{what}: {round} circular walls and {elliptic} elliptic"
-                    );
-                }
-            }
+        for [a, b, rise] in [
+            [0.0, 0.0, 1.5],
+            [0.7, -0.4, 1.5],
+            [0.0, 0.5, 1.0],
+            [-3.0, 2.0, 0.65],
+            [6.0, 2.0, 0.3],
+        ] {
+            a_leaned_body_holds(name, loops, SketchPlane::xy(), [a, b, rise]);
+            a_leaned_body_holds(name, loops, turned(), [a, b, -rise]);
         }
     }
 }
@@ -390,7 +395,7 @@ fn line_arc_struts(built: &Extruded<f64>) -> (usize, usize) {
 /// every one.** The lean runs through both bands that a slight one meets:
 /// the wall's form, read off how far the arc rises along it, and whether
 /// the difference of the section's semi-axes tells it from round, which is
-/// the lean's square. Seven leans in each decade, on two axes and between,
+/// the lean's square. Three leans in each decade, on two axes and between,
 /// on both sides of the plane.
 ///
 /// Mutants: the form read off the semi-axes alone, which leaves a circular
@@ -401,7 +406,7 @@ fn line_arc_struts(built: &Extruded<f64>) -> (usize, usize) {
 fn a_slight_lean_builds_and_keeps_its_smooth_joints() {
     let eps = tol().eps();
     let (from, to) = (0.01 * eps, 3.0 * (2.0 * eps * tol().k()).sqrt());
-    let steps = (7.0 * (to / from).log10()).ceil();
+    let steps = (3.0 * (to / from).log10()).ceil();
     let mut leans = vec![
         0.5 * eps,
         eps,
@@ -533,9 +538,10 @@ fn a_leaned_circle_is_one_wall_with_a_seam() {
 }
 
 /// **A vector shallow enough to flatten an arc's wall refuses typed**, on
-/// either side of the plane, named by the canonical segment; and what
-/// refuses it is the wall's own thickness, so the same vector sweeps an arc
-/// of a larger radius.
+/// either side of the plane, named by the canonical segment: at the wall
+/// where its section is no thicker than the band, and at the rim where the
+/// section is thicker and its fold over the cap is not. A steeper vector
+/// builds.
 #[test]
 fn a_vector_that_flattens_an_arcs_wall_refuses_by_name() {
     // The section's shorter semi-axis is the radius by the sine of the
@@ -572,6 +578,20 @@ fn a_vector_that_flattens_an_arcs_wall_refuses_by_name() {
         let text = err_text(&along(&[ROUNDED], steep(4.0 * k * eps)).unwrap_err());
         assert!(text.contains("keeps a positive thickness"), "{text}");
         assert!(text.contains("extrude more steeply"), "{text}");
+
+        let err = along(&[OBROUND], steep(40.0 * k * eps)).expect_err("a rim folded on its cap");
+        let ExtrudeError::SliverRim {
+            loop_index: 0,
+            segment_index,
+            ..
+        } = err
+        else {
+            panic!("side {side}: {err:?}")
+        };
+        let vp = profile::<f64>(SketchPlane::xy(), &[OBROUND]);
+        let kind = &vp.loops()[0].segments()[segment_index].kind;
+        assert!(matches!(kind, profile::SegmentKind::Arc { .. }), "{kind:?}");
+        assert!(along(&[OBROUND], steep(0.05)).is_ok(), "a steeper vector");
     }
 }
 

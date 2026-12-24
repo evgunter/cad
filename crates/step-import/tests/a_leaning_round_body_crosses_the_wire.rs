@@ -27,7 +27,9 @@ fn loop_of(corners: &[(f64, f64, f64)]) -> ProfileLoop<f64> {
 
 fn along(loops: Vec<ProfileLoop<f64>>, v: Vec3<f64>) -> AtRestBody<f64> {
     let tol = Tol::witness();
-    let profile = Profile::new(SketchPlane::xy(), loops).validate(tol).unwrap();
+    let profile = Profile::new(SketchPlane::xy(), loops)
+        .validate(tol)
+        .unwrap();
     extrude(&profile, Extrusion::Vector(v), tol)
         .unwrap_or_else(|e| panic!("along {v:?}: {e}"))
         .body
@@ -71,14 +73,15 @@ fn measures(body: &AtRestBody<f64>) -> [(f64, f64); 2] {
 /// A wall that is elliptic by a lean of a few ε has a section round past any
 /// rounding, which the file cannot tell from a circular cylinder's but by
 /// its entity: it reads back elliptic, or its rims, tilted by the lean, are
-/// on no wall.
+/// on no wall. A wall that a lesser lean leaves circular may refuse
+/// (`work/importgate/a-round-body-leaned-by-less-than-the-band-refuses-to-re-import-as-ambiguous.md`).
 ///
 /// Mutant: an extruded ellipse imported by the kernel's reading of its form.
 #[test]
 fn a_leaned_bored_obround_round_trips_and_meshes() {
     let tol = Tol::witness();
     let base = 2.0 + PI * 0.25 - PI * 0.04;
-    for lean in [3.0 * tol.eps(), 30.0 * tol.eps(), 1e-4, 0.03, 0.7, 4.0] {
+    for lean in [12.0 * tol.eps(), 1e-4, 0.03, 0.7, 4.0] {
         for (c, s, rise) in [(0.6, 0.8, 1.5), (0.0, -1.0, -1.5)] {
             let what = format!("leaned {lean} toward ({c}, {s}), rise {rise}");
             let obround = loop_of(&[
@@ -90,12 +93,10 @@ fn a_leaned_bored_obround_round_trips_and_meshes() {
             let bore = loop_of(&[(0.7, 0.1, 1.0), (0.3, 0.1, 1.0)]);
             let v = Vec3::new(lean * c, lean * s, rise);
             let built = along(vec![obround, bore], v);
-            // The bore's lesser radius may keep it circular beside the ends.
-            let (elliptic, circular) = round_faces(&built);
-            assert!(elliptic >= 2 && elliptic + circular == 4, "{what}");
+            assert_eq!(round_faces(&built), (4, 0), "{what}");
 
             let back = through_the_wire(&built).unwrap_or_else(|e| panic!("{what}: {e}"));
-            assert_eq!(round_faces(&back), (elliptic, circular), "{what}: walls");
+            assert_eq!(round_faces(&back), (4, 0), "{what}: walls");
             let volume = (base * 1.5, 0.0);
             let ((built_v, built_a), (back_v, back_a)) = {
                 let ([v, a], [w, b]) = (measures(&built), measures(&back));
