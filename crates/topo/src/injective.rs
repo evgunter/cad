@@ -5343,7 +5343,7 @@ fn unit_chart(w: [Interval; 2]) -> [Interval; 2] {
 /// unit directions `of`, over its length, where it is decided to stand on
 /// the face side of both edges, whose `normals` point into the face; `None`
 /// where it is not. Each is a side read by sign
-/// ([`enclosure_sign_as`]) at `SELF_INTERSECTION_CORNER`, the edge touching
+/// ([`enclosure_sign_as`]) at `InjectiveRead::Corner`, the edge touching
 /// the line along the ray at the vertex alone.
 fn ray_between(of: [[Interval; 2]; 2], normals: [[Interval; 2]; 2]) -> Option<[Interval; 2]> {
     let [p, q] = of.map(unit_chart);
@@ -5352,7 +5352,7 @@ fn ray_between(of: [[Interval; 2]; 2], normals: [[Interval; 2]; 2]) -> Option<[I
         .iter()
         .all(|&n| {
             let n = unit_chart(n);
-            enclosure_sign_as(ray[0] * n[0] + ray[1] * n[1], SELF_INTERSECTION_CORNER)
+            enclosure_sign_as(ray[0] * n[0] + ray[1] * n[1], InjectiveRead::Corner)
                 == Some(Sign::Positive)
         })
         .then(|| unit_chart(ray))
@@ -18149,7 +18149,7 @@ impl CutArm {
     fn convex(&self, other: &Self, band: Band) -> bool {
         let sine = self.into[0] * other.away[0] + self.into[1] * other.away[1];
         let chord = self.chord.min(other.chord);
-        interval_sign_as(sine * chord, SELF_INTERSECTION_CORNER, band) == Some(Sign::Positive)
+        interval_sign_as(sine * chord, InjectiveRead::Corner, band) == Some(Sign::Positive)
     }
 
     /// Moves this edge's corner back along its tangent until its cut ray is
