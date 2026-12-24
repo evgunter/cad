@@ -18882,10 +18882,7 @@ mod tests {
         );
         // Read at both, the wedge refuses with the straddle.
         let refused = wedge_holds(n, a, b, d, band).expect_err("the readings disagree");
-        assert_eq!(
-            refused.predicate,
-            Some(AtRestRead::PinchCornerStraddle.erased())
-        );
+        assert_eq!(refused.decision(), AtRestRead::PinchCornerStraddle);
     }
 
     fn recarry_line(body: &mut Body<f64>, edge: EdgeKey, tol: Tol) {
