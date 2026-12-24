@@ -49,15 +49,12 @@ failure-output = "immediate-final"
 #   25.0 s  geom-brep pair_section::spline_implicit::node_rows::a_node_pair_carries_however_it_is_turned
 #   45 to 145 s  geom-brep pair_section::spline_implicit::rest_rows::a_leaning_rims_answer_does_not_turn (alone; beside others)
 #    0.9 s  geom-brep pair_section::spline_implicit::rest_rows::a_rim_leaning_least_at_an_end_certifies_however_it_is_held
-<<<<<<< HEAD
 #  149 s    geom-brep pair_section::spline_implicit::rim_off_rows::an_arched_walls_row_within_eps_is_a_contact_on_a_cone_and_a_torus
 #  171 s    geom-brep pair_section::spline_implicit::rim_off_rows::a_leaning_walls_row_within_eps_answers_on_a_cone_and_a_torus_as_on_a_plane
 #     19 s  geom-brep pair_section::spline_implicit::sweep::rows_review::a_light_row_anywhere_in_the_net_clears_no_wall_within_the_band (this and the two above beside three others)
-=======
 # A cylinder's notch, asked of 2,268 pairs with a closed-form answer, and of a tee's walls (this box, the gate's build, beside another run):
 #   21 s    topo injective::presentation_rows::cylinder_notch_rows::a_cylinders_notch_is_certified_wherever_its_partner_has_room
 #    1.1 s  sweep::all a_rods_wall_at_a_node_is_read_as_a_notch::a_tees_walls_are_parted_at_its_nodes
->>>>>>> origin/main
 # The edit doors and the app over documents whose source lost its body (this
 # box, opt 1, beside others):
 #   2.31 s  editor-core::all review_10194::review_no_door_panics_on_a_read_whose_body_is_gone
