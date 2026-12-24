@@ -54,3 +54,12 @@ written once, as functions over what `Near` prepares, and
 through them (or `Near` built from the same functions), so the two
 cannot be edited apart. Values unchanged; the rows above stay as the
 pin.
+
+## 2026-12-24 — one of the four arms has one home
+
+`Node::distance_range` and `Piece::distance_range` are gone: a cover's
+nearest is `nearest_from`, of its own walk (`Node`, `Piece`), and its
+farthest is `farthest_from`. The chords of an arc held through its points
+are read by one function, `chords_near`, from `HeldArc::nearest_from` and
+from `Near::Chords`. Still written twice: a net's box, and the meet's and
+the hull's folds.

@@ -179,7 +179,7 @@ impl<T: SpanLocate> Chord<T> {
         let u = line.dir.get();
         let (range_lo, range_hi) = cover_range_from(&cover, p, u);
         let long = (q - p).norm();
-        let reach = |from: Point3<T>| cover.range_about(&Around::Point(from)).1;
+        let reach = |from: Point3<T>| cover.farthest_from(&Site::Point(from));
         let lo = range_lo.max(long - reach(q));
         let hi = range_hi.min(reach(p));
         Self {
