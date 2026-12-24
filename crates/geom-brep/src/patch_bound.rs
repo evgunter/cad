@@ -165,6 +165,9 @@ pub enum PatchBoundError {
     /// ([`NARROW_SPAN`](crate::recourse::NARROW_SPAN)), as [`Self::RefinementFailed`] is. The answer
     /// is a typed refusal, never a second partial read as zero.
     DerivedKnots,
+    /// A knot that is an enclosure wider than a point: a part of a span is
+    /// read between two numbers, and its span has none ([`Parts`]).
+    WideKnots,
 }
 
 impl PatchBoundError {
@@ -194,6 +197,11 @@ impl PatchBoundError {
                 " for bounding. ",
                 crate::recourse::narrow_span_recourse!()
             ),
+            Self::WideKnots => {
+                "NURBS face whose knots are ranges and not single numbers, which is read \
+                 only at single numbers. Recourse: describe the face at one value of its \
+                 parameters"
+            }
             Self::DegreeAboveCeiling => {
                 "rational NURBS face of degree above 18 in a direction, past the degree its \
                  second-derivative bound reaches (three times the degree, at most 56). \
@@ -679,7 +687,7 @@ fn span_extent(kv: &KnotVector, span: usize) -> (f64, f64) {
 /// its first point, `offset_fit` its whole patch about the control
 /// net's bbox midpoint.
 fn comp_nets(n: &NurbsSurface<Interval>) -> TensorChannels<'_, 3> {
-    let nv = n.knots_v_f64_interim().control_count();
+    let nv = n.knot_values_v().structure().control_count();
     TensorChannels::from_fn(n.knots_u_f64_interim(), n.knots_v_f64_interim(), |i, j| {
         // Row-major layout: control[iu·nv + iv] — the net's own.
         let p = n.control()[i * nv + j];
@@ -1177,6 +1185,134 @@ fn quotient_cells_where(
         }
     }
     Ok(out)
+}
+
+/// **A patch read part by part**: `S_u` and `S_v` on any part of a span
+/// cell, for a reader that cuts a chart where its own question needs it
+/// cut and nowhere else (a pole's rows, halved toward the pole).
+///
+/// A part is a box inside one span cell, so no part crosses a knot, and
+/// a crease of any multiplicity is the border of two parts. Each span
+/// cell's first-order quotients are formed once
+/// ([`geom_core::spline::CellFirstQuotients`]) and restricted to every
+/// part asked of it. No second derivative is formed: they are most of what
+/// a whole [`PatchCell`] costs.
+pub(crate) struct Parts {
+    spans: Vec<PartSpan>,
+}
+
+/// One span cell of [`Parts`].
+struct PartSpan {
+    u: (f64, f64),
+    v: (f64, f64),
+    whole: geom_core::spline::CellFirstQuotients<Interval>,
+}
+
+/// A part of a chart ([`Parts`]): which of its span cells it lies in, and
+/// its extents.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PartAt {
+    pub(crate) span: usize,
+    pub(crate) u: (f64, f64),
+    pub(crate) v: (f64, f64),
+}
+
+/// What is read of a part: `S_u` and `S_v` over it, each as the ball of
+/// its values and as the greatest norm it reaches.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PartRead {
+    pub(crate) s_u: Ball,
+    pub(crate) s_v: Ball,
+    pub(crate) s_u_sup: f64,
+    pub(crate) s_v_sup: f64,
+}
+
+impl Parts {
+    /// `n`, ready to be read.
+    ///
+    /// # Errors
+    ///
+    /// [`PatchBoundError::DegreeZero`], [`PatchBoundError::NonPositiveWeight`],
+    /// [`PatchBoundError::DegreeAboveCeiling`], [`PatchBoundError::WideKnots`].
+    pub(crate) fn of(n: &NurbsSurface<Interval>) -> Result<Self, PatchBoundError> {
+        let (ku, kv) = (n.knot_values_u(), n.knot_values_v());
+        if [ku, kv].iter().any(|k| k.degree() == 0) {
+            return Err(PatchBoundError::DegreeZero);
+        }
+        if ![ku, kv].iter().all(|k| k.is_point()) {
+            return Err(PatchBoundError::WideKnots);
+        }
+        let scaled = quotient_weights(n)?;
+        let along = |k: &geom_core::spline::Knots<Interval>| -> Vec<usize> {
+            let kinds = k.structure();
+            (kinds.first_span()..=kinds.last_span())
+                .filter(|&i| kinds.span_is_nonempty(i))
+                .collect()
+        };
+        // Every knot is a point, so its lower end is it.
+        let extent = |k: &geom_core::spline::Knots<Interval>, i: usize| {
+            (certified_lo(k.values()[i]), certified_lo(k.values()[i + 1]))
+        };
+        let nv = kv.structure().control_count();
+        let mut spans = Vec::new();
+        for iu in along(ku) {
+            for iv in along(kv) {
+                let (Some(su), Some(sv)) = (ku.span(iu), kv.span(iv)) else {
+                    unreachable!("a nonempty span is one of its knots'")
+                };
+                let (su, sv) = (su.span(), sv.span());
+                let points = on_window(su, sv, |i, j| n.control()[i * nv + j].to_array());
+                let weights = on_window(su, sv, |i, j| Interval::point(scaled[i * nv + j]));
+                let frame =
+                    points[0].map(|x| geom::bracket_mid((certified_lo(x), certified_hi(x))));
+                let axes = (
+                    CellAxis::Span(su, ku.values()),
+                    CellAxis::Span(sv, kv.values()),
+                );
+                let block = CellBlock::points_about(&points, &weights, frame);
+                let Some(whole) = geom_core::spline::cell_first_quotients(axes, block) else {
+                    unreachable!(
+                        "`cell_first_quotients` refused a span window under the degree \
+                         ceiling `quotient_weights` passed: its refusals are structural"
+                    )
+                };
+                spans.push(PartSpan {
+                    u: extent(ku, iu),
+                    v: extent(kv, iv),
+                    whole,
+                });
+            }
+        }
+        Ok(Self { spans })
+    }
+
+    /// The span cells, each a part whole, in order.
+    pub(crate) fn whole(&self) -> impl Iterator<Item = PartAt> + '_ {
+        self.spans.iter().enumerate().map(|(span, at)| PartAt {
+            span,
+            u: at.u,
+            v: at.v,
+        })
+    }
+
+    /// The patch read on `part`.
+    pub(crate) fn read(&self, part: PartAt) -> PartRead {
+        let span = &self.spans[part.span];
+        let cut = |whole: (f64, f64), kept: (f64, f64)| (whole != kept).then_some((whole, kept));
+        let cuts = (cut(span.u, part.u), cut(span.v, part.v));
+        let (Some(u), Some(v)) = span.whole.cut_pieces(cuts, (true, true), (1, 1)) else {
+            unreachable!("a cut refuses on its grids' shape alone, and these were formed")
+        };
+        let ([u], [v]) = (&u[..], &v[..]) else {
+            unreachable!("a cell read whole is one piece")
+        };
+        PartRead {
+            s_u: Ball::of_vectors(&u.ratio_vectors()),
+            s_v: Ball::of_vectors(&v.ratio_vectors()),
+            s_u_sup: certified_sup(u),
+            s_v_sup: certified_sup(v),
+        }
+    }
 }
 
 /// **The span cells of a chart the quotient statement reads**, in order,

@@ -639,7 +639,11 @@ impl LoftError {
         match self {
             Self::Band(e) => write!(f, "{e}"),
             Self::NotFinished { findings } => {
-                write!(f, "the lofted body is not a finished body: {findings}")
+                write!(
+                    f,
+                    "the lofted body is not a finished body: {}",
+                    geom_brep::recourse::read_at(findings, at)
+                )
             }
             Self::Skin(e) => write!(f, "{e}"),
             Self::Euler(e) => write!(
@@ -2337,7 +2341,7 @@ mod undecided_tests {
             "whether loft section 3's plane faces along the stack from section 2",
             SIZED,
         );
-        for ((source, near), far) in readings(LoftRead::Stacking.key())
+        for ((source, near), far) in readings(LoftRead::Stacking.erased())
             .into_iter()
             .zip(near)
             .zip(far)
@@ -2374,7 +2378,7 @@ mod undecided_tests {
             loop_index,
             segment,
         };
-        for ((source, corner), apart) in readings(LoftRead::CornerPinned.key())
+        for ((source, corner), apart) in readings(LoftRead::CornerPinned.erased())
             .into_iter()
             .zip(corner)
             .zip(apart)

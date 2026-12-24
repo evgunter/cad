@@ -9,7 +9,8 @@
 //! with the march door where the caller holds them, and answers either
 //! the section ([`SectionRead::Built`]) or that the pair is read
 //! elsewhere ([`SectionRead::Elsewhere`], with the door that reads it,
-//! [`ClosedDoor`]):
+//! [`ClosedDoor`], which lists a coaxial cone pair's circles and two
+//! parallel cones' conic on the value, [`door_value`]):
 //! its match on kinds is exhaustive with no wildcard arm, so a kind added
 //! to [`SurfaceKind`] is a compile-time visit here as it is at `route`.
 //! With no march door it refuses a spline against an implicit surface
@@ -121,6 +122,7 @@ pub mod cone_torus;
 pub mod cones;
 pub mod conic_pairs;
 pub mod cylinders;
+pub mod door_value;
 pub mod gap;
 pub mod plane_cone;
 pub mod plane_torus;
@@ -137,6 +139,7 @@ pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, K
 pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
 pub use conic_pairs::{PlaneCylinderPose, PlaneSpherePose, SphereSpherePose};
 pub use cylinders::{CcDecision, CcNode, CcStance, CylinderCylinderPose, RegionPlacement};
+pub use door_value::{DoorForm, DoorPose};
 pub use gap::Gap;
 pub use plane_cone::PlaneConePose;
 pub use plane_torus::{
@@ -514,7 +517,7 @@ impl<T: Decide> CylinderSpherePose<T> {
     pub fn tangency(&self) -> Option<ZeroVerdict> {
         let tangent = |decision: CsDecision, d: Decided| {
             (d.sign == Sign::Zero).then_some(ZeroVerdict {
-                decision: SectionDecision::Tangency(decision.key()),
+                decision: SectionDecision::Tangency(decision.erased()),
                 margin: d.margin,
             })
         };
@@ -567,19 +570,30 @@ pub enum Coincident {
     /// `ConeDecision::ApexOnPartner`: a cone's apex on the other surface, a node
     /// or a touch.
     ConeApex,
+    /// `SectionPoseRead::ConeSphereStation`: a sphere centred on a cone's
+    /// axis through its apex, a touch (a root station of the coaxial closed form at the
+    /// apex, [`ClosedDoor::on_the_value`]).
+    SphereThroughApex,
+    /// `SectionPoseRead::ConeTorusStation`: a torus sharing a cone's axis
+    /// through its apex, a touch (likewise).
+    TorusThroughApex,
 }
 
 impl Coincident {
-    /// The decision's K-funnel name.
+    /// The decision, erased.
     #[must_use]
-    pub const fn name(self) -> &'static str {
+    pub const fn name(self) -> geom_core::Predicate {
         match self {
-            Self::CylinderSphere => CsDecision::Coaxial.key(),
-            Self::SphereTorus => TorusPairRead::SphereCoaxial.key(),
-            Self::CylinderTorus | Self::TorusTorus => TorusPairRead::AxesOffset.key(),
-            Self::CylinderRadii => CcDecision::RadiusEquality.key(),
-            Self::CylinderAxesMeet => CcDecision::AxesMeet.key(),
-            Self::ConeApex => ConeDecision::ApexOnPartner.key(),
+            Self::CylinderSphere => CsDecision::Coaxial.erased(),
+            Self::SphereTorus => TorusPairRead::SphereCoaxial.erased(),
+            Self::CylinderTorus | Self::TorusTorus => TorusPairRead::AxesOffset.erased(),
+            Self::CylinderRadii => CcDecision::RadiusEquality.erased(),
+            Self::CylinderAxesMeet => CcDecision::AxesMeet.erased(),
+            Self::ConeApex => ConeDecision::ApexOnPartner.erased(),
+            Self::SphereThroughApex => {
+                crate::intersect::SectionPoseRead::ConeSphereStation.erased()
+            }
+            Self::TorusThroughApex => crate::intersect::SectionPoseRead::ConeTorusStation.erased(),
         }
     }
 }
@@ -592,13 +606,13 @@ pub enum SectionDecision {
     /// A tangency, by the row that decided it: a cylinder × sphere
     /// reach, a torus pair's critical gap, or a coaxial pose's
     /// closed-form tube row.
-    Tangency(&'static str),
+    Tangency(geom_core::Predicate),
 }
 
 impl SectionDecision {
-    /// The decision's K-funnel name.
+    /// The decision, erased.
     #[must_use]
-    pub const fn name(self) -> &'static str {
+    pub const fn name(self) -> geom_core::Predicate {
         match self {
             Self::Coincidence(c) => c.name(),
             Self::Tangency(row) => row,
@@ -1361,6 +1375,10 @@ pub enum PairPose<T: Real> {
     PlaneCylinder(PlaneCylinderPose<T>),
     /// Plane × cone.
     PlaneCone(PlaneConePose<T>),
+    /// A cone pair the value reads elsewhere, listed through its door
+    /// ([`ClosedDoor::on_the_value`]): a sphere or a torus on the cone's
+    /// axis, or two cones of one aperture on parallel axes.
+    Door(DoorPose<T>),
 }
 
 impl<T: Real> PairPose<T> {
@@ -1382,7 +1400,8 @@ impl<T: Real> PairPose<T> {
             | Self::PlaneSphere(_)
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
-            | Self::PlaneCone(_) => None,
+            | Self::PlaneCone(_)
+            | Self::Door(_) => None,
         }
     }
 }
@@ -1425,6 +1444,7 @@ impl<T: Decide> PairPose<T> {
             Self::SphereSphere(p) => p.operands(),
             Self::PlaneCylinder(p) => p.operands(),
             Self::PlaneCone(p) => p.operands(),
+            Self::Door(p) => p.operands(),
         }
     }
 
@@ -1460,6 +1480,7 @@ impl<T: Decide> PairPose<T> {
             Self::SphereSphere(p) => p.ball(),
             Self::PlaneCylinder(p) => p.region(),
             Self::PlaneCone(p) => p.region(),
+            Self::Door(p) => p.ball(),
         }
     }
 
@@ -1483,7 +1504,8 @@ impl<T: Decide> PairPose<T> {
             | Self::PlaneSphere(_)
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
-            | Self::PlaneCone(_) => false,
+            | Self::PlaneCone(_)
+            | Self::Door(_) => false,
         }
     }
 }
@@ -1815,8 +1837,11 @@ pub fn spline_pair_section<T: Decide>(
 /// through [`pair_section`]'s march door ([`spline_pair_section`] where
 /// rows are handed in) by the reader that asks it ([`builds`]). A
 /// cone against a torus is among them, though its coaxial pose is read
-/// elsewhere ([`ConeTorusPose`]), as a sphere on a cone's axis is, so a
-/// reader of a served pair still meets `Elsewhere` there.
+/// elsewhere ([`ConeTorusPose`]), as a sphere on a cone's axis and two
+/// cones of one aperture on parallel axes are, so a reader of a served
+/// pair still meets `Elsewhere` there; those three doors list their
+/// components on the value for a reader that carries them
+/// ([`ClosedDoor::on_the_value`]).
 #[must_use]
 pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
     match arm(a, b) {
@@ -3167,7 +3192,8 @@ fn march_over_the_ball(
         PairPose::PlaneSphere(_)
         | PairPose::SphereSphere(_)
         | PairPose::PlaneCylinder(_)
-        | PairPose::PlaneCone(_) => {
+        | PairPose::PlaneCone(_)
+        | PairPose::Door(_) => {
             return Err(CarryError::Desync(
                 "a conic pair's march asked past its closed forms",
             ));
@@ -4263,7 +4289,7 @@ impl<T: Decide> CarriedComponent<T> {
     /// passes within its padded band**: [`Self::reads`] short of the
     /// foot's certificate. The carry asks this alone ([`Self::holds`]):
     /// which component a point lies on, never its place along it.
-    fn witness(&self, p: Point3<T>, band: Band) -> Result<Option<(T, f64)>, SiteRefusal>
+    fn witness(&self, p: Point3<T>, band: Band) -> Result<Option<(T, Option<f64>)>, SiteRefusal>
     where
         T: geom::StoresFoot,
     {
@@ -4347,7 +4373,12 @@ impl<T: Decide> CarriedComponent<T> {
         clippy::disallowed_methods,
         reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the foot's decided step, then the carrier's end read where the step runs past it: one is spliced and the other superseded as the end decides"
     )]
-    fn foot_along(&self, p: Point3<T>, witness: (T, f64), band: Band) -> Result<T, SiteRefusal>
+    fn foot_along(
+        &self,
+        p: Point3<T>,
+        witness: (T, Option<f64>),
+        band: Band,
+    ) -> Result<T, SiteRefusal>
     where
         T: geom::StoresFoot,
     {
@@ -4391,15 +4422,14 @@ impl<T: Decide> CarriedComponent<T> {
             // The arc to the foot in metres: the residual, a projection
             // onto the unit tangent, lengthened by the pure number
             // `1 / fall ≥ 1`. A length scaled by a dimensionless factor.
-            let to_foot = decide_reported(
+            let to_foot = geom_core::solved::decide_lengthened(
                 SectionSiteRead::SiteFootAlong,
-                Margin::of(along.abs() / fall).less(
-                    if geom::one_foot::mutant("foot-along-without-reach") {
-                        0.0
-                    } else {
-                        -reach
-                    },
-                ),
+                Margin::of(along.abs() / fall),
+                if geom::one_foot::mutant("foot-along-without-reach") {
+                    None
+                } else {
+                    reach
+                },
                 band,
             )?;
             if to_foot.sign == Sign::Zero {
@@ -4451,9 +4481,9 @@ impl<T: Decide> CarriedComponent<T> {
     fn polished(
         &self,
         p: Point3<T>,
-        (t, reach): (T, f64),
+        (t, reach): (T, Option<f64>),
         band: Band,
-    ) -> Result<(T, f64), SiteRefusal>
+    ) -> Result<(T, Option<f64>), SiteRefusal>
     where
         T: geom::StoresFoot,
     {
@@ -4473,8 +4503,9 @@ impl<T: Decide> CarriedComponent<T> {
         // run's `R` until a `Tol` reaches it.
         let box_reach = geom_core::tolerance::SESSION_BOX_EXTENT;
         let (at, along) = match self.carrier.settle_foot(p, t, hold, band, box_reach) {
-            Settled::Admitted { t, along } => (t, along),
-            // The span's own end, held at `T`.
+            Settled::Admitted { t, along } => (t, Some(along)),
+            // The span's own end, held at `T`: one stated number, with no
+            // other candidate.
             Settled::End(end) => {
                 let Some((lo, hi)) = hold else {
                     unreachable!("an end is found only where the span is held")
@@ -4484,7 +4515,7 @@ impl<T: Decide> CarriedComponent<T> {
                         HeldEnd::Lo => lo,
                         HeldEnd::Hi => hi,
                     },
-                    0.0,
+                    None,
                 )
             }
             // A foot admitted at the base whose tangent has no bound: the
@@ -4506,7 +4537,9 @@ impl<T: Decide> CarriedComponent<T> {
             Margin::of(-moved).less(if geom::one_foot::mutant("window-without-reach") {
                 -window
             } else {
-                along + reach - window
+                // Lengths a point may have moved, summed: a foot with no
+                // other candidate adds none.
+                along.unwrap_or(0.0) + reach.unwrap_or(0.0) - window
             }),
         ) {
             Ok(Sign::Positive) => Ok((at, along)),
@@ -4581,7 +4614,9 @@ impl<T: Decide> CarriedComponent<T> {
     /// itself, and only a fitted component has one, on a spline carrier,
     /// which returns above. A conic component with a pad is a desync.
     ///
-    /// `along` is the foot's reach along the carrier, read at both ends.
+    /// `along` is the foot's reach along the carrier, read at both ends;
+    /// `None` where the foot has no other candidate, and each end is then
+    /// read by `t`'s gap alone.
     /// At the stop it widens the inside reading and the past reach. At
     /// the start, `t` is read in the turn at or above it (`at_or_above`),
     /// so `t` itself is never past it; but a candidate within `along`
@@ -4589,7 +4624,7 @@ impl<T: Decide> CarriedComponent<T> {
     /// `along` (`SectionSiteRead::SiteInSpan`), the site straddles the start:
     /// inside by its own gap, outside by its reach
     /// (`SectionSiteRead::SiteInSpanPastStraddle`).
-    fn within_span(&self, t: T, along: f64, band: Band) -> Result<Option<T>, SiteRefusal> {
+    fn within_span(&self, t: T, along: Option<f64>, band: Band) -> Result<Option<T>, SiteRefusal> {
         use crate::curve_pair::{Span, SpanEnd};
         // A ray on a line from a node, read against both ends: it
         // shares its line with the ray leaving the node the other way
@@ -4627,11 +4662,11 @@ impl<T: Decide> CarriedComponent<T> {
         // desync, at the sup (`Within`).
         let span = Span::new(&self.carrier, self.span);
         let along = if geom::one_foot::mutant("within-span-without-along") {
-            0.0
+            None
         } else {
             along
         };
-        if along > 0.0 {
+        if let Some(along) = along {
             let within = |by: f64| span.end_gap(t, SpanEnd::Start, GapMeter::Clear).less(by);
             let past_start =
                 decide_nonzero_reported(SectionSiteRead::SiteInSpan, within(along), band)
@@ -4924,7 +4959,7 @@ fn decided_of(
 
 /// **Whether the witness `t` stands clear inside `span` from its `end`**
 /// ([`CarriedComponent::within_span`]): `true` where its gap from the end,
-/// widened by the foot's reach `along`, is decided inside
+/// less the foot's reach `along` where it has one, is decided inside
 /// (`SectionSiteRead::SiteInSpan`); `false` where it stands past the end by more
 /// than twice the zero and `along` (`SectionSiteRead::SiteInSpanPast`). Past by
 /// less is a desync (`SectionSiteRead::SiteInSpanPastNear`), and the two
@@ -4933,14 +4968,16 @@ fn clear_of<T: Decide>(
     span: &crate::curve_pair::Span<'_, T>,
     t: T,
     end: crate::curve_pair::SpanEnd,
-    along: f64,
+    along: Option<f64>,
     band: Band,
 ) -> Result<bool, SiteRefusal> {
     use crate::curve_pair::GapMeter;
     use geom_core::NonzeroSign;
     use geom_core::k_stats::{decide_nonzero, decide_nonzero_reported, straddle};
-    let inside = span.end_gap(t, end, GapMeter::Clear).less(along);
-    match decide_nonzero(SectionSiteRead::SiteInSpan, inside, band) {
+    // A foot with no other candidate adds no length to either reading.
+    let along = along.unwrap_or(0.0);
+    let gap = span.end_gap(t, end, GapMeter::Clear);
+    match decide_nonzero(SectionSiteRead::SiteInSpan, gap.less(along), band) {
         Ok(NonzeroSign::Positive) => return Ok(true),
         Ok(NonzeroSign::Negative) => {}
         Err(diag) => return Err(SiteRefusal::Escalated(diag.erased())),
@@ -5052,7 +5089,7 @@ impl<T: Decide> CarriedSection<T> {
         if let Some(n) = node {
             return Ok(SiteReading::AtNode(n));
         }
-        let mut found: Option<(usize, (T, f64))> = None;
+        let mut found: Option<(usize, (T, Option<f64>))> = None;
         for (k, c) in self.components.iter().enumerate() {
             let Some(t) = c.witness(p, band)? else {
                 continue;
@@ -5513,7 +5550,7 @@ mod wiring {
             let read = shared.site(site, band());
             assert!(
                 matches!(&read, Err(SiteRefusal::Escalated(e))
-                    if e.predicate == Some(super::SectionSiteRead::SiteAtNode.key())),
+                    if e.predicate == Some(super::SectionSiteRead::SiteAtNode.erased())),
                 "{order:?}: between two arcs of one node: {read:?}"
             );
             let at = shared.site(Point3::origin(), band());
@@ -5564,7 +5601,7 @@ mod wiring {
         };
         let got = component.reads(Point3::new(2000.5, 0.0, 0.0), band());
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteFootAlong.key())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteFootAlong.erased())),
             "{got:?}"
         );
     }
@@ -5636,8 +5673,26 @@ mod wiring {
         let (mut component, q, t, along) = a_shallow_foot_on_the_unit_circle(1.0, 0.5);
         component.pad = 2.0 * along - band().escalate();
         let seed = t + 1.5 * along;
-        let got = component.polished(q, (seed, 0.0), band());
-        assert_eq!(got, Ok((seed, 0.0)), "the foot at {t} (reach {along:e})");
+        let got = component.polished(q, (seed, None), band());
+        assert_eq!(got, Ok((seed, None)), "the foot at {t} (reach {along:e})");
+    }
+
+    /// **The window counts the seed's own reach too**: the same foot and
+    /// window, the seed a fifth of `a` from it, so the seed moved and the
+    /// foot's reach are well inside. A seed whose other candidates lie `a`
+    /// away may stand for a point past the window, and it stands with its
+    /// reach; one with none gives way to the foot.
+    ///
+    /// Red against: the window read without the seed's reach.
+    #[test]
+    fn a_polished_foot_is_taken_only_where_its_window_holds_its_seeds_reach() {
+        let (mut component, q, t, along) = a_shallow_foot_on_the_unit_circle(1.0, 0.5);
+        component.pad = 2.0 * along - band().escalate();
+        let seed = t + 0.2 * along;
+        let far = component.polished(q, (seed, Some(along)), band());
+        assert_eq!(far, Ok((seed, Some(along))), "the foot at {t}");
+        let taken = component.polished(q, (seed, None), band()).unwrap();
+        assert!(taken.1.is_some() && taken.0 != seed, "{taken:?}");
     }
 
     /// **A foot whose admission reaches past the band's zero is no place
@@ -5653,11 +5708,168 @@ mod wiring {
     #[test]
     fn a_foot_reaching_past_the_zero_does_not_place_its_site() {
         let (component, q, t, along) = a_shallow_foot_on_the_unit_circle(0.0, 0.5);
-        let got = component.foot_along(q, (t, along), band());
+        let got = component.foot_along(q, (t, Some(along)), band());
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteFootAlong.key())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteFootAlong.erased())),
             "{got:?}: the foot at {t} (reach {along:e})"
         );
+    }
+
+    /// **A site beside its arc's stop is placed over a box that moves the
+    /// two together**: a unit circle's arc over `(0, e)`, `e` in a box of
+    /// real width, and a closed foot a millimetre before the stop or a
+    /// millimetre past it at every member. A closed foot has no reach, so
+    /// it reads inside by its gap alone (`SectionSiteRead::SiteInSpan`,
+    /// `clear_of`), and past by its gap against twice the band's zero
+    /// (`SectionSiteRead::SiteInSpanPast`), a bound read at its number.
+    ///
+    /// Red against: a bound entered as an unknown (`Allowance::apply`
+    /// through `from_computed`), which leaves each reading as wide as the
+    /// box.
+    #[test]
+    fn a_site_moving_with_its_arcs_stop_is_placed_over_a_box() {
+        use geom_core::sym::with_session;
+        use geom_core::{Interval, ParamSymbol, Point3, Real, Size, Sym, SymBudget, Vec3};
+        type Boxed = Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        for (before, inside) in [(1e-3, true), (-1e-3, false)] {
+            let got = with_session(budget, || {
+                let e = Boxed::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("arc_stop")),
+                    Interval::from_bounds(0.99, 1.01),
+                    0.99,
+                    1.01,
+                );
+                let component = super::CarriedComponent {
+                    witness: Point3::new(Boxed::one(), Boxed::zero(), Boxed::zero()),
+                    boxes: Vec::new(),
+                    runs: Vec::new(),
+                    carrier: geom::Curve3::circle(
+                        Point3::origin(),
+                        Vec3::unit_z(),
+                        Size::fixture(Boxed::one()),
+                        Vec3::unit_x(),
+                    ),
+                    span: (Boxed::zero(), e),
+                    shape: super::ComponentShape::Open {
+                        ends: super::ComponentEnds::cut(),
+                    },
+                    certificate: None,
+                    winds: [false, false],
+                    pad: 0.0,
+                    reach: 0.0,
+                };
+                component
+                    .within_span(e - Boxed::from_f64(before), None, band())
+                    .map(|t| t.is_some())
+            })
+            .0;
+            assert_eq!(got, Ok(inside), "{before:e} before the stop");
+        }
+    }
+
+    /// **A site at its arc's start is inside it when its foot has no reach**:
+    /// `t` is read in the turn at or above the start, so with no other
+    /// candidate the start asks nothing. Red where the start is read at a
+    /// reach of zero too: a site on the start reads neither side of it.
+    #[test]
+    fn a_site_at_its_arcs_start_with_no_reach_is_inside() {
+        use geom_core::{Point3, Size, Vec3};
+        let component = super::CarriedComponent {
+            witness: Point3::new(1.0, 0.0, 0.0),
+            boxes: Vec::new(),
+            runs: Vec::new(),
+            carrier: geom::Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
+            span: (0.0, 1.0),
+            shape: super::ComponentShape::Open {
+                ends: super::ComponentEnds::cut(),
+            },
+            certificate: None,
+            winds: [false, false],
+            pad: 0.0,
+            reach: 0.0,
+        };
+        let got = component
+            .within_span(0.0, None, band())
+            .map(|t| t.is_some());
+        assert_eq!(got, Ok(true), "at the start, no reach");
+    }
+
+    /// **A site that moves along its arc is placed where its foot has no
+    /// reach, and not under a reach of zero**
+    /// ([`super::CarriedComponent::foot_along`],
+    /// `SectionSiteRead::SiteFootAlong`): a unit circle's arc and a site turned
+    /// round it with its foot, by an angle in a box. The residual along
+    /// the circle is zero by `sin² + cos² = 1`, which the identity test
+    /// proves at any width where it is read alone. Under a bound nothing
+    /// is proved, and its enclosure is second order in the box.
+    ///
+    /// Red against: no reach read as a reach of zero
+    /// (`decide_lengthened`), over the wider boxes.
+    #[test]
+    fn a_site_turned_along_its_arc_is_placed_only_by_a_foot_with_no_reach() {
+        use geom_core::sym::with_session;
+        use geom_core::{Interval, ParamSymbol, Point3, Real, Size, Sym, SymBudget, Vec3};
+        type Boxed = Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 64,
+        };
+        let placed = |w: f64, reach: Option<f64>| {
+            with_session(budget, || {
+                let turn = Boxed::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("site_turn")),
+                    Interval::from_bounds(0.3 - w, 0.3 + w),
+                    0.3 - w,
+                    0.3 + w,
+                );
+                let (s, c) = turn.sin_cos();
+                let site = Point3::new(c, s, Boxed::zero());
+                let component = super::CarriedComponent {
+                    witness: site,
+                    boxes: Vec::new(),
+                    runs: Vec::new(),
+                    carrier: geom::Curve3::circle(
+                        Point3::origin(),
+                        Vec3::unit_z(),
+                        Size::fixture(Boxed::one()),
+                        Vec3::unit_x(),
+                    ),
+                    span: (Boxed::zero(), Boxed::one()),
+                    shape: super::ComponentShape::Open {
+                        ends: super::ComponentEnds::cut(),
+                    },
+                    certificate: None,
+                    winds: [false, false],
+                    pad: 0.0,
+                    reach: 0.0,
+                };
+                match component.foot_along(site, (turn, reach), band()) {
+                    Ok(_) => Ok(()),
+                    Err(super::SiteRefusal::Escalated(e)) => Err(e.predicate),
+                    Err(e) => unreachable!("the reading decides or escalates: {e:?}"),
+                }
+            })
+            .0
+        };
+        for w in [1e-6, 1e-3, 1e-1] {
+            assert_eq!(placed(w, None), Ok(()), "±{w:e}, no reach");
+        }
+        for w in [1e-3, 1e-1] {
+            assert_eq!(
+                placed(w, Some(0.0)),
+                Err(Some(super::SectionSiteRead::SiteFootAlong.erased())),
+                "±{w:e}, a reach of zero"
+            );
+        }
     }
 
     /// **A site is inside an arc's span only past its foot's reach of the
@@ -5673,7 +5885,7 @@ mod wiring {
     fn a_site_is_inside_a_span_only_past_its_foots_reach() {
         let (mut component, _, t, along) = a_shallow_foot_on_the_unit_circle(0.0, 0.5);
         component.span = (0.0, t + 0.5 * along);
-        let got = component.within_span(t, along, band());
+        let got = component.within_span(t, Some(along), band());
         assert!(
             !matches!(got, Ok(Some(_))),
             "{got:?}: the foot at {t} (reach {along:e})"
@@ -5692,9 +5904,9 @@ mod wiring {
     fn a_site_is_inside_a_span_only_past_its_foots_reach_of_the_start() {
         let (mut component, _, t, along) = a_shallow_foot_on_the_unit_circle(0.0, 0.5);
         component.span = (t - 0.5 * along, 1.0);
-        let got = component.within_span(t, along, band());
+        let got = component.within_span(t, Some(along), band());
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteInSpanPastStraddle.key())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteInSpanPastStraddle.erased())),
             "{got:?}: the foot at {t} (reach {along:e})"
         );
     }

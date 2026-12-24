@@ -22,14 +22,20 @@ survives a small change of the planes and rays.
   face's plane.
 - A ray on another sector's plane, but outside that sector, is safe,
   since that sheet does not reach it.
-- A ray on another sector's plane, but outside that sector, is safe,
-  since that sheet does not reach it.
 - Every other zero is a *tie*, and goes to the second order. Two whole
   tangent planes on one plane refuse.
 
 What is left is a cone whose sectors meet pairwise in a shared ray,
 cross along a line inside one or both, lie side by side on one plane, or
 meet only at `p`. All of these survive the change.
+
+**A line on a ruling** is read three ways (`rest::on_carrier`), all in the
+band: the ray on the wall's tangent plane, the ray against the axis in that
+plane, and the edge's vertex along the ray on the wall. The first two hold
+the ray, over the face's reach. The vertex holds the edge itself, over its
+own length: a vertex near `p` says almost nothing, and one off the wall says
+that the line is no ruling. An edge that holds `p` inside it runs both ways,
+each ray to its own vertex.
 
 **One material.** Each region between the sheets has a winding number.
 The link bounds one material exactly where the numbers take two values,
@@ -110,7 +116,9 @@ with `b₀ = q(u₀)`, `b₂ = q(u₁)` and `b₁` the polar value. Each end of
 - a **cap**: they are bounded by the two edges of one horn. Its normal
   has to face into `W` for a void, and out of it for a sliver of
   material;
-- a **mouth**: one sector runs on past the end.
+- a **mouth**: one sector runs on past the end. It is cut there along
+  the other's edge. That is sound whichever rays its fan was drawn with,
+  since a sector's plane is one sheet through every direction inside it.
 
 A pair pinched at both ends is a **lens**, and any other is a **lune**.
 A cap's or a mouth's `b` has to be decided, all with one sign `σ`. `b₁`
@@ -154,9 +162,16 @@ If it leaves through the plane, the lune's kind refuses it.
 
 *Not read*, and refused: a cap whose ray another sheet reaches; a sheet
 on a *curved* face's whole tangent plane; and a sheet of which neither
-end, or both, is a line. In one pose a lune is not found, and the touch
-refuses undecided: where the running sector has no ray of its fan at the
-mouth, because the edge is turned a quarter from the other's.
+end, or both, is a line. `W` is also found only from an edge of the
+running sheet, and only as one corner of the other, under half a turn. So
+whether a touch is read still depends on where its edges stand: a wall
+with its seam off the ruling the two are tangent along, or with none, and a
+sheet that the other runs past on both sides, refuse
+(`work/censusread/a-pair-is-found-only-from-an-edge-of-the-running-sheet.md`).
+
+Where a pair does not read, a crossing decided elsewhere in the link is
+still reported (`rest::one_material_tangent`): two sheets that cross off
+the link's rays at first order cross whatever the pair is.
 
 ## A cone's apex (`rest::at_apex`)
 

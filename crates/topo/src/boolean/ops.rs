@@ -2595,6 +2595,14 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone)
             | (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane)
     );
+    // A cone pair the value reads elsewhere and the table holds through
+    // its door (`geom_brep::ClosedDoor::on_the_value`) is read on that
+    // section, the one the join carries: its circles, or the parallel
+    // cones' plane conic with the plane's rounding charged
+    // (`geom_brep` `cones::parallel_plane`), so the guard derives no pose
+    // of its own. A pair no door lists (an unheld one, a sweep-only
+    // door's) keeps the certificate's own classifier
+    // (`section_cert::classify_known`).
     let held = sections
         .held((a, fa.face), (b, fb.face))
         .filter(|_| !plane_cone);
@@ -4358,9 +4366,6 @@ pub(super) struct Descendants {
     /// The vertex fusions, in mint order, result keys: the zips'
     /// ([`Self::absorb_fusions`]).
     vertices: Fusions,
-    /// Every vertex a row of `vertices` names (dead OR kept): its point
-    /// rests were consumed into seam structure.
-    fused: std::collections::BTreeSet<VertexKey>,
     /// Each operand's null-edge copies, in its clone keys: the vertices
     /// one null edge joins, on one point by construction.
     copies: [Vec<(VertexKey, VertexKey)>; 2],
@@ -4407,7 +4412,6 @@ impl Default for Descendants {
     fn default() -> Self {
         Self {
             vertices: Fusions::new(crate::lineage::LineageRows::Fusions),
-            fused: Default::default(),
             copies: Default::default(),
             along: Default::default(),
             fragments: [(); 2].map(|()| {
@@ -4546,10 +4550,6 @@ impl Descendants {
     /// fusions before it killed ([`Fusions::extend`]).
     fn absorb_fusions(&mut self, merges: &Fusions) -> Result<(), BooleanError> {
         self.vertices.extend(merges)?;
-        for &(dead, kept) in merges {
-            self.fused.insert(dead);
-            self.fused.insert(kept);
-        }
         Ok(())
     }
 
@@ -5104,10 +5104,10 @@ fn tagged(d: &ReductionContacts) -> Vec<Tagged<'_>> {
 /// vertices that coincided: the edges cross or overlap there), and one
 /// landing on an edge and a face an edge-face record.
 ///
-/// **A vertex a zip fused** sits on the seam, on the boundary of the
-/// face a vertex-on-face record named: the substituted pair is an
-/// incidence, and it collapses as one, read off the fusion: the zip's
-/// own divisions are in no row of [`Descendants::fragments`].
+/// **A vertex a zip fused** is read as any other. Where the seam cut the
+/// face a vertex-on-face record named, the vertex bounds a piece of it
+/// now, and the record is structure ([`place_found`]); elsewhere it rests
+/// on the face still, and the record lands.
 ///
 /// **Every record cites the decisions that back it** (D1 (ii)). A
 /// record one input record became cites what that record cited; a pair
@@ -6127,7 +6127,8 @@ type Carried = (ContactRecords, Vec<crate::Coincidence>);
 /// [`crate::Relation::Meet`] of the cells read, of the cells whose
 /// crossings minted them, and of `through` (the face a ring tie's two
 /// pierces pierced, which it was decided against, or a meeting's cells
-/// read again), each once and sorted.
+/// read again), each once and sorted. A vertex a crossing alone put on a
+/// face was decided on it by no margin, and has no row to spell.
 ///
 /// # Errors
 ///
@@ -6601,14 +6602,6 @@ fn carry_rows<'b, T: Decide + AtRestPolicy>(
     // Vertex-on-face records: the vertex's own key, the face chased.
     let mut confirms = super::records::Confirms::new(1);
     for (([(vs, vc), (fs, fc)], cites), found) in vf_rows {
-        // A vertex a zip fused sits on the seam, on the boundary of the
-        // face it rested on: the substituted pair is an incidence.
-        let Cell::Vertex(v) = vc else {
-            unreachable!("a vertex-on-face row's first end is its vertex")
-        };
-        if view(vs).vertex(v).is_some_and(|k| desc.fused.contains(&k)) {
-            continue;
-        }
         for (x, y) in place_found(
             body,
             (desc, incidence, discarded),
@@ -6662,8 +6655,9 @@ struct FoundDivision {
 /// op stated ([`stated_removed`]) a removed member read in the face's
 /// operand clone (`clones`) against the other cell where that operand
 /// holds it, and lands on every pair of images the census's record
-/// confirm reads as meeting. A row whose every pair is structure
-/// is consumed, as structural sharing needs no record (D1,
+/// confirm reads as meeting; but a vertex on the boundary of one of the
+/// pieces is structure, and its row is consumed. A row whose every pair is
+/// structure is consumed, as structural sharing needs no record (D1,
 /// [`crate::Lineage::glued`]). None where the other cell left the
 /// result: a row of the reduction's own leaves with its cell.
 ///
@@ -6754,6 +6748,16 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             let Some(other) = live(1 - i)? else {
                 return Ok(Vec::new());
             };
+            // A vertex on the boundary of a piece of the face now rests on
+            // none of it: the pieces are parts of one surface with no
+            // interior in common, so its point is inside no other. It is a
+            // vertex of that boundary, or a merge took it into an edge
+            // there. What else of the face is there is a pinch's other
+            // cone, which the point key ties.
+            let bounds = |&p: &Cell| super::records::incident(body, [other, p]);
+            if matches!(ends[1 - i].1, Cell::Vertex(_)) && pieces.iter().any(bounds) {
+                return Ok(Vec::new());
+            }
             // The row's cells as the lineage and the removed members key
             // them, by bare cell: one cell per operand, so where the two
             // keys are equal the divided face is keyed by the null face
@@ -6935,6 +6939,7 @@ fn met_at_the_door(
                 cells,
                 relation: crate::Relation::Meet,
                 margin: Some(margin),
+                minted: None,
                 site,
             });
             pending.len() - 1
@@ -8693,7 +8698,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                             .section_of(
                                 carrier.mid_point(t0, t1),
                                 None,
-                                InteriorCutRead::Half.key(),
+                                InteriorCutRead::Half,
                                 band,
                             )
                             .map_err(|e| esc(e.diag()))?
@@ -9856,7 +9861,7 @@ mod tests {
                 geom_core::Indeterminate {
                     margin,
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(geom_brep::ChartIncidence::Cone.key()),
+                    predicate: Some(geom_brep::ChartIncidence::Cone.erased()),
                     terminal_sliver: false,
                 },
             ))
@@ -10646,8 +10651,8 @@ mod tests {
     /// - A vertex the pruning deletes is a junction of the seam the
     ///   zip laid in the merged plane — a vertex interior to the other
     ///   operand's coplanar face, where its cut turns. A vertex-on-face
-    ///   rest there is one the zip fused into seam structure, so it
-    ///   has already dropped as fused before the merge runs.
+    ///   rest there names a vertex that bounds a piece of the cut face,
+    ///   so it is structure before the merge runs.
     /// - A vertex-vertex record there names the other operand's vertex
     ///   at the same point, which the zip fuses into it too, so the
     ///   pair is one vertex and consumed.
@@ -10699,6 +10704,75 @@ mod tests {
                 Err(BooleanError::JoinDesync { .. })
             ),
             "two live chords refuse typed"
+        );
+    }
+
+    /// **A vertex a merge took into an edge of a piece's boundary rests on
+    /// no piece, and nothing more is read to say so.** A cube's face stands
+    /// for the piece a cut left of a face, one of whose sides is the edge
+    /// the vertex went into; the cut's other piece was discarded. The row
+    /// is structure, and it is consumed before the two operands are put in
+    /// one body to read the discarded piece ([`super::Clones::joint`]).
+    ///
+    /// The second vertex is the control: on no boundary of the piece, so
+    /// its row does read the discarded one.
+    ///
+    /// Red where only a vertex the result still holds is read as on the
+    /// boundary. The bodies that reach this are balls the op cuts along a
+    /// meridian itself (`sweep`'s `two_pips_cut_under_the_group_arm`, which
+    /// counts the grafts).
+    #[test]
+    fn a_vertex_merged_into_a_pieces_edge_rests_on_none_without_a_graft() {
+        use super::{Cell, Clones, Descendants, KeyView, Operand, place_found};
+        use crate::entity::{FaceKey, VertexKey};
+        use std::collections::BTreeSet;
+
+        let body = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
+        let piece = body.faces().map(|(f, _)| f).next().unwrap();
+        let bounds = |c| crate::boolean::incident(&body, [c, Cell::Face(piece)]);
+        let side = body
+            .edges()
+            .map(|(e, _)| Cell::Edge(e))
+            .find(|&e| bounds(e))
+            .unwrap();
+        let off = body
+            .vertices()
+            .map(|(v, _)| Cell::Vertex(v))
+            .find(|&v| !bounds(v))
+            .unwrap();
+        // The null keys, which no arena holds: the discarded piece, and the
+        // vertex the merge took into `side`.
+        let (gone, merged) = (FaceKey::default(), VertexKey::default());
+        let mut desc = Descendants::default();
+        desc.fragments[0].push((gone, piece)).unwrap();
+        desc.cells.push((Cell::Vertex(merged), side)).unwrap();
+        let (discarded, none) = (BTreeSet::from([gone]), BTreeSet::new());
+        let grafted = |vertex: Cell| {
+            let (joint, mints) = (std::cell::OnceCell::new(), crate::boolean::Mints::default());
+            let clones = Clones {
+                bodies: [&body, &body],
+                mints: &mints,
+                joint: &joint,
+            };
+            let landed = place_found(
+                &body,
+                (&desc, &Default::default(), [&discarded, &none]),
+                [&KeyView::Direct; 2],
+                [(Operand::B, vertex), (Operand::A, Cell::Face(piece))],
+                (Some(0), Some(clones)),
+                &mut crate::boolean::records::Confirms::new(1),
+                band(),
+            );
+            (landed.ok(), joint.get().is_some())
+        };
+        assert_eq!(
+            grafted(Cell::Vertex(merged)),
+            (Some(Vec::new()), false),
+            "the merged vertex: no landing, and no graft"
+        );
+        assert!(
+            grafted(off).1,
+            "a vertex off the piece reads the discarded one"
         );
     }
 
@@ -10804,7 +10878,6 @@ mod tests {
             );
         }
         desc.vertices.push((fused_in, bend)).unwrap();
-        desc.fused.insert(bend);
         let lands = |v| desc.live(&body, Operand::A, &KeyView::Direct, Cell::Vertex(v));
         assert_eq!(
             lands(bend).unwrap(),
@@ -10839,23 +10912,19 @@ mod tests {
             Some(Cell::Face(kept)),
             "the chase through the fusion lands too"
         );
-        // The fused vertex's own rest is the zip's incidence and drops;
-        // the key fused into it, chased onto the kept face, leaves the
-        // two faces meeting at its point.
-        assert_eq!(
-            remap(&records(bend)),
-            [ContactKind::VertexFace(survivor, kept)],
-            "{bend:?}: the partner rests on the face that swallowed it"
-        );
-        assert_eq!(
-            remap(&records(fused_in)),
-            [
-                ContactKind::VertexFace(survivor, kept),
-                ContactKind::FaceFace(kept.min(face), kept.max(face)),
-            ],
-            "{fused_in:?}: the partner rests on the face that swallowed it, and the \
-             chased rest is the two faces meeting there"
-        );
+        // The pruned vertex and the key fused into it are read alike: the
+        // partner rests on the face that swallowed the vertex, and the
+        // chased rest is the two faces meeting at its point.
+        for v in [bend, fused_in] {
+            assert_eq!(
+                remap(&records(v)),
+                [
+                    ContactKind::VertexFace(survivor, kept),
+                    ContactKind::FaceFace(kept.min(face), kept.max(face)),
+                ],
+                "{v:?}"
+            );
+        }
         // The control: the same records on a live vertex carry.
         let other = body
             .vertices()
@@ -11119,7 +11188,7 @@ mod tests {
                     diag,
                 })) => assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::WedgeRead::SecondOrder.key()),
+                    Some(geom_brep::WedgeRead::SecondOrder.erased()),
                     "order {order}: the escalation is the station's sagitta"
                 ),
                 other => panic!("order {order}: an in-band bend must refuse typed, got {other:?}"),
@@ -11498,7 +11567,7 @@ mod tests {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value((band.zero() * band.escalate()).sqrt()),
             band,
-            predicate: Some(geom_brep::WedgeRead::Arm.key()),
+            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
             terminal_sliver: false,
         };
         let text = BooleanError::from(crate::merge_faces::MergeCoplanarError::of_kept_boundary(
@@ -11597,7 +11666,7 @@ mod tests {
         let in_band = geom_core::Indeterminate {
             margin: MarginDiag::value(band.zero() * (1.0 + 5e-8)),
             band,
-            predicate: Some(geom_brep::CertifyRead::OnSurface2.key()),
+            predicate: Some(geom_brep::CertifyRead::OnSurface2.erased()),
             terminal_sliver: false,
         };
         let certification = |error| EulerOpError::DescriptionUncertified {
@@ -11724,7 +11793,7 @@ mod tests {
             ),
         ] {
             let (merged, err) = said(carrier, cause);
-            let text = err.to_string();
+            let text = err.render(geom_brep::recourse::Reading::Build);
             assert!(
                 matches!(err, BooleanError::EdgeUndescribed { .. }),
                 "{label}: {err:?}"
@@ -12543,7 +12612,7 @@ mod spline_seam_rows {
             band(),
         );
         assert!(
-            matches!(analytic, Err(e) if e.diag().predicate == Some(geom_brep::WedgeRead::Arm.key())),
+            matches!(analytic, Err(e) if e.diag().predicate == Some(geom_brep::WedgeRead::Arm.erased())),
             "the carriers' implicit forms: {analytic:?}"
         );
     }

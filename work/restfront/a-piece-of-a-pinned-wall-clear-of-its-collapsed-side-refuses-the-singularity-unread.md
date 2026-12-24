@@ -1,0 +1,45 @@
+---
+id: a-piece-of-a-pinned-wall-clear-of-its-collapsed-side-refuses-the-singularity-unread
+kind: issue
+title: A piece cut off a pinned loft's wall, clear of the wall's collapsed side, refuses ChartSingularityUndecided, so the common part of a pinned loft and a brick does not finish
+status: open
+opened: 2026-12-24
+priority: P2
+cost: M
+refs: [a-closed-collapsed-side-has-no-turn-or-side-reading, the-region-arm-is-silent-on-spline-faces-and-off-admits-edges]
+---
+
+Filed by LATHE's `lathe/ringed-spline-face`, measured on PR 10291's head
+(45b652a5a), ε 1e-9, `f64`.
+
+## What
+
+A corner that two sections of a loft share is one point, so each wall beside
+it has a collapsed side in its chart. Loft the square `[−1, 1]²` to its image
+turned 0.5 about the axis through the corner (−1, −1, 0) along (1, −1, 0)
+(`sweep::test_support::pinned_square`, `rigid_places`, `turn_about`), and take
+`x ∈ [−0.3, 0.4]`, `y ∈ [−1.5, −0.7]`, `z ∈ [−0.5, 0.1]` as the brick. The
+difference and the union build. The common part refuses at the result gate:
+
+`ResultInvalid { NotFinished { ChartSingularityUndecided { face, point:
+Side(ChartSide { fixed: U, end: Low }), reading: SplineSide } } }`
+
+So does a brick wholly inside the wall (`x ∈ [0.3, 0.5]`, `z ∈ [0.12, 0.2]`),
+and every operation with a slab that cuts the loft right through. In each,
+one result face is a piece of the wall that the cut parted from the pinned
+corner. The corner is a point of the wall's surface and not of that face.
+
+## Why
+
+`crates/topo/src/validate.rs`, tier 3's check 6 on a chart's singular points:
+where no vertex or edge of the face lies on the point, it asks
+`one_region::door_side` which side of the face's boundary the point is on.
+No door reads a cut on a spline chart, so the answer is `None`, and a
+collapsed side with no answer is `Undecided::SplineSide`.
+
+## What would close it
+
+The face's trim places a chart point already (`topo::spline_trim`,
+`Trim::place`), and a collapsed side is a segment of the chart: the point is
+off the face where the whole segment is decided outside the trim, and inside
+it where one place of the segment is.

@@ -965,8 +965,7 @@ BOUND_AS = {
     # rule at ONE spelling: the slot value is the `unnamed` arm of
     # `HitTestError`, built through the kernel's own `From`, so a
     # caller reads the same class, tag, `node`, `kind` and `body` in a
-    # slot as at a raise. Whether the slot deserves a class of its own
-    # is `work/bind/the-unnamed-slot-crosses-as-a-hit-test-error.md`.
+    # slot as at a raise.
     "UnnamedEntity": "HitTestError",
     # `NameLookupError` is those two doors' refusal of the WHOLE call —
     # the pairing, or the node's standing — and it crosses as the same
@@ -1151,6 +1150,9 @@ BOUND_AS = {
     # `StepIdFault` is what `EditError::StepIdsRefused` carries, and
     # its arms cross at the carrier's second word.
     "StepIdFault": "EditError.inner_variant",
+    # `LineFault` is what `EditError::AxisLine` carries, and its arms
+    # cross at the carrier's second word.
+    "LineFault": "EditError.inner_variant",
     # `SectionIdFault` is what `EditError::SectionIdsRefused` carries,
     # and its arms cross at the carrier's second word.
     "SectionIdFault": "EditError.inner_variant",
@@ -1159,7 +1161,7 @@ BOUND_AS = {
     "LoftFault": "EditError.inner_variant",
     # `PathFault` is what `ProgramRefusal::NotAPath` carries: the
     # refusal crosses as `not_a_path` at the carrier's second word, and
-    # which fault it was on its own attribute (`closes`, `lattice`, ...).
+    # which fault it was on its own attribute (`loop_count`, `complete_loop`, ...).
     "PathFault": "EditError.path_fault",
     # `StraySeat` is what `ProgramRefusal::StrayIndexRead` carries: the
     # refusal crosses as `stray_index_read` at the carrier's second
@@ -1187,6 +1189,12 @@ BOUND_AS = {
     "keep_grid": "DocEdit.set_program",
     "ProfileEdgeRef": "Piece",
     "PieceRole": "Role",
+    # The line of a revolve: the piece it runs along, and the axis and
+    # the moves of the other form, whose numbers cross as the revolve's
+    # `axis_slide_x`, `axis_slide_y` and `axis_spin` slots.
+    "DrawnPiece": "Pose2Def.piece",
+    "SketchAxis": "Pose2Def.axis",
+    "LineMove": "EditError.slot",
     # `MetaVersionError` is the same row one arm over, and it arrives
     # by the same reading failing. It was `NOT_CARRIED` under "the
     # curated face is a different shape", qualified: it is a nested
@@ -1614,6 +1622,9 @@ BOUND_AS = {
     # word, and what a deciding predicate decided as its `verdict`'s.
     "Stop": "MassMeasurement.stop",
     "SettleVerdict": "MassMeasurement.verdict",
+    # What an undetermined claim would hold at crosses on the refusal:
+    # `ValidationError.tolerance` or `.range`.
+    "HoldsAt": "Body.validate_geometric_measured",
     # A sign's verdict: `"outer"` or `"void"`, the same words.
     "ShellRole": "MassMeasurement.verdict",
     # `MassMeasurement::met`'s refusal: Python raises `ValidationError`
@@ -1817,7 +1828,8 @@ FAMILIES: dict[str, str] = {
     ),
     # The door came for the viewer, which draws what a hovered entity
     # gives a mate; a script asks the same of an entity it holds. The
-    # finding is `work/pydoor/python-evaluation-has-no-entity-pose-twin`.
+    # finding is in
+    # `work/pydoor/python-evaluation-has-no-edge-carrier-kind-twin`.
     "B-ENTITY-POSE": (
         "the plane, axis, point or direction a pose reads off a named "
         "entity — `select::entity_pose`, `None` where it gives none. "
@@ -1826,8 +1838,8 @@ FAMILIES: dict[str, str] = {
         "refusals, a `pncad.pyi` entry and one Python row asking a "
         "ring's face for its axis and a box's for none."
     ),
-    # The finding is
-    # `work/pydoor/python-cannot-ask-a-face-or-an-edge-for-its-corners`.
+    # The finding is in
+    # `work/pydoor/python-evaluation-has-no-edge-carrier-kind-twin`.
     "B-BOUNDARY-CORNERS": (
         "the ends of the edges round a named face, or of a named edge — "
         "`select::boundary_corners` and the `BoundaryEdge` it answers "
@@ -2792,6 +2804,8 @@ NOT_BOUND = {
     "Copied": f"{GAP}: B-READS the operation output, or the piece, a placement copies",
     "CopyOf": f"{GAP}: B-READS a placement by what it copies, and which of its copies it is",
     "CopyIndex": f"{GAP}: B-READS every placement by what it copies",
+    "SpaceOf": f"{GAP}: B-READS what stands in a space, and which of those that read alike it is",
+    "SpaceIndex": f"{GAP}: B-READS every space by what stands in it",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
@@ -2965,13 +2979,6 @@ NOT_BOUND = {
     "Tolerance": SHAPE,
     "Vec2": SHAPE,
     "Vec3": SHAPE,
-    # The slot vocabulary's 3-vector families, beside `Axis3`: Python
-    # addresses a slot through a door that names it, so the Rust enum
-    # grouping three of them is not a name a Python caller needs. The
-    # COMPONENT is not lost with it — `EditError.slot` spells the axis
-    # into the word (`origin_x`), so a family and its axis read off
-    # one string rather than off a type Python would have to hold.
-    "VectorSlot": SHAPE,
     "VertexKey": SHAPE,
     "attribute": SHAPE,
     # A name's leaf role in words. Python holds a name as its opaque
@@ -3061,6 +3068,10 @@ NOT_BOUND = {
     "write_step": SHAPE,
     # --- behind-a-door --------------------------------------------
     "Band": INTERIOR,
+    # The macro a Rust program declares its own decisions with, to hand a
+    # deciding door. Each door Python calls declares the one it asks
+    # (`Settle`'s constructors: `pncad_py::PyMeasureRead`).
+    "decisions": INTERIOR,
     "BlendKind": INTERIOR,
     # The blend refusal's payload vocabulary, curated at LIB-CUR4 so a
     # prelude-carried `BlendError` is matchable THROUGH the prelude.
@@ -3162,8 +3173,8 @@ NOT_BOUND = {
     #
     # Not a `gap:`, for the reason the blend four are not: the debt is
     # a door projecting its arms' FIELDS, which is
-    # `work/bind/pncad-py-seven-doors-lack-field-projection.md`'s
-    # (the `path` door is one of the six it names), and not a missing
+    # `work/bind/a-python-path-error-carries-no-step-for-a-deferred-refusal.md`'s
+    # (it names the `path` door), and not a missing
     # binding for these five types. `ArcCheck` is the sixth, on the
     # same footing: `InconsistentArc`'s payload, crossing as the word
     # `inconsistent_arc` with its check left behind. `Gate`,
@@ -3396,13 +3407,10 @@ NOT_BOUND = {
     "ArcShape": INTERIOR,
     "StepShape": INTERIOR,
     "TargetShape": INTERIOR,
-    # The same shape's readings, and the value-free pen-order judgement
-    # the doors and the editor ask over it: a Python caller meets their
-    # answer as a door's refusal (`EditError`/`PersistError`'s `trace`
-    # word), never the shape itself.
+    # The same shape's readings: a Python caller meets their answer as a
+    # failure's `trace` word, never the shape itself.
     "PenRun": INTERIOR,
     "PenStep": INTERIOR,
-    "pen_fault": INTERIOR,
     "pen_run": INTERIOR,
     "shape_of_recorded": INTERIOR,
     "step_kernel": INTERIOR,
@@ -4191,6 +4199,8 @@ MEMBERS_BOUND_AS = {
     "ValidationError::RingPairNestingUndecided": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
     "ValidationError::PinchCornerEscalated": "ValidationFinding.variant",
+    "ValidationError::LoopCrossesItself": "ValidationFinding.variant",
+    "ValidationError::LoopSelfMeetingUndecided": "ValidationFinding.variant",
     "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
     "ValidationError::ShellWinding": "ValidationFinding.variant",
     "ValidationError::SolidOuterShells": "ValidationFinding.variant",
@@ -4440,11 +4450,9 @@ MEMBERS_NOT_BOUND = {
     #
     # The EXPRESSION-PATH edit is neither: its payload is curated
     # (`ExprPath` is `EditError.path`) and the constructor is
-    # mechanical. What blocks it is its own refusal — `path_off_tree`
-    # renders the address through `Debug`, and the binding's prose
-    # gate panics on that, so the door would panic exactly where it is
-    # supposed to refuse. Filed as
-    # `work/pydoor/the-expression-path-edit-cannot-refuse-as-prose.md`.
+    # mechanical. It waits on the shape of its address, which is still
+    # a slot and is to change:
+    # `work/refs/set-expression-is-still-slot-addressed.md`.
     "DocEdit::SetExpression": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",
     "DocEdit::ReWitness": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",
     "DocEdit::ReWitnessBulk": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",

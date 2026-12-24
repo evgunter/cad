@@ -1,7 +1,7 @@
 ---
 id: a-swept-arcs-radius-is-decided-at-the-profile-and-again-at-its-walls-witness
 kind: issue
-title: A swept arc's radius is decided at the profile's arc_radius gate and again at its wall's radius witness, whose refusal no validated profile reaches
+title: A validated profile arc holds its radius raw past its arc_radius gate, so the sweeps decide it again at each wall's witness and each circle, where a refusal can only be an invariant or a panic
 status: open
 opened: 2026-12-01
 priority: P3
@@ -69,3 +69,7 @@ mutant moving its band is equivalent for the same reason
 (`sweep`'s `a_revolved_torus_holds_the_ring_its_wall_decided`). The
 fix above (the arc carrying its decided radius) lets the wall mint the
 ring with `RingTorus::of_sizes` and decide only what is new.
+
+## Merged from `a-validated-arcs-radius-is-held-raw-past-its-gate`
+
+The same raw radius (`geom_core::Arc2`, held by `profile::SegmentKind::Arc`) is minted a third time where a sweep circles the arc. `sweep::swept::validated_arc_radius`, read by the infallible `placed_segment_spec_about`, mints a `Size` it can only panic on (`ARC_RADIUS_PAST_THE_BAND`). The validated arc holding the `Size` its gate decided retires that panic together with the two `WallInvariant` mints above. The profile crate owns the type.

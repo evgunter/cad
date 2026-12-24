@@ -2,8 +2,9 @@
 id: sym-registration-flattens-two-axes
 kind: issue
 title: SymRegistration flattens witness and registry into six arms: the call, and what it costs
-status: open
+status: closed
 opened: 2026-09-06
+closed: 2026-12-24
 priority: P1
 cost: D
 ---
@@ -51,3 +52,7 @@ Here because it records the door's shape and its cost; the type is
 `geom_core::real::SymRegistration`, reached in PROPS' `real.rs` by announced seam.
 
 From `work/m10/` at M10's close (`docs/DOC-LEDGER.md` sweep 13; the walk and the directory are recoverable at the SHA it names). The id is unchanged.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The row records a decision and owes no work. The decision and its cost are in `SymRegistration`'s own doc comment (`crates/geom-core/src/real.rs`, now seven arms with `Disputed`), and the helper the row wanted for callers that only ask "was this refused" exists: `SymRegistration::handle`, the one arm table every registrant calls.
