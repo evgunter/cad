@@ -938,11 +938,16 @@ pub(in crate::boolean) fn minted_read(
         .collect()
 }
 
-/// **The face pairs of a body that `rows`' face–face rows name**, `cells`
-/// giving the body's cells of a record cell: what each edge–face row is
-/// confirmed beside ([`crate::census::RecordConfirm::meets`]), since a rim
-/// that ends a tangent line's touch is read off the line its wall and the
-/// face touch along.
+/// **The face pairs of a body that `rows` say touch**, `cells` giving the
+/// body's cells of a record cell: what each edge–face row is confirmed
+/// beside ([`crate::census::RecordConfirm::meets`]), since a rim that ends
+/// a tangent line's touch is read off the line its wall and the face touch
+/// along.
+///
+/// A row says it of every two faces among its cells, a row of an edge that
+/// the op merged into a face included (a wall's seam). Whether that row was
+/// a touch along the edge or at a point need not be told apart: its point is
+/// inside both faces now, and two faces that touch there are tangent.
 fn faces_beside(
     rows: &[[Cell; 2]],
     cells: impl Fn(Cell) -> Vec<Cell>,
@@ -954,7 +959,6 @@ fn faces_beside(
         })
     };
     rows.iter()
-        .filter(|row| matches!(row, [Cell::Face(_), Cell::Face(_)]))
         .flat_map(|&[a, b]| faces(a).flat_map(move |a| faces(b).map(move |b| (a, b))))
         .flat_map(|(a, b)| [(a, b), (b, a)])
         .collect()
@@ -976,9 +980,9 @@ fn faces_beside(
 /// record of it. The sides hold disjoint keys. A conventional vertex
 /// reads as its closed edge.
 ///
-/// Each pair is read beside the face pairs that `rows` name in the same
-/// body ([`faces_beside`]), since an edge that ends a line touch is read
-/// off the line its own face and the other touch along.
+/// Each pair is read beside the face pairs that `rows` say touch in the
+/// same body ([`faces_beside`]), since an edge that ends a line touch is
+/// read off the line its own face and the other touch along.
 ///
 /// A row that lands nowhere, every pair read definitely, is **consumed**
 /// where:
@@ -1028,7 +1032,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
     region: Option<T::RegionLane>,
 ) -> Result<Vec<Landing<T>>, CarryRefusal> {
     let mut out = Vec::new();
-    // The face pairs the rows name in each side, and in the body the
+    // The face pairs the rows say touch in each side, and in the body the
     // removed members are read in.
     let beside: Vec<_> = sides
         .iter()

@@ -829,7 +829,7 @@ mod kernel {
         ComputedSize, UnsupportedChain,
         UnsupportedGeometry,
         BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
-            RingClearance, WhollyInside, Op, Join,
+            RingClearance, WhollyInside, ReachSpent, Op, Join,
         ];
     }
 
@@ -976,7 +976,8 @@ mod kernel {
             Band, StaleFace, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
-            NeighborPoseUnroutable, MovedEdgeOffRegion, EdgeUncovered, FittedBoundaryUnsupported,
+            NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedEdgesUnread,
+            MovedCornersPass, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
@@ -3002,7 +3003,11 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             ),
             (
                 "TangentChordUnspanned",
-                J::TangentChordUnspanned { face, diag: diag() },
+                J::TangentChordUnspanned {
+                    face,
+                    diag: diag(),
+                    spent: None,
+                },
             ),
             (
                 "TangentChordRefuted",
@@ -4316,6 +4321,22 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                     Sign::Negative,
                 ),
                 bounded: true,
+            },
+        ),
+        (
+            "ReachSpent",
+            E::ReachSpent {
+                at: topo::EntityId::Face(face),
+                chain: sweep::blend::Convexity::Convex,
+                reached: MarginDiag::value(-1e-3),
+                out: geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                    &geom_core::work::Counted {
+                        name: "a_rows_cells",
+                        unit: "cells of a face beside a band",
+                    },
+                    8,
+                ))
+                .ran_out(8),
             },
         ),
         (
@@ -7198,6 +7219,21 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     cause: topo::MovedEdgeCause::OffItsReading,
                 },
             ),
+            ("MovedEdgesMeet", R::MovedEdgesMeet { edge, other: edge }),
+            (
+                "MovedEdgesUnread",
+                R::MovedEdgesUnread {
+                    edge,
+                    other: edge,
+                    why: geom_brep::curve_pair::MeetUnread::of(
+                        geom_brep::curve_pair::MeetFault::Unwalked(
+                            geom::PieceWalkRefusal::Exhausted,
+                        ),
+                    )
+                    .expect("a spent walk is an unread meeting"),
+                },
+            ),
+            ("MovedCornersPass", R::MovedCornersPass { edge }),
             (
                 "EdgeUncovered",
                 R::EdgeUncovered {

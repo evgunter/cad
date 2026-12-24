@@ -35,8 +35,15 @@ The first two are `geom_brep::curve_face::end_root::end_window`'s.
 
 `Clearance` was not traced.
 
-**Owed.** The bisection's failed halvings are a search's one-sided tests, and leave
-nothing on the record. The run is the lesser of the span and the quarter turn, at every
-scalar, and whether it covers the span is asked only where that is needed.
+- **`Tail`** has `Spread`'s shape: the window is halved until the terms past the pivot are
+  proven at most half of it, and each halving that is not proven stays on the record. None
+  was seen open in the bell's union.
+
+**Owed.** The failed halvings of both searches go through `k_stats::prove_one_sided`, and leave
+nothing. A test that a search stops and refuses on is on the record, by that door's
+contract: the first `Spread` test, whose failure is the refusal `Spread(None)`, among them.
+What the window hands on must hold for every member and not turn on how the search
+subdivided. Whether the window covers the span is asked once and recorded, and answers alike
+in both lanes.
 
 **Closes when** the union above leaves no `EndRootRead` open over a box that `f64` settles.

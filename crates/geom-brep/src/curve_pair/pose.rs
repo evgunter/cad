@@ -2183,7 +2183,6 @@ fn put<A: Answer, E>(
         |why| AttemptEnd::Undecided(open(why)),
     )
     .map(|read| read.answer)
-    .map_err(|refused| refused.refusal)
 }
 
 /// **Whether `margin` stands past `edge`** ([`BandEdge::parts`]), on `row`.

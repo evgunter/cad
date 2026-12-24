@@ -60,6 +60,8 @@ geom_core::decisions! {
         AxisParallel,
         /// A parallel line's one distance from the face is zero.
         AxisOffset,
+        /// A line's run lies along the plane.
+        PlaneRun,
         /// The span lies within the stored frame's reach.
         StoredFrameReach,
         /// The span reaches the graze.
@@ -121,6 +123,11 @@ geom_core::decisions! {
 }
 
 /// **How a span sits against a surface** ([`super::pose()`]; module docs).
+///
+/// An [`Apart`](Self::Apart) and an [`Isolated`](Self::Isolated) whose method
+/// finds no root on the span are one answer: which of them a run clear of a
+/// surface gets turns on which reading was decided, and the record does not
+/// say it ([`RunOnPlane`]). No reader may branch on which.
 #[derive(Clone, Copy, Debug)]
 pub enum Pose<T: Real> {
     /// The span lies on the surface over its whole length: a reading of
@@ -656,9 +663,10 @@ pub(super) fn culled<T: Decide>(
 
 /// **The axis-parallel rung's drift** (`EdgeFacePose::AxisParallel`):
 /// how far a line's residual moves over the span, a length. `true` in the
-/// zero band, where the residual reads as one value ([`axis_offset`]);
-/// `false` past the band, where the line is not parallel and the
-/// caller's next rung reads it.
+/// zero band, where the residual reads as one value: a wall's reader goes on
+/// to its offset ([`axis_offset`]). `false` past the band, where the line is
+/// not parallel: a wall's next rung reads it, and against a plane it has its
+/// one root ([`plane_line`]).
 ///
 /// # Errors
 ///
@@ -1205,10 +1213,11 @@ fn plane<T: ScalarLanes>(
     };
     let (origin, normal) = (frame.origin(), frame.axis());
     let carrier = span.carrier();
-    let (t0, t1) = span.params();
     match (carrier.conic(), carrier) {
         (Some(conic), _) => plane_conic(span, on, &conic, (surface, (origin, normal)), band),
-        (None, &geom::Curve3::Line(line)) => Ok(plane_line(span, line, (t0, t1), surface, band)?),
+        (None, &geom::Curve3::Line(line)) => {
+            Ok(plane_line(span, line, (surface, (origin, normal)), band)?)
+        }
         (None, _) => Err(PoseRefusal::Fault(
             "the plane arm was handed a carrier that is not a line or a conic",
         )
@@ -1216,59 +1225,124 @@ fn plane<T: ScalarLanes>(
     }
 }
 
-/// **A line against a plane** over the run `(t0, t1)`: the axis-parallel
-/// rung on its drift `|d·n̂|·run` ([`axis_drift`]), then its offset at the
-/// run's middle ([`axis_offset`]: on the plane, for the reader, or
-/// apart); past it, its one root. The offset is affine along the line, so
-/// `at_mid ± half_drift` are its two ends' offsets and bound it all along
-/// the run: a drift in its gap answers as that offset reads, `Apart`
-/// where the run is clear of the plane all along it and on the plane
-/// where both ends are within the zero, and escalates otherwise.
+/// **How a line's run sits against a plane** ([`plane_line`]), as its
+/// heights at the run's two ends and its drift over the run decide it.
+///
+/// `Clear` and `Turned` say one thing on the record, because every reader
+/// takes them for one: a [`Pose::Apart`] and a [`Pose::Isolated`] with no
+/// root on the span are one answer ([`Pose`]). A box with an end in the
+/// band's gap is `Turned` where a member of it is `Clear`. Where the root is
+/// on the span or an end is open, [`super::cross()`] says so itself: from
+/// `Isolated` it records what it reads of the root and the ends, and from
+/// `Apart` it records nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RunOnPlane {
+    /// Both ends stand past the band on one side, so all of the run does.
+    Clear,
+    /// Both ends lie within the band's zero, so all of the run does.
+    Along,
+    /// Neither, and the run drifts past the band: the line has one root, on
+    /// the run or off it.
+    Turned,
+}
+
+impl Answer for RunOnPlane {
+    fn says(self) -> Says {
+        Says {
+            sign: match self {
+                Self::Along => Sign::Zero,
+                Self::Clear | Self::Turned => Sign::Positive,
+            },
+            beside: [None, None],
+        }
+    }
+}
+
+/// **A line against a plane** over the span: one question
+/// (`EdgeFacePose::PlaneRun`), whether the run lies along the plane, asked
+/// through the reader door ([`RunOnPlane`]). The line's height over the plane
+/// ([`crate::within_band::line_height`]) is affine along it, so its two ends'
+/// heights bound it all along the run, and they are read first: a run clear
+/// of the plane, or within the band of it, is answered whichever way it
+/// drifts. The drift `|d·n̂|·run` ([`axis_drift`]) is asked only of a run that
+/// its ends do not settle, and past the band the line has its one root.
+///
+/// Each end is read as [`super::cross()`] reads it
+/// ([`super::carrier_distance::end_reading`]): the same height, under the
+/// same name. A run along the plane is read again by the within-band reader
+/// ([`on_surface`]), the one reader of `Lies`, whose heights are certified at
+/// a scalar whose own are rounded.
+///
+/// # Errors
+///
+/// [`PoseRung::AxisParallel`] in band, where neither settles it.
 fn plane_line<T: ScalarLanes>(
     span: &Span<'_, T>,
     line: geom::Line<T>,
-    (t0, t1): (T, T),
-    surface: &geom::Surface<T>,
+    (surface, (origin, normal)): (&geom::Surface<T>, (Point3<T>, geom_core::Vec3<T>)),
     band: Band,
 ) -> Result<Pose<T>, PoseRefusal> {
-    let geom::Surface::Plane { frame, .. } = *surface else {
-        return Err(PoseRefusal::Fault(
-            "the plane arm was handed a surface that is not a plane",
-        ));
-    };
-    let (origin, normal) = (frame.origin(), frame.axis());
+    use super::carrier_distance::EndRunRead;
+    use geom_core::k_stats::{Ended, Unanswered, read_in_turn_with};
+    let (t0, t1) = span.params();
     let lead = line.dir.get().dot(normal);
-    let mid = geom::mid_param(t0, t1);
-    let at_mid = geom::plane_offset(origin, normal, line.origin + line.dir.get() * mid);
-    let run = (t1 - t0).abs();
-    let half_drift = lead.abs() * run / T::from_f64(2.0);
-    // A drift in its gap neither parts a line from a plane it stands
-    // clear of all along the run nor from one it lies within the zero of:
-    // the offset rung reads it.
-    let parallel = match axis_drift(
-        Margin::metered(run, geom_core::InfSpeed::new(lead.abs())),
-        band,
-    ) {
-        Ok(parallel) => parallel,
-        Err(diag) => {
-            return match axis_offset(at_mid, half_drift, band) {
-                Ok(Constant::Apart) => Ok(Pose::Apart),
-                Ok(Constant::Lies(_)) => on_surface(span, surface, band),
-                _ => Err(PoseRefusal::in_band(PoseRung::AxisParallel)(diag)),
-            };
-        }
+    let from_plane = [line.origin - origin, line.dir.get(), normal];
+    let height = |t: T| crate::within_band::line_height(from_plane, t);
+    // The same height, with the way that meets the normal once as the
+    // expression kept: what is built at the root is read against this plane
+    // again, and over a box it is decided there more often than from the
+    // other way.
+    let height_kept_whole = |t: T| {
+        let [start, along, normal] = from_plane;
+        T::meet_readings((start + along * t).dot(normal), || height(t))
     };
-    if parallel {
-        return axis_offset(at_mid, half_drift, band)?.pose(
-            PoseRung::AxisParallel,
-            span,
-            surface,
-            band,
-        );
+    let ends = || {
+        let side =
+            |t: T| decide(EndRunRead::At, Margin::of(height(t)), band).map_err(Escalation::erased);
+        Ok(match (side(t0)?, side(t1)?) {
+            (Sign::Positive, Sign::Positive) | (Sign::Negative, Sign::Negative) => {
+                Some(RunOnPlane::Clear)
+            }
+            (Sign::Zero, Sign::Zero) => Some(RunOnPlane::Along),
+            _ => None,
+        })
+    };
+    let drift = || {
+        let run = (t1 - t0).abs();
+        let drift = Margin::metered(run, geom_core::InfSpeed::new(lead.abs()));
+        axis_drift(drift, band).map(|parallel| (!parallel).then_some(RunOnPlane::Turned))
+    };
+    let attempts: [&dyn Fn() -> Result<Option<RunOnPlane>, Indeterminate>; 2] = [&ends, &drift];
+    let read = read_in_turn_with(EdgeFacePose::PlaneRun, attempts, |attempt, _| {
+        let ending = match attempt() {
+            Ok(Some(answer)) => return Ok(Ok(Answered::<_, ()>::bare(answer))),
+            Ok(None) => AttemptEnd::Unread,
+            Err(open) => open.into(),
+        };
+        Ok::<_, core::convert::Infallible>(Err(Ended { ending, report: () }))
+    });
+    match read {
+        Ok(Ok(Answered { answer, .. })) => match answer {
+            RunOnPlane::Clear => Ok(Pose::Apart),
+            RunOnPlane::Along => on_surface(span, surface, band),
+            RunOnPlane::Turned => {
+                let mid = geom::mid_param(t0, t1);
+                Ok(Pose::Isolated(Form(Formed::PlaneLine {
+                    root: mid - height_kept_whole(mid) / lead,
+                })))
+            }
+        },
+        Ok(Err(Unanswered::Escalated { escalation, .. })) => {
+            Err(PoseRefusal::in_band(PoseRung::AxisParallel)(escalation))
+        }
+        // At a `K` of two or more, one end past the band and the other in its
+        // zero differ by more than the zero, which a drift in it denies. A
+        // band of a smaller `K` comes here with nothing wrong.
+        Ok(Err(Unanswered::Unrecorded { .. })) => Err(PoseRefusal::Fault(
+            "a line's ends read apart against a plane by more than it drifts between them",
+        )),
+        Err(never) => match never {},
     }
-    Ok(Pose::Isolated(Form(Formed::PlaneLine {
-        root: mid - at_mid / lead,
-    })))
 }
 
 /// **A conic against a plane**: its height above the plane,

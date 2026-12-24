@@ -2427,8 +2427,8 @@ impl<T: Real> Reach<T> {
 
 /// **How far a face runs from what it shares with another**: the
 /// supremum, over the face, of the distance from the shared locus (a
-/// shared edge's whole carrier; a shared vertex). Two faces
-/// are compared only where both exist, so a reading of how they part is
+/// shared edge's whole carrier). Two faces are compared only where both
+/// exist, so a reading of how they part is
 /// levered at the lesser of their two runs
 /// (`docs/DESIGN.md` `[topology.tiers]`).
 ///
@@ -2509,43 +2509,6 @@ impl<T: SpanLocate> BoundaryStations<T> {
             Some(centre + ball.radius())
         };
         Lever::of_consumed_extent(self.0.farthest(|p| locus.0.distance_below(p), above))
-    }
-
-    /// **[`Self::run_from_edge`] with every station read against each
-    /// piece's whole cover** ([`Cover::nearest_from`]), the reading
-    /// [`Pieced`] shares the work of: a reference a row holds the run
-    /// to, value for value. An edge on a line, a circle or an ellipse has
-    /// no pieces, and reads as [`Self::run_from_edge`].
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn run_from_edge_by_covers(&self, carrier: &Curve3<T>, _span: (T, T)) -> Lever<T> {
-        let locus = Locus::of(carrier);
-        let covers: Vec<Option<Cover<T>>> = match &locus {
-            Locus::About(_) | Locus::Ellipse { .. } => Vec::new(),
-            Locus::Pieces { over, .. } => span_pieces(carrier, *over)
-                .into_iter()
-                .map(|(_, cover)| cover)
-                .collect(),
-        };
-        let below = |p: Point3<T>| match &locus {
-            Locus::About(_) | Locus::Ellipse { .. } => locus.distance_below(p),
-            Locus::Pieces { .. } => covers
-                .iter()
-                .map(|cover| {
-                    cover
-                        .as_ref()
-                        .map_or_else(T::zero, |c| c.nearest_from(&Site::Point(p)))
-                })
-                .reduce(T::min)
-                .unwrap_or_else(T::zero),
-        };
-        let all = self.0.points().iter();
-        Lever::of_consumed_extent(all.fold(T::zero(), |far, &p| far.max(below(p))))
-    }
-
-    /// The face's run from `vertex`: the farthest of its stations from
-    /// it, each distance exact.
-    pub fn run_from_vertex(&self, vertex: Point3<T>) -> Lever<T> {
-        points_lever_from(vertex, self.0.points().iter().copied())
     }
 }
 
@@ -2715,18 +2678,12 @@ enum Locus<T: Real> {
         ellipse: Ellipse<T>,
         on: PointsOn<T>,
     },
-    /// Any other carrier, over the span `over` of its parameter that
+    /// Any other carrier, over the span of its parameter that
     /// holds the whole curve once ([`Locus::of`]), in `2^`
     /// [`LOCUS_HALVINGS`] pieces: the nearest any piece's cover stands
     /// to the station. A cover holds its piece, so that is never past
     /// the distance from the curve. A piece with no cover reads zero.
-    Pieces {
-        // Read only by `run_from_edge_by_covers`, a test-support reference.
-        #[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
-        over: (T, T),
-        pieces: Pieced<T>,
-        on: PointsOn<T>,
-    },
+    Pieces { pieces: Pieced<T>, on: PointsOn<T> },
 }
 
 /// Points of a carrier spaced evenly in its parameter over a span: a
@@ -2778,7 +2735,6 @@ impl<T: SpanLocate> Locus<T> {
     /// points: any one period is the whole loop.
     fn of(carrier: &Curve3<T>) -> Self {
         let pieced = |over: (T, T)| Self::Pieces {
-            over,
             pieces: span_pieced(carrier, over).1,
             on: PointsOn::new(carrier, over),
         };
@@ -2836,6 +2792,7 @@ mod locus_fuzz;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use super::locus_fuzz::run_by_covers;
     use super::*;
     use geom::Surface;
 
@@ -3805,8 +3762,8 @@ mod tests {
     /// a weight boxed above zero, below it, about it and at it, beside a
     /// second ray's, both bounds of each member's sum lie in the box's, and
     /// so does its far side wherever the box has one. A seed that varies,
-    /// so a search for a counterexample. Red where `weighted` takes either
-    /// bound by one product alone, or drops a term whose weight may vanish.
+    /// so a search for a counterexample. Red where `weighted` drops a term
+    /// whose weight may vanish, or refuses it.
     #[test]
     fn a_boxed_weights_sum_holds_every_members() {
         use geom_core::{Interval, test_support::RawEnds as _};
@@ -3860,6 +3817,52 @@ mod tests {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    /// **A weighted sum's bounds hold the sum at every reach they stand
+    /// for**: two rays, each reaching some length drawn between its two
+    /// bounds, the first at a drawn weight of either sign, tiny or zero.
+    /// The sum over the drawn lengths lies between the least and the
+    /// greatest, and where it is positive throughout so does the far side.
+    /// Red where either bound is one product alone, whichever it is.
+    #[test]
+    fn a_weighted_sum_holds_every_reach_between_its_bounds() {
+        let mut r = test_utils::fuzz::start("extent_weighted_reaches");
+        for i in 0..test_utils::fuzz::scaled(2000) {
+            let mut reach = || {
+                let below = r.log_uniform(1e-3, 1e3);
+                let above = below * r.range(1.0, 3.0);
+                (below, above, below + (above - below) * r.unit())
+            };
+            let (a, b) = (reach(), reach());
+            let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
+            let w = match i % 5 {
+                0 => 0.0,
+                1 => sign * r.log_uniform(1e-18, 1e-6),
+                _ => sign * r.range(0.0, 2.0),
+            };
+            let sum = Spread::<f64>::of_reach(reach_between(a.0, a.1))
+                .weighted(w)
+                .plus(Spread::of_reach(reach_between(b.0, b.1)));
+            let own = w / a.2 + 1.0 / b.2;
+            // The rounding of the two quotients and their sum.
+            let slack = 1e-14 * (w.abs() / a.0 + 1.0 / b.0);
+            let (least, most) = (sum.at(LeverSide::Above), sum.at(LeverSide::Below));
+            assert!(
+                least - slack <= own && own <= most + slack,
+                "{own} at {w} over {a:?} and {b:?}: {sum:?}; {}",
+                test_utils::fuzz::replay()
+            );
+            match sum.far_side(1.0) {
+                Some(far) => assert!(
+                    far.below().length() * (own - slack) <= 1.0 + 1e-14
+                        && 1.0 <= far.above().length() * (own + slack) + 1e-14,
+                    "the far side {far:?} of {own}; {}",
+                    test_utils::fuzz::replay()
+                ),
+                None => assert!(least <= 0.0, "a positive sum has a far side: {sum:?}"),
             }
         }
     }
@@ -3974,7 +3977,7 @@ mod tests {
     /// **A face's run from a line edge is across it, not along it.** A
     /// strip 4 along the `x` axis and 0.05 across: its run from the edge
     /// on the axis is 0.05, where its farthest station from that edge's
-    /// middle is 2.0006. From its corner it runs the diagonal.
+    /// middle is 2.0006.
     #[test]
     fn a_strips_run_from_its_long_edge_is_its_width() {
         let corners = [
@@ -3990,11 +3993,6 @@ mod tests {
         let (long, span) = &edges[0];
         let run = strip.run_from_edge(long, *span).length();
         assert!((run - 0.05).abs() < 1e-12, "across the edge: {run}");
-        let corner = strip.run_from_vertex(corners[0]).length();
-        assert!(
-            (corner - 16.0025_f64.sqrt()).abs() < 1e-12,
-            "from a vertex: {corner}"
-        );
     }
 
     /// **A station held as a box runs its whole enclosure, near side
@@ -4209,7 +4207,7 @@ mod tests {
     }
 
     /// **The run is the reading against each piece's whole cover, bit
-    /// for bit** ([`BoundaryStations::run_from_edge_by_covers`]): over a
+    /// for bit** ([`run_by_covers`]): over a
     /// spiric oval, a rational spline and a skew periodic loop run back, at
     /// `f64` and at `Interval`, with each station a point and each a
     /// box. A run past the reference anywhere levers a pair further than
@@ -4227,7 +4225,7 @@ mod tests {
                 let one = BoundaryStations(FarPoints::of(vec![*at]));
                 let (run, reference) = (
                     one.run_from_edge(carrier, *span).length(),
-                    one.run_from_edge_by_covers(carrier, *span).length(),
+                    run_by_covers(&one, carrier),
                 );
                 assert_eq!(
                     run.to_bits(),
@@ -4250,7 +4248,7 @@ mod tests {
             )]));
             let (run, reference) = (
                 one.run_from_edge(&lifted, span).length(),
-                one.run_from_edge_by_covers(&lifted, span).length(),
+                run_by_covers(&one, &lifted),
             );
             assert_eq!(
                 ends(run),

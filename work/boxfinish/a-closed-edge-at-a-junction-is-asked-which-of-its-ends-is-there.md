@@ -25,6 +25,10 @@ distances from it, read by its sign. On a closed edge both ends are at the point
 In the case found the edge is the rim itself, which lies on the other face's carrier and
 needs no window.
 
+**How often**, of 60 drawn rods with a bell on the cap, 15 at each place: 0 refused about
+the origin, 2 within 8 radii of it, 11 within 50 units and 14 between 50 and 400, each in
+both orders.
+
 **The cure.** An edge's carrier runs from its first vertex to its second, by the
 contract on `entity::Edge`, so the reader that took the point from a vertex knows the
 end. It says so, and nothing is measured. A closed edge is read past each of its ends.

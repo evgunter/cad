@@ -108,7 +108,7 @@ mod oracle;
 
 use crate::curve_pair::pose::EdgePairPose;
 use geom::PieceStep;
-use geom_core::bisect::Step;
+use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Margin, Point3, Rounded, Sign};
 
@@ -137,7 +137,18 @@ geom_core::decisions! {
 }
 
 /// The most turns of a window or a ring a span is read over.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a window that spends it is not certified, and its root is polished as
+/// one with no meeting found.
 const MAX_TURNS: usize = 64;
+
+/// The most pieces one walk of a window reads: an arc's ([`Window::pieces`]),
+/// a piece's against `b`'s span, and a point's against it.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// spent, it picks the route that [`MAX_TURNS`] does.
+const WINDOW_PIECES: usize = 4096;
 
 /// What one window reads: the two conics, `a`'s span, `b`'s span,
 /// and `a`'s height along `b`'s axis ([`Conic::height_along`], read for
@@ -398,9 +409,12 @@ impl<T: Decide> Window<'_, T> {
     fn off_span(&self, q: Point3<T>, reach: T, z: T, band: Band) -> SpanRead {
         let row = PairWindowRead::OffSpan;
         let span = self.span_b;
-        let walked = span
-            .carrier()
-            .point_walk(q, span.params(), span.speed_sup(), |p| {
+        let walked = span.carrier().point_walk_within(
+            q,
+            span.params(),
+            span.speed_sup(),
+            WINDOW_PIECES,
+            |p| {
                 if positive(row, p.gap - p.reach - reach - z) {
                     return PieceStep::Settled;
                 }
@@ -413,7 +427,8 @@ impl<T: Decide> Window<'_, T> {
                     });
                 }
                 PieceStep::Halve
-            });
+            },
+        );
         match walked {
             Ok(None) => SpanRead::Off,
             Ok(Some(read)) => read,
@@ -493,7 +508,7 @@ impl<T: Decide> Window<'_, T> {
     fn piece_off_span(&self, (l, r): (T, T), z: T, band: Band) -> bool {
         let two = T::from_f64(2.0);
         let speed = self.a.speed_hi();
-        let walked = geom_core::bisect::bisect([(l, r)], |(pl, pr)| {
+        let walked = bisect_within([(l, r)], &mut Budget::new(WINDOW_PIECES), |(pl, pr)| {
             let mid = (pl + pr) / two;
             match self.off_span(self.a.point_at(mid), speed * (pr - pl) / two, z, band) {
                 SpanRead::Off => return Step::Settled,
@@ -523,7 +538,7 @@ impl<T: Decide> Window<'_, T> {
     {
         let speed = self.a.speed_hi();
         let mut out = Vec::new();
-        let walked = geom_core::bisect::bisect([(l, r)], |(pl, pr)| {
+        let walked = bisect_within([(l, r)], &mut Budget::new(WINDOW_PIECES), |(pl, pr)| {
             if let Some(read) = self.read((pl, pr), away, level, band) {
                 out.push(((pl, pr), read));
                 return Step::Settled;

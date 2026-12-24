@@ -1777,12 +1777,7 @@ impl SplitFinishError {
                     return geom_brep::recourse::undecided_at(
                         &diag,
                         format_args!("{question}{at_station}"),
-                        at.map(|at| {
-                            geom_brep::recourse::not_yet(
-                                geom_brep::recourse::RefusedArm::Undecided(&diag),
-                                at,
-                            )
-                        }),
+                        at.and_then(|at| escalation.limit_ending(at)),
                     )
                     .fmt(f);
                 }
@@ -4771,5 +4766,40 @@ mod half_space_rows {
         assert_eq!(side, PlaneSide::Above);
         assert_eq!(cell, EntityId::Face(cap), "the cap, past its rim plane");
         assert!(matches!(reading, HalfSpaceReading::Reach), "{reading:?}");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod span_ending_rows {
+    use geom_brep::recourse::Reading;
+    use geom_brep::{SpanCap, WedgeEscalation, WedgeRung};
+    use geom_core::{Band, Indeterminate, KERNEL_LIMIT_RECOURSE, MarginDiag, NOT_YET_ENDING};
+
+    use super::SplitFinishError;
+    use crate::entity::EdgeKey;
+
+    /// **A wedge whose span's cap ran out ends on the kernel's limit, and one
+    /// no bound reads on no way through yet.** Mutant: the spent arm taken
+    /// out.
+    #[test]
+    fn a_spent_span_ends_on_the_kernels_limit() {
+        let diag = Indeterminate {
+            margin: MarginDiag::value(-0.5),
+            band: Band::new(1e-9, 1e-8).unwrap(),
+            predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+            terminal_sliver: false,
+        };
+        for (escalation, ending) in [
+            (
+                WedgeEscalation::spent(diag, SpanCap::Halvings),
+                KERNEL_LIMIT_RECOURSE,
+            ),
+            (WedgeEscalation::at(WedgeRung::Span, diag), NOT_YET_ENDING),
+        ] {
+            let edge = EdgeKey::default();
+            let text = SplitFinishError::WedgeEscalated { edge, escalation }.render(Reading::Build);
+            assert!(text.ends_with(ending), "{text}");
+        }
     }
 }
