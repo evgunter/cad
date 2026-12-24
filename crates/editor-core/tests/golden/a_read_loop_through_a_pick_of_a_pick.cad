@@ -1117,7 +1117,14 @@ id: 9cbadef3e1168f5eee5dfd3d95641497
                 "node": "36:4081d2611ba99515",
                 "path": [
                   {
-                    "Cap": "Start"
+                    "Cap": [
+                      "Start",
+                      {
+                        "Drawn": {
+                          "step": "29:f13892f4bb64a4c9"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -1146,7 +1153,14 @@ id: 9cbadef3e1168f5eee5dfd3d95641497
                 "node": "17:ff2efcb465a2805e",
                 "path": [
                   {
-                    "Cap": "Start"
+                    "Cap": [
+                      "Start",
+                      {
+                        "Drawn": {
+                          "step": "11:264735ef246c9be9"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -1362,7 +1376,14 @@ id: 9cbadef3e1168f5eee5dfd3d95641497
                 "node": "71:1ff52fad3491fae9",
                 "path": [
                   {
-                    "Cap": "Start"
+                    "Cap": [
+                      "Start",
+                      {
+                        "Drawn": {
+                          "step": "64:6fedbfc42dc5b854"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -1391,7 +1412,14 @@ id: 9cbadef3e1168f5eee5dfd3d95641497
                 "node": "17:ff2efcb465a2805e",
                 "path": [
                   {
-                    "Cap": "Start"
+                    "Cap": [
+                      "Start",
+                      {
+                        "Drawn": {
+                          "step": "11:264735ef246c9be9"
+                        }
+                      }
+                    ]
                   }
                 ]
               }

@@ -633,7 +633,11 @@ fn remainder_with_a_neighbour(
     let (doc, _) = seat(doc, ids[1], rest_mate(body, neighbour, ids[1], 1.0));
     // A remainder name, spelled on the live neighbour: an instance's
     // copy carries its part's names, in the part's id space.
-    let outer = FaceName::new(fixture::resolver::in_world(neighbour, CapEnd::End))
+    let outer = FaceName::new(StableName {
+        kind: EntityKind::Face,
+        node: neighbour,
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
+    })
         .expect("a crossing's references are face names");
     (doc, outer)
 }

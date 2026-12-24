@@ -187,8 +187,7 @@ fn a_word_of_three_letters_is_one_sketch_one_extrude_and_one_subtract() {
     assert_eq!(corpus::body_of(&ev, tool).solids().count(), 3);
 
     let (doc, _, plate) = extruded(doc, vec![rect((-1.0, 5.5), (-1.0, 3.0))], 1.25);
-    // The letters stand on z = 0 and the plate is a quarter deeper, so
-    // they open its floor and leave a quarter over them.
+    let (doc, tool) = fixture::slid(doc, plate, tool, [0.0, 0.0, 0.25]);
     let (doc, engraved) = insert(
         doc,
         Node::Subtract {
