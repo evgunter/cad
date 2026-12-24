@@ -331,17 +331,29 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
         }
         let (lo, hi) = crate::carrier_net::outer_ends(params);
         let held = &self.0.carrier;
+        let run = |back| Run {
+            back,
+            turn: self.whole_turn(),
+        };
         if held.same_content_by(carrier, T::same_value) {
-            return self.proved_over((lo, hi)).then_some(Run::Forward);
+            return self.proved_over((lo, hi)).then_some(run(false));
         }
         (held.reversed().same_content_by(carrier, T::same_value) && self.proved_over((-hi, -lo)))
-            .then_some(Run::Back)
+            .then_some(run(true))
+    }
+
+    /// A loop's base turn, where the span proved holds the whole of it.
+    fn whole_turn(&self) -> Option<(f64, f64)> {
+        let Curve3::Periodic(turn) = &self.0.carrier else {
+            return None;
+        };
+        let (p0, p1) = crate::carrier_net::outer_ends(self.0.span);
+        let (o0, o1) = crate::carrier_net::outer_ends(turn.base_span_in());
+        (p0 <= o0 && o1 <= p1).then_some((o0, o1))
     }
 
     /// Whether the interval `[lo, hi]` of [`Self::carrier`] is a piece of
-    /// what was proved ([`Self::covers_curve`]). A proof read through chart
-    /// images holds them over the span proved alone, so an interval past a
-    /// loop's base turn is no piece of one.
+    /// what was proved ([`Self::covers_curve`]).
     fn proved_over(&self, (lo, hi): (f64, f64)) -> bool {
         let (p0, p1) = crate::carrier_net::outer_ends(self.0.span);
         let inside = p0 <= lo && hi <= p1;
@@ -352,9 +364,7 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
         match T::WITNESS {
             Witness::Inexact => {
                 let (w0, w1) = turn.view_window();
-                let (o0, o1) = crate::carrier_net::outer_ends((b0, b1));
-                let whole = p0 <= o0 && o1 <= p1;
-                inside || whole && self.images().is_none() && w0 <= lo && hi <= w1
+                inside || self.whole_turn().is_some() && w0 <= lo && hi <= w1
             }
             Witness::Exact => {
                 let (s0, s1) = self.0.span;
@@ -539,7 +549,7 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
                 let whole = crate::edge_extent_inf(read, span.0, span.1).length();
                 let ((images, recorded), limbs) =
                     lane.spline_door(read, span, sides, whole, band, &|images| {
-                        lane.spline_crossing((params, Run::Forward), sides, images, extent, band)
+                        lane.spline_crossing((params, Run::FORWARD), sides, images, extent, band)
                     })?;
                 let by = Prover::Charts {
                     limbs,
@@ -1449,12 +1459,16 @@ mod tests {
         ]);
         let cut = segment(at(0.0, 0.5, 0.5), at(1.0, 0.5, 1.5));
         let sine = |x: f64| (2.0 / (2.0 + (2.0 * x + 1.0).powi(2))).sqrt();
+        let back = Run {
+            back: true,
+            turn: None,
+        };
         for partner in [upright(), flat] {
             let whole = at_the_door(&[], &cut, (0.0, 1.0), [&partner, &wall], band()).unwrap();
             for (params, run, last) in [
-                ((0.0, 0.5), Run::Forward, 0.5 * 31.0 / 32.0),
-                ((0.75, 1.0), Run::Forward, 0.75 + 0.25 * 31.0 / 32.0),
-                ((-1.0, -0.75), Run::Back, 0.75 + 0.25 * 31.0 / 32.0),
+                ((0.0, 0.5), Run::FORWARD, 0.5 * 31.0 / 32.0),
+                ((0.75, 1.0), Run::FORWARD, 0.75 + 0.25 * 31.0 / 32.0),
+                ((-1.0, -0.75), back, 0.75 + 0.25 * 31.0 / 32.0),
             ] {
                 let extent = crate::edge_extent_inf(&cut, 0.0, 1.0);
                 let images = whole.images().unwrap();
@@ -1522,38 +1536,61 @@ mod tests {
         assert_eq!(count, (1, 0));
     }
 
-    /// **A proof read through chart images covers no interval past its
-    /// loop's base turn**, where it holds no image, and one that reads the
-    /// curve alone covers it. Red under one rule for both.
+    /// **An edge past its loop's base turn reads a proof through images,
+    /// each foot a turn back**: the image runs along the sheet
+    /// `(u, v, 2uv + v)`, whose angle with `y = 1/2` closes along it, so
+    /// the least sine is at the last station before the turn, and not at
+    /// the image's end, where a parameter past it would clamp. The loop run
+    /// back over the same points reads the same. Red under feet not
+    /// brought back, and under a run that names no turn.
     #[test]
-    fn a_proof_through_images_stops_at_the_base_turn() {
+    fn a_loops_images_are_read_a_turn_back() {
+        let at = Point3::new;
+        let wall = sheet([
+            at(0.0, 0.0, 0.0),
+            at(0.0, 1.0, 1.0),
+            at(1.0, 0.0, 0.0),
+            at(1.0, 1.0, 3.0),
+        ]);
         let ring = Curve3::Periodic(Arc::new(a_loop()));
         let (b0, b1) = a_loop().base_span();
-        let period = a_loop().period();
-        let limbs = SsiCertificate {
-            samples: 0,
-            on_locus_max: 0.0,
-            hull_sup: 0.0,
-            tube: SsiTube::Spatial {
-                radius: 0.1,
-                narrow: None,
-                nodes: [None; 2],
+        let kv = KnotVector::clamped(vec![b0, b0, b1, b1], 1).unwrap();
+        let ends = [0.0, 1.0].map(|u| geom_core::Point2::new(u, 0.5)).to_vec();
+        let image = geom::NurbsCurve2::new(kv, ends, vec![1.0; 2]).unwrap();
+        let by = Prover::Charts {
+            limbs: SsiCertificate {
+                samples: 0,
+                on_locus_max: 0.0,
+                hull_sup: 0.0,
+                tube: SsiTube::Spatial {
+                    radius: 0.1,
+                    narrow: None,
+                    nodes: [None; 2],
+                },
+                tube_transversality: 1.0,
+                tube_boxes: 1,
             },
-            tube_transversality: 1.0,
-            tube_boxes: 1,
-        };
-        let charts = Prover::Charts {
-            limbs,
-            images: Vec::new(),
+            images: vec![image],
             extent: 1.0,
         };
-        for (by, past) in [(Prover::Door, true), (charts, false)] {
-            let pair = [plane(0.0), cylinder(1.0)];
-            let held =
-                LocusCertificate::of(ring.clone(), (b0, b1), pair, band(), by, Default::default());
-            let at = |share: f64| b0 + share * period;
-            assert!(held.covers_curve(&ring, (at(0.25), at(0.75))));
-            assert_eq!(held.covers_curve(&ring, (at(0.5), at(1.25))), past);
+        let pair = [upright(), wall];
+        let held =
+            LocusCertificate::of(ring.clone(), (b0, b1), pair, band(), by, Default::default());
+        let t = |share: f64| b0 + share * (b1 - b0);
+        let sine = |x: f64| (2.0 / (2.0 + (2.0 * x + 1.0).powi(2))).sqrt();
+        let past = (t(0.6), t(1.1));
+        for (curve, params) in [(ring.clone(), past), (ring.reversed(), (-past.1, -past.0))] {
+            let run = held.run_of(&curve, params).expect("a piece of the loop");
+            let got = NurbsLane::certified()
+                .spline_crossing(
+                    (params, run),
+                    sides(&held.0.pair),
+                    held.images().unwrap(),
+                    crate::edge_extent_inf(&cut(), 0.0, 1.0),
+                    band(),
+                )
+                .unwrap();
+            assert!((got - sine(0.6 + 0.5 * 25.0 / 32.0)).abs() < 1e-9, "{got}");
         }
     }
 

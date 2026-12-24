@@ -1235,7 +1235,7 @@ fn spline_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 ) -> Result<PlaneNurbsLimbs<T>, PlaneNurbsRefusal> {
     let least = core::cell::Cell::new(T::zero());
     let (_, cert) = spline_door(carrier, params, pair, extent.length(), band, &|images| {
-        let sine = spline_crossing((params, Run::Forward), pair, images, extent, band)?;
+        let sine = spline_crossing((params, Run::FORWARD), pair, images, extent, band)?;
         least.set(sine);
         Ok(sine)
     })?;
@@ -1391,14 +1391,37 @@ fn limbs_on<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     }
 }
 
-/// Which way an edge runs along the carrier its images are of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Run {
-    /// The edge's parameter is the carrier's.
-    Forward,
-    /// The edge is on the carrier run back
-    /// ([`Curve3::reversed`]): its parameter is the carrier's negated.
-    Back,
+/// How an edge runs along the carrier its images are of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Run {
+    /// The edge is on the carrier run back ([`Curve3::reversed`]): its
+    /// parameter is the carrier's negated.
+    pub(crate) back: bool,
+    /// The turn the images span, where the carrier is a loop and they span
+    /// a whole one: a parameter past it is read whole turns away, at the
+    /// same point of the loop. `None` where the images span every
+    /// parameter of the edge.
+    pub(crate) turn: Option<(f64, f64)>,
+}
+
+impl Run {
+    /// The edge's parameter is the carrier's, and the images span it.
+    pub(crate) const FORWARD: Self = Self {
+        back: false,
+        turn: None,
+    };
+
+    /// Where the images hold the edge's parameter `t`.
+    fn on_images(self, t: f64) -> f64 {
+        let t = if self.back { -t } else { t };
+        match self.turn {
+            Some((lo, hi)) if t < lo || t > hi => {
+                let period = hi - lo;
+                (t - ((t - lo) / period).floor() * period).clamp(lo, hi)
+            }
+            _ => t,
+        }
+    }
 }
 
 /// **An edge's crossing angle over its own extent**, read on `images` of
@@ -3733,7 +3756,7 @@ where
 }
 
 /// An image's chart points at the [`PXN_FIT_SAMPLES`] schedule over the
-/// edge's own `params`, run along the image's carrier as `run` says, the
+/// edge's own `params`, each placed on the image as `run` says, the
 /// ends read where the edge holds them, each named in the wall's knot
 /// domain where the image runs past a seam ([`crate::chart_cover::laps`]).
 // bounds: edge-lane — M7-8, the declare-and-check edge lane: the image's chart points at the fixed
@@ -3744,13 +3767,7 @@ fn schedule_feet<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     band: Band,
 ) -> Vec<Point2<f64>> {
     let domain = crate::carrier_net::outer_ends(params);
-    let at = |x: T| {
-        let t = x.middle().unwrap_or(f64::NAN);
-        match run {
-            Run::Forward => t,
-            Run::Back => -t,
-        }
-    };
+    let at = |x: T| run.on_images(x.middle().unwrap_or(f64::NAN));
     let feet = (0..PXN_FIT_SAMPLES).map(|i| {
         image.eval(at(crate::certify::held_station(
             domain,
