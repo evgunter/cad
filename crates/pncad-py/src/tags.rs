@@ -1654,6 +1654,7 @@ pub fn unbuilt_end_tag(end: UnbuiltEnd) -> &'static str {
         UnbuiltEnd::Seam { .. } => "unbuilt_end_seam",
         UnbuiltEnd::Indeterminate { .. } => "unbuilt_end_indeterminate",
         UnbuiltEnd::CurvedEndFace { .. } => "unbuilt_end_curved_end_face",
+        UnbuiltEnd::ObliqueEndFace { .. } => "unbuilt_end_oblique_end_face",
         UnbuiltEnd::FootInsideAFace { .. } => "unbuilt_end_foot_inside_a_face",
         UnbuiltEnd::FeetCross { .. } => "unbuilt_end_feet_cross",
         UnbuiltEnd::RunOut { .. } => "unbuilt_end_run_out",

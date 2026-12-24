@@ -16,14 +16,17 @@ use topo::{FaceKey, VertexKey};
 use super::trihedron::Trihedron;
 
 /// **What a band's plane end face cuts from it**: a chord from a plane
-/// band, and from a cylinder band the kind [`cap_transverse`] picked —
-/// one kind per configuration (D3).
+/// band, from a cylinder band the kind [`cap_transverse`] picked, and
+/// from a band about a circular rim, whose end face holds the rim's
+/// axis, the ball's circle or a frustum's generator — one kind per
+/// configuration (D3).
 ///
 /// [`cap_transverse`]: super::battery::cap_transverse
 #[derive(Clone, Debug)]
 pub enum EndSection<T: Real> {
-    /// A plane band's (the chamfer's) section, at any angle: the
-    /// straight chord between the feet.
+    /// A chamfer's section, the straight chord between the feet: a
+    /// strip's by a plane at any angle, a frustum's by a plane through
+    /// its axis.
     Chord,
     /// The end face is perpendicular to the spine: the section is the
     /// circle of the band's radius about the spine's crossing, a circle

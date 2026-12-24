@@ -40,8 +40,10 @@
 //!   and is cut off by that same plane down to the third edge, so its
 //!   material still ends there and the cap holds. At a mixed turn the
 //!   near band ends in the far strip's plane instead ([`MixedCut`]).
-//! - A circular link is taken over the whole turn, every bound a
-//!   function of its meridian sheet; a support off the band's axis is
+//! - A circular link is taken over the whole turn, or, where its arc
+//!   runs between two ends, over the arc's own window ([`ArcWindow`]),
+//!   closed at a cut-off by the end face's plane. Every other bound is
+//!   a function of its meridian sheet; a support off the band's axis is
 //!   read about it with its departure as slack.
 //! - A fillet corner patch at a trivalent vertex `v` of three requested
 //!   links over planes, its ball centred at `C`: the three supports,
@@ -70,7 +72,7 @@
 //! refuses some features the overrun clears
 //! (`work/band/a-turns-overrun-meters-the-whole-cut-off-sliver.md`).
 //! A face at another link's end bounds nothing here and is metered like
-//! any other; a circular link's window has no ends. A support of
+//! any other. A support of
 //! another chain of the request is metered by what survives that
 //! chain's band: a cell inside the strip the band replaces is clear.
 //! The other band's surface is metered too, except a concave band's
@@ -107,7 +109,7 @@ use super::battery::{
     SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, outward,
 };
 use super::build::corner_missed;
-use super::chain::{Chain, ContactLink, Link, LinkSite, Meet};
+use super::chain::{Chain, ChainClosure, ContactLink, Link, LinkSite, Meet};
 use super::open::planar::{MixedGeometry, MixedLink, mixed_corner_geometry};
 use super::surgery::{disagrees, loop_walk, surface_missed, unresolved, unwalked};
 use super::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refused, classify};
@@ -1521,11 +1523,54 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     })
 }
 
+/// **How far round a circular link's reach goes**: over the whole turn,
+/// or over its arc's own window, whose ends at the vertices of `cut` are
+/// the plane faces its band is cut off at.
+#[derive(Clone, Copy)]
+struct ArcWindow<'a> {
+    windowed: bool,
+    cut: &'a [VertexKey],
+}
+
+/// **The plane face a circular link's band is cut off at** at the vertex
+/// `v` of `cut`, and its half-space bound on the side of `mid`; `None`
+/// where the band is not cut off there.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+fn arc_cap<T: Decide + Bounds>(
+    body: &Body<T>,
+    link: &Link<T>,
+    cut: &[VertexKey],
+    v: VertexKey,
+    mid: Point3<T>,
+) -> Result<Option<(FaceKey, Bound<T>)>, BlendError> {
+    if !cut.contains(&v) {
+        return Ok(None);
+    }
+    let cap = faces_at(body, v)?
+        .into_iter()
+        .find(|&f| f != link.face_a && f != link.face_b)
+        .ok_or_else(|| disagrees(EntityId::Vertex(v), "a cut-off's end face"))?;
+    let Surface::Plane { frame, .. } = surface_of(body, cap)? else {
+        return Err(BlendError::SurgeryInvariant {
+            at: EntityId::Face(cap),
+            detail: "a band about a circular rim is cut off at a curved face, which the \
+                     battery refuses (END_FACE_CURVED) before the reach is read",
+        });
+    };
+    Ok(Some((cap, half_space(frame.origin(), frame.axis(), mid))))
+}
+
 /// **The reach of one link about a circular spine**, over the whole
 /// turn, every bound a function of the torus's own meridian sheet — or,
-/// for an arc between two sections, one reach per piece of the arc, each
-/// over its own wedge ([`super::surgery::arc_pieces`]), whose union is
-/// the arc's window.
+/// for a link read over its own arc ([`ArcWindow`]), one reach per piece
+/// of the arc, each over its own wedge
+/// ([`super::surgery::arc_pieces`]), whose union is the arc's window.
+///
+/// Where the arc is cut off, the wedge ends in the end face's own plane,
+/// and that piece skips the face: the face lies on the piece's boundary.
+/// Another piece meters it, since the plane runs on past the axis and may
+/// pass through that piece's wedge.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 #[expect(
@@ -1536,7 +1581,7 @@ fn circular_reach<T: Decide + Bounds>(
     body: &Body<T>,
     link: &Link<T>,
     st: &Station<T>,
-    (request, sections): (&[VertexKey], &[VertexKey]),
+    (request, arc): (&[VertexKey], ArcWindow<'_>),
     chain: usize,
     band: Band,
 ) -> Result<Vec<Stretch<T>>, BlendError> {
@@ -1656,31 +1701,49 @@ fn circular_reach<T: Decide + Bounds>(
             bounds.push((Role::Band, in_sheet(line.scaled(-sign(at)), T::zero())));
         }
     }
-    // An arc running between two sections of a mixed chain is taken over
-    // its own window: one wedge per piece of it, each the half-spaces
-    // through the axis behind the piece's start and ahead of its end, on
-    // the side of its middle, which hold the band's material and its
-    // strips there. An arc whose pieces do not read certainly under a
-    // half turn keeps the whole circle.
-    let mut wedges: Vec<Vec<Bound<T>>> = Vec::new();
-    if sections.contains(&link.start()) && sections.contains(&link.end()) {
+    // A windowed arc is taken over its own window: one wedge per piece of
+    // it, each the half-spaces through the axis behind the piece's start
+    // and ahead of its end, on the side of its middle, which hold the
+    // band's material and its strips there. An arc whose pieces do not
+    // read certainly under a half turn keeps the whole circle.
+    let mut wedges: Vec<(Vec<Bound<T>>, Vec<FaceKey>)> = Vec::new();
+    if arc.windowed {
         let (c, t0, t1) = carrier_of(body, link.edge())?;
+        let (from, to) = body
+            .edge_vertices(link.edge())
+            .ok_or_else(|| unresolved(EntityId::Edge(link.edge()), "a circular link's edge"))?;
         if let (Some(circle), Some(pieces)) = (c.as_circle(), super::surgery::arc_pieces(t0, t1)) {
             let o = circle.frame().origin();
-            for (ta, tb) in pieces {
+            let last = pieces.len().saturating_sub(1);
+            for (k, (ta, tb)) in pieces.into_iter().enumerate() {
                 let mid = c.eval(geom::mid_param(ta, tb));
-                wedges.push(vec![
-                    half_space(o, c.deriv(ta), mid),
-                    half_space(o, c.deriv(tb), mid),
-                ]);
+                let mut wedge = Vec::with_capacity(2);
+                let mut caps = Vec::new();
+                for (t, end) in [
+                    (ta, (k == 0).then_some(from)),
+                    (tb, (k == last).then_some(to)),
+                ] {
+                    let cap = match end {
+                        Some(v) => arc_cap(body, link, arc.cut, v, mid)?,
+                        None => None,
+                    };
+                    wedge.push(match cap {
+                        Some((face, bound)) => {
+                            caps.push(face);
+                            bound
+                        }
+                        None => half_space(o, c.deriv(t), mid),
+                    });
+                }
+                wedges.push((wedge, caps));
             }
         }
     }
     if wedges.is_empty() {
-        wedges.push(Vec::new());
+        wedges.push((Vec::new(), Vec::new()));
     }
     let mut stretches = Vec::with_capacity(wedges.len());
-    for wedge in wedges {
+    for (wedge, caps) in wedges {
         let mut bounds = bounds.clone();
         bounds.extend(wedge.iter().map(|b| (Role::Other, b.clone())));
         // Per support, the disk of the chord about the rim in the meridian
@@ -1727,7 +1790,7 @@ fn circular_reach<T: Decide + Bounds>(
             replaces,
             confine: None,
             chains: vec![chain],
-            skip: Vec::new(),
+            skip: caps,
             width: reach,
             spine: None,
             strips: Vec::new(),
@@ -3227,7 +3290,20 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         let (carrier, t0, t1) = carrier_of(body, link.edge())?;
         let st = station(*link, carrier.eval(geom::mid_param(t0, t1)))?;
         let pieces = if link.arm.is_coaxial() {
-            circular_reach(body, link, &st, (&ends_all, &sections), *ci, band)?
+            // An open chain's link and a mixed rim's arc between two
+            // sections go round their own arcs; a rim on one support pair
+            // is one band over the whole turn.
+            let arc = match chains[*ci].closure {
+                ChainClosure::Open { head, tail } => ArcWindow {
+                    windowed: true,
+                    cut: &[head, tail],
+                },
+                ChainClosure::Closed => ArcWindow {
+                    windowed: sections.contains(&link.start()) && sections.contains(&link.end()),
+                    cut: &[],
+                },
+            };
+            circular_reach(body, link, &st, (&ends_all, arc), *ci, band)?
         } else {
             let ends_at = [link.start(), link.end()].map(|v| WindowEnd::Vertex {
                 v,

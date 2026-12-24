@@ -526,9 +526,10 @@ impl BlendDecision {
                  surfaces, and the larger where they lie on one)"
             }
             Self::CapTransverse => {
-                "whether a cylinder band's plane end face is perpendicular to its spine, \
-                 cutting a circle from it, or tilted off it, cutting an ellipse (the margin is \
-                 the sine of the tilt, levered at the link's length)"
+                "whether a band's plane end face is perpendicular to its spine, cutting a \
+                 circle from it, or tilted off it, cutting an ellipse from a cylinder band (the \
+                 margin is the sine of the tilt, levered at a straight link's length, or at \
+                 the end section's reach from the vertex of a round edge)"
             }
             Self::CutOffFeet => {
                 "whether a band's two ends put their feet in order and definitely apart: two \
@@ -1137,10 +1138,22 @@ pub enum UnbuiltEnd {
         /// The vertex the band ends at.
         vertex: VertexKey,
     },
-    /// A straight band would end against a curved face.
+    /// A band would end against a curved face.
     CurvedEndFace {
         /// The vertex the band ends at.
         vertex: VertexKey,
+    },
+    /// A band about a circular rim would end against a plane face that
+    /// is not square to the rim there, so does not hold the rim's axis:
+    /// it cuts the band in a curve with no stored carrier (a torus's
+    /// spiric), or a frustum in a conic its feet's chord is not.
+    ObliqueEndFace {
+        /// The vertex the band ends at.
+        vertex: VertexKey,
+        /// The sine between the end face's normal and the rim's tangent,
+        /// levered at the end section's reach from the vertex, as
+        /// `BlendDecision::CapTransverse` decided it.
+        margin: ClassifiedMargin,
     },
     /// A straight band's trimline meets its end face's plane past the
     /// rim, so its foot lands inside a face.
@@ -1195,6 +1208,7 @@ impl UnbuiltEnd {
             Self::DependentNormals { .. } => FILLET3_CORNER_INDEPENDENCE_RECOURSE,
             Self::FeetCross { .. } => FEET_CROSS_RECOURSE,
             Self::FootInsideAFace { .. } => FOOT_INSIDE_A_FACE_RECOURSE,
+            Self::ObliqueEndFace { .. } => OBLIQUE_END_FACE_RECOURSE,
             Self::RunOut { odd: Some(_), .. } => FILLET3_MIXED_CORNER_RECOURSE,
             Self::Valence { .. }
             | Self::Indeterminate { .. }
@@ -1214,6 +1228,7 @@ impl UnbuiltEnd {
                 ..
             } => (BlendDecision::CornerIndependence, margin),
             Self::FeetCross { margin, .. } => (BlendDecision::CutOffFeet, margin),
+            Self::ObliqueEndFace { margin, .. } => (BlendDecision::CapTransverse, margin),
             Self::Valence { .. }
             | Self::DependentNormals { margin: None, .. }
             | Self::Seam { .. }
@@ -1255,6 +1270,11 @@ impl fmt::Display for UnbuiltEnd {
                  end's configuration cannot be read"
             ),
             Self::CurvedEndFace { .. } => f.write_str(END_FACE_CURVED),
+            Self::ObliqueEndFace { margin, .. } => write!(
+                f,
+                "a blend along a round edge would have to stop against a flat face that does \
+                 not hold the edge's axis ({margin})"
+            ),
             // A cut-off whose trimline runs past the end face's rim into
             // the support: a band running into a wall or a step.
             Self::FootInsideAFace { .. } => f.write_str(
@@ -1284,9 +1304,9 @@ impl fmt::Display for UnbuiltEnd {
 pub const PARTIAL_TANGENT_RUN: &str = "the band would stop where its edge runs smoothly on into \
      an edge the request leaves out, against a face tangent to its support";
 
-/// The text of [`UnbuiltEnd::CurvedEndFace`]: a straight band — either
-/// open band — ending at a curved end face.
-pub const END_FACE_CURVED: &str = "a straight blend would have to stop against a curved \
+/// The text of [`UnbuiltEnd::CurvedEndFace`]: a band, straight or about
+/// an axis, ending at a curved end face.
+pub const END_FACE_CURVED: &str = "a blend would have to stop against a curved \
      face, which is not supported yet; it can stop against a flat face";
 
 /// The recourse sentence for every radius/curvature situation (D4 ¶1
@@ -1503,6 +1523,11 @@ pub const FEET_CROSS_RECOURSE: &str = "the size is too large for this edge: use 
 pub const FOOT_INSIDE_A_FACE_RECOURSE: &str = "request every edge at the vertex where the band \
      ends, or, at a corner whose edges round both ways, the edge rounding unlike the other two \
      alone; where its feet stand just past the rim, a smaller size draws them back onto it";
+/// The recourse of [`UnbuiltEnd::ObliqueEndFace`]: a plane holding the
+/// rim's axis cuts the band in the ball's own circle, or a frustum in a
+/// generator, and there it builds.
+pub const OBLIQUE_END_FACE_RECOURSE: &str = "end the round edge at a flat face that holds its \
+     axis";
 
 /// The recourse at a corner whose edges round both ways, requested in a
 /// way that does not build ([`UnbuiltEnd::RunOut`] with its odd edge), or
@@ -1536,11 +1561,13 @@ pub const FILLET3_TURN_RECOURSE: &str = "make the two bands' feet on the vertex'
      (equal face angles beside that edge, or for a chamfer supplementary ones), move them clearly \
      apart (a larger setback, or a more asymmetric corner), or request that edge too, which builds \
      the corner patch";
-/// The lever of `BlendDecision::CapTransverse`: its in-band arm is the one
-/// refusal, between the two kinds it builds, so the way out is either
-/// kind, plainly.
+/// The lever of `BlendDecision::CapTransverse`: in band, the end is
+/// between the kinds a straight edge's band builds, so the way out is
+/// either kind, plainly; a round edge's band ends square alone
+/// ([`UnbuiltEnd::ObliqueEndFace`]).
 pub const FILLET3_CAP_TILT_RECOURSE: &str = "square the end face to the edge, where the band ends \
-     in a circle, or tilt it clearly off square, where the band ends in an ellipse";
+     in a circle, or, on a straight edge, tilt it clearly off square, where the band ends in an \
+     ellipse";
 /// The lever of `BlendDecision::CarrierFrame`: the band's or patch's axis or
 /// seam direction is a difference that nearly cancels, which happens
 /// only where its supports nearly take a configuration the gates before
@@ -2387,6 +2414,7 @@ impl BlendError {
                 | UnbuiltEnd::Seam { vertex }
                 | UnbuiltEnd::Indeterminate { vertex }
                 | UnbuiltEnd::CurvedEndFace { vertex }
+                | UnbuiltEnd::ObliqueEndFace { vertex, .. }
                 | UnbuiltEnd::FootInsideAFace { vertex },
             )
             | Self::Escalated {
@@ -3185,7 +3213,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 39] = [
+pub const ALL_RECOURSES: [(&str, &str); 40] = [
     ("contact-unbuilt", CONTACT_UNBUILT_RECOURSE),
     ("contact-cap-ring", CONTACT_CAP_RING_RECOURSE),
     ("contact-caps-one-plane", CONTACT_CAPS_ONE_PLANE_RECOURSE),
@@ -3217,6 +3245,7 @@ pub const ALL_RECOURSES: [(&str, &str); 39] = [
     ("corner-independence", FILLET3_CORNER_INDEPENDENCE_RECOURSE),
     ("turn", FILLET3_TURN_RECOURSE),
     ("cap-tilt", FILLET3_CAP_TILT_RECOURSE),
+    ("oblique-end-face", OBLIQUE_END_FACE_RECOURSE),
     ("seam-vertex", FILLET3_SEAM_VERTEX_RECOURSE),
     ("mixed-corner", FILLET3_MIXED_CORNER_RECOURSE),
     ("assembly", FILLET3_ASSEMBLY_RECOURSE),
@@ -3847,6 +3876,14 @@ mod recourse_tests {
                 UnbuiltEnd::Seam { vertex },
                 UnbuiltEnd::Indeterminate { vertex },
                 UnbuiltEnd::CurvedEndFace { vertex },
+                UnbuiltEnd::ObliqueEndFace {
+                    vertex,
+                    margin: decided(
+                        crate::blend::BlendDecision::CapTransverse,
+                        1e-3,
+                        Sign::Positive,
+                    ),
+                },
                 UnbuiltEnd::FootInsideAFace { vertex },
                 UnbuiltEnd::FeetCross {
                     edge,

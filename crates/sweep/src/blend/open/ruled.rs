@@ -70,7 +70,7 @@ use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite};
 use topo::{Body, EdgeKey, EntityId, FaceKey, VertexKey};
 
-use super::end_face::{CapSliver, CutRims, EndCut, cut_off, end_rims, fold_sliver};
+use super::end_face::{CapSliver, CutRims, EndCut, SpineAt, cut_off, end_rims, fold_sliver};
 use crate::blend::BlendError;
 use crate::blend::admit::AdmittedOpen;
 use crate::blend::band_end::EndSection;
@@ -190,7 +190,7 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
                 (q_a, q_b),
                 tau,
                 section.clone(),
-                (&l.blend.surface, band),
+                (SpineAt::of_cylinder(&l.blend.surface), band),
             )?);
         }
         let Ok(ends) = <[EndCut<T>; 2]>::try_from(ends) else {

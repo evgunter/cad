@@ -229,7 +229,7 @@ use topo::{
     Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, ShellKey, SurfaceKey, VertexKey,
 };
 
-use super::admit::{AdmittedOpen, CornerLinks, OpenBand, RequestedBoundary, StationKind};
+use super::admit::{AdmittedOpen, CornerLinks, OpenBand, RequestedBoundary};
 use super::arms::{BallSection, Banded, BlendArm, TrimShape, frame_about, frame_along};
 use super::band_end::Turn;
 use super::battery::{
@@ -246,7 +246,7 @@ use super::open::contact::ContactPlan;
 use super::open::end_face::{CapSliver, CycleReading, EndCut, foot_param, shared_rims_clear};
 use super::open::planar::{
     BlankPlan, Corner, CutOffPlan, JunctionPlan, MixedLinkPlan, TurnPlan, blank_phase, corner_plan,
-    cut_off_plan, junction_plan, mixed_link_plans, planned_stations, turn_plan,
+    cut_off_plan, junction_plan, mixed_link_plans, own_trims, planned_stations, turn_plan,
 };
 use super::open::ruled::{RuledPlan, ruled_phase};
 use super::reach::{Ask, RingOn, TakenRing, Unclear, sure};
@@ -616,7 +616,9 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut rims: Vec<RimPlan<'_, T>> = Vec::new();
     for chain in &verdict.chains {
         match chain.closure {
-            ChainClosure::Open { .. } => bands.push(OpenBand::admit(source, chain)?),
+            ChainClosure::Open { .. } => {
+                bands.push(OpenBand::admit(source, chain, &verdict.end_faces)?)
+            }
             ChainClosure::Closed => rims.push(resolve_rim(source, chain)?),
         }
     }
@@ -649,7 +651,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         junctions.push(junction_plan(source, junction, &planar)?);
     }
     let mut mixed: Vec<MixedLinkPlan<T>> = Vec::new();
-    for open in planar_bands.iter().filter(|b| !b.junctions().is_empty()) {
+    for open in planar_bands.iter().filter(|b| own_trims(b)) {
         mixed.extend(mixed_link_plans(source, open, &junctions, band)?);
     }
     let is_junction = |v: VertexKey| junctions.iter().any(|j| j.junction.vertex() == v);
@@ -3283,20 +3285,21 @@ fn ring_clearance_pass<T: Decide + Bounds>(
         strip_clearance(body, support, opens, band, &mut screen)?;
     }
     screen.finish()?;
-    // (e) A torus or frustum link between two junctions: each of its
-    // supports' cycles against its strip there, within its own wedge, as a mixed
-    // rim's link is read ([`support_boundary_clearance`]).
+    // (e) A torus or frustum link: each of its supports' cycles against
+    // its strip there, within its own wedge, as a mixed rim's link is
+    // read ([`support_boundary_clearance`]).
     for o in opens.iter().filter(|o| o.link().arm.is_coaxial()) {
         let l = o.link();
         let ends = [l.start(), l.end()];
         for face in [l.face_a, l.face_b] {
             let level = StripLevel::of(body, l, face, true)?;
-            // The outer cycle's edges at the link's two junctions are
-            // the other requested links and, on a mate, the edge between
-            // the mates the carve splits there.
-            let replaced = |edge: EdgeKey, outer: bool| {
+            // The edges at the link's two ends, each a vertex of three
+            // edges, are the other requested links and the edge the carve
+            // splits there: between two mates at a junction, a cut-off's
+            // rim. On a junction's host there is none.
+            let replaced = |edge: EdgeKey, _: bool| {
                 opens.iter().any(|op| op.edge() == edge)
-                    || outer && ends.iter().any(|&v| edge_touches(body, edge, v))
+                    || ends.iter().any(|&v| edge_touches(body, edge, v))
             };
             level_clearance(
                 body,
@@ -3387,23 +3390,20 @@ fn strip_clearance<T: Decide + Bounds>(
             .iter()
             .any(|o| o.edge() == e && o.link().arm.is_coaxial())
     };
-    // A curved support is admitted only as a torus or frustum link's mate
-    // between two junctions (`RequestedBoundary::admit`), whose strip arm (e)
-    // reads whole; anything else reaching here is a plan this meter
-    // cannot read, refused rather than passed.
+    // A curved support is admitted only for torus and frustum links whose
+    // feet lie on its boundary (`RequestedBoundary::admit`), whose strips
+    // arm (e) reads whole; anything else reaching here is a plan this
+    // meter cannot read, refused rather than passed.
     if outward_of(body, face).is_none() {
         let mate = support.chords().iter().all(|c| revolved(c.edge))
-            && support
-                .stations()
-                .iter()
-                .all(|s| s.kind == StationKind::JunctionMate);
+            && support.stations().iter().all(|s| !s.kind.spins_a_strut());
         if mate {
             return Ok(());
         }
         return Err(screen.stopped(invariant_broken(
             EntityId::Face(face),
             "a curved support reached the planar strip meter other than as a torus or \
-             frustum link's mate between two junctions",
+             frustum link's, its feet on its own boundary",
         )));
     }
     let outer = body
@@ -8049,8 +8049,8 @@ mod tests {
                     1,
                     "{label} {kind:?}: predicate 4 reads the junction tangent"
                 );
-                let band =
-                    OpenBand::admit(body, chain).expect("the open door admits a host junction");
+                let band = OpenBand::admit(body, chain, &verdict.end_faces)
+                    .expect("the open door admits a host junction");
                 let [hj] = band.junctions() else {
                     panic!("{label} {kind:?}: one host junction");
                 };
@@ -8149,7 +8149,7 @@ mod tests {
             let [chain] = &verdict.chains[..] else {
                 panic!("{kind:?}: the halves walk into one chain");
             };
-            let got = OpenBand::admit(&pinch, chain).err();
+            let got = OpenBand::admit(&pinch, chain, &verdict.end_faces).err();
             assert!(
                 matches!(
                     &got,

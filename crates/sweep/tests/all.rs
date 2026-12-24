@@ -769,6 +769,8 @@ mod blend_dual_tangent;
 mod blend_margin_payload_interval;
 #[path = "blend_operand_gate.rs"]
 mod blend_operand_gate;
+#[path = "blend_partial_revolve_rims.rs"]
+mod blend_partial_revolve_rims;
 #[path = "blend_seam_split_rim.rs"]
 mod blend_seam_split_rim;
 #[path = "blend_tworims.rs"]

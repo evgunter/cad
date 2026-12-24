@@ -42,6 +42,7 @@ use geom_core::{Decide, Point3, Real};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
 use super::BlendError;
+use super::band_end::EndSection;
 use super::build::{fan_at, outward_of};
 use super::chain::{Chain, Link};
 use super::junction::{self, Passage};
@@ -186,13 +187,12 @@ impl HostJunction {
 
 /// **A chain admitted through the open-chain door**: its links, in
 /// walk order, every one plane–plane or ruled, or a band of revolution
-/// (a torus or a frustum) between two junctions, and every junction
-/// between them a [`HostJunction`].
+/// (a torus or a frustum) whose every end is a junction or a cut-off,
+/// and every junction between them a [`HostJunction`].
 ///
 /// A one-link chain is a band of one link. A chain of several is the
 /// MIXED chain, each consecutive pair meeting at a [`HostJunction`]: a
-/// rounded outline's run of lines and arcs, whose torus or frustum
-/// links lie between two junctions, and one band face covers each run
+/// rounded outline's run of lines and arcs; one band face covers each run
 /// of links across cuts ([`junction::runs`]). Two consecutive links on
 /// the same two faces refuse ([`junction::admit`]).
 ///
@@ -214,15 +214,19 @@ impl<'a, T: Decide> OpenBand<'a, T> {
     ///
     /// [`junction::admit_chain`]'s refusals at a junction;
     /// [`BlendError::UnsupportedChain`] when a link's arm is neither
-    /// plane–plane nor ruled nor a band of revolution between two
-    /// junctions.
-    pub(super) fn admit(body: &Body<T>, chain: &'a Chain<T>) -> Result<Self, BlendError> {
+    /// plane–plane nor ruled nor a band of revolution whose every end is
+    /// a junction or a cut-off of `end_faces`, the verdict's.
+    pub(super) fn admit(
+        body: &Body<T>,
+        chain: &'a Chain<T>,
+        end_faces: &[(VertexKey, EndSection<T>)],
+    ) -> Result<Self, BlendError> {
         // Three open links are built: the plane–plane link, terminating
         // in trivalent corners, cut-offs or turns; the RULED link — a
         // cylinder band about a straight spine over supports sharing
         // the ruling — terminating in plane caps the band is cut off
-        // at; and a torus or a frustum between two junctions, which
-        // terminates in neither. The battery's predicate 6 has already classified each
+        // at; and a torus or a frustum, terminating in junctions and in
+        // the plane faces it is cut off at. The battery's predicate 6 has already classified each
         // end as the one its arm needs.
         //
         // No convexity clause, and no verb: neither band asks for
@@ -239,8 +243,9 @@ impl<'a, T: Decide> OpenBand<'a, T> {
         let junctions: Vec<HostJunction> =
             junctions.into_iter().map(HostJunction::admitted).collect();
         let at_junction = |v: VertexKey| junctions.iter().any(|j| j.vertex == v);
+        let built = |v: VertexKey| at_junction(v) || end_faces.iter().any(|(e, _)| *e == v);
         for link in chain.links() {
-            open_link(link, at_junction(link.start()) && at_junction(link.end()))?;
+            open_link(link, built(link.start()) && built(link.end()))?;
         }
         let first = AdmittedOpen::admitted(chain.first());
         let rest = chain.rest().iter().map(AdmittedOpen::admitted).collect();
@@ -287,20 +292,20 @@ impl<'a, T: Decide> OpenBand<'a, T> {
 }
 
 /// **The open-chain door's one test of a link**: plane–plane, ruled, or
-/// a band of revolution `between` two junctions of its chain. A link
-/// that ends a chain is between none.
+/// a band of revolution each of whose ends is `built`, a junction of its
+/// chain or a cut-off the verdict classified.
 ///
 /// # Errors
 ///
 /// [`BlendError::UnsupportedChain`] on the link otherwise.
-pub(super) fn open_link<T: Real, B>(link: &Link<T, B>, between: bool) -> Result<(), BlendError> {
-    if link.arm.is_plane_plane() || link.arm.is_ruled() || (between && link.arm.is_coaxial()) {
+pub(super) fn open_link<T: Real, B>(link: &Link<T, B>, built: bool) -> Result<(), BlendError> {
+    if link.arm.is_plane_plane() || link.arm.is_ruled() || (built && link.arm.is_coaxial()) {
         return Ok(());
     }
     Err(unbuilt_chain(
         link.edge(),
-        "an open chain link is not plane–plane, ruled, or a band of revolution between two \
-         junctions",
+        "an open chain link is not plane–plane, ruled, or a band of revolution whose every \
+         end is a junction or a cut-off",
     ))
 }
 
@@ -639,18 +644,19 @@ pub(super) struct PlannedStation<T: Real> {
     pub(super) on: Vec<(FaceKey, Foot<T>, StationKind)>,
 }
 
-/// The refusal for a torus link's curved mate that carries a ring: the
-/// carve takes its strip between two splits of its outer boundary and
-/// reads no ring of it.
-pub(super) const CURVED_MATE_WITH_A_RING: &str = "a torus link's curved support carries a ring \
-     of its own, which the open carve of a mixed chain does not take";
+/// The refusal for a torus or frustum link's curved support that carries
+/// a ring: the carve takes its strip between two splits of its outer
+/// boundary and reads no ring of it.
+pub(super) const CURVED_SUPPORT_WITH_A_RING: &str = "a torus link's curved support carries a \
+     ring of its own, which the open carve does not take";
 
 /// **A support face's requested boundary**: every requested edge in its
 /// cycles, each ending at two stations, and every station a planned
 /// corner or junction that counts this face among its supports,
 /// or a planned cut-off or turn whose band this face supports. The face
-/// is a plane, or the curved mate of a torus link between two junctions:
-/// ring-free, with every station a junction's foot on it.
+/// is a plane, or a ring-free curved support of torus and frustum links:
+/// every station a junction mate's or a cut-off's foot, which lies on the
+/// face's own boundary, so no strut crosses it.
 ///
 /// The blank phase carves such a face LOCALLY — one strip per requested
 /// edge, the rest of the face shrunk and kept — and that carve is
@@ -685,9 +691,9 @@ impl<T: Decide> RequestedBoundary<T> {
     /// [`BlendError::BodyNotIntact`] when a cycle of the face does not
     /// walk, or a requested edge ends at a vertex that is not exactly
     /// one planned station of this face; [`BlendError::UnsupportedGeometry`]
-    /// when the face is not a plane and not a junction mate
-    /// ([`CORNER_SUPPORT_NOT_PLANAR`]), or is a junction mate carrying a
-    /// ring ([`CURVED_MATE_WITH_A_RING`]).
+    /// when the face is not a plane and a station of it stands off its
+    /// boundary ([`CORNER_SUPPORT_NOT_PLANAR`]), or carries a ring
+    /// ([`CURVED_SUPPORT_WITH_A_RING`]).
     pub(super) fn admit(
         body: &Body<T>,
         face: FaceKey,
@@ -788,22 +794,21 @@ impl<T: Decide> RequestedBoundary<T> {
                 }
             }
         }
-        // A face that is not a plane is carved only as a junction mate:
-        // its strip runs between two splits of its own boundary, so the
-        // carve spins no strut across it.
-        if outward_of(body, face).is_none() {
-            if !stations.iter().all(|s| s.kind == StationKind::JunctionMate) {
-                return Err(unbuilt_geometry(
-                    EntityId::Face(face),
-                    CORNER_SUPPORT_NOT_PLANAR,
-                ));
-            }
-            if body.get_face(face).is_some_and(|f| !f.rings.is_empty()) {
-                return Err(unbuilt_geometry(
-                    EntityId::Face(face),
-                    CURVED_MATE_WITH_A_RING,
-                ));
-            }
+        // A face that is not a plane is carved only between splits of its
+        // own boundary: a strut across it would be a secant.
+        if outward_of(body, face).is_none() && stations.iter().any(|s| s.kind.spins_a_strut()) {
+            return Err(unbuilt_geometry(
+                EntityId::Face(face),
+                CORNER_SUPPORT_NOT_PLANAR,
+            ));
+        }
+        if outward_of(body, face).is_none()
+            && body.get_face(face).is_some_and(|f| !f.rings.is_empty())
+        {
+            return Err(unbuilt_geometry(
+                EntityId::Face(face),
+                CURVED_SUPPORT_WITH_A_RING,
+            ));
         }
         Ok(Self {
             face,
@@ -929,7 +934,7 @@ mod tests {
         let admitted: Vec<AdmittedOpen<'_, f64>> = chains
             .iter()
             .map(|c| {
-                OpenBand::admit(&body, c)
+                OpenBand::admit(&body, c, &[])
                     .expect("a cube's links are plane–plane")
                     .first()
             })

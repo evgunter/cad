@@ -3299,8 +3299,10 @@ fn point_at<T: Decide>(body: &Body<T>, vertex: VertexKey) -> Result<Point3<T>, B
 
 /// Predicate 6 at one termination vertex, beside the link that reaches
 /// it and against the `requested` edges: the [`BandEnd`] it classified,
-/// or `None` at a curved link's end, which is judged as a corner alone
-/// and left to its open-chain door. A RULED link's end must be a plane
+/// or `None` at the end of a band about a circular rim whose vertex
+/// another requested edge shares, which is judged as a corner alone and
+/// left to its open-chain door. Such a rim requested alone is cut off by
+/// a plane end face square to it ([`revolved_section`]). A RULED link's end must be a plane
 /// cap, cut off in the section [`cap_transverse`] picks — and where that
 /// is the ellipse, the cap's three face normals independent
 /// ([`corner_independence`]). A plane–plane link's end is a trivalent
@@ -3445,16 +3447,17 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
         }
     }
     // Between planes, how many of the three edges the request names
-    // decides the end; the link's own edge is one of them. Any other
-    // band's end is judged as a corner alone, and the open-chain door
-    // says what it builds.
+    // decides the end; the link's own edge is one of them. A band about
+    // a circular rim is built at the cut-off alone, and any other of its
+    // ends is judged as a corner, whose open-chain door refuses it.
     let plane_plane = link.arm.is_plane_plane();
+    let coaxial = link.arm.is_coaxial();
     let named = edges.iter().filter(|e| requested.contains(e)).count();
     // One: the cut-off. Its end face's SHAPE is the end's own fact, read
     // before the neighbours are resolved as links — a curved end face's
     // rims need not have an arm, and the refusal is the end's, not a
     // neighbour's.
-    let end_normal = if plane_plane && named == 1 {
+    let end_normal = if (plane_plane || coaxial) && named == 1 {
         // `None` only at a non-manifold vertex or a stale key
         // (`cap_incidence`).
         let Some((_, _, end)) = cap_incidence(body, vertex, link.edge(), link.face_a, link.face_b)
@@ -3475,6 +3478,11 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
     } else {
         None
     };
+    if let Some(normal) = end_normal.filter(|_| coaxial) {
+        let p = point_at(body, vertex)?;
+        return revolved_section((vertex, p), link, normal, kind, band)
+            .map(|section| Some(BandEnd::CutOff(section)));
+    }
     let mut convex = 0usize;
     let mut normals = [Vec3::new(T::zero(), T::zero(), T::zero()); 3];
     let mut faces: Vec<FaceKey> = Vec::new();
@@ -3758,6 +3766,65 @@ fn cut_off_section<T: Decide + Bounds, B: Banded<T>>(
             let axis = frame.axis();
             cap_transverse(vertex, normal, axis, radius, link.arm_len, band)
         }
+    }
+}
+
+/// **The section of a band about a circular rim by its plane end
+/// face**, of normal `normal`, at the rim's end `p`: the plane square to
+/// the rim there holds the rim's axis, so it cuts a torus in the ball's
+/// own circle and a frustum in a generator. Any other plane cuts neither
+/// in a curve this end holds, and refuses.
+///
+/// The tilt turns the plane about `p`, so it is levered at the farthest
+/// the section stands from `p`: the ball's far side, or a frustum's
+/// farther foot.
+///
+/// # Errors
+///
+/// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::ObliqueEndFace`]) where the
+/// plane is definitely not square to the rim; [`BlendError::Escalated`]
+/// on an in-band tilt; [`BlendError::SurgeryInvariant`] where the link's
+/// band is about no axis.
+fn revolved_section<T: Decide, B: Banded<T>>(
+    (vertex, p): (VertexKey, Point3<T>),
+    link: &Link<T, B>,
+    normal: Vec3<T>,
+    kind: BlendKind,
+    band: Band,
+) -> Result<EndSection<T>, BlendError> {
+    let record = link.band();
+    let (BandRecord::Torus { frame, .. } | BandRecord::Frustum { frame, .. }) = record else {
+        return Err(invariant_broken(
+            EntityId::Edge(link.edge()),
+            "a band about a circular rim is neither a torus nor a frustum",
+        ));
+    };
+    let tangent = frame.axis().cross(p - frame.origin()).normalize();
+    let reached = match BallSection::of(&record, p) {
+        Some(ball) => {
+            let away = ball.centre - p;
+            vec![p, ball.centre + away.normalize() * ball.radius]
+        }
+        None => {
+            let (a, b) = link.blend.trims(true);
+            vec![
+                p,
+                chamfer_setback_point(&a.curve, p),
+                chamfer_setback_point(&b.curve, p),
+            ]
+        }
+    };
+    let lever = geom_brep::points_diameter(&reached);
+    let departure = cap_departure(vertex, tangent.cross(normal.normalize()), lever, band)?;
+    match departure.sign {
+        Sign::Zero => Ok(match kind {
+            BlendKind::Fillet => EndSection::Circle(departure.margin),
+            BlendKind::Chamfer => EndSection::Chord,
+        }),
+        Sign::Positive | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::ObliqueEndFace {
+            vertex,
+            margin: ClassifiedMargin::of(BlendDecision::CapTransverse.predicate(), departure, band),
+        })),
     }
 }
 
