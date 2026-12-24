@@ -77,6 +77,12 @@ What the search could not match: a reader that decides on `Foot::gap` or
 
 ## Closed
 
-An edge is met only where the gap at the foot is not decided past the
-band. Held by
+An edge is met only where the gap at the foot is not past the band. Held
+by
 `curved_edges::straddle_rows::an_edge_past_the_band_is_met_on_no_kind_of_carrier`.
+
+**What it costs**: such a ray is set aside, and another answers. `sweep`'s
+`a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk` pinned 16
+of them as read. Each passes the edge past the band, by 10.16 ε to
+10.61 ε (measured on the curve), and none was set aside before only
+because the lower bound read as the edge met.
