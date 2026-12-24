@@ -32,3 +32,5 @@ Two crossed unit rods, the second cut off flat at the node: `A ∖ B` of `sweep`
 It is asked of any pair stuck together at a vertex it shares alone, and not only where tier 3's facts hold the tangency, as this row proposed. The narrow cell reads those facts itself (`held_to_facts`), so asking first for them would read them twice.
 
 Rows: `presentation_rows/stuck_at_a_vertex_rows.rs`.
+
+It frees two leaning bosses and two leaning holes on a plate, opening at 0.5° to 5.7° from the vertex their rims share (`two_curved_rims_tangent_at_a_vertex_alone`). A yes is no promise that the walk parts the two: `work/embedgate/two-faces-opening-at-a-shallow-angle-from-a-vertex-spend-the-pair-budget-beside-it.md`.

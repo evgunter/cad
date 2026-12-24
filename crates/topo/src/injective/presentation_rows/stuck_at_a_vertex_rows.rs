@@ -79,9 +79,35 @@ fn wall() -> Surface<Interval> {
     }
 }
 
-/// The disc leaving the wall's tangent plane at `omega`, its chart's origin at
-/// `V`, `u` in from the rim and `v` along it.
-fn disc(omega: f64, sides: [Option<bool>; 2]) -> (Surface<Interval>, Boundary) {
+/// A disc touching the wall at `V`: the angle it leaves the tangent plane at,
+/// its radius, and how far round each of the rim's two edges runs from `V`.
+#[derive(Clone, Copy, Debug)]
+struct Disc {
+    omega: f64,
+    radius: f64,
+    span: f64,
+}
+
+/// The unit disc, its rim's edges a radian long.
+impl From<f64> for Disc {
+    fn from(omega: f64) -> Self {
+        Self {
+            omega,
+            radius: 1.0,
+            span: 1.0,
+        }
+    }
+}
+
+/// The disc, its chart's origin at `V`, `u` in from the rim and `v` along it.
+fn disc(
+    Disc {
+        omega,
+        radius,
+        span,
+    }: Disc,
+    sides: [Option<bool>; 2],
+) -> (Surface<Interval>, Boundary) {
     let inward = Vec3::new(-omega.sin(), omega.cos(), 0.0);
     let up = Vec3::new(0.0, 0.0, 1.0);
     let v = Vec3::new(1.0, 0.0, 0.0);
@@ -92,11 +118,11 @@ fn disc(omega: f64, sides: [Option<bool>; 2]) -> (Surface<Interval>, Boundary) {
     );
     let circle = geom::Circle::new(
         geom::Frame::new(
-            Point3::origin() + (v + inward),
+            Point3::origin() + (v + inward * radius),
             (-inward).cross(up),
             -inward,
         ),
-        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(radius),
     );
     let carrier = Curve3::Circle(circle).fixture_at(geom_core::lift::Embed);
     let rim = |n: u64, (t0, t1): (f64, f64), ends: [u64; 2]| Rim {
@@ -111,11 +137,11 @@ fn disc(omega: f64, sides: [Option<bool>; 2]) -> (Surface<Interval>, Boundary) {
         }],
         ..Rim::bare()
     };
-    let rims = vec![rim(5, (0.0, 1.0), [1, 15]), rim(6, (-1.0, 0.0), [16, 1])];
+    let rims = vec![rim(5, (0.0, span), [1, 15]), rim(6, (-span, 0.0), [16, 1])];
     let points = [
         (1, carrier.eval(iv0(0.0))),
-        (15, carrier.eval(iv0(1.0))),
-        (16, carrier.eval(iv0(-1.0))),
+        (15, carrier.eval(iv0(span))),
+        (16, carrier.eval(iv0(-span))),
     ];
     let mut b = walled(rims, &points, geom_brep::FaceSense::ALONG).with_vertex_runs(&[vertex(1)]);
     let along = [(5, End::Start), (6, End::Finish)]
@@ -136,13 +162,13 @@ fn disc(omega: f64, sides: [Option<bool>; 2]) -> (Surface<Interval>, Boundary) {
 
 /// What `ask` answers of the pair, over cells reaching `d` about `V`.
 fn asked(
-    omega: f64,
+    of: Disc,
     sides: [Option<bool>; 2],
     (dw, dd): (f64, f64),
-    ask: impl Fn(&Piece<'_>, &Piece<'_>, &Near, (&FacePoses, &FacePoses)) -> Outcome,
+    mut ask: impl FnMut(&Piece<'_>, &Piece<'_>, &Near, (&FacePoses, &FacePoses)) -> Outcome,
 ) -> Outcome {
     let (sw, bw) = (wall(), wall_face());
-    let (sd, bd) = disc(omega, sides);
+    let (sd, bd) = disc(of, sides);
     let local = at_the_corner();
     let piece = |n, surface, boundary, (u, v): (f64, f64), d: f64| {
         let (u, v) = ((u - d, u + d), (v - d, v + d));
@@ -173,8 +199,8 @@ const INSIDE: [Option<bool>; 2] = [Some(false); 2];
 /// A width of cell at which the rim turns too far for its bend to have a sign.
 const WIDE: f64 = 0.6;
 
-fn first(omega: f64, sides: [Option<bool>; 2], d: f64, wall_first: bool) -> Outcome {
-    asked(omega, sides, (d, d), |x, y, near, f| {
+fn first(of: impl Into<Disc>, sides: [Option<bool>; 2], d: f64, wall_first: bool) -> Outcome {
+    asked(of.into(), sides, (d, d), |x, y, near, f| {
         let (x, y, f) = if wall_first {
             (x, y, f)
         } else {
@@ -184,8 +210,8 @@ fn first(omega: f64, sides: [Option<bool>; 2], d: f64, wall_first: bool) -> Outc
     })
 }
 
-fn read(omega: f64, sides: [Option<bool>; 2], d: f64, wall_first: bool) -> Outcome {
-    asked(omega, sides, (d, d), |x, y, near, f| {
+fn read(of: impl Into<Disc>, sides: [Option<bool>; 2], d: f64, wall_first: bool) -> Outcome {
+    asked(of.into(), sides, (d, d), |x, y, near, f| {
         let (x, y, f) = if wall_first {
             (x, y, f)
         } else {
@@ -263,4 +289,225 @@ fn a_pair_tier_3_does_not_side_with_is_refused_at_once() {
     ] {
         refused_at_once(what, FRAC_PI_2, sides);
     }
+}
+
+/// The gate's walk over the disc at `omega` and the wall, over the wall's half
+/// a unit about `V` and the disc as far in as `1.2 sin ω`, short of where the
+/// two meet again. `k` moves the windows about `V`, which moves the walk's
+/// cuts: at 0 `V` is on them.
+fn walk(omega: f64, k: f64, max_cell_pairs: usize) -> crate::clearance::BoundReport<()> {
+    let (sw, bw) = (wall(), wall_face());
+    let (sd, bd) = disc(omega.into(), INSIDE);
+    let deep = 1.2 * omega.sin();
+    let past = 2.0 * band().escalate();
+    // The disc is `(1 − u)² + v² ≤ 1`; the wall's face is all but the quarter
+    // short of `V`, `|v| < sin(π − u)`. A rectangle is read off its corners:
+    // each region's complement here is seen from the side it lies on.
+    let off = move |f: FaceKey, ((_, u1), (v0, v1)): ((f64, f64), (f64, f64))| {
+        let least = if v0 <= 0.0 && v1 >= 0.0 {
+            0.0
+        } else {
+            v0.abs().min(v1.abs())
+        };
+        if f == face(2) {
+            (1.0 - u1).hypot(least) > 1.0 + past
+        } else {
+            u1 < PI && v0.abs().max(v1.abs()) + past < (PI - u1).sin()
+        }
+    };
+    let m = [0.618_034, 0.414_214, 0.732_051, 0.236_068].map(|r: f64| ((k * r).fract()) * 0.4);
+    crate::clearance::walked(
+        [
+            (
+                face(1),
+                sw,
+                bw,
+                (
+                    (PI - 0.5 + m[0], PI + 0.5 + m[0]),
+                    (-0.5 + m[1], 0.5 + m[1]),
+                ),
+            ),
+            (
+                face(2),
+                sd,
+                bd,
+                ((-m[2].abs() * deep, deep), (-0.5 + m[3], 0.5 + m[3])),
+            ),
+        ],
+        Box::new(off),
+        crate::clearance::Budgets {
+            max_cell_pairs,
+            ..crate::clearance::GATE_BUDGETS
+        },
+        band(),
+    )
+}
+
+/// **The walk parts a pair it was let split, or refuses it at once**, under
+/// the gate's own budgets: from 0.5 rad down to 5° at every ε, and at ε 1e-9
+/// and tighter down to 0.01 rad, `V` off the walk's cuts and on them. At 0.007
+/// rad no narrow cell certifies. Red if the narrow cell is not asked.
+#[test]
+fn the_walk_parts_what_a_narrow_cell_let_it_split() {
+    use crate::clearance::BoundVerdict;
+    let fine = band().zero() < 1e-8;
+    let shallow: &[f64] = if fine { &[0.02, 0.01] } else { &[] };
+    for &omega in [0.5, 0.2, 5f64.to_radians()].iter().chain(shallow) {
+        for k in [0.0, 1.0, 2.0] {
+            let got = walk(omega, k, crate::clearance::GATE_MAX_CELL_PAIRS);
+            assert!(
+                matches!(got.verdict, BoundVerdict::Holds) && got.receipt.splits <= 256,
+                "{omega}, windows {k}: {:?} after {} splits",
+                got.verdict,
+                got.receipt.splits
+            );
+        }
+    }
+    let grazing = walk(0.007, 1.0, crate::clearance::GATE_MAX_CELL_PAIRS);
+    assert!(
+        matches!(
+            grazing.verdict,
+            BoundVerdict::Refused(EngineRefusal::Uncertified { .. })
+        ) && grazing.receipt.splits <= 1,
+        "{:?} after {} splits",
+        grazing.verdict,
+        grazing.receipt.splits
+    );
+}
+
+/// **A shallow opening in a wide band spends the pair budget**
+/// (`work/embedgate/two-faces-opening-at-a-shallow-angle-from-a-vertex-spend-the-pair-budget-beside-it.md`):
+/// at ε 1e-6 the disc 0.018 rad off the tangent plane is in the band of the
+/// wall out to 0.033 from `V`, and the cells at `V` certify no farther than
+/// about 0.018. The budget here is 4,096, sixteen times what any pose of the row
+/// above takes. In a band a thousand times narrower the pair holds. It is the
+/// limit as it stands, to be re-pinned by what parts the cells beside `V`.
+#[test]
+fn a_shallow_opening_in_a_wide_band_spends_the_pair_budget() {
+    use crate::clearance::{BoundVerdict, CellBudget};
+    let got = walk(0.018, 1.0, 4096).verdict;
+    if band().zero() < 1e-8 {
+        assert!(matches!(got, BoundVerdict::Holds), "{got:?}");
+    } else {
+        assert!(
+            matches!(
+                got,
+                BoundVerdict::Refused(EngineRefusal::Budget {
+                    stop: CellBudget::Pairs {
+                        max_cell_pairs: 4096
+                    },
+                    ..
+                })
+            ),
+            "{got:?}"
+        );
+    }
+}
+
+/// **How shallow an opening the narrow cell reads turns on how long the face's
+/// next edge is, and not on the band** ([`parted_in_a_smaller`]): that edge is
+/// read in [`STRIPS`] pieces of its whole span. With the rim's edges a radian
+/// long the disc is split at 0.01 rad and refused at 0.007; with edges a tenth
+/// as long it is split at 0.007 too. Red if the pieces are cut by the cell, or
+/// by another count.
+#[test]
+fn how_shallow_an_opening_is_read_turns_on_the_next_edges_length() {
+    let split = |omega: f64, span: f64| {
+        let of = Disc {
+            omega,
+            radius: 1.0,
+            span,
+        };
+        matches!(read(of, INSIDE, WIDE, true), Outcome::Split { .. })
+    };
+    assert!(split(0.01, 1.0), "0.01 rad, edges a radian long");
+    assert!(!split(0.007, 1.0), "0.007 rad, edges a radian long");
+    assert!(split(0.007, 0.1), "0.007 rad, edges a tenth as long");
+}
+
+/// **The narrow cell is as narrow as the band** ([`parted_in_a_smaller`]): a
+/// disc fifty bands in radius, square to the wall. A cell twice its radius wide
+/// holds more of its rim than has one sign, and certifies nothing. Red if the
+/// narrow cell reaches a hundred times as far. A narrower one than the band's
+/// width would read it too: the width is a choice.
+#[test]
+fn a_disc_fifty_bands_in_radius_is_parted_by_a_cell_a_band_wide() {
+    let radius = 50.0 * band().escalate();
+    let of = Disc {
+        omega: FRAC_PI_2,
+        radius,
+        span: 1.0,
+    };
+    let wide = first(of, INSIDE, 2.0 * radius, true);
+    assert!(!matches!(wide, Outcome::Certified { .. }), "{wide:?}");
+    let mut parted = false;
+    asked(of, INSIDE, (WIDE, WIDE), |x, y, near, f| {
+        parted = parted_in_a_smaller(x, y, near, vertex(1), band(), f);
+        Outcome::Certified { corner: false }
+    });
+    assert!(parted, "a cell a band wide parts it");
+}
+
+/// **A vertex a chart collapses a line to has no one place in it**
+/// ([`chart_point_at`]): the apex of a cone, two rulings of it leaving at
+/// azimuths 0 and 2, seen from a cell between them; and the same two rulings'
+/// far end on the cone, which has one. Red if the end of the first ruling is
+/// taken for the apex, which would ask a cell at another azimuth.
+#[test]
+fn an_apex_has_no_one_chart_point() {
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(
+            origin(),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        ),
+        half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+    };
+    let ruling = |n: u64, far: u64, u: f64| {
+        let end = cone.point_eval(u, 1.0);
+        let dir = geom_core::UnitVec3::chord(end - origin()).0;
+        let long = (end - origin()).norm();
+        Rim {
+            key: edge(n),
+            arc: Some((Curve3::line(origin(), dir), (iv0(0.0), long))),
+            ends: [vertex(1), vertex(far)],
+            uses: vec![Use {
+                plus: true,
+                image: Some([p2((u, 0.0)), p2((u, 1.0))]),
+                iso: Some(Iso {
+                    held: Axis::U,
+                    at: iv0(u),
+                    full: false,
+                }),
+                curve: None,
+            }],
+            ..Rim::bare()
+        }
+    };
+    let rims = vec![ruling(2, 12, 0.0), ruling(3, 13, 2.0)];
+    let points = [
+        (1, origin()),
+        (12, cone.point_eval(0.0, 1.0)),
+        (13, cone.point_eval(2.0, 1.0)),
+    ];
+    let b = walled(rims, &points, geom_brep::FaceSense::ALONG);
+    let local = at_the_corner();
+    let (u, v) = ((0.9, 1.1), (0.0, 0.1));
+    let piece = Piece {
+        toward: None,
+        face: face(1),
+        surface: &cone,
+        whole: false,
+        boundary: &b,
+        u,
+        v,
+        local: &local,
+        ball: chart_ball(&cone, u, v),
+    };
+    assert_eq!(chart_point_at(&piece, vertex(1), band()), None, "the apex");
+    let far = chart_point_at(&piece, vertex(12), band()).expect("a place on the cone");
+    assert!(
+        far[0].abs() < 1e-12 && (far[1] - 1.0).abs() < 1e-12,
+        "{far:?}"
+    );
 }

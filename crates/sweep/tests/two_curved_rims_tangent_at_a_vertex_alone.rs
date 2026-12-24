@@ -236,6 +236,64 @@ fn two_rods_leaning_along_the_rims_tangent_are_embedded() {
     assert!(refused.is_empty(), "{}", refused.join("\n"));
 }
 
+/// **Two rods leaning along the tangent and opening at half a degree are
+/// `Embedded` too**, bosses and holes: 124 and 199 splits at ε 1e-9 and 1e-6.
+/// Red if the walls are refused as stuck together at the vertex.
+#[test]
+fn two_rods_opening_at_half_a_degree_are_embedded() {
+    let half = 0.25_f64.to_radians().tan();
+    for (rods, lean) in [(Rods::Bosses, -half), (Rods::Holes, half)] {
+        let built = two_on_a_plate(rods, (lean, 0.2), (-lean, 0.2));
+        let verdict = asked(&built, 256);
+        assert!(
+            matches!(verdict, Embedding::Embedded),
+            "{rods:?}: {verdict:?}"
+        );
+    }
+}
+
+/// The unit rod about `z` less the unit rod about `y`, that one first cut off by
+/// the plane through the ruling at `(1, 0, 0)` that opens at `omega` from the
+/// wall there.
+fn less_a_rod_cut_off_at(omega: f64) -> Built {
+    let wall = turned("the wall", rim(0.0, 1.0, 0.0), &[]);
+    let pin = turned(
+        "the pin",
+        rim(0.0, 1.0, 0.0),
+        &[(Vec3::unit_x(), -core::f64::consts::FRAC_PI_2)],
+    );
+    let mut block = brick::<f64>((0.0, 8.0), (-8.0, 8.0), (-8.0, 8.0), tol());
+    for by in [
+        Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), omega),
+        Affine3::translation(Vec3::unit_x()),
+    ] {
+        let by = geom_core::test_support::rigid(&by, tol());
+        block = topo::transform_rigid(&block, &by).unwrap();
+    }
+    let cut = topo::intersect(&pin, &finished("the block", block, tol()), tol());
+    topo::subtract(&wall, &body(cut), tol())
+}
+
+/// **A wall and a flat face opening at 5° from a vertex they share alone are
+/// parted**: the rod's wall and the oblique floor another leaves in it. The body
+/// is refused still, for two walls across the ellipse they share
+/// (`work/embedgate/two-walls-across-the-ellipse-an-oblique-cut-leaves-are-parted-by-nothing.md`),
+/// so what holds here is that the floor is not what it is refused for. Not asked
+/// above ε 1e-9, where those walls spend the pair budget, minutes. Red if the
+/// wall and the floor are refused as stuck together at the vertex.
+#[test]
+fn a_floor_opening_at_five_degrees_from_a_wall_is_not_what_is_refused() {
+    if geom_core::Band::linear(tol()).unwrap().zero() > 1e-9 {
+        return;
+    }
+    let refused = less_a_rod_cut_off_at(5f64.to_radians());
+    let said = format!("{refused:?}");
+    assert!(
+        refused.is_err() && said.contains("shared: Edge") && !said.contains("shared: Vertex"),
+        "{said}"
+    );
+}
+
 /// A carrier's scalars, in the order [`restate_geometry`] visits them.
 fn carrier_scalars(carrier: &Curve3<f64>) -> Vec<f64> {
     let seen = RefCell::new(Vec::new());

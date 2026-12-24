@@ -3079,24 +3079,38 @@ pub(crate) fn strip(
             };
             certify_pair_in(&tx, &ty, &near, band, faces)
         } else {
-            let ((ux, vx), (uy, vy)) = (strip_rect(x, i)?, strip_rect(y, j)?);
-            let (bx, by) = (chart_ball(x.surface, ux, vx), chart_ball(y.surface, uy, vy));
-            let (lx, ly) = (
-                Local::of(x.boundary, bx, band),
-                Local::of(y.boundary, by, band),
-            );
-            let near = Near::of(shared, &lx, &ly);
-            if near.is_empty() {
-                return None;
-            }
-            let (hx, hy) = (x.grown((ux, vx), &lx, bx), y.grown((uy, vy), &ly, by));
-            certify_pair_in(&hx, &hy, &near, band, faces)
+            over_rects(
+                (x, strip_rect(x, i)?),
+                (y, strip_rect(y, j)?),
+                band,
+                |x, y| {
+                    let near = Near::of(shared, x.local, y.local);
+                    (!near.is_empty()).then(|| certify_pair_in(x, y, &near, band, faces))
+                },
+            )?
         };
         match read {
             certified @ Outcome::Certified { .. } => Some(certified),
             _ => None,
         }
     })
+}
+
+/// **`ask` of a pair's two faces over other rectangles than their cells'**,
+/// each with its ball and its local boundary read afresh. No presentation the
+/// walk keeps is asked of them: a rectangle here is no cell of the walk's.
+fn over_rects<R>(
+    (x, rx): (&Piece<'_>, ChartRect),
+    (y, ry): (&Piece<'_>, ChartRect),
+    band: Band,
+    ask: impl FnOnce(&Piece<'_>, &Piece<'_>) -> R,
+) -> R {
+    let read = |p: &Piece<'_>, (u, v): ChartRect| {
+        let ball = chart_ball(p.surface, u, v);
+        (Local::of(p.boundary, ball, band), ball)
+    };
+    let ((lx, bx), (ly, by)) = (read(x, rx), read(y, ry));
+    ask(&x.grown(rx, &lx, bx), &y.grown(ry, &ly, by))
 }
 
 /// **A piece's rectangle grown to hold the shared edge `i`**: the hull
@@ -25647,28 +25661,13 @@ fn grown_to_arc(
             return None;
         }
         let (rx, ry) = (gx.unwrap_or(x.rect()), gy.unwrap_or(y.rect()));
-        let (bx, by) = (
-            chart_ball(x.surface, rx.0, rx.1),
-            chart_ball(y.surface, ry.0, ry.1),
-        );
-        let (lx, ly) = (
-            Local::of(x.boundary, bx, band),
-            Local::of(y.boundary, by, band),
-        );
         let near = Near {
             edges: vec![(i, j)],
             vertices: vec![v],
         };
-        match first_order(
-            &x.grown(rx, &lx, bx),
-            &y.grown(ry, &ly, by),
-            &near,
-            band,
-            true,
-            faces,
-            // The grown rectangles' local boundary is another cell's.
-            None,
-        ) {
+        match over_rects((x, rx), (y, ry), band, |x, y| {
+            first_order(x, y, &near, band, true, faces, None)
+        }) {
             certified @ Outcome::Certified { .. } => Some(certified),
             _ => None,
         }
@@ -25685,19 +25684,38 @@ fn grown_to_arc(
 /// the narrow cell is asked before the pair is refused.
 ///
 /// **It certifies nothing.** Its one use is to split a pair that would be
-/// refused, and each half is then read by the certificate as any pair is. A
-/// wrong yes costs the walk down to its depth floor, and the pair is refused
-/// there. A wrong no refuses the pair, as it was before.
+/// refused ([`departure`]), and the pair is then read as any
+/// split one is: it is asked whether the two faces are one sphere's chart
+/// (`clearance`'s `one_sphere`) and whether the cells cross
+/// ([`shown_to_cross`]), and its halves are read by the certificate. A wrong
+/// no refuses the pair, as it was before.
 ///
-/// **What it does not change.** Every separator levers its sine at the
-/// pair's own extent ([`extent_of`]), which no cell's size enters. So a sine
-/// that reads zero there reads zero in the narrow cell too, and the pair is
-/// refused at once.
+/// **A yes does not say the walk will part the two faces**: beside the
+/// vertex, distance alone parts them, and where they open at a shallow angle
+/// they are in the band of each other farther out than the cells at the vertex
+/// certify. The walk then ends at its pair budget
+/// (`work/embedgate/two-faces-opening-at-a-shallow-angle-from-a-vertex-spend-the-pair-budget-beside-it.md`).
+///
+/// **A no says that this cell is not certified, and not that none is.** Every
+/// separator levers its sine at the pair's own extent ([`extent_of`]), which
+/// no cell's size enters, so a sine that reads zero there reads zero in every
+/// cell. A sine past the band may still be read by none: a face's next edge at
+/// the vertex is read in [`STRIPS`] pieces of its whole span, whatever the
+/// cell, so how shallow an opening is read turns on how long that edge is. The
+/// unit disc of the rows below is read off the wall at 0.01 rad and not at
+/// 0.007, a sine 700,000 times the band at ε 1e-9.
 ///
 /// It is asked once of each pair the walk would otherwise refuse, and
 /// [`first_order`] does not ask it again. Each cell reaches the band's width
-/// from `v` along each axis of its chart: a choice of a narrow cell, and no
-/// claim about it.
+/// from `v` along each axis of its chart, read as a parameter: radians on a
+/// cylinder's turn, metres along its axis. That is a choice of a narrow cell
+/// and claims nothing. It need lie in neither cell of the pair, nor be one the
+/// walk will reach.
+///
+/// **A shared edge has the same shape and is not asked** ([`end_exit`],
+/// [`stuck_at_edge`]): a face stuck at a wedge-0/2π edge refuses the pair at
+/// once, by the same argument, and there too a smaller cell may decide what
+/// this one does not. No body is known refused for it.
 fn parted_in_a_smaller(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -25714,45 +25732,41 @@ fn parted_in_a_smaller(
     let (Some(rx), Some(ry)) = (about(x), about(y)) else {
         return false;
     };
-    let (bx, by) = (
-        chart_ball(x.surface, rx.0, rx.1),
-        chart_ball(y.surface, ry.0, ry.1),
-    );
-    let (lx, ly) = (
-        Local::of(x.boundary, bx, band),
-        Local::of(y.boundary, by, band),
-    );
-    matches!(
-        first_order(
-            &x.grown(rx, &lx, bx),
-            &y.grown(ry, &ly, by),
-            near,
-            band,
-            true,
-            faces,
-            None,
-        ),
-        Outcome::Certified { .. }
-    )
+    let got = over_rects((x, rx), (y, ry), band, |x, y| {
+        first_order(x, y, near, band, true, faces, None)
+    });
+    matches!(got, Outcome::Certified { .. })
 }
 
 /// **The face's vertex `v` in its chart**, on the copy nearest the cell: the
-/// end there of an edge the face runs once.
+/// end there of an edge the face runs once. `None` where the chart collapses
+/// a line to the vertex, a cone's apex or a sphere's pole: there each edge
+/// ends at a place of its own on that line, and none of them is the cell's.
 fn chart_point_at(p: &Piece<'_>, v: VertexKey, band: Band) -> Option<[f64; 2]> {
     let to = [p.u, p.v].map(|(l, h)| at(geom::mid_param(l, h)));
-    p.boundary.edges.iter().find_map(|r| {
-        let [u] = r.uses.as_slice() else {
-            return None;
-        };
-        let c = if is_curved(p.surface, r) {
-            let (_, t, _) = end_param(r, v)?;
-            chart_curve(p.surface, r, u, band)?.at(t)
-        } else {
-            let (_, [near, _]) = straight(p.surface, r, v)?;
-            [near.x, near.y]
-        };
-        Some(shifted(c, turns_to(periodic_axes(p.surface), c, to)).map(mid))
-    })
+    p.boundary
+        .edges
+        .iter()
+        .find_map(|r| {
+            let [u] = r.uses.as_slice() else {
+                return None;
+            };
+            let c = if is_curved(p.surface, r) {
+                let (_, t, _) = end_param(r, v)?;
+                chart_curve(p.surface, r, u, band)?.at(t)
+            } else {
+                let (_, [near, _]) = straight(p.surface, r, v)?;
+                [near.x, near.y]
+            };
+            Some(shifted(c, turns_to(periodic_axes(p.surface), c, to)).map(mid))
+        })
+        .filter(|&[u, w]| {
+            let jet = p.surface.point_jet(u, w);
+            [jet.du, jet.dv]
+                .map(|d| certified_lo(d.norm()))
+                .iter()
+                .all(|&d| d > 0.0)
+        })
 }
 
 /// **A corner that opens within the band at every lever a pair below it
@@ -28293,7 +28307,8 @@ pub(crate) fn pencil_plane_read(
 /// reaches a certificate and the walk would refuse at its depth floor.
 /// Without one, a split parts what the two are stuck at: a part that has
 /// shed its vertex may be presented, and the other's carrier then signs
-/// it. So this is a cost guard that only refuses what exhaustion would,
+/// it. So this is a cost guard that refuses what the depth floor would, for
+/// every separator of first order,
 /// PROVIDED each part's locus is true: every cell of the face near it is
 /// unpresented against this partner, or presented and signed by no arm
 /// left ([`Stuck`]). A curve read on past a vertex the pair shares alone may be
