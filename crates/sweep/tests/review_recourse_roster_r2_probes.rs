@@ -19,7 +19,7 @@ fn escalation(gate: Gate) -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value((band.zero() + band.escalate()) / 2.0),
         band,
-        predicate: Some(gate.key()),
+        predicate: Some(gate.erased()),
         terminal_sliver: false,
     }
 }

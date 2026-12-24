@@ -86,6 +86,8 @@ mod a_boxed_lofts_finish_reads_every_crease;
 mod a_carried_record_no_reading_covers;
 #[path = "a_circle_of_one_radius_elsewhere_is_no_rim.rs"]
 mod a_circle_of_one_radius_elsewhere_is_no_rim;
+#[path = "a_claim_on_a_volume_states_its_tolerance.rs"]
+mod a_claim_on_a_volume_states_its_tolerance;
 #[path = "a_closed_cut_leaves_each_ball_one_face.rs"]
 mod a_closed_cut_leaves_each_ball_one_face;
 #[path = "a_closed_rider_lying_in_a_face.rs"]
@@ -334,6 +336,8 @@ mod a_turned_prism_with_a_flat_bulge_keeps_its_volume;
 mod a_turned_spindle_body_stays_finished;
 #[path = "a_validated_arcs_turn_is_its_sweeps_sign.rs"]
 mod a_validated_arcs_turn_is_its_sweeps_sign;
+#[path = "a_vertex_beside_a_lofted_wall_joins.rs"]
+mod a_vertex_beside_a_lofted_wall_joins;
 #[path = "a_vertex_on_a_grazing_plane.rs"]
 mod a_vertex_on_a_grazing_plane;
 #[path = "a_vertex_piercing_a_lens_wall.rs"]
@@ -564,6 +568,8 @@ mod review_copy_out_1;
 mod review_r2_vv_probes;
 #[path = "review_sixx_r2_probes.rs"]
 mod review_sixx_r2_probes;
+#[path = "review_volume_tolerance.rs"]
+mod review_volume_tolerance;
 #[path = "rim_star_nodes.rs"]
 mod rim_star_nodes;
 #[path = "saddle_wall_offset_fit.rs"]
