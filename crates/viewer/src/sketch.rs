@@ -5316,6 +5316,64 @@ mod tests {
         );
     }
 
+    /// Review probe (PR 10480): where the row is placed after an oblique
+    /// bound direction, does its leg draw?
+    #[test]
+    #[allow(clippy::print_stdout)]
+    fn d5_an_ellipse_row_after_an_oblique_direction() {
+        let tol = Tol::witness();
+        for (name, dir) in [
+            ("level", (1.0, 0.0)),
+            ("3-4-5", (0.6, 0.8)),
+            ("30 deg", (0.75_f64.sqrt(), 0.5)),
+            ("odd", (0.31, 0.77)),
+        ] {
+            let far = Point2::new(0.0137 * dir.0, 0.0137 * dir.1);
+            let start = Step::At(Point2::new(0.0, 0.0));
+            let lines = [start, Step::LineTo(Target::Point(far))];
+            for (tip, before) in [
+                ("tangent", [&lines[..], &[Step::Tangent]].concat()),
+                (
+                    "toward at the entry",
+                    vec![
+                        start,
+                        Step::Toward {
+                            dx: dir.0,
+                            dy: dir.1,
+                        },
+                    ],
+                ),
+                ("turn", [&lines[..], &[Step::Turn(0.7)]].concat()),
+                ("cusp", [&lines[..], &[Step::Cusp]].concat()),
+                ("plain point", lines.to_vec()),
+            ] {
+                for verb in [Verb::EllipseTo, Verb::TangentArcTo] {
+                    let state = super::tip_state_at(&before, before.len(), tol);
+                    if super::admits_at(state, verb).is_err() {
+                        continue;
+                    }
+                    let step = super::placed_step(
+                        (verb, state),
+                        None,
+                        (&before, &[]),
+                        None,
+                        Notation::CANONICAL,
+                        tol,
+                    );
+                    let with: Vec<Step<f64>> = before
+                        .iter()
+                        .copied()
+                        .chain([step, Step::LineTo(Target::Start)])
+                        .collect();
+                    let got = super::replay(&with, tol)
+                        .map(|_| ())
+                        .map_err(|e| format!("{e}").chars().take(160).collect::<String>());
+                    println!("{name}, {tip}, {verb:?}: {got:?} {step:?}");
+                }
+            }
+        }
+    }
+
     /// **Every verb's hover is its meaning, then the states it
     /// follows** — two lines, the second naming each state the table
     /// gives the verb a row at, in [`super::tip_state_words`]'s

@@ -1121,6 +1121,8 @@ mod range_over_a_boolean_stack;
 mod review_10254_unread;
 #[path = "review_binders_delta.rs"]
 mod review_binders_delta;
+#[path = "review_d5_ellipse.rs"]
+mod review_d5_ellipse;
 #[path = "review_delta_dump.rs"]
 mod review_delta_dump;
 #[path = "review_gather_records.rs"]
