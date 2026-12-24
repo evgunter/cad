@@ -806,7 +806,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Facing
             | R::SeamGermSide
             | R::SeamGermOnPlane
-            | R::RunCornerOnChord => return None,
+            | R::RunCornerOnChord
+            | R::RingRunTurn => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

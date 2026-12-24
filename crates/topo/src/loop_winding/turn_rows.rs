@@ -442,7 +442,7 @@ fn the_record_holds_the_turn_once() {
             "{name}"
         );
         let named: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
-        assert_eq!(named, [LoopTurnRead::Turn.key()], "{name}");
+        assert_eq!(named, [LoopTurnRead::Turn.erased()], "{name}");
         assert!(log.escalations.is_empty(), "{name}: {:?}", log.escalations);
     }
 }

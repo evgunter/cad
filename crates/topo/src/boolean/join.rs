@@ -6826,7 +6826,7 @@ mod self_check_rows {
         let unread = crate::LoopTurnUnread {
             why: crate::LoopTurnWhy::Crosses,
             gap: Indeterminate {
-                predicate: Some(crate::LoopTurnRead::Turn.key()),
+                predicate: Some(crate::LoopTurnRead::Turn.erased()),
                 ..gap.unwrap_err()
             },
         };
