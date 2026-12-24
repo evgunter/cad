@@ -2,8 +2,9 @@
 id: two-rows-cite-a-nightly-python-job-that-is-deleted
 kind: issue
 title: Two items name nightly.yml's 'python suite (ungated re-take)' as their coverage lane; that job is deleted and the PR gate now runs it
-status: open
+status: closed
 opened: 2026-09-12
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -68,3 +69,7 @@ and may read that as the finding having been handled.
 `nightly-demotions-c1-c3-were-bought-with-billed-minutes` (deleted; `docs/doc-ledger/ciw-tcost-latency-cut-sweep.md`)
 (closed at PR 2434) carries the re-cost, the hosted readings and the
 deletion rationale.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+Both rows it names, and `work/lib/` with them, have left the tracker.

@@ -3997,8 +3997,8 @@ fn along<T: Decide>(
     };
     let forward = curve.carrier().clone();
     let mut found = stretch(&forward, near)?.map(|ab| (forward.clone(), ab));
+    let reversed = forward.reversed();
     if found.is_none()
-        && let Some(reversed) = forward.reversed()
         && let Some(mid) = reversed.param_near(forward.eval(near), T::zero())
     {
         found = stretch(&reversed, mid)?.map(|ab| (reversed, ab));
@@ -4280,7 +4280,7 @@ mod pcurve_finding_endings {
         let cause = geom_core::Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(crate::pcurves::PcurveJointRead::VStretch.key()),
+            predicate: Some(crate::pcurves::PcurveJointRead::VStretch.erased()),
             terminal_sliver: false,
         };
         for (finding, defect) in [
@@ -5896,7 +5896,7 @@ fn moved_walls<T: Decide>(
                             | geom::Curve3::Nurbs(_)
                             | geom::Curve3::Periodic(_) => EdgeArc::Arc(ArcPiece::along(
                                 curve.carrier(),
-                                geom::carrier_speed::speed_range(curve.carrier()).1,
+                                geom::carrier_speed::speed_sup(curve.carrier()),
                                 cover
                                     .as_ref()
                                     .and_then(|c| c.as_ref().ok())
@@ -6763,7 +6763,7 @@ mod tests {
                     end,
                     curve: EdgeArc::Arc(ArcPiece::along(
                         carrier,
-                        geom::carrier_speed::speed_range(carrier).1,
+                        geom::carrier_speed::speed_sup(carrier),
                         carrier
                             .cover_over(geom::cover::ParamWindow::new(params.0, params.1))
                             .ok()
@@ -7437,10 +7437,11 @@ mod a_band_corner_names_its_face {
         let (body, vertex) = (prism.body, prism.top[0]);
         let (edge, _) = body.edges().next().unwrap();
         let source = geom_core::k_stats::decide(
-            "shell_band_corner_row",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Margin::of(0.5e-9),
             geom_core::Band::new(1e-10, 1e-9).unwrap(),
         )
+        .map_err(geom_core::Escalation::erased)
         .unwrap_err();
         let corner = ReplaceFaceError::CornerSection {
             vertex,

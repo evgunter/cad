@@ -4,6 +4,8 @@ kind: issue
 title: The tour's heatsink, impeller and assembly write SetYields and the splice by hand
 status: open
 opened: 2026-11-23
+priority: P4
+cost: E
 ---
 
 After PR 7506, the tour's pattern scenes write the binder's yields and

@@ -82,16 +82,16 @@ fn a_wedge_tilted_in_band_over_a_block_top_refuses_every_op_on_its_bounds_margin
             ("B ∖ A", topo::subtract(&tool, &block, tol)),
         ];
         for (op, out) in ops {
-            let Err(BooleanError::Escalated {
-                decision: BooleanDecision::Coincidence(Coincide::CornerBound, DeclarationRead::Moot),
+            let Some((
+                BooleanDecision::Coincidence(Coincide::CornerBound, DeclarationRead::Moot),
                 diag,
-            }) = out
+            )) = out.as_ref().err().and_then(BooleanError::escalated)
             else {
                 panic!("{label}, {op}: refuses on the corner's own reading: {out:?}");
             };
             assert_eq!(
                 diag.predicate,
-                Some(topo::BoundSideRead::ChordSide.key()),
+                Some(topo::BoundSideRead::ChordSide.erased()),
                 "{label}, {op}: the steeper bound's first-order tie"
             );
             // A Zero rejected by the gate either definite side passes.

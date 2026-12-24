@@ -830,7 +830,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     // is ε-sensitive (its cells in [`EPS_ROWS`]).
     (
         "tests/fixtures/wrap-tip-review/hole_on_a_tilted_axis_sphere.step",
-        Refused("the distance NaN m (step_import::Reading::BuiltSense)"),
+        Refused("(step_import::Reading::BuiltSense) is not a finite number"),
     ),
     (
         "tests/fixtures/wrap-tip-review/cone_with_two_struts_to_its_apex.step",
@@ -988,7 +988,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/low_cost_robot/gripper_trigger.step",
-        Refused("internal: a built carrier that does not reverse"),
+        Refused("entity #351:"),
     ),
     (
         "tests/fixtures/wild/zoo/cube.step",
@@ -1020,7 +1020,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/stepcode/io1-cm-214.stp",
-        Refused("expected a doubled backslash"),
+        Refused("(ADVANCED_FACE) is outside the imported subset"),
     ),
     (
         "tests/fixtures/wild/stepcode/sg1-c5-214.stp",
@@ -1564,7 +1564,12 @@ fn the_refusal_carries_the_kernels_verdicts() {
     for want in [
         "shared at-rest validation gate",
         "a solid encloses negative volume, so it is inside-out",
+        geom_core::DAMAGED_FILE_ENDING,
     ] {
         assert!(msg.contains(want), "the message must name {want:?}: {msg}");
     }
+    assert!(
+        !msg.contains("kernel defect"),
+        "the file's, not the kernel's: {msg}"
+    );
 }

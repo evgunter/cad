@@ -1,7 +1,7 @@
 ---
 id: three-escalation-endings-route-by-the-predicate-name
 kind: issue
-title: topo: escalation endings pick their decision by the Indeterminate's predicate name (join's cylinder axes, spline_region's carrier, chord_join's order, is_span_precision, the chart-singularity prefix match)
+title: topo: escalation endings pick their decision by the Indeterminate's predicate name (join's cylinder axes, spline_region's carrier, is_span_precision)
 status: open
 opened: 2026-11-09
 priority: P3
@@ -34,3 +34,5 @@ The first pass matched `predicate == Some(`, `predicate != Some(`, `match <x>.pr
 - `validate.rs`, the chart-singularity pass's `Err(diag)` arm: `diag.predicate.is_some_and(|p| p.starts_with("curve_carrier_") || p.starts_with("curve_pair_span_"))` picks `Undecided::Boundary` or `Undecided::Side`, a prefix match on row names.
 
 The class is wider than this row's title; the shape above fixes each the same way. Not searched: a name compared after being copied into a `String`, or one read out of `Debug`.
+
+2026-12-24: three sites are left: the `CcDecision::Parallel` arm in `boolean/join.rs`, the `SplineRegionRead::Carrier` comparison in `spline_region.rs`, and `census::is_span_precision` with its reader `ops::collinear_escalated`. `chord_join`'s `order_ending` and `validate.rs`'s prefix match are gone.

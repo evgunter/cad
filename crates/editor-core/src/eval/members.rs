@@ -354,15 +354,14 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             doc.bind_member(nominal, at);
         },
     );
-    // Each member is looked up at its own keys: in the evaluation's
-    // family by its values, or in the drive's store.
-    let prior_members = match prior {
-        super::FamilyPrior::Held(p) => Some(p),
-        super::FamilyPrior::None | super::FamilyPrior::Store(..) => None,
-    };
     let overlay = Overlay::new(results);
     let mut members = Vec::new();
     let mut reused = true;
+    // Once a member refuses: the refusal said, and the family's record,
+    // which is its members' in member order, a refused one's up to where
+    // it refused. A member only unfinished is said where none is wrong,
+    // so the members after it are asked too.
+    let mut refused: Option<(NodeErrorKind, _, geom_core::k_stats::Recorded)> = None;
     for member in listed {
         if cancel.is_canceled() {
             return Err(super::Canceled);
@@ -386,6 +385,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             #[cfg(any(test, feature = "test-support"))]
             twist: op_env.twist,
             boolean_sweep: op_env.boolean_sweep,
+            remedies: op_env.remedies,
             parts: op_env.parts,
             lane: super::wire::LaneEnv {
                 params: &member_env,
@@ -396,51 +396,64 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             mints: op_env.mints,
         };
         let over = overlay.at(&bound);
+        // Each member is looked up at its own keys: in the evaluation's
+        // family by its values, or in the drive's store.
         let prior_member = match prior {
             super::FamilyPrior::Store(store, box_) => super::NodePrior::Store(store, box_),
-            super::FamilyPrior::None | super::FamilyPrior::Held(_) => prior_members
-                .and_then(|m| m.at(&narrow))
-                .map_or(super::NodePrior::None, super::NodePrior::Held),
+            super::FamilyPrior::None | super::FamilyPrior::Held(..) => {
+                let mut held = prior.each().map(|family| family.members.at(&narrow));
+                super::NodePrior::either(held.next().flatten(), held.next().flatten())
+            }
         };
         let step = eval_member(&member_env, &over, prior_member, &member_op_env, &at);
         reused &= step.reused;
         match step.result {
-            NodeResult::Ok(value) => members.push((narrow, value)),
+            NodeResult::Ok(value) => {
+                if let Some((.., log)) = &mut refused {
+                    log.extend(&recorded(&value.verdicts, &value.marks));
+                }
+                members.push((narrow, value));
+            }
             // A family of families is one member per value of all its
             // indices (`chain` is every index the node reaches), so a
             // member is one value.
             NodeResult::Members(_) => {
                 unreachable!("a member binds every index its node reaches, so it is one value")
             }
-            // The family's record is its members' in member order
-            // (`family_value`), so a refusal carries the members' before
-            // it and the refusing member's, up to where it refused. The
-            // escalations stay the family's own, as before.
+            // The escalations stay the family's own.
             NodeResult::Failed(e) => {
-                let mut log = geom_core::k_stats::Recorded::default();
-                for (verdicts, marks) in members
-                    .iter()
-                    .map(|(_, v)| (&v.verdicts, &v.marks))
-                    .chain(std::iter::once((&e.verdicts, &e.marks)))
-                {
-                    log.extend(&geom_core::k_stats::Recorded {
-                        verdicts: verdicts.to_vec(),
-                        escalations: Vec::new(),
-                        marks: marks.to_vec(),
-                    });
-                }
+                let wrong = !e.kind.is_unfinished();
+                let own = recorded(&e.verdicts, &e.marks);
                 // The loops the refusing member wrote are the family's
                 // to draw in its place (`Evaluation::written`).
-                return Ok(NodeStep {
-                    written: step.written,
-                    ..refuse(
-                        NodeErrorKind::MemberRefused {
-                            at,
-                            source: Box::new(e.kind),
-                        },
-                        log,
-                    )
+                let said = (
+                    NodeErrorKind::MemberRefused {
+                        at,
+                        source: Box::new(e.kind),
+                    },
+                    step.written,
+                );
+                refused = Some(match refused.take() {
+                    None => {
+                        let mut log = geom_core::k_stats::Recorded::default();
+                        for (_, v) in &members {
+                            log.extend(&recorded(&v.verdicts, &v.marks));
+                        }
+                        log.extend(&own);
+                        (said.0, said.1, log)
+                    }
+                    Some((kind, written, mut log)) => {
+                        log.extend(&own);
+                        if wrong {
+                            (said.0, said.1, log)
+                        } else {
+                            (kind, written, log)
+                        }
+                    }
                 });
+                if wrong {
+                    break;
+                }
             }
             poisoned @ NodeResult::Poisoned { .. } => {
                 return Ok(NodeStep {
@@ -450,6 +463,26 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
                 });
             }
         }
+    }
+    if let Some((kind, written, log)) = refused {
+        return Ok(NodeStep {
+            written,
+            ..refuse(kind, log)
+        });
+    }
+    // Every member served, under an earlier family's keys, is that family:
+    // its names and its gathers are the ones it holds.
+    let keys = family_keys(&members);
+    if reused
+        && let Some(family) = prior.each().find(|family| {
+            (family.content_key, family.naming_key) == keys && *family.members.over == *chain
+        })
+    {
+        return Ok(NodeStep {
+            result: NodeResult::Members(Arc::new(family.served())),
+            reused,
+            written: None,
+        });
     }
     let members = Members {
         over: chain.into(),
@@ -465,6 +498,18 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         reused,
         written: None,
     })
+}
+
+/// A member's verdicts and marks, as the family's record takes them.
+fn recorded(
+    verdicts: &[geom_core::k_stats::Verdict],
+    marks: &[geom_core::k_stats::Mark],
+) -> geom_core::k_stats::Recorded {
+    geom_core::k_stats::Recorded {
+        verdicts: verdicts.to_vec(),
+        escalations: Vec::new(),
+        marks: marks.to_vec(),
+    }
 }
 
 /// **A member's content key**: its operation's at the member's values,
@@ -497,12 +542,32 @@ pub(super) fn at_words(at: &[(VarId, i64)]) -> impl Iterator<Item = u64> + '_ {
     })
 }
 
+/// **A family's keys**: its members', in order. A member's content key
+/// holds its place ([`member_key`]).
+fn family_keys<T: topo::AtRestPolicy + Decide>(
+    members: &[(Vec<u32>, super::NodeValue<T>)],
+) -> (ContentKey, NamingKey) {
+    let mut content = KeyHasher::new();
+    let mut naming = KeyHasher::new();
+    content.write_tag(tag::member::FAMILY);
+    naming.write_tag(tag::member::FAMILY);
+    for (_, value) in members {
+        for (h, key) in [
+            (&mut content, value.content_key.0),
+            (&mut naming, value.naming_key.0),
+        ] {
+            h.write_u64(key as u64);
+            h.write_u64((key >> 64) as u64);
+        }
+    }
+    (content.finish(), NamingKey(naming.finish().0))
+}
+
 /// **The family's result** ([`NodeResult::Members`]): its members, and
 /// what they carry together; no whole value, a family of bodies among
 /// them, which a read of one of its ports gathers
 /// ([`super::FamilyResult::bodies`]), gathered here at each port its
-/// members hold bodies at ([`super::FamilyResult::ports`]). Its keys are
-/// its members', in order.
+/// members hold bodies at ([`super::FamilyResult::ports`]).
 ///
 /// # Errors
 ///
@@ -512,19 +577,7 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
     id: RecipeNodeId,
     members: Members<T>,
 ) -> Result<NodeResult<T>, NodeErrorKind> {
-    let mut content = KeyHasher::new();
-    let mut naming = KeyHasher::new();
-    content.write_tag(tag::member::FAMILY);
-    naming.write_tag(tag::member::FAMILY);
-    for (_, value) in &members.members {
-        for (h, key) in [
-            (&mut content, value.content_key.0),
-            (&mut naming, value.naming_key.0),
-        ] {
-            h.write_u64(key as u64);
-            h.write_u64((key >> 64) as u64);
-        }
-    }
+    let (content_key, naming_key) = family_keys(&members.members);
     // A family carries its members' carries together, each member's
     // as its own: every member is evaluated on its own, so its records
     // are keyed in its own arena, a boolean member's riding its payload.
@@ -556,10 +609,11 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
         verdicts: Arc::new(log.verdicts),
         escalations: Arc::new(log.escalations),
         marks: Arc::new(log.marks),
-        content_key: content.finish(),
-        naming_key: NamingKey(naming.finish().0),
+        content_key,
+        naming_key,
         sym: Arc::default(),
         gathered: super::Gathered::default(),
+        whole: Arc::default(),
     };
     for &port in family.ports() {
         family.bodies(port)?;
@@ -617,6 +671,7 @@ mod tests {
             #[cfg(any(test, feature = "test-support"))]
             twist: None,
             boolean_sweep: topo::SweepStrategy::Realized,
+            remedies: None,
             parts: &entry.reached,
             lane: wire::LaneEnv {
                 params: &env,

@@ -19,7 +19,7 @@ use crate::drafts::{
     CommitFault, CountOf, Drafts, PROFILE_NOUN, PlacementField, PlacementFields, TO_CROSSING,
     unentered,
 };
-use crate::forms::{PatternLayoutChoice, boolean_op_label, split_half_label};
+use crate::forms::{PatternLayoutChoice, boolean_op_label};
 use crate::frame::{self, Tone};
 use crate::marks::{PairRole, Referent, Shown};
 use crate::nodes;
@@ -29,7 +29,8 @@ use crate::placement::{MATE_KINDS, PlacementEditor, SeatHolds, SeatSaid};
 use crate::props::{Notation, SlotValue, WorkingNotation as _};
 use crate::seats::{EdgeRole, NONE_PICKED, Seat, SeatError, Seats, open_pick, seat_line};
 use crate::session::{
-    CombineOffer, Creation, NodeKindWanted, PlaceTarget, Refusal, Selection, SessionOp, admits,
+    CombineOffer, Creation, NoLines, NodeKindWanted, PlaceTarget, Refusal, Selection, SessionOp,
+    admits,
 };
 use crate::theme::Theme;
 use crate::tools::{FormKind, ToolKind, Way};
@@ -224,7 +225,7 @@ fn halves_drawn(
             // One button per half the KERNEL has, in its order: the row
             // offers the vocabulary, never a copy of it.
             for half in SplitHalf::ALL {
-                if crate::widgets::clicked_away(&ui.button(split_half_label(half))) {
+                if crate::widgets::clicked_away(&ui.button(half.name())) {
                     chosen = Some((i, half));
                 }
             }
@@ -307,6 +308,26 @@ pub(crate) struct MemberRow {
 /// **What a member row's click chose**: the pick, and one member by its
 /// index values, or every member (`None`).
 pub(crate) type MemberChoice = (usize, Option<Vec<i64>>);
+
+/// What the placement editor says ahead of why its draft is **pending**:
+/// shown over the document and not in it, until a later change makes it
+/// pass or it is discarded.
+pub(crate) const PENDING: &str = "pending, not in the document:";
+
+/// The control that drops a pending draft.
+pub(crate) const DISCARD: &str = "Discard pending changes";
+
+/// **The placement editor's one way out of a pending draft**: drawn only
+/// while the editor has changes the document does not (`pending`), which
+/// never landed; with nothing pending there is nothing to discard.
+/// Answers whether it was clicked.
+pub(crate) fn discard_control(ui: &mut egui::Ui, pending: bool) -> bool {
+    pending
+        && crate::widgets::losing(ui, "discard", (), |ui| {
+            ui.button(DISCARD)
+                .on_hover_text("drop the pending changes and show it as the document has it")
+        })
+}
 
 /// The words of the member row's way back to the family whole.
 pub(crate) const EVERY_MEMBER: &str = "every member";
@@ -1299,8 +1320,9 @@ impl NewDatum {
     }
 }
 
-/// What the revolve button says, before the selected profile's name.
-pub(crate) const REVOLVE: &str = "Revolve";
+/// What the revolve button says: it opens the pick of the axis
+/// ([`ToolKind::RevolveAxis`]).
+pub(crate) const REVOLVE: &str = "Revolve…";
 
 crate::vocab::vocabulary! {
     /// **The tube buttons**, in the rows' order: each inserts a solid
@@ -1485,6 +1507,10 @@ const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pi
 /// mints.
 const EXTRUDE_NOUN: &str = "Extrude";
 const REVOLVE_NOUN: &str = "Revolve";
+
+/// The axis tool's button that turns about a line of its own: the
+/// profile's y axis moved clear of the profile ([`new_axis_x`]).
+pub(crate) const NEW_AXIS_LINE: &str = "New axis line";
 const DATUM_NOUN: &str = "Datum";
 const TUBE_NOUN: &str = "Tube";
 const HOLLOW_TUBE_NOUN: &str = "Hollow tube";
@@ -1593,92 +1619,38 @@ fn formed<'a>(op: Result<SessionOp, impl Into<CommitFault>>) -> Result<ClickWork
     Ok(Box::new(move |_, _| Ok(op)))
 }
 
-/// **A creation commit's row, withheld over its fault**: live unless
-/// `fault` withholds it ([`CommitFault::withholds`]), and then saying
-/// that fault's words twice — on the disabled commit's hover, and in
-/// plain view under the row, drawn as the form asking
-/// ([`Tone::Advisory`]), so a reader with no hover is told too.
-/// `between` is drawn between the commit and Cancel, and is handed the
-/// withheld reason. With no `fault` to ask of there is no commit, and
-/// its room is kept. The one place a creation tool's gate is read.
-fn withheld_commit_row(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    commit: impl Into<egui::WidgetText>,
-    fault: Option<Option<&CommitFault>>,
-    between: impl FnOnce(&mut egui::Ui, Option<&str>),
-) -> crate::widgets::Closing {
-    let withheld = fault
-        .flatten()
-        .filter(|fault| fault.withholds())
-        .map(ToString::to_string);
-    let commit = match fault {
-        Some(_) => crate::widgets::Commit::Drawn(commit.into(), withheld.as_deref()),
-        None => crate::widgets::Commit::Room(commit.into()),
-    };
-    let closing = crate::widgets::commit_row_as(ui, commit, |ui| {
-        between(ui, withheld.as_deref());
-    });
-    // Under the row it is about, arriving and leaving as the picks do:
-    // a hold block of its own.
-    super::hold::block(ui, "tool withheld", |ui| {
-        if let Some(why) = &withheld {
-            crate::widgets::message_toned(ui, why.as_str(), theme, Tone::Advisory);
-        }
-    });
-    closing
-}
-
-/// **Why the revolve button cannot work out a default axis** for the
-/// selected profile, said on the disabled button.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum NoAxis {
-    /// The landed evaluation answers an older document than the one
-    /// shown, so the profile's extent there may not be its extent now.
-    Evaluating,
-    /// The profile has no value in the current evaluation.
-    NoValue,
-    /// The profile has no loops: there is nothing to revolve.
-    NoLoops,
-    /// The extent, or the axis read off it, is not a finite number in
-    /// the working unit.
-    NotFinite,
-}
-
-impl NoAxis {
-    fn words(self) -> &'static str {
-        match self {
-            Self::Evaluating => {
-                "waiting for the profile to evaluate, to place the axis clear of it"
-            }
-            Self::NoValue => {
-                "the profile does not evaluate, so there is no extent to place the axis by"
-            }
-            Self::NoLoops => "the profile has no loops to revolve",
-            Self::NotFinite => "the profile's extent is not a finite number in the working unit",
-        }
-    }
-}
-
 /// **The profile's extent**, `[min, max]` in metres in its own
 /// coordinates, from its value: each loop's vertices and each arc's
-/// whole circle, so the bound is never narrower than the profile.
-fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 2], NoAxis> {
+/// whole circle or ellipse, so the bound is never narrower than the
+/// profile. `None` for a value that is no profile's, or a profile with no
+/// loops.
+fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Option<[[f64; 2]; 2]> {
     let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
-        return Err(NoAxis::NoValue);
+        return None;
     };
     crate::sketch::span(profile.validated.loops().iter().flat_map(|lp| {
         let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
-        let arcs = lp.segments().iter().filter_map(|s| match s.kind {
-            pncad::profile::SegmentKind::Line { .. } => None,
-            pncad::profile::SegmentKind::Arc { arc, .. } => {
-                let (c, r) = (arc.centre, arc.radius);
-                Some([[c.x - r, c.y - r], [c.x + r, c.y + r]])
-            }
-        });
+        let arcs = (lp.segments().iter()).filter_map(|s| carrier_extent(s.kind));
         vertices.chain(arcs).collect::<Vec<_>>()
     }))
-    .ok_or(NoAxis::NoLoops)
+}
+
+/// The box of a segment's whole circle or ellipse, `[min, max]` in
+/// metres; `None` for a line, whose carrier has none.
+fn carrier_extent(kind: pncad::profile::SegmentKind<f64>) -> Option<[[f64; 2]; 2]> {
+    let (c, x, y) = match kind {
+        pncad::profile::SegmentKind::Line { .. } => return None,
+        pncad::profile::SegmentKind::Arc { arc, .. } => (arc.centre, arc.radius, arc.radius),
+        pncad::profile::SegmentKind::Ellipse { ellipse: e, .. } => {
+            let u = e.principal.get();
+            (
+                e.centre,
+                libm::hypot(e.semi_u * u.x, e.semi_v * u.y),
+                libm::hypot(e.semi_u * u.y, e.semi_v * u.x),
+            )
+        }
+    };
+    Some([[c.x - x, c.y - y], [c.x + x, c.y + y]])
 }
 
 /// **The depth an extrude is inserted at**: a quarter
@@ -1703,23 +1675,22 @@ fn extrude_distance(
     crate::props::one_figure_length(depth, unit, crate::props::Rounding::Nearest)
 }
 
-/// **The x of a revolve's default axis**, written in the working unit,
+/// **The x of a new axis line**, written in the working unit,
 /// for a profile whose x extent in that unit is `lo..hi`: at least the
 /// extent's width left of it, rounded outward (further left) to a
 /// multiple of the power of ten below that width, so the slot reads
 /// like a number a person typed.
 ///
-/// The axis runs along the profile's `+y` (the heading the revolve
-/// button inserts). `sweep::revolve` sweeps the side a quarter turn
+/// The line runs along the profile's `+y` ([`NEW_AXIS_LINE`]). `sweep::revolve` sweeps the side a quarter turn
 /// clockwise of the heading, which for `+y` is `+x`, so every point of
 /// the profile lies on it, at least one width clear. An axis on the
 /// extent's edge would make a solid of a rectangle but refuse a circle
 /// (an arc tangent to the axis) or a polygon touching it at one vertex;
 /// clear of it, every profile with loops revolves into a ring.
-fn revolve_axis_x(lo: f64, hi: f64) -> Result<f64, NoAxis> {
+fn new_axis_x(lo: f64, hi: f64) -> Option<f64> {
     let width = hi - lo;
     if !(width.is_finite() && width > 0.0 && lo.is_finite()) {
-        return Err(NoAxis::NotFinite);
+        return None;
     }
     let clear = lo - width;
     #[allow(clippy::cast_possible_truncation)]
@@ -1730,11 +1701,7 @@ fn revolve_axis_x(lo: f64, hi: f64) -> Result<f64, NoAxis> {
     } else {
         nearest
     };
-    if x.is_finite() {
-        Ok(x)
-    } else {
-        Err(NoAxis::NotFinite)
-    }
+    x.is_finite().then_some(x)
 }
 
 /// **The tube a tube row's button commits**, its sizes read off what is
@@ -1849,6 +1816,7 @@ impl ViewerBehavior<'_> {
             ToolKind::Loft => self.loft_tool_ui(ui),
             ToolKind::Shell => self.shell_tool_ui(ui),
             ToolKind::Repick => self.repick_tool_ui(ui),
+            ToolKind::RevolveAxis => self.axis_tool_ui(ui),
             ToolKind::ProfileOnFace => self.profile_on_face_ui(ui),
         }
     }
@@ -2261,7 +2229,7 @@ impl ViewerBehavior<'_> {
         // hover (G4).
         let way_out = self.session.way_out(&edited);
         let pending = |rest: Sentence| {
-            let mut line = Sentence::from(format!("{} ", crate::pane::profile::PENDING));
+            let mut line = Sentence::from(format!("{PENDING} "));
             line.append(rest);
             line
         };
@@ -2326,7 +2294,7 @@ impl ViewerBehavior<'_> {
             .clicked();
             let loses =
                 edited.closing_loses().is_some() || self.drafts.placement_text_loses().is_some();
-            let discard = crate::pane::profile::discard_control(ui, loses);
+            let discard = discard_control(ui, loses);
             (close, discard)
         })
         .inner;
@@ -2986,13 +2954,14 @@ impl ViewerBehavior<'_> {
         kind: pncad::document::VarKind,
         face: &crate::session::FaceSelection,
     ) -> bool {
-        let Some((_, ev)) = self.session.landed_pair() else {
+        let Some((doc, ev)) = self.session.landed_pair() else {
             return false;
         };
-        // Read where it is drawn (an instance's face is its part's name),
-        // else where it was minted.
-        [face.node, face.name.node]
-            .into_iter()
+        // Read where it is drawn, else where it was minted, where that is a
+        // node of this document's.
+        let ours = doc.read_at(face.node).whose(&face.name) == pncad::select::Whose::Here;
+        core::iter::once(face.node)
+            .chain(ours.then_some(face.name.node))
             // standing-read: admitted — `datum_reads` asks only whether a selected face is one a
             // new datum's first mate row reads, to feed it; a face that does not read is not fed,
             // and the editor opens empty, as it did before
@@ -3335,14 +3304,13 @@ impl ViewerBehavior<'_> {
     /// `DocSession::require_kind` reads it), beside the selection and
     /// outside the collapsed creation sections ([`Self::create_bar_ui`]).
     ///
-    /// Each button inserts its node at default values, labelled `Kind N`
+    /// Extrude inserts its node at a default depth, labelled `Kind N`
     /// ([`nodes::proposed_label`]), as one undo step, and the node is
     /// then selected ([`SessionOp::selects_what_it_makes`]), so its
-    /// Properties slot rows are where every value is written. The
-    /// revolve's axis is placed off the profile's extent in the
-    /// evaluation of the document as it stands ([`revolve_axis_x`]);
-    /// until that evaluation lands, or where it holds no extent, the
-    /// button is disabled and says why.
+    /// Properties slot rows are where every value is written. Revolve
+    /// opens the pick of the line it turns about, since no default is one
+    /// a person would keep, and the click in the picture inserts it the
+    /// same way ([`Self::axis_clicked`]).
     pub(crate) fn sweep_ui(&mut self, ui: &mut egui::Ui) {
         let selected_profile = self
             .session
@@ -3394,57 +3362,37 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The Extrude and Revolve buttons**, each enabled only while it
-    /// would produce something ([`Self::sweep_admission`]); Revolve
-    /// waits too for the extent its axis is placed by.
+    /// would produce something ([`Self::sweep_admission`]).
     fn sweep_buttons(&mut self, ui: &mut egui::Ui) {
         let admitted = self.sweep_admission();
         let notation = *self.notation;
-        let in_unit = |metres: f64| notation.length.def().quotient(metres);
-        let extent = match &admitted {
-            Err(_) => Err(NoAxis::NoLoops),
-            Ok(_) if self.session.busy() => Err(NoAxis::Evaluating),
-            Ok(profile) => self
-                .session
-                .evaluation()
-                .and_then(|evaluation| evaluation.value(*profile))
-                .ok_or(NoAxis::NoValue)
-                .and_then(profile_extent),
-        };
-        let axis_x = extent.and_then(|[lo, hi]| revolve_axis_x(in_unit(lo[0]), in_unit(hi[0])));
+        // Of the document as it stands, so none while its run is awaited.
+        let extent = (admitted.as_ref().ok())
+            .filter(|_| !self.session.busy())
+            .and_then(|profile| self.session.evaluation()?.value(*profile))
+            .and_then(profile_extent);
         let mut pushed: Option<(&'static str, SessionOp)> = None;
         let mut refused: Option<(FormKind, DimensionError)> = None;
         let waits = admitted.as_ref().err().map(String::as_str);
         if crate::widgets::gated_button(ui, egui::Button::new(EXTRUDE), waits, None)
             && let Ok(profile) = admitted
         {
-            match extrude_distance(extent.ok(), notation.length) {
+            match extrude_distance(extent, notation.length) {
                 Ok(distance) => {
                     pushed = Some((EXTRUDE_NOUN, SessionOp::AddExtrude { profile, distance }));
                 }
                 Err(error) => refused = Some((FormKind::Extrude, error)),
             }
         }
-        let revolve_waits = waits.or(axis_x.err().map(NoAxis::words));
-        if crate::widgets::gated_button(ui, egui::Button::new(REVOLVE), revolve_waits, None)
-            && let (Ok(profile), Ok(x)) = (&admitted, axis_x)
+        let goes = self.leaving_loses(Way::Open(ToolKind::RevolveAxis));
+        let revolve = egui::Button::new(REVOLVE);
+        if crate::widgets::gated_button(ui, revolve, waits, goes.as_deref())
+            && let Ok(profile) = admitted
         {
-            let op = || {
-                Ok(SessionOp::AddRevolve {
-                    // period: angle — an angle by construction at f64, where Period::angle() would
-                    // read the same τ
-                    profile: *profile,
-                    axis_through: [
-                        Formula::written_length(WrittenLength::in_unit(x, notation.length))?,
-                        notation.length_literal(0.0)?,
-                    ],
-                    axis_heading: notation.angle_literal(core::f64::consts::FRAC_PI_2)?,
-                    angle: notation.angle_literal(core::f64::consts::TAU)?,
-                })
-            };
-            match op() {
-                Ok(op) => pushed = Some((REVOLVE_NOUN, op)),
-                Err(error) => refused = Some((FormKind::Revolve, error)),
-            }
+            self.tools.open_axis(crate::axispick::AxisTool::revolving(
+                self.session.committed_doc(),
+                profile,
+            ));
         }
         if let Some((noun, op)) = pushed {
             self.push_labelled(noun, op);
@@ -3526,7 +3474,7 @@ impl ViewerBehavior<'_> {
             return;
         };
         let held = Some((tool.picks().len(), Picked::Bodies));
-        // The commit names every placement it writes, and is there only
+        // The commit names every placement it writes, and is live only
         // where it lands (`crates/viewer/README.md`, *Place*).
         let clear = match tool.spec().map(|spec| self.session.combine_offer(&spec)) {
             Err(seat) => {
@@ -3538,15 +3486,10 @@ impl ViewerBehavior<'_> {
             }
             Ok(CombineOffer { commit, spaces, op }) => {
                 let commit = commit.unwrap_or_else(|| ToolKind::Boolean.commit());
-                let (work, refusal) = match op {
-                    Ok(op) => (Some(formed(Ok::<_, CommitFault>(op))), None),
-                    Err(refusal) => (None, Some(refusal)),
-                };
-                let clear = self.tool_commit_row_as(ui, ToolKind::Boolean, commit, held, work);
-                self.combine_spaces(ui, spaces, refusal.is_none());
-                if let Some(refusal) = refusal {
-                    self.combine_in_the_way(ui, &refusal);
-                }
+                let lands = op.is_ok();
+                let clear =
+                    self.tool_commit_row_as(ui, ToolKind::Boolean, commit, held, formed(op));
+                self.combine_spaces(ui, spaces, lands);
                 clear
             }
         };
@@ -3621,19 +3564,27 @@ impl ViewerBehavior<'_> {
         self.ops.extend(followed.map(SessionOp::Follow));
     }
 
-    /// **What is in the way of a combine with no commit**: the press
-    /// would leave something owed. Said under the closing row, its nodes
-    /// linked, with the ways on the refusal offers.
-    fn combine_in_the_way(&mut self, ui: &mut egui::Ui, refusal: &Refusal) {
+    /// **Why an open tool's commit is withheld**, in plain view under its
+    /// row, so a reader with no hover is told too: the fault's sentence,
+    /// its nodes linked, in the tone it has
+    /// ([`CommitFault::withheld_said`]), and where the session would
+    /// refuse the press, the ways on that refusal offers. Nothing where
+    /// the commit is live.
+    fn withheld_ui(&mut self, ui: &mut egui::Ui, fault: Option<&CommitFault>) {
         let doc = self.session.committed_doc();
-        let followed = super::hold::block(ui, "combine in the way", |ui| {
-            let said = refusal.said(Speaker::of(doc), None);
-            crate::widgets::sentence(ui, &said, doc, Some((&self.theme, Tone::Advisory)))
+        // Under the row it is about, arriving and leaving as the picks do:
+        // a hold block of its own.
+        let followed = super::hold::block(ui, "tool withheld", |ui| {
+            let (said, tone) = fault?.withheld_said(Speaker::of(doc));
+            crate::widgets::sentence(ui, &said, doc, Some((&self.theme, tone)))
         });
-        if let Some(followed) = followed {
-            self.ops.push(SessionOp::Follow(followed));
-        }
-        let offers = crate::recourse::offers(crate::recourse::Failure::Refused(refusal));
+        self.ops.extend(followed.map(SessionOp::Follow));
+        let offers = match fault {
+            Some(CommitFault::Refused(refusal)) => {
+                crate::recourse::offers(crate::recourse::Failure::Refused(refusal))
+            }
+            _ => crate::recourse::Offers::default(),
+        };
         // The editor stands in this tool's place, by a lead or by the held
         // target: one button for both, saying the tool comes back.
         let (edits, drawn): (Vec<_>, Vec<_>) = offers.drawn.into_iter().partition(|offer| {
@@ -3642,7 +3593,7 @@ impl ViewerBehavior<'_> {
                 crate::recourse::Offer::Lead(crate::recourse::Lead::EditPlacement { .. })
             )
         });
-        let (taken, edit) = super::hold::block(ui, "combine ways on", |ui| {
+        let (taken, edit) = super::hold::block(ui, "tool ways on", |ui| {
             let taken = crate::widgets::offer_controls(ui, &drawn, &self.theme, &|lead| {
                 self.leaving_loses(lead.way())
             });
@@ -3668,6 +3619,10 @@ impl ViewerBehavior<'_> {
                 }),
         };
         let heard = offers.heard.into_iter().find(|_| edit && lead.is_none());
+        // Only at a press: the tool is set aside for the editor there.
+        if lead.is_none() && heard.is_none() {
+            return;
+        }
         let drafts = &mut *self.drafts;
         let news = self.tools.edit_in_the_way(|tools| {
             lead.and_then(|lead| drafts.take_lead(lead, tools, doc))
@@ -3717,7 +3672,7 @@ impl ViewerBehavior<'_> {
             let evaluation = session.evaluation()?;
             sections
                 .iter()
-                .filter_map(|&node| profile_extent(evaluation.value(node)?).ok())
+                .filter_map(|&node| profile_extent(evaluation.value(node)?))
                 .filter_map(crate::sketch::longer_side)
                 .reduce(f64::max)
         };
@@ -3785,6 +3740,20 @@ impl ViewerBehavior<'_> {
         after_a_later_edit(ui, crate::shelltool::FREEZE_NOTE);
     }
 
+    /// **`op`, a creation, as a commit row's work**: withheld over what
+    /// the session would refuse its press with
+    /// ([`crate::session::DocSession::creation_refusal`]).
+    fn judged<'a>(
+        &self,
+        op: Result<SessionOp, impl Into<CommitFault>>,
+    ) -> Result<ClickWork<'a>, CommitFault> {
+        let op = op.map_err(Into::into)?;
+        match self.session.creation_refusal(&op) {
+            Some(refusal) => Err(refusal.into()),
+            None => formed(Ok::<_, CommitFault>(op)),
+        }
+    }
+
     /// The split tool's panel: the target and the plane it is cut
     /// along, held as picks ([`crate::combine::SplitTool`]), and the one
     /// committed edit, withheld while a pick is missing.
@@ -3810,7 +3779,8 @@ impl ViewerBehavior<'_> {
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Split));
         }
         let op = tool.offered(self.session.evaluation());
-        self.tool_commit_row(ui, ToolKind::Split, None, formed(op));
+        let work = self.judged(op);
+        self.tool_commit_row(ui, ToolKind::Split, None, work);
     }
 
     /// **The re-pick tool's panel**, in the inspector's first rows
@@ -3877,11 +3847,144 @@ impl ViewerBehavior<'_> {
             ToolKind::Repick,
             tool.commit(),
             set,
-            Some(formed(
-                tool.op(self.session.committed_doc(), self.session.evaluation()),
-            )),
+            formed(tool.op(self.session.committed_doc(), self.session.evaluation())),
         ) {
             self.tools.clear_picks();
+        }
+    }
+
+    /// **The axis tool's panel**, in the inspector's first rows while it is
+    /// open: what to click, or that no line of the profile will do, and
+    /// [`NEW_AXIS_LINE`], which needs none and no pointer. The lines are in
+    /// the picture, and the click there is the commit
+    /// ([`Self::axis_clicked`]).
+    pub(crate) fn axis_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.axis().cloned() else {
+            return;
+        };
+        let doc = self.session.committed_doc();
+        let profile = nodes::name_of(doc, tool.profile());
+        let turned = tool
+            .revolve()
+            .map_or_else(|| profile.clone(), |revolve| nodes::name_of(doc, revolve));
+        let lines = self.session.axis_lines(tool.profile(), tool.revolve());
+        super::hold::block(ui, "axis prompt", |ui| {
+            let prompt = match &lines {
+                Err(NoLines::NoValue) => {
+                    format!("{profile} has no lines to pick until it evaluates")
+                }
+                Err(NoLines::Unfinished(needs)) => {
+                    format!("{profile} has no lines to pick yet — {needs}")
+                }
+                Ok(lines) if lines.iter().all(|line| line.refused.is_some()) => format!(
+                    "{profile} can turn about none of its lines, and a line's hover says why: \
+                     turn it about a new line, or draw it to one side of its x or y axis"
+                ),
+                Ok(_) | Err(NoLines::Waits(_)) => format!(
+                    "click the line {turned} turns about: a straight side of {}, or its x or y \
+                     axis",
+                    match tool.revolve() {
+                        Some(_) => profile.as_str(),
+                        None => "it",
+                    },
+                ),
+            };
+            crate::widgets::message(ui, ToolKind::RevolveAxis.says(&prompt));
+        });
+        let (placed, hover) = match self.new_axis_line(tool.profile()) {
+            Ok((axis, x)) => (
+                Some(axis),
+                format!(
+                    "turn about a line along y at x = {x}, clear of {profile}: its slides and \
+                     its spin are then rows to move it by"
+                ),
+            ),
+            Err(why) => (None, why),
+        };
+        let blocked = placed.is_none().then_some(hover.as_str());
+        crate::widgets::row(ui, |ui| {
+            let button = egui::Button::new(NEW_AXIS_LINE);
+            if crate::widgets::gated_button(ui, button, blocked, Some(&hover))
+                && let Some(axis) = placed
+            {
+                self.turn_about(|tool, _, full| Some(tool.about_a_new_line(axis, full)));
+            }
+            if ui.button(crate::widgets::CANCEL).clicked() {
+                self.tools.close();
+            }
+        });
+    }
+
+    /// **The line [`NEW_AXIS_LINE`] turns `profile` about**: its y axis
+    /// slid to [`new_axis_x`], with that slide as it is written.
+    ///
+    /// # Errors
+    ///
+    /// Why there is none, for the button.
+    fn new_axis_line(
+        &self,
+        profile: RecipeNodeId,
+    ) -> Result<(pncad::document::Pose2Def<Formula>, String), String> {
+        let value = (self.session.profile_as_it_stands(profile)).map_err(|why| match why {
+            NoLines::Waits(waits) => waits.words().to_owned(),
+            NoLines::Unfinished(needs) => needs,
+            NoLines::NoValue => {
+                "the profile does not evaluate, so there is no extent to place a line by".to_owned()
+            }
+        })?;
+        let unit = self.notation.length;
+        let x = profile_extent(value)
+            .and_then(|[lo, hi]| {
+                let in_unit = |metres: f64| unit.def().quotient(metres);
+                new_axis_x(in_unit(lo[0]), in_unit(hi[0]))
+            })
+            .ok_or("the profile's extent is not a finite number in the working unit")?;
+        let built = || {
+            let slide = Formula::written_length(WrittenLength::in_unit(x, unit))?;
+            let said = self.session.committed_doc().unparse(&slide);
+            let slides = [slide, self.notation.length_literal(0.0)?];
+            let spin = self.notation.angle_literal(0.0)?;
+            let axis = pncad::document::SketchAxis::Y;
+            Ok((pncad::document::Pose2Def::moved(axis, slides, spin), said))
+        };
+        built().map_err(|error: DimensionError| FormKind::Revolve.refuses(&error).to_string())
+    }
+
+    /// **A click on `line` while the axis tool is open**: the revolve made
+    /// about it, a whole turn, labelled as a sweep's button labels its
+    /// node, or the one there is turned about it instead. One that turns
+    /// about it already is left as it is, and the pick is over.
+    pub(crate) fn axis_clicked(&mut self, line: &crate::axispick::ProfileLine) {
+        self.turn_about(|tool, doc, full| tool.op(doc, line, full));
+    }
+
+    /// The op `about` forms of the open axis tool, the document and a whole
+    /// turn, pushed; the tool closed where there is none.
+    fn turn_about(
+        &mut self,
+        about: impl FnOnce(
+            &mut crate::axispick::AxisTool,
+            &pncad::document::Doc<pncad::document::ProfileProgram>,
+            Formula,
+        ) -> Option<SessionOp>,
+    ) {
+        // period: angle — an angle by construction at f64, where
+        // Period::angle() would read the same τ
+        let full = match self.notation.angle_literal(core::f64::consts::TAU) {
+            Ok(full) => full,
+            Err(error) => {
+                self.notices
+                    .push(frame::tool_news(&FormKind::Revolve.refuses(&error)));
+                return;
+            }
+        };
+        let Some(tool) = self.tools.axis_mut() else {
+            return;
+        };
+        match about(tool, self.session.committed_doc(), full) {
+            Some(op @ SessionOp::AddRevolve { .. }) => self.push_labelled(REVOLVE_NOUN, op),
+            Some(op) => self.ops.push(op),
+            None => self.tools.close(),
         }
     }
 
@@ -3915,7 +4018,8 @@ impl ViewerBehavior<'_> {
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Mirror));
         }
         let op = tool.offered(self.session.evaluation());
-        self.tool_commit_row(ui, ToolKind::Mirror, None, formed(op));
+        let work = self.judged(op);
+        self.tool_commit_row(ui, ToolKind::Mirror, None, work);
     }
 
     /// The pattern tool's panel: a body pick, the rule and output
@@ -3958,31 +4062,29 @@ impl ViewerBehavior<'_> {
             PatternOutputChoice::ALL,
             PatternOutputChoice::meaning,
         );
-        let session = self.session;
-        // The work is the body read its ops take, and the spacing is
-        // measured off that body only at the click.
-        let work = tool.read().map_err(CommitFault::from).map(|read| {
-            Box::new(
-                move |drafts: &Drafts, notation: Notation| match drafts.pattern_kind {
-                    PatternLayoutChoice::Linear => {
-                        let clears = session.step_clear_of(&read)?;
-                        Ok(tool.linear_op(
-                            drafts.pattern_output,
-                            crate::combine::PATTERN_COUNT,
-                            crate::session::PatternDirection::Axis(crate::combine::STEP_ALONG),
-                            crate::combine::row_spacing(clears, notation.length)?,
-                        )?)
-                    }
-                    PatternLayoutChoice::Circular => Ok(tool.circular_op(
-                        drafts.pattern_output,
-                        crate::combine::PATTERN_COUNT,
-                        crate::session::PatternDirection::Axis(crate::combine::RING_ABOUT),
-                        notation.angle_literal(crate::combine::RING_STEP)?,
-                    )?),
-                },
-            ) as ClickWork<'_>
-        });
+        let work = self.judged(self.pattern_op(&tool));
         self.tool_commit_row(ui, ToolKind::Pattern, None, work);
+    }
+
+    /// **The pattern `tool`'s commit inserts**, at the defaults the code
+    /// owns: a row's spacing is measured off the body it repeats
+    /// ([`crate::session::DocSession::step_clear_of`]).
+    fn pattern_op(&self, tool: &crate::combine::PatternTool) -> Result<SessionOp, CommitFault> {
+        let (output, notation) = (self.drafts.pattern_output, *self.notation);
+        let count = crate::combine::PATTERN_COUNT;
+        let axis = crate::session::PatternDirection::Axis;
+        let read = tool.read()?;
+        Ok(match self.drafts.pattern_kind {
+            PatternLayoutChoice::Linear => {
+                let clears = self.session.step_clear_of(&read)?;
+                let spacing = crate::combine::row_spacing(clears, notation.length)?;
+                tool.linear_op(output, count, axis(crate::combine::STEP_ALONG), spacing)?
+            }
+            PatternLayoutChoice::Circular => {
+                let step = notation.angle_literal(crate::combine::RING_STEP)?;
+                tool.circular_op(output, count, axis(crate::combine::RING_ABOUT), step)?
+            }
+        })
     }
 
     /// The projection tool's panel — [`crate::combine::PartTool`],
@@ -4019,13 +4121,11 @@ impl ViewerBehavior<'_> {
             held: &mut self.drafts.counts,
         };
         part_selector_rows(ui, &self.theme, door, &of, &mut self.drafts.part_instance);
-        let work = tool
+        let op = tool
             .instance_op(self.drafts.part_instance)
             .map_err(CommitFault::from)
-            .and_then(|op| {
-                self.drafts.shows_its_count(&of, INSTANCE)?;
-                formed(Ok::<_, CommitFault>(op))
-            });
+            .and_then(|op| self.drafts.shows_its_count(&of, INSTANCE).map(|()| op));
+        let work = self.judged(op);
         self.tool_commit_row(ui, ToolKind::Part, None, work);
     }
 
@@ -4293,7 +4393,10 @@ impl ViewerBehavior<'_> {
     /// these picks".
     ///
     /// `work` is the tool's commit as its door forms it: the commit is
-    /// withheld over its fault, and says it ([`withheld_commit_row`]).
+    /// drawn greyed over a fault that withholds it
+    /// ([`CommitFault::withholds`]), saying it on its hover and under the
+    /// row ([`Self::withheld_ui`]): the one way a tool's commit is
+    /// withheld, whatever is missing or refused.
     /// `held` is a set-holding tool's count of picks and what they are,
     /// for the `Clear picks` drawn beside the commit; the answer is
     /// whether that was clicked.
@@ -4304,18 +4407,17 @@ impl ViewerBehavior<'_> {
         held: Option<(usize, Picked)>,
         work: Result<ClickWork<'_>, CommitFault>,
     ) -> bool {
-        self.tool_commit_row_as(ui, kind, kind.commit(), held, Some(work))
+        self.tool_commit_row_as(ui, kind, kind.commit(), held, work)
     }
 
-    /// [`Self::tool_commit_row`], its commit button reading `commit`; with
-    /// no `work` there is no commit, and its room is kept.
+    /// [`Self::tool_commit_row`], its commit button reading `commit`.
     pub(crate) fn tool_commit_row_as(
         &mut self,
         ui: &mut egui::Ui,
         kind: ToolKind,
         commit: String,
         held: Option<(usize, Picked)>,
-        work: Option<Result<ClickWork<'_>, CommitFault>>,
+        work: Result<ClickWork<'_>, CommitFault>,
     ) -> bool {
         let noun = self.tool_noun(kind);
         if let Some(noun) = noun.filter(|_| kind.offers_label()) {
@@ -4323,21 +4425,18 @@ impl ViewerBehavior<'_> {
         }
         let mut clear = false;
         let loses = self.leaving_loses(Way::Close);
-        let closing = withheld_commit_row(
-            ui,
-            &self.theme,
-            commit,
-            work.as_ref().map(|work| work.as_ref().err()),
-            |ui, withheld| {
-                if let Some((count, picked)) = held {
-                    clear = clear_picks_button(ui, count, picked, withheld);
-                }
-            },
-        );
+        let withheld = work.as_ref().err().filter(|fault| fault.withholds());
+        let doc = self.session.committed_doc();
+        let why = withheld
+            .map(|fault| crate::nodes::said_in(doc, &fault.withheld_said(Speaker::of(doc)).0));
+        let closing = crate::widgets::commit_row(ui, commit, why.as_deref(), |ui| {
+            if let Some((count, picked)) = held {
+                clear = clear_picks_button(ui, count, picked, why.as_deref());
+            }
+        });
+        self.withheld_ui(ui, withheld);
         crate::widgets::take_keyboard(ui.ctx(), commit_of(kind), closing.live);
-        if closing.commit
-            && let Some(work) = work
-        {
+        if closing.commit {
             match work.and_then(|work| work(self.drafts, *self.notation)) {
                 Ok(op) => self.push_tool_op(noun, op),
                 Err(error) => {
@@ -4476,6 +4575,20 @@ mod tests {
     use crate::theme::Theme;
     use pncad::select::SplitHalf;
     use pncad::topo::BooleanOp;
+
+    /// **The discard control is there only while something is
+    /// pending**, and says what it drops.
+    #[test]
+    fn discard_is_drawn_only_while_a_draft_is_pending() {
+        let idle = painted_text(|ui| {
+            let _clicked = super::discard_control(ui, false);
+        });
+        assert!(!idle.contains(super::DISCARD), "nothing pending: {idle}");
+        let held = painted_while_hovering(super::DISCARD, 0, |ui| {
+            let _clicked = super::discard_control(ui, true);
+        });
+        assert!(held.contains("drop the pending changes"), "{held}");
+    }
 
     /// **The assertion form asks for the measure and nothing about the
     /// bound's shape**: one create button, which inserts at least
@@ -4655,15 +4768,14 @@ mod tests {
         let mut tool = crate::combine::SplitTool::new();
         tool.pick(&doc, split);
         let mut chosen = None;
-        let drawn =
-            painted_after_clicking(crate::nodes::split_half_label(SplitHalf::Below), |ui| {
-                let by = Speaker::of(&doc);
-                if let Some(choice) =
-                    seats_row(ui, tool.seats(), by, &Theme::DEFAULT, &doc, &mut Vec::new())
-                {
-                    chosen = Some(choice);
-                }
-            });
+        let drawn = painted_after_clicking(SplitHalf::Below.name(), |ui| {
+            let by = Speaker::of(&doc);
+            if let Some(choice) =
+                seats_row(ui, tool.seats(), by, &Theme::DEFAULT, &doc, &mut Vec::new())
+            {
+                chosen = Some(choice);
+            }
+        });
         assert!(drawn.contains("half not chosen"), "{drawn}");
         assert_eq!(chosen, Some((0, SplitHalf::Below)), "{drawn}");
     }
@@ -5173,20 +5285,20 @@ mod tone_tests {
     }
 }
 
-/// **A revolve's default axis**: off the profile's whole extent, arcs
-/// included, and written as a round number in the working unit.
+/// **An extrude's default depth**: off the profile's whole extent, arcs
+/// included, at one figure of the working unit.
 #[cfg(test)]
-mod revolve_default_axis {
+mod extrude_default_depth {
     #![allow(clippy::expect_used, clippy::panic)]
 
     use pncad::document::{Doc, LoopProgram, ProfileProgram};
     use pncad::geom_core::Tol;
 
-    use super::{NoAxis, profile_extent, revolve_axis_x};
+    use super::profile_extent;
     use crate::session::{DocSession, SessionOp};
 
     /// The x extent of a profile of `loops`, as the evaluation holds it.
-    fn extent(loops: Vec<LoopProgram<pncad::document::Formula>>) -> Result<(f64, f64), NoAxis> {
+    fn extent(loops: Vec<LoopProgram<pncad::document::Formula>>) -> Option<(f64, f64)> {
         let tol = Tol::witness();
         let mut session =
             DocSession::inline(Doc::<ProfileProgram>::empty_derived("axis", tol), tol);
@@ -5201,7 +5313,7 @@ mod revolve_default_axis {
     }
 
     /// **A circle split only at its top and bottom has vertices that
-    /// span no x**: its extent is its arcs' circles', so the axis is
+    /// span no x**: its extent is its arcs' circles', so the depth is
     /// read off the circle and not off its seam.
     #[test]
     fn the_extent_reaches_an_arcs_circle_where_no_vertex_does() {
@@ -5215,8 +5327,44 @@ mod revolve_default_axis {
     }
 
     #[test]
-    fn a_profile_with_no_loops_has_no_extent_to_place_an_axis_by() {
-        assert_eq!(extent(Vec::new()), Err(NoAxis::NoLoops));
+    fn an_ellipses_extent_touches_it_on_every_side() {
+        use pncad::geom_core::{Ellipse2, Point2, UnitVec2};
+        for angle in [0.0, 0.3, 1.2, 2.5] {
+            let e = Ellipse2 {
+                centre: Point2::new(0.25, -0.5),
+                principal: UnitVec2::of_angle(angle),
+                semi_u: 3.0,
+                semi_v: 1.0,
+                sweep: core::f64::consts::TAU,
+            };
+            let start = UnitVec2::of_angle(0.0);
+            let kind = pncad::profile::SegmentKind::Ellipse {
+                ellipse: e,
+                turn: pncad::geom_core::ArcSweep::Ccw,
+                phases: [start, start],
+            };
+            let [min, max] = super::carrier_extent(kind).expect("an ellipse has an extent");
+            let drawn = (0..100_000).map(|k| {
+                let at = core::f64::consts::TAU * f64::from(k) / 100_000.0;
+                e.on_phase(UnitVec2::of_angle(at)).to_array()
+            });
+            let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+            for p in drawn {
+                for i in 0..2 {
+                    lo[i] = lo[i].min(p[i]);
+                    hi[i] = hi[i].max(p[i]);
+                }
+            }
+            for i in 0..2 {
+                assert!((lo[i] - min[i]).abs() < 1e-8, "{angle}: min {lo:?} {min:?}");
+                assert!((hi[i] - max[i]).abs() < 1e-8, "{angle}: max {hi:?} {max:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_profile_with_no_loops_has_no_extent() {
+        assert_eq!(extent(Vec::new()), None);
     }
 
     /// **An extrude's default depth is a quarter of its profile's longer
@@ -5263,12 +5411,12 @@ mod revolve_default_axis {
             (-0.05, -0.0373, -0.07),
             (120.0, 470.0, -300.0),
         ] {
-            let x = revolve_axis_x(lo, hi).expect("a finite extent");
+            let x = super::new_axis_x(lo, hi).expect("a finite extent");
             assert_eq!(x, want, "{lo}..{hi}");
             assert!(x <= lo - (hi - lo), "{lo}..{hi}: {x} is a width clear");
             assert_eq!(format!("{x}"), format!("{want}"), "reads as typed");
         }
-        assert_eq!(revolve_axis_x(0.0, f64::INFINITY), Err(NoAxis::NotFinite));
+        assert_eq!(super::new_axis_x(0.0, f64::INFINITY), None);
     }
 }
 
@@ -5313,8 +5461,11 @@ mod creation_nouns {
         assert_eq!(minted_noun(&mut session, extrude), EXTRUDE_NOUN);
         let revolve = SessionOp::AddRevolve {
             profile,
-            axis_through: [len(-0.05), len(0.0)],
-            axis_heading: crate::test_support::ang(core::f64::consts::FRAC_PI_2),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [len(-0.05), len(0.0)],
+                crate::test_support::ang(core::f64::consts::FRAC_PI_2),
+            ),
             angle: crate::test_support::ang(core::f64::consts::TAU),
         };
         assert_eq!(minted_noun(&mut session, revolve), REVOLVE_NOUN);
