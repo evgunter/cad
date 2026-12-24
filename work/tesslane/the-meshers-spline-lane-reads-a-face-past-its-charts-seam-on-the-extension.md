@@ -2,7 +2,8 @@
 id: the-meshers-spline-lane-reads-a-face-past-its-charts-seam-on-the-extension
 kind: issue
 title: The mesher evaluates and bounds a spline face at lifted chart coordinates past its closed chart's seam, where the net is its boundary cell's extension
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-12-23
 priority: P2
 ---
@@ -38,3 +39,12 @@ grid needs its cells repeated a period on, as
 holds of a fit the lift reads beside its deck element
 (`geom_brep::LiftedImage::Beside`): its points are the stored net's moved by
 the element, so they too are past the domain.
+
+## Closed
+
+The lane meshes such a face on the chart's net repeated past the seam
+(`geom_brep::chart_over`, laid by `mesh/src/nurbs_cert.rs`'s
+`FaceBounds::lay`), its bounds the chart's own cells in each lap, and its
+boundary has a chord point where it crosses the seam's line. The barrel cut
+at 0.2 and 0.7 gives 3.8068 at 1e-2, as cut at 0 and 0.5
+(`mesh/tests/a_face_across_its_walls_seam_meshes.rs`).

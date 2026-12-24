@@ -409,6 +409,7 @@ pub mod program;
 pub mod schedule;
 pub mod shape;
 pub(crate) mod verbs;
+pub mod words;
 
 pub use arc_fillet::ArcCarrierScalar;
 #[doc(hidden)]
@@ -428,7 +429,7 @@ pub use program::{circle, circle_split, rectangle};
 pub use schedule::{Schedule, Scheduled, Settles};
 pub use shape::{
     ArcForm, ChainShape, FormLowered, FormTarget, ShapeFault, ShapeFaultKind, StepForm,
-    chain_shape, chain_states, path_shape,
+    chain_shape, chain_so_far, chain_states, path_shape,
 };
 pub use verbs::{ArcLen, ArcSide, Bulge, Center, Radius, Sweep, Via};
 #[doc(hidden)]
@@ -2599,7 +2600,7 @@ impl<T: Real> Tell for PathError<T> {
                 "a radius-{radius} fillet through a turn of {turn} is a {arc_length} \
                  arc, too shallow to store as a chord and a carrier ('{}' classifies \
                  it at {margin}). Recourse: {FILLET_FLATTENED_RECOURSE}",
-                gate.key(),
+                gate.erased(),
                 radius = radius.told_in(notation),
                 turn = turn.told_in(notation),
                 arc_length = arc_length.told_in(notation),
@@ -2618,7 +2619,7 @@ impl<T: Real> Tell for PathError<T> {
                  the scene cannot resolve: lengths of about {scale} resolve only to about \
                  {resolution} ('{}' classifies it at {margin}). Recourse: \
                  {FILLET_SCENE_RESOLUTION_RECOURSE}",
-                gate.key(),
+                gate.erased(),
                 radius = radius.told_in(notation),
                 turn = turn.told_in(notation),
                 scale = scale.told_in(notation),
@@ -2788,7 +2789,7 @@ impl<T: Real> Tell for PathError<T> {
                     f,
                     ", clear of the {resolution} its read rounds to at {scale} \
                      ('{predicate}'). {KERNEL_DEFECT_ENDING}",
-                    predicate = read.gate().key(),
+                    predicate = read.gate().erased(),
                     resolution = resolution.told_in(notation),
                     scale = scale.told_in(notation)
                 )
@@ -2821,7 +2822,7 @@ impl<T: Real> Tell for PathError<T> {
                     f,
                     "; at {scale} its read rounds to {resolution}, too coarse to call \
                      this a defect ('{predicate}'). Recourse: {ARC_SCENE_RESOLUTION_RECOURSE}",
-                    predicate = read.gate().key(),
+                    predicate = read.gate().erased(),
                     scale = scale.told_in(notation),
                     resolution = resolution.told_in(notation)
                 )
@@ -8401,12 +8402,12 @@ mod fillet_stored_form {
                         JointClass::Transversal => "TRANSVERSAL",
                         JointClass::SameCarrier => "same-carrier",
                     },
-                    j.gate.key(),
+                    j.gate.erased(),
                     j.margin
                 ),
                 j.margin,
             ),
-            Err(i) => (format!("escalated ({})", i.decision().key()), f64::NAN),
+            Err(i) => (format!("escalated ({})", i.decision().erased()), f64::NAN),
         }
     }
 
@@ -8488,7 +8489,7 @@ mod fillet_stored_form {
                     ..
                 }) => "line".to_string(),
                 Ok(_) => "arc".to_string(),
-                Err(e) => format!("refused: {}", e.gate().key()),
+                Err(e) => format!("refused: {}", e.gate().erased()),
             };
             return (
                 format!(
