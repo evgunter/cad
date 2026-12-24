@@ -16,4 +16,4 @@ PR 10332: reviewer w9 reported at 2026-12-24 07:51Z, started 07:03Z (48 min). Re
 
 PR 10462: the pair (h3, t8) was created at 2026-12-24 07:49Z with identical briefs, and the account's session limit refused both starts. Asked again, with the same words, at 07:51Z. Both started then, within a second of each other, at 07:51Z, and the time counts from there.
 
-PR 10340: k7 started on the release of 07:44Z. The account's container limit refused m2 a machine then, and m2 was asked again at 07:52Z. Both had the same release text; m2 also had a one-line ask to start. Each one's time counts from its own start, and neither saw anything of the other.
+PR 10340: k7 started on the release of 07:44Z. The account's container limit refused m2 a machine at 07:44Z, 07:47Z and 07:52Z, so m2 has not started on the new head. Both had the same release text; m2 also gets one-line asks to start. Each one's time counts from its own start, and k7's findings are held until m2 has reported.
