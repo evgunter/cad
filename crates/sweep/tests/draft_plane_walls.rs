@@ -12,10 +12,10 @@
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Angle, Interval, Point2, Point3, Real, Tol, UnitVec3, Vec3};
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{corners, extruded, finished, sketch_at};
+use sweep::test_support::{corners, extruded, finished, sketch_at, sketch_from_axes};
 use topo::{
-    Body, CornerFault, Draft, DraftError, DraftQuestion, EdgeKey, FaceKey, Interference,
-    NeutralPlane, draft_faces,
+    Body, CornerFault, Draft, DraftError, DraftQuestion, EdgeKey, FaceKey, NeutralPlane,
+    draft_faces,
 };
 
 fn tol() -> Tol {
@@ -89,7 +89,7 @@ fn normal_of<T: Lane>(body: &Body<T>, face: FaceKey) -> Option<[f64; 3]> {
         .map(|p| [mid(p.normal.x), mid(p.normal.y), mid(p.normal.z)])
 }
 
-/// The plane faces whose outward normal has less than `sin` along `z`.
+/// The plane faces whose outward normal is more than 60° from `z`.
 fn upright<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
     body.faces()
         .map(|(f, _)| f)
@@ -459,12 +459,12 @@ fn a_pocket_wall_that_runs_into_the_outside_refuses_naming_both() {
     // block's where 1.5·tan α = 0.1.
     let meets = (0.1_f64 / 1.5).atan();
     draft_faces(&operand, &[inside], from_level(0.5, meets - 1e-3), tol()).unwrap();
-    let Err(DraftError::Interfere { wall, other, how }) =
+    let Err(DraftError::Interfere { wall, other }) =
         draft_faces(&operand, &[inside], from_level(0.5, meets + 1e-3), tol())
     else {
         panic!("the pocket's wall reaches the block's");
     };
-    assert_eq!((wall, other, how), (inside, outside, Interference::Cross));
+    assert_eq!((wall, other), (inside, outside));
 }
 
 /// The outer wall leans in past a whole shallow pocket and crosses
@@ -478,13 +478,12 @@ fn a_wall_that_passes_a_whole_pocket_refuses() {
     ));
     let wall = facing(&operand, [1.0, 0.0, 0.0], [10.0, 0.5, 1.0]);
     // By 19 up the wall is 0.95 in, past the pocket's far side.
-    let Err(DraftError::Interfere {
-        wall: named, how, ..
-    }) = draft_faces(&operand, &[wall], from_level(0.0, 0.05_f64.atan()), tol())
+    let Err(DraftError::Passes { wall: named, .. }) =
+        draft_faces(&operand, &[wall], from_level(0.0, 0.05_f64.atan()), tol())
     else {
         panic!("the wall passed the pocket");
     };
-    assert_eq!((named, how), (wall, Interference::Pass));
+    assert_eq!(named, Some(wall));
 }
 
 /// The same past a sealed void, which no edge joins to the wall.
@@ -496,13 +495,12 @@ fn a_wall_that_passes_a_whole_void_refuses() {
     ));
     assert_eq!(operand.shells().count(), 2);
     let wall = facing(&operand, [1.0, 0.0, 0.0], [10.0, 0.5, 1.0]);
-    let Err(DraftError::Interfere {
-        wall: named, how, ..
-    }) = draft_faces(&operand, &[wall], from_level(0.0, 0.05_f64.atan()), tol())
+    let Err(DraftError::Passes { wall: named, .. }) =
+        draft_faces(&operand, &[wall], from_level(0.0, 0.05_f64.atan()), tol())
     else {
         panic!("the wall passed the void");
     };
-    assert_eq!((named, how), (wall, Interference::Pass));
+    assert_eq!(named, Some(wall));
     // Leaning the other way it leaves the void where it was.
     let out = draft_faces(
         &operand,
@@ -613,9 +611,7 @@ fn a_bore_elsewhere_in_the_part_does_not_stop_a_draft() {
     // From the base the x = 4 wall is in to 2.5 at the top at 36.9°.
     let near = facing(&operand, [1.0, 0.0, 0.0], [4.0, 1.0, 1.0]);
     match draft_faces(&operand, &[near], from_level(0.0, 40.0 * DEG), tol()) {
-        Err(DraftError::Interfere { wall, how, .. }) => {
-            assert_eq!((wall, how), (near, Interference::Cross));
-        }
+        Err(DraftError::Interfere { wall, .. }) => assert_eq!(wall, near),
         other => panic!("the wall reaches the bore: {other:?}"),
     }
 }
@@ -642,12 +638,8 @@ fn a_ball_shaped_void_is_read_against_the_wall() {
         )
     };
     draft(0.5).unwrap_or_else(|e| panic!("clear of the ball: {e:?}"));
-    for (inward, want) in [(1.0, Interference::Cross), (1.5, Interference::Pass)] {
-        match draft(inward) {
-            Err(DraftError::Interfere { wall: w, how, .. }) => assert_eq!((w, how), (wall, want)),
-            other => panic!("{inward}: {other:?}"),
-        }
-    }
+    assert!(matches!(draft(1.0), Err(DraftError::Interfere { wall: w, .. }) if w == wall));
+    assert!(matches!(draft(1.5), Err(DraftError::Passes { wall: Some(w), .. }) if w == wall));
 }
 
 /// The block with a slot across its `x = 4` wall, which leaves that wall
@@ -732,7 +724,7 @@ fn pyramid() -> Body<f64> {
         let along = u.cross(w);
         let origin = Point3::origin() - along * 2.0;
         extruded(
-            sweep::test_support::sketch_from_axes(origin, u, w, tol()),
+            sketch_from_axes(origin, u, w, tol()),
             vec![ring(&[(-1.0, 0.0), (1.0, 0.0), (0.0, 1.0)])],
             4.0,
             tol(),
@@ -814,52 +806,54 @@ fn a_wall_that_reaches_another_solid_refuses() {
     draft_faces(&near, &[wall], from_level(0.0, -TWO), tol()).unwrap();
     assert!(matches!(
         draft_faces(&near, &[wall], from_level(0.0, -5.0 * DEG), tol()),
-        Err(DraftError::Interfere { wall: w, how: Interference::Cross, .. }) if w == wall
+        Err(DraftError::Interfere { wall: w, .. }) if w == wall
     ));
     // Within x 4.1..4.2 and z 1.4..1.8, where the wall is 0.5 out at 1.
     let small = beside((4.1, 4.2), (1.4, 1.8));
     let wall = facing(&small, [1.0, 0.0, 0.0], [4.0, 0.5, 1.0]);
     assert!(matches!(
         draft_faces(&small, &[wall], from_level(0.0, -(0.5_f64.atan())), tol()),
-        Err(DraftError::Interfere { wall: w, how: Interference::Pass, .. }) if w == wall
+        Err(DraftError::Passes { wall: Some(w), .. }) if w == wall
     ));
 }
 
-/// Two blocks that touch at one corner, and a third apart from both: a
-/// draft that changes a face at the corner is refused unread, and one of
-/// the third block carries the record.
+/// **A recorded touch refuses unread where the draft changes a face at
+/// it**, and is carried where it does not: a pyramid whose apex stands on
+/// a block's underside, and a second block apart from both.
 #[test]
 fn a_recorded_touch_refuses_where_the_draft_changes_its_face() {
-    let boxed = |x, y, z| at_rest(slab::<f64>(&[&rect(x, y)], z));
-    let join = |a: &Done<f64>, b: &Done<f64>| {
-        topo::union(a, b, tol())
-            .unwrap()
-            .body()
-            .unwrap()
-            .body
-            .clone()
+    let join = |a: &Done<f64>, b: Body<f64>| {
+        let out = topo::union(a, &at_rest(b), tol()).unwrap();
+        out.body().unwrap().body.clone()
     };
-    let touching = join(
-        &at_rest(block::<f64>()),
-        &boxed((4.0, 6.0), (3.0, 5.0), (2.0, 4.0)),
-    );
-    let operand = join(&touching, &boxed((20.0, 21.0), (0.0, 1.0), (0.0, 1.0)));
+    let over = boxed((-2.0, 2.0), (-2.0, 2.0), (1.0, 3.0));
+    let touching = join(&at_rest(pyramid()), over);
+    let operand = join(&touching, boxed((20.0, 21.0), (0.0, 1.0), (0.0, 1.0)));
     let records = topo::FinishedBody::records(&operand).len();
     assert!(records > 0, "the touch is recorded");
-    for (n, at) in [
-        ([1.0, 0.0, 0.0], [4.0, 0.5, 1.0]),
-        ([1.0, 0.0, 0.0], [6.0, 4.0, 3.0]),
-    ] {
-        let wall = facing(&operand, n, at);
-        assert!(matches!(
-            draft_faces(&operand, &[wall], from_level(at[2], TWO), tol()),
-            Err(DraftError::RecordedTouch { wall: w, .. } | DraftError::SharedPoint { wall: w, .. })
-                if w == wall
-        ));
-    }
+    let wall = facing(&operand, [1.0, 0.0, 0.0], [2.0, 0.0, 2.0]);
+    assert!(matches!(
+        draft_faces(&operand, &[wall], from_level(2.0, TWO), tol()),
+        Err(DraftError::RecordedTouch { wall: w, .. }) if w == wall
+    ));
     let away = facing(&operand, [1.0, 0.0, 0.0], [21.0, 0.5, 0.5]);
     let out = draft_faces(&operand, &[away], from_level(0.5, TWO), tol()).unwrap();
     assert_eq!(topo::FinishedBody::records(&out.body).len(), records);
+}
+
+/// **Two corners on one point refuse unread**, where a body carries them
+/// with no record: two blocks that touch corner to corner, taken bare.
+#[test]
+fn a_shared_point_refuses_where_the_draft_changes_a_face_at_it() {
+    let operand = at_rest(joined(block(), boxed((4.0, 6.0), (3.0, 5.0), (2.0, 4.0))));
+    assert_eq!(topo::FinishedBody::records(&operand).len(), 0);
+    for at in [[4.0, 0.5, 1.0], [6.0, 4.0, 3.0]] {
+        let wall = facing(&operand, [1.0, 0.0, 0.0], at);
+        assert!(matches!(
+            draft_faces(&operand, &[wall], from_level(at[2], TWO), tol()),
+            Err(DraftError::SharedPoint { wall: w, .. }) if w == wall
+        ));
+    }
 }
 
 /// The selection's own faults.
@@ -877,6 +871,328 @@ fn an_empty_a_repeated_and_a_stale_selection_refuse() {
         draft(&[FaceKey::default()]),
         Err(DraftError::WallStale { .. })
     ));
+}
+
+// ---- A boundary that would cross itself. ----
+
+/// `a` and `b` as one body, where they stand apart.
+fn with(a: &Body<f64>, b: &Body<f64>) -> Done<f64> {
+    at_rest(crate::shell8_common::beside(a, b, 0.0))
+}
+
+/// A box.
+fn boxed(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
+    slab(&[&rect(x, y)], z)
+}
+
+/// `a` joined to `b`.
+fn joined(a: Body<f64>, b: Body<f64>) -> Body<f64> {
+    let out = topo::union(&at_rest(a), &at_rest(b), tol()).expect("the fixture's union succeeds");
+    let body: &Body<f64> = &out.body().expect("a union holds material").body;
+    body.clone()
+}
+
+/// The profile in `x` and `z`, extruded over `y`.
+fn on_its_side(profile: &[(f64, f64)], y: (f64, f64)) -> Body<f64> {
+    let origin = Point3::new(0.0, y.1, 0.0);
+    let sketch = sketch_from_axes(origin, Vec3::unit_x(), Vec3::unit_z(), tol());
+    extruded(sketch, vec![ring(profile)], y.1 - y.0, tol())
+}
+
+/// A square turned 45° about `(3.5, 1.5)`, with a corner 0.05 beyond the
+/// block's `x = 4` wall.
+const TURNED: [(f64, f64); 4] = [(4.05, 1.5), (3.5, 2.05), (2.95, 1.5), (3.5, 0.95)];
+
+/// **A wall that passes a post's corner edge refuses**, though no edge
+/// loses its length and the wall meets the post where the two are joined:
+/// the wall's own boundary would cross itself. The same of a bay with
+/// that corner, whose mouth in the wall would close.
+#[test]
+fn a_wall_that_passes_a_corner_edge_refuses() {
+    let post = || slab::<f64>(&[&TURNED], (1.0, 3.0));
+    for (what, body) in [
+        ("post", joined(block(), post())),
+        ("bay", less(block(), post())),
+    ] {
+        let operand = at_rest(body);
+        let wall = facing(&operand, [1.0, 0.0, 0.0], [4.0, 0.5, 1.0]);
+        let draft = |deg: f64| draft_faces(&operand, &[wall], from_level(0.0, deg * DEG), tol());
+        draft(-1.0).unwrap_or_else(|e| panic!("{what}: the corner stands clear: {e:?}"));
+        for deg in [-2.0, -2.5] {
+            assert!(
+                matches!(draft(deg), Err(DraftError::Interfere { wall: w, .. }) if w == wall),
+                "{what} at {deg}"
+            );
+        }
+    }
+}
+
+/// The same, as a fuzz found it: an uneven prism, a six-sided post and an
+/// oblique pull.
+#[test]
+fn a_wall_that_passes_a_corner_edge_refuses_as_a_fuzz_found_it() {
+    let prism = [
+        (0.481_727_153_637_178_55, 2.001_916_612_392_159),
+        (-0.893_773_674_346_262_5, 1.209_135_083_394_873_3),
+        (-0.732_095_474_372_392_9, -1.708_696_982_225_589),
+        (1.505_427_468_192_028_3, -1.111_222_866_787_395_8),
+    ];
+    let post = [
+        (1.385_518_227_565_006, 0.319_337_810_828_006_6),
+        (0.898_790_449_431_497_1, 0.527_583_670_920_4),
+        (0.468_287_327_299_314_8, 0.582_160_973_300_692_8),
+        (0.394_713_914_097_493_9, 0.073_317_258_495_574_23),
+        (0.578_381_919_647_743_1, -0.262_617_243_707_820_36),
+        (1.166_737_857_211_135_8, -0.143_348_405_320_555_6),
+    ];
+    let operand = at_rest(joined(
+        slab(&[&prism], (0.0, 2.0)),
+        slab(&[&post], (1.5, 2.487_912_897_534_788)),
+    ));
+    let (p, q) = (prism[3], prism[0]);
+    let long = (q.0 - p.0).hypot(q.1 - p.1);
+    let wall = facing(
+        &operand,
+        [(q.1 - p.1) / long, (p.0 - q.0) / long, 0.0],
+        [p.0, p.1, 0.0],
+    );
+    let pull = Vec3::new(0.359_596_827_748_831_06, -0.017_929_628_672_338_438, 1.0);
+    let draft = Draft {
+        pull: UnitVec3::chord(pull).0,
+        ..from_level(0.540_270_881_046_349_9, 1.393_600_086_130_217 * DEG)
+    };
+    assert!(matches!(
+        draft_faces(&operand, &[wall], draft, tol()),
+        Err(DraftError::Interfere { wall: w, .. }) if w == wall
+    ));
+}
+
+/// A leaning bar cut across the middle, which leaves two solids whose
+/// leaning walls are on the same two planes, and a third solid that the
+/// upper stands inside once the walls are upright.
+fn cut_bar_by_a_block() -> Done<f64> {
+    let bar = on_its_side(
+        &[(0.0, 0.0), (1.0, 0.0), (11.0, 10.0), (10.0, 10.0)],
+        (0.0, 1.0),
+    );
+    let two = less(bar, boxed((-5.0, 20.0), (-1.0, 2.0), (2.0, 8.0)));
+    with(&two, &boxed((-3.0, 4.0), (-2.0, 3.0), (7.0, 12.0)))
+}
+
+/// **A solid that moves whole into another refuses.** No vertex of the
+/// block it ends in changes side of it, so its own are asked.
+#[test]
+fn a_solid_that_moves_whole_into_another_refuses() {
+    let operand = cut_bar_by_a_block();
+    let leaning: Vec<FaceKey> = operand
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| {
+            normal_of::<f64>(&operand, f).is_some_and(|n| (0.1..0.9).contains(&n[0].abs()))
+        })
+        .collect();
+    assert_eq!(leaning.len(), 4);
+    for z0 in [0.0, 1.0] {
+        let Err(DraftError::Passes {
+            wall: Some(wall),
+            feature,
+        }) = draft_faces(&operand, &leaning, from_level(z0, 0.0), tol())
+        else {
+            panic!("from {z0} the upper half stands in the block");
+        };
+        assert!(leaning.contains(&wall));
+        let block = facing(&operand, [0.0, 0.0, 1.0], [0.0, 0.0, 12.0]);
+        let shell = |f: FaceKey| operand.get_face(f).unwrap().shell;
+        assert_eq!(shell(feature), shell(block), "the block is what it passed");
+    }
+}
+
+/// **A pocket that grows over another whole refuses**: neither rim
+/// crosses the other, and both are still inside the top.
+#[test]
+fn a_pocket_that_grows_over_another_refuses() {
+    let operand = at_rest(less(
+        less(block(), boxed((1.0, 1.5), (1.0, 2.0), (0.5, 3.0))),
+        boxed((1.7, 1.8), (1.2, 1.8), (1.5, 3.0)),
+    ));
+    let wall = facing(&operand, [-1.0, 0.0, 0.0], [1.5, 1.1, 1.0]);
+    assert!(matches!(
+        draft_faces(&operand, &[wall], from_level(0.5, 30.0 * DEG), tol()),
+        Err(DraftError::Passes { wall: Some(w), .. }) if w == wall
+    ));
+}
+
+/// **A wall that comes flush with another solid's leaning face refuses**:
+/// the two faces are on one plane, and the faces beside the other's read
+/// the overlap.
+#[test]
+fn a_wall_that_comes_flush_with_another_solid_refuses() {
+    let k = (5.0 * DEG).tan();
+    let leaning = [
+        (4.0 + 0.5 * k, 0.5),
+        (6.0, 0.5),
+        (6.0, 1.5),
+        (4.0 + 1.5 * k, 1.5),
+    ];
+    let operand = with(&block(), &on_its_side(&leaning, (1.0, 2.0)));
+    let wall = facing(&operand, [1.0, 0.0, 0.0], [4.0, 0.5, 1.0]);
+    draft_faces(&operand, &[wall], from_level(0.0, -4.0 * DEG), tol()).unwrap();
+    assert!(matches!(
+        draft_faces(&operand, &[wall], from_level(0.0, -5.0 * DEG), tol()),
+        Err(DraftError::Interfere { wall: w, .. }) if w == wall
+    ));
+}
+
+/// **A refusal names the wall that passed the feature**, and not another
+/// drafted one whose plane, run on past its face, passes it too.
+#[test]
+fn a_passed_feature_names_the_wall_that_passed_it() {
+    let outline = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 3.0),
+        (0.0, 3.0),
+    ];
+    let operand = with(
+        &slab(&[&outline], (0.0, 2.0)),
+        &boxed((-0.2, -0.1), (1.1, 1.2), (1.4, 1.8)),
+    );
+    let step = facing(&operand, [0.0, 1.0, 0.0], [2.0, 1.0, 1.0]);
+    let side = facing(&operand, [-1.0, 0.0, 0.0], [0.0, 0.5, 1.0]);
+    let draft =
+        |walls: &[FaceKey]| draft_faces(&operand, walls, from_level(0.0, -(0.5_f64.atan())), tol());
+    draft(&[step]).unwrap_or_else(|e| panic!("the step passes nothing: {e:?}"));
+    for walls in [[step, side], [side, step]] {
+        assert!(matches!(
+            draft(&walls),
+            Err(DraftError::Passes { wall: Some(w), .. }) if w == side
+        ));
+    }
+}
+
+/// **The neutral plane's normal may point either way.**
+#[test]
+fn a_neutral_normal_against_the_pull_drafts_the_same() {
+    let operand = at_rest(block::<f64>());
+    let mut down = from_level(0.5, TWO);
+    down.neutral.normal = -down.neutral.normal;
+    let out = draft_faces(&operand, &upright(&operand), down, tol()).unwrap();
+    volume_is::<f64>(&out.body, block_volume(0.5, TWO));
+}
+
+/// **An edge may turn past a right angle and still run forward**: a wall
+/// that leans out 60° over its foot, drafted to lean in 60°.
+#[test]
+fn an_edge_that_turns_past_a_right_angle_is_served() {
+    let k = (60.0 * DEG).tan();
+    let operand = at_rest(on_its_side(
+        &[(0.0, 0.0), (9.0, 0.0), (9.0 + k, 1.0), (0.0, 1.0)],
+        (0.0, 1.0),
+    ));
+    let s = 60.0 * DEG;
+    let wall = facing(&operand, [s.cos(), 0.0, -s.sin()], [9.0, 0.0, 0.0]);
+    let out = draft_faces(&operand, &[wall], from_level(0.0, s), tol()).unwrap();
+    volume_is::<f64>(&out.body, 9.0 - 0.5 * k);
+}
+
+/// **A level edge that the neutral plane is tilted from by a hair keeps
+/// its length**, whether the hair is under the band, in it or over it.
+#[test]
+fn a_neutral_plane_a_hair_off_level_drafts() {
+    let operand = at_rest(block::<f64>());
+    for hairs in [0.01, 0.25, 0.5, 1.0, 2.0, 10.0] {
+        let mut draft = from_level(1.0, TWO);
+        draft.neutral.normal = UnitVec3::chord(Vec3::new(hairs * tol().eps(), 0.0, 1.0)).0;
+        let out = draft_faces(&operand, &upright(&operand), draft, tol())
+            .unwrap_or_else(|e| panic!("{hairs}: {e:?}"));
+        let off = topo::mass_properties(
+            &out.body,
+            tol(),
+            topo::test_support::pinned_resolution(tol()),
+        )
+        .unwrap()
+        .enclosure
+        .volume
+            - block_volume(1.0, TWO);
+        assert!(off.abs() < 1e3 * tol().eps(), "{hairs}: {off}");
+    }
+}
+
+/// **How long a wall is along its pivot line is no part of its reach**: a
+/// low wall that faces all but along the pull is not one to draft, at any
+/// length.
+#[test]
+fn a_long_low_wall_reaches_no_further_than_a_short_one() {
+    for length in [0.02, 1.0, 100.0] {
+        let operand = at_rest(boxed((0.0, length), (0.0, 0.01), (0.0, 2.0)));
+        let top = facing(&operand, [0.0, 0.0, 1.0], [0.0, 0.0, 2.0]);
+        let lean = 10.0 * tol().eps();
+        let draft = Draft {
+            pull: UnitVec3::chord(Vec3::new(0.0, lean, 1.0)).0,
+            neutral: NeutralPlane {
+                origin: Point3::new(0.0, 0.005, 0.0),
+                normal: UnitVec3::exact_y(),
+            },
+            angle: Angle::radians(89.0 * DEG),
+        };
+        assert!(matches!(
+            draft_faces(&operand, &[top], draft, tol()),
+            Err(DraftError::FacesPull { wall }) if wall == top
+        ));
+    }
+}
+
+/// **A wall that would turn through the neutral plane refuses**: from a
+/// pull 30° off upright, 70° the other way is 100° round.
+#[test]
+fn a_wall_that_would_turn_through_the_neutral_plane_refuses() {
+    let operand = at_rest(block::<f64>());
+    let wall = facing(&operand, [1.0, 0.0, 0.0], [4.0, 1.0, 1.0]);
+    let (sin, cos) = (30.0 * DEG).sin_cos();
+    let draft = Draft {
+        pull: UnitVec3::chord(Vec3::new(sin, 0.0, cos)).0,
+        ..from_level(1.0, -70.0 * DEG)
+    };
+    assert!(matches!(
+        draft_faces(&operand, &[wall], draft, tol()),
+        Err(DraftError::MeetsNeutral { wall: w }) if w == wall
+    ));
+}
+
+/// **One face of a wall alone refuses where another meets it at a
+/// corner**: a groove that runs out at the wall's far edge leaves the wall
+/// in two faces that share the corner there.
+#[test]
+fn a_wall_selected_in_part_refuses() {
+    // The groove's root runs from (4, 3, 1) down into the block, 0.2 in at
+    // y = 0.
+    let root = Vec3::new(-0.2, -3.0, 0.0);
+    let along = root * (1.0 / root.norm());
+    let out = Vec3::unit_z().cross(along);
+    let out = if out.x > 0.0 { out } else { -out };
+    let (u, v) = (out, along.cross(out));
+    let sketch = sketch_from_axes(Point3::new(4.0, 3.0, 1.0) - along * 2.0, u, v, tol());
+    let tool = extruded(
+        sketch,
+        vec![ring(&[(0.0, 0.0), (1.0, -1.0), (1.0, 1.0)])],
+        8.0,
+        tol(),
+    );
+    let operand = at_rest(less(block(), tool));
+    let halves: Vec<FaceKey> = operand
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| normal_of::<f64>(&operand, f).is_some_and(|n| n[0] > 0.999))
+        .collect();
+    assert_eq!(halves.len(), 2);
+    for (one, rest) in [(halves[0], halves[1]), (halves[1], halves[0])] {
+        assert!(matches!(
+            draft_faces(&operand, &[one], from_level(1.0, TWO), tol()),
+            Err(DraftError::WallInPart { wall, left_out }) if (wall, left_out) == (one, rest)
+        ));
+    }
 }
 
 /// Every refusal a user meets says what to do.

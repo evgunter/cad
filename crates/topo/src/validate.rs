@@ -11149,7 +11149,95 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     };
     let ring_cycle = loop_cycle_of(body, ring).unwrap_or_default();
     let outer_vertices = body.loop_vertices(outer).unwrap_or_default();
+    strokes_contact(
+        body,
+        (&ring_vertices, &ring_cycle),
+        (&outer_vertices, &outer_cycle),
+        band,
+    )
+    .unwrap_or_else(|| {
+        ring_outer_meeting(body, outer, ring, normal, &ring_cycle, &outer_cycle, band)
+    })
+}
 
+/// **Whether a loop meets itself away from the vertices its edges
+/// share**: each pair of its edges, one of them named by `moved`, read as
+/// [`ring_outer_contact`] reads an edge of each of two loops. An edge
+/// pair that shares a vertex is read off its other ends, which find one
+/// edge folded back along the other; two straight edges that share a
+/// vertex meet in no second point.
+///
+/// Like the reading it is made of, it says nothing of an edge on an
+/// `Ellipse`, `Spiric` or `Nurbs` carrier, nor of a second meeting of a
+/// line and an arc that share a vertex.
+pub(crate) fn loop_own_contact<T: geom::StoresFoot>(
+    body: &Body<T>,
+    r#loop: LoopKey,
+    moved: &dyn Fn(EdgeKey) -> bool,
+    band: Band,
+) -> RingOuterVerdict {
+    let normal = body
+        .get_loop(r#loop)
+        .and_then(|l| body.get_face(l.face))
+        .and_then(|f| plane_gate(body, f.surface))
+        .map(|plane| plane.axis());
+    let (Some(cycle), Some(normal)) = (loop_cycle_of(body, r#loop), normal) else {
+        return RingOuterVerdict::Disjoint;
+    };
+    let edges: Vec<(HalfEdgeKey, EdgeKey, [VertexKey; 2])> = cycle
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &he)| {
+            let half = body.half_edges.get(he)?;
+            let end = body.half_edges.get(cycle[(i + 1) % cycle.len()])?.start;
+            Some((he, half.edge, [half.start, end]))
+        })
+        .collect();
+    let straight = |he| matches!(meet_segment(body, he), Some((_, MeetSegment::Line { .. })));
+    // A meeting anywhere wins over an escalation elsewhere.
+    let mut unsure = None;
+    for (i, &(ha, ea, va)) in edges.iter().enumerate() {
+        for &(hb, eb, vb) in &edges[i + 1..] {
+            if ea == eb || !(moved(ea) || moved(eb)) {
+                continue;
+            }
+            let apart = |of: [VertexKey; 2], from: [VertexKey; 2]| -> Vec<VertexKey> {
+                of.into_iter().filter(|v| !from.contains(v)).collect()
+            };
+            let (own, other) = (apart(va, vb), apart(vb, va));
+            if own.is_empty() && other.is_empty() && straight(ha) && straight(hb) {
+                return RingOuterVerdict::Contact(RingContact::Edge {
+                    ring_edge: ea,
+                    outer_edge: eb,
+                });
+            }
+            let read = strokes_contact(body, (&own, &[ha]), (&other, &[hb]), band);
+            let read = match read {
+                None if own.len() == 2 && other.len() == 2 => {
+                    segments_contact(body, normal, &[ha], &[hb], band)
+                }
+                None => RingOuterVerdict::Disjoint,
+                Some(read) => read,
+            };
+            match read {
+                RingOuterVerdict::Disjoint => {}
+                RingOuterVerdict::Contact(contact) => return RingOuterVerdict::Contact(contact),
+                RingOuterVerdict::Escalated(source) => unsure = unsure.or(Some(source)),
+            }
+        }
+    }
+    unsure.map_or(RingOuterVerdict::Disjoint, RingOuterVerdict::Escalated)
+}
+
+/// Arms 1 to 3 of [`ring_outer_contact`] between two sets of vertices and
+/// half-edges: the contact or the escalation they find, or `None` where
+/// they clear the pair for the arms that compute a meeting point.
+fn strokes_contact<T: geom::StoresFoot>(
+    body: &Body<T>,
+    (ring_vertices, ring_cycle): (&[VertexKey], &[HalfEdgeKey]),
+    (outer_vertices, outer_cycle): (&[VertexKey], &[HalfEdgeKey]),
+    band: Band,
+) -> Option<RingOuterVerdict> {
     // A separation, decided against ZERO. `Zero` is the contact:
     // metering `eps − gap` instead would put a coincident pair's margin
     // AT the band's own threshold, where it escalates rather than
@@ -11159,7 +11247,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
             match decide($name, Margin::of($margin), band) {
                 Ok(Sign::Zero) => true,
                 Ok(_) => false,
-                Err(source) => return RingOuterVerdict::Escalated(source),
+                Err(source) => return Some(RingOuterVerdict::Escalated(source)),
             }
         };
     }
@@ -11171,19 +11259,19 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     // key (an umbrella pinch walks a single orbit and passes every
     // pass 1-13), so exempting them here would leave exactly that
     // configuration unnetted.
-    for &rv in &ring_vertices {
+    for &rv in ring_vertices {
         let Some(rp) = vertex_point(body, rv) else {
             continue;
         };
-        for &ov in &outer_vertices {
+        for &ov in outer_vertices {
             let Some(op) = vertex_point(body, ov) else {
                 continue;
             };
             if coincides!(AtRestRead::RingVertexGap.key(), (rp - op).norm()) {
-                return RingOuterVerdict::Contact(RingContact::Vertex {
+                return Some(RingOuterVerdict::Contact(RingContact::Vertex {
                     ring_vertex: rv,
                     outer_vertex: ov,
-                });
+                }));
             }
         }
     }
@@ -11204,8 +11292,8 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     // on a line: a vertex on an arc's circle but past its ends is
     // nowhere on that edge.
     for (vertices, edge_cycle, ring_vertex) in [
-        (&ring_vertices, &outer_cycle, true),
-        (&outer_vertices, &ring_cycle, false),
+        (ring_vertices, outer_cycle, true),
+        (outer_vertices, ring_cycle, false),
     ] {
         for &v in vertices {
             let Some(vp) = vertex_point(body, v) else {
@@ -11215,7 +11303,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
                 match vertex_on_edge_interior(body, ehe, vp, band) {
                     Ok(None) => {}
                     Ok(Some(edge)) => {
-                        return RingOuterVerdict::Contact(if ring_vertex {
+                        return Some(RingOuterVerdict::Contact(if ring_vertex {
                             RingContact::VertexOnEdge {
                                 ring_vertex: v,
                                 outer_edge: edge,
@@ -11225,9 +11313,9 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
                                 outer_vertex: v,
                                 ring_edge: edge,
                             }
-                        });
+                        }));
                     }
-                    Err(source) => return RingOuterVerdict::Escalated(source),
+                    Err(source) => return Some(RingOuterVerdict::Escalated(source)),
                 }
             }
         }
@@ -11249,7 +11337,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     // arc's [`window`]). Any, not
     // the middle one: a partial overlap can put the middle sample past
     // the outer edge's trim while a quarter of it lies well inside.
-    for &rhe in &ring_cycle {
+    for &rhe in ring_cycle {
         let Some(redge) = body.half_edges.get(rhe).map(|h| h.edge) else {
             continue;
         };
@@ -11261,7 +11349,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
             rgeom.carrier().eval(rgeom.sample_param(4)),
             rgeom.carrier().eval(rgeom.sample_param(6)),
         ];
-        for &ohe in &outer_cycle {
+        for &ohe in outer_cycle {
             let Some(oedge) = body.half_edges.get(ohe).map(|h| h.edge) else {
                 continue;
             };
@@ -11309,15 +11397,15 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
                 continue;
             }
             if let Some(source) = locus_unsure.or(if inside { None } else { trim_unsure }) {
-                return RingOuterVerdict::Escalated(source);
+                return Some(RingOuterVerdict::Escalated(source));
             }
-            return RingOuterVerdict::Contact(RingContact::Edge {
+            return Some(RingOuterVerdict::Contact(RingContact::Edge {
                 ring_edge: redge,
                 outer_edge: oedge,
-            });
+            }));
         }
     }
-    ring_outer_meeting(body, outer, ring, normal, &ring_cycle, &outer_cycle, band)
+    None
 }
 
 /// Check 9's arm 2 for one pair: the edge under `he` if the vertex
@@ -11458,7 +11546,17 @@ fn ring_outer_meeting<T: geom::StoresFoot>(
         };
     }
 
-    // ---- Arm 5: an edge pair meeting at a point. ----
+    segments_contact(body, normal, ring_cycle, outer_cycle, band)
+}
+
+/// Arm 5 of [`ring_outer_meeting`]: an edge pair meeting at a point.
+fn segments_contact<T: geom::StoresFoot>(
+    body: &Body<T>,
+    normal: geom_core::Vec3<T>,
+    ring_cycle: &[HalfEdgeKey],
+    outer_cycle: &[HalfEdgeKey],
+    band: Band,
+) -> RingOuterVerdict {
     // Resolved once: the pair loop below is O(ring × outer).
     let outer_segments: Vec<(EdgeKey, MeetSegment<T>)> = outer_cycle
         .iter()

@@ -1026,9 +1026,10 @@ fn reach_below<T: Decide>(
 }
 
 /// **How far a point of a face stands from `pivot`**: a lone vertex, or a
-/// closed carrier's farthest point ([`face_reach_below`]); the one place
+/// closed carrier's farthest point ([`face_reach_below`]), or a corner's
+/// from the line its wall turns about (`crate::draft`); the one place
 /// a face's reach from below is read off a point.
-fn point_reach<T: Decide>(point: Point3<T>, pivot: Point3<T>) -> geom_core::Lever<T> {
+pub(crate) fn point_reach<T: Decide>(point: Point3<T>, pivot: Point3<T>) -> geom_core::Lever<T> {
     // census-origin: crates/topo/src/link/second_order.rs (`second_order::reach`'s
     // point door, now a point of the face read as the point it is).
     geom_brep::ExtentBall::point(point).lever_from(pivot)

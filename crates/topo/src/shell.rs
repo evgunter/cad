@@ -5636,15 +5636,15 @@ impl<T: Decide> MovedWall<T> {
     }
 }
 
-/// Every planar face of the moved `cavity`, read for
-/// [`moved_walls_cross`].
+/// Every planar face of `body`, read for [`walls_cross`]: a shell's moved
+/// cavity, or a drafted part, whose faces have not all moved.
 #[track_caller]
 pub(crate) fn moved_walls<T: Decide>(
-    cavity: &Body<T>,
+    body: &Body<T>,
     partition: &crate::offset_together::Scope,
 ) -> Vec<MovedWall<T>> {
     let mut out = Vec::new();
-    for view in cavity.face_views() {
+    for view in body.face_views() {
         let face = view.key();
         let geom::Surface::Plane { frame, .. } = view.expect_described() else {
             continue;
@@ -5658,21 +5658,21 @@ pub(crate) fn moved_walls<T: Decide>(
             let ends: Vec<(VertexKey, geom_core::Point3<T>)> = cycle
                 .iter()
                 .map(|&he| {
-                    let h = proven(&cavity.half_edges, he, EntityId::HalfEdge);
-                    let at = cavity.linked_vertex_point(h.start, EntityId::HalfEdge(he), "start");
+                    let h = proven(&body.half_edges, he, EntityId::HalfEdge);
+                    let at = body.linked_vertex_point(h.start, EntityId::HalfEdge(he), "start");
                     (h.start, at)
                 })
                 .collect();
             for (i, &he) in cycle.iter().enumerate() {
-                let h = proven(&cavity.half_edges, he, EntityId::HalfEdge);
-                let edge = cavity.linked_edge(h.edge, EntityId::HalfEdge(he), "edge");
+                let h = proven(&body.half_edges, he, EntityId::HalfEdge);
+                let edge = body.linked_edge(h.edge, EntityId::HalfEdge(he), "edge");
                 let (start, end) = (ends[i], ends[(i + 1) % ends.len()]);
                 let certified = edge.certified();
                 // The edge's cover (`boolean::crate::cover::edge_cover_linked`):
                 // `None` for null scaffolding, a chord the wall's own
                 // vertices below hold.
                 // cover-reader: prunes — each wall's box from its edges' covers: walls whose boxes are apart are never read for a crossing; a bigger box costs that reading and lengthens its lever
-                let cover = match crate::cover::edge_cover_linked(cavity, edge) {
+                let cover = match crate::cover::edge_cover_linked(body, edge) {
                     Err(crate::cover::EdgeUncovered::Scaffold) => None,
                     other => Some(other),
                 };
@@ -5750,7 +5750,7 @@ pub(crate) fn moved_walls<T: Decide>(
             face,
             solid: partition.solid_of(face).unwrap_or_else(|| {
                 unreachable!(
-                    "{face:?} is in no solid's walk: the cavity is a clone of the operand, so \
+                    "{face:?} is in no solid's walk: the body is a clone of the operand, so \
                      the operand's partition walks every face of it"
                 )
             }),

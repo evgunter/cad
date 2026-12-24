@@ -4114,8 +4114,9 @@ pub(crate) fn translate_mapped<T: Real>(
 }
 
 /// `faces` onto one fresh chart, `slot`, each keeping the material
-/// side it has now: an offset moves a chart along its own normal, so
-/// the side the material lies on does not change.
+/// side it has now. The chart in `slot` is the old one moved, and its
+/// normal moved with it (an offset leaves the normal, a draft turns it
+/// with the wall), so the material stays on the same side of it.
 pub(crate) fn offset_rechart<T: Real>(
     body: &Body<T>,
     slot: SurfaceSlot<T>,
