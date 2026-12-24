@@ -1079,8 +1079,8 @@ fn a_part_over_the_face_is_read_to_its_end_at_one_price() {
 }
 
 /// **A part that would take more pieces than are read is handed on early.**
-/// A whole tube circle of the ring torus `R = 2, r = 1/2`, two microns
-/// past the side of a patch of it: a piece of it
+/// A whole circle half a band out from a tube circle of the ring torus
+/// `R = 2, r = 1/2`, two microns past the side of a patch of it: a piece of it
 /// clears only where it bulges by less than that, some thousands of them
 /// along the third of it beside the patch. Red where the reading does not look ahead
 /// ([`super::will_fit`]): the face's door is then asked of every piece it
@@ -1102,7 +1102,7 @@ fn a_part_of_too_many_pieces_is_handed_on_by_its_first_few() {
         Point3::origin() + out * 2.0,
         out.cross(z),
         out,
-        0.5,
+        0.5 + 0.5 * b,
         (0.3, 0.3 + TAU),
     );
     let [_, (_, turned)] = poses();
