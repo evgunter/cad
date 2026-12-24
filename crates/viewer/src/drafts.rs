@@ -2322,10 +2322,8 @@ impl Drafts {
             self.expr_target = None;
             self.expr_text.clear();
         }
-        if refused || !counted.is_empty() {
-            if !changed {
-                self.say_dropped(said, Editor::Profile, why);
-            }
+        if (refused || !counted.is_empty()) && !changed {
+            self.say_dropped(said, Editor::Profile, why);
         }
     }
 
