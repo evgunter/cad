@@ -427,7 +427,11 @@ fn the_unbuilt_doors_refuse_the_kind() {
             (SurfaceKind::EllipticCylinder, other),
             (other, SurfaceKind::EllipticCylinder),
         ] {
-            assert!(!geom_brep::route(x, y).implemented, "{x:?} × {y:?}");
+            assert_eq!(
+                geom_brep::route(x, y).implemented,
+                other == SurfaceKind::Plane,
+                "{x:?} × {y:?}"
+            );
         }
     }
     for curve in CurveKind::ALL {

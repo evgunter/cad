@@ -14182,14 +14182,15 @@ fn run_sides<T: crate::props::AtRestPolicy>(
 }
 
 /// Whether both walls of line edge `e` keep one tangent plane along it, by
-/// their kinds: a plane does, and a cylinder or a cone holds a line as a
-/// ruling. A spline's can turn about the line.
+/// their kinds: a plane does, and a cylinder, round or elliptic, or a cone
+/// holds a line as a ruling. A spline's can turn about the line.
 fn walls_stand_still<T: Real>(body: &Body<T>, e: &EdgeGeo<T>) -> bool {
     [e.f_plus, e.f_minus].iter().all(|&wall| {
         matches!(
             body.face(wall).map(|f| f.surface()),
             Some(Ok(geom::Surface::Plane { .. }
                 | geom::Surface::Cylinder { .. }
+                | geom::Surface::EllipticCylinder { .. }
                 | geom::Surface::Cone { .. }))
         )
     })

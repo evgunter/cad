@@ -5805,7 +5805,7 @@ mod torn_hop_rows {
             tol,
         );
         assert!(
-            ruled_face_region(&body, face, band).unwrap().is_some(),
+            ruled_face_region(&body, face, Band::linear(tol).unwrap()).unwrap().is_some(),
             "the sound wall's region"
         );
         let named = drop_first_curve(&mut body, face);
@@ -5813,7 +5813,7 @@ mod torn_hop_rows {
             "ruled_face_region",
             &mut body,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-            |b| ruled_face_region(b, face, band).map(|r| r.is_some()),
+            |b| ruled_face_region(b, face, Band::linear(tol).unwrap()).map(|r| r.is_some()),
         );
     }
 }

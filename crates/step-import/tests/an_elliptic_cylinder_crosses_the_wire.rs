@@ -381,8 +381,8 @@ fn told_by_the_walls_own_form(post: Post) {
     use topo::{FaceContainment, SolidContainment};
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
+    let Post { a, b, h, rise } = post;
     {
-        let Post { a, b, h, rise } = post;
         let body = import(&post.step(Swept::Section)).expect("a post");
         let side = |p: [f64; 3]| topo::point_in_solid(&*body, placed(p), band, tol).expect("told");
         let top = |x: f64| h + rise * x / a;
@@ -493,4 +493,28 @@ fn the_post_meshes_within_its_target() {
             assert!(walls < 2 * rims, "{walls} triangles at {delta} on {rims}");
         }
     }
+}
+
+/// **A Boolean that would cut the wall refuses as not built yet, and one
+/// clear of it builds**: the body it finishes reads the wall's two seams
+/// smooth along their whole length.
+#[test]
+fn a_boolean_cuts_no_elliptic_wall_and_joins_one_it_is_clear_of() {
+    let tol = Tol::witness();
+    let post = import(&POST.step(Swept::Section)).expect("a post");
+    let block = |lo: f64| {
+        let side = (lo, lo + 1.0);
+        let brick = topo::test_support::brick::<f64>(side, side, (0.5, 1.5), tol);
+        topo::test_support::finished("a block", brick, tol)
+    };
+    let topo::BooleanResult::Body(joined) =
+        topo::union(&post, &block(7.0), tol).expect("two bodies apart")
+    else {
+        panic!("a union is a body")
+    };
+    let volume = settled(&joined.body, "the pair").volume;
+    let want = 1.0 + PI * POST.a * POST.b * POST.h;
+    assert!((volume - want).abs() < 1e-9, "{volume} against {want}");
+    let cut = topo::subtract(&post, &block(0.0), tol).unwrap_err();
+    assert!(cut.to_string().contains("elliptic cylinder face"), "{cut}");
 }

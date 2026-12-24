@@ -926,12 +926,15 @@ fn along_a_line<T: Decide>(
     Some(one_wedge(link, [i, j], (c, d), ends, Some(rest), rd))
 }
 
-/// Whether sector `k`'s face is developable: a plane, a cylinder or a
-/// cone, whose tangent plane is one along each line it holds.
+/// Whether sector `k`'s face is developable: a plane, a cylinder, round
+/// or elliptic, or a cone, whose tangent plane is one along each line it holds.
 fn developable<T: Decide>(link: &TangentLink<T>, k: usize) -> bool {
     matches!(
         link.faces[k].surface,
-        geom::Surface::Plane { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. }
+        geom::Surface::Plane { .. }
+            | geom::Surface::Cylinder { .. }
+            | geom::Surface::EllipticCylinder { .. }
+            | geom::Surface::Cone { .. }
     )
 }
 

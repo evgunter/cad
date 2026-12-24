@@ -2019,7 +2019,8 @@ fn nurbs_spans_whole<T: Decide>(curve: &geom::NurbsCurve3<T>) -> Option<Vec<Homo
 /// ([`crate::implicit::implicit_gradient`]) at every point of the face
 /// where that is defined, so it reads the same normal as the stations.
 /// A plane's normal; `p − c` on a sphere; the radial part `w` on a
-/// cylinder; `cos²α·w − sin²α·h·a` on a cone (`h` the height over the
+/// cylinder, stretched by `(b/a, a/b)` along its section's axes on an
+/// elliptic one; `cos²α·w − sin²α·h·a` on a cone (`h` the height over the
 /// apex along the axis `a`), `ρ·cos α` times its unit normal; and on a
 /// torus or a spindle `∇F = 4(|p − c|² + R² − r²)(p − c) − 8R²·w`, `8ρRr`
 /// times its unit normal, `R` signed (negative on a lemon). `None` for a
@@ -2061,11 +2062,19 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
                 &bvec_times(&w, &qq.scaled(T::integer(8_u32) * major.powi(2)))?,
             )
         }
+        // `ab` times half the gradient of `x²/a² + y²/b²`: the radial part
+        // with each component by the other semi-axis over its own.
+        Surface::EllipticCylinder { frame, section } => {
+            let q = rel(frame.origin());
+            let (a, b) = (section.semi_u(), section.semi_v());
+            let part = |e: Vec3<T>, by: T| bvec_along(e, &bvec_dot_const(&q, e).scaled(by));
+            bvec_minus(
+                &part(frame.u_ref(), b / a),
+                &part(frame.v_ref(), T::zero() - a / b),
+            )
+        }
         // A spheroid's identity means are not built.
-        Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => return None,
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
     })
 }
 
@@ -2353,6 +2362,7 @@ pub(crate) fn conic_reaches<T: Real>(faces: [&Surface<T>; 2], carrier: &Curve3<T
             Surface::Plane { .. }
                 | Surface::Sphere { .. }
                 | Surface::Cylinder { .. }
+                | Surface::EllipticCylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }
@@ -3027,6 +3037,51 @@ mod tests {
                 let got = read([a, b], carrier, *span);
                 assert!(touching(&got), "{what}: {got:?}");
             }
+        }
+        cases::<f64>();
+        cases::<Interval>();
+    }
+
+    /// **An elliptic wall's class along a ruling and round its section**: it
+    /// touches itself (its own seam) and its tangent plane along a ruling
+    /// at any place round it, crosses a plane leaned off that one, and
+    /// crosses a plane square to it round the whole section, at both
+    /// scalars.
+    ///
+    /// Mutant: the radial part taken for the normal, a circular cylinder's,
+    /// which leans off the tangent plane away from the vertices.
+    #[test]
+    fn an_elliptic_wall_reads_its_class_by_its_own_normal() {
+        fn cases<T: Decide + Debug>() {
+            let (a, b) = (2.0, 0.75);
+            let f = frame::<f64>([0.0; 3], [0.0, 0.0, 1.0]);
+            let wall = Surface::<T>::EllipticCylinder {
+                frame: frame([0.0; 3], [0.0, 0.0, 1.0]),
+                section: geom::SectionAxes::fixture_at(a, b, Tol::witness()),
+            };
+            for u in [0.0, 0.7, 1.4, 2.9, 5.0] {
+                let (s, k) = f64::sin_cos(u);
+                let at = (f.u_ref() * (a * k) + f.v_ref() * (b * s)).to_array();
+                let n = (f.u_ref() * (b * k) + f.v_ref() * (a * s)).normalize();
+                let ruling = line::<T>(at, [0.0, 0.0, 1.0]);
+                let tangent = plane::<T>(at, n.to_array());
+                let leaned = (n + f.axis().cross(n) * 0.2).normalize();
+                let leaned = plane::<T>(at, leaned.to_array());
+                let class = |other: &Surface<T>| read([&wall, other], &ruling, (-1.0, 1.0));
+                assert!(touching(&class(&wall)), "its own seam at {u}");
+                assert!(touching(&class(&tangent)), "its tangent plane at {u}");
+                assert!(crossing(&class(&leaned)), "a leaned plane at {u}");
+            }
+            let section = Curve3::Ellipse(geom::Ellipse::new(
+                frame([0.0; 3], [0.0, 0.0, 1.0]),
+                geom_core::Size::fixture(c(a)),
+                geom_core::Size::fixture(c(b)),
+            ));
+            let cap = plane([0.0; 3], [0.0, 0.0, 1.0]);
+            assert!(
+                crossing(&read([&wall, &cap], &section, (0.1, 6.1))),
+                "a cap"
+            );
         }
         cases::<f64>();
         cases::<Interval>();
