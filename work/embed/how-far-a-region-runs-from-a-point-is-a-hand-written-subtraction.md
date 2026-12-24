@@ -30,8 +30,16 @@ end of it. The door that read from the origin is gone, and
 `extent::cover_range_from`, which subtracted on its callers' behalf, with it.
 `Chord::curved` reads that range alone where a piece's rate does not certify.
 
+**The same shape through a box or a span** (searched: a `box_in`, a `support` or
+a span whose reader takes a point's height off later, the first two found by the
+review of PR 10538): `shell::cover_box_in` and `locus::Section`'s extents took a
+box in a frame's rows and then a point's height; `solid_contain::FaceReach::past`
+took the point asked about off a span read once; `separating::apart_by` read two
+items from the origin along the chord between their anchors, whose width grows
+as the two come together. Each now reads from a point beside the region.
+
 **Who still reads from the origin**, and says so: a comparison of two regions
-along one direction (`separating::span_by`, `clearance`'s `Hull::support`), a
+along one exact direction (`clearance`'s `Hull::support`), a
 plane held as `(n, c)` (`offset_axial::supports_scope`), and coordinates
 (`Cover::box_in`, `Cover::support`, the session box).
 

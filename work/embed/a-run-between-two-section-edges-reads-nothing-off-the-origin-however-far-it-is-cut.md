@@ -39,4 +39,5 @@ offsets, `support_gap`, `off_flat`, a frame's column in `injective`,
 (`crates/geom-brep/src/curve_pair/span.rs`), the last two found by the review of PR 10420. None
 takes its direction from a piece's own ends, so none grows as a piece shrinks.
 Their rounding is about 1e-14 m a hundred metres out: nothing at eps 1e-9, a
-hundredth of eps at 1e-12.
+hundredth of eps at 1e-12. The shape itself is
+`how-far-a-region-runs-from-a-point-is-a-hand-written-subtraction`.

@@ -1313,9 +1313,11 @@ pub(crate) struct FaceReach<'b, T: geom_brep::ScalarLanes> {
     body: &'b Body<T>,
     faces: &'b [FaceKey],
     /// Each planar face's direction along which every face has a claim
-    /// to make, with the selection's support along it.
+    /// to make, with the selection's span along it from `about`.
     fixed: Vec<(UnitVec3<T>, (T, T))>,
     anchor: Option<Point3<T>>,
+    /// The point `fixed` is read from: the anchor, where there is one.
+    about: Point3<T>,
     band: Band,
 }
 
@@ -1324,16 +1326,19 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
     pub(crate) fn of(body: &'b Body<T>, faces: &'b [FaceKey], band: Band) -> Self {
         use crate::separating::{self, Item};
         let items = || faces.iter().map(|&f| Item::Face(f));
+        let anchor = separating::mean(items().filter_map(|i| separating::anchor(body, i)));
+        let about = anchor.unwrap_or_else(Point3::origin);
+        let span = |dir| separating::support_along(body, items(), (about, dir), band);
         let fixed = separating::face_axes(faces.iter().map(|&f| (body, f)), band)
             .into_iter()
-            .filter_map(|dir| Some((dir, separating::support_along(body, items(), dir, band)?)))
+            .filter_map(|dir| Some((dir, span(dir)?)))
             .collect();
-        let anchor = separating::mean(items().filter_map(|i| separating::anchor(body, i)));
         Self {
             body,
             faces,
             fixed,
             anchor,
+            about,
             band,
         }
     }
@@ -1345,8 +1350,9 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         use crate::separating::{self, Item};
         let band = self.band;
         let pad = crate::boxes::sweep_pad_width(band).at::<T>();
-        let past_along = |dir: UnitVec3<T>, (lo, hi): (T, T)| {
-            let at = dir.get().dot(Vec3::new(q.x, q.y, q.z));
+        // `at` is `q`'s own height along the direction, from the point the
+        // span is read from.
+        let past_along = |at: T, (lo, hi): (T, T)| {
             let past = |m: T| {
                 matches!(
                     decide(SolidPointRead::PastEveryReach, Margin::of(m - pad), band),
@@ -1358,7 +1364,7 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         if self
             .fixed
             .iter()
-            .any(|&(dir, support)| past_along(dir, support))
+            .any(|&(dir, span)| past_along((q - self.about).dot(dir.get()), span))
         {
             return true;
         }
@@ -1369,7 +1375,8 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
             return false;
         };
         let items = self.faces.iter().map(|&f| Item::Face(f));
-        separating::support_along(self.body, items, dir, band).is_some_and(|s| past_along(dir, s))
+        separating::support_along(self.body, items, (q, dir), band)
+            .is_some_and(|span| past_along(T::zero(), span))
     }
 }
 

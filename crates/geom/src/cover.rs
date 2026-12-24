@@ -149,7 +149,8 @@ impl<T: Real> CoverSpan<T> {
 /// or three rows. Coordinate `i` of the box is the cover's support along
 /// `±` row `i`, so with orthonormal rows the box is the cover's box in
 /// those axes, and the first coordinate of aimed axes is the support
-/// along its aim, which turns with the entity.
+/// along its aim, which turns with the entity. The coordinates are the
+/// world's: how far a region runs from a point is [`Cover::range_along`].
 #[derive(Clone, Copy, Debug)]
 pub enum BoxAxes<T: Real> {
     /// The world's axes.

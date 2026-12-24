@@ -9598,15 +9598,16 @@ fn tangent_line<T: geom_brep::ScalarLanes>(
     reach: geom_brep::ExtentBall<T>,
     band: Band,
 ) -> Result<Result<TangentLine<T>, geom_brep::TangentLocusError>, UnreadFace> {
-    // Each face's padded reach along a direction, read in the frame it
-    // aims, so a face that does not reach the locus settles an in-band
+    // Each face's padded reach along a direction from a point of the
+    // locus, so a face that does not reach the locus settles an in-band
     // reading of the carriers.
     let pad = witness_pad::<T>(band);
-    let extents = |across| {
-        let frame = geom::cover::BoxAxes::aimed(across);
+    let extents = |at, across: geom_core::UnitVec3<T>| {
         [(a, fa), (b, fb)].map(|(body, face)| {
-            crate::census::face_reach_in(body, face, band, &frame)
-                .map(|(lo, hi)| (lo.x - pad, hi.x + pad))
+            // cover-reader: refuses — each face's cover's range across the locus reads a face clear of it only where it stands off: a looser range reaches the locus and leaves the carriers' escalation standing
+            crate::cover::face_range_along(body, face, at, across.get(), band)
+                .ok()
+                .map(|(lo, hi)| (lo - pad, hi + pad))
         })
     };
     match geom_brep::tangent_locus_of_faces(sa, sb, reach, band, extents) {
