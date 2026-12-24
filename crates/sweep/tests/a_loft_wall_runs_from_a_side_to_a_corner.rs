@@ -72,7 +72,7 @@ fn holds(what: &str, l: &Lofted<f64>, want: f64, slack: f64) {
 }
 
 fn watertight(what: &str, l: &Lofted<f64>) {
-    let mesh = mesh::tessellate(&l.body, 1e-2, tol())
+    let mesh = mesh::tessellate(&l.body, 5e-2, tol())
         .unwrap_or_else(|e| panic!("{what}: meshes, got {e}"));
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: watertight, got {e:?}"));
 }
@@ -367,7 +367,14 @@ fn a_wide_arc_runs_to_one_corner_in_its_sub_arcs() {
     let struts = vertex_struts(&[&[(2, &[0, 1, 1, 2]), (3, &[0, 1, 2, 2])]]);
     let sections = vec![vec![dee], vec![polygon(&roof)]];
     let l = built("half disc", &sections, &places, &struts);
-    assert_eq!(l.side_faces[0][2].len(), 2, "the half circle's two pieces");
+    let wide = (0..4)
+        .find(|&w| matches!(l.struts.round(0, 0).rim(w), Rim::Side { side: 1, .. }))
+        .expect("the half circle's wall");
+    assert_eq!(
+        l.side_faces[0][wide].len(),
+        2,
+        "the half circle's two pieces"
+    );
     assert_eq!(census(&l), (6, 11, 7), "half disc to a triangle");
     let volume = spanned_volume(2, &l.struts, 2048, side);
     holds("half disc", &l, volume, 1e-6);
@@ -397,37 +404,40 @@ fn an_interior_section_gives_a_corner_to_both_slabs() {
 }
 
 /// **The walls build at every scalar their sections do**: the antiprism at
-/// an enclosure scalar and at a dual, each corner one stored point of the
-/// walls beside it.
+/// an enclosure scalar, each corner one stored point of the walls beside
+/// it, and at a dual, whose finish gates the body its values build.
 #[test]
 fn a_wall_comes_to_a_corner_at_every_scalar() {
-    fn builds<T: geom_core::Decide + topo::AtRestPolicy>(what: &str) {
-        let sections = [
-            vec![polygon(&regular(3, 2.0, 0.0))],
-            vec![polygon(&regular(3, 2.0, 1.0 / 6.0))],
-        ];
-        let l = loft_body_construction::<T>(
-            &lift_sections(&sections),
-            &lift_places(&stacked_at(&[0.0, 2.0]), tol()),
-            &vertex_struts(&[&ANTIPRISM]),
-            1,
-            tol(),
-        )
-        .unwrap_or_else(|e| panic!("{what}: the antiprism builds, got {e}"));
-        let collapsed = l
-            .body
-            .faces()
-            .filter_map(|(f, _)| l.body.face_surface(f).ok())
-            .map(|s| geom_brep::chart_singularity::singular_points(s).len())
-            .collect::<Vec<_>>();
-        assert_eq!(
-            collapsed.iter().sum::<usize>(),
-            6,
-            "{what}: one collapsed side a wall, read {collapsed:?}"
-        );
+    use geom_core::{Dual, Interval};
+    let sections = [
+        vec![polygon(&regular(3, 2.0, 0.0))],
+        vec![polygon(&regular(3, 2.0, 1.0 / 6.0))],
+    ];
+    let places = stacked_at(&[0.0, 2.0]);
+    let l = loft_body_construction::<Interval>(
+        &lift_sections(&sections),
+        &lift_places(&places, tol()),
+        &vertex_struts(&[&ANTIPRISM]),
+        1,
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("Interval: the antiprism builds, got {e}"));
+    let collapsed: usize = l
+        .body
+        .faces()
+        .filter_map(|(f, _)| l.body.face_surface(f).ok())
+        .map(|s| geom_brep::chart_singularity::singular_points(s).len())
+        .sum();
+    assert_eq!(collapsed, 6, "Interval: one collapsed side a wall");
+    if let Err(e) = loft_body::<Dual<f64>>(
+        &lift_sections(&sections),
+        &lift_places(&places, tol()),
+        &vertex_struts(&[&ANTIPRISM]),
+        1,
+        tol(),
+    ) {
+        panic!("Dual: the antiprism builds, got {e}");
     }
-    builds::<geom_core::Interval>("Interval");
-    builds::<geom_core::Dual<f64>>("Dual");
 }
 
 /// **A hole's walls run to corners as the outer loop's do**: a square

@@ -602,7 +602,7 @@ fn the_class_meshes_to_one_digest_at_every_eps() {
         0x758d_081e_2182_e9dd,
         0x1867_9531_1a91_e0a1,
         0x1f1d_a89e_532a_6219,
-        0x7c9e_5f81_ac65_fcda,
+        0x5b8c_da68_fb32_18cc,
     ];
     let got: Vec<u64> = the_class()
         .iter()

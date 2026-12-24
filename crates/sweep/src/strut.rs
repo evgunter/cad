@@ -1186,6 +1186,7 @@ fn cut_loop<T: Real>(lp: &ValidatedLoop<T>, round: &Round<T>) -> Vec<RimPiece<T>
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::{MatchError, Rim, Round, StrutEnd, Walk, rounds};
 

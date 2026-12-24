@@ -13,9 +13,8 @@ use geom_core::ladder::read_identity;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Tol, Vec3};
 use profile::SketchPlane;
 
-use super::rims::is_corner;
 use super::{LoftError, LoopSegment, PinnedSite};
-use crate::strut::{RimPiece, Struts};
+use crate::strut::RimPiece;
 use crate::swept::{decide, placed_segment_spec};
 
 /// The compatible strips the door reads, `[loop][segment][section]`:
@@ -175,7 +174,6 @@ fn rim_pinned<T: Decide>(
 pub(super) fn stacking_door<T: geom::StoresFoot>(
     places: &[SketchPlane<T>],
     stretches: &[Vec<Vec<RimPiece<T>>>],
-    struts: &Struts<T>,
     strips: &Strips<T>,
     joints: &Joints,
     v_degree: usize,
@@ -220,7 +218,7 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
     };
     for slab in 0..slabs {
         classify(strips, stretches, joints, &mut pinned, slab, band)?;
-        flat_wall(struts, &pinned, slab)?;
+        flat_wall(stretches, &pinned, slab)?;
         if v_degree >= 2 {
             retraced(&pinned, slab)?;
         }
@@ -323,11 +321,15 @@ fn classify<T: Decide>(
 /// # Errors
 ///
 /// [`LoftError::CornerRimFlat`], naming the first such wall.
-fn flat_wall<T: Decide>(struts: &Struts<T>, pinned: &Pinned, slab: usize) -> Result<(), LoftError> {
-    for l in 0..struts.loops() {
-        let n = struts.walls(l);
+fn flat_wall<T: Decide>(
+    stretches: &[Vec<Vec<RimPiece<T>>>],
+    pinned: &Pinned,
+    slab: usize,
+) -> Result<(), LoftError> {
+    for (l, (near, far)) in stretches[slab].iter().zip(&stretches[slab + 1]).enumerate() {
+        let n = near.len();
         for j in 0..n {
-            let corner = is_corner(struts, l, j, slab) || is_corner(struts, l, j, slab + 1);
+            let corner = near[j].side().is_none() || far[j].side().is_none();
             if corner && (pinned.at(l, j, slab) || pinned.at(l, (j + 1) % n, slab)) {
                 return Err(LoftError::CornerRimFlat {
                     loop_index: l,

@@ -532,7 +532,9 @@ fn struts_that_do_not_decide_the_walls_refuse() {
     twice.push(good[4].clone());
     assert_eq!(
         refused(&to_round, &LoftMatch::Struts(twice)),
-        MatchError::StrutTwice { struts: [4, 8] }
+        MatchError::StrutTwice {
+            struts: [4, good.len()]
+        }
     );
     assert!(matches!(
         with(

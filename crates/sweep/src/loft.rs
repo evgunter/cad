@@ -1094,7 +1094,6 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
         let (walls, section_params, pinned) = loft_walls(
             self.places,
             &stretches,
-            &struts,
             &curves,
             self.v_degree,
             self.params,
@@ -1121,7 +1120,6 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
 fn loft_walls<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
     stretches: &[Vec<Vec<RimPiece<T>>>],
-    struts: &Struts<T>,
     curves: &[Vec<Vec<RimCurve<T>>>],
     v_degree: usize,
     shares: Option<crate::skin::StationShares>,
@@ -1131,9 +1129,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
     let compat = compatible_strips(curves).map_err(LoftError::Skin)?;
     let joints = strip_joints(&compat)?;
     let strips = compat.iter().map(|lp| strip_points(lp)).collect();
-    let pinned = stacking::stacking_door(
-        places, stretches, struts, &strips, &joints, v_degree, band, tol,
-    )?;
+    let pinned = stacking::stacking_door(places, stretches, &strips, &joints, v_degree, band, tol)?;
     let (walls, section_params) = body_walls(
         compat,
         v_degree,
@@ -1712,16 +1708,20 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         .collect();
     // The bottom section's own outline: its sides, and the point each
     // starts at.
-    let (bloops, bq): (Vec<Vec<SweptSeg<T>>>, Vec<Vec<Point3<T>>>) = rims_at[0]
+    let bloops: Vec<Vec<SweptSeg<T>>> = rims_at[0]
+        .iter()
+        .map(|rims| rims.iter().filter_map(RimPiece::side).copied().collect())
+        .collect();
+    let bq: Vec<Vec<Point3<T>>> = rims_at[0]
         .iter()
         .zip(&q_at[0])
         .map(|(rims, qs)| {
             rims.iter()
                 .zip(qs)
-                .filter_map(|(r, q)| r.side().map(|seg| (*seg, *q)))
-                .unzip()
+                .filter_map(|(r, q)| r.side().map(|_| *q))
+                .collect()
         })
-        .unzip();
+        .collect();
     let wall_surface = |li: usize, j: usize, s: usize| FaceSurface::New {
         surface: Surface::Nurbs(Arc::clone(&walls[li][j][s])),
         // The skinned chart's normal points out of the material
@@ -2329,8 +2329,7 @@ pub(crate) fn f64_body_held_as_points<
     let struts = resolve(&canonical, &matching, tol).map_err(LoftError::Skin)?;
     let stretches = cut_sections(&canonical, &struts);
     let curves = loft_curves(&stretches, places).map_err(LoftError::Skin)?;
-    let (walls, params, pinned) =
-        loft_walls(places, &stretches, &struts, &curves, v_degree, None, tol)?;
+    let (walls, params, pinned) = loft_walls(places, &stretches, &curves, v_degree, None, tol)?;
     let held_places = crate::test_support::lift_places::<T>(places, tol);
     let held: Vec<ValidatedProfile<T>> = canonical
         .into_iter()

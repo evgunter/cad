@@ -1780,6 +1780,7 @@ fn stretch_curve<T: SpanLocate>(stretch: &SweptSeg<T>) -> Result<NurbsCurve3<T>,
 
 /// What a section gives a wall ([`RimPiece`]), as the skin takes it.
 #[derive(Clone, Debug)]
+#[allow(clippy::large_enum_variant)] // one a wall and section, dropped with the skin
 pub(crate) enum RimCurve<T: Real> {
     /// The stretch's curve.
     Side(NurbsCurve3<T>),
