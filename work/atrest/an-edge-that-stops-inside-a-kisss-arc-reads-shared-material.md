@@ -5,11 +5,12 @@ title: An edge that stops inside a kiss's arc reads as shared material, and the 
 status: open
 opened: 2026-12-24
 priority: P0
+cost: H
 ---
 
 Asked by OVOID's orchestrator on `ovoid/meeting-kind`, and shown there by a
-throwaway row (2026-12-24). It is on main too: that branch does not change
-the reading of a vertex.
+throwaway row (2026-12-24). That branch does not change the reading of a
+vertex.
 
 **The pose** (`census::arc_interiors`' frame and `add_piece`, default ε): the
 upper half of the unit circle about `c` over its diameter, and an arc of the
@@ -47,8 +48,9 @@ stops there, and not whether the two are also tangent.
 its end lies in one, and the corner reading asks `meet` about each edge of
 the corner against the edge that the vertex is on. Where one has an arc, that
 ray is read at the arc's end on its own side, as `touch_shares` reads a whole
-touch, and not by its tangent at the vertex. PLANAR's profile validation
-needs the same arc, to tell a tangential contact at an end from a corner.
+touch, and not by its tangent at the vertex. Whether profile validation needs
+the same arc is not known; OVOID's
+`the-seg-differential-agrees-with-the-plane-instance` will say.
 
 **Done when** the table's six rows read `Ok(false)` and `Some(false)`, the
 same six for one circle inside the other read shared, and neither moves with
