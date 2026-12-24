@@ -1993,3 +1993,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 09:39Z **Spec approved: a disc whose rim runs through a vertex** (line-and-arc lane; local, H, stacked on 10518). The face is cut at the vertex along the rim's own column, not the cell: the half over the tied arc is read off the other face's carrier with that end's fact alone, the other half parted by a plane. Asked for: one foot per column, turned poses, the column held by one half at least, and the arm that refuses a wall under both halves.
 
 2026-12-24 09:40Z **PR 10512 (the barrel's row) merged into main. Merge 5 is up as draft PR 10524** (97aab2747d; compiles, not yet tested; 10151 follows as a second merge).
+
+2026-12-24 09:41Z **PR 10294 (two edges held in one face) read and accepted at 57f7ee0668**; all nine points done, `to_far` kept with its reason. Marked ready. Merges into main when its hosted kernel tests are green and the slow rows pinning the old refusal have run. **Cap circle:** a prototype builds one bridge at 1e-9; three tests hand the bridge a short set of records, my leaning is that the tests change.
