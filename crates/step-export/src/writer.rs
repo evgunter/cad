@@ -89,7 +89,7 @@ fn refs(ids: &[u64]) -> String {
 /// The run-length encoding itself is `KnotVector::knot_runs`, which
 /// cuts on **exact f64 equality** — knots are structure, and structure
 /// identity is bitwise-value identity, never a tolerance question. So
-/// the pair round-trips to the identical flat vector, and no ε enters
+/// the pair round-trips to an equal flat vector, and no ε enters
 /// this path. What is left here is formatting: the separators and the
 /// `fmt_real` refusal, which is why this walks the runs rather than
 /// collecting them.
@@ -251,9 +251,9 @@ impl<'a> Writer<'a> {
         Ok(self.emit(&format!("CARTESIAN_POINT('', ({x}, {y}, {z}))")))
     }
 
-    /// `DIRECTION` from a kernel vector, emitted as stored. The writer
-    /// translates; it does not repair, so a direction is never
-    /// renormalized here.
+    /// `DIRECTION` from a kernel vector, each component the stored value
+    /// ([`fmt_real`]). The writer translates; it does not repair, so a
+    /// direction is never renormalized here.
     fn direction(&mut self, v: Vec3<f64>, context: &'static str) -> Result<u64, StepExportError> {
         let (x, y, z) = (
             fmt_real(v.x, context)?,

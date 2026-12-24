@@ -61,7 +61,7 @@ use geom_core::{
     ArcSweep, Band, BandError, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion,
     Sign, Size, Tol,
 };
-use profile::{ConstructedSegment, PlanarChain, SegmentKind, SketchPlane, ValidatedProfile};
+use profile::{ConstructedSegment, PlanarChain, SketchPlane, ValidatedProfile};
 use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
 use topo::screw_turns::SectionsUnread;
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, ShellKey, SolidKey, SurfaceSlot};
@@ -70,8 +70,8 @@ use crate::loft::{LoopSegment, one_row, state_junction, strut_row};
 use crate::revolve::axis::{AxisFrame, RadialReach};
 use crate::revolve::{RevolveAxis, RevolveError};
 use crate::swept::{
-    CapEnd, SweptSeg, cap_plane, decide, face_surface_key, placed_segment_spec, plant_hole_ring,
-    transient_disc,
+    CapEnd, EllipseUnbuilt, SweptKind, SweptSeg, cap_plane, decide, face_surface_key,
+    placed_segment_spec, plant_hole_ring, transient_disc,
 };
 
 /// **A section, and how it stands to the screw's axis** (module docs).
@@ -154,6 +154,12 @@ pub enum ScrewSweepError {
     Band(BandError),
     /// The profile has no loops.
     EmptyProfile,
+    /// A segment is an ellipse arc, whose wall is not built yet: the
+    /// profile may be valid.
+    EllipseUnbuilt {
+        /// The segment.
+        segment: LoopSegment,
+    },
     /// The scalar certifies nothing, and a screw's wall is a certified fit.
     NotCertifying,
     /// The axis has no direction.
@@ -260,6 +266,11 @@ impl ScrewSweepError {
         match self {
             Self::Band(e) => write!(f, "{e}"),
             Self::EmptyProfile => f.write_str(crate::EMPTY_PROFILE),
+            Self::EllipseUnbuilt { segment } => write!(
+                f,
+                "the section's {segment} {}",
+                crate::swept::ELLIPSE_UNBUILT
+            ),
             Self::NotCertifying => write!(
                 f,
                 "a screw's wall is a certified fit, and a derivative carries no certificate. {}",
@@ -421,19 +432,29 @@ struct Flat<T: Real> {
 }
 
 impl<T: Decide> Flat<T> {
-    fn of_profile(profile: &ValidatedProfile<T>) -> Self {
-        Self {
+    fn of_profile(profile: &ValidatedProfile<T>) -> Result<Self, ScrewSweepError> {
+        let segs = |(loop_index, lp): (usize, &profile::ValidatedLoop<T>)| {
+            (0..lp.segments().len())
+                .map(|j| SweptSeg::forward(lp, j))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(
+                    |EllipseUnbuilt { segment_index }| ScrewSweepError::EllipseUnbuilt {
+                        segment: LoopSegment {
+                            loop_index,
+                            segment: segment_index,
+                        },
+                    },
+                )
+        };
+        Ok(Self {
             loops: profile
                 .loops()
                 .iter()
-                .map(|lp| {
-                    (0..lp.segments().len())
-                        .map(|j| SweptSeg::forward(lp, j))
-                        .collect()
-                })
-                .collect(),
+                .enumerate()
+                .map(segs)
+                .collect::<Result<_, _>>()?,
             motion: profile.plane().frame(),
-        }
+        })
     }
 
     /// The outline's legs, each arc's radius read as a size and its sense
@@ -548,7 +569,7 @@ impl<T: Decide> Flat<T> {
         for s in self.loops.iter().flatten() {
             take(frame.axial(s.a), T::zero())?;
             take(frame.axial(s.b), T::zero())?;
-            if let SegmentKind::Arc { arc, .. } = s.kind.get() {
+            if let SweptKind::Arc { arc, .. } = s.kind.get() {
                 take(frame.axial(arc.centre), arc.radius)?;
             }
         }
@@ -751,7 +772,7 @@ fn stand<T: geom::StoresFoot>(
             if profile.loops().is_empty() {
                 return Err(ScrewSweepError::EmptyProfile);
             }
-            let flat = Flat::of_profile(profile);
+            let flat = Flat::of_profile(profile)?;
             let motion = flat.motion;
             let on_axis = motion.transform_point(Point3::new(at.x, at.y, T::zero()));
             let frame = geom::Frame::of_motion(&motion.with_origin(on_axis));
@@ -761,7 +782,7 @@ fn stand<T: geom::StoresFoot>(
             if profile.loops().is_empty() {
                 return Err(ScrewSweepError::EmptyProfile);
             }
-            (Flat::of_profile(profile), axis, *profile.plane(), None)
+            (Flat::of_profile(profile)?, axis, *profile.plane(), None)
         }
         ScrewSection::Around {
             outline,

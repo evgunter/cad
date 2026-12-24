@@ -3437,7 +3437,11 @@ mod tests {
                 arm,
             );
             let cause = got.expect_err("no arm decides the crossing");
-            assert_eq!(cause.predicate, Some(ContactRead::Crossing.key()), "{at}");
+            assert_eq!(
+                cause.predicate,
+                Some(ContactRead::Crossing.erased()),
+                "{at}"
+            );
             assert_eq!(format!("{log:?}"), format!("{:?}", [cause]), "{at}");
         }
         for arm in [None, Some(3.0 * band().zero())] {
@@ -3546,7 +3550,7 @@ mod tests {
             let named: Vec<_> = log.iter().map(|e| e.predicate).collect();
             assert_eq!(
                 named,
-                [ContactRead::Touch, ContactRead::Crossing].map(|r| Some(r.key())),
+                [ContactRead::Touch, ContactRead::Crossing].map(|r| Some(r.erased())),
                 "{at}"
             );
             assert_eq!(format!("{cause:?}"), format!("{:?}", log[0]), "{at}");
@@ -3585,7 +3589,8 @@ mod tests {
     /// faces cross with. Two unit cylinders at right angles, along their
     /// ellipse from `5e-9` short of a node: the sine at that end is in band.
     /// Swapping the faces turns the crossing's sign and nothing else, and
-    /// either way the cause offers a tolerance. Red where the cause quotes the first
+    /// either way the cause offers a tolerance, but at the least ε, which
+    /// has none finer to offer. Red where the cause quotes the first
     /// attempt whatever it ended on: with the crossing negative that is the
     /// positive sign's rejection, about -1.7e-4, which offers none.
     #[test]
@@ -3607,10 +3612,12 @@ mod tests {
             let cause = got.expect_err("the end's sine is in band");
             assert_eq!(format!("{log:?}"), format!("{:?}", [cause]));
             assert_eq!(cause.margin.rejected_sign(), None, "{cause:?}");
-            assert!(
+            let finer = geom_core::Tol::witness().eps() > test_utils::least_eps();
+            assert_eq!(
                 cause
                     .ending("shorten the edge")
                     .contains("tighten the tolerance"),
+                finer,
                 "{cause:?}"
             );
         }
@@ -3932,7 +3939,7 @@ mod tests {
             let cause = got
                 .expect("a row against a plane")
                 .expect_err("the wall leaves its row in no direction");
-            assert_eq!(cause.predicate, Some(ContactRead::RowRegular.key()));
+            assert_eq!(cause.predicate, Some(ContactRead::RowRegular.erased()));
             let logged: Vec<_> = log.escalations.iter().map(|e| e.source).collect();
             assert_eq!(
                 format!("{logged:?}"),
@@ -4295,7 +4302,7 @@ mod tests {
             ] {
                 let mut of = decisions
                     .iter()
-                    .filter(|d| d.predicate == name.key())
+                    .filter(|d| d.predicate == name.erased())
                     .peekable();
                 assert!(of.peek().is_some(), "{name:?}: no wall decided it");
                 assert!(of.all(|d| d.asks == asks), "{name:?}: not {asks:?}");
@@ -4347,7 +4354,7 @@ mod tests {
                 assert!(got.is_ok(), "{name:?}: {got:?}");
                 let read: Vec<f64> = decisions
                     .iter()
-                    .filter(|d| d.predicate == name.key() && d.sign != Some(Sign::Negative))
+                    .filter(|d| d.predicate == name.erased() && d.sign != Some(Sign::Negative))
                     .filter_map(|d| d.value)
                     .collect();
                 let (least, most) = read

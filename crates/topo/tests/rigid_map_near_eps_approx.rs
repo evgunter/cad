@@ -94,6 +94,7 @@ fn near_eps_face(d: f64) -> geom_brep::CertifiedOffset {
         d,
         ROUND_TARGET,
         Band::linear(tol).unwrap(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap();
     assert_eq!(

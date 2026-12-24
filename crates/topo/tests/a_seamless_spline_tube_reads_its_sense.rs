@@ -189,10 +189,12 @@ fn tube<T: Decide + AtRestPolicy>(h: f64, round: Round) -> (Body<T>, FaceKey) {
 /// channel, so its loops bound no chart polygon: the strip form reads
 /// the band between them.
 ///
-/// The honest tube is refused today at check 7, and only there: the
-/// spline flux lane reads no ring (`RingOnCurvedFace`), and a seamless
-/// tube's second rim is one. The row pins that finding as present, so it
-/// goes red, to be re-pinned as `Ok`, when that lane reads one.
+/// The honest tube is refused today at check 7, and only there: each of
+/// its rims winds the closed channel, and the spline flux lane reads only
+/// loops that close on the chart
+/// (`work/quad/a-spline-face-whose-loops-wind-its-chart-has-no-volume-lane.md`).
+/// The row pins that finding as present, so it goes red, to be re-pinned as
+/// `Ok`, when that lane reads one.
 ///
 /// *Breaks if* a closed-channel spline wall goes unread at check 6
 /// again (the flip passes it), the strip form reads the honest wall
@@ -229,7 +231,10 @@ fn row<T: Decide + topo::CertifiedPolicy<Finished = topo::AtRestBody<T>> + Certi
         matches!(
             e,
             ValidationError::VolumeUncomputable {
-                source: topo::MassPropsError::RingOnCurvedFace { face },
+                source: topo::MassPropsError::Face {
+                    face,
+                    source: geom_brep::props::PropsError::QuadratureUnsupported { .. },
+                },
                 ..
             } if *face == wall
         )
@@ -237,8 +242,8 @@ fn row<T: Decide + topo::CertifiedPolicy<Finished = topo::AtRestBody<T>> + Certi
     let findings = validate_geometric(&body, tol()).err().unwrap_or_default();
     assert!(
         !findings.is_empty() && findings.iter().all(ring_lane),
-        "{at}: the honest tube is refused where the flux lane reads no ring on its \
-         wall, and only there, got {findings:?}"
+        "{at}: the honest tube is refused where the flux lane reads no loop that winds \
+         its wall, and only there, got {findings:?}"
     );
     let flipped = body.flipped_face_sense_for_tests(wall, tol()).unwrap();
     assert_eq!(
