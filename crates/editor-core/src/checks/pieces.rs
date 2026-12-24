@@ -34,21 +34,24 @@
 //! of that body is already written, on it or on a copy, a new number in
 //! it.
 //!
-//! It runs no predicate of its own but the shell door's
-//! ([`topo::classify_shells`]), which says of each counted body whether
-//! its pieces can be counted at all, and which the body keeps
-//! ([`Framed::countable`]).
+//! **A piece is a solid of a finished body**, since a finished body has
+//! one outer shell to each solid, and any other shell is a cavity's wall.
+//! A solid's only shell is outer. Where a solid has more, tier 3's check
+//! 10 read the role of each, and refused the body where one does not read
+//! or two are outer. So the count decides nothing of its own. A box
+//! scalar's leaf holds no verdict, so its finish is asked, and one that
+//! does not finish is a finding and not a count
+//! ([`crate::eval::Held::unfinished`]).
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom_core::{CertifiedBounds, Decide, Tol};
-use topo::ShellClassifyError;
+use geom_core::{Decide, Tol};
 
 use crate::VarId;
 use crate::doc::Doc;
 use crate::eval::{
-    Evaluation, Framed, NodeStanding, NodeValue, Piece, SplitSide, Stand, Uncountable, ValuePayload,
+    Evaluation, Framed, NodeStanding, NodeValue, Piece, SplitSide, Stand, ValuePayload,
 };
 use crate::measure::{AssertionVerdict, MeasurePrimitive};
 use crate::node::{Node, RecipeNodeId};
@@ -533,6 +536,12 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
         }
     }
 
+    /// Why the body at `at` is no finished one, `None` where it is, or is ∅.
+    fn unfinished(&self, at: &At, tol: Tol) -> Option<topo::NotFinished> {
+        let body = body_at(self.value(at)?, at.port)??;
+        body.holding().unfinished(tol)
+    }
+
     /// **The bodies the check counts**, each once: every `⊔`'s arrivals,
     /// in document order, then the product. A counted body that is itself
     /// a `⊔`'s is its arrivals', and a part's piece is the part's.
@@ -790,89 +799,46 @@ fn piece_solids<T: topo::AtRestPolicy + Decide>(piece: &Piece<T>) -> u32 {
 }
 
 /// **The connectedness resident's pass**: in the order the counted bodies
-/// are read, each that cannot be counted, then each operation that leaves
+/// are read, each that does not finish, then each operation that leaves
 /// one in more pieces than the document states, loud, and then every one
 /// an assertion says is meant, quiet, naming it.
 ///
 /// # Errors
 ///
-/// [`ChecksError::Placement`] where a counted body has no value, and
-/// [`ChecksError::Band`] where the tolerance forms no band.
-// bounds: checks — 2026-08-29, the advisory-check registry: connectedness, the check the registry's
-// doors run
-pub(super) fn connectedness<
-    P: crate::program::ProfilePayload,
-    T: Decide + CertifiedBounds + topo::CertifiedPolicy,
->(
+/// [`ChecksError::Placement`] where a counted body has no value.
+pub(super) fn connectedness<P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
     tol: Tol,
 ) -> Result<Vec<CheckFinding>, ChecksError> {
     let walk = Walk::of(doc, ev);
     let mut findings = Vec::new();
-    let mut readable = Vec::new();
+    let mut finished = Vec::new();
     for at in walk.subjects()? {
-        match uncountable(&walk, &at, tol)? {
-            Some(evidence) => findings.push(CheckFinding {
+        match walk.unfinished(&at, tol) {
+            Some(refused) => findings.push(CheckFinding {
                 check: CheckId::Connectedness,
                 subject: walk.subject(&at),
-                evidence,
+                evidence: CheckEvidence::NotAtRest {
+                    errors: refused.as_slice().to_vec(),
+                },
                 quiet: None,
             }),
-            None => readable.push(at),
+            None => finished.push(at),
         }
     }
     let mut told = BTreeSet::new();
-    for at in readable.iter().filter(|at| walk.counted[at].exceeds()) {
+    for at in finished.iter().filter(|at| walk.counted[at].exceeds()) {
         for at in walk.origins(at) {
             if told.insert(at.clone()) {
                 findings.push(walk.finding(&at, None));
             }
         }
     }
-    for (at, said) in readable.iter().flat_map(|at| walk.answered(at)) {
+    for (at, said) in finished.iter().flat_map(|at| walk.answered(at)) {
         if told.insert(at.clone()) {
             findings.push(walk.finding(&at, Some(said)));
         }
     }
     Ok(findings)
-}
-
-/// **Why the pieces of the body at `at` cannot be counted**, `None` where
-/// they can: every shell's role reads.
-// bounds: checks — 2026-08-29, the advisory-check registry: connectedness, the check the registry's
-// doors run
-fn uncountable<
-    P: crate::program::ProfilePayload,
-    T: Decide + CertifiedBounds + topo::CertifiedPolicy,
->(
-    walk: &Walk<'_, P, T>,
-    at: &At,
-    tol: Tol,
-) -> Result<Option<CheckEvidence>, ChecksError> {
-    let Some(Some(body)) = walk.value(at).and_then(|value| body_at(value, at.port)) else {
-        return Ok(None);
-    };
-    let source = match body.countable(tol) {
-        Ok(()) => return Ok(None),
-        Err(Uncountable::NotFinished(findings)) => {
-            return Ok(Some(CheckEvidence::NotAtRest {
-                errors: findings.as_slice().to_vec(),
-            }));
-        }
-        Err(Uncountable::Shells(source)) => source,
-    };
-    match source {
-        ShellClassifyError::Band { error } => Err(ChecksError::Band { error }),
-        ShellClassifyError::Escalated { .. }
-        | ShellClassifyError::ZeroVolume { .. }
-        | ShellClassifyError::Straddles { .. }
-        | ShellClassifyError::RayInBand { .. }
-        | ShellClassifyError::Corner { .. } => Ok(Some(CheckEvidence::Escalated { source })),
-        ShellClassifyError::Props { .. }
-        | ShellClassifyError::Ray { .. }
-        | ShellClassifyError::SignUnresolved { .. } => {
-            Ok(Some(CheckEvidence::Unsupported { source }))
-        }
-    }
 }

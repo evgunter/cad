@@ -53,3 +53,9 @@ Reproduce:
 
     CAD_TOLERANCE_EPS=1e-12 cargo nextest run --profile ci -p editor-core --ignore-default-filter \
       -E 'binary_id(editor-core::all) & (test(=m10_p_fence::the_corpus_evaluation_at_interval_has_the_f64_outcomes) | test(=m4_pr8_corpus_interval::every_document_evaluates_green_at_interval))'
+
+## 2026-12-24: at the least ε, 1.37e-12, the stop is the edge's envelope
+
+The mapped source's `[0, 1.014e-12]` is under the zero at 1.37e-12, and node 72 stops one reading later: `DescriptionUncertified { edge: Keyed(EdgeKey(21v1)), error: Row { surface: SurfaceKey(10v1), refusal: ImageEscalated { check: Envelope, .. } } }`, enclosure `[0, 1.4369e-12]` (`geom_brep::EnvelopeRead::Envelope`). Main at `bdca7df337` reads the same at that ε, so the admission floor's branch does not move it.
+
+A third row reads the node, and is red and unpinned: `m10_di_dual_corpus::at_rest_census_verdicts_match_f64_at_interval` stops at `path_sweeps`, whose census has no body to look at under `Interval`. It is red on main at 1e-12 with the same text. At 1.37e-12 main stops before it, on `loft_prism`, whose pin there does not name that ε.

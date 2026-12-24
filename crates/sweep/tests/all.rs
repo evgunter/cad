@@ -296,6 +296,8 @@ mod a_sheath_grafted_on_its_blade;
 mod a_sheet_face_reads_its_apex_copy_off_its_stored_lift;
 #[path = "a_short_shallow_strut_between_wide_walls_is_a_corner.rs"]
 mod a_short_shallow_strut_between_wide_walls_is_a_corner;
+#[path = "a_slender_cone_halved_through_its_axis.rs"]
+mod a_slender_cone_halved_through_its_axis;
 #[path = "a_slit_tip_on_a_curved_face_reads_its_full_turn.rs"]
 mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
 #[path = "a_sphere_moved_across_a_sphere_and_its_bore.rs"]
@@ -340,6 +342,8 @@ mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 mod a_touching_pair_is_asked_no_gap_over_a_box;
 #[path = "a_tube_ending_on_a_ball.rs"]
 mod a_tube_ending_on_a_ball;
+#[path = "a_turned_drafted_revolve_keeps_its_volume.rs"]
+mod a_turned_drafted_revolve_keeps_its_volume;
 #[path = "a_turned_prism_with_a_flat_bulge_keeps_its_volume.rs"]
 mod a_turned_prism_with_a_flat_bulge_keeps_its_volume;
 #[path = "a_turned_spindle_body_stays_finished.rs"]
@@ -1732,6 +1736,8 @@ mod the_football_revolves;
 mod a_ball_with_no_room_at_its_rim_refuses_typed;
 #[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
+#[path = "a_curved_pinned_wall_cut_at_its_rim_holds_its_volume.rs"]
+mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
@@ -1744,6 +1750,8 @@ mod a_partner_across_a_lofted_wall_is_joined_on_its_section_value;
 mod a_peg_in_a_two_segment_bore_moves_only_its_wall;
 #[path = "a_pending_end_face_is_refused_as_scaffolding.rs"]
 mod a_pending_end_face_is_refused_as_scaffolding;
+#[path = "a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume.rs"]
+mod a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_rest_on_a_cut_in_piece_lands_on_it.rs"]
 mod a_rest_on_a_cut_in_piece_lands_on_it;
 #[path = "a_rod_through_a_lofted_wall.rs"]
