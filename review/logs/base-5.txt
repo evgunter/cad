@@ -1,0 +1,19 @@
+5 rod0.559xcone0.968 AuB | faces 5 edges 10 {"Circle": 3, "Ellipse": 2, "Line": 2, "Nurbs": 3} vol 3.6790351 pad 2.0e-6 mesh 3.6683 step ERR IMP Interpretation { id: 1171, refusal: Ambiguous { reading: EdgeOnDescription, gap: 9.994462368823065e-9, k: 10.0, run_eps: 1e-9 }, file: FileCoincidence { eps_in: 1e-9 
+5 rod0.559xcone0.968 BuA | faces 5 edges 10 {"Circle": 3, "Ellipse": 2, "Line": 2, "Nurbs": 3} vol 3.6790351 pad 2.0e-6
+5 rod0.559xcone0.968 AnB | faces 3 edges 6 {"Circle": 1, "Ellipse": 1, "Line": 1, "Nurbs": 3} vol 1.0317113 pad 9.4e-7 mesh 1.0293 step ERR IMP Topology { id: 888, what: "internal: a built carrier that does not reverse" }
+5 rod0.559xcone0.968 BnA | faces 3 edges 6 {"Circle": 1, "Ellipse": 1, "Line": 1, "Nurbs": 3} vol 1.0317113 pad 9.4e-7
+5 rod0.559xcone0.968 A-B | faces 5 edges 11 {"Circle": 3, "Ellipse": 2, "Line": 3, "Nurbs": 3} vol 2.0197761 pad 2.0e-6 mesh 2.0133 step ERR IMP Interpretation { id: 1171, refusal: Ambiguous { reading: EdgeOnDescription, gap: 9.994462368823065e-9, k: 10.0, run_eps: 1e-9 }, file: FileCoincidence { eps_in: 1e-9 
+5 rod0.559xcone0.968 B-A | faces 3 edges 5 {"Circle": 1, "Ellipse": 1, "Nurbs": 3} vol 0.6275477 pad 9.4e-7
+5 rod0.559xcone0.968 (A-B)u(AnB) | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(11v1), face: FaceKey(3v1), face_of: B, why: Tangency }
+5 rod0.559xcone0.968 (AnB)u(A-B) | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(7v5), face: FaceKey(1v5), face_of: B, why: Tangency }
+5 rod0.559xcone0.968 (AuB)-B | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(11v1), face: FaceKey(2v1), face_of: B, why: Tangency }
+5 rod0.559xcone0.968 (AuB)nA | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(11v1), face: FaceKey(3v1), face_of: B, why: Tangency }
+5 rod0.559xcone0.968 (AuB)-box | REFUSED GermSectionOpenConic { a_face: FaceKey(1v5), a_kind: Cone, b_face: FaceKey(6v1), b_kind: Plane, conic: Hyperbola }
+5 rod0.559xcone0.968 (AuB)-rod0.231 | faces 6 edges 13 {"Circle": 3, "Ellipse": 2, "Line": 3, "Nurbs": 3, "Periodic": 2} vol 3.3525296 pad 2.0e-6 mesh 3.3442 step ERR IMP Topology { id: 3253, what: "a curved ADVANCED_FACE with more than one bound that is not a recognized periodic band — an interior ring on a curved patch (a promoted cu
+6 cone0.917xcone0.928 AuB | faces 5 edges 13 {"Circle": 4, "Ellipse": 2, "Line": 4, "Nurbs": 3} vol 2.4943301 pad 8.7e-13 mesh 2.4881 step ERR IMP Topology { id: 732, what: "internal: a built carrier that does not reverse" }
+6 cone0.917xcone0.928 BuA | faces 5 edges 13 {"Circle": 4, "Ellipse": 2, "Line": 4, "Nurbs": 3} vol 2.4943301 pad 2.3e-12
+6 cone0.917xcone0.928 AnB | faces 4 edges 8 {"Circle": 2, "Ellipse": 2, "Line": 1, "Nurbs": 3} vol 0.2698367 pad 8.5e-13 mesh 0.2685 step ERR IMP Topology { id: 400, what: "internal: a built carrier that does not reverse" }
+6 cone0.917xcone0.928 BnA | faces 4 edges 8 {"Circle": 2, "Ellipse": 2, "Line": 1, "Nurbs": 3} vol 0.2698367 pad 8.5e-13
+6 cone0.917xcone0.928 A-B | faces 4 edges 10 {"Circle": 3, "Ellipse": 2, "Line": 2, "Nurbs": 3} vol 1.3772455 pad 8.6e-13 mesh 1.3741 step ERR IMP Topology { id: 732, what: "internal: a built carrier that does not reverse" }
+6 cone0.917xcone0.928 B-A | faces 5 edges 11 {"Circle": 3, "Ellipse": 2, "Line": 3, "Nurbs": 3} vol 0.8472479 pad 2.3e-12
+6 cone0.917xcone0.928 (A-B)u(AnB) | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(6v5), face: FaceKey(1v7), face_of: B, why: Tangency }

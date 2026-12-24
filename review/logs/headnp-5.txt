@@ -1,0 +1,11 @@
+5 rod0.559xcone0.968 AuB | faces 5 edges 9 {"Circle": 3, "Ellipse": 2, "Line": 2, "Nurbs": 2} vol 3.6790351 pad 2.0e-6 mesh 3.6685 step ERR IMP Topology { id: 2483, what: "a sphere or cone face whose boundary's winding about the surface axis its own geometry cannot state through the chart inverse, so whether 
+5 rod0.559xcone0.968 BuA | faces 5 edges 9 {"Circle": 3, "Ellipse": 2, "Line": 2, "Nurbs": 2} vol 3.6790351 pad 2.0e-6
+5 rod0.559xcone0.968 AnB | faces 3 edges 5 {"Circle": 1, "Ellipse": 1, "Line": 1, "Nurbs": 2} vol 1.0317113 pad 9.4e-7 mesh 1.0294 step ERR IMP Topology { id: 2443, what: "a sphere or cone face whose boundary's winding about the surface axis its own geometry cannot state through the chart inverse, so whether 
+5 rod0.559xcone0.968 BnA | faces 3 edges 5 {"Circle": 1, "Ellipse": 1, "Line": 1, "Nurbs": 2} vol 1.0317113 pad 9.4e-7
+5 rod0.559xcone0.968 A-B | faces 5 edges 11 {"Circle": 3, "Ellipse": 2, "Line": 3, "Nurbs": 3} vol 2.0197761 pad 2.0e-6 mesh 2.0135 step ERR IMP Topology { id: 3699, what: "a sphere or cone face whose boundary's winding about the surface axis its own geometry cannot state through the chart inverse, so whether 
+5 rod0.559xcone0.968 B-A | faces 3 edges 3 {"Circle": 1, "Ellipse": 1, "Nurbs": 1} vol 0.6275477 pad 9.4e-7
+5 rod0.559xcone0.968 (A-B)u(AnB) | REFUSED PointSplitCarrierUnsupported { operand: B, edge: EdgeKey(12v1) }
+5 rod0.559xcone0.968 (AnB)u(A-B) | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(12v1), face: FaceKey(1v5), face_of: B, why: Tangency }
+5 rod0.559xcone0.968 (AuB)-B | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(15v1), face: FaceKey(2v1), face_of: B, why: Tangency }
+5 rod0.559xcone0.968 (AuB)nA | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(15v1), face: FaceKey(3v1), face_of: B, why: Tangency }
+5 rod0.559xcone0.968 (AuB)-box | REFUSED GermSectionOpenConic { a_face: FaceKey(1v5), a_kind: Cone, b_face: FaceKey(6v1), b_kind: Plane, conic: Hyperbola }

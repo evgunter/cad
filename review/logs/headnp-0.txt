@@ -1,0 +1,3 @@
+0 ball0.816xrod0.605 AuB | faces 4 edges 5 {"Circle": 3, "Line": 1, "Periodic": 1} vol 4.0402604 pad 1.1e-9 mesh 4.0271 step ERR IMP Topology { id: 1630, what: "a curved ADVANCED_FACE with more than one bound that is not a recognized periodic band — an interior ring on a curved patch (a promoted cu
+0 ball0.816xrod0.605 BuA | faces 4 edges 5 {"Circle": 3, "Line": 1, "Periodic": 1} vol 4.0402604 pad 7.6e-10
+0 ball0.816xrod0.605 AnB | faces 2 edges 2 {"Circle": 1, "Periodic": 1} vol 0.7852466 pad 1.1e-9 mesh 0.7820 step ERR IMP Adoption { id: 1571, attempts: [AdoptionAttempt { candidate: Intersection, refusal: DescriptionUncertified { edge: Keyed(EdgeKey(2v1)), error: ResidualExceeded { chec
