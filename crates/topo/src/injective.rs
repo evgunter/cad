@@ -19027,7 +19027,7 @@ fn present_cut_corner<'a>(
 /// across a separator: a plane through the line holds every point of the
 /// line, so it sees nothing of a corner standing off `V` along it. The
 /// curve starts within ε of that corner in its turn ([`leaves_line`]), so it
-/// may start more than ε from the line's end, though never 2ε.
+/// may start more than ε from the line's end, though never past 2ε.
 ///
 /// **What is conceded is that corner's error**, as a corner at a listed
 /// vertex is (the module docs). Two certified faces may share points past
@@ -27036,7 +27036,8 @@ fn heading(p: &Presented<'_>, q: Point3<f64>) -> Option<Vec3<f64>> {
 /// two clips, a chart rectangle's corner at a vertex ([`rect_corners`]),
 /// one piece of a plane's two-line corner, one piece of a corner cut in
 /// two ([`present_cut`]), a presentation read at its corner alone
-/// ([`Presented::at_its_corner`]), a pointed cone under a half turn, or a plane's line corner at the end of its reach along the line
+/// ([`Presented::at_its_corner`]), a pointed cone under a half turn, or a
+/// plane's line corner at the end of its reach along the line
 /// or cut there ([`present_plane_corner`])): each leaves
 /// the vertex into the cone of its two corner axes, `a₁, a₂` and
 /// `b₁, b₂`, read over its rectangle ([`Presented::corner_axes`]). A
