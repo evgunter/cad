@@ -18150,7 +18150,7 @@ enum Uncut {
     OneRay,
     /// The curve's piece has its corner more than ε from the shared line's
     /// end, or not decided within it.
-    Apart,
+    StartsOffTheLine,
     /// A quadrant is not presented over this cell: it holds more of the
     /// face's boundary than the corner, or an edge bends out of its
     /// quadrant here. A smaller cell about the corner, at this chart point,
@@ -18265,7 +18265,7 @@ fn present_cut_on_an_edge<'a>(
     // A plane's chart is an isometry: the chart distance is metres.
     let slid = [0, 1].map(|k| f.corner[k] - e.corner[k]);
     if !one_vertex((slid[0].powi(2) + slid[1].powi(2)).sqrt(), band) {
-        return Err(Uncut::Apart);
+        return Err(Uncut::StartsOffTheLine);
     }
     let walls = [e.wall, f.wall];
     let mut own = e.half(piece, v, walls, ray, band)?;
