@@ -219,22 +219,20 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     /// `u` along the carrier, on both sides of it ([`Arcs::Around`]) or on
     /// one ([`Arcs::Toward`]): over the
     /// parameters `reach` at the carrier's least speed covers
-    /// ([`geom::carrier_speed::speed_range`], the whole carrier's, since
+    /// ([`geom::carrier_speed::param_reach`], the whole carrier's, since
     /// `u` need not lie on the span), read by
     /// [`geom::carrier_speed::curvature_hi_over`], so a spline's crease
     /// costs only the windows that may hold it. One side is the arcs of a
     /// window held at a span end, which all lie on the span's side of the
     /// end; a crease exactly at `u` is clear of that run
     /// ([`geom::NurbsCurve3::accel_upper_bound_over`]), so a window held at
-    /// a creased end reads the curvature of its own side. A least speed
-    /// not above zero covers every parameter, and reads the whole
-    /// carrier's bound.
+    /// a creased end reads the curvature of its own side. Where no
+    /// parameter is known to cover it ([`geom::carrier_speed::param_reach`]),
+    /// the whole carrier's bound.
     fn curvature_near(&self, u: T, reach: T, arcs: Arcs) -> T {
-        let lo = geom::carrier_speed::speed_range(self.curve()).0.get();
-        let width = reach / lo.max(T::zero());
-        if !geom_core::is_finite_length(width) {
+        let Some(width) = geom::carrier_speed::param_reach(self.curve(), reach) else {
             return self.curvature;
-        }
+        };
         let run = match arcs {
             Arcs::Around => (u - width, u + width),
             Arcs::Toward(ParamSide::Above) => (u, u + width),

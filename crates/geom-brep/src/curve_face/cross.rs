@@ -1288,13 +1288,12 @@ impl<T: Decide> Walked<T> {
     }
 
     /// **The windows, each the band's escalation wider than where its
-    /// meetings lie** ([`super::escalation_reach`]): a method's window
+    /// meetings lie** ([`super::widened`]): a method's window
     /// holds its unread meetings and no more.
     fn widened(&self, span: &Span<'_, T>, band: Band) -> impl Iterator<Item = ((T, T), MeetFault)> {
-        let reach = super::escalation_reach(span, band);
         self.windows
             .iter()
-            .map(move |&((lo, hi), fault, _)| ((lo - reach, hi + reach), fault))
+            .map(move |&(window, fault, _)| (super::widened(span, window, band), fault))
     }
 
     /// **The located roots whose slack misses the span**, taken out of
@@ -1303,11 +1302,13 @@ impl<T: Decide> Walked<T> {
     /// root a run on the surface joins to that end, the end's meeting. Every
     /// other window stays as the walk made it.
     fn past_ends(mut self, span: &Span<'_, T>, band: Band) -> (Self, Vec<PastEnd<T>>) {
-        let reach = super::escalation_reach(span, band);
         let mut past = Vec::new();
         self.windows
-            .retain(|&((lo, hi), fault, located)| match located {
-                Some(root) if super::on_span(span, (lo - reach, hi + reach), band).is_empty() => {
+            .retain(|&(window, fault, located)| match located {
+                Some(root)
+                    if super::on_span(span, super::widened(span, window, band), band)
+                        .is_empty() =>
+                {
                     past.push((root, fault));
                     false
                 }
@@ -1653,6 +1654,24 @@ pub(super) fn finish_tracked<T: Decide>(
             meetings: meetings.into_iter().map(|(meeting, _)| meeting).collect(),
         });
     }
+    let Some(reach) = super::escalation_reach(span, band) else {
+        // No gap along the span meters, so the windows are one, the whole
+        // span, and no meeting stands outside it.
+        let window = super::ascending(span.params());
+        let why = windows
+            .iter()
+            .map(|(w, _)| w.why)
+            .find(|why| why.fault().is_some())
+            .unwrap_or(windows[0].0.why);
+        return Err((
+            CrossRefusal {
+                found: Vec::new(),
+                windows: vec![Undecided { window, why }],
+                beside_ends: Vec::new(),
+            },
+            vec![None],
+        ));
+    };
     let speed = span.speeds().0.get();
     let mut found = Vec::with_capacity(meetings.len());
     for (meeting, t) in meetings {
@@ -1664,7 +1683,6 @@ pub(super) fn finish_tracked<T: Decide>(
             Some(k) => {
                 let (w, source) = &mut windows[k];
                 let (lo, hi) = w.window;
-                let reach = super::escalation_reach(span, band);
                 let (t0, t1) = super::ascending(span.params());
                 w.window = ((t - reach).max(t0).min(lo), (t + reach).min(t1).max(hi));
                 *source = None;
@@ -2011,7 +2029,7 @@ pub(super) fn place_past<T: Decide>(
     let (t0, t1) = span.params();
     let mid = geom::mid_param(t0, t1);
     let period = carrier.period();
-    let reach = super::escalation_reach(span, band);
+    let widened = |window: (T, T)| super::widened(span, window, band);
     let mut inside: Vec<Item<T>> = Vec::new();
     let mut refused = Vec::new();
     let mut end_roots = Vec::new();
@@ -2048,7 +2066,7 @@ pub(super) fn place_past<T: Decide>(
                         let a = span.on_turn(t);
                         for (end, (lo, hi)) in windows {
                             let by = on_copy(lo, a) - lo;
-                            beside.push((end, (lo + by - reach, hi + by + reach), fault));
+                            beside.push((end, widened((lo + by, hi + by)), fault));
                         }
                         continue;
                     }
@@ -2088,16 +2106,16 @@ pub(super) fn place_past<T: Decide>(
                 // Named on the turn from the start, as the end rule reads it;
                 // an unjoined root's window reaches over its run to the end.
                 let a = span.on_turn(t);
-                let (lo, hi) = (on_copy(lo, a) - reach, on_copy(hi, a) + reach);
+                let (lo, hi) = (on_copy(lo, a), on_copy(hi, a));
                 let (lo, hi) = match why {
                     PlaceWhy::Unjoined(_, (r0, r1)) => {
                         // Ascending by `Unjoined`'s contract.
                         let by = on_copy(r0, a) - r0;
-                        (lo.min(r0 + by - reach), hi.max(r1 + by + reach))
+                        (lo.min(r0 + by), hi.max(r1 + by))
                     }
                     _ => (lo, hi),
                 };
-                refused.push(((lo, hi), why));
+                refused.push((widened((lo, hi)), why));
             }
         }
     }

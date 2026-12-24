@@ -1826,8 +1826,8 @@ fn certified_speed(c: &NurbsCurve3<f64>) -> f64 {
 /// - a reading in the band escalates (the outer `Err`);
 /// - a window over the whole carrier that the composite reads as
 ///   unsettled tangency is a carrier lying in the plane, or within the
-///   band of it everywhere: no root along it
-///   ([`CornerVerdict::Unsupported`]);
+///   band of it everywhere, or one with no least speed that touches it
+///   somewhere: no root along it ([`CornerVerdict::Unsupported`]);
 /// - any other unread stretch away from the ends is
 ///   [`CornerVerdict::Unread`];
 /// - a window at an end that the end rule left over one root a search
@@ -1889,7 +1889,7 @@ pub(crate) fn plane_spline_root(
                 fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
                 ..
             } => Ok(Err(CornerVerdict::Unsupported {
-                what: "the edge lies within the band of the moved plane along its whole carrier",
+                what: "the edge is not told apart from the moved plane along its whole carrier",
             })),
             why => by_kind(why),
         };

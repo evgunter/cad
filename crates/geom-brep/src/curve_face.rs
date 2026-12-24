@@ -495,10 +495,23 @@ pub fn ascending<T: geom_core::Real>((t0, t1): (T, T)) -> (T, T) {
 }
 
 /// **The band's escalation along the span**: `Kε` as the span's own
-/// parameter, at its least speed. The one widening a window takes, so a
-/// run past it by a gap in the zero band misses every meeting it holds.
-pub(crate) fn escalation_reach<T: Decide>(span: &Span<'_, T>, band: Band) -> T {
-    band.escalate_width().at::<T>() / span.speeds().0.get()
+/// parameter, at its least speed ([`geom::carrier_speed::param_reach`]).
+/// The one widening a window takes, so a run past it by a gap in the zero
+/// band misses every meeting it holds. `None` where the carrier's least
+/// speed is not shown positive: no parameter step is then known to be
+/// `Kε` long, no gap between parameters meters, and every window is the
+/// whole span.
+pub(crate) fn escalation_reach<T: Decide>(span: &Span<'_, T>, band: Band) -> Option<T> {
+    geom::carrier_speed::param_reach(span.carrier(), band.escalate_width().at::<T>())
+}
+
+/// **The window `(lo, hi)` widened by the band's escalation**
+/// ([`escalation_reach`]), or the whole span where there is none.
+pub(crate) fn widened<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Band) -> (T, T) {
+    escalation_reach(span, band).map_or_else(
+        || ascending(span.params()),
+        |reach| (lo - reach, hi + reach),
+    )
 }
 
 /// **Where a window meets the span** (W3), the one reading of it: each
@@ -512,11 +525,14 @@ pub(crate) fn escalation_reach<T: Decide>(span: &Span<'_, T>, band: Band) -> T {
 /// stands past it by a gap of zero or more (`WindowRead::Gap`, at the
 /// span's least speed: the window is the escalation wider than its
 /// meetings); a gap in band keeps it, as that end's escalation on the
-/// span. A window a period or wider is the whole span.
+/// span. A window a period or wider is the whole span, and so is every
+/// window where the span has no escalation ([`escalation_reach`]).
 pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Band) -> Vec<(T, T)> {
     let (t0, t1) = ascending(span.params());
+    let Some(reach) = escalation_reach(span, band) else {
+        return vec![(t0, t1)];
+    };
     let speed = span.speeds().0.get();
-    let reach = escalation_reach(span, band);
     let held = |(lo, hi): (T, T)| {
         let (a, b) = (lo.max(t0), hi.min(t1));
         let before = (t0, (t0 + reach).min(t1));

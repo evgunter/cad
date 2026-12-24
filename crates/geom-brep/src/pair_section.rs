@@ -4351,7 +4351,7 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
-        use geom::carrier_speed::{curvature_hi_over, speed_range};
+        use geom::carrier_speed::{curvature_hi, curvature_hi_over, param_reach};
         let (t, reach) = self.polished(p, witness, band)?;
         use geom_core::SizedPass;
         use geom_core::k_stats::{
@@ -4361,16 +4361,18 @@ impl<T: Decide> CarriedComponent<T> {
         let off = p - at;
         let along = d1.dot(off) / d1.norm();
         let arc = band.escalate_width().at::<T>();
-        // The parameter run the arc spans at most: over the speed's inf,
-        // which over-states it, the side a curvature bound over it needs.
-        let w = arc / speed_range(&self.carrier).0.get();
+        // Over the parameter run the arc spans at most; where none is
+        // known to hold it, over the whole carrier.
+        let bend = param_reach(&self.carrier, arc).map_or_else(
+            || curvature_hi(&self.carrier),
+            |w| curvature_hi_over(&self.carrier, (t - w, t + w)),
+        );
         // Raised to the least positive normal it is still a bound on the
         // curvature, and its reciprocal a finite radius at every scalar: a
         // straight carrier's `κ = 0` is a radius past any reach, where
         // `1 / [0, 0]` (or `1 / [0, k]`) is no enclosure at `Interval`. A
         // refused bound stays refused.
-        let kappa =
-            curvature_hi_over(&self.carrier, (t - w, t + w)).max(T::from_f64(f64::MIN_POSITIVE));
+        let kappa = bend.max(T::from_f64(f64::MIN_POSITIVE));
         let r = off.norm() + arc;
         let (decided, record) = detached(|| {
             // The curvature radius less the site's reach, a length.

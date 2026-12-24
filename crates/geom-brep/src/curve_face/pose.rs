@@ -1994,9 +1994,14 @@ fn line_cone<T: ScalarLanes>(
         ConeRead::ApexUndecided { at, reach, why } => {
             // A line along a generator has no quadratic: its spread is no
             // length, and its window the whole span.
-            let reach = reach + super::escalation_reach(span, band);
             let window = geom_core::is_finite_length(reach)
-                .then(|| local(span, (at - reach, at + reach), band))
+                .then(|| {
+                    local(
+                        span,
+                        super::widened(span, (at - reach, at + reach), band),
+                        band,
+                    )
+                })
                 .flatten();
             return Err(Refused { why, window });
         }
