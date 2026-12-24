@@ -42,3 +42,9 @@ over the plane and is a piece of its own.
 past the band, and the arc is within the band wherever it is on the other
 side. What that does to the join where the arc's piece starts at the
 vertex and not at the second meeting was not looked at.
+
+**How often.** The second review of PR 10639 (2026-12-24) counted this
+refusal in 1,710 of 25,274 cuts of its grid at 1e-9. Most were failures of
+the join before it, on bored plates cut 1e-6 to 1e-5 rad off the bore's
+wall. No cut that landed was lost to it, but a user who turns a cut plane
+near a bore meets it often.

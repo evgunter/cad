@@ -172,6 +172,8 @@ mod a_keel_on_a_bores_ruling;
 mod a_keel_ring_in_an_elliptic_section;
 #[path = "a_keel_tree_in_the_plane.rs"]
 mod a_keel_tree_in_the_plane;
+#[path = "a_lean_along_a_short_bore_leaves_no_wall_on_the_plane.rs"]
+mod a_lean_along_a_short_bore_leaves_no_wall_on_the_plane;
 #[path = "a_line_contact_band_is_minted_whatever_its_seams.rs"]
 mod a_line_contact_band_is_minted_whatever_its_seams;
 #[path = "a_line_contact_between_pieces_of_unequal_length_builds.rs"]
@@ -238,12 +240,6 @@ mod a_plane_holding_a_conic_tangent_at_a_vertex;
 mod a_plane_moved_to_a_cone_apex;
 #[path = "a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size.rs"]
 mod a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size;
-#[path = "a_lean_along_a_short_bore_leaves_no_wall_on_the_plane.rs"]
-mod a_lean_along_a_short_bore_leaves_no_wall_on_the_plane;
-#[path = "a_wall_ending_in_band_past_the_vertex_is_known_there.rs"]
-mod a_wall_ending_in_band_past_the_vertex_is_known_there;
-#[path = "a_wall_with_a_short_and_a_long_ruling.rs"]
-mod a_wall_with_a_short_and_a_long_ruling;
 #[path = "a_plane_off_a_long_bores_far_end_leaves_no_edge.rs"]
 mod a_plane_off_a_long_bores_far_end_leaves_no_edge;
 #[path = "a_plane_through_a_cones_apex.rs"]
@@ -382,10 +378,14 @@ mod a_vertex_piercing_a_lens_wall;
 mod a_wall_against_itself_at_its_collapsed_side;
 #[path = "a_wall_beside_a_pinched_cap.rs"]
 mod a_wall_beside_a_pinched_cap;
+#[path = "a_wall_ending_in_band_past_the_vertex_is_known_there.rs"]
+mod a_wall_ending_in_band_past_the_vertex_is_known_there;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
 mod a_wall_seam_takes_the_column_it_lies_on;
+#[path = "a_wall_with_a_short_and_a_long_ruling.rs"]
+mod a_wall_with_a_short_and_a_long_ruling;
 #[path = "a_wrap_tip_reads_its_full_turn_in_the_boolean.rs"]
 mod a_wrap_tip_reads_its_full_turn_in_the_boolean;
 #[path = "a_wrap_tip_sits_on_its_faces_chart_singularity.rs"]

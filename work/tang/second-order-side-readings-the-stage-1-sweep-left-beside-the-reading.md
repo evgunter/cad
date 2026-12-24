@@ -1,7 +1,7 @@
 ---
 id: second-order-side-readings-the-stage-1-sweep-left-beside-the-reading
 kind: issue
-title: bends_into_material, tangent_sector_osculation and slit's wall-against-floor descent read a second-order side beside bound_side
+title: slit's wall-against-floor descent and tangent_relative_side read a second-order side beside bound_side
 status: open
 opened: 2026-11-01
 priority: P2

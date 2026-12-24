@@ -58,6 +58,13 @@ fn a_cut_along_a_narrow_coves_edge_is_a_knife_edge() {
         topo::split(&body, &plane, tol)
     };
     let bowed = tol.eps() < 1e-6;
+    if !bowed {
+        test_utils::vacuity::clause_not_asked(
+            "a cut along a narrow cove's edge",
+            "it is a knife edge",
+            "the cove's wall bows under the band off its chord at this ε",
+        );
+    }
     for side in [1.0, -1.0].into_iter().filter(|_| bowed) {
         let got = cut(1e3 * tol.eps(), side);
         assert!(

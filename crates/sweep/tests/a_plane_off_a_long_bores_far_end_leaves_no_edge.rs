@@ -21,6 +21,10 @@ use geom_core::{Point2, Point3, Tol, Vec3};
 fn a_plane_off_a_long_bores_far_end_leaves_no_edge_on_its_wall() {
     let tol = Tol::witness();
     if tol.eps() != 1e-9 {
+        test_utils::vacuity::stood_down(
+            "the plane off a long bore's far end",
+            "the cut stands, asked at 1e-9 alone (module docs)",
+        );
         return;
     }
     let (r, l) = (0.01, 1.0);
@@ -60,8 +64,10 @@ fn a_plane_off_a_long_bores_far_end_leaves_no_edge_on_its_wall() {
 fn a_lean_along_a_bore_is_read_over_its_length() {
     let tol = Tol::witness();
     if tol.eps() < 1e-9 {
-        // The join refuses the section, an ellipse 1e10 times as long as
-        // the bore is wide.
+        test_utils::vacuity::stood_down(
+            "a lean along a bore",
+            "the cut stands: the join refuses its section, an ellipse 1e10 times as long as wide",
+        );
         return;
     }
     let (r, l) = (1e-3, 0.1);
@@ -117,7 +123,10 @@ fn a_lean_along_a_bores_last_ruling_is_read_at_its_far_end() {
     const TURN: f64 = 2.0;
     let tol = Tol::witness();
     if tol.eps() < 1e-9 {
-        // The join refuses the section, as above.
+        test_utils::vacuity::stood_down(
+            "a lean along a bore's last ruling",
+            "the cut stands: the join refuses its section, an ellipse 1e10 times as long as wide",
+        );
         return;
     }
     let (r, l) = (1e-3, 0.1);

@@ -967,8 +967,8 @@ fn a_concave_wall_beside_a_convex_one_refuses_its_knife_edge() {
 ///   material's side, both faces beside the edge are on that side over
 ///   their regions, and the bar lands whole there;
 /// - tilted into the bar, the flat stands across and the plane cuts the
-///   bar along it: a sliver `2Kε` thick at its far end, which the split
-///   parts or refuses, and never lands whole.
+///   bar along it: a sliver under the flat, past `2Kε` thick at its far
+///   end, and the rest.
 ///
 /// At every ε row.
 #[test]
@@ -1007,7 +1007,24 @@ fn a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_goes_by_the_flat() {
                         format!("{got:?}")
                     );
                 } else {
-                    assert!(whole.is_none(), "{label}: the plane cuts the bar");
+                    let cut = got.unwrap_or_else(|e| panic!("{label}: the plane cuts it: {e:?}"));
+                    let (sliver, rest) = if s > 0.0 {
+                        (&cut.above, &cut.below)
+                    } else {
+                        (&cut.below, &cut.above)
+                    };
+                    let [sliver, rest] =
+                        [sliver, rest].map(|part| volume(&label, part).expect("two parts"));
+                    // A triangle on the flat, `l·sin θ` high.
+                    let thin = 0.5 * l * l * f * eps;
+                    assert!(
+                        (sliver / thin - 1.0).abs() < 1e-3,
+                        "{label}: the sliver {sliver:e} against {thin:e}"
+                    );
+                    assert!(
+                        close(Some(sliver + rest), Some(want)),
+                        "{label}: {sliver:e} and {rest} against {want}"
+                    );
                 }
             }
         }
@@ -1048,6 +1065,11 @@ fn a_plane_leaning_off_a_bores_wall_leaves_no_edge_on_it() {
         let by = plane((r, 0.0), (1.0, lean));
         topo::split_reduce(&washer, &by, tol).unwrap_or_else(|e| panic!("{label}: {e:?}"));
         if tol.eps() < 1e-9 {
+            test_utils::vacuity::clause_not_asked(
+                "a plane leaning off a bore's wall",
+                "both parts stand",
+                "the section, up to 1e8 times as long as wide, does not close at the join",
+            );
             continue;
         }
         let got = split(&washer, &by, tol).unwrap_or_else(|e| panic!("{label}: {e:?}"));

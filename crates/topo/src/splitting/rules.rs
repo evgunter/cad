@@ -949,6 +949,34 @@ mod tests {
         assert_eq!(alone.ok(), Some(A), "the face within is on its side");
     }
 
+    /// **A face whose side of the plane is in band is on neither side.** The
+    /// cube's corner against the plane that leans off its face `x = 0` into
+    /// the cube along `y` by five times the band's zero over an edge: the
+    /// face `z = 0` reaches across by that much, and refuses on its own
+    /// claim's reading.
+    #[test]
+    fn a_face_whose_side_is_in_band_takes_no_side() {
+        let (body, star) = corner_star();
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let faces = corner_faces(&body, &star, &corner_plane((1.0, -5e-9, 0.0)), band);
+        let across = (0..3)
+            .find(|&k| star.sectors[k].at.tangent().z != 0.0)
+            .expect("the corner has a face square to z");
+        let got = neighbours_side(&star, &[across], (&faces, &[O; 3]), A);
+        let Err(SplitReduceError::SliverSector {
+            reading: SectorReading::Escalated(diag),
+            ..
+        }) = got
+        else {
+            panic!("{got:?}")
+        };
+        let geom_core::ErrorTextReading::Value(m) = diag.margin.diagnostic_f64_for_error_text()
+        else {
+            panic!("a point margin: {diag:?}");
+        };
+        assert!((m.abs() - 5e-9).abs() < 1e-12, "{diag:?}");
+    }
+
     /// **Two faces in the plane that hold their material on both sides of
     /// it disagree**, and the split refuses rather than let the later one
     /// win: a flat tetrahedron a tenth of the band's zero high, against the
