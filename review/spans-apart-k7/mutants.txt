@@ -1,0 +1,78 @@
+MUT 1: test result: FAILED. 396 passed; 6 failed; 1 ignored; 0 meas
+    spans_apart_rows::a_bound_that_certifies_nothing_takes_no_other_with_it ... FAILED
+    spans_apart_rows::each_kind_of_direction_parts_a_pair_the_other_does_not ... FAILED
+    spans_apart_rows::ellipses_apart_off_their_near_touch_have_no_meeting ... FAILED
+    spans_apart_rows::spans_apart_on_carriers_in_the_gap_have_no_meeting ... FAILED
+    spans_apart_rows::the_stage_answers_from_the_escalation_up ... FAILED
+    thin_far_rows::a_thin_far_ellipses_level_reads_no_definite_verdict_against_the_truth ... FAILED
+MUT 2: test result: FAILED. 401 passed; 1 failed; 1 ignored; 0 meas
+    spans_apart_rows::spans_apart_on_one_curve_are_read_on_one_curve ... FAILED
+MUT 3: test result: ok. 402 passed; 0 failed; 1 ignored; 0 measured
+MUT 4: test result: FAILED. 396 passed; 6 failed; 1 ignored; 0 meas
+    far_graze_rows::a_line_grazing_a_far_centred_conic_is_read_wrong_nowhere_past_the_touchs_placement ... FAILED
+    order_rows::a_near_miss_in_the_gap_beside_no_meeting_escalates ... FAILED
+    order_rows::the_needle_turned_about_its_normal_reads_no_meeting_on_its_spans ... FAILED
+    spans_apart_rows::a_bound_is_charged_what_its_carriers_terms_round_by ... FAILED
+    spans_apart_rows::no_bound_is_past_the_distance_of_two_points_on_the_spans ... FAILED
+    thin_far_rows::a_thin_far_ellipses_level_reads_no_definite_verdict_against_the_truth ... FAILED
+MUT 5: test result: FAILED. 400 passed; 2 failed; 1 ignored; 0 meas
+    far_graze_rows::a_line_grazing_a_far_centred_conic_is_read_wrong_nowhere_past_the_touchs_placement ... FAILED
+    spans_apart_rows::a_bound_is_charged_what_its_carriers_terms_round_by ... FAILED
+MUT 6: test result: FAILED. 399 passed; 3 failed; 1 ignored; 0 meas
+    spans_apart_rows::a_bound_is_charged_what_its_carriers_terms_round_by ... FAILED
+    spans_apart_rows::spans_apart_on_carriers_in_the_gap_have_no_meeting ... FAILED
+    spans_apart_rows::the_stage_answers_from_the_escalation_up ... FAILED
+MUT 7: test result: FAILED. 401 passed; 1 failed; 1 ignored; 0 meas
+    spans_apart_rows::each_kind_of_direction_parts_a_pair_the_other_does_not ... FAILED
+MUT 8: test result: FAILED. 401 passed; 1 failed; 1 ignored; 0 meas
+    spans_apart_rows::each_kind_of_direction_parts_a_pair_the_other_does_not ... FAILED
+MUT 9: test result: FAILED. 389 passed; 13 failed; 1 ignored; 0 mea
+    lever_rows::a_segment_over_a_short_arcs_far_side_meets_it_at_its_middle ... FAILED
+    meet_rows::a_segment_across_a_thin_ellipses_vertex_meets_it_at_a_root ... FAILED
+    meet_rows::a_segment_across_both_branches_of_an_ellipse_is_never_read_as_one_meeting ... FAILED
+    meet_rows::a_segment_over_an_arcs_far_side_in_the_escalation_band_is_never_no_meeting ... FAILED
+    meet_rows::a_segment_over_an_arcs_far_side_in_the_zero_band_is_never_no_meeting ... FAILED
+    meet_rows::a_segment_slanted_over_a_thin_ellipses_vertex_refuses_at_a_tight_band ... FAILED
+    meet_rows::a_touch_parted_about_its_roots_meets_at_both ... FAILED
+    order_rows::a_height_in_the_gap_beside_a_definite_gap_in_the_plane_reads_apart ... FAILED
+    order_rows::a_near_miss_in_the_gap_beside_no_meeting_escalates ... FAILED
+    pose::root_rows::a_root_no_reading_decided_at_an_angle_says_so ... FAILED
+    spans_apart_rows::ellipses_apart_off_their_near_touch_have_no_meeting ... FAILED
+    spans_apart_rows::spans_in_the_gap_escalate_on_the_carrier_readings_row ... FAILED
+    spans_apart_rows::the_stage_answers_from_the_escalation_up ... FAILED
+MUT 10: test result: ok. 402 passed; 0 failed; 1 ignored; 0 measured
+MUT 12: test result: FAILED. 397 passed; 5 failed; 1 ignored; 0 meas
+    order_rows::the_needle_turned_about_its_normal_reads_no_meeting_on_its_spans ... FAILED
+    spans_apart_rows::each_kind_of_direction_parts_a_pair_the_other_does_not ... FAILED
+    spans_apart_rows::ellipses_apart_off_their_near_touch_have_no_meeting ... FAILED
+    spans_apart_rows::spans_apart_on_carriers_in_the_gap_have_no_meeting ... FAILED
+    thin_far_rows::a_thin_far_ellipses_level_reads_no_definite_verdict_against_the_truth ... FAILED
+MUT 13: test result: ok. 402 passed; 0 failed; 1 ignored; 0 measured
+MUT 14: test result: ok. 402 passed; 0 failed; 1 ignored; 0 measured
+MUT 20: test result: FAILED. 386 passed; 17 failed; 1 ignored; 0 mea
+    arc_held_rows::two_thin_far_arc_held_ellipses_across_planes_meet ... FAILED
+    arc_held_rows::two_arc_held_ellipses_through_one_point_meet ... FAILED
+    meet_rows::a_crossing_before_an_end_is_met_though_the_carriers_cross_again ... FAILED
+    meet_rows::a_fillet_joint_between_two_ellipses_is_read_by_its_window ... FAILED
+    meet_rows::an_ellipse_arc_ending_just_short_of_a_pass_does_not_meet ... FAILED
+    meet_rows::ellipse_arcs_back_to_back_past_the_band_do_not_meet ... FAILED
+    order_rows::conics_tangent_at_a_shared_end_meet_once_in_either_order ... FAILED
+    order_rows::a_heights_extreme_in_the_gap_beside_no_meeting_reads_apart ... FAILED
+    order_rows::the_needle_far_from_the_origin_reads_as_at_it ... FAILED
+    order_rows::the_needle_tilted_about_its_cross_reads_no_meeting_where_the_window_is_off ... FAILED
+    order_rows::the_needle_tilted_about_its_tangent_reads_no_meeting_where_the_window_is_off ... FAILED
+    order_rows::the_needle_tilted_further_about_its_cross_reads_no_meeting_where_the_window_is_off ... FAILED
+    order_rows::thin_ellipses_tangent_at_a_vertex_meet_once_on_the_local_distance ... FAILED
+    order_rows::the_needle_spun_about_its_shared_end_reads_one_answer_in_either_order ... FAILED
+    order_rows::the_needle_tilted_on_a_half_decade_grid_reads_its_oracle_in_either_order ... FAILED
+    review_k7_bounds::review_k7_a_stage_that_does_not_answer_leaves_nothing_on_the_log ... FAILED
+    thin_far_rows::a_thin_far_ellipses_level_reads_no_definite_verdict_against_the_truth ... FAILED
+MUT 21: test result: FAILED. 398 passed; 5 failed; 1 ignored; 0 meas
+    arc_held_rows::a_circle_in_the_plane_crossing_the_arc_meets_it ... FAILED
+    arc_held_rows::a_small_ellipse_in_the_plane_crossing_the_arc_meets_it ... FAILED
+    arc_held_rows::two_arc_held_ellipses_through_one_point_meet ... FAILED
+    order_rows::a_height_in_the_gap_beside_a_definite_gap_in_the_plane_reads_apart ... FAILED
+    review_k7_bounds::review_k7_a_stage_that_does_not_answer_leaves_nothing_on_the_log ... FAILED
+MUT 22: test result: FAILED. 401 passed; 2 failed; 1 ignored; 0 meas
+    order_rows::a_height_in_the_gap_beside_a_definite_gap_in_the_plane_reads_apart ... FAILED
+    review_k7_bounds::review_k7_a_stage_that_does_not_answer_leaves_nothing_on_the_log ... FAILED

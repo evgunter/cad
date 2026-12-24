@@ -1599,6 +1599,10 @@ mod section_side_rows;
 #[cfg(test)]
 mod span_rows;
 #[cfg(test)]
+mod review_k7_bounds;
+#[cfg(test)]
+mod review_k7_probe;
+#[cfg(test)]
 mod spans_apart_rows;
 #[cfg(test)]
 mod stand_rows;

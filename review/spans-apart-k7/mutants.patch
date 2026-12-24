@@ -1,0 +1,127 @@
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index 77413f122..7d0194a88 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -1702,6 +1702,7 @@ fn route<T: Decide>(
+         (Ok(Sign::Positive | Sign::Negative), _) => Err(MeetFault::Unsettled(Unsettled::Meter {
+             row: EdgePairPose::Offset.erased(),
+         })),
++        (Err(gap), Offset::Height) if k7(22) => Err(MeetFault::Escalated(gap.erased())),
+         (Ok(Sign::Zero), _) | (Err(_), Offset::Height) => Ok(Route::Level),
+         (Err(gap), Offset::Distance) => Err(MeetFault::Escalated(gap.erased())),
+     }
+@@ -1861,7 +1862,7 @@ fn line_conic<T: geom::StoresFoot>(
+     let (arm, over) = span_reaches(a, b, mid);
+     let routed = match screened(den, height.abs(), &at, band) {
+         Some(clear) => clear,
+-        None if known.is_empty() && spans_apart((a, n), (b, n), band) => Route::Apart,
++        None if (k7(10) || known.is_empty()) && spans_apart((a, n), (b, n), band) => Route::Apart,
+         None => route(den, (height.abs(), Offset::Height), (arm, over), band)?,
+     };
+     match routed {
+@@ -2241,6 +2242,12 @@ impl<T: Decide> Over<T> {
+     }
+ }
+ 
++/// Review mutants (report branch only): `K7_MUT` names the one switched on.
++fn k7(n: u32) -> bool {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("K7_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == n
++}
++
+ /// **A carrier as a cover is measured about it**: a line or a circle
+ /// itself, `None` for an ellipse, which no cover reads a distance about
+ /// (`work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`).
+@@ -2277,26 +2284,30 @@ pub(super) fn some_apart_bound<T: geom::StoresFoot>(
+     };
+     // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
+     let charge = geom_core::rounding_charge(terms(a) + terms(b));
++    let charge = if k7(5) { T::zero() } else { charge };
+     let ranged = [(&ca, b), (&cb, a)]
+         .into_iter()
++        .filter(|_| !k7(6))
+         .filter_map(|(cover, other)| Some(cover.range_about(&about(other.carrier())?).0));
+-    let across = [(a, na), (b, nb)].into_iter().filter_map(|(s, n)| {
++    let across = [(a, na), (b, nb)].into_iter().filter(|_| !k7(7)).filter_map(|(s, n)| {
+         let mut ends = s.ends().map(|(_, q)| q);
+         Some(n.cross(ends.next()? - ends.next()?))
+     });
+     let held = |s: &Span<'_, T>, q: Point3<T>| {
+         let (t0, t1) = s.params();
+         let t = s.branch(foot(s, q, band));
++        if k7(3) { return s.carrier().eval(t); }
+         s.carrier().eval(t.max(t0.min(t1)).min(t0.max(t1)))
+     };
+     let beside = [(a, b), (b, a)]
+         .into_iter()
++        .filter(|_| !k7(8))
+         .flat_map(|(s, other)| s.ends().map(move |(_, q)| (q, other)))
+         .map(|(q, other)| held(other, q) - q);
+     let parted = across.chain(beside).map(|dir| {
+-        let dir = dir.normalize();
++        let dir = if k7(4) { dir } else { dir.normalize() };
+         let ((a0, a1), (b0, b1)) = (ca.range_along(dir), cb.range_along(dir));
+-        (b0 - a1).max(a0 - b1)
++        if k7(12) { (b0 - a1).min(a0 - b1) } else { (b0 - a1).max(a0 - b1) }
+     });
+     ranged.chain(parted).any(|gap| holds(gap - charge))
+ }
+@@ -2311,7 +2322,10 @@ fn spans_apart<T: geom::StoresFoot>(
+     b: (&Span<'_, T>, Vec3<T>),
+     band: Band,
+ ) -> bool {
++    if k7(1) { return false; }
+     some_apart_bound(a, b, band, |gap| {
++        if k7(9) { return decide(EdgePairPose::SpanClear, Margin::of(gap + T::from_f64(5.0 * band.zero())), band) == Ok(Sign::Positive); }
++        if k7(13) { return decide(EdgePairPose::SpanClear, Margin::of(gap), band) == Ok(Sign::Positive); }
+         first_road(Sign::Positive, || {
+             decide(EdgePairPose::SpanClear, Margin::of(gap), band)
+                 .map_err(geom_core::Escalation::erased)
+@@ -2325,6 +2339,8 @@ fn spans_apart<T: geom::StoresFoot>(
+ /// one curve that reading is taken again, on the log, and where it is not
+ /// the stage answers from its own bounds or the readings after it answer.
+ fn decides_one_curve<T: Decide>(ka: &dyn Conic<T>, kb: &dyn Conic<T>, band: Band) -> bool {
++    if k7(2) { return false; }
++    if k7(14) { return matches!(one_curve(ka, kb, band), Ok(true)); }
+     matches!(apart_from_the_log(|| one_curve(ka, kb, band)).0, Ok(true))
+ }
+ 
+@@ -2356,7 +2372,7 @@ fn conic_conic<T: geom::StoresFoot>(
+             return Ok(Pose::Apart);
+         }
+     }
+-    if known.is_empty()
++    if (k7(10) || known.is_empty())
+         && !decides_one_curve(&ka, &kb, band)
+         && spans_apart((a, ka.axis()), (b, kb.axis()), band)
+     {
+@@ -2407,6 +2423,7 @@ fn conic_conic<T: geom::StoresFoot>(
+         }
+         return transverse((a, &ka, &kb, b), &ha, arm, known, band);
+     };
++    if k7(21) { decide(EdgePairPose::Swing, Margin::of(slant), band).map_err(geom_core::decision::Escalation::erased)?; }
+     let oriented = |k: &dyn Conic<T>| k.axis() * (k.semi_axes().0 * k.semi_axes().1);
+     if one_curve(&ka, &kb, band)? {
+         let (foot_a, foot_b) = (|q| foot(a, q, band), |q| foot(b, q, band));
+@@ -2505,7 +2522,7 @@ fn transverse<T: geom::StoresFoot>(
+         .collect();
+     let near = |theta: T| {
+         let arc = band_arc(&h.h, h.level, theta, band);
+-        if window.holds_only((theta - arc, theta + arc), &joints, band) {
++        if !k7(20) && window.holds_only((theta - arc, theta + arc), &joints, band) {
+             return Ok(None);
+         }
+         let q = ka.point_at(theta);
+diff --git a/crates/geom-brep/src/curve_pair/thin_far_rows.rs b/crates/geom-brep/src/curve_pair/thin_far_rows.rs
+index 2031c3b60..ca429c4e6 100644
+--- a/crates/geom-brep/src/curve_pair/thin_far_rows.rs
++++ b/crates/geom-brep/src/curve_pair/thin_far_rows.rs
+@@ -77,7 +77,7 @@ fn a_thin_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
+                                         ("circle first", meet(&a, &b, band)),
+                                         ("ellipse first", meet(&b, &a, band)),
+                                     ] {
+-                                        let Ok(m) = got else { continue };
++                                        let Ok(m) = got else { println!("K7REF|{eps:e}|{centre:?}|{big}|{aspect:e}|{arc_held}|{theta}|{tilt}|{g}|{order}"); continue };
+                                         answered += 1;
+                                         let points = m.points.len();
+                                         let right = if tilt == 0.0 && g < 0.0 {
