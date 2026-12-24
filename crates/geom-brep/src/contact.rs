@@ -3686,6 +3686,36 @@ pub(crate) fn contact_over<T: Decide>(
     }
     let (read, recording) =
         geom_core::k_stats::detached(|| identity_over(faces, carrier, span, arms, band));
+    if arc {
+        let new = match &read {
+            None => "none".to_owned(),
+            Some(Err(_)) => "undecided".to_owned(),
+            Some(Ok(Contact::Crossing(k))) => format!("crossing {:?}", k.sign),
+            Some(Ok(Contact::Touching)) => "touching".to_owned(),
+            Some(Ok(Contact::Mixed { .. })) => "mixed".to_owned(),
+            Some(Ok(Contact::Crossings { .. })) => "crossings".to_owned(),
+        };
+        let (was, _) = geom_core::k_stats::detached(|| {
+            use crate::old_contact as old;
+            match old::contact_over(faces, carrier, span, arms, band) {
+                None => "none".to_owned(),
+                Some(Err(_)) => "undecided".to_owned(),
+                Some(Ok(old::Contact::Crossing(k))) => format!("crossing {:?}", k.sign),
+                Some(Ok(old::Contact::Touching)) => "touching".to_owned(),
+                Some(Ok(old::Contact::Mixed { .. })) => "mixed".to_owned(),
+                Some(Ok(old::Contact::Crossings { .. })) => "crossings".to_owned(),
+            }
+        });
+        // The old door hands back `none` where it decides nothing.
+        let shown = if new == "undecided" { "none" } else { &new };
+        let kind = if faces.iter().all(|f| f.0.spline_chart().is_some()) { "walls" } else { "plane" };
+        if shown != was {
+            panic!("ZZ-CLASS {kind} at {}: was {was}, now {new}; {:?}", T::NAME, read.as_ref().map(|r| r.as_ref().err()));
+        }
+        if std::option_env!("ZZ_COUNT") == Some(kind) || cfg!(zz_never) {
+            panic!("ZZ-COUNT {kind} {new}");
+        }
+    }
     let answers = match &read {
         None | Some(Err(_)) => false,
         Some(Ok(Contact::Crossing(_) | Contact::Crossings { .. })) => true,
