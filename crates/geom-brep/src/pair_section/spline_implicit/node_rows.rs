@@ -1410,6 +1410,28 @@ fn beside_a_side(
     (read, (ball, wall, r), (windows, arcs))
 }
 
+/// `carrier` over `span` is the whole lobe on `x > 0` of the figure eight
+/// [`beside_a_side`]'s ball (radius `r`) and wall meet in: each sample
+/// within ε of both, and the farthest at the lobe's tip, where `y` is
+/// zero, at `z = r/50.5`.
+fn is_the_figures_lobe(carrier: &geom::Curve3<f64>, (t0, t1): (f64, f64), r: f64) {
+    let eps = band().zero();
+    let mut far = 0.0_f64;
+    for k in 0..=4000 {
+        let q = carrier.eval(t0 + (t1 - t0) * f64::from(k) / 4000.0);
+        let on_ball = (q.distance(pt(0.0, 0.0, r)) - r).abs();
+        let on_wall = (q.z - (0.505 * q.x * q.x + 0.495 * q.y * q.y) / r).abs();
+        assert!(on_ball <= eps && on_wall <= eps, "off the pair at {q:?}");
+        far = far.max(q.x / r);
+    }
+    let z = 1.0_f64 / 50.5;
+    let tip = (z + 49.5 * z * z).sqrt();
+    assert!(
+        (far - tip).abs() <= 1e-6,
+        "the lobe's tip: {far}, not {tip}"
+    );
+}
+
 /// **A node nearer a side than its arcs' end spans is read, and its loop
 /// carried back to it** ([`beside_a_side`]): no box about the node that
 /// holds the loop's whole end span fits inside the wall, and the pair is
@@ -1420,6 +1442,11 @@ fn beside_a_side(
 /// whose margin is read, 189 where ε is 1e-8 of the ball's radius. Red
 /// where ε is 1e-10 of it against `φ` at a point read in intervals alone:
 /// the loop's start is then not placed.
+///
+/// The answer is the closed form's ([`is_the_figures_lobe`]): over the
+/// ball's radius the locus is `x² = z + 49.5z²`, `y² = z − 50.5z²`, a
+/// figure eight about the node. Its lobe on `x > 0` lies whole inside the
+/// wall, and the side cuts the other in two arcs.
 #[test]
 fn a_nearly_osculating_node_against_a_side_is_carried_to() {
     for share in [1e-8, 1e-9, 5e-10, 3e-10, 1e-10] {
@@ -1448,6 +1475,7 @@ fn a_nearly_osculating_node_against_a_side_is_carried_to() {
         };
         let rest = chord_at_rest(&loop_.carrier, loop_.span, (&ball, &wall), 0.2 * r);
         assert!(rest.is_ok(), "at {share:e} the loop: {:?}", rest.err());
+        is_the_figures_lobe(&loop_.carrier, loop_.span, r);
         for arc in sides {
             let (t0, t1) = arc.span;
             let tip = if arc.shape.nodes()[0].is_some() {
@@ -1796,7 +1824,7 @@ fn a_witness_is_read_in_an_arcs_own_window() {
     }
     let got = super::witness(
         &b,
-        net,
+        (net, crate::ssi::pose::Anchor::WORLD),
         super::Bracketed {
             surface: &plane,
             form: &form,
