@@ -395,6 +395,27 @@ pub fn quartic_sign_algebra(p: f64, q_hat: f64, s: f64) -> Option<[Expansion; 2]
     (disc.is_finite() && depth.is_finite()).then(|| [disc.compressed(), depth.compressed()])
 }
 
+/// **[`quartic_sign_algebra`]'s parts where its expansions do not hold
+/// every digit**: the same `Δ` and `D` at [`Dyadic`], which has no least
+/// magnitude, each read once at `f64` with its sign. A ray and a torus
+/// turned together by quarter turns pose a `q̂` of 1e-66 where the ray
+/// lies across the axis, and `q̂⁴` runs under the least subnormal. `None`
+/// where an input is not finite or a part overflows.
+#[must_use]
+pub fn quartic_sign_algebra_past(p: f64, q_hat: f64, s: f64) -> Option<[f64; 2]> {
+    let (p, q, s) = (Dyadic::of(p)?, Dyadic::of(q_hat)?, Dyadic::of(s)?);
+    let (p2, q2, s2) = (p.times(&p), q.times(&q), s.times(&s));
+    let term = |k: i64, x: Dyadic| Dyadic::int(k).times(&x);
+    let disc = term(256, s2.times(&s))
+        .minus(&term(128, p2.times(&s2)))
+        .plus(&term(144, p.times(&q2).times(&s)))
+        .minus(&term(27, q2.times(&q2)))
+        .plus(&term(16, p2.times(&p2).times(&s)))
+        .minus(&term(4, p2.times(&p).times(&q2)));
+    let depth = term(64, s).minus(&term(16, p2));
+    Some([read(&disc)?, read(&depth)?])
+}
+
 /// **[`harmonic_belly`]'s value where a double-double reading already
 /// holds it** (the filter before the expansions; `None` where it does
 /// not). `A`, `B`, `D` and `A² + B² − D²` are formed in double-double
@@ -514,6 +535,56 @@ pub fn harmonic_belly(
     squares.add_expansion(&d.times(&d).negated());
     let parts = [big_a, big_b, d];
     (squares.is_finite() && parts.iter().all(Expansion::is_finite)).then_some((squares, parts))
+}
+
+/// The `f64` beside `x` away from zero, within a step of it in the
+/// normal range: a value under the least subnormal keeps its sign. `None`
+/// past the greatest `f64`.
+fn read(x: &Dyadic) -> Option<f64> {
+    let (lo, hi) = x.bounds();
+    let far = if lo < 0.0 { lo } else { hi };
+    far.is_finite().then_some(far)
+}
+
+/// **[`harmonic_belly`]'s value where its expansions do not hold every
+/// digit**: the same `A`, `B`, `D` and `A² + B² − D²` at [`Dyadic`],
+/// which has no least magnitude, each read once at `f64`. A frame turned
+/// several times by quarter turns stores entries of `(6e-17)^k`, whose
+/// digits say nothing of its direction, and their products run under the
+/// least subnormal; the belly is as well read there as anywhere. `None`
+/// where an input is not finite or the denominator overflows.
+#[must_use]
+pub fn harmonic_belly_past(
+    curve: crate::StoredHarmonic<f64>,
+    o: [f64; 3],
+    n: [f64; 3],
+) -> Option<f64> {
+    let of = |v: [f64; 3]| -> Option<[Dyadic; 3]> {
+        Some([Dyadic::of(v[0])?, Dyadic::of(v[1])?, Dyadic::of(v[2])?])
+    };
+    let (at, w, u, o, n) = (
+        of(curve.at)?,
+        of(curve.axis)?,
+        of(curve.u_ref)?,
+        of(o)?,
+        of(n)?,
+    );
+    let (a, b) = (Dyadic::of(curve.semi.0)?, Dyadic::of(curve.semi.1)?);
+    let (c0, s0) = (Dyadic::of(curve.phase.0)?, Dyadic::of(curve.phase.1)?);
+    let big_a = a.times(&dot(&u, &n));
+    let big_b = b.times(&det3(&w, &u, &n));
+    let d = dot(&sub(&at, &o), &n)
+        .minus(&c0.times(&big_a))
+        .minus(&s0.times(&big_b));
+    let squares = big_a
+        .times(&big_a)
+        .plus(&big_b.times(&big_b))
+        .minus(&d.times(&d));
+    let rise = Dyadic::of(libm::hypot(read(&big_a)?, read(&big_b)?) + read(&d)?.abs())?;
+    if rise.is_zero() {
+        return Some(0.0);
+    }
+    Dyadic::ratio_bounds(&squares, &rise).map(|(lo, _)| lo)
 }
 
 /// **The exact determinant `p · (q × r)`** of three points' coordinates,
@@ -1189,11 +1260,12 @@ mod tests {
     /// in [`super::kept_exactly`], whose square alone is checked
     /// otherwise.
     #[test]
-    fn a_prefix_below_the_least_subnormal_poisons() {
+    fn a_prefix_below_the_least_subnormal_is_not_kept() {
         use crate::Real;
         let p = 3.0 * 2f64.powi(-270);
         assert!(super::quartic_sign_algebra(p, 0.0, 64.0).is_none());
-        assert!(f64::quartic_sign_algebra(p, 0.0, 64.0)[0].is_nan());
+        // `D = 64²` to its last bit, and `Δ` its leading `256·64³`.
+        assert_eq!(f64::quartic_sign_algebra(p, 0.0, 64.0)[1], 4096.0);
         let p = -3.0 * 2f64.powi(-270);
         assert!(super::quartic_sign_algebra(p, 2f64.powi(-60), 2f64.powi(200)).is_none());
         let fine = 3.0 * 2f64.powi(-600);
@@ -1227,24 +1299,32 @@ mod tests {
         assert!(!super::kept_exactly(curve, [0.0; 3], [0.0, 0.0, t]));
     }
 
-    /// **A quartic reading past the subnormals, or overflowing, is
-    /// poison**, and one exactly at the least subnormal is read.
+    /// **A quartic is read past the subnormals too, and only an overflow
+    /// is poison**: `256s³` and `−27q̂⁴` with a power of two under the
+    /// least subnormal keep their signs, and a coefficient of 1e-66, or of
+    /// the least subnormal, beside coefficients of size one leaves `Δ` and
+    /// `D` what they are without it. Red where a reading past the
+    /// expansions' range is poison.
     #[test]
-    fn a_quartic_reading_past_the_subnormals_is_poison() {
+    fn a_quartic_past_the_subnormals_is_read_and_an_overflow_is_poison() {
         use crate::Real;
         let at = |p: f64, q: f64, s: f64| f64::quartic_sign_algebra(p, q, s);
         // `2f64.powi(-1074)` is zero (it inverts an overflowing `2¹⁰⁷⁴`): the
         // least subnormal by its bits.
-        assert_eq!(at(0.0, 0.0, 2f64.powi(-358))[0], 256.0 * f64::from_bits(1));
-        assert!(
-            at(0.0, 0.0, 2f64.powi(-359))[0].is_nan(),
-            "s³ below the least subnormal"
-        );
-        assert!(
-            at(0.0, 2f64.powi(-269), 0.0)[0].is_nan(),
-            "q̂⁴ below the least subnormal"
-        );
+        let least = f64::from_bits(1);
+        assert_eq!(at(0.0, 0.0, 2f64.powi(-358))[0], 256.0 * least);
+        assert!(at(0.0, 0.0, 2f64.powi(-400))[0] > 0.0, "s³");
+        assert!(at(0.0, 2f64.powi(-400), 0.0)[0] < 0.0, "q̂⁴");
+        let (p, s) = (-2.125, 0.87890625);
+        for tiny in [7.384269046034616e-67, -1e-200, least] {
+            assert!(super::quartic_sign_algebra(p, tiny, s).is_none());
+            let (got, want) = (at(p, tiny, s), at(p, 0.0, s));
+            for i in 0..2 {
+                assert!((got[i] - want[i]).abs() <= 2.0 * f64::EPSILON * want[i].abs());
+            }
+        }
         assert!(at(1.0, 1.0, f64::MAX)[0].is_nan(), "overflow");
+        assert!(at(f64::NAN, 1.0, 1.0)[0].is_nan(), "no real coefficient");
     }
 
     /// **A quartic's `Δ` and `D` against an integer oracle** (a
