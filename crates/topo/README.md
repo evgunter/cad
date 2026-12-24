@@ -151,7 +151,8 @@ the ties between them ([topology.tiers]). *Not yet*: the gate does not
 ask it (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
 Between two solids, the census asks of each pair of faces in reach:
 
-- whether a direction or a depth separates them (`separating.rs`,
+- unless a touch it found already says that they meet, whether a
+  direction or a depth separates them (`separating.rs`,
   `census::depth_gap`), or, for two planar faces, a reading in the plane
   of one of them (`census::in_plane`);
 - and where they do meet, which side of the meeting each solid is on.
@@ -555,13 +556,18 @@ promises. Here is how each is checked.
   whether a vertex is there
   (`geom_brep::chart_singularity::vertex_at_singular_point`), and STEP
   import goes through it too.
-- **A face is one region** (`one_region.rs`), so no loop of a planar face
-  crosses itself (`loop_crossing.rs`). Where one only touches itself,
-  tier 3 hands the touch to the gate, which refuses it
-  (`UnrecordedContact`) where no record of its two cells is handed over.
-  *Not yet*: a spiric, spline or periodic edge
-  (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`),
-  or a curved face
+- **A face is one region** (`one_region.rs`): its cycles do not meet, and
+  no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
+  loop only touches itself, tier 3 hands the touch to the gate, which
+  refuses it (`UnrecordedContact`) where no record of its two cells is
+  handed over. *Not yet*, on a spiric, spline or periodic edge: two cycles
+  that meet where neither has a vertex
+  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
+  and a loop against itself
+  (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
+  *Not yet*, off the plane: two cycles that meet so
+  (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
+  and a curved face's loop against itself
   (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
 - **A solid's outside is outside it.** Each shell's role is read, outer
   or void, by a ray aimed at one of its faces, or by the sign of its
@@ -768,9 +774,9 @@ it.
   cross. If tier 3 has no such fact, it refuses.
 - **The proof's**: a cell happens to be tangent to a separator that the
   proof chose, as where two edges of a face meet in a straight line. The
-  body is fine either way. So the proof reads the cell another way, as
-  one curve through the vertex, and a failure is never reported as a
-  tangent contact.
+  body is fine either way. So the proof reads the cell another way, in
+  pieces, or as one curve through the vertex, and a failure is never
+  reported as a tangent contact.
 
 **Two solids are each outside the other.** The question goes shell by
 shell.

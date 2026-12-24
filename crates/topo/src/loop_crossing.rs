@@ -47,8 +47,8 @@
 //! crossing by the band (`curve_pair::beside`'s module docs and rows).
 //!
 //! **The residue.** An edge on a `Spiric`, NURBS or periodic carrier is
-//! not read against another: the reader would walk it, which no closed
-//! form bounds the cost of on every planar face of every validated body
+//! not read against another (`validate::reads_carrier`, the list both of
+//! check 9's meeting arms take)
 //! (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
 //! Two loops of one face meeting are check 9's ring arms'.
 
@@ -224,11 +224,10 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
         let Some(curve) = body.proven_edge(edge).certified() else {
             continue; // scaffolding: check 2's
         };
-        let straight = match curve.carrier().kind() {
-            CurveKind::Line => true,
-            CurveKind::Circle | CurveKind::Ellipse => false,
-            CurveKind::Spiric | CurveKind::Nurbs | CurveKind::Periodic => continue, // the residue
-        };
+        let kind = curve.carrier().kind();
+        if !crate::validate::reads_carrier(kind) {
+            continue; // the residue
+        }
         let (from, to) = crate::query::edge_ends(body, edge);
         let ends = [from, to].map(|v| (v, proven(&body.vertices, v, EntityId::Vertex).point));
         let [p0, p1] = [from, to].map(|v| body.linked_vertex_point(v, EntityId::Edge(edge), "end"));
@@ -239,7 +238,7 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
             he,
             edge,
             span,
-            straight,
+            straight: kind == CurveKind::Line,
             forward: body.proven_edge(edge).record().he_plus == he,
             ends,
         });

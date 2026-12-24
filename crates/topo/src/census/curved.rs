@@ -618,7 +618,7 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
     matches!(met, Some(Some(Interior { overlap: true, .. })))
 }
 
-/// **Two spans' meetings as the census reads them**, the census's one
+/// **Two spans' meetings as the census and check 9 read them**, topo's one
 /// door to [`geom_brep::curve_pair::meet`]: its verdicts held off the
 /// node's verdict log and its escalations forwarded to it (ledger row
 /// F54 in `docs/predicate-dimension-audit.md`). The meeting's walk and
@@ -627,7 +627,7 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
 /// lanes' vectors. Where the meeting refuses, its escalations are the
 /// node's undecided reading, which the subdivision driver refines; where
 /// it decides, they were superseded by its decision.
-pub(super) fn meet_unlogged<T: geom::StoresFoot>(
+pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,

@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-22
 priority: P0
 cost: M
-refs: [tier3-never-checks-a-planar-loop-is-simple, a-curved-faces-loop-that-crosses-itself-passes-tier-3]
+refs: [tier3-never-checks-a-planar-loop-is-simple, a-curved-faces-loop-that-crosses-itself-passes-tier-3, a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3]
 ---
 
 **A closed solid with a planar face whose outline crosses itself on a
@@ -23,7 +23,8 @@ outlines cross there. Commit `74dac2572d` on
 Tier 3's self-meeting arm (`crates/topo/src/loop_crossing.rs`, called from
 `loop_crossing_errors` in `crates/topo/src/validate.rs`) reads every two
 edges of a planar loop through `geom_brep::curve_pair::meet`, but only
-where both carriers are a `Line`, `Circle` or `Ellipse`. For a spiric,
+where both carriers are ones `validate::reads_carrier` names: `Line`,
+`Circle` or `Ellipse`. For a spiric,
 NURBS or periodic carrier the reader's table
 (`geom_brep::curve_pair::method`) answers `Method::Walk`, whose cost no
 closed form bounds, and the arm runs on every planar face of every

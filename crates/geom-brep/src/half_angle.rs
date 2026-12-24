@@ -1101,7 +1101,7 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
                     return Step::Stop((
                         None,
                         Unsettled::Meter {
-                            row: rows.side().predicate().name(),
+                            row: rows.side().predicate(),
                         }
                         .into(),
                     ));
@@ -1141,7 +1141,7 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
                                 },
                             }),
                             Unsettled::Meter {
-                                row: meter.row.predicate().name(),
+                                row: meter.row.predicate(),
                             }
                             .into(),
                         ));

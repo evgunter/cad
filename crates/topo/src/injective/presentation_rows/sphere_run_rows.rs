@@ -76,7 +76,7 @@ impl Arcs {
             let rim = Rim {
                 stated: None,
                 key: edge(10 + i as u64),
-                arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
+                arc: Some(RunEdge::new(carrier, (iv0(span.0), iv0(span.1)))),
                 ends: ends.map(vertex),
                 uses: vec![Use {
                     // The loop runs on from the second arc into the first.
@@ -401,11 +401,11 @@ fn a_spheres_run_off_brackets_is_read_only_where_they_are_fine() {
                 geom_core::Size::fixture(wide(r0)),
                 ((p - c) * (1.0 / r0)).map(iv0),
             );
-            let (_, (t0, t1)) = r.arc.clone().expect("an arc");
+            let (_, (t0, t1)) = r.curve_and_span().expect("an arc");
             r.uses[0].curve = geom_brep::chart_pcurve_over(&carrier, t0, t1, &s, band())
                 .ok()
                 .and_then(|row| ChartCurve::of(row, (t0.lo(), t1.hi()), false));
-            r.arc = Some((carrier, (t0, t1)));
+            r.arc = Some(RunEdge::new(carrier, (t0, t1)));
         }
         seam_read(&about_the_seam(
             &s,

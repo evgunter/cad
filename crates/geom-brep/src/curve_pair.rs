@@ -58,6 +58,7 @@ pub mod on_surface;
 mod polish;
 pub mod pose;
 pub mod span;
+mod tangent;
 mod walk;
 
 pub use beside::{BesideRead, apart_past_ends};
@@ -65,7 +66,7 @@ pub use on_surface::OnSurfaceRead;
 pub use polish::PolishRead;
 pub use pose::EdgePairPose;
 pub use pose::PairWindowRead;
-pub use pose::{Candidate, Pose, PoseRefusal, Sense, WindowBound, WindowSpans, pose};
+pub use pose::{Candidate, Pose, PoseRefusal, Root, Sense, WindowBound, WindowSpans, pose};
 pub use span::SpanRead;
 pub use span::{
     EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, Span, SpanEnd, SpanRefusal,
@@ -173,6 +174,15 @@ pub fn method(a: CurveKind, b: CurveKind) -> Method {
 /// A meeting at a point, a crossing or a touch: a point of both spans,
 /// and where it sits on each. A shared run, the other kind of meeting,
 /// is [`Meetings::shared`].
+///
+/// **At a scalar that carries a tangent, the point and both parameters
+/// carry the model's**, read from the equations the meeting solves and not
+/// from how it was found. At a touch it is the tangent with the touch held,
+/// and where the equations have none it is not real; nothing refuses for it
+/// (`tangent`'s module docs). An end met names no parameter: where one end
+/// meets the other's the point is that end's, and moves with it. A witness
+/// of a shared run solves nothing, and its place moves as the spans' ends it
+/// was taken between do.
 #[derive(Clone, Copy, Debug)]
 pub struct Meeting<T: geom_core::Real> {
     /// The point.
@@ -523,7 +533,7 @@ fn closed<T: geom::StoresFoot>(
             if a_run(Some(sense), &run.points) {
                 return run.finish(a, b, Some(sense), band);
             }
-            found.join(run, band);
+            found.join((a, b), run, band);
             found.finish(a, b, Some(sense), band)
         }
         Pose::Tangent(c) => {
@@ -578,6 +588,7 @@ fn candidate<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, m: &Meeting<T>) -> Can
         ta: a.at(m.on_a),
         tb: b.at(m.on_b),
         bound: None,
+        root: Root::Own,
     }
 }
 
@@ -875,7 +886,8 @@ impl<T: Decide> Found<T> {
             return;
         }
         self.offer(
-            c.point,
+            (a, b),
+            (c.point, c.root),
             || {
                 both(
                     a.contact(c.point, c.ta, band).map_err(|r| r.refused()),
@@ -955,7 +967,7 @@ impl<T: Decide> Found<T> {
             pair_both(a, b, c, *places, band)
         };
         let Some(bound) = c.bound else {
-            self.offer(c.point, || on_both(how).0, band);
+            self.offer((a, b), (c.point, c.root), || on_both(how).0, band);
             return;
         };
         let open = match self.ring(c.point, band) {
@@ -996,7 +1008,7 @@ impl<T: Decide> Found<T> {
             ),
             (read, _) => read.map_err(MeetFault::from),
         };
-        self.keep(c.point, open, read);
+        self.keep((a, b), (c.point, c.root), (open, read), band);
     }
 
     /// Where `point` stands to the ring of the meetings found.
@@ -1005,17 +1017,27 @@ impl<T: Decide> Found<T> {
     }
 
     /// **`point` read on both spans by `read`**, unless it is a meeting
-    /// already found ([`Self::ring`]).
+    /// already found ([`Self::ring`]): a meeting with the tangents of what
+    /// `root` says it solves ([`tangent`]).
     fn offer<E: Into<MeetFault>>(
         &mut self,
-        point: Point3<T>,
+        (a, b): (&Span<'_, T>, &Span<'_, T>),
+        (point, root): (Point3<T>, Root<T>),
         read: impl FnOnce() -> Result<Option<Sides<T>>, E>,
         band: Band,
-    ) {
+    ) where
+        T: geom::StoresFoot,
+    {
         match self.ring(point, band) {
             Ring::In => {}
-            Ring::Out => self.keep(point, None, read().map_err(Into::into)),
-            Ring::Open(open) => self.keep(point, Some(open), read().map_err(Into::into)),
+            Ring::Out => {
+                let read = read().map_err(Into::into);
+                self.keep((a, b), (point, root), (None, read), band);
+            }
+            Ring::Open(open) => {
+                let read = read().map_err(Into::into);
+                self.keep((a, b), (point, root), (Some(open), read), band);
+            }
         }
     }
 
@@ -1025,14 +1047,20 @@ impl<T: Decide> Found<T> {
     /// off a span is no meeting at any, so its ring is passed.
     fn keep(
         &mut self,
-        point: Point3<T>,
-        open: Option<OpenDistance>,
-        read: Result<Option<Sides<T>>, MeetFault>,
-    ) {
+        (a, b): (&Span<'_, T>, &Span<'_, T>),
+        (point, root): (Point3<T>, Root<T>),
+        (open, read): (Option<OpenDistance>, Result<Option<Sides<T>>, MeetFault>),
+        band: Band,
+    ) where
+        T: geom::StoresFoot,
+    {
         match (read, open) {
             (Ok(None), None) => {}
             (Ok(None), Some(open)) => open.passed(),
-            (Ok(Some((on_a, on_b))), None) => self.points.push(Meeting { point, on_a, on_b }),
+            (Ok(Some((on_a, on_b))), None) => {
+                let at = (point, on_a, on_b);
+                self.points.push(tangent::meeting((a, b), root, at, band));
+            }
             (Ok(Some(_)), Some(open)) => {
                 self.held.push((point, MeetFault::Escalated(open.stands())));
             }
@@ -1050,10 +1078,16 @@ impl<T: Decide> Found<T> {
     /// witnesses may name one of them alone. A witness read first could stand
     /// up to the zero inside an overlap, and its ring reach the far end of one
     /// longer than the escalation. One left undecided is held here.
-    fn join(&mut self, witnesses: Self, band: Band) {
+    fn join(&mut self, (a, b): (&Span<'_, T>, &Span<'_, T>), witnesses: Self, band: Band)
+    where
+        T: geom::StoresFoot,
+    {
         self.held.extend(witnesses.held);
         for m in witnesses.points {
-            self.offer(m.point, || Ok::<_, MeetFault>(Some((m.on_a, m.on_b))), band);
+            // Read as meetings already, tangents and all.
+            let own = (m.point, Root::Own);
+            let sides = || Ok::<_, MeetFault>(Some((m.on_a, m.on_b)));
+            self.offer((a, b), own, sides, band);
         }
     }
 
