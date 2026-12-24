@@ -170,8 +170,8 @@ pub enum PatchBoundError {
 /// cut again for every part of `u`.
 ///
 /// **Measured** (release, the import of a solid with one elliptic wall, over
-/// nineteen walls from (29, 1) to (29, 29) and up to sixteen span cells):
-/// 0.4 to 0.7 ms of CPU a unit.
+/// some twenty walls from (29, 1) to (100, 1) and (29, 29), and up to
+/// sixteen span cells): 0.3 to 0.7 ms of CPU a unit.
 fn quotient_work(p: usize, q: usize, cells: usize) -> usize {
     let (p, q) = (p.saturating_add(1), q.saturating_add(1));
     cells
