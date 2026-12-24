@@ -1010,18 +1010,13 @@ fn a_spline_lies_in_a_plane_over_its_own_span() {
     assert!(!lies(0.4, 1.0), "past the knot");
 }
 
-/// What `cross` answers for the line from height `h0` to height `h1`, a
-/// metre along `x`, against the plane `z = 0`: whether it stands clear of
-/// it, lies on it or meets it (how many times), or `None` for a refusal;
-/// what the pose's own rows recorded, and whether anything was left open.
-fn against_the_floor<T: crate::ScalarLanes>(
+/// The line from height `h0` to height `h1` over the plane `z = 0`, a metre
+/// along `x`: what `read` answers of it, the verdicts recorded, and whether
+/// nothing was left open.
+fn over_the_floor<T: crate::ScalarLanes, R>(
     (h0, h1): (T, T),
-) -> (
-    Option<&'static str>,
-    Vec<(geom_core::Predicate, Sign)>,
-    bool,
-) {
-    use super::pose::EdgeFacePose::{AxisOffset, AxisParallel};
+    read: impl FnOnce(&Span<'_, T>, &geom::Surface<T>) -> R,
+) -> (R, Vec<(geom_core::Predicate, Sign)>, bool) {
     let start = Point3::new(T::zero(), T::zero(), h0);
     let along = Point3::new(T::one(), T::zero(), h1) - start;
     let carrier = Curve3::line(start, geom_core::UnitVec3::squared(along));
@@ -1029,21 +1024,10 @@ fn against_the_floor<T: crate::ScalarLanes>(
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     };
     let bracket = geom_core::k_stats::Bracket::open();
-    let got = cross(
-        &Span::new(&carrier, (T::zero(), along.norm())),
-        &floor,
-        band(),
-    );
+    let got = read(&Span::new(&carrier, (T::zero(), along.norm())), &floor);
     let log = bracket.finish();
-    let class = got.ok().map(|found| match found.pose {
-        Pose::Lies(_) => "on it",
-        _ if found.meetings.is_empty() => "clear",
-        _ => "meets it",
-    });
-    let own = [AxisOffset.erased(), AxisParallel.erased()];
-    let said = log.verdicts.iter().map(|v| (v.predicate, v.sign));
-    let said = said.filter(|(name, _)| own.contains(name)).collect();
-    (class, said, log.escalations.is_empty())
+    let said = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+    (got, said, log.escalations.is_empty())
 }
 
 /// **A line clear of a plane is clear whichever way it leans, and its
@@ -1055,20 +1039,23 @@ fn against_the_floor<T: crate::ScalarLanes>(
 /// decisions.
 #[test]
 fn a_line_clear_of_a_plane_records_that_alone_however_it_leans() {
-    let clear = |got| {
+    fn clear<T: crate::ScalarLanes>(heights: (T, T)) {
+        let (got, said, closed) = over_the_floor(heights, |span, floor| cross(span, floor, band()));
         let row = super::pose::EdgeFacePose::AxisOffset.erased();
-        assert_eq!(got, (Some("clear"), vec![(row, Sign::Positive)], true));
-    };
+        assert!(
+            matches!(&got, Ok(found) if matches!(found.pose, Pose::Apart)),
+            "{heights:?}: {got:?}"
+        );
+        assert_eq!(said, [(row, Sign::Positive)], "{heights:?}");
+        assert!(closed, "{heights:?}");
+    }
     for lean in [0.0, gap(), -gap(), 1e-3, -1e-3] {
-        clear(against_the_floor((0.16, 0.16 + lean)));
-        clear(against_the_floor((-0.16, -0.16 + lean)));
+        clear((0.16, 0.16 + lean));
+        clear((-0.16, -0.16 + lean));
     }
     let at = geom_core::Interval::from_bounds;
     for half in [3e-6, 1e-3] {
-        clear(against_the_floor((
-            at(0.16, 0.16),
-            at(0.16 - half, 0.16 + half),
-        )));
+        clear((at(0.16, 0.16), at(0.16 - half, 0.16 + half)));
     }
 }
 
@@ -1097,14 +1084,23 @@ fn a_line_with_an_end_in_the_gap_is_refused_at_that_end() {
     }
 }
 
-/// **A box of lines and its member answer alike and record alike** where
-/// neither leaves anything open: drawn end heights zero, about either edge
-/// of the band, or past it, each end a box of up to twice the band's
-/// escalation or a millimetre. Red where the record says which reading
-/// answered.
+/// **A box of lines and its member's poses say alike whether the line lies on
+/// the plane, and record alike**, where neither leaves anything open: drawn
+/// end heights zero, about either edge of the band, or past it, each end a
+/// box of up to twice the band's escalation or a millimetre. A box with an
+/// end reaching into the band's gap answers by the drift where its member
+/// stands clear. Red where the record says which of the two answered.
 #[test]
-fn a_box_of_lines_and_its_member_record_alike_against_a_plane() {
+fn a_box_of_lines_and_its_member_pose_alike_against_a_plane() {
     use test_utils::fuzz;
+    fn lies<T: crate::ScalarLanes>(
+        heights: (T, T),
+    ) -> (Option<bool>, Vec<(geom_core::Predicate, Sign)>, bool) {
+        over_the_floor(heights, |span, floor| {
+            let got = pose(span, floor, band());
+            got.ok().map(|pose| matches!(pose, Pose::Lies(_)))
+        })
+    }
     let mut rng = fuzz::start("line-plane-box-and-member");
     let (zero, escalate) = (band().zero(), band().escalate());
     for _ in 0..fuzz::scaled(2000) {
@@ -1117,9 +1113,9 @@ fn a_box_of_lines_and_its_member_record_alike_against_a_plane() {
             ends[1].0 = ends[0].0;
         }
         let at = |(x, half)| geom_core::Interval::from_bounds(x - half, x + half);
-        let whole = against_the_floor((at(ends[0]), at(ends[1])));
+        let whole = lies((at(ends[0]), at(ends[1])));
         let mut pick = |(x, half): (f64, f64)| [x - half, x, x + half][rng.below(3)];
-        let member = against_the_floor((pick(ends[0]), pick(ends[1])));
+        let member = lies((pick(ends[0]), pick(ends[1])));
         if whole.2 && member.2 {
             assert_eq!(whole, member, "{ends:?}; {}", fuzz::replay());
         }
