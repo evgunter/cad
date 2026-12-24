@@ -1275,18 +1275,72 @@ fn a_spline_edge_touching_itself() {
     crosses("past it", &body, &[Cell::Edge(e)]);
 }
 
-/// **A spline edge with a cusp is undecided**, and says that it turns back:
-/// its two sides meet nowhere else, and no reading of the pairs says a word.
+/// **A spline edge that turns twice within the band's escalation is
+/// undecided**, and says so: out to a step three zero bands high and back up
+/// past it, it meets itself nowhere, and no reading of the pairs says a word.
+/// With the step long enough to read, it passes.
 ///
 /// Red against: an edge with no parts read against the others alone.
 #[test]
-fn a_spline_edge_with_a_cusp() {
-    let cusped = [(0.0, 0.0), (4.0, -2.0), (0.0, -2.0), (4.0, 0.0)];
-    let (body, _, e) = splined_sheet::<f64>(&SQUARE, &[(0, cusped)]);
-    let turns_back = |why: &SelfMeetingUnread| {
-        *why == SelfMeetingUnread::Unparted(geom_brep::curve_pair::PartsUnread::TurnsBack)
+fn a_spline_edge_that_turns_twice_within_the_band() {
+    let stepped = |step: f64| {
+        // At a speed of one over the step, and of a half over each side.
+        let sides = [(0.0, 0.0), (2.0, -1.0), (2.0, -1.0 - step), (4.0, 0.0)];
+        let knots = [0.0, 0.0, 4.0, 4.0 + step, 8.0 + step, 8.0 + step];
+        let knots = geom_core::spline::KnotVector::clamped(knots.to_vec(), 1).unwrap();
+        let (mut body, _, e) = sheet(&SQUARE, &[]);
+        draw(&mut body, e[0], spline(knots, &sides));
+        (body, e[0])
     };
-    undecided("the cusp", &body, &[Cell::Edge(e[0])], turns_back);
+    let short = |why: &SelfMeetingUnread| {
+        *why == SelfMeetingUnread::Unparted(geom_brep::curve_pair::PartsUnread::ShortPart)
+    };
+    let (body, e) = stepped(3.0 * Band::linear(tol()).unwrap().zero());
+    undecided("a step in the band", &body, &[Cell::Edge(e)], short);
+    touches("a step past it", &stepped(0.01).0, &[]);
+}
+
+/// **A spline side that crosses its loop where it bends to neither side of
+/// the line across it is not passed.** Beside such a crossing the two run
+/// level too, and the sides read where they do may lie apart
+/// (`curve_pair::beside_a_touch`): what refuses then is that the walk does
+/// not settle there.
+#[test]
+fn a_spline_side_crossing_at_its_inflection_is_not_passed() {
+    // `y = (x − 2)³ + slope·(x − 2)` over `x` from 3.5 down to 1, its poles
+    // by the blossom of each power.
+    let side = |slope: f64| {
+        let (a, b) = (1.5, -1.0);
+        let pole = |[u, v, w]: [f64; 3]| {
+            let mean = (u + v + w) / 3.0;
+            (2.0 + mean, u * v * w + slope * mean)
+        };
+        [[a, a, a], [a, a, b], [a, b, b], [b, b, b]].map(pole)
+    };
+    let read = |slope: f64| {
+        let poles = side(slope);
+        let outline = [
+            (0.0, 0.0),
+            (4.0, 0.0),
+            (4.0, 3.0),
+            poles[0],
+            poles[3],
+            (-1.0, poles[3].1),
+        ];
+        splined_sheet::<f64>(&outline, &[(3, poles)]).0
+    };
+    for slope in [0.0, -1e-6] {
+        let (words, _) = arm(&read(slope));
+        assert_eq!(words.len(), 2, "{slope:e}: one refusal per face: {words:?}");
+        assert!(
+            words.iter().all(|word| matches!(
+                word,
+                ValidationError::LoopCrossesItself { .. }
+                    | ValidationError::LoopSelfMeetingUndecided { .. }
+            )),
+            "{slope:e}: {words:?}"
+        );
+    }
 }
 
 /// **A spline edge through one of its own loop's corners** touches it, the

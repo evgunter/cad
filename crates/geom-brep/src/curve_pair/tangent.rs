@@ -187,7 +187,8 @@ fn polished<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, from: (T, T)) -> (T, T)
     )
 }
 
-/// The steps [`beside_a_touch`] takes, each squaring how far off it stands.
+/// The steps [`beside_a_touch`] takes, each squaring how far off a contact it
+/// stands.
 const LEVEL_STEPS: usize = 4;
 
 /// **Where the curves run level beside a meeting read within the band of a
@@ -199,9 +200,15 @@ const LEVEL_STEPS: usize = 4;
 /// curve apart says whether they do.
 ///
 /// `None` where `at` is an angle of its own: neither curve bends and
-/// nowhere are they level, the way to the level pair
-/// leaves the band (by half the sine over the way), or the two stand apart
-/// by the escalation there.
+/// nowhere are they level, the way to the level pair leaves the band (by
+/// half the sine over the way), or the two stand apart by the escalation
+/// there.
+///
+/// **It does not say that the two touch.** Where they cross with no angle,
+/// neither bending to a side there, the steps halve the way to the crossing
+/// and no more, or reach one of two level pairs beside it. The sides read
+/// there may lie apart though the two cross within the band. A walk does not
+/// settle at such a crossing, and its refusal is what a caller answers by.
 ///
 /// # Errors
 ///

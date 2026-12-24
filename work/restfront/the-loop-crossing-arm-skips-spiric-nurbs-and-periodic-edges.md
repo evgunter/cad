@@ -53,5 +53,7 @@ itself, on every carrier. A pair that the reader would walk is asked first
 whether it stands apart (`geom_brep::curve_pair::apart_past_ends`), which
 control nets answer, so two long splines close beside each other cost no
 walk. SECTARMS' body refuses `LoopCrossesItself` on both its caps. What is
-left is the kiss of two smooth splines, which is undecided and never
-passed: `a-kiss-of-two-smooth-splines-on-one-loop-is-undecided`.
+left is undecided, and never passed: two smooth splines that meet at no
+angle (`a-kiss-of-two-smooth-splines-on-one-loop-is-undecided`), and a
+spline edge that turns back as tightly as at a cusp, which the band cannot
+tell from one.

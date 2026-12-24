@@ -598,8 +598,13 @@ promises. Here is how each is checked.
   no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
-  handed over. *Not yet*, where two smooth splines of the loop, or two
-  parts of one, touch inside both: tier 3 refuses the loop undecided
+  handed over. A spline edge that turns back within the band's escalation
+  of one place is undecided, as the band cannot tell it from a cusp.
+  *Not yet*, where a spline edge of the loop meets another, or itself,
+  inside both at no angle: a kiss, a crossing where neither bends to a
+  side, or either with a second meeting so near that the two hardly leave
+  the band between; and, at the least ε, a crossing close beside a narrow
+  crease. Tier 3 refuses the loop undecided
   (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
   *Not yet*, on a spiric, spline or periodic edge: two cycles that meet
   where neither has a vertex

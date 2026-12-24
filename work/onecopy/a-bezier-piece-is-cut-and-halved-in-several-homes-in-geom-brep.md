@@ -4,6 +4,8 @@ kind: issue
 title: geom-brep cuts splines into Bézier pieces and halves the pieces in several places, each spelling it anew
 status: open
 opened: 2026-12-24
+priority: P3
+cost: M
 ---
 
 **The finding** (review of PR 10556). Two steps of spline arithmetic are

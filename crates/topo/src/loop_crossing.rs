@@ -58,8 +58,9 @@
 //! walk cannot show of two long edges close beside each other. Where it
 //! meets, the sectors are read where the two edges run level
 //! ([`beside_a_touch`]), since the walk names a point beside a touch and
-//! the sides there cross. A touch the walk names as several points is
-//! undecided: it does not say that they are one
+//! the sides there cross. Where two smooth edges meet at no angle, touching
+//! or crossing at an inflection, or meet twice within reach of the band, the
+//! walk does not settle and the pair is undecided
 //! (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
 //!
 //! Two loops of one face meeting are check 9's ring arms'.
