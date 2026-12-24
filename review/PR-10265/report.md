@@ -1,12 +1,107 @@
 # PR 10265, full review
 
-Head `7c7fe14da`, merge base `21523eaf2`. The review is of that commit.
+Two heads were reviewed:
 
-**Verdict: NOT-MERGEABLE-AS-IS.** Three majors. A marched loop that runs
-back is opened on the wrong side, so most of the crossing bodies I built
-still refuse, several with "the file is damaged". A seamless sphere band
-never imports. Two gate scripts are red on this head. The first two have
-small causes, and each goes away with a sign change (tried, below).
+- `7c7fe14da` (merge base `21523eaf2`), the frozen head of the brief.
+- `c018bed8f` (main merged at `b5f71c32d`), the current head. The lane's own
+  delta since the first was read. It removes `swept_region`, respells two
+  matches, and changes pins, rows and the body.
+
+**Verdict on `c018bed8f`: NOT-MERGEABLE-AS-IS.** M1 and M2 stand. Their code
+is unchanged by the delta, and both were reproduced on the new head. M3 is
+fixed. Each of the two goes away with a sign change (tried, below).
+
+## The second head
+
+**M1 on `c018bed8f`** (`crates/step-import/src/build.rs:1073` and `:1505`).
+The same 46 exported bodies at ε 1e-9: 12 import, 34 refuse. 20 of those name
+"an edge across a marched loop's start" and 12 say "the file is damaged".
+With the feet negated on a loop run back, 44 import, and the other two stop
+on an undecided meeting.
+
+**M2 on `c018bed8f`** (`crates/step-import/src/normalize.rs:397`, unchanged).
+All nine sphere zones still refuse without a seam.
+
+**M3 is fixed.** `lever-doors.sh` and `cover-kind-match.sh` pass with
+`GATE_BASE=b5f71c32d`.
+
+**a. The custom shaft's export. The re-import may move it; the account of
+how is wrong.** DEMONSTRATED, sure.
+
+- *Could import keep it as printed?* No. `[import]` 2 builds every cache from
+  the description, "no value the file printed becomes a cache".
+  `[tolerance.boundary]` asks for a body within ε, and that is what I
+  measured. So the movement is allowed.
+- *It is not rounding, and it does build up.* Each trip moves the samples of
+  the marched holes further the same way, by a step that grows, until the
+  sum nears ε. Then it jumps back.
+
+  | run ε | step, first trips | farthest from the first export | behaviour |
+  |---|---|---|---|
+  | 1e-10 | 2.0e-11 | 8.4e-11 | jumps back every 5 trips |
+  | 1e-9 | 3.4e-10 | 1.0e-9 (just under ε) | repeats every 12 trips |
+  | 3e-9 | 1.5e-11, about 5% more each trip | 2.9e-9 | 46 trips of drift, then a jump of 2.9e-9 |
+
+  Ten trips at ε 1e-9 is less than one cycle. The volume holds to 1e-15 and
+  the one vertex printed as moved moves 4e-19 m, so I read the samples as
+  sliding along the curve (inferred, not measured).
+- *The pin is looser than the principle.* The test allows 2ε between trips 2
+  and 3 only. The contract is ε, and nothing I ran passed it. A pair of
+  neighbouring trips also cannot see a drift.
+- The body and the new row both say that the movement does not build up.
+  That is true of ten trips at 1e-9 and false as a description. (MINOR)
+- *One cause with `TAIL_TURBINE`?* Not the same mechanism, I think (likely).
+  The turbine's movement is two corners, once, by 1.2e-12 m, and then it is
+  byte-identical to trip 8. The shaft's vertices stay and its samples never
+  settle, on a scale set by ε. What they share is broader: what import builds
+  depends on the digits printed (a root's seed there, the march's ball here)
+  and not on the description alone.
+
+**b. `gripper_trigger` at ε 1e-6 and 1e-7. Typed, and half true.**
+DEMONSTRATED, sure. MINOR. "whether the traced branch has left the domain's
+slab is undecided", with its margin, is true. The rest is not. It goes on
+"which the kernel does not yet construct ... the lane that would: a section
+construction for this pair", and names
+`an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses`. The kernel
+does build that pair: the same edge passes at 1e-9. The row filed for the
+real cause is not named, and neither is any lever. The custom shaft gets the
+same text at 1e-7, and also at a run ε of 1e-8, which neither the body nor
+the row lists.
+
+**c. The two rods' allowance is fitted.** DEMONSTRATED, sure. MINOR. It uses
+ε, a length, as a relative volume. Measured, against the volume pads the two
+bodies already carry:
+
+| ε | relative difference | difference, m³ | the two pads, m³ | allowance, relative |
+|---|---|---|---|---|
+| 1e-9 | 7.9e-13 | 2.2e-17 | 1.1e-13 | 1e-9 |
+| 1e-7 | 1.4e-10 | 4.1e-15 | 6.4e-12 | 1e-7 |
+| 1e-6 | 1.7e-9 | 4.8e-14 | 9.9e-11 | 1e-6 |
+
+At 1e-6 the allowance is about 600 times what is needed. The pads would hold
+it at every ε here, and `wild.rs` already uses a pad that way. They are not
+tighter (about 3.5e-6 relative at 1e-6), but they are what the measurement
+owes, where this number is not.
+
+**d. A duplicate row.** NOTE. Main now has
+`main-red-a-cover-records-the-piece-closest-to-the-band-at-1e-12`; this PR
+files the same red again as `...-at-eps-1e-12`.
+
+**The hosted gate on `c018bed8f`** had only its slow set finished (green)
+when I last looked. Lint, kernel and closure were queued. The closure run
+that was red on the first head failed on the cost of two `topo` rows this PR
+does not touch.
+
+**What the first head's findings become:** m1, m2, m5, m6, n1, n2 and the
+style section stand, since the delta does not touch their code. m3 stands:
+the shaft still reports the band's edge at 1e-6. m4 stands for the loop-start
+row and the ring row. Claim 4 is dropped with `swept_region`. Claim 3's runs
+hold, since the lane's change to `ruling.rs` is the same on both heads. S7
+grows: `wild.rs` now has three special cases by file name.
+
+Everything below is the report on `7c7fe14da`, with its line numbers.
+
+# The first head
 
 **No wrong body was found**, no base answer moved, and no file that imported
 at the base changed.
@@ -290,8 +385,12 @@ Exercised: Q1, Q2, Q4, Q5, Q7. The first three matter most.
 
 ## What was run
 
-- The head's `step-import` tests with my probes added (`import-probes.patch`),
-  in debug and at opt-level 2; the same corpus walk on the merge base.
+- The first head's `step-import` tests with my probes added, in debug and at
+  opt-level 2; the same corpus walk on the merge base.
+- On `c018bed8f`: the generated bodies, the sphere zones, the shaft's round
+  trips, the rods at five ε, the two coarse files, and the two gates. The
+  third-party files and the statement sweeps were not rerun there.
+  `import-probes.patch` applies to this head.
 - The sweep comparison (`sweep-probe.patch`), three seeds at each ε at f64,
   and three at interval except where a run was stopped.
 - `lever-doors.sh` and `cover-kind-match.sh`, with and without a base.

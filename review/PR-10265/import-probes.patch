@@ -1,8 +1,8 @@
 diff --git a/crates/step-import/src/build.rs b/crates/step-import/src/build.rs
-index caae605fd..e4b5ec7ca 100644
+index 75480d955..7e15afd8f 100644
 --- a/crates/step-import/src/build.rs
 +++ b/crates/step-import/src/build.rs
-@@ -1083,6 +1083,7 @@ fn served_pair(
+@@ -1056,6 +1056,7 @@ fn served_pair(
      };
      // A marched loop is periodic; its edge is an arc of the loop, read on
      // a clamped spline of one turn.
@@ -10,7 +10,7 @@ index caae605fd..e4b5ec7ca 100644
      let carrier = match running_with(id, component, spec, file)? {
          Curve3::Periodic(p) => Curve3::Nurbs(std::sync::Arc::new(opened(&p, spec, file.band()))),
          other => other,
-@@ -1103,7 +1104,8 @@ fn opened(
+@@ -1076,7 +1077,8 @@ fn opened(
      band: geom_core::Band,
  ) -> geom::NurbsCurve3<f64> {
      let turn = p.whole_loop();
@@ -20,7 +20,7 @@ index caae605fd..e4b5ec7ca 100644
      let (lo, hi) = turn.domain();
      let period = hi - lo;
      let cut = match (foot(spec.t0), foot(spec.t1)) {
-@@ -1111,6 +1113,9 @@ fn opened(
+@@ -1084,6 +1086,9 @@ fn opened(
          (Some(from), Some(to)) => from - 0.5 * (period - (to - from).rem_euclid(period)),
          _ => return turn.clone(),
      };
@@ -30,7 +30,7 @@ index caae605fd..e4b5ec7ca 100644
      p.clamped_view((cut, cut + period))
          .unwrap_or_else(|_| turn.clone())
  }
-@@ -1489,7 +1494,12 @@ fn running_with(
+@@ -1462,7 +1467,12 @@ fn running_with(
          ));
      };
      let along = built.deriv(at);
@@ -43,7 +43,7 @@ index caae605fd..e4b5ec7ca 100644
      match decide(Reading::BuiltSense, Margin::of(cosine), file.band()) {
          Ok(Sign::Positive) => Ok(built),
          Ok(Sign::Negative) => Ok(built.reversed()),
-@@ -1603,7 +1613,7 @@ fn held_gap(built: &Curve3<f64>, spec: &EdgeSpec) -> f64 {
+@@ -1576,7 +1586,7 @@ fn held_gap(built: &Curve3<f64>, spec: &EdgeSpec) -> f64 {
          .into_iter()
          .map(|f| spec.carrier.eval(spec.t0 + (spec.t1 - spec.t0) * f))
          .map(|p| gap_to(built, p))
@@ -52,7 +52,7 @@ index caae605fd..e4b5ec7ca 100644
  }
  
  /// **D7 step 2's verification**: the printed carrier lies on the built one
-@@ -2849,6 +2859,7 @@ fn params(
+@@ -2822,6 +2832,7 @@ fn params(
      })?;
      let at = |p: Point3<f64>| spline_end_param(id, n, p, band);
      let (t0, t1) = (at(p_start)?, at(p_end)?);
@@ -74,12 +74,12 @@ index 0d8a7fda8..11b716e98 100644
              ))
          }
 diff --git a/crates/step-import/tests/a_ringed_curved_face_reads_back.rs b/crates/step-import/tests/a_ringed_curved_face_reads_back.rs
-index fc5fef8c3..0ae896636 100644
+index 58776752b..5588edefe 100644
 --- a/crates/step-import/tests/a_ringed_curved_face_reads_back.rs
 +++ b/crates/step-import/tests/a_ringed_curved_face_reads_back.rs
-@@ -468,3 +468,490 @@ fn two_united_crossing_rods_read_back() {
-     );
-     reads_back("two crossing rods", &native, &exported(&native));
+@@ -475,3 +475,532 @@ fn two_united_crossing_rods_read_back() {
+     let within = tol().get().eps.max(1e-9);
+     reads_back_to(within, "two crossing rods", &native, &exported(&native));
  }
 +
 +// ---- review probes ------------------------------------------------------
@@ -568,11 +568,53 @@ index fc5fef8c3..0ae896636 100644
 +        }
 +    }
 +}
++/// Round trips of the file `REVIEW_ONE`: which printed points move, how far
++/// in one trip and from the first export.
++#[test]
++fn review_trips_of_one() {
++    let pts = |t: &str| -> Vec<(String, Point3<f64>)> {
++        t.lines().filter(|l| l.contains("CARTESIAN_POINT(")).map(|l| {
++            let at = l.rsplit_once('(').unwrap().1.trim_end_matches([')', ';']);
++            let x: Vec<f64> = at.split(',').map(|x| x.trim().parse().unwrap()).collect();
++            (l.split('=').next().unwrap().to_owned(), Point3::new(x[0], x[1], x[2]))
++        }).collect()
++    };
++    let mut text = std::fs::read_to_string(std::env::var("REVIEW_ONE").unwrap()).unwrap();
++    let mut first: Option<Vec<(String, Point3<f64>)>> = None;
++    let mut last: Option<Vec<(String, Point3<f64>)>> = None;
++    for trip in 0..std::env::var("TRIPS").map_or(7, |t| t.parse().unwrap()) {
++        let body = read(&text).unwrap();
++        text = exported(&body);
++        if trip == 0 { std::fs::write("/tmp/review_trip0.step", &text).unwrap(); }
++        if trip == 1 { std::fs::write("/tmp/review_trip1.step", &text).unwrap(); }
++        let p = pts(&text);
++        if let (Some(f), Some(l)) = (&first, &last) {
++            let d = |a: &[(String, Point3<f64>)]| { let v: Vec<f64> = a.iter().zip(&p).map(|(a, b)| (a.1 - b.1).norm()).collect(); (v.iter().filter(|d| **d > 0.0).count(), v.iter().copied().fold(0.0, f64::max)) };
++            println!("trip {trip}: points {} against {}; this trip {:?}; from the first {:?}; volume {:?}", p.len(), l.len(), d(l), d(f), volume(&body));
++        }
++        if first.is_none() { first = Some(p.clone()); }
++        last = Some(p);
++    }
++}
++/// The two rods at this run's band.
++#[test]
++fn review_rods() {
++    let rod = |plane, r: f64, h: f64| {
++        let circle = RawLoop::new([(Point2::new(r, 0.0), Segment::Arc(Arc2 { centre: Point2::new(0.0, 0.0), radius: r, sweep: core::f64::consts::TAU }))]);
++        let profile = Profile::new(plane, vec![circle]).validate(tol()).unwrap();
++        at_rest(&extrude(&profile, Extrusion::Distance { depth: h, side: ExtrudeSide::Along }, tol()).unwrap().body)
++    };
++    let native = joined(&rod(SketchPlane::xy_at(Point3::new(0.0, 0.0, -0.040)), 0.010, 0.080), &rod(SketchPlane::yz(), 0.006, 0.040));
++    let body = read(&exported(&native));
++    let p = |b: &Body<f64>| { let v = topo::test_support::pinned_volume("x", &at_rest(b), tol()); (v.volume, v.volume_pad) };
++    let n = p(&native);
++    println!("eps {:e} native {n:?} import {:?}", tol().eps(), body.map(|b| { let i = p(&b); (i, (i.0 - n.0) / n.0) }));
++}
 diff --git a/crates/step-import/tests/all.rs b/crates/step-import/tests/all.rs
-index c82f6c080..277b862d7 100644
+index 90d644c03..596f74ecd 100644
 --- a/crates/step-import/tests/all.rs
 +++ b/crates/step-import/tests/all.rs
-@@ -222,3 +222,4 @@ mod wild;
+@@ -224,3 +224,4 @@ mod wild;
  mod wrap_tip_review_witnesses;
  
  test_utils::every_suite_file_is_aggregated!();
