@@ -17595,6 +17595,40 @@ fn curve_onward(
     })
 }
 
+/// **A corner's other edge's reach along the line**, in `R`
+/// ([`present_line_corner`]): over the parameters from its end at the
+/// `vertex` to the first past `R`'s `far` bounds across the line, or to
+/// its far end where it does not pass them, on the copy through the
+/// vertex. [`leaves_line`] has read every point of it in `R` on one run
+/// from the vertex that rises off the line, so a point beyond the first
+/// past `R` is on the run and stands higher, or is not in `R`.
+fn reach_before(
+    surface: &Surface<Interval>,
+    (h, (t0, t1), end): (&ChartCurve, (f64, f64), End),
+    vertex: [Interval; 2],
+    (held, sigma): (Axis, f64),
+    far: (f64, f64),
+) -> Option<Interval> {
+    let (tv, tf) = (end.pick((t0, t1)), end.pick((t1, t0)));
+    let k = turns_to(periodic_axes(surface), h.at(at(tv)), vertex);
+    let past = |t: f64| {
+        let x = shifted(h.at(at(t)), k)[held.index()];
+        if sigma > 0.0 {
+            certified_lo(x) >= far.1
+        } else {
+            certified_hi(x) <= far.0
+        }
+    };
+    let out = match end {
+        _ if !past(tf) => tf,
+        End::Start => halved((tv, tf), |m| !past(m)).1,
+        End::Finish => halved((tf, tv), past).0,
+    };
+    let moving = held.other();
+    let reach = sliced(h, moving, (tv, out))? + turns(k[moving.index()]);
+    Real::is_bounded(reach).then_some(reach)
+}
+
 /// **Present a cell at a corner by its coordinate line** ([`present_corner`]):
 /// `R` the cell and the vertex's chart point, clipped to the line's face
 /// side, its side on the line the zero. Nothing in reach of `R` may bound
@@ -17607,6 +17641,17 @@ fn curve_onward(
 /// ([`corner_beside`], [`walls_read`] through [`wall_past`]), each read
 /// over `R` and the cell together, which holds the cell's part across the
 /// line; the vertices in reach are [`corner_reach`]'s.
+///
+/// **`R` stops at the vertex, or where the other edge does.** With no wall
+/// beside and no second corner, the boundary in `R` is the line's edge
+/// `E`, on its own side of the vertex, and the other edge `O`. So the part
+/// of `R` past both the vertex and `O`'s reach that way ([`reach_before`])
+/// holds none of the boundary. It is a rectangle that holds the line's
+/// continuation past the vertex, which lies outside the face, so all of it
+/// does, and it is cut off: no point of the face is dropped. Where `O` does
+/// not run on past the vertex, the side then ends there but for the
+/// enclosure of `O`'s reach, and lies on its edge ([`Along::on_edges`])
+/// where that is within what a cover allows ([`covered`]).
 fn present_line_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -17785,14 +17830,36 @@ fn present_line_corner<'a>(
             return Err(Unpresented::Local(None));
         }
     }
+    // `R` past the vertex, cut off where nothing there bounds the face.
+    let along = line_away
+        .filter(|_| !c.lens && beside.is_empty() && second.is_none())
+        .and_then(|way| {
+            let far = held.of((reach.x, reach.y));
+            let o_end = End::of(o, c.vertex)?;
+            let r = reach_before(surface, (h, *span, o_end), point(vm), (held, sigma), far)?;
+            Some(match way {
+                Sign::Positive => (along.0.max(certified_lo(r).min(certified_lo(vm))), along.1),
+                Sign::Negative => (along.0, along.1.min(certified_hi(r).max(certified_hi(vm)))),
+                Sign::Zero => return None,
+            })
+        })
+        .unwrap_or(along);
+    let (x, y) = match held {
+        Axis::U => (reach.x, along),
+        Axis::V => (along, reach.y),
+    };
+    let on_edges = !c.lens
+        && self::along(ue, iso).is_some_and(|r| covered(along, &[r], periodic(surface, moving)));
     Ok(Presentation::Of(Box::new(Presented {
         surface,
         map: Map::Chart,
-        x: reach.x,
-        y: reach.y,
+        x,
+        y,
         zero: Zero::Side(
             Side::of(held, sigma > 0.0),
-            Along::over(surface, b, c.read, false, || iso_params(surface, e, along)),
+            Along::over(surface, b, c.read, on_edges, || {
+                iso_params(surface, e, along)
+            }),
         ),
         corner: true,
         cache: Cache::default(),
@@ -43287,6 +43354,125 @@ mod presentation_rows {
         ))
     }
 
+    /// **A corner on [`skewed_net`] at `θ = 0.3` of the iso `u = 0.6` and a
+    /// general row**, at the vertex 1 `(0.6, 0.5)`, the face on the iso's
+    /// `u < 0.6` side: the iso (edge 1) runs up into the vertex from
+    /// `(0.6, 0.1)`, or, with `above`, up out of it to `(0.6, 0.9)`. The row
+    /// (edge 0) is the quadratic from the vertex through `ctrl`, stored from
+    /// the vertex, or, with `above`, into it.
+    fn iso_and_row(s: &Surface<Interval>, ctrl: [(f64, f64); 2], above: bool) -> Boundary {
+        let on = |u: f64, v: f64| s.point_eval(u, v);
+        let far = ctrl[1];
+        let mut points = [(0.6, 0.5), ctrl[0], far];
+        let (mut row_ends, mut iso_ends) = ([vertex(1), vertex(2)], [vertex(3), vertex(1)]);
+        let mut iso = [0.1, 0.5];
+        if above {
+            points.reverse();
+            row_ends.reverse();
+            iso_ends.reverse();
+            iso = [0.5, 0.9];
+        }
+        let net = geom::NurbsCurve2::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                .expect("knots"),
+            points
+                .iter()
+                .map(|&(x, y)| geom_core::Point2::new(x, y))
+                .collect(),
+            vec![1.0; 3],
+        )
+        .expect("a net");
+        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.fixture_at(at)));
+        let curve = Rim {
+            stated: None,
+            key: edge(30),
+            arc: Some(RunEdge::new(
+                Curve3::line(on(points[0].0, points[0].1), geom_core::UnitVec3::exact_x()),
+                (iv0(0.0), iv0(1.0)),
+            )),
+            ends: row_ends,
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: Some(ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve")),
+            }],
+            ..Rim::bare()
+        };
+        let iso_end = if above { 0.9 } else { 0.1 };
+        let iso = Rim {
+            stated: None,
+            key: edge(31),
+            arc: Some(RunEdge::new(
+                Curve3::line(
+                    on(0.6, iso[0]),
+                    geom_core::UnitVec3::checked(Vec3::new(
+                        iv0(0.3_f64.cos()),
+                        iv0(0.3_f64.sin()),
+                        iv0(0.0),
+                    )),
+                ),
+                (iv0(0.0), iv0(0.4)),
+            )),
+            ends: iso_ends,
+            uses: vec![Use {
+                plus: true,
+                image: Some([p2((0.6, iso[0])), p2((0.6, iso[1]))]),
+                iso: Some(Iso {
+                    held: Axis::U,
+                    at: iv0(0.6),
+                    full: false,
+                }),
+                curve: None,
+            }],
+            ..Rim::bare()
+        };
+        Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![curve, iso],
+            vertices: BTreeMap::from([
+                (vertex(1), on(0.6, 0.5)),
+                (vertex(2), on(far.0, far.1)),
+                (vertex(3), on(0.6, iso_end)),
+            ]),
+            extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+            walk: None,
+            facts: None,
+        }
+        .with_runs()
+    }
+
+    /// `read` of [`present_chart`] at [`iso_and_row`]'s corner, the iso
+    /// shared, in the cell `(0.58, 0.62) × (0.48, 0.52)`.
+    fn at_iso_and_row<R>(
+        ctrl: [(f64, f64); 2],
+        above: bool,
+        read: impl FnOnce(&Boundary, Result<Presentation<'_>, Unpresented>) -> R,
+    ) -> R {
+        let s = skewed_net(0.3);
+        let b = iso_and_row(&s, ctrl, above);
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let piece = Piece {
+            toward: None,
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: (0.58, 0.62),
+            v: (0.48, 0.52),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        read(&b, present_chart(&piece, &[1], &[vertex(1)], band()))
+    }
+
     /// **A spline chart's iso line corner is read where convex and refused
     /// where reflex** ([`reading_in`]'s spline arm, [`leaves_line`]). On
     /// [`skewed_net`] at `θ = 0.3`, the iso `u = 0.6` (edge 1) runs up
@@ -43300,116 +43486,66 @@ mod presentation_rows {
     /// the walk decides reflex.
     #[test]
     fn a_spline_charts_line_corner_is_read_where_convex_and_refused_where_reflex() {
-        let s = skewed_net(0.3);
-        let on = |u: f64, v: f64| s.point_eval(u, v);
         for (lean, convex) in [(-1.0, true), (1.0, false)] {
-            let net = geom::NurbsCurve2::new(
-                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
-                    .expect("knots"),
-                [
-                    (0.6, 0.5),
-                    (0.6 + lean * 0.25, 0.5),
-                    (0.6 + lean * 0.5, 0.9),
-                ]
-                .iter()
-                .map(|&(x, y)| geom_core::Point2::new(x, y))
-                .collect(),
-                vec![1.0; 3],
-            )
-            .expect("a net");
-            let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.fixture_at(at)));
-            let curve = Rim {
-                stated: None,
-                key: edge(30),
-                arc: Some(RunEdge::new(
-                    Curve3::line(on(0.6, 0.5), geom_core::UnitVec3::exact_x()),
-                    (iv0(0.0), iv0(1.0)),
-                )),
-                ends: [vertex(1), vertex(2)],
-                uses: vec![Use {
-                    plus: true,
-                    image: None,
-                    iso: None,
-                    curve: Some(ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve")),
-                }],
-                ..Rim::bare()
-            };
-            let iso = Rim {
-                stated: None,
-                key: edge(31),
-                arc: Some(RunEdge::new(
-                    Curve3::line(
-                        on(0.6, 0.1),
-                        geom_core::UnitVec3::checked(Vec3::new(
-                            iv0(0.3_f64.cos()),
-                            iv0(0.3_f64.sin()),
-                            iv0(0.0),
-                        )),
-                    ),
-                    (iv0(0.0), iv0(0.4)),
-                )),
-                ends: [vertex(3), vertex(1)],
-                uses: vec![Use {
-                    plus: true,
-                    image: Some([p2((0.6, 0.1)), p2((0.6, 0.5))]),
-                    iso: Some(Iso {
-                        held: Axis::U,
-                        at: iv0(0.6),
-                        full: false,
-                    }),
-                    curve: None,
-                }],
-                ..Rim::bare()
-            };
-            let b = Boundary {
-                closes: false,
-                unmet: None,
-                loops: [None; 2],
-                corners: Vec::new(),
-                sense: geom_brep::FaceSense::ALONG,
-                edges: vec![curve, iso],
-                vertices: BTreeMap::from([
-                    (vertex(1), on(0.6, 0.5)),
-                    (vertex(2), on(0.6 + lean * 0.5, 0.9)),
-                    (vertex(3), on(0.6, 0.1)),
-                ]),
-                extent: Some([(0.0, 1.0), (0.0, 1.0)]),
-                walk: None,
-                facts: None,
-            }
-            .with_runs();
-            let local = Local {
-                edges: vec![0, 1],
-                vertices: vec![vertex(1)],
-            };
-            let piece = Piece {
-                toward: None,
-                face: FaceKey::default(),
-                surface: &s,
-                whole: false,
-                boundary: &b,
-                u: (0.58, 0.62),
-                v: (0.48, 0.52),
-                local: &local,
-                ball: Ball::holding(origin(), origin()),
-            };
-            let got = present_chart(&piece, &[1], &[vertex(1)], band());
-            if convex {
-                let Ok(Presentation::Of(q)) = &got else {
-                    panic!("the convex corner is presented: {:?}", got.err());
-                };
-                assert!(
-                    matches!(q.zero, Zero::Side(Side::XHi, _)),
-                    "by the iso's side: {:?}",
-                    q.zero
-                );
-                assert!(q.x.1 <= 0.6 + 1e-9, "R stops at the iso: {:?}", q.x);
-            } else {
-                assert_eq!(
-                    got.err(),
-                    Some(Unpresented::Structural(Stuck::at(vertex(1)))),
-                    "the reflex corner is refused at its vertex"
-                );
+            let ctrl = [(0.6 + lean * 0.25, 0.5), (0.6 + lean * 0.5, 0.9)];
+            at_iso_and_row(ctrl, false, |_, got| {
+                if convex {
+                    let Ok(Presentation::Of(q)) = &got else {
+                        panic!("the convex corner is presented: {:?}", got.err());
+                    };
+                    assert!(
+                        matches!(q.zero, Zero::Side(Side::XHi, _)),
+                        "by the iso's side: {:?}",
+                        q.zero
+                    );
+                    assert!(q.x.1 <= 0.6 + 1e-9, "R stops at the iso: {:?}", q.x);
+                } else {
+                    assert_eq!(
+                        got.err(),
+                        Some(Unpresented::Structural(Stuck::at(vertex(1)))),
+                        "the reflex corner is refused at its vertex"
+                    );
+                }
+            });
+        }
+    }
+
+    /// **A line corner's rectangle stops at the vertex, or where the other
+    /// edge does** ([`present_line_corner`], [`reach_before`]), the cell
+    /// running on past both. A row level with the vertex, and one that dips
+    /// back beside the line's edge, end the side at the vertex, to rounding,
+    /// so it lies on its edge. A row that rises past the vertex by a few ε,
+    /// or by more, is held whole over the cell's columns and no more, and the
+    /// side past its edge is not said to lie on it. Each with the line's edge
+    /// on either side of the vertex. Red if the rectangle runs on to the
+    /// cell's end, if it stops at the vertex below a row that rises, or if it
+    /// is stopped at the row's far end, past the columns.
+    #[test]
+    fn a_line_corner_stops_at_its_vertex_or_where_the_other_edge_does() {
+        // A rise at the row's far end for a few ε at the cell's far column.
+        let few_eps = 4.0 * band().zero() * (0.5 / 0.02);
+        for above in [false, true] {
+            let out = if above { -1.0 } else { 1.0 };
+            for (rise, on) in [(0.0, true), (-0.3, true), (few_eps, false), (0.3, false)] {
+                // Straight, to `rise` past the vertex at its far end.
+                let ctrl = [(0.35, 0.5 + out * rise / 2.0), (0.1, 0.5 + out * rise)];
+                at_iso_and_row(ctrl, above, |_, got| {
+                    let why = format!("rise {rise}, above {above}");
+                    let Ok(Presentation::Of(q)) = got else {
+                        panic!("presented: {why}");
+                    };
+                    let Zero::Side(Side::XHi, a) = &q.zero else {
+                        panic!("by the iso's side: {why}: {:?}", q.zero);
+                    };
+                    let past = if above { 0.5 - q.y.0 } else { q.y.1 - 0.5 };
+                    // The row at the cell's far column, `u = 0.58`.
+                    let most = (rise * 0.02 / 0.5_f64).max(0.0);
+                    assert!(
+                        past >= most - few_ulps(1.0) && past <= most * 1.01 + few_ulps(1.0),
+                        "R reaches {past:e} past the vertex, the row {most:e}: {why}"
+                    );
+                    assert_eq!(a.on_edges, on, "{why}");
+                });
             }
         }
     }
