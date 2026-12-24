@@ -446,3 +446,10 @@ Nothing dispatched.
   `ba7776cfb9`). The last pass changed words and tests: `SweptPast` no
   longer says that an edge has no length where it only turned the other
   way.
+- 2026-12-24 — **The lean selector's hosted gate is red for cost and one
+  stale name alone** (PR 10206 at `f30902e58f`): every test that ran
+  passed. The renamed blend tests in the slow set are put right on main
+  since (`042107436a`, `f89a6e4580`). `movefac_on_a_few_torn_bodies` and
+  `selection_is_pinned_over_a_fixed_stream_set` were held to the bar for a
+  test that the diff edits, and the PR's diff names neither. It merges when
+  its re-review is in.
