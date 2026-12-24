@@ -8914,12 +8914,6 @@ fn a_cone_and_a_box_across_its_apex<T: Scalar>(
 /// of a pair. At `Interval` the op refuses to read the apex sector's
 /// window (`topo::ApexSectorRead::Window`, as the slivers' split does,
 /// [`the_apex_window`]); red the day it builds, until that leg is asked.
-///
-/// Under an ε of `1e-9` four of the six mirrored legs refuse instead,
-/// `Uncertified` on the departure arm across an edge between the cone
-/// face and a box plane: the 45° cone's three, and the 80° cone's
-/// `box ∪ cone` (measured at `1e-12`; at `1e-6` every leg is
-/// `Embedded`). Pinned so, and red where one is read otherwise.
 #[test]
 fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
     use geom_core::{Affine3, Vec3};
@@ -8958,27 +8952,7 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
                 );
                 let what = format!("the {alpha}° cone, {op}, {pose}");
                 println!("{what}: {:?} {:?}", report.verdict, report.receipt);
-                let refuses = tol().eps() < 1e-9
-                    && pose == "mirrored"
-                    && (alpha == 45.0 || op == "box ∪ cone");
-                let read = if refuses {
-                    matches!(
-                        report.verdict,
-                        Embedding::Refused(EngineRefusal::Uncertified {
-                            a,
-                            b,
-                            shared: SharedCell::Edge(_),
-                            arm: CertificateArm::Departure,
-                        }) if {
-                            let kinds = [a, b].map(|f| posed.face_surface(f).unwrap().clone());
-                            kinds.iter().any(|s| matches!(s, Surface::Cone { .. }))
-                                && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
-                        }
-                    )
-                } else {
-                    report.verdict == Embedding::Embedded
-                };
-                if !read {
+                if report.verdict != Embedding::Embedded {
                     failed.push(format!("{what}: {:?}", report.verdict));
                 }
             }
