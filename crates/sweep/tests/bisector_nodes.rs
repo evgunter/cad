@@ -3177,7 +3177,10 @@ fn a_tees_corners_apart_go_with_the_body() {
 /// long and the open rim runs 2 m. The rim is decided over its own length
 /// and not over the least edge, so tier 3 keeps no side of the two
 /// (`topo::NoSide::Unread`), and no operation is refused as an invalid
-/// result: each builds, or the join refuses the short arc by name. Red if the
+/// result: each builds, or the join refuses the short arc by name.
+/// That speaks of a finish that does not ask the embedding question: one
+/// that does refuses the bodies it finds no side for
+/// (`work/embedcorner/an-open-rim-beside-a-far-shorter-edge-at-its-corner-keeps-no-side.md`). Red if the
 /// rim is read over the least edge alone, which would refuse the body, or
 /// over its own alone.
 #[test]
