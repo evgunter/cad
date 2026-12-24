@@ -192,10 +192,10 @@ The door is `screw_sweep`, and its steps, stances and refusals are
 `src/screw.rs`'s docs. *Not yet*, each a unit of
 `work/newverbs/a-thread-cannot-be-authored.md`:
 
-- cutting a screw's wall by another body, so a thread cannot yet be
-  subtracted from a part
-  (`work/newverbs/a-screw-wall-cut-square-keeps-its-screw.md`,
-  `work/newverbs/a-screw-wall-meets-a-cylinder-or-cone-on-its-axis.md`);
+- cutting a screw's wall by anything but a plane square to its axis, so
+  a hole with a chamfered or countersunk mouth cannot yet be threaded, and
+  a bar as wide as the thread cannot be joined on its end
+  (`work/newverbs/a-screw-wall-meets-a-cylinder-or-cone-on-its-axis.md`);
 - writing a screw in a document or in Python
   (`work/newverbs/a-document-and-python-sweep-along-a-screw.md`);
 - a thread by its standard size

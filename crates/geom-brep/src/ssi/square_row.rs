@@ -195,3 +195,107 @@ pub(crate) fn limbs(
     };
     Ok((certificate, pad))
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::{KnownRow, limbs};
+    use crate::ssi::{ChartEnd, SsiError};
+    use geom::{Frame, NurbsSurface};
+    use geom_core::lift::InclusionTarget;
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Interval, Lever, Point3, Vec3};
+
+    fn band() -> Band {
+        Band::new(1e-9, 1e-8).unwrap()
+    }
+
+    /// A wall over a unit square, `v` along `x + y/3` upward: its height
+    /// rises by one half and three halves over the two spans of `v`, and
+    /// each of its columns leans with `u`.
+    fn wall(heights: [f64; 4]) -> NurbsSurface<f64> {
+        let u = KnotVector::bezier(2, (0.0, 1.0)).unwrap();
+        let v = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
+        let mut control = Vec::new();
+        for i in 0..3 {
+            for (j, h) in heights.into_iter().enumerate() {
+                let (a, b) = (f64::from(i) / 2.0, j as f64 / 3.0);
+                control.push(Point3::new(a + 0.3 * b, a * a + 0.1 * b, h));
+            }
+        }
+        NurbsSurface::new(u, v, control, vec![1.0; 12]).unwrap()
+    }
+
+    fn square(h: f64) -> Frame<f64> {
+        let (up, across) = (Vec3::new(0.0, 0.0, -1.0), Vec3::new(1.0, 0.0, 0.0));
+        Frame::new(Point3::new(4.0, 5.0, h), up, across)
+    }
+
+    fn read(
+        wall: &NurbsSurface<f64>,
+        plane: &Frame<f64>,
+        v: f64,
+        end: Option<ChartEnd>,
+    ) -> Result<(crate::ssi::certify::SsiCertificate, f64), SsiError> {
+        let row = KnownRow::of(wall, v, end).unwrap();
+        let extent = Lever::of_consumed_extent(Interval::point(1.0));
+        limbs(&row, (wall, plane), extent, band())
+    }
+
+    const RISING: [f64; 4] = [0.0, 0.1, 0.7, 1.0];
+
+    /// The height of a row of `RISING`, whose nets are flat along `u`.
+    fn height(v: f64) -> f64 {
+        wall(RISING).eval(0.3, v).z
+    }
+
+    #[test]
+    fn a_row_in_its_plane_is_proved_within_what_it_is_off() {
+        let wall = wall(RISING);
+        for (v, end) in [
+            (0.0, Some(ChartEnd::Low)),
+            (0.31, None),
+            (0.5, None),
+            (0.83, None),
+            (1.0, Some(ChartEnd::High)),
+        ] {
+            for off in [0.0, 4e-10] {
+                let plane = square(height(v) + off);
+                let (certificate, pad) = read(&wall, &plane, v, end).expect("proved");
+                assert!(certificate.hull_sup >= off, "{v}: {certificate:?}");
+                assert!(certificate.hull_sup <= off + 1e-15, "{v}: {certificate:?}");
+                // The wall's own point of a column in the plane, `off` over
+                // the slope along the column, is within the pad.
+                let jet = wall.ders(0.7, v);
+                let reach = off / jet.dv.z * jet.dv.norm();
+                assert!(pad >= reach && pad <= 40.0 * off + 1e-13, "{v}: {pad:e}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_that_is_not_the_whole_section_is_refused() {
+        // Off the plane, and in the band of it.
+        let climbs = wall(RISING);
+        let ask = |wall: &NurbsSurface<f64>, by: f64| {
+            read(wall, &square(wall.eval(0.3, 0.31).z + by), 0.31, None)
+        };
+        assert!(matches!(
+            ask(&climbs, 1e-7),
+            Err(SsiError::UnsupportedCertificate { .. })
+        ));
+        assert!(matches!(
+            ask(&climbs, 5e-9),
+            Err(SsiError::CertificateEscalated { .. })
+        ));
+        // A wall that comes back down may cross the plane again.
+        let back = wall([0.0, 0.6, 0.2, 1.0]);
+        assert!(matches!(
+            ask(&back, 0.0),
+            Err(SsiError::UnsupportedCertificate { .. })
+        ));
+        // Level somewhere: it does not climb through at every point.
+        let level = wall([0.0, 0.3, 0.3, 1.0]);
+        assert!(ask(&level, 0.0).is_err());
+    }
+}

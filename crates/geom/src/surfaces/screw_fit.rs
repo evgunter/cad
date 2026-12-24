@@ -1410,6 +1410,34 @@ mod tests {
         }
     }
 
+    /// **A wall lies between its two radii, and reaches both**: the
+    /// distance from the axis of points over the whole of it.
+    #[test]
+    fn a_wall_lies_between_its_radii() {
+        let walls = read_walls();
+        assert_eq!(walls.len(), cases().len());
+        for ((name, fit, net), (_, s)) in walls.into_iter().zip(cases()) {
+            let radii = net.radii().expect("bounded");
+            let (frame, end) = (s.screw.frame, net.chart_end());
+            let (mut near, mut far) = (f64::INFINITY, 0.0_f64);
+            for i in 0..=200 {
+                for j in 0..=23 {
+                    let p = fit.eval(f64::from(i) / 200.0, f64::from(j) / 23.0 * end);
+                    let r = long((p - frame.origin()).cross(frame.axis()));
+                    (near, far) = (near.min(r), far.max(r));
+                }
+            }
+            assert!(
+                radii.near <= near && far <= radii.far,
+                "{name}: {near:e}, {far:e} in {radii:?}"
+            );
+            assert!(
+                near - radii.near <= 0.01 * far && radii.far - far <= 0.01 * far,
+                "{name}: {radii:?} is loose of {near:e}, {far:e}"
+            );
+        }
+    }
+
     /// **What one span bounds holds on every span, and closely**: the
     /// partials' lengths and the area element at points of the whole wall,
     /// and the distance between two points of one span, wherever it is.
