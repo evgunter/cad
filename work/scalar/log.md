@@ -2803,3 +2803,4 @@ step, that the dual has no such door at all.
 - Part T has its code pushed (`73174a951f6`) and its table on the row; the places lane has its first group (`76b95d254d8`). The review briefs of both are on `scalar/briefs` @ `81bc94a392c`.
 - Design fork, a bound inside a margin's arithmetic: one of three first reports is in and filed on the analysis branch, unseen by the others.
 - My container sleeps between turns, and a detached process dies with it: the run on main at the least ε was lost at 22:11Z and started again as a tracked job. Long local runs go there.
+- Unit 7 of the reached-cap row, an evaluation reports the work factor that its answers needed, is dispatched (M, single full; brief on `scalar/briefs` @ `48a32926978`, branch `scalar/an-evaluation-reports-the-factor-it-needed`).
