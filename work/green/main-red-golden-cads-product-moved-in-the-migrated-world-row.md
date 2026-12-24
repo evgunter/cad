@@ -4,6 +4,7 @@ kind: issue
 title: main red: the_migrated_world_is_the_pre_c_product finds golden.cad's product moved
 status: open
 opened: 2026-12-24
+priority: P1
 ---
 
 
