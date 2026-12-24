@@ -1588,7 +1588,7 @@ fn joining_a_group_placed_twice_names_both_placements() {
     assert_eq!(members.seated().len(), 3);
     let washer_read = doc.output(washer, 0).expect("a body");
     assert_eq!(
-        viewer::group::take_out_label(doc, washer_read),
+        viewer::group::take_out_label(doc, washer_read, None),
         format!("Take {} out of the product{both}", said(&session, washer))
     );
     assert!(session.product_fault().is_none());

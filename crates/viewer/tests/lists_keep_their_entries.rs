@@ -855,6 +855,161 @@ fn a_member_taken_out_of_a_group_leaves_its_other_entries() {
     });
 }
 
+/// **A member clicked is taken out alone, and added back alone**, however
+/// the product shows its family, and the document reads what it read. Red
+/// if the family goes with the member, if the member is "in the product
+/// already", or if it comes back as an entry beside a family that still
+/// leaves it out.
+#[test]
+fn a_member_clicked_leaves_the_product_and_comes_back_alone() {
+    let stage = stage();
+    let family = stage.family;
+    let take = |body| SessionOp::TakeFromProduct { node: family, body };
+    let add = |body| SessionOp::AddToProduct { node: family, body };
+    let did = |session: &mut DocSession, op: SessionOp, what: &str| {
+        let out = session.perform(op);
+        assert!(out.refusal.is_none(), "{what}: {:?}", out.refusal);
+        session.pump();
+    };
+    for (form, mut session, with) in shown_whole(&stage) {
+        let slot = session.committed_doc().product();
+        let stood = listed(session.committed_doc());
+        let more = if with { volume(D) } else { 0.0 };
+        let var = session.committed_doc().output(family, 0).expect("a family");
+        let holds = |session: &DocSession, body| {
+            viewer::world::product_holds(session.committed_doc(), var, body)
+        };
+        let label = viewer::group::take_out_label(session.committed_doc(), var, Some(1));
+        assert!(
+            label.starts_with("Take ") && label.contains("[1]"),
+            "{label}"
+        );
+        did(&mut session, take(Some(1)), form);
+        let two = 2.0 * volume(A) + more;
+        assert!(near(product_volume(&session, form), two), "{form}: taken");
+        assert!(
+            !holds(&session, Some(1)) && holds(&session, Some(0)),
+            "{form}"
+        );
+        assert!(holds(&session, None), "{form}: some of it is there");
+        let again = session.perform(take(Some(1)));
+        assert!(
+            matches!(again.refusal, Some(Refusal::NotInTheProduct { .. })),
+            "{form}: {:?}",
+            again.refusal
+        );
+        did(&mut session, add(Some(1)), form);
+        let three = 3.0 * volume(A) + more;
+        assert!(near(product_volume(&session, form), three), "{form}: back");
+        if form == "its members" {
+            assert_eq!(listed(session.committed_doc()).len(), stood.len());
+        } else if form == "a ⊔ over it" {
+            // One family alone is the slot's own.
+            assert_eq!(listed(session.committed_doc()), stood, "{form}");
+        } else {
+            assert_eq!(listed(session.committed_doc()), stood, "{form}");
+            assert_eq!(session.committed_doc().product(), slot, "{form}");
+        }
+        let again = session.perform(add(Some(1)));
+        assert!(
+            matches!(again.refusal, Some(Refusal::InTheProduct { .. })),
+            "{form}: {:?}",
+            again.refusal
+        );
+        // Each taken out, one after another: the last leaves none.
+        for body in 0..3 {
+            did(&mut session, take(Some(body)), form);
+        }
+        let left = listed(session.committed_doc());
+        assert_eq!(left.len(), usize::from(with), "{form}: {left:?}");
+    }
+}
+
+/// **The way back from a combine that was deleted**: its member stands
+/// outside the product, an add brings that one back, and the slot reads
+/// the family as before. An add of the family brings back every member
+/// that no feature has. Red if either is "in the product already".
+#[test]
+fn a_member_a_deleted_combine_left_out_is_added_back() {
+    let stage = stage();
+    let family = stage.family;
+    for body in [Some(0), None] {
+        let mut session = making(&stage.doc, family.into());
+        let slot = session.committed_doc().product();
+        let spec = BooleanSpec::Union(vec![member(family, 0), stage.b.into()]);
+        let press = combine(&session, spec);
+        let made = session_insert(&mut session, press);
+        session.pump();
+        let whole_family = session.perform(SessionOp::AddToProduct {
+            node: family,
+            body: None,
+        });
+        assert!(
+            matches!(whole_family.refusal, Some(Refusal::InTheProduct { .. })),
+            "the union has member 0: {:?}",
+            whole_family.refusal
+        );
+        for op in [
+            SessionOp::DeleteNode { node: made },
+            SessionOp::AddToProduct { node: family, body },
+        ] {
+            let out = session.perform(op);
+            assert!(out.refusal.is_none(), "{body:?}: {:?}", out.refusal);
+            session.pump();
+        }
+        assert_eq!(session.committed_doc().product(), slot, "{body:?}");
+        assert_eq!(listed(session.committed_doc()), [whole(family)]);
+        assert!(near(
+            product_volume(&session, "added back"),
+            3.0 * volume(A)
+        ));
+    }
+}
+
+/// **A member of a family that a group lists is taken out of it alone**,
+/// clicked on the group's copy. Red if every entry of its family goes.
+#[test]
+fn a_member_of_a_groups_family_is_taken_out_alone() {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("group", tol), tol);
+    let a = common::xy_box_in(&mut session, A);
+    let across = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+    let up = session_insert(&mut session, row(a.into(), TargetAxis::Y, 2, 0.05));
+    let entries = vec![all(across), Spell::One(member(up, 1))];
+    let (doc, list) = listing(session.committed_doc(), Bodies::Spelled(entries));
+    let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), tol);
+    let session = making(&doc, copy.into());
+    let ev = session.evaluation().expect("landed");
+    let picked: BTreeSet<_> = pncad::select::all_faces(ev, copy)
+        .into_iter()
+        .map(|name| viewer::group::body_picked(&doc, copy, Some(0), Some(&name)))
+        .collect();
+    let want = [(across, 0), (across, 1), (across, 2), (up, 1)];
+    assert_eq!(picked, want.map(|(node, at)| (node, Some(at))).into());
+
+    let mut session = making(&doc, copy.into());
+    let before = viewer::lists::entries(session.committed_doc(), list);
+    let op = |node, at| SessionOp::TakeFromProduct {
+        node,
+        body: Some(at),
+    };
+    let held = |doc: &_, node, at| {
+        let read = Doc::output(doc, node, 0).expect("a family");
+        viewer::group::holds_in_product(doc, read, Some(at))
+    };
+    let left = 3.0 * volume(A);
+    let out = Out::Nothing;
+    pressed(&mut session, op(across, 1), "one", left, out, |doc, _| {
+        let after = viewer::lists::entries(doc, list);
+        assert_eq!(after[1], before[1], "the other family's member stays");
+        assert!(!held(doc, across, 1) && held(doc, across, 2));
+    });
+    let out = Out::Nothing;
+    pressed(&mut session, op(up, 1), "listed", left, out, |doc, _| {
+        assert_eq!(viewer::lists::entries(doc, list), before[..1]);
+    });
+}
+
 /// **Members listed one by one come back into the world one by one**, by
 /// the button that answers a product reading bodies outside it, where
 /// their family cannot be moved there. Red if a copy of the family stands

@@ -1564,6 +1564,13 @@ to the product"), wherever the button is drawn. It names the bodies that
 the press puts there and no other: a body that stands there already is
 said to be added, and alone it has the short label.
 
+**A member of a family goes in and out by itself.** A click on one member
+in the picture is about that member. The control names it, says whether
+the product has it, and takes out or adds that one. The family clicked in
+the graph is about all of it: taking it out takes every member, and adding
+it brings in each member that no feature has used. So a member that a
+deleted combine left outside is one press from being back.
+
 **Bodies mated together in one space enter another together, as one body
 placed once.** Their mates already say how they stand against each
 other, so taking them into the world adds only where the lot of them

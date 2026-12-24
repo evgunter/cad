@@ -384,7 +384,16 @@ impl Bench {
                         node: doc.spoken(*node),
                     });
                 }
-                let mut read = Some(read_of(doc, *node, *body)?);
+                let read = read_of(doc, *node, *body)?;
+                let absent = self.absent(read, *body);
+                if !absent.is_empty() {
+                    return self.staged_edits(|run| {
+                        let product = lists::product(run.doc());
+                        let list = lists::with_members(run.doc(), product, read, &absent);
+                        lists::write_product(run, list).map_err(refused)
+                    });
+                }
+                let mut read = Some(read);
                 self.staged_doors(press, |_, _| read.take())
             }
             SessionOp::ProductIntoWorld => self.staged_doors(press, |doc, product| {
@@ -419,6 +428,32 @@ impl Bench {
             }
             _ => unreachable!("no failure offers this act: {op:?}"),
         }
+    }
+
+    /// **The members of the family `read` that an add asked of body `body`
+    /// brings back**, where the product lists some of them and not others:
+    /// the one named, or every one no feature has taken alone. Empty for
+    /// anything else, which is the door's ([`Door::of`]).
+    fn absent(&self, read: VarId, body: Option<u32>) -> BTreeSet<u32> {
+        let doc = &*self.doc;
+        if doc.space_of(read) != Some(VarId::WORLD) {
+            return BTreeSet::new();
+        }
+        let product = lists::product(doc);
+        let is_it = |held| world::same_body(doc, held, read);
+        if !product.iter().any(|entry| is_it(entry.var())) {
+            return BTreeSet::new();
+        }
+        let of = (RecipeNodeId::WORLD, &product[..]);
+        let Some((count, shown)) = lists::members_shown(doc, of, read, &is_it) else {
+            return BTreeSet::new();
+        };
+        let taken = || group::members_taken(doc, &self.standing, read);
+        let asked: BTreeSet<u32> = match body {
+            Some(at) => (0..count).filter(|&member| member == at).collect(),
+            None => &(0..count).collect::<BTreeSet<u32>>() - &taken(),
+        };
+        &asked - &shown
     }
 
     /// The product door on each body `next` names, given the document and
@@ -669,6 +704,17 @@ impl Bench {
     fn door(&self, (node, body): BodyAsked, press: Press<'_>) -> Option<ProductAct> {
         let doc = &*self.doc;
         let read = read_of(doc, node, body).ok()?;
+        if !self.absent(read, body).is_empty() {
+            let of = group::member_said(doc, read, body)
+                .unwrap_or_else(|| format!("the rest of {}", group::named(doc, &[read])));
+            let held = self.recordable(&SessionOp::AddToProduct { node, body }, press);
+            return Some(ProductAct {
+                label: format!("Add {of} to the product"),
+                named: format!("add {of} to the product"),
+                joins: true,
+                held: held.err().map(|refusal| self.words(&refusal)),
+            });
+        }
         let door = Door::of(doc, &self.standing, &world::product_reads(doc), read);
         let named = match &door {
             Ok(door) => door.says(doc, read),
@@ -1313,8 +1359,8 @@ fn product_written(
 /// the slot, or, for a member of a group the product holds, its entry
 /// from the `⊔`'s list. The group's copy and its placement stay for the
 /// members left, a last one included; the last taken out takes the copy
-/// out of the slot. Where the product lists members of a family one by
-/// one and `body` is one of them, that member alone.
+/// out of the slot. Where `body` is a member of a family, that member
+/// alone, and the family where the body asked of is all of it.
 fn taken_out(
     run: &mut Recording<'_, ProfileProgram>,
     (node, body): BodyAsked,
@@ -1330,30 +1376,39 @@ fn taken_out(
         product
     };
     if let Some(read) = world::product_read_of(doc, var) {
-        let mut product = lists::product(doc);
-        let listed_apart = product.iter().all(|entry| !entry.is_whole(read));
-        let Some(member) = body.filter(|_| listed_apart) else {
+        let member = body.filter(|_| group::member_said(doc, var, body).is_some());
+        let Some(member) = member else {
             return product_written(run, without(read));
         };
-        let held = product.len();
-        product.retain(|entry| !(entry.var() == read && entry.shows_only(doc, member)));
-        if product.len() == held {
-            return Err(not_there());
-        }
-        return product_written(run, product);
+        let product = (RecipeNodeId::WORLD, lists::product(doc));
+        let is_it = |held| world::same_body(doc, held, var);
+        let left = lists::without_member(doc, product, member, &is_it).ok_or_else(not_there)?;
+        return lists::write_product(run, left).map_err(refused);
     }
     // A `⊔` left with nothing goes out of the one that lists it.
+    let member = body.filter(|_| group::member_said(doc, var, body).is_some());
     let mut out = var;
     let (list, left) = loop {
         let Some((list, copy)) = group::listed_in_product(doc, out) else {
             return Err(not_there());
         };
         let body = group::drawn_as(doc, out);
-        let mut left = listed(doc, list);
-        left.retain(|entry| {
-            !world::read_var(doc, &entry.read().read)
-                .is_some_and(|read| group::drawn_as(doc, read) == body)
-        });
+        let left = if let Some(member) = member.filter(|_| out == var) {
+            let entries = (list, lists::entries(doc, list));
+            let is_it = |held| group::drawn_as(doc, held) == body;
+            lists::without_member(doc, entries, member, &is_it)
+                .ok_or_else(not_there)?
+                .into_iter()
+                .map(|entry| entry.kept)
+                .collect()
+        } else {
+            let mut left = listed(doc, list);
+            left.retain(|entry| {
+                !world::read_var(doc, &entry.read().read)
+                    .is_some_and(|read| group::drawn_as(doc, read) == body)
+            });
+            left
+        };
         if !left.is_empty() {
             break (list, left);
         }

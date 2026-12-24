@@ -1518,8 +1518,8 @@ impl ViewerBehavior<'_> {
         let standing = self.session.run_standing();
         // Held itself, or listed by a group the product holds.
         let held = read.filter(|&var| {
-            crate::world::product_read_of(doc, var).is_some()
-                || crate::group::listed_in_product(doc, var).is_some()
+            crate::world::product_holds(doc, var, body)
+                || crate::group::holds_in_product(doc, var, body)
         });
         let Settled {
             answer: act,
@@ -1538,7 +1538,7 @@ impl ViewerBehavior<'_> {
         // product's own are offered it only while the door would bring
         // more in: a body mated to them since.
         let op = super::hold::block(ui, "product act", |ui| {
-            let out = held.map(|var| crate::group::take_out_label(doc, var));
+            let out = held.map(|var| crate::group::take_out_label(doc, var, body));
             let taken = out
                 .is_some_and(|label| {
                     crate::widgets::losing(ui, "take out", (node, body), |ui| {

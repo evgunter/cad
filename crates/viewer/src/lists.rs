@@ -258,6 +258,138 @@ pub fn shows(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Stored) -> O
     })
 }
 
+/// **The members of the family `var` reads that `entries`, those of
+/// `list`, show**, and how many it has; `is_it` says which reads are of
+/// it. `None` where `var` reads no family whole.
+pub fn members_shown(
+    doc: &Doc<ProfileProgram>,
+    (list, entries): (RecipeNodeId, &[Entry]),
+    var: VarId,
+    is_it: &dyn Fn(VarId) -> bool,
+) -> Option<(u32, BTreeSet<u32>)> {
+    let family = crate::world::shown_by(doc, RecipeNodeId::WORLD, var, &[])?;
+    if family.covers != Covers::all() || family.piece.is_some() {
+        return None;
+    }
+    let count = u32::try_from(crate::world::members_of(doc, family.node)?.len()).ok()?;
+    let shown = entries
+        .iter()
+        .filter(|entry| is_it(entry.var()))
+        .filter_map(|entry| Some((entry.is_member(), shows(doc, list, &entry.reads)?.covers)))
+        // A member read past the family's end shows nothing.
+        .filter(|(member, covers)| !member || matches!(covers, Covers::Only(_)))
+        .flat_map(|(_, covers)| (0..count).filter(move |&at| covers.covers(at)))
+        .collect();
+    Some((count, shown))
+}
+
+/// **Whether `entries`, those of `list`, show the body asked of**: body
+/// `body` of what `var` reads, for a family its member there, or any
+/// member where it is asked of whole.
+pub fn holds(
+    doc: &Doc<ProfileProgram>,
+    of: (RecipeNodeId, &[Entry]),
+    (var, body): (VarId, Option<u32>),
+    is_it: &dyn Fn(VarId) -> bool,
+) -> bool {
+    of.1.iter().any(|entry| is_it(entry.var()))
+        && members_shown(doc, of, var, is_it).is_none_or(|(_, shown)| match body {
+            Some(at) => shown.contains(&at),
+            None => !shown.is_empty(),
+        })
+}
+
+/// **`entries`, the product's, with the members `at` of the family `var`
+/// back in**: the entry that leaves one out leaves it out no more, and one
+/// that no entry leaves out is an entry of its own after the rest.
+pub fn with_members(
+    doc: &Doc<ProfileProgram>,
+    entries: Vec<Entry>,
+    var: VarId,
+    at: &BTreeSet<u32>,
+) -> Vec<Rewritten> {
+    let node = doc.operation_of(doc.through_sources(var).read);
+    let mut absent = at.clone();
+    let mut out: Vec<Rewritten> = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let mut written = entry.written;
+        if crate::world::same_body(doc, entry.reads.read().read, var) {
+            let stays: Vec<bool> = entry
+                .reads
+                .left_out()
+                .iter()
+                .map(|key| {
+                    let member = node
+                        .and_then(|node| {
+                            crate::world::members_read(doc, RecipeNodeId::WORLD, node, key)
+                        })
+                        .and_then(|members| members.first().copied());
+                    !member.is_some_and(|member| absent.remove(&member))
+                })
+                .collect();
+            for entry in [&mut written.kept, &mut written.afresh] {
+                if let Spell::All { less, .. } = entry {
+                    let mut stays = stays.iter();
+                    less.retain(|_| stays.next().copied().unwrap_or(true));
+                }
+            }
+        }
+        out.push(written);
+    }
+    let values = node.and_then(|node| crate::world::members_of(doc, node));
+    for (_, key) in (0u32..)
+        .zip(values.unwrap_or_default())
+        .filter(|(at, _)| absent.contains(at))
+    {
+        let index = key.into_iter().map(Formula::count).collect();
+        out.push(Spell::One(BodyRead::indexed(written_out(doc, var), index)).into());
+    }
+    out
+}
+
+/// **`entries`, those of `list`, without member `at` of the family that
+/// `is_it` answers to**: an entry reading it alone goes, and one that
+/// splices the family in leaves it out, or goes where it then shows
+/// nothing. `None` where no entry shows it.
+pub fn without_member(
+    doc: &Doc<ProfileProgram>,
+    (list, entries): (RecipeNodeId, Vec<Entry>),
+    at: u32,
+    is_it: &dyn Fn(VarId) -> bool,
+) -> Option<Vec<Rewritten>> {
+    let mut found = false;
+    let mut out = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let shown = shows(doc, list, &entry.reads)
+            .filter(|shown| is_it(entry.var()) && shown.piece.is_none())
+            .filter(|shown| shown.covers.covers(at));
+        let Some(shown) = shown else {
+            out.push(entry.written);
+            continue;
+        };
+        if !entry.reads.is_splice() {
+            // A read that names several, one in each of its reader's own
+            // members, is no one member's to drop.
+            if shown.covers == Covers::Only(BTreeSet::from([at])) {
+                found = true;
+            } else {
+                out.push(entry.written);
+            }
+            continue;
+        }
+        let members = crate::world::members_of(doc, shown.node)?;
+        found = true;
+        let others = (0u32..)
+            .take(members.len())
+            .any(|other| other != at && shown.covers.covers(other));
+        if others {
+            let key = members.into_iter().nth(usize::try_from(at).ok()?)?;
+            out.push(entry.written.leaving_out(&[key]));
+        }
+    }
+    found.then_some(out)
+}
+
 /// **How an operation makes its result of what it reads**, which says
 /// which one of the bodies the result stands in for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

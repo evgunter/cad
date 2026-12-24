@@ -481,12 +481,42 @@ pub fn body_picked(
             })?;
             let (node, port) = doc.defined_by(drawn_as(doc, read)?)?;
             if !matches!(doc.node(node), Some(Node::Assemble { .. })) {
-                return Some((node, Some(u32::from(port))));
+                return Some((
+                    node,
+                    Some(member_named(doc, node, of).unwrap_or(port.into())),
+                ));
             }
             (at, name) = (node, of);
         }
     });
     entry.unwrap_or((node, body))
+}
+
+/// The member of the family `node` that `name`, a name in its value, is of
+/// ([`RoleSeg::Member`]); `None` for a node evaluated once.
+fn member_named(doc: &Doc<ProfileProgram>, node: RecipeNodeId, name: &StableName) -> Option<u32> {
+    let members = crate::world::members_of(doc, node)?;
+    let at = name.path.iter().find_map(|seg| match seg {
+        RoleSeg::Member { at, .. } if name.node == node => Some(at),
+        _ => None,
+    })?;
+    let same = |member: &Vec<i64>| {
+        let at = at.iter().map(|&(_, value)| i64::from(value));
+        member.iter().copied().eq(at)
+    };
+    u32::try_from(members.iter().position(same)?).ok()
+}
+
+/// **Whether a group the product holds lists the body asked of**: body
+/// `body` of what `var` reads, for a family its member there
+/// ([`crate::lists::holds`]).
+pub fn holds_in_product(doc: &Doc<ProfileProgram>, var: VarId, body: Option<u32>) -> bool {
+    listed_in_product(doc, var).is_some_and(|(list, _)| {
+        let entries = crate::lists::entries(doc, list);
+        let drawn = drawn_as(doc, var);
+        let is_it = |read| drawn_as(doc, read) == drawn;
+        crate::lists::holds(doc, (list, &entries), (var, body), &is_it)
+    })
 }
 
 /// The `⊔` whose copy `placement` is, where it places one.
@@ -506,11 +536,37 @@ pub fn bodies_of(doc: &Doc<ProfileProgram>, var: VarId) -> Vec<VarId> {
         .map_or_else(|| vec![var], |list| bodies_listed(doc, list))
 }
 
+/// **Member `body` of the family `var`**, as a sentence names it; `None`
+/// where `var` reads no family, or `body` names no member.
+pub(crate) fn member_said(
+    doc: &Doc<ProfileProgram>,
+    var: VarId,
+    body: Option<u32>,
+) -> Option<String> {
+    let at = usize::try_from(body?).ok()?;
+    crate::lists::members_shown(doc, (RecipeNodeId::WORLD, &[]), var, &|_| false)?;
+    let family = doc.operation_of(doc.through_sources(var).read)?;
+    let key = crate::world::members_of(doc, family)?.into_iter().nth(at)?;
+    let read = crate::combine::member_read(Operand::Var(var), &key);
+    Some(crate::nodes::said_in(
+        doc,
+        &crate::combine::operand_said(doc, &read),
+    ))
+}
+
 /// **What the control that takes `var` out of the product says**: every
 /// body the press takes, by name, where it is a group or one of a
 /// group's, with every copy it is taken from where the world holds the
 /// group more than once, and the act alone for a body on its own.
-pub fn take_out_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
+///
+/// One member of a family, clicked, is named: the press takes it alone.
+pub fn take_out_label(doc: &Doc<ProfileProgram>, var: VarId, body: Option<u32>) -> String {
+    if let Some(member) = member_said(doc, var, body) {
+        let copies = listed_in_product(doc, var)
+            .map(|(list, _)| in_each(doc, &copies_in_world(doc, list)))
+            .unwrap_or_default();
+        return format!("Take {member} out of the product{copies}");
+    }
     let group = drawn_as(doc, var)
         .and_then(|body| list_copied(doc, doc.operation_of(body)?))
         .is_some();
@@ -1261,18 +1317,27 @@ fn members_of(
 }
 
 /// **The members of the family `var` that features have taken alone**, by
-/// their index values: what a list that shows the family leaves out, since
-/// it shows each feature's result.
+/// their place in it.
+pub(crate) fn members_taken(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    var: VarId,
+) -> BTreeSet<u32> {
+    takers(doc, standing, var)
+        .into_iter()
+        .filter_map(|(_, only)| only)
+        .flatten()
+        .collect()
+}
+
+/// [`members_taken`], by their index values: what a list that shows the
+/// family leaves out, since it shows each feature's result.
 pub(crate) fn taken_alone(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
     var: VarId,
 ) -> Vec<Vec<i64>> {
-    let taken: BTreeSet<u32> = takers(doc, standing, var)
-        .into_iter()
-        .filter_map(|(_, only)| only)
-        .flatten()
-        .collect();
+    let taken = members_taken(doc, standing, var);
     let members = doc
         .operation_of(var)
         .filter(|_| !taken.is_empty())

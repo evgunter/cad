@@ -1619,6 +1619,15 @@ pub fn product_read_of(doc: &Doc<ProfileProgram>, var: VarId) -> Option<VarId> {
         .find(|&read| same_body(doc, read, var))
 }
 
+/// **Whether the product shows the body asked of**: body `body` of what
+/// `var` reads, for a family its member there, or any where it is asked of
+/// whole ([`crate::lists::holds`]).
+pub fn product_holds(doc: &Doc<ProfileProgram>, var: VarId, body: Option<u32>) -> bool {
+    let entries = crate::lists::product(doc);
+    let is_it = |read| same_body(doc, read, var);
+    crate::lists::holds(doc, (RecipeNodeId::WORLD, &entries), (var, body), &is_it)
+}
+
 /// Whether two reads name one body, through the sources they read.
 pub(crate) fn same_body(doc: &Doc<ProfileProgram>, a: VarId, b: VarId) -> bool {
     a == b || doc.through_sources(a) == doc.through_sources(b)
