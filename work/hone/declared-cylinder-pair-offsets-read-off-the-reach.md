@@ -1,9 +1,10 @@
 ---
 id: declared-cylinder-pair-offsets-read-off-the-reach
 kind: issue
-title: chart_region_cyl_offset reads each declared cylinder's stored origin against the other's axis, levered from the stored origins
-status: open
+title: cylinder_pair_overlap reads each cylinder's stored origin against the other's axis, levered from the stored origins
+status: closed
 opened: 2026-10-07
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [cylinder-offsets-read-at-a-stored-origin-off-the-reach]
@@ -47,3 +48,11 @@ Waits on `intent-stage4-is-built`, not on the whole program: chart_region_cyl_of
 Stage 4 F (`declared-pairs-retire`) retired every boolean declaration: no author can declare a pair, the glue is what the margins decide, and the declare offer, the flush detector and the carried declarations are gone. What this row waited on has fired; re-read it against that tree.
 
 Moved from LEVER to HONE on 2026-11-20, by `git mv`, when LEVER merged into HONE: LEVER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Not only declared pairs (2026-12-24, tracker clean-up)
+
+No pair is declared any more. `chart_region.rs` `cylinder_pair_overlap` still reads from the stored origins, for every cylinder pair whose carriers are decided one. The rest of "What" stands.
+
+## Closed (2026-12-24, tracker clean-up): merged into `chart-region-cylinder-pair-gates-tilt-and-offset-one-at-a-time`
+
+One function, `cylinder_pair_overlap`, and the same two gates. That row already said the two fixes land together.

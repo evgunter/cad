@@ -21,3 +21,19 @@ The same refusal sits at two sites:
 ## What closing it needs
 
 Route an analytic-pair `OnPair` with a spline carrier through a lane function that calls `incidence_limbs` with two analytic operands, as `plane_nurbs_incidence` does with one. That needs a `NurbsLane` pointer, because certify's `T: Real` cannot call the `CertifiedEnclosure`-bounded limbs. Then retire the second `Unimplemented` site.
+
+## Merged from `onpair-has-no-rung-3-lane-for-a-spline-carrier` (2026-12-24)
+
+### Finding
+
+Filed by TANG's `OnPair` lane (`tang/onpair-description`), from its review (m5).
+
+`Intersection` with a `Curve3::Nurbs` carrier between two analytic
+surfaces certifies through the rung-3 lane (`analytic_rung3`), which
+bounds the carrier between the schedule's samples. `OnPair` has no such
+lane, so certification check 1 (`geom_brep::certify::run_checks`)
+refuses a spline carrier on a pair `CertifyError::Unimplemented` rather
+than certify it on nine samples
+(`certify::tests::on_pair_meters_incidence_on_both_surfaces` pins the
+refusal). No door mints one today (the must-carry doors' carriers are
+lines and conics); a fitted smooth seam would need the lane.

@@ -54,6 +54,7 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+pub mod boundary_move;
 pub mod carrier_eq;
 mod carrier_image;
 pub use carrier_image::{AMBIGUOUS_BRANCH_ENDING, WallImageStop};
@@ -163,7 +164,9 @@ pub mod tangent;
 pub mod variety;
 pub mod within_band;
 
-pub use blend_fit::{BlendFitError, BlendLimb, SpineStretch, StretchEnd, fit_blend_spec};
+pub use blend_fit::{
+    BlendCertError, BlendDescriptionError, BlendFitError, BlendLimb, SpineStretch, StretchEnd,
+};
 pub use carrier_eq::CarrierEqRead;
 pub use carrier_eq::{
     CarrierDesc, CarrierEqError, CarrierRelation, CarrierVerdict, CoincidenceMeasure,

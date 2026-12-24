@@ -6,7 +6,7 @@ status: open
 opened: 2026-08-26
 refs: [1012, 1048]
 priority: P4
-cost: D
+cost: M
 ---
 
 ## From GitHub issue 1019

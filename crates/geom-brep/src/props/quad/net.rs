@@ -1196,4 +1196,62 @@ mod tests {
             );
         }
     }
+
+    /// **A cell reads its degree's rows and no more, and reads them as the
+    /// whole net would**: at a point and at a span's own point `degree + 1`
+    /// of them, over a range those of the spans it meets, on a net of 40
+    /// spans and on both its derivatives. *Breaks if* a collapse at a cell
+    /// walks the net's rows (a face's cost then grows as its cells times its
+    /// spans), or a row it reads is left out (the reading refuses).
+    #[test]
+    fn a_cell_reads_the_rows_of_its_own_spans() {
+        let knots = (0..=40).flat_map(|k| {
+            let run = if k == 0 || k == 40 { 4 } else { 1 + k % 3 };
+            core::iter::repeat_n(f64::from(k), run as usize)
+        });
+        let kv = KnotVector::clamped(knots.collect(), 3).unwrap();
+        let across = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let net = TensorChannels::from_fn(&kv, &across, |i, j| {
+            [1.0, 7.0, 11.0].map(|w| pt((w * (i * 3 + j) as f64).sin()))
+        });
+        let base = PatchGrid::base(&net);
+        let once = base.deriv_u().unwrap();
+        let grids = [once.deriv_u().unwrap(), once, base];
+        let over =
+            |a, b| Collapse::Over(ParamRange::certified(Interval::from_bounds(a, b)).unwrap());
+        for g in &grids {
+            let degree = match &g.du {
+                Dir::Kv(kv) => kv.degree(),
+                Dir::Loose(Loose::Raw(k) | Loose::Const(k)) => k.degree(),
+            };
+            for k in 0..40 {
+                let k = f64::from(k);
+                let t = Interval::from_bounds(k, k + 0.25);
+                let at_span = Collapse::AtSpan {
+                    mid: k + 0.5,
+                    t: &t,
+                };
+                for (u, spans) in [
+                    (Collapse::At(k), 1),
+                    (at_span, 1),
+                    (over(k + 0.25, k + 0.75), 1),
+                    (over(k + 0.25, (k + 1.5).min(40.0)), 2),
+                ] {
+                    let read = g.du.reads(u);
+                    assert!(
+                        read.len() <= degree + 1 + (spans - 1) * 3,
+                        "degree {degree}, {k}: {read:?} read"
+                    );
+                    let v = Collapse::At(0.3);
+                    let whole: Vec<Interval> = (0..g.du.count())
+                        .map(|i| PatchGrid::collapse_1d(&g.dv, g.ch[1].row(i), v))
+                        .collect();
+                    let whole = PatchGrid::collapse_1d(&g.du, &whole, u);
+                    let got = g.channel(1, u, v);
+                    assert!(got.is_certified(), "degree {degree}, {k}: refused");
+                    assert_eq!((got.lo(), got.hi()), (whole.lo(), whole.hi()));
+                }
+            }
+        }
+    }
 }

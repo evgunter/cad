@@ -74,8 +74,8 @@ const ELLIPSES: [f64; 15] = [
 const SIGMA: usize = 5;
 
 /// The share of a piece's mean `|f|` that its flux's remainder is cut to
-/// at round 0: a few times the readings of a looser one, and the grid rules' sixth
-/// round or so for a quarter turn.
+/// at round 0: a few times the readings of a looser one, and the grid
+/// rules' sixth round or so for a quarter turn.
 const FLUX_SHARE: f64 = 1.0 / 1_048_576.0;
 
 /// The pieces a cell may be read on at round 0 before the rule declines
@@ -246,6 +246,11 @@ struct Piece {
     rows: Vec<[Interval; 4]>,
 }
 
+/// An integrand's sup over an ellipse, `None` where it is not bounded
+/// there: of the axis that is complex, the ellipse's `τ_k`, and `w`'s least
+/// modulus on it.
+type Sup<'a> = dyn Fn(usize, &[Interval], Interval) -> Option<Interval> + 'a;
+
 /// One reading of a [`Piece`], over the piece as the unit square.
 struct Reading {
     flux: Interval,
@@ -261,6 +266,16 @@ struct Reading {
     turn: [f64; 2],
     /// The width that [`Rule::area`] holds the area to ([`grid_width`]).
     grid: f64,
+}
+
+impl Reading {
+    /// **The area held**: the first term's mean, within its remainder of the
+    /// term's integral, which stands over the area by the defect at most.
+    fn area_held(&self) -> Interval {
+        let rest = self.area_rest[0] + self.area_rest[1];
+        self.area
+            + Interval::from_bounds(-certified_hi(rest + bound(self.defect)), certified_hi(rest))
+    }
 }
 
 /// **The rule for one patch**: its two axes, and the frame its pieces are
@@ -637,7 +652,7 @@ impl Rule {
         let about_w = [w_hat.about_constant(0), w_hat.about_constant(1)];
         // The remainder along each axis of an integrand whose sup over the
         // ellipse `e` is `sup`, given `w`'s least modulus there.
-        let rest = |sup: &dyn Fn(usize, &[Interval], Interval) -> Option<Interval>| {
+        let rest = |sup: &Sup<'_>| {
             let along = |axis: usize| {
                 axes[axis]
                     .ellipses
@@ -645,11 +660,11 @@ impl Rule {
                     .filter_map(|(tau, factor)| {
                         let (c, others) = &about_w[axis];
                         let low = *c - above(others, tau);
-                        if !(certified_lo(low) > 0.0) {
-                            return None;
-                        }
-                        let r = certified_hi(*factor * sup(axis, tau, low)?);
-                        r.is_finite().then_some(r)
+                        (certified_lo(low) > 0.0)
+                            .then(|| sup(axis, tau, low))
+                            .flatten()
+                            .map(|sup| certified_hi(*factor * sup))
+                            .filter(|r| r.is_finite())
                     })
                     .fold(f64::INFINITY, f64::min)
             };
@@ -847,7 +862,7 @@ impl Rule {
             let r = self.read(&frame, &piece, for_area);
             let total = |rest: [Interval; 2]| rest[0] + rest[1];
             let greater = |rest: [Interval; 2]| {
-                let [u, v] = rest.map(|x| certified_hi(x));
+                let [u, v] = rest.map(certified_hi);
                 // A side with no bound is the one to cut, `v` where neither has.
                 usize::from(v.is_nan() || v >= u)
             };
@@ -871,12 +886,7 @@ impl Rule {
                 let rest = total(r.area_rest);
                 let width = *width.get_or_insert(r.grid);
                 if certified_hi(rest * pt(2.0) + bound(r.defect)) <= share * width {
-                    *held = *held
-                        + r.area
-                        + Interval::from_bounds(
-                            -certified_hi(rest + pt(r.defect)),
-                            certified_hi(rest),
-                        );
+                    *held = *held + r.area_held();
                     for_area = false;
                 } else if area_reads >= MAX_READS {
                     sum = None;

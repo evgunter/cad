@@ -88,7 +88,7 @@ test_utils::gated_to![
     "crates/sweep/tests/common/",
 ];
 
-use crate::common::{PATH, arc_section, quad_rounds, stacked};
+use crate::common::{arc_section, quad_rounds, stacked, try_disc_at};
 use geom_core::Point3;
 use geom_core::{Point2, Tol};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
@@ -270,24 +270,6 @@ fn try_arc_prism_at(s: f64, dx: f64) -> Result<Body<f64>, sweep::LoftError> {
         &[arc_section(s), arc_section(s)],
         &[0.0, 1.0].map(|h| SketchPlane::xy_at(Point3::new(dx * s, 0.0, h * s))),
         1,
-        Tol::witness(),
-    )
-    .map(|r| r.body.into_body())
-}
-
-/// **The disc**: a cylinder of radius and height `s`, lofted at degree 5
-/// over [`PATH`], translated `dx·s` along `+x`. Its walls are quarter turns
-/// read on the grid, all alike, so its rounds are the walls' and no flat
-/// side's.
-fn try_disc_at(s: f64, dx: f64) -> Result<Body<f64>, sweep::LoftError> {
-    let circle = vec![bulge_loop(vec![
-        (Point2::new(s, 0.0), -1.0),
-        (Point2::new(-s, 0.0), -1.0),
-    ])];
-    loft_body::<f64>(
-        &PATH.map(|_| circle.clone()),
-        &PATH.map(|h| SketchPlane::xy_at(Point3::new(dx * s, 0.0, h * s))),
-        5,
         Tol::witness(),
     )
     .map(|r| r.body.into_body())

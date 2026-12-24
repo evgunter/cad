@@ -313,7 +313,7 @@ impl<T: geom_core::Real> core::fmt::Display for OffsetError<T> {
             ),
             Self::ApproxNesting => write!(
                 f,
-                "the surface is already a fitted offset, and offsetting one again is not \
+                "the surface is already a fitted one, and offsetting one again is not \
                  built. {NOT_YET_ENDING}"
             ),
             Self::SpindleSheet => write!(

@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-21
 priority: P2
 cost: M
+design: true
 ---
 
 
@@ -48,3 +49,5 @@ tighter than that.
   section edge lies on one carrier and off the other by the residual.
 
 Not fixed here.
+
+2026-12-24, tracker clean-up: `design` set. The first step is a ruling on whether a band tighter than the carrier residual is in contract.

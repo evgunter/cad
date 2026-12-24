@@ -2,8 +2,9 @@
 id: main-red-the-endpoint-census-reads-injective-at-477-and-197-against-471-and-193
 kind: issue
 title: main red: the certified endpoint census reads topo's injective.rs at 477 and 197 against its pin of 471 and 193
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -47,3 +48,7 @@ CERTREAD's PR 9946 deletes `certified_endpoint_census.rs` and converts
 every `lo`/`hi` read, so it retires this row. Its delete-vs-modify
 conflict on that file resolves as the delete. This row stays open at P2
 until PR 9946 lands.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+PR 9946 deleted the census (`crates/geom-core/tests/certified_endpoint_census.rs` is gone), so no count is pinned that a merge could move.

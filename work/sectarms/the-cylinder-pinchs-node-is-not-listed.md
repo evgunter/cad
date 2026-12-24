@@ -46,3 +46,7 @@ Nothing reads it until the pinch's arcs are built, so it waits for them.
 
 The pinch lists its node, its frame and its lobes' four ends, and the
 `pinched` exclusion in `section_cert` is gone.
+
+## Merged from `the-cylinder-pinch-lists-no-node` (2026-12-24, tracker clean-up)
+
+A third spelling of the shape is the cylinder × sphere figure-eight (`pair_section.rs` `cylinder_sphere`, the `(Positive, Some(Zero))` arm): one `Loop`, `Unminted(Tangent)`, and no node. The cone pair's crossing tangency lists its node, with its arcs in one set (PR 7357), and is the form to follow. Settle the figure-eight with the pinch, or say why it differs.

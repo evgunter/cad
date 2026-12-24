@@ -9,11 +9,11 @@ use geom_core::spline::{Built, KnotVector};
 use geom_core::{Point3, Real, Vec3};
 
 use super::support::Support;
-use super::{BlendFitError, SpineStretch, StretchEnd};
+use super::{BlendDescriptionError, BlendFitError, SpineStretch, StretchEnd};
 
 /// The most Newton steps a solve takes. From a guess a step of the march
 /// away it takes four.
-const NEWTON_STEPS: usize = 32;
+const NEWTON_STEPS: usize = 64;
 
 /// How short a step has to be, as a share of the length solved in, for a
 /// solve that has stopped shrinking its steps to have settled.
@@ -27,6 +27,12 @@ const MARCH_GROW: f64 = 0.06;
 
 /// How many times in a row a step of the march is halved.
 const MARCH_HALVINGS: usize = 24;
+
+/// How many places along a stretch are tried for the one nearest the
+/// witness, and how finely that one is then placed: it says only how far
+/// the witness is.
+const WITNESS_CELLS: usize = 1024;
+const WITNESS_STEP: f64 = 1e-12;
 
 /// The most points a march takes: some hundred turns.
 const MARCH_POINTS: usize = 8192;
@@ -60,10 +66,10 @@ fn cross_solve(rows: [Vec3<f64>; 3], rhs: [f64; 3]) -> Vec3<f64> {
     (bc * rhs[0] + ca * rhs[1] + ab * rhs[2]) * (1.0 / a.dot(bc))
 }
 
-/// `step` iterated on `x` for as long as each step is under half the one
-/// before it, which Newton's are until rounding is all that is left.
-/// `None` where they stop shrinking while still longer than
-/// [`SETTLED`] of `length`, the size of what is solved.
+/// `step` iterated on `x` until a step is no shorter than the one before
+/// it, which is when rounding is all that is left. `None` where that
+/// happens while the steps are still longer than [`SETTLED`] of `length`,
+/// the size of what is solved, or not at all.
 fn newton(
     mut x: Point3<f64>,
     length: f64,
@@ -77,7 +83,7 @@ fn newton(
             return None;
         }
         x = x + d;
-        if size + size >= before && size <= SETTLED * length {
+        if size >= before && size <= SETTLED * length {
             return Some(x);
         }
         before = size;
@@ -86,10 +92,10 @@ fn newton(
 }
 
 impl Band {
-    pub(super) fn of(description: &BlendDescription<f64>) -> Result<Self, BlendFitError> {
+    pub(super) fn of(description: &BlendDescription<f64>) -> Result<Self, BlendDescriptionError> {
         let length = description.length;
         if !(length.is_finite() && length > 0.0) {
-            return Err(BlendFitError::Length { length });
+            return Err(BlendDescriptionError::Length { length });
         }
         let [a, b] = &description.supports;
         let supports = [Support::of(0, &a.surface)?, Support::of(1, &b.surface)?];
@@ -126,21 +132,41 @@ impl Band {
         [0, 1].map(|i| self.supports[i].distance(x) - self.levels[i])
     }
 
-    /// The spine point near `x`, each step square to the spine.
-    fn onto_spine(&self, x: Point3<f64>) -> Option<Point3<f64>> {
+    /// The spine point near `x` where `third` holds too: Newton's method
+    /// on the two levels and one more equation, given at a point by its
+    /// gradient and by what it falls short.
+    fn spine_point(
+        &self,
+        x: Point3<f64>,
+        third: impl Fn(Point3<f64>) -> (Vec3<f64>, f64),
+    ) -> Option<Point3<f64>> {
         newton(x, self.length, |x| {
             let [f, g] = self.residuals(x);
             let normals = self.supports.map(|s| s.normal(x));
-            cross_solve([normals[0], normals[1], self.tangent(x)], [-f, -g, 0.0])
+            let (row, short) = third(x);
+            cross_solve([normals[0], normals[1], row], [-f, -g, short])
         })
+    }
+
+    /// The spine point near `x`, each step square to the spine.
+    fn onto_spine(&self, x: Point3<f64>) -> Option<Point3<f64>> {
+        self.spine_point(x, |x| (self.tangent(x), 0.0))
     }
 
     /// The spine point near `x` in the plane through `p` square to `n`.
     fn in_plane(&self, x: Point3<f64>, p: Point3<f64>, n: Vec3<f64>) -> Option<Point3<f64>> {
-        newton(x, self.length, |x| {
-            let [f, g] = self.residuals(x);
-            let normals = self.supports.map(|s| s.normal(x));
-            cross_solve([normals[0], normals[1], n], [-f, -g, (p - x).dot(n)])
+        self.spine_point(x, |x| (n, (p - x).dot(n)))
+    }
+
+    /// The spine point near `x` whose own normal plane holds `p`.
+    fn square_to_spine(&self, x: Point3<f64>, p: Point3<f64>) -> Option<Point3<f64>> {
+        self.spine_point(x, |x| {
+            let [s0, s1] = &self.supports;
+            let (n0, n1, a) = (s0.normal(x), s1.normal(x), p - x);
+            let t = n0.cross(n1);
+            // The gradient of (x − p)·t(x), the tangent turning with x.
+            let turning = s0.turn(x, n1.cross(a)) + s1.turn(x, a.cross(n0));
+            (t - turning, a.dot(t))
         })
     }
 
@@ -153,13 +179,28 @@ impl Band {
             BlendForm::Ball => feet[0] + self.supports[0].normal(feet[0]) * self.levels[0],
             BlendForm::Chamfer => middle,
         };
-        let on = self.onto_spine(near)?;
-        newton(on, self.length, |x| {
-            let [f, g] = self.residuals(x);
-            let normals = self.supports.map(|s| s.normal(x));
-            let t = self.tangent(x);
-            cross_solve([normals[0], normals[1], t], [-f, -g, (middle - x).dot(t)])
-        })
+        self.square_to_spine(self.onto_spine(near)?, middle)
+    }
+
+    /// Whether the certificate's branch limb can hold at the spine point
+    /// `s` for the witness: that limb's own contraction, read at the one
+    /// point and in plain floats, so it is a necessary condition.
+    fn witness_is_beside(&self, s: Point3<f64>) -> bool {
+        let away = (s - self.witness).norm();
+        let room = 0.25
+            * [0, 1].iter().fold(self.length, |room, &i| {
+                self.supports[i]
+                    .radius()
+                    .map_or(room, |r| room.min(r + self.levels[i]))
+            });
+        let curving =
+            |reach: f64| [0, 1].map(|i| self.supports[i].curving(self.levels[i], reach + away));
+        let cos = self.supports[0].normal(s).dot(self.supports[1].normal(s));
+        let [k, l] = curving(room);
+        let sigma = (1.0 - cos.abs() - (k + l) * away).sqrt();
+        let near = 2.0 * core::f64::consts::SQRT_2 * away / sigma;
+        let [k, l] = curving(near);
+        near <= room && (k * k + l * l).sqrt() * near / sigma <= 0.5
     }
 
     /// The section at the spine point `x`.
@@ -205,6 +246,10 @@ impl Band {
     }
 }
 
+/// Where along `u` a round had too few stations to make a spline.
+#[derive(Clone, Debug)]
+pub(super) struct Coarse(pub(super) Vec<(f64, f64)>);
+
 /// The spine over a stretch, as a curve on `[0, 1]` that gives each
 /// parameter a plane to look for its spine point in.
 pub(super) enum Guide {
@@ -220,7 +265,11 @@ impl Guide {
     /// where the spine turned too much. The end is the first plane square
     /// to the spine at the end point that the march crosses forwards
     /// within a step of that point.
-    pub(super) fn follow(band: &Band, stretch: &SpineStretch<f64>) -> Result<Self, BlendFitError> {
+    pub(super) fn follow(
+        band: &Band,
+        stretch: &SpineStretch<f64>,
+        tolerance: f64,
+    ) -> Result<Self, BlendFitError> {
         let lost = |x: Point3<f64>| BlendFitError::SpineLost { at: x.to_array() };
         let start = band
             .onto_spine(stretch.start)
@@ -235,6 +284,10 @@ impl Guide {
             StretchEnd::Closes => (start, true),
             StretchEnd::At(p) => (band.onto_spine(p).ok_or_else(|| lost(p))?, false),
         };
+        let gap = (end - start).norm();
+        if !closes && gap <= tolerance {
+            return Err(BlendFitError::EndsMeet { gap, tolerance });
+        }
         let ahead = tangent(end);
         let scale = band
             .supports
@@ -244,7 +297,7 @@ impl Guide {
         let mut h = if scale.is_finite() {
             scale * MARCH_GROW
         } else {
-            (end - start).norm() * MARCH_GROW
+            gap * MARCH_GROW
         };
         let mut points = vec![start];
         let mut x = start;
@@ -310,12 +363,38 @@ impl Guide {
         matches!(self, Self::Closed(_))
     }
 
-    /// The section at `u`.
-    fn station(&self, band: &Band, u: f64) -> Result<Station, BlendFitError> {
-        let (p, n) = match self {
+    fn at(&self, u: f64) -> (Point3<f64>, Vec3<f64>) {
+        match self {
             Self::Open(c) => (c.eval(u), c.deriv(u)),
             Self::Closed(c) => (c.eval(u), c.deriv(u)),
-        };
+        }
+    }
+
+    /// How far the band's witness stands from the stretch, where that is
+    /// too far for the certificate to tell the branch by it.
+    pub(super) fn misses_the_witness(&self, band: &Band) -> Option<f64> {
+        let far = |u: f64| (self.at(u).0 - band.witness).norm();
+        let cells = WITNESS_CELLS;
+        #[allow(clippy::cast_precision_loss)]
+        let mut u = (0..=cells)
+            .map(|k| k as f64 / cells as f64)
+            .fold(0.0, |best, u| if far(u) < far(best) { u } else { best });
+        #[allow(clippy::cast_precision_loss)]
+        let mut h = 1.0 / cells as f64;
+        while h > WITNESS_STEP {
+            h *= 0.5;
+            u = [(u - h).max(0.0), (u + h).min(1.0)]
+                .into_iter()
+                .fold(u, |best, u| if far(u) < far(best) { u } else { best });
+        }
+        let (p, n) = self.at(u);
+        let s = band.in_plane(p, p, n).unwrap_or(p);
+        (!band.witness_is_beside(s)).then(|| (s - band.witness).norm())
+    }
+
+    /// The section at `u`.
+    fn station(&self, band: &Band, u: f64) -> Result<Station, BlendFitError> {
+        let (p, n) = self.at(u);
         band.in_plane(p, p, n)
             .and_then(|x| band.station(x))
             .ok_or_else(|| BlendFitError::SpineLost { at: p.to_array() })
@@ -324,12 +403,13 @@ impl Guide {
     /// **The fit through the sections at `params`**: cubic along the band
     /// through the sections' homogeneous control points, every column
     /// alone, so each stands for one section. Its first and last rows are
-    /// the first and last sections themselves.
+    /// the first and last sections themselves. [`Coarse`] where the spline
+    /// through too few of them takes a weight that is not positive.
     pub(super) fn fit(
         &self,
         band: &Band,
         params: &[f64],
-    ) -> Result<NurbsSurface<f64>, BlendFitError> {
+    ) -> Result<Result<NurbsSurface<f64>, Coarse>, BlendFitError> {
         let sections = if self.closes() {
             &params[..params.len() - 1]
         } else {
@@ -363,6 +443,15 @@ impl Guide {
             BlendForm::Chamfer => KnotVector::bezier(1, (0.0, 1.0)),
         }
         .map_err(structure)?;
+        let dips: Vec<(f64, f64)> = net
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.get(9).is_some_and(|w| *w <= 0.0))
+            .map(|(j, _)| (ku.knots()[j], ku.knots()[j + ku.degree() + 1]))
+            .collect();
+        if !dips.is_empty() {
+            return Ok(Err(Coarse(dips)));
+        }
         let mut control = Vec::new();
         let mut weights = Vec::new();
         for row in &net {
@@ -376,6 +465,32 @@ impl Guide {
             control.push(point(3, 1.0));
             weights.push(1.0);
         }
-        NurbsSurface::new(ku, across, control, weights).map_err(structure)
+        NurbsSurface::new(ku, across, control, weights)
+            .map(Ok)
+            .map_err(structure)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Point3, Vec3, newton};
+
+    /// **A step rule that closes in by a fixed share each time is followed
+    /// to rounding, or refused.** *Breaks if* the solve stops at the first
+    /// step that is short beside the length, which leaves the point off by
+    /// as much as the step.
+    #[test]
+    fn a_solve_ends_at_rounding_or_not_at_all() {
+        let from = Point3::new(1e-3, 0.0, 0.0);
+        let closing = |share: f64| {
+            newton(from, 1e-3, |x| {
+                Vec3::new(-x.x * (1.0 - share), 1.0 - (1.0 + x.y), 0.0)
+            })
+        };
+        for share in [0.0, 0.3, 0.55] {
+            assert!(closing(share).is_none_or(|x| x.x.abs() <= 1e-15), "{share}");
+        }
+        assert!(closing(0.0).is_some());
+        assert!(closing(0.99).is_none());
     }
 }

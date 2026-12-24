@@ -362,9 +362,10 @@ fn a_degraded_curved_fit_goes_red_at_tier_three() {
     let Ok(Surface::Approx(live)) = body.face_surface(face) else {
         panic!("the wall carries an approximating surface")
     };
-    let geom::SurfaceDescription::Offset { base, .. } = live.description() else {
-        panic!("an offset describes this surface")
-    };
+    let (base, _) = live
+        .description()
+        .offset()
+        .expect("an offset describes this surface");
     let base = Arc::clone(base);
     let honest =
         geom_brep::approx_offset_surface_at(Arc::clone(&base), D, ENGINE_FIT_TARGET, band())
