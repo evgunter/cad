@@ -451,13 +451,14 @@ fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
     // A measure is a node of a document the picture draws nothing of:
     // it builds a value, neither a body nor an outline.
     let (mut measured, _, plate) = common::parametric_plate(tol);
+    let held = measured.clone();
     let cap = |end| {
         pncad::document::SitedRef::new(
             plate,
             pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: plate,
-                path: vec![editor_core::test_support::cap_role(&doc, plate, end)],
+                path: vec![editor_core::test_support::cap_role(&held, plate, end)],
             },
         )
     };

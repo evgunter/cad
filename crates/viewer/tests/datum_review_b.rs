@@ -184,7 +184,7 @@ fn b_a_datum_in_another_space_is_off_target() {
     let mut tool = crate::common::graph_picked(doc, copy).expect("opens on the copy");
     tool.add_mate(VarKind::Plane);
     assert!(
-        tool.pick(doc, cap(&doc, copy, block, CapEnd::Start))
+        tool.pick(doc, cap(doc, copy, block, CapEnd::Start))
             .is_none()
     );
     tool.pick_datum(doc, datum);

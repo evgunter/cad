@@ -196,7 +196,7 @@ fn a_pattern_at_the_mirrors_body_seat_reads_one_mirror_per_member() {
     let (mut session, body, pattern) = boxed_pattern(tol);
     let doc = session.committed_doc();
     let mut mirror = viewer::combine::MirrorTool::new();
-    mirror.pick_plane(doc, end_cap(&doc, body));
+    mirror.pick_plane(doc, end_cap(doc, body));
     mirror.pick(doc, pattern);
     let op = mirror.op().expect("the body and the plane are held");
     let each = refused_offering_each(&mut session, op);

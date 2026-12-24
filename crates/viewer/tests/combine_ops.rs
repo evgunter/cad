@@ -3483,7 +3483,7 @@ fn a_pick_both_seats_admit_and_a_pick_neither_does_follow_the_plain_rule() {
     let profile = common::rectangle_in(&mut session, 0.01, 0.01);
     let doc = session.committed_doc();
     let mut split = SplitTool::new();
-    split.pick_plane(doc, end_cap(&doc, a));
+    split.pick_plane(doc, end_cap(doc, a));
     split.pick(doc, profile);
     assert_eq!(
         split.body(),

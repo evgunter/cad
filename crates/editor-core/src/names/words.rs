@@ -41,9 +41,10 @@
 //!   as more of it.
 //!
 //! **The full form says two names alike only where they differ in a
-//! node it never says**: a split's, a copy's, a band cut's or a part's
-//! carry, which the wrap's words leave unsaid. Every other difference between two names
-//! is in their words.
+//! node it never says** (a split's, a copy's, a band cut's or a part's
+//! carry, which the wrap's words leave unsaid), or in the region of a cap
+//! whose feature its document does not hold. Every other difference
+//! between two names is in their words.
 //!
 //! **Which node's output holds the entity is not the name's to say**:
 //! two copies of one body hold names alike, and the sentence that says
@@ -862,11 +863,17 @@ pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) 
 /// words: ` over loop 1`, the loop that bounds it as the profile pane
 /// numbers it, with the profile as [`piece`] says it. Nothing where the
 /// profile is one written loop drawn once, or a kernel-built section,
-/// which is one region.
+/// which is one region. Nothing either where the speaker's document does
+/// not hold the feature, as a host does not hold its part's: its profile
+/// may draw one region or many, and no reader could tell which loop is
+/// meant.
 fn over_region(r: &RegionRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
     let RegionRef::Drawn { step, member } = r else {
         return Sentence::from("");
     };
+    if by.lacks(feature) {
+        return Sentence::from("");
+    }
     let at = by.step(*step);
     if member.is_empty() && at.is_some_and(crate::spoken::StepAt::in_the_sole_loop) {
         return Sentence::from("");

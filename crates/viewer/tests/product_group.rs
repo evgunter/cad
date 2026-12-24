@@ -979,7 +979,7 @@ fn a_member_a_pick_names_a_piece_of_is_not_taken_out() {
         node: list,
         path: vec![RoleSeg::From {
             read: doc.output(copy, 0).expect("a body"),
-            of: editor_core::NameRef::new(cap(&doc, bolt, CapEnd::End)),
+            of: editor_core::NameRef::new(cap(doc, bolt, CapEnd::End)),
         }],
     };
     rested_in_the_world(&mut session, bolt, place, piece);

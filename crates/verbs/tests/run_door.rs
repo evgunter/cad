@@ -503,14 +503,11 @@ fn the_extrude_dispatch_is_the_extrude_door() {
         format!("{:?}", via.side_faces()),
         "the birth record is carried across, not rebuilt"
     );
-    assert_eq!(format!("{:?}", door.top), format!("{:?}", via.top));
-    assert_eq!(format!("{:?}", door.bottom), format!("{:?}", via.bottom));
     assert_eq!(
         format!("{:?}", door.strut_edges()),
         format!("{:?}", via.strut_edges())
     );
-    assert_eq!(format!("{:?}", door.solid), format!("{:?}", via.solid));
-    assert_eq!(format!("{:?}", door.shell), format!("{:?}", via.shell));
+    assert_eq!(format!("{:?}", door.regions), format!("{:?}", via.regions));
 }
 
 #[test]
@@ -535,8 +532,7 @@ fn the_revolve_dispatch_is_the_revolve_door() {
     assert_eq!(format!("{:?}", door.rims), format!("{:?}", via.rims));
     assert_eq!(format!("{:?}", door.poles), format!("{:?}", via.poles));
     assert_eq!(format!("{:?}", door.kind), format!("{:?}", via.kind));
-    assert_eq!(format!("{:?}", door.solid), format!("{:?}", via.solid));
-    assert_eq!(format!("{:?}", door.shell), format!("{:?}", via.shell));
+    assert_eq!(format!("{:?}", door.regions), format!("{:?}", via.regions));
     assert_eq!(
         format!("{:?}", door.cavities),
         format!("{:?}", via.cavities)

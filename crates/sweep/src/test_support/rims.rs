@@ -178,8 +178,8 @@ impl<T: Real> RevolvedBody<T> {
     }
 }
 
-/// Which cap of an extrusion ([`crate::Extruded::top`],
-/// [`crate::Extruded::bottom`]).
+/// Which cap of an extrusion ([`crate::ExtrudedRegion::top`],
+/// [`crate::ExtrudedRegion::bottom`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cap {
     /// The cap at the far end of the sweep.
@@ -197,9 +197,9 @@ pub enum Cap {
 pub struct ExtrudedBody<T: Real> {
     /// The extruded body.
     pub body: Body<T>,
-    /// [`crate::Extruded::top`].
+    /// [`crate::ExtrudedRegion::top`].
     top: FaceKey,
-    /// [`crate::Extruded::bottom`].
+    /// [`crate::ExtrudedRegion::bottom`].
     bottom: FaceKey,
     /// [`crate::Extruded::walls`], per canonical loop.
     walls: Vec<Vec<SideWall>>,

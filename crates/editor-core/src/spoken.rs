@@ -1570,6 +1570,12 @@ impl<'a> Speaker<'a> {
         )
     }
 
+    /// Whether this speaker has a document, and the document does not
+    /// hold the node `id`.
+    pub(crate) fn lacks(self, id: RecipeNodeId) -> bool {
+        self.doc.is_some_and(|doc| doc.speak(id).kind.is_none())
+    }
+
     /// The node `id` as this speaker's document holds it, its subject
     /// or not.
     pub(crate) fn spoken(self, id: RecipeNodeId) -> SpokenNode {

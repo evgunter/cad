@@ -270,7 +270,7 @@ fn a_datum_picked_whole_is_a_mates_far_side_through_its_role() {
             kind: EntityKind::Face,
             node: block,
             path: vec![editor_core::test_support::cap_role(
-                &doc,
+                doc,
                 block,
                 CapEnd::Start,
             )],
@@ -507,7 +507,7 @@ fn a_datum_side_stands_through_reconcile_and_reads_landed() {
             kind: EntityKind::Face,
             node: block,
             path: vec![editor_core::test_support::cap_role(
-                &doc,
+                doc,
                 block,
                 CapEnd::Start,
             )],

@@ -34,6 +34,7 @@ use geom_core::Tol;
 /// sign class of θ (`true` ⇔ θ definitely positive — module docs'
 /// winding convention); it selects the θ-signed rim-carrier axis
 /// structurally (no re-inspection of θ).
+#[allow(clippy::too_many_arguments)] // the profile's loops, their regions and classes, and the fixed context
 pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
     frame: &AxisFrame<T>,
     regions: Vec<RegionLoops>,

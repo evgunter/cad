@@ -581,7 +581,7 @@ fn a_copy_left_out_leaves_no_unplaced_body_behind() {
     picks(
         &s,
         &mut tools,
-        face(lid_placed, cap(&doc, lid, CapEnd::Start)),
+        face(lid_placed, cap(doc, lid, CapEnd::Start)),
         face(placed, on_member),
     );
     assert_eq!(

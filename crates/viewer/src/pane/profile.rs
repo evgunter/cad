@@ -5356,11 +5356,11 @@ mod tests {
     }
 
     /// review 6295: removing the outer loop of a plate with two holes
-    /// leaves two outers; the editor's preview refuses, and the removal
-    /// lands, the door reading no value (`[recipe.doors]`), so the
-    /// profile refuses at evaluation the way the preview did.
+    /// leaves two regions, one in each hole's place: the editor's preview
+    /// draws them, and once the removal lands the profile evaluates to
+    /// them.
     #[test]
-    fn review_6295_removing_the_outer_of_two_holes_refuses_in_the_preview() {
+    fn review_6295_removing_the_outer_of_two_holes_leaves_two_regions() {
         let (mut session, profile, _driven) = three_loop_plate();
         let before = session.committed_doc().clone();
         let mut drafts = Drafts::default();
@@ -5375,8 +5375,8 @@ mod tests {
             1e-4,
         );
         assert!(
-            matches!(&preview, Ok(p) if p.invalid.is_some()),
-            "the preview refuses: {preview:?}"
+            matches!(&preview, Ok(p) if p.invalid.is_none() && p.loops.len() == 2),
+            "the preview draws both: {preview:?}"
         );
         let out = remove_and_land(&mut session, &mut Drafts::default(), profile, 0)
             .expect("the door reads no value");
@@ -5392,10 +5392,11 @@ mod tests {
             &pncad::document::EvalOptions::default(),
             Tol::witness(),
         );
-        assert!(
-            ev.node_error(profile).is_some(),
-            "two outers refuse at evaluation"
-        );
+        let Some(pncad::document::ValuePayload::Profile(p)) = ev.value(profile).map(|v| &v.payload)
+        else {
+            panic!("the profile evaluates: {:?}", ev.node_error(profile));
+        };
+        assert_eq!(p.validated.regions().len(), 2);
     }
 
     #[test]

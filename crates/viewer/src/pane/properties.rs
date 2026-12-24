@@ -5024,11 +5024,7 @@ mod verdict_tests {
         let stranded = StableName {
             kind: EntityKind::Face,
             node: deleted,
-            path: vec![editor_core::test_support::cap_role(
-                &doc,
-                deleted,
-                CapEnd::End,
-            )],
+            path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
         };
         let (over_doc, _) = drawn_over(
             &face(Resolution::Failed(ResolutionFailure {
