@@ -1087,6 +1087,52 @@ pub struct Measure {
     pub overlaps: usize,
 }
 
+/// PROTOTYPE. **The spans of a screw a line can meet**: those at the
+/// heights where the line runs nearer the axis than the flat section
+/// reaches, and one more at each end. `None` for no screw, and for a line
+/// along the axis inside that distance, which the whole cut reads.
+fn screw_cut<T: Decide>(
+    line: &geom::Line<T>,
+    chart: &NurbsSurface<T>,
+    about: Vec3<T>,
+) -> Option<Cut<T>> {
+    let k = chart.screw()?;
+    let far = chart.screw_reach()? * (1.0 + 1e-9) + 1e-9;
+    let of = |x: T| x.point_value();
+    let (o, d) = (line.origin, line.dir.get());
+    let (ox, oy, oz) = (of(o.x)? - k.axis.0, of(o.y)? - k.axis.1, of(o.z)?);
+    let (dx, dy, dz) = (of(d.x)?, of(d.y)?, of(d.z)?);
+    let a = dx * dx + dy * dy;
+    let kv = chart.knots_v_f64_interim();
+    let mut spans: Vec<(f64, f64)> = kv.knots().windows(2).filter(|w| w[0] < w[1]).map(|w| (w[0], w[1])).collect();
+    if a < 1e-12 {
+        if ox.hypot(oy) <= far {
+            return None;
+        }
+        spans.truncate(1);
+    } else {
+        let b = ox * dx + oy * dy;
+        let disc = b * b - a * (ox * ox + oy * oy - far * far);
+        // A line past the radius meets nothing: one span stands for that.
+        let half = disc.max(0.0).sqrt();
+        let z = |t: f64| k.param(kv.domain(), oz + t * dz);
+        let (p, q) = (z((-b - half) / a), z((-b + half) / a));
+        let (p, q) = (p.min(q), p.max(q));
+        let first = spans.partition_point(|s| s.1 < p).saturating_sub(1);
+        let last = (spans.partition_point(|s| s.0 <= q) + 1).min(spans.len());
+        spans = spans[first..last.max(first + 1).min(spans.len())].to_vec();
+    }
+    let mut out: Option<Cut<T>> = None;
+    for (a, b) in spans {
+        let cut = Cut::<T>::of(&chart.screw_span_at(0.5 * (a + b))?, about)?;
+        match &mut out {
+            None => out = Some(cut),
+            Some(o) => o.cells.extend(cut.cells),
+        }
+    }
+    out
+}
+
 /// [`read`], counting what it cost into `measure`.
 ///
 /// # Errors
@@ -1101,7 +1147,11 @@ pub fn read_measured<T: Decide>(
 ) -> Result<Vec<PatchCrossing<T>>, PatchRefusal<T>> {
     let o = line.origin;
     let about = Vec3::new(o.x, o.y, o.z);
-    let Some(Cut { cells, pu, pv }) = Cut::<T>::of(chart, about) else {
+    let cut = match screw_cut(line, chart, about) {
+        Some(cut) => Some(cut),
+        None => Cut::<T>::of(chart, about),
+    };
+    let Some(Cut { cells, pu, pv }) = cut else {
         return Err(PatchRefusal::Whole(MeetFault::Unsupported {
             pose: "a spline chart that does not cut to Bézier cells",
         }));
