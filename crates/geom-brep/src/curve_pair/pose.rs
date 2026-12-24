@@ -678,16 +678,16 @@
 //! 5. `R_P² + H_P² ≤ e²` and `R_ρ² + H_ρ² = g²`, so with 1, 3 and 4 the two are at
 //!    most `√(e² + g²) + t` apart.
 //!
-//! **The way out is bounded by 2 where `s` is proved within the zero, and by 5
-//! where `κw ≤ 1` and `t` within the zero are** (`EdgePairPose::Turn`,
-//! `EdgePairPose::Bend`). The first asks nothing of the bend and holds at any
-//! tip, the line in the conic's plane among them. **A root is dropped only where
-//! every end of either span is proved** (`EdgePairPose::PastEnd`) **either within
-//! `e` of the other curve or farther than that bound from it.** One farther is
-//! not `E`. One within `e` does not read clear, so where it is `E` it is on the
-//! list or held, and a held end refuses the pair unless a found meeting's ring
-//! holds it. Otherwise the root is read through its window, as one on the spans
-//! is.
+//! **The way out is bounded by 2 where `s` is proved within the zero, by 5 where
+//! `κw ≤ 1` and `t` within the zero are** (`EdgePairPose::Turn`,
+//! `EdgePairPose::Bend`), and by the lesser where both are. The first asks
+//! nothing of the bend and holds at any tip, the line in the conic's plane among
+//! them. **A root is dropped only where every end of either span is proved**
+//! (`EdgePairPose::PastEnd`) **either within `e` of the other curve or farther
+//! than that bound from it.** One farther is not `E`. One within `e` does not
+//! read clear, so where it is `E` it is on the list or held, and a held end
+//! refuses the pair unless a found meeting's ring holds it. Otherwise the root is
+//! read through its window, as one on the spans is.
 //!
 //! **`P` is then on `E`'s stretch,** though a line's end can be within `e` of the
 //! conic at another branch than the walk's.
@@ -2173,22 +2173,24 @@ impl<T: Decide> Slant<T> {
     }
 
     /// **The most that the two are apart on the way out** from a pair within the
-    /// escalation, along the conic `k` to a root `gap` off, where a bound of it is
-    /// proved (`EdgePairPose::Bend` and `EdgePairPose::Turn`, proofs'
-    /// inequalities; module docs, "A root past a span's end"): `None` where the
-    /// line leans over a tip tighter than the band. `den` is the line's cosine
-    /// with the conic's axis.
+    /// escalation, along the conic `k` to a root `gap` off, the lesser of the two
+    /// bounds where both are proved (`EdgePairPose::Bend` and
+    /// `EdgePairPose::Turn`, proofs' inequalities; module docs, "A root past a
+    /// span's end"): `None` where neither is, the line leaning over a tip tighter
+    /// than the band. `den` is the line's cosine with the conic's axis.
     fn way_out(&self, k: &dyn Conic<T>, den: T, gap: T) -> Option<T> {
         let held = |turn: T| proved(EdgePairPose::Turn, self.zero - turn);
         let apart = |off: T| (self.e.powi(2) + off.powi(2)).sqrt();
-        let whole = self.lean() + self.lean();
-        if held(whole) {
-            return Some(apart(self.zero) + whole);
-        }
         let (bend, across) = (k.curvature_hi(), self.e + gap + self.zero);
         let turn = den.abs() * bend * across.powi(2);
-        (proved(EdgePairPose::Bend, T::one() / bend - across) && held(turn))
-            .then(|| apart(gap) + turn)
+        let by_bend = (proved(EdgePairPose::Bend, T::one() / bend - across) && held(turn))
+            .then(|| apart(gap) + turn);
+        let whole = self.lean() + self.lean();
+        let by_swing = held(whole).then(|| apart(self.zero) + whole);
+        match (by_bend, by_swing) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
 
     /// The residual's two roots, rising then falling: where `R` does not
