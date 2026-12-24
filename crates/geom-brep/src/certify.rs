@@ -8493,15 +8493,15 @@ mod tests {
     }
 
     /// **Two nearly flat planes' line is not taken for an edge that it
-    /// misses.** The planes cross at a sine of 4e-8, which certifies over a
-    /// metre, and an edge a metre long whose ends stand 2 cm to either side
-    /// of their line lies within 0.8 of the band's zero of both. The edge
-    /// certifies on its chord, 4 cm a metre off the planes' line, and is read
-    /// on it, at `f64` and at `Interval`. Red with the planes' direction
+    /// misses.** The planes cross at a sine of forty band zeros a metre,
+    /// which certifies over a metre. A metre edge whose ends stand 2 cm to
+    /// either side of their line lies within 0.8 of the band's zero of both.
+    /// It certifies on its chord, 4 cm a metre off the planes' line, and is
+    /// read on it, at `f64` and at `Interval`. Red with the planes' direction
     /// taken wherever the edge is certified as their crossing.
     #[test]
     fn a_nearly_flat_pairs_line_is_not_read_for_an_edge_it_misses() {
-        let sine = 4e-8_f64;
+        let sine = 40.0 * band().zero();
         let normal = Vec3::new(0.0, -sine, 1.0).normalize();
         let plane = |n: Vec3<f64>| Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), n, Vec3::unit_x()),
