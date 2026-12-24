@@ -5407,7 +5407,7 @@ pub(crate) mod rest {
     }
 
     /// **Whether a link of tangent sectors reads its faces' germ**
-    /// ([`FaceSector::tangent_on`](super::FaceSector::tangent)): `None` where
+    /// ([`FaceSector::tangent_on`](super::FaceSector::tangent_on)): `None` where
     /// it does, the refusal otherwise. A face is its tangent sector only to
     /// first order, so a reading of the cone stands for the faces' only
     /// where it is stable: every coincidence it reads is one the faces
