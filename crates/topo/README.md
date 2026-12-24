@@ -305,13 +305,16 @@ the *one-sided cover*:
   own side of the rim, over a window that holds no other root
   (`geom_brep::curve_face::end_root`). Where that cannot be shown it
   refuses `JunctionEndUnread`, and says why.
-- **A touch inside the edge** is read as two curves that meet, where the
-  parent was glued tangent. Otherwise it waits until each operand's
-  edges have been cut by the other. If a vertex then stands at the
-  touch, it is read there. If none does, it refuses. *Not yet*: a
-  covered curve that touches twice is read at its ends only, so an inner
-  touch can go unrecorded
-  (`work/reachhold/covered-endpoint-arms-read-a-non-convex-touch-at-the-ends-only.md`).
+- **A touch inside the edge** is read as two curves that meet, the edge
+  and the curve its parent was glued tangent along. That holds whether or
+  not an end of the edge touches too.
+  - Where neither end touches and no such meeting is read, it waits until
+    each operand's edges have been cut by the other. If a vertex then
+    stands at the touch, it is read there. If none does, it refuses.
+  - Where an end touches, the ends are the whole answer only once the rest
+    of the edge is accounted for: each stretch that comes within the band
+    of the surface is that end's, holds a meeting, or is off the face.
+    Otherwise it refuses.
 - **A straight edge that lies in a face**, flat or curved, is recorded
   along its length: once each operand's edges have been cut by the
   other, each piece of it that the face holds is an edge–face record.

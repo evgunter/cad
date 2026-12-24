@@ -106,6 +106,8 @@ mod a_conical_ended_football_revolves;
 mod a_continuation_spends_its_budget_past_the_gates_rounds;
 #[path = "a_corner_cut_on_a_far_wall_reads_its_sections_width.rs"]
 mod a_corner_cut_on_a_far_wall_reads_its_sections_width;
+#[path = "a_covered_curve_touching_twice.rs"]
+mod a_covered_curve_touching_twice;
 #[path = "a_crossings_path_cut_in_is_made_only_where_its_closing_is_total.rs"]
 mod a_crossings_path_cut_in_is_made_only_where_its_closing_is_total;
 #[path = "a_curve_off_its_face_at_a_build_is_the_kernels.rs"]

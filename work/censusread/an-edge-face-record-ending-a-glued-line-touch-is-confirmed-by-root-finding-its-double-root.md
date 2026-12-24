@@ -47,3 +47,12 @@ decision along a line from that decision (the edge meets the line at
 the record's point), as the boolean's crossing layer now places it
 (`boolean/reduce.rs` `touch_on_glued_locus`), and drop the pin's
 admission of the escalation.
+
+## More unions reach it (`reachhold/covered-touch-inside`, 2026-12-24)
+
+A rod lying on a puck's top, the puck's rim arc starting or ending on the
+ruling they touch along and meeting it again inside itself: the union
+used to build with no record of the inner touch. It now records the touch
+and refuses here. The pin is
+`sweep/tests/a_covered_curve_touching_twice.rs`, which takes the refusal
+or the recorded union.

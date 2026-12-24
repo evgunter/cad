@@ -2543,6 +2543,14 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
 /// that is none of these comes within the band of the face where the
 /// carriers do not meet, and nothing places it: it refuses.
 ///
+/// A stretch that is the whole edge tells no part of it from another, and
+/// a conic's refuses too. A line's does not: this is how a line touching
+/// a torus reads, and its meetings are every touch it has. The line lies
+/// in a plane tangent to the torus along a circle, and its distance from
+/// the circle's centre is convex. So where it meets the circle twice each
+/// stretch by the circle holds a meeting, and otherwise there is one
+/// stretch, which holds the end on the carrier.
+///
 /// **Which meetings are an end's.** One at the end is. An end on the
 /// carrier may stand off the locus, within the strip about it where the
 /// two carriers part by less than the band. The one meeting in that end's
@@ -2628,9 +2636,11 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
     };
     for (lo, hi) in stretches {
         let holds = |t: T| !past(lo, t) && !past(t, hi);
+        let whole = holds(t0) && holds(t1);
+        let placed = read && !(whole && curve.carrier().is_curved());
         let mut accounted = false;
         for (i, t) in [t0, t1].into_iter().enumerate() {
-            if !(read && on[i] && holds(t)) {
+            if !(placed && on[i] && holds(t)) {
                 continue;
             }
             accounted = true;
@@ -2649,8 +2659,7 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 _ => return Err(frontier()),
             }
         }
-        if !accounted
-            && !touches.iter().any(|&(t, _)| holds(t))
+        if !(accounted || placed && touches.iter().any(|&(t, _)| holds(t)))
             // question-mark: not-a-search — touch_inside: every stretch is accounted for, or
             // the pair refuses.
             && !super::face_reading::window_off_face(y, face, surface, &span, (lo, hi), band)?
@@ -3488,7 +3497,10 @@ fn past_the_window<T: geom_core::Real>(
 /// realizes) — takes the planar sweep's
 /// endpoint posture instead of the frontier door. A roots-lane
 /// "tangent" verdict is a band decision and never a source, so a
-/// graze within the band keeps the frontier. The cover records
+/// graze within the band keeps the frontier. An edge with an end on the
+/// carrier that may touch it again (a line against a torus or a cone,
+/// any arc) is read for a touch strictly inside itself before its ends
+/// are placed ([`touch_inside`]). The cover's own record is of
 /// endpoints only, so a covered pair whose ends place nothing on the
 /// face and which no enclosure or root set clears is deferred
 /// ([`CurvedEvent::Deferred`]: a LINE against a wall or a sphere
@@ -4057,7 +4069,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // [`geom_brep::tangent_locus`], and a one-carrier source's
         // shared carrier is residual-zero identically) — so a covered
         // on-carrier edge's residual is one-signed and a Zero endpoint
-        // is a touch, never an entry.
+        // is a touch, never an entry. That a touch at the end is the
+        // only one is a separate question, asked first
+        // (`line_touch_inside`).
         // A configuration without that one-sign story must not be
         // admitted to the lane. The coaxial cylinder×sphere pair has
         // one (`crates/topo/tests/verbs_cylsph_tangent_residuals.rs`);
@@ -8445,6 +8459,10 @@ pub(super) mod coplanar_conic_rows;
 #[cfg(test)]
 #[path = "in_plane_rows.rs"]
 mod in_plane_rows;
+
+#[cfg(test)]
+#[path = "inside_touch_rows.rs"]
+mod inside_touch_rows;
 
 #[cfg(test)]
 #[path = "curved_lane_spline_rows.rs"]
