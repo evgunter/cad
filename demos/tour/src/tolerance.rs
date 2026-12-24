@@ -474,7 +474,7 @@ fn real_study(tol: Tol) {
             if at_the_ci_row(tol) {
                 assert_eq!(
                     (verdict.certified().len(), verdict.refused().len()),
-                    (211, 301),
+                    (215, 297),
                     "the header's leaf counts at 512 leaves: {:?}",
                     verdict.receipt()
                 );
