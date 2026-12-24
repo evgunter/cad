@@ -26116,7 +26116,7 @@ fn bows_off(
                     .iter()
                     .filter(|e| e.arc.is_some() && shared_edge(e.key))
                     .try_fold(at(0.0), |off, e| {
-                        Some(hull(off, off_carrier(psi, e)?.abs()))
+                        Some(hull(off, off_carrier(psi, face, e, band)?.abs()))
                     });
                 let deep = at(wrong).powi(2) / (second.abs() * at(2.0));
                 if !off.is_some_and(|off| is_zero(at(certified_hi(off)) + deep, band)) {
@@ -26201,22 +26201,32 @@ fn slope_and_bend(
     Some((psi.rate(p, fw), psi.second(p, fw, fww)?))
 }
 
-/// **How far an edge's stored curve is read off the carrier `ψ`**, over its
-/// span: a conic's from its coefficients ([`Trig::psi`]), and a line's off a
-/// plane from its two ends, each a rounding where the curve lies on the
-/// carrier. `None` for any other.
-fn off_carrier(psi: &Psi, e: &Rim) -> Option<Interval> {
-    let (curve, (from, to)) = e.arc.as_ref()?.parts();
+/// **How far an edge of `face` is read off the carrier `ψ`**, over its span,
+/// a rounding where the edge lies on the carrier:
+///
+/// - off a plane, the stored curve's height along the normal: a line's from
+///   its two ends, a conic's over the span
+///   ([`geom::Conic::extent_along`]);
+/// - off any other carrier, `ψ` along the face's own image of the edge
+///   ([`Form::psi`]).
+///
+/// `None` for a curve neither reads.
+fn off_carrier(psi: &Psi, face: &Piece<'_>, e: &Rim, band: Band) -> Option<Interval> {
+    let Psi::Carrier(Implicit::Plane { o, n }) = *psi else {
+        let form = form_of(face.surface, e, band)?;
+        return form.psi(psi, iv(form.chart().span()));
+    };
+    let (curve, &(from, to)) = e.arc.as_ref()?.parts();
     if let Some(conic) = curve.conic() {
-        let (a, b) = conic.semi_diameters();
-        let c = conic.center();
-        return Trig { c, a, b }.psi(psi, hull(*from, *to));
+        let window = geom::curves::boxes::ArcWindow::new(from, to);
+        let (lo, hi) = conic.extent_along(&window, o, n);
+        return Some(hull(lo, hi));
     }
-    if curve.is_curved() || psi.linear().is_none() {
+    if curve.is_curved() {
         return None;
     }
-    let (from, to) = (curve.eval(*from), curve.eval(*to));
-    Some(hull(psi.value(from)?, psi.value(to)?))
+    let height = |t: Interval| (curve.eval(t) - o).dot(n);
+    Some(hull(height(from), height(to)))
 }
 
 /// [`departure`], the two pieces presented through `kept` where the walk

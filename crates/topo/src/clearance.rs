@@ -17177,11 +17177,12 @@ mod lens_pencil_rows {
     /// parts them. Presented toward the arc, each grows to the part of it
     /// beside its cell and the pair certifies by the arc's rate.
     ///
-    /// Asked on its own cells the pair certifies too, by the wall's whole
-    /// width (`injective`'s `bowed`): along a ruling of the wall, `x` and `y`
-    /// fixed, the distance off the lune's cylinder is `√(x² + z²) − 1`,
-    /// convex in `z`, and zero at the ruling's two ends, `z = ±|y|`, on the
-    /// two arcs the faces share. So it is negative between.
+    /// Asked on its own cells the pair certifies too, by the lune's bend past
+    /// the arc (`injective`'s `bowed`). Along the lune at one height `y` its
+    /// distance off the wall's cylinder is `√(1 − z² + y²) − 1`: zero at the
+    /// arc `z = |y|`, falling from there as `z` grows, and concave beside the
+    /// node, where the fall begins at zero. So the lune is inside the wall's
+    /// cylinder all the way out from the arc.
     ///
     /// This is the witness shape of the seam
     /// test's refusals (`bisector_nodes`, the wall `6v3` against `7v3`).
@@ -17197,7 +17198,7 @@ mod lens_pencil_rows {
         assert!(routed_pair, "the cells hold no shared feature in common");
         assert!(
             matches!(alone, Outcome::Certified { .. }),
-            "on its own cells the wall's bend between its two arcs signs it: {alone:?}"
+            "on its own cells the bend past the arc signs it: {alone:?}"
         );
         assert!(
             matches!(strip, Some(Outcome::Certified { .. })),
@@ -17224,7 +17225,7 @@ mod lens_pencil_rows {
         assert!(routed_pair, "the cells hold no shared feature in common");
         assert!(
             matches!(alone, Outcome::Certified { .. }),
-            "on its own cells the wall's bend between its two arcs signs it: {alone:?}"
+            "on its own cells the bend past the arc signs it: {alone:?}"
         );
         assert!(
             matches!(strip, Some(Outcome::Certified { .. })),
