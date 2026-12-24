@@ -907,13 +907,70 @@ fn so_far_agrees(steps: &[Step<f64>]) -> Result<(), String> {
     Ok(())
 }
 
+/// **`spec` leaving along the heading that `steps` bind**, where its mode
+/// fixes its own departure: the arc along that heading to a random end, or
+/// home, written in that mode. Random data leave along a heading at no
+/// value, so the check would refuse every one. `None` for a mode that takes
+/// the heading, and where no such arc is drawn.
+fn aimed(r: &mut Rng, steps: &[Step<f64>], spec: ArcData<f64>) -> Option<ArcData<f64>> {
+    let (ArcData::Bulge { target, .. }
+    | ArcData::Via { target, .. }
+    | ArcData::Center { target, .. }) = spec
+    else {
+        return None;
+    };
+    let along = |to: Point2<f64>| {
+        let end = Step::ArcTo(ArcData::End {
+            target: Target::Point(to),
+        });
+        replay_open(&[steps, &[end]].concat(), Tol::witness()).ok()
+    };
+    let p = pt(r);
+    let path = match target {
+        Target::Point(_) => along(p)?,
+        Target::Start | Target::StartArriving => along(along(p)?.start())?,
+    };
+    let leg = path.legs().last()?;
+    let Segment::Arc(arc) = leg.segment.segment() else {
+        return None;
+    };
+    let target = match target {
+        Target::Point(_) => Target::Point(p),
+        closing => closing,
+    };
+    Some(match spec {
+        ArcData::Bulge { .. } => ArcData::Bulge {
+            target,
+            b: (arc.sweep / 4.0).tan(),
+        },
+        ArcData::Via { .. } => {
+            let (sin, cos) = (arc.sweep / 2.0).sin_cos();
+            let d = leg.from - arc.centre;
+            let q = Point2::new(
+                arc.centre.x + cos * d.x - sin * d.y,
+                arc.centre.y + sin * d.x + cos * d.y,
+            );
+            ArcData::Via { q, target }
+        }
+        _ => ArcData::Center {
+            c: arc.centre,
+            winding: if arc.sweep > 0.0 {
+                ArcSweep::Ccw
+            } else {
+                ArcSweep::Cw
+            },
+            target,
+        },
+    })
+}
+
 /// The next step of a chain grown at `state` after `steps`: a verb
 /// the table admits there, steered toward a continuation half the time
-/// ([`continuing`]).
+/// ([`continuing`]), and an arc leg toward its heading ([`aimed`]).
 fn grown(r: &mut Rng, state: TipState, steps: &[Step<f64>]) -> Step<f64> {
     let verbs: Vec<Verb> = state.verbs().collect();
     let steered = continuing(state, steps.last());
-    match r.below(4) {
+    let next = match r.below(4) {
         0 | 1 if !steered.is_empty() => {
             let verb = steered[r.below(steered.len())];
             step(r, verb, state)
@@ -923,6 +980,15 @@ fn grown(r: &mut Rng, state: TipState, steps: &[Step<f64>]) -> Step<f64> {
             let verb = verbs[r.below(verbs.len())];
             step(r, verb, state)
         }
+    };
+    match next {
+        Step::ArcTo(spec)
+            if matches!(state, TipState::DirectedPlain | TipState::DirectedIncoming)
+                && r.below(4) > 0 =>
+        {
+            Step::ArcTo(aimed(r, steps, spec).unwrap_or(spec))
+        }
+        next => next,
     }
 }
 
@@ -1050,6 +1116,7 @@ fn no_prefix_of_a_chain_that_replays_is_wrong() {
             state = next;
         }
     }
+    eprintln!("[chain-prefix-verdict] prefixes held of loops and of paths: {held:?}");
     assert!(
         held.iter().all(|&held| held >= chains / 20),
         "{held:?} prefixes of loops and of paths over {chains} chains: the generator no longer \
