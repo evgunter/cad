@@ -2785,11 +2785,16 @@ pub(crate) mod margin_rows {
             let BoundaryStop::Arc(arc, StopError::Certified(error)) = stop else {
                 continue;
             };
+            let geom::Curve3::Line(line) = arc.carrier() else {
+                unreachable!("the cube's edges are lines")
+            };
+            // The near points are subtracted first: a point of the line
+            // rounds, this far out, by more than the distance asked.
             let off = |t: Interval| {
-                let end = arc.carrier().eval(t);
-                let gaps = points
-                    .iter()
-                    .map(|p| (*p - end).norm().ends().unwrap().lo());
+                let gaps = points.iter().map(|p| {
+                    let gap = (line.origin - *p) + line.dir.get() * t;
+                    gap.norm().ends().unwrap().lo()
+                });
                 gaps.fold(f64::INFINITY, f64::min)
             };
             let (t0, t1) = arc.span();
