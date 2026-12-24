@@ -589,14 +589,10 @@ fn resolution<T: Decide + Bounds>(p: Point3<T>) -> f64 {
 }
 
 /// **The wall's foot of the carrier's point at `at`, from the seed `uv`**:
-/// Newton's run ([`NurbsSurface::project_from_seed`]) in the seed's lap, its
-/// best iterate read as a foot at the band ([`wall_foot`]).
-///
-/// Newton's steps are clamped to the knot rectangle, so in the cover a run
-/// that ends pressed against a seam is run again from the same point of the
-/// seam's other side, in the next lap, and the nearer foot is the wall's. A
-/// carrier on the seam is as near from both, and keeps the seam line it was
-/// reached at.
+/// Newton's run in the seed's lap, carried past the seams the wall closes at
+/// into the next one ([`NurbsSurface::project_across`]), its best iterate
+/// read as a foot at the band ([`wall_foot`]). A carrier on the seam is as
+/// near from both sides, and keeps the seam line it was reached at.
 ///
 /// # Errors
 ///
@@ -615,55 +611,21 @@ fn settle<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let p = read.point(at);
-    // A run's last iterate in the domain, whether or not it is a foot, and
-    // the foot it is.
-    let run = |[u, v]: [f64; 2]| {
-        let run = wall.net.project_from_seed(p, u, v);
-        let last = run.best.map(|best| ([best.u, best.v], mid(best.distance)));
-        (
-            last,
-            wall_foot(band, WallFoot::Image)(run).map(|f| mid(f.distance)),
-        )
-    };
     let mut lap = wall.lap([seed.x, seed.y]);
-    let mut here = run(wall.base([seed.x, seed.y], lap));
-    for axis in 0..2 {
-        let (Some(_), Some((uv, _))) = (wall.laps[axis], here.0) else {
-            continue;
-        };
-        let (lo, hi) = rectangle(wall.net)[axis];
-        let (far, step) = if uv[axis] == lo {
-            (hi, -1)
-        } else if uv[axis] == hi {
-            (lo, 1)
-        } else {
-            continue;
-        };
-        let mut across = uv;
-        across[axis] = far;
-        let there = run(across);
-        let nearer = match (here.1, there.1) {
-            (Some(here), Some(there)) => there < here,
-            (None, Some(_)) => true,
-            (_, None) => false,
-        };
-        if nearer && there.0.is_some_and(|(uv, _)| uv[axis] != far) {
-            here = there;
-            lap[axis] += step;
-        }
+    let [u, v] = wall.base([seed.x, seed.y], lap);
+    let closed = wall.laps.map(|laps| laps.is_some());
+    let (run, carried) = wall.net.project_across(read.point(at), (u, v), closed);
+    for (lap, carried) in lap.iter_mut().zip(carried) {
+        *lap += carried;
     }
-    match here {
-        (Some((uv, _)), Some(standoff)) => {
-            let [u, v] = wall.lifted(uv, lap);
-            Ok(Foot {
-                at,
-                uv: Point2::new(u, v),
-                standoff,
-            })
-        }
-        (last, _) => Err(last.map_or(f64::NAN, |(_, distance)| distance)),
-    }
+    let reached = run.best.map_or(f64::NAN, |best| mid(best.distance));
+    let foot = wall_foot(band, WallFoot::Image)(run).ok_or(reached)?;
+    let [u, v] = wall.lifted([foot.u, foot.v], lap);
+    Ok(Foot {
+        at,
+        uv: Point2::new(u, v),
+        standoff: mid(foot.distance),
+    })
 }
 
 /// **A Newton run on the wall read as a foot at `band`**: the one reading

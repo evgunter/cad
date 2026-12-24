@@ -326,7 +326,10 @@ fn opaques(profile: &geom_core::sym::profile::SymProfile) -> u64 {
 /// the session profile counts at the session's end. The sweep mints one
 /// per `u` row and one per sample; each Newton pass mints two for its
 /// jet, one pass a step, and the best iterate two more where it is read
-/// at the end. The step is a length decided at `f64` and mints none.
+/// at the end. A run pressed against a side reads the net's point on the
+/// opposite side, two more, and is run again only where the two sides meet
+/// or that one is nearer, which the bump's are not. The step is a length
+/// decided at `f64` and mints none.
 #[test]
 fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
     use geom::PROJECT_SEEDS_PER_SPAN;
@@ -354,7 +357,7 @@ fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
     );
     for (label, q, passes_past_steps) in [
         ("crown foot", (0.5, 0.5, 2.0), 1),
-        ("clamped edge", (-4.0, 0.5, 0.0), 1),
+        ("clamped edge", (-0.4, 0.5, 0.0), 2),
     ] {
         start_profile();
         let (iterations, _) = with_session(budget, || {
@@ -397,5 +400,59 @@ fn a_point_on_a_far_surface_ends_at_its_own_foot() {
         for along in best.along {
             assert!(along.value().abs() <= 1e-12, "({u}, {v}): {run:?}");
         }
+    }
+}
+
+/// **A point beside a closed net's seam has its own foot, on either side of
+/// it**, whichever channel closes: on the unit cylinder at azimuth `a` and
+/// radius `1.1`, the point of the wall at `a`, a tenth of a metre off.
+///
+/// *Breaks if* a run pressed against the seam stops there
+/// (`PROJECT_MUTANT=stop-at-the-seam`): the seeding sweep's first least at the
+/// seam is its low side, so every point just below it has its foot on it.
+#[test]
+fn a_point_beside_a_seam_has_its_foot_on_either_side_of_it() {
+    let wall = cylinder_patch();
+    let (lo, hi) = (0.0, 1.0);
+    for (closed, net) in [("u", wall.clone()), ("v", wall.transposed())] {
+        for a in [1e-6, 1e-3, 0.01, 0.05] {
+            for a in [a, -a] {
+                let (y, x) = f64::sin_cos(a);
+                let p = Point3::new(1.1 * x, 1.1 * y, 0.5);
+                let foot = net.project(p).best.unwrap();
+                let at = if closed == "u" { foot.u } else { foot.v };
+                assert!(
+                    (foot.distance - 0.1).abs() < 1e-12,
+                    "{closed}, {a}: {:e} off at {at}",
+                    foot.distance
+                );
+                assert_eq!(at < 0.5, a > 0.0, "{closed}, {a}: at {at}");
+                assert!(lo < at && at < hi, "{closed}, {a}: at {at}");
+            }
+        }
+    }
+}
+
+/// **A side that no other closes on is the end of the net**: a point past
+/// it has its foot on it, whatever the run from the opposite side would
+/// reach. *Breaks if* a run is carried past an open side.
+#[test]
+fn a_point_past_an_open_side_keeps_its_foot_on_it() {
+    let net = bump_patch();
+    for (p, side) in [
+        (Point3::new(-0.2, 0.5, 0.0), (0.0, 0.5)),
+        (Point3::new(1.2, 0.5, 0.0), (1.0, 0.5)),
+        (Point3::new(0.5, -0.2, 0.0), (0.5, 0.0)),
+    ] {
+        let (u, v) = net.project_seed(p);
+        let (run, carried) = net.project_across(p, (u, v), [true; 2]);
+        let foot = run.best.unwrap();
+        assert_eq!(carried, [0; 2], "{p:?}");
+        assert!(
+            (foot.u - side.0).abs() < 1e-9 && (foot.v - side.1).abs() < 1e-9,
+            "{p:?}: ({}, {})",
+            foot.u,
+            foot.v
+        );
     }
 }

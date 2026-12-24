@@ -40,8 +40,13 @@
 //!   falls out of the domain (`−f` points out) is held there, and the
 //!   step is taken on the free coordinate alone (the active-set step,
 //!   `u ← u − f/J₁₁` or `v ← v − g/J₂₂`); at a corner where both are
-//!   held, the step is zero; any step is clamped to the rectangle. Clamped-v1 surfaces; periodic wraparound is a
-//!   designed absence until the periodic form exists.
+//!   held, the step is zero; any step is clamped to the rectangle.
+//! - **A seam.** A run ends pressed against a side where the foot is past
+//!   it. Where the net's opposite side meets that one there, the surface
+//!   goes on from it, so the run is run again from the opposite side and
+//!   the nearer is kept ([`NurbsSurface::project_across`]). The seeding
+//!   sweep reads a seam at both its sides and keeps the first, so without
+//!   this a point just past a seam's far side has no foot but the seam.
 //! - **The residual** is formed locally, on the net translated by
 //!   `−P` (`crate::projection_policy`, "The residual is formed
 //!   locally").
@@ -209,12 +214,75 @@ impl<T: Bounds> NurbsSurface<T> {
 
 impl<T: CertifiedBounds> NurbsSurface<T> {
     /// Projects `p` onto the surface: the fixed seeding sweep (module
-    /// docs) followed by [`Self::project_from_seed`]. Deterministic
-    /// bit-for-bit per D9.
+    /// docs) followed by [`Self::project_across`] in both channels.
+    /// Deterministic bit-for-bit per D9.
     #[must_use]
     pub fn project(&self, p: Point3<T>) -> SurfaceProjectionRun<T> {
-        let (u, v) = self.project_seed(p);
-        self.project_from_seed(p, u, v)
+        self.project_across(p, self.project_seed(p), [true; 2]).0
+    }
+
+    /// **[`Self::project_from_seed`], carried on past a seam** (module docs)
+    /// in each channel `across` admits, and how many domain lengths each
+    /// coordinate was carried: `-1` from the low side to the high one, `1`
+    /// the other way.
+    ///
+    /// A side is carried past where the net's point on the opposite one is
+    /// nearer to `p` than the run's iterate, or stands no farther from that
+    /// iterate than `p` does, as on a net that closes. That is a choice of
+    /// where to run again and decides nothing: the run kept is the nearer of
+    /// two runs on this net. Where neither holds on a net that closes to a
+    /// gap, the iterate stands nearer to `p` than the gap, and no foot past
+    /// the seam is nearer by more than that.
+    #[must_use]
+    pub fn project_across(
+        &self,
+        p: Point3<T>,
+        (u, v): (f64, f64),
+        across: [bool; 2],
+    ) -> (SurfaceProjectionRun<T>, [i32; 2]) {
+        let domains = [
+            self.knots_u_f64_interim().domain(),
+            self.knots_v_f64_interim().domain(),
+        ];
+        let mut run = self.project_from_seed(p, u, v);
+        let mut carried = [0; 2];
+        for axis in 0..2 {
+            let Some(here) = run.best.filter(|_| across[axis]) else {
+                continue;
+            };
+            let ((lo, hi), at) = (domains[axis], [here.u, here.v]);
+            let (far, step) = if at[axis] == lo {
+                (hi, -1)
+            } else if at[axis] == hi {
+                (lo, 1)
+            } else {
+                continue;
+            };
+            let mut start = at;
+            start[axis] = far;
+            let Some(side) = self.iterate_at(self, p, (domains[0], domains[1]), start.into())
+            else {
+                continue;
+            };
+            let off = mid(here.distance);
+            let meets = mid(side.foot.distance(here.foot)) <= off;
+            if !(meets || mid(side.distance) < off) || mutant("stop-at-the-seam") {
+                continue;
+            }
+            let there = self.project_from_seed(p, start[0], start[1]);
+            // Where the sides meet, a run that stays on the opposite one is
+            // on the seam still, and `here` holds that point. One that
+            // reaches this side again walked the whole domain.
+            let nearer = there.best.is_some_and(|there| {
+                let to = [there.u, there.v][axis];
+                to != at[axis] && !(meets && to == far) && mid(there.distance) < off
+            });
+            if nearer {
+                run = there;
+                carried[axis] = step;
+            }
+        }
+        (run, carried)
     }
 
     /// Newton on the two orthogonality conditions from an explicit seed

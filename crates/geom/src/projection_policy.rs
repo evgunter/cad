@@ -165,13 +165,15 @@ const MUTANT: Option<&str> = option_env!("PROJECT_MUTANT");
 /// named, and answers nothing unless it is. The rows that each one reds
 /// name it in their docs (`geom-brep`'s `stopped_foot_rows`, and this
 /// module's tests).
-pub const MUTANT_SITES: [&str; 9] = [
+pub const MUTANT_SITES: [&str; 10] = [
     // The residual formed in world coordinates, `S − P` subtracted at
     // the point, as before local forming.
     "world-residual",
     // A surface edge clamps the coupled step instead of taking the
     // active-set step.
     "clamped-edge-step",
+    // A surface run pressed against a seam stops there.
+    "stop-at-the-seam",
     // The along-curve residual read as Newton's step, `|C′|·g/g′`.
     "along-is-step",
     // The best iterate is the last held.

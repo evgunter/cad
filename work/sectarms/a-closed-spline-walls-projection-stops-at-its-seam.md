@@ -2,8 +2,9 @@
 id: a-closed-spline-walls-projection-stops-at-its-seam
 kind: issue
 title: A closed spline wall's projection stops at its seam: a point just below it has no foot, and no ring-lane path
-status: open
+status: closed
 opened: 2026-11-13
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -54,3 +55,15 @@ below the seam still has no foot here.
 ## Unparked (2026-12-22)
 
 `a-node-arcs-chord-misses-its-at-rest-chart-image` is closed: PR 7537 is on main. This row's own foot was not re-measured.
+
+## Closed (2026-12-24)
+
+`NurbsSurface::project` carries a run past a seam: one that ends on a side
+of the rectangle is run again from the opposite side, in each channel, and
+the nearer is kept (`NurbsSurface::project_across`). A point beside the seam
+has its own foot from 1e-6 to 0.05 on either side of it, whichever channel
+closes (`geom`, `a_point_beside_a_seam_has_its_foot_on_either_side_of_it`),
+and the ring lane's row reads every path from azimuth −0.01
+(`an_island_across_a_closed_walls_seam_is_read_from_either_side_of_the_seam`).
+`geom_brep::carrier_image`'s own copy of the rule is gone into it. The curve
+half stays open, in the row named above.

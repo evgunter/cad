@@ -360,17 +360,15 @@ fn a_path_on_a_distorted_wall_crosses_a_slanted_island_by_the_even_odd_oracle() 
     );
 }
 
-/// **An island across a closed wall's seam is read, but not from a
-/// point just below the seam.** A whole cylinder as one rational spline
-/// wall, closed along `u` with its seam at azimuth 0, and an island
-/// over azimuths `±0.5` across it. Between points on either side of the
-/// island every path decides, and as the island's membership says. A
-/// point 0.01 below the seam has no foot (the projection settles toward
-/// `u = 0` and stops there,
-/// `work/sectarms/a-closed-spline-walls-projection-stops-at-its-seam.md`),
-/// so it is offered no path: it says nothing, never a wrong side.
+/// **An island across a closed wall's seam is read from every side of
+/// it.** A whole cylinder as one rational spline wall, closed along `u`
+/// with its seam at azimuth 0, and an island over azimuths `±0.5` across
+/// it. Between points on either side of the island, and 0.01 off the seam
+/// on each side of it, every path decides, and as the island's membership
+/// says. *Breaks if* a point just below the seam has its foot on it: it is
+/// then offered no path.
 #[test]
-fn an_island_across_a_closed_walls_seam_is_read_but_not_from_just_below_the_seam() {
+fn an_island_across_a_closed_walls_seam_is_read_from_either_side_of_the_seam() {
     let s = std::f64::consts::FRAC_1_SQRT_2;
     let ring = [
         (1.0, 0.0),
@@ -413,7 +411,7 @@ fn an_island_across_a_closed_walls_seam_is_read_but_not_from_just_below_the_seam
     ];
     let side = |t: f64, z: f64| (at(t, z), t0 < t && t < t1 && z0 < z && z < z1);
     let mut points = Vec::new();
-    for t in [0.01, 0.2, 0.6, 3.0, -2.0, -0.3] {
+    for t in [0.01, -0.01, 0.2, 0.6, 3.0, -2.0, -0.3] {
         for z in [0.1, 0.5] {
             points.push(side(t, z));
         }
@@ -424,13 +422,6 @@ fn an_island_across_a_closed_walls_seam_is_read_but_not_from_just_below_the_seam
         unpathed == 0 && decided == asked,
         "{decided} of {asked} paths decided, {unpathed} pairs offered none"
     );
-    let below = at(-0.01, 0.5);
-    for &(other, _) in &points {
-        assert!(
-            wall.paths((below, other), band()).unwrap().is_empty(),
-            "a point just below the seam has no foot, and no path to {other:?}"
-        );
-    }
 }
 
 /// A wall arched along `u`: a parabola of radius of curvature 1/3 at
