@@ -565,3 +565,5 @@ mod three_solids_on_one_line;
 mod two_copies_filling_one_volume;
 #[path = "glue_where_faces_meet.rs"]
 mod glue_where_faces_meet;
+#[path = "a_gap_in_band_is_not_shown_apart.rs"]
+mod a_gap_in_band_is_not_shown_apart;
