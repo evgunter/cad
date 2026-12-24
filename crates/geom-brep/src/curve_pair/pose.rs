@@ -3167,9 +3167,11 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
 /// arcs of one stored circle are one curve whatever its radius, and over
 /// a box on the radius only the bare gap shows it: a charge added to a
 /// form that is zero leaves a form that is not, and the box's width then
-/// stands in the band's gap. A proof is about the real gap, which the
-/// charge for rounding has nothing to say of. It is asked only of a pair
-/// the charged reading leaves undecided, so it moves no other answer.
+/// stands in the band's gap. The proof is sound whatever the semi-axes
+/// are: it says that the gap the stored numbers state is zero at every
+/// member, and the charge is for computing that gap, which the proof does
+/// not. It is asked only of a pair the charged reading leaves undecided,
+/// so it moves no other answer.
 ///
 /// # Errors
 ///
