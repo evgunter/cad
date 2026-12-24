@@ -10,7 +10,8 @@ use super::ChartSideUnread;
 use super::{Node, Piece, Rect, Tiling};
 use geom::NurbsSurface;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Interval, Point3, Real, Sign};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Sign};
 
 fn node(u: f64, v: f64) -> Node<f64> {
     [u, v, 1.0]

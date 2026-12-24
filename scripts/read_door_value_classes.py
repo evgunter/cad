@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 """read_door_value_classes.py: each production read of a box value's
-value channel names its class.
+value channel, and each blind read of a value's ends, names its class.
 
-`geom_core::Sym::value` is listed in `clippy.toml`'s `disallowed-methods`
-and every library root denies the lint, so each production use sits under
+`geom_core::Sym::value` and `geom_core::SpanLocate::unasked_ends` are
+listed in `clippy.toml`'s `disallowed-methods` and every library root
+denies the lint, so each production use sits under
 an `#[expect(clippy::disallowed_methods, reason = "...")]` (clippy reds one
 that is missing or stale). This check reads clippy's forced report of every
 use (`--force-warn clippy::disallowed_methods`, JSON, the library and
 binary targets: production only) and holds that the expect over each use
-of `Sym::value` gives a reason that starts with one of the classes below
-and a colon. It pins no counts: the decision is the site's
+of either gives a reason that starts with one of that read's classes
+below and a colon. It pins no counts: the decision is the site's
 (`scripts/gates/README.md`, "What a census compares the tree against").
 
-The classes (`scripts/gates/read-door.sh`'s header says what each means):
-handoff, proposal, sign, exact zero, content key, bit identity.
+The classes of `Sym::value` (`scripts/gates/read-door.sh`'s header says
+what each means): handoff, proposal, sign, exact zero, content key, bit
+identity. Those of `unasked_ends` (`clippy.toml` says what each means):
+domain, place, payload, carried, home.
 
 What it does not see: a second use inside an item already under such an
 expect (clippy reds only an unfulfilled expect, so the second use is
@@ -30,13 +33,16 @@ import sys
 import tempfile
 
 CLASSES = ("handoff", "proposal", "sign", "exact zero", "content key", "bit identity")
-DOOR = "geom_core::Sym::value"
+DOORS = {
+    "geom_core::Sym::value": CLASSES,
+    "geom_core::SpanLocate::unasked_ends": ("domain", "place", "payload", "carried", "home"),
+}
 ATTR = re.compile(r"#\[\s*(expect|allow)\s*\(")
 REASON = re.compile(r'reason\s*=\s*"((?:[^"\\]|\\.)*)"', re.S)
 
 
 def uses(stream):
-    """(file, line) of every use of the value channel clippy reported."""
+    """(file, line, door) of every use of a door clippy reported."""
     out = set()
     for raw in stream:
         raw = raw.strip()
@@ -48,11 +54,12 @@ def uses(stream):
             continue
         diag = msg.get("message") or {}
         code = (diag.get("code") or {}).get("code", "")
-        if code != "clippy::disallowed_methods" or DOOR not in diag.get("message", ""):
+        door = next((d for d in DOORS if f"`{d}`" in diag.get("message", "")), None)
+        if code != "clippy::disallowed_methods" or door is None:
             continue
         for span in diag.get("spans", []):
             if span.get("is_primary"):
-                out.add((span["file_name"], span["line_start"]))
+                out.add((span["file_name"], span["line_start"], door))
     return out
 
 
@@ -103,7 +110,7 @@ def verdicts(sites, root="."):
     """The uses whose covering expect names no known class."""
     bad = []
     cache = {}
-    for f, line in sorted(sites):
+    for f, line, door in sorted(sites):
         path = os.path.join(root, f)
         if f not in cache:
             try:
@@ -112,18 +119,18 @@ def verdicts(sites, root="."):
                 cache[f] = None
         attrs = cache[f]
         if attrs is None:
-            bad.append(f"{f}:{line}: a value-channel read in a file this check cannot read")
+            bad.append(f"{f}:{line}: a read of {door} in a file this check cannot read")
             continue
         over = [a for a in attrs if a[0] <= line <= a[1]]
         if not over:
             # clippy's gate pass reds an uncovered use; say so here too.
-            bad.append(f"{f}:{line}: a value-channel read under no #[expect(clippy::disallowed_methods)]")
+            bad.append(f"{f}:{line}: a read of {door} under no #[expect(clippy::disallowed_methods)]")
             continue
         reason = max(over)[2]
-        if reason is None or not any(reason.startswith(c + ":") for c in CLASSES):
+        if reason is None or not any(reason.startswith(c + ":") for c in DOORS[door]):
             bad.append(
-                f"{f}:{line}: the expect over this value-channel read gives no class "
-                f"(reason {reason!r}; known: {', '.join(CLASSES)})"
+                f"{f}:{line}: the expect over this read of {door} gives no class "
+                f"(reason {reason!r}; known: {', '.join(DOORS[door])})"
             )
     return bad
 
@@ -134,11 +141,11 @@ def check():
         print(b)
     if bad:
         print(
-            "::error::a read of a box value's value channel (geom_core::Sym::value) does not "
-            "name its class: each reason starts `<class>: ` (scripts/read_door_value_classes.py)"
+            "::error::a read of a box value's value channel (geom_core::Sym::value) or of a "
+            "value's ends unasked (geom_core::SpanLocate::unasked_ends) does not name its class: each reason starts `<class>: ` (scripts/read_door_value_classes.py)"
         )
         return 1
-    print("read_door_value_classes OK: every value-channel read names its class")
+    print("read_door_value_classes OK: every value-channel read and every blind read of ends names its class")
     return 0
 
 
@@ -152,13 +159,13 @@ def selftest():
         "fn c(v: S) -> I {\n    v.value()\n}\n"
     )
 
-    def diag(line):
+    def diag(line, door="geom_core::Sym::value"):
         return json.dumps(
             {
                 "reason": "compiler-message",
                 "message": {
                     "code": {"code": "clippy::disallowed_methods"},
-                    "message": f"use of a disallowed method `{DOOR}`",
+                    "message": f"use of a disallowed method `{door}`",
                     "spans": [{"file_name": "src/x.rs", "line_start": line, "is_primary": True}],
                 },
             }
@@ -173,12 +180,16 @@ def selftest():
             ("an unclassed reason", [10], 1),
             ("a use under no expect", [13], 1),
         ]
+        blind = "geom_core::SpanLocate::unasked_ends"
         ok = True
         for label, lines, want in cases:
             got = len(verdicts(uses(diag(n) for n in lines), root))
             if got != want:
                 print(f"selftest: {label}: {got} verdicts, wanted {want}")
                 ok = False
+        if len(verdicts(uses([diag(6, blind)]), root)) != 1:
+            print("selftest: one door's class accepted at the other")
+            ok = False
         noise = uses(['{"reason":"compiler-message","message":{"code":{"code":"clippy::disallowed_methods"},'
                       '"message":"use of a disallowed method `geom::Conic::frame`","spans":[]}}'])
         if noise:

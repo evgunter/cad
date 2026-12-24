@@ -2,11 +2,13 @@
 id: the-offer-to-move-an-added-part-into-the-world-raises-an-alarm
 kind: issue
 title: pressing "Move … into the world and add to the product" on a part just added says "a committed placement was discarded", for a move that the person never made
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
 branch: ux/mate-sense
+closed: 2026-12-23
+pr: 10093
 ---
 
 ## Finding
@@ -109,3 +111,7 @@ dropped with nothing said.
 ## Band
 
 P2: nothing is lost, and it comes up for every added part.
+
+## Closed (2026-12-23)
+
+PR 10093. A frame that an insert wrote goes unsaid. One that a person moved is still said.

@@ -9,6 +9,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_pair::pose::EdgePairPose;
 use geom::Curve3;
 use geom_core::k_stats::{Bracket, margin_watch};
 use geom_core::sym::with_session;
@@ -17,9 +18,6 @@ use geom_core::{Dual, Interval, Point3, Real, Sign, Size, Sym, SymBudget, UnitVe
 use super::meet_rows::{ZERO, band, u_for};
 use super::pose::{Pose, pose};
 use super::span::Span;
-
-const PARALLEL: &str = "curve_pair_pose_parallel";
-const CLEAR: &str = "curve_pair_pose_clear";
 
 /// A carrier, built at each scalar from its stated data (a direction
 /// is not carried into a box lane, only built there).
@@ -112,8 +110,8 @@ fn read_at<T: geom::StoresFoot>((a, sa): &Side, (b, sb): &Side) -> Read {
     Read {
         pose: got.as_ref().map(kind).map_err(|f| format!("{f:?}")),
         windows,
-        parallel: signs(PARALLEL),
-        clear: signs(CLEAR),
+        parallel: signs(EdgePairPose::Parallel.key()),
+        clear: signs(EdgePairPose::Clear.key()),
         escalated: log.escalations.iter().map(|e| e.predicate()).collect(),
     }
 }
@@ -207,7 +205,7 @@ fn square_edges_meeting_at_a_point_route_alike_with_nothing_escalated() {
 /// **A line leaving a circle's rim square to its plane reads its
 /// parallel margin alike at every scalar**: Negative, never in band.
 /// The polish that places the meeting logs escalations of its own
-/// (`curve_carrier_piece_clear_by`), which this row does not read.
+/// (`geom::CarrierRead::PieceClearBy`), which this row does not read.
 /// Red where the window has no pad, and where the pad is `e` with no
 /// rounding charge (the margin, `−|d̂·n̂|·e` with the dot at `1 ±
 /// ulp`, straddles the escalation edge at the box scalars).
@@ -220,7 +218,7 @@ fn a_line_square_to_a_conics_plane_reads_its_parallel_margin_alike() {
             "at {lane}"
         );
         assert!(
-            !read.escalated.contains(&PARALLEL),
+            !read.escalated.contains(&EdgePairPose::Parallel.key()),
             "at {lane}: {:?}",
             read.escalated
         );
@@ -247,7 +245,7 @@ fn the_clear_screen_reads_a_zero_gap_alike_at_every_scalar() {
             read.clear
         );
         assert!(
-            !read.escalated.contains(&CLEAR),
+            !read.escalated.contains(&EdgePairPose::Clear.key()),
             "at {lane}: the clear screen escalated: {:?}",
             read.escalated
         );
@@ -400,7 +398,7 @@ fn an_obtuse_corner_past_thirty_degrees_reads_past_the_band() {
                 "{degrees}° at {lane}"
             );
             assert!(
-                !read.escalated.contains(&PARALLEL),
+                !read.escalated.contains(&EdgePairPose::Parallel.key()),
                 "{degrees}° at {lane}: {:?}",
                 read.escalated
             );

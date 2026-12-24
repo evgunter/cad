@@ -7,7 +7,7 @@
 //! # The readings, in order
 //!
 //! 1. The cone's `0 < α < π/2` (the torus holds its ring)
-//!    (`kt_aperture_sin`, `kt_aperture_cos`, levered from the apex over
+//!    (`ConeTorusRead::ApertureSin`, `ConeTorusRead::ApertureCos`, levered from the apex over
 //!    the torus's ball).
 //! 2. The axis pose ([`super::torus::axis_pose`]) over the torus's own
 //!    ball, as every torus pair reads it. A coaxial cone is the closed
@@ -15,20 +15,20 @@
 //!    reads it elsewhere; a parallel axis and every tilted one are the
 //!    general pose, whose components the march lists.
 //! 3. **The apex on the torus** (C5's node clause): the apex's distance
-//!    from the core circle against `r` (`kt_apex_on_torus`, across its
+//!    from the core circle against `r` (`ConeTorusRead::ApexOnTorus`, across its
 //!    rounding). Where that is `Zero` the cone is singular on the torus,
 //!    and the section there is read from the cone's own quadratic form on
 //!    the torus's tangent plane `T` at the apex. With `n` the torus's
 //!    normal there and `d` the cone's axis, that form is
 //!    `cos²α·|v|² − (v·d)²` on `T`, whose determinant has the sign of
-//!    `(d·n)² − sin²α`: `|d·n| − sin α` (`kt_apex_form`, levered from the
+//!    `(d·n)² − sin²α`: `|d·n| − sin α` (`ConeTorusRead::ApexForm`, levered from the
 //!    apex) positive is a definite form, the plane meeting the cone at
 //!    the apex alone, a touch; negative is an indefinite one, the plane
 //!    holding two rulings, a node; `Zero` is a plane holding one ruling,
 //!    contact of higher order, which refuses. No apex contact is a
 //!    tangency.
 //! 4. Past a clear apex, the critical gap: the sweep of the core circle
-//!    against the double cone as its own spine (`kt_critical_gap`).
+//!    against the double cone as its own spine (`ConeTorusRead::Gap`).
 //!
 //! # The section
 //!
@@ -54,6 +54,39 @@ use super::{Components, PairPose, PairSection, ZeroVerdict};
 use crate::ExtentBall;
 use crate::intersect::SectionError;
 
+geom_core::decisions! {
+    /// What a cone against a torus reads of the cone's apex and aperture.
+    pub enum ConeTorusRead {
+        /// The apex is on the torus.
+        ApexOnTorus,
+        /// The apex is off the torus, past the rounding.
+        ApexOnTorusFloor,
+        /// The cone's form on the tangent plane at the apex.
+        ApexForm,
+        /// The apex is barely off the torus.
+        ApexNear,
+        /// The gap between the cone and the tube closes.
+        Gap,
+        /// A cell of the cone and the tube's gap stands past the
+        /// band.
+        GapClear,
+        /// A cell of the cone and the tube's gap is off the kinks.
+        GapSmooth,
+        /// A cell of the cone and the tube's gap is at the narrowest.
+        GapFloor,
+        /// The narrowest cell's two bounds on the cone and the tube's
+        /// gap disagree.
+        GapStraddle,
+        /// The sweep's cells are spent before any cell of the cone and the
+        /// tube's gap is at the narrowest.
+        GapBudget,
+        /// The cone's aperture has a sine.
+        ApertureSin,
+        /// The cone's aperture has a cosine.
+        ApertureCos,
+    }
+}
+
 /// An undecided gap beside an apex within this fraction of the tube
 /// radius of the torus is read as the apex's question, not the gap's.
 const NEAR_APEX_FRACTION: f64 = 64.0;
@@ -73,9 +106,10 @@ pub enum Unmarched {
 }
 
 /// The apex-on-torus row, read across its rounding.
-const APEX_ON_TORUS: [&str; 2] = ["kt_apex_on_torus", "kt_apex_on_torus_floor"];
-/// The apex form's row.
-const APEX_FORM: &str = "kt_apex_form";
+const APEX_ON_TORUS: [&str; 2] = [
+    ConeTorusRead::ApexOnTorus.key(),
+    ConeTorusRead::ApexOnTorusFloor.key(),
+];
 
 /// **Which question of a cone × torus pose was left undecided.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,7 +136,7 @@ pub enum ConeTorusRefusal {
         what: &'static str,
     },
     /// The apex lies on the torus and the torus's tangent plane there
-    /// holds one of the cone's rulings (`kt_apex_form` decided `Zero`):
+    /// holds one of the cone's rulings (`ConeTorusRead::ApexForm` decided `Zero`):
     /// contact of higher order.
     ApexRuling {
         /// The form's `Zero` margin.
@@ -238,7 +272,7 @@ impl<T: Decide> ConeTorusPose<T> {
                                 TorusPoseRefusal::Undecided { diag, .. } => {
                                     let near = matches!(
                                         decide(
-                                            "kt_apex_near",
+                                            ConeTorusRead::ApexNear,
                                             Margin::of(
                                                 ring.radii()[1] / T::from_f64(NEAR_APEX_FRACTION)
                                                     - apex_off,
@@ -350,13 +384,13 @@ fn aperture<T: Decide>(
 ) -> Result<(), ConeTorusRefusal> {
     for (name, margin, at_edge, outside) in [
         (
-            "kt_aperture_sin",
+            ConeTorusRead::ApertureSin.key(),
             sin,
             "the cone's half-angle is zero within the tolerance",
             "the cone's half-angle is negative, outside its convention 0 < α < π/2",
         ),
         (
-            "kt_aperture_cos",
+            ConeTorusRead::ApertureCos.key(),
             cos,
             "the cone's half-angle is a right angle within the tolerance",
             "the cone's half-angle is past a right angle, outside its convention 0 < α < π/2",
@@ -383,7 +417,7 @@ fn aperture<T: Decide>(
     Ok(())
 }
 
-/// **A point's stand off a torus's tube** (`kt_apex_on_torus`): its
+/// **A point's stand off a torus's tube** ([`ConeTorusRead::ApexOnTorus`]): its
 /// meridian distance from the core circle, `‖(ρ − R, h)‖`, less `r`, for
 /// a point `ρ` off the axis and `h` along it
 /// ([`super::torus::off_the_core`]). The admission floor's family rows
@@ -422,11 +456,11 @@ fn apex_on_torus<T: Decide>(
     let n = (apex - foot).normalize();
     let form = axis.dot(n).abs() - sin;
     match geom_core::k_stats::decide_reported(
-        APEX_FORM,
+        ConeTorusRead::ApexForm,
         Margin::levered(form, lever(apex, ring.ball())),
         band,
     )
-    .map_err(|diag| undecided(KtQuestion::Apex, diag))?
+    .map_err(|diag| undecided(KtQuestion::Apex, diag.erased()))?
     {
         geom_core::Decided {
             sign: Sign::Positive,

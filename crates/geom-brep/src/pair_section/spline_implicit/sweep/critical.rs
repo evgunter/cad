@@ -24,7 +24,7 @@
 //! The point found is then decided:
 //!
 //! - **its value**, `φ` over the final box in metres, read on a ceiling
-//!   against the band (`spline_critical_value`): decided zero, the point
+//!   against the band (`NurbsSectionRead::CriticalValue`): decided zero, the point
 //!   is a tangency decided Zero; past the band, it is no section point
 //!   and the sweep reads on; in band, it is not decided and the sweep
 //!   declines;
@@ -46,6 +46,7 @@
 //! `φ` at a crossing of two ([`at_crossing`]).
 
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::k_stats::Magnitude;
 use geom_core::{Band, Bounds, Interval, MarginDiag, Vec3};
 
@@ -115,7 +116,7 @@ pub(in crate::pair_section) struct NodeFrame {
     /// 0, from `+lines[0]` to `+lines[1]`.
     pub wall_above: bool,
     /// The widest coordinate of `S(b)`, in metres: the node is placed
-    /// within the band where this is within its zero ([`NODE_BOX`]).
+    /// within the band where this is within its zero (`NurbsSectionRead::NodeBox`).
     pub width: f64,
     /// `S(b)`, enclosed: the box the node lies in, `point` its middle.
     pub image: crate::ssi::enclose::Box3,
@@ -148,18 +149,11 @@ impl NodeFrame {
 }
 
 /// The widest side of `image`, in metres; NaN (which `listed` refuses,
-/// `NODE_BOX`) unless every side certifies: the rational net's point
+/// `NurbsSectionRead::NodeBox`) unless every side certifies: the rational net's point
 /// divides by its weight sum.
 fn width_of(image: crate::ssi::enclose::Box3) -> f64 {
     let coords = [image.x, image.y, image.z];
-    if coords.iter().all(|i| i.is_certified()) {
-        coords
-            .map(|i| i.hi() - i.lo())
-            .into_iter()
-            .fold(0.0, f64::max)
-    } else {
-        f64::NAN
-    }
+    coords.iter().map(|i| i.width()).fold(0.0, max_bound)
 }
 
 impl PartialEq for NodeFrame {
@@ -189,10 +183,6 @@ impl PartialEq for NodeFrame {
     }
 }
 
-/// Why a node's frame is not read: its point not placed within the band
-/// (C5: "placed … or enclosed alone in a certified box").
-pub(in crate::pair_section) const NODE_BOX: &str = "spline_node_box";
-
 /// **`φ` along a crease line**, over the stretch `(u, v)` of it (one of
 /// the two a point): `φ` there in metres, a floor on its distance,
 /// signed; and the line's slope off the partner, `∇f·S_d` over
@@ -206,7 +196,7 @@ pub(super) fn along_line(
     (u, v): (Interval, Interval),
     along_u: bool,
 ) -> (Interval, Interval) {
-    let jet = crate::ssi::node::jet(jets, u, v, JetOrder::First);
+    let (jet, phi) = crate::ssi::node::seated_jet(jets, phi, (u, v), JetOrder::First);
     let p = Vec3::new(jet.point.x, jet.point.y, jet.point.z);
     let d = if along_u { jet.du } else { jet.dv };
     let q = phi.framed(crate::ssi::enclose::Box3 {
@@ -220,7 +210,9 @@ pub(super) fn along_line(
         phi.frame_vector(d),
     );
     let norm = |w: Vec3<Interval>| {
-        Interval::point(Certification::sqrt(w.x.sqr() + w.y.sqr() + w.z.sqr()).hi())
+        Interval::point(certified_hi(Certification::sqrt(
+            w.x.sqr() + w.y.sqr() + w.z.sqr(),
+        )))
     };
     (metres, super::sine(g, norm(g), d, norm(d)))
 }
@@ -233,10 +225,13 @@ pub(super) fn at_crossing(
     phi: Phi<'_>,
     (u, v): (f64, f64),
 ) -> Interval {
-    let q = phi.framed(
-        UvWindow::new(u, u, v, v)
-            .map_or_else(crate::ssi::enclose::refused_box, |w| boxes.points_box(w)),
-    );
+    let chart = crate::ssi::enclose::ChartPhi(phi);
+    let at = UvWindow::new(u, u, v, v);
+    let seated = chart.seat(boxes, at);
+    let phi = &*seated.form;
+    let q = phi.framed(at.map_or_else(crate::ssi::enclose::refused_box, |w| {
+        seated.boxes.points_box(w)
+    }));
     phi.floor_metres(phi.value(q), q)
 }
 
@@ -282,9 +277,10 @@ pub(super) fn decide(
         Isolated::Decided(d) => d,
     };
     let b = d.last;
+    let side = |i: Interval| (certified_lo(i), certified_hi(i));
     let rect = |b: [Interval; 2]| UvRect {
-        u: (b[0].lo(), b[0].hi()),
-        v: (b[1].lo(), b[1].hi()),
+        u: side(b[0]),
+        v: side(b[1]),
     };
     let at = (mid(b[0]), mid(b[1]));
     if known.iter().any(|k| rect(b).contained_in(k.region)) {
@@ -346,14 +342,22 @@ fn region(
     last: [Interval; 2],
     piece: UvRect,
 ) -> [Interval; 2] {
-    let narrowest = 0.5 * (last[0].hi() - last[0].lo()).max(last[1].hi() - last[1].lo());
+    let narrowest = 0.5 * max_bound(last[0].width(), last[1].width());
     let mut half = REGION_SHARE * (piece.u.1 - piece.u.0).min(piece.v.1 - piece.v.0);
     for _ in 0..REGION_ROUNDS {
-        if half < narrowest {
+        // Not below: a box that does not certify has no width to stop at.
+        if matches!(
+            half.partial_cmp(&narrowest),
+            None | Some(core::cmp::Ordering::Less)
+        ) {
             break;
         }
         let (u, v) = ((at.0 - half, at.0 + half), (at.1 - half, at.1 + half));
-        let holds = |s: Interval, l: Interval| s.lo() <= l.lo() && l.hi() <= s.hi();
+        let holds = |s: Interval, l: Interval| {
+            s.ends()
+                .zip(l.ends())
+                .is_some_and(|(s, l)| s.lo() <= l.lo() && l.hi() <= s.hi())
+        };
         if u.0 > piece.u.0
             && u.1 < piece.u.1
             && v.0 > piece.v.0

@@ -171,7 +171,7 @@ fn the_four_reachable_gates_render_their_own_sentence_on_other_fixtures() {
     let e = line_arc_r3(1.5 - 2.5 * eps).expect_err("line x circle in band");
     assert_eq!(
         escalates_under(&e, "line x circle"),
-        "fillet_offset_line_circle"
+        profile::Gate::FilletOffsetLineCircle.key()
     );
     reads_its_own_sentence(&e, FILLET_NO_CORNER_RECOURSE, "line x circle");
     builds_and_validates(line_arc_r3(0.75), "the smaller radius");
@@ -179,7 +179,7 @@ fn the_four_reachable_gates_render_their_own_sentence_on_other_fixtures() {
     let e = lobes_06(0.4 - 2.5 * eps).expect_err("external clearance in band");
     assert_eq!(
         escalates_under(&e, "external"),
-        "fillet_offset_circles_external"
+        profile::Gate::FilletOffsetCirclesExternal.key()
     );
     reads_its_own_sentence(&e, FILLET_NO_CORNER_RECOURSE, "external");
     builds_and_validates(lobes_06(0.3), "the smaller radius");
@@ -187,18 +187,21 @@ fn the_four_reachable_gates_render_their_own_sentence_on_other_fixtures() {
     let e = mixed_08(0.8 - 2.5 * eps).expect_err("internal clearance in band");
     assert_eq!(
         escalates_under(&e, "internal"),
-        "fillet_offset_circles_internal"
+        profile::Gate::FilletOffsetCirclesInternal.key()
     );
     reads_its_own_sentence(&e, FILLET_NO_CORNER_RECOURSE, "internal");
     builds_and_validates(mixed_08(0.4), "the smaller radius");
 
     let e = lobes_06(1.0 + 5.0 * eps).expect_err("enclosing in band");
-    assert_eq!(escalates_under(&e, "enclosing"), "fillet_enclosing_carrier");
+    assert_eq!(
+        escalates_under(&e, "enclosing"),
+        profile::Gate::FilletEnclosingCarrier.key()
+    );
     reads_its_own_sentence(&e, FILLET_ENCLOSING_RECOURSE, "enclosing");
     builds_and_validates(lobes_06(0.3), "the radius moved clearly downward");
 }
 
-/// **`fillet_corner_turn` IS reachable in band through the public
+/// **`profile::Gate::FilletCornerTurn` IS reachable in band through the public
 /// door** — the pre-emption claim held only while the lever arm was
 /// long. With `a = 500ε` and `delta = 1e-4` the carriers meet
 /// definitely (margin `1e-4`), the advance gate passes (margin `500ε`),
@@ -215,10 +218,13 @@ fn the_four_reachable_gates_render_their_own_sentence_on_other_fixtures() {
 fn the_turn_gate_is_reachable_in_band_with_a_short_leg_and_a_real_angle() {
     let eps = tol().eps();
     let err = short_leg_at_angle(500.0 * eps, 1e-4, 0.05).expect_err("the turn margin is in band");
-    assert_eq!(escalates_under(&err, "short leg"), "fillet_corner_turn");
+    assert_eq!(
+        escalates_under(&err, "short leg"),
+        profile::Gate::FilletCornerTurn.key()
+    );
     reads_its_own_sentence(&err, FILLET_TURN_INBAND_RECOURSE, "short leg");
     // The corner turns 179.4°: at 1e-12 every radius lies in the
-    // half-turn class (`fillet_half_turn`), which refuses in its words.
+    // half-turn class (`profile::Gate::FilletHalfTurn`), which refuses in its words.
     let longer = short_leg_at_angle(1.0, 1e-4, 0.05);
     match &longer {
         Err(e) if crate::common::half_turn_radius(e).is_some() => {
@@ -303,15 +309,18 @@ fn the_turn_gate_is_reachable_in_band_with_a_short_leg_and_a_real_angle() {
     );
 }
 
-/// **`fillet_corner_arm` is pre-empted on the same number**: a straight
+/// **`profile::Gate::FilletCornerArm` is pre-empted on the same number**: a straight
 /// leg's arm IS its advance margin, so an arm in band is an advance in
-/// band, and `path_corner_advance` answers first.
+/// band, and `profile::Gate::PathCornerAdvance` answers first.
 #[test]
 fn the_arm_gate_is_pre_empted_by_the_advance_gate_on_the_same_margin() {
     let eps = tol().eps();
     for k in [1.5, 5.0, 9.0] {
         let err = short_leg_at_angle(k * eps, 1e-2, 0.05).expect_err("the advance is in band");
-        assert_eq!(escalates_under(&err, "arm in band"), "path_corner_advance");
+        assert_eq!(
+            escalates_under(&err, "arm in band"),
+            profile::Gate::PathCornerAdvance.key()
+        );
     }
 }
 

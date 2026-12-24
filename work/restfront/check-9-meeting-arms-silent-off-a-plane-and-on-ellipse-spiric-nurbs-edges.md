@@ -1,15 +1,19 @@
 ---
 id: check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges
 kind: issue
-title: check 9's meeting arms (a ring crossing or touching its outer loop at a point) are silent on a non-planar face and on an Ellipse, Spiric or NURBS edge, so the nesting arm's no-crossing premise is still assumed there
+title: check 9's meeting arms (a ring crossing or touching its outer loop at a point) are silent on a non-planar face and on a Spiric, NURBS or periodic edge, so the nesting arm's no-crossing premise is still assumed there
 status: open
 opened: 2026-09-24
-priority: P3
+priority: P1
 cost: H
 ---
 
 
-The residue ATREST-11 left, filed at the moment it was disclosed.
+The residue ATREST-11 left, filed at the moment it was disclosed. P1,
+since `docs/DESIGN.md` marks it *Not yet* (`[topology.tiers]`, "Its
+cycles do not meet") and nothing has measured its effect. The kinds left
+on a plane have a P0 of their own:
+`a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`.
 
 Check 9's contact half (`validate::ring_outer_contact`) gained two
 arms that see a ring crossing or touching its outer loop at a point no
@@ -116,3 +120,29 @@ every pair of `Line`, `Circle` and `Ellipse` carriers (and whose walk the
 spiric and spline pairs). The same reader would read a ring's edge
 against its outer loop's on an `Ellipse` carrier, the half of this row
 arms 2, 3 and 5 skip, without a new closed form here.
+
+## Note from BOXFINISH (2026-12-23)
+
+The merge's role pass on a sphere or a spindle sheet reads on the same
+premise (`topo::merge_faces`, `curved_outline_ring`, PR 10041): where one
+loop's lift places every other, a loop whose own reading does not settle
+is recorded as not the outline, since two loops that do not cross cannot
+hold each other. The outline chosen does not rest on the premise; only
+that recorded no does.
+
+## 2026-12-23 (from SECTARMS): ellipses are read on a plane
+
+Closed solids passed on this gap: a wall re-charted
+(`set_face_surfaces_describing`) so that the hole's rim, an ellipse on a
+tilted cap or a spline on a flat one, runs out through the outer loop
+(`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).
+
+Check 9 now reads every pair of edges of two loops on a planar face with
+an `Ellipse` in it through `geom_brep::curve_pair::meet`
+(`validate::spans_meet`, arm 6), and `shell.rs`'s two calls and the
+split's `outlines_disjoint` read the same answer. What is left:
+
+- a face on a non-planar surface, this row's;
+- `Spiric`, NURBS and periodic edges on a planar face. They join when
+  `validate::reads_carrier` names them, which is
+  `a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`.

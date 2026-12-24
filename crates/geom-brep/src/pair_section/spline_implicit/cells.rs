@@ -21,7 +21,8 @@
 //!   stops as `crate::descent` stops a refining loop.
 
 use geom::NurbsSurface;
-use geom_core::{Band, Bounds as _, Interval, Point3, Real};
+use geom_core::interval::certified_hi;
+use geom_core::{Band, Bounds as _, Ends, Interval, Point3, Real};
 
 use super::super::{
     CarriedComponent, CarryError, CarryRefusal, ComponentShape, LoopTubeRefusal, NoCarrier, PadBox,
@@ -154,9 +155,8 @@ impl<'a> Reader<'a> {
         (rung, pads): (f64, (f64, f64)),
         band: Band,
     ) -> (Self, Point3<Interval>) {
-        // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — Reader::new: an f64
-        //   carrier lifted to Interval to read a tube bound, as pad_and_reach lifts it
-        let lift = <Interval as Real>::from_computed;
+        // from_f64: concrete — a parameter of an f64 carrier, held exactly
+        let lift = Interval::from_f64;
         let lifted = geom_core::scalar_map::Included::included::<Interval>(carrier);
         let length: f64 = carrier
             .control()
@@ -200,8 +200,8 @@ impl<'a> Reader<'a> {
         let form = self.partner.form;
         let q = form.framed(image);
         let metres = form.floor_metres(form.value(q), q);
-        let cut = self.escalate + form.lift().abs().hi();
-        metres.is_certified() && (metres.lo() > cut || metres.hi() < -cut)
+        let cut = self.escalate + certified_hi(form.lift().abs());
+        metres.ends().is_some_and(|m| m.lo() > cut || m.hi() < -cut)
     }
 
     /// An enclosure of `rect`'s image on the wall, met with `within`, an
@@ -609,9 +609,9 @@ impl<'a> Enclosure<'a> {
 /// by it are read apart. A refused enclosure is apart from nothing.
 fn widened_apart(a: Box3, b: Box3, by: f64) -> bool {
     let apart = |s: Interval, t: Interval| {
-        s.is_certified()
-            && t.is_certified()
-            && (s.hi() + by < t.lo() - by || t.hi() + by < s.lo() - by)
+        s.ends()
+            .zip(t.ends())
+            .is_some_and(|(s, t)| s.hi() + by < t.lo() - by || t.hi() + by < s.lo() - by)
     };
     apart(a.x, b.x) || apart(a.y, b.y) || apart(a.z, b.z)
 }
@@ -621,11 +621,9 @@ fn widened_apart(a: Box3, b: Box3, by: f64) -> bool {
 /// refused.
 fn axis_gap(a: Box3, b: Box3) -> f64 {
     let gap = |s: Interval, t: Interval| {
-        if s.is_certified() && t.is_certified() {
+        s.ends().zip(t.ends()).map_or(f64::NAN, |(s, t)| {
             (s.lo() - t.hi()).max(t.lo() - s.hi()).max(0.0)
-        } else {
-            f64::NAN
-        }
+        })
     };
     [gap(a.x, b.x), gap(a.y, b.y), gap(a.z, b.z)]
         .into_iter()
@@ -699,23 +697,23 @@ struct Swept {
 }
 
 impl Swept {
-    fn along_x(e: &Enclosure<'_>, mut order: Vec<usize>) -> Self {
-        let x = |k: usize| e.cells[k].image.x;
-        if !order.iter().all(|&k| x(k).is_certified()) {
+    fn along_x(e: &Enclosure<'_>, order: Vec<usize>) -> Self {
+        let read: Option<Vec<(usize, Ends)>> = order
+            .iter()
+            .map(|&k| Some((k, e.cells[k].image.x.ends()?)))
+            .collect();
+        let Some(mut read) = read else {
             return Self {
                 order,
                 least: Vec::new(),
                 widest: 0.0,
             };
-        }
-        order.sort_by(|&p, &q| x(p).lo().total_cmp(&x(q).lo()));
+        };
+        read.sort_by(|(_, p), (_, q)| p.lo().total_cmp(&q.lo()));
         Self {
-            least: order.iter().map(|&k| x(k).lo()).collect(),
-            widest: order
-                .iter()
-                .map(|&k| x(k).hi() - x(k).lo())
-                .fold(0.0, f64::max),
-            order,
+            order: read.iter().map(|&(k, _)| k).collect(),
+            least: read.iter().map(|(_, x)| x.lo()).collect(),
+            widest: read.iter().map(|(_, x)| x.width()).fold(0.0, f64::max),
         }
     }
 
@@ -724,12 +722,12 @@ impl Swept {
     /// starts past it, by more than twice `by` and a margin for the
     /// sums' rounding. [`stand`] decides each.
     fn near(&self, c: Box3, by: f64) -> &[usize] {
-        if self.least.is_empty() || !c.x.is_certified() {
+        let Some(x) = c.x.ends().filter(|_| !self.least.is_empty()) else {
             return &self.order;
-        }
-        let reach = 2.0 * by * (1.0 + 1e-9) + 1e-9 * c.x.lo().abs().max(c.x.hi().abs());
-        let from = c.x.lo() - self.widest - reach;
-        let to = c.x.hi() + reach;
+        };
+        let reach = 2.0 * by * (1.0 + 1e-9) + 1e-9 * x.mag();
+        let from = x.lo() - self.widest - reach;
+        let to = x.hi() + reach;
         let lo = self.least.partition_point(|&x| x < from);
         let hi = self.least.partition_point(|&x| x <= to);
         &self.order[lo..hi]

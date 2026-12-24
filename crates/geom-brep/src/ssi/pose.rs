@@ -149,9 +149,9 @@ impl Anchor {
             return Some(b);
         }
         let axis = |x: Interval, o: f64| -> Option<Interval> {
-            if !x.is_certified() {
+            let Some(ends) = x.ends() else {
                 return Some(x);
-            }
+            };
             // `lo + o` rounded down and `hi + o` rounded up, by the
             // two-sum's residual, each then moved back exactly.
             let end = |c: f64, down: bool| -> Option<f64> {
@@ -166,8 +166,8 @@ impl Anchor {
                 (up.is_finite() && t == up && r == 0.0).then_some(back)
             };
             Some(Interval::from_bounds(
-                end(x.lo(), true)?,
-                end(x.hi(), false)?,
+                end(ends.lo(), true)?,
+                end(ends.hi(), false)?,
             ))
         };
         Some(Box3 {
@@ -342,6 +342,7 @@ impl Anchor {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use geom_core::test_support::RawEnds;
 
     /// **A far piece is read about a coordinate of its own, exactly; a
     /// piece reaching near zero is read about zero.** Along `y` the piece

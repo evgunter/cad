@@ -313,7 +313,7 @@ fn a_lune_cusp_loses_its_horn_and_a_lune_slit_gains_it() {
 /// **A knife's end is the blend's own building decision**: the end the
 /// fold reads picks the side the ball rests on (a cusp's in the material,
 /// as a convex link's; a slit's in the void, as a concave link's), so the
-/// blend records its `material_cusp_side` as a choice, which the flip lane
+/// blend records its `geom_brep::WedgeRead::CuspSide` as a choice, which the flip lane
 /// reads, and none of it as a check. The link carries that reading as its
 /// convexity margin.
 #[test]
@@ -339,14 +339,14 @@ fn a_knifes_end_is_recorded_as_the_blends_choice() {
         assert_eq!(link.convexity, want, "{what} (horn sign {sign})");
         assert_eq!(
             link.convexity_margin.predicate,
-            geom_brep::MATERIAL_CUSP_SIDE,
+            geom_brep::WedgeRead::CuspSide.key(),
             "{what}"
         );
         let named = |role| {
             recorded
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == geom_brep::MATERIAL_CUSP_SIDE && v.role == role)
+                .filter(|v| v.predicate == geom_brep::WedgeRead::CuspSide.key() && v.role == role)
                 .count()
         };
         assert!(
@@ -398,7 +398,7 @@ fn the_lune_fillets_place_every_lattice_point() {
 
 /// **Past the room the crescent opens to, the knife refuses**: the
 /// lune's offsets cross only while `r < R_big − R_small = 1`, so at
-/// `r = 1.2` there is no ball, and `fillet3_knife_room` refuses it
+/// `r = 1.2` there is no ball, and `sweep::blend::BlendDecision::KnifeRoom` refuses it
 /// with that margin (the offsets' internal clearance,
 /// `1 − |1 − 2r| = −0.4`), on the cusp and the slit alike.
 #[test]
@@ -422,7 +422,11 @@ fn a_lune_refuses_a_ball_wider_than_its_crescent() {
         };
         assert_eq!(at, edge, "{what}: the refusal names the knife");
         assert_eq!(radius, 1.2, "{what}");
-        assert_eq!(margin.predicate, "fillet3_knife_room", "{what}");
+        assert_eq!(
+            margin.predicate,
+            sweep::blend::BlendDecision::KnifeRoom.key(),
+            "{what}"
+        );
         let room = margin
             .reading
             .diagnostic_f64_for_error_text()
@@ -647,7 +651,8 @@ fn the_valley_through_the_boolean_fills_in_either_order() {
 #[test]
 fn the_valley_fills_at_interval() {
     use crate::common::interval::{iv, p2};
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let r = 0.1;
     let loop_iv: ProfileLoop<Interval> = bulge_loop(
         valley_vertices()
@@ -873,7 +878,10 @@ fn a_crescent_whose_arc_is_shorter_than_its_foot_refuses() {
                 refusal.error
             );
         };
-        assert_eq!(margin.predicate, "fillet3_face_clearance");
+        assert_eq!(
+            margin.predicate,
+            sweep::blend::BlendDecision::FaceClearance.key()
+        );
         assert_eq!(margin.sign, geom_core::Sign::Negative, "r = {r}");
         let surface = body.face_surface(face).unwrap();
         if arc {

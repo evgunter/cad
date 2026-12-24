@@ -72,6 +72,13 @@ pub const PERIODIC_DEGREE: usize = 3;
 /// formulas would read one control point twice.
 pub const PERIODIC_MIN_KNOTS: usize = 3;
 
+/// The most turns [`PeriodicNurbs3::length_upper_bound`] sums over; a
+/// stretch that meets more reads poison. It bounds the sum's cost and
+/// refuses nothing a reader asks for: an edge spans at most one period,
+/// so its stretch meets two turns, or three with a bracket astride an
+/// end.
+const MOST_TURNS: i64 = 32;
+
 /// Why periodic data is not a periodic cubic.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PeriodicError {
@@ -531,8 +538,10 @@ impl<T: Real> PeriodicNurbs3<T> {
     }
 
     /// The base opening in the stored data's own sense, for a reading
-    /// that depends on neither the sense nor the parameter: a bound over
-    /// the whole loop, or the hull of its net.
+    /// that depends on neither the sense nor the parameter: the hull of
+    /// its net, or what the net is made of. A bound on the loop's rates or
+    /// its length is asked of the loop itself
+    /// ([`Self::length_upper_bound`]), in its own parameter.
     pub fn whole_loop(&self) -> &NurbsCurve3<T> {
         &self.base
     }
@@ -599,6 +608,75 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// ([`NurbsCurve3::speed_lower_bound`] of the base opening).
     pub fn speed_lower_bound(&self) -> geom_core::InfSpeed<T> {
         self.base.speed_lower_bound()
+    }
+
+    /// A bound on the speed over the whole loop from above
+    /// ([`NurbsCurve3::speed_upper_bound`] of the base opening).
+    pub fn speed_upper_bound(&self) -> geom_core::SupSpeed<T> {
+        self.base.speed_upper_bound()
+    }
+
+    /// A bound on `‖C″‖` over the whole loop from above
+    /// ([`NurbsCurve3::accel_upper_bound`] of the base opening): finite,
+    /// the loop having no crease, and a Lipschitz constant of `C′` across
+    /// any stretch of it, the turn's end included.
+    pub fn accel_upper_bound(&self) -> T {
+        self.base.accel_upper_bound()
+    }
+
+    /// **An upper bound on the loop's length between its parameters `a`
+    /// and `b`** (either order, wherever they lie along the loop), in
+    /// metres: the sum, over the turns the stretch meets, of the base
+    /// opening's bound over the part in each
+    /// ([`NurbsCurve3::length_upper_bound`]). A turn the stretch does not
+    /// reach adds nothing, so a box and each of its members sum one
+    /// expression, and the box's bound holds each member's to rounding.
+    ///
+    /// **Proved at `Interval`**, for the exact periodic curve on the
+    /// stored data. Past the base turn that is not the curve
+    /// [`Self::eval`] reads, whose knots there are rounded (module docs):
+    /// the two agree to that rounding. What the base opening's own ends
+    /// leave between two turns, and what falls outside the turns met, is
+    /// charged at the loop's greatest speed. **At `f64`** it is the same
+    /// expression in round-to-nearest, and no bound on a stretch of a few
+    /// ulps: each turn's shift is rounded on its own, so about an ulp of
+    /// the parameter between two turns goes uncharged.
+    ///
+    /// Poison where the statement refuses, at a parameter that is not a
+    /// finite number, at a period with width, and on a stretch, its
+    /// brackets included, that meets more than [`MOST_TURNS`] turns.
+    pub fn length_upper_bound(&self, a: T, b: T) -> T {
+        self.length_over_turns(a, b)
+            .unwrap_or_else(|| T::from_f64(f64::NAN))
+    }
+
+    /// [`Self::length_upper_bound`], `None` where it reads poison for its
+    /// parameters.
+    fn length_over_turns(&self, a: T, b: T) -> Option<T> {
+        let (a, b) = (self.data_param(a), self.data_param(b));
+        let (lo, hi) = (a.min(b), a.max(b));
+        let (from, to) = (lo.structure_ends()?.lo(), hi.structure_ends()?.hi());
+        let turns = Period::new(self.period.point_value()?);
+        let start = self.base.domain().0;
+        let (first, last) = (turns.turn_from(from, start)?, turns.turn_from(to, start)?);
+        if i64::from(last) - i64::from(first) >= MOST_TURNS {
+            return None;
+        }
+        let period = Period::new(self.period);
+        let (open, close) = self.base.knot_values().domain();
+        let sup = self.base.speed_upper_bound();
+        let seam = (self.period - (close - open)).max(T::zero());
+        let over = |k: i32| {
+            let back = period.times(k);
+            self.base.length_upper_bound(lo - back, hi - back) + sup.to_meters(seam)
+        };
+        let outside = (open + period.times(first) - lo).max(T::zero())
+            + (hi - close - period.times(last)).max(T::zero());
+        Some(
+            (first..=last)
+                .map(over)
+                .fold(sup.to_meters(outside), |acc, x| acc + x),
+        )
     }
 
     /// **The base opening**: the clamped view over [`Self::base_span`],
@@ -744,7 +822,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         let Some(period) = self.period.point_value() else {
             return s;
         };
-        let Some((at, _)) = s.structure_bracket() else {
+        let Some((at, _)) = s.structure_ends().map(geom_core::Ends::pair) else {
             return s;
         };
         let shift = at - Period::new(period).at_or_above(at, lo);

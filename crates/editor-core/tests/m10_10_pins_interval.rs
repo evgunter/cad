@@ -18,13 +18,13 @@
 //! real margins.
 //!
 //! **What moved, and what did not.** On the plate all four residuals
-//! the staged walk names go: `carrier_on_surface_2` (72 → 0 numeric at
-//! the nominal) and `witness_on_surface_2` (8 → 0) as THEOREMS of rule
-//! D with rules A/B per node; `carrier_matches_mapped_source` (64 → 0)
+//! the staged walk names go: `CertifyRead::OnSurface2` (72 → 0 numeric at
+//! the nominal) and `CertifyRead::WitnessOnSurface2` (8 → 0) as THEOREMS of rule
+//! D with rules A/B per node; `CertifyRead::MappedSource` (64 → 0)
 //! through the DOOR — rule D makes the two spellings' trig meet at
 //! every sample, and the rim identity `‖q − c‖ = r` the registrant
 //! states is what closes it, so the count is `registered`; and
-//! `pcurve_map_residual` (36 → 0) through the door too, once rule D's
+//! `geom_brep::EnvelopeRead::MapResidual` (36 → 0) through the door too, once rule D's
 //! A1 folds take the chart's phase — `atan2(0, r²/sqrt(r²))` from the
 //! cylinder chart derivation is `atan2` of the zero form over a form
 //! non-negative BY SYNTAX, so it is the zero form (no sign read: the
@@ -33,7 +33,7 @@
 //! outright. The plate's whole-certifying ceiling moves from
 //! `1.25e3 · ε` to 0.2368 (ε = 1e-6), 0.2631 (1e-9), 0.2631 (1e-12) of
 //! its REAL study — the staged walk's own end, to the bisection step —
-//! and is bounded by `assert_bound`'s ENCLOSURE: dependency widening
+//! and is bounded by `AssertionRead::Bound`'s ENCLOSURE: dependency widening
 //! of the document's own web margin, which is affine and positive over
 //! the whole box there (`m10_10_the_plates_ceiling_is_dependency_widening_not_a_flip`);
 //! the leaves certify up to the real flip at 0.625 of the study.
@@ -42,6 +42,7 @@
 use std::collections::BTreeMap;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
+use geom_brep::CertifyRead;
 use geom_core::{SymRules, Tol};
 
 use crate::m10_8_arc_family_interval::replay;
@@ -168,8 +169,8 @@ fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<&'static str, [u6
 /// algebra off the split is M10-9's; with it on, the cylinder's
 /// `carrier_on_surface_*` and `witness_on_surface_*` decisions are
 /// theorems outright (rule D with A/B per node, no value read, no axiom), and so
-/// are `carrier_matches_mapped_source` at every sample (rule D meets
-/// the two spellings) and `pcurve_map_residual` at every sample (rule
+/// are `CertifyRead::MappedSource` at every sample (rule D meets
+/// the two spellings) and `geom_brep::EnvelopeRead::MapResidual` at every sample (rule
 /// D's A1 folds take the chart's phase — `atan2(0, r/r)` is the
 /// zero form; `cos π` on the negative frame is `−1`). What is left of
 /// each after the trig is a vertex's gap from its rim, and the circles
@@ -186,9 +187,9 @@ fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<&'static str, [u6
 /// is re-certified after its transform beside its construction, so
 /// every row that reads the hole's rims doubled: `carrier_on_surface`
 /// 288/72 -> 360/144 (504/0 with the algebra), `witness_on_surface`
-/// 32/8 -> 40/16 (56/0), `pcurve_map_residual` 0/36 -> 0/72 (72/0), and
-/// `carrier_matches_mapped_source` gained the copies' 36 (196/56 ->
-/// 232/56, 288/0 with the algebra). `line_span`, a profile's, held.
+/// 32/8 -> 40/16 (56/0), `geom_brep::EnvelopeRead::MapResidual` 0/36 -> 0/72 (72/0), and
+/// `CertifyRead::MappedSource` gained the copies' 36 (196/56 ->
+/// 232/56, 288/0 with the algebra). `profile::Gate::LineSpan`, a profile's, held.
 /// Every one the algebra took before it still takes.
 ///
 /// **INTENT E** (a copy is its source's body under its frame): the
@@ -196,9 +197,9 @@ fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<&'static str, [u6
 /// placements; the cut reads each hole into the plate's frame, so the
 /// rims are certified once more there and not at the copy:
 /// `carrier_on_surface` 360/144 -> 324/108 (432/0 with the algebra),
-/// `witness_on_surface` 40/16 -> 36/12 (48/0), `pcurve_map_residual`
-/// 0/72 -> 0/54 (54/0), `carrier_matches_mapped_source` 232/56 ->
-/// 214/56 (270/0). `line_span` held, and every one the algebra took
+/// `witness_on_surface` 40/16 -> 36/12 (48/0), `geom_brep::EnvelopeRead::MapResidual`
+/// 0/72 -> 0/54 (54/0), `CertifyRead::MappedSource` 232/56 ->
+/// 214/56 (270/0). `profile::Gate::LineSpan` held, and every one the algebra took
 /// before it still takes.
 ///
 /// **ONEHOME, a move carries its verdict** (`topo::FinishedBody::moved`,
@@ -207,14 +208,14 @@ fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<&'static str, [u6
 /// certified once, where each hole is built, and not again in the plate's
 /// frame. Every count returns to its value before FORK-REST:
 /// `carrier_on_surface` 324/108 -> 288/72 (360/0 with the algebra),
-/// `witness_on_surface` 36/12 -> 32/8 (40/0), `pcurve_map_residual` 0/54
-/// -> 0/36 (36/0), `carrier_matches_mapped_source` 214/56 -> 196/56
-/// (252/0). `line_span` held, and every one the algebra took before it
+/// `witness_on_surface` 36/12 -> 32/8 (40/0), `geom_brep::EnvelopeRead::MapResidual` 0/54
+/// -> 0/36 (36/0), `CertifyRead::MappedSource` 214/56 -> 196/56
+/// (252/0). `profile::Gate::LineSpan` held, and every one the algebra took before it
 /// still takes. PCERT's closed-form bound (a stated harmonic image bounded by its residual's
 /// coefficients, main's `4121c920`) moves none of these counts: the stated images sit on moved
 /// copies whose certificates are carried, so none is metered again in the measuring frame.
 ///
-/// **`line_span` is no longer asked.** Its eight, which A0 decided as
+/// **`profile::Gate::LineSpan` is no longer asked.** Its eight, which A0 decided as
 /// comparisons of two rational constants, were the plate's rectangle
 /// read at its four corners' shared vertices, two a corner. Validation
 /// now takes an adjacent line pair's shared vertex by construction
@@ -232,37 +233,58 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
     };
     // The `_1`/`_2` slots are the surface pair's key order, not the
     // plate's against the cylinder's, so the pair is read as one sum.
-    let pair = |t: &BTreeMap<&'static str, [u64; 2]>, stem: &str| {
-        let (a, b) = (row(t, &format!("{stem}_1")), row(t, &format!("{stem}_2")));
+    let pair = |t: &BTreeMap<&'static str, [u64; 2]>, slots: [CertifyRead; 2]| {
+        let [a, b] = slots.map(|slot| row(t, slot.key()));
         core::array::from_fn::<u64, 2, _>(|i| a[i] + b[i])
     };
     // The split with the algebra off.
-    assert_eq!(row(&off, "carrier_matches_mapped_source"), [196, 56]);
+    assert_eq!(row(&off, CertifyRead::MappedSource.key()), [196, 56]);
     // Sixteen of the cylinder's are theorems of the plain form: a vertex
     // is its centre plus the stored radius along its radial, so its gap
     // from the wall has the zero polynomial for a numerator.
-    assert_eq!(pair(&off, "carrier_on_surface"), [304, 56]);
-    assert_eq!(pair(&off, "witness_on_surface"), [32, 8]);
-    assert_eq!(row(&off, "pcurve_map_residual"), [0, 36]);
+    assert_eq!(
+        pair(&off, [CertifyRead::OnSurface1, CertifyRead::OnSurface2]),
+        [304, 56]
+    );
+    assert_eq!(
+        pair(
+            &off,
+            [
+                CertifyRead::WitnessOnSurface1,
+                CertifyRead::WitnessOnSurface2
+            ]
+        ),
+        [32, 8]
+    );
+    assert_eq!(
+        row(&off, geom_brep::EnvelopeRead::MapResidual.key()),
+        [0, 36]
+    );
     // The algebra on.
     assert_eq!(
-        row(&on, "carrier_matches_mapped_source"),
+        row(&on, CertifyRead::MappedSource.key()),
         [252, 0],
         "rule D meets the pushforward and the carrier at every sample, and the rim at a \
          vertex is the authored radius along its radial, so every one is a THEOREM"
     );
     assert_eq!(
-        pair(&on, "carrier_on_surface"),
+        pair(&on, [CertifyRead::OnSurface1, CertifyRead::OnSurface2]),
         [360, 0],
         "both residuals at the carrier's samples, the cylinder's by rule D with A/B: THEOREMS"
     );
     assert_eq!(
-        pair(&on, "witness_on_surface"),
+        pair(
+            &on,
+            [
+                CertifyRead::WitnessOnSurface1,
+                CertifyRead::WitnessOnSurface2
+            ]
+        ),
         [40, 0],
         "both residuals at the strut witness, the cylinder's by rule D with A/B: THEOREMS"
     );
     assert_eq!(
-        row(&on, "pcurve_map_residual"),
+        row(&on, geom_brep::EnvelopeRead::MapResidual.key()),
         [36, 0],
         "the chart's phase `atan2(0, r/r)` folds to the zero form (A1) and `cos π` \
          on the negative frame to −1; the rim gap's numerator is the zero polynomial, so \
@@ -270,8 +292,8 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
     );
     for table in [&off, &on] {
         assert!(
-            !table.contains_key("line_span"),
-            "the plate's only `line_span` decisions were its rectangle's four corners, two \
+            !table.contains_key(profile::Gate::LineSpan.key()),
+            "the plate's only `profile::Gate::LineSpan` decisions were its rectangle's four corners, two \
              a corner; validation takes an adjacent line pair's shared vertex by construction \
              (`profile::seg`'s `line_line`), so none is asked: {table:?}"
         );
@@ -347,9 +369,9 @@ fn m10_10_the_plate_needs_no_door() {
 /// `1e-4 ± 1.6e-4·s` (the spacing's ±5e-5·s doubled, and each radius's
 /// ±3σ = ±3e-5·s), and the flip enters the box at `s = 0.625`. The
 /// circles store their authored radius, so each radius enters the
-/// margin once and the replay's enclosure of `assert_bound` IS the true
+/// margin once and the replay's enclosure of `AssertionRead::Bound` IS the true
 /// range: a shade under the flip nothing is over the band, and past it
-/// `assert_bound` alone is, with its enclosure's lower end the true
+/// `AssertionRead::Bound` alone is, with its enclosure's lower end the true
 /// one.
 #[test]
 fn m10_10_the_plates_ceiling_is_the_flip() {
@@ -362,14 +384,14 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let (shapes, _, _) = replay(&doc, &ParamBox::of(&analyzed), SymRules::shipped(), tol);
         // The within-band reader's first stage reads each rim's
-        // first-harmonic noise (`within_band_noise`) over the box, where
+        // first-harmonic noise (`geom_brep::WithinBandRead::Noise`) over the box, where
         // its enclosure runs past the band (the rims' centres move with
         // the spacing); past the band the stage hands on and limb 2
         // answers the rim, as it did before the reader. That reading
         // decides nothing the plate returns, so it is not this row's.
         over_band_set(&shapes)
             .into_iter()
-            .filter(|e| e.over > 0 && e.predicate != "within_band_noise")
+            .filter(|e| e.over > 0 && e.predicate != geom_brep::WithinBandRead::Noise.key())
             .collect::<Vec<_>>()
     };
     // Below the flip by twenty ε of margin: the true margin clears the
@@ -388,7 +410,7 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
     let set = over(past);
     assert_eq!(
         set.iter().map(|e| e.predicate).collect::<Vec<_>>(),
-        ["assert_bound"],
+        [editor_core::AssertionRead::Bound.key()],
         "s = {past}: the web assertion alone is over the band: {}",
         crate::m10_8_harness::render_over_band(&set)
     );
@@ -404,18 +426,18 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
 /// row that closed `work/pcert/loop-walk-branch-is-an-opaque-floor-atom`).
 /// Each wall row is its placed image (C4), and the loop walk decides each
 /// joint's whole periods as a literal `k` (`geom_brep::Period::decide`,
-/// once from the joint's margin, as `pcurve_loop_branch`), never a
+/// once from the joint's margin, as `topo::PcurveJointRead::Branch`), never a
 /// value in the row. So the stored image minus the one check 4
 /// re-derives from the carrier is the zero polynomial on every row,
 /// each loop's first and the twelve walked after them alike. Each
 /// term of the envelope is then a theorem (`EnvelopeTerm`), and so is
-/// their sum: `pcurve_envelope` is 16/0/0/0 over the box at `s = 0.2`
+/// their sum: `geom_brep::EnvelopeRead::Envelope` is 16/0/0/0 over the box at `s = 0.2`
 /// of the real study, where the plate certifies whole. While `k` was a
 /// `floor` atom the twelve walked rows' azimuth fidelity was numeric,
 /// and bounded the plate at `4.8077e2·ε`.
 ///
 /// **FORK-REST**: the holes' copies run their maps over the box, so
-/// their walked rows are derived again on the copies: `pcurve_envelope`
+/// their walked rows are derived again on the copies: `geom_brep::EnvelopeRead::Envelope`
 /// 16 -> 32, still every one a theorem, and the branches 32 -> 64 and
 /// 34 -> 68.
 ///
@@ -424,12 +446,12 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
 ///
 /// A copy shares its source's body (D10 `[placement.frame]`), so the
 /// holes' walked rows are derived again only where the cut reads each
-/// hole into the plate's frame: `pcurve_envelope` 32 -> 24, still every
+/// hole into the plate's frame: `geom_brep::EnvelopeRead::Envelope` 32 -> 24, still every
 /// one a theorem, and the walk's branches 68 -> 51.
 ///
 /// ONEHOME (a move carries its verdict, `Held::moved`): the cut reads
 /// each hole moved with its rows carried, so no walked row is derived
-/// again: `pcurve_envelope` 24 -> 16, every one a theorem, and the walk's
+/// again: `geom_brep::EnvelopeRead::Envelope` 24 -> 16, every one a theorem, and the walk's
 /// branches 51 -> 34.
 #[test]
 fn m10_10_the_walked_rows_envelope_is_a_theorem_over_the_box() {
@@ -438,9 +460,15 @@ fn m10_10_the_walked_rows_envelope_is_a_theorem_over_the_box() {
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let (shapes, _, _) = replay(&doc, &ParamBox::of(&analyzed), SymRules::shipped(), tol);
     let split = crate::m10_8_harness::split(&shapes);
-    assert_eq!(split.get("pcurve_envelope"), Some(&[16, 0]));
+    assert_eq!(
+        split.get(geom_brep::EnvelopeRead::Envelope.key()),
+        Some(&[16, 0])
+    );
     // The walk's branches are definite sign decisions read off the
     // value, deciding each loop's closure joint as it does every other.
     assert_eq!(split.get("pcurve_fidelity_branch"), None);
-    assert_eq!(split.get("pcurve_loop_branch"), Some(&[0, 34]));
+    assert_eq!(
+        split.get(topo::PcurveJointRead::Branch.key()),
+        Some(&[0, 34])
+    );
 }

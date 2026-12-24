@@ -712,7 +712,7 @@ fn the_rods_lens_is_the_slicing_oracles_intersection() {
 #[test]
 fn the_off_face_touches_build_at_every_scale() {
     // Pinned red at 1e-12: a touch at ×250 escalates its union's
-    // tangent locus at `st_critical_gap`, ahead of the rod's pins
+    // tangent locus at `geom_brep::TorusPairRead::SphereGap`, ahead of the rod's pins
     // (`work/orbit/the-off-face-touches-at-x250-escalate-a-tangent-locus-ahead-of-the-rods-pins-at-1e-12.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
@@ -720,7 +720,7 @@ fn the_off_face_touches_build_at_every_scale() {
         "the off-face touches at every scale",
         &[
             "Union refused: Escalated { decision: Coincidence(TangentLocus, Moot)",
-            "predicate: Some(\"st_critical_gap\")",
+            "predicate: Some(\"geom_brep::TorusPairRead::SphereGap\")",
         ],
         the_off_face_touches_build_at_every_scale_row,
     );

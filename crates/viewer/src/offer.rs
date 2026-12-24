@@ -267,6 +267,74 @@ impl std::fmt::Display for Editor {
     }
 }
 
+/// **Text typed in a field and not in the document**, gone with the field
+/// as an op took away or changed what the field was of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextGone {
+    /// What the field was of, as the document that held it spoke it.
+    pub said: String,
+    /// What was typed.
+    pub text: String,
+    /// Whether what it was of is in the document still.
+    pub stays: bool,
+}
+
+impl TextGone {
+    /// **As the line carries it**, [`crate::frame::Retold::Never`] as
+    /// [`Dropped::notice`] is.
+    pub fn notice(&self) -> crate::frame::Message {
+        crate::frame::Message::new(
+            crate::frame::Subject::Document,
+            self.to_string(),
+            crate::frame::Retold::Never,
+        )
+    }
+}
+
+impl std::fmt::Display for TextGone {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let why = if self.stays {
+            "the document changed under it"
+        } else {
+            "it is no longer in the document"
+        };
+        write!(
+            f,
+            "{}: “{}”, typed in a field, was discarded — {why}",
+            self.said, self.text
+        )
+    }
+}
+
+/// **Text that was to be entered once its variable was declared, whose
+/// field was not there to take it.**
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotEntered {
+    /// What was typed.
+    pub text: String,
+}
+
+impl NotEntered {
+    /// **As the line carries it**, as [`TextGone::notice`] is.
+    pub fn notice(&self) -> crate::frame::Message {
+        crate::frame::Message::new(
+            crate::frame::Subject::Document,
+            self.to_string(),
+            crate::frame::Retold::Never,
+        )
+    }
+}
+
+impl std::fmt::Display for NotEntered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "“{}” was not entered: the field it was typed in is not shown now — open it and type it again",
+            self.text
+        )
+    }
+}
+
 /// Why a pending draft was let go of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropWhy {

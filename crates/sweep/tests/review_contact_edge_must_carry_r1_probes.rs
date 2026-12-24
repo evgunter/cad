@@ -25,7 +25,7 @@
 //!   is the radius's, so the skews that put an arc levered at its own
 //!   length in band or under it build determinate;
 //! - the K cost on the die (48 contact edges, corner arcs included):
-//!   `48 × 2 × 7` samples of `tangent_second_order` beside the door's
+//!   `48 × 2 × 7` samples of `geom_brep::WedgeRead::SecondOrder` beside the door's
 //!   finish, under `probe`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -76,7 +76,11 @@ fn contact_in_band_margin(result: Result<Filleted<f64>, BlendRefusal>, what: &st
                     error_at = error.render(geom_brep::recourse::Reading::Build)
                 );
             };
-            assert_eq!(source.predicate, Some("tangent_second_order"), "{what}");
+            assert_eq!(
+                source.predicate,
+                Some(geom_brep::WedgeRead::SecondOrder.key()),
+                "{what}"
+            );
             let ErrorTextReading::Value(m) = source.margin.diagnostic_f64_for_error_text() else {
                 panic!("{what}: the deciding station's margin is a value, got {source:?}");
             };
@@ -108,7 +112,7 @@ fn contact_in_band_margin(result: Result<Filleted<f64>, BlendRefusal>, what: &st
 /// equator, and a top annulus back to the on-axis bore at `0.2R` —
 /// the dome's shape with an arc whose sagitta (`0.13·R`) and whose
 /// top segment (`0.3·R`) stay definite at a few `K·ε`, where the
-/// dome fixture's own 45° arc escalates `segment_straightness`.
+/// dome fixture's own 45° arc escalates `profile::Gate::SegmentStraightness`.
 fn sphere_zone_on_base(big_r: f64) -> Body<f64> {
     let (c, s) = (60f64.to_radians().cos(), 60f64.to_radians().sin());
     let bulge = (60f64.to_radians() / 4.0).tan();
@@ -244,7 +248,7 @@ fn r1_a_sphere_supported_rim_in_the_octave_refuses_typed_at_the_annulus_door() {
 /// would sit in the band has `r ≈ 1.8·Kε` — and there the mill refuses
 /// first: the flat grazes the cylinder at `R − r = 0.1·r`, in band, and
 /// the boolean's glue door escalates the plane×cylinder tangency it
-/// cannot decide (`pc_parallel_gap`). The family is out of the rule's reach
+/// cannot decide (`geom_brep::SectionPoseRead::PlaneCylinderGap`). The family is out of the rule's reach
 /// at every scale, but the unit's "definite negative whatever the
 /// scale" describes the screen at ordinary scale only: at this one the
 /// body is not buildable.
@@ -254,7 +258,7 @@ fn r1_the_screened_ratio_scaled_into_the_band_is_refused_at_the_mill() {
     let r = 0.5 * b.escalate() / 0.2717;
     match rod_with_flat_at(1.1 * r, r, 10.0 * r, 2.2 * r, tol()) {
         Err(text) => assert!(
-            text.contains("pc_parallel_gap"),
+            text.contains(geom_brep::SectionPoseRead::PlaneCylinderGap.key()),
             "the mill escalates the belly graze at the glue door: {text}"
         ),
         Ok(body) => {
@@ -401,7 +405,7 @@ fn r1_the_d_bore_crease_carves_in_its_caps_ring() {
 
 /// **The die's 48 contact edges — 24 trimlines and 24 corner arcs —
 /// each spend the schedule's interior once in the rule and once in
-/// the certificate**: `48 × 2 × 7` samples of `tangent_second_order`
+/// the certificate**: `48 × 2 × 7` samples of `geom_brep::WedgeRead::SecondOrder`
 /// beside the door's finish (`finish_spend`, the same again), and
 /// nothing else on the carve samples that predicate.
 #[cfg(feature = "probe")]
@@ -443,12 +447,15 @@ fn r1_the_die_spends_the_rules_stations_once_per_contact_edge_beside_the_certifi
     });
     let spent = k_stats::take_samples()
         .iter()
-        .filter(|s| s.predicate == "tangent_second_order")
+        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
         .count();
     let contact = intrinsic_edges(&out.body);
     assert_eq!(contact, 48, "the die's 24 trimlines and 24 corner arcs");
-    let finish =
-        crate::contact_edge_must_carry::finish_spend(&out.body, "tangent_second_order", tol());
+    let finish = crate::contact_edge_must_carry::finish_spend(
+        &out.body,
+        geom_brep::WedgeRead::SecondOrder.key(),
+        tol(),
+    );
     assert_eq!(
         finish,
         contact * 2 * interior,

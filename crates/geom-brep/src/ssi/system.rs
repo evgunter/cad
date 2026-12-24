@@ -1042,7 +1042,7 @@ mod tests {
     /// Whether the `f64` value `v` stands within `floor` of both ends of
     /// the certified enclosure `e`.
     fn fits(v: f64, e: geom_core::Interval, floor: f64) -> bool {
-        use geom_core::Bounds;
+        use geom_core::test_support::RawEnds;
         e.is_certified() && (v - e.lo()).abs() <= floor && (v - e.hi()).abs() <= floor
     }
 

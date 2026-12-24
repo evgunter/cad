@@ -2,10 +2,13 @@
 id: a-hovered-datum-is-not-lit
 kind: issue
 title: A datum under the cursor wears no hover mark
-status: open
+status: closed
 opened: 2026-12-13
 priority: P3
 refs: [8981]
+branch: ux/easy-picks
+closed: 2026-12-24
+pr: 10254
 ---
 
 
@@ -24,3 +27,7 @@ lit, through `Selection::Node`.
 
 **Done when** a test hovers a datum and sees its square in
 `edge_overlay`'s hovered lane, sized as the selected lane sizes it.
+
+## Closed (2026-12-24)
+
+PR 10254. A datum under the cursor is lit at the size that it is drawn and picked at.
