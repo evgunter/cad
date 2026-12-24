@@ -435,7 +435,7 @@ fn subtract_and_intersect_on_the_torus_rest_fixtures() {
             // enclosure (about ±8.2e-12, measured) straddles zero inside
             // the band, wider than the zero band.
             let contact_touch_in_band = |diag: &geom_core::Indeterminate| {
-                diag.predicate == Some(topo::ContactVerifyRead::Touch.key())
+                diag.predicate == Some(topo::ContactVerifyRead::Touch.erased())
                     && geom_core::test_support::lower(diag.margin) < 0.0
                     && geom_core::test_support::upper(diag.margin) > 0.0
                     && geom_core::test_support::upper(diag.margin) < diag.band.escalate()
