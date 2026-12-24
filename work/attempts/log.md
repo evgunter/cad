@@ -130,3 +130,10 @@ PR 10525, frozen at 5da50fc00a on attempts/one-sided 0331896484. The tilted cut 
 ## 2026-12-24 14:51 UTC — a ray past a curved edge no longer reads as meeting it
 
 PR 10643 merged as 692f8136c6, on a green lint and hosted kernel, sweep and slow rows. The kernel job was red on two costs and no test: this unit's row, 5 ms over the bar for a new one (I put it in the slow set), and SCALAR's `a_curved_edge_is_joined_to_its_vertices`, main's, which has a P0 row.
+
+## 2026-12-24 15:14 UTC — the one-sided tests are on main
+
+PR 10499 merged. I compiled it with the day's main and ran topo's ray, side-reader and census rows on that (545, green); the lane ran the fast sets of the four kernel crates (12,554) and the gates on the merge before. 202 slow rows ran on an older merge: one of ours moved, and is re-aimed (a box that main left with an escalation beside its answer has none now); ten are main's.
+
+- `k_stats::proved` stays, for a question asked one way and then the other. Where neither way is proved nothing undecided is left on the record, as on main: OVOID's callers refuse there, so nothing certifies, but a refusal that a smaller box would settle may read as final.
+- PR 10525 is retargeted to main. The band lane's `attempts/curved-edge-sign` is unblocked.

@@ -151,7 +151,7 @@ impl<T: Real> Departure<T> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::sector_shape::ApexSectorRead;
+    use crate::sector_shape::WithinSectorRead;
     use geom_brep::sector_shape::CornerArm;
     use geom_core::{Band, Margin, Sign};
 
@@ -212,7 +212,7 @@ mod tests {
         let t = 7.6e-11;
         let at = |l: f64| {
             geom_core::k_stats::decide(
-                ApexSectorRead::Within,
+                WithinSectorRead::Within,
                 Margin::levered(t, geom_core::test_support::fixture_lever(l)),
                 band,
             )
@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(at(20.0), Ok(Sign::Positive), "definite at the diameter");
         assert_eq!(
             arm.decide_levered(
-                (ApexSectorRead::Within, ApexSectorRead::WithinStraddle),
+                (WithinSectorRead::Within, WithinSectorRead::WithinStraddle),
                 t,
                 band
             ),
@@ -230,14 +230,14 @@ mod tests {
         let tight = Band::new(1e-9, 1.02e-9).unwrap();
         let straddle = arm
             .decide_levered(
-                (ApexSectorRead::Within, ApexSectorRead::WithinStraddle),
+                (WithinSectorRead::Within, WithinSectorRead::WithinStraddle),
                 9.5e-11,
                 tight,
             )
             .expect_err("Zero at √101, Positive at 11");
         assert_eq!(
             straddle.decision(),
-            ApexSectorRead::WithinStraddle,
+            WithinSectorRead::WithinStraddle,
             "{straddle:?}"
         );
     }
