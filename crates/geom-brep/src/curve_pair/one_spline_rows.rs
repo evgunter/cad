@@ -1035,6 +1035,32 @@ fn a_spline_is_cut_into_parts_that_run_on() {
     // `C′ = 0` at the middle.
     let cusped = drawn([[0.0, 0.0], [4.0, -2.0], [0.0, -2.0], [4.0, 0.0]]);
     assert_eq!(parts(&cusped), None);
+    // Short of the cusp by less than the band reads, and past it: a turn
+    // back in a tip, or a loop, too small to read.
+    for past in [-1e-9, 1e-9] {
+        let near = drawn([[0.0, 0.0], [4.0 + past, -2.0], [-past, -2.0], [4.0, 0.0]]);
+        assert_eq!(parts(&near), None, "{past}");
+    }
+}
+
+/// **A straight run is one part however slowly it goes**: a cubic along a
+/// line whose speed falls to `creep` at its middle parameter, where `C″`
+/// is as large as at its ends over the whole. Where the speed falls below
+/// zero it turns back on itself, and is not read.
+///
+/// Red against: a part asked to run farther than the band.
+#[test]
+fn a_slow_straight_run_is_one_part() {
+    // `s³ + creep·s` over `(-1, 1)`.
+    let parts = |creep: f64| {
+        let inner = (1.0 - creep / 3.0) / (1.0 + creep);
+        let poles = [-1.0, inner, -inner, 1.0].map(|x| at([x, 0.0, 0.0]));
+        super::parts_that_run_on(&whole(&spline::<f64>(3, poles.to_vec(), &[1.0; 4])), band())
+    };
+    for creep in [1.0, 1e-3, 1e-8, 0.0] {
+        assert_eq!(parts(creep).unwrap(), [(0.0, 1.0)], "{creep}");
+    }
+    assert!(parts(-0.1).is_err());
 }
 
 /// **A pair the walk names beside a touch is carried to where the two run

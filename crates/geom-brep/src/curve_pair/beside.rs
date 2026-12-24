@@ -59,7 +59,7 @@ use geom_core::bisect::{Exhausted, Step, bisect, reach};
 use geom_core::k_stats::{Ended, read_in_turn};
 use geom_core::{Band, Margin, MarginTerms, Point3, Sign, SupSpeed, Vec3};
 
-use super::apart::{NotApart, least_way};
+use super::apart::{NotApart, least_way, parts};
 use super::span::{Span, SpanEnd, halves};
 use crate::dihedral::decide_positive;
 use crate::half_angle::SPLITS;
@@ -80,9 +80,7 @@ geom_core::decisions! {
         /// A span runs on past the line between it and the one it leaves
         /// a shared end with.
         Leaves,
-        /// A run of a span never turns back.
-        Onward,
-        /// A run goes on along one direction, whichever of the two asks.
+        /// The same, as the question its one reading answers.
         RunsOn,
         /// A piece keeps to one side of the other.
         Side,
@@ -250,63 +248,26 @@ fn run_along<T: geom::StoresFoot>(carrier: &Curve3<T>, (l, r): (T, T), d: Vec3<T
 }
 
 /// **The parts of `span` none of which meets itself**, in order, each the
-/// next's start: on each the carrier runs on along one direction, its own
-/// at the part's middle, so two points of a part are at least as far apart
-/// as they are along it. Whether the span meets itself is then whether two
-/// of its parts meet anywhere but at the cut between them. A spline is cut
-/// at its creases first, where it may turn back without running through the
-/// turn; a line and a turn of a conic or a spiric are each one part, which
-/// their closed forms show.
+/// next's start: two points of one within the band of each other have all
+/// of the part between them there ([`parts`], which reads a spline's
+/// control nets). Whether the span meets itself is then whether two of its
+/// parts meet anywhere but at the cut between them. A line and a turn of a
+/// conic or a spiric are each one part, which their closed forms show.
 ///
 /// # Errors
 ///
-/// [`Exhausted`] where a part as short as the zero band is not shown to run
-/// on (a cusp), or the walk ends at its budget.
+/// [`Exhausted`] where a spline is not shown to be made of such parts: a
+/// cusp, or a turn back within the band.
 pub fn parts_that_run_on<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     band: Band,
 ) -> Result<Vec<(T, T)>, Exhausted> {
-    let carrier = span.carrier();
-    let whole = span.params();
-    match carrier.kind() {
+    match span.carrier().kind() {
         CurveKind::Line | CurveKind::Circle | CurveKind::Ellipse | CurveKind::Spiric => {
-            return Ok(vec![whole]);
+            Ok(vec![span.params()])
         }
-        CurveKind::Nurbs | CurveKind::Periodic => {}
+        CurveKind::Nurbs | CurveKind::Periodic => parts(span, band).ok_or(Exhausted),
     }
-    let floor = band.zero_width().at::<T>();
-    let mut parts = Vec::new();
-    let stopped = bisect(at_creases(span), |(l, r)| {
-        let way = carrier.deriv(geom::mid_param(l, r)).normalize();
-        let on = || run_along(carrier, (l, r), way);
-        if any_past(BesideRead::RunsOn, [(BesideRead::Onward, &on)], band) {
-            parts.push((l, r));
-            Step::Settled
-        } else if halves(stretch(span, (l, r)), floor) {
-            halved((l, r))
-        } else {
-            Step::Stop(())
-        }
-    })?;
-    match stopped {
-        None => Ok(parts),
-        Some(()) => Err(Exhausted),
-    }
-}
-
-/// `span`'s parameters cut at each crease of its carrier inside it.
-fn at_creases<T: geom::StoresFoot>(span: &Span<'_, T>) -> Vec<(T, T)> {
-    let (t0, t1) = span.params();
-    let creases = match (span.carrier().kind(), span.carrier().whole_net()) {
-        (CurveKind::Nurbs, Some(net)) => net.knot_values().crease_values(),
-        _ => Vec::new(),
-    };
-    let after = |x: T, y: T| super::compare(BesideRead::Onward, x, y) == Some(Sign::Positive);
-    let inside = creases
-        .into_iter()
-        .filter(|&c| after(c, t0) && after(t1, c));
-    let cuts: Vec<T> = core::iter::once(t0).chain(inside).chain([t1]).collect();
-    cuts.windows(2).map(|w| (w[0], w[1])).collect()
 }
 
 /// [`apart_past_ends`] of the points of `a`, whose start and stop are
