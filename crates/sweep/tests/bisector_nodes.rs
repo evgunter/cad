@@ -3102,7 +3102,7 @@ fn tee(deg: f64, off: f64, capped_first: bool) -> topo::AtRestBody<f64> {
 #[test]
 fn a_tees_union_holds_at_its_nodes() {
     let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
-    for deg in [90.0_f64, 60.0] {
+    for deg in [90.0_f64, 60.0, 120.0] {
         for off in [0.0, 0.3 * zero] {
             for capped_first in [false, true] {
                 let what = format!("{deg}, {off:e} off, capped first {capped_first}");
