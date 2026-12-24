@@ -89,7 +89,11 @@ Every production site under `crates/topo/src/boolean` that raises a
 `BooleanError::Escalated` was read (about 110), before any was
 converted. Converted since: `zip.rs`, `insert.rs`,
 `ops/interior_cuts.rs`, `node.rs`, `factored_crossing.rs`, `fate.rs`,
-`slit.rs`, `vtxfac.rs` and `sectors.rs`. Until
+`slit.rs`, `vtxfac.rs`, `sectors.rs`, `join.rs`, `fan.rs` and
+`reduce.rs`, which is all of the group below. In `reduce.rs`,
+`ConeNappeRead` has no map yet: `Placed::NappeGap` carries it typed, and
+`span_verdict` asks `ConeRoots` or `ArcConeRoots` by whether the edge is
+curved, as the lane's other root refusals do (step 4). Until
 this unit lands, `BooleanError::Escalated { decision, diag }` has public
 fields, so a Boolean site can raise a reading under any
 `BooleanDecision`: the typed `Escalation<D>` guarantees its key only
@@ -100,7 +104,8 @@ escalation to raise it. These become `?` through a total map from the
 enum to the question, with no lower change: `factored_crossing.rs`
 (`FactoredCrossingRead`), `fan.rs` (`FanRead`), `fate.rs` (`FateRead`),
 `insert.rs` (`InsertRead`), `join.rs`'s distance and winding readings
-(`GermJoinRead`), `node.rs` (`NodeRead`), `reduce.rs` (`ReduceRead`),
+(`GermJoinRead`), `node.rs` (`NodeRead`), `reduce.rs` (`VertexFaceRead`,
+`TouchSheetsRead`, `JunctionRead`),
 `sectors.rs` (`SectorPairRead`), `slit.rs` (`SlitRead`), `vtxfac.rs`
 (`VertexGlueRead`), `zip.rs` (`ZipRead`), `ops/interior_cuts.rs`
 (`InteriorCutRead`).
@@ -112,16 +117,19 @@ is retyped with the module. The doors that read at a lever's two bounds
 return the typed escalation. Two lower doors wait for step 4, and their
 one raise each states its question in full until then: `Period::decide`'s
 `BranchMiss` in `fate.rs`, and `Variety::read_piece` (over
-`ladder::read_identity`) in `slit.rs`. `join.rs`'s `FootRefusal::Heading`
-is retyped with `join.rs`.
+`ladder::read_identity`) in `slit.rs`. `join.rs`'s
+`FootRefusal::Heading` carries the typed one.
 
 **2. One variant, two questions**: each is split before its enum can map.
-- `ReduceRead::VertexFaceSide`: `VertexOnFace`, `VertexOnCurvedFace` and
-  `VertexOnCoveredFace`.
+- `reduce.rs`'s vertex-face side: `VertexOnFace`, `VertexOnCurvedFace` and
+  `VertexOnCoveredFace`. Split: `VertexFaceRead::{Plane, Curved, Covered}`,
+  chosen where the arm is.
 - `FanRead::Parallel`: `CornerCrossing` for two unglued planes, otherwise
-  `Sectors`.
+  `Sectors`. Split: the second is `FanRead::SheetsParallel`, chosen where
+  the pair is, at the decide call.
 - `FanRead::ShareApex` (`fan::cones_share_apex`): `Section` in `join.rs`'s
-  arm and its straight lane, `Join` in its `two_rulings`.
+  arm and its straight lane, `Join` in its `two_rulings`. Split: the door
+  takes its caller's reading, and the second is `GermJoinRead::ShareApex`.
 - `star::germ_line`'s reading: `SelfCheck::GermLine` in `insert.rs`,
   `Sectors` in `vtxfac.rs`.
 
@@ -137,11 +145,12 @@ the family with no such question is split off.
   `EdgeOnCurvedFace`.
 - `DeclaredSectorRead::{LumpSenses, BoundSideOfLocus}`: `TangentSide`;
   `{JunctionSite, JunctionBoundRidesRim}`: `Rim`, each with the pair's read.
-- `FanRead::Nappe`: `Sectors`, with the caller's read or none.
-- `ReduceRead::VertexFaceSide`, each of its three.
+- `FanNappeRead::Nappe`: `Sectors`, with the caller's read or none.
+- `VertexFaceRead`, each of its three; `VertexSectionRead`: `VertexOnSection`.
 
-`ReduceRead::VertexFaceSide` waits for two of step 4's: `VertexRefusal`
-and `MintedRefusal::InBand` erase it before its site.
+A site that reads the declaration only to refuse on it hands over the
+lookup (`BooleanError::reading`), which is asked under the reading's own
+coincidence, so it names none.
 
 **2b. Readings no site raises.** They move to an enum with no question, so
 `?` on one does not compile. What an undecided one becomes today:
@@ -154,10 +163,10 @@ and `MintedRefusal::InBand` erase it before its site.
 | `VertexGlueRead::PierceApexPlane` (now `VertexGlueUnraisedRead`) | `ClassificationInvariant` |
 | `SectorPairRead::DividerSection` (now `SectorUnaskedRead`) | no bound curve |
 | `SectorPairRead::EntersRise` (now `SectorUnaskedRead`) | quoted by the arm's gate, raised under the arm's question |
-| `GermJoinRead::PlaneNormal`, `ConeApexPlane` | a desync |
+| `GermJoinRead::PlaneNormal`, `ConeApexPlane` (now `GermJoinUnraisedRead`, as the next two) | a desync |
 | `GermJoinRead::SeamGermSide` | no side code |
 | `GermJoinRead::SeamGermOnPlane` | the refusal is carried (`HoldingUnread`) |
-| `FanRead::PlaneNormal` | `ClassificationInvariant` |
+| `FanRead::PlaneNormal` (now `FanUnraisedRead`) | `ClassificationInvariant` |
 
 Four of these become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
 `DividerSection` and `SeamGermSide`. `Ray`'s site argues it: in the bisector
@@ -166,8 +175,8 @@ is along the ray, and no one match refuses. `HeldCarrierDatum`'s
 argues it too: an undecided carrier is "not this one", which reads the
 face rather than passing it over. `DividerSection`'s falls back: a divider
 with no section is read by the side reading charged for the face's bend.
-For `SeamGermSide`, the PR that moves it reads whether its site argues that
-this is sound, and files an issue where it does not.
+`SeamGermSide`'s site argues nothing, and the open row
+`work/standing/value-discards-read-a-refusal-as-nothing-found.md` lists it.
 
 **3. The reading is a lower home's and arrives as a bare
 `Indeterminate`.** These errors are retyped first, each to carry the
@@ -181,8 +190,13 @@ escalation of the family that decided it.
 - topo's root: `TangentVerdict::InBand`, `RimUnread::InBand` and `rim_wedge`'s readings
   (`rim_exists`, `shared_rim`, `on_rim`, `circle_is_rim`),
   `GermLineFault::Undecided`, `OrderFault`, `same_sense`,
-  `StarFault::Cut`, `BoundSideFault` and `ReadFault`,
-  `VertexRefusal`, `link::Unread`, `census::WedgeRefusal::Undecided` and
+  `StarFault::Cut`, `BoundSideFault` (and `VertexRefusal::Side`, which
+  carries it) and `ReadFault`,
+  `ApexSectorRead::Within` (decided in `fan.rs` and `sectors.rs`, which
+  erase it and state `Sectors` with the caller's read; its family is the
+  root's, and its other readings are raised under a rung's question, so
+  `Within` needs a family of its own),
+  `link::Unread`, `census::WedgeRefusal::Undecided` and
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
   `DescribeRefusal::OffFace`, and `vertex_at` / `one_vertex_at`.
 
@@ -208,8 +222,7 @@ private.
 **The order, in small PRs.** Each touches a few files, compiles by
 itself, moves no margin, and is one row here. A PR of steps 2 and 3 lists
 each site it converts with its reading and its question before and after.
-Under way: step 1, and `zip.rs`, `insert.rs`,
-`ops/interior_cuts.rs`, `node.rs` and `factored_crossing.rs` of step 2.
+Under way: steps 1 to 3.
 
 1. *Readers first.* `BooleanError` gets an accessor for its question and
    its reading, and the matches on `Escalated { decision, diag }` outside
@@ -228,7 +241,7 @@ Under way: step 1, and `zip.rs`, `insert.rs`,
    with `fan.rs`; `star::germ_line` with `insert.rs` and `vtxfac.rs`.
 4. *Group 3, one error type a PR*, producer and its readers together. The
    narrow ones first: `DepartureRefusal`, `RimUnread` with `rim_wedge`'s
-   readings, `StarFault`, `BoundSideFault`, `VertexRefusal`,
+   readings, `StarFault`, `BoundSideFault`, `VertexRefusal` (done but for its `Side`),
    `link::Unread`, `WedgeRefusal`, `DescribeRefusal`. Then the ones read
    in ten files or more: `TangentLocusError`, `JoinError`, `OrderFault`,
    `MeetKind`, `PoseRefusal`, `ReadFault`, and `SectionError` last (40
@@ -238,7 +251,8 @@ Under way: step 1, and `zip.rs`, `insert.rs`,
    `insert.rs` and `sectors.rs`. 2a's maps already take the typed read as
    an argument, so this step narrows that argument's type and which
    questions keep it, and no map is undone. The site still names the
-   coincidence once, to look the declaration up; a lookup under another
+   coincidence once, to look the declaration up, save where it raises by
+   `BooleanError::reading`; a lookup under another
    coincidence loses its offer silently. `recl.rs` and `vtxfac.rs` look up
    under `TangentSide` a read `junction_lump` raises under `Rim`, harmless
    while those doors admit no class. This step has the reading name it for
