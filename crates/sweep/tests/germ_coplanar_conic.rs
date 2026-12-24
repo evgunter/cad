@@ -277,6 +277,39 @@ fn fixtures() -> Vec<Fixture> {
     ]
 }
 
+/// **The equator donut joined with its box, and less it, are embedded**, each
+/// solid asked as the at-rest gate asks it (`clearance::embedded`, depth 40,
+/// 65,536 pairs). The box's side planes cut the lower tube face in spirics that
+/// leave the outer equator square to it, at two vertices the face shares alone
+/// with a plane face. Red, `Uncertified` at one of the two on the departure
+/// arm, where a torus's corner of a parallel and a spiric has no reading there.
+#[test]
+fn the_equator_donut_with_its_box_is_embedded() {
+    let tol = Tol::witness();
+    let fx = &fixtures()[1];
+    let band = Band::linear(tol).expect("the run's band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    for (op, built) in [
+        ("A ∪ B", topo::union(&fx.a, &fx.b, tol)),
+        ("A ∖ B", topo::subtract(&fx.a, &fx.b, tol)),
+    ] {
+        let built = built.expect("the op builds");
+        let at = &built.body().expect("a body").body;
+        for (solid, _) in at.solids() {
+            let faces = at.faces_of_solid(solid).expect("its faces");
+            let verdict = topo::clearance::embedded(&at.geometric(), faces, band, budgets).verdict;
+            assert!(
+                matches!(verdict, topo::clearance::Embedding::Embedded),
+                "{}, {op}: {verdict:?}",
+                fx.name
+            );
+        }
+    }
+}
+
 /// One op: its name, its answer, its closed-form volume, and its set
 /// membership as a function of membership in A and in B.
 type Row = (
