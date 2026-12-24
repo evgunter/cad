@@ -2,8 +2,9 @@
 id: main-red-a-curved-edge-joined-to-its-vertices-costs-a-second
 kind: issue
 title: Main red: a turn row costs 1.03 to 1.08 s in the fast set
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P0
 cost: E
 ---
@@ -22,3 +23,5 @@ It came with PR 10435, merged 2026-12-24 14:04Z. The row reads one loop of
 twelve arcs and a spike at each of `EPS`, every way `answers` turns it. Fewer
 of those ways in the fast set and all of them on the slow list would do. Which
 of them guards what is SCALAR's to say.
+
+Closed: the row is on the slow list of `.config/nextest.toml`.
