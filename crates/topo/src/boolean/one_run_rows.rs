@@ -175,8 +175,20 @@ fn two_solids_spline_edges_are_one_segment_where_they_are_one_run() {
         crate::test_support_fixtures::prism_z::<f64>(&corners, z, z + 1.0, tol).body
     };
     let (below, above) = (at(0.0), at(1.0));
-    let (mut red, restated) = on_splines(BooleanOp::Union, &below, &above, None, tol).unwrap();
-    assert_eq!(restated, [3, 3], "the rims' edges");
+    // The rims' edges on lines, then each solid's on splines of its skew.
+    let reduced = |skews: Option<[f64; 2]>| {
+        let (mut red, met) = on_splines(BooleanOp::Union, &below, &above, None, tol).unwrap();
+        assert_eq!(met, [3, 3], "the rims' edges");
+        let [on_a, on_b] = join::edges_of_both(&red).unwrap();
+        if let Some([skew_a, skew_b]) = skews {
+            red.enter_join_surgery();
+            restate(&mut red.a, &on_a, skew_a, tol);
+            restate(&mut red.b, &on_b, skew_b, tol);
+            red.leave_join_surgery(true);
+        }
+        red
+    };
+    let red = reduced(None);
     let [on_a, on_b] = join::edges_of_both(&red).unwrap();
     let middle = |body: &crate::Body<f64>, e| body.proven_edge(e).certified().unwrap().mid_point();
     let pairs: Vec<_> = on_a
@@ -203,16 +215,9 @@ fn two_solids_spline_edges_are_one_segment_where_they_are_one_run() {
         let ((a, ea), (b, eb)) = (side(&red.a, Operand::A, ea), side(&red.b, Operand::B, eb));
         one_segment(a, ea, b, eb, &GluedPairs::default(), band())
     };
-    red.enter_join_surgery();
-    let mut uneven = red.clone();
-    restate(&mut red.a, &on_a, 1.0, tol);
-    restate(&mut red.b, &on_b, 1.0, tol);
-    restate(&mut uneven.a, &on_a, 30.0, tol);
-    restate(&mut uneven.b, &on_b, 1.0, tol);
-    red.leave_join_surgery(true);
-    uneven.leave_join_surgery(true);
+    let (even, uneven) = (reduced(Some([1.0, 1.0])), reduced(Some([30.0, 1.0])));
     for &(ea, eb) in &pairs {
-        let got = read(&red, (ea, eb)).unwrap();
+        let got = read(&even, (ea, eb)).unwrap();
         assert_eq!(got, (Locus::OnEdge(ea), Locus::OnEdge(eb)));
     }
     for &(ea, eb) in &pairs {

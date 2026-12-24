@@ -2456,3 +2456,39 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
         );
     }
 }
+
+/// **A ball is clear of a face where no point of the face lies in it, nor
+/// within the band past it**, whatever the carrier does there: the half
+/// `u ≤ ½` of the twisted patch, asked at the other half's points, on the
+/// carrier and in the band's gap off it. Red where the walk takes a cell
+/// it cannot place for one outside the trim, where it reads the ball's
+/// centre alone, and where it asks the carrier.
+#[test]
+fn a_ball_that_reaches_a_spline_face_is_not_clear_of_it() {
+    let chart = twisted(0.3);
+    let (body, face) = sheet(&chart, &rect((0.0, 0.5), (0.0, 1.0)));
+    let cells = bezier_cells(&chart).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, band()).unwrap();
+    let eps = band().zero();
+    let clear = |u: f64, off: f64, r: f64| {
+        let q = chart.eval_at(u, 0.4) + Vec3::new(0.0, 0.0, off);
+        super::none_within(&cells, &trim, (q, r), band())
+    };
+    for off in [0.0, 5.0 * eps] {
+        // The face's edge lies `0.1` away, along the chart's flat rows.
+        assert!(clear(0.6, off, 0.0), "off {off:e}");
+        assert!(clear(0.6, off, 0.05), "off {off:e}");
+        for r in [0.11, 1.0, f64::NAN] {
+            assert!(!clear(0.6, off, r), "off {off:e}, a ball of {r}");
+        }
+        assert!(clear(0.5 + 1e3 * eps, off, 0.0), "off {off:e}");
+        for beside in [0.5, 1.0, 3.0] {
+            assert!(
+                !clear(0.5 + beside * eps, off, 0.0),
+                "{beside}, off {off:e}"
+            );
+        }
+        assert!(!clear(0.3, off, 0.0), "over the face, off {off:e}");
+    }
+    assert!(clear(0.3, 0.2, 0.1), "over the face, past the ball");
+}

@@ -2913,6 +2913,10 @@ failure-output = "immediate-final"
 #   4.1 s    sweep::all germs_along_a_spline_edge::the_join_along_spline_arcs_leaves_what_it_leaves_along_circles
 # One reduction for each of five distances between two sites (the same):
 #   0.3 s    topo boolean::join::join_ends_rows::ends_within_the_band_of_each_other_are_not_paired
+# A ball about each of a dozen points beside a spline face's edge (the same):
+#   0.3 s    topo spline_region::rows::a_ball_that_reaches_a_spline_face_is_not_clear_of_it
+# Rays from ten points on or beside a cut loft's walls (the same):
+#   7 s      sweep::all a_cut_loft_unites_again::a_point_on_a_cut_walls_carrier_reads_by_the_wall
 # Two splines that are not one, walked in four orders (the same):
 #   0.9 s    topo boolean::sectors::one_run_rows::a_copy_near_the_band_is_one_run_or_refuses
 #   1.0 s    topo boolean::sectors::one_run_rows::two_splines_with_one_pair_of_ends_are_not_one_run
@@ -2920,6 +2924,7 @@ default-filter = """
 not (
   (binary_id(sweep::all) & test(=germs_along_a_spline_edge::the_join_along_spline_arcs_leaves_what_it_leaves_along_circles)) |
   (binary_id(topo) & test(=boolean::join::join_ends_rows::ends_within_the_band_of_each_other_are_not_paired)) |
+  (binary_id(topo) & test(=spline_region::rows::a_ball_that_reaches_a_spline_face_is_not_clear_of_it)) |
   (binary_id(topo) & (test(=boolean::sectors::one_run_rows::a_copy_near_the_band_is_one_run_or_refuses) | test(=boolean::sectors::one_run_rows::two_splines_with_one_pair_of_ends_are_not_one_run))) |
   (binary_id(topo) & (test(=chord_join::sphere_island_rows::a_re_homing_no_path_decides_escalates_with_the_first_reading) | test(=link::dir_fuzz::a_decision_at_both_bounds_holds_at_every_length_between))) |
   (binary_id(topo) & test(=rest_rows::oracle::no_head_of_a_neck_or_a_tongue_claims_a_point_past_the_level)) |
