@@ -3746,7 +3746,7 @@ mod a_crease_within_a_bracketed_reach {
         fn over<T: Decide>(
             reach: T,
             lane: impl crate::NurbsLaneOf<T>,
-        ) -> (String, Vec<String>, Vec<Option<&'static str>>) {
+        ) -> (String, Vec<String>, Vec<Option<geom_core::Predicate>>) {
             let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
             let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
             let prof = [(0.0, 0.0), (0.0, 0.5), (0.0, 1.0), (0.5, 1.5), (1.0, 2.0)];

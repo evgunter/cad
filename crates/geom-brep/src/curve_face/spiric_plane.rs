@@ -542,7 +542,7 @@ mod tests {
         span: (f64, f64),
         origin: Point3<f64>,
         normal: Vec3<f64>,
-    ) -> Option<&'static str> {
+    ) -> Option<geom_core::Predicate> {
         use super::super::carrier_distance::EndRunRead;
         let Err(refusal) = cross(&Span::new(curve, span), &plane(origin, normal), band()) else {
             return None;
