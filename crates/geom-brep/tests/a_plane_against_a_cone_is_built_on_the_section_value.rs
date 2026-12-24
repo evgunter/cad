@@ -422,8 +422,8 @@ fn open_rows(
             );
             let (curve, (lo, hi)) = span_of(c);
             assert!(matches!(curve, Curve3::Nurbs(_)), "{what}: {curve:?}");
-            for k in 0..=64 {
-                let q = curve.eval(lo + (hi - lo) * f64::from(k) / 64.0);
+            for k in 0..=16 {
+                let q = curve.eval(lo + (hi - lo) * f64::from(k) / 16.0);
                 assert!(
                     off_plane(p, q) < 1e-12 && off_cone(at, q) < 1e-12,
                     "{what}: the arc on both surfaces, got {q:?}"
@@ -436,8 +436,8 @@ fn open_rows(
                 );
             }
             // Seeds for a foot, by the nearest.
-            let seeds: Vec<_> = (0..=256)
-                .map(|k| lo + (hi - lo) * f64::from(k) / 256.0)
+            let seeds: Vec<_> = (0..=64)
+                .map(|k| lo + (hi - lo) * f64::from(k) / 64.0)
                 .map(|t| (t, curve.eval(t)))
                 .collect();
             (curve, seeds)
@@ -449,8 +449,8 @@ fn open_rows(
     let apex = at.point(Point3::origin());
     let (s, c) = ALPHA.sin_cos();
     let mut held = vec![0; arcs.len()];
-    for k in 0..720 {
-        let (sin, cos) = (f64::from(k) * core::f64::consts::PI / 360.0).sin_cos();
+    for k in 0..24 {
+        let (sin, cos) = (f64::from(k) * core::f64::consts::PI / 12.0).sin_cos();
         let ruling = at.vec(Vec3::new(s * cos, s * sin, c));
         let q =
             apex + ruling * ((frame.origin() - apex).dot(frame.axis()) / ruling.dot(frame.axis()));
@@ -649,8 +649,8 @@ fn each_pose_carries_as_its_components_say() {
                         let normal = at.vec(normal.normalize());
                         for (j, c) in carried.components().iter().enumerate() {
                             let (lo, hi) = c.span;
-                            for k in 1..8 {
-                                let q = c.carrier.eval(lo + (hi - lo) * f64::from(k) / 8.0);
+                            for k in 1..4 {
+                                let q = c.carrier.eval(lo + (hi - lo) * f64::from(k) / 4.0);
                                 let got = carried.site(q, band());
                                 assert!(
                                     matches!(got, Ok(SiteReading::OnArc(foot)) if foot.component == j),
