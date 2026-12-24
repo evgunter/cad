@@ -1,0 +1,131 @@
+diff --git a/crates/geom-brep/tests/all.rs b/crates/geom-brep/tests/all.rs
+index 145dfcaf3..838406d3e 100644
+--- a/crates/geom-brep/tests/all.rs
++++ b/crates/geom-brep/tests/all.rs
+@@ -431,3 +431,5 @@ mod torus_gap;
+ mod torus_gap_near_tangent;
+ #[path = "torus_meridian_radial.rs"]
+ mod torus_meridian_radial;
++#[path = "review_10467_section_circle.rs"]
++mod review_10467_section_circle;
+diff --git a/crates/geom-brep/tests/review_10467_section_circle.rs b/crates/geom-brep/tests/review_10467_section_circle.rs
+new file mode 100644
+index 000000000..75d3929d6
+--- /dev/null
++++ b/crates/geom-brep/tests/review_10467_section_circle.rs
+@@ -0,0 +1,115 @@
++//! Review probe, PR 10467: `shared_section_circle` against an independent
++//! optimum over every pair of meridian circles.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
++use geom::{Curve3, Frame, Radius, RingTorus, Surface};
++use geom_brep::shared_section_circle;
++use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
++use std::collections::BTreeMap;
++
++struct Rng(u64);
++impl Rng {
++    fn u(&mut self) -> f64 {
++        self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17;
++        (self.0 >> 11) as f64 / (1u64 << 53) as f64
++    }
++    fn s(&mut self) -> f64 { 2.0 * self.u() - 1.0 }
++    fn dir(&mut self) -> Vec3<f64> {
++        loop { let v = Vec3::new(self.s(), self.s(), self.s()); let n = v.norm(); if n > 0.1 && n < 1.0 { return v * (1.0 / n) } }
++    }
++}
++#[derive(Clone, Copy, Debug)]
++struct Tube { c: Vec3<f64>, a: Vec3<f64>, ring: f64, r: f64 } // ring 0 = cylinder
++fn perp(a: Vec3<f64>) -> Vec3<f64> { let h = if a.x.abs() < 0.7 { Vec3::unit_x() } else { Vec3::unit_y() }; a.cross(h).normalize() }
++fn rot(x: Vec3<f64>, a: Vec3<f64>, t: f64) -> Vec3<f64> { a * x.dot(a) + (x - a * x.dot(a)) * t.cos() + a.cross(x) * t.sin() }
++impl Tube {
++    fn surf(&self) -> Surface<f64> {
++        let f = Frame::of_motion(&RigidMotion::squared_about_stated(Point3::origin() + self.c, UnitVec3::squared(self.a), perp(self.a)));
++        if self.ring == 0.0 { Surface::Cylinder { frame: f, radius: Radius::fixture(self.r, Tol::witness()) } }
++        else { Surface::Torus { frame: f, ring: RingTorus::fixture(self.ring, self.r, Tol::witness()) } }
++    }
++    /// section near `at`, shifted by `s` along the spine: (centre, normal)
++    fn sec(&self, at: Vec3<f64>, s: f64) -> (Vec3<f64>, Vec3<f64>) {
++        let d = at - self.c; let a = self.a.normalize();
++        if self.ring == 0.0 { (self.c + a * (d.dot(a) + s), a) }
++        else { let o = rot((d - a * d.dot(a)).normalize(), a, s / self.ring); (self.c + o * self.ring, a.cross(o)) }
++    }
++}
++/// sup distance from circle 1's points to circle 2
++fn sup(a: (Vec3<f64>, Vec3<f64>, f64), b: (Vec3<f64>, Vec3<f64>, f64)) -> f64 {
++    let e = perp(a.1); let g = a.1.cross(e); let mut m = 0.0f64;
++    for i in 0..48 { let t = i as f64 * std::f64::consts::TAU / 48.0;
++        let p = a.0 - b.0 + (e * t.cos() + g * t.sin()) * a.2; let h = p.dot(b.1); let q = (p - b.1 * h).norm() - b.2; m = m.max(h.hypot(q)); }
++    m
++}
++fn best(a: &Tube, b: &Tube, at: Vec3<f64>, scale: f64) -> f64 {
++    let f = |s: f64, t: f64| { let (c, n) = a.sec(at, s); let (d, k) = b.sec(at, t); sup((c, n, a.r), (d, k, b.r)) };
++    let (mut s, mut t, mut v, mut h) = (0.0, 0.0, f(0.0, 0.0), scale);
++    while h > scale * 1e-10 {
++        let mut hit = false;
++        for (x, y) in [(1., 0.), (-1., 0.), (0., 1.), (0., -1.), (1., 1.), (-1., -1.), (1., -1.), (-1., 1.)] {
++            let w = f(s + x * h, t + y * h); if w < v { v = w; s += x * h; t += y * h; hit = true; }
++        }
++        if !hit { h *= 0.5 } else { h *= 1.5 }
++        if h > 0.05 { h = 0.05 }
++    }
++    v
++}
++fn on(s: &Tube, p: Vec3<f64>) -> f64 { let d = p - s.c; let a = s.a.normalize(); let h = d.dot(a); let q = (d - a * h).norm(); if s.ring == 0.0 { (q - s.r).abs() } else { (h.hypot(q - s.ring) - s.r).abs() } }
++
++#[test]
++fn review_fuzz() {
++    let band = Band::linear(Tol::witness()).unwrap(); let e = band.zero();
++    let n: usize = std::env::var("N").ok().and_then(|s| s.parse().ok()).unwrap_or(20000);
++    let mut g = Rng(0x9E3779B97F4A7C15);
++    // (none: min true miss / eps ; some: max true ; err: min,max), by class
++    let mut st: BTreeMap<String, [f64; 7]> = BTreeMap::new();
++    let mut shown = 0; let mut order = [0usize; 3]; let mut exact = [0usize; 2]; let mut worst_none: Vec<(f64, f64, f64)> = vec![]; let mut sq = [0.0f64, 0.0];
++    for i in 0..n {
++        let r = 0.05 + 0.3 * g.u();
++        let far = [0.0, 1.0, 900.0][i % 3];
++        let at = Vec3::new(g.s(), g.s(), g.s()) * far;
++        let w = g.dir(); let d1 = rot(perp(w), w, 6.3 * g.u());
++        let kind = ["cyl", "generic", "near0", "nearpi", "coplanar-in", "coplanar-out", "similar"][i / 3 % 7];
++        let ring1 = r * (1.05 + 10f64.powf(3.0 * g.u() - 1.0));
++        let mut ring2 = r * (1.05 + 10f64.powf(3.0 * g.u() - 1.0));
++        let small = 10f64.powf(-1.0 - 5.0 * g.u());
++        let turned = match kind { "near0" => small, "nearpi" => std::f64::consts::PI - small, "coplanar-in" => 0.0, "coplanar-out" => std::f64::consts::PI, "similar" => small, _ => 6.28 * g.u() };
++        if kind == "similar" { ring2 = ring1 * (1.0 + small * g.s()); }
++        let a = Tube { c: at + d1 * ring1, a: w.cross(d1), ring: ring1, r };
++        let d2 = rot(d1, w, turned);
++        let mut b = if kind == "cyl" { Tube { c: at + w * (5.0 * g.s()), a: w, ring: 0.0, r } } else { Tube { c: at + d2 * ring2, a: w.cross(d2), ring: ring2, r } };
++        // perturb
++        let m = [0.0, 0.2, 1.0, 4.0, 12.0, 40.0][(i / 21) % 6] * e;
++        b.c = b.c + g.dir() * (m * g.u());
++        let arm = if kind == "cyl" { 1.0 } else { ring2 };
++        b.a = (b.a + g.dir() * (m * g.u() / arm)).normalize();
++        b.r += m * g.s() * 0.5;
++        let t = best(&a, &b, at, 1e-3f64.min(r)) / e;
++        let osc = if kind == "cyl" { 1.0 } else { (d1 * (1.0/ring1) - d2 * (1.0/ring2)).norm() * ring1.min(ring2) };
++        let bucket = if osc > 1e-2 { "clear" } else if osc > 1e-4 { "osc>1e-4" } else { "osc<=1e-4" };
++        let s = st.entry(format!("{kind:13} far{far:4} {bucket}")).or_insert([0., f64::INFINITY, 0., f64::INFINITY, 0., 0., 0.]);
++        let cls = |r: &Result<Option<Curve3<f64>>, geom_core::Indeterminate>| match r { Ok(Some(_)) => 0, Ok(None) => 1, Err(_) => 2 };
++        let (p, q) = (shared_section_circle(&a.surf(), &b.surf(), band), shared_section_circle(&b.surf(), &a.surf(), band));
++        if cls(&p) != cls(&q) { order[0] += 1; if cls(&p) + cls(&q) == 1 { order[1] += 1; } }
++        if m == 0.0 && kind != "similar" { exact[0] += 1; if cls(&p) != 0 { exact[1] += 1; if exact[1] < 6 { println!("EXACT not joined {kind} far{far} osc={osc:e} rings {ring1} {ring2}: {p:?}"); } } }
++        if cls(&p) == 1 && t < 1.0 { worst_none.push((t, ring1, if kind == "cyl" { 0.0 } else { ring2 })); }
++        if let Err(u) = &p { if format!("{:?}", u.predicate).contains("Square") || kind == "cyl" { let k = format!("{:?}", u.predicate); if t > 11.0 && sq[1] < 3.0 { sq[1] += 1.0; println!("UNDECIDED at a clear miss of {t:.1} eps: {k}"); } if t > 11.0 { sq[0] += 1.0; } } }
++        for (x, y) in [(a.surf(), b.surf()), (b.surf(), a.surf())] {
++            match shared_section_circle(&x, &y, band) {
++                Ok(Some(Curve3::Circle(c))) => {
++                    let o = c.frame().origin() - Point3::origin(); let ax = c.frame().axis(); let p = perp(ax); let q = ax.cross(p);
++                    let mut off = 0.0f64; for k in 0..48 { let t = k as f64 * 0.1309; let z = o + (p * t.cos() + q * t.sin()) * c.radius(); off = off.max(on(&a, z)).max(on(&b, z)); }
++                    s[4] += 1.0; s[2] = s[2].max(off / e); s[3] = s[3].min(0.0);
++                    if off > 1.001 * e + 1e-12 && shown < 10 { shown += 1; println!("CIRCLE OFF {kind} {off:e} {a:?} {b:?}"); }
++                }
++                Ok(Some(_)) => panic!(),
++                Ok(None) => { s[5] += 1.0; s[1] = s[1].min(t); if t < 0.9 && shown < 10 { shown += 1; println!("NONE within band {kind} t={t} osc={osc:e} far{far} {a:?} {b:?}"); } }
++                Err(_) => { s[6] += 1.0; s[0] = s[0].max(t); }
++            }
++        }
++    }
++    println!("order disagreements {order:?} (any, circle-vs-none); exact pairs {exact:?} (n, not joined); undecided at clear miss {}", sq[0]);
++    println!("decided none within eps (t, ring1, ring2): {:?}", worst_none);
++    println!("class | circle n, worst off/eps | none n, least true miss/eps | err n, largest true miss/eps");
++    for (k, s) in st { println!("{k:34} | {:6} {:.3} | {:6} {:.3} | {:6} {:.3}", s[4], s[2], s[5], s[1], s[6], s[0]); }
++}

@@ -1,0 +1,309 @@
+diff --git a/crates/step-import/tests/a_bent_pipe_round_trips.rs b/crates/step-import/tests/a_bent_pipe_round_trips.rs
+index 57764502e..21e68a964 100644
+--- a/crates/step-import/tests/a_bent_pipe_round_trips.rs
++++ b/crates/step-import/tests/a_bent_pipe_round_trips.rs
+@@ -156,6 +156,8 @@ struct Off {
+     /// The wall's axis, turned about the pipe's direction at the leg's
+     /// start (radians).
+     lean: f64,
++    /// Review probe: a bend's axis tipped along the pipe (radians).
++    tip: f64,
+ }
+ 
+ /// The pipe's radius in a written file, mm.
+@@ -226,7 +228,7 @@ fn written(start: RigidMotion<f64>, legs: &[Leg], off: Off) -> (String, f64) {
+                 let n = stations.len();
+                 struts = [0, 1]
+                     .map(|j| t.edge(stations[n - 2].0[j].1, stations[n - 1].0[j].1, circles[j]));
+-                let axis = a * off.lean.cos() + d * off.lean.sin();
++                let axis = a * off.lean.cos() + d * off.lean.sin() + was * off.tip;
+                 let at = about - d * off.out + was * off.along;
+                 let f = t.frame(p3(at), p3(axis), p3(was));
+                 surface = t.add(format!(
+@@ -442,6 +444,7 @@ fn moved(legs: &[Leg], unit: Off, miss: f64) -> Result<AtRestBody<f64>, StepImpo
+         along: unit.along * by,
+         tube: unit.tube * by,
+         lean: unit.lean * by,
++        tip: 0.0,
+     };
+     read(&written(RigidMotion::world(), legs, off).0)
+ }
+@@ -452,6 +455,7 @@ const OUT: Off = Off {
+     along: 0.0,
+     tube: 0.0,
+     lean: 0.0,
++    tip: 0.0,
+ };
+ const ALONG: Off = Off {
+     out: 0.0,
+@@ -527,3 +531,270 @@ fn a_wall_off_its_neighbours_section_circle_refuses() {
+         }
+     }
+ }
++
++// ---- review probes, PR 10467 ----
++#[allow(clippy::all, clippy::pedantic, clippy::print_stdout)]
++mod review_10467 {
++    use super::*;
++    use topo::BooleanResult;
++
++    fn vol(b: &AtRestBody<f64>) -> (f64, f64) {
++        let e = b.measure(topo::test_support::pinned_resolution::<f64>(tol())).unwrap().enclosure;
++        (e.volume, e.volume_pad)
++    }
++    fn brick(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
++        topo::test_support::finished("a brick", topo::test_support::brick::<f64>(x, y, z, tol()), tol())
++    }
++    fn there_and_back(b: &AtRestBody<f64>) -> Result<AtRestBody<f64>, StepImportError> {
++        read(&step_export::step_string(b, &step_export::StepOptions::default(), tol()).unwrap())
++    }
++    fn told(r: Result<BooleanResult<f64>, topo::BooleanError>) -> (String, Option<f64>) {
++        match r {
++            Ok(BooleanResult::Empty) => ("empty".into(), Some(0.0)),
++            Ok(BooleanResult::Body(b)) => {
++                let raw = b.body.into_body();
++                let census = format!("{:?}", made_of(&raw));
++                let b = topo::test_support::finished("result", raw, tol());
++                let v = vol(&b);
++                (format!("ok pad {:.1e} {census}", v.1), Some(v.0))
++            }
++            Err(e) => (format!("ERR {}", format!("{e:?}").chars().take(170).collect::<String>()), None),
++        }
++    }
++
++    #[test]
++    fn review_booleans() {
++        let bodies: [(&str, Path); 3] = [
++            ("s-bend", &[bend(1.0, QUARTER), bend(-1.0, QUARTER)]),
++            ("plain", &[bend(1.0, QUARTER), line(0.5), bend(1.0, QUARTER)]),
++            ("one side", &[bend(1.0, QUARTER), bend(2.0, QUARTER)]),
++        ];
++        // The first joint is at (1, 0, 1), square to x.
++        let tools = [
++            ("bite above y", brick((0.87, 1.13), (0.05, 0.6), (0.5, 1.6))),
++            ("bite on the bend's inside", brick((0.8, 1.2), (-0.6, 0.6), (0.3, 0.9))),
++            ("bite on the outside", brick((0.83, 1.21), (-0.61, 0.57), (1.07, 1.7))),
++            ("face on the joint plane", brick((1.0, 1.2), (-0.6, 0.6), (0.5, 1.6))),
++            ("slab over the joint", brick((0.9, 1.1), (-0.6, 0.6), (0.5, 1.6))),
++            ("needle through", brick((0.95, 1.06), (-0.6, 0.6), (0.97, 1.05))),
++            ("edge on the crossing point", brick((0.9, 1.1), (0.1, 0.6), (1.0, 1.6))),
++        ];
++        for (name, legs) in bodies {
++            let native = pipe(&[TUBE], 0.4, legs);
++            let back = there_and_back(&native).unwrap();
++            for (tool, b) in &tools {
++                for (op, f) in [("cut", topo::subtract as fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> _), ("union", topo::union), ("common", topo::intersect)] {
++                    let (n, i) = (told(f(&native, b, tol())), told(f(&back, b, tol())));
++                    let same = match (n.1, i.1) { (Some(a), Some(b)) => (a - b).abs() < 1e-9, (None, None) => true, _ => false };
++                    println!("{} {name} | {tool} | {op}: {:?} / {:?}{}", if same { "same" } else { "DIFFER" }, n.1, i.1, if n.0 == i.0 { format!(" [{}]", n.0.chars().take(110).collect::<String>()) } else { format!("\n     native {}\n     import {}", n.0, i.0) });
++                }
++            }
++            for (what, a, b) in [("native+native", &native, &native), ("native+import", &native, &back), ("import+import", &back, &back)] {
++                let r = told(topo::union(a, b, tol()));
++                println!("{name} self {what}: {:?} {}", r.1, r.0);
++            }
++        }
++    }
++
++    #[test]
++    fn review_mesh_and_again() {
++        for legs in [&[bend(1.0, QUARTER), bend(-1.0, QUARTER)][..], &[bend(1.0, QUARTER), line(0.5), bend(1.0, QUARTER)][..]] {
++            let native = pipe(&[TUBE], 0.4, legs);
++            let back = there_and_back(&native).unwrap();
++            let t = |b: &AtRestBody<f64>| step_export::step_string(b, &step_export::StepOptions::default(), tol()).unwrap();
++            let again = read(&t(&back)).unwrap();
++            assert_eq!(made_of(&again), made_of(&back));
++            println!("text fixed point: import vs native {}, again vs import {}", t(&native) == t(&back), t(&again) == t(&back));
++            for b in [&native, &back] {
++                let m = mesh::tessellate(b, 1e-3, tol()).unwrap();
++                mesh::validate::check_mesh(&m).unwrap();
++                println!("mesh points {}", m.positions.len());
++            }
++            println!("{:?} {:?}", vol(&native), vol(&back));
++        }
++    }
++
++    /// Two legs with the joint's circle stated in any way: `splits` in turns
++    /// of the section, `phase` the circle's own x, `flip` its axis, `back` the edges' direction.
++    fn stated(splits: &[f64], phase: f64, flip: bool, back: bool, straight: bool) -> (String, f64) {
++        let mut t = Text::default();
++        let (z, x, y) = (Vec3::unit_z(), Vec3::unit_x(), Vec3::unit_y());
++        let ring = 1000.0;
++        let n = splits.len();
++        // leg 1 comes up from below along z: section at angle -a of a bend about (ring,0,0) axis y; joint at origin.
++        let rot = |p: Vec3<f64>, c: Vec3<f64>, a: Vec3<f64>, g: f64| { let d = p - c; c + a * d.dot(a) + (d - a * d.dot(a)) * g.cos() + a.cross(d) * g.sin() };
++        let (c1, a1) = (x * ring, y);
++        let (c2, a2, ring2) = (x * -1500.0 * 0.6f64 + y * 1500.0 * 0.8, z.cross(x * -0.6 + y * 0.8), 1500.0);
++        let move1 = |p| rot(p, c1, a1, -0.8);
++        let dir1 = |d: Vec3<f64>| rot(d, Vec3::new(0., 0., 0.), a1, -0.8);
++        let move2 = |p: Vec3<f64>| if straight { p + z * 400.0 } else { rot(p, c2, a2, 0.7) };
++        let dir2 = |d: Vec3<f64>| if straight { d } else { rot(d, Vec3::new(0., 0., 0.), a2, 0.7) };
++        let at = |s: f64| x * s.cos() + y * s.sin();
++        let id = |p: Vec3<f64>| p;
++        let mut stations = vec![];
++        for (k, (mv, dr)) in [(&move1 as &dyn Fn(Vec3<f64>) -> Vec3<f64>, &dir1 as &dyn Fn(Vec3<f64>) -> Vec3<f64>), (&id, &id), (&move2, &dir2)].into_iter().enumerate() {
++            let (ph, fl, bk) = if k == 1 { (phase, flip, back) } else { (0.0, false, false) };
++            let vs: Vec<usize> = splits.iter().map(|&s| t.vertex(p3(mv(at(s) * R)))).collect();
++            let ax = dr(if fl { -z } else { z });
++            let c = t.circle(p3(mv(Vec3::new(0., 0., 0.))), p3(ax), p3(dr(at(ph))), R);
++            let es: Vec<(usize, bool)> = (0..n).map(|j| { let (a, b) = (vs[j], vs[(j + 1) % n]);
++                let (a, b) = if bk { (b, a) } else { (a, b) };
++                let ss = if bk == fl { ".T." } else { ".F." };
++                (t.add(format!("EDGE_CURVE('',#{a},#{b},#{c},{ss})")), !bk) }).collect();
++            stations.push((vs, es));
++        }
++        let mut faces = vec![];
++        for leg in 0..2 {
++            let struts: Vec<usize> = splits.iter().enumerate().map(|(j, &s)| {
++                let e = at(s) * R;
++                let c = if leg == 1 && straight { t.line(p3(e), p3(z)) } else {
++                    let (cc, a) = if leg == 0 { (c1, a1) } else { (c2, a2) };
++                    let p = e - cc; let up = a * p.dot(a); let out = p - up;
++                    t.circle(p3(cc + up), p3(a), p3(out.normalize()), out.norm()) };
++                t.edge(stations[leg].0[j], stations[leg + 1].0[j], c) }).collect();
++            let s = if leg == 1 && straight { let f = t.frame([0.; 3], p3(z), p3(x)); t.add(format!("CYLINDRICAL_SURFACE('',#{f},{R:?})")) } else {
++                let (cc, a, r) = if leg == 0 { (c1, a1, ring) } else { (c2, a2, ring2) };
++                let f = t.frame(p3(cc), p3(a), p3(z)); t.add(format!("TOROIDAL_SURFACE('',#{f},{r:?},{R:?})")) };
++            for j in 0..n {
++                let (ne, fa) = (stations[leg].1[j], stations[leg + 1].1[j]);
++                faces.push(t.face(s, &[ne, (struts[(j + 1) % n], true), (fa.0, !fa.1), (struts[j], false)]));
++            }
++        }
++        let f = t.frame(p3(move1(Vec3::new(0., 0., 0.))), p3(dir1(z)), p3(dir1(x)));
++        let p = t.add(format!("PLANE('',#{f})"));
++        let u: Vec<_> = stations[0].1.iter().rev().map(|e| (e.0, !e.1)).collect();
++        faces.push(t.face_sensed(p, &u, false));
++        let f = t.frame(p3(move2(Vec3::new(0., 0., 0.))), p3(dir2(z)), p3(dir2(x)));
++        let p = t.add(format!("PLANE('',#{f})"));
++        let u = stations[2].1.clone();
++        faces.push(t.face(p, &u));
++        let len = ring * 0.8 + if straight { 400.0 } else { ring2 * 0.7 };
++        (t.solid(&faces, "1.E-6"), PI * R * R * len)
++    }
++
++    #[test]
++    fn review_arcs() {
++        let mut bad = 0;
++        for (nm, splits) in [("full", vec![0.3]), ("halves", vec![0.3, 0.3 + PI]), ("a sliver and the rest", vec![0.3, 0.35]), ("270°+", vec![1.0, 1.0 + 1.6 * PI]), ("three", vec![0.0, 1.0, 4.9])] {
++            for phase in [0.0, 0.3, 2.0, 5.0] { for flip in [false, true] { for back in [false, true] { for straight in [false, true] {
++                let name = format!("{nm}, phase {phase}, flip {flip}, back {back}, straight {straight}");
++                let (text, want) = stated(&splits, phase, flip, back, straight);
++                match read(&text) {
++                    Ok(b) => { let v = vol(&b); let want = want * 1e-9; let ok = (v.0 - want).abs() <= v.1 + 1e-12 && made_of(&b).get("edge structural") == Some(&splits.len());
++                        if !ok { bad += 1; println!("WRONG {name}: {v:?} want {want} {:?}", made_of(&b)); } }
++                    Err(e) => { bad += 1; println!("REFUSED {name}: {}", e.render()); }
++                }
++            }}}}
++        }
++        println!("arcs bad {bad}");
++    }
++
++    /// Misses in absolute metres, the text each ends in; `EIN` the file's uncertainty in mm.
++    #[test]
++    fn review_texts() {
++        let ein = std::env::var("EIN").unwrap_or("1.E-6".into());
++        let misses: Vec<f64> = std::env::var("MISS").unwrap_or("3e-9".into()).split(',').map(|x| x.parse().unwrap()).collect();
++        for miss in misses { for (name, legs, unit) in [("along", two_bends(), ALONG), ("straight wide", into_a_straight(), WIDE), ("straight out", into_a_straight(), OUT), ("straight lean", into_a_straight(), LEAN)] {
++            let by = miss * 1e3;
++            let off = Off { leg: 1, out: unit.out * by, along: unit.along * by, tube: unit.tube * by, lean: unit.lean * by, tip: 0.0 };
++            let text = written(RigidMotion::world(), &legs, off).0.replace("LENGTH_MEASURE(1.E-6)", &format!("LENGTH_MEASURE({ein})"));
++            let t0 = std::time::Instant::now();
++            match read(&text) { Ok(b) => println!("{name} {miss:e}: JOINED {:?} {:?}", made_of(&b), t0.elapsed()), Err(e) => println!("{name} {miss:e} ({:?}): {}", t0.elapsed(), e.render()) }
++        }}
++    }
++
++    /// The largest thing of all: `shared_section_circle` accepts, does the row, over random sub-ε misses?
++    #[test]
++    fn review_accepts_then_row() {
++        let mut n = [0; 3];
++        let e = tol().eps() * 1e3;
++        for i in 0..60 {
++            let q = |k: usize| ((i * 7919 + k * 104729) % 1000) as f64 / 500.0 - 1.0;
++            let two = i % 2 == 0;
++            let legs = if two { two_bends() } else { into_a_straight() };
++            let (a, b, c, d) = (q(1), q(2), q(3), q(4));
++            let s = 0.9 * e / (a.abs() + b.abs() + c.abs() + d.abs());
++            let off = Off { leg: 1, out: a * s, along: if two { b * s } else { 0.0 }, tube: c * s, lean: d * s / 1500.0, tip: 0.0 };
++            match read(&written(if i % 4 < 2 { askew() } else { RigidMotion::world() }, &legs, off).0) {
++                Ok(_) => n[0] += 1,
++                Err(e) => { n[1] += 1; if n[1] < 6 { println!("sum 0.9 eps refused: {i} {}", e.render()); } }
++            }
++        }
++        println!("sub-eps {n:?}");
++    }
++
++    /// A bend's axis tipped by what moves its own section by `f` of ε, beside a much larger ring.
++    #[test]
++    fn review_tipped() {
++        for (big, small) in [(1000.0, 1000.0), (2000.0, 300.0), (5000.0, 300.0), (20000.0, 300.0), (100000.0, 300.0)] {
++            for toward in [0.0, PI, 2.0] { for f in [0.0, 0.1, 0.3, 0.9] { for flip in [false, true] {
++                let legs = if flip { [turn(small, 0.0, 0.9), turn(big, toward, 300.0 / big)] } else { [turn(big, 0.0, 300.0 / big), turn(small, toward, 0.9)] };
++                let leg = if flip { 0 } else { 1 };
++                let tip = f * tol().eps() * 1e3 / small;
++                // Leg 0 starts elsewhere: tip its axis only where it is the second leg.
++                if leg == 0 { continue; }
++                let off = Off { leg, tip, ..Off::default() };
++                match read(&written(RigidMotion::world(), &legs, off).0) {
++                    Ok(b) => println!("rings {big} {small} toward {toward:.1} tipped {f} eps: {:?}", made_of(&b).get("edge structural")),
++                    Err(e) => println!("rings {big} {small} toward {toward:.1} tipped {f} eps: REFUSED {}", e.render().chars().take(260).collect::<String>()),
++                }
++            }}}
++        }
++    }
++
++    /// Tools whose own walls stand on the pipe's: a rod on the straight leg reaching past the
++    /// joint, a pipe that shares one bend and ends at the joint, and one that shares the joint.
++    #[test]
++    fn review_booleans_on_the_walls() {
++        let legs = [line(0.5), bend(1.0, QUARTER), bend(-1.0, QUARTER)];
++        let native = pipe(&[TUBE], 0.4, &legs);
++        let back = there_and_back(&native).unwrap();
++        let tools: [(&str, AtRestBody<f64>); 6] = [
++            ("rod past the joint", pipe(&[TUBE], 0.4, &[line(0.8)])),
++            ("thin rod past the joint", pipe(&[0.1], 0.4, &[line(0.8)])),
++            ("rod to the joint", pipe(&[TUBE], 0.4, &[line(0.5)])),
++            ("rod and bend", pipe(&[TUBE], 0.4, &[line(0.5), bend(1.0, QUARTER)])),
++            ("rod and half the bend", pipe(&[TUBE], 0.4, &[line(0.5), bend(1.0, PI / 4.0)])),
++            ("rod and the other bend", pipe(&[TUBE], 0.4, &[line(0.5), bend(-1.0, QUARTER)])),
++        ];
++        for (tool, b) in &tools {
++            let tb = there_and_back(b).unwrap();
++            for (op, f) in [("cut", topo::subtract as fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> _), ("union", topo::union), ("common", topo::intersect), ("tool cut", |a, b, t| topo::subtract(b, a, t))] {
++                let r = [(&native, b), (&back, b), (&native, &tb), (&back, &tb)].map(|(x, y)| told(f(x, y, tol())));
++                println!("{tool} | {op}: {:?}", r.iter().map(|x| x.1).collect::<Vec<_>>());
++                for x in &r { if x.1.is_none() { println!("      {}", x.0) } }
++            }
++        }
++        println!("volumes {:?} tools {:?}", vol(&native), tools.iter().map(|t| vol(&t.1).0).collect::<Vec<_>>());
++        for (n, r) in [("import+native", topo::union(&back, &native, tol())), ("native+native", topo::union(&native, &native, tol())), ("import+import", topo::union(&back, &back, tol()))] { println!("{n} {:?}", told(r)); }
++    }
++
++    /// Nearly osculating joints of our own sweep: does a body that finishes natively come back?
++    #[test]
++    fn review_osculating() {
++        let mut rows: Vec<(String, Vec<PathLeg<f64>>)> = vec![];
++        for d in [1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3] {
++            rows.push((format!("rings 1, 1+{d:e}"), vec![bend(1.0, QUARTER), bend(1.0 + d, 0.5)]));
++        }
++        for r in [10.0, 100.0, 400.0] {
++            rows.push((format!("straight, ring {r}"), vec![line(0.5), bend(r, 1.0 / r)]));
++            rows.push((format!("ring {r}, ring -{r}"), vec![bend(r, 1.0 / r), bend(-r, 1.0 / r)]));
++            rows.push((format!("ring {r}, ring {}", 1.1 * r), vec![bend(r, 1.0 / r), bend(1.1 * r, 1.0 / r)]));
++        }
++        for (name, legs) in rows {
++            let profile = Profile::new(SketchPlane::xy(), vec![circle(TUBE, 0.4)]).validate(tol()).unwrap();
++            let body = match std::panic::catch_unwind(|| path_sweep(&profile, &legs, tol()).map(|p| p.body)) {
++                Ok(Ok(b)) => b,
++                Ok(Err(e)) => { println!("{name}: native refuses {}", format!("{e:?}").chars().take(200).collect::<String>()); continue }
++                Err(_) => { println!("{name}: native PANIC"); continue }
++            };
++            match step_export::step_string(&body, &step_export::StepOptions::default(), tol()) {
++                Err(e) => println!("{name}: export refuses {}", format!("{e:?}").chars().take(200).collect::<String>()),
++                Ok(t) => match read(&t) {
++                    Ok(b) => println!("{name}: back, same {} dv {:e}", made_of(&b) == made_of(&body), vol(&b).0 - vol(&body).0),
++                    Err(e) => println!("{name}: NATIVE FINISHES, IMPORT REFUSES {}", e.render().chars().take(420).collect::<String>()),
++                },
++            }
++        }
++    }
++}
