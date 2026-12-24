@@ -15,8 +15,8 @@ test_utils::gated_to![
 use geom::Surface;
 use geom_core::{Band, Interval, Point2, Real, Tol, Vec3};
 use sweep::Revolution;
-use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;
+use sweep::blend::{BlendDecision, BlendError};
 use sweep::chamfer::chamfer_edges;
 use sweep::test_support::{
     ball_poled_z, dome, dome_profile, finished, keyed, lantern_rims, revolved_about_y_at,
@@ -81,7 +81,7 @@ fn a_blend_of_infinite_size_is_refused_at_the_door() {
 /// positive and finite); the lip's arm records its overflowed centre as
 /// numbers, and predicate 1 reads the supports' curvature against the
 /// radius first, as it does at any size: `RadiusHeadroom`. The chamfer's
-/// table has no cone × cap row. On the base this fillet panicked in
+/// first decision is its room, which overflows and escalates. On the base this fillet panicked in
 /// `Circle::new: radius NaN`.
 ///
 /// Mutant: an arm minting its spine or trims as it computes them refuses
@@ -105,8 +105,14 @@ fn a_blend_past_half_the_float_range_refuses_typed() {
         );
         let c = chamfer_edges(&body, &lip, size, t).expect_err("no setback this large is built");
         assert!(
-            matches!(c.error, BlendError::ChamferArmUnsupported { .. }),
-            "{size:e}: the chamfer has no cone × cap arm: {c:?}"
+            matches!(
+                c.error,
+                BlendError::Escalated {
+                    decision: BlendDecision::SetbackRoom,
+                    ..
+                }
+            ),
+            "{size:e}: the chamfer's room overflows and is not read as a number: {c:?}"
         );
     }
 }

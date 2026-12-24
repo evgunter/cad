@@ -699,7 +699,12 @@ fn a_chamfer_in_the_band_between_plane_and_cone_escalates() {
 fn a_pip_chamfers_to_a_cone() {
     let (r, depth, d) = (0.5f64, 0.3f64, 0.06f64);
     let slab = crate::common::operands::slab();
-    let ball = sweep::test_support::ball_poled_y(r, Vec3::new(2.0, 2.0, 1.0 + r - depth), tol());
+    let ball = sweep::test_support::ball_poled(
+        r,
+        Vec3::new(2.0, 2.0, 1.0 + r - depth),
+        Vec3::new(0.0, 0.0, 1.0),
+        tol(),
+    );
     let pipped = sweep::test_support::realized(topo::BooleanOp::Subtract, &slab, &ball, tol());
     let rim: Vec<EdgeKey> = topo::query::all_edges(&pipped)
         .into_iter()

@@ -284,6 +284,7 @@ fn verb_words_allowed(err: &BlendError) -> bool {
         | BlendError::SpineIrregular { .. }
         | BlendError::KnifeEdge { .. }
         | BlendError::BallDoesNotFit { .. }
+        | BlendError::SetbackDoesNotFit { .. }
         | BlendError::ChamferArmUnsupported { .. } => true,
         BlendError::Escalated { source, .. } => matches!(
             source.decided::<BlendDecision>(),
@@ -292,6 +293,8 @@ fn verb_words_allowed(err: &BlendError) -> bool {
                     | BlendDecision::SpineRegularity
                     | BlendDecision::KnifeRoom
                     | BlendDecision::BallRoom
+                    | BlendDecision::SetbackRoom
+                    | BlendDecision::ChamferForm
             )
         ),
         _ => false,
