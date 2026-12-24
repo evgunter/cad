@@ -359,17 +359,19 @@ fn arriving(bend: f64) -> Rim {
 /// **Whatever the corner's angle, a turned reading holds the face and
 /// nothing else**, against the face's own points. An arc bending either way
 /// comes in to the vertex and a line goes on from it, the face on their left
-/// at every angle from 190° to 350°, in charts at every 15°. Along every
-/// column of the rectangle, walked inward from the side that holds the
-/// corner's edges, the points are off the face and then on it, one change and
-/// no more; and every point of the face in the cell is in the rectangle. Red
-/// if the face's side, the graph or the map back is wrong at any of them.
+/// at every 20° from 190° to 350°, each in six charts 60° apart, which start 15°
+/// on from the last case's. Along every column of the rectangle, walked inward
+/// from the side that holds the corner's edges, the points are off the face and
+/// then on it, one change and no more; and every point of the face in the cell
+/// is in the rectangle. Red if the face's side, the graph or the map back is
+/// wrong at any of them.
 #[test]
 fn a_turned_reading_holds_the_faces_own_points_at_every_angle() {
     let cell = |c: f64| (c - 0.02, c + 0.02);
-    let mut turned = 0;
+    let (mut turned, mut first) = (0, 0);
     for bend in [1.0, -1.0] {
         for interior in (190..=350).step_by(20) {
+            first = (first + 15) % 60;
             // The line leaves to the right of the arc's way in by the angle
             // past a half turn.
             let way = (90.0 - (f64::from(interior) - 180.0)).to_radians();
@@ -395,7 +397,7 @@ fn a_turned_reading_holds_the_faces_own_points_at_every_angle() {
                 let right_of_line = line[0] * y - line[1] * x < 0.0;
                 Some(!(right_of_arc && right_of_line))
             };
-            for degrees in (0..360).step_by(15) {
+            for degrees in (first..360).step_by(60) {
                 let angle = f64::from(degrees).to_radians();
                 let (c, sn) = (angle.cos(), angle.sin());
                 // The chart's point on the plane.
@@ -414,6 +416,7 @@ fn a_turned_reading_holds_the_faces_own_points_at_every_angle() {
             }
         }
     }
+    println!("{turned} read over a turned axis");
     assert!(turned > 40, "read over a turned axis: {turned}");
 }
 

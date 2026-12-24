@@ -183,16 +183,16 @@ fn a_spline_edges_reflex_corner_turning_back_is_read_whole() {
         let sum = |f: fn((f64, f64)) -> f64| (0..3).map(|i| w[i] * f(SPLINE[i])).sum::<f64>();
         [sum(|p| p.0), sum(|p| p.1)]
     };
+    let step = 1.0 / 4096.0;
+    let on: Vec<[f64; 2]> = (0..=1024).map(|k| at(f64::from(k) * step)).collect();
     // Right of the curve: of the chord nearest `q`, the first of them on
     // back past the vertex.
     let right_of_curve = |q: [f64; 2]| {
-        let step = 1.0 / 4096.0;
-        let off = |t: f64| (at(t)[0] - q[0]).hypot(at(t)[1] - q[1]);
+        let off = |p: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]);
         let k = (0..1024)
-            .map(|k| f64::from(k) * step)
-            .min_by(|s, t| off(*s).total_cmp(&off(*t)))
+            .min_by(|&i, &j| off(on[i]).total_cmp(&off(on[j])))
             .unwrap();
-        let (a, b) = (at(k), at(k + step));
+        let (a, b) = (on[k], on[k + 1]);
         let cross = (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]);
         // The curve stands off its chord by less than this.
         (cross.abs() > 1e-6 * step).then_some(cross < 0.0)
