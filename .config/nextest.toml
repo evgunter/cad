@@ -1818,8 +1818,9 @@ failure-output = "immediate-final"
 #    0.29 s  topo::all a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form
 # Poked crowns over every bottom and poke depth, each crossing pair asked
 # alone and each body whole at the at-rest gate's budgets (PR 8707's
-# review probe, hosted, at two poses):
-#   20 s  topo::all the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded
+# review probe; a loaded 4-core box, opt 1, at two poses. It took 20 s before
+# PR 9557: work/embedchart/two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget.md):
+#   4908 s  topo::all the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded
 # A crossing touch outranking an escalation read before it, in a file PR
 # 8687 edited (its helper reads a census row's cells as the body's); timed
 # alone by that PR's gate, scaled to the median runner (0.279 s alone on a

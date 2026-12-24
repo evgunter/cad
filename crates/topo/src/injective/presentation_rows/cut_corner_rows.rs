@@ -1230,7 +1230,9 @@ mod on_an_edge {
         for angle in [2.0, PI, 1.3 * PI] {
             for (dx, dy) in [(0.6, 0.0), (0.0, 0.6), (-0.6, 0.0), (0.0, -0.6), (0.4, 0.4)] {
                 let [mut f, g] = hinged((angle, 0.0), FRAC_PI_2, (FRAC_PI_2, 0.0));
-                f.into.1 = 1e-3;
+                // Flat over the lattice, and of a radius whose rounding is
+                // far inside ε at every tolerance.
+                f.into.1 = 0.1;
                 f.apart = [dx * eps, dy * eps];
                 asked(&[f, g], 1e-3, |x, _, (i, _)| {
                     let what = format!("{angle}, ({dx}, {dy}) ε");
