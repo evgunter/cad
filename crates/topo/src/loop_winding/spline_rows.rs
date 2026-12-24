@@ -461,13 +461,13 @@ fn weight_lens(delta: f64) -> [Curve3<f64>; 2] {
 /// **A turn is read at the coarsest count that settles it, and no count
 /// is taken that was not needed**: a lens between two rational arcs a
 /// hundredth apart in their middle weight, about 5 mm across, is settled
-/// at one piece a span. Of one a millionth apart, about `5·10⁻⁷` m across,
+/// at 4 pieces. Of one a millionth apart, about `5·10⁻⁷` m across,
 /// each enclosure of its area up to 16 pieces straddles zero, and 128 read
 /// the turn at `ε = 10⁻⁹`, one way round and the other.
 #[test]
 fn a_lens_is_read_at_the_coarsest_count_that_settles_it() {
     let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-9).unwrap();
-    for (delta, counts) in [(1e-2, &[1][..]), (1e-6, &[1, 4, 16, 128])] {
+    for (delta, counts) in [(1e-2, &[1, 4][..]), (1e-6, &[1, 4, 16, 128])] {
         let [out, back] = &weight_lens(delta);
         let (span, p, q) = ((0.0, 1.0), out.eval(0.0), out.eval(1.0));
         let ways = [

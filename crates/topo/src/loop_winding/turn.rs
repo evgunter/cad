@@ -393,12 +393,12 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         }
     }
 
-    /// The same where one is read by its enclosure, at the first count.
+    /// The same where one is read by its enclosure, at `pieces`.
     #[cfg(test)]
-    pub(crate) fn enclosure(&self) -> Option<(Interval, Interval)> {
+    pub(crate) fn enclosure(&self, pieces: usize) -> Option<(Interval, Interval)> {
         match &self.measured {
             Measured::Closed(..) => None,
-            Measured::Enclosed(_, sum) => sum.counts().find_map(|count| sum.at(count)),
+            Measured::Enclosed(_, sum) => sum.enclosed(pieces),
         }
     }
 
