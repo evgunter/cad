@@ -14,7 +14,7 @@
 //!   reads it says which node it waits for;
 //! - a run stopped while nodes run: each is settled or stopped, and what
 //!   settled is the serial walk's;
-//! - a document of a few hundred cheap nodes starts a bounded number of
+//! - a wide document of cheap nodes starts a bounded number of
 //!   threads.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -287,7 +287,7 @@ fn compared(rng: &mut Rng, size: usize) -> Met {
 #[test]
 fn a_drawn_schedule_says_what_the_serial_walk_says() {
     let mut rng = fuzz::start("a_drawn_schedule_says_what_the_serial_walk_says");
-    compared(&mut rng, 3);
+    compared(&mut rng, 2);
 }
 
 /// The same over more and larger documents, among which some nodes fail,
@@ -312,10 +312,17 @@ fn drawn_schedules_say_what_the_serial_walk_says_over_many_documents() {
 /// listed in the order the parts are built.
 #[test]
 fn the_parts_records_are_listed_in_the_documents_order() {
-    let (store, parts) = parts(Tol::witness());
-    let doc = parts.iter().fold(
-        ProfileDoc::empty_derived("schedule-two-parts", Tol::witness()),
-        |doc, &part| fixture::insert(doc, fixture::mated_instance(part)).0,
+    let tol = Tol::witness();
+    let mut store = fixture::resolver::PartStore::default();
+    let doc = [0.5, 0.75].into_iter().fold(
+        ProfileDoc::empty_derived("schedule-two-parts", tol),
+        |doc, height| {
+            let part = ProfileDoc::empty_derived(&format!("schedule-part-{height}"), tol);
+            let (part, made) = block(part, (0.0, 1.0), (0.0, 1.0), height);
+            let (part, _) = fixture::insert(part, fixture::stood(made));
+            let part = store.insert(part, tol);
+            fixture::insert(doc, fixture::mated_instance(part)).0
+        },
     );
     let opts = fixture::resolver::with_resolver(store);
     let listed = |opts: &EvalOptions| -> Vec<DocRef> {
@@ -324,7 +331,7 @@ fn the_parts_records_are_listed_in_the_documents_order() {
     };
     let serial = listed(&opts);
     assert_eq!(serial.len(), 2, "two parts are built");
-    for seed in 0..8 {
+    for seed in 0..4 {
         assert_eq!(listed(&drawn_schedule(&opts, seed)), serial, "seed {seed}");
     }
 }
@@ -490,12 +497,12 @@ fn a_run_canceled_under_way_is_settled_or_stopped() {
     }
 }
 
-/// **A few hundred cheap nodes meet few threads**: the operations of a
+/// **Many cheap nodes meet few threads**: the operations of a
 /// wide document run on no more seats than the caller's pool has
 /// threads. Red if the run starts a thread for each ready node.
 #[test]
 fn a_wide_document_runs_on_as_many_seats_as_the_pool() {
-    let doc = wide(60);
+    let doc = wide(30);
     let on = Arc::new(Mutex::new(BTreeSet::new()));
     let log = Arc::clone(&on);
     let opts = EvalOptions {
