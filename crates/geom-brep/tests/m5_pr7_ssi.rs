@@ -5069,7 +5069,8 @@ fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
 /// thousand spans that closes on itself, read as
 /// [`a_traced_arcs_certificate_is_rests_bit_for_bit`] reads an arc. The
 /// image the trace certified is the image the mint derives from the
-/// carrier alone, and rest reads the trace's three limbs to the bit.
+/// carrier alone, read as an edge on a loop is, through its clamped view
+/// (C11), and rest reads the trace's three limbs to the bit.
 ///
 /// Red against: as the arc's row, on a carrier whose image starts and
 /// ends at one point of the wall.
@@ -5090,10 +5091,11 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
         let [branch] = out.branches.as_slice() else {
             panic!("d = {d}: expected one branch, got {}", out.branches.len());
         };
+        let carrier = geom::Curve3::Nurbs(branch.net());
         let traced = branch.pcurve_b.as_ref().expect("the wall's image");
         let minted = geom_brep::FittedLane::<f64>::certified()
             .general_image(
-                &branch.carrier,
+                &carrier,
                 branch.params,
                 &Surface::Nurbs(std::sync::Arc::new(wall.clone())),
                 band(),
@@ -5120,7 +5122,7 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
             minted.control().len()
         );
         let rest = geom_brep::plane_nurbs_limbs(
-            &branch.carrier,
+            &carrier,
             branch.params,
             &level,
             &wall,
@@ -5149,11 +5151,12 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
     }
 }
 
-/// The samples a marched carrier was fitted through: its net's control
-/// points, one per sample.
+/// The samples a marched carrier was fitted through: a clamped net's
+/// control points, one per sample, and a loop's knots over one turn.
 fn marched_samples(carrier: &geom::Curve3<f64>) -> usize {
     match carrier {
         geom::Curve3::Nurbs(net) => net.control().len(),
+        geom::Curve3::Periodic(turn) => turn.knot_count(),
         _ => 0,
     }
 }
@@ -5205,10 +5208,10 @@ fn rounds_at_the_wall(
 /// **A loop past the step budget refuses typed at the wall.** At ε 8.2e-15
 /// the dome's level loop takes about 19 230 marched samples, inside the
 /// branch's 20 000 steps, and limb 2 reads it in band at about 8.6e-15 m.
-/// One refinement round fits the budget, to about 19 560 samples, and its
-/// refused residual does not fall (8.611e-15 to 8.607e-15 m), so the
-/// wall refuses before the next round, naming the two refused rounds and
-/// the stall. At 8.5e-15 the loop certifies, so 8.2e-15 is
+/// Three refinement rounds fit the budget, to about 19 910 samples, and
+/// the refused residual stops falling (8.555e-15, 8.425e-15, 8.495e-15
+/// and 8.476e-15 m), so the wall refuses before the next round, naming
+/// the last two refused rounds and the stall. At 8.5e-15 the loop certifies, so 8.2e-15 is
 /// where this row's subject is. A branch never grows past the wall, and
 /// the refusal is the resource limit, not a verdict on the carrier. (The
 /// plane's ℝ⁴ trace, read at 8e-15 when the wall's boxes were
@@ -5240,7 +5243,7 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
         (19_400..20_000).contains(&samples),
         "one round's samples: {samples}"
     );
-    assert_eq!(rounds.len(), 2, "two refused rounds: {rounds:?}");
+    assert_eq!(rounds.len(), 4, "four refused rounds: {rounds:?}");
     assert!(
         (19_100..19_600).contains(&rounds[0].samples),
         "the march's samples: {rounds:?}"

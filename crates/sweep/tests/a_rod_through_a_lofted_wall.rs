@@ -437,12 +437,12 @@ fn builds(
     let body = &built.body().expect("never empty here").body;
     let measured = topo::mass_properties(body, t, topo::test_support::pinned_resolution(t))
         .expect("the body measures")
-        .met()
-        .expect("the measure settles");
+        .enclosure;
     let (volume, pad) = (measured.volume, measured.volume_pad);
     topo::test_support::assert_volume_near(&what, volume, pad, want, 1e-9);
-    // The volume's own pad says nothing if it is wide.
-    assert!(pad < 1e-2 * want, "{what}: {volume} ± {pad}");
+    // Met or stopped short, the bracket is read at its own width, which
+    // has to be narrow for the row to say anything.
+    assert!(pad < 2e-3 * want, "{what}: {volume} ± {pad}");
     let mesh = mesh::tessellate(body, DELTA, t).unwrap_or_else(|e| panic!("{what}: meshes: {e:?}"));
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: {e:?}"));
     mesh::validate::check_volume(&mesh, volume, measured.surface_area, DELTA)
@@ -623,7 +623,8 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
 /// the seam between the loop's two arcs, and the join cannot yet read a
 /// spline wall's corner at the vertices that leaves
 /// (`work/honejoin/a-collinear-edge-pair-on-a-plane-by-spline-pair-reads-a-nan-join-margin.md`).
-/// At 30 ε deep they refuse the same way.
+/// At 30 ε deep ∖ refuses there too, or at the section, whose search
+/// cannot part so small a loop from a touch.
 #[test]
 fn a_rod_grazing_the_bulge_builds_its_union() {
     let t = Tol::witness();
@@ -642,8 +643,9 @@ fn a_rod_grazing_the_bulge_builds_its_union() {
         (30.0 * t.eps(), BooleanOp::Subtract),
     ] {
         let ran = run(op, (&host.body, &grazing(depth, t).body), t);
+        let at_the_section = matches!(ran, Err(BooleanError::GermSectionUnbuilt { .. }));
         assert!(
-            matches!(ran, Err(BooleanError::JoinUndecided(_))),
+            matches!(ran, Err(BooleanError::JoinUndecided(_))) || (at_the_section && depth < 1e-2),
             "{depth} deep, {op:?}: {:?}",
             ran.map(|_| "it builds")
         );
