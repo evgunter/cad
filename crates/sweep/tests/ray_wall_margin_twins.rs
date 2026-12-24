@@ -92,7 +92,7 @@ fn the_wall_arms_margins_scale_linearly_with_the_model() {
         "the ray-wall twins",
         &[
             "the twins must fire the same predicate set",
-            topo::SideAtInfinityRead::MetEdgeRepresents.erased(),
+            topo::SideAtInfinityRead::MetEdgeRepresents.key(),
         ],
         the_wall_arms_margins_scale_linearly_with_the_model_row,
     );
@@ -105,12 +105,12 @@ fn the_wall_arms_margins_scale_linearly_with_the_model_row() {
     assert_eq!(mm_verdicts, m_verdicts, "the twins' verdicts");
     for rung in WALL_RUNGS {
         assert!(
-            m.contains_key(rung),
+            m.contains_key(&rung),
             "{rung} must fire on the pipe, or this pin is vacuous: {:?}",
             m.keys().collect::<Vec<_>>()
         );
         assert!(
-            m[rung].iter().all(|s| !s.reads_sign_only()),
+            m[&rung].iter().all(|s| !s.reads_sign_only()),
             "{rung} is decided against the linear band, so every margin it records has a scale"
         );
     }
@@ -120,7 +120,7 @@ fn the_wall_arms_margins_scale_linearly_with_the_model_row() {
         "the twins must fire the same predicate set"
     );
     let mut nonlinear = Vec::new();
-    for pred in mm.keys() {
+    for &pred in mm.keys() {
         let twins = Twins::of(pred, &mm, &m);
         let (small, large) = twins.outcomes();
         assert_eq!(
@@ -151,7 +151,7 @@ fn the_wall_arms_margins_scale_linearly_with_the_model_row() {
 /// The margins `subtract` records under `name` when a pipe of radius
 /// `scale` (`z ∈ [−2, 2]·scale`) bores a `4 × 4 × 1` plate, everything
 /// scaled with it.
-fn bore_margins(scale: f64, name: &str) -> Vec<f64> {
+fn bore_margins(scale: f64, name: geom_core::Predicate) -> Vec<f64> {
     let tol = Tol::witness();
     let s = |v: f64| Probe(v * scale);
     let at = |z: f64| SketchPlane::xy_at(Point3::new(s(0.0), s(0.0), s(z)));

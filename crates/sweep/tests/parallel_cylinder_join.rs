@@ -743,7 +743,7 @@ fn a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures() {
         &[
             "the tipped rod is not a finished body",
             "VolumeUncomputable",
-            geom_brep::CylinderFaceRead::CircleOffAxis.erased(),
+            geom_brep::CylinderFaceRead::CircleOffAxis.key(),
         ],
         a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures_row,
     );

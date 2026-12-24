@@ -247,7 +247,7 @@ fn a_turned_pins_rim_runs_decide_over_its_radius() {
         });
         let runs: Vec<_> = left
             .iter()
-            .filter(|(name, _)| {
+            .filter(|&(&name, _)| {
                 <geom_brep::EndRunRead as geom_core::decision::Decision>::of(name).is_some()
             })
             .collect();

@@ -1316,7 +1316,11 @@ fn a_revolved_sheet_is_decided_once_at_its_wall() {
         assert_eq!(topo::validate_geometric(&body, tol()), Ok(()), "{what}");
         holds_alone(what, &injective(&body, None, BUDGET), &body);
         let hits = watch.finish();
-        assert_eq!(rows(log), [] as [&str; 0], "{what}: an end decided again");
+        assert_eq!(
+            rows(log),
+            [] as [geom_core::Predicate; 0],
+            "{what}: an end decided again"
+        );
         assert!(
             hits.is_empty(),
             "{what}: the sheet's range decided again: {hits:?}"

@@ -264,7 +264,7 @@ fn domed(a: f64) -> RevolvedBody<f64> {
 
 /// The definite reading of whichever clearance predicate refuses a
 /// request, with its predicate name.
-fn refusal_reading(err: BlendError) -> (String, f64) {
+fn refusal_reading(err: BlendError) -> (geom_core::Predicate, f64) {
     let margin = match err {
         BlendError::RingClearance { margin, .. }
         | BlendError::FaceClearanceUncertified { margin, .. } => margin,
@@ -272,7 +272,7 @@ fn refusal_reading(err: BlendError) -> (String, f64) {
     };
     assert_eq!(margin.sign, Sign::Negative, "a definite refusal");
     (
-        margin.predicate.to_string(),
+        margin.predicate,
         margin
             .reading
             .diagnostic_f64_for_error_text()
