@@ -14,9 +14,9 @@ use super::cells::{
     HULL_BLOCKS_PER_SPAN, MeasureCells, cell_locator, cell_spread, knot_aligned_cuts, span_cells,
 };
 use super::net::{
-    Collapse, PatchGrid, PatchNet, PatchRect, RVec3, certified_box, grid_slice, grid_slice_at,
-    grid_vec, knots_inside, newton_cotes_weights, norm, norm_hi, normal_partials, range_spans,
-    refused_vec, rv_add, widen,
+    Collapse, PatchGrid, PatchNet, PatchRect, RVec3, certified_box, grid_column, grid_slice,
+    grid_slice_at, grid_vec, knots_inside, newton_cotes_weights, norm, norm_hi, normal_partials,
+    range_spans, refused_vec, rv_add, widen,
 };
 use super::run::{
     Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
@@ -1232,10 +1232,9 @@ impl Quotient {
             self.wu.as_ref(),
             self.wv.as_ref(),
         ];
-        let slices = grids.map(|g| grid_slice(g, Collapse::At(u)));
+        let at = grid_column(grids, Collapse::At(u));
         move |v| {
-            let [a, au, av, w, wu, wv] =
-                core::array::from_fn(|k| grid_slice_at(slices[k].as_ref(), Collapse::At(v)));
+            let [a, au, av, w, wu, wv] = at(Collapse::At(v));
             let (w, wu, wv) = (w[0], wu[0], wv[0]);
             let (base, ta, tb) = (cross(&au, &av), cross(&au, &a), cross(&a, &av));
             let w3 = w.powi(3);
@@ -1928,8 +1927,8 @@ impl OuterRule<'_> {
     }
 }
 
-/// Enclosures of the chord integrand's first partials at one collapse
-/// pair: `f_u = ⟨S, ∂_u(S_u×S_v)⟩` and `f_v = ⟨S, ∂_v(S_u×S_v)⟩` (the
+/// Enclosures of the chord integrand and its first partials at one
+/// collapse pair, `(f, (f_u, f_v))`: `f_u = ⟨S, ∂_u(S_u×S_v)⟩` and `f_v = ⟨S, ∂_v(S_u×S_v)⟩` (the
 /// `⟨S_u, S_u×S_v⟩` and `⟨S_v, S_u×S_v⟩` terms vanish).
 fn flux_slopes(
     s: &PatchGrid,
@@ -1938,44 +1937,24 @@ fn flux_slopes(
     k: &Curvature<'_>,
     u: Collapse<'_>,
     v: Collapse<'_>,
-) -> (Interval, Interval) {
-    let hs = s.vec(u, v);
+) -> (Interval, (Interval, Interval)) {
+    let (hs, h_su, h_sv) = (s.vec(u, v), grid_vec(su, u, v), grid_vec(sv, u, v));
     let (d_u, d_v) = normal_partials(
-        &grid_vec(su, u, v),
-        &grid_vec(sv, u, v),
+        &h_su,
+        &h_sv,
         &grid_vec(k.suu, u, v),
         &grid_vec(k.suv, u, v),
         &grid_vec(k.svv, u, v),
     );
-    (dot(&hs, &d_u), dot(&hs, &d_v))
-}
-
-/// Enclosure of `f_uu = ⟨S_u, S_uu×S_v⟩ + ⟨S, S_uuu×S_v + 2·S_uu×S_uv +
-/// S_u×S_uuv⟩` at one collapse pair (`⟨S_u, S_u×S_uv⟩` vanishes).
-fn flux_uu(
-    s: &PatchGrid,
-    su: Option<&PatchGrid>,
-    sv: Option<&PatchGrid>,
-    k: &Curvature<'_>,
-    u: Collapse<'_>,
-    v: Collapse<'_>,
-) -> Interval {
-    flux_uu_of(
-        [
-            Some(s),
-            su,
-            sv,
-            k.suu,
-            k.suv,
-            k.suuu.as_ref(),
-            k.suuv.as_ref(),
-        ]
-        .map(|g| grid_vec(g, u, v)),
+    (
+        dot(&hs, &cross(&h_su, &h_sv)),
+        (dot(&hs, &d_u), dot(&hs, &d_v)),
     )
 }
 
-/// [`flux_uu`] from the chart's vectors `[S, S_u, S_v, S_uu, S_uv, S_uuu,
-/// S_uuv]` at a point; with `u` and `v` exchanged in both the vectors and
+/// Enclosure of `f_uu = ⟨S_u, S_uu×S_v⟩ + ⟨S, S_uuu×S_v + 2·S_uu×S_uv +
+/// S_u×S_uuv⟩` (`⟨S_u, S_u×S_uv⟩` vanishes) from the chart's vectors `[S,
+/// S_u, S_v, S_uu, S_uv, S_uuu, S_uuv]` at a point; with `u` and `v` exchanged in both the vectors and
 /// the result's sign, `f_vv` (the exchange negates `S_u×S_v`).
 fn flux_uu_of([s, su, sv, suu, suv, suuu, suuv]: [RVec3; 7]) -> Interval {
     let twice = cross(&suu, &suv).map(|c| c + c);
@@ -2125,13 +2104,26 @@ fn exact_piece(
             mid: mid_u,
             t: &u_j,
         };
-        acc = acc
-            + *wu_j
-                * column_integral(wv, &column, chord.ell(u_j), &|cv| {
-                    flux_at(s, su, sv, cu, cv)
-                });
+        acc = acc + *wu_j * flux_column([Some(s), su, sv], cu, wv, &column, chord.ell(u_j));
     }
     scale_u * acc
+}
+
+/// `∫_{v₀}^{top} f` at `u` by the inner rule `wv` ([`column_integral`]),
+/// `f = ⟨S, S_u×S_v⟩` over the grids `[S, S_u, S_v]`, each collapsed in
+/// `u` once for the column ([`grid_column`]).
+fn flux_column(
+    grids: [Option<&PatchGrid>; 3],
+    u: Collapse<'_>,
+    wv: &[Interval],
+    column: &Column,
+    top: Interval,
+) -> Interval {
+    let at = grid_column(grids, u);
+    column_integral(wv, column, top, &|cv| {
+        let [s, su, sv] = at(cv);
+        dot(&s, &cross(&su, &sv))
+    })
 }
 
 /// A composite piece's reading.
@@ -2193,6 +2185,55 @@ impl<'a> PolyIntegrand<'a> {
             k: Curvature::of(suu, suv, svv),
         }
     }
+
+    /// `(∫ f, ∫ f_u, ∫ f_uu)` over `[v₀, top]` at `u` by the inner rule
+    /// `wv`, each grid read once at a node ([`Self::uu_vectors`]).
+    fn column_partials(
+        &self,
+        u: Collapse<'_>,
+        wv: &[Interval],
+        column: &Column,
+        top: Interval,
+    ) -> [Interval; 3] {
+        column_integrals(wv, column, top, &|cv| {
+            let vecs = self.uu_vectors(u, cv);
+            let [s, su, sv, suu, suv, ..] = vecs;
+            [
+                dot(&s, &cross(&su, &sv)),
+                dot(&s, &rv_add(cross(&suu, &sv), cross(&su, &suv))),
+                flux_uu_of(vecs),
+            ]
+        })
+    }
+
+    /// `(f, (f_u, f_v))` at one collapse pair, each grid read once.
+    fn flux_and_slopes(
+        &self,
+        u: Collapse<'_>,
+        v: Collapse<'_>,
+    ) -> (Interval, (Interval, Interval)) {
+        flux_slopes(self.s, self.su, self.sv, &self.k, u, v)
+    }
+
+    /// What [`flux_uu_of`] reads, `[S, S_u, S_v, S_uu, S_uv, S_uuu,
+    /// S_uuv]`, at one collapse pair, `v` first: a remainder reads it with
+    /// `u` a piece's box, and a box collapsed in `u` first
+    /// ([`grid_column`]) gives each column of the net a width of its own,
+    /// which the `v` collapse adds up, where the rows collapsed in `v`
+    /// first meet the box once.
+    fn uu_vectors(&self, u: Collapse<'_>, v: Collapse<'_>) -> [RVec3; 7] {
+        let k = &self.k;
+        [
+            Some(self.s),
+            self.su,
+            self.sv,
+            k.suu,
+            k.suv,
+            k.suuu.as_ref(),
+            k.suuv.as_ref(),
+        ]
+        .map(|g| grid_vec(g, u, v))
+    }
 }
 
 impl PieceIntegrand for PolyIntegrand<'_> {
@@ -2207,8 +2248,9 @@ impl PieceIntegrand for PolyIntegrand<'_> {
         u: Collapse<'_>,
         top: Interval,
     ) -> (Interval, Interval) {
+        let grids = [Some(self.s), self.su, self.sv];
         (
-            column_integral(inner.nc, column, top, &|cv| self.f(u, cv)),
+            flux_column(grids, u, inner.nc, column, top),
             Interval::zero(),
         )
     }
@@ -2220,20 +2262,19 @@ impl PieceIntegrand for PolyIntegrand<'_> {
         u: Collapse<'_>,
         top: Interval,
     ) -> Interval {
-        let (s, su, sv) = (self.s, self.su, self.sv);
         column_integral(inner.nc, column, top, &|cv| {
-            flux_uu(s, su, sv, &self.k, u, cv)
+            flux_uu_of(self.uu_vectors(u, cv))
         })
     }
 
     fn slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
-        flux_slopes(self.s, self.su, self.sv, &self.k, u, v)
+        self.flux_and_slopes(u, v).1
     }
 }
 
 /// A rational chart's integrand `f = N/w³` ([`Quotient`]): the
 /// numerator `N = ⟨A, A_u×A_v⟩` and its partials are the polynomial
-/// integrand's reads on the homogeneous net ([`Self::n`]), and the
+/// integrand's reads on the homogeneous net, and the
 /// quotient rule carries them through `w`,
 ///
 /// ```text
@@ -2269,22 +2310,6 @@ impl QuotientIntegrand<'_> {
             grid_vec(self.q.wu.as_ref(), u, v)[0],
             grid_vec(self.q.wuu.as_ref(), u, v)[0],
         ]
-    }
-
-    /// `N`, the flux numerator.
-    fn n(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
-        self.homogeneous.f(u, v)
-    }
-
-    /// `(N_u, N_v)`.
-    fn n_slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
-        self.homogeneous.slopes(u, v)
-    }
-
-    /// `N_uu`.
-    fn n_uu(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
-        let h = &self.homogeneous;
-        flux_uu(h.s, h.su, h.sv, &h.k, u, v)
     }
 
     /// `(N_dd·w² − 6N_d·w_d·w − 3N·w_dd·w + 12N·w_d²)/w⁵`, the quotient
@@ -2389,10 +2414,8 @@ impl PieceIntegrand for QuotientIntegrand<'_> {
     ) -> (Interval, Interval) {
         if self.q.exact_v {
             let [w, _, _] = self.weight(u);
-            return (
-                column_integral(inner.nc, column, top, &|cv| self.n(u, cv)) / w.powi(3),
-                Interval::zero(),
-            );
+            let (g, _) = self.homogeneous.column(inner, column, u, top);
+            return (g / w.powi(3), Interval::zero());
         }
         self.column_composite(inner.pieces, column, u, top)
     }
@@ -2408,15 +2431,12 @@ impl PieceIntegrand for QuotientIntegrand<'_> {
             return self.column_uu_composite(inner.pieces, column, u, top);
         }
         let [w, wu, wuu] = self.weight(u);
-        let [g, gu, guu] = column_integrals(inner.nc, column, top, &|cv| {
-            [self.n(u, cv), self.n_slopes(u, cv).0, self.n_uu(u, cv)]
-        });
+        let [g, gu, guu] = self.homogeneous.column_partials(u, inner.nc, column, top);
         Self::second(g, [gu, guu], [w, wu, wuu])
     }
 
     fn slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
-        let (nu, nv) = self.n_slopes(u, v);
-        let n = self.n(u, v);
+        let (n, (nu, nv)) = self.homogeneous.flux_and_slopes(u, v);
         if self.q.exact_v {
             let [w, wu, _] = self.weight(u);
             return ((nu * w - pt(3.0) * n * wu) / w.powi(4), nv / w.powi(3));
@@ -8016,6 +8036,81 @@ mod tests {
             KnotVector::clamped(chart.kv.clone(), chart.pv).unwrap(),
             chart.net(),
         )
+    }
+
+    /// **A column's nodes read each grid once, and `∫ f`'s share one `u`
+    /// collapse**, counted in lines collapsed and no clock, by what two
+    /// legs more cost, on a polynomial chart and on a rational one whose
+    /// weights are constant along `v`. Red where `∫ f`'s nodes collapse the
+    /// span's `u` rows again, and where a node of `∫ f_uu`, or the slopes,
+    /// read a grid twice.
+    #[test]
+    fn a_columns_nodes_read_each_grid_once() {
+        let interior = [0.25, 0.5, 0.75];
+        for (what, weights) in [("polynomial", [1.0; 3]), ("rational", [1.0, 3.0, 1.0])] {
+            let chart = curved_rational((2, 2), (&[], &interior), &|i, _| weights[i]);
+            let (ku, kv, control) = net_of(&chart);
+            let net = patch(&ku, &kv, &control, &chart.weights);
+            let whole = Interval::hull(pt(0.0), pt(1.0));
+            let read = Chart::of(&net, whole, whole).unwrap();
+            let integrand: Box<dyn PieceIntegrand + '_> = match &read {
+                Chart::Polynomial(c) => Box::new(c.integrand()),
+                Chart::Rational(q) => {
+                    assert!(q.exact_v, "the exact inner rule");
+                    Box::new(q.integrand())
+                }
+            };
+            let nc = exact_inner(2).unwrap();
+            let inner = InnerRule { nc: &nc, pieces: 1 };
+            let vbreaks: Vec<f64> = kv.breakpoints().collect();
+            let mid_u = pt(0.4);
+            let u = Collapse::AtSpan {
+                mid: 0.4,
+                t: &mid_u,
+            };
+            let lines = |leg: usize, second: bool| {
+                let column = Column::under(&vbreaks, (vbreaks[leg], vbreaks[leg + 1]));
+                let top = pt(vbreaks[leg] + 0.1);
+                super::super::net::lines_collapsed_by(|| {
+                    let value = if second {
+                        integrand.column_uu(&inner, &column, u, top)
+                    } else {
+                        integrand.column(&inner, &column, u, top).0
+                    };
+                    assert!(value.is_certified(), "{what}: {value:?}");
+                })
+            };
+            // `∫ f` reads `[S, S_u, S_v]`: a `v` collapse of each a node,
+            // and the `u` collapse of each leg's new column of the net.
+            // `∫ f_uu` reads `v` first, each of `[S, S_u, S_v, S_uu, S_uv,
+            // S_uuv]` once a node: its `u` rows, and one collapse of those
+            // (`S_uuu` is zero on a biquadratic).
+            let node = 3 * (4 + 3 + 4 + 2 + 3 + 2);
+            for (second, legs) in [
+                (false, 2 * (nc.len() + 1) * 3 * 3),
+                (true, 2 * nc.len() * node),
+            ] {
+                assert_eq!(
+                    lines(2, second) - lines(0, second),
+                    legs,
+                    "{what}, f_uu {second}: two legs more"
+                );
+            }
+            // The slopes read `S` and its five partials once each at their
+            // point: a collapse for each `u` row of the grid's degree, and
+            // one of those.
+            let v = Collapse::At(0.6);
+            let weight = match &read {
+                Chart::Polynomial(_) => 0,
+                Chart::Rational(q) => super::super::net::lines_collapsed_by(|| {
+                    q.integrand().weight(u);
+                }),
+            };
+            let slopes = super::super::net::lines_collapsed_by(|| {
+                integrand.slopes(u, v);
+            });
+            assert_eq!(slopes - weight, 3 * (4 + 3 + 4 + 2 + 3 + 4), "{what}");
+        }
     }
 
     /// **Every read of a creased chart holds it on both sides.** Random

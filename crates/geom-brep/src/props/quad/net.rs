@@ -671,7 +671,8 @@ impl PatchGrid {
     ///
     /// Mathematically identical to [`PatchGrid::channel`]'s v-then-u
     /// order (a tensor collapse commutes). The association differs, so
-    /// the outward rounding does. Its point is that every read in one
+    /// the outward rounding does, and each order encloses, every step of
+    /// either being interval arithmetic on the one polynomial. Its point is that every read in one
     /// column of a rule shares the SAME u collapse, so hoisting it out of
     /// the inner loop turns a per-read de Boor of the span's rows into a
     /// per-column one.
@@ -776,6 +777,18 @@ pub(super) fn grid_slice<'g>(g: Option<&'g PatchGrid>, u: Collapse<'_>) -> Optio
 /// identically-zero derivative where the ladder has run out.
 pub(super) fn grid_slice_at(sl: Option<&GridSlice<'_>>, v: Collapse<'_>) -> RVec3 {
     sl.map_or_else(|| [Interval::zero(); 3], |sl| sl.at(v))
+}
+
+/// **`grids` along one column**, as a reader of the column's `v`
+/// collapses: each grid collapsed in `u` here, once ([`grid_slice`]). For
+/// a `u` that is a point: over a box this order reads wider than
+/// [`PatchGrid::channel`]'s, a width for each column of the net.
+pub(super) fn grid_column<'g, const N: usize>(
+    grids: [Option<&'g PatchGrid>; N],
+    u: Collapse<'_>,
+) -> impl Fn(Collapse<'_>) -> [RVec3; N] + 'g {
+    let slices = grids.map(|g| grid_slice(g, u));
+    move |v| core::array::from_fn(|k| grid_slice_at(slices[k].as_ref(), v))
 }
 
 /// The zero-or-collapse read of an optional (derivative) grid.
