@@ -6119,7 +6119,8 @@ type Carried = (ContactRecords, Vec<crate::Coincidence>);
 /// [`crate::Relation::Meet`] of the cells read, of the cells whose
 /// crossings minted them, and of `through` (the face a ring tie's two
 /// pierces pierced, which it was decided against, or a meeting's cells
-/// read again), each once and sorted.
+/// read again), each once and sorted. A vertex a crossing alone put on a
+/// face was decided on it by no margin, and has no row to spell.
 ///
 /// # Errors
 ///
@@ -6930,6 +6931,7 @@ fn met_at_the_door(
                 cells,
                 relation: crate::Relation::Meet,
                 margin: Some(margin),
+                minted: None,
                 site,
             });
             pending.len() - 1
