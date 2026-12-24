@@ -2021,10 +2021,11 @@ pub(crate) enum Outcome {
     Split {
         arm: CertificateArm,
         shared: SharedCell,
-        /// The one side a smaller cell of its own would help, and how
-        /// ([`Refine`]). `None` where both sides or neither do, a
-        /// [`Unpresented::Structural`] failure included, which no
-        /// smaller cell of that side changes.
+        /// The side to halve first, and how ([`Refine`]): the one a
+        /// smaller cell of its own would help, or, where one would help
+        /// both, one whose reading names the axis. `None` where neither
+        /// would, or both would and neither names an axis; no smaller cell
+        /// of a side changes its [`Unpresented::Structural`] failure.
         refine: Option<Refine>,
     },
     /// The two cells are shown to cross ([`shown_to_cross`]): the walk's
@@ -2046,7 +2047,7 @@ pub(crate) enum Outcome {
 pub(crate) struct Refine {
     pub(crate) side: Which,
     pub(crate) axis: Option<Axis>,
-    /// That side's reading failed on boundary it does not present
+    /// That side's reading alone failed, on boundary it does not present
     /// ([`Unpresented::Local`]), and its face is bounded by one closed
     /// edge ([`bounded_by_one_curve`]). The walk then halves this side
     /// past its lean bound (`clearance`'s `LEAN`). No halving of the
@@ -2058,37 +2059,62 @@ pub(crate) struct Refine {
 }
 
 impl Refine {
-    /// The one side of the two whose cell a smaller one would help, with
-    /// the axis its reading names; `None` where both or neither would.
+    /// The side to halve: the one of the two whose cell a smaller one
+    /// would help, with the axis its reading names; and where a smaller
+    /// one would help both, one whose reading names an axis, the first
+    /// where both do. `None` where neither would, or both would and
+    /// neither names an axis.
+    ///
+    /// **Why a named axis is cut first.** A reading names an axis where
+    /// opposite sides of its cell are both zero ([`zero_of`],
+    /// [`parting_axis`]): the cell holds two of the edges the faces share,
+    /// one on each side of a strip. A presentation has one zero, so no
+    /// cell holding both sides is presented, however short it is, and with
+    /// no presentation no arm reads the pair. A cut along the strip leaves
+    /// both halves holding both. A cut across it, on this axis, leaves
+    /// each half one of them. So that cut has to be made whatever becomes
+    /// of the other face's cell, and every cut along the strip made before
+    /// it doubles the number of times it is made.
+    ///
+    /// Two shared edges on ONE side of the cell (a rim cut at a vertex)
+    /// are one zero, and name nothing. A cut across the cell there would
+    /// part no zeros, and a pinched elbow's cap against its wall is refused
+    /// where it is made (`sweep`'s
+    /// `a_pinched_elbow_is_embedded_however_its_rims_are_cut`).
+    ///
+    /// It chooses a cut and no verdict. Where both name an axis, taking
+    /// the first is a choice: once it is cut the second is the one that
+    /// names one.
     fn of(x: Option<Option<Axis>>, y: Option<Option<Axis>>) -> Option<Self> {
-        match (x, y) {
-            (Some(axis), None) => Some(Self {
-                side: Which::First,
-                axis,
-                disc: false,
-            }),
-            (None, Some(axis)) => Some(Self {
-                side: Which::Second,
-                axis,
-                disc: false,
-            }),
-            _ => None,
-        }
+        let (side, axis) = match (x, y) {
+            (Some(axis), None) | (Some(axis @ Some(_)), Some(_)) => (Which::First, axis),
+            (None, Some(axis)) | (Some(None), Some(axis @ Some(_))) => (Which::Second, axis),
+            (None, None) | (Some(None), Some(None)) => return None,
+        };
+        Some(Self {
+            side,
+            axis,
+            disc: false,
+        })
     }
 
-    /// [`Refine::of`] over the two sides' readings, `disc` set where the
-    /// one side's reading failed as [`Refine::disc`] says.
+    /// [`Refine::of`] over the two sides' readings, `disc` set where one
+    /// side's alone failed, as [`Refine::disc`] says.
     fn read(
         (x, ex, px): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
         (y, ey, py): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
     ) -> Option<Self> {
-        Self::of(needs_smaller(x, ex, px), needs_smaller(y, ey, py)).map(|r| {
+        let (nx, ny) = (needs_smaller(x, ex, px), needs_smaller(y, ey, py));
+        let alone = nx.is_none() || ny.is_none();
+        Self::of(nx, ny).map(|r| {
             let (piece, read) = match r.side {
                 Which::First => (x, px),
                 Which::Second => (y, py),
             };
             Self {
-                disc: matches!(read, Err(Unpresented::Local(_))) && bounded_by_one_curve(piece),
+                disc: alone
+                    && matches!(read, Err(Unpresented::Local(_)))
+                    && bounded_by_one_curve(piece),
                 ..r
             }
         })
@@ -16900,7 +16926,8 @@ fn one_conic_read(e: &Rim, o: &Rim) -> Option<bool> {
 /// the stored frame's `v` too), so that every lift of the two is one
 /// value as well. Nothing a rounding apart is one: an ellipse held on its
 /// arc derives its centre from its anchor, rounded, and a seam turned a
-/// quarter turn is rounded ([`geom::Ellipse::quarter_turned_where`]). Two
+/// quarter turn derives its second direction, rounded
+/// ([`geom::Ellipse::quarter_turned_where`]). Two
 /// statements that differ in their stored numbers are one where they
 /// state one locus in ℝ ([`geom::Conic::same_locus`]) and so do their
 /// lifts, which holds where those are points: a lift wider than a point
@@ -32795,34 +32822,31 @@ mod presentation_rows {
         assert_eq!(named(&[XLo, XHi, YLo, YHi]), Ok(None), "all four");
     }
 
-    /// **A split's ground names one side, and an axis only with it**
-    /// ([`Refine::of`]): the one side whose cell a smaller one would help
-    /// carries its reading's axis; where both or neither would, there is
-    /// no side, and neither side's axis is carried.
+    /// **A split's ground names one side, with its axis** ([`Refine::of`]):
+    /// the one side whose cell a smaller one would help; and where one
+    /// would help both, a side that names an axis, so that a strip's cell
+    /// is cut across whatever its partner's reading says. Where both would
+    /// be helped and neither names an axis, there is no side.
     #[test]
-    fn a_split_carries_an_axis_only_with_its_one_side() {
+    fn a_split_takes_the_side_that_names_an_axis() {
         let (u, v) = (Some(Some(Axis::U)), Some(Some(Axis::V)));
-        assert_eq!(
-            Refine::of(v, None),
+        let on = |side, axis| {
             Some(Refine {
-                side: Which::First,
-                axis: Some(Axis::V),
+                side,
+                axis,
                 disc: false,
             })
-        );
+        };
+        let (first, second) = (Which::First, Which::Second);
+        assert_eq!(Refine::of(v, None), on(first, Some(Axis::V)));
+        assert_eq!(Refine::of(None, Some(None)), on(second, None));
+        assert_eq!(Refine::of(u, Some(None)), on(first, Some(Axis::U)));
+        assert_eq!(Refine::of(Some(None), v), on(second, Some(Axis::V)));
+        assert_eq!(Refine::of(u, v), on(first, Some(Axis::U)), "both name one");
         assert_eq!(
-            Refine::of(None, Some(None)),
-            Some(Refine {
-                side: Which::Second,
-                axis: None,
-                disc: false,
-            })
-        );
-        assert_eq!(Refine::of(u, v), None, "both name an axis");
-        assert_eq!(
-            Refine::of(u, Some(None)),
+            Refine::of(Some(None), Some(None)),
             None,
-            "one names an axis, both fail"
+            "neither names one"
         );
         assert_eq!(Refine::of(None, None), None, "neither fails");
     }
@@ -57908,32 +57932,39 @@ mod presentation_rows {
         );
     }
 
-    /// **A rounded quarter turn states another ellipse; an exact one, and
-    /// an ellipse held at its centre against the same one held on its
-    /// arc, state one, and both readings say so alike** ([`one_stated_conic`],
-    /// [`one_conic`]). In a generic frame the turn rounds
-    /// ([`geom::Ellipse::quarter_turned_where`]): the turned `v` is no
-    /// negation of the old `u_ref`, asserted here, and the two are not
-    /// one. On the grid's axes the turn is exact, the two state one point
-    /// set, and both the stated reading and the lifts read one. An
-    /// ellipse about the origin and the same ellipse anchored at its
+    /// **A quarter turn in a generic frame states another ellipse; one on
+    /// the grid's axes, and an ellipse held at its centre against the same
+    /// one held on its arc, state one, and both readings say so alike**
+    /// ([`one_stated_conic`], [`one_conic`]). The turn permutes and signs
+    /// the stored axes exactly ([`geom::Ellipse::quarter_turned_where`]),
+    /// but an ellipse's second direction is `axis × u_ref`, formed and
+    /// rounded from each statement's own `u_ref`: in a generic frame the
+    /// turned one is no negation of the old `u_ref`, asserted here, and
+    /// the two are not one. On the grid's axes it is exact, the two state
+    /// one point set, and both the stated reading and the lifts read one.
+    /// An ellipse about the origin and the same ellipse anchored at its
     /// vertex, `2` from it along `x̂` with semi-axis `2`, state one point
     /// set (the anchor less `2·x̂` is the origin in ℝ), and both readings
     /// read one; anchored `2⁻⁶⁰` apart they are two
     /// (`two_stored_ellipses_are_one_only_where_stated_alike`). Red if a
-    /// rounded quarter turn reads one, or if the stated reading and the
-    /// lifts disagree on the exact pairs.
+    /// rounded second direction reads one, or if the stated reading and
+    /// the lifts disagree on the exact pairs.
     #[test]
     fn a_quarter_turned_seam_and_a_derived_centre_state_other_ellipses() {
         let rim = |e| ellipse_rim(e, (0.0, 1.0), [1, 2]);
         let stated = |a, b| one_stated_conic(&Curve3::Ellipse(a), &Curve3::Ellipse(b));
         let e = generic_arc_held();
         let q = e.quarter_turned_where(1.0);
-        let (m, n) = (e.frame().motion(), q.frame().motion());
+        let (f, g) = (e.frame(), q.frame());
         assert!(
-            !n.v().get().equals_exactly(-m.u().get()),
-            "the turned v is a rounding off the old u_ref's negation: {m:?} {n:?}"
+            g.motion().v().get().equals_exactly(-f.u_ref()),
+            "the stored axes are permuted: {f:?} {g:?}"
         );
+        assert!(
+            !g.v_ref().equals_exactly(-f.u_ref()),
+            "the turned second direction is a rounding off: {f:?} {g:?}"
+        );
+        assert!(!stated(e, q), "a quarter turn, rounded, as stated");
         assert!(!one_conic(&rim(e), &rim(q)), "a quarter turn, rounded");
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
         let on_grid = geom::Ellipse::anchored(
@@ -57944,10 +57975,13 @@ mod presentation_rows {
             geom_core::Size::fixture(1.0),
         );
         let turned = on_grid.quarter_turned_where(1.0);
-        assert!(stated(on_grid, turned), "a quarter turn, exact, as stated");
+        assert!(
+            stated(on_grid, turned),
+            "a quarter turn on the grid, as stated"
+        );
         assert!(
             one_conic(&rim(on_grid), &rim(turned)),
-            "a quarter turn, exact, by the lifts"
+            "a quarter turn on the grid, by the lifts"
         );
         let centred = geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), z, x),

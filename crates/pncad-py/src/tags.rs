@@ -311,6 +311,7 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
     match err {
         R::InBand { .. } => "in_band",
         R::TiedDisagrees { .. } => "tied_disagrees",
+        R::LeanUnread { .. } => "lean_unread",
         R::Unreadable { .. } => "unreadable",
         R::Frame { .. } => "frame_refused",
         R::NotAPlane { .. } => "not_a_plane",
@@ -886,16 +887,16 @@ pub fn refusal_reason_tag(reason: &RefusalReason) -> &'static str {
         RefusalReason::Infeasible => "infeasible",
         RefusalReason::ReadsNoVariable(_) => "reads_no_variable",
         RefusalReason::Budget { .. } => "budget",
+        RefusalReason::Resolution(_) => "resolution",
     }
 }
 
-/// The stable tag for the bound that stopped a refinement
+/// The stable tag for the budget that stopped a refinement
 /// (`NotDecided.budget`).
 pub fn budget_kind_tag(kind: &BudgetKind) -> &'static str {
     match kind {
         BudgetKind::Depth { .. } => "depth",
         BudgetKind::Leaves { .. } => "leaves",
-        BudgetKind::Resolution => "resolution",
     }
 }
 
@@ -1651,6 +1652,7 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         // The tag Python already reads; a contact named twice raises it too.
         BlendError::Repeated { .. } => "repeated_edge",
         BlendError::ContactUnbuilt { .. } => "contact_unbuilt",
+        BlendError::CapTurnUnread { .. } => "cap_turn_unread",
         BlendError::Size { .. } => "size",
         BlendError::ComputedSize { .. } => "computed_size",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
@@ -2117,7 +2119,6 @@ pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
         ShellError::OpenFacesExhaustShell { .. } => "open_faces_exhaust_shell",
         ShellError::OpenFacesDisconnect { .. } => "open_faces_disconnect",
         ShellError::OpenFaceChartPartial { .. } => "open_face_chart_partial",
-        ShellError::Lift { .. } => "lift",
         ShellError::Insert { .. } => "insert",
         ShellError::OpenFaceRimNotExpressible { .. } => "open_face_rim_not_expressible",
         ShellError::Rim { .. } => "rim",
@@ -2545,6 +2546,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::C0KnotUnsplit { .. } => "c0_knot_unsplit",
         StepImportError::NotYetSupported { .. } => "not_yet_supported",
         StepImportError::BuildEscalated { .. } => "build_escalated",
+        StepImportError::BuildSpent { .. } => "build_spent",
         StepImportError::TierInvalid { .. } => "tier_invalid",
     }
 }

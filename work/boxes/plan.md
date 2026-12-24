@@ -17,7 +17,7 @@ reads less than the home already knows.
 The home is named (`[one-way.places]`, "The region a carrier, an edge or a
 face can occupy": its cover) and gated (`scripts/gates/cover-kind-match.sh`).
 The units of 2026-12-23 and 2026-12-24 landed (PRs 10001, 10046, 10081,
-10437; `log.md`), and no P0 or P1 row is left. In order of worth:
+10437, 10726; `log.md`), and no P0 or P1 row is left. In order of worth:
 
 1. `a-face-cover-is-read-again-for-every-direction`: one read per face per
    operation. It wins back the time that reading a tilted cut's window
@@ -25,6 +25,9 @@ The units of 2026-12-23 and 2026-12-24 landed (PRs 10001, 10046, 10081,
 2. The faces that still cover their whole carrier: a circle through a pole,
    a net's image, a spline face, a face with no stored rows.
 3. The P3 and P4 rows, most of them a second spelling of one reading.
+   `a-conic-arcs-cover-loses-a-point-past-the-end-of-a-very-short-arc`
+   comes first: it is the one reason that a circle's nearest distance
+   (`cover::arc_nearest`) is not read off its cover.
 
 ## Review posture
 
