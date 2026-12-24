@@ -53,16 +53,26 @@ read at the corner they share.
 
 ## What check 6 reads of it now (2026-12-24)
 
-`topo::spline_trim::side` asks the loops' winding on both sides of every
-edge's middle before it takes a side, and one clear point that they wind
-round otherwise ends the reading as `ChartSideUnread::Crosses`
-(`side_rows`' `loops_that_cross_read_no_side` and
-`a_bodys_loop_that_crosses_itself_reads_no_side`). **It refuses nothing
+`topo::spline_trim::side` reads the side at a clear point, and before it
+takes one it asks what the loops wind round at the other clear points **of
+the same level of its search**. One that they wind round otherwise ends the
+reading as `ChartSideUnread::NoOneRegion` (`side_rows`'
+`loops_that_cross_read_no_side`, `one_edge_that_crosses_itself_reads_no_side`
+and `a_bodys_loop_that_crosses_itself_reads_no_side`). **It refuses nothing
 yet**: check 6 passes a face whose side is unread, until SCALAR's next unit
 makes it refuse (`a-mean-width-or-thickness-is-not-a-distance-margin`).
 
-**It is evidence and no certificate**, so this row stands. A loop is seen to
-cross itself only where a lobe that winds otherwise is over 2ε wide and
-beside a place looked from. Two lobes that wind alike (a loop run through
-itself the same way round) show it only where they overlap, by a winding
-of 2.
+The first level is all that most faces are asked. Its points stand beside
+the middle of each edge, or beside four places of a loop of one edge, on
+either side, half way to the rest of the loops. The loops of a face share
+256 such places.
+
+**It is evidence and no certificate**, so this row stands. Not seen:
+
+- **a narrow lobe.** Its point is half way into it, so a lobe under some 4ε
+  wide has no clear one: a figure of eight whose second lobe is a square 4ε
+  across reads the side of the first;
+- **a lobe that holds none of the points**, being beside no place looked
+  from;
+- **two lobes that wind alike** (a loop run through itself the same way
+  round), but where they overlap, by a winding of 2.

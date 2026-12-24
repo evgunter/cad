@@ -1513,12 +1513,38 @@ fn a_room_off_a_strip_is_found() {
     assert_eq!(missed, [], "of 95");
 }
 
+/// **The corners that one level passes over are looked from at the next**:
+/// the spot where four corridors meet, whose walls are cut into 504 edges,
+/// so that none of the four corners that touch it is among the first 256
+/// looked from.
+///
+/// *Breaks if* corners are looked from at the first level alone.
+#[test]
+fn a_corner_that_a_level_passes_over_is_looked_from_later() {
+    let sheet = plane(-1.0, 1.0);
+    let spot = corridors(4, 0.2);
+    let cuts = [60, 61, 63, 66];
+    let mut p: Vec<P> = Vec::new();
+    for i in 0..12 {
+        let (a, b) = (spot[i], spot[(i + 1) % 12]);
+        // Of each corridor: its end, its one wall in, and the next one's out.
+        let n = [1, cuts[i / 3], cuts[(i / 3 + 1) % 4]][i % 3];
+        p.extend((0..n).map(|k| {
+            let t = f64::from(k) / f64::from(n);
+            [0, 1].map(|c| a[c] + (b[c] - a[c]) * t)
+        }));
+    }
+    p.rotate_left(2);
+    assert_eq!(p.len(), 504);
+    let read = On::open(&sheet).read([0.0; 2], &[(polygon(&p), vec![])], witness(), |x| x);
+    assert_eq!(read, Ok(Sign::Positive));
+}
+
 /// **A face reads whichever corner its loop is stated from**: a gear whose
 /// teeth point inwards, so that only their tips touch the wide disc at its
 /// middle, stated from a tip and from a valley.
 ///
-/// *Breaks if* the corners looked from keep time with the teeth, or those
-/// that one level passes over are not looked from at the next.
+/// *Breaks if* the corners looked from keep time with the teeth.
 #[test]
 fn a_gear_reads_whichever_corner_it_is_stated_from() {
     let sheet = plane(0.0, 2.0);
