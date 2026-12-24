@@ -8,7 +8,7 @@
 use eframe::egui;
 use pncad::document::{Formula, RecipeNodeId, SlotId, StepArg, StepId};
 use pncad::geom_core::{Tell, Tol};
-use pncad::profile::{Step, Target, TipState, Verb};
+use pncad::profile::{ArcData, Step, Target, TipState, Verb};
 use pncad::quantity::{AngleUnit, LengthUnit};
 
 use crate::app::{GLYPH_HANDLE, ViewerBehavior};

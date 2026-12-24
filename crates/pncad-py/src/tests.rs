@@ -3439,6 +3439,12 @@ fn the_prose_rule_separates_a_display_from_a_debug_dump() {
         "not a document id: \"nope\" — an id is 32 hex digits"
     ));
     assert!(reads_as_prose("Tessellate refused"));
+    // A call spelled with a braced argument is prose; a struct that
+    // hides its fields is not.
+    assert!(reads_as_prose(
+        "declare it: .tangent().arc_to(End { p }) for an arc"
+    ));
+    assert!(!reads_as_prose("Session { .. }"));
 }
 
 /// A blend escalation reads as prose for every decision.
