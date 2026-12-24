@@ -1660,14 +1660,49 @@ pub enum ValidationError {
     /// signed volume is itself winding-derived and therefore blind to
     /// a lone `sense` flip. (The curved kinds, analytic and spline, get the same
     /// statement from this check's curved arm,
-    /// [`Self::CurvedSenseInverted`] — M6-6.) A loop that encloses
-    /// nothing, and one whose turn is not read, are exempt
-    /// (`crate::loop_winding`): only a turn that is read, and is the wrong
-    /// one, refuses.
+    /// [`Self::CurvedSenseInverted`] — M6-6.) Only a turn that is read,
+    /// and is the wrong one, refuses so: one that is not read is
+    /// [`Self::LoopTurnUndecided`]'s or [`Self::LoopTurnUncertified`]'s,
+    /// and a loop with no turn is [`Self::LoopEnclosesNothing`].
     LoopRoleInverted {
         /// The face whose loop roles disagree with the windings.
         face: FaceKey,
         /// The loop whose winding disagrees with its role.
+        r#loop: LoopKey,
+    },
+    /// Tier 3 (check 6, planar arm): **which way a planar face's loop
+    /// turns is not read** ([`crate::LoopTurnUnread`]), so whether the
+    /// face is inside-out is undecided: a movement of the loop's points
+    /// by less than ε could reverse it or comes near that, or it crosses
+    /// itself. A slit, every edge of it a touch that tier 3 hands to the
+    /// at-rest gate, is none of these.
+    LoopTurnUndecided {
+        /// The face.
+        face: FaceKey,
+        /// The loop.
+        r#loop: LoopKey,
+        /// Why, with the distance it was read at.
+        unread: crate::LoopTurnUnread,
+    },
+    /// Tier 3 (check 6, planar arm): a planar face's loop holds an edge
+    /// whose area is read by a certified enclosure alone (a spiric, a
+    /// rational spline, one past the exact rule's degrees) and that has
+    /// none, so which way it turns is not read.
+    LoopTurnUncertified {
+        /// The face.
+        face: FaceKey,
+        /// The loop.
+        r#loop: LoopKey,
+    },
+    /// Tier 3 (check 6, planar arm): a planar face's loop runs every edge
+    /// it has both ways, so it bounds no region of the plane. A slit's
+    /// edges are two in one place, and no loop's own edge twice; a loop
+    /// that is one point is tier 2's
+    /// ([`Self::ScaffoldingEmptyLoop`]).
+    LoopEnclosesNothing {
+        /// The face.
+        face: FaceKey,
+        /// The loop.
         r#loop: LoopKey,
     },
     /// Tier 3 (check 6, curved arm — M6-6): a curved face's stored
@@ -3841,7 +3876,9 @@ fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<
 }
 
 /// The ending of a reading of two edges' meetings that did not finish.
-fn meeting_end(why: geom_brep::curve_pair::MeetUnread) -> geom_brep::recourse::End<'static> {
+pub(crate) fn meeting_end(
+    why: geom_brep::curve_pair::MeetUnread,
+) -> geom_brep::recourse::End<'static> {
     let ending = why.recourse();
     geom_brep::recourse::End::Text(ending.render(), Ok(ending.standing()))
 }
@@ -5825,6 +5862,18 @@ impl ValidationError {
                 "a flat face's boundary runs the wrong way round (its outline and holes are \
                  swapped, or the face is inside-out){defect}"
             ),
+            Self::LoopTurnUndecided { unread, .. } => write!(f, "{}", unread.written(None, at)),
+            Self::LoopTurnUncertified { .. } => write!(
+                f,
+                "which way a loop of a flat face turns cannot be read: the area beside one of \
+                 its curved edges has no certified enclosure{}",
+                ended(at.map(|_| geom_core::NOT_YET_ENDING.to_owned()))
+            ),
+            Self::LoopEnclosesNothing { .. } => write!(
+                f,
+                "a flat face's boundary runs out and back along the same edges and encloses \
+                 nothing{defect}"
+            ),
             Self::CurvedSenseInverted { .. } => write!(
                 f,
                 "a curved face is inside-out: its stored orientation disagrees with its \
@@ -6646,6 +6695,9 @@ impl ValidationError {
                 RefusedArm::Undecided(cause),
             )
             .standing(rest),
+            Self::LoopTurnUndecided { unread, .. } => {
+                unread.why.end(&unread.gap, None).standing(rest)
+            }
             Self::RingContactEscalated { source, .. } => {
                 hole_inside_end(&source.margin).standing(rest)
             }
@@ -6717,6 +6769,7 @@ impl ValidationError {
             // round the lane, it does not make the kernel read it
             // (`finish::standing_tests::ROW_TWO_WITH_A_LEVER`).
             Self::ApproxLaneUnsupported { .. }
+            | Self::LoopTurnUncertified { .. }
             | Self::SheetApexReached { .. }
             | Self::SessionBoxUnshown { .. }
             | Self::PastRoundingReach { .. }
@@ -6741,6 +6794,7 @@ impl ValidationError {
             | Self::TangentNotIntrinsic { .. }
             | Self::LaminaWedge { .. }
             | Self::LoopRoleInverted { .. }
+            | Self::LoopEnclosesNothing { .. }
             | Self::CurvedSenseInverted { .. }
             | Self::SeamRegionOvercovered { .. }
             | Self::ChartSingularityNotAVertex { .. }
@@ -7409,7 +7463,10 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    checked (the not-yet-checked list below; #638).
 /// 6. **Loop-role and sense orientation** (faces, arena order): a
 ///    planar face's loop windings against its outward normal
-///    ([`ValidationError::LoopRoleInverted`]) and a curved face's
+///    ([`ValidationError::LoopRoleInverted`], and
+///    [`ValidationError::LoopTurnUndecided`] where one is not read, unless
+///    the loop is a slit whose touches go to the at-rest gate) and a
+///    curved face's
 ///    stored `sense` bit against the material side its own boundary
 ///    traversal encodes ([`ValidationError::CurvedSenseInverted`]).
 ///    Beside them, **chart singularities as vertices**: every chart
@@ -7521,11 +7578,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   The **planar** case is now covered between vertices by check 5
 ///   (sample containment against adjacent planar faces), and its
 ///   orientation half by check 6 (loop-role winding against the
-///   outward normal, on loops of every carrier — a planar loop with a
-///   spiric edge, a rational spline edge or a non-rational one past
-///   the exact rule's degrees is not examined at a scalar that does
-///   not certify, where that edge's area has no enclosure;
-///   `work/restfront/check-6-planar-arm-skips-ellipse-and-nurbs-loops.md`).
+///   outward normal, on loops of every carrier, each of which is read
+///   or refuses).
 ///   A planar face's NESTING half — a ring lying inside the outer
 ///   loop of its own face and outside each of its other rings — is
 ///   check 9's nesting arm, on every planar face, through the parity
@@ -9233,10 +9287,8 @@ pub(crate) fn curve_crease_errors<T: geom_core::spline::SpanLocate>(
 /// [`tier3_local_checks`] with the check-4 contact marks KEPT (the
 /// same pass — never classifying twice; the mark is the verdict the
 /// dihedral/jet loop derives anyway), and the per-entity facts the
-/// embedding question reads ([`crate::Tier3Facts`]): each face's run
-/// from its edges (check 2) and from the vertices two faces can share
-/// alone, each edge's class (check 4), each face's singular vertices
-/// (check 6).
+/// embedding question reads ([`crate::Tier3Facts`]), each edge's class
+/// (check 4) and each face's singular vertices (check 6) among them.
 ///
 /// `plus_v` is check 7, handed in rather than dispatched ([`PlusVCheck`]
 /// says why): the one check of this battery that CERTIFIES is the one
@@ -9551,11 +9603,6 @@ pub(crate) fn tier3_local_checks_marked<
             (t0, t1),
         );
         reaches.insert(edge_key, reach);
-        let faces = [sides.plus.face, sides.minus.face];
-        let runs = wedges.runs_from_edge(faces, curve.carrier(), (t0, t1));
-        for (face, run) in faces.into_iter().zip(runs) {
-            facts.keep_edge_run(face, edge_key, run);
-        }
         match crate::policy_lane::reattach(
             crate::policy_lane::Origin::Callers,
             curve,
@@ -9616,9 +9663,6 @@ pub(crate) fn tier3_local_checks_marked<
             ));
         }
     }
-
-    // The vertices two faces can share with no edge on them.
-    facts.keep_fan_runs(body, &wedges);
 
     // ------------------------------------------------------------------
     // Tier 3, checks 4–5 (one edge sweep, samples shared):
@@ -9769,11 +9813,19 @@ pub(crate) fn tier3_local_checks_marked<
     // region-bounding statement's PLANAR half, previously a documented
     // deferral of this battery: on every planar face, the outer loop
     // must wind positively around the outward normal and every cycle
-    // ring negatively. A loop that encloses nothing (an empty ring, a
-    // slit) bounds no area and is exempt, and so is one whose turn is not
-    // read, whose two edges come within reach of one movement by ε. The
-    // reading is `crate::loop_winding`'s, which the boolean join's ring
-    // lane and the merge's role assigner decide on as well.
+    // ring negatively. The reading is `crate::loop_winding`'s, which the
+    // boolean join's ring lane and the merge's role assigner decide on as
+    // well. A turn that is not read refuses as undecided
+    // (`docs/DESIGN.md` `[topology.operators]`), and so does a loop that runs
+    // every edge both ways: it bounds no region.
+    // What passes, and who asks it instead:
+    // - a **slit**, a loop that runs back along itself on other edges in
+    //   the same place (a keel's zero-area ring). It is one whole touch:
+    //   the whole of each of its edges lies along others that tier 3 hands
+    //   on as overlapping it, and the at-rest gate refuses each overlap
+    //   that no record backs;
+    // - a loop that is one **point**, or that holds a self-loop with no
+    //   curve yet: tier 2 refuses both.
     // A role inversion passes every volume gate (they are
     // role-invariant) but silently corrupts tessellation/export;
     // this closes that class structurally.
@@ -9787,13 +9839,6 @@ pub(crate) fn tier3_local_checks_marked<
     // from `profile`'s containment pass, chord terms zero) and its R ≠ 1,
     // Δ ≠ π crescent, which refuse the HONEST body under a mis-signed
     // or mis-scaled arc term.
-    //
-    // **The residue this arm does not examine**: a loop with an edge
-    // read by its enclosure alone (a spiric, a rational spline, a
-    // non-rational one past the exact rule's degrees), at a scalar that
-    // does not certify, or where the enclosure reads nothing
-    // (`crate::loop_winding::Unwound`). A planar face bounded so carries
-    // a stored sense this arm does not falsify.
     //
     // **The S10 sense gate.** A face's outward normal is the chart
     // normal with `sense` folded in, so the winding is compared against
@@ -9812,6 +9857,9 @@ pub(crate) fn tier3_local_checks_marked<
     // arm below (M6-6) — is where the sense bit is read as a claim to
     // be falsified rather than as a sign to be honored.
     // ------------------------------------------------------------------
+    // The loops whose turn is not read, held until tier 3 has found the
+    // touches it hands on.
+    let mut turns_unread = Vec::new();
     for (face_key, face) in body.faces.iter() {
         let Some(&Surface::Plane { frame, .. }) = body.get_surface(face.surface).ok() else {
             continue;
@@ -9823,22 +9871,16 @@ pub(crate) fn tier3_local_checks_marked<
         let outward = plane_outward_normal(face, normal).vec();
         for (role, l) in face.loop_roles() {
             let is_outer = role.is_outer();
-            // Only a turn that is READ, and is the wrong one, refuses (doc
-            // on the variant): degenerate pillows stay legal.
             let wrong = if is_outer {
                 NonzeroSign::Negative
             } else {
                 NonzeroSign::Positive
             };
-            // A loop that encloses nothing, one the kernel does not wind
-            // and one whose turn is not read are not asked (banner). Tier
-            // 3 runs on a body tier 1 cleared.
-            let turn = body.planar_loop_winding(l, outward, band);
-            if turn == crate::loop_winding::LoopWinding::Wound(Ok(wrong)) {
-                errors.push(ValidationError::LoopRoleInverted {
-                    face: face_key,
-                    r#loop: l,
-                });
+            let read = body.planar_loop_winding(l, outward, band);
+            match said_of_turn(body, (face_key, l), read, wrong) {
+                SaidOfTurn::Passes => {}
+                SaidOfTurn::Refused(finding) => errors.push(finding),
+                SaidOfTurn::RefusedUnlessSlit(finding) => turns_unread.push((l, finding)),
             }
         }
     }
@@ -10604,6 +10646,13 @@ pub(crate) fn tier3_local_checks_marked<
             loop_crossing_errors(body, (face_key, nrm), facts, band, handed, &mut errors);
         }
     }
+    // Check 6's unread turns, now that the touches are found: a slit is
+    // the gate's.
+    for (r#loop, unread) in turns_unread {
+        if !is_slit(body, r#loop, handed, band) {
+            errors.push(unread);
+        }
+    }
 
     // ------------------------------------------------------------------
     // Tier 3, check 9's arm off the plane: one region per face. Each
@@ -10867,6 +10916,108 @@ fn lone_rings_contact<T: geom::StoresFoot>(
         Ok(Sign::Positive | Sign::Negative) => RingOuterVerdict::Disjoint,
         Err(source) => RingOuterVerdict::Escalated(source.erased()),
     }
+}
+
+/// What check 6 says of a planar loop ([`said_of_turn`]).
+#[derive(Debug, PartialEq)]
+pub(crate) enum SaidOfTurn {
+    /// It turns as its role says, or tier 2 refuses it.
+    Passes,
+    /// It refuses.
+    Refused(ValidationError),
+    /// Its turn is not read. It refuses unless it is a slit ([`is_slit`]),
+    /// which is told once tier 3 has found the touches it hands on.
+    RefusedUnlessSlit(ValidationError),
+}
+
+/// **What check 6 says of a planar loop that `read` so**, `wrong` the turn
+/// that its role denies it. Tier 2 refuses a loop that is one point, and
+/// one that holds a self-loop with no curve yet, so both pass here.
+pub(crate) fn said_of_turn<T: Real>(
+    body: &Body<T>,
+    (face, r#loop): (FaceKey, LoopKey),
+    read: crate::loop_winding::LoopWinding,
+    wrong: NonzeroSign,
+) -> SaidOfTurn {
+    use crate::loop_winding::{LoopWinding, Unwound};
+    match read {
+        LoopWinding::Wound(Ok(turn)) if turn == wrong => {
+            SaidOfTurn::Refused(ValidationError::LoopRoleInverted { face, r#loop })
+        }
+        LoopWinding::Wound(Err(unread)) => {
+            SaidOfTurn::RefusedUnlessSlit(ValidationError::LoopTurnUndecided {
+                face,
+                r#loop,
+                unread,
+            })
+        }
+        LoopWinding::Unsupported(Unwound::Uncertified) => {
+            SaidOfTurn::Refused(ValidationError::LoopTurnUncertified { face, r#loop })
+        }
+        LoopWinding::EnclosesNothing if lone_vertex(body, r#loop).is_none() => {
+            SaidOfTurn::Refused(ValidationError::LoopEnclosesNothing { face, r#loop })
+        }
+        LoopWinding::Wound(Ok(_))
+        | LoopWinding::EnclosesNothing
+        | LoopWinding::Unsupported(Unwound::Undescribed) => SaidOfTurn::Passes,
+    }
+}
+
+/// **Whether loop `l` runs back along itself all the way**: every edge
+/// that it runs once lies, over its whole length, along others of its own
+/// edges that it runs the other way, each in a touch that tier 3 `handed`
+/// on, which the at-rest gate then asks a record for.
+///
+/// An overlap alone says neither. Its run is read over the length that
+/// the two have beside each other, which is all of the shorter at most, and
+/// at the place where they stand nearest: a wedge 1.9 ε thick whose end is
+/// folded in from two short edges has an overlap on every edge, and nearly
+/// all of its two long ones stands off everything
+/// ([`crate::census::runs_along_whole`]). And two that run one way cross
+/// wherever `crate::loop_crossing` reads them. It leaves two straight edges
+/// that share a vertex to `crate::tied_vertex`, which asks no direction, so
+/// theirs is read here ([`one_way_from_a_corner`]).
+pub(crate) fn is_slit<T: geom::StoresFoot>(
+    body: &Body<T>,
+    l: LoopKey,
+    handed: &crate::rest_facts::Coincidences,
+    band: Band,
+) -> bool {
+    let Ok(area) = body.area_cycle(l) else {
+        return false;
+    };
+    let sides: Vec<(HalfEdgeKey, EdgeKey)> = (area.cycle_loop().cycle().into_iter())
+        .map(|he| {
+            let side = crate::live::proven(&body.half_edges, he, EntityId::HalfEdge);
+            (he, side.edge)
+        })
+        .collect();
+    sides.iter().all(|&(he, e)| {
+        let back: Vec<EdgeKey> = (sides.iter())
+            .filter(|&&(o_he, o)| handed.overlap(e, o) && !one_way_from_a_corner(body, he, o_he))
+            .map(|&(_, o)| o)
+            .collect();
+        sides.iter().filter(|&&(_, o)| o == e).count() > 1
+            || (!back.is_empty() && crate::census::runs_along_whole(body, e, &back, band))
+    })
+}
+
+/// Whether half-edges `a` and `b`, on two straight edges that overlap, run
+/// the same way from a vertex that they share, or to one: two lines that
+/// overlap leave such a vertex alike.
+fn one_way_from_a_corner<T: Real>(body: &Body<T>, a: HalfEdgeKey, b: HalfEdgeKey) -> bool {
+    let straight = |he| {
+        let side = crate::live::proven(&body.half_edges, he, EntityId::HalfEdge);
+        (body.proven_edge(side.edge).certified())
+            .is_some_and(|c| c.carrier().kind() == geom::CurveKind::Line)
+    };
+    let ends = |he| {
+        let side = crate::live::proven(&body.half_edges, he, EntityId::HalfEdge);
+        let next = crate::live::proven(&body.half_edges, side.next, EntityId::HalfEdge);
+        (side.start, next.start)
+    };
+    let ((a0, a1), (b0, b1)) = (ends(a), ends(b));
+    straight(a) && straight(b) && (a0 == b0 || a1 == b1)
 }
 
 /// **The faces check 6 refused for their orientation**

@@ -1042,10 +1042,12 @@ fn flat_on(d: usize, breaks: &[f64], points: &[[f64; 2]], weights: &[f64]) -> Cu
 /// The meetings of the whole of `a` with the whole of `b`, which reads the
 /// same count in either order.
 fn whole_pair(a: &Curve3<f64>, b: &Curve3<f64>, label: &str) -> Vec<Meeting<f64>> {
-    let over = |c| match c {
-        &Curve3::Nurbs(ref n) => Span::new(c, n.domain()),
-        _ => unreachable!("the rows' curves are splines"),
-    };
+    fn over(c: &Curve3<f64>) -> Span<'_, f64> {
+        match c {
+            Curve3::Nurbs(n) => Span::new(c, n.domain()),
+            _ => unreachable!("the rows' curves are splines"),
+        }
+    }
     let (a, b) = (over(a), over(b));
     let read = |x, y| meet(x, y, band()).unwrap_or_else(|e| panic!("{label}: {e:?}"));
     let (there, back) = (read(&a, &b), read(&b, &a));

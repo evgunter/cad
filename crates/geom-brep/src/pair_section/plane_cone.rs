@@ -47,13 +47,14 @@
 
 use crate::intersect::SectionPoseRead;
 use geom::{Curve3, Surface};
-use geom_core::{Band, Decide, Decided, MarginDiag, Point3, Real, Sign, Vec3};
+use geom_core::k_stats::Pick;
+use geom_core::{Band, Decide, MarginDiag, Point3, Real, Vec3};
 
 use super::cylinders::{Occupant, RegionPlacement, closed_form_ball, placement, region_span};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier, NodeEnd,
-    NodeEnds, NodeLine, PairPose, PairSection, RaySense, SectionComponent, SectionDecision,
-    SectionNode, ZeroVerdict, node_joined,
+    NodeEnds, NodeLine, PairPose, PairSection, RaySense, SectionChoice, SectionComponent,
+    SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;
 use crate::extent::Reach;
@@ -177,19 +178,6 @@ fn cut_line<T: Decide>(
             carrier(line.clone(), span),
         )
     })
-}
-
-/// Whether `x` reads definitely positive at the band: a choice of
-/// listing, each side sound.
-fn positive<T: Decide>(x: T, band: Band) -> bool {
-    matches!(
-        // NO-DECISION: which spans of a generator to list, each sound.
-        x.sign_within(band),
-        Ok(Decided {
-            sign: Sign::Positive,
-            ..
-        })
-    )
 }
 
 /// **The plane × cone arm over its decided pose** (module docs).
@@ -337,7 +325,7 @@ fn apex_node<T: Decide>(
     };
     let ls = [line(lines[0]), line(lines[1])];
     let raw = [ls[0].dir.get(), ls[1].dir.get()];
-    let (flip, second) = super::cones::turned(raw, normal, band);
+    let (flip, second) = super::cones::turned(raw, normal);
     // Sector 0, from `+lines[0]` to `+lines[1]`, holds their sum; the cone
     // lies on the normal's side there where the sum runs inside its solid
     // (`SectionNode::above`, read as a cone pair's apex node is).
@@ -346,8 +334,7 @@ fn apex_node<T: Decide>(
     let cos = half_angle.get().cos();
     let inside = axis.dot(w).powi(2) - cos.powi(2) * w.norm_squared();
     let cone_side = pose.ordered([super::PairSide::First, super::PairSide::Second])[1];
-    // NO-DECISION: a label for the sectors, as the cone pairs' apex node reads it.
-    let above = super::cones::above_where(inside.sign_within(band), cone_side);
+    let above = super::cones::above_at_apex(inside, cone_side);
     let node = SectionNode {
         point: apex,
         normal,
@@ -395,10 +382,11 @@ fn apex_node<T: Decide>(
                 },
             )
         };
+        let positive = |x: T| SectionChoice::GeneratorSpan.by_length(x, band) == Pick::Positive;
         // The rays part at the apex's own parameter: the generator's line
         // is held at the region.
         let at = l.param(apex);
-        if positive(hi - at, band) {
+        if positive(hi - at) {
             rays.push(ray(
                 (at, hi),
                 NodeEnds {
@@ -407,7 +395,7 @@ fn apex_node<T: Decide>(
                 },
             ));
         }
-        if positive(at - lo, band) {
+        if positive(at - lo) {
             rays.push(ray(
                 (lo, at),
                 NodeEnds {
