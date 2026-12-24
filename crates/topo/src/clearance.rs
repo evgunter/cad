@@ -15072,10 +15072,17 @@ mod lens_pencil_rows {
     /// right angles, over cells `3e-4` along the arc `y = z` from the
     /// node and `3e-5` off it, which hold neither arc nor the node. The
     /// walls open at a sine of about `3e-4` there, so the faces are about
-    /// `9e-9` apart, inside the band: on their own cells, presented with
-    /// no zero and read by value, the pair splits. Presented toward the
-    /// arc, each grows to the part of it beside its cell and the pair
-    /// certifies by the arc's rate. This is the witness shape of the seam
+    /// `9e-9` apart, inside the band, and no reading by value in the cells
+    /// parts them. Presented toward the arc, each grows to the part of it
+    /// beside its cell and the pair certifies by the arc's rate.
+    ///
+    /// Asked on its own cells the pair certifies too, by the wall's whole
+    /// width (`injective`'s `bowed`): along a ruling of the wall, `x` and `y`
+    /// fixed, the distance off the lune's cylinder is `√(x² + z²) − 1`,
+    /// convex in `z`, and zero at the ruling's two ends, `z = ±|y|`, on the
+    /// two arcs the faces share. So it is negative between.
+    ///
+    /// This is the witness shape of the seam
     /// test's refusals (`bisector_nodes`, the wall `6v3` against `7v3`).
     /// Red if the strip skips a curved shared edge, or presents a piece
     /// toward it without reading it as a wall.
@@ -15088,8 +15095,8 @@ mod lens_pencil_rows {
             lens_cells(WALL_BESIDE, LUNE_BESIDE, |_| {}, routed_and_strip);
         assert!(routed_pair, "the cells hold no shared feature in common");
         assert!(
-            matches!(alone, Outcome::Split { .. }),
-            "on its own cells the pair is read by value in the band: {alone:?}"
+            matches!(alone, Outcome::Certified { .. }),
+            "on its own cells the wall's bend between its two arcs signs it: {alone:?}"
         );
         assert!(
             matches!(strip, Some(Outcome::Certified { .. })),
@@ -15115,8 +15122,8 @@ mod lens_pencil_rows {
         let (routed_pair, alone, strip) = lens_cells(wall, lune, |_| {}, routed_and_strip);
         assert!(routed_pair, "the cells hold no shared feature in common");
         assert!(
-            matches!(alone, Outcome::Split { .. }),
-            "on its own cells the pair is read by value in the band: {alone:?}"
+            matches!(alone, Outcome::Certified { .. }),
+            "on its own cells the wall's bend between its two arcs signs it: {alone:?}"
         );
         assert!(
             matches!(strip, Some(Outcome::Certified { .. })),

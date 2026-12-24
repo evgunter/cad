@@ -23001,11 +23001,16 @@ enum Bowed {
 /// the copies it meets and each part is read in its own, towards that
 /// copy's end: no line runs from one copy into the next. A cell about the
 /// tip of a cut holds a part of each of two copies, the horn on each side.
+/// The parts hold every point of the face in the cell: what of the cell no
+/// copy meets holds none, and what two meet is read in both. Each part
+/// concedes its own depth past its own end, within one ε, so a point two
+/// parts hold is within the lesser of the two, not their sum.
 ///
 /// **In a smaller cell.** Where a part that holds an end of its copy is not
 /// signed, it is asked on the line at that end alone. Signed there, by a
 /// bend, a slope and values that are continuous, it is signed over a short
-/// enough width beside it, so the cell is to be halved and not refused.
+/// enough width beside it, so the cell is to be halved and not refused. That
+/// decides the split alone: nothing is certified by it.
 fn bowed_across(psi: &Psi, sep: &Piece<'_>, face: &Piece<'_>, across: Axis, band: Band) -> Bowed {
     let b = face.boundary;
     let Ok(Extent::Known(extent)) = face_extent(face.surface, b, band) else {
@@ -49823,8 +49828,7 @@ mod presentation_rows {
 
     /// **A slice of [`cylinder`]'s wall**: `u` over `width`, `v` over
     /// `(0, 1)`, rulings 1 and 2 at its low and high `u`, parallels 3 and 4
-    /// at its ends, the material outside or in by the default sense; and
-    /// `extra`.
+    /// at its ends, the material inside the cylinder; and `extra`.
     fn wall_slice(width: (f64, f64), extra: Vec<Rim>) -> Boundary {
         let ruling = |n, ends, u, plus| {
             let mut r = ruling_at(n, ends, u, (0.0, 1.0));
@@ -49858,6 +49862,7 @@ mod presentation_rows {
         ];
         edges.extend(extra);
         Boundary {
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             extent: Some([width, (0.0, 1.0)]),
             unmet: Some([width, (0.0, 1.0)]),
@@ -50102,18 +50107,20 @@ mod presentation_rows {
     /// and a turn on. The whole turn is asked again smaller. None is read
     /// where the loop winds, or where a seam stands at the tip.
     ///
-    /// **Must refuse**: the wall whose hull ends 3ε through the cut at its
-    /// far end, beside that end and about the tip.
+    /// **Must refuse**: the wall whose hull runs on past the tip, 3ε through
+    /// the cut, at one end alone, in the cell about the tip and in a cell
+    /// inside the strip where the two copies overlap.
     #[test]
     fn a_wall_from_a_tip_round_to_it_is_signed_on_each_copy_its_cell_meets() {
-        let round = |to: f64| {
-            let mut wall = horned_wall((0.0, to), 0.0, vec![]);
+        let from_to = |from: f64, to: f64| {
+            let mut wall = horned_wall((from, to), 0.0, vec![]);
             // The cut's second arc comes down to the tip a turn on.
             let arc = wall.edges[0].arc.clone();
             wall.edges[1].arc = arc;
             wall.edges[1].key = edge(1);
             wall
         };
+        let round = |to: f64| from_to(0.0, to);
         let v = (0.0, 0.3);
         let low = ((0.0, 0.3), v);
         let high = ((TURN - 0.3, TURN), v);
@@ -50127,9 +50134,23 @@ mod presentation_rows {
             Bowed::InSmaller(None),
             "the whole turn"
         );
-        let through = round(TURN + (6.0 * band().zero()).sqrt());
-        for cell in [high, about(0.0), about(1.0)] {
-            assert_eq!(horn_read(&through, cell), Bowed::Unread, "3 ε, {cell:?}");
+        // Past the tip by `x` at one end, 3ε through the cut there: the two
+        // copies then overlap in a strip `x` wide at the tip, which is on
+        // the wall's far horn in one copy and through the cut in the other.
+        let x = (6.0 * band().zero()).sqrt();
+        for (what, wall) in [
+            ("at the high end", from_to(0.0, TURN + x)),
+            ("at the low end", from_to(-x, TURN)),
+        ] {
+            let strip = |k: f64| ((k * TURN + 0.2 * x, k * TURN + 0.8 * x), v);
+            let below = |k: f64| ((k * TURN - 0.8 * x, k * TURN - 0.2 * x), v);
+            for cell in [about(0.0), about(1.0), strip(1.0), below(0.0)] {
+                assert_eq!(
+                    horn_read(&wall, cell),
+                    Bowed::Unread,
+                    "through {what}, {cell:?}"
+                );
+            }
         }
         let winds = Boundary {
             closes: false,
