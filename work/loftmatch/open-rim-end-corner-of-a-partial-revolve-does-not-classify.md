@@ -2,10 +2,11 @@
 id: open-rim-end-corner-of-a-partial-revolve-does-not-classify
 kind: issue
 title: blend: a partial revolve's open neck-flare rim ends in a corner battery::corner_at reads as Indeterminate
-status: open
+status: dispatched
 opened: 2026-10-06
 priority: P0
 cost: M
+branch: loftmatch/klein-corner
 ---
 
 
@@ -43,3 +44,5 @@ does and wall 2 retires, or name the refusal the corner actually owes.
 - 2026-11-17 — bracket step 3, cut 3 (`band/bracket-end-vocabulary`): the witness moved. The open rim arc's neighbour at its end does not resolve, and `battery::corner_at` now refuses such a curved link in the open-chain door's own words (`UnsupportedChain`, "an open chain link is not plane–plane, ruled, or a band of revolution between two junctions") rather than folding it to an indeterminate end. `klein::wall_probes` wall 2 pins that. The question of whether this end should classify as a transverse cap stands.
 
 - 2026-12-23 — Banded P0 on request in chat: every wall the demos pin as broken is P0, and this is Klein wall 2's row.
+
+Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.
