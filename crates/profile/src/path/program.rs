@@ -1413,6 +1413,59 @@ transition_table! {
         }
     }
 
+    #[doc = " Spelled `ellipse_to(Stretched { c, along, factor, winding, p })`: the"]
+    #[doc = " arc of an ellipse, a circle stretched along one direction."]
+    verb EllipseTo {
+        #[doc = " The ellipse's centre."]
+        c: Point2<T>,
+        #[doc = " The direction the circle is stretched along, a unit vector."]
+        along: geom_core::Vec2<T>,
+        #[doc = " The ellipse's size along `along` over its size across it."]
+        factor: T,
+        #[doc = " Travel sense about the centre (structural)."]
+        winding: ArcSweep,
+        #[doc = " The authored endpoint (`Start` closes)."]
+        target: Target<T>,
+    } = "ellipse_to"
+        means "Draws an arc of the ellipse that a circle about a centre, through the tip, becomes when it is stretched along a direction, ending at a point."
+        bind { c, along, factor, winding, target } rows {
+        row {
+            /// **The stretched circle's arc from a point tip**: the circle
+            /// about `c` through the tip, stretched by `factor` along
+            /// `along`, ending at `p` ([`Stretched`](super::Stretched)).
+            /// `p: Start` closes, sharp, and `Start.arrives_tangent()`
+            /// closes with the seam's tangency declared and checked.
+            ///
+            /// Its data fix its own departure, so on a directed point the
+            /// §4 item 1 junction check runs on its start tangent, and a
+            /// tangent departure refuses
+            /// [`PathError::JunctionTurnWithinTolerance`]: `ellipse_to` takes
+            /// no bound heading. `.tangent()` chains on from its end as from
+            /// any leg's.
+            ///
+            /// Refusals: a centre within ε_input of either end
+            /// ([`PathError::DegenerateArcCenter`]); an `along` that is not a
+            /// unit vector ([`PathError::StretchAlongNotUnit`]); a `factor`
+            /// not definitely positive
+            /// ([`PathError::NonpositiveStretchFactor`]), or so large that
+            /// the ellipse has no size across `along`
+            /// ([`PathError::DegenerateStretch`]); an end off the ellipse
+            /// through the tip ([`PathError::StretchEndOffEllipse`], checked
+            /// and never repaired); coincident ends
+            /// ([`PathError::DegenerateEllipseChord`]); and a `factor` whose
+            /// ellipse the tolerance reads as a circle, which `arc_to` writes
+            /// ([`PathError::StretchNearCircle`]).
+            on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, NoAng>;
+            fn ellipse_to [<S: super::EllipseLeg<T, F>>(self, spec: S, tol: Tol) -> S::Out] {
+                <S as super::EllipseLeg<T, F>>::ellipse_from(self, spec, tol)
+            }
+            arms {
+                PlainPoint(p0) => do_ellipse_to(p0, super::Stretched { c, along, factor, winding, p: target }, tol),
+                DirectedPoint(p0) => do_ellipse_to(p0, super::Stretched { c, along, factor, winding, p: target }, tol),
+            }
+        }
+    }
+
     #[doc = " Spelled `tangent_arc_to(target)`: the unique tangent arc to the target."]
     verb TangentArcTo(Target<T>) = "tangent_arc_to"
         means "Draws the arc that leaves along the bound heading and ends at a point."
@@ -2185,6 +2238,19 @@ impl<T: Real> Step<T> {
             Step::LineTo(t) => Step::LineTo(t.fixture_at(&f)),
             Step::ContinueTo(t) => Step::ContinueTo(t.fixture_at(&f)),
             Step::ArcTo(spec) => Step::ArcTo(spec.fixture_at(&f)),
+            Step::EllipseTo {
+                c,
+                along,
+                factor,
+                winding,
+                target,
+            } => Step::EllipseTo {
+                c: c.map(&f),
+                along: geom_core::Vec2::new(f(along.x), f(along.y)),
+                factor: f(factor),
+                winding,
+                target: target.fixture_at(&f),
+            },
             Step::TangentArcTo(t) => Step::TangentArcTo(t.fixture_at(&f)),
             Step::ArcOnto(t) => Step::ArcOnto(t.fixture_at(&f)),
             Step::Fillet { radius } => Step::Fillet { radius: f(radius) },
@@ -2915,6 +2981,52 @@ fn do_tangent_arc_to<T: Decide, F: Flavor>(
     }
 }
 
+fn do_ellipse_to<T: Decide, F: Flavor>(
+    p: PartialPath<T, HasPos<F>, NoAng>,
+    spec: super::Stretched<T, Target<T>>,
+    tol: Tol,
+) -> Applying<T> {
+    let super::Stretched {
+        c,
+        along,
+        factor,
+        winding,
+        p: target,
+    } = spec;
+    match target {
+        Target::Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(p.ellipse_to(
+            super::Stretched {
+                c,
+                along,
+                factor,
+                winding,
+                p: q,
+            },
+            tol,
+        )?))),
+        Target::Start => Ok(Applied::Closed(p.ellipse_to(
+            super::Stretched {
+                c,
+                along,
+                factor,
+                winding,
+                p: Start,
+            },
+            tol,
+        )?)),
+        Target::StartArriving => Ok(Applied::Closed(p.ellipse_to(
+            super::Stretched {
+                c,
+                along,
+                factor,
+                winding,
+                p: Start.arrives_tangent(),
+            },
+            tol,
+        )?)),
+    }
+}
+
 fn do_arc_onto<T: Decide, F: Flavor>(
     p: PartialPath<T, HasPos<F>, NoAng>,
     t: Target<T>,
@@ -3610,6 +3722,9 @@ impl<T: Real> PieceEmission<T> {
                 ray: stride.director(),
             },
             ConstructedSegment::Arc { arc, .. } => PieceCarrier::Arc { centre: arc.centre },
+            ConstructedSegment::Ellipse { ellipse } => PieceCarrier::Ellipse {
+                centre: ellipse.centre,
+            },
         };
         Self { start, carrier }
     }
@@ -3637,6 +3752,11 @@ pub enum PieceCarrier<T: Real> {
     /// An arc piece, about the centre of its carrier circle.
     Arc {
         /// The carrier circle's centre.
+        centre: Point2<T>,
+    },
+    /// An ellipse arc piece, about the centre of its carrier ellipse.
+    Ellipse {
+        /// The carrier ellipse's centre.
         centre: Point2<T>,
     },
 }
@@ -4107,8 +4227,7 @@ impl<T: geom_core::Decide> ConstructedLoop<T> {
     /// # Panics
     ///
     /// Where a side lies along an axis and which way is undecided over
-    /// the box: the mint's refusal, which a fixture does not carry; or a
-    /// side is an ellipse arc, which no constructed loop holds yet.
+    /// the box: the mint's refusal, which a fixture does not carry.
     #[must_use]
     #[expect(
         clippy::panic,
@@ -4130,9 +4249,7 @@ impl<T: geom_core::Decide> ConstructedLoop<T> {
                     ConstructedSegment::Line { stride }
                 }
                 crate::Segment::Arc(arc) => ConstructedSegment::Arc { arc, radials: None },
-                crate::Segment::Ellipse(_) => {
-                    panic!("the fixture's side {k} is an ellipse arc, which no door constructs")
-                }
+                crate::Segment::Ellipse(ellipse) => ConstructedSegment::Ellipse { ellipse },
             })
             .collect();
         Self {

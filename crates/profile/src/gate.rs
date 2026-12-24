@@ -29,6 +29,15 @@ const CONTINUATION_TARGET_LEVER: &str = "move the target onto the run's line";
 /// The lever of an undecided authored leg extent.
 const LEG_LENGTH_LEVER: &str = "author a longer leg";
 
+/// The lever of an undecided stretch direction's length.
+pub(crate) const STRETCH_ALONG_LEVER: &str = "give the stretch direction as a unit vector, \
+     its components divided by its length";
+
+/// The lever of an undecided stretch factor, or of an ellipse it leaves
+/// too thin to tell from its own axis.
+pub(crate) const STRETCH_FACTOR_LEVER: &str = "give a factor nearer 1, the size of the ellipse \
+     along the stretch direction over its size across it";
+
 /// The lever of an undecided declared seam arrival: the declaration
 /// rides the target, so the geometry is what moves.
 const SEAM_ARRIVAL_LEVER: &str =
@@ -230,6 +239,16 @@ gates! {
     PathSeamArrivalSide => Lever(SEAM_ARRIVAL_LEVER), "whether the seam arrival carries straight on or doubles back into a cusp";
     /// The sine of the seam arrival's turn, levered by its arm.
     PathSeamArrivalTurn => Lever(SEAM_ARRIVAL_LEVER), "whether the seam arrival turns";
+    /// How far the stretch direction's length is from one, over the tip's distance from the centre.
+    PathStretchAlong => Lever(STRETCH_ALONG_LEVER), "whether an ellipse leg's stretch direction is a unit vector";
+    /// How far an ellipse leg's authored end lies off the ellipse through its tip.
+    PathStretchEnd => Sized(COINCIDENCE_RECOURSE), "whether an ellipse leg's end lies on the ellipse through its tip";
+    /// A stretch factor against zero, over the tip's distance from the centre.
+    PathStretchFactor => Sized(STRETCH_FACTOR_LEVER), "whether a stretch factor is positive";
+    /// An ellipse leg's two semi-axes told apart by their difference.
+    PathStretchRound => Sized(ELLIPSE_NEAR_CIRCLE_RECOURSE), "whether an ellipse leg's two semi-axes differ";
+    /// The radius of the circle an ellipse leg stretches, against zero.
+    PathStretchSemiAxis => Sized(STRETCH_FACTOR_LEVER), "whether an ellipse leg's semi-axis across its stretch is positive";
     /// How far along a containment ray a crossing falls.
     RayAdvance => Sized(COINCIDENCE_RECOURSE), "whether a crossing lies ahead on a containment ray";
     /// Which side of a containment ray a point falls on.

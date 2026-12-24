@@ -41,6 +41,10 @@ pub enum OrderFault {
     /// before it: its chord is the zero one
     /// ([`PathError::DegenerateArcChord`]).
     ClosesOnItsEntry,
+    /// An ellipse leg closing at the start from the entry itself: the
+    /// same chord, in an ellipse's own words
+    /// ([`PathError::DegenerateEllipseChord`]).
+    EllipseClosesOnItsEntry,
 }
 
 /// The sites [`OrderFault::ArcLegOnOpenFillet`] names.
@@ -53,6 +57,11 @@ pub(crate) mod site {
     pub(crate) const ARC_TO_START: &str = "an arc arrival that CLOSES is authored with the \
         fillet that trims it — fillet_arc(r, Center { c, winding, p: Start }) — not by an arc \
         LEG from an already-positioned arrival point";
+    /// `ellipse_to` from the arrival anchor.
+    pub(crate) const ELLIPSE_TO: &str = "an ellipse leg cannot leave a fillet's arrival anchor: \
+        a fillet arrives along a line or a circle, and no fillet takes an ellipse. Recourse: end \
+        the straight arrival at the point with the far-end anchor (.angle(θ).to(p)), then draw \
+        the ellipse leg";
     /// A fused verb's incoming arc from the arrival anchor.
     pub(crate) const ARC_FILLET: &str = "an arc incoming to a second fillet from a fillet's \
         arrival anchor would claim that arrival a second time — author the first fillet's \
@@ -103,6 +112,9 @@ impl<T: Real> From<OrderFault> for PathError<T> {
                 site: "a seam junction on a chain with no first leg",
             },
             OrderFault::ClosesOnItsEntry => PathError::DegenerateArcChord {
+                chord: super::length(T::zero()),
+            },
+            OrderFault::EllipseClosesOnItsEntry => PathError::DegenerateEllipseChord {
                 chord: super::length(T::zero()),
             },
         }
@@ -169,6 +181,14 @@ pub(crate) fn seam_reads_a_first_leg(drawn: bool) -> Result<(), OrderFault> {
 pub(crate) fn a_closing_arc_leaves_its_entry(drawn: bool) -> Result<(), OrderFault> {
     if !drawn {
         return Err(OrderFault::ClosesOnItsEntry);
+    }
+    Ok(())
+}
+
+/// [`a_closing_arc_leaves_its_entry`], of an ellipse leg.
+pub(crate) fn a_closing_ellipse_leaves_its_entry(drawn: bool) -> Result<(), OrderFault> {
+    if !drawn {
+        return Err(OrderFault::EllipseClosesOnItsEntry);
     }
     Ok(())
 }

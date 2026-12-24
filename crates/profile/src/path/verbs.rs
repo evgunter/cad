@@ -59,7 +59,7 @@
 use crate::gate::Gate;
 use geom_core::k_stats::decide;
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
-use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Real, Sign, Tol, Told};
+use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Real, Sign, Tol, Told, Vec2};
 
 use super::arc_fillet::{ArcFilletTrims, FilletSide, SideCarrier};
 use super::{PathError, UnitVec2, unit_from_components};
@@ -288,6 +288,31 @@ pub struct Center<T: Real, Tgt> {
     /// Travel sense about the centre (structural).
     pub winding: ArcSweep,
     /// The authored anchor/endpoint (or `Start` to close).
+    pub p: Tgt,
+}
+
+/// **The circle about `c` through the tip, stretched by `factor` along
+/// `along`, ending at `p`**: `ellipse_to`'s spec
+/// ([`PartialPath::ellipse_to`](super::PartialPath::ellipse_to)). The
+/// stretched circle is the ellipse about `c` whose size along `along` is
+/// `factor` times its size across it, and which passes through the tip:
+/// [`Center`]'s arc in the plane pulled back by `1/factor`.
+///
+/// `p` is the one redundant datum, as it is [`Center`]'s: it must lie on
+/// that ellipse, and is checked and never moved. No fused fillet takes
+/// this spec, whose carrier is neither a line nor a circle.
+#[derive(Clone, Copy, Debug)]
+pub struct Stretched<T: Real, Tgt> {
+    /// The ellipse's centre.
+    pub c: Point2<T>,
+    /// The direction the circle is stretched along, a unit vector.
+    pub along: Vec2<T>,
+    /// The ellipse's size along `along` over its size across it:
+    /// positive, below 1 a squeeze.
+    pub factor: T,
+    /// Travel sense about the centre (structural).
+    pub winding: ArcSweep,
+    /// The authored endpoint (or [`Start`](super::Start) to close).
     pub p: Tgt,
 }
 
