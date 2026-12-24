@@ -7883,9 +7883,8 @@ fn both_enclose<T: Real>([lo_a, hi_a]: [T; 2], [lo_b, hi_b]: [T; 2]) -> [T; 2] {
 
 /// The point of `ea`'s line nearest `eb`'s, for a reader that has two edges
 /// known to cross and no reading of where: the touch analysis of a crossing
-/// named by its edges alone ([`TouchSite::EdgeCross`]), and
-/// [`segment_cross_point`]. A reader that has the crossing
-/// ([`Meeting::Cross`]) takes its point from it.
+/// named by its edges alone ([`TouchSite::EdgeCross`]). A reader that has
+/// the crossing ([`Meeting::Cross`]) takes its point from it.
 fn ee_cross_point<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Point3<T> {
     ee_lines_closest(ea, eb).point
 }
@@ -7980,7 +7979,7 @@ fn enclosure_reading<N: geom_core::Names, T: Decide>(
 /// The magnitude door under the row `name`, as a sign
 /// [`enclosure_reading`] reads: `Zero` at most ε, `Positive` past `Kε`.
 /// Its margins are nonnegative, the door's precondition.
-fn magnitude_door<N: geom_core::decision::Names, T: Decide>(
+pub(crate) fn magnitude_door<N: geom_core::decision::Names, T: Decide>(
     name: N,
     band: Band,
 ) -> impl Fn(T) -> Result<geom_core::Decided, N::Escalation> {
@@ -10928,7 +10927,9 @@ enum Recorded {
 
 mod confirm_only;
 mod curved;
-pub(crate) use curved::{MeetingAsked, meet_unlogged, meet_unlogged_past, meeting_unread};
+pub(crate) use curved::{
+    MeetingAsked, OffJoints, meet_off_joints, meet_unlogged, meet_unlogged_past, meeting_unread,
+};
 use pair_reads::PairReads;
 mod finding_solids;
 #[cfg(test)]

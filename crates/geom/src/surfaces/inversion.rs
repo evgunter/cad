@@ -152,7 +152,7 @@ impl core::fmt::Display for SurfaceInversionRefusal {
 impl core::error::Error for SurfaceInversionRefusal {}
 
 /// A homogeneous control point, `(w·x, w·y, w·z, w)`, enclosed.
-type Hom = [Interval; 4];
+pub(super) type Hom = [Interval; 4];
 
 fn point(x: f64) -> Interval {
     Interval::from_bounds(x, x)
@@ -162,16 +162,16 @@ fn point(x: f64) -> Interval {
 /// ends, and whether each end is a side (module docs): an end of the
 /// chart, or a knot the surface is only continuous across.
 #[derive(Clone, Copy)]
-struct KnotCell {
-    span: usize,
-    a: f64,
-    b: f64,
+pub(super) struct KnotCell {
+    pub(super) span: usize,
+    pub(super) a: f64,
+    pub(super) b: f64,
     side: (bool, bool),
 }
 
 /// One direction's nonempty spans. A knot that does not certify bounds
 /// its span at no finite place, so the span is held rather than dropped.
-fn knot_cells<T: CertifiedBounds>(knots: &geom_core::spline::Knots<T>) -> Vec<KnotCell> {
+pub(super) fn knot_cells<T: CertifiedBounds>(knots: &geom_core::spline::Knots<T>) -> Vec<KnotCell> {
     let degree = knots.degree();
     let runs: Vec<(Interval, usize)> = knots
         .runs()
@@ -255,7 +255,7 @@ fn bounding(points: impl Iterator<Item = [Interval; 3]>) -> Option<([f64; 3], [f
 /// `net[k][l]`, restricted along `u` and then along `v`
 /// ([`geom_core::spline::SpanRow::restrict`]). `None` where the blossom
 /// door refuses.
-fn restricted<T: Real>(
+pub(super) fn restricted<T: Real>(
     win: SurfaceWindow<'_, T>,
     lifted: &[Hom],
     u: (f64, f64),
