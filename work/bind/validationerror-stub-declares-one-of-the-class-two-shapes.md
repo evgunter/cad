@@ -2,8 +2,9 @@
 id: validationerror-stub-declares-one-of-the-class-two-shapes
 kind: issue
 title: pncad.pyi's ValidationError declares three attributes; the class ships seven, and nothing checks that direction
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -72,3 +73,7 @@ its raise sites attach. `test_every_arm_carries_every_attribute`'s
 shape generalises, and the two-shape case is what makes it interesting
 — an attribute that is present on one path and absent by contract on
 another is a real answer, not a failure.
+
+## Closed (2026-12-24, tracker clean-up): merged into `evaluationerror-stub-lists-five-reasons-and-the-door-raises-six`
+
+The finding is carried in `evaluationerror-stub-lists-five-reasons-and-the-door-raises-six` under "Merged from"; one lane would do both.

@@ -109,7 +109,7 @@ geom_core::decisions! {
 /// reach a Python caller in the finding's sentence, and none has had to
 /// branch on them. One that must, a script that reports a crossing and moves
 /// faces that nearly touch, is the reason to carry it
-/// (`work/bind/tie-refused-is-a-rung-under-tied-vertex-unread.md`).
+/// (`work/bind/payload-rungs-behind-struct-payloads.md`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TiedFacesRefused {
     /// The second stands on both sides of the first in the sector they share:

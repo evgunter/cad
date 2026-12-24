@@ -1356,7 +1356,7 @@ impl<T: Decide> Tie<T> {
             Ok(Sign::Negative) => Some(Side::Below),
             Ok(Sign::Positive) => Some(Side::Above),
             Err(Refusal::Slack { .. } | Refusal::Moved { .. }) => return Ok(slack),
-            Err(Refusal::InBand(diag)) if in_one_gap(diag) => None,
+            Err(Refusal::InBand(diag)) if diag.in_band() => None,
             Err(Refusal::InBand(diag)) => {
                 return Err(ReadFault::Parting(geom_brep::LeverEscalation::reading(
                     diag,
@@ -1417,7 +1417,7 @@ impl<T: Decide> Tie<T> {
             Err(Refusal::Slack { .. } | Refusal::Moved { .. }) => {
                 return Ok(Descent::Unresolved(Unresolved::Slack));
             }
-            Err(Refusal::InBand(diag)) if in_one_gap(diag) => {
+            Err(Refusal::InBand(diag)) if diag.in_band() => {
                 return Ok(Descent::Unresolved(Unresolved::Gap));
             }
             Err(Refusal::InBand(diag)) => return Err(ReadFault::Witness(diag)),
@@ -1447,20 +1447,6 @@ impl<T: Decide> Tie<T> {
 
 /// The parting's reading, and a charge tie's jet ([`Tie::descend`]).
 const TANGENT_SECTOR_ORDER2: geom_brep::EntersRead = geom_brep::EntersRead::SectorOrder2;
-
-/// Whether the classifier's escalation is the gap: a point margin it
-/// read between the zero band and the escalation band, or an enclosure
-/// it found wholly inside one of those slivers
-/// ([`Indeterminate::terminal_sliver`]), which no smaller reading of the
-/// same term decides either. A poisoned margin, and an enclosure that
-/// straddles the zero band, are not the gap.
-fn in_one_gap(diag: Indeterminate) -> bool {
-    match diag.margin.kind() {
-        geom_core::MarginKind::Value => true,
-        geom_core::MarginKind::Enclosure => diag.terminal_sliver,
-        geom_core::MarginKind::Invalid => false,
-    }
-}
 
 /// **A sector's bounds' curves and its face's carrier**
 /// (`boolean::sectors::BoolSector::carried`).

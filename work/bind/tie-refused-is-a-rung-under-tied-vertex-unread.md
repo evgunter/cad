@@ -2,8 +2,9 @@
 id: tie-refused-is-a-rung-under-tied-vertex-unread
 kind: issue
 title: pncad: topo::TieRefused, TiedVertexUnread's cause, is a payload rung on no curated list and has no Python word
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -29,8 +30,6 @@ As `WedgeCheck`'s row says for its rung: add `TieRefused` to the
 prelude's validation `pub use`, extend the carried-payloads row, and
 give `ValidationError.findings` a word for the cause.
 
-`ValidationError::TiedFacesUnparted { cause: TiedFacesRefused }`
-(`crates/topo/src/tied_faces.rs`) is a second rung of the same kind: `Cross`
-(two faces pass through each other at a vertex; a defect) or `Narrow` (they
-stand within the tolerance of each other there; move them apart). Its
-disposition cites this row.
+## Closed (2026-12-24, tracker clean-up): merged into `payload-rungs-behind-struct-payloads`
+
+The finding is carried in `payload-rungs-behind-struct-payloads` under "Merged from"; one lane would do both.
