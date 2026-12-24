@@ -1341,6 +1341,8 @@ BOUND_AS = {
     "Moved": "Doc.take_over",
     "Answered": "Doc.take_over",
     "Taken": "Doc.take_over",
+    # A sweep's motion, a path or a screw: each has its own constructor.
+    "SweepMotion": "Node.screw_sweep",
     # A loft's later section: `Node.loft`'s `then` entries, a profile
     # and its `StationMove`s.
     "LoftSection": "Node.loft",
@@ -3099,6 +3101,9 @@ NOT_BOUND = {
     "BooleanResult": INTERIOR,
     "BooleanResultKind": INTERIOR,
     "BooleanValue": INTERIOR,
+    # A path node's value, its chain and each leg's piece: Python reads
+    # the body that a sweep along it, or around with it, makes.
+    "PathValue": INTERIOR,
     # The instantiation seam's bookkeeping. `Route` is what a carried
     # row says it came by, which Python reads as `of` and `via` without
     # holding the type. `CarriedFindings` is the evaluation VALUE

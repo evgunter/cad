@@ -426,7 +426,8 @@ impl Formula {
 /// is how two slots share one; a [`Formula`]; or a value, written
 /// (`WrittenLength`, `WrittenAngle`, which keep their unit) or bare (a
 /// `Length` or an `Angle` in the canonical unit, a `float` as a
-/// dimensionless number, an `int` as a count). A value or a formula
+/// dimensionless number, an `int` as a count, or as a number at a slot
+/// that reads one). A value or a formula
 /// mints the slot's own anonymous variable at the edit door; a `Var`
 /// is the variable itself.
 #[derive(FromPyObject)]
@@ -466,6 +467,13 @@ impl SlotArg {
             }
             Self::Length(l) => literal(py, l.0.meters(), d::Dimension::Length),
             Self::Angle(a) => literal(py, a.0.radians(), d::Dimension::Angle),
+            // A whole number at a slot that reads a number is that number
+            // (`turns=5`), as the stub's `float` says. One a float does not
+            // hold exactly stays a count, which such a slot refuses.
+            #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+            Self::Count(n) if dim == d::Dimension::Scalar && (*n as f64) as i64 == *n => {
+                literal(py, *n as f64, d::Dimension::Scalar)
+            }
             Self::Count(n) => Ok(d::Formula::count(*n)),
             Self::Scalar(x) => literal(py, *x, d::Dimension::Scalar),
         }

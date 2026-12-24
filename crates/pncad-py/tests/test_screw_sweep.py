@@ -99,6 +99,8 @@ class TestScrewSweep(unittest.TestCase):
     def test_the_climb_and_the_turns_are_edited_by_name(self):
         doc = Doc()
         body = spring(doc)
+        doc.apply(DocEdit.set_param(body, "turns", 2))
+        self.assertHolds(doc, body, 2 * math.tau * 5)
         doc.apply(DocEdit.set_param(body, "turns", 0.5))
         doc.apply(DocEdit.set_param(body, "climb", -3 * mm))
         self.assertHolds(doc, body, 0.5 * math.tau * 5)
@@ -134,7 +136,7 @@ class TestScrewSweep(unittest.TestCase):
         ):
             with self.assertRaises(EditError) as refused:
                 doc.insert(Node.screw_sweep(section, stance, 1 * mm, 1))
-            self.assertEqual(refused.exception.kind, "slot_var_kind")
+            self.assertEqual(refused.exception.variant, "slot_var_kind")
 
     def test_climb_is_a_length_and_turns_a_number(self):
         for climb, turns in ((2.0, 1.0), (2 * mm, 1 * mm)):
