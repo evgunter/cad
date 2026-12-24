@@ -45,7 +45,7 @@ use geom_core::{ArcSweep, Dual64, Tol};
 use crate::fixture::{self, len, len2};
 
 /// The admission a conic's bisected root is stored by.
-const ADMITTED: &str = geom_brep::StoredRootRead::ConicOn.key();
+const ADMITTED: geom_core::Predicate = geom_brep::StoredRootRead::ConicOn.erased();
 
 /// The tube's radius.
 const R: f64 = 0.5;

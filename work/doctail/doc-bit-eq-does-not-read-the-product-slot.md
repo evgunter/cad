@@ -2,7 +2,8 @@
 id: doc-bit-eq-does-not-read-the-product-slot
 kind: issue
 title: Doc::bit_eq, the replay-identity comparator, answers equal for two documents that differ only in their product slot
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-12-23
 priority: P3
 cost: E
@@ -19,3 +20,9 @@ What it costs: every test that says "one undo puts the document back" or "replay
 ## What it wants
 
 `self.product == other.product` in the comparison, and the struct destructured there, so that a field added later has to say how it compares, as `FreeVar::bit_eq` beside it does. Then the tests that go red are looked at one by one: each was passing over a difference. `common::same_document` (`crates/viewer/tests/common/mod.rs`) goes with it.
+
+## Closed
+
+`Doc::bit_eq` destructures `Self` and compares the product slot, so a
+new field cannot fall outside it. The viewer suites' `same_document`,
+which compared the slot beside it, is gone.
