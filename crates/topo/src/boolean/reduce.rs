@@ -1264,11 +1264,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     y,
                     x_is,
                     x.proven_edge(edge_key),
-                    u,
-                    v,
                     face,
-                    pu,
-                    pv,
                     declared,
                     contacts,
                     band,
@@ -2525,7 +2521,7 @@ pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     .ok_or(BooleanError::ClassificationInvariant {
                         what: "a deferred edge's fragment vanished",
                     })?;
-            let ((u, pu), (v, pv)) = edge_ends(x, fragment)?;
+            let (_, (v, _)) = edge_ends(x, fragment)?;
             if let Some(tr) = trace.as_deref_mut() {
                 tr.examine((fragment, d.face));
             }
@@ -2534,11 +2530,7 @@ pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 y,
                 d.x_is,
                 x.proven_edge(fragment),
-                u,
-                v,
                 d.face,
-                pu,
-                pv,
                 declared,
                 contacts,
                 band,
@@ -3731,11 +3723,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     y: &mut Body<T>,
     x_is: Operand,
     view: crate::live::EdgeView<'_, T>,
-    u: VertexKey,
-    v: VertexKey,
     face: FaceKey,
-    pu: Point3<T>,
-    pv: Point3<T>,
     declared: &super::GluedPairs<T>,
     contacts: &mut ContactAcc,
     band: Band,
@@ -3743,6 +3731,10 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ) -> Result<CurvedEvent<T>, BooleanError> {
     use geom_brep::curve_face::end_root::SpanEnd;
     let (edge_key, edge) = (view.key(), view.record());
+    // `u` is at the span's start and `v` at its end: an edge's carrier runs
+    // from its first vertex to its second ([`crate::entity::Edge`]).
+    let ((u, pu), (v, pv)) = edge_ends(x, edge_key)?;
+    let [first, last] = [(SpanEnd::Start, pu), (SpanEnd::End, pv)];
     let surface = y.proven_face(face).expect_described().clone();
     let pierce_unread = |trim| BooleanError::CurvedPierceUnsupported {
         operand: x_is,
@@ -4277,12 +4269,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         (Sign::Zero, Sign::Positive | Sign::Negative)
         | (Sign::Positive | Sign::Negative, Sign::Zero) => {
             let (t0, t1) = curve.params();
-            // `u` is at the span's start and `v` at its end.
-            let at = if s1 == Sign::Zero {
-                (SpanEnd::Start, pu)
-            } else {
-                (SpanEnd::End, pv)
-            };
+            let at = if s1 == Sign::Zero { first } else { last };
             let window = junction_window(
                 (x, x_is, edge_key, edge),
                 (y, face),
@@ -4440,7 +4427,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     band,
                 )
             };
-            let (wu, wv) = (window((SpanEnd::Start, pu))?, window((SpanEnd::End, pv))?);
+            let (wu, wv) = (window(first)?, window(last)?);
             let span = (wu.map_or(t0, |w| w.at), wv.map_or(t1, |w| w.at));
             let crossed = |(a, b): (T, T)| {
                 wall_crossing(
@@ -8641,7 +8628,6 @@ mod declaration_order_rows {
         Operand,
     };
     use crate::contact::GlueClass;
-    use crate::entity::VertexKey;
     use crate::test_support::finished;
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, prism_z};
     use geom_core::{Band, Point3, Tol};
@@ -8712,10 +8698,6 @@ mod declaration_order_rows {
         let prism = prism_z::<f64>(&profile, z0, z0 + 0.5, tol);
         let x = prism.body;
         let (u, v) = (prism.bottom[3], prism.bottom[0]);
-        let pt = |k: VertexKey| {
-            *x.get_point(x.get_vertex(k).expect("a live vertex").point)
-                .expect("a live point")
-        };
         let (edge_key, _) = x
             .edges()
             .find(|&(k, _)| {
@@ -8724,7 +8706,6 @@ mod declaration_order_rows {
             })
             .map(|(k, e)| (k, e.clone()))
             .expect("the bottom edge");
-        let (a, c) = crate::query::edge_ends(&x, edge_key);
         let mut y: crate::body::Body<f64> = crate::body::Body::new();
         let wall = cyl_wall_sheet(
             &mut y,
@@ -8754,11 +8735,7 @@ mod declaration_order_rows {
             &mut y,
             Operand::A,
             x.proven_edge(edge_key),
-            a,
-            c,
             wall,
-            pt(a),
-            pt(c),
             &declared,
             &mut acc,
             b,
@@ -8949,22 +8926,13 @@ mod declaration_order_rows {
             if !matches!(c.carrier(), geom::Curve3::Circle(..)) {
                 continue;
             }
-            let (a, c) = crate::query::edge_ends(&x, edge_key);
-            let pt = |k: VertexKey| {
-                *x.get_point(x.get_vertex(k).expect("a live vertex").point)
-                    .expect("a live point")
-            };
             let mut acc = ContactAcc::default();
             out.push(curved_face_arm(
                 &x,
                 &mut y,
                 Operand::A,
                 x.proven_edge(edge_key),
-                a,
-                c,
                 yw,
-                pt(a),
-                pt(c),
                 &declared,
                 &mut acc,
                 b,
@@ -9152,11 +9120,6 @@ mod declaration_order_rows {
             })
             .map(|(k, e)| (k, e.clone()))
             .expect("the sheet's top parallel");
-        let (a, c) = crate::query::edge_ends(&x, edge_key);
-        let pt = |k: VertexKey| {
-            *x.get_point(x.get_vertex(k).expect("a live vertex").point)
-                .expect("a live point")
-        };
         let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let mut acc = ContactAcc::default();
         let got = curved_face_arm(
@@ -9164,11 +9127,7 @@ mod declaration_order_rows {
             &mut y,
             Operand::A,
             x.proven_edge(edge_key),
-            a,
-            c,
             yw,
-            pt(a),
-            pt(c),
             &declared,
             &mut acc,
             b,
@@ -10393,9 +10352,7 @@ mod spline_face_rows {
     //! where the boundary leaves a span undecided
     //! ([`super::spline_interior`]); then on a twisted spline sheet whose
     //! trim lies on its chart, where it is read.
-    use super::{
-        ContactAcc, CurvedEvent, LyingIn, curved_face_arm, edge_ends, read_lying_in, twin_edge,
-    };
+    use super::{ContactAcc, CurvedEvent, LyingIn, curved_face_arm, read_lying_in, twin_edge};
     use crate::body::Body;
     use crate::boolean::{BooleanError, Glue, GluedPairs, Operand};
     use crate::entity::{EdgeKey, FaceKey};
@@ -10462,18 +10419,13 @@ mod spline_face_rows {
         face: FaceKey,
         acc: &mut ContactAcc,
     ) -> Result<CurvedEvent<f64>, BooleanError> {
-        let ((u, pu), (v, pv)) = edge_ends(x, ek).unwrap();
         let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         curved_face_arm(
             x,
             y,
             Operand::A,
             x.proven_edge(ek),
-            u,
-            v,
             face,
-            pu,
-            pv,
             &declared,
             acc,
             band(),
