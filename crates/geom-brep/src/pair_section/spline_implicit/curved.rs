@@ -38,7 +38,7 @@ use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_lo, max_bound};
 use geom_core::k_stats::{decide, decide_magnitude};
 use geom_core::spline::TensorCoeffs;
-use geom_core::spline::compose::patch::PatchSpans;
+use geom_core::spline::compose::patch::{PatchComposite, PatchSpans, canonical_patch_composite};
 use geom_core::{Band, Bounds, Ends, Interval, Margin, Vec3};
 
 use super::super::{ChartReach, Components, PairSection};
@@ -46,7 +46,7 @@ use super::sweep::{self, Declined, Sweep};
 use super::{Bracketed, Hull, SplineImplicitPose, contact_reach, door_on, hull_verdict, listed};
 use crate::intersect::SectionError;
 use crate::ssi::ImplicitSection;
-use crate::ssi::residual::{Form, ImplicitForm};
+use crate::ssi::residual::ImplicitForm;
 
 geom_core::decisions! {
     /// How a spline wall's net stands to a curved partner.
@@ -244,34 +244,14 @@ pub(super) fn hull(
             &[],
         )
     };
-    let (gx, gy, gz) = (channel(0), channel(1), channel(2));
-    let gw = PatchSpans::decompose(
+    let points = [channel(0), channel(1), channel(2)];
+    let weight = PatchSpans::decompose(
         &TensorCoeffs::from_fn(ku, kv, |i, j| Interval::point(weights[i * nv + j])),
         &[],
         &[],
     );
-    let w2 = gw.mul(&gw);
-    let radial = gx.mul(&gx).add(&gy.mul(&gy));
-    let (num, den) = match form.form() {
-        Form::Plane => (gz, gw),
-        Form::Cylinder { radius } => (radial.sub(&w2.scale(radius.sqr())), w2),
-        Form::Cone { sin, cos } => (
-            radial.scale(cos.sqr()).sub(&gz.mul(&gz).scale(sin.sqr())),
-            w2,
-        ),
-        Form::Sphere { radius } => (radial.add(&gz.mul(&gz)).sub(&w2.scale(radius.sqr())), w2),
-        // As the patch composite associates it
-        // (`geom_core::spline::compose::patch::canonical_patch_composite`):
-        // `A² + 4R²·W²·(Z² − r²W²)`, `A = |G|² − (R² + r²)·W²`, the same
-        // polynomial with no term of size `R⁴`.
-        Form::Torus { major, minor } => {
-            let z2 = gz.mul(&gz);
-            let a = radial.add(&z2).sub(&w2.scale(major.sqr() + minor.sqr()));
-            let tube = z2.sub(&w2.scale(minor.sqr()));
-            let four = Interval::point(4.0) * major.sqr();
-            (a.mul(&a).add(&w2.mul(&tube).scale(four)), w2.mul(&w2))
-        }
-    };
+    let PatchComposite { num, den } =
+        canonical_patch_composite(&points, &weight, &form.form().canonical());
     let (nu, nvc) = num.cell_counts();
     let mut values = Vec::with_capacity(nu * nvc);
     for su in 0..nu {

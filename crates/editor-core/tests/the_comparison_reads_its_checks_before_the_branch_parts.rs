@@ -8,7 +8,7 @@ use editor_core::resolve::{
     compare,
 };
 use geom_core::Sign;
-use geom_core::k_stats::CandidateRead::{self, Clear, Stands};
+use geom_core::k_stats::CandidateRead::{self, Clear, Stands, Unread};
 use geom_core::k_stats::{Mark, MarkItem, QuerySite, Role, SearchSite, Verdict};
 
 const QUERY: QuerySite = QuerySite::new("hand_query", "the faces whose boxes meet a face's");
@@ -405,7 +405,7 @@ fn searched(n: usize, standing: &[[u32; 2]]) -> Record {
     let mut marks = vec![mark(0, MarkItem::Searched)];
     let mut verdicts = Vec::new();
     for &pair in standing {
-        marks.push(mark(verdicts.len(), MarkItem::Stands(pair)));
+        marks.push(mark(verdicts.len(), MarkItem::Named(Stands, pair)));
         verdicts.extend(vec![choice(Asked::A, true); n]);
         marks.push(mark(verdicts.len(), MarkItem::Closed));
     }
@@ -486,6 +486,38 @@ fn a_candidate_that_stands_in_one_run_alone_turned() {
     assert_eq!(c.branch, stood(p, Stands, Clear, 1), "the other run ended");
 }
 
+/// **A candidate the new run left unread is no turn, and no parting**: it
+/// is the first difference, and what it says is that the new run did not
+/// decide. One the old run alone left unread the new one answered, so it
+/// turned; one unread in both runs is no difference.
+#[test]
+fn a_candidate_left_unread_is_a_turn_only_where_the_new_run_answers_it() {
+    let p = [0, 3];
+    let unread = || {
+        let (verdicts, mut marks) = searched(1, &[p]);
+        for m in &mut marks {
+            if m.candidate().is_some() {
+                m.item = MarkItem::Named(Unread, p);
+            }
+        }
+        (verdicts, marks)
+    };
+    let (clear, stands) = (searched(1, &[]), searched(1, &[p]));
+    for (old, new, from, to) in [
+        (&clear, &unread(), Clear, Unread),
+        (&stands, &unread(), Stands, Unread),
+        (&unread(), &clear, Unread, Clear),
+        (&unread(), &stands, Unread, Stands),
+    ] {
+        let c = compared(old, new);
+        assert_eq!(c.branch, stood(p, from, to, 1));
+        let answered = to != Unread;
+        assert_eq!((c.turned(), c.unread()), (answered, !answered), "{c:?}");
+        assert_eq!(c.parted(), None, "{c:?}");
+    }
+    assert_eq!(compared(&unread(), &unread()).branch, FirstTurn::Agree);
+}
+
 /// **A parting inside a candidate both runs hold is a parting**, and not
 /// the next candidate's turn: one run read the first candidate with one
 /// verdict fewer, so it closes the candidate where the other decides on.
@@ -495,6 +527,35 @@ fn a_candidate_that_stands_in_one_run_alone_turned() {
 fn a_parting_inside_a_standing_candidate_is_not_the_next_ones_turn() {
     let (p, q) = ([0, 3], [0, 5]);
     let c = compared(&searched(1, &[p, q]), &searched(2, &[p, q]));
+    assert_eq!(c.branch, FirstTurn::Parted(Parting::Step { step: 3 }));
+}
+
+/// **A probe that ran longer in one run is no turn of the next candidate**:
+/// the solids' search probes a pair its gate leaves (`topo::census`'s
+/// `backstop_instance_containment`) and takes its decisions inside that
+/// pair, so the shorter probe closes the pair where the longer decides on.
+/// Red with the close put before the probe: the next pair's name, which
+/// stands in both runs, would stand against the longer probe's verdict.
+#[test]
+fn a_longer_probe_of_one_pair_is_not_the_next_ones_turn() {
+    let run = |probe: &[Asked]| -> Record {
+        let mark = |before, item| Mark {
+            site: SEARCH.site(),
+            ..candidate(before, item, Role::Choice)
+        };
+        let mut verdicts: Vec<_> = probe.iter().map(|&p| choice(p, true)).collect();
+        let n = verdicts.len();
+        verdicts.push(choice(Asked::J, true));
+        let marks = vec![
+            mark(0, MarkItem::Searched),
+            mark(0, MarkItem::Named(Stands, [0, 1])),
+            mark(n, MarkItem::Closed),
+            mark(n, MarkItem::Named(Stands, [0, 2])),
+            mark(n + 1, MarkItem::Closed),
+        ];
+        (verdicts, marks)
+    };
+    let c = compared(&run(&[Asked::A, Asked::B]), &run(&[Asked::A]));
     assert_eq!(c.branch, FirstTurn::Parted(Parting::Step { step: 3 }));
 }
 
@@ -527,35 +588,4 @@ fn a_checks_candidate_behind_an_earlier_difference_parts() {
     let c = compared(&early, &late);
     assert_eq!(c.branch, FirstTurn::Agree);
     assert_eq!(c.checks, FirstTurn::Parted(Parting::Step { step: 1 }));
-}
-
-/// SECOND READ of PR 10267: the solids' search probes a pair after it is
-/// closed (`census::backstop_instance_containment`), so two runs that differ
-/// in how many decisions the probe of `[0, 1]` takes differ between two
-/// candidates. The next pair stands in both, and neither run's answer to it
-/// turned.
-#[test]
-fn a_parting_after_a_candidates_close_is_not_the_next_ones_turn() {
-    const SEARCH: SearchSite = SearchSite::new("hand_search", "the solids whose extents meet");
-    let mark = |before, item| Mark {
-        before,
-        site: SEARCH.site(),
-        item,
-        role: Role::Choice,
-    };
-    let run = |probe: &[Asked]| -> Record {
-        let mut verdicts: Vec<_> = probe.iter().map(|&p| choice(p, true)).collect();
-        let n = verdicts.len();
-        verdicts.push(choice(Asked::J, true));
-        let marks = vec![
-            mark(0, MarkItem::Searched),
-            mark(0, MarkItem::Stands([0, 1])),
-            mark(0, MarkItem::Closed),
-            mark(n, MarkItem::Stands([0, 2])),
-            mark(n + 1, MarkItem::Closed),
-        ];
-        (verdicts, marks)
-    };
-    let c = compared(&run(&[Asked::A, Asked::B]), &run(&[Asked::A]));
-    assert!(!c.turned(), "[0, 2] stands in both runs: {:?}", c.branch);
 }

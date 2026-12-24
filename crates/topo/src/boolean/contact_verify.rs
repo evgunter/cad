@@ -123,6 +123,14 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
         Ok(PairVerdict::One(_)) => ruled(RestRow::SensesAligned, None),
         Ok(PairVerdict::Apart(decided)) => ruled(RestRow::TwoCarriers, Some(decided)),
         Ok(PairVerdict::TwoKinds) => ruled(RestRow::TwoCarriers, None),
+        // Neither says the two do not rest: two faces on two patches of
+        // one surface that overlap in part have no one record.
+        Ok(PairVerdict::NoOneRecord(_) | PairVerdict::NetsUndecided(_)) => {
+            Err(ContactRefusal::NotCertifiable {
+                what: "two spline faces are not decided on one surface",
+                reach: crate::contact::ContactReach::NoLane,
+            })
+        }
         Err(CarrierEqError::Escalated { diag, .. }) => Err(ContactRefusal::Escalated { diag }),
         Err(CarrierEqError::Undecided { coincidence, .. }) => Err(ContactRefusal::Escalated {
             diag: coincidence.reported(),
