@@ -1,0 +1,660 @@
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+2 27 head REFUSED step import: entity #30: the file's statements miss each other by 0.6959129486321253 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+2 34 head REFUSED step import: entity #28: the file's statements miss each other by 3.8837449897095e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+2 50 head REFUSED step import: entity #30: the file's statements miss each other by 1.2781005873695035e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+2 151 head REFUSED step import: entity #29: the file's statements miss each other by 5.576132635685019e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+5 5 head REFUSED step import: entity #27: the file's statements miss each other by 0.1853427330171879 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+SOLID
+5 9 head REFUSED step import: entity #30: the file's statements miss each other by 0.17137272679294285 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+5 13 head REFUSED step import: entity #27: the file's statements miss each other by 0.22013914378309662 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+5 11 head REFUSED step import: entity #30: the file's statements miss each other by 1.1072535967661144e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+5 12 head REFUSED step import: entity #30: the file's statements miss each other by 0.13499746748895397 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+5 16 head REFUSED step import: entity #28: the file's statements miss each other by 0.33608669871194474 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+5 17 head REFUSED step import: entity #29: the file's statements miss each other by 0.19519838601044776 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+5 27 head REFUSED step import: entity #30: the file's statements miss each other by 0.2980908330851972 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base REFUSED step import: entity #30: the file's statements miss each other by 0.2967631328535443 m (step_import::Reading::EdgeOnDescription), past the band it is re
+SOLID
+SOLID
+5 25 head REFUSED step import: entity #29: the file's statements miss each other by 1.2733130892018728e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+SOLID
+5 34 head REFUSED step import: entity #28: the file's statements miss each other by 4.29094383674722e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base REFUSED step import: entity #28: the file's statements miss each other by 0.22739825726772933 m (step_import::Reading::EdgeOnDescription), past the band it is r
+5 30 head REFUSED step import: entity #27: the file's statements miss each other by 0.16817493362277278 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+5 39 head REFUSED step import: entity #26: the file's statements miss each other by 0.21988647747430082 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+5 40 head REFUSED step import: entity #30: the file's statements miss each other by 1.444592962996319e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+5 41 head REFUSED step import: entity #29: the file's statements miss each other by 0.24478663013038 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+5 44 head REFUSED step import: entity #29: the file's statements miss each other by 1.0694848811187595e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+5 45 head REFUSED step import: entity #27: the file's statements miss each other by 0.1857347409034874 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+5 50 head REFUSED step import: entity #30: the file's statements miss each other by 0.3263711374261003 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base REFUSED step import: entity #30: the file's statements miss each other by 0.32575087820754184 m (step_import::Reading::EdgeOnDescription), past the band it is r
+SOLID
+5 48 head REFUSED step import: entity #28: the file's statements miss each other by 0.17359465009103392 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+5 53 head REFUSED step import: entity #26: the file's statements miss each other by 0.34368176757566765 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base REFUSED step import: entity #26: the file's statements miss each other by 0.19344001852646384 m (step_import::Reading::EdgeOnDescription), past the band it is r
+SOLID
+SOLID
+5 55 head REFUSED step import: entity #24: the file's statements miss each other by 1.2861944174148497e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+SOLID
+5 61 head REFUSED step import: entity #30: the file's statements miss each other by 0.18868226819890846 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base REFUSED step import: entity #30: the file's statements miss each other by 0.18800663515376534 m (step_import::Reading::EdgeOnDescription), past the band it is r
+SOLID
+5 63 head REFUSED step import: entity #30: the file's statements miss each other by 0.17466467186651283 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base REFUSED step import: entity #30: the file's statements miss each other by 0.04503820822885904 m (step_import::Reading::EdgeOnDescription), past the band it is r
+5 60 head REFUSED step import: entity #27: the file's statements miss each other by 0.2003232914153111 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+5 59 head REFUSED step import: entity #26: the file's statements miss each other by 1.0587424827328513e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+5 62 head REFUSED step import: entity #25: the file's statements miss each other by 1.0050010569462666e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+5 64 head REFUSED step import: entity #30: the file's statements miss each other by 0.2953379786111093 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+5 72 head REFUSED step import: entity #24: the file's statements miss each other by 4.274018765613776e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+SOLID
+5 78 head REFUSED step import: entity #26: the file's statements miss each other by 1.0173351229291915e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+5 76 head REFUSED step import: entity #28: the file's statements miss each other by 0.19283736060612056 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+SOLID
+5 80 head REFUSED step import: entity #27: the file's statements miss each other by 1.901083518870015e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+5 81 head REFUSED step import: entity #30: the file's statements miss each other by 0.2189423922283541 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+5 84 head REFUSED step import: entity #27: the file's statements miss each other by 0.18351435480644085 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+5 83 head REFUSED step import: entity #30: the file's statements miss each other by 1.5082812902574797e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+SOLID
+5 88 head REFUSED step import: entity #29: the file's statements miss each other by 0.1205228880158869 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+5 92 head REFUSED step import: entity #29: the file's statements miss each other by 0.27359563345343385 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+5 93 head REFUSED step import: entity #30: the file's statements miss each other by 0.1621686758838476 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+5 98 head REFUSED step import: entity #28: the file's statements miss each other by 0.17366559167422935 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+5 99 head REFUSED step import: entity #29: the file's statements miss each other by 0.21843479929605325 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+SOLID
+5 103 head REFUSED step import: entity #30: the file's statements miss each other by 0.30199728782105584 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+5 106 head REFUSED step import: entity #30: the file's statements miss each other by 0.22643097267031737 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+5 110 head REFUSED step import: entity #29: the file's statements miss each other by 0.26581852945094153 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+5 120 head REFUSED step import: entity #26: the file's statements miss each other by 1.3017631827250429e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+5 122 head REFUSED step import: entity #26: the file's statements miss each other by 2.467383371177945e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+5 125 head REFUSED step import: entity #26: the file's statements miss each other by 1.3799399007981054e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+5 133 head REFUSED step import: entity #30: the file's statements miss each other by 0.15446921050334272 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base REFUSED step import: entity #30: the file's statements miss each other by 0.16196352997229846 m (step_import::Reading::EdgeOnDescription), past the band it is r
+5 131 head REFUSED step import: entity #28: the file's statements miss each other by 1.9079481947222173e-5 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+5 130 head REFUSED step import: entity #29: the file's statements miss each other by 0.28204331018165274 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+SOLID
+5 134 head REFUSED step import: entity #30: the file's statements miss each other by 1.3564293519376184e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+5 136 head REFUSED step import: entity #29: the file's statements miss each other by 0.21598265713495743 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+5 138 head REFUSED step import: entity #26: the file's statements miss each other by 0.18734586592300334 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+5 144 head REFUSED step import: entity #30: the file's statements miss each other by 0.22461654092509406 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base REFUSED step import: entity #30: the file's statements miss each other by 1.9848873685781263 m (step_import::Reading::EdgeOnDescription), past the band it is re
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+5 148 head REFUSED step import: entity #29: the file's statements miss each other by 0.15553380220164384 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+5 153 head REFUSED step import: edge #30: an edge whose printed curve's distance from the curve built for it is not settled: 2.5853848228853584e-8 m is seen, and only 8.296400758919099e-1 m certified, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that would: the certified distanc | base REFUSED step import: entity #30: the file's statements miss each other by 0.1500559001927045 m (step_import::Reading::EdgeOnDescription), past the band it is re
+5 151 head REFUSED step import: entity #29: the file's statements miss each other by 1.2058135728760776e-5 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+5 152 head REFUSED step import: entity #29: the file's statements miss each other by 0.24488758017928117 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+5 156 head REFUSED step import: entity #30: the file's statements miss each other by 0.23729608848416595 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base REFUSED step import: entity #30: the file's statements miss each other by 0.03770653124451005 m (step_import::Reading::EdgeOnDescription), past the band it is r
+SOLID
+SOLID
+SOLID
+5 157 head REFUSED step import: entity #30: the file's statements miss each other by 0.20431425611758836 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+5 163 head REFUSED step import: entity #30: the file's statements miss each other by 0.2533796370378739 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base REFUSED step import: entity #30: the file's statements miss each other by 0.15163819446131444 m (step_import::Reading::EdgeOnDescription), past the band it is r
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+5 172 head REFUSED step import: entity #28: the file's statements miss each other by 0.23671073007812155 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base REFUSED step import: entity #28: the file's statements miss each other by 0.23570868846251128 m (step_import::Reading::EdgeOnDescription), past the band it is r
+SOLID
+SOLID
+5 171 head REFUSED step import: entity #29: the file's statements miss each other by 0.2298179632175895 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+5 175 head REFUSED step import: entity #30: the file's statements miss each other by 1.5091933399993582e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+5 181 head REFUSED step import: entity #24: the file's statements miss each other by 9.14204794944215e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+5 184 head REFUSED step import: entity #27: the file's statements miss each other by 4.551657044943743e-5 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+5 186 head REFUSED step import: entity #28: the file's statements miss each other by 0.23141310607576882 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+5 193 head REFUSED step import: entity #30: the file's statements miss each other by 0.26192690958743625 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base REFUSED step import: entity #30: the file's statements miss each other by 0.20440885070809472 m (step_import::Reading::EdgeOnDescription), past the band it is r
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+5 195 head REFUSED step import: entity #29: the file's statements miss each other by 0.15726288829318796 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+5 199 head REFUSED step import: entity #28: the file's statements miss each other by 1.4683499409383589e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+SOLID
+5 205 head REFUSED step import: entity #29: the file's statements miss each other by 0.19469743453983512 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+5 204 head REFUSED step import: entity #29: the file's statements miss each other by 1.0974822592419766e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+SOLID
+5 212 head REFUSED step import: entity #29: the file's statements miss each other by 0.2041249453499107 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID
+SOLID
+SOLID
+5 216 head REFUSED step import: entity #26: the file's statements miss each other by 1.0517873540497883e-6 m (step_import::Reading::EdgeOnDescription), in the band it is read at (its declared coincidence distance ε_in = 1e-6 m), where whether they agree is undecided | base SOLID
+SOLID
+SOLID
+SOLID
+5 219 head REFUSED step import: entity #28: the file's statements miss each other by 0.23741055242785622 m (step_import::Reading::EdgeOnDescription), past the band it is read at (its declared coincidence distance ε_in = 1e-6 m) | base SOLID

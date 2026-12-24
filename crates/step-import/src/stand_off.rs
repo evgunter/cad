@@ -412,7 +412,7 @@ fn nearer(built: &Curve3<f64>, p: Point3<f64>, [x, y]: [f64; 2]) -> f64 {
 /// `p`'s foot on `built`, searched over the whole of it: on a spline, from
 /// the projection's own seeds and from each end, since a closed one's two
 /// ends are one point and a search from either never crosses it.
-fn foot_on(built: &Curve3<f64>, p: Point3<f64>, near: f64) -> f64 {
+pub(crate) fn foot_on(built: &Curve3<f64>, p: Point3<f64>, near: f64) -> f64 {
     let Curve3::Nurbs(n) = built else {
         return foot_from(built, p, built.param_near(p, near).unwrap_or(near));
     };
@@ -471,7 +471,7 @@ fn beside(built: &Curve3<f64>, near: f64, foot: f64) -> f64 {
 
 /// `p`'s foot on `built` by Newton from `seed`, held to a spline's domain:
 /// the nearest iterate.
-fn foot_from(built: &Curve3<f64>, p: Point3<f64>, seed: f64) -> f64 {
+pub(crate) fn foot_from(built: &Curve3<f64>, p: Point3<f64>, seed: f64) -> f64 {
     let held = |t: f64| match built {
         Curve3::Nurbs(n) => clamped(n, t),
         _ => t,
