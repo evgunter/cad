@@ -25,9 +25,10 @@
 //!
 //! **What the spare costs.** A piece beside a cut has only the spare to be
 //! read clear in, and is as short as it; and a point's own clearance is a
-//! walk down to pieces the zero band long ([`Span::clear_by`]). So a place
+//! walk down to pieces the zero band long ([`point_clear`]). So a place
 //! where the spans stand past the escalation by less than the zero band and
-//! a sixteenth of the escalation may read as not apart. So may two that run that near each other for long: a piece as long as `h`
+//! a sixteenth of the escalation may read as not apart. So may two that run
+//! that near each other for long: a piece as long as `h`
 //! curving at `κ` clears by no less than about `κh²/8`, and the walk ends at
 //! its budget ([`geom_core::bisect::PIECE_BUDGET`]).
 //!
@@ -69,7 +70,8 @@ geom_core::decisions! {
 }
 
 /// How far past the escalation a cut reads clear, in escalations: what the
-/// pieces beside it have to be read clear in (module docs).
+/// pieces beside it have to be read clear in (module docs). A piece is cut
+/// down to a quarter of it.
 const SPARE: geom_core::Lit = geom_core::lit!(0.0625);
 
 /// **Whether `a` and `b` stand more than the band's escalation apart but
@@ -104,7 +106,11 @@ fn past_ends<T: geom::StoresFoot>(
 ) -> bool {
     let (t0, t1) = a.params();
     let spare = band.escalate_width().at::<T>() * T::lit(SPARE);
-    let clear = |t: T, by: T| b.clear_by(a.carrier().eval(t), by, band);
+    let floor = spare * T::from_f64(0.25);
+    let clear = |t: T, by: T| {
+        let q = a.carrier().eval(t);
+        point_clear(b, q, by, band)
+    };
     let bare = |(t, shared): (T, bool)| !shared && !clear(t, T::zero());
     if [t0, t1].into_iter().zip(shared).any(bare) {
         return false;
@@ -136,9 +142,7 @@ fn past_ends<T: geom::StoresFoot>(
             {
                 Step::Settled
             }
-            (None, [false, false]) if halves(piece.reach, spare * T::from_f64(0.25)) => {
-                cut(geom::mid_param(l, r))
-            }
+            (None, [false, false]) if halves(piece.reach, floor) => cut(geom::mid_param(l, r)),
             (None, _) => Step::Stop(()),
         }
     });
@@ -158,9 +162,9 @@ struct Piece<T: geom::StoresFoot> {
 enum Bend<T: geom::StoresFoot> {
     /// On a circle or an ellipse: `C″` at the middle, how far `C″` may turn
     /// from it on the piece, and `h²/8` for a piece of parameter length
-    /// `h`. `C‴ = −C′` on both, no longer than the greatest speed there, so the turn is
-    /// at most the piece's reach. A height whose second derivative is at
-    /// most `m` falls at most `m·h²/8` under its chord's.
+    /// `h`. `C‴ = −C′` on both, no longer than the greatest speed on the
+    /// piece, so the turn is at most the piece's reach. A height whose second
+    /// derivative is at most `m` falls at most `m·h²/8` under its chord's.
     Turning { along: Vec3<T>, turn: T, over: T },
     /// On any other carrier: `κ·ℓ²/8`, over a run of length `ℓ` curving at
     /// most `κ`.
@@ -180,7 +184,7 @@ impl<T: geom::StoresFoot> Bend<T> {
 impl<T: geom::StoresFoot> Piece<T> {
     fn new(span: &Span<'_, T>, (l, r): (T, T)) -> Self {
         let carrier = span.carrier();
-        let reach = reach(geom::carrier_speed::speed_range(carrier).1, (l, r));
+        let reach = stretch(span, (l, r));
         let middle = geom::mid_param(l, r);
         let bend = match carrier.kind() {
             CurveKind::Circle | CurveKind::Ellipse => Bend::Turning {
@@ -217,50 +221,83 @@ impl<T: geom::StoresFoot> Piece<T> {
         p.min(q) - self.bend.fall(up) - other.bend.fall(-up)
     }
 
+    /// The most metres `self` stands to one side or the other of `other`
+    /// across a slab run along the chord of `along` in the plane of normal
+    /// `plane`. Any slab is sound: across it the two are at least as far
+    /// apart as their nearest ends, less what each falls toward the other
+    /// from its chord ([`Bend::fall`]). Its normal is read off a chord,
+    /// never off the way between the two: over enclosures a way shorter than
+    /// the pieces are long names a direction too loosely to measure along.
+    fn across(&self, other: &Self, along: &Self, plane: Vec3<T>) -> T {
+        let up = along.left(plane);
+        self.over(other, up).max(self.over(other, -up))
+    }
+
     /// Whether no point of `self` is within the band of one of `other`:
     /// the balls about their middles are clear, or the two lie on either
-    /// side of a slab. The slab runs along the one's chord or the other's in
-    /// the plane of normal `plane`, and any slab is sound: across it the two
-    /// are at least as far apart as their nearest ends, less what each falls
-    /// toward the other from its chord ([`Bend::fall`]). Its normal is read
-    /// off the chord, never off the way between the two: over enclosures a
-    /// way shorter than the pieces are long names a direction too loosely to
-    /// measure along.
+    /// side of a slab along the one's chord or the other's.
     fn clear_of(&self, other: &Self, plane: Vec3<T>, band: Band) -> bool {
         let balls = || (self.middle - other.middle).norm() - self.reach - other.reach;
-        let slab = |along: &Self| {
-            let up = along.left(plane);
-            self.over(other, up).max(self.over(other, -up))
-        };
         let gaps: [(_, &dyn Fn() -> T); 3] = [
             (BesideRead::Balls, &balls),
-            (BesideRead::Slab, &|| slab(self)),
-            (BesideRead::Slab, &|| slab(other)),
+            (BesideRead::Slab, &|| self.across(other, self, plane)),
+            (BesideRead::Slab, &|| self.across(other, other, plane)),
         ];
         any_past(BesideRead::Clear, gaps, band)
     }
 }
 
-/// **Whether `b` reads `settled` against `piece` all along**: `b` is
-/// halved until each part of it does, or is no longer than the piece and
-/// does not. A longer piece than its question allows is the caller's to
-/// cut.
+/// **Whether `b` reads `settled` all along**: it is halved until each part
+/// of it does, or is no longer than `floor` and does not.
 fn all_along<T: geom::StoresFoot>(
-    piece: &Piece<T>,
     b: &Span<'_, T>,
+    floor: T,
     settled: impl Fn(&Piece<T>) -> bool,
 ) -> bool {
     let walk = bisect([b.params()], |run| {
         let part = Piece::new(b, run);
         if settled(&part) {
             Step::Settled
-        } else if halves(part.reach, piece.reach) {
+        } else if halves(part.reach, floor) {
             halved(run)
         } else {
             Step::Stop(())
         }
     });
     matches!(walk, Ok(None))
+}
+
+/// **Whether every point of `b` is more than `by` past the band from `q`**,
+/// read by balls about the middles of its parts, down to the zero band long. Each
+/// part's ball is as wide as the carrier runs on that part: at the slow end
+/// of a long ellipse the whole carrier's speed would spend the budget.
+fn point_clear<T: geom::StoresFoot>(b: &Span<'_, T>, q: Point3<T>, by: T, band: Band) -> bool {
+    let floor = band.zero_width().at::<T>();
+    let walk = bisect([b.params()], |(l, r)| {
+        let part = stretch(b, (l, r));
+        let gap = (b.carrier().eval(geom::mid_param(l, r)) - q).norm() - part - by;
+        if any_past(BesideRead::Clear, [(BesideRead::Balls, &|| gap)], band) {
+            Step::Settled
+        } else if halves(part, floor) {
+            halved((l, r))
+        } else {
+            Step::Stop(())
+        }
+    });
+    matches!(walk, Ok(None))
+}
+
+/// The most metres a point of the run `(l, r)` of `span` lies from its
+/// middle, at the greatest speed on the run where the speed varies.
+fn stretch<T: geom::StoresFoot>(span: &Span<'_, T>, (l, r): (T, T)) -> T {
+    let carrier = span.carrier();
+    let (_, fastest) = match carrier.kind() {
+        CurveKind::Line | CurveKind::Circle => geom::carrier_speed::speed_range(carrier),
+        CurveKind::Ellipse | CurveKind::Spiric | CurveKind::Nurbs | CurveKind::Periodic => {
+            geom::carrier_speed::speed_between(carrier, l, r)
+        }
+    };
+    reach(fastest, (l, r))
 }
 
 /// The run `(l, r)` cut at its middle.
@@ -270,14 +307,15 @@ fn halved<T: geom::StoresFoot>((l, r): (T, T)) -> Step<(T, T), ()> {
 }
 
 /// **Whether every point of `piece` is past the band from `b`**, the two in
-/// one plane of normal `plane`.
+/// one plane of normal `plane`, read against parts of `b` as long as the
+/// piece: one too long for the answer is the caller's to cut.
 fn clear_of<T: geom::StoresFoot>(
     piece: &Piece<T>,
     b: &Span<'_, T>,
     plane: Vec3<T>,
     band: Band,
 ) -> bool {
-    all_along(piece, b, |part| piece.clear_of(part, plane, band))
+    all_along(b, piece.reach, |part| piece.clear_of(part, plane, band))
 }
 
 /// **Whether the run `run` of `a` keeps to one side of `b`**, the one `b`
@@ -295,7 +333,7 @@ fn keeps_a_side<T: geom::StoresFoot>(
 ) -> bool {
     let e = band.escalate_width().at::<T>();
     let kept = |piece: &Piece<T>| {
-        all_along(piece, b, |part| {
+        all_along(b, piece.reach, |part| {
             let far = || (piece.middle - part.middle).norm() - piece.reach - part.reach - e;
             let side = || piece.over(part, part.left(up)) + e + e;
             let gaps: [(_, &dyn Fn() -> T); 2] =

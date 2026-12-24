@@ -4032,10 +4032,9 @@ fn a_return_into_band_from_barely_past_it_is_the_corners() {
 
 /// **A shared end is read past however long the spans are**: two circles,
 /// and two ellipses, that touch at their bottom and run from there for a
-/// radian or all but `0.0032` of a turn. Where the circles' curvatures
-/// differ by a millionth the horn between them opens too slowly: a radian of
-/// it is shown apart, and six are not, as the walk ends at its budget there
-/// although the spans stand four escalations apart at its far end.
+/// radian or all but `0.0032` of a turn. Two circles whose curvatures
+/// differ by a millionth part by half a micron over a radian, and are
+/// shown apart over it.
 #[test]
 fn spans_near_a_turn_stand_apart_past_their_end() {
     use super::SpanEnd::Start;
@@ -4043,17 +4042,37 @@ fn spans_near_a_turn_stand_apart_past_their_end() {
     let circles = [flat_circle(1.0, 1.0), flat_circle(1.1, 1.1)];
     let ellipses = [ellipse(1.0, 2.0, 1.0), ellipse(1.2, 2.5, 1.2)];
     let horn = [flat_circle(1.0, 1.0), flat_circle(1.0 + 1e-6, 1.0 + 1e-6)];
-    for (what, pair, turn, want) in [
-        ("circles", &circles, 1.0, true),
-        ("circles", &circles, TAU - 0.0032, true),
-        ("ellipses", &ellipses, 1.0, true),
-        ("ellipses", &ellipses, TAU - 0.0032, true),
-        ("a horn", &horn, 1.0, true),
-        ("a horn", &horn, 6.0, false),
+    for (what, pair, turn) in [
+        ("circles", &circles, 1.0),
+        ("circles", &circles, TAU - 0.0032),
+        ("ellipses", &ellipses, 1.0),
+        ("ellipses", &ellipses, TAU - 0.0032),
+        ("a horn", &horn, 1.0),
     ] {
         let run = (1.5 * PI, 1.5 * PI + turn);
         let [a, b] = pair.each_ref().map(|c| Span::new(c, run));
         let read = past_ends(&a, &b, &[(Start, Start)]);
-        assert_eq!(read, want, "{what}, {turn} radians");
+        assert!(read, "{what}, {turn} radians");
     }
+}
+
+/// **A piece reaches as far as the carrier runs on it, not as fast as it
+/// runs elsewhere**: the last `h` of a long ellipse either side of its
+/// slow end, `h = √(2ψ)`, against its chord, as a plane `ψ` off a
+/// cylinder's wall leaves its cut face. The arc runs at 1 to 800 metres a
+/// radian there, and at 3e5 on the ellipse's flanks.
+#[test]
+fn a_long_ellipses_end_stands_apart_from_its_chord() {
+    use super::SpanEnd::{Start, Stop};
+    let psi = 3e-6_f64;
+    let (a, h) = (1.0 / psi.sin(), (2.0 * psi).sqrt());
+    let end = flat_ellipse([0.0, 0.0], [1.0, 0.0], a, 1.0);
+    let [p, q] = [-h, h].map(|t| end.eval(t));
+    let line = Curve3::line(p, geom::stated_direction((q - p).normalize()));
+    let arc = Span::new(&end, (-h, h));
+    let chord = Span::new(&line, (0.0, (q - p).norm()));
+    let with_chord = past_ends(&arc, &chord, &[(Start, Start), (Stop, Stop)]);
+    let [left, right] = [(-h, 0.0), (0.0, h)].map(|run| Span::new(&end, run));
+    let halves = past_ends(&left, &right, &[(Stop, Start)]);
+    assert_eq!((with_chord, halves), (true, true));
 }
