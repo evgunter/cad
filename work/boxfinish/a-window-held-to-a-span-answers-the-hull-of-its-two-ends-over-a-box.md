@@ -28,4 +28,5 @@ whole arc, so its side of the leg read `[-2.2, 0.43]` and no path answered.
 **Cured** by a clip that chooses nothing (`curve_face::held_to`): the low side at most
 a reach short of the span's stop, the high side at least a reach past its start,
 both inside the span. With it no ray walk is lost on that union at ±1e-4, ±1e-3 and
-±1e-2. The union then stops at `ChartLoopRead::LoopWhole`, not traced.
+±1e-2. What then stops the union is
+`a-rims-sweep-is-read-back-against-its-ends-so-over-a-box-its-whole-turn-stays-open`.
