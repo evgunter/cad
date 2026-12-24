@@ -2477,3 +2477,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 18:01Z **The two thin-fillet refusals at a vertex (requests 18 and 27) come with merge 6:** the gate stops at the depth floor (a cell 0.95 µm wide on a 1 m face) and main's PR 10274 cuts past it. With that change alone put on the gate both bodies build, measured at 1e-9. No new reader.
 
 2026-12-24 18:02Z **Main's lint is red for every PR since 17:44Z:** `system-libm-calls`, `crates/topo/src/census.rs` pinned at 2 scopes and holding 3 (PR 10591). GREEN's PR 10750 mends it and is green, not yet merged. PR 10751 (tracker only) is stopped by it alone; it takes main again once 10750 is in.
+
+2026-12-24 18:10Z **BOX-DOC is PR 10759** (main; tests and tracker rows, own read, accepted): the filleted box builds over its box, so the pinned refusal becomes the reading. **COLLAPSED (11 lofts) comes with merge 5.** **TIPS needs PR 10468 as well as 10640.** The viewer's random-edit test is no one body: its two pairs are to be fixed as bodies.
