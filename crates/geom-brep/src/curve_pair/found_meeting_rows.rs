@@ -901,7 +901,7 @@ fn two_circles_through_a_gap_leave_their_other_crossing_owed() {
 /// the open side stays on the log beside the reading that decides past it.
 #[test]
 fn a_root_of_an_open_side_is_offered_over_a_box() {
-    fn read<T: StoresFoot>(turn: T) -> [(Met<T>, Vec<&'static str>); 2] {
+    fn read<T: StoresFoot>(turn: T) -> [(Met<T>, Vec<geom_core::Predicate>); 2] {
         let f = T::from_f64;
         let r = 0.5;
         let c = circle(f(0.0), f(0.0), f(r));
@@ -916,7 +916,7 @@ fn a_root_of_an_open_side_is_offered_over_a_box() {
     for (met, open) in told(5e-3, 5e-3 - 1e-12) {
         assert!(met.is_err(), "from a touch to a crossing: {met:?}");
         assert!(!open.is_empty(), "the refusal says what it left open");
-        assert!(!open.contains(&EdgePairPose::RootSide.key()), "{open:?}");
+        assert!(!open.contains(&EdgePairPose::RootSide.erased()), "{open:?}");
     }
     for (met, open) in told(0.03, 1e-8) {
         assert_eq!(met.unwrap().points.len(), 3, "crossings alike");
