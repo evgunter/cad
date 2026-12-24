@@ -351,7 +351,9 @@ pub use voids::{
 /// decision every raise of that name is routed to, read from that
 /// decision's closed type where it has one. A name raised under two
 /// decisions has no words here, since neither decision's words are
-/// true of it: `SectorPairRead::Crescent` (the sectors'
+/// true of it: `ContainRead::Vertex` (containment's boundary pre-pass,
+/// raised as containment's own, as a crossing's, and as a rim's) and
+/// `SectorPairRead::Crescent` (the sectors'
 /// coincidence where its crescent reads in band, and
 /// [`BooleanDecision::ConicBend`] where a bound's bend carries no
 /// bound).
@@ -1002,8 +1004,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::DiscCarrier | R::ArcEndVertex | R::CurvedCarrier => {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
-            R::Vertex => crate::containment::LoopDecision::Boundary.subject(),
             R::PlaneCarrier
+            | R::Vertex
             | R::EdgeLength
             | R::Edge
             | R::EdgeSide
