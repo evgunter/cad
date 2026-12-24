@@ -842,10 +842,10 @@ impl ClearanceClaim {
 /// **A clearance screen run whole**: every pair is metered, and the
 /// refusal it ends with is the binding pair's, the one whose share of
 /// the size is least ([`ClearanceClaim::share`]), with that share on it
-/// as the place the blend door starts from. The screen promises nothing
-/// of it: what a refusal states of the sizes that pass is the door's,
-/// which keeps a number only where a size it built shows it
-/// (`build::answered`).
+/// as the place a search for what builds starts from. The screen
+/// promises nothing of it: what a refusal states of the sizes that pass
+/// is the search's, which keeps a number only where a size it built
+/// shows it (`build::answered`).
 #[derive(Default)]
 pub(crate) struct ClearanceScreen {
     failed: Vec<(BlendError, Option<f64>)>,

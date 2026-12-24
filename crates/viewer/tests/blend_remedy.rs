@@ -1,7 +1,7 @@
 //! **A refused blend's remedy, followed at the window** (GUI-DESIGN
 //! G6): two blends too big for the face they share are offered the
 //! radius that builds, that radius typed at the field the offer opens
-//! builds, and nothing on screen says to make them one after another,
+//! builds, and nothing on screen says to make them in two blends,
 //! which no order of these two can do.
 
 // Panicking is a test's failure mechanism (workspace lint note).
@@ -105,7 +105,7 @@ fn assert_offered(driver: &Driver, size: &str) {
         "the size that builds is not on screen: {painted}"
     );
     assert!(
-        !painted.contains("one after another"),
+        !painted.contains("made on its result"),
         "a split that no order builds is on screen: {painted}"
     );
 }

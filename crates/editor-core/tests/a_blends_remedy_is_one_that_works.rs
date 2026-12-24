@@ -1,6 +1,6 @@
 //! **What a refused blend offers is what works** (GUI-DESIGN G6): each
 //! remedy that a clearance refusal names is followed here, through the
-//! document. The split is named only where the door built it, a size is
+//! document. The split is named only where it was built, a size is
 //! one that builds, and where no smaller size does, the refusal says so
 //! and names what helps.
 
@@ -279,8 +279,8 @@ fn half_a_rim_is_told_that_no_smaller_size_builds_and_to_take_the_whole() {
 }
 
 /// **A chamfer past a boss's axis states a size that builds**: its
-/// refusal measures no setback against a room, and the door still
-/// searches.
+/// refusal measures no setback against a room, and it is still
+/// searched for.
 #[test]
 fn a_chamfer_wider_than_a_boss_states_a_size_that_builds() {
     let (doc, boss, edges) = solid("remedy-boss", vec![circle(0.0, 0.0, 10.0)], 20.0);
