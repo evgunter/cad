@@ -507,6 +507,44 @@ impl Uncertified {
     }
 }
 
+/// **What the table read in band** ([`TangentVerdict::InBand`]): one of
+/// its own readings, or the margin of a door below it, kept apart so that
+/// neither is raised as the other.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TangentInBand {
+    /// One of the table's own readings.
+    Read(geom_core::Escalation<ContactVerifyRead>),
+    /// The two normals read square over an extent not decided to have any
+    /// length, which reads every pair square: the locus's length, and not
+    /// the contact.
+    NoLength(TangentMargin),
+    /// The faces' run off the locus, or the witness between samples.
+    Lower(TangentMargin),
+}
+
+/// A margin a door below the table left undecided. Only this crate builds
+/// one, and the table is its one builder, from that door's refusal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TangentMargin(Indeterminate);
+
+impl TangentMargin {
+    /// The margin a door below the table refused on.
+    pub(crate) const fn of(diag: Indeterminate) -> Self {
+        Self(diag)
+    }
+}
+
+impl TangentInBand {
+    /// The undecided reading.
+    #[must_use]
+    pub fn diag(self) -> Indeterminate {
+        match self {
+            Self::Read(why) => why.erased(),
+            Self::NoLength(TangentMargin(diag)) | Self::Lower(TangentMargin(diag)) => diag,
+        }
+    }
+}
+
 /// **What the C4 `Tangent` table read of a pair along a locus.**
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TangentVerdict {
@@ -516,7 +554,7 @@ pub enum TangentVerdict {
     /// Ruled out.
     Ruled(TangentRuling),
     /// A reading in band.
-    InBand(crate::TangentInBand),
+    InBand(TangentInBand),
     /// Outside what the certificate reaches.
     NotCertifiable(Uncertified),
 }
