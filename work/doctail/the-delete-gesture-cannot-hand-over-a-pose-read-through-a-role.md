@@ -17,9 +17,9 @@ the edit door refuses it: `SlotVarKind`, a plane found where a heading is
 expected. Nothing is deleted.
 
 `SlotValue` (`crates/editor-core/src/edit.rs`) carries an `Operand` and no
-role, so the rewrite of a seat read through a role drops the role. By
-inspection, a mirror's or a split's plane read as a frame's `xy` has the
-same end; those were not run.
+role, so the rewrite of a seat read through a role drops the role. A
+mirror whose plane is read through a role fails alike (measured). By
+inspection a split's does too; that one was not run.
 
 `work/pydoor/python-sets-a-pose-slot-by-no-posedef.md` meets the same lack
 from Python, where such a read cannot be written after the insert.

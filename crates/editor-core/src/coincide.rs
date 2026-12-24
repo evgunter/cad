@@ -2023,11 +2023,10 @@ fn walk<P: crate::program::ProfilePayload>(
             name = (**of).clone();
             continue;
         }
-        // A pick is its piece of the copy, placed there.
-        if let Some(pick) = doc.pick(read) {
+        // A pick is its piece of the copy, where the copy holds it.
+        if doc.pick(read).is_some() {
             copied.get_or_insert_with(|| (read, name.clone()));
-            maps.push(Map::World(at));
-            read = *pick.of.last().ok_or(Unwalked::Unread(read))?;
+            read = piece(doc, read, &mut maps)?;
             at = operation(doc, at, read)?;
             continue;
         }
@@ -2125,6 +2124,54 @@ fn walk<P: crate::program::ProfilePayload>(
         at = operation(doc, at, read)?;
         name = of;
     }
+}
+
+/// **The read of the piece `pick` picks, in the `⊔` that holds it**: the
+/// walk down from the copy, each step of the pick's path one operand of
+/// the `⊔` reached, pushing on `maps` every placement it stands through,
+/// those between two steps among them. So a piece read by its pick and
+/// the same piece read in the whole copy are placed by one chain, and
+/// two pieces a copy holds by two paths are not.
+///
+/// # Errors
+///
+/// [`Unwalked::InAPart`] where the path enters an instance's part, whose
+/// placements this document does not hold.
+fn piece<P: crate::program::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    pick: crate::VarId,
+    maps: &mut Vec<Map>,
+) -> Result<crate::VarId, Unwalked> {
+    use crate::names::VerbatimEdge;
+    let (mut read, path) = doc
+        .pick_path(pick)
+        .filter(|&(copy, _)| doc.pick(copy).is_none())
+        .ok_or(Unwalked::Unread(pick))?;
+    for step in path {
+        loop {
+            // What is copied may be a piece itself, by a path of its own.
+            if doc.pick(read).is_some() {
+                read = piece(doc, read, maps)?;
+                continue;
+            }
+            let at = doc.operation_of(read).ok_or(Unwalked::Unread(read))?;
+            let node = doc.node(at).ok_or(Unwalked::Absent(at))?;
+            match crate::names::verbatim_edge(doc, node) {
+                Some(VerbatimEdge::Copied {
+                    source: Some(source),
+                }) => {
+                    maps.push(Map::World(at));
+                    read = doc.through_sources(source).read;
+                }
+                Some(VerbatimEdge::Copied { source: None }) => {
+                    return Err(Unwalked::InAPart(at));
+                }
+                _ => break,
+            }
+        }
+        read = step;
+    }
+    Ok(read)
 }
 
 /// **Whether a draft is shown to have left the entity `name` alone**: a

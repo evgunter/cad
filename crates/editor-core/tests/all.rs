@@ -1111,6 +1111,8 @@ mod value_chart_sweeps;
 #[path = "vessel_cavity_interval.rs"]
 mod vessel_cavity_interval;
 
+#[path = "a_pick_is_placed_by_every_copy_it_stands_in.rs"]
+mod a_pick_is_placed_by_every_copy_it_stands_in;
 #[path = "a_read_through_a_pick_reaches_its_copy_however_spelled.rs"]
 mod a_read_through_a_pick_reaches_its_copy_however_spelled;
 #[path = "range_over_a_boolean_stack.rs"]
