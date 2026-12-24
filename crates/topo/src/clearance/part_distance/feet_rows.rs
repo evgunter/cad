@@ -922,14 +922,16 @@ fn a_part_on_the_carrier_clears_in_one_piece() {
 
 /// **So is one a hair past the band from a trim known only to the band.** The
 /// patch's carrier is lifted `1.5ε` off its edges, so every stop is read at
-/// the band, and a tube circle's arc on the lifted carrier passes 1.02 bands
-/// from its side. Its set clears only at a fiftieth of a band or thinner. Red
+/// the band, and a tube circle's arc on the lifted carrier passes 1.05 bands
+/// from its side. Its set clears only at a fifteenth of a band or thinner. Red
 /// where the part is read against its carrier no closer than ε: it is then
-/// cut to pieces that short.
+/// cut to pieces that short. (At an ε of 1e-6 the arc is short enough to
+/// clear whole either way.)
 #[test]
 fn a_part_on_the_carrier_is_read_as_close_as_its_trim_stands() {
     let lift = 1.5 * band().zero();
-    let (mut wall, patch, beside) = tube_arc(1.02 * band().escalate(), lift, (-0.9, 0.9));
+    let (mut wall, patch, beside) = tube_arc(1.05 * band().escalate(), lift, (-0.01, 0.01));
+    let sense = wall.get_face(patch).unwrap().sense;
     let geom::Surface::Torus { frame, ring } = *wall.face(patch).unwrap().surface().unwrap() else {
         unreachable!("the wall is a torus's")
     };
@@ -941,7 +943,7 @@ fn a_part_on_the_carrier_is_read_as_close_as_its_trim_stands() {
                 frame,
                 ring: lifted,
             },
-            sense: geom_brep::FaceSense::ALONG,
+            sense,
         },
     )
     .unwrap();
@@ -1140,18 +1142,16 @@ fn a_part_of_a_thousand_pieces_is_read_to_its_end() {
 }
 
 /// **A part over the face that takes two thousand pieces is read to its
-/// end.** An arc over the patch of `R = 2e-3, r = 5e-4`, 20 nanometres inside
-/// its side and 1.015 bands off it: its pieces clear the side and are then
-/// read against the face, cut again until each stands past the band. Red
-/// where a piece pays for that beside what clearing it cost, and the part
-/// is handed on.
+/// end.** An arc over the patch of a ring torus two hundred thousand bands by
+/// fifty thousand, two bands inside its side and 1.015 bands off it: its
+/// pieces clear the side and are then read against the face, cut again until
+/// each stands past the band. Red where a piece pays for that beside what
+/// clearing it cost, and the part is handed on.
 #[test]
 fn a_part_over_the_face_is_read_to_its_end_at_one_price() {
     let b = band().escalate();
-    let (long, thin, gap) = (2e-3, 5e-4, 2e-8);
-    if gap < 1.5 * b {
-        return test_utils::vacuity::stood_down("eps above 1.3e-9", "the part over the face");
-    }
+    // In bands, so the count of pieces is one at every ε.
+    let (long, thin, gap) = (2e5 * b, 5e4 * b, 2.0 * b);
     let z = Vec3::new(0.0, 0.0, 1.0);
     let (wall, patch) = crate::boxes::tests::torus_wall(
         Point3::origin(),

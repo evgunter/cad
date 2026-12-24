@@ -666,7 +666,7 @@ struct Held {
 /// no gap to its band, so a part with an end, a quarter or its middle farther
 /// off than is asked is told so by that point, in under a tenth of a
 /// millisecond. One whose five points are near enough and which is not on the
-/// carrier between them is read by enclosure, and can take some tenths of a
+/// carrier between them is read by enclosure, and can take up to about a
 /// second to say nothing.
 fn on_the_carrier(
     at: &PartAt<'_, Interval>,
