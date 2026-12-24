@@ -6,3 +6,4 @@
 - Implementation, as the harness reported it: 343359 tokens, 184 tool uses, 11888237 ms wall clock, waits for the shared build slot included.
 - Reports in: canal-rev-a is R1, Opus 5.6 (185568 tokens, 106 tool uses, 11420176 ms, long waits for the build slot included): 0 MAJOR. canal-rev-b is R2, Fable 5.2 (133164 tokens, 120 tool uses, 4291527 ms): 1 MAJOR. Each saw the other's directory name in a listing and opened nothing.
 - Blinding byte 220: A is R1, B is R2.
+- Blind coding: coding.md, by a fresh agent on Opus 5.6. Tally: none. The one MAJOR (B) is bilateral; that call was close and decides the tally.
