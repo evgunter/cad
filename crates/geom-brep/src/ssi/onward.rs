@@ -153,14 +153,16 @@ pub(crate) fn middle(x: Interval) -> f64 {
         .map_or(f64::NAN, |x| geom::mid_param(x.lo(), x.hi()))
 }
 
-/// The parts of `spans` over `stretch`, in order, each with its span.
+/// The parts of `spans`, which run in order, over `stretch`, each with its
+/// span.
 pub(crate) fn parts<const N: usize>(
     spans: &[Channels<N>],
     stretch: (f64, f64),
 ) -> impl Iterator<Item = (&Channels<N>, (f64, f64))> {
-    spans
+    let from = spans.partition_point(|s| s.span.1 <= stretch.0);
+    spans[from..]
         .iter()
-        .filter(move |s| s.span.0 < stretch.1 && stretch.0 < s.span.1)
+        .take_while(move |s| s.span.0 < stretch.1)
         .map(move |s| (s, (s.span.0.max(stretch.0), s.span.1.min(stretch.1))))
 }
 
@@ -489,15 +491,15 @@ pub(crate) fn backs_up(run: Run<'_>, enough: f64, halvings: usize) -> Fall {
         sure: 0.0,
     };
     for (k, stretch) in run.stretches.iter().enumerate() {
-        let fixed = match stretch.crossing {
-            Some(_) => None,
+        let along = match &stretch.crossing {
+            Some(crossing) => Heading::of(&crossing.tangent).map_or(Along::Part, Along::Whole),
             None => match run.at_node(k) {
-                Some(h) => Some(h),
+                Some(h) => Along::Node(h),
                 None => return Fall::Unread,
             },
         };
         for (s, part) in parts(run.spans, stretch.params) {
-            match walk.over(behind, s, (k, fixed), part) {
+            match walk.over(behind, s, (k, along), part) {
                 Some(b) if b.sure > enough => return Fall::Past(b.sure),
                 Some(b) => behind = b,
                 None => return Fall::Unread,
@@ -709,6 +711,19 @@ struct Behind {
     sure: f64,
 }
 
+/// What directions a part of a stretch is read along.
+#[derive(Clone, Copy)]
+enum Along {
+    /// Those in the stretch's whole box, read once for all its parts. They
+    /// show that nothing falls, or that something surely does; a fall they
+    /// leave open is read along [`Self::Part`].
+    Whole(Heading),
+    /// Those beside the part itself.
+    Part,
+    /// A node's box, whole ([`Run::at_node`]).
+    Node(Heading),
+}
+
 /// The walk of [`backs_up`] over the parts of its run.
 struct Walk<'a> {
     run: Run<'a>,
@@ -718,19 +733,22 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    /// `behind` after `part` of the span `s` in stretch `k`, read along
-    /// `fixed` in a node's box; `None` where a row does not read.
+    /// `behind` after `part` of the span `s` in stretch `k`, read `along`;
+    /// `None` where a row does not read.
     fn over(
         &mut self,
         behind: Behind,
         s: &Channels<3>,
-        (k, fixed): (usize, Option<Heading>),
+        (k, along): (usize, Along),
         part: (f64, f64),
     ) -> Option<Behind> {
-        let heading = fixed.or_else(|| self.run.heading(k, part));
+        let heading = match along {
+            Along::Whole(h) | Along::Node(h) => Some(h),
+            Along::Part => self.run.heading(k, part),
+        };
         let Some(heading) = heading else {
             let halves = halved(part, &mut self.work)?;
-            return self.over_halves(behind, s, k, halves);
+            return self.over_halves(behind, s, (k, along), halves);
         };
         let heading = if self.against {
             heading.turned()
@@ -760,22 +778,25 @@ impl Walk<'_> {
                 .max(high(point(behind.now) + point(from_start))),
             // The mouth's directions prove nothing of the section in a
             // node's box, so no fall there is sure.
-            sure: match fixed {
-                None => low(point(behind.sure) - point(at_most)).max(0.0),
-                Some(_) => 0.0,
+            sure: match along {
+                Along::Whole(_) | Along::Part => low(point(behind.sure) - point(at_most)).max(0.0),
+                Along::Node(_) => 0.0,
             },
         };
-        // Fine enough; or nothing falls here; or the carrier surely falls by
-        // more than is asked, which no halving takes back.
-        if whole.most <= self.enough || fall <= 0.0 || whole.sure > self.enough {
+        // Nothing falls here; or the carrier surely falls by more than is
+        // asked, which no finer reading takes back.
+        if fall <= 0.0 || whole.sure > self.enough {
+            return Some(whole);
+        }
+        if let Along::Whole(_) = along {
+            return self.over(behind, s, (k, Along::Part), part);
+        }
+        // Fine enough.
+        if whole.most <= self.enough {
             return Some(whole);
         }
         match halved(part, &mut self.work) {
-            Some([a, b]) if fixed.is_some() => {
-                let behind = self.over(behind, s, (k, fixed), a)?;
-                self.over(behind, s, (k, fixed), b)
-            }
-            Some(halves) => self.over_halves(behind, s, k, halves),
+            Some(halves) => self.over_halves(behind, s, (k, along), halves),
             None => Some(whole),
         }
     }
@@ -786,14 +807,14 @@ impl Walk<'_> {
         &mut self,
         behind: Behind,
         s: &Channels<3>,
-        k: usize,
+        (k, along): (usize, Along),
         [a, b]: [(f64, f64); 2],
     ) -> Option<Behind> {
-        let behind = self.over(behind, s, (k, None), a)?;
+        let behind = self.over(behind, s, (k, along), a)?;
         if behind.sure > self.enough {
             return Some(behind);
         }
-        self.over(behind, s, (k, None), b)
+        self.over(behind, s, (k, along), b)
     }
 }
 
