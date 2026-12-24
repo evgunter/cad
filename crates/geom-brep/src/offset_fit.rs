@@ -241,7 +241,7 @@ use geom_core::{
     Band, BandError, Interval, KERNEL_LIMIT_LAST_RESORT, KERNEL_LIMIT_RECOURSE, Point3, Tol,
 };
 
-use crate::blend_fit::{BlendFitError, certify_blend};
+use crate::blend_fit::{BlendCertError, certify_blend};
 use crate::descent::{self, Descent, Work};
 use crate::offset_meters::{MeterError, MeterResult, meter_patch, mig};
 use crate::patch_bound::{PatchBoundError, check_direction, unit_scaled_weights};
@@ -725,11 +725,11 @@ pub enum OffsetFitError {
     Band(BandError),
     /// A blend band's refusal ([`crate::blend_fit`]), through the one
     /// certifier every approximating surface has.
-    Blend(BlendFitError),
+    Blend(BlendCertError),
 }
 
-impl From<BlendFitError> for OffsetFitError {
-    fn from(e: BlendFitError) -> Self {
+impl From<BlendCertError> for OffsetFitError {
+    fn from(e: BlendCertError) -> Self {
         Self::Blend(e)
     }
 }
@@ -1550,28 +1550,17 @@ fn as_mint_limb<C>(r: Result<C, OffsetFitError>) -> Result<C, OffsetFitError> {
     })
 }
 
-/// The certificate of an offset's own triple.
-#[cfg(any(test, feature = "test-support"))]
-fn offset_of(certificate: FitCertificate) -> OffsetCertificate {
-    match certificate {
-        FitCertificate::Offset(c) => c,
-        FitCertificate::Blend(_) => {
-            unreachable!("an offset description has an offset's certificate")
-        }
-    }
-}
-
 #[cfg(any(test, feature = "test-support"))]
 /// **The approximating-surface door**: fit the offset of `base` at
 /// signed distance `d` ([`fit_offset`]) and derive the certificate
-/// on the stored triple ([`certify_minted`]), not carry it out of the
+/// on the finished fit ([`certify_offset`]), not carry it out of the
 /// refinement loop: the certificate handed back is one OF the surface
 /// handed back.
 ///
 /// # Errors
 ///
 /// [`OffsetFitError`]: everything [`fit_offset`] refuses
-/// ([`OffsetFitError::Band`] included), plus [`certify_minted`]'s
+/// ([`OffsetFitError::Band`] included), plus [`certify_offset`]'s
 /// refusals on the fresh fit. A rational fit takes the same path as a
 /// polynomial one — the composite is weighted, so rationality is not a
 /// refusal cause.
@@ -1581,13 +1570,14 @@ pub fn approx_offset_surface(
     tol: Tol,
 ) -> Result<CertifiedOffset, OffsetFitError> {
     let (fit, record) = fit_offset(&base, d, tol)?;
+    let certificate = as_mint_limb(certify_offset_at(
+        &base,
+        &fit,
+        d,
+        precision_target(tol),
+        run_band(tol)?,
+    ))?;
     let spec = spec_of(base, d, fit);
-    let certificate = offset_of(certify_minted(
-        &spec.description,
-        &spec.fit,
-        spec.window,
-        tol,
-    )?);
     Ok(CertifiedOffset {
         surface: std::sync::Arc::new(geom::ApproxSurface::new(spec)),
         certificate,
@@ -1611,14 +1601,8 @@ pub fn approx_offset_surface_at(
     band: Band,
 ) -> Result<CertifiedOffset, OffsetFitError> {
     let (fit, record) = fit_offset_at(&base, d, tolerance, band)?;
+    let certificate = as_mint_limb(certify_offset_at(&base, &fit, d, tolerance, band))?;
     let spec = spec_of(base, d, fit);
-    let certificate = offset_of(as_mint_limb(certify_offset_over_at(
-        &spec.description,
-        &spec.fit,
-        spec.window,
-        tolerance,
-        band,
-    ))?);
     Ok(CertifiedOffset {
         surface: std::sync::Arc::new(geom::ApproxSurface::new(spec)),
         certificate,

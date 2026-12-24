@@ -237,7 +237,7 @@ fn the_interval_seam_refuses_at_every_public_door() {
         assert!(
             found
                 .render(geom_brep::recourse::Reading::AtRest)
-                .contains("no offset-fit door"),
+                .contains("no fitting door"),
             "{door}: the text says which absence this is; got {found_at}",
             found_at = found.render(geom_brep::recourse::Reading::AtRest)
         );

@@ -118,13 +118,10 @@ fn an_approximating_surfaces_projection_keeps_its_description() {
             .map(f64::to_bits)
             .collect()
     };
-    let SurfaceDescription::Offset {
-        base: image_base,
-        d,
-    } = image.description()
-    else {
-        panic!("an offset describes this surface")
-    };
+    let (image_base, d) = image
+        .description()
+        .offset()
+        .expect("an offset describes this surface");
     assert_eq!(d.to_bits(), 0.25f64.to_bits(), "the intent's distance");
     assert_eq!(bits(image_base), bits(&base), "the intent's base");
     assert_eq!(bits(image.fit()), bits(&fit), "the fit");

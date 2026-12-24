@@ -1436,53 +1436,34 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
     // fieldless, so its compiler-derived roster is the sample list.
     v.extend(PatchBoundError::iter().map(OffsetFitError::PatchBound));
     v.extend(band_errors().into_iter().map(OffsetFitError::Band));
-    v.extend(blend_fit_errors().into_iter().map(OffsetFitError::Blend));
+    v.extend(blend_cert_errors().into_iter().map(OffsetFitError::Blend));
     v
 }
 
-fn blend_fit_errors() -> Vec<geom_brep::BlendFitError> {
-    use geom_brep::{BlendFitError as B, BlendLimb};
-    let best = Some(geom_brep::BestBound {
-        bound: 2e-6,
-        grid: (36, 3),
-    });
+fn blend_cert_errors() -> Vec<geom_brep::BlendCertError> {
+    use geom_brep::{BlendCertError as B, BlendDescriptionError as D, BlendLimb};
     let mut v = vec![
-        B::Length { length: 0.0 },
-        B::Support {
+        B::Description(D::Length { length: 0.0 }),
+        B::Description(D::Support {
             support: 1,
             kind: geom::SurfaceKind::Torus,
-        },
-        B::NoRoom {
+        }),
+        B::Description(D::NoRoom {
             support: 0,
             radius: 1e-3,
             length: 2e-3,
-        },
-        B::SpineLost {
+        }),
+        B::NotABand,
+        B::SpineUnfound {
             at: [0.0, 0.01, 0.02],
         },
-        B::Fit(geom::curves::fit::FitError::TooFewPoints { have: 2, need: 4 }),
-        B::Structure(geom_core::spline::Built::new(
-            geom_core::spline::SplineError::DomainInvalid { lo: 1.0, hi: 0.0 },
-        )),
-        B::NotABand,
-        B::SpineUnfound { u: 0.5 },
         B::Bound {
             bound: 3e-6,
             tolerance: 1e-6,
         },
-        B::WallReached {
-            limit: 4096,
+        B::Bound {
+            bound: f64::INFINITY,
             tolerance: 1e-6,
-            best,
-        },
-        B::WallReached {
-            limit: 4096,
-            tolerance: 1e-6,
-            best: None,
-        },
-        B::RefinementStalled {
-            tolerance: 1e-6,
-            best,
         },
     ];
     for limb in [
@@ -1494,7 +1475,6 @@ fn blend_fit_errors() -> Vec<geom_brep::BlendFitError> {
     ] {
         v.push(B::Unproved { limb });
     }
-    v.extend(band_errors().into_iter().map(B::Band));
     v
 }
 

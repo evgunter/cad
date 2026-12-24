@@ -4417,40 +4417,31 @@ fn classify_offset_fit(
 }
 
 /// [`classify_offset_fit`]'s arm for a blend band.
-fn classify_blend_fit(e: &geom_brep::BlendFitError) -> (&'static str, &'static str, Standing) {
-    use geom_brep::BlendFitError as B;
-    const DRIFT: &str =
-        "the fitted blend does not stay within the tolerance of the one it stands for";
+fn classify_blend_fit(e: &geom_brep::BlendCertError) -> (&'static str, &'static str, Standing) {
+    use geom_brep::{BlendCertError as B, BlendDescriptionError as D};
     match e {
         // A stored band that a tighter run asks more of than the build did.
         B::Bound { .. } | B::Unproved { .. } => (
-            DRIFT,
+            "the fitted blend is not proved within the tolerance of the one it stands for",
             geom_brep::blend_fit::BLEND_REFIT_RECOURSE,
             Ok(Refusal::InBand),
         ),
-        B::Support { .. } => (
+        // The check's own search failed, which says nothing of the band.
+        B::SpineUnfound { .. } => (
+            "the check could not find the spine of the fitted blend, so whether it stays within \
+             the tolerance of the one it stands for is not known",
+            geom_brep::blend_fit::BLEND_REFIT_RECOURSE,
+            Ok(Refusal::InBand),
+        ),
+        B::Description(D::Support { .. }) => (
             "the kernel cannot yet check a blend against a face of this kind",
             NOT_YET_ENDING,
             Ok(Refusal::Limit),
         ),
-        // The fit's own, which no stored band raises, and descriptions
-        // that name no blend.
-        B::Length { .. }
-        | B::NoRoom { .. }
-        | B::SpineLost { .. }
-        | B::Fit(_)
-        | B::Structure(_)
-        | B::NotABand
-        | B::SpineUnfound { .. }
-        | B::WallReached { .. }
-        | B::RefinementStalled { .. } => {
+        // A description that names no blend, or a fit that is none's.
+        B::Description(D::Length { .. } | D::NoRoom { .. }) | B::NotABand => {
             ("its stored blend is not well-formed", DEFECT, Err(Aborts))
         }
-        B::Band(_) => (
-            "the tolerance is too extreme for the fit's ambiguity band to form",
-            "Recourse: check the body at a less extreme tolerance",
-            Err(Aborts),
-        ),
     }
 }
 
@@ -5517,15 +5508,15 @@ impl ValidationError {
                 let (why, recourse, _) = classify_offset_fit(error, door);
                 write!(
                     f,
-                    "a face's fitted offset surface no longer certifies against the surface \
+                    "a face's fitted surface no longer certifies against the surface \
                      it approximates: {why}{}",
                     tail(&recourse)
                 )
             }
             Self::ApproxLaneUnsupported { scalar, .. } => write!(
                 f,
-                "a face carries a fitted offset surface, and the check at the {scalar} scalar \
-                 had no offset-fit door to re-derive its certificate with; only {holders} holds \
+                "a face carries a fitted surface, and the check at the {scalar} scalar \
+                 had no fitting door to re-derive its certificate with; only {holders} holds \
                  that door (the fit is derived there alone). Recourse: check the body at \
                  {holders}",
                 holders = geom_brep::ScalarList(geom_brep::OFFSET_FIT_DOOR_HOLDERS),
@@ -22368,7 +22359,8 @@ mod offset_fit_door_rows {
         use geom_brep::offset_meters::{Meter, MeterError};
         use geom_brep::recourse::{Classified, Refused};
         use geom_core::{Indeterminate, MarginDiag};
-        const LEAD: &str = "a face's fitted offset surface no longer certifies against the surface it approximates";
+        const LEAD: &str =
+            "a face's fitted surface no longer certifies against the surface it approximates";
         const SPLIT: &str = "Recourse: split the face clear of any pole, cusp or pinch";
         const DISTANCE: &str =
             "Recourse: use an offset distance of smaller magnitude, or offset to the other side";

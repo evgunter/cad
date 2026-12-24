@@ -342,6 +342,15 @@ fn surface_same_values<T: Real>(
 }
 
 impl<T: Real> SurfaceDescription<T> {
+    /// The base and the signed distance, where this describes an offset.
+    #[must_use]
+    pub fn offset(&self) -> Option<(&Arc<NurbsSurface<T>>, &T)> {
+        match self {
+            Self::Offset { base, d } => Some((base, d)),
+            Self::Blend(_) => None,
+        }
+    }
+
     /// **A test's fixture built at `U`**, every number through `f`, by
     /// the walk its record map takes: test builds only.
     #[cfg(any(test, feature = "test-support"))]

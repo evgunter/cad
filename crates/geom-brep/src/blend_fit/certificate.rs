@@ -92,9 +92,11 @@
 //! # Once along the band
 //!
 //! `(s − c)·T(c) = 0`, so `s'·T = c'·T − (s − c)·T'`, and `s'` is a
-//! multiple of the spine's tangent. Where `|c'·T| > η|T'|` on every
-//! cell, its sign is one throughout, `c'·T` being continuous, and `s`
-//! runs one way along its branch and never stops.
+//! multiple of the spine's tangent, on each cell. Where `|c'·T| > η|T'|`
+//! on every cell, with one sign for all of them, `s` runs one way along
+//! its branch and never stops. The sign is asked of every cell because
+//! `c'` may jump at a triple knot, which a fit may have: there `s` is
+//! continuous, and could turn back.
 //! Within the first cell, and within the last of a closed fit, the
 //! tangent keeps to one side of a fixed plane, so `s` does not return
 //! there to a point it has passed. On every other cell `c` stands further
@@ -130,9 +132,9 @@ use geom_core::scalar_map::Included;
 use geom_core::spline::compose::patch::PatchSpans;
 use geom_core::spline::{KnotVector, Knots, TensorCoeffs};
 
+use super::BlendLimb;
 use super::spine::Band;
 use super::support::Level;
-use super::{BlendFitError, BlendLimb};
 use crate::offset_fit::{cross_spans, dot_spans};
 
 type Channels = [PatchSpans; 3];
@@ -147,6 +149,27 @@ pub(super) struct Report {
     pub(super) unproved: Option<BlendLimb>,
     /// The bounds, as a certificate would hold them.
     pub(super) certificate: BlendCertificate,
+}
+
+/// Why a fit could not be read at all.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Unread {
+    /// It has not the shape of a band ([`rows_of`]).
+    Shape,
+    /// No spine point was found from its two rows at `u`, whose middle is
+    /// `at`, or no curve goes through those that were.
+    NoSpine { u: f64, at: [f64; 3] },
+}
+
+impl Report {
+    /// The cells whose bound is over `target`.
+    pub(super) fn over(&self, target: f64) -> Vec<(f64, f64)> {
+        let bounded = self.cells.iter().zip(&self.bounds);
+        bounded
+            .filter(|(_, bound)| bound.is_nan() || **bound > target)
+            .map(|(cell, _)| *cell)
+            .collect()
+    }
 }
 
 /// One cell's bounds.
@@ -245,17 +268,25 @@ fn spine_again(
     fit: &NurbsSurface<f64>,
     ku: &KnotVector,
     closes: bool,
-) -> Result<NurbsCurve3<f64>, BlendFitError> {
+) -> Result<NurbsCurve3<f64>, Unread> {
     let knots = ku.knots();
     let greville: Vec<f64> = (0..ku.control_count())
         .map(|j| (knots[j + 1] + knots[j + 2] + knots[j + 3]) / 3.0)
         .collect();
+    let feet = |u: f64| [fit.eval(u, 0.0), fit.eval(u, 1.0)];
+    let unfound = |u: f64| {
+        let [a, b] = feet(u);
+        Unread::NoSpine {
+            u,
+            at: a.mid(b).to_array(),
+        }
+    };
     let mut rows = greville
         .iter()
         .map(|&u| {
-            band.spine_of_feet([fit.eval(u, 0.0), fit.eval(u, 1.0)])
+            band.spine_of_feet(feet(u))
                 .map(|c| c.to_array().to_vec())
-                .ok_or(BlendFitError::SpineUnfound { u })
+                .ok_or_else(|| unfound(u))
         })
         .collect::<Result<Vec<_>, _>>()?;
     if closes {
@@ -264,11 +295,11 @@ fn spine_again(
             *last = first;
         }
     }
-    let (_, net) = interpolate_columns_over(&greville, Knots::from(ku.clone()), &rows)?;
+    let (_, net) = interpolate_columns_over(&greville, Knots::from(ku.clone()), &rows)
+        .map_err(|_| unfound(0.0))?;
     let control: Vec<_> = net.iter().map(|p| Point3::new(p[0], p[1], p[2])).collect();
     let unit = vec![1.0; control.len()];
-    NurbsCurve3::new(ku.clone(), control, unit)
-        .map_err(|e| BlendFitError::Structure(geom_core::spline::Built::new(e)))
+    NurbsCurve3::new(ku.clone(), control, unit).map_err(|_| unfound(0.0))
 }
 
 /// The spine's reading, cell by cell.
@@ -330,10 +361,9 @@ impl Spine {
 
 /// The derivation (module docs). The error is a refusal to read the fit
 /// at all; a limb not proved is the report's.
-pub(super) fn measure(band: &Band, fit: &NurbsSurface<f64>) -> Result<Report, BlendFitError> {
-    let (ku, kv) = rows_of(band, fit).ok_or(BlendFitError::NotABand)?;
+pub(super) fn measure(band: &Band, fit: &NurbsSurface<f64>) -> Result<Report, Unread> {
+    let (ku, kv) = rows_of(band, fit).ok_or(Unread::Shape)?;
     let (count, across) = (ku.control_count(), kv.control_count());
-    let row = |j: usize| (0..count).map(move |i| fit.control()[i * across + j]);
     let weight = |j: usize| (0..count).map(move |i| fit.weights()[i * across + j]);
     let first = &fit.control()[..across];
     let last = &fit.control()[(count - 1) * across..];
@@ -342,22 +372,10 @@ pub(super) fn measure(band: &Band, fit: &NurbsSurface<f64>) -> Result<Report, Bl
 
     // Every channel is read from one exact point near the band.
     let from = first[0];
-    let unit = [0.0, 1.0];
-    let curve = |points: &mut dyn Iterator<Item = Point3<f64>>, w: &[f64]| -> Channels {
-        let held: Vec<Point3<f64>> = points.collect();
-        core::array::from_fn(|c| {
-            let coeffs: Vec<Interval> = held
-                .iter()
-                .zip(w)
-                .map(|(p, w)| point(*w) * (point(p.to_array()[c]) - point(from.to_array()[c])))
-                .collect();
-            PatchSpans::along_u(ku, &coeffs, &[], &unit)
-        })
-    };
-    let ones = vec![1.0; count];
+    let net = Net { fit, ku, kv, from };
     let c = spine_again(band, fit, ku, closes)?;
-    let centre = curve(&mut c.control().iter().copied(), &ones);
-    let ends: [Channels; 2] = [0, across - 1].map(|j| curve(&mut row(j), &ones));
+    let centre = net.curve(c.control(), &vec![1.0; count]);
+    let ends = [0, across - 1].map(|j| net.row(j));
 
     let sign = point(match band.form {
         BlendForm::Ball => band.signs[0] * band.signs[1],
@@ -372,23 +390,7 @@ pub(super) fn measure(band: &Band, fit: &NurbsSurface<f64>) -> Result<Report, Bl
 
     let section = match band.form {
         BlendForm::Ball => {
-            let middle: Vec<f64> = weight(1).collect();
-            Section::Ball(Box::new(ball_section(
-                band,
-                fit,
-                (ku, kv),
-                &spine,
-                &centre,
-                &ends,
-                &curve(&mut row(1), &middle),
-                &PatchSpans::along_u(
-                    ku,
-                    &middle.iter().map(|w| point(*w)).collect::<Vec<_>>(),
-                    &[],
-                    &unit,
-                ),
-                from,
-            )))
+            Section::Ball(Box::new(ball_section(band, &net, &spine, &centre, &ends)))
         }
         BlendForm::Chamfer => Section::Chamfer(Box::new(
             [0, 1].map(|i| foot_reading(band, i, &spine, &centre, &ends[i], from)),
@@ -477,35 +479,87 @@ struct BallSection {
     between: [PatchSpans; 3],
 }
 
-#[allow(clippy::too_many_arguments)]
-fn ball_section(
-    band: &Band,
-    fit: &NurbsSurface<f64>,
-    (ku, kv): (&KnotVector, &KnotVector),
-    spine: &Spine,
-    centre: &Channels,
-    ends: &[Channels; 2],
-    middle: &Channels,
-    middle_weight: &PatchSpans,
+/// The fit in polynomials, each coordinate from the exact point `from`.
+struct Net<'a> {
+    fit: &'a NurbsSurface<f64>,
+    ku: &'a KnotVector,
+    kv: &'a KnotVector,
     from: Point3<f64>,
-) -> BallSection {
-    let nv = kv.control_count();
-    let net = |f: &dyn Fn(usize) -> Interval| {
+}
+
+impl Net<'_> {
+    /// `p`'s offset from [`Self::from`] in coordinate `c`.
+    fn off(&self, p: Point3<f64>, c: usize) -> Interval {
+        point(p.to_array()[c]) - point(self.from.to_array()[c])
+    }
+
+    fn along(&self, coeffs: &[Interval]) -> PatchSpans {
+        PatchSpans::along_u(self.ku, coeffs, &[], &[0.0, 1.0])
+    }
+
+    /// The homogeneous coordinates of a curve on the fit's `u` knots.
+    fn curve(&self, control: &[Point3<f64>], weights: &[f64]) -> Channels {
+        core::array::from_fn(|c| {
+            let coeffs: Vec<_> = control
+                .iter()
+                .zip(weights)
+                .map(|(p, w)| point(*w) * self.off(*p, c))
+                .collect();
+            self.along(&coeffs)
+        })
+    }
+
+    /// The weights of the fit's row `j`.
+    fn weights(&self, j: usize) -> Vec<f64> {
+        let across = self.kv.control_count();
+        let held = self.fit.weights().iter().skip(j).step_by(across);
+        held.copied().collect()
+    }
+
+    /// The fit's row `j`.
+    fn row(&self, j: usize) -> Channels {
+        let across = self.kv.control_count();
+        let held: Vec<_> = self
+            .fit
+            .control()
+            .iter()
+            .skip(j)
+            .step_by(across)
+            .copied()
+            .collect();
+        self.curve(&held, &self.weights(j))
+    }
+
+    /// A tensor channel, its coefficient given for each control point.
+    fn tensor(&self, f: impl Fn(usize) -> Interval) -> PatchSpans {
+        let across = self.kv.control_count();
         PatchSpans::decompose(
-            &TensorCoeffs::from_fn(ku, kv, |i, j| f(i * nv + j)),
+            &TensorCoeffs::from_fn(self.ku, self.kv, |i, j| f(i * across + j)),
             &[],
             &[],
         )
-    };
-    let w = |k: usize| point(fit.weights()[k]);
-    let weight = net(&w);
+    }
+}
+
+fn ball_section(
+    band: &Band,
+    net: &Net<'_>,
+    spine: &Spine,
+    centre: &Channels,
+    ends: &[Channels; 2],
+) -> BallSection {
+    let w = |k: usize| point(net.fit.weights()[k]);
+    let weight = net.tensor(w);
     let n: Channels = core::array::from_fn(|c| {
-        net(&|k| w(k) * (point(fit.control()[k].to_array()[c]) - point(from.to_array()[c])))
+        net.tensor(|k| w(k) * net.off(net.fit.control()[k], c))
             .sub(&centre[c].mul(&weight))
     });
+    let middle = net.row(1);
+    let middle_weight: Vec<_> = net.weights(1).into_iter().map(point).collect();
+    let middle_weight = net.along(&middle_weight);
     let r = point(band.length);
     let arms = [minus(&ends[0], centre), minus(&ends[1], centre)];
-    let mid: Channels = core::array::from_fn(|c| middle[c].sub(&centre[c].mul(middle_weight)));
+    let mid: Channels = core::array::from_fn(|c| middle[c].sub(&centre[c].mul(&middle_weight)));
     let triple = |a: &Channels, b: &Channels| dot_spans(&cross_spans(a, b), &spine.tangent);
     BallSection {
         off_circle: dot_spans(&n, &n).sub(&weight.mul(&weight).scale(r.sqr())),
@@ -557,13 +611,13 @@ impl BallSection {
         let error =
             up(root_of_squares(tilt, radial) + point(max_bound(up(past[0]), up(past[1]))) + moved);
         let error = max_bound(error, max_bound(feet[0], feet[1]));
-        if error.is_nan() {
-            return Err(BlendLimb::Cover);
-        }
+        // An operation with no answer (a section off its circle by more
+        // than the radius) proves no bound.
+        let proved = |x: f64| if x.is_nan() { f64::INFINITY } else { x };
         Ok(Cell {
             spine: up(s.eta),
-            feet,
-            error,
+            feet: feet.map(proved),
+            error: proved(error),
         })
     }
 }
@@ -685,13 +739,13 @@ fn goes_once(
     let speed = centre.each_ref().map(PatchSpans::deriv_u);
     let going = dot_spans(&speed, &spine.tangent);
     let turning = spine.tangent.each_ref().map(PatchSpans::deriv_u);
-    // Neighbours share the value at their knot, so where no cell reaches
-    // zero they all have one sign.
-    let one_way = etas.iter().enumerate().all(|(su, eta)| {
-        let hull = going.cell_hull(su, 0);
-        let slip = up(*eta * sup(&turning, su));
-        certified_lo(hull) > slip || certified_hi(hull) < -slip
-    });
+    let runs = |sign: f64| {
+        etas.iter().enumerate().all(|(su, eta)| {
+            let slip = up(*eta * sup(&turning, su));
+            certified_lo(going.cell_hull(su, 0) * point(sign)) > slip
+        })
+    };
+    let one_way = runs(1.0) || runs(-1.0);
     if !one_way {
         return false;
     }

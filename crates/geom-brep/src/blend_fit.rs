@@ -7,12 +7,15 @@
 //! to it and proves that the fit is within ε of it.
 //!
 //! - [`fit_blend_spec`] fits, over a stretch of the band that the caller
-//!   names ([`SpineStretch`]).
+//!   names ([`SpineStretch`]). It is reached through
+//!   [`crate::OffsetFitLane::fit_blend_spec`]. Its refusals are about the
+//!   request ([`BlendFitError`]).
 //! - [`certify_blend`] derives the certificate from the description and
 //!   the fit alone, so a certificate can be derived again at rest by the
 //!   routine that first made it (O5). It is reached through
 //!   [`crate::offset_fit::certify_offset_over`], the one certifier of an
-//!   approximating surface.
+//!   approximating surface. Its refusals are about the stored surface
+//!   ([`BlendCertError`]).
 //!
 //! **Both take the blend's existence as given.** Whether the edge grows
 //! into this band, and whether the band folds on the way, is asked of the
@@ -28,7 +31,7 @@ use std::sync::Arc;
 use crate::descent::{Descent, Stop, Work};
 use crate::offset_fit::{BestBound, bisect, mark};
 use crate::ssi::residual::ImplicitForm;
-use certificate::measure;
+use certificate::{Unread, measure};
 use spine::{Band, Guide};
 
 mod certificate;
@@ -94,14 +97,18 @@ impl BlendLimb {
 /// The recourse of a stored band that does not certify.
 pub const BLEND_REFIT_RECOURSE: &str = "Recourse: make the blend again at this tolerance";
 
-/// A typed refusal of the blend's fit and of its certificate.
-#[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(
-    feature = "test-support",
-    derive(strum::EnumDiscriminants),
-    strum_discriminants(name(BlendFitErrorKind), derive(strum::EnumIter), doc(hidden))
-)]
-pub enum BlendFitError {
+/// Which of a description's two supports, in words.
+fn which(support: usize) -> &'static str {
+    match support {
+        0 => "first",
+        _ => "second",
+    }
+}
+
+/// Why a description names no band that this module reads: the refusals
+/// that [`fit_blend_spec`] and [`certify_blend`] share.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BlendDescriptionError {
     /// The length is not a finite positive number.
     Length {
         /// The length as described, in metres.
@@ -125,6 +132,57 @@ pub enum BlendFitError {
         /// The blend's length, in metres.
         length: f64,
     },
+}
+
+impl core::fmt::Display for BlendDescriptionError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Length { length } => write!(
+                f,
+                "a blend cannot have a length of {length} m. Recourse: use a finite, positive \
+                 radius or setback"
+            ),
+            Self::Support { support, kind } => write!(
+                f,
+                "a blend with no closed form cannot be fitted yet against the {} of its two \
+                 faces, a {} face. {NOT_YET_ENDING}",
+                which(*support),
+                ImplicitForm::kind(*kind).unwrap_or("spline or fitted"),
+            ),
+            Self::NoRoom {
+                support,
+                radius,
+                length,
+            } => write!(
+                f,
+                "a blend of {length} m does not fit the {} of its two faces, whose radius is \
+                 {radius} m. Recourse: use a smaller blend",
+                which(*support)
+            ),
+        }
+    }
+}
+
+/// A typed refusal of the blend's fit: what is wrong with the request, or
+/// where the fit stopped.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BlendFitError {
+    /// The description names no band this fit serves.
+    Description(BlendDescriptionError),
+    /// The two ends of an open stretch are one point to the tolerance, so
+    /// it is no stretch, or it is the whole of a closed one.
+    EndsMeet {
+        /// How far apart they are, in metres.
+        gap: f64,
+        /// The tolerance, in metres.
+        tolerance: f64,
+    },
+    /// The description's witness does not stand beside the stretch, which
+    /// is where the certificate has to find it.
+    WitnessOff {
+        /// How far it is from the stretch, in metres.
+        away: f64,
+    },
     /// The spine could not be followed from the stretch's start to its
     /// end.
     SpineLost {
@@ -135,24 +193,8 @@ pub enum BlendFitError {
     Fit(FitError),
     /// The fitted knots and points make no spline.
     Structure(Built<SplineError>),
-    /// The stored fit has not the shape of a band's: the degree and the
-    /// weights across it that a section of this form has, or the window
-    /// that is its own chart.
-    NotABand,
-    /// The spine could not be found again from the stored fit.
-    SpineUnfound {
-        /// The parameter along the band.
-        u: f64,
-    },
-    /// The proved bound is not within the tolerance. It is an upper
-    /// bound, and so no measured miss.
-    Bound {
-        /// The bound, in metres. Not necessarily finite.
-        bound: f64,
-        /// The tolerance, in metres.
-        tolerance: f64,
-    },
-    /// A claim that is no distance is not proved.
+    /// The fit came within the tolerance, and no refinement of it proved
+    /// a claim that is no distance.
     Unproved {
         /// Which claim.
         limb: BlendLimb,
@@ -185,6 +227,12 @@ impl From<FitError> for BlendFitError {
     }
 }
 
+impl From<BlendDescriptionError> for BlendFitError {
+    fn from(e: BlendDescriptionError) -> Self {
+        Self::Description(e)
+    }
+}
+
 impl core::fmt::Display for BlendFitError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let best = |f: &mut core::fmt::Formatter<'_>, best: &Option<BestBound>, tolerance: &f64| {
@@ -202,27 +250,18 @@ impl core::fmt::Display for BlendFitError {
             }
         };
         match self {
-            Self::Length { length } => write!(
+            Self::Description(e) => write!(f, "{e}"),
+            Self::EndsMeet { gap, tolerance } => write!(
                 f,
-                "a blend cannot have a length of {length} m. Recourse: use a finite, positive \
-                 radius or setback"
+                "the two ends of the blend are {gap} m apart, which is no distance at a \
+                 tolerance of {tolerance} m. Recourse: blend the whole of a closed edge, or end \
+                 the blend further from where it starts"
             ),
-            Self::Support { support: _, kind } => {
-                write!(f, "a blend with no closed form cannot be fitted against ")?;
-                match ImplicitForm::kind(*kind) {
-                    Some(name) => write!(f, "a {name} face yet")?,
-                    None => write!(f, "a spline or fitted face yet")?,
-                }
-                write!(f, ". {NOT_YET_ENDING}")
-            }
-            Self::NoRoom {
-                support: _,
-                radius,
-                length,
-            } => write!(
+            Self::WitnessOff { away } => write!(
                 f,
-                "a blend of {length} m does not fit a face of radius {radius} m. Recourse: use a \
-                 smaller blend"
+                "the point that says which branch of the blend is meant is {away} m from the \
+                 part of the blend asked for. Recourse: give a point of that part, such as its \
+                 start"
             ),
             Self::SpineLost { at } => write!(
                 f,
@@ -240,24 +279,10 @@ impl core::fmt::Display for BlendFitError {
                 "the blend's fit could not assemble a spline from the knots and points it \
                  computed: {e}. {KERNEL_LIMIT_RECOURSE}"
             ),
-            Self::NotABand => write!(
-                f,
-                "a stored blend surface has not the shape of a blend's section. \
-                 {BLEND_REFIT_RECOURSE}"
-            ),
-            Self::SpineUnfound { .. } => write!(
-                f,
-                "a stored blend surface rests on no spine of its supports. {BLEND_REFIT_RECOURSE}"
-            ),
-            Self::Bound { bound, tolerance } => write!(
-                f,
-                "a stored blend surface is not certified to the tolerance: its error is bounded \
-                 by {bound} m against a tolerance of {tolerance} m. {BLEND_REFIT_RECOURSE}"
-            ),
             Self::Unproved { limb } => write!(
                 f,
-                "a stored blend surface is not certified: it is not proved otherwise than that \
-                 {}. {BLEND_REFIT_RECOURSE}",
+                "the blend's fit is within the tolerance, but it is not proved otherwise than \
+                 that {}. {KERNEL_LIMIT_RECOURSE}",
                 limb.fault()
             ),
             Self::WallReached {
@@ -283,6 +308,84 @@ impl core::fmt::Display for BlendFitError {
 
 impl std::error::Error for BlendFitError {}
 
+/// A typed refusal of the certificate: what a stored band's description
+/// and fit do not prove.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BlendCertError {
+    /// The description names no band this certificate reads.
+    Description(BlendDescriptionError),
+    /// The stored fit has not the shape of a band's: the degree and the
+    /// weights across it that a section of this form has, or the window
+    /// that is its own chart.
+    NotABand,
+    /// No spine of the supports was found beside the fit.
+    SpineUnfound {
+        /// The point between the fit's two edges where it was looked for,
+        /// in metres.
+        at: [f64; 3],
+    },
+    /// The proved bound is not within the tolerance. It is an upper
+    /// bound, and so no measured miss.
+    Bound {
+        /// The bound, in metres: infinite where none is proved.
+        bound: f64,
+        /// The tolerance, in metres.
+        tolerance: f64,
+    },
+    /// A claim that is no distance is not proved.
+    Unproved {
+        /// Which claim.
+        limb: BlendLimb,
+    },
+}
+
+impl From<BlendDescriptionError> for BlendCertError {
+    fn from(e: BlendDescriptionError) -> Self {
+        Self::Description(e)
+    }
+}
+
+impl core::fmt::Display for BlendCertError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Description(e) => write!(f, "{e}"),
+            Self::NotABand => write!(
+                f,
+                "a stored blend surface has not the shape of a blend's section. \
+                 {BLEND_REFIT_RECOURSE}"
+            ),
+            Self::SpineUnfound { at } => write!(
+                f,
+                "a stored blend surface could not be checked: the check found no spine of its two \
+                 faces beside ({}, {}, {}), which does not say whether the surface is right. \
+                 {BLEND_REFIT_RECOURSE}",
+                at[0], at[1], at[2]
+            ),
+            Self::Bound { bound, tolerance } if bound.is_finite() => write!(
+                f,
+                "a stored blend surface is not certified to the tolerance: its error is bounded \
+                 by {bound} m against a tolerance of {tolerance} m. {BLEND_REFIT_RECOURSE}"
+            ),
+            Self::Bound {
+                bound: _,
+                tolerance,
+            } => write!(
+                f,
+                "a stored blend surface is not certified to the tolerance: no bound on its error \
+                 is proved, against a tolerance of {tolerance} m. {BLEND_REFIT_RECOURSE}"
+            ),
+            Self::Unproved { limb } => write!(
+                f,
+                "a stored blend surface is not certified: it is not proved otherwise than that \
+                 {}. {BLEND_REFIT_RECOURSE}",
+                limb.fault()
+            ),
+        }
+    }
+}
+
+impl std::error::Error for BlendCertError {}
+
 /// How many cells the first round has.
 const SEED_CELLS: usize = 16;
 
@@ -299,7 +402,7 @@ pub const BLEND_FIT_WORK: usize = 4 * BLEND_FIT_STATION_CAP;
 ///
 /// `u` runs over `[0, 1]` along the stretch, and `v` over `[0, 1]` from
 /// support 0 to support 1. The description's witness has to stand on the
-/// stretch.
+/// stretch, as its start does.
 ///
 /// Each round fits through the band's own sections at its stations and
 /// bounds every cell between them. The cells over half the tolerance are
@@ -307,12 +410,16 @@ pub const BLEND_FIT_WORK: usize = 4 * BLEND_FIT_STATION_CAP;
 /// moves in the cells beside it, so one just inside the tolerance would
 /// leave it. A cubic's error falls sixteenfold with
 /// each halving, so a tolerance a thousand times smaller costs about six
-/// times the stations.
+/// times the stations. A round too coarse to be read (a spline that dips
+/// to no weight between its sections, or a stretch of it with no spine
+/// beside it) is halved there, and one within the tolerance that leaves a
+/// claim unproved is halved everywhere: none of these is an answer while
+/// a finer round is to be had.
 ///
 /// # Errors
 ///
 /// [`BlendFitError`].
-pub fn fit_blend_spec(
+pub(crate) fn fit_blend_spec(
     description: Arc<BlendDescription<f64>>,
     stretch: SpineStretch<f64>,
     tol: Tol,
@@ -343,7 +450,10 @@ fn fit_to(
     tolerance: f64,
 ) -> Result<geom::NurbsSurface<f64>, BlendFitError> {
     let band = Band::of(description)?;
-    let guide = Guide::follow(&band, stretch)?;
+    let guide = Guide::follow(&band, stretch, tolerance)?;
+    if let Some(away) = guide.misses_the_witness(&band) {
+        return Err(BlendFitError::WitnessOff { away });
+    }
     #[allow(clippy::cast_precision_loss)]
     let mut params: Vec<f64> = (0..=SEED_CELLS)
         .map(|k| k as f64 / SEED_CELLS as f64)
@@ -351,34 +461,31 @@ fn fit_to(
     let mut work = Work::new(BLEND_FIT_WORK);
     let mut descent = None;
     loop {
-        // question-mark: not-a-search — a round reads its own sections, and no round's
-        // refusal is about another's.
-        let fit = guide.fit(&band, &params)?;
+        // question-mark: not-a-search — a station of the guide with no section has none
+        // in any later round, whose stations hold this one's.
+        let round = Round::of(&band, guide.fit(&band, &params)?);
         work.spend(params.len());
-        // question-mark: not-a-search — a fit that is no band is no reading of the bound.
-        let report = measure(&band, &fit)?;
-        let achieved = report.certificate.hull_sup;
-        if achieved <= tolerance {
-            return match report.unproved {
-                None => Ok(fit),
-                Some(limb) => Err(BlendFitError::Unproved { limb }),
-            };
-        }
-        let grid = (
-            params.len(),
-            fit.knot_values_v().structure().control_count(),
-        );
-        let rounds = Descent::after(descent.take(), achieved, grid);
+        let (achieved, unproved, coarse) = match round {
+            Round::Unread(cells) => (f64::INFINITY, None, cells),
+            Round::Read(fit, report) => {
+                let achieved = report.certificate.hull_sup;
+                let within = achieved <= tolerance;
+                match report.unproved {
+                    None if within => return Ok(*fit),
+                    Some(limb) if within => (achieved, Some(limb), vec![WHOLE]),
+                    _ => (achieved, None, report.over(0.5 * tolerance)),
+                }
+            }
+        };
+        let across = match band.form {
+            geom::BlendForm::Ball => 3,
+            geom::BlendForm::Chamfer => 2,
+        };
+        let rounds = Descent::after(descent.take(), achieved, (params.len(), across));
         let best = Some(rounds.lowest())
             .filter(|(bound, _)| bound.is_finite())
             .map(|(bound, &grid)| BestBound { bound, grid });
-        let failing = report
-            .cells
-            .iter()
-            .zip(&report.bounds)
-            .filter(|(_, bound)| bound.is_nan() || **bound > 0.5 * tolerance)
-            .map(|(cell, _)| *cell);
-        let next = bisect(&params, &mark(&params, failing));
+        let next = bisect(&params, &mark(&params, coarse.into_iter()));
         let wall = if next.len() > BLEND_FIT_STATION_CAP {
             Some(BLEND_FIT_STATION_CAP)
         } else if !work.admits(next.len()) {
@@ -386,10 +493,13 @@ fn fit_to(
         } else {
             None
         };
-        match rounds.stop(next.len() == params.len(), wall) {
-            None => {}
-            Some(Stop::Stall) => return Err(BlendFitError::RefinementStalled { tolerance, best }),
-            Some(Stop::Wall(limit)) => {
+        match (rounds.stop(next.len() == params.len(), wall), unproved) {
+            (None, _) => {}
+            (Some(_), Some(limb)) => return Err(BlendFitError::Unproved { limb }),
+            (Some(Stop::Stall), None) => {
+                return Err(BlendFitError::RefinementStalled { tolerance, best });
+            }
+            (Some(Stop::Wall(limit)), None) => {
                 return Err(BlendFitError::WallReached {
                     limit,
                     tolerance,
@@ -402,30 +512,58 @@ fn fit_to(
     }
 }
 
+/// The whole of a fit's `u`.
+const WHOLE: (f64, f64) = (0.0, 1.0);
+
+/// What a round of the fit came to.
+enum Round {
+    Read(Box<geom::NurbsSurface<f64>>, certificate::Report),
+    /// The certificate cannot read it for want of stations, in these
+    /// ranges of `u`.
+    Unread(Vec<(f64, f64)>),
+}
+
+impl Round {
+    fn of(band: &Band, fit: Result<geom::NurbsSurface<f64>, spine::Coarse>) -> Self {
+        let fit = match fit {
+            Ok(fit) => fit,
+            Err(coarse) => return Self::Unread(coarse.0),
+        };
+        match measure(band, &fit) {
+            Ok(report) => Self::Read(Box::new(fit), report),
+            Err(Unread::NoSpine { u, .. }) => Self::Unread(vec![(u.next_down(), u.next_up())]),
+            Err(Unread::Shape) => Self::Unread(vec![WHOLE]),
+        }
+    }
+}
+
 /// **The certifier** of a fitted band against its description, to
 /// `tolerance` metres. The argument is [`certificate`]'s.
 ///
 /// # Errors
 ///
-/// [`BlendFitError`]: a bound past the tolerance, or a claim that is not
+/// [`BlendCertError`]: a bound past the tolerance, or a claim that is not
 /// proved.
 pub(crate) fn certify_blend(
     description: &BlendDescription<f64>,
     fit: &geom::NurbsSurface<f64>,
     window: geom::ApproxWindow,
     tolerance: f64,
-) -> Result<geom::BlendCertificate, BlendFitError> {
+) -> Result<geom::BlendCertificate, BlendCertError> {
     if window != geom::ApproxWindow::of(fit) {
-        return Err(BlendFitError::NotABand);
+        return Err(BlendCertError::NotABand);
     }
-    let report = measure(&Band::of(description)?, fit)?;
+    let report = measure(&Band::of(description)?, fit).map_err(|e| match e {
+        Unread::Shape => BlendCertError::NotABand,
+        Unread::NoSpine { at, .. } => BlendCertError::SpineUnfound { at },
+    })?;
     if let Some(limb) = report.unproved {
-        return Err(BlendFitError::Unproved { limb });
+        return Err(BlendCertError::Unproved { limb });
     }
     let bound = report.certificate.hull_sup;
     if bound <= tolerance {
         Ok(report.certificate)
     } else {
-        Err(BlendFitError::Bound { bound, tolerance })
+        Err(BlendCertError::Bound { bound, tolerance })
     }
 }

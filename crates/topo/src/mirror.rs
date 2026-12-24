@@ -206,9 +206,10 @@ mod tests {
     /// The offset surface's own point, `base(u, v) + d·n(u, v)`, read off
     /// its description rather than its fit.
     fn described(s: &ApproxSurface<f64>, u: f64, v: f64) -> Point3<f64> {
-        let SurfaceDescription::Offset { base, d } = s.description() else {
-            panic!("an offset describes this surface")
-        };
+        let (base, d) = s
+            .description()
+            .offset()
+            .expect("an offset describes this surface");
         base.eval(u, v) + Surface::Nurbs(base.clone()).normal(u, v) * *d
     }
 
