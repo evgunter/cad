@@ -6970,7 +6970,10 @@ fn box_of(
             .zip(injective::bounds(lo, hi))
             .and_then(|(x, y)| overlap(x, y)?.ends())
             .map_or((lo, hi), |x| {
-                (Interval::from_f64(x.lo()), Interval::from_f64(x.hi()))
+                (
+                    Interval::from_bounds(x.lo(), x.lo()),
+                    Interval::from_bounds(x.hi(), x.hi()),
+                )
             })
     };
     let (u, v) = (
@@ -7009,7 +7012,9 @@ fn read_at_its_ends(
         0 => injective::bounds(w.u_min, w.u_max),
         _ => injective::bounds(w.v_min, w.v_max),
     };
-    let at = |x: f64, y: f64| side(row.chart_box(Interval::from_f64(x), Interval::from_f64(y)));
+    let at = |x: f64, y: f64| {
+        side(row.chart_box(Interval::from_bounds(x, x), Interval::from_bounds(y, y)))
+    };
     let hull = |x: Interval, y: Interval| {
         let (x, y) = (x.ends()?, y.ends()?);
         Some(Interval::from_bounds(
@@ -7018,7 +7023,7 @@ fn read_at_its_ends(
         ))
     };
     let stretch = |x: f64, y: f64| {
-        let rate = row.rate_box(Interval::from_f64(x), Interval::from_f64(y));
+        let rate = row.rate_box(Interval::from_bounds(x, x), Interval::from_bounds(y, y));
         let turnless = rate
             .ok()
             .and_then(side)
