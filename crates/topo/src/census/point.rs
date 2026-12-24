@@ -528,7 +528,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
 /// line is the one the two carriers derive on this body
 /// ([`crate::boolean::tangent_pair_at_rest`]), and the edge's meetings with
 /// it are the crossing layer's reading
-/// ([`crate::boolean::reduce::meetings_with_locus`]).
+/// ([`crate::boolean::reduce::span_on_locus`]).
 ///
 /// Met where a meeting strictly inside the edge is strictly inside `face`;
 /// stale where the edge has such meetings and `face`'s trim leaves out
@@ -543,8 +543,9 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Read> {
-    use geom_brep::curve_pair::Hit;
-    let Ok(crate::boolean::RestTangent::Locus { carrier: line, .. }) =
+    use crate::boolean::RestTangent;
+    use crate::boolean::reduce::{LocusMeetings, span_on_locus};
+    let Ok(RestTangent::Locus { carrier: line, .. }) =
         crate::boolean::tangent_pair_at_rest(body, wall, face, band)
     else {
         return None;
@@ -552,17 +553,19 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     line.as_line()?;
     let span = curved::span_of(body, edge, band, &mut Vec::new())?;
     let at = (body, body.proven_edge(edge));
-    let met = crate::boolean::reduce::meetings_with_locus(&span.span(), at, &line, band)?;
-    if met.shared.is_some() {
+    let met = span_on_locus(&span.span(), at, line, band).unwrap_or_else(|fault| {
+        super::census_fault(
+            format_args!("{edge:?} against the line {wall:?} and {face:?} are tangent along"),
+            &format!("{fault:?}"),
+        )
+    });
+    let LocusMeetings::Points { inside, .. } = met else {
         return None;
-    }
-    let inside = met
-        .points
-        .iter()
-        .filter(|m| matches!(m.on_a, Hit::On { .. }));
+    };
     let mut unread = Vec::new();
     let reads: Vec<_> = inside
-        .map(|m| in_face(body, face, m.point, band, &mut unread))
+        .into_iter()
+        .map(|(_, p)| in_face(body, face, p, band, &mut unread))
         .collect();
     if reads.is_empty() {
         return None;
