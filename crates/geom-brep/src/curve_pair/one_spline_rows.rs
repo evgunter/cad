@@ -888,7 +888,7 @@ fn a_copy_run_back_on_another_net_is_no_run() {
     let Err(MeetFault::Escalated(diag)) = read(4e-9) else {
         panic!("in the gap: {:?}", read(4e-9))
     };
-    assert_eq!(diag.predicate, Some("curve_pair_walk_one_spline"));
+    assert_eq!(diag.predicate, Some(PairWalkRead::OneSpline.key()));
     assert!(
         !matches!(read(0.3), Ok(Some(_))),
         "moved clear: {:?}",
