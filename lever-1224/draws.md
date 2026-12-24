@@ -9,3 +9,5 @@ Protocol dd29cf80a52.
 Exact versions and tokens are added when the reports arrive.
 
 B, first report (2026-12-24, 21:00Z): Fable 5.2 as served; 234,004 tokens as the harness reports, 718 s. By message: input 80, output 62,107, cache write 226,311, cache read 5,483,059.
+
+C, first report (2026-12-24, 21:18Z): Opus 5.6 as served; 366,386 tokens as the harness reports, 1,787 s. By message: input 48, output 51,224, cache write 911,841, cache read 5,257,148.
