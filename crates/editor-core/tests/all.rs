@@ -97,6 +97,8 @@ mod a_gather_records_its_gate_once_at_every_taker;
 mod a_keel_on_the_floor_names_its_two_edges;
 #[path = "a_node_failure_carries_its_site.rs"]
 mod a_node_failure_carries_its_site;
+#[path = "a_node_starts_once_what_it_reads_has_settled.rs"]
+mod a_node_starts_once_what_it_reads_has_settled;
 #[path = "a_path_node.rs"]
 mod a_path_node;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]

@@ -1,0 +1,454 @@
+//! **The schedule is nobody's to see but in time**: a run whose nodes
+//! start as soon as what they read has settled makes the serial walk's
+//! results, records and refusals, whatever finished first; and while it
+//! goes on, each node says where it is ([`Owed`]).
+//!
+//! The rows, and what each holds:
+//!
+//! - random documents under a schedule drawn by a seed, on one seat and
+//!   on four, against the serial walk: values, records, refusals, which
+//!   nodes ran and which were reused, and where a budget ran out;
+//! - one operation held back: everything beside it settles, and what
+//!   reads it says which node it waits for;
+//! - a run stopped while nodes run: each is settled or stopped, and what
+//!   settled is the serial walk's;
+//! - a document of a few hundred cheap nodes starts a bounded number of
+//!   threads.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeSet;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use crate::blocks::block;
+use crate::fixture::{self, on_pool};
+use editor_core::{
+    Bodies, CancelToken, Coord, DocEdit, DocRef, EvalOptions, Evaluation, Formula, Halted, Node,
+    NotStanding, Owed, PriorRun, ProfileDoc, RecipeNodeId, Rehearsal, SlotId, TargetAxis, Underway,
+    evaluate_seen,
+};
+use geom_core::Tol;
+use test_utils::fuzz::{self, Rng};
+
+type Ran = Result<Evaluation<f64>, Underway<f64>>;
+
+/// A part of two blocks, one on the other, and another of a row of two.
+fn parts(tol: Tol) -> (fixture::resolver::PartStore, Vec<DocRef>) {
+    let mut store = fixture::resolver::PartStore::default();
+    let refs = ["one", "two"]
+        .iter()
+        .zip([0.5, 0.75])
+        .map(|(name, height)| {
+            let doc = ProfileDoc::empty_derived(&format!("schedule-part-{name}"), tol);
+            let (doc, base) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.25);
+            let (doc, base) = fixture::insert(doc, fixture::stood(base));
+            let (doc, post) = block(doc, (0.25, 0.5), (0.25, 0.5), height);
+            let (doc, post) = fixture::slid(doc, base, post, [0.0, 0.0, 0.25]);
+            let (doc, both) = fixture::insert(
+                doc,
+                Node::Assemble {
+                    members: Bodies::spelled(vec![base.into(), post.into()]),
+                },
+            );
+            let product = DocEdit::SetProduct {
+                product: Some(editor_core::Operand::Node(both)),
+            };
+            store.insert(fixture::step(doc, product).0, tol)
+        })
+        .collect();
+    (store, refs)
+}
+
+/// **A document drawn by `rng`**: blocks, copies of them on one another,
+/// cuts and unions of what stands, rows of copies and instances of parts,
+/// some of the blocks with no height, so that they fail and what reads
+/// them is poisoned.
+fn drawn(rng: &mut Rng, parts: &[DocRef], size: usize) -> ProfileDoc {
+    let tol = Tol::witness();
+    let mut doc = ProfileDoc::empty_derived("schedule-drawn", tol);
+    let (next, stock) = block(doc, (0.0, 2.0), (0.0, 2.0), 1.0);
+    let (next, stock) = fixture::insert(next, fixture::stood(stock));
+    doc = next;
+    let mut blocks = Vec::new();
+    let mut standing = vec![stock];
+    for k in 0..size {
+        let at = 0.13 * rng.range(0.0, 10.0);
+        (doc, _) = match rng.below(7) {
+            0 | 1 => {
+                let (next, made) = block(doc, (at, at + 0.7), (0.3, 0.9), 0.5);
+                blocks.push(made);
+                (next, made)
+            }
+            2 | 3 if !blocks.is_empty() => {
+                let body = blocks[rng.below(blocks.len())];
+                let up = 0.77 + 0.011 * rng.range(0.0, 10.0);
+                let (next, made) = fixture::slid(doc, stock, body, [0.1, 0.17, up]);
+                standing.push(made);
+                (next, made)
+            }
+            4 => {
+                let tool = standing[rng.below(standing.len())];
+                let from = standing[rng.below(standing.len())];
+                let node = if rng.below(2) == 0 {
+                    Node::Subtract {
+                        from: from.into(),
+                        tool: tool.into(),
+                    }
+                } else {
+                    Node::Assemble {
+                        members: Bodies::spelled(vec![from.into(), tool.into()]),
+                    }
+                };
+                match doc.apply(
+                    &DocEdit::InsertNode {
+                        node: Box::new(node.clone()),
+                        fresh: Vec::new(),
+                    },
+                    tol,
+                ) {
+                    Ok(_) => {
+                        let (next, made) = fixture::insert(doc, node);
+                        standing.push(made);
+                        (next, made)
+                    }
+                    // Two bodies that the edit door will not combine.
+                    Err(_) => (doc, stock),
+                }
+            }
+            5 if !blocks.is_empty() => {
+                let count = i64::try_from(1 + rng.below(3)).unwrap();
+                let (next, i) = fixture::index(doc, &format!("i{k}"), count);
+                let along = Formula::mul(fixture::scalar_of(i), fixture::len(1.0)).unwrap();
+                let body = blocks[rng.below(blocks.len())];
+                fixture::family_of(next, body, vec![(Coord::slide(TargetAxis::X), along)])
+            }
+            _ => fixture::insert(doc, fixture::mated_instance(parts[rng.below(parts.len())])),
+        };
+    }
+    for &body in &blocks {
+        if rng.below(6) == 0 {
+            doc = flattened(&doc, body);
+        }
+    }
+    doc
+}
+
+/// `doc` with the block `body` given no height: its extrude fails.
+fn flattened(doc: &ProfileDoc, body: RecipeNodeId) -> ProfileDoc {
+    let edit = DocEdit::SetParam {
+        node: body,
+        slot: SlotId::Distance,
+        value: fixture::len(0.0).into(),
+        fresh: Vec::new(),
+    };
+    fixture::step(doc.clone(), edit).0
+}
+
+/// Everything a run says: how it ended, what stands for each node and
+/// what is recorded of it, and what it counted. A door's census says in
+/// its `Debug` whether a reader has run it yet, which is no part of it.
+fn said(ran: &Ran) -> String {
+    let (stands, end) = match ran {
+        Ok(ev) => (
+            ev.stands()
+                .map(|(id, stand)| (id, format!("{stand:?} {:?}", ev.node_error(id))))
+                .collect::<Vec<_>>(),
+            format!(
+                "whole: {} ran, {} reused, {} parts, in {:?}",
+                ev.recomputed, ev.reused, ev.part_evaluations, ev.order
+            ),
+        ),
+        Err(run) => (
+            run.stands()
+                .map(|(id, stand)| (id, format!("{stand:?}")))
+                .collect(),
+            format!(
+                "{:?}: {} ran, {} reused, {} parts, owes {:?}",
+                run.halted(),
+                run.recomputed(),
+                run.reused(),
+                run.part_evaluations(),
+                run.order()
+                    .iter()
+                    .map(|&id| run.owed(id))
+                    .collect::<Vec<_>>()
+            ),
+        ),
+    };
+    let stands: String = stands
+        .into_iter()
+        .map(|(id, stand)| format!("{id:?}: {stand}\n"))
+        .collect();
+    format!("{stands}{end}").replace("run: true", "run: false")
+}
+
+fn evaluated(doc: &ProfileDoc, prior: Option<&dyn PriorRun<f64>>, opts: &EvalOptions) -> Ran {
+    editor_core::evaluate(doc, prior, &CancelToken::new(), opts, Tol::witness())
+}
+
+fn drawn_schedule(opts: &EvalOptions, seed: u64) -> EvalOptions {
+    EvalOptions {
+        parallel: true,
+        rehearsal: Some(Rehearsal {
+            draw: Some(seed),
+            before: None,
+        }),
+        ..opts.clone()
+    }
+}
+
+/// One document drawn by `rng`, its next one, and their runs under
+/// schedules that `rng` draws, each against the serial walk's.
+fn compared(rng: &mut Rng, size: usize) {
+    let (store, parts) = parts(Tol::witness());
+    let doc = drawn(rng, &parts, size);
+    let mut opts = fixture::resolver::with_resolver(store);
+    if rng.below(3) == 0 {
+        opts.member_budget = u64::try_from(rng.below(12)).unwrap();
+    }
+    let extrudes: Vec<RecipeNodeId> = (doc.ids().into_iter())
+        .filter(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
+        .collect();
+    let edited = flattened(&doc, extrudes[rng.below(extrudes.len())]);
+    let serial = evaluated(&doc, None, &opts);
+    let serial_over = |ran: &Ran| match ran {
+        Ok(ev) => evaluated(&edited, Some(ev), &opts),
+        Err(run) => evaluated(&edited, Some(run), &opts),
+    };
+    let serial_next = serial_over(&serial);
+    for threads in [1, 4] {
+        let drawn = drawn_schedule(&opts, rng.next_u64());
+        let ran = on_pool(threads, || evaluated(&doc, None, &drawn));
+        assert_eq!(said(&ran), said(&serial), "{threads} threads, from nothing");
+        // The records of the parts and the memo, by what the next run
+        // makes of them.
+        let next = on_pool(threads, || match &ran {
+            Ok(ev) => evaluated(&edited, Some(ev), &drawn),
+            Err(run) => evaluated(&edited, Some(run), &drawn),
+        });
+        assert_eq!(
+            said(&next),
+            said(&serial_next),
+            "{threads} threads, over it"
+        );
+    }
+}
+
+/// **Whatever finishes first, a run says what the serial walk says.** Red
+/// if a node reads a result that the schedule happened to have settled,
+/// if a budget is charged in the order nodes start, or if a part's
+/// build is counted at whichever instance came first.
+#[test]
+fn a_drawn_schedule_says_what_the_serial_walk_says() {
+    let mut rng = fuzz::start("a_drawn_schedule_says_what_the_serial_walk_says");
+    for _ in 0..fuzz::scaled(2) {
+        compared(&mut rng, 9);
+    }
+}
+
+/// Holds one node's operation until it is let go, or fails the run after
+/// a minute, so that a schedule that waits for it goes red.
+struct Held {
+    node: RecipeNodeId,
+    go: Mutex<Receiver<()>>,
+}
+
+fn held(node: RecipeNodeId) -> (Sender<()>, Rehearsal) {
+    let (let_go, go) = channel();
+    let held = Held {
+        node,
+        go: Mutex::new(go),
+    };
+    let before = Arc::new(move |id| {
+        if id == held.node {
+            let go = held.go.lock().unwrap();
+            go.recv_timeout(Duration::from_secs(60))
+                .expect("everything beside the held node settles without it");
+        }
+    });
+    let rehearsal = Rehearsal {
+        draw: None,
+        before: Some(before),
+    };
+    (let_go, rehearsal)
+}
+
+/// Two blocks, `slow` and `beside`, each copied to the world, a copy of a
+/// copy of each, and `both` over the two chains.
+struct Beside {
+    doc: ProfileDoc,
+    slow: RecipeNodeId,
+    /// What reads `slow`, nearest first.
+    above: Vec<RecipeNodeId>,
+    /// What does not.
+    beside: Vec<RecipeNodeId>,
+}
+
+fn beside() -> Beside {
+    let doc = ProfileDoc::empty_derived("schedule-beside", Tol::witness());
+    let (doc, slow) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let (doc, other) = block(doc, (3.0, 4.0), (0.0, 1.0), 0.5);
+    let (doc, slow_w) = fixture::insert(doc, fixture::stood(slow));
+    let (doc, other_w) = fixture::insert(doc, fixture::stood(other));
+    let (doc, third) = block(doc, (6.0, 7.0), (0.0, 1.0), 0.5);
+    let (doc, third_w) = fixture::slid(doc, other_w, third, [0.0, 0.0, 0.0]);
+    let (doc, both) = fixture::insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![other_w.into(), third_w.into()]),
+        },
+    );
+    let profile = |doc: &ProfileDoc, body| match doc.node(body) {
+        Some(Node::Extrude { .. }) => doc.upstream_of(body, doc.node(body).unwrap()),
+        _ => unreachable!("a block is an extrude"),
+    };
+    let mut beside = vec![other, other_w, third, third_w, both];
+    beside.extend(profile(&doc, slow));
+    beside.extend(profile(&doc, other));
+    beside.extend(profile(&doc, third));
+    Beside {
+        doc,
+        slow,
+        above: vec![slow_w],
+        beside,
+    }
+}
+
+/// **A node waits for what it reads, and for nothing else.** With one
+/// block's operation held back, every node that does not read it settles,
+/// the block says that it is running, and what reads it says that it
+/// waits for the block. Red (the held node gives up) if a node waits for
+/// its level, or for a node it does not read.
+#[test]
+fn a_held_operation_holds_only_what_reads_it() {
+    let Beside {
+        doc,
+        slow,
+        above,
+        beside,
+    } = beside();
+    let (let_go, rehearsal) = held(slow);
+    let seen_beside = Mutex::new(false);
+    let opts = EvalOptions {
+        parallel: true,
+        rehearsal: Some(rehearsal),
+        ..EvalOptions::default()
+    };
+    let let_go = Mutex::new(let_go);
+    let seen = |run: &Underway<f64>| {
+        assert_eq!(run.halted(), None, "the run goes on");
+        let mut done = seen_beside.lock().unwrap();
+        if *done || run.owed(slow) != Some(Owed::Running) {
+            return;
+        }
+        for &id in &above {
+            assert_eq!(run.owed(id), Some(Owed::Waiting { on: slow }));
+            assert_eq!(
+                run.stand(id).expect_err("it waits"),
+                NotStanding::Owed {
+                    node: id,
+                    owed: Owed::Waiting { on: slow }
+                }
+            );
+        }
+        if beside.iter().all(|&id| run.owed(id).is_none()) {
+            // What settled is handed out whole, while the block still runs.
+            let settled = run.reads(&beside).expect("everything beside it settled");
+            assert!(settled.stands().all(|(_, stand)| stand.is_ok()));
+            *done = true;
+            let_go.lock().unwrap().send(()).unwrap();
+        }
+    };
+    let cancel = CancelToken::new();
+    let ran = on_pool(2, || {
+        evaluate_seen(&doc, None, &cancel, &opts, &seen, Tol::witness())
+    });
+    assert!(*seen_beside.lock().unwrap());
+    let serial = evaluated(&doc, None, &EvalOptions::default());
+    assert_eq!(said(&ran), said(&serial), "and it is the serial walk's");
+}
+
+/// **A run canceled while an operation runs finishes it and starts no
+/// other**: each node is settled or stopped, and what settled is what the
+/// serial walk makes. Red if a stopped run leaves a node running or
+/// waiting, or hands out a result that a whole run would not.
+#[test]
+fn a_run_canceled_under_way_is_settled_or_stopped() {
+    let Beside {
+        doc, slow, above, ..
+    } = beside();
+    let cancel = CancelToken::new();
+    let stop = cancel.clone();
+    let opts = EvalOptions {
+        parallel: true,
+        rehearsal: Some(Rehearsal {
+            draw: None,
+            before: Some(Arc::new(move |id| {
+                if id == slow {
+                    stop.cancel();
+                }
+            })),
+        }),
+        ..EvalOptions::default()
+    };
+    let ran = on_pool(3, || {
+        editor_core::evaluate::<f64>(&doc, None, &cancel, &opts, Tol::witness())
+    });
+    let run = ran.expect_err("it was canceled");
+    assert_eq!(run.halted(), Some(Halted::Canceled));
+    assert!(run.stand(slow).is_ok(), "what was running finished");
+    assert_eq!(run.owed(above[0]), Some(Owed::Stopped));
+    let whole = evaluated(&doc, None, &EvalOptions::default()).expect("nothing stops it");
+    for &id in run.order() {
+        match run.owed(id) {
+            Some(owed) => assert_eq!(owed, Owed::Stopped, "{id:?}"),
+            None => assert_eq!(
+                format!("{:?}", run.stand(id).unwrap()),
+                format!("{:?}", whole.stand(id).unwrap()),
+                "{id:?}"
+            ),
+        }
+    }
+}
+
+/// **A few hundred cheap nodes meet few threads**: the operations of a
+/// wide document run on no more seats than the caller's pool has
+/// threads. Red if the run starts a thread for each ready node.
+#[test]
+fn a_wide_document_runs_on_as_many_seats_as_the_pool() {
+    let doc = wide(60);
+    let on = Arc::new(Mutex::new(BTreeSet::new()));
+    let log = Arc::clone(&on);
+    let opts = EvalOptions {
+        parallel: true,
+        rehearsal: Some(Rehearsal {
+            draw: None,
+            before: Some(Arc::new(move |_| {
+                let (thread, width) = (std::thread::current(), rayon::current_num_threads());
+                log.lock()
+                    .unwrap()
+                    .insert((format!("{:?}", thread.id()), width));
+            })),
+        }),
+        ..EvalOptions::default()
+    };
+    let ran = on_pool(4, || evaluated(&doc, None, &opts));
+    ran.expect("nothing stops it");
+    // A step runs on some thread of the pool it is lent, so the threads
+    // seen are at most those of the caller's and of three pools.
+    let on = on.lock().unwrap();
+    assert!(on.len() <= 1 + 4 + 2 + 1, "{on:?}");
+}
+
+/// `n` blocks that read nothing of one another.
+fn wide(n: u32) -> ProfileDoc {
+    (0..n).fold(
+        ProfileDoc::empty_derived("schedule-wide", Tol::witness()),
+        |doc, k| {
+            let at = 2.0 * f64::from(k);
+            block(doc, (at, at + 1.0), (0.0, 1.0), 0.5).0
+        },
+    )
+}

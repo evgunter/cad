@@ -84,25 +84,19 @@ impl<T: topo::AtRestPolicy + Decide> Slots<T> {
         self.slots.get(&id).map_or(&[], |slot| &slot.reads)
     }
 
-    /// `id`'s result, as `reader` reads it: `None` for a node the run
-    /// does not schedule.
-    ///
-    /// # Panics
-    ///
-    /// Where `reader` does not read `id`, directly or through others:
-    /// whether `id` had settled would then be the schedule's to say.
+    /// `id`'s result, as `reader` reads it. **What `reader` does not
+    /// read, directly or through others, is not there to be read**
+    /// (`None`), settled or not, so no node's answer is the schedule's to
+    /// say; nor is a node that the run does not schedule.
     fn read(&self, reader: RecipeNodeId, id: RecipeNodeId) -> Option<&NodeResult<T>> {
         let slot = self.slots.get(&id)?;
-        assert!(
-            self.reads(reader).contains(&id) || self.beneath(reader).contains(&id),
-            "{reader:?} reads the result of {id:?}, which is not upstream of it"
-        );
-        let result = slot.result.get();
-        assert!(
-            result.is_some(),
-            "{reader:?} runs before {id:?}, which it reads"
-        );
-        result.map(|result| &**result)
+        if !self.reads(reader).contains(&id) && !self.beneath(reader).contains(&id) {
+            return None;
+        }
+        let Some(result) = slot.result.get() else {
+            unreachable!("a node starts once everything it reads has settled")
+        };
+        Some(result)
     }
 }
 
