@@ -1342,7 +1342,7 @@ pub(crate) fn rim_image<T: crate::props::AtRestPolicy>(
             continue;
         };
         let curve = edge.certified()?;
-        if rides(curve, Locus::Rim(rim), band).ok()? {
+        if rides(curve, rim, band).ok()? {
             if riding.is_some() {
                 return None;
             }
