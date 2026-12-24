@@ -90,3 +90,42 @@ whose cell is clear is a `Corner` region of reach ε
 arm's. A `Corner` region carries no row (`NoCarrier::WallRegion`), so
 nothing is built from it as an edge. Whether the missing guard matters
 is unsure; the re-review could not make it matter.
+
+## A Boolean refuses on it: a rod by a cone's rim (2026-12-24)
+
+Measured at a carried chord's mint, on
+`work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`'s
+pose: a cone of half-angle `atan ½` and base radius 1, and a rod of radius
+0.2 along `z`, tangent to its side from inside `10⁻³` within the base rim.
+The section is marched, and a chord of it ends at the vertex where the
+rim crosses the rod's wall, `2.87·10⁻³` from the tangency, where the two
+walls cross at a sine of `6.06·10⁻³`. The vertex is right to `8·10⁻¹⁴`,
+and the chord's end is its foot on the marched carrier:
+
+| ε | operand first | vertex to carrier | along the carrier | the same, times the sine |
+|---|---|---|---|---|
+| 1e-9 | cone | 1.536e-8 | 1e-17 | 9.3e-11 |
+| 1e-9 | rod | 1.088e-9 | not read | 6.6e-12 |
+| 1e-10 | cone | 1.460e-9 | 5e-19 | 8.8e-12 |
+| 1e-10 | rod | 1.979e-9 | 8e-19 | 1.2e-11 |
+
+So a carrier well within ε of both surfaces stands up to `15ε` off the
+curve they meet in, and the end pin, which reads the distance to the
+curve's own vertex, refuses it as the kernel's fault. ε over the sine is
+`165ε` here, so the certificate allows far more than was seen. Every
+other reader of the carrier as the curve sees the same number. Past the
+rim by `2·10⁻³` the sine at the like vertex is `1.22·10⁻²`, and the pose
+refuses the same way.
+
+Beside the two answers above there is a third, for a chord alone: pass the
+carrier through the vertices its chords end at. It settles the pin and not
+the placement between.
+
+**PR 9607 does not change this stop** (read, not run): it settles a marched
+state to 1% of ε, where the state may stand at ε today, but refinement still
+stops where limbs 1 and 2 pass, at ε of each surface. The states it tightens
+are the samples, so it may shrink the miss at one, and bounds none.
+
+Pinned as the refusal it is, to be turned over with this row:
+`crates/sweep/tests/a_rod_crossing_a_cones_side_at_a_tangency.rs`
+`a_rod_crossing_near_the_cones_base_rim_refuses_in_every_order`.

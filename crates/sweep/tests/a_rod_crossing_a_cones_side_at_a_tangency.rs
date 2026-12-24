@@ -881,7 +881,9 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
 /// at the default ε as the kernel's own fault, at the end pin of a chord
 /// carried from the marched section. The vertex stands on the section and
 /// the chord's end is its foot; the marched curve is what is off, across
-/// itself, so the refusal names no size of the input's. At `1e-6` at the
+/// itself, so the refusal names no size of the input's
+/// (`work/ssiedge/d4-placement-carrier-to-locus-within-eps.md`, whose cure
+/// turns these cells over). At `1e-6` at the
 /// base rim's pierce of the rod's wall (`CurvedPierceEscalated {
 /// conic_quadric_sub_side }`, naming `K`'s operand); at the least ε at the
 /// ruling sweep's tangency (probes 51081677825, 51081684857, 51081691125)
