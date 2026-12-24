@@ -2151,3 +2151,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 12:09Z **PR 10383 is held on test cost** (62167bd793: every hosted test passes; three `clearance::extent_rows` rows take 0.30 to 0.34 s against the 0.25 s bar). Sent back for cheaper rows.
 
 2026-12-24 12:09Z **PR 10384 read at 3881249026 and accepted:** the two merges of main add only the face's key on two calls and two renamed tests in the slow list. Waits for its hosted kernel job. PR 10451 (3333b60703, gate) read too; one row at 1e-12 has still to be shown red on the gate without it.
+
+2026-12-24 12:12Z **PR 10603 (a plane reads a fine section curve as on it at 1e-12; main, M) is up and read by me.** The curve's distance is also held under its control points'. It frees cause 3's body (65,536 pairs before, at most 472 splits now). Brief `10603.txt`, one reviewer on the host. PR 10466's points are written, its runs going; PR 10475 had one refusal passed over unnamed, fixed locally.
