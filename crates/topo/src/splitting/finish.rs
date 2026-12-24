@@ -696,46 +696,30 @@ impl<'a, T: Real> Sides<'a, T> {
         lineage = copied(lineage, cells(naming.vertex_copies.rows()), &|_| false);
         lineage = copied(lineage, edge_rows.clone(), &pieced);
         for root in roots(naming.edge_pieces.rows()) {
+            let (pieces, cuts) = crate::lineage::split_pieces(root, naming.edge_pieces.splits());
             // Each piece and the copies the cut made of it.
-            let pieces: Vec<EdgeKey> = Descent::of(root, naming.edge_pieces.rows())
-                .cells()
+            let pieces: Vec<EdgeKey> = pieces
+                .into_iter()
                 .flat_map(|p| {
                     Descent::of(p, naming.edge_copies.rows())
                         .cells()
                         .collect::<Vec<_>>()
                 })
                 .collect();
-            let mut minted = Vec::new();
-            for body in &bodies {
-                let on_section = |v: crate::entity::VertexKey| {
-                    body.faces_of_vertex(v)
-                        .is_some_and(|fs| fs.into_iter().any(section))
-                };
-                for &e in &pieces {
-                    let Some(ends) = body.edge_vertices(e).map(<[_; 2]>::from) else {
-                        continue;
-                    };
-                    for v in ends
-                        .into_iter()
-                        .filter(|&v| on_section(v) || naming.on_vertices.contains(&v))
-                    {
-                        if !minted.contains(&Cell::Vertex(v)) {
-                            minted.push(Cell::Vertex(v));
-                        }
-                    }
-                }
-            }
-            // And each vertex the cut decided on its plane between two
-            // pieces that a side's join made one edge again.
-            for (_, j) in &naming.edge_joins {
-                let between = pieces.contains(&j.gone) || pieces.contains(&j.kept);
-                if between
-                    && naming.on_vertices.contains(&j.vertex)
-                    && !minted.contains(&Cell::Vertex(j.vertex))
-                {
-                    minted.push(Cell::Vertex(j.vertex));
-                }
-            }
+            // Each vertex the cut minted between two pieces and the copies
+            // it made of it, as the side holding it has it now: the section
+            // edge it is inside of, where the merge took away the pieces
+            // that it stood between.
+            let minted = cuts
+                .into_iter()
+                .flat_map(|v| {
+                    Descent::of(v, naming.vertex_copies.rows())
+                        .cells()
+                        .collect::<Vec<_>>()
+                })
+                .map(Cell::Vertex)
+                .collect();
+            let minted = held(&lineage, minted);
             lineage = stated(
                 lineage,
                 Cell::Edge(root),
@@ -802,12 +786,14 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
     /// the join logged dividing it (`SplitNaming::section_chords`); a copy
     /// is stated by its copy row alone, never as a division's mint, and a
     /// fragment the join killed again (`SplitNaming::face_absorbed`) is no
-    /// piece. An edge's minted cells are its pieces' vertices on a section
-    /// face, and each vertex the cut decided on its plane between two
-    /// pieces that a side's join made one edge again, a graze's tangency,
-    /// which lies on no section face. One plane made every cell the cut
-    /// minted, so two it minted on a record's two cells meet where the
-    /// record puts them.
+    /// piece. An edge's minted cells are the vertices the cut minted
+    /// between its pieces (`SplitNaming::edge_pieces`) and their copies, as
+    /// recorded where each was minted. They do not depend on what became
+    /// of the pieces: a side's merge can take away a seam that the cut
+    /// crossed, and its joins then take the cut's vertex into the section's
+    /// edge, which is the cell the touch there is on. One plane made every
+    /// cell the cut minted, so two it minted on a record's two cells meet
+    /// where the record puts them.
     #[must_use]
     pub fn lineage(&self) -> crate::Lineage {
         Sides::of(
@@ -851,11 +837,11 @@ pub struct SplitNaming {
     /// edge lying in the plane ([`Self::edge_copies`]). A chord is one or
     /// the other where it is minted, never both.
     pub section_chords: crate::lineage::SectionChords,
-    /// Crossing-split piece rows: `(new edge, divided-from edge)` in
-    /// mint order, call-time keys ([`crate::Body::split_edge`](crate::construction::Construct::split_edge) keeps the
+    /// The crossing splits, `(split edge, vertex, new edge)` in mint
+    /// order, call-time keys ([`crate::Body::split_edge`](crate::construction::Construct::split_edge) keeps the
     /// divided edge's key on the piece from its start), each checked as
     /// it was minted.
-    pub edge_pieces: crate::lineage::SplitEdgeDivisions,
+    pub edge_pieces: crate::lineage::EdgeSplits,
     /// Null-edge vertex copies `(copy, vertex it copies)` from the
     /// reduction's F9 records, in mint order, each checked as it was
     /// added: each coincident copy with the vertex it was minted at (the
@@ -1161,7 +1147,7 @@ impl Default for SplitNaming {
                 crate::lineage::LineageRows::Substitutions,
             ),
             section_chords: crate::lineage::SectionChords::new(),
-            edge_pieces: crate::lineage::SplitEdgeDivisions::new(
+            edge_pieces: crate::lineage::EdgeSplits::new(
                 crate::lineage::LineageRows::EdgeDivisions(None),
             ),
             vertex_copies: crate::lineage::VertexCopies::new(
@@ -1604,14 +1590,16 @@ pub enum HalfSpaceReading {
     /// A curved edge's mid-parameter point, its offset decided across
     /// the plane.
     Point(geom_core::MarginDiag),
-    /// A curved edge with both ends ON whose carrier is not a conic, so
-    /// no reading at its midpoint decides its span.
-    NotConic,
+    /// A curved edge with both ends ON whose middle is not decided on the
+    /// side, on a spline whose reach is decided across the plane or a
+    /// carrier no reading here places.
+    Unvouched,
     /// An edge with no certified carrier to read.
     Uncertified,
-    /// A face whose surface is neither a plane, a cylinder nor a cone,
-    /// whose reach along the normal is not read clear of the plane on
-    /// the side's side, or which has no surface to read.
+    /// A face neither ruled nor a spline wall with a vertex or an edge
+    /// decided off the plane, whose reach along the normal is not read
+    /// clear of the plane on the side's side, or which has no surface to
+    /// read.
     Reach,
 }
 
@@ -1972,7 +1960,7 @@ impl SplitFinishError {
                             "the plane's classification never placed".to_owned()
                         }
                         HalfSpaceReading::Point(_) => "reaches across the plane".to_owned(),
-                        HalfSpaceReading::NotConic => {
+                        HalfSpaceReading::Unvouched => {
                             "runs off the plane between two ends on it, along a curve no \
                              reading here places"
                                 .to_owned()
@@ -2634,7 +2622,7 @@ pub(crate) fn section_plane_restatements<T: Decide>(
 /// section face as the transverse `Intersection` of its two faces'
 /// surfaces (read through [`geom_brep::IntersectionDraft`]: witness ON
 /// the edge, at its carrier's mid-parameter), through the certified
-/// [`crate::Body::describe_intersection`] lane. A smooth neighbor stores
+/// [`crate::wedge_reach::Describing::describe_intersection`] lane. A smooth neighbor stores
 /// what its whole wedge, the fold tier 3 reads, demands
 /// ([`crate::edge_wedge()`]): the intrinsic
 /// `TangentIntersection` where the two surfaces determine the locus (a
@@ -2681,7 +2669,10 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
     let s_self = proven(&body.faces, face, EntityId::Face).surface;
-    for face_edge in body.proven_face(face).edges() {
+    let edges = body.proven_face(face).edges();
+    let mut pass = crate::wedge_reach::Describing::of(body);
+    for face_edge in edges {
+        let body = &*pass;
         let (he, edge, mate) = (face_edge.half, face_edge.edge, face_edge.mate);
         let other_face = face_edge.across;
         let edge_data = proven(&body.edges, edge, EntityId::Edge).clone();
@@ -2700,7 +2691,9 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
         let existing = body.proven_edge(edge).certified().cloned();
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
-        let reach_read = crate::wedge_reach(body, [face, other_face], carrier, interval, band);
+        let reach_read = pass
+            .points()
+            .wedge_reach([face, other_face], carrier, interval, band);
         let reach = reach_read.bounds();
         let witness = draft.witness;
         let undescribed = |failure| SplitFinishError::Undescribed { edge, failure };
@@ -2718,7 +2711,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                     [(he, s_self, surf_self), (mate, s_other, surf_other)],
                     band,
                 );
-                body.describe_intersection(
+                pass.describe_intersection(
                     crate::policy_lane::KernelSite::SectionIntersection,
                     edge,
                     drafted,
@@ -2739,10 +2732,10 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                              chord fails the dihedral's arm gate before this arm"
                     )
                 });
-                let (verdict, demanded) = crate::edge_wedge::edge_wedge_read(body, edge, band)
-                    .unwrap_or_else(|| {
-                        unreachable!("{edge:?} has a certified carrier and two live faces")
-                    });
+                let (verdict, demanded) =
+                    crate::edge_wedge::edge_wedge_read(&pass.points(), edge, band).unwrap_or_else(
+                        || unreachable!("{edge:?} has a certified carrier and two live faces"),
+                    );
                 match verdict {
                     geom_brep::WedgeClass::InBand(escalation) => {
                         return Err(SplitFinishError::WedgeEscalated { edge, escalation });
@@ -2815,7 +2808,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                     // (D4 ¶3).
                     let description = demanded.restated(curve, rest);
                     let carrier = curve.carrier().kind();
-                    body.restate_edge(
+                    pass.restate_edge(
                         crate::policy_lane::KernelSite::SectionSmooth,
                         edge,
                         description,
@@ -3071,18 +3064,28 @@ fn edge_mid_offset<T: Decide>(
 ///   symmetric about the span's middle, so the middle is its extreme
 ///   (a closed conic's one vertex is a tangency, since the reduce cut it
 ///   at any other meeting). A point read in band then holds the span
-///   within the band, which is not across. A curved edge of any other
-///   carrier with both ends ON refuses (`NotConic`): the carrier gate
-///   keeps a spline clear of the plane, and admits a spiric whole, so
-///   no reading here vouches for one's midpoint. An edge with no
-///   certified carrier refuses (`Uncertified`).
-/// - **A face**: a face of a kind the split cuts
-///   ([`super::classify::armed`]) is ruled: its offset is affine along
-///   each ruling, and every ruling segment of a face ends on its
-///   boundary, so its edges bound it. A face of any other kind passed
-///   the carrier gate only clear of the plane, and its reach along the
-///   normal ([`crate::census::face_reach_toward`], an enclosure at the
-///   body's scalar) is read clear on the side's side.
+///   within the band, which is not across. A spline span between two ON
+///   vertices is cut at every crossing too, so it keeps one side inside:
+///   its middle decided on this side vouches for it. Where the middle is
+///   not, the span lies in the plane (a chord of the section, or an edge
+///   of the operand in it), which its net's reach along the normal says,
+///   not decided across; one that says otherwise refuses (`Unvouched`), and so does a curved edge of any
+///   other carrier with both ends ON. An edge with no certified carrier
+///   refuses (`Uncertified`).
+/// - **A face**: a face of a ruled kind ([`ruled`]) has an offset affine
+///   along each ruling, and every ruling segment of a face ends on its
+///   boundary, so its edges bound it. A spline wall the plane cut holds
+///   no point of the section inside it: its arcs are its edges, and a
+///   section that runs inside it with no crossing on it refused at the
+///   reduce ([`super::wall_runs`]). So the wall keeps one side inside, the
+///   one a vertex or an edge of it decided off the plane is on, both read
+///   above; a wall with none refuses (`Reach`) unless its reach reads.
+///   *Not yet*: the wall itself is not measured here, so where the reduce
+///   misses a loop inside it nothing else does
+///   (`work/sectarms/a-finished-halfs-spline-wall-is-held-by-its-boundary-alone.md`).
+///   Any other face is read by its reach along the normal
+///   ([`crate::census::face_reach_toward`], an enclosure at the body's
+///   scalar), clear on the side's side.
 ///
 /// Each reading is a decision at the run's band on a value the scalar
 /// encloses: an `f64` offset carries its own rounding into the margin,
@@ -3132,6 +3135,8 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
             None => return Err((EntityId::Vertex(vertex), HalfSpaceReading::Unrecorded)),
         }
     }
+    // The curved edges whose middle is decided off the plane.
+    let mut off_plane = SecondaryMap::new();
     for edge in body.edge_views() {
         let cell = EntityId::Edge(edge.key());
         let curve = edge
@@ -3142,8 +3147,16 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
                 .into_iter()
                 .all(|v| sides.get(v) == Some(&PlaneSide::On))
         });
-        edge_held(curve.carrier(), curve.params(), ends_on, side, plane, band)
-            .map_err(|reading| (cell, reading))?;
+        let reach = || {
+            // cover-reader: refuses — an in-plane spline edge's cover along the plane's normal: a looser box reads it across and refuses the finish
+            crate::cover::edge_cover(body, edge.key())
+                .ok()
+                .map(|cover| cover.range_along(plane.origin, plane.normal.get()))
+        };
+        let span = (curve.carrier(), curve.params());
+        if edge_held(span, ends_on, reach, side, plane, band).map_err(|reading| (cell, reading))? {
+            off_plane.insert(edge.key(), ());
+        }
     }
     for face in body.face_views() {
         let key = face.key();
@@ -3151,38 +3164,68 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
             .surface()
             .map_err(|crate::Pending| (EntityId::Face(key), HalfSpaceReading::Reach))?
             .kind();
-        if super::classify::armed(kind) {
+        if ruled(kind)
+            || (kind == geom::SurfaceKind::Nurbs && bounded_off_plane(face, sides, &off_plane))
+        {
             continue;
         }
-        let reach = crate::census::face_reach_toward(body, key, band, plane.normal);
-        if !super::classify::reach_clears_on(reach, plane, side, band) {
+        let reach = crate::census::face_reach_toward(body, key, plane.origin, plane.normal, band);
+        if !super::classify::reach_clears_on(reach, side, band) {
             return Err((EntityId::Face(key), HalfSpaceReading::Reach));
         }
     }
     Ok(())
 }
 
+/// **Whether a face of `kind` is ruled**, so its edges bound its offset
+/// from a plane ([`held_in_half_spaces`]).
+const fn ruled(kind: geom::SurfaceKind) -> bool {
+    match kind {
+        geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone => true,
+        geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Torus
+        | geom::SurfaceKind::Spindle
+        | geom::SurfaceKind::Nurbs
+        | geom::SurfaceKind::Approx => false,
+    }
+}
+
+/// Whether a vertex of `face`, or one of its edges by its middle
+/// (`off_plane`), was decided off the plane; its side is already held to
+/// the part's.
+fn bounded_off_plane<T: Decide>(
+    face: crate::live::FaceView<'_, T>,
+    sides: &SecondaryMap<VertexKey, PlaneSide>,
+    off_plane: &SecondaryMap<EdgeKey, ()>,
+) -> bool {
+    face.boundary().any(|member| {
+        matches!(
+            sides.get(member.vertex()),
+            Some(PlaneSide::Above | PlaneSide::Below)
+        ) || matches!(member, BoundaryMember::Edge { edge, .. } if off_plane.contains_key(edge.key()))
+    })
+}
+
 /// [`held_in_half_space`]'s edge arm: whether an edge on `carrier` over
-/// `span`, both of whose ends are ON where `ends_on`, holds on `side`.
+/// `span`, both of whose ends are ON where `ends_on`, holds on `side`;
+/// `true` where its middle is decided off the plane there. `reach` is the
+/// edge's reach along the plane's normal, asked for only on a spline span
+/// between two ON vertices whose middle is not.
 fn edge_held<T: Decide>(
-    carrier: &geom::Curve3<T>,
-    span: (T, T),
+    (carrier, span): (&geom::Curve3<T>, (T, T)),
     ends_on: bool,
+    reach: impl FnOnce() -> Option<(T, T)>,
     side: PlaneSide,
     plane: &super::SplitPlane<T>,
     band: geom_core::Band,
-) -> Result<(), HalfSpaceReading> {
-    if !carrier.is_curved() {
-        return Ok(());
-    }
-    if ends_on
-        && !matches!(
-            carrier,
-            geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..)
-        )
-    {
-        return Err(HalfSpaceReading::NotConic);
-    }
+) -> Result<bool, HalfSpaceReading> {
+    let spline = match carrier {
+        geom::Curve3::Line(_) => return Ok(false),
+        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => false,
+        geom::Curve3::Spiric { .. } if ends_on => return Err(HalfSpaceReading::Unvouched),
+        geom::Curve3::Spiric { .. } => false,
+        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => true,
+    };
     // A point read in band is no evidence of material across: only a
     // decided sign refuses.
     match crate::validate::decide_reported(
@@ -3193,7 +3236,12 @@ fn edge_held<T: Decide>(
         Ok(d) if PlaneSide::of_sign(d.sign) == side.opposite() => {
             Err(HalfSpaceReading::Point(d.margin))
         }
-        _ => Ok(()),
+        Ok(d) if PlaneSide::of_sign(d.sign) == side => Ok(true),
+        _ if spline && ends_on => match super::classify::reach_not_across(reach(), side, band) {
+            Ok(true) => Ok(false),
+            Ok(false) | Err(_) => Err(HalfSpaceReading::Unvouched),
+        },
+        _ => Ok(false),
     }
 }
 
@@ -3239,7 +3287,7 @@ fn classify_shell<T: Decide>(
 /// split cube's lower half, a torn curve on the section face's first
 /// boundary edge panics naming the link, with the body unchanged. Two
 /// reads name that link: the description's own, and
-/// the plan of the door that writes it ([`crate::Body::restate_edge`]
+/// the plan of the door that writes it ([`crate::wedge_reach::Describing::restate_edge`]
 /// or [`crate::Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)), which every arm that describes
 /// the edge reaches before its write. The row holds whichever
 /// panics first, so it cannot tell the two apart.
@@ -3299,6 +3347,39 @@ mod torn_hop_rows {
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
             |b| super::describe_section_boundary(b, face, band, tol),
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod walk_rows {
+    use crate::wedge_reach::POINTS_WALKED;
+
+    /// **A section face's boundary is one pass**: describing an `n`-gon
+    /// cap's `n` edges, as the split does a face it promoted, visits the
+    /// cap's `n` vertices and its `n` walls' four, once each. A holed
+    /// plate's cap is the same to it: one face, of many edges.
+    #[test]
+    fn a_section_face_is_walked_once() {
+        let tol = geom_core::Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        for n in [12_u32, 24] {
+            let corner = |k| {
+                let (s, c) = (core::f64::consts::TAU * f64::from(k) / f64::from(n)).sin_cos();
+                (c, s)
+            };
+            let profile: Vec<_> = (0..n).map(corner).collect();
+            let mut body = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol).body;
+            let cap = body
+                .face_views()
+                .find(|f| f.edges().len() == n as usize)
+                .unwrap()
+                .key();
+            let before = POINTS_WALKED.get();
+            super::describe_section_boundary(&mut body, cap, band, tol).unwrap();
+            let walked = POINTS_WALKED.get() - before;
+            assert_eq!(walked, 5 * n as usize, "a cap of {n} edges");
+        }
     }
 }
 
@@ -4357,7 +4438,7 @@ mod half_space_rows {
     use crate::entity::{EntityId, VertexKey};
     use crate::splitting::PlaneSide;
     use crate::test_support_fixtures::{
-        CylFrame, cube_into, cyl_wall_sheet, sphere_cap, split_plane,
+        CylFrame, cube_into, cube_topped_by, cyl_wall_sheet, raised_top, sphere_cap, split_plane,
     };
 
     /// Each vertex's verdict by its height against `z = 0`, as the
@@ -4463,6 +4544,32 @@ mod half_space_rows {
         );
     }
 
+    /// **A spline wall with no point of its boundary off the plane is not
+    /// passed for its kind**: the unit cube under the plane `z = 1`, its top
+    /// a net on the plane at its edges whose middle rises 1e-3 over it,
+    /// refuses at that face. One whose middle dips refuses too, since its
+    /// reach touches the plane. Red where every spline wall is passed.
+    #[test]
+    fn a_spline_wall_with_its_boundary_on_the_plane_refuses() {
+        let tol = Tol::witness();
+        let plane = split_plane(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), tol);
+        for rise in [1e-3, -1e-3] {
+            let (body, top) = cube_topped_by(raised_top(rise));
+            let sides = body
+                .vertex_points()
+                .map(|(v, p)| {
+                    let on = p.z == 1.0;
+                    (v, if on { PlaneSide::On } else { PlaneSide::Below })
+                })
+                .collect();
+            let part = (RawPart::Empty, RawPart::Body(body));
+            let (side, cell, reading) =
+                the_refusal(held_in_half_spaces(&part, &sides, &plane, tol));
+            assert_eq!((side, cell), (PlaneSide::Below, EntityId::Face(top)));
+            assert!(matches!(reading, HalfSpaceReading::Reach), "{reading:?}");
+        }
+    }
+
     /// **A curved edge's midpoint read in band refuses nothing; one decided
     /// across refuses.** The half-cylinder wall below the plane `y = h`,
     /// its vertices at `y = 0` honestly `Below`: with its arcs' midpoints
@@ -4496,34 +4603,59 @@ mod half_space_rows {
         assert!(matches!(reading, HalfSpaceReading::Point(_)), "{reading:?}");
     }
 
-    /// **A spline between two ON ends refuses rather than read at a
-    /// point**: a cubic arch whose ends lie on the plane `y = 0` and which
-    /// bulges above it is not placed by its midpoint, on either side;
-    /// a circle arc in the same place is. Red where any curved carrier is
-    /// read at its midpoint.
+    /// **A spline between two ON ends is read by its middle, and by its
+    /// whole reach where its middle is on the plane**: a cubic arch above
+    /// the plane `y = 0` holds above and reads across below, as a circle
+    /// arc there does; an S whose middle is on the plane and whose reach is
+    /// not refuses on either side; one that lies in the plane holds on
+    /// both, and vouches for neither.
     #[test]
-    fn a_spline_with_both_ends_on_refuses_not_conic() {
+    fn a_spline_with_both_ends_on_is_read_by_its_middle_and_its_reach() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let p = |x, y| Point3::new(x, y, 0.0);
         let knots =
             geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
                 .unwrap();
-        let spline = geom::Curve3::Nurbs(std::sync::Arc::new(
-            geom::NurbsCurve3::new(
-                knots,
-                vec![p(0.0, 0.0), p(1.0, 3.0), p(3.0, 3.0), p(4.0, 0.0)],
-                vec![1.0; 4],
-            )
-            .unwrap(),
-        ));
+        let cubic = |a: f64, b: f64| {
+            geom::Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    knots.clone(),
+                    vec![p(0.0, 0.0), p(1.0, a), p(3.0, b), p(4.0, 0.0)],
+                    vec![1.0; 4],
+                )
+                .unwrap(),
+            ))
+        };
         let plane = split_plane(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), tol);
+        let held = |carrier: &geom::Curve3<f64>, reach: (f64, f64), side| {
+            edge_held(
+                (carrier, (0.0, 1.0)),
+                true,
+                || Some(reach),
+                side,
+                &plane,
+                band,
+            )
+        };
+        let arch = (cubic(3.0, 3.0), (0.0, 3.0));
+        assert!(matches!(held(&arch.0, arch.1, PlaneSide::Above), Ok(true)));
+        assert!(matches!(
+            held(&arch.0, arch.1, PlaneSide::Below),
+            Err(HalfSpaceReading::Point(_))
+        ));
+        let (bent, flat) = (
+            (cubic(3.0, -3.0), (-3.0, 3.0)),
+            (cubic(0.0, 0.0), (0.0, 0.0)),
+        );
         for side in [PlaneSide::Above, PlaneSide::Below] {
-            let got = edge_held(&spline, (0.0, 1.0), true, side, &plane, band);
+            let got = held(&bent.0, bent.1, side);
             assert!(
-                matches!(got, Err(HalfSpaceReading::NotConic)),
+                matches!(got, Err(HalfSpaceReading::Unvouched)),
                 "{side:?}: {got:?}"
             );
+            let got = held(&flat.0, flat.1, side);
+            assert!(matches!(got, Ok(false)), "{side:?}: {got:?}");
         }
         let circle = geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
@@ -4531,12 +4663,27 @@ mod half_space_rows {
         ));
         let half = (0.0, core::f64::consts::PI);
         assert!(
-            edge_held(&circle, half, true, PlaneSide::Above, &plane, band).is_ok(),
+            edge_held(
+                (&circle, half),
+                true,
+                || None,
+                PlaneSide::Above,
+                &plane,
+                band
+            )
+            .is_ok(),
             "the arc above holds above"
         );
         assert!(
             matches!(
-                edge_held(&circle, half, true, PlaneSide::Below, &plane, band),
+                edge_held(
+                    (&circle, half),
+                    true,
+                    || None,
+                    PlaneSide::Below,
+                    &plane,
+                    band
+                ),
                 Err(HalfSpaceReading::Point(_))
             ),
             "the arc above is decided across from below"
