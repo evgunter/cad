@@ -110,7 +110,7 @@ fn a_thin_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
     );
     // Today's count, pinned: an answer that becomes a refusal, or one
     // that becomes an answer, is judged against the truth and re-pinned.
-    // Of the 96 reads refused, 62 are of the ellipse centred at the box's
+    // Of the 88 reads refused, 64 are of the ellipse centred at the box's
     // corner with `L = 400`: its hull passes the session box, which
     // stands for `R` where a span reads its foot with only a band
     // (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`).
@@ -118,8 +118,8 @@ fn a_thin_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
     // `‖·‖∞`; `s` about 1 a few `Kε` off the carrier), so it poses shallow
     // and the reading escalates over its reach.
     assert_eq!(
-        answered, 928,
-        "of the 1024 reads, {answered} answered, not 928"
+        answered, 936,
+        "of the 1024 reads, {answered} answered, not 936"
     );
 }
 
