@@ -422,9 +422,9 @@ fn a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid() {
 
 /// As inside the face, the touch at the ball's pole: the union builds
 /// with the pole's record on the brick's face. The at-rest census does
-/// not read one solid touching itself at a vertex its seam passes
-/// through
-/// (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`),
+/// not read the pole's fan, a whole turn on one plane with the brick's
+/// face
+/// (`work/censusread/two-whole-tangent-planes-on-one-plane-refuse-though-their-bends-part-them.md`),
 /// and answers that it is undecided there, and nothing else.
 #[test]
 fn a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest() {

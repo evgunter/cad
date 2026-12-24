@@ -593,6 +593,112 @@ fn misses<T: Decide>(
     }
 }
 
+/// **The link with each seam that another sheet runs over joined**: two
+/// sectors that share an edge, on one carrier with one sense, made one
+/// sector where a third sector on its plane reaches that edge's ray and
+/// does not end there with it. `None` where nothing joins.
+///
+/// **It infers nothing.** The two faces name one surface by its key, so
+/// about the edge they are the two sides of one curve on one smooth
+/// sheet, which a chart or an author cut there: the sheet leaves the
+/// point in the union of the two sectors, with the one plane and the one
+/// bend that each read alone. A spline is not joined: one is cut where it
+/// creases, so its two sides may be two planes.
+///
+/// Every seam could be joined so. It is where the cut may hide a pair
+/// ([`lenses`]): another sheet on the plane reaches the edge's ray, holding
+/// it inside or ending there by an edge of its own, an arc that only leaves
+/// along it. Where that sheet ends there on the same edge or on one line
+/// with it ([`Bound::kept_with`]), the cut is where the two sheets meet (a
+/// crescent's cusp line), and it stays.
+///
+/// Two sectors cut along two edges join along one of them, and the other
+/// stays their one bound, at both ends of a whole turn.
+///
+/// Joining is sound at every seam, so a reading in band decides only
+/// whether a pair is found: one that places no sheet on the ray joins
+/// nothing for it, and the link refuses as it did.
+pub(super) fn joined<T: Decide>(link: &TangentLink<T>, rd: Reading<T>) -> Option<TangentLink<T>> {
+    let p = link.cone.p;
+    let parts = |sectors: &[Sector<T, Dir<T>>], faces: &[LinkFace<T>]| -> Option<[usize; 2]> {
+        let tangent = |k: usize| faces[k].tangent.and_then(|t| Some((t.carrier?, t.bounds?)));
+        let ends = |k: usize| Some((sectors[k].wedges.first()?.0, sectors[k].wedges.last()?.1));
+        let on =
+            |k: usize, q: Dir<T>, r: Dir<T>| super::on_ray(p, sectors[k].outward, q, r, rd.into());
+        // Whether sector `k` ends on the ray `r` as `edge` does.
+        let meets = |k: usize, r: Dir<T>, edge: Bound<T>| {
+            let tags = faces[k].tangent.and_then(|t| t.bounds);
+            tags.zip(ends(k)).is_some_and(|([x, y], (q, w))| {
+                (x.kept_with(edge) && on(k, q, r)) || (y.kept_with(edge) && on(k, w, r))
+            })
+        };
+        let n = sectors.len();
+        (0..n)
+            .flat_map(|a| (0..n).map(move |b| [a, b]))
+            .find(|&[a, b]| {
+                let (Some((ka, [_, out])), Some((kb, [back, _])), Some((_, r)), Some((q, _))) =
+                    (tangent(a), tangent(b), ends(a), ends(b))
+                else {
+                    return false;
+                };
+                let spline = matches!(
+                    faces[a].surface,
+                    geom::Surface::Nurbs(_) | geom::Surface::Approx(_)
+                );
+                let third = |k: &usize| *k != a && *k != b;
+                a != b
+                    && ka == kb
+                    && !spline
+                    && faces[a].sense == faces[b].sense
+                    && out.edge == back.edge
+                    && on(a, r, q)
+                    && (0..n)
+                        .filter(third)
+                        .all(|k| !meets(k, r, out) && !meets(k, r, back))
+                    && (0..n).filter(third).any(|k| {
+                        link.cone.side(&sectors[k], r, rd.into()) == Some(Sign::Zero)
+                            && matches!(
+                                sectors[k].place(p, r, rd.into()),
+                                Ok(Place::Inside | Place::Bound)
+                            )
+                    })
+            })
+    };
+    let (mut sectors, mut faces) = (link.cone.sectors.clone(), link.faces.clone());
+    while let Some([a, b]) = parts(&sectors, &faces) {
+        let (tail, end) = (
+            sectors[b].wedges.clone(),
+            faces[b].tangent.and_then(|t| t.bounds),
+        );
+        let m = sectors[a].outward;
+        let wedges = &mut sectors[a].wedges;
+        wedges.extend(tail);
+        // Under half a turn it is one wedge, as a corner's fan is.
+        if let (Some(&(x, _)), Some(&(_, y))) = (wedges.first(), wedges.last())
+            && Picture::turn(x, p, m, y, rd.into()).ok() == Some(Sign::Positive)
+        {
+            *wedges = vec![(x, y)];
+        }
+        if let (Some(t), Some([_, end])) = (&mut faces[a].tangent, end)
+            && let Some([_, last]) = &mut t.bounds
+        {
+            *last = end;
+        }
+        sectors.remove(b);
+        faces.remove(b);
+    }
+    (sectors.len() < link.cone.sectors.len()).then(|| Link {
+        cone: super::Cone {
+            sectors,
+            ..link.cone
+        },
+        faces,
+        horns: link.horns.clone(),
+        lobes: Vec::new(),
+        ball: (),
+    })
+}
+
 /// What a lens or a lune holds between its two sheets ([`lenses`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Lens {

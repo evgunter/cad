@@ -114,6 +114,15 @@ with `b₀ = q(u₀)`, `b₂ = q(u₁)` and `b₁` the polar value. Each end of
   the other's edge. That is sound whichever rays its fan was drawn with,
   since a sector's plane is one sheet through every direction inside it.
 
+**A seam cuts no sheet** (`second_order::joined`). Where an edge splits
+one sheet of a pair and the other runs over it whole, its two sides are
+read as one sector. This infers nothing: the two faces name one surface
+by its key, with one sense, so near the edge they are one sheet that a
+chart or an author cut there, with one tangent plane and one bend. A
+spline is left cut, since one is cut where it creases. So is a seam that
+another sheet ends on too, by the same edge or a line on its line: that is
+where the two sheets meet, as at a crescent's cusp line.
+
 A pair pinched at both ends is a **lens**, and any other is a **lune**.
 A cap's or a mouth's `b` has to be decided, all with one sign `σ`. `b₁`
 is read as the gap that it makes along the unit middle, `b₁/(1 + cos φ)`
