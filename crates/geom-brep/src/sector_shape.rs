@@ -146,8 +146,8 @@ geom_core::decisions! {
 /// What the rung named `predicate` decides, in the words a flip report
 /// states; `None` for a name that is not one of the three or their
 /// straddles.
-pub fn rung_words(predicate: &str) -> Option<&'static str> {
-    Some(match geom_core::decision::Decision::of_key(predicate)? {
+pub fn rung_words(predicate: geom_core::Predicate) -> Option<&'static str> {
+    Some(match geom_core::decision::Decision::of(predicate)? {
         SectorRead::Arm | SectorRead::ArmStraddle => SectorRung::Arm.subject(),
         SectorRead::Reflex | SectorRead::ReflexStraddle => "whether a corner is convex or reflex",
         SectorRead::Straight | SectorRead::StraightStraddle => {
@@ -495,7 +495,7 @@ pub fn sector_shape<T: Decide>(
     // margin is definite whenever the first is not).
     let n = normal.vec();
     let reflex = arm.decide_levered(
-        (SectorRead::Reflex.key(), SectorRead::ReflexStraddle.key()),
+        (SectorRead::Reflex, SectorRead::ReflexStraddle),
         b.cross(a).dot(n),
         band,
     );
@@ -509,10 +509,7 @@ pub fn sector_shape<T: Decide>(
             let rung = SectorRung::Straight { full_circle };
             let straight = arm
                 .decide(
-                    (
-                        SectorRead::Straight.key(),
-                        SectorRead::StraightStraddle.key(),
-                    ),
+                    (SectorRead::Straight, SectorRead::StraightStraddle),
                     |l| Margin::levered(a.dot(b), l),
                     band,
                 )
@@ -553,7 +550,7 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
     }
     let decided = arm
         .decide(
-            (SectorRead::Arm.key(), SectorRead::ArmStraddle.key()),
+            (SectorRead::Arm, SectorRead::ArmStraddle),
             |l| Margin::levered(T::one(), l),
             band,
         )
@@ -732,6 +729,7 @@ pub fn reads_slit_tip_turn(bounds: CornerBounds, fault: &SectorFault, along: Sig
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use geom_core::test_support::StandIn;
     use geom_core::{ErrorTextReading, Tol};
 
     fn band() -> Band {
@@ -769,7 +767,7 @@ mod tests {
         fault: Option<SectorFault>,
     ) -> Option<(
         SectorRung,
-        Option<&'static str>,
+        Option<geom_core::Predicate>,
         ErrorTextReading,
         Option<Sign>,
     )> {
@@ -906,7 +904,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a spike is a rung refusal, not a chord-length one: {e:?}");
         };
-        assert_eq!(e.predicate, Some(SectorRead::Straight.key()));
+        assert_eq!(e.predicate, Some(SectorRead::Straight.erased()));
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -939,7 +937,7 @@ mod tests {
                 ),
                 Some((
                     SectorRung::Arm,
-                    Some(SectorRead::Arm.key()),
+                    Some(SectorRead::Arm.erased()),
                     ErrorTextReading::Value(tiny),
                     Some(Sign::Zero)
                 )),
@@ -1028,14 +1026,10 @@ mod tests {
             "a straddle is no convex verdict: {shape:?}"
         );
         assert_eq!(
-            arm.decide_levered(
-                (SectorRead::Reflex.key(), SectorRead::ReflexStraddle.key()),
-                t,
-                band
-            )
-            .expect_err("Zero at 1, Positive at 10")
-            .predicate,
-            Some(SectorRead::ReflexStraddle.key())
+            arm.decide_levered((SectorRead::Reflex, SectorRead::ReflexStraddle), t, band)
+                .expect_err("Zero at 1, Positive at 10")
+                .predicate,
+            Some(SectorRead::ReflexStraddle.erased())
         );
     }
 
@@ -1089,7 +1083,7 @@ mod tests {
             );
             let band = Band::new(1e-9, 1e-8).unwrap();
             let bracket = Bracket::open();
-            let got = b.decide_levered(a, ("placed_row", "placed_row_straddle"), T::one(), band);
+            let got = b.decide_levered(a, (StandIn::Reading, StandIn::Another), T::one(), band);
             assert_eq!(got, Ok(Sign::Positive));
             let log = bracket.finish().verdicts;
             log.iter().map(|v| format!("{v:?}")).collect()
@@ -1119,7 +1113,7 @@ mod tests {
                 ray(q, Vec3::new(T::zero(), T::one(), T::zero())),
             );
             let band = Band::new(1e-9, 1e-8).unwrap();
-            let names = ("computed_row", "computed_row_straddle");
+            let names = (StandIn::Reading, StandIn::Another);
             let bracket = Bracket::open();
             for (sine, sign) in [
                 (T::one(), Sign::Positive),
@@ -1173,7 +1167,7 @@ mod tests {
     #[test]
     fn a_placed_corner_straddling_its_bounds_refuses_on_either_side() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let names = ("bounds_row", "bounds_row_straddle");
+        let names = (StandIn::Reading, StandIn::Another);
         let o = geom_core::Point3::origin();
         let side = EdgeReach::fixture_at(
             crate::LeverBounds::Between {
@@ -1187,7 +1181,7 @@ mod tests {
             let got = CornerArm::of(side, side).decide_levered(names, sine, band);
             assert_eq!(
                 got.unwrap_err().predicate,
-                Some("bounds_row_straddle"),
+                Some(StandIn::Another.erased()),
                 "{sine:e}"
             );
         }
@@ -1201,20 +1195,18 @@ mod tests {
     fn a_gapped_corner_leaves_a_sample_per_reading() {
         use geom_core::{Probe, k_stats};
         let band = Band::new(1e-9, 1e-8).unwrap();
+        let (reading, another) = (StandIn::Reading.erased(), StandIn::Another.erased());
         let zero = Probe::from_f64(0.0);
         let o = geom_core::Point3::new(zero, zero, zero);
         let x = Vec3::new(Probe::from_f64(1.0), zero, zero);
         let side = EdgeReach::of_chord(o, o + x).placed_at(o);
         for (sine, want) in [
-            (
-                1.0,
-                vec!["k_row", "k_row_straddle", "k_row", "k_row_straddle"],
-            ),
-            (0.0, vec!["k_row", "k_row"]),
+            (1.0, vec![reading, another, reading, another]),
+            (0.0, vec![reading, reading]),
         ] {
             k_stats::start_recording();
             let _ = CornerArm::of(side, side).decide_levered(
-                ("k_row", "k_row_straddle"),
+                (StandIn::Reading, StandIn::Another),
                 Probe::from_f64(sine),
                 band,
             );
@@ -1252,7 +1244,7 @@ mod tests {
     fn two_points_read_as_one_enclosure_carry_their_gap() {
         use geom_core::Interval;
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let names = ("enclosed_row", "enclosed_row_straddle");
+        let names = (StandIn::Reading, StandIn::Another);
         let zero = Interval::from_f64(0.0);
         let p = geom_core::Point3::new(Interval::from_bounds(-5e-9, 5e-9), zero, zero);
         let ray = |y: f64| {
@@ -1275,7 +1267,7 @@ mod tests {
     #[test]
     fn a_pair_carries_the_gap_between_its_rays() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let names = ("sector_gap_row", "sector_gap_row_straddle");
+        let names = (StandIn::Reading, StandIn::Another);
         let f = geom_core::Point3::origin();
         let q = geom_core::Point3::new(0.0, 2e-9, 0.0);
         let half = |d: Vec3<f64>| EdgeReach::of_chord(f, f + d).placed_at(q);
@@ -1375,7 +1367,7 @@ mod tests {
         let at_o = CornerArm::of(bound, bound);
         let side = EdgeReach::of_chord(a, a + Vec3::new(1.0, 0.0, 0.0)).placed_at(o);
         let off = CornerArm::of(bound, side);
-        let names = ("sector_gap_row", "sector_gap_row_straddle");
+        let names = (StandIn::Reading, StandIn::Another);
         assert_eq!(at_o.decide_levered(names, 2e-9, band), Ok(Sign::Positive));
         assert!(off.decide_levered(names, 2e-9, band).is_err(), "in band");
         assert_eq!(off.decide_levered(names, 3e-9, band), Ok(Sign::Positive));
@@ -1402,7 +1394,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a collapsed chord has a finite length: {e:?}");
         };
-        assert_eq!(e.predicate, Some(SectorRead::Arm.key()));
+        assert_eq!(e.predicate, Some(SectorRead::Arm.erased()));
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -1419,12 +1411,12 @@ mod tests {
             (
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 0.0),
-                SectorRead::Arm.key(),
+                SectorRead::Arm.erased(),
             ),
             (
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
-                SectorRead::Straight.key(),
+                SectorRead::Straight.erased(),
             ),
         ] {
             let bracket = geom_core::k_stats::Bracket::open();

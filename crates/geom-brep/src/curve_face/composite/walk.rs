@@ -325,7 +325,7 @@ fn read<T: crate::ScalarLanes>(
             // The monotone verdict is read only where its own pose holds.
             if !posed(slope_lever(&piece, &slope)) {
                 return Err(Unsettled::Meter {
-                    row: CompositeRead::Posed.key(),
+                    row: CompositeRead::Posed.erased(),
                 }
                 .into());
             }
@@ -335,7 +335,7 @@ fn read<T: crate::ScalarLanes>(
                 // and is not the model's: no pose reads there.
                 if !posed(far) {
                     return Err(Unsettled::Meter {
-                        row: CompositeRead::Posed.key(),
+                        row: CompositeRead::Posed.erased(),
                     }
                     .into());
                 }
@@ -899,9 +899,9 @@ fn closed<T: Decide>(
         }
     }
     let row = if shallow {
-        CompositeRead::BracketBand.key()
+        CompositeRead::BracketBand.erased()
     } else {
-        CompositeRead::BracketSide.key()
+        CompositeRead::BracketSide.erased()
     };
     // The sign at `lo`, and the end a joined bracket keeps.
     let (start, kept) = match (&l, &r) {
@@ -1304,7 +1304,7 @@ fn near_end<T: Decide>(
                 // from the end over which `f` reads within the band
                 // ([`near_run`]); an end read off is no meeting.
                 Err(CompositeRefusal::Unsettled(Unsettled::Meter { row }))
-                    if row == CompositeRead::BracketSide.key() =>
+                    if row == CompositeRead::BracketSide.erased() =>
                 {
                     // Reached, at any scalar, by a steep crossing within the
                     // band of the piece's end whose residual at the end
@@ -1324,7 +1324,7 @@ fn near_end<T: Decide>(
                 // end's own zero holds a change (a joined bracket is
                 // `closed`'s answer where they show one beside it).
                 Err(refusal @ CompositeRefusal::Unsettled(Unsettled::Meter { row }))
-                    if row == CompositeRead::BracketBand.key() =>
+                    if row == CompositeRead::BracketBand.erased() =>
                 {
                     return match decide(CompositeRead::RootOn, off(end).1, band) {
                         Ok(Sign::Positive | Sign::Negative) => Ok(Meeting::Past),
@@ -1735,7 +1735,7 @@ fn settle<T: Decide>(
             (Ok(_), false) => walked.push_window((
                 held,
                 MeetFault::Unsettled(Unsettled::Meter {
-                    row: CompositeRead::RootOn.key(),
+                    row: CompositeRead::RootOn.erased(),
                 }),
             )),
             // An end's point in the gap: the end's own meeting is
