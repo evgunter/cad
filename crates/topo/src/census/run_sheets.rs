@@ -50,19 +50,19 @@ pub(super) fn keep_apart<T: Real>(
     (a, b): (EdgeKey, EdgeKey),
     band: Band,
 ) -> Result<(), WedgeRefusal> {
-    T::certified(Apart { body, a, b, band })?;
+    T::certified(RunApart { body, a, b, band })?;
     Ok(())
 }
 
 /// [`keep_apart`]'s half.
-struct Apart<'a, T: Real> {
+struct RunApart<'a, T: Real> {
     body: &'a Body<T>,
     a: EdgeKey,
     b: EdgeKey,
     band: Band,
 }
 
-impl<T: Real> geom_core::CertifyHalf<T> for Apart<'_, T> {
+impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
     type Record = ();
     type Finding = WedgeRefusal;
 
@@ -106,12 +106,12 @@ impl<T: Real> geom_core::CertifyHalf<T> for Apart<'_, T> {
 }
 
 /// One face beside an edge, its numbers' brackets read as intervals: the
-/// face's surface and sense, which way its half walks the edge, and, on a
-/// spline face, the edge's image on its chart.
+/// face's surface and sense, whether its half walks along the edge, and, on
+/// a spline face, the edge's image on its chart.
 struct Side {
     surface: Surface<Interval>,
     sense: FaceSense,
-    walks: Interval,
+    along: bool,
     image: Option<geom_brep::Pcurve<Interval>>,
 }
 
@@ -129,10 +129,7 @@ impl Side {
             return Some(geom_brep::implicit_outward_normal(&self.surface, self.sense, at).vec());
         };
         let uv = self.image.as_ref()?.eval(t);
-        let jet = chart.ders(
-            within(uv.x, chart.knots_u_f64_interim().domain())?,
-            within(uv.y, chart.knots_v_f64_interim().domain())?,
-        );
+        let jet = chart.ders(uv.x, uv.y);
         Some(OutwardNormal::from_chart(jet.du.cross(jet.dv).normalize(), self.sense).vec())
     }
 }
@@ -154,7 +151,7 @@ impl Edge {
         let record = body.edges.get(edge)?;
         let curve = body.get_curve_geom(record.curve)?.certified()?;
         let (t0, t1) = curve.params();
-        let side = |face: FaceKey, half: HalfEdgeKey, walks: f64| {
+        let side = |face: FaceKey, half: HalfEdgeKey, along: bool| {
             let face = body.face(face)?;
             let surface = face.surface().ok()?.read_brackets();
             let image = match surface.spline_chart() {
@@ -164,7 +161,7 @@ impl Edge {
             Some(Side {
                 surface,
                 sense: face.sense(),
-                walks: Interval::from_f64(walks),
+                along,
                 image,
             })
         };
@@ -173,8 +170,8 @@ impl Edge {
             carrier: curve.carrier().read_brackets(),
             params: (t0.ends()?.lo(), t1.ends()?.hi()),
             sides: [
-                side(plus, record.he_plus, 1.0)?,
-                side(minus, record.he_minus, -1.0)?,
+                side(plus, record.he_plus, true)?,
+                side(minus, record.he_minus, false)?,
             ],
         })
     }
@@ -187,7 +184,8 @@ impl Edge {
         // A face's sheet is its normal crossed with its half's direction,
         // which points into the face.
         let sheets = self.sides.each_ref().map(|side| {
-            let into = side.normal(t, at)?.cross(along * side.walks);
+            let walk = if side.along { along } else { -along };
+            let into = side.normal(t, at)?.cross(walk);
             Some((into, side.turns()))
         });
         Piece { at, sheets }
@@ -200,14 +198,6 @@ impl Edge {
 struct Piece {
     at: Point3<Interval>,
     sheets: [Option<(Vec3<Interval>, bool)>; 2],
-}
-
-/// The part of `x` in a chart's domain, which holds the image: outward
-/// rounding alone puts a box past it. `None` where no part is.
-fn within(x: Interval, (lo, hi): (f64, f64)) -> Option<Interval> {
-    let x = x.ends()?;
-    let (lo, hi) = (x.lo().max(lo), x.hi().min(hi));
-    (lo <= hi).then(|| Interval::from_bounds(lo, hi))
 }
 
 /// Whether `x` is certified and holds no zero.
