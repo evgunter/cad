@@ -1854,9 +1854,14 @@ fn line_conic<T: geom::StoresFoot>(
     // `e` of that: where the ball of that reach about the candidate's
     // point is clear of either span, by the span's own walk, the stretch
     // holds no pair on the spans.
+    // A root in the zero and past a span's end is that end's to answer for.
+    let past = |s: &Span<'_, T>, t: T| first_road(super::Place::Past, || s.place_param(t, band));
     let place = |theta: T| -> Result<Option<Candidate<T>>, MeetFault> {
-        let (floor, run) = level.read(theta)?;
         let point = k.point_at(theta);
+        if in_zero(level.gap(theta), band) && (past(a, line.param(point)) || past(b, theta)) {
+            return Ok(None);
+        }
+        let (floor, run) = level.read(theta)?;
         let reach = k.speed_hi() * run + level.e;
         if a.clear_by(point, reach, band) || b.clear_by(point, reach, band) {
             return Ok(None);
@@ -1882,19 +1887,13 @@ fn line_conic<T: geom::StoresFoot>(
     if flat && !known.is_empty() && one_stretch() {
         return Ok(Pose::Generic(Vec::new()));
     }
-    let past = |s: &Span<'_, T>, t: T| first_road(super::Place::Past, || s.place_param(t, band));
     // Where a reflection is shown no root, both roots are read
     // (`Slant::roots`, which decides no gap between them), and ringing drops
     // the one within the band of the found meeting's point.
     let harmonic = match owed(&range, known, |c| c.tb) {
         Owed::Both => all_roots(&k, &range, band)?,
         Owed::Other(j) if reflected(&k, &range, j, e, band) => {
-            let mirror = range.mirror(j.tb);
-            let on_a = line.param(k.point_at(mirror));
-            if touch(mirror) && (past(a, on_a) || past(b, mirror)) {
-                return Ok(Pose::Generic(Vec::new()));
-            }
-            Harmonic::Cross(vec![mirror])
+            Harmonic::Cross(vec![range.mirror(j.tb)])
         }
         Owed::Other(_) => {
             let (lo, hi) = level.roots();

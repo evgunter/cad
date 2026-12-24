@@ -558,3 +558,39 @@ fn the_first_spans_end_stands_for_its_stretch() {
         }
     }
 }
+
+/// **A short arc wholly in the other curve's zero meets it once**, its two ends
+/// one stretch: beside a line, and a circle on either side, that touch it at an
+/// end, between its ends, or a little past one. In either order, and the arc's
+/// own start is listed where it comes first. Red where a run is asked of what
+/// lies inside its span alone, which leaves the two ends two meetings of one
+/// stretch, and refuses.
+#[test]
+fn a_short_arc_in_the_others_zero_meets_it_once() {
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(R),
+        Vec3::unit_x(),
+    );
+    let long = 0.4 * eps().sqrt();
+    for bend in [0.0, 0.5 / R, 3.0 / R, -1.0] {
+        let own = Runner {
+            bend,
+            span: (-0.1, 0.1),
+        };
+        let l = own.carrier();
+        let own = Span::new(&l, (own.param(-0.1), own.param(0.1)));
+        for (from, to) in [(0.0, 1.0), (-0.5, 0.5), (-1.0, 0.0), (0.1, 1.0)] {
+            let arc = Span::new(&c, (from * long / R, to * long / R));
+            for (first, second, short) in [(&arc, &own, true), (&own, &arc, false)] {
+                let met = meet(first, second, band()).unwrap();
+                let [m] = &*met.points else {
+                    panic!("bend {bend}, from {from} to {to}: {:?}", met.points)
+                };
+                let at = if short { m.on_a } else { m.on_b };
+                assert_eq!(at, Hit::End(SpanEnd::Start), "bend {bend}, from {from}");
+            }
+        }
+    }
+}

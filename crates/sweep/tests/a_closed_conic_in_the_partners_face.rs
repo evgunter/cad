@@ -1726,13 +1726,13 @@ fn short_arcs_at_a_crescents_tip() {
             "the boss's only",
             tip(1e-5),
             [0.0, p, f64::NAN, f64::NAN],
-            [[Tied, Meeting], [Unprofiled; 2], [Unprofiled; 2]],
+            [[Tied; 2], [Unprofiled; 2], [Unprofiled; 2]],
         ),
         (
             "the hole's only",
             [0.0, p, f64::NAN, f64::NAN],
             tip(3e-5),
-            [[Meeting, Tied], [Unprofiled; 2], [Pierce; 2]],
+            [[Tied; 2], [Unprofiled; 2], [Pierce; 2]],
         ),
     ];
     let row_at = match tol().eps() {
