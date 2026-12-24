@@ -1204,10 +1204,11 @@ fn coincident_wedges_disjoint<T: Decide + Bounds>(
                 edges: pairs[i].edges,
             },
         ),
-        Err((_, crate::census::WedgeRefusal::Undecided(diag))) => {
+        Err((_, crate::census::WedgeRefusal::Inside(why))) => return Err(why.into()),
+        Err((_, crate::census::WedgeRefusal::Undecided(margin))) => {
             return Err(BooleanError::Escalated {
                 decision: BooleanDecision::LineWedges,
-                diag,
+                diag: margin.reading(),
             });
         }
         Err((i, crate::census::WedgeRefusal::Unread(edge, why))) => {
@@ -1219,6 +1220,22 @@ fn coincident_wedges_disjoint<T: Decide + Bounds>(
         from: crate::census::witness(pairs[i].ends[0]),
         to: crate::census::witness(pairs[i].ends[1]),
     })
+}
+
+/// Which side of a line's wedge a direction leaves to: whether the
+/// result's coincident edges bound disjoint material.
+impl super::refusal_routes::OneQuestion for crate::census::LineWedgeRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::AfterLeaving
+            | Self::BeforeArriving
+            | Self::Turn
+            | Self::Straight
+            | Self::Straddle
+            | Self::Bend
+            | Self::BendStraddle => BooleanDecision::LineWedges,
+        }
+    }
 }
 
 /// `body` as the pipeline reads an operand: as is when it holds at most

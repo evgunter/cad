@@ -3827,6 +3827,7 @@ pub(in crate::boolean) mod tests {
             SphereQuestion::CutIn,
         ));
         raises::<crate::FateRead>(sectors);
+        raises::<crate::LineWedgeRead>(BooleanDecision::LineWedges);
         raises::<crate::ArcOrderRead>(BooleanDecision::Coincidence(
             Coincide::EdgeOnCurvedFace,
             DeclarationRead::Moot,

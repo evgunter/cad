@@ -914,15 +914,21 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::ConfirmEdgeFace => {
                 "whether an edge a contact record names meets its face where the record says"
             }
-            // The line's wedges the result gate reads (`census::line_wedges`),
-            // tier 3's pinch-corner reading under names of its own.
-            R::WedgeStraddle | R::WedgeBend | R::WedgeBendStraddle => {
-                BooleanDecision::LineWedges.subject()
-            }
-            R::WedgeAfterLeaving | R::WedgeBeforeArriving | R::WedgeTurn | R::WedgeStraight => {
-                BooleanDecision::LineWedges.subject()
-            }
             R::BackstopGap | R::BackstopContainment => return None,
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of(predicate) {
+        use crate::census::LineWedgeRead as R;
+        // The line's wedges the result gate reads (`census::line_wedges`),
+        // tier 3's pinch-corner reading under names of its own.
+        return Some(match read {
+            R::AfterLeaving
+            | R::BeforeArriving
+            | R::Turn
+            | R::Straight
+            | R::Straddle
+            | R::Bend
+            | R::BendStraddle => BooleanDecision::LineWedges.subject(),
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

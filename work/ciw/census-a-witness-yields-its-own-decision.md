@@ -201,7 +201,7 @@ escalation of the family that decided it.
   (`classify_shared_rim`, raised as `Rim`),
   `BoundSideFault` (and `VertexRefusal::Side`, which
   carries it) and `ReadFault`,
-  `link::Unread`, `census::WedgeRefusal::Undecided` and
+  `link::Unread` and
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
   `DescribeRefusal::OffFace`, and `vertex_at` / `one_vertex_at`.
 
@@ -233,10 +233,12 @@ a split.
   (`ContainError` holds no typed escalation). `Touch::holds`' reading, which
   asks the junction end's question, is `TouchExtentRead`, and the two
   readings never raised are `RimWedgeUnraisedRead`.
-- `census::WedgeRefusal` next. Four of its inputs arrive erased and are
-  typed first: `NormalAtError::Escalated`, `SectorFault::Rung`,
-  `validate::wedge_holds_named`, and the edge-pair contact's refusal in
-  `census/curved.rs`.
+- `census::WedgeRefusal` is done. `Inside` holds the wedge's own reading,
+  its names out of `CensusRead` as `LineWedgeRead`, and `Undecided` a
+  `WedgeMargin`, filled in the census's module only, from the refusal of the
+  face's normal, the wedge's shape or a run's end on a span. The first two
+  say which decision they branched on (`NormalDecision`, `SectorRung`), and
+  the third stays erased.
 - `SectionError` last. Its variant is built in many modules of geom-brep, so
   its constructor is `pub(crate)` there and not one module's. The Boolean
   asks two questions of it (`join.rs`: `CcDecision::Parallel` is
@@ -278,7 +280,7 @@ Under way: steps 1 to 3.
    with `fan.rs`; `star::germ_line` with `insert.rs` and `vtxfac.rs`.
 4. *Group 3, one error type a PR*, producer and its readers together. The
    narrow ones first: `VertexRefusal` (done but for its `Side`),
-   `link::Unread`, `WedgeRefusal`, `DescribeRefusal`. `BoundSideFault` and
+   `link::Unread`, `WedgeRefusal` (done), `DescribeRefusal`. `BoundSideFault` and
    `ReadFault` are done but for what they hold of geom-brep's: `Bend`
    (`conic_bend_side`) is still bare, and `Departure` and `Parting` carry a
    `LeverEscalation`, which has its map. Then the ones read

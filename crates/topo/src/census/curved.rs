@@ -592,10 +592,8 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
         Ok(Some(Hit::End(SpanEnd::Start))) => Some(Ok(r.span.0)),
         Ok(Some(Hit::End(SpanEnd::Stop))) => Some(Ok(r.span.1)),
         Ok(None) => None,
-        Err(refusal) => Some(Err(match refusal.escalation() {
-            Ok(cause) => super::WedgeRefusal::Undecided(cause),
-            Err(_) => unread(r.edge),
-        })),
+        Err(refusal) => Some(Err(super::WedgeMargin::of_contact(&refusal)
+            .map_or_else(|| unread(r.edge), super::WedgeRefusal::Undecided))),
     };
     let mut ends = Vec::new();
     for (ta, p) in sa.ends() {
