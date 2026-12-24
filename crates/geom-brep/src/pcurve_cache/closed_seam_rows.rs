@@ -530,7 +530,6 @@ fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
     let pt = |(u, v): (f64, f64)| (Interval::point(u), Interval::point(v));
     let read = |a, b, general: bool| {
         let chord = TrimChord {
-            r#loop: 0,
             a: pt(a),
             b: pt(b),
             piece: general.then(|| {
