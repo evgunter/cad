@@ -449,7 +449,7 @@ fn turned(ax: (f64, f64, f64), th: f64, p: Point3<f64>) -> Point3<f64> {
 /// The sector sliver's `∩` with its far end `depth` apart, turned by
 /// `pose`, asked whole; `None` where it does not build by one of the two
 /// escalations a pose may meet: a turned fixture's face whose rounded
-/// corners are not decided on one plane (`newell_plane_residual`, at a
+/// corners are not decided on one plane (`geom_brep::NewellRead::PlaneResidual`, at a
 /// fine ε), or the boolean escalating a wedge vertex in the band of the
 /// block's top. Any other failure fails the row.
 fn sliver_asked<T>(
@@ -494,7 +494,7 @@ where
                 .cloned()
                 .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_owned()))
                 .unwrap_or_default();
-            if text.contains("newell_plane_residual") {
+            if text.contains(geom_brep::NewellRead::PlaneResidual.key()) {
                 return None;
             }
             std::panic::resume_unwind(panic);
@@ -786,7 +786,7 @@ fn a_near_coincident_pair_at_a_corner_refuses_typed() {
                     topo::DeclarationRead::Moot,
                 ),
                 diag,
-            }) if diag.predicate == Some("bool_faces_parallel")
+            }) if diag.predicate == Some(topo::FanRead::Parallel.key())
                 && diag.margin.rejected_sign() == Some(geom_core::Sign::Zero)
         );
         assert!(
