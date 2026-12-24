@@ -2072,3 +2072,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 Order: plane against cylinder at a node, traced; the two-curve corner; walls tangent along a ruling; the rod against the cone.
 
 2026-12-24 10:41Z **PR 10294 merged into main (0b969fc281e)**, hosted kernel tests green at three ε on cb3815e224 and the merge compiled with main as of 10:40Z. PR 10384 now takes main in (a conflict in census.rs) and pushes once more.
+
+2026-12-24 10:41Z **PR 10466: one of its two reviews is in** (no false certificate in 16,000 random cases); held for the other, then coded.
