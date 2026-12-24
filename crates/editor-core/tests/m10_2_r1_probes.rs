@@ -1132,12 +1132,16 @@ fn r1_corrupt_v16_files_refuse_typed_at_the_load_door() {
         "{header}\n{}",
         serde_json::to_string(&wire).expect("re-emit")
     );
-    match load(&corrupt, Tol::witness()) {
-        // The mint-log check owns this corruption: 77 was never
-        // minted, which is a loud load-door refusal, the claim.
-        Err(PersistError::Snapshot(SnapshotError::NodeNotMinted { .. })) => {}
-        other => panic!("a dangling minting node must refuse typed at load, got {other:?}"),
-    }
+    // 77 was never minted: a part's whose copy is gone, for all the
+    // document can say, so it loads and the measure refuses.
+    let doc = load(&corrupt, Tol::witness()).expect("it loads");
+    let error = eval(&doc).node_error(measure).map(ToString::to_string);
+    assert!(
+        error
+            .as_ref()
+            .is_some_and(|e| e.contains("was never minted by this document")),
+        "{error:?}"
+    );
 }
 
 // ---- the edit door checks payload params (claim 3 rounding-out) ----

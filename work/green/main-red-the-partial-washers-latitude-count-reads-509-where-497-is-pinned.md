@@ -5,9 +5,9 @@ title: main red: the partial washer's latitude counts read 509 / 872 where 497 /
 status: closed
 opened: 2026-12-24
 closed: 2026-12-24
-pr: 10404
 priority: P2
 cost: E
+refs: [10346]
 ---
 
 `sweep`'s
@@ -25,12 +25,11 @@ Not bisected. The pin's doc (`crates/sweep/tests/a_sweep_keeps_the_frame_it_is_h
 gives each earlier move with its cause, so a re-pin owes one more such
 sentence.
 
-## Closed (2026-12-24, PR 10404)
+## Closed
 
-Re-pinned at 509, the cause in the pin's doc. PR 10346 reads a line on a
-plane at its two ends where it was one question at a free parameter, and the
-partial washer has twelve such readings: its two caps' four edges each, and
-the four of them that bound its two flat walls. The full washer has none. The
-count is read off the washer's shape and matches the twelve; no bisection was
-run. The row was green on PR 10404's branch before it merged main past
-`d5dadc670a`.
+PR 10346 moved it: its base `0fb8928957` reads 497 and its merge
+`d87b462692` reads 509. The partial washer asks 12 times whether a line
+lies on a plane. Limb 2 asked each once, at a free parameter (`HullSup`, 16
+to 4), and now its two ends are asked (`LineEnd`, 24). No other question's
+count moves, and all are theorems. Re-pinned, with the cause in the pin's
+doc.

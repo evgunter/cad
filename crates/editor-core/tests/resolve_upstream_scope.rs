@@ -276,7 +276,7 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
     assert!(!pieces.is_empty(), "some rim piece vanishes");
     for name in &pieces {
         assert!(
-            editor_core::resolve::derivation_nodes(name).contains(&cutter),
+            editor_core::test_support::derivation_nodes(name).contains(&cutter),
             "{name:?}'s ends cite the cutter"
         );
         let Diagnosis::PredicateFlip {
@@ -304,7 +304,7 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
     let (before, after, name) = collapsing_group(&doc, cut);
     let prior = two_node_eval(&doc, (cutter, vec![verdict(Sign::Negative)]), (cut, before));
     let now = two_node_eval(&doc2, (cutter, vec![verdict(Sign::Positive)]), (cut, after));
-    assert!(!editor_core::resolve::derivation_nodes(&name).contains(&cutter));
+    assert!(!editor_core::test_support::derivation_nodes(&name).contains(&cutter));
     assert_eq!(
         diagnosis((&doc2, &now), (&doc, &prior), &name),
         Diagnosis::Upstream {
@@ -531,7 +531,7 @@ fn a_recipe_edit_upstream_is_reported_as_upstream() {
     let (before, after, name) = collapsing_group(&doc, cut);
     let prior = hand_eval(&doc, vec![], (cut, before));
     let now = hand_eval(&doc2, vec![], (cut, after));
-    assert!(!editor_core::resolve::derivation_nodes(&name).contains(&u));
+    assert!(!editor_core::test_support::derivation_nodes(&name).contains(&u));
     assert_eq!(
         diagnosis((&doc2, &now), (&doc, &prior), &name),
         Diagnosis::Upstream {

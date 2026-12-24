@@ -4132,7 +4132,7 @@ impl<T: Decide> Track<T> {
             (false, _) => t1 - t0,
         };
         let mid = geom::mid_param(t0, t1);
-        let rate = geom::carrier_speed::speed_range(&carrier).1;
+        let rate = geom::carrier_speed::speed_sup(&carrier);
         Ok(Track {
             edge: e,
             carrier,
@@ -7122,7 +7122,7 @@ mod wavy_loft {
             "the union: V = {} ± {:e}, {:?}",
             measured.volume, measured.volume_pad, read.stop
         );
-        // At 1e-12 the kernel's fixed work ends before the resolution.
+        // At the least ε the kernel's fixed work ends before the resolution.
         let (guard, stop) = match t.eps() {
             1e-6 => (1.7e-2, topo::Stop::Met),
             1e-9 => (7.9e-5, topo::Stop::Met),

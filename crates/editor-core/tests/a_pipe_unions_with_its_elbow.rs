@@ -767,13 +767,7 @@ fn an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction() {
     glues_its_walls_a_junction(&j, 8, "turned 20ε");
     let e = refusal(&j, "turned 20ε");
     assert!(
-        matches!(
-            e,
-            topo::BooleanError::Escalated {
-                decision: topo::BooleanDecision::SeamJet,
-                ..
-            }
-        ),
+        matches!(e.escalated(), Some((topo::BooleanDecision::SeamJet, _))),
         "turned 20ε: the seam's description, on its bend in band: {e:?}"
     );
 }

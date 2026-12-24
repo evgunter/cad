@@ -433,10 +433,10 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 // every id the digest feeds; the volume did not move. And again when an
 // extrude came to hold its far end's two slides, two more minted
 // constants each.
-const SINGLE_SOLID_NAMES_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 17_883_205_110_766_293_039),
-    (1e-6, 9_077_399_503_172_850_497),
-    (1e-12, 1_015_782_162_045_684_577),
+const SINGLE_SOLID_NAMES_DIGEST: [(&str, u64); 3] = [
+    ("1e-9", 17_883_205_110_766_293_039),
+    ("1e-6", 9_077_399_503_172_850_497),
+    ("least", 17_228_918_796_442_647_451),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 
@@ -456,7 +456,7 @@ fn row5_the_single_solid_path_is_bit_identical_across_the_lift() {
     let eps = Tol::witness().eps();
     let (_, names) = SINGLE_SOLID_NAMES_DIGEST
         .into_iter()
-        .find(|(e, _)| e.to_bits() == eps.to_bits())
+        .find(|(e, _)| *e == test_utils::eps_row(eps))
         .unwrap_or_else(|| panic!("no digest was measured at ε = {eps:e}"));
     assert_eq!(
         (digest(&ev), volume(&body).to_bits(), body.solids().count()),
