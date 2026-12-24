@@ -20,9 +20,9 @@ use crate::common::shell_operands::{hollow_box, two_void_box};
 use sweep::test_support::finished;
 use sweep::test_support::{block, brick};
 
-fn void_shells(body: &Body<f64>) -> Vec<ShellKey> {
+fn void_shells(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> Vec<ShellKey> {
     topo::classify_shells(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
         Tol::witness(),
     )
     .expect("classifies")
@@ -125,12 +125,8 @@ fn r2_the_same_gate_hole_is_closed_on_a_single_shell_notched_operand() {
     let s = topo::shell(&finished("the operand", body.clone(), tol), 0.1, tol)
         .expect("clear of every wall");
     assert_eq!(topo::validate_geometric(&s.body, tol), Ok(()));
-    let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&s.body), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .expect("props");
+    let props = topo::mass_properties(&s.body, tol, topo::test_support::pinned_resolution(tol))
+        .expect("props");
     // Erode every plane by t: the box to 5.8 × 3.8 × 3.8, each notch
     // grown by t on its three material sides and running from the
     // eroded outer face it opens on (notch 1: x 0.9..2.6, y 0.1..1.9;

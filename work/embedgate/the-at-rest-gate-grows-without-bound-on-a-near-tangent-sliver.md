@@ -32,7 +32,9 @@ The test ran alone under a 9 GB virtual-memory cap, under gdb, catching the allo
 
 ## A second test reaches it (2026-12-23)
 
-Main added `the_faces_beside_a_slivers_ellipse_run_its_width` to the same file (`df51e08ca9`). It splits the unit cylinder at the same eight `POSES`, so each split's finish asks the at-rest question of the same slivers. On the gate with main `fdb854f90f` merged it had no answer after 25 minutes of CPU, at a steady size, beside `a_turned_sliver_validates_and_measures_its_own_volume`, which had none either. A split that refuses is a skipped pose to it (`"split refused"`), so what it owes is time and not a verdict. On the gate it is in the slow set, since it cannot end in a fast slot. It blocks the landing as its neighbour does.
+Main added `the_faces_beside_a_slivers_ellipse_run_its_width` to the same file (`df51e08ca9`). It splits the unit cylinder at the same eight `POSES`, so each split's finish asks the at-rest question of the same slivers. On the gate with main `fdb854f90f` merged it had no answer after 25 minutes of CPU, at a steady size, beside `a_turned_sliver_validates_and_measures_its_own_volume`, which had none either. On the gate it is in the slow set, since it cannot end in a fast slot. It blocks the landing. It answers now, and red ("Measured on the third merge of main", below).
+
+**`a_turned_sliver_validates…` passes since main `49b271874d` came in** (2026-12-23, `embedgate/merge-main-3`, default ε, 2,073 s beside three other tests). A split that the gate refuses is a skipped pose to it, so a pass does not say that every sliver certifies: the landing census's trial merge counts three bodies refused in it. It is in the slow set now.
 
 ## Next
 
@@ -148,3 +150,17 @@ Every turned sliver's split refuses, so none is left to measure.
 
 Memory was not read on any of these runs.
 
+## Measured on the third merge of main (2026-12-23)
+
+On `81b220626a` (the gate `758e427dbb` with main `41e77190d8`), default ε,
+each test alone in its process, at opt-level 0, on a box of four cores that was
+busy with other tests and builds, so the times are upper ones:
+
+- `a_turned_sliver_validates_and_measures_its_own_volume` **passes**, in
+  1,634 s.
+- `the_faces_beside_a_slivers_ellipse_run_its_width` **is red**, in 1,594 s:
+  "VACUOUS: runs beside a section ellipse (read 20, split refused 3) —
+  "read" reached 20 of the 32 this row needs". A split that refuses is a
+  skipped pose to it, and three of the eight poses still refuse, so it reads
+  the runs of the other five and falls short of its floor. What it owes is
+  those three splits' verdicts.

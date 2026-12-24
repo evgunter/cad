@@ -147,7 +147,6 @@ impl<T: Decide> PlaneTorusPose<T> {
                     | SectionError::NoRegion { .. }
                     | SectionError::DegenerateOperand { .. }
                     | SectionError::ConeAtTheBand { .. }
-                    | SectionError::BeyondOperandExtent { .. }
                     | SectionError::CoincidentSurfaces
                     | SectionError::Carrier(_)
                     | SectionError::Pinched { .. }

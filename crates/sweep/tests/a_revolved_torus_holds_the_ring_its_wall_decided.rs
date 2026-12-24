@@ -42,13 +42,17 @@ fn a_revolved_torus_holds_the_ring_its_wall_decided() {
     let rows: Vec<&str> = verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|&p| p == "torus_tube_positive" || p == "ring_torus_convention")
+        .filter(|&p| {
+            p == geom::RadiusMint::TorusTube.key() || p == geom::RingConvention::Ring.key()
+        })
         .collect();
     assert!(
         !rows.is_empty()
-            && rows
-                .chunks(2)
-                .all(|w| w == ["torus_tube_positive", "ring_torus_convention"]),
+            && rows.chunks(2).all(|w| w
+                == [
+                    geom::RadiusMint::TorusTube.key(),
+                    geom::RingConvention::Ring.key()
+                ]),
         "each wall decides its tube, then its ring: {rows:?}"
     );
     let body = built.body;

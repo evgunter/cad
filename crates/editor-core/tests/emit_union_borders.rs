@@ -2819,3 +2819,106 @@ fn two_caps_meeting_over_a_sunk_boss_and_a_bar_name_alike_in_every_order() {
         |_, _, _| (),
     );
 }
+
+/// A closed chain through `corners`, each with the bulge of the edge
+/// leaving it.
+fn arced_loop(corners: &[(f64, f64, f64)]) -> LoopProgram<editor_core::Formula> {
+    use editor_core::{ProgramArcData, ProgramStep, ProgramTarget};
+    let mut steps = Vec::new();
+    for (i, &(x, y, b)) in corners.iter().enumerate() {
+        if i == 0 {
+            steps.push(ProgramStep::At(crate::fixture::len2([x, y])));
+        }
+        let target = match corners.get(i + 1) {
+            Some(&(x, y, _)) => ProgramTarget::Point(crate::fixture::len2([x, y])),
+            None => ProgramTarget::Start,
+        };
+        steps.push(if b == 0.0 {
+            ProgramStep::LineTo(target)
+        } else {
+            let b = crate::fixture::scl(b);
+            ProgramStep::ArcTo(ProgramArcData::Bulge { target, b })
+        });
+    }
+    LoopProgram::Chain(steps)
+}
+
+/// The prism over `loops` in `doc`, `h` up from its own origin.
+fn arced_prism(
+    doc: ProfileDoc,
+    loops: Vec<LoopProgram<editor_core::Formula>>,
+    h: f64,
+) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, p) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops,
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    extrude(doc, p, h)
+}
+
+/// The unit square, its side from (0, 0) to (1, 0) an arc of `bulge`,
+/// above its chord where negative.
+fn arced_square(bulge: f64) -> LoopProgram<editor_core::Formula> {
+    arced_loop(&[
+        (0.0, 0.0, bulge),
+        (1.0, 0.0, 0.0),
+        (1.0, 1.0, 0.0),
+        (0.0, 1.0, 0.0),
+    ])
+}
+
+/// The plate `[-2, 3] × [-1, 2] × [0, 0.5]` with [`arced_square`] of
+/// bulge −0.6 cut through it: the arc bows into the hole.
+fn arc_holed_plate(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
+    let rim = arced_loop(&[
+        (-2.0, -1.0, 0.0),
+        (3.0, -1.0, 0.0),
+        (3.0, 2.0, 0.0),
+        (-2.0, 2.0, 0.0),
+    ]);
+    arced_prism(doc, vec![rim, arced_square(-0.6)], 0.5)
+}
+
+/// **A plate cut from two posts and a boss over its arced hole names each
+/// piece of its top.** The boss stands on the plate over the hole
+/// and past the hole's arc onto a lens of the plate's top; the posts run
+/// into the plate either side of it, and a beam joins the three. Less the
+/// plate, the result holds the plate's top where each post stood, bordered
+/// by that post's four walls, and the lens under the boss, bordered by the
+/// boss's curved side; it drops the rest, cut from the lens along that
+/// side. With the lens's ring wound by its corners, the
+/// discard was the hole's rest and not the plate's: the pieces bordered
+/// no discard, and the subtract refused to name them.
+#[test]
+fn a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls() {
+    let doc = ProfileDoc::empty_derived("posts_beside_an_arc", Tol::witness());
+    let (doc, plate) = arc_holed_plate(doc);
+    let (doc, boss) = arced_prism(doc, vec![arced_square(-0.2)], 0.5);
+    let up = axes_at([0.0, 0.0, 0.5], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    let (doc, boss) = crate::fixture::against(doc, plate, boss, &up);
+    let (doc, left) = add(doc, Some(plate), &b((-1.5, -0.5), (0.1, 0.9), (0.25, 0.75)));
+    let (doc, right) = add(doc, Some(plate), &b((1.5, 2.5), (0.1, 0.9), (0.25, 0.75)));
+    let (doc, beam) = add(doc, Some(plate), &b((-1.2, 2.2), (0.3, 0.7), (0.8, 0.4)));
+    let (doc, joined) = crate::fixture::union_over(doc, &[boss, left, right, beam]);
+    let (doc, cut) = insert(doc, PairOp::Subtract.node(joined, plate));
+    let ev = run(&doc);
+    assert!(failure(&ev, cut).is_none(), "{:?}", failure(&ev, cut));
+    let tops: Vec<_> = plane_splits(&ev, cut)
+        .into_iter()
+        .filter(|(plane, _)| plane == "z=0.50")
+        .map(|(_, walls)| walls)
+        .collect();
+    assert_eq!(
+        tops,
+        [
+            w(&["curved"]),
+            w(&["x=-0.50", "x=-1.50", "y=0.10", "y=0.90"]),
+            w(&["x=1.50", "x=2.50", "y=0.10", "y=0.90"])
+        ],
+        "the plate's top, by the walls each piece meets the dropped rest along"
+    );
+}
