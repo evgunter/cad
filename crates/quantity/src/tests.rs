@@ -1619,3 +1619,27 @@ fn a_unit_row_and_its_view_are_keys_that_hash_by_symbol() {
     let angles: std::collections::HashSet<_> = [DEG, RAD, PI, DEG].into_iter().collect();
     assert_eq!(angles.len(), 3);
 }
+
+/// **A number of a unit is the quotient of its two terms**: at `f64` the
+/// one division is what [`UnitDef::canonical`] reads, in every unit whose
+/// factor is rational, and the terms are the exact ones (1.13 in is
+/// 113 · 127 / 500000 m). A unit of π, and a number past what the two
+/// integers hold, have none.
+#[test]
+fn a_number_of_a_unit_is_the_quotient_of_its_terms() {
+    assert_eq!(IN.def().terms(&decimal("1.13")), Some((113 * 127, 500_000)));
+    for unit in UNITS {
+        for text in ["1", "1.13", "0.00599", "84.9", "123000", "-2.5"] {
+            let number = decimal(text);
+            let Some((n, d)) = unit.terms(&number) else {
+                assert_eq!(unit.quantity(), UnitQuantity::Angle, "{text}");
+                assert!(["deg", "pi rad"].contains(&unit.symbol()), "{text}");
+                continue;
+            };
+            assert_eq!(n as f64 / d as f64, unit.canonical(&number).abs(), "{text}");
+        }
+        for text in ["1e300", "1e-300", "1.2345678901234567"] {
+            assert_eq!(unit.terms(&decimal(text)), None, "{text}");
+        }
+    }
+}
