@@ -178,6 +178,28 @@ geom_core::decisions! {
     }
 }
 
+/// Each reading asks one question: how a ball stands to a plane or to
+/// another ball, whether two vertices are one, or where the cut a sphere
+/// is given runs.
+impl super::refusal_routes::OneQuestion for BooleanOpsRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::SphereExtentGap => BooleanDecision::Sphere(SphereQuestion::AgainstPlane),
+            Self::SphereSphereGap => BooleanDecision::Sphere(SphereQuestion::Apart),
+            Self::SphereSphereNested => BooleanDecision::Sphere(SphereQuestion::Nested),
+            Self::SharedRecordPoints | Self::CarriedMintedMeeting => {
+                BooleanDecision::VertexOnVertex
+            }
+            Self::SphereCutHitPole
+            | Self::SphereCutVertex
+            | Self::SphereCutArcSeam
+            | Self::SphereCutOrder
+            | Self::SphereCutPole
+            | Self::SphereCutSpan => BooleanDecision::Sphere(SphereQuestion::CutIn),
+        }
+    }
+}
+
 /// How a boolean result body came to be (module docs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BooleanResultKind {
@@ -3360,14 +3382,13 @@ fn ball_against_plane<T: Decide>(
     origin: Point3<T>,
     normal: Vec3<T>,
     band: Band,
-) -> Result<(NonzeroSign, T), geom_core::Indeterminate> {
+) -> Result<(NonzeroSign, T), Escalation<BooleanOpsRead>> {
     let s = geom::plane_offset(origin, normal, center);
     let sign = crate::validate::decide_nonzero(
         BooleanOpsRead::SphereExtentGap,
         Margin::of(radius - s.abs()),
         band,
-    )
-    .map_err(Escalation::erased)?;
+    )?;
     Ok((sign, s))
 }
 
@@ -6870,11 +6891,7 @@ fn vertices_meet<T: Decide>(
             });
         }
     };
-    let (magnitude, margin) = geom_core::k_stats::decide_magnitude_reported(predicate, gap, band)
-        .map_err(|diag| BooleanError::Escalated {
-        decision: BooleanDecision::VertexOnVertex,
-        diag: diag.erased(),
-    })?;
+    let (magnitude, margin) = geom_core::k_stats::decide_magnitude_reported(predicate, gap, band)?;
     Ok((magnitude == geom_core::k_stats::Magnitude::Zero, margin))
 }
 
@@ -7670,12 +7687,6 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ) -> Result<(Vec<SphereCutIn<T>>, OnDeferred), BooleanError> {
     let rest = evidence.rest;
     let mut deferred = OnDeferred::default();
-    let esc = |question| {
-        move |diag| BooleanError::Escalated {
-            decision: BooleanDecision::Sphere(question),
-            diag,
-        }
-    };
     // Every surface is read through its link first: a torn surface is a
     // broken at-rest operand, which panics (D2 row 4), whereas
     // `face_rows` reads surfaces by lookup and would answer it as a lost
@@ -7745,9 +7756,9 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         let (side, s) =
                             match ball_against_plane(center, radius.get(), origin, normal, band) {
                                 Ok(read) => read,
-                                Err(diag) => {
+                                Err(why) => {
                                     if !faces()?.is_empty() {
-                                        return Err(esc(SphereQuestion::AgainstPlane)(diag));
+                                        return Err(why.into());
                                     }
                                     continue;
                                 }
@@ -7877,9 +7888,9 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             band,
                         ) {
                             Ok(gap) => gap,
-                            Err(diag) => {
+                            Err(why) => {
                                 if !faces()?.is_empty() {
-                                    return Err(esc(SphereQuestion::Apart)(diag.erased()));
+                                    return Err(why.into());
                                 }
                                 continue;
                             }
@@ -7921,8 +7932,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                     BooleanOpsRead::SphereSphereNested,
                                     Margin::of(big - (d + small)),
                                     band,
-                                )
-                                .map_err(|e| esc(SphereQuestion::Nested)(e.erased()))?;
+                                )?;
                                 match Refused::of(nested, band) {
                                     None => {}
                                     Some(verdict @ Refused::Zero(_)) => {
@@ -8061,10 +8071,7 @@ fn plane_cut_of_sphere<T: Decide>(
             (normal, plane.u_ref()),
         ))),
         Ok((NonzeroSign::Negative, _)) => Ok(None),
-        Err(diag) => Err(BooleanError::Escalated {
-            decision: BooleanDecision::Sphere(SphereQuestion::AgainstPlane),
-            diag,
-        }),
+        Err(why) => Err(why.into()),
     }
 }
 
@@ -8316,11 +8323,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             diag,
         };
         let r = cut.radius.get();
-        let sign_as = |name: BooleanOpsRead, m: Margin<T>| {
-            decide(name, m, band)
-                .map_err(Escalation::erased)
-                .map_err(esc)
-        };
+        let sign_as =
+            |name: BooleanOpsRead, m: Margin<T>| decide(name, m, band).map_err(BooleanError::from);
         let face = body.proven_face(cut.face);
         let sphere = face.record().surface;
         let &geom::Surface::Sphere { frame, .. } = face.expect_described() else {
@@ -8838,8 +8842,9 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 Margin::of((x.s.1 * y.s.0 - x.s.0 * y.s.1) / r),
                 band,
             )
-            .map_err(|diag| {
-                geom_core::ladder::Undecided::of(diag.erased()).map(|diag| Box::new(esc(diag)))
+            .map_err(|why| {
+                geom_core::ladder::Undecided::of(why.erased())
+                    .map(|_| Box::new(BooleanError::from(why)))
             })
         };
         let next_hit = |set: Vec<usize>, below: bool| {

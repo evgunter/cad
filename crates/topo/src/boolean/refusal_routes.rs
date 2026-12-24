@@ -3827,6 +3827,10 @@ pub(in crate::boolean) mod tests {
             SphereQuestion::CutIn,
         ));
         raises::<crate::FateRead>(sectors);
+        raises::<crate::ArcOrderRead>(BooleanDecision::Coincidence(
+            Coincide::EdgeOnCurvedFace,
+            DeclarationRead::Moot,
+        ));
     }
 
     /// The insertion's readings ask how the sectors at the point coincide,
@@ -3972,6 +3976,37 @@ pub(in crate::boolean) mod tests {
             BooleanError::from(escalation).escalated(),
             Some((BooleanDecision::JunctionEndOnRim, escalation.erased()))
         );
+    }
+
+    /// The operation's readings of balls, vertices and a sphere's cut each
+    /// ask the question named here.
+    #[test]
+    fn an_operation_reading_raises_under_its_own_question() {
+        use crate::BooleanOpsRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let sphere = BooleanDecision::Sphere;
+        for (reading, question) in [
+            (R::SphereExtentGap, sphere(SphereQuestion::AgainstPlane)),
+            (R::SphereSphereGap, sphere(SphereQuestion::Apart)),
+            (R::SphereSphereNested, sphere(SphereQuestion::Nested)),
+            (R::SharedRecordPoints, BooleanDecision::VertexOnVertex),
+            (R::CarriedMintedMeeting, BooleanDecision::VertexOnVertex),
+            (R::SphereCutHitPole, sphere(SphereQuestion::CutIn)),
+            (R::SphereCutVertex, sphere(SphereQuestion::CutIn)),
+            (R::SphereCutArcSeam, sphere(SphereQuestion::CutIn)),
+            (R::SphereCutOrder, sphere(SphereQuestion::CutIn)),
+            (R::SphereCutPole, sphere(SphereQuestion::CutIn)),
+            (R::SphereCutSpan, sphere(SphereQuestion::CutIn)),
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
     }
 
     /// Germs the star's order cannot tell apart ask how the sectors

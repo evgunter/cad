@@ -5664,7 +5664,7 @@ fn arc_chain_reaches<T: geom::StoresFoot>(
     let mut at = from;
     for _ in 0..y.edges().count() {
         // question-mark: not-a-search — arc_chain_reaches' walk reads each step from the last.
-        let steps = super::arcs::arcs_along(y, at, dir, band).map_err(escalated)?;
+        let steps = super::arcs::arcs_along(y, at, dir, band)?;
         let [step] = steps[..] else {
             return Ok(false);
         };
