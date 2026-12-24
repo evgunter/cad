@@ -13,7 +13,21 @@ use geom::{Curve3, Frame, Screw, Surface, SweptByScrew};
 use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
 use test_utils::fuzz::{self, Rng};
 
-use geom_brep::curve_face::line_patch::{Measure, PatchCrossing, PatchRefusal, read_measured, read_on_measured};
+test_utils::gated_to![
+    "crates/geom/src/surfaces/screw.rs",
+    "crates/geom/src/surfaces/screw_fit.rs",
+    "crates/geom/src/surfaces/screw_fit/",
+    "crates/geom-brep/src/curve_face/",
+    "crates/geom-brep/src/pcurve_cache/spline_incidence.rs",
+    "crates/geom-core/src/interval.rs",
+    "crates/geom-core/src/k_stats.rs",
+    "crates/geom-core/src/predicate.rs",
+    "crates/geom-core/src/spline/",
+];
+
+use geom_brep::curve_face::line_patch::{
+    Measure, PatchCrossing, PatchRefusal, read_measured, read_on_measured,
+};
 
 /// A unit vector, evenly over the sphere.
 fn any_way(rng: &mut Rng) -> Vec3<f64> {
@@ -60,11 +74,21 @@ fn any_wall(rng: &mut Rng, turns: f64) -> (Surface<f64>, SweptByScrew<f64>) {
             )
         }
     };
+    walled(screw, curve, span, turns)
+}
+
+/// The wall that `curve` leaves over `turns` turns of `screw`.
+fn walled(
+    screw: Screw<f64>,
+    curve: Curve3<f64>,
+    span: (f64, f64),
+    turns: f64,
+) -> (Surface<f64>, SweptByScrew<f64>) {
     let s = SweptByScrew {
         screw,
         curve,
         span,
-        rise: climb.abs() * turns,
+        rise: screw.climb.abs() * turns,
     };
     let tol = Tol::witness();
     let section = fit_section(&s, tol).expect("the section fits");
@@ -136,7 +160,9 @@ fn the_section_reads_what_the_walk_of_every_turn_does() {
             let (own, general) =
                 general_routes_of(|| read_on_measured(&line, span, &surface, band, &mut near));
             assert!(general.is_empty(), "the section answers: {general:?}");
-            let what = || format!("{line:?} over {span:?} at {eps:e} against {s:?}: {every:?} for {own:?}");
+            let what = || {
+                format!("{line:?} over {span:?} at {eps:e} against {s:?}: {every:?} for {own:?}")
+            };
             match (&every, &own) {
                 (Ok(_), Ok(_)) => {}
                 (
@@ -158,7 +184,69 @@ fn the_section_reads_what_the_walk_of_every_turn_does() {
             );
         }
     }
+    assert!(crossed > 0, "no line crossed a wall");
     eprintln!("{crossed} crossings; {whole:?} whole, {near:?} by the section");
+}
+
+/// A line that runs along a flank within the band of it for a while is read
+/// in a few regions and not in thousands: the wall's two directions meet at
+/// about the angle that it climbs at, so regions are told clear of the line
+/// by their own planes through it, and one-to-one by their partials turning
+/// together. *Red where* either test goes.
+#[test]
+fn a_line_along_a_flank_is_read_in_few_regions() {
+    let mut rng = fuzz::pinned("a line along a flank", 7);
+    let frame = Frame::new(
+        Point3::origin(),
+        Vec3::new(1.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+    );
+    let screw = Screw {
+        frame,
+        climb: 1.0e-3,
+    };
+    let (a, b) = (
+        frame.at_local((3.0e-3, 0.0, 1.25e-4)),
+        frame.at_local((2.458_734_123e-3, 0.0, 4.375e-4)),
+    );
+    let (surface, _) = walled(
+        screw,
+        Curve3::line(a, UnitVec3::squared(b - a)),
+        (0.0, (b - a).norm()),
+        40.0,
+    );
+    let chart = surface.spline_chart().unwrap();
+    let (_, end) = chart.knot_values_v().domain();
+    let band = Band::linear_at(Tol::witness(), 1.0e-6).unwrap();
+    let mut most = 0;
+    for _ in 0..12 {
+        let jet = chart.ders(rng.range(0.2, 0.8), rng.range(0.1, 0.9) * end);
+        let line = geom::Line {
+            origin: jet.point,
+            dir: UnitVec3::squared(jet.dv.normalize() + any_way(&mut rng) * 0.02),
+        };
+        let mut cost = Measure::default();
+        let _ = read_on_measured(&line, (-0.05, 0.05), &surface, band, &mut cost);
+        most = most.max(cost.visits);
+    }
+    assert!(most <= 1500, "{most} regions");
+}
+
+/// *Red where* a wall read whole does not say so.
+#[test]
+fn a_wall_whose_section_does_not_answer_is_read_whole_and_says_so() {
+    let mut rng = fuzz::pinned("a line with no end", 3);
+    let (surface, s) = any_wall(&mut rng, 2.0);
+    let chart = surface.spline_chart().unwrap();
+    let line = any_line(&mut rng, &surface, &s);
+    let band = Band::linear_at(Tol::witness(), 1.0e-9).unwrap();
+    let span = (-0.03, f64::INFINITY);
+    let (own, general) = general_routes_of(|| {
+        read_on_measured(&line, span, &surface, band, &mut Measure::default())
+    });
+    assert_eq!(general, ["a line across a face"]);
+    let every = read_measured(&line, span, chart, band, &mut Measure::default());
+    assert_eq!(found(&own), found(&every));
 }
 
 /// *Red where* a part that the section drops comes within what it was
@@ -190,10 +278,8 @@ fn what_the_section_drops_stands_off_the_line() {
                         continue;
                     }
                     for _ in 0..3 {
-                        let p = chart.eval(
-                            rng.range(ku[i], ku[i + 1]),
-                            rng.range(kv[j], kv[j + 1]),
-                        );
+                        let p =
+                            chart.eval(rng.range(ku[i], ku[i + 1]), rng.range(kv[j], kv[j + 1]));
                         let t = (p - o).dot(d).clamp(over.0, over.1);
                         let off = (p - (o + d * t)).norm();
                         assert!(

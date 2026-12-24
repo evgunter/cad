@@ -2,12 +2,13 @@
 id: a-line-meets-a-screw-wall-in-its-flat-section
 kind: unit
 title: A line meets a screw wall in its flat section, and does not search every turn
-status: parked
+status: review
 opened: 2026-12-24
 parent: a-thread-cannot-be-authored
 priority: P1
 cost: M
 blocked_on: [a-section-sweeps-along-a-screw]
+refs: [10761]
 ---
 
 A ray near the axis visits every turn (about 1,770 cells at 20 turns), and
@@ -26,8 +27,9 @@ by its first crossings, and a crossing is certain at the point it is aimed
 at, so nothing past that point can change the answer: a read that stops
 there would cost a long rod what a short one does, for any body.
 
-This reader does not report through `geom::surfaces::screw`'s guard: it
-takes the general line reader for every wall, so a test that asked would
-always fail. It reports once it has a way of its own.
+**What it does.** `geom`'s `ScrewNet::near_line` lists the parts of a wall
+that a line may come near, from the section and the turn, and `line_patch`
+walks those alone. A wall whose section does not answer is walked whole and
+reported to `geom::surfaces::screw`'s guard.
 
 **Review: single, full; letter M.**

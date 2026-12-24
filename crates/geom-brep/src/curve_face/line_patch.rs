@@ -92,7 +92,8 @@
 //!   read, and a crossing whose region overlaps a claim is counted only
 //!   where the overlap is shown to hold none.
 //! - **Within the band**: a region not decided whose every coefficient of
-//!   one residual is within the band (the other not of one sign, or it
+//!   one residual, of the four planes above, is within the band (the one
+//!   square to it not of one sign, or it
 //!   would be clear) holds a point on one plane within the band of the
 //!   other, so within the band of the line: a graze, a crease, or a
 //!   crossing no region of this size reads. A stretch, read no further. A

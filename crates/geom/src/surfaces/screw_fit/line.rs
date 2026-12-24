@@ -116,7 +116,12 @@ impl ScrewNet {
     fn parts(&self) -> Vec<Part> {
         // One span of the turn, turned back by half of what it turns.
         let even: Vec<C<Interval>> = (0..=DEGREE)
-            .map(|j| scale(cis(self.theta * (greville::<Interval>(j) - point(0.5))), self.centre))
+            .map(|j| {
+                scale(
+                    cis(self.theta * (greville::<Interval>(j) - point(0.5))),
+                    self.centre,
+                )
+            })
             .collect();
         let turn = bezier(&unit_knots(), DEGREE, &even);
         let grown = turn.iter().map(|e| size(*e)).fold(0.0, max_bound);
@@ -232,7 +237,9 @@ impl ScrewNet {
             near.extend(
                 beside
                     .into_iter()
-                    .filter(|p| line.meets_ball((mul(p.middle, turned), climb * half), up(p.radius, off)))
+                    .filter(|p| {
+                        line.meets_ball((mul(p.middle, turned), climb * half), up(p.radius, off))
+                    })
                     .map(|p| (p.at, from)),
             );
         }
