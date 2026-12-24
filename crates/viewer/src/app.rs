@@ -6864,6 +6864,22 @@ mod properties_pane_tests {
         ReadsRow,
     }
 
+    /// Click `section` open and press the button reading `text` that it
+    /// brings: the pane of what is selected may offer the same act.
+    fn press_in(driven: &mut Driven, section: &str, text: &str) {
+        let before = driven.frame(Vec::new());
+        driven.click(section);
+        let brought: Vec<_> = driven
+            .frame(Vec::new())
+            .into_iter()
+            .filter(|landed| landed.0 == text && !before.contains(landed))
+            .collect();
+        let [(_, at)] = brought[..] else {
+            panic!("{section:?} brings one {text:?}: {brought:?}");
+        };
+        driven.click_at(at.center());
+    }
+
     /// Every text the app painted once the plate fixture has
     /// LANDED, with `tool` open and `picks` fed to it as the frame
     /// feeds a click's selection (`Tools::feed`, then the batch), and
@@ -10773,17 +10789,17 @@ mod properties_pane_tests {
                     "{kind:?}'s button is painted before {host:?} opens: {closed:?}"
                 );
                 match host {
-                    Host::Section(section) => driven.click(section),
+                    Host::Section(section) => press_in(&mut driven, section, &kind.button()),
                     Host::OnAProfile(section) => {
                         driven.select(Selection::Node(startup_node(0)));
-                        driven.click(section);
+                        press_in(&mut driven, section, &kind.button());
                     }
                     Host::ReadsRow => {
                         driven.select(Selection::Node(extrude()));
                         unfold(&mut driven, "Reads (");
+                        driven.click(&kind.button());
                     }
                 }
-                driven.click(&kind.button());
                 let opened = driven.app.tools.open_kind();
                 driven.app.tools.close();
                 // A menu closes with the click in it; the selection
@@ -10865,14 +10881,16 @@ mod properties_pane_tests {
                 driven.settle();
                 let host = section_of(kind);
                 match host {
-                    Host::Section(section) | Host::OnAProfile(section) => driven.click(section),
+                    Host::Section(section) | Host::OnAProfile(section) => {
+                        press_in(&mut driven, section, &kind.button());
+                    }
                     // Drawn on a node that reads something, and nowhere else.
                     Host::ReadsRow if selection == Selection::Node(extrude()) => {
                         unfold(&mut driven, "Reads (");
+                        driven.click(&kind.button());
                     }
                     Host::ReadsRow => continue,
                 }
-                driven.click(&kind.button());
                 driven.settle();
                 let waits =
                     matches!(host, Host::OnAProfile(_)) && selection != Selection::Node(profile);
