@@ -258,15 +258,20 @@ fn both_sweeps_evaluate_in_one_document() {
 /// that reads it moves by rounding. The other four documents' arcs are
 /// circles, whose recorded radial is the axis the normalized offset
 /// already was, bit for bit. Pinned unjudged with its row above.
+///
+/// Every row was re-cut when an extrude came to hold its far end's two
+/// slides: a name's `@id` ordinals, which `fixture::digest::id_free`
+/// feeds, move with the two constants each extrude mints. With the
+/// ordinals left out, each document digests alike before and after.
 #[test]
 fn the_sweep_documents_evaluate_to_their_committed_digests() {
     let rows: [(&str, u64); 5] = [
-        ("die", 0xb452_9986_25d0_1cab),
-        ("corner_table", 0x79a8_e5ee_1be4_a914),
+        ("die", 0x825d_a3bd_8588_174c),
+        ("corner_table", 0x6650_1dd2_8f81_a2ff),
         // This and the two below: pinned unjudged (the doc's `Pinned, unjudged` paragraph).
-        ("cut_cylinder", 0xf03d_a07d_3174_c8c9),
-        ("boss_union", 0x9af2_d73e_091f_b731),
-        ("kitchen_sink", 0x839c_73b9_6345_e555),
+        ("cut_cylinder", 0x313a_09a9_9603_bdf1),
+        ("boss_union", 0xf118_02e9_679b_6ce5),
+        ("kitchen_sink", 0xdd9e_b0a5_225d_8c55),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {

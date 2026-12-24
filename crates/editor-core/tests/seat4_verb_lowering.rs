@@ -196,12 +196,17 @@ fn both_blends_evaluate_in_one_document() {
 /// `die_chamfer`, judged until PR 9006 moved the last bits of every
 /// squared frame, on
 /// `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
+///
+/// Every row was re-cut when an extrude came to hold its far end's two
+/// slides: a name's `@id` ordinals, which `fixture::digest::id_free`
+/// feeds, move with the two constants each extrude mints. With the
+/// ordinals left out, each document digests alike before and after.
 #[test]
 fn the_blend_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        ("die_fillet", 0x01d0_b00c_c95d_63c1_u64),
-        ("die_chamfer", 0x6b52_775f_ff3c_a461),
+        ("die_fillet", 0x5dec_8f46_55bf_7921_u64),
+        ("die_chamfer", 0x8163_6492_1b09_c011),
     ] {
         let doc = corpus::documents()
             .into_iter()
@@ -291,16 +296,21 @@ fn a_boolean_document_round_trips_byte_identical() {
 /// Every row of
 /// [`the_boolean_documents_evaluate_to_their_committed_digests`] is
 /// judged; none is pinned.
+///
+/// Every row was re-cut when an extrude came to hold its far end's two
+/// slides: a name's `@id` ordinals, which `fixture::digest::id_free`
+/// feeds, move with the two constants each extrude mints. With the
+/// ordinals left out, each document digests alike before and after.
 #[test]
 fn the_boolean_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        ("crossing_slots", 0x56ea_b7ff_de29_9532_u64),
+        ("crossing_slots", 0x4ca0_314e_a967_4669_u64),
         // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
         // its `Instances` value fed `instances` (every per-member node is
         // a family, `Stand::Family`); fed `instances` instead, the old pin holds.
-        ("heat_sink", 0x4fdc_2372_6daf_247d),
-        ("kiss_carry", 0xee0f_b99e_2678_c234),
+        ("heat_sink", 0x15a5_da34_a9af_5064),
+        ("kiss_carry", 0x4785_c484_6268_9254),
     ] {
         let doc = corpus::documents()
             .into_iter()
