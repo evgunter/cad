@@ -18,17 +18,17 @@
 //! hole carried whole past its face's outline meets no edge of it. Tier 3
 //! refuses that (its check 9), and a draft reads it (`draft::rings_nest`).
 
-use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
+use geom::cover::Cover;
 use geom_brep::curve_pair::MeetUnread;
-use geom_core::{Band, Indeterminate};
+use geom_core::{Band, Indeterminate, Point3, Real};
 
 use crate::body::Body;
 use crate::census::{OffJoints, meet_off_joints};
 use crate::entity::{EdgeKey, EntityId, FaceKey};
 use crate::live::proven;
-use crate::separating::{Item, apart_by};
+use crate::separating::{Item, anchor, apart_by, ranges_apart, world_axes};
 
 /// Two edges of `face`'s boundary that are not shown to meet at their
 /// corners alone.
@@ -52,6 +52,47 @@ pub(crate) enum HowEdgesMeet {
     Unread(MeetUnread),
 }
 
+/// How far an edge can reach.
+struct Reach<T: Real> {
+    edge: EdgeKey,
+    cover: Option<Cover<T>>,
+    /// The cover's range along each world axis, from one point of the face.
+    ranges: Option<[(T, T); 3]>,
+}
+
+impl<T: geom_brep::ScalarLanes> Reach<T> {
+    fn of(body: &Body<T>, edge: EdgeKey, from: Point3<T>) -> Self {
+        // cover-reader: prunes — two edges of one face whose covers clear are never handed to the meeting reader: a bigger cover costs a pair the exact reading
+        let cover = crate::cover::edge_cover(body, edge).ok();
+        let ranges = cover
+            .as_ref()
+            .map(|cover| world_axes().map(|axis| cover.range_along(from, axis.get())));
+        Self {
+            edge,
+            cover,
+            ranges,
+        }
+    }
+
+    /// Whether the two edges are certainly apart: along a world axis, whose
+    /// ranges are read once for each edge, or along the way from one to the
+    /// other.
+    fn apart(&self, other: &Self, body: &Body<T>, band: Band) -> bool {
+        let boxes = self.ranges.iter().zip(&other.ranges);
+        boxes
+            .flat_map(|(a, b)| a.iter().zip(b))
+            .any(|(&a, &b)| ranges_apart(a, b, 0.0, band))
+            || apart_by(
+                (body, Item::Edge(self.edge)),
+                (body, Item::Edge(other.edge)),
+                &[],
+                0.0,
+                band,
+                (&|_| self.cover.clone(), &|_| other.cover.clone()),
+            )
+    }
+}
+
 /// **Whether an edge of `moved` meets another edge of one of `faces` it
 /// bounds** anywhere but at a corner the two share (module docs). A pair
 /// decided to meet refuses ahead of one left undecided, and the faces are
@@ -70,35 +111,27 @@ pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     // Two faces may share both edges of a pair.
     let mut read = BTreeSet::new();
     for face in faces {
-        // Each edge once, a wrap edge's two sides being one, with its cover.
+        let from = anchor(body, Item::Face(face)).unwrap_or_else(Point3::origin);
+        // Each edge once, a wrap edge's two sides being one.
         let mut seen = BTreeSet::new();
-        let edges: Vec<(EdgeKey, OnceCell<_>)> = body
+        let edges: Vec<Reach<T>> = body
             .proven_face(face)
             .half_edges()
             .into_iter()
             .map(|he| proven(&body.half_edges, he, EntityId::HalfEdge).edge)
             .filter(|&edge| seen.insert(edge))
-            .map(|edge| (edge, OnceCell::new()))
+            .map(|edge| Reach::of(body, edge, from))
             .collect();
-        for (i, (a, cover_a)) in edges.iter().enumerate() {
-            for (b, cover_b) in &edges[i + 1..] {
-                let (&edge, &other) = if moved.contains(a) { (a, b) } else { (b, a) };
-                if !moved.contains(&edge) {
-                    continue;
-                }
-                let of = |held: &OnceCell<_>, edge| {
-                    // cover-reader: prunes — two edges of one face whose covers clear are never handed to the meeting reader: a bigger cover costs a pair the exact reading
-                    held.get_or_init(|| crate::cover::edge_cover(body, edge).ok())
-                        .clone()
+        for (i, a) in edges.iter().enumerate() {
+            for b in &edges[i + 1..] {
+                let (edge, other) = if moved.contains(&a.edge) {
+                    (a.edge, b.edge)
+                } else {
+                    (b.edge, a.edge)
                 };
-                if apart_by(
-                    (body, Item::Edge(*a)),
-                    (body, Item::Edge(*b)),
-                    &[],
-                    0.0,
-                    band,
-                    (&|_| of(cover_a, *a), &|_| of(cover_b, *b)),
-                ) || !read.insert((*a.min(b), *a.max(b)))
+                if !moved.contains(&edge)
+                    || a.apart(b, body, band)
+                    || !read.insert((edge.min(other), edge.max(other)))
                 {
                     continue;
                 }

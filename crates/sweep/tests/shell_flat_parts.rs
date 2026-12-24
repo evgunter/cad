@@ -210,11 +210,7 @@ fn a_shell_of_flat_faces_is_the_oracles() {
                 "part {parts}, shell {turn} by {t} with {open:?} open; {}",
                 replay()
             );
-            let chart = |f: FaceKey| operand.get_face(f).unwrap().surface;
-            let depth = |f: FaceKey| {
-                let held = open.iter().any(|&o| chart(o) == chart(f));
-                if held { 0.0 } else { t }
-            };
+            let depth = |f: FaceKey| if open.contains(&f) { 0.0 } else { t };
             let out = shelled(&operand, t, &open);
             let (want, fault) = inset(&before, &depth, &mut rng);
             let out = match out {
@@ -255,15 +251,7 @@ fn a_shell_of_flat_faces_is_the_oracles() {
                 let off = (*at - want.at[source]).norm();
                 assert!(
                     off < 1e-6,
-                    "{what}: {twin} is {off} from the oracle's {source}; before {:?} want {:?} got {at:?}, on {:?}",
-                    before.at[source],
-                    want.at[source],
-                    before
-                        .faces
-                        .iter()
-                        .filter(|f| f.loops.iter().flatten().any(|v| v == source))
-                        .map(|f| (f.key, f.normal, chart(f.key), depth(f.key)))
-                        .collect::<Vec<_>>()
+                    "{what}: {twin} is {off} from the oracle's {source}"
                 );
             }
             assert_eq!(
