@@ -98,7 +98,7 @@ fn band() -> Band {
 }
 
 /// The scalars a row builds its body at.
-trait Scalar:
+pub(crate) trait Scalar:
     Decide
     + Bounds
     + CertifiedBounds
@@ -6984,7 +6984,7 @@ fn a_folded_torus_cut_reads_violated_off_its_spiric_edges() {
 /// point. The cut splits it into two faces across the meridian, each
 /// holding one whole spiric oval, closed at a vertex on its parallel
 /// seam, beside one cap.
-fn one_face_torus_cut<T: Scalar>() -> topo::AtRestBody<T> {
+pub(crate) fn one_face_torus_cut<T: Scalar>() -> topo::AtRestBody<T> {
     one_face_torus_side(true)
 }
 
@@ -7026,9 +7026,10 @@ fn one_face_torus_side<T: Scalar>(keep: bool) -> topo::AtRestBody<T> {
 /// its loop spans a turn round the tube and is bounded along the ring.
 /// Each cap shares a whole oval with a torus face, with no corner on it,
 /// so each of those pairs is certified across by the plain wall
-/// presentation, none through a corner. Red if a face's extent along the
-/// ring is lost for the turn its loop spans (the pair refuses across the
-/// meridian its two torus faces share), if an oval cap is not presented
+/// presentation, none through a corner. Red if a face's sheet is unknown
+/// for the turn its loop spans (the pair refuses across the meridian its
+/// two torus faces share; it holds with the ring left free, so it does not
+/// say that the loop bounds it), if an oval cap is not presented
 /// at its rim's own vertex (the piece taken off, one torus face past a
 /// half turn, refuses across an oval), or if the plain wall presentation
 /// is withdrawn.

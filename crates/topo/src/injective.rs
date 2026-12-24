@@ -6995,6 +6995,10 @@ enum Extent {
     /// chart with a singular set, by the outer loop's hull where that
     /// loop closes, the singular latitudes it holds a vertex at put in,
     /// and by nothing where it winds or the hull is not known.
+    ///
+    /// A loop that winds spans its turn in its rows ([`Boundary::unmet`]);
+    /// its corners met, its hull may stop a rounding short of one, and it
+    /// bounds a periodic axis no more for that.
     Known([Option<(f64, f64)>; 2]),
 }
 
@@ -7047,7 +7051,9 @@ fn face_extent(
         return Ok(Extent::Unknown);
     };
     let periodic = periodic_axes(surface);
-    if wraps(periodic, extent) {
+    // A loop that winds may span its turn in its rows and a rounding less
+    // where its corners are met, so the winding is asked where either does.
+    if wraps(periodic, extent) || b.unmet.is_some_and(|e| wraps(periodic, e)) {
         let regular = chart_has_no_singular_set(surface);
         let closed = if b.closes && on_nappe(surface, b, band, extent) {
             reaching_its_singular_points(surface, b, band, extent)
@@ -13392,7 +13398,7 @@ impl ChartCurve {
     /// within the span, or where the row extends past it; across a closed
     /// edge's join, `t` less `n` laps of the span, enclosed, on every lap
     /// `n` it meets, each part moved by `n` laps' deck shifts
-    /// ([`Self::deck`], which reads none on an open edge). So a `t` that
+    /// ([`Self::deck`]), read on a closed edge alone. So a `t` that
     /// runs across a join is read on both sides of it. `None` where `t` is
     /// past the span otherwise, or runs over more than two laps.
     fn reduced(&self, t: Interval) -> Option<Vec<(Interval, [Interval; 2])>> {
@@ -13471,7 +13477,20 @@ impl ChartCurve {
 
     /// **How many whole turns one lap of the parameter moves the image on
     /// `axis`**: [`Self::deck`]'s deck element.
+    ///
+    /// Zero for a spiric's image on its plane, in any frame: each of its
+    /// channels is a function of `cos t` and `sin t` alone, so a lap of the
+    /// carrier's period moves it by nothing. No shift is read for one: the
+    /// form is read past its span by evaluation
+    /// ([`Self::extends_past_span`]).
     fn wind(&self, axis: Axis) -> Option<i64> {
+        if let geom_brep::Pcurve::Spiric {
+            image: geom_brep::SpiricImage::Cap { .. },
+            ..
+        } = self.row()
+        {
+            return Some(0);
+        }
         self.deck(axis).map(|(k, _)| k)
     }
 
@@ -13484,13 +13503,12 @@ impl ChartCurve {
     /// enclosures differ by, to within [`DECK_GAP`]; its shift holds both
     /// `k` turns, the deck element's, and the ends' own displacement,
     /// which the row's rounding puts beside it, so a lap holds the row
-    /// moved by either. No turns for a spiric's image on its plane, in any
-    /// frame: each of its channels is a function of `cos t` and `sin t`
-    /// alone, so a lap of the carrier's period moves it by nothing.
-    /// `None` where a lap moves it by no whole number of
-    /// turns, for a wall image, whose lap moves `v` by a turn but which
-    /// only [`present_wall`] continues through its join, and for a focal
-    /// image, which no reading continues through a join.
+    /// moved by either. `None` where a lap moves it by no whole number of
+    /// turns, and for a spiric's or a focal image, whose shift nothing
+    /// reads: a wall image's lap moves `v` by a turn, but only
+    /// [`present_wall`] continues it through its join, a plane image's
+    /// moves nothing ([`Self::wind`]), and no reading continues a focal
+    /// image through a join.
     fn deck(&self, axis: Axis) -> Option<(i64, Interval)> {
         let whole = |l: Interval| {
             [(0.0, 0_i64), (1.0, 1), (-1.0, -1)]
@@ -13500,13 +13518,6 @@ impl ChartCurve {
         if let Some(h) = self.harmonic() {
             #[allow(clippy::cast_precision_loss)]
             return whole(h.pl[axis.index()]).map(|k| (k, turns(k as f64)));
-        }
-        if let geom_brep::Pcurve::Spiric {
-            image: geom_brep::SpiricImage::Cap { .. },
-            ..
-        } = self.row()
-        {
-            return Some((0, turns(0.0)));
         }
         if self.frame.is_some() || self.extends_past_span() || !self.closed {
             return None;
@@ -28725,6 +28736,43 @@ mod presentation_rows {
             sheet_of(&s, &lower, ((pi - 0.1, pi), (0.5 + TURN, 1.0 + TURN))),
             Ok(Some([Sheet::Free, copy_by((-q, q), 1.0)])),
             "the band below π/2, a cell a turn up"
+        );
+    }
+
+    /// **A loop that winds bounds its face on no periodic axis, though its
+    /// corners met stop its hull short of a turn** ([`face_extent`]): a
+    /// helix once round the cylinder from `u = 0.3`, back down a line one
+    /// ulp short of a turn on. The line's corner trims the helix, so the
+    /// hull met spans no turn, and the hull of the rows does. The face goes
+    /// on past the line, and a cell there is on it. Were the loop to close,
+    /// the met hull would bound it. Red if the winding is asked only where
+    /// the met hull spans a turn.
+    #[test]
+    fn a_winding_loops_hull_trimmed_short_of_a_turn_bounds_no_periodic_axis() {
+        let s = cylinder();
+        let on = 0.3 + TURN;
+        let short = on.next_down();
+        assert!(!whole_turn(0.3, short) && whole_turn(0.3, on), "the shape");
+        let of = |closes: bool| {
+            let v = (0.0, 1.0);
+            Boundary {
+                closes,
+                loops: [None, Some(v)],
+                extent: Some([(0.3, short), v]),
+                unmet: Some([(0.3, on), v]),
+                ..walled(Vec::new(), &[], geom_brep::FaceSense::ALONG)
+            }
+        };
+        let cell = ((1.0, 1.2), (0.4, 0.6));
+        assert_eq!(
+            sheet_of(&s, &of(false), cell),
+            Ok(Some([Sheet::Free, Sheet::Within(0.0, 1.0)])),
+            "winding"
+        );
+        assert_eq!(
+            sheet_of(&s, &of(true), cell),
+            Ok(Some([Sheet::Copy(0.3, short), Sheet::Within(0.0, 1.0)])),
+            "closing"
         );
     }
 
@@ -57023,10 +57071,12 @@ mod presentation_rows {
     /// ([`present_curved`]'s step 1): the disc of the plane `x = 0.3` in
     /// [`spiric`], its one edge closed at `t₀`, in the cells that end on
     /// the vertex or hold it, for `t₀` at a turning point of the oval and
-    /// off one. An arc a hair short of a turn, stated closed, is not
+    /// off one, each with the curve on the side of its rectangle that has
+    /// the disc inside. An arc a hair short of a turn, stated closed, is not
     /// presented there: past its end is a gap, and the curve run on over
     /// it would be read as boundary. Red if the rim is not read on through
-    /// its join, or is where its span is no whole turn.
+    /// its join, or is where its span is no whole turn, or if the disc is
+    /// read on the curve's other side.
     #[test]
     fn an_oval_cap_is_presented_at_its_rims_own_vertex() {
         let ey = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
@@ -57038,6 +57088,9 @@ mod presentation_rows {
                 geom_brep::chart_pcurve_over(&spiric(), iv0(t0), iv0(t1), &plane, band()).unwrap();
             let q = row.eval(iv0(t0));
             let (u, v) = (mid(q.x), mid(q.y));
+            // Towards the oval's centre, half a lap across, the disc.
+            let far = row.eval(iv0(t0 + 0.5 * TURN));
+            let inward = [mid(far.x) - u, mid(far.y) - v];
             let b = walled(
                 vec![Rim {
                     stated: None,
@@ -57060,22 +57113,22 @@ mod presentation_rows {
                 .into_iter()
                 .flat_map(|x| [(-h, 0.0), (0.0, h), (-h, h)].map(|y| (x, y)))
                 .map(|(x, y)| {
-                    curve_side(on_wall(
+                    let side = curve_side(on_wall(
                         &plane,
                         &b,
                         &only_edge(),
                         (&[0], &[]),
                         ((u + x.0, u + x.1), (v + y.0, v + y.1)),
-                    ))
-                    .is_some()
+                    ))?;
+                    Some(side.into() * inward[side.axis().index()] > 0.1)
                 })
                 .collect::<Vec<_>>()
         };
         for t0 in [0.0, 0.3, 1.0, core::f64::consts::PI] {
-            assert_eq!(cells_at(t0, t0 + TURN), [true; 9], "closed at {t0}");
+            assert_eq!(cells_at(t0, t0 + TURN), [Some(true); 9], "closed at {t0}");
             assert_eq!(
                 cells_at(t0, t0 + TURN - 1e-6).last(),
-                Some(&false),
+                Some(&None),
                 "a hair short of a turn, from {t0}"
             );
         }
@@ -71964,7 +72017,7 @@ mod chart_curve_rows {
     }
 
     /// **A lap moves a spiric's image on its plane by nothing, in any
-    /// frame, and its wall image by no reading here** ([`ChartCurve::deck`]).
+    /// frame, and its wall image by no reading here** ([`ChartCurve::wind`]).
     /// Red if the plane's image reads no lap, or the wall's (whose `v` a lap
     /// moves a turn) reads the plane's.
     #[test]

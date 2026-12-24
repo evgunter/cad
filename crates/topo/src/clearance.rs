@@ -11114,6 +11114,34 @@ mod extent_rows {
         }
     }
 
+    /// **A corner met may trim a loop that winds to a hull short of its
+    /// turn, and the hull of its rows still spans it**: a helix a turn
+    /// wide, its far end enclosed two ulps deep, down a line held one ulp
+    /// short of a turn on. Red if the hull of the rows is trimmed too: it
+    /// is what `injective::face_extent` reads the turn off.
+    #[test]
+    fn a_winding_loop_trimmed_at_a_corner_spans_its_turn_in_its_rows() {
+        let x = |u: f64| (u, u);
+        let on = 0.3 + TAU;
+        let short = on.next_down();
+        let helix = stated(
+            [[x(0.3), x(0.0)], [(short.next_down(), on), x(1.0)]],
+            None,
+            None,
+        )
+        .map(|r| Row { meets: false, ..r });
+        let line = stated(
+            [[x(short), x(1.0)], [x(short), x(0.0)]],
+            Some(Axis::U),
+            None,
+        );
+        let h = extent_of(super::Meet::Enclosed, [helix, line].into_iter()).expect("an extent");
+        let turn = |(lo, hi)| crate::injective::whole_turn(lo, hi);
+        assert_eq!(h.met[0], (0.3, short), "met on the line");
+        assert!(!turn(h.met[0]), "short of a turn");
+        assert!(turn(h.unmet[0]), "a turn in its rows: {:?}", h.unmet[0]);
+    }
+
     /// **A spline net's joint is not met**: its two rows' ends need hold
     /// no common point, its joint stating a chart-space gap, so the arc
     /// keeps its own entry. Red if a spline chart's corner is met.
@@ -15304,15 +15332,9 @@ mod loop_hull_rows {
     use crate::live::BoundaryMember;
     use geom_core::{Interval, Tol};
 
-    /// **The seamless drum's wall lies between both its rims**: its two
-    /// loops are its rims, each a whole turn at one height, so its hull
-    /// of every loop is `v` exactly `[0, 2]`; its outer loop alone says
-    /// `v = 0` or `v = 2`. With one rim's rows dropped, that loop has no
-    /// lift, and no hull of every loop is claimed. Red if the hull reads
-    /// the outer loop only, or a loop with no lift is passed over.
-    #[test]
-    fn the_drums_wall_hull_is_both_rims_and_none_with_a_rim_unlifted() {
-        let mut drum =
+    /// The seamless drum of radius 1 and height 2, and its wall.
+    fn drum_and_wall() -> (crate::Body<Interval>, crate::FaceKey) {
+        let drum =
             crate::test_support_fixtures::seamless_drum::<Interval>(1.0, 2.0, Tol::witness());
         let wall = drum
             .faces()
@@ -15324,6 +15346,31 @@ mod loop_hull_rows {
                 )
             })
             .expect("the drum has a wall");
+        (drum, wall)
+    }
+
+    /// **A seamless wall's outer loop winds**: the drum's wall is bounded
+    /// by its two rims, each once round the axis, so its outer loop lifts,
+    /// spans a turn of `u`, and does not close in the chart. Red if the
+    /// boundary's word is not the lift's.
+    #[test]
+    fn the_seamless_drums_wall_has_an_outer_loop_that_winds() {
+        let (drum, wall) = drum_and_wall();
+        let (_, b) = boundary_of(&drum, wall).expect("the wall lifts");
+        let [(lo, hi), _] = b.extent.expect("its outer loop lifts");
+        assert!(crate::injective::whole_turn(lo, hi), "a turn: {lo}, {hi}");
+        assert!(!b.closes, "it winds");
+    }
+
+    /// **The seamless drum's wall lies between both its rims**: its two
+    /// loops are its rims, each a whole turn at one height, so its hull
+    /// of every loop is `v` exactly `[0, 2]`; its outer loop alone says
+    /// `v = 0` or `v = 2`. With one rim's rows dropped, that loop has no
+    /// lift, and no hull of every loop is claimed. Red if the hull reads
+    /// the outer loop only, or a loop with no lift is passed over.
+    #[test]
+    fn the_drums_wall_hull_is_both_rims_and_none_with_a_rim_unlifted() {
+        let (mut drum, wall) = drum_and_wall();
         let loops =
             |drum: &crate::Body<Interval>| boundary_of(drum, wall).expect("the wall lifts").1.loops;
         assert_eq!(loops(&drum), [None, Some((0.0, 2.0))], "both rims");

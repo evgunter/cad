@@ -166,3 +166,10 @@ residue: the pierced ring turned about a generic axis at `Interval`,
 ε 1e-12, refuses Departure on plane × torus (pinned by
 `waits_on_the_plane`, untraced).
 
+## 2026-12-24: EMBEDWALK's row is closed
+
+`a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced`, which the notch
+waited on, is closed by PR 10208: a curved row costs a face its extent nowhere.
+The notch was not asked again there. The pierced ring's one exit stays open
+here.
+
