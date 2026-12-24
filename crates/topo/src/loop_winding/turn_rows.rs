@@ -111,7 +111,7 @@ impl Loop {
                 curve: curves[i].as_ref().map(|(c, s, fwd)| ((c, *s), *fwd)),
             })
             .collect();
-        Body::winding_of((sides, 0), (Vec3::unit_z() * normal).map(lift), band)
+        Body::winding_of(Ok((sides, 0)), (Vec3::unit_z() * normal).map(lift), band)
     }
 
     /// The loop as a polygon, each arc cut into `n` chords.
@@ -883,9 +883,9 @@ fn an_edge_left_out_is_charged_a_disc() {
         sides.extend(chords(&[[x, 0.0], [x, t], [x + t, 0.0]]));
     }
     // It is a region whose area is past what one cycle is charged.
-    let one = Body::winding_of((sides.clone(), 0), Vec3::unit_z(), band(1.0));
+    let one = Body::winding_of(Ok((sides.clone(), 0)), Vec3::unit_z(), band(1.0));
     assert_eq!(one, LoopWinding::Wound(Ok(NonzeroSign::Positive)));
-    let read = Body::winding_of((sides, 2), Vec3::unit_z(), band(1.0));
+    let read = Body::winding_of(Ok((sides, 2)), Vec3::unit_z(), band(1.0));
     assert!(matches!(read, LoopWinding::Wound(Err(_))), "{read:?}");
 }
 

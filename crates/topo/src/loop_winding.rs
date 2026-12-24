@@ -44,9 +44,12 @@
 //!
 //! An edge that the loop runs both ways bounds nothing, whoever minted
 //! it, and is dropped before anything is measured; so is a null-edge
-//! scaffold where its two ends are copies of one point. A loop with nothing
+//! scaffold where its two ends are copies of one point
+//! ([`EdgeExtent::Placeholder`]). A loop with nothing
 //! left encloses nothing ([`LoopWinding::EnclosesNothing`]), and any
-//! order it needs is the operation's record's.
+//! order it needs is the operation's record's. A loop that holds a
+//! self-loop whose curve has not arrived will bound area, and has no
+//! winding until it does ([`Unwound::Undescribed`]).
 //!
 //! # The carriers this answers about
 //!
@@ -116,7 +119,8 @@ use geom_core::{Decided, Indeterminate, Margin, NonzeroSign, Real, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EntityId, HalfEdgeKey, LoopKey};
-use crate::live::linked;
+use crate::live::{NoArea, linked};
+use crate::null::EdgeExtent;
 
 pub(crate) mod turn;
 
@@ -147,8 +151,9 @@ pub(crate) struct RunMissesEnd;
 /// What is read of a loop.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum LoopWinding {
-    /// It encloses nothing: a lone vertex, or a loop with no edge left
-    /// once those it runs both ways are dropped (module docs).
+    /// It encloses nothing: a point loop ([`crate::live`]), or a loop with
+    /// no edge left once those it runs both ways are dropped (module
+    /// docs).
     EnclosesNothing,
     /// A cycle the kernel does not wind (module docs), and why.
     Unsupported(Unwound),
@@ -170,6 +175,9 @@ pub(crate) enum Unwound {
     /// positive). Its bulge is read only through the certified
     /// enclosure, never as its chord.
     Uncertified,
+    /// An edge is a self-loop whose curve has not arrived: it will bound
+    /// area, so its zero-length chord is no reading of it.
+    Undescribed,
 }
 
 /// The piece counts an enclosed bulge is taken at, coarse to fine: each
@@ -203,6 +211,10 @@ impl<'a, T: Real> RunClosing<'a, T> {
     }
 }
 
+/// What is left of a loop, and how many edges it runs both ways and so
+/// leaves out (module docs).
+type Sides<'a, T> = (Vec<Side<'a, T>>, usize);
+
 impl<T: crate::props::AtRestPolicy> Body<T> {
     /// Which way loop `l` turns about `normal`, the face's OUTWARD
     /// normal (module docs). Every reader answers on the one carrier
@@ -224,19 +236,14 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         Self::winding_of(self.loop_sides(l), normal, band)
     }
 
-    /// What is left of loop `l` (module docs): nothing, of a lone vertex.
+    /// What is left of loop `l` (module docs): nothing, of a point loop.
     #[track_caller]
-    fn loop_sides(&self, l: LoopKey) -> (Vec<Side<'_, T>>, usize) {
-        // loop-discard: audited — the discarded variant is answered by name, not passed over: a
-        // lone vertex has no edge, so nothing of it is left
-        let crate::entity::LoopBoundary::Cycle { first } =
-            crate::live::proven(&self.loops, l, EntityId::Loop).boundary
-        else {
-            return (Vec::new(), 0);
-        };
-        let walk = self.winding_walk(first, EntityId::Loop(l), "first", |_, next| next == first);
-        let Some(cycle) = walk else {
-            unreachable!("a cycle walk ends where it closes")
+    fn loop_sides(&self, l: LoopKey) -> Result<Sides<'_, T>, Unwound> {
+        let cycle = match self.area_cycle(l) {
+            Ok(area) => area.cycle_loop().cycle(),
+            Err(NoArea::Point) => return Ok((Vec::new(), 0)),
+            Err(NoArea::Undescribed) => return Err(Unwound::Undescribed),
+            Err(NoArea::Torn) => self.torn_loop(l),
         };
         self.sides_of(&cycle)
     }
@@ -280,17 +287,18 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         &'a self,
         (h1, h2): (HalfEdgeKey, HalfEdgeKey),
         closing: RunClosing<'a, T>,
-    ) -> Result<(Vec<Side<'a, T>>, usize), RunMissesEnd> {
+    ) -> Result<Result<Sides<'a, T>, Unwound>, RunMissesEnd> {
         let start = crate::live::proven(&self.half_edges, h1, EntityId::HalfEdge).start;
-        let run = self
-            .winding_walk(h1, EntityId::HalfEdge(h1), "next", |he, _| he == h2)
-            .ok_or(RunMissesEnd)?;
+        let run = self.run_halves((h1, h2)).ok_or(RunMissesEnd)?;
         let end = self.half_end(h2);
         let curve = match closing {
             RunClosing::Curve(carrier, params) => Some(((carrier, params), true)),
             RunClosing::Straight => None,
         };
-        let (mut sides, dropped) = self.sides_of(&run);
+        let (mut sides, dropped) = match self.sides_of(&run) {
+            Ok(sides) => sides,
+            Err(why) => return Ok(Err(why)),
+        };
         let point_of = |v| crate::live::proven(&self.vertices, v, EntityId::Vertex).point;
         if curve.is_some() || point_of(start) != point_of(end) {
             sides.push(Side {
@@ -300,14 +308,16 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 curve,
             });
         }
-        Ok((sides, dropped))
+        Ok(Ok((sides, dropped)))
     }
 
     /// Loop `l`'s region.
     #[cfg(test)]
     pub(crate) fn planar_loop_region(&self, l: LoopKey, normal: Vec3<T>) -> Region<'_, T> {
-        let (sides, dropped) = self.loop_sides(l);
-        let Ok(region) = Region::of(sides, dropped, normal) else {
+        let region = self
+            .loop_sides(l)
+            .and_then(|(sides, dropped)| Region::of(sides, dropped, normal));
+        let Ok(region) = region else {
             unreachable!("a test's loop has a reading for each edge")
         };
         region
@@ -321,7 +331,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         closing: RunClosing<'_, T>,
         normal: Vec3<T>,
     ) -> Option<(T, T)> {
-        let Ok((sides, dropped)) = self.run_sides(run, closing) else {
+        let Ok(Ok((sides, dropped))) = self.run_sides(run, closing) else {
             unreachable!("a test's run reaches its end")
         };
         Region::of(sides, dropped, normal).ok()?.measure()
@@ -343,15 +353,19 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             to: start,
             curve: Some(((carrier, params), true)),
         };
-        Self::winding_of((vec![side], 0), normal, band)
+        Self::winding_of(Ok((vec![side], 0)), normal, band)
     }
 
-    /// The reading of a region's `sides`, `dropped` edges left out.
+    /// The reading of what is left of a loop.
     fn winding_of(
-        (sides, dropped): (Vec<Side<'_, T>>, usize),
+        sides: Result<Sides<'_, T>, Unwound>,
         normal: Vec3<T>,
         band: geom_core::Band,
     ) -> LoopWinding {
+        let (sides, dropped) = match sides {
+            Ok(sides) => sides,
+            Err(why) => return LoopWinding::Unsupported(why),
+        };
         if sides.is_empty() {
             return LoopWinding::EnclosesNothing;
         }
@@ -375,47 +389,50 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         .start
     }
 
-    /// The halves from `first` (`holder`'s field `field`) in `next`
-    /// order through the first `he` with `last(he, next)`, each a link of
-    /// the one before. `None` when the walk comes back to `first` first.
+    /// The halves of the run `h1 → h2` in `next` order. `None` when the
+    /// walk comes back to `h1` first.
     ///
     /// # Panics
     ///
     /// Where a link does not resolve, or the walk does not come back to
-    /// `first` within the arena's length (D2 row 4).
+    /// `h1` within the arena's length (D2 row 4).
     #[track_caller]
-    fn winding_walk(
-        &self,
-        first: HalfEdgeKey,
-        holder: EntityId,
-        field: &'static str,
-        last: impl Fn(HalfEdgeKey, HalfEdgeKey) -> bool,
-    ) -> Option<Vec<HalfEdgeKey>> {
+    fn run_halves(&self, (h1, h2): (HalfEdgeKey, HalfEdgeKey)) -> Option<Vec<HalfEdgeKey>> {
         let cap = self.half_edges.len();
-        let mut walk = Vec::new();
-        let (mut he, mut holder, mut field) = (first, holder, field);
-        loop {
-            let next = linked(&self.half_edges, he, EntityId::HalfEdge, holder, field).next;
-            walk.push(he);
-            if last(he, next) {
-                return Some(walk);
-            }
-            if next == first {
+        let mut walk = vec![h1];
+        let mut he = h1;
+        while he != h2 {
+            let next = crate::live::proven(&self.half_edges, he, EntityId::HalfEdge).next;
+            linked(
+                &self.half_edges,
+                next,
+                EntityId::HalfEdge,
+                EntityId::HalfEdge(he),
+                "next",
+            );
+            if next == h1 {
                 return None;
             }
             assert!(
                 walk.len() < cap,
                 "the next walk from {} does not come back to it within the arena's length: {}",
-                EntityId::HalfEdge(first),
+                EntityId::HalfEdge(h1),
                 crate::body::WALKS_CLOSE
             );
-            (he, holder, field) = (next, EntityId::HalfEdge(he), "next");
+            walk.push(next);
+            he = next;
         }
+        Some(walk)
     }
 
     /// **What is left of the walk `halves`** (module docs): each edge it
     /// runs once, as it runs it, and how many it runs both ways.
-    fn sides_of(&self, halves: &[HalfEdgeKey]) -> (Vec<Side<'_, T>>, usize) {
+    ///
+    /// # Errors
+    ///
+    /// [`Unwound::Undescribed`] where it holds a self-loop whose curve has
+    /// not arrived.
+    fn sides_of(&self, halves: &[HalfEdgeKey]) -> Result<Sides<'_, T>, Unwound> {
         let edge_of =
             |he: HalfEdgeKey| crate::live::proven(&self.half_edges, he, EntityId::HalfEdge).edge;
         let mut runs = std::collections::BTreeMap::<_, usize>::new();
@@ -434,17 +451,19 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     EntityId::Edge(hd.edge)
                 )
             });
+            let end = self.half_end(he);
+            let point_of = |v| crate::live::proven(&self.vertices, v, EntityId::Vertex).point;
+            // A gap is its chord, so that the sides left are always closed
+            // curves.
+            match edge.curve().extent(|| point_of(hd.start) == point_of(end)) {
+                EdgeExtent::Undescribed => return Err(Unwound::Undescribed),
+                EdgeExtent::Placeholder => continue,
+                EdgeExtent::Extent => {}
+            }
             if runs[&hd.edge] > 1 {
                 continue;
             }
-            let end = self.half_end(he);
-            let point_of = |v| crate::live::proven(&self.vertices, v, EntityId::Vertex).point;
             let curve = edge.certified();
-            // Its chord where they are not one point, so that the sides left
-            // are always closed curves.
-            if curve.is_none() && point_of(hd.start) == point_of(end) {
-                continue;
-            }
             sides.push(Side {
                 name: LoopTurnEdge::Edge(hd.edge),
                 from: self.linked_vertex_point(hd.start, EntityId::HalfEdge(he), "start"),
@@ -452,7 +471,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 curve: curve.map(|c| ((c.carrier(), c.params()), claim.plus)),
             });
         }
-        (sides, runs.values().filter(|&&n| n > 1).count())
+        Ok((sides, runs.values().filter(|&&n| n > 1).count()))
     }
 }
 
@@ -505,7 +524,7 @@ fn wind_steps<T: crate::props::AtRestPolicy>(
     normal: Vec3<T>,
     band: geom_core::Band,
 ) -> LoopWinding {
-    Body::winding_of((step_sides(steps, end, closes), 0), normal, band)
+    Body::winding_of(Ok((step_sides(steps, end, closes), 0)), normal, band)
 }
 
 /// [`wind_steps`]' sides.

@@ -857,8 +857,9 @@ tiers".
   round and that every edge of it stands ε or farther from, searched for
   from its edges. Of a loop that does not cross itself, such a point
   exists just where no such movement reverses the turn. Where neither
-  reads, the reading refuses, naming two edges that the movement could
-  bring together. It does not ask how thin the loop is: the finished
+  reads, the reading refuses and says why: two edges that such a movement
+  could bring together, no point found clear of the edges, or a loop that
+  crosses itself. It does not ask how thin the loop is: the finished
   body's pairs are asked that ([topology.census]). *Not yet:* the search
   misses such a point in some thin loops, which are then refused
   (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`);

@@ -1321,13 +1321,14 @@ pub enum OutlineVerdict {
     },
     /// No loop winds positively or zero, and this one has no winding
     /// (`crate::loop_winding`'s `Unwound`: a spiric or spline edge whose
-    /// area has no certified enclosure): it may be the outline, and
+    /// area has no certified enclosure, or a self-loop whose curve has
+    /// not arrived): it may be the outline, and
     /// which loop is cannot be read.
     UnsupportedWinding {
         /// The first such loop, outline slot first.
         r#loop: LoopKey,
     },
-    /// Every loop winds negatively or is a lone vertex (which bounds
+    /// Every loop winds negatively or is one point (which bounds
     /// no area): none bounds the face, so the face's sense disagrees
     /// with its boundary.
     AllNegative,
@@ -1520,7 +1521,7 @@ impl MergeCoplanarError {
                 OutlineVerdict::AllNegative => write!(
                     f,
                     "every loop of the merged face {face} winds clockwise about its outward \
-                     normal or is a lone vertex, so none bounds the face; its sense disagrees \
+                     normal or is a single point, so none bounds the face; its sense disagrees \
                      with its boundary. Recourse: orient the faces being merged so each outline \
                      winds counterclockwise about its outward normal, as tier 3 requires at rest"
                 ),
@@ -6347,9 +6348,10 @@ pub(crate) mod winding_arm_tests {
 
     /// **A torn winding walk panics naming what it could not read**:
     /// each row tears the triangle's loop one way and reads the winding
-    /// through the door's vocabulary. A stale link names the record it
-    /// points at; a link that resolves but never returns names the
-    /// loop; a half-edge its own edge does not claim panics rather than
+    /// through the door's vocabulary. A stale `next` names the half-edge
+    /// the walk breaks at, and any other stale link the record it points
+    /// at; a link that resolves but never returns names the loop's first
+    /// half-edge; a half-edge its own edge does not claim panics rather than
     /// being read as the minus half. The first row is the control.
     #[test]
     fn a_torn_winding_walk_panics_naming_what_it_could_not_read() {
@@ -6360,19 +6362,12 @@ pub(crate) mod winding_arm_tests {
             ("a next link", |b, first| {
                 let next = b.get_half_edge(first).unwrap().next;
                 b.half_edges.remove(next);
-                Some(format!(
-                    "{}'s next names {}, which does not resolve",
-                    EntityId::HalfEdge(first),
-                    EntityId::HalfEdge(next)
-                ))
+                Some(format!("breaks at {first:?}"))
             }),
             ("the loop's closure", |b, first| {
                 let second = b.get_half_edge(first).unwrap().next;
                 b.half_edges.get_mut(second).unwrap().next = second;
-                Some(format!(
-                    "the next walk from {} does not come back to it",
-                    EntityId::HalfEdge(first)
-                ))
+                Some(format!("the loop walk from {first:?} does not close"))
             }),
             ("an edge", |b, first| {
                 let edge = b.get_half_edge(first).unwrap().edge;

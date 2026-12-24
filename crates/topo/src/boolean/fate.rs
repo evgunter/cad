@@ -350,7 +350,7 @@ pub(super) enum Limit {
     CircleOnCurved,
     /// The winding of a ring the cut closes cannot be read: one of its
     /// edges has an area only as a certified enclosure, and no enclosure
-    /// of it can be built ([`Unwound`]).
+    /// of it can be built, or no curve yet ([`Unwound`]).
     RingUnread,
 }
 
@@ -1565,7 +1565,9 @@ fn winds_ccw(wound: LoopWinding) -> Result<bool, CutError> {
         LoopWinding::Wound(turn) => {
             Ok(turn.map_err(super::loop_turn_refused)? == NonzeroSign::Positive)
         }
-        LoopWinding::Unsupported(Unwound::Uncertified) => Err(Limit::RingUnread.into()),
+        LoopWinding::Unsupported(Unwound::Uncertified | Unwound::Undescribed) => {
+            Err(Limit::RingUnread.into())
+        }
         LoopWinding::EnclosesNothing => {
             Err(BooleanError::ClassificationInvariant { what: RING_NO_AREA }.into())
         }

@@ -1861,7 +1861,7 @@ impl SplitFinishError {
                 "which side of a cut face is material cannot be read: its outline has \
                  an edge whose winding the kernel does not read (spiric edges pinched \
                  near a torus's inner equator, or a spline edge whose area it cannot \
-                 enclose), or is a lone vertex. Recourse: {}",
+                 enclose), or is a single point or not drawn yet. Recourse: {}",
                 super::SPLIT_COINCIDENCE_RECOURSE
             ),
             Self::NestingContradiction { hole } => {

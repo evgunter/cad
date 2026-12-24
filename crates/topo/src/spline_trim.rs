@@ -19,9 +19,9 @@
 //! ([`crate::pcurves::Lift::read_past_placeholders`]: mid-boolean, the
 //! sweep's null edges at the crossing vertices), each half-edge's image
 //! taken over its edge's span and in its walk's direction, and the
-//! chart-space gap at a joint closed by a segment. A ring that lifts to
-//! no row (a lone vertex, or placeholders alone) is a point, bounds no
-//! area and is left out; an outer loop that lifts to none is not read. A
+//! chart-space gap at a joint closed by a segment. The loops
+//! are the face's that bound area ([`crate::FaceView::area_loops`]): a
+//! point ring is left out, and a face with no outline is not read. A
 //! loop that winds a closed channel bounds no chart polygon and the trim
 //! is not read; check 6 reads such a face's side by the strip form
 //! instead ([`chart_side`]). Each loop's
@@ -941,7 +941,7 @@ impl<T: Decide> TrimChart<T> {
 /// The door's lifts are [`Lift::read`]'s, the trim's own
 /// [`Lift::read_past_placeholders`]'s. At rest the two are one lift, so
 /// a ring with rows gets the deck here that [`Trim::with_rings`] moves it by. A ring
-/// with no row (a lone vertex) bounds no area: the trim leaves it out,
+/// that is one point bounds no area: the trim leaves it out,
 /// and the door answers [`RingPlacementError::RingEmpty`] for it before
 /// this arm is reached, a point having no deck to be moved by. A loop
 /// through a placeholder has no `Lift::read`, so on such a face the door
@@ -998,6 +998,8 @@ pub(crate) fn ring_decks<T: Decide>(
 pub(crate) enum ChartSideUnread {
     /// The face is not on a spline chart.
     NotSpline,
+    /// The face has no outline ([`crate::NoOutline`]).
+    NoOutline,
     /// A loop's stored rows do not lift ([`Lift::read`]): a row unstored,
     /// or a joint element missing.
     Unlifted,
@@ -1138,13 +1140,10 @@ pub(crate) fn chart_side<T: Decide>(
         .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::Pending))?;
     let chart = surface.spline_chart().ok_or(ChartSideUnread::NotSpline)?;
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::Chain)?;
+    let area = view.area_loops().map_err(|_| ChartSideUnread::NoOutline)?;
     let (mut pieces, mut decks) = (Vec::new(), Vec::new());
-    for (lk, _, role) in view.loops() {
-        let lift = Lift::read(body, lk).map_err(|_| ChartSideUnread::Unlifted)?;
-        // A ring with no row is a point and bounds no area.
-        if lift.is_empty() && !role.is_outer() {
-            continue;
-        }
+    for (lp, _) in area.cycles() {
+        let lift = Lift::read(body, lp.key()).map_err(|_| ChartSideUnread::Unlifted)?;
         let (chain, deck) = sheet
             .chain_wound(body, &lift)
             .map_err(ChartSideUnread::Chain)?;
@@ -2068,8 +2067,9 @@ fn chart_winding_by<S: Decide<Value = S>>(
 
 impl<S: Decide<Value = S>> Trim<S> {
     /// The trim of `face` on `chart` (`cells` its Bézier decomposition),
-    /// a ring that lifts to no row left out; `None` where a loop's
-    /// chain is not read past its placeholders
+    /// read from the loops that bound area
+    /// ([`crate::FaceView::area_loops`]); `None` where the face has no
+    /// outline, a loop's chain is not read past its placeholders
     /// ([`TrimChart::chain`]), the chart states no period or another one
     /// on a channel it is decided closed in, or a ring's place in the
     /// outer loop's cover is not decided.
@@ -2084,13 +2084,8 @@ impl<S: Decide<Value = S>> Trim<S> {
         let view = body.proven_face(face);
         let sheet = TrimChart::of(view.surface().ok()?, chart, band).ok()?;
         let mut chains = Vec::new();
-        for (lk, _, role) in view.loops() {
-            let lift = Lift::read_past_placeholders(body, lk).ok()?;
-            // A ring with no row is a point and bounds no area. An outer
-            // loop with none bounds nothing to read, and `chain` refuses it.
-            if lift.is_empty() && !role.is_outer() {
-                continue;
-            }
+        for (lp, _) in view.area_loops().ok()?.cycles() {
+            let lift = Lift::read_past_placeholders(body, lp.key()).ok()?;
             chains.push(sheet.chain(body, &lift).ok()?);
         }
         let mut chains = chains.into_iter();

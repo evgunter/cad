@@ -4620,7 +4620,7 @@ fn planar_run_turn<T: crate::props::AtRestPolicy>(
                         LoopWinding::Wound(Ok(turn)) => Ok(Ok(turn.into())),
                         LoopWinding::Wound(Err(loop_)) => Ok(Err(unread(Some(loop_)))),
                         LoopWinding::EnclosesNothing => Ok(Ok(Sign::Zero)),
-                        LoopWinding::Unsupported(Unwound::Uncertified) => {
+                        LoopWinding::Unsupported(Unwound::Uncertified | Unwound::Undescribed) => {
                             Err(BooleanError::from(JoinError::RingIslandUnread {
                                 face,
                                 kind: geom::SurfaceKind::Plane,
@@ -7168,6 +7168,7 @@ mod folded_run_rows {
             .area_loops()
             .unwrap()
             .outer()
+            .cycle_loop()
             .first();
         let (p, ring) = body.ring_vertex(anchor, at(1.0, 1.0), tol).unwrap();
         let null = body
@@ -7253,6 +7254,7 @@ mod folded_run_rows {
             .area_loops()
             .unwrap()
             .outer()
+            .cycle_loop()
             .first();
         let (mut from, ring) = body
             .ring_vertex(anchor, at(points[0].0, points[0].1), tol)
@@ -7496,6 +7498,7 @@ mod folded_run_rows {
             .area_loops()
             .unwrap()
             .outer()
+            .cycle_loop()
             .first();
         let (p, ring) = body.ring_vertex(anchor, at(2.0, 1.0), tol).unwrap();
         let first = body
@@ -7859,6 +7862,7 @@ mod folded_run_rows {
             .area_loops()
             .unwrap()
             .outer()
+            .cycle_loop()
             .first();
         let (p, ring) = body.ring_vertex(anchor, on_ruling(from), tol).unwrap();
         let null = body
@@ -7974,6 +7978,7 @@ mod folded_run_rows {
                 .area_loops()
                 .unwrap()
                 .outer()
+                .cycle_loop()
                 .first();
             let (p, ring) = body.ring_vertex(anchor, on_ruling(0.3), tol).unwrap();
             let first = body
