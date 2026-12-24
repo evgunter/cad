@@ -3990,7 +3990,7 @@ fn tied_curve(
     band: Band,
 ) -> Option<TiedSide> {
     let arcs = arcs_through(psi, c, q, tie, band)?;
-    tied_read(psi, p, (s, p.x, p.y), tie, (arcs.at_place(), arcs.arms()))
+    tied_read(psi, p, (s, p.x, p.y), tie, (arcs.at_touch(), arcs.arms()))
 }
 
 /// **An arc a zero curve lies along near the vertex** ([`arcs_through`]):
@@ -4036,7 +4036,7 @@ impl<'c> TiedArc<'c> {
         self.image.jets(iv(t))
     }
 
-    fn at_place(self) -> Jets {
+    fn at_touch(self) -> Jets {
         self.jets((self.place, self.place))
     }
 }
@@ -4059,10 +4059,10 @@ impl<'c> TiedArcs<'c> {
     }
 
     /// The jets at the vertex, on each arc that has a place there.
-    fn at_place(self) -> Arms<Jets> {
+    fn at_touch(self) -> Arms<Jets> {
         match self {
-            Self::One(a) => Arms::Corner(a.at_place()),
-            Self::Run(a, b) => Arms::Through(a.at_place(), b.at_place()),
+            Self::One(a) => Arms::Corner(a.at_touch()),
+            Self::Run(a, b) => Arms::Through(a.at_touch(), b.at_touch()),
         }
     }
 
@@ -4122,7 +4122,7 @@ fn tied_at_vertex(
     let first = arcs.first();
     let [u, w] = first.chart.at(at(first.place));
     let over = (*s, u.ends()?.pair(), w.ends()?.pair());
-    let there = arcs.at_place();
+    let there = arcs.at_touch();
     let side = tied_read(psi, p, over, tie, (there, there))?;
     Some(TiedSide {
         reach: tie.arm.length(),

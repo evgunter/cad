@@ -313,8 +313,16 @@ fn bosses_leaning_across(rims: Rims, (lx, ly): Lean) -> AtRestBody<f64> {
             carrier_scalars(curve.carrier()),
             carrier_scalars(&spec.carrier),
         ));
-        if let EdgeDescriptionSpec::Intersection { selector, .. } = &mut spec.description {
-            *selector = CurveSelector::Witness(spec.carrier.mid_point(a, b));
+        match &mut spec.description {
+            EdgeDescriptionSpec::Intersection { selector, .. } => {
+                *selector = CurveSelector::Witness(spec.carrier.mid_point(a, b));
+            }
+            // The wall's own ruling: its image is asked of the new line, and
+            // the sweep that declared the old one is let go.
+            EdgeDescriptionSpec::Chart {
+                image, declared, ..
+            } => (*image, *declared) = (None, None),
+            other => panic!("neither a crossing nor a ruling: {other:?}"),
         }
         edges.push((e, spec));
     }
@@ -366,9 +374,15 @@ fn bosses_leaning_across(rims: Rims, (lx, ly): Lean) -> AtRestBody<f64> {
         let along = Vec3::new(-side * lx, -side * ly, 1.0);
         let axis = along * (1.0 / along.norm());
         let across = Vec3::new(1.0, 0.0, side * lx) * (1.0 / lx.hypot(1.0));
-        // The rod's own chart: from its foot, and from its vertex's ruling.
+        // The rod's own chart: from its foot, and from its first vertex's
+        // ruling, which stands at the touch or a quarter turn before it.
         let foot = Point3::origin() + across * (side * 0.3) - axis * 3.0;
-        let frame = Frame::new(foot, axis, across * -side);
+        let touch = across * -side;
+        let first = match rims {
+            Rims::Whole => touch,
+            Rims::Halves => touch.cross(axis),
+        };
+        let frame = Frame::new(foot, axis, first);
         assert!(restate_surface(
             &mut body,
             key,
@@ -392,8 +406,10 @@ fn bosses_leaning_across(rims: Rims, (lx, ly): Lean) -> AtRestBody<f64> {
 /// they are `Embedded`.
 #[test]
 fn two_bosses_crossing_from_a_common_vertex_are_not_embedded() {
-    for rims in [Rims::Whole, Rims::Halves] {
-        let body = bosses_leaning_across(rims, (0.05, -0.25));
+    // The union refuses rims in two arcs that lean along their tangent too
+    // (`CurvedPierceUnsupported`), so those lean straight across.
+    for (rims, lean) in [(Rims::Whole, (0.05, -0.25)), (Rims::Halves, (0.05, 0.0))] {
+        let body = bosses_leaning_across(rims, lean);
         let verdict = asked(&body, 1 << 12);
         assert!(
             !matches!(verdict, Embedding::Embedded),
