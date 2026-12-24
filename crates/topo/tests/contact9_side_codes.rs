@@ -309,11 +309,9 @@ fn a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex() {
 /// **The wall over the blunt end of a needle's slot is embedded beside the
 /// top the slot is cut in**, in both poses above, at both arms: the union's
 /// shortest edge, the slot's end, and its two faces asked alone. The top turns
-/// 270° at each end of that edge, so no presentation reads it there, and the
-/// wall is read off the top's plane at its vertices. Red, `Uncertified`, at
-/// ε = 1e-12, where the wall is read off that plane only along the short
-/// edge's own line: the rounding of its two ends turns the line past ε over
-/// the smallest cell.
+/// 270° at each end of that edge, so no presentation reads it there; the wall is
+/// read whole off the top's plane at its edges' ends, and no cell is cut. Red
+/// where it is read only in cells: the pair is split before it is told.
 #[test]
 fn the_wall_over_a_slots_blunt_end_is_embedded_beside_its_top() {
     let tol = Tol::witness();
@@ -345,7 +343,7 @@ fn the_wall_over_a_slots_blunt_end_is_embedded_beside_its_top() {
                 .map(|(e, _)| e)
                 .min_by(|&a, &b| long(a).total_cmp(&long(b)))
                 .unwrap();
-            let verdict = topo::clearance::embedded(
+            let report = topo::clearance::embedded(
                 &body.geometric(),
                 topo::edge_faces(body, short).to_vec(),
                 Band::linear(tol).unwrap(),
@@ -353,12 +351,12 @@ fn the_wall_over_a_slots_blunt_end_is_embedded_beside_its_top() {
                     max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
                     max_cell_pairs: 65_536,
                 },
-            )
-            .verdict;
-            assert!(
-                matches!(verdict, topo::clearance::Embedding::Embedded),
-                "{what}: {verdict:?}"
             );
+            assert!(
+                matches!(report.verdict, topo::clearance::Embedding::Embedded),
+                "{what}: {report:?}"
+            );
+            assert_eq!(report.receipt.splits, 0, "{what}: {report:?}");
         }
     }
 }

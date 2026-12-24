@@ -4092,7 +4092,15 @@ where
                         self.locals.presented(!self.one_list, task.j),
                     ];
                     let kept = [&*kept[0], &*kept[1]];
-                    let read = if same {
+                    // Two flat faces are asked whole first, once: what parts
+                    // them so is of the faces, and no cell of theirs says more
+                    // ([`injective::flat_walls_part`]).
+                    let whole = (!same && pair.depth == 0)
+                        .then(|| injective::flat_walls_part(&px, &py, sh, band))
+                        .flatten();
+                    let read = if let Some(whole) = whole {
+                        whole
+                    } else if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
                     } else if *routed {
                         // A routed pair is asked on the strip first, the
