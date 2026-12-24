@@ -110,6 +110,20 @@ impl Shape {
         let (lo, hi) = self.bbox();
         lo.into_iter().chain(hi).fold(0.0, |m, c| m.max(c.abs()))
     }
+    /// How far the shape's stored points reach along an axis, each circle's
+    /// centre with its radius about it (`[tolerance.units]`): past
+    /// [`Shape::reach`] at a cylinder's ends.
+    fn stored_reach(self) -> f64 {
+        match self {
+            Self::Cyl { c, r, z } => {
+                [c.0, c.1, z.0, z.1]
+                    .into_iter()
+                    .fold(0.0, |m: f64, x| m.max(x.abs()))
+                    + r
+            }
+            Self::Box { .. } => self.reach(),
+        }
+    }
     fn scaled(self, s: f64) -> Self {
         match self {
             Self::Cyl { c, r, z } => Self::Cyl {
@@ -416,10 +430,18 @@ fn touch_pairs() -> Vec<(&'static str, Shape, Shape)> {
     ]
 }
 
+/// The scale that puts the pair's largest `|coordinate|` at the far end of
+/// the session box, or, where the run's ε admits less, its stored extent
+/// at nine tenths of the bound a carrier's is asked against.
+fn far_scale(a: Shape, b: Shape) -> f64 {
+    let bound = geom_core::tolerance::stored_extent_bound(tol().eps(), tol().k());
+    (crate::common::FAR_END / a.reach().max(b.reach()))
+        .min(0.9 * bound / a.stored_reach().max(b.stored_reach()))
+}
+
 /// **Every touch-only pair answers every op right, both orders, three
-/// scales** (×1e-3, ×1 and the scale that puts the pair's largest
-/// `|coordinate|` at 900 m, the far end of the 1 km session box,
-/// `[tolerance.units]`; a pair past it is refused by the box,
+/// scales** (×1e-3, ×1 and [`far_scale`], 900 m at the default ε, the far
+/// end of the 1 km session box, `[tolerance.units]`; a pair past it is refused by the box,
 /// [`a_touch_pairs_cylinder_past_the_session_box_is_refused_by_it`]), edges of
 /// unequal extent along the line included, read
 /// against the running ε through [`coarse_at`] and
@@ -434,7 +456,7 @@ fn review_4781_touch_pairs_every_op_row() {
     let eps = tol().get().eps;
     let mut bad = Vec::new();
     for (name, a, b) in touch_pairs() {
-        let far = crate::common::FAR_END / a.reach().max(b.reach());
+        let far = far_scale(a, b);
         for s in [1e-3, 1.0, far] {
             for (order, x, y) in [("ab", a, b), ("ba", b, a)] {
                 let (x, y) = (x.scaled(s), y.scaled(s));
