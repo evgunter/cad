@@ -155,7 +155,7 @@ impl Pinch {
     /// takes as a tangency without deciding one.
     fn named<N: geom_core::decision::Names>(name: N) -> Self {
         Self {
-            name: name.predicate().name(),
+            name: name.predicate(),
             index: 0,
             undecided: None,
         }
@@ -180,7 +180,7 @@ fn first_pinch<R, D: geom_core::decision::Names, const N: usize>(
     let mut out = [false; N];
     for (index, (slot, row)) in out.iter_mut().zip(rows).enumerate() {
         let (name, verdict) = read(row);
-        let name = name.predicate().name();
+        let name = name.predicate();
         let verdict = verdict.map_err(D::erase);
         let (name, undecided) = match verdict {
             Ok(Sign::Positive) => {
@@ -213,7 +213,7 @@ pub(super) fn ordered_side_as<N: geom_core::decision::Names, T: Decide>(
     signs_as([(predicate, margin)], band)
         .map(|[side]| side)
         .map_err(|p| ArmRefusal::Unordered {
-            predicate: predicate.predicate().name(),
+            predicate: predicate.predicate(),
             undecided: p.undecided,
         })
 }
