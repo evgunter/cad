@@ -3,9 +3,9 @@ id: main-red-the-two-tipped-cones-cost-guard-row-reads-embedded
 kind: issue
 title: main red (slow set): the two tipped cones' cost-guard row reads Embedded, which its own doc says is the day to re-pin it
 status: closed
-closed: 2026-12-23
 branch: embedgate/cone-corner-alone
 opened: 2026-12-06
+closed: 2026-12-23
 priority: P2
 cost: E
 ---

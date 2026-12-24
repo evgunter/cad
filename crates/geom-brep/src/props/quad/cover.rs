@@ -526,4 +526,68 @@ mod tests {
             band()
         )));
     }
+
+    /// **A ringed face across a seam reads its area whichever channel its
+    /// wall is closed in**, the ring over the seam or past it, and about as
+    /// wide either way: a column runs up the region, not up the laps laid
+    /// under it.
+    ///
+    /// Red against columns that start at the net's own lowest `v`, which
+    /// refuse both rings on the wall closed in `v`.
+    #[test]
+    fn a_ringed_faces_area_reads_alike_on_either_closed_channel() {
+        use crate::props::quad::{PatchNet, RoundWindow, trimmed_patch_face_rounds};
+        let given = wall(1.0, 0.0, 1.0);
+        let rectangle = |(a, b): (f64, f64), (c, d): (f64, f64), closed: ChartAxis| {
+            let at = |u: f64, v: f64| match closed {
+                ChartAxis::U => (Interval::point(u), Interval::point(v)),
+                ChartAxis::V => (Interval::point(v), Interval::point(u)),
+            };
+            let corners = [at(a, c), at(b, c), at(b, d), at(a, d)];
+            [0, 1, 2, 3].map(|i| TrimChord {
+                a: corners[i],
+                b: corners[(i + 1) % 4],
+                ..chord(a, b)
+            })
+        };
+        let area = |ring: (f64, f64), closed: ChartAxis| {
+            let chart = match closed {
+                ChartAxis::U => given.clone(),
+                ChartAxis::V => given.transposed(),
+            };
+            let outer = rectangle((0.6, 1.3), (0.1, 0.9), closed);
+            // Its corners walked the other way round.
+            let hole = rectangle((ring.1, ring.0), (0.3, 0.7), closed);
+            let chords = outer.into_iter().chain(hole).collect();
+            let (chords, net) = trim_in_cover(chords, &chart, band()).unwrap();
+            let control: Vec<_> = net.control().iter().map(|p| [p.x, p.y, p.z]).collect();
+            let held = |knots: &Knots<Interval>| {
+                let runs = runs(knots).unwrap().into_iter();
+                let knots = runs.flat_map(|(k, m)| core::iter::repeat_n(k, m));
+                spline::KnotVector::clamped(knots.collect(), 2).unwrap()
+            };
+            let (ku, kv) = (held(net.knot_values_u()), held(net.knot_values_v()));
+            let ones = vec![1.0; control.len()];
+            let patch = PatchNet::new(&ku, &kv, &control, &ones).unwrap();
+            trimmed_patch_face_rounds::<f64>(
+                &patch,
+                &[&chords[..4], &chords[4..]],
+                band(),
+                RoundWindow::at(0),
+                None,
+                &mut |_, _| Ok(true),
+            )
+            .unwrap_or_else(|e| panic!("ring {ring:?}, closed in {closed:?}: {e:?}"))
+            .bounds
+            .area
+        };
+        for ring in [(0.95, 1.05), (1.1, 1.2)] {
+            let (u, v) = (area(ring, ChartAxis::U), area(ring, ChartAxis::V));
+            assert!(
+                u.lo() <= v.hi() && v.lo() <= u.hi(),
+                "{ring:?}: {u:?}, {v:?}"
+            );
+            assert!(v.width() <= 1.5 * u.width(), "{ring:?}: {u:?}, {v:?}");
+        }
+    }
 }

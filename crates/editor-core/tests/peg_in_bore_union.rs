@@ -9,9 +9,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram,
-    RecipeNodeId, ValuePayload, evaluate,
+    RecipeNodeId, ValuePayload,
 };
 use geom_core::Tol;
 use topo::Body;

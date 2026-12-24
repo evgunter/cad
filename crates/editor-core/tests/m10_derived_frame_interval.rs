@@ -40,9 +40,10 @@ use crate::m10_8_harness::head;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeVar, Node, ProfileDoc, RecipeNodeId, RoleSeg, UnitSym, VarName, evaluate,
+    FreeVar, Node, ProfileDoc, RecipeNodeId, RoleSeg, UnitSym, VarName,
 };
 use geom_core::{Interval, SymRules, Tol};
 

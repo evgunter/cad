@@ -151,7 +151,7 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
     let bore_a = r.against(body, bore_a, &editor_core::Frame::IDENTITY);
     let bore_b = r.against(body, bore_b, &editor_core::Frame::IDENTITY);
     let refs = {
-        let ev: editor_core::Evaluation<f64> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,
             None,
             &editor_core::CancelToken::new(),
@@ -496,7 +496,13 @@ fn r2_collinear_walls_should_discharge_side_planes_cosurface() {
             },
             || {
                 let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Probe>> =
-                    editor_core::evaluate(&doc, None, &editor_core::CancelToken::new(), &opts, tol);
+                    editor_core::test_support::evaluate(
+                        &doc,
+                        None,
+                        &editor_core::CancelToken::new(),
+                        &opts,
+                        tol,
+                    );
                 ev
             },
         );

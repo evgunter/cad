@@ -538,9 +538,9 @@ fn bitdump_extrude_revolve_corpus() {
         ),
     ];
     // `Extrusion::Vector` takes a different door into the same rim
-    // upgrade than `Distance` does (`sweep::ExtrusionRead::Obliquity` /
-    // `sweep::ExtrusionRead::NormalComponent` against `n · d`), and an extrusion
-    // AGAINST the normal flips which cap is which — both reach `upgrade_rim`
+    // upgrade than `Distance` does (`sweep::ExtrusionRead::NormalComponent`
+    // of a vector against `n · d`), and an extrusion AGAINST the normal
+    // flips which cap is which — both reach `upgrade_rim`
     // with the caps' orientations swapped, so both belong in a corpus
     // whose subject is what that pass stores.
     rows.push(extruded_by(

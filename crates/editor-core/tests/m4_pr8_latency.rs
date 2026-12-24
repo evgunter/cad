@@ -83,9 +83,10 @@ use crate::corpus;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, ChecksConfig, EvalOptions, ProfileDoc, Subject, evaluate, product_recorded,
-    run_checks, run_checks_on,
+    CancelToken, ChecksConfig, EvalOptions, ProfileDoc, Subject, product_recorded, run_checks,
+    run_checks_on,
 };
 
 use corpus::{cone, documents, eval, failures};

@@ -2284,10 +2284,11 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
 
     // 3. The lily's leaves DO leave their own plane now — each blade
     //    is a lanceolate section swept along an arching spine. What is
-    //    still refused is the cheap way to ask for it: an EXTRUSION
-    //    along anything but the sketch normal is oblique, and oblique
-    //    extrusion is deferred past M2. The probe pins that door, not
-    //    the out-of-plane blade, which the scene above builds live.
+    //    still refused is the cheap way to ask for it: an EXTRUSION that
+    //    leans off the sketch normal takes a profile of lines alone, and
+    //    a leaf is two arcs, whose leaning walls are elliptic cylinders.
+    //    The probe pins that refusal, not the out-of-plane blade, which
+    //    the scene above builds live.
     let leafp = {
         let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, 0.0)));
         // Algebra-authored (LIB-G1): via-point arcs (see `leaf`).

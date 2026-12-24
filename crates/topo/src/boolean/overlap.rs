@@ -182,7 +182,7 @@ impl OverlapUnread {
                  put both on"
             }
             Self::RegionUnread => "the curved face's region reading has no verdict for the point",
-            Self::LoneVertex => "a face holding a lone vertex",
+            Self::LoneVertex => "a face with a loop that is a single point or not drawn yet",
             Self::UncertifiedEdge => "a boundary edge with no certified curve",
             Self::UncertifiedBound => "a corner bound with no certified curve",
             Self::UnplacedParameter => "a boundary edge whose carrier places no parameter",
@@ -422,7 +422,7 @@ fn place<T: geom_brep::ScalarLanes>(
 type Corner<T> = (Leaving<T>, Leaving<T>);
 
 /// Each loop of `face`, as its edge half-edges in walk order. A face
-/// with no outline, or one holding a lone ring (a boundary point no
+/// with no outline, or one holding a point ring (a boundary point no
 /// corner reading here places), is unread.
 fn loops<T: Decide>(
     (body, face): (&Body<T>, FaceKey),
@@ -430,10 +430,13 @@ fn loops<T: Decide>(
     let lone = OverlapRefusal::Unread(OverlapUnread::LoneVertex);
     let f = body.face(face).ok_or(OverlapRefusal::StaleFace { face })?;
     let area = f.area_loops().map_err(|_| lone.clone())?;
-    if !area.lone_rings().is_empty() {
+    if !area.point_rings().is_empty() {
         return Err(lone);
     }
-    Ok(area.cycles().map(|(lp, _)| lp.cycle()).collect())
+    Ok(area
+        .cycles()
+        .map(|(lp, _)| lp.cycle_loop().cycle())
+        .collect())
 }
 
 /// The certified carrier and span of half-edge `he`'s edge.
@@ -875,6 +878,31 @@ mod piece_ranking {
             ),
             "with no corner meeting the piece, the corner in band refuses"
         );
+    }
+}
+
+/// **A face holding a point ring is unread** ([`crate::live`]): no corner
+/// reading here places a point the boundary only touches.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod point_ring_rows {
+    use super::*;
+    use crate::live::point_loop_rows::{SHAPES, grow, ringed};
+
+    #[test]
+    fn a_face_with_a_point_ring_is_unread_as_one_holding_a_lone_vertex() {
+        let (bare, face) = crate::test_support_fixtures::sphere_cap(0.5, geom_core::Tol::witness());
+        assert_eq!(loops((&bare, face)).unwrap().len(), 1, "the premise");
+        for shape in SHAPES {
+            let mut body = bare.clone();
+            let ring = ringed(&mut body, face, Point3::new(0.0, 0.8, -0.6));
+            grow(&mut body, ring, shape);
+            let got = loops((&body, face));
+            assert!(
+                matches!(got, Err(OverlapRefusal::Unread(OverlapUnread::LoneVertex))),
+                "{shape:?}: {got:?}"
+            );
+        }
     }
 }
 

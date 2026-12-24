@@ -210,7 +210,7 @@ fn run_names_agree_across_scalar_types() {
             )
         };
         let ev = run(&doc, &Default::default());
-        let evi = editor_core::evaluate::<Interval>(
+        let evi = editor_core::test_support::evaluate::<Interval>(
             &doc,
             None,
             &editor_core::CancelToken::new(),

@@ -8549,7 +8549,8 @@ fn apex_frames() -> [(&'static str, SketchPlane<f64>); 3] {
 /// at ε = 1e-12 with coordinates of a hundred and more: the analytic
 /// rung 3's kernel limit on its cone or its limb 2 undecided there (the
 /// `−θ` wedge a hundred times the size, at `Interval`), the mapped source's check
-/// escalating, or a pcurve's envelope term escalating
+/// escalating, or a pcurve's envelope escalating, in one term or, each
+/// term within ε, in their sum
 /// (`work/select/an-interval-revolve-of-a-cone-wedge-a-thousand-units-out-refuses-its-cones-rung-3-at-1e-12.md`).
 /// Any other refusal is not.
 fn at_the_build_limit(e: &sweep::RevolveError) -> bool {
@@ -8576,7 +8577,7 @@ fn at_the_build_limit(e: &sweep::RevolveError) -> bool {
                 topo::ValidationError::Pcurve {
                     finding: topo::PcurveMintError::Certify {
                         error: PcurveCertifyError::Escalated {
-                            check: PcurveCheck::EnvelopeTerm(_),
+                            check: PcurveCheck::EnvelopeTerm(_) | PcurveCheck::Envelope,
                             ..
                         },
                         ..

@@ -5836,6 +5836,17 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_cone_foot(at, by, apex, k, half_angle)
     }
 
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        Self::posed_tube_stand(rho, at, o, k, major, minor)
+    }
+
     fn abs(self) -> Self {
         Self::of(SymOp::Abs, 0, [self])
     }

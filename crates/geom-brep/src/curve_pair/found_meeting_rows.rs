@@ -455,6 +455,7 @@ fn found_at_the_origin() -> Found<Boxed> {
         point: Point3::origin(),
         on_a: on,
         on_b: on,
+        kind: super::MeetingKind::Undecided,
     });
     found
 }
@@ -512,7 +513,7 @@ fn a_ring_is_read_past_an_open_distance() {
             let bracket = Bracket::open();
             let ring = ring(found, Point3::origin(), band());
             let left = bracket.finish().escalations.len();
-            assert!(matches!(ring, Ring::In), "{ring:?}");
+            assert!(matches!(ring, Ring::In(_)), "{ring:?}");
             assert_eq!(left, 0, "an answered ring leaves nothing open");
         }
     });

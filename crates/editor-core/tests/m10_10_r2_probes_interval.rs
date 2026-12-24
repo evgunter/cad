@@ -364,7 +364,7 @@ pub(crate) fn d_tab_at(
     // The hole joins the tab's space where it is drawn.
     let hole = r.against(tab, hole, &editor_core::Frame::IDENTITY);
     let refs = {
-        let ev: editor_core::Evaluation<f64> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,
             None,
             &editor_core::CancelToken::new(),
