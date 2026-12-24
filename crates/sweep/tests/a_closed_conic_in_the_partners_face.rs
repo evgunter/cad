@@ -1212,7 +1212,7 @@ fn a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends() {
 /// budget itself.
 fn ellipse_pad_ceiling() -> f64 {
     match tol().eps() {
-        eps if eps <= 1e-12 => VOLUME_PAD_BUDGET,
+        eps if eps <= test_utils::least_eps() => VOLUME_PAD_BUDGET,
         eps if eps <= 1e-9 => 1e-6,
         _ => 5e-5,
     }
@@ -1529,11 +1529,15 @@ enum Tip {
 /// What `r` reads as a [`Tip`] other than [`Tip::Built`].
 fn refused_as(r: &Result<BooleanResult<f64>, BooleanError>) -> Option<Tip> {
     use topo::BooleanDecision::{Coincidence, Crossing};
-    Some(match r.as_ref().err()? {
-        BooleanError::Escalated {
-            decision: Crossing(topo::CrossingDecision::OnEdge),
-            ..
-        } => Tip::OnEdge,
+    let refused = r.as_ref().err()?;
+    if let Some((decision, _)) = refused.escalated() {
+        return match decision {
+            Crossing(topo::CrossingDecision::OnEdge) => Some(Tip::OnEdge),
+            Coincidence(topo::Coincide::Sectors, _) => Some(Tip::Sectors),
+            _ => None,
+        };
+    }
+    Some(match refused {
         BooleanError::CurvedPierceEscalated {
             decision: topo::BooleanDecision::BoundaryMeeting,
             ..
@@ -1546,10 +1550,6 @@ fn refused_as(r: &Result<BooleanResult<f64>, BooleanError>) -> Option<Tip> {
         {
             Tip::Tied
         }
-        BooleanError::Escalated {
-            decision: Coincidence(topo::Coincide::Sectors, _),
-            ..
-        } => Tip::Sectors,
         BooleanError::CurvedPierceUnsupported { .. } => Tip::Pierce,
         _ => return None,
     })
@@ -1601,7 +1601,7 @@ fn united_at_the_run(row: &str, r: Result<BooleanResult<f64>, BooleanError>, wan
 /// the reading as a run here (`coincident_run` admits arcs of at most a
 /// half-turn).
 ///
-/// The unions by ε (default, 1e-6, 1e-12), `A ∪ B` then `B ∪ A`.
+/// The unions by ε (default, 1e-6, the least), `A ∪ B` then `B ∪ A`.
 #[test]
 fn short_arcs_at_a_crescents_tip() {
     use Tip::{Built, Meeting, Pierce, Sectors, Tied, Unprofiled};
@@ -1626,7 +1626,7 @@ fn short_arcs_at_a_crescents_tip() {
             "both, s = 1e-4",
             tip(1e-4),
             tip(3e-4),
-            [[Unprofiled; 2], [Built; 2], [Pierce; 2]],
+            [[Unprofiled; 2], [Built; 2], [Built; 2]],
         ),
         (
             "no vertex at the tip",
@@ -1638,13 +1638,13 @@ fn short_arcs_at_a_crescents_tip() {
             "no vertex at the tip, s = 1e-4",
             span(1e-4),
             span(3e-4),
-            [[Unprofiled; 2], [Built; 2], [Pierce; 2]],
+            [[Unprofiled; 2], [Built; 2], [Built; 2]],
         ),
         (
             "the boss's spans the tip",
             span(1e-5),
             tip(3e-5),
-            [[Built; 2], [Unprofiled; 2], [Pierce; 2]],
+            [[Built; 2], [Unprofiled; 2], [Unprofiled; 2]],
         ),
         (
             "the hole's spans the tip",
@@ -1674,12 +1674,12 @@ fn short_arcs_at_a_crescents_tip() {
             "the hole's only",
             [0.0, p, f64::NAN, f64::NAN],
             tip(3e-5),
-            [[Meeting, Tied], [Unprofiled; 2], [Pierce; 2]],
+            [[Meeting, Tied], [Unprofiled; 2], [Unprofiled; 2]],
         ),
     ];
-    let row_at = match tol().eps() {
-        1e-6 => 1,
-        1e-12 => 2,
+    let row_at = match test_utils::eps_row(tol().eps()).as_str() {
+        "1e-6" => 1,
+        "least" => 2,
         _ => 0,
     };
     let (vb, vh) = (0.09 * PI, 2.0 - 0.005 * PI);
