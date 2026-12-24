@@ -210,7 +210,8 @@ in one action (`continuation::splice`): it hands each reader to the body
 the node **continues**. A node continues a body when it is that body
 changed in place, in its space, carrying its entities:
 
-- a fillet, a chamfer and a shell continue their input;
+- an operation that works one body in place (a fillet, a chamfer, a
+  shell and a draft today) continues its input;
 - an operator left with one operand continues it;
 - a cut whose tool is deleted continues what it cut.
 

@@ -25,6 +25,11 @@ its own type with its own table of coefficients a kind:
   parameters a kind, with the value and the gradient formed from them in
   a match (and a plane beside the three).
 
+A fourth is near them: `crates/topo/src/injective.rs`, `Quadratic`, holds
+`k + g·w + wᵀ·m·w` about a fixed centre in certification arithmetic, with
+the whole matrix. Its `cylinder` is this quadric's wall, and its `product`
+of two planes, which has no axis, is why it carries a matrix.
+
 These are not `geom_core::canonical_form`'s: that is a polynomial along a
 carrier written in the surface's chart frame, and these are one point's
 quadric in the world, read for its gradient and its matrix.
