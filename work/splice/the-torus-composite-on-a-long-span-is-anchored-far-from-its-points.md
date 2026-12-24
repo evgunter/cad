@@ -10,7 +10,7 @@ cost: M
 
 Filed by PR 8520's fix pass (SPLICE, from the dual review of the torus composite's re-pose).
 
-**Finding.** The torus composite is posed per span (`geom_core::spline::compose::TorusPose::of`, read by `canonical_composite` and by `CanonicalSurface::piece_rows`). Its core anchor `k` is the span's middle control ratio pushed to radius `R`. That makes the numerator's terms of size `R²r²` only on a span short against the tube. A circle's net is in quarter-turn spans. For such a span the middle control ratio is a control point off the arc (at radius `√2·R` for a degree-2 quarter arc), so `|p|` is about `0.4R` to `0.7R` from `k`. The core pose then buys little over the centre pose. Limb 2's enclosure alone at ε 1e-12 (f64 bound, m; the same at `Interval` stalls):
+**Finding.** The torus composite is posed per span (`geom_core::canonical_form::TorusPose::of`, read by `canonical_composite` and by `CanonicalSurface::piece_rows`). Its core anchor `k` is the span's middle control ratio pushed to radius `R`. That makes the numerator's terms of size `R²r²` only on a span short against the tube. A circle's net is in quarter-turn spans. For such a span the middle control ratio is a control point off the arc (at radius `√2·R` for a degree-2 quarter arc), so `|p|` is about `0.4R` to `0.7R` from `k`. The core pose then buys little over the centre pose. Limb 2's enclosure alone at ε 1e-12 (f64 bound, m; the same at `Interval` stalls):
 
 | ring (R, r), placement | carrier | bound |
 |---|---|---|
@@ -44,3 +44,7 @@ What its reviews measured (one complete, one interrupted when PR 8520 landed):
 - A tube-only mutant survived its oracle row: thin rings do not exercise the centre half. A spindle-apex row is needed for that.
 
 The meet is not posed per span, so it does not depend on the span's length. That makes it a candidate for this row. The branch, its oracle row (`compose::tests::a_thin_torus_composite_encloses_the_exact_form_at_its_rounding`) and the reviewer's exact-coefficient probe are there to take or leave.
+
+## 2026-12-24: at `Interval` the ring walk takes the centre's pose (ONECOPY, PR 10360)
+
+By reading, not measured on the walk: `curve_face::composite::walk` reads its pose from `value_channel`, which is NaN on an enclosure wider than a point, and `TorusPose::of` answers the centre on data that is not finite. So at `Interval` a piece whose rows carry any width is posed by the centre, however thin the ring. `end_root` had the same reading when it first took the pose, and posing it from `geom_core::interval::middle_of` made its rows 6 to 2500 times narrower at the median on rings of `R/r` from 3 to 1000. That is a candidate for the walk's stall above, before its anchor.

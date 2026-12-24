@@ -444,20 +444,32 @@ impl<T: Decide> Located<T> {
     }
 
     /// **The first window the run `(a, b)` can reach into**
-    /// ([`undecided_over`]).
+    /// ([`undecided_over`]), of `span`, the one the pass read. A run
+    /// stands past a window it overlaps only where the overlap is no
+    /// longer than the zero band, so the gaps are metred at the span's
+    /// greatest speed: the speed at one parameter may be zero, and would
+    /// read every overlap as none.
     #[must_use]
-    pub fn undecided_over(&self, run: (T, T), speed: T, band: Band) -> Option<&Undecided<T>> {
-        undecided_over(&self.undecided, run, speed, band)
+    pub fn undecided_over(
+        &self,
+        span: &Span<'_, T>,
+        run: (T, T),
+        band: Band,
+    ) -> Option<&Undecided<T>> {
+        if self.undecided.is_empty() {
+            return None;
+        }
+        undecided_over(&self.undecided, run, span.speeds().1.get(), band)
     }
 }
 
 /// **The first window the run `(a, b)` can reach into**: one it does not
 /// definitely end at or before, or start at or after
-/// (`WindowRead::Gap`, the parameters metred at `speed`, the span
-/// carrier's). A window is the escalation wider than where its meetings
+/// (`WindowRead::Gap`, the parameters metred at `speed`, a bound on the
+/// span's). A window is the escalation wider than where its meetings
 /// can lie, so a run past it by a zero gap misses them.
 #[must_use]
-pub fn undecided_over<T: Decide, W>(
+pub(crate) fn undecided_over<T: Decide, W>(
     windows: &[Undecided<T, W>],
     (a, b): (T, T),
     speed: T,
@@ -496,10 +508,23 @@ pub fn ascending<T: geom_core::Real>((t0, t1): (T, T)) -> (T, T) {
 }
 
 /// **The band's escalation along the span**: `Kε` as the span's own
-/// parameter, at its least speed. The one widening a window takes, so a
-/// run past it by a gap in the zero band misses every meeting it holds.
-pub(crate) fn escalation_reach<T: Decide>(span: &Span<'_, T>, band: Band) -> T {
-    band.escalate_width().at::<T>() / span.speeds().0.get()
+/// parameter, at its least speed ([`geom::carrier_speed::param_reach`]).
+/// The one widening a window takes, so a run past it by a gap in the zero
+/// band misses every meeting it holds. `None` where the carrier's least
+/// speed is not shown positive: no parameter step is then known to be
+/// `Kε` long, no gap between parameters meters, and every window is the
+/// whole span.
+pub(crate) fn escalation_reach<T: Decide>(span: &Span<'_, T>, band: Band) -> Option<T> {
+    geom::carrier_speed::param_reach(span.carrier(), band.escalate_width().at::<T>())
+}
+
+/// **The window `(lo, hi)` widened by the band's escalation**
+/// ([`escalation_reach`]), or the whole span where there is none.
+pub(crate) fn widened<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Band) -> (T, T) {
+    escalation_reach(span, band).map_or_else(
+        || ascending(span.params()),
+        |reach| (lo - reach, hi + reach),
+    )
 }
 
 /// **Where a window meets the span** (W3), the one reading of it: each
@@ -513,11 +538,14 @@ pub(crate) fn escalation_reach<T: Decide>(span: &Span<'_, T>, band: Band) -> T {
 /// stands past it by a gap of zero or more (`WindowRead::Gap`, at the
 /// span's least speed: the window is the escalation wider than its
 /// meetings); a gap in band keeps it, as that end's escalation on the
-/// span. A window a period or wider is the whole span.
+/// span. A window a period or wider is the whole span, and so is every
+/// window where the span has no escalation ([`escalation_reach`]).
 pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Band) -> Vec<(T, T)> {
     let (t0, t1) = ascending(span.params());
+    let Some(reach) = escalation_reach(span, band) else {
+        return vec![(t0, t1)];
+    };
     let speed = span.speeds().0.get();
-    let reach = escalation_reach(span, band);
     let held = |(lo, hi): (T, T)| {
         let (a, b) = (lo.max(t0), hi.min(t1));
         let before = (t0, (t0 + reach).min(t1));
@@ -821,6 +849,8 @@ pub mod line_patch;
 pub mod line_quadric;
 #[cfg(test)]
 mod line_run_rows;
+#[cfg(test)]
+mod one_form_rows;
 #[cfg(test)]
 pub(crate) mod plane_crossing;
 pub mod pose;
