@@ -1,9 +1,10 @@
 //! **The merge door on a spline wall**: whether a run's same-face edges go
 //! is read off the wall's net, whose chart has a period only where its two
-//! sides meet. The fixture is the cube with a domed top
-//! ([`crate::test_support_fixtures::domed_cube`]), its top cut along iso
-//! lines of the net, and the solid inside a closed spline wall
-//! ([`crate::test_support_closed_wall::barrel_solid`]).
+//! sides meet. The fixtures are the cube with a domed top, its top cut
+//! along iso lines of the net ([`crate::test_support_notched_dome`]), the
+//! solid inside a closed spline wall
+//! ([`crate::test_support_closed_wall::barrel_solid`]), and sheets of a
+//! wall that closes nowhere, nearly, or in part ([`cut_wall`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -15,128 +16,13 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol};
 
 use super::{MergeCoplanarError, simply_connected};
+use crate::Body;
 use crate::construction::{FaceSurface, MefSite, MevSite};
-use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary};
-use crate::test_support_closed_wall::{barrel, barrel_solid};
-use crate::test_support_fixtures::{dome, domed_cube};
-use crate::{Body, SurfaceKey};
-
-/// The dome's iso line from `p` to `q`, which share a coordinate and run
-/// the way the other grows: the dome's own row or column there, in the
-/// chart's parameter.
-fn iso(key: SurfaceKey, p: [f64; 2], q: [f64; 2]) -> EdgeCurveSpec<f64> {
-    let row = p[1] == q[1];
-    let (held, span) = if row {
-        (p[1], (p[0], q[0]))
-    } else {
-        assert!(p[0] == q[0], "{p:?} to {q:?} is one iso line");
-        (p[0], (p[1], q[1]))
-    };
-    let image = if row {
-        Pcurve::iso_row(held, span, span)
-    } else {
-        Pcurve::iso_column(held, span, span)
-    };
-    let raised = 1.0 + 0.8 * held * (1.0 - held);
-    let control = [(0.0, 1.0), (0.5, raised), (1.0, 1.0)]
-        .into_iter()
-        .map(|(t, z)| {
-            if row {
-                Point3::new(t, held, z)
-            } else {
-                Point3::new(held, t, z)
-            }
-        })
-        .collect();
-    let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-    EdgeCurveSpec {
-        description: EdgeDescriptionSpec::chart_image(key, image),
-        carrier: Curve3::Nurbs(Arc::new(
-            NurbsCurve3::new(knots, control, vec![1.0; 3]).unwrap(),
-        )),
-        param_start: span.0,
-        param_end: span.1,
-    }
-}
-
-/// The domed cube with its rows dropped, so that its top can be cut and
-/// the whole minted after, and the top face.
-fn unminted_dome() -> (Body<f64>, FaceKey) {
-    let (mut body, top) = domed_cube();
-    body.pcurves.clear();
-    (body, top)
-}
-
-/// The half-edge of `face`'s outline that starts at `(x, y)`.
-fn leaving(body: &Body<f64>, face: FaceKey, [x, y]: [f64; 2]) -> HalfEdgeKey {
-    let outer = body.get_face(face).unwrap().outer;
-    let LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
-        panic!("the top's outline is a cycle")
-    };
-    body.loop_cycle(first)
-        .unwrap()
-        .into_iter()
-        .find(|&he| {
-            let v = body.get_half_edge(he).unwrap().start;
-            let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-            (p.x - x).abs() < 1e-3 && (p.y - y).abs() < 1e-3
-        })
-        .expect("a corner stands there")
-}
-
-/// Splits the domed top's front edge at `x`.
-fn split_front(body: &mut Body<f64>, top: FaceKey, x: f64, tol: Tol) {
-    let front = body
-        .get_half_edge(leaving(body, top, [0.0, 0.0]))
-        .unwrap()
-        .edge;
-    // The outline runs along `+x` there, and no cut yet stands past `x`.
-    let curve = body.proven_edge(front).certified().unwrap();
-    let (t0, t1) = curve.params();
-    let (a, b) = (curve.carrier().eval(t0).x, curve.carrier().eval(t1).x);
-    body.split_edge(front, t0 + (t1 - t0) * (x - a) / (b - a), tol)
-        .unwrap();
-}
-
-/// The strut from the start of `from` along the iso line to `q`.
-fn strut(
-    body: &mut Body<f64>,
-    key: SurfaceKey,
-    from: HalfEdgeKey,
-    [p, q]: [[f64; 2]; 2],
-    tol: Tol,
-) -> crate::euler::MevCreated {
-    let spec = iso(key, p, q);
-    let tip = spec.carrier.eval(spec.param_end);
-    let site = MevSite::Fan {
-        he1: from,
-        he2: from,
-    };
-    body.mev(site, tip, spec, tol).unwrap()
-}
-
-/// The domed cube, its top cut in two by three iso lines: a notch over
-/// `[¼, ¾] × [0, ½]` and the rest, on one record.
-fn notched(tol: Tol) -> (Body<f64>, [FaceKey; 2]) {
-    let (mut body, top) = unminted_dome();
-    let key = body.get_face(top).unwrap().surface;
-    split_front(&mut body, top, 0.75, tol);
-    split_front(&mut body, top, 0.25, tol);
-    let [a, b, c, d] = [[0.25, 0.0], [0.25, 0.5], [0.75, 0.5], [0.75, 0.0]];
-    let from = leaving(&body, top, a);
-    let up = strut(&mut body, key, from, [a, b], tol);
-    let across = strut(&mut body, key, up.he_minus, [b, c], tol);
-    let he1 = leaving(&body, top, d);
-    let chords = MefSite::Chords {
-        he1,
-        he2: across.he_minus,
-    };
-    let cut = body
-        .mef(chords, iso(key, d, c), FaceSurface::Inherit, tol)
-        .unwrap();
-    crate::mint_pcurves(&mut body, tol).unwrap();
-    (body, [top, cut.face])
-}
+use crate::test_support_closed_wall::{barrel, barrel_solid, rim};
+use crate::test_support_fixtures::dome;
+use crate::test_support_notched_dome::{
+    iso, leaving, notched_dome, split_front, strut, unminted_dome,
+};
 
 /// The domed cube, its top's middle `[¼, ¾]²` a face of its own in a ring,
 /// on one record.
@@ -200,7 +86,7 @@ fn assert_kept(mut body: Body<f64>, tol: Tol) {
 #[test]
 fn a_notch_in_an_open_spline_wall_merges_back() {
     let tol = Tol::witness();
-    let (mut body, faces) = notched(tol);
+    let (mut body, faces) = notched_dome(tol);
     assert_eq!(counts(&body), [7, 17, 12], "the cut top");
     let outcome = body.merge_coplanar_faces(tol).expect("the run merges");
     assert!(outcome.skipped.is_empty(), "{outcome:?}");
@@ -224,7 +110,7 @@ fn a_notch_in_an_open_spline_wall_merges_back() {
 #[test]
 fn a_notch_merged_back_is_the_domed_cube_at_rest() {
     let tol = Tol::witness();
-    let (mut body, _) = notched(tol);
+    let (mut body, _) = notched_dome(tol);
     body.merge_coplanar_faces(tol).expect("the run merges");
     let body = crate::finish(crate::Built::of(body), tol).expect("at rest");
     let read = crate::test_support::volume_at("the domed cube", &body, tol, 1e-4);
@@ -461,4 +347,164 @@ fn an_edge_where_an_open_net_meets_itself_stays() {
         "{outcome:?}"
     );
     assert_eq!(counts(&body), was, "the body is as it was found");
+}
+
+/// Whether a wall's two sides have their feet at one vertex.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Feet {
+    Apart,
+    One,
+}
+
+/// **`net` as a sheet of two faces**, cut by its generator at `u = ½`, that
+/// generator two edges: a run whose second edge is a same-face edge once the
+/// first is gone. `net` has a [`barrel`]'s knots. Its two sides are edges of
+/// their own, with their feet as `feet` says; what closes the sheet stands
+/// on planes no other face is on.
+fn cut_wall(net: &NurbsSurface<f64>, feet: Feet, tol: Tol) -> Body<f64> {
+    let plane = |normal, u_ref| FaceSurface::New {
+        surface: Surface::Plane {
+            frame: geom::Frame::new(net.eval(0.5, 0.0), normal, u_ref),
+        },
+        sense: FaceSense::ALONG,
+    };
+    let (x, z) = (geom_core::Vec3::unit_x(), geom_core::Vec3::unit_z());
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(net.eval(0.0, 0.0), FaceSense::ALONG).unwrap();
+    body.set_face_surface(seed.face, plane(x, z)).unwrap();
+    let key = body.add_surface(Surface::Nurbs(Arc::new(net.clone())));
+    let sheet = || FaceSurface::Shared {
+        key,
+        sense: FaceSense::ALONG,
+    };
+    // The generator at `u`: the quadratic through its foot, middle and top.
+    let generator = |u: f64| {
+        let [foot, middle, top] = [0.0, 0.5, 1.0].map(|v| net.eval(u, v));
+        let control = vec![
+            foot,
+            middle + (middle - foot) * 0.5 - (top - middle) * 0.5,
+            top,
+        ];
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let span = (0.0, 1.0);
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::chart_image(key, Pcurve::iso_column(u, span, span)),
+            carrier: Curve3::Nurbs(Arc::new(
+                NurbsCurve3::new(knots, control, vec![1.0; 3]).unwrap(),
+            )),
+            param_start: 0.0,
+            param_end: 1.0,
+        }
+    };
+    let row = |span, v| rim(net, key, span, v);
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let chords = |he1, he2| MefSite::Chords { he1, he2 };
+    let foot = body
+        .mev(
+            MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            net.eval(0.5, 0.0),
+            row((0.0, 0.5), 0.0),
+            tol,
+        )
+        .unwrap();
+    let cut = body
+        .mev(fan(foot.he_minus), net.eval(0.5, 1.0), generator(0.5), tol)
+        .unwrap();
+    let first = body
+        .mev(fan(foot.he_plus), net.eval(0.0, 1.0), generator(0.0), tol)
+        .unwrap();
+    body.mef(
+        chords(first.he_minus, cut.he_minus),
+        row((0.0, 0.5), 1.0),
+        sheet(),
+        tol,
+    )
+    .unwrap();
+    let last = match feet {
+        Feet::Apart => {
+            let foot = body
+                .mev(
+                    fan(foot.he_minus),
+                    net.eval(1.0, 0.0),
+                    row((0.5, 1.0), 0.0),
+                    tol,
+                )
+                .unwrap();
+            body.mev(fan(foot.he_minus), net.eval(1.0, 1.0), generator(1.0), tol)
+                .unwrap()
+        }
+        Feet::One => {
+            let last = body
+                .mev(fan(first.he_plus), net.eval(1.0, 1.0), generator(1.0), tol)
+                .unwrap();
+            body.mef(
+                chords(foot.he_minus, last.he_plus),
+                row((0.5, 1.0), 0.0),
+                plane(z, x),
+                tol,
+            )
+            .unwrap();
+            last
+        }
+    };
+    body.mef(
+        chords(cut.he_minus, last.he_minus),
+        row((0.5, 1.0), 1.0),
+        sheet(),
+        tol,
+    )
+    .unwrap();
+    body.split_edge(cut.edge, 0.5, tol).unwrap();
+    body
+}
+
+/// The merge takes `body`'s one run whole, two faces and the two edges
+/// between them.
+#[track_caller]
+fn assert_merged(mut body: Body<f64>, tol: Tol) {
+    let [faces, edges, vertices] = counts(&body);
+    let outcome = body
+        .merge_coplanar_faces_unjoined(tol)
+        .expect("the run merges");
+    assert!(
+        outcome.skipped.is_empty() && outcome.groups.len() == 1,
+        "{outcome:?}"
+    );
+    assert_eq!(counts(&body), [faces - 1, edges - 2, vertices - 1]);
+}
+
+/// **How far a wall is from closing decides whether its cut goes.** Its two
+/// sides `10·ε` apart or more (the middle row `1.3` times that) are decided
+/// apart, and the cut goes; `1.01·ε` apart they are in the band, decided
+/// neither way, and it stays.
+///
+/// Red where a gap in the band reads as open, and where a kind list keeps
+/// every spline wall's cut.
+#[test]
+fn a_nearly_closed_walls_cut_goes_where_its_sides_are_decided_apart() {
+    let tol = Tol::witness();
+    let zero = Band::linear(tol).unwrap().zero();
+    let wall = |gap: f64| cut_wall(&barrel(1.0, gap * zero), Feet::Apart, tol);
+    assert_kept(wall(1.01), tol);
+    assert_merged(wall(10.0), tol);
+    assert_merged(wall(1000.0), tol);
+}
+
+/// **A wall whose two sides meet at their feet alone merges whole**: the
+/// one vertex there is two corners of the chart, and the merged outline
+/// passes both.
+#[test]
+fn a_wall_whose_sides_meet_at_one_end_merges_whole() {
+    let tol = Tol::witness();
+    let wall = barrel(1.0, 0.0);
+    let mut control = wall.control().to_vec();
+    let last = control.len() - 1;
+    control[last - 1].y -= 0.1;
+    control[last].y -= 0.2;
+    let weights = vec![1.0; control.len()];
+    let (u, v) = (wall.knot_values_u().clone(), wall.knot_values_v().clone());
+    let net = NurbsSurface::new(u, v, control, weights).unwrap();
+    assert_merged(cut_wall(&net, Feet::One, tol), tol);
 }

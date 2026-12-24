@@ -62,6 +62,8 @@ mod a_cut_sphere_wedge_meshes;
 mod a_face_across_its_walls_seam_meshes;
 #[path = "a_fraction_of_a_turn_counts_alike.rs"]
 mod a_fraction_of_a_turn_counts_alike;
+#[path = "a_merged_spline_wall_meshes.rs"]
+mod a_merged_spline_wall_meshes;
 #[path = "a_remnant_keeps_its_seam.rs"]
 mod a_remnant_keeps_its_seam;
 #[path = "a_ring_outside_its_face_refuses.rs"]

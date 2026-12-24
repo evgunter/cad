@@ -83,7 +83,7 @@ fn at(wall: &NurbsSurface<f64>, u: f64, z: f64) -> Point3<f64> {
 
 /// The rim from `u = a` to `u = b`, `a < b`, at height `z`, stated as one
 /// edge: the wall's own arcs, joined at its knots, and the row it is.
-fn rim(
+pub(crate) fn rim(
     wall: &NurbsSurface<f64>,
     key: SurfaceKey,
     (a, b): (f64, f64),
