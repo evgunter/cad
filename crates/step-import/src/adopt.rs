@@ -351,13 +351,28 @@ fn adopt_edges(
         };
         let walls = [(fs_plus, surface(fs_plus)), (fs_minus, surface(fs_minus))];
         // A row that runs to a cone's apex has no certificate there.
-        let row = match &edge.description {
-            Description::SharedRow
-                if !geom_brep::row_reaches_a_singularity(walls, &edge.carrier, interval, band) =>
-            {
-                geom_brep::analytic_shared_row(pair, walls, &edge.carrier, interval, band)
+        let row = if matches!(edge.description, Description::SharedRow) {
+            match geom_brep::row_reaches_a_singularity(walls, &edge.carrier, interval, band) {
+                Ok(true) => None,
+                Ok(false) => {
+                    geom_brep::analytic_shared_row(pair, walls, &edge.carrier, interval, band)
+                }
+                Err(error) => {
+                    return Err(StepImportError::Adoption {
+                        id: edge_id,
+                        attempts: vec![AdoptionAttempt {
+                            candidate: AdoptionCandidate::Intersection,
+                            refusal: topo::EulerOpError::DescriptionUncertified {
+                                edge: topo::EdgeSubject::Keyed(edge_key),
+                                error,
+                            },
+                        }],
+                        file,
+                    });
+                }
             }
-            _ => None,
+        } else {
+            None
         };
         let (candidate, mut description) = match &edge.description {
             Description::SharedRow if let Some(selector) = row => (

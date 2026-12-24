@@ -17,7 +17,7 @@
 //!    ε: the section nearest the printed carrier ([`topo::section_near`],
 //!    the pair section for the pairs it serves), the tangent locus
 //!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`],
-//!    [`geom_brep::shared_section_circle`], [`geom_brep::shared_ruling`]),
+//!    [`geom_brep::shared_section_circle`], [`geom_brep::shared_ruling()`]),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
 //!    seam generator. The printed carrier is then read on the built one
 //!    over its trim ([`description_gap`]): certified by locus where an arm
@@ -73,7 +73,7 @@ pub(crate) enum Description {
     Tangent,
     /// The section circle or the ruling two walls share, a row of both
     /// their charts ([`geom_brep::shared_section_circle`],
-    /// [`geom_brep::shared_ruling`]).
+    /// [`geom_brep::shared_ruling()`]).
     SharedRow,
     /// A spline wall's iso, a boundary column or row or an interior row
     /// a plane holds ([`level_iso`]): its chart image on the built
@@ -893,21 +893,20 @@ fn analytic_pair(
     // A cone's straight edge may be the ruling it and its partner are
     // tangent along. The section of two cones, or of a cone and a cylinder,
     // pinches on that pose or reads its plane's conic, and does not say that
-    // it is tangent, so the ruling is asked first.
-    let straight = matches!(spec.carrier, Curve3::Line(_));
-    if straight {
-        match ruling_at(spec, (sa, sb), region, file.band()) {
-            Ok(Some(_)) => {
+    // it is tangent, so the ruling is asked first. A ruling the file's band
+    // reads and the run's clearly does not is two that lie close, which the
+    // walls cross in: the section's.
+    if matches!(spec.carrier, Curve3::Line(_)) {
+        let ruling = |band| ruling_at(spec, (sa, sb), region, band);
+        match (ruling(file.band()), ruling(eps_band)) {
+            (Ok(None), _) | (Ok(Some(_)), Ok(None)) => {}
+            (Ok(Some(_)), _) => {
                 return tangent(id, spec, (sa, sb), region, extent, (file, eps_band));
             }
-            Ok(None) => {}
-            // Undecided at the run's band as well, only touching joins them.
-            Err(source) => {
-                return Err(match ruling_at(spec, (sa, sb), region, eps_band) {
-                    Err(at_run) => untouched(file, id, at_run),
-                    Ok(_) => ambiguous(id, &source, file),
-                });
+            (Err(_), Err(source)) if !geom_brep::may_cross_on_a_ruling(sa, sb, eps_band) => {
+                return Err(untouched(file, id, source));
             }
+            (Err(source), _) => return Err(ambiguous(id, &source, file)),
         }
     }
     // The section builds on its pose readings' definite signs.
@@ -975,7 +974,7 @@ fn analytic_pair(
 }
 
 /// The ruling a cone and its partner are tangent along, beside the
-/// printed carrier ([`geom_brep::shared_ruling`]).
+/// printed carrier ([`geom_brep::shared_ruling()`]).
 fn ruling_at(
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
@@ -1132,7 +1131,7 @@ fn served_pair(
 /// parallel of a coaxial pair, the section circle two legs of a pipe
 /// share, or the ruling two legs of a bar do. No pair is of two of these
 /// kinds at once ([`geom_brep::shared_section_circle`],
-/// [`geom_brep::shared_ruling`]). A pair the run reads apart
+/// [`geom_brep::shared_ruling()`]). A pair the run reads apart
 /// where the file reads it tangent is one the snap catalogue
 /// (`crate::snap`), run before this, has no construction for.
 fn tangent(
@@ -1224,6 +1223,11 @@ fn tangent(
                     )
                 };
                 return Err(unbuilt(file, id, what, lane));
+            }
+            // Walls that may cross in two rulings this close are joined by
+            // a tolerance that tells the two apart as well as by touching.
+            Err(Err(source)) if geom_brep::may_cross_on_a_ruling(sa, sb, eps_band) => {
+                return Err(escalated(file, id, source));
             }
             Err(Err(source)) => return Err(untouched(file, id, source)),
             Err(Ok(e)) => {

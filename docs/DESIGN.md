@@ -779,8 +779,11 @@ yet:* a staircase of steps each under ε
 (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
 a prism folded just past the band
 (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
-and a pipe whose two bends have nearly equal rings
+a pipe whose two bends have nearly equal rings
 (`work/importgate/a-pipe-of-two-nearly-equal-bends-does-not-re-import.md`),
+and a bar of straight sides bent so, or with a corner or a slant just
+past the band
+(`work/importgate/a-bar-bent-on-nearly-equal-rings-or-with-a-side-or-corner-just-past-the-band-does-not-re-import.md`),
 refuse.
 
 **ε belongs to the document.** A document records the ε it was authored

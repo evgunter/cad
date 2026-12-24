@@ -74,3 +74,7 @@ the ruling, so no Boolean reads it. Hexagons and other polygonal sections,
 sections of lines and arcs, and bends out of plane re-import with their
 volumes at ε 1e-9, 1e-6 and 1e-12
 (`crates/step-import/tests/a_swept_bar_round_trips.rs`).
+
+Bars at the edge of the band still refuse, on two nearly equal rings or
+with a corner or a slant just past it:
+`a-bar-bent-on-nearly-equal-rings-or-with-a-side-or-corner-just-past-the-band-does-not-re-import`.

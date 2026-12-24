@@ -32,6 +32,8 @@ geom_core::decisions! {
         MeridianPlane,
         /// Their rulings in it are one.
         Rulings,
+        /// A cone's apex lies on its partner.
+        ApexOnPartner,
     }
 }
 
@@ -82,6 +84,23 @@ impl<T: Real> Wall<T> {
         }
     }
 
+    /// How far `p` stands off it.
+    fn stand_off(&self, p: Point3<T>) -> T {
+        match self {
+            Self::Plane { origin, normal } => (p - *origin).dot(*normal).abs(),
+            Self::Cylinder { axis, radius } => (axis.distance(p) - *radius).abs(),
+            Self::Cone {
+                apex,
+                axis,
+                sin_cos: (sin, cos),
+            } => {
+                let out = p - *apex;
+                let along = out.dot(*axis);
+                ((out - *axis * along).norm() * *cos - along.abs() * *sin).abs()
+            }
+        }
+    }
+
     /// Its ruling, or its line, in the plane through `through` square to
     /// `m`: of a surface of revolution's two, the one nearer `at`.
     fn ruling(&self, m: Vec3<T>, through: Point3<T>, at: Point3<T>) -> Line<T> {
@@ -123,8 +142,8 @@ impl<T: Real> Wall<T> {
 }
 
 /// **The ruling a cone and a plane, a cylinder or a cone are tangent
-/// along** (module docs), in either order; `Ok(None)` for a pair tangent
-/// along none, and for any pair without a cone, whose rulings are
+/// along** (module docs), the pair in either order; `Ok(None)` where the
+/// reading finds none, and for any pair without a cone, whose rulings are
 /// [`crate::tangent_locus`]'s. So no pair is answered by both.
 ///
 /// Two walls can share two rulings (cones through one apex, their axes
@@ -137,6 +156,13 @@ impl<T: Real> Wall<T> {
 /// (`SharedRulingRead::Rulings`): how far the two walls' rulings stand
 /// apart there, and what the lean of either out of the common meridian
 /// plane turns the wall by.
+///
+/// The sum bounds the walls' gap along the line and can stand far above
+/// it, since the plane is named by directions that a tilt within the band
+/// may turn by much more. So a line given lies on both walls, but walls
+/// that hold one within the band and not exactly can read undecided, or as
+/// holding none, and which of the two can turn on the operands' order
+/// (`work/importgate/walls-that-share-a-ruling-within-eps-read-undecided-or-apart.md`).
 ///
 /// # Errors
 ///
@@ -191,6 +217,32 @@ pub fn shared_ruling<T: Decide>(
         })),
         Sign::Positive | Sign::Negative => Ok(None),
     }
+}
+
+/// **Whether a cone and its partner could cross along a straight line**:
+/// such a line is a ruling of each cone and so runs through its apex,
+/// which lies on the other wall. False for a pair without a cone.
+///
+/// An apex in the band stands off the wall, and a finer band only reads it
+/// further off, so it answers as one that is clear.
+pub fn may_cross_on_a_ruling<T: Decide>(a: &Surface<T>, b: &Surface<T>, band: Band) -> bool {
+    let (Some(one), Some(two)) = (Wall::of(a), Wall::of(b)) else {
+        return false;
+    };
+    let mut apexes = [(&one, &two), (&two, &one)]
+        .into_iter()
+        .filter_map(|(wall, partner)| match wall {
+            Wall::Cone { apex, .. } => Some(partner.stand_off(*apex)),
+            Wall::Plane { .. } | Wall::Cylinder { .. } => None,
+        })
+        .peekable();
+    apexes.peek().is_some()
+        && apexes.all(|off| {
+            matches!(
+                decide(SharedRulingRead::ApexOnPartner, Margin::of(off), band),
+                Ok(Sign::Zero)
+            )
+        })
 }
 
 fn longest<T: Real>(of: [Vec3<T>; 3]) -> Vec3<T> {
@@ -416,5 +468,47 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Walls cross on a straight line only through a cone's apex: a plane
+    /// through it, two cones that share it, and none that stand off it,
+    /// also where they stand off by the band alone.
+    #[test]
+    fn walls_cross_on_a_ruling_through_an_apex_alone() {
+        let one = first();
+        let Surface::Cone { frame: at, .. } = one else {
+            panic!("a cone")
+        };
+        let apex = at.origin() - Point3::origin();
+        let through = |off: f64| Surface::Plane {
+            frame: frame(apex + Vec3::unit_y() * off, Vec3::unit_y()),
+        };
+        let rod = |off: f64| Surface::Cylinder {
+            frame: frame(apex + Vec3::unit_x() * (0.5 + off), Vec3::unit_z()),
+            radius: Radius::fixture(0.5, Tol::witness()),
+        };
+        let next = Surface::Cone {
+            frame: frame(apex, Vec3::unit_z()),
+            half_angle: HalfAngle::fixture(0.3),
+        };
+        let aside = Surface::Cone {
+            frame: frame(apex + Vec3::unit_y() * 0.3, Vec3::unit_z()),
+            half_angle: HalfAngle::fixture(0.3),
+        };
+        let e = 3.0 * band().zero();
+        for (name, other, want) in [
+            ("a plane through it", through(0.0), true),
+            ("a plane 3 ε off it", through(e), false),
+            ("a cylinder through it", rod(0.0), true),
+            ("a cylinder clear of it", rod(0.1), false),
+            ("a cone of one apex", next, true),
+            ("a cone clear of it", aside, false),
+        ] {
+            for (a, b) in [(&one, &other), (&other, &one)] {
+                assert_eq!(may_cross_on_a_ruling(a, b, band()), want, "{name}");
+            }
+        }
+        let flat = through(0.0);
+        assert!(!may_cross_on_a_ruling(&flat, &rod(0.0), band()), "no cone");
     }
 }

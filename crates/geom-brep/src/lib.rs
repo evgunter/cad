@@ -393,7 +393,7 @@ pub use row_contact::{
 pub use section_circle::{SectionCircleRead, shared_section_circle};
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;
-pub use shared_ruling::{SharedRulingRead, shared_ruling};
+pub use shared_ruling::{SharedRulingRead, may_cross_on_a_ruling, shared_ruling};
 pub use shared_run::SharedRunRead;
 pub use shared_run::{
     AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,

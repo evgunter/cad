@@ -9,7 +9,7 @@ use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom_core::{Point2, Point3, RigidMotion, Vec2, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
-use step_import::StepImportError;
+use step_import::{InterpretationRefusal, StepImportError};
 use sweep::{PathLeg, Revolution, RevolveAxis, path_sweep, revolve};
 use topo::{AtRestBody, Body};
 
@@ -593,4 +593,119 @@ fn a_flat_wall_of_a_chart_askew_to_its_ruling_imports() {
     let (text, want) = written(RigidMotion::world(), &section, &legs, off);
     let body = read(&text).unwrap_or_else(|e| panic!("{}", e.render()));
     holds("askew", &body, want);
+}
+
+/// The wedge between a cone about `z`, its apex at the origin, and a plane
+/// through that apex, 1 m high, as a file whose uncertainty is `eps_in`
+/// (m): the two cross in two rulings, and the cone bulges `bulge` (m) off
+/// the plane between them at the wedge's top. With its volume (m³).
+fn wedge(half_angle: f64, bulge: f64, eps_in: f64) -> (String, f64) {
+    let mut t = Text::default();
+    let (h, r) = (1000.0, 1000.0 * half_angle.tan());
+    // Half the angle about `z` between the rulings.
+    let w = 2.0 * (bulge * 1e3 / (2.0 * r * half_angle.cos())).sqrt().asin();
+    let corner = |side: f64| [r * w.cos(), side * r * w.sin(), h];
+    let unit = |[x, y, z]: [f64; 3]| {
+        let n = (x * x + y * y + z * z).sqrt();
+        [x / n, y / n, z / n]
+    };
+    let (o, p, q) = ([0.0; 3], corner(-1.0), corner(1.0));
+    let [vo, vp, vq] = [o, p, q].map(|at| t.vertex(at));
+    let line = t.line(o, unit(p));
+    let op = t.edge(vo, vp, line);
+    let line = t.line(o, unit(q));
+    let oq = t.edge(vo, vq, line);
+    let circle = t.circle([0.0, 0.0, h], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], r);
+    let arc = t.edge(vp, vq, circle);
+    let line = t.line(p, [0.0, 1.0, 0.0]);
+    let chord = t.edge(vp, vq, line);
+    let f = t.frame([0.0, 0.0, h], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let cone = t.add(format!("CONICAL_SURFACE('',#{f},{r:?},{half_angle:?})"));
+    let top = t.add(format!("PLANE('',#{f})"));
+    let f = t.frame(o, unit([-h, 0.0, r * w.cos()]), [0.0, 1.0, 0.0]);
+    let side = t.add(format!("PLANE('',#{f})"));
+    let faces = [
+        t.face(cone, &[(oq, true), (arc, false), (op, false)]),
+        t.face(top, &[(arc, true), (chord, false)]),
+        t.face(side, &[(op, true), (chord, true), (oq, false)]),
+    ];
+    // A third of the cap's area by the height: `(2w − sin 2w)/2` in series.
+    let x = 2.0 * w;
+    let segment = x.powi(3) / 12.0 * (1.0 - x * x / 20.0 + x.powi(4) / 840.0);
+    let eps = format!("1.E{}", (eps_in * 1e3).log10().round());
+    (t.solid(&faces, &eps), r * r * segment * h / 3.0 * 1e-9)
+}
+
+/// **A plane and a cone that cross in two close rulings are joined on
+/// them** where the run tells the two apart, also in a file whose own
+/// uncertainty does not.
+#[test]
+fn a_plane_and_a_cone_that_cross_in_two_close_rulings_import() {
+    let eps = tol().eps();
+    for half_angle in [0.8, 1.4] {
+        for (bulge, eps_in) in [(30.0, 1.0), (100.0, 1.0), (100.0, 1e3), (300.0, 1e3)] {
+            let name = format!("{half_angle} rad, {bulge} ε, in a file of {eps_in} ε");
+            let (text, want) = wedge(half_angle, bulge * eps, eps_in * eps);
+            let body = read(&text).unwrap_or_else(|e| panic!("{name}: {}", e.render()));
+            let got = body
+                .measure(topo::test_support::pinned_resolution::<f64>(tol()))
+                .unwrap_or_else(|e| panic!("{name}: measure: {e:?}"))
+                .enclosure;
+            // The file's digits give so thin a wedge to a few parts in 1e6.
+            assert!(
+                (got.volume - want).abs() <= got.volume_pad + 1e-5 * want,
+                "{name}: volume {} against {want}, pad {}",
+                got.volume,
+                got.volume_pad
+            );
+        }
+    }
+}
+
+/// **Two rulings too close to tell apart refuse with the tolerance that
+/// tells them**, since the walls can be joined by crossing and not by
+/// touching alone: where the file's uncertainty is the run's ε, and where
+/// it is coarser and reads one ruling.
+#[test]
+fn rulings_too_close_to_tell_apart_offer_a_finer_tolerance() {
+    let eps = tol().eps();
+    for eps_in in [1.0, 1e3] {
+        let (text, _) = wedge(0.8, 8.0 * eps, eps_in * eps);
+        let told = match read(&text) {
+            Err(e) => e.render(),
+            Ok(_) => panic!("in a file of {eps_in} ε: imports"),
+        };
+        assert!(
+            told.contains("tolerance") && !told.contains("so they touch along it"),
+            "in a file of {eps_in} ε: {told}"
+        );
+    }
+}
+
+/// **A ruling only the file's band leaves undecided is the file's
+/// ambiguity**: the run reads the walls clearly apart, and a finer ε_in is
+/// what answers.
+#[test]
+fn a_wall_off_its_ruling_by_the_files_own_band_is_the_files_ambiguity() {
+    for (name, section, legs, leg, side) in joints() {
+        let off = Off {
+            leg,
+            side,
+            out: 3e6 * tol().eps(),
+            ..Off::default()
+        };
+        let (text, _) = written(RigidMotion::world(), &section, &legs, off);
+        let eps_in = format!("1.E{}", (tol().eps() * 1e6).log10().round());
+        let stated = "LENGTH_MEASURE(1.E-6)";
+        assert!(text.contains(stated), "{name}: the file states 1.E-6 mm");
+        let text = text.replace(stated, &format!("LENGTH_MEASURE({eps_in})"));
+        match read(&text) {
+            Err(StepImportError::Interpretation {
+                refusal: InterpretationRefusal::Ambiguous { .. },
+                ..
+            }) => {}
+            Err(e) => panic!("{name}: {e:?}"),
+            Ok(_) => panic!("{name}: imports"),
+        }
+    }
 }
