@@ -543,7 +543,7 @@ mod driven {
             }
         }
         assert!(
-            d.shows("in `bench`, not in the world, with Left"),
+            d.shows("in bench, not in the world, with Left"),
             "{}",
             d.dump()
         );

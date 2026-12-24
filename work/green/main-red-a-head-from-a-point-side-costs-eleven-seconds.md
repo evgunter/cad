@@ -2,8 +2,9 @@
 id: main-red-a-head-from-a-point-side-costs-eleven-seconds
 kind: issue
 title: Main red: a head from a point side costs 11 s in the fast set
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P0
 cost: E
 ---
@@ -27,3 +28,10 @@ LATHE's orchestrator.
 The row reads two fans, five rays each, to both sides, at two or three tilts:
 fewer of them in the fast set and the whole table on the slow list would do.
 Which of them guards what is EMBED's to say.
+
+## Closed (2026-12-24): the rows are on the slow list
+
+The 12 s row was put on the slow list on main. The two beside it that are over
+the 0.25 s bar of an edited file, `a_head_from_a_side_that_is_a_point_ends_at_its_leave`
+(0.34 s) and `rows::a_station_past_the_band_is_not_asked_for` (0.29 s), are on it
+now too. PR 10646 mended the two `lint` gates.

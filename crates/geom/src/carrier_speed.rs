@@ -47,9 +47,11 @@ pub fn speed_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<T> {
 /// at `f64` they are the same expressions in round-to-nearest, not a
 /// bound at extreme weights.
 ///
-/// **A reader of one half asks [`speed_inf`] or [`speed_sup`]**: on a
-/// spline each half is a pass over the whole net, taken where the curve
-/// does not hold it yet.
+/// **A reader of one half asks [`speed_inf`] or [`speed_sup`].** On a
+/// spline either half reads every knot span of the net, and the curve holds
+/// what a span reads for both: whichever is asked first pays the cut of
+/// the spans not read yet, and the other none. In a symbolic session
+/// nothing is held, and each half is a cut of its own.
 pub fn speed_range<T: SpanLocate>(carrier: &crate::Curve3<T>) -> (InfSpeed<T>, SupSpeed<T>) {
     Kind::of(carrier).range()
 }
@@ -162,7 +164,7 @@ fn window_inf<T: SpanLocate>(carrier: &crate::Curve3<T>, (m, reach): (T, T)) -> 
         Kind::Conic(c) => {
             InfSpeed::new((c.speed_at(m) - kind.accel_hi() * reach).max(c.speed_lo()))
         }
-        Kind::Nurbs(n) => InfSpeed::new(n.speed_spans().over((m - reach, m + reach)).0),
+        Kind::Nurbs(n) => InfSpeed::new(n.speed_lower_bound_over((m - reach, m + reach))),
         kind => kind.inf(),
     }
 }
@@ -179,7 +181,7 @@ fn window_sup<T: SpanLocate>(carrier: &crate::Curve3<T>, (m, reach): (T, T)) -> 
             minor,
             offset,
         } => SupSpeed::new(crate::spiric_window_rate_bounds((major, minor, offset), m, reach).0),
-        Kind::Nurbs(n) => SupSpeed::new(n.speed_spans().over((m - reach, m + reach)).1),
+        Kind::Nurbs(n) => SupSpeed::new(n.speed_upper_bound_over((m - reach, m + reach))),
         kind => kind.sup(),
     }
 }

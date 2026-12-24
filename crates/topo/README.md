@@ -51,6 +51,8 @@ Each module's header has its own rules and what it does not do yet.
 | Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
+| Where an edge meets the line or circle that two surfaces are tangent along | `tangent_line.rs` |
+| The extent that two faces' touch is read over | `faces_meet.rs` |
 | The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_balls.rs`, `face_reach.rs` |
 | A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies) |
 | A point against a spline face's edges | `spline_trim.rs`, `chain_parity.rs` |
@@ -187,7 +189,9 @@ of touch it is follows from the two cells.
   (CURVED-DESIGN C7). The curve is the edge's own where an edge lies in
   a face, and otherwise comes from the two surfaces, by the closed form
   that the operation used. A record of the touch at each end bounds it,
-  unless it closes. An end with none is `UnrecordedContact`.
+  unless it closes. An end with none is `UnrecordedContact`. *Not yet*:
+  the gate does not ask it of two faces that touch along a line
+  (`work/censusread/a-two-carrier-curve-touch-has-no-bounded-locus.md`).
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside
@@ -203,6 +207,12 @@ of touch it is follows from the two cells.
   by bisection. It is certified to be strictly inside both. Where a face
   is one of the two, `κ_rel` must also be clearly positive. Whether the
   *solids* cross there is read from the faces round it.
+  - **An edge that ends a line touch** has its point on that line. Where
+    a face–face record says that a face the edge bounds touches the other
+    face, and the two surfaces are tangent along a line, the point is
+    where the edge meets the line. Against the surface it would be a
+    double root, which lies in the band. With no such record beside it,
+    it is read against the surface.
 - **A patch** is two faces on one surface, facing opposite ways, whose
   areas definitely overlap. The overlap is exact where both outlines are
   straight lines in the chart, as on a plane, or on a cylinder cut
@@ -603,7 +613,8 @@ promises. Here is how each is checked.
   (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
   and a loop against itself
   (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
-  *Not yet*, off the plane: two cycles that meet so
+  *Not yet*, off the plane: two cycles that meet so, on a spline chart only
+  on a face the region arm exempts (`one_region.rs` lists them)
   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
   and a curved face's loop against itself
   (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
@@ -803,6 +814,17 @@ question that runs out of them refuses as it does at the share, by the
 same name. A caller that sets a larger share is answered at its own. What this gives up: a corner beside an edge shorter than
 about that width refuses on a large face, as does one that needs more
 splits.
+
+**A cell beside what is shared is read as one that holds it.** The proof
+starts from what the two faces share, so a cell that does not reach it can
+only be told apart by distance. Close beside a small angle that distance is
+within the band, however small the cell. So both cells are grown until they
+hold an edge the faces share, or where they share none, a vertex, and read
+again: a proof about the larger pieces is one about the cells in them.
+Whatever growing takes in is read too. *Not yet*: a straight edge on a curved
+face is not grown to, nor is a vertex of one, nor one of two faces that share
+an edge elsewhere
+(`work/embedgate/a-cell-beside-a-shared-vertex-is-grown-to-it-between-two-planes-that-share-no-edge-alone.md`).
 
 **A side is read at the order of contact.** The proof parts two pieces
 by a *separator*: a surface, a plane, or a curve run on past its end.
