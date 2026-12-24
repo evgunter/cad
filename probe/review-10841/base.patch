@@ -1,0 +1,214 @@
+diff --git a/crates/editor-core/Cargo.toml b/crates/editor-core/Cargo.toml
+index 20f0b66cd0..23d454971e 100644
+--- a/crates/editor-core/Cargo.toml
++++ b/crates/editor-core/Cargo.toml
+@@ -191,4 +191,4 @@ geom-core = { path = "../geom-core", features = [
+ # target cost ~1.9 s of codegen+link on the 2-vCPU CI runner.
+ [[test]]
+ name = "all"
+-path = "tests/all.rs"
++path = "tests/rv_only.rs"
+diff --git a/crates/editor-core/tests/revalue_corpus.rs b/crates/editor-core/tests/revalue_corpus.rs
+index 3d54b05a35..bb28415b12 100644
+--- a/crates/editor-core/tests/revalue_corpus.rs
++++ b/crates/editor-core/tests/revalue_corpus.rs
+@@ -1514,3 +1514,139 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
+     assert!(found.flips.is_empty(), "{found:?}");
+     assert!(found.moved > 0, "{found:?}");
+ }
++
++/// **Launders in each shape of scope**, clean and laundered, as the
++/// comparison reports them.
++#[test]
++#[ignore = "review probe"]
++#[allow(clippy::too_many_lines, clippy::disallowed_methods)]
++fn review_shapes() {
++    use geom_core::Real;
++    use geom_core::k_stats::{
++        AttemptEnd, Ended, check_unlogged, detached, read_in_turn, unlogged,
++        unlogged_but_escalations,
++    };
++    use geom_core::predicate::{Band, Margin, Sign};
++    type S = Sym<f64>;
++    let band = Band::new(1.0e-9, 1.0e-8).unwrap();
++    let w = ParamSymbol::new(21);
++    let decide = |name: Asked, m: S| geom_core::k_stats::decide(name, Margin::of(m), band);
++    let ask = |steps: &dyn Fn(), says: Sign| {
++        let _ = read_in_turn(Asked::Plant, [()], |()| {
++            steps();
++            Ok::<_, core::convert::Infallible>(Ok::<Sign, Ended<()>>(says))
++        });
++    };
++    // The margin `x`, or the same laundered.
++    let m = |x: S, bad: bool| if bad { S::from_f64(x.value()) } else { x };
++    type Shape<'a> = (&'static str, Box<dyn Fn(S, bool, bool) + 'a>);
++    let shapes: Vec<Shape<'_>> = vec![
++        ("on the record", Box::new(|x, _, bad| {
++            let _ = decide(Asked::Arm, m(x, bad));
++        })),
++        ("in an unlogged scope", Box::new(|x, _, bad| {
++            unlogged("t", || {
++                let _ = decide(Asked::Arm, m(x, bad));
++            });
++        })),
++        ("in check_unlogged", Box::new(|x, _, bad| {
++            let _ = check_unlogged(Asked::Arm, m(x, bad), band, "t");
++        })),
++        ("in an attempt", Box::new(|x, _, bad| {
++            ask(&|| { let _ = decide(Asked::Arm, m(x, bad)); }, Sign::Positive);
++        })),
++        ("a scope inside an attempt", Box::new(|x, _, bad| {
++            ask(&|| unlogged("t", || { let _ = decide(Asked::Arm, m(x, bad)); }), Sign::Positive);
++        })),
++        ("an attempt inside a scope", Box::new(|x, _, bad| {
++            unlogged("t", || ask(&|| { let _ = decide(Asked::Arm, m(x, bad)); }, Sign::Positive));
++        })),
++        ("an attempt inside an attempt", Box::new(|x, _, bad| {
++            ask(&|| ask(&|| { let _ = decide(Asked::Arm, m(x, bad)); }, Sign::Positive), Sign::Positive);
++        })),
++        ("past a question's first difference", Box::new(|x, moved, bad| {
++            ask(&|| {
++                if moved { let _ = decide(Asked::ReaderExtra, x); }
++                let _ = decide(Asked::Arm, m(x, bad));
++            }, Sign::Positive);
++        })),
++        ("past one, p1's extra step has the constant's bits", Box::new(|x, moved, bad| {
++            ask(&|| {
++                if moved {
++                    let _ = decide(Asked::ReaderExtra, x);
++                    let _ = decide(Asked::Arm, S::from_f64(2.25));
++                }
++                let _ = decide(Asked::Arm, m(x, bad));
++            }, Sign::Positive);
++        })),
++        ("past a turned step", Box::new(|x, _, bad| {
++            ask(&|| {
++                let _ = decide(Asked::ReaderTie, x - S::from_f64(2.25));
++                let _ = decide(Asked::Arm, m(x, bad));
++            }, Sign::Positive);
++        })),
++        ("p1 asks the question once more, first", Box::new(|x, moved, bad| {
++            if moved { ask(&|| { let _ = decide(Asked::Arm, x * x); }, Sign::Positive); }
++            ask(&|| { let _ = decide(Asked::Arm, m(x, bad)); }, Sign::Positive);
++        })),
++        ("p1 asks another question more, first", Box::new(|x, moved, bad| {
++            if moved { unlogged("u", || { let _ = decide(Asked::Arm, x * x); }); }
++            ask(&|| { let _ = decide(Asked::Arm, m(x, bad)); }, Sign::Positive);
++        })),
++        ("a question's answer turns, off a turned step", Box::new(|x, moved, _| {
++            ask(&|| { let _ = decide(Asked::Arm, x - S::from_f64(2.25)); },
++                if moved { Sign::Positive } else { Sign::Negative });
++        })),
++        ("detached and dropped, laundered", Box::new(|x, _, bad| {
++            let _ = detached(|| { let _ = decide(Asked::Arm, m(x, bad)); });
++        })),
++        ("detached and dropped, p1 takes one more", Box::new(|x, moved, _| {
++            let _ = detached(|| { if moved { let _ = decide(Asked::Arm, x); } });
++        })),
++        ("undecided, its escalation forwarded to the record", Box::new(|_, _, _| {
++            unlogged_but_escalations("t", || { let _ = decide(Asked::Arm, S::from_f64(5.0e-9)); }, |()| true);
++        })),
++        ("an attempt answers past an undecided step", Box::new(|_, _, _| {
++            ask(&|| { let _ = decide(Asked::Arm, S::from_f64(5.0e-9)); }, Sign::Positive);
++        })),
++        ("an undecided attempt, then one laundered", Box::new(|x, _, bad| {
++            let _ = read_in_turn(Asked::Plant, [0, 1], |k| {
++                if k == 0 {
++                    let _ = decide(Asked::Split, S::from_f64(5.0e-9));
++                    return Ok::<_, core::convert::Infallible>(Err(Ended { ending: AttemptEnd::Unread, report: () }));
++                }
++                let _ = decide(Asked::Arm, m(x, bad));
++                Ok(Ok(Sign::Positive))
++            });
++        })),
++        ("after a panic caught in a scope", Box::new(|x, _, bad| {
++            let _ = std::panic::catch_unwind(|| unlogged("t", || ask(&|| std::panic::resume_unwind(Box::new(())), Sign::Positive)));
++            let _ = decide(Asked::Arm, m(x, bad));
++        })),
++    ];
++    for (what, shape) in &shapes {
++        for bad in [false, true] {
++            let build = |d: f64| {
++                let x = S::from_f64(2.0) + Sym::param(w, d);
++                record(|| {
++                    let _ = decide(Asked::Doc, x);
++                    shape(x, d > 0.3, bad);
++                    let _ = decide(Asked::DocAfter, x * x);
++                })
++                .1
++            };
++            let p1 = session(|| build(0.5));
++            let said = session(|| {
++                let p0 = build(0.25);
++                compare_decisions(&p0, &p1, Until::End, &|s| (s == w).then_some(0.25), &|s| (s == w).then_some(0.5))
++                    .map_or("PARTED".to_owned(), |f| {
++                        let all = format!("{f:?}");
++                        let unread = all.split("unread: ").nth(1).map_or("-", |u| u.split(',').next().unwrap());
++                        format!("laundered {:?} after_flip {:?} flips {} escalated {} compared {} checks {} unread {unread}",
++                            f.laundered, f.after_flip, f.flips.len(), f.escalated, f.compared, f.checks)
++                    })
++            });
++            println!("SHAPE {what} | {}: {said}", if bad { "LAUNDERED" } else { "clean" });
++        }
++    }
++}
+diff --git a/crates/editor-core/tests/rv_only.rs b/crates/editor-core/tests/rv_only.rs
+new file mode 100644
+index 0000000000..7723619d21
+--- /dev/null
++++ b/crates/editor-core/tests/rv_only.rs
+@@ -0,0 +1,5 @@
++#![allow(dead_code, unused, missing_docs)]
++mod corpus;
++mod fixture;
++#[path = "revalue_corpus.rs"]
++mod revalue_corpus;
+diff --git a/crates/geom-core/src/sym/revalue.rs b/crates/geom-core/src/sym/revalue.rs
+index 8506b0ecbb..0514b516b0 100644
+--- a/crates/geom-core/src/sym/revalue.rs
++++ b/crates/geom-core/src/sym/revalue.rs
+@@ -100,6 +100,36 @@ pub(super) fn truncate(mark: Option<usize>) {
+     }
+ }
+ 
++/// Review probe: `REVIEW_LAUNDER=<predicate>[:<k>]` makes the margins of a
++/// predicate (its `k`th in the recording) the constants they are.
++fn review_launder<T: Real>(node: SymId, value: &T) -> SymId {
++    static SPEC: std::sync::OnceLock<Option<(String, Option<usize>)>> = std::sync::OnceLock::new();
++    let spec = SPEC.get_or_init(|| {
++        let s = std::env::var("REVIEW_LAUNDER").ok()?;
++        Some(match s.rsplit_once('@') {
++            Some((p, k)) => (p.to_owned(), Some(k.parse().ok()?)),
++            None => (s, None),
++        })
++    });
++    let Some((name, at)) = spec else { return node };
++    let here = crate::k_stats::current_predicate();
++    if here.name() != name {
++        return node;
++    }
++    let Some(k) = RECORDER.with(|r| {
++        (r.borrow().as_ref()).map(|v| v.iter().filter(|d| d.predicate == here).count())
++    }) else {
++        return node;
++    };
++    if at.is_some_and(|at| at != k) {
++        return node;
++    }
++    match format!("{value:?}").parse::<f64>() {
++        Ok(v) if !v.is_nan() => crate::Sym::<f64>::from_f64(v).node(),
++        _ => node,
++    }
++}
++
+ /// The hook `Sym`'s decisions call before they decide: one
+ /// thread-local read when no recorder is installed. Returns the
+ /// decision's index for [`settle`].
+@@ -109,6 +139,7 @@ pub(super) fn note<T: Real>(node: SymId, value: T, asks: Asks) -> Option<usize>
+         "a decision after `contradiction::check` in its session: the instrument is asked last, \
+          because its walks are in the session's memos"
+     );
++    let node = review_launder(node, &value);
+     RECORDER.with(|r| {
+         r.borrow_mut().as_mut().map(|v| {
+             v.push(Decision {
