@@ -2330,7 +2330,6 @@ mod tests {
         let expected = [
             "EvaluationOfAnotherDocument",
             "UnknownNode",
-            "UnknownNode",
             "ReadFailed",
             "ReadPoisoned",
             "ReadRefused",
