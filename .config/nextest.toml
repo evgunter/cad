@@ -3224,6 +3224,10 @@ failure-output = "immediate-final"
 # A line read through a composite of degree 1030, past every binomial an
 # `f64` holds (alone, the same run):
 #    0.35 s  step-import recognize_curve::tests::l7_a_refused_locus_composite_refuses_the_line
+# A segment of degree 129 and 254 through a ring, refused for its range, and a
+# box beside its member over every ruling (a hosted run, alone):
+#    0.86 s  geom-brep curve_face::composite::crossing_parameter_rows::a_composite_past_the_range_is_refused_and_never_clear
+#    0.46 s  geom-brep contact::tests::a_box_and_its_member_that_cross_record_alike_over_rulings_and_norms
 # A wedge that holds an apple's sheet, asked whole (a 4-core box, opt 1, eps 1e-9, alone, beside a build):
 #    0.80 s  sweep::all small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded
 #    0.90 s  sweep::all small_turned_parts_are_embedded::a_goblet_cut_to_a_wedge_is_embedded
@@ -3308,6 +3312,7 @@ not (
   (binary_id(topo::all) & (test(=a_spline_walls_volume_holds_at_every_degree::a_degree_13_and_a_degree_21_walls_solids_hold_their_volume) | test(=a_spline_walls_volume_holds_at_every_degree::at_interval_a_degree_13_and_a_degree_21_walls_solids_hold_their_volume))) |
   (binary_id(geom-brep) & test(=props::quad::rational::tests::a_raised_quarter_cylinder_brackets_the_closed_form)) |
   (binary_id(step-import) & test(=recognize_curve::tests::l7_a_refused_locus_composite_refuses_the_line)) |
+  (binary_id(geom-brep) & (test(=curve_face::composite::crossing_parameter_rows::a_composite_past_the_range_is_refused_and_never_clear) | test(=contact::tests::a_box_and_its_member_that_cross_record_alike_over_rulings_and_norms))) |
   (binary_id(topo) & (test(=boolean::reduce::planar_lane_rows::a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand) | test(=boolean::section_cert::cone_pair_search::two_wall_loops_passing_within_a_cell_each_hold_a_witness))) |
   (binary_id(sweep::all) & (test(=straight_lofts_stacked_on_a_shared_rim::a_square_loft_turned_over_unites_with_the_one_below) | test(=straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_almost_smoothly_unite) | test(=straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_at_a_crease_unite) | test(=straight_lofts_stacked_on_a_shared_rim::square_lofts_whose_rims_are_apart_refuse))) |
   (binary_id(topo) & test(=boolean::reduce::crossing_review_a::a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal)) |
