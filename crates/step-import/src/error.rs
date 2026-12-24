@@ -86,6 +86,20 @@ pub(crate) const TANGENCY_READING: SizedDecision = SizedDecision {
     no_size: None,
 };
 
+/// What [`BuildQuestion::Crossing`] asks.
+pub(crate) const CROSSING_SUBJECT: &str =
+    "whether an edge's surfaces cross along the circle that the edge is an arc of";
+
+/// **Whether an edge's surfaces cross along its circle**, read at the run's
+/// band: as [`TANGENCY_READING`], it passes only where they do.
+pub(crate) const CROSSING_READING: SizedDecision = SizedDecision {
+    lever: "move the edge's surfaces so they cross along it",
+    size: "distance",
+    passes: geom_brep::recourse::SizedPass::Zero,
+    side: geom_brep::recourse::RefusedSide::Lever,
+    no_size: None,
+};
+
 /// **Which question a [`StepImportError::BuildEscalated`] could not
 /// decide**, and so how it ends.
 ///
@@ -104,6 +118,9 @@ pub enum BuildQuestion {
     /// Whether the surfaces of an edge the file's band reads tangent
     /// touch along it: only their touching answers it.
     Tangency,
+    /// Whether an edge's surfaces cross along the circle it is an arc of:
+    /// only their crossing there answers it.
+    Crossing,
 }
 
 impl BuildQuestion {
@@ -112,6 +129,7 @@ impl BuildQuestion {
         match self {
             Self::Meeting => (BUILD_SUBJECT, BUILD_READING),
             Self::Tangency => (TANGENCY_SUBJECT, TANGENCY_READING),
+            Self::Crossing => (CROSSING_SUBJECT, CROSSING_READING),
         }
     }
 }
