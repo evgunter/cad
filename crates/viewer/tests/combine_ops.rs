@@ -1135,7 +1135,7 @@ fn a_refused_re_pick_says_the_doors_refusal_and_records_nothing() {
 fn a_re_pick_of_a_plane_declines_a_frames_xy_in_the_doors_words() {
     let aimed = aimed_tools();
     let mut tools = Tools::new();
-    tools.open_repick(repick.clone());
+    tools.open_repick(aimed.repick.clone());
     assert_eq!(
         tools.pick_kinds(),
         viewer::pickindex::PickKinds::FacesOnly,
@@ -3724,8 +3724,8 @@ fn a_tool_closes_on_its_own_committed_edit() {
         (
             ToolKind::Repick,
             SessionOp::Repick {
-                node: repick.node(),
-                slot: repick.slot(),
+                node: aimed.repick.node(),
+                slot: aimed.repick.slot(),
                 pick: viewer::session::Repicked::Plane(viewer::session::ToolPlane::Face(end_cap(
                     RecipeNodeId::new(0, tagged(1)),
                 ))),

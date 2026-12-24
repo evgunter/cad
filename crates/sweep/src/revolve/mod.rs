@@ -1286,7 +1286,6 @@ pub(crate) fn revolve_construction<T: Decide + topo::AtRestPolicy>(
     revolution: Revolution<T>,
     tol: Tol,
 ) -> Result<Revolved<T, Body<T>>, RevolveError> {
-    let swept = Classified::of(profile, axis, revolution, tol)?;
     let Classified {
         frame,
         loops,
@@ -1295,7 +1294,7 @@ pub(crate) fn revolve_construction<T: Decide + topo::AtRestPolicy>(
         reverse,
         full,
         band,
-    } = swept;
+    } = Classified::of(profile, axis, revolution, tol)?;
     if full {
         full::build_full(&frame, &loops, &classes, theta, band, tol)
     } else {
@@ -1308,8 +1307,10 @@ pub(crate) fn revolve_construction<T: Decide + topo::AtRestPolicy>(
 /// caller offering lines to turn about asks this of each, at the cost of
 /// classifying the profile's segments once.
 ///
-/// An `Ok` is not a promise that the turn builds: a dihedral too shallow
-/// to classify, and every operator's own refusal, are the build's.
+/// [`revolve`] builds from these same answers, so a refusal here is its
+/// refusal. An `Ok` is not a promise that the turn builds: a wall whose
+/// surface cannot be made, a dihedral too shallow to classify, and every
+/// operator's own refusal are found by building.
 ///
 /// ```
 /// use geom_core::{Point2, Tol, Vec2};
@@ -1352,7 +1353,7 @@ pub fn revolve_admits<T: Decide>(
         ..
     } = Classified::of(profile, axis, revolution, tol)?;
     if full {
-        full::axis_contact(&frame, &loops[0], &classes[0], band)?;
+        full::axis_contact(&frame, &loops, &classes, band)?;
     }
     Ok(())
 }

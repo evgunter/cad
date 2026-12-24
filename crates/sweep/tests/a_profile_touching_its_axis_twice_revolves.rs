@@ -24,7 +24,9 @@ use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom_brep::EdgeDescription;
 use geom_core::{Point2, Tol, Vec2};
 use profile::{ProfileLoop, RawLoop, SketchPlane};
-use sweep::{Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, revolve};
+use sweep::{
+    Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, revolve, revolve_admits,
+};
 
 /// The U: two feet along the axis, `y ∈ [0, 1]` and `y ∈ [2, 3]`, a
 /// notch `[0, 1] × [1, 2]` between them. `∬ x dA = 6 − ½`.
@@ -272,4 +274,36 @@ fn a_full_turn_of_a_zigzag_refuses_the_pinch() {
         matches!(refused, Some(RevolveError::NonManifoldAxisContact { .. })),
         "{refused:?}"
     );
+}
+
+/// **Asked without building, the answer is the build's**: two
+/// shapes about the line along their feet and one across them, by a
+/// quarter turn and a full one.
+///
+/// *Red if* `revolve_admits` leaves out a refusal the build has for one of
+/// these (the zigzag's pinch at a full turn, the line across), or has one
+/// of its own.
+#[test]
+fn a_line_is_admitted_exactly_where_the_turn_about_it_builds() {
+    let (mut built, mut refused) = (0, 0);
+    for pts in [&U[..], &ZIGZAG[..]] {
+        let profile = validated(vec![polygon(pts)]);
+        for x in [0.0, 1.5] {
+            let axis = RevolveAxis {
+                origin: Point2::new(x, 0.0),
+                dir: Vec2::new(0.0, 1.0),
+            };
+            for turn in [Revolution::Partial(FRAC_PI_2), Revolution::Full] {
+                let asked = revolve_admits(&profile, axis, turn, Tol::witness());
+                let done = revolve(&profile, axis, turn, Tol::witness());
+                match &done {
+                    Ok(_) => built += 1,
+                    Err(_) => refused += 1,
+                }
+                assert_eq!(asked.err(), done.err(), "{pts:?} about x = {x}, {turn:?}");
+            }
+        }
+    }
+    // Both along the feet, less the zigzag's full turn.
+    assert_eq!((built, refused), (3, 5));
 }
