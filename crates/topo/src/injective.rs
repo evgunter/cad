@@ -15968,7 +15968,9 @@ impl OverGraph {
 }
 
 /// How many halvings [`leaves_line`] gives a piece of the other edge it
-/// cannot yet tell.
+/// cannot yet tell. **A cap that only withholds a certificate**: a piece not
+/// told by then leaves its pair to be split, so the walk's own floor and
+/// budgets say why a pair refuses. Its one floor is the `f64` grid.
 const LEAVES: u32 = 24;
 
 /// **A corner of a cell's boundary**: its two walls meeting at `vertex`,

@@ -617,30 +617,58 @@ a refusal or a value that other readers share. They are left for unit 6.
   - `curve_face/line_patch.rs`, `CELL_DEPTH` with the extent, both
     `Unsettled::Floor`, though `Unsettled::Exhausted` exists;
   - `chart_singularity.rs`, `SAMPLED_DEPTH` with the resolved length, both
-    "unclear";
-  - `topo/chain_parity.rs`, `PIECE_DEPTH` with the box, both `Within` where the
-    piece meets the point.
-- **One `None`, `false` or undecided for both:** `topo/spline_region.rs`
-  (`CELL_DEPTH`), `topo/injective.rs` (`LEAVES`, twice),
-  `topo/cell_region.rs` (`NEAR_CUTS` with a step that cannot be taken),
-  `topo/cover/stretches.rs` (`area_sense`: `STRETCHES`, with no width left),
-  `contact.rs` (`DEPTH`, `READS`), `sweep/blend/reach.rs` (`CELL_BUDGET`,
+    "unclear".
+- **One `None`, `false` or undecided for both:** `contact.rs` (`DEPTH`, `READS`), `sweep/blend/reach.rs` (`CELL_BUDGET`,
   `EDGE_PIECES`, three times).
 - **An enclosure is answered with at either stop**, so a refusal made from it
   later cannot tell: `pcurve_cache.rs`'s touch rounds (`TOUCH_ROUNDS`,
   `TOUCH_WORK`), `pcurve_cache/speed.rs` (`HALVING_DEPTH`, `PART_RESTRICTIONS`),
   and `line_patch.rs`'s `narrowed`.
 - **A budget under a floor's name:** `editor-core` `range.rs`'s `Unproven::Floor`
-  can hold a `Depth` budget, and `topo`'s clearance docs call their depth budget
-  a depth floor.
-- **A spent budget told as at the band:** the clearance's bracket
-  (`least_distance`) reads an exhausted depth as a stall, and ends as
-  `BandGap`. An injectivity pair at its depth budget is `Uncertified`. Mending
-  either can move a verdict, so neither is a change of words.
-- **One edge's certificate and one arc's reading:** `geom-brep`'s
+  can hold a `Depth` budget.
+- **One edge's certificate:** `geom-brep`'s
   `edge_wedge.rs` (`SPAN_HALVINGS` or the walk's `SPAN_STATIONS`, both told as
-  the rung's margin, in the band), and `topo/spline_arc.rs`'s `short_of_as`
-  (`MAX_DEPTH` with an end that is not short, both `false`).
+  the rung's margin, in the band).
 - **A spent count told as a broken reading:** `SsiError::CellBudget` under a
   pair's whole reading is `SectionError::Unaccounted`, which aborts
   (`pair_section.rs`, `whole_reading_refused`).
+
+## Units 5 and 6: `topo` (part T, 2026-12-24)
+
+No verdict moves. The bracket's two readings and the pair's refuse as they
+did, and only the refusal's word or payload is another.
+
+| Site | The floor | The cap | What is said now |
+|---|---|---|---|
+| `chain_parity.rs`, `PIECE_DEPTH` and a walk's visits | `ChainSideStop::Within`: a piece in the band of the point that no halving parts from it (`parts_no_finer`) | `ChainSideStop::Work`, with the token of the halvings, the pieces or the copies | the floor is asked first at both bounds. A piece within ε of the point that did not touch it was told as work that ran out, and is `Within`; a piece at `PIECE_DEPTH` still wider than the band was `Within`, and is `Work` |
+| `clearance.rs`, `least_distance` | `BandGap`: a pair on the `f64` grid, or a bracket that stalled with no budget holding it | `BracketBudget`, at a `BracketBudget::Pairs` or `BracketBudget::Depth` | a bracket that stalls with its lower end held by a pair at the depth budget was `BandGap`, and names the depth. One that spent its pairs over a pair on the grid was the budget's, and is `BandGap` |
+| `injective.rs`, a pair the certificate does not discharge | `Uncertified`, `spent: None` | `Uncertified`, `spent: Some(CellBudget::Depth)` | the refusal carries the depth budget where that stopped it |
+| `spline_region.rs`, `CELL_DEPTH` and `CELL_VISITS` | a cell within half of ε | the depth, the visits | as it was, one `None`: below |
+| `injective.rs`, `LEAVES` (`copy_misses`, `walk_from_vertex`) | the `f64` grid | 24 halvings | withholds a certificate, and the pair is split: its own stop is said |
+| `cell_region.rs`, `NEAR_CUTS` | a step that cannot be taken | 64 cuts | withholds, and the cells are read: their own stop is said |
+| `cover/stretches.rs`, `STRETCHES` | no width left | 512 stretches | an enclosure at either, which no refusal quotes |
+| `spline_arc.rs`, `short_of_as` | an end that is not short | `MAX_DEPTH`, past the `f64` grid, and the piece budget | `false`, "it may run there", which claims nothing |
+
+- **`parts_no_finer` may miss a floor.** It asks the piece in hand alone, and
+  not the ones still to read. So `Work` means that the bound ran out and
+  nothing it had read showed that more would be in vain. It costs one pair of
+  halves, once, on a walk that stops.
+- **A stop still yields to a step in band.** `stopped()` reports a pending step
+  before either stop, as it did: changing that changes the records.
+- **`Trim::copies` keeps the first copy's stop.** Where one copy stops at its
+  floor and another at its cap, more work on the second could read in, so the
+  cap should win. `spline_trim.rs` was another lane's (PR 10817).
+- **`spline_region.rs` needs a design.** Its unsettled reading reaches the
+  Boolean as `CurvedPlacement::Trim(None)`, which about sixteen consumers read.
+  Some go on past it (`boolean/slit.rs`'s `spline_floor` answers `Ok(None)`), so
+  a spent cap told ahead of a step in band would move an answer.
+- **`CellFloor` can be claimed after a cap that withheld.** A pair at the
+  `f64` grid is told as `CellFloor::Cell`, "no budget moves it", where `LEAVES`
+  may have been what kept its certificate, and `CellFloor::Run` likewise after
+  `NEAR_CUTS` or `FEET_BUDGET`. No body is known.
+- **`CUSP_DEPTH` is told as the cusp**, `spent: None`: normals opposed at the
+  edge read so at every depth. A deeper dial could find a violation beside the
+  cusp first, and no word says so. And a pair that `keep_below` holds from unit
+  4 keeps the depth's refusal.
+- **The tests' docs in `sweep` still say "depth floor"** for the depth budget,
+  in about fifteen files.
