@@ -917,32 +917,46 @@ fn a_pocket_among_many_edges_is_found() {
     );
 }
 
+/// A circle of 1.25 ε cut in twelve, each arc short of its vertices by a
+/// share of ε, with a narrow spike whose length keeps the area from
+/// answering. The arcs alone are seen under less than half a turn from the
+/// centre.
+fn twelve_short_arcs(e: f64) -> Loop {
+    let step = core::f64::consts::TAU / 12.0;
+    let r = 1.25 * e;
+    let circle = Curve3::circle(
+        at3([0.0, 0.0]),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(r),
+        Vec3::unit_x(),
+    );
+    let on = |t: f64| [r * t.cos(), r * t.sin()];
+    let mut run = vec![(on(0.0), None), ([100.0 * e, 0.0], None)];
+    run.extend((0..12).map(|k| {
+        let t = f64::from(k) * step;
+        let corner = on(if k == 0 { 0.05 } else { t });
+        let span = (t + 0.3 * step, t + 0.7 * step);
+        (corner, Some((circle.clone(), span, true)))
+    }));
+    Loop(run)
+}
+
 /// **A curved edge runs from vertex to vertex, whatever its carrier's ends
-/// are off them**: a circle of 1.25 ε cut in twelve, each arc short of its
-/// vertices by a share of ε, with a narrow spike whose length keeps the
-/// area from answering. The arcs alone are seen under less than half a turn
-/// from the centre.
+/// are off them** ([`twelve_short_arcs`]), read one way round at `f64`.
 #[test]
 fn a_curved_edge_is_joined_to_its_vertices() {
     for e in EPS {
-        let step = core::f64::consts::TAU / 12.0;
-        let r = 1.25 * e;
-        let circle = Curve3::circle(
-            at3([0.0, 0.0]),
-            Vec3::unit_z(),
-            geom_core::Size::fixture(r),
-            Vec3::unit_x(),
-        );
-        let on = |t: f64| [r * t.cos(), r * t.sin()];
-        let mut run = vec![(on(0.0), None), ([100.0 * e, 0.0], None)];
-        run.extend((0..12).map(|k| {
-            let t = f64::from(k) * step;
-            let corner = on(if k == 0 { 0.05 } else { t });
-            let span = (t + 0.3 * step, t + 0.7 * step);
-            (corner, Some((circle.clone(), span, true)))
-        }));
-        let shape = Loop(run);
-        for (got, want) in answers(&shape, band(e)) {
+        let got = twelve_short_arcs(e).read(1.0, band(e));
+        let want = LoopWinding::Wound(Ok(NonzeroSign::Positive));
+        assert_eq!(got, want, "ε {e:e}");
+    }
+}
+
+/// [`a_curved_edge_is_joined_to_its_vertices`] in every way of [`answers`].
+#[test]
+fn a_curved_edge_is_joined_to_its_vertices_every_way_round() {
+    for e in EPS {
+        for (got, want) in answers(&twelve_short_arcs(e), band(e)) {
             assert_eq!(got, LoopWinding::Wound(Ok(want)), "ε {e:e}");
         }
     }
