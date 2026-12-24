@@ -76,9 +76,9 @@ fn certify(kind: Kind, carrier: &NurbsCurve3<f64>) -> Result<(), CertifyError> {
                 surface: wall,
                 image: Some(Pcurve::General(Arc::new(
                     NurbsCurve2::new(
-                        carrier.knots_f64_interim().clone(),
+                        carrier.knot_values().clone(),
                         carrier.control().iter().map(share).collect(),
-                        carrier.weights_f64_interim().to_vec(),
+                        carrier.weights().to_vec(),
                     )
                     .unwrap(),
                 ))),

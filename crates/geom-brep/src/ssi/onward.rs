@@ -37,8 +37,8 @@
 
 use geom::NurbsCurve2;
 use geom_core::interval::certification::Certification;
-use geom_core::spline::{KnotVector, restrict_segment};
-use geom_core::{Bounds as _, CertifiedBounds, Ends, Interval, Real as _};
+use geom_core::spline::{Knots, restrict_segment};
+use geom_core::{Bounds as _, CertifiedBounds, Ends, Interval};
 
 use crate::descent::Work;
 
@@ -52,14 +52,18 @@ pub(crate) struct Channels<const N: usize> {
 }
 
 impl<const N: usize> Channels<N> {
-    /// The spans of the curve of `coords` and `weights` on `kv`. `None`
-    /// where a row does not read.
-    pub(crate) fn of(
-        kv: &KnotVector,
+    /// The spans of the curve of `coords` and `weights` on `knots`. `None`
+    /// where a knot is no point, or a row does not read.
+    pub(crate) fn of<T: CertifiedBounds>(
+        knots: &Knots<T>,
         coords: &[Vec<Interval>],
-        weights: &[f64],
+        weights: &[T],
     ) -> Option<Vec<Self>> {
-        let weights: Vec<Interval> = weights.iter().map(|w| point(*w)).collect();
+        if !knots.is_point() {
+            return None;
+        }
+        let held: Vec<Interval> = lifted(knots.values());
+        let weights = lifted(weights);
         let homogeneous: [Vec<Interval>; N] = coords
             .iter()
             .map(|c| c.iter().zip(&weights).map(|(x, w)| *x * *w).collect())
@@ -67,19 +71,21 @@ impl<const N: usize> Channels<N> {
             .try_into()
             .ok()?;
         let mut out = Vec::new();
-        for index in kv.first_span()..=kv.last_span() {
+        let structure = knots.structure();
+        for index in structure.first_span()..=structure.last_span() {
             // An empty span has no window, and no stretch to read.
-            if kv.with_coeffs(&weights)?.span(index).is_none() {
+            let Some(span) = knots.span(index).map(geom_core::spline::KnotSpan::span) else {
                 continue;
-            }
-            let span = (kv.knots()[index], kv.knots()[index + 1]);
+            };
+            let held_ends = (held[index], held[index + 1]);
+            let ends = (held_ends.0.ends()?.point()?, held_ends.1.ends()?.point()?);
             let row = |channel: &[Interval]| {
-                let window = kv.with_coeffs(channel)?.span(index)?;
-                window.restrict((point(span.0), point(span.1))).ok()
+                let window = span.with_window(channel.get(span.window())?)?;
+                window.restrict(held_ends).ok()
             };
             let rows: Option<Vec<_>> = homogeneous.iter().map(|c| row(c)).collect();
             out.push(Self {
-                span,
+                span: ends,
                 homogeneous: rows?.try_into().ok()?,
                 weights: row(&weights)?,
             });
@@ -128,7 +134,15 @@ impl<const N: usize> Channels<N> {
     }
 }
 
-fn point(x: f64) -> Interval {
+/// `values` as certified enclosures.
+fn lifted<T: CertifiedBounds>(values: &[T]) -> Vec<Interval> {
+    values
+        .iter()
+        .map(|x| Interval::from_certified(*x))
+        .collect()
+}
+
+pub(crate) fn point(x: f64) -> Interval {
     <Interval as Certification>::point(x)
 }
 
@@ -156,13 +170,20 @@ pub(crate) fn middle(x: Interval) -> f64 {
 pub(crate) fn state_spans<T: CertifiedBounds>(
     (pa, pb): (&NurbsCurve2<T>, &NurbsCurve2<T>),
 ) -> Option<Vec<Channels<4>>> {
-    let (knots, weights) = (pa.knots_f64_interim(), pa.weights_f64_interim());
-    if knots.knots() != pb.knots_f64_interim().knots() || weights != pb.weights_f64_interim() {
+    let same = |a: &[T], b: &[T]| {
+        a.len() == b.len()
+            && a.iter()
+                .zip(b)
+                .all(|(a, b)| a.ends().is_some() && a.ends() == b.ends())
+    };
+    if !same(pa.knot_values().values(), pb.knot_values().values())
+        || !same(pa.weights(), pb.weights())
+    {
         return None;
     }
     let mut coords = pa.certified_coords();
     coords.extend(pb.certified_coords());
-    Channels::of(knots, &coords, weights)
+    Channels::of(pa.knot_values(), &coords, pa.weights())
 }
 
 /// The parts of `spans` over `stretch`, in order, each with its span.
@@ -470,12 +491,12 @@ impl Behind {
         let g = s.along(&heading.axis, part)?;
         let metres = |fall: f64| high(point(fall) / point(heading.cosine));
         // The fall between any value and a later one, and to the last.
-        let mut top = *g.first()?;
+        let mut top = high(*g.first()?);
         let (mut fall, mut to_last) = (0.0f64, 0.0f64);
         for v in &g[1..] {
-            to_last = high(top - *v).max(0.0);
+            to_last = high(point(top) - *v).max(0.0);
             fall = fall.max(to_last);
-            top = top.max(*v);
+            top = top.max(high(*v));
         }
         let net = low(*g.last()? - *g.first()?);
         let start = if net >= 0.0 {

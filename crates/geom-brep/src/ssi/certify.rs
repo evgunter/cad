@@ -3126,7 +3126,6 @@ fn chart_runs_once<T: Decide + Bounds + CertifiedEnclosure>(
     (pad, nodes, layout): ((f64, f64), NodeHalves, ChartLayout),
     (eps, radius): (f64, f64),
 ) -> Result<(), Shortfall> {
-    use geom_core::interval::certification::Certification;
     let unread = Shortfall::TurnsBack { by: None };
     let hulls = span_hulls(pcurve).ok_or(unread)?;
     let windows = chart_tube_over(pcurve, &hulls, pad, nodes, layout).ok_or(unread)?;
@@ -3154,9 +3153,9 @@ fn chart_runs_once<T: Decide + Bounds + CertifiedEnclosure>(
     let senses =
         arcs.map(|(_, rect, (x, y))| super::enclose::chart_transverse(boxes, phi, *rect, (-y, *x)));
     let spans = super::onward::Channels::<2>::of(
-        pcurve.knots_f64_interim(),
+        pcurve.knot_values(),
         &pcurve.certified_coords(),
-        pcurve.weights_f64_interim(),
+        pcurve.weights(),
     )
     .ok_or(unread)?;
     let mut work = Work::new(COVER_FLOOR);
@@ -3165,7 +3164,7 @@ fn chart_runs_once<T: Decide + Bounds + CertifiedEnclosure>(
             // A node's window is read along its neighbour's direction.
             let beside = if k == 0 { 1.min(last) } else { k - 1 };
             let (x, y) = if w.node { links[beside].2 } else { *own };
-            let axis = [x, y].map(<Interval as Certification>::point);
+            let axis = [x, y].map(super::onward::point);
             super::onward::never_falls(&spans, &axis, w.ends, &mut work)
         })
     {
@@ -3186,7 +3185,6 @@ fn pair_runs_once<T: Decide + Bounds + CertifiedEnclosure>(
     (eps, radius): (f64, f64),
 ) -> Result<(), Shortfall> {
     use super::four::{PairBoxes, graph_margin, scaled_unit};
-    use geom_core::interval::certification::Certification;
     let unread = Shortfall::TurnsBack { by: None };
     let (sa, sb) = (na.speeds(), nb.speeds());
     let speeds = [sa.u.get(), sa.v.get(), sb.u.get(), sb.v.get()];
@@ -3226,8 +3224,9 @@ fn pair_runs_once<T: Decide + Bounds + CertifiedEnclosure>(
             links.iter().all(|(_, ends, e)| {
                 // The axis is in metres, each coordinate times its chart's
                 // speed.
-                let axis: [Interval; 4] =
-                    core::array::from_fn(|k| Interval::point(e[k]) * Interval::point(speeds[k]));
+                let axis: [Interval; 4] = core::array::from_fn(|k| {
+                    super::onward::point(e[k]) * super::onward::point(speeds[k])
+                });
                 super::onward::never_falls(&spans, &axis, *ends, &mut work)
             })
         })

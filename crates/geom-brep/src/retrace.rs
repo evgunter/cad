@@ -41,7 +41,7 @@ use geom_core::interval::{dot, norm_sq};
 use geom_core::{Band, CertifiedBounds, Interval};
 
 use crate::descent::Work;
-use crate::ssi::onward::{Channels, high, low, middle};
+use crate::ssi::onward::{Channels, high, low, middle, point};
 
 /// How a carrier's two ends are read against each other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,8 +70,6 @@ const HALVINGS: usize = 1 << 12;
 /// # Errors
 ///
 /// As above.
-// bounds: lane-split — M7-8's 2026-09-02 amendment, the lane split as a BOUND: the lane's reading
-// of how a carrier runs, over its enclosed net
 pub(crate) fn comes_back<T: CertifiedBounds>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -92,28 +90,18 @@ pub(crate) fn comes_back<T: CertifiedBounds>(
         start: window.0,
         end: window.1,
         ends,
-        reach: 2.0 * band.zero(),
+        beside: 2.0 * band.zero(),
         eps: band.zero(),
     };
     run.read(window)
 }
 
 /// The spans of `net`. `None` where a row does not read.
-// bounds: lane-split — M7-8's 2026-09-02 amendment, the lane split as a BOUND: a carrier's
-// enclosed net, read into its Bernstein rows
 pub(crate) fn net_spans<T: CertifiedBounds>(net: &NurbsCurve3<T>) -> Option<Vec<Channels<3>>> {
-    Channels::of(
-        net.knots_f64_interim(),
-        &net.certified_coords(),
-        net.weights_f64_interim(),
-    )
+    Channels::of(net.knot_values(), &net.certified_coords(), net.weights())
 }
 
 type Point = [Interval; 3];
-
-fn point(x: f64) -> Interval {
-    <Interval as Certification>::point(x)
-}
 
 fn less(a: &Point, b: &Point) -> Point {
     core::array::from_fn(|k| a[k] - b[k])
@@ -195,7 +183,7 @@ struct Run<'a> {
     end: f64,
     ends: Ends,
     /// How far apart two points that stand for one can be.
-    reach: f64,
+    beside: f64,
     eps: f64,
 }
 
@@ -258,7 +246,7 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// Whether `q` stands farther from `p` than the reach across `p`'s
+    /// Whether `q` stands farther from `p` than two points that stand for one can be, across `p`'s
     /// run: read square to its chord, where two legs side by side have no
     /// width, toward the middle of `q`.
     fn clear(&self, p: &[Point], q: &[Point]) -> bool {
@@ -278,7 +266,7 @@ impl Run<'_> {
         // so its own length is divided out.
         let d = across.map(|c| point(c / length));
         let gap = point(along(q, &d).0) - point(along(p, &d).1);
-        low(gap / Certification::sqrt(norm_sq(&d))) > self.reach
+        low(gap / Certification::sqrt(norm_sq(&d))) > self.beside
     }
 
     /// The reading of the later stretch `q` against the earlier `p`: what
@@ -292,7 +280,7 @@ impl Run<'_> {
         let (ps, qs) = (self.points(p)?, self.points(q)?);
         let (ph, qh) = (hull(&ps), hull(&qs));
         let between = Certification::sqrt(norm_sq(&less(&qh, &ph)));
-        if low(between) > self.reach || self.clear(&ps, &qs) {
+        if low(between) > self.beside || self.clear(&ps, &qs) {
             return Ok(Vec::new());
         }
         let whole = self.points((p.0, q.1))?;
@@ -388,7 +376,7 @@ impl Run<'_> {
             }
         }
         let there = self.at(near)?;
-        if high(Certification::sqrt(norm_sq(&less(&there, &here)))) > self.reach {
+        if high(Certification::sqrt(norm_sq(&less(&there, &here)))) > self.beside {
             return Ok(None);
         }
         let reached = self.reached(s, near)?;

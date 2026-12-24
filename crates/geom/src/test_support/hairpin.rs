@@ -121,16 +121,13 @@ pub fn hairpin(
 /// net is no spline.
 #[must_use]
 pub fn folded(curve: &NurbsCurve3<f64>, at: f64, half: f64) -> NurbsCurve3<f64> {
-    let (knots, points) = (curve.knots_f64_interim(), curve.control());
+    let (knots, points) = (curve.knot_values(), curve.control());
     let p = knots.degree();
     assert!(points.len() == p + 1, "one span");
-    assert!(
-        curve.weights_f64_interim().iter().all(|w| *w == 1.0),
-        "a polynomial"
-    );
+    assert!(curve.weights().iter().all(|w| *w == 1.0), "a polynomial");
     // The cubic's Bernstein values, from its values a, b, c in
     // `a t³ + b t² + c t`, scaled to end at one.
-    let unscaled = (1.0 / 3.0, -at, at * at - half * half);
+    let unscaled = (1.0 / 3.0, -at, at.powi(2) - half.powi(2));
     let scale = 1.0 / (unscaled.0 + unscaled.1 + unscaled.2);
     let (b, c) = (unscaled.1 * scale, unscaled.2 * scale);
     let share = vec![0.0, c / 3.0, (2.0 * c + b) / 3.0, 1.0];
@@ -247,7 +244,7 @@ pub fn flat_and_bowl() -> [NurbsSurface<f64>; 2] {
             };
             knots
         };
-        let Ok(patch) = NurbsSurface::new(run(), run(), net.collect(), vec![1.0; n * n]) else {
+        let Ok(patch) = NurbsSurface::new(run(), run(), net.collect(), vec![1.0; n.pow(2)]) else {
             unreachable!("one weight a point, and a point a basis function")
         };
         patch

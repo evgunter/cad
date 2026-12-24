@@ -290,9 +290,9 @@ fn a_carrier_runs_no_second_turn_wide_of_the_first() {
             Point3::new(p.x * grown, p.y * grown, p.z)
         };
         NurbsCurve3::new(
-            c.knots_f64_interim().clone(),
+            c.knot_values().clone(),
             c.control().iter().enumerate().map(wide).collect(),
-            c.weights_f64_interim().to_vec(),
+            c.weights().to_vec(),
         )
         .unwrap()
     };
