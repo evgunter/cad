@@ -257,6 +257,23 @@ fn read_capped<T: Decide>(
     let Some(trim) = Trim::of(body, face, chart, &near, caps.pieces, band) else {
         return Reading::Unsettled(None);
     };
+    // PROTOTYPE: a screw's foot is known, not walked to: its row is the
+    // point's height, its column the flat section's nearest. One foot
+    // alone, for a section that does not meet itself.
+    if let Some((u, v)) = on_chart.screw().filter(|_| one_loop).and_then(|_| screw_foot(&on_chart, q.map(Real::without_tangent))) {
+        let at = on_chart.eval_at(u, v);
+        if let Ok(geom_core::Decided { sign: Sign::Zero, margin }) = decide_reported(
+            SPLINE_REGION_CARRIER,
+            Margin::of((at - q.map(Real::without_tangent)).norm()),
+            band,
+        ) {
+            match trim.place(&near, Rect::point(u, v), band) {
+                Side::In => return Reading::In(Foot { uv: (u, v), margin }),
+                Side::Out => return Reading::Out,
+                Side::Near(_) => {}
+            }
+        }
+    }
     carrier_walk(
         &on_chart,
         &near,
@@ -309,6 +326,41 @@ fn screw_floor<T: Decide<Value = T>>(chart: &NurbsSurface<T>, q: Point3<T>) -> O
         }
     }
     Some(past.max((best - turn - k.err).max(0.0) / (1.0 + (k.rate * r).powi(2)).sqrt()))
+}
+
+/// PROTOTYPE. The chart point of a screw nearest `q` at `q`'s own height.
+fn screw_foot<T: Decide<Value = T>>(chart: &NurbsSurface<T>, q: Point3<T>) -> Option<(f64, f64)> {
+    let k = chart.screw()?;
+    let (d0, d1) = chart.knots_v_f64_interim().domain();
+    let v = k.param((d0, d1), q.z.point_value()?).clamp(d0, d1);
+    let far = |u: f64| (chart.eval_at(u, v) - q).norm().point_value();
+    let ku = chart.knots_u_f64_interim();
+    let mut best = (f64::INFINITY, 0.0, 0.0);
+    for w in ku.knots().windows(2).filter(|w| w[0] < w[1]) {
+        for i in 0..8 {
+            let at = |i: f64| w[0] + (w[1] - w[0]) * i / 8.0;
+            let d = far(at(f64::from(i) + 0.5))?;
+            if d < best.0 {
+                best = (d, at(f64::from(i)), at(f64::from(i) + 1.0));
+            }
+        }
+    }
+    // Gauss-Newton on the row, from the nearest piece's middle.
+    let (u0, u1) = ku.domain();
+    let mut u = 0.5 * (best.1 + best.2);
+    let h = 1e-6 * (u1 - u0);
+    for _ in 0..20 {
+        let (a, b) = ((u - h).max(u0), (u + h).min(u1));
+        let s = (chart.eval_at(b, v) - chart.eval_at(a, v)) / T::from_f64(b - a);
+        let r = q - chart.eval_at(u, v);
+        let step = s.dot(r).point_value()? / s.dot(s).point_value()?;
+        let next = (u + step).clamp(u0, u1);
+        if (next - u).abs() <= 1e-15 * (u1 - u0) {
+            break;
+        }
+        u = next;
+    }
+    Some((u, v))
 }
 
 /// **The carrier walk of [`read_capped`]** over the chart's `cells`,

@@ -1306,6 +1306,42 @@ pub(crate) fn window_normal_turn(
             let meets = |u: (f64, f64), v: (f64, f64)| {
                 u.0 <= u_hi && u.1 >= u_lo && v.0 <= v_hi && v.1 >= v_lo
             };
+            if screw.is_some() {
+                // A screw's one span, kept for every thread.
+                type Read = Option<std::sync::Arc<Vec<((f64, f64), f64, f64, f64)>>>;
+                type Held = std::collections::HashMap<(Vec<u64>, CellResolution, (usize, usize)), Read>;
+                static KEPT: std::sync::Mutex<Option<Held>> = std::sync::Mutex::new(None);
+                let (mut bend, mut s_u, mut s_v) = (0.0, 0.0, 0.0);
+                for &(at, ..) in span_cells.iter().filter(|&&(_, u, v)| meets(u, v)) {
+                    let key = (chart.clone(), resolution, at);
+                    let held = KEPT.lock().ok()?.get_or_insert_default().get(&key).cloned();
+                    let read = held.unwrap_or_else(|| {
+                        let read: Read = span_cell_cells(net, &chart, resolution, at).and_then(|cells| {
+                            cells
+                                .iter()
+                                .map(|c| {
+                                    let (lo, hi) = cell_curvature(c)?;
+                                    Some((c.u, max_bound(-lo, hi), c.s_u_sup, c.s_v_sup))
+                                })
+                                .collect::<Option<Vec<_>>>()
+                                .map(std::sync::Arc::new)
+                        });
+                        if let Ok(mut m) = KEPT.lock() {
+                            m.get_or_insert_default().insert(key, read.clone());
+                        }
+                        read
+                    })?;
+                    for &(_, b, x, y) in read.iter().filter(|c| c.0.0 <= u_hi && c.0.1 >= u_lo) {
+                        bend = max_bound(bend, b);
+                        s_u = max_bound(s_u, x);
+                        s_v = max_bound(s_v, y);
+                    }
+                }
+                let widths = [up(point(u_hi) - point(u_lo)), up(point(v_hi) - point(v_lo))];
+                let path = up(point(s_u) * point(widths[0]) + point(s_v) * point(widths[1]));
+                let turn = up(point(bend) * point(path));
+                return turn.is_finite().then_some(turn);
+            }
             let mut cells = Vec::new();
             for &(at, ..) in span_cells.iter().filter(|&&(_, u, v)| meets(u, v)) {
                 cells.push(span_cell_cells(net, &chart, resolution, at)?);
