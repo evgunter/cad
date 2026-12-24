@@ -8,16 +8,16 @@
 # the box's brackets (`crates/geom-core/src/sym/read.rs`). A decision at
 # `Sym<T>` is `Decide::sign_within` or `Decide::hull_bound_within`, whose
 # one body is `Sym::decide_sign`: it reads the value's own sign, the
-# identity test, and then the door (a bound, the door's first method
-# before the identity test).
+# identity test, and then the door (a bound in its own order:
+# `Decide::hull_bound_within`).
 #
 # WHAT IT COMPARES THE TREE AGAINST (`scripts/gates/README.md`, "What a
 # census compares the tree against"): no copy of the tree. Each hazard
 # site carries its decision where it is written.
 #
 #  1. A SIGN READ INSIDE THE TIER. Every production `sign_within` or
-#     `hull_bound_within` in geom-core's `sym.rs` and `sym/` (a call, a method path, any token
-#     but a definition; `#[cfg(test)]` code and the test-only modules a
+#     `hull_bound_within` in geom-core's `sym.rs` and `sym/` (a call, a
+#     method path, any token but a definition; `#[cfg(test)]` code and the test-only modules a
 #     `#[cfg(test)] #[path = ...]` includes are not production) carries
 #     `// read-door: <class> — <why>` on its line or on the comment lines
 #     just above it. The classes: `value` (the value's own reading, asked
@@ -224,6 +224,10 @@ plant_new_sign_read() {
   printf 'fn elsewhere() { let s = self.own_number().sign_within(band); }\n' > "$1/$SYM_DIR/point.rs"
 }
 
+plant_new_bound_read() {
+  printf 'fn elsewhere() { let s = self.own_number().hull_bound_within(band); }\n' > "$1/$SYM_DIR/point.rs"
+}
+
 plant_a_path_read() {
   printf 'fn elsewhere() { let f = <T as Decide>::sign_within; f(m, band) }\n' > "$1/$SYM_DIR/point.rs"
 }
@@ -260,6 +264,7 @@ gate_selftest() {
   local want="a decision of a box value is not held to the read door"
   gate_selftest_clean
   gate_selftest_case "$want" plant_new_sign_read
+  gate_selftest_case "$want" plant_new_bound_read
   gate_selftest_case "$want" plant_a_path_read
   gate_selftest_case "$want" plant_unknown_class
   gate_selftest_case "$want" plant_orphan_marker
@@ -268,7 +273,7 @@ gate_selftest() {
   gate_selftest_case "$want" plant_blind_ends_unlisted
   gate_selftest_case "$want" plant_second_value_site
   gate_selftest_case "$want" plant_a_shared_test_path
-  printf 'read-door selftest OK: passes a clean fixture with a test-only module and a marker over two comment lines; fires on an unmarked sign read, a method-path read, an unknown class, a marker with no read under it, a decide_sign that does not ask the door, the value channel or the blind read of ends dropped from clippy.toml, a second `value` site, and a test-only module a production `#[path]` also names\n'
+  printf 'read-door selftest OK: passes a clean fixture with a test-only module and a marker over two comment lines; fires on an unmarked sign read, of a value or a bound, a method-path read, an unknown class, a marker with no read under it, a decide_sign that does not ask the door, the value channel or the blind read of ends dropped from clippy.toml, a second `value` site, and a test-only module a production `#[path]` also names\n'
 }
 
 gate_parse_args "$@"

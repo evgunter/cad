@@ -654,11 +654,8 @@ impl<T: Decide> Sym<T> {
 /// with its expression's, after the identity test and never in place of
 /// a definite sign or an in-band `Zero` of the value.
 ///
-/// **A bound over a stretch is asked less, and the cheap reading first**
-/// ([`Decide::hull_bound_within`]; [`Asks`](super::Asks)): a `Zero` its
-/// number reads is not asked for a proof, and over a box the read door's
-/// first-order enclosure comes before the identity test. Its verdict is
-/// `sign_within`'s.
+/// **A bound over a stretch is asked less, and in its own order**, to
+/// the same verdict ([`Decide::hull_bound_within`]).
 ///
 /// Everything else is `T::sign_within` verbatim.
 impl<T: Decide> Decide for Sym<T> {

@@ -618,6 +618,6 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Order:** the length row goes with or after the end rule's build, since both change the lever, and both wait for PR 9707.
   - **Passed to EMBEDGATE:** a loft that finishes valid though its walls cross.
 - 2026-12-23: PR 10178's review fixes are in. Two of its three rows close. The memory row stays open for the peaks of `lanes` and `zero-width`; both are green.
-  - **Found:** the fix held only for boxes narrower than about ε. The expression's first-order enclosure is now read before the identity test, which carries it to about ±1.7e-5 at the default ε.
+  - **Found:** the fix held only for boxes narrower than about ε. The expression's first-order enclosure is now read before the identity test, which carries it to about ±1.65e-5 on the fixture measured, at the default ε.
   - **Filed:** `a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes` (P1), for what is wider.
   - **To delete by hand:** the branch `embedsmooth/contact-asks-the-tier-once-peak-probe`.

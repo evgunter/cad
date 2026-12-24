@@ -3970,7 +3970,8 @@ mod tests {
     fn a_cover_records_the_piece_closest_to_the_band() {
         let within = 0.1 * band().zero();
         for (lean, name) in [(1.0, CONTACT_CROSSING), (within, CONTACT_TOUCH)] {
-            // The closest call on the first span, and on the second.
+            // The closest call on the first span, and on the second. The
+            // verdict's record is the last decision: nothing follows it.
             for lean in [[lean, lean, 0.5 * lean], [0.5 * lean, lean, lean]] {
                 let run = || {
                     read_strips::<geom_core::Sym<f64>>(
@@ -4002,19 +4003,33 @@ mod tests {
 
     /// **A Zero that no proof was asked of is not called a size**: a touch
     /// whose reach nothing bounds from above is refused with a margin that
-    /// is zero in exact arithmetic and `6e-17` in `f64`. Red where the
-    /// refusal calls it a near-coincidence.
+    /// is zero in exact arithmetic and `6e-17` in `f64`. One whose
+    /// enclosure leaves out 0 is a size, and is called what plain
+    /// `Interval` calls it. Red where either is told as the other.
     #[test]
     fn a_refused_touch_nobody_proved_may_be_exact() {
         over_one(0.0, |r| {
             let arm = geom_core::test_support::fixture_lever(c(1.0));
             let zero = r * c(0.1) + r * c(0.2) - r * c(0.3);
-            let cause = touch(zero.abs(), crate::ReachBounds::below_only(arm), band()).unwrap_err();
-            let words = cause.to_string();
-            assert!(
-                words.contains("a zero within the tolerance, which may be exact"),
-                "{words}"
+            let size = r * c(0.6 * band().zero());
+            let bare = touch::<Interval>(
+                c::<Interval>(1.0) * c(0.6 * band().zero()),
+                crate::ReachBounds::below_only(geom_core::test_support::fixture_lever(c(1.0))),
+                band(),
             );
+            let words = |sine: geom_core::Sym<Interval>| {
+                touch(sine, crate::ReachBounds::below_only(arm), band())
+                    .unwrap_err()
+                    .to_string()
+            };
+            let exact = words(zero.abs());
+            assert!(
+                exact.contains("a zero within the tolerance, which may be exact"),
+                "{exact}"
+            );
+            let sized = bare.unwrap_err().to_string();
+            assert!(sized.contains("a near-coincidence"), "{sized}");
+            assert_eq!(words(size), sized);
         });
     }
 

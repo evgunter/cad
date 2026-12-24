@@ -31,7 +31,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 REGISTER=scripts/gates/raw-sign-within.counts
-CALL_RE='\.(sign|hull_bound)_within[[:space:]]*\('
+CALL_RE='(\.|::)(sign|hull_bound)_within[[:space:]]*\('
 EXEMPT_RE='^crates/geom-core/src/(predicate|k_stats|interval|dual|sym|sym/read)\.rs:'
 
 # The `FILE:LINE:TEXT` records whose line is not directly under a
@@ -88,6 +88,12 @@ plant_unregistered_bound() {
     > "$1/crates/planted/src/lib.rs"
 }
 
+plant_unregistered_path() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn f(x: f64) -> bool { Decide::hull_bound_within(x, Band::least()).is_ok() }\n' \
+    > "$1/crates/planted/src/lib.rs"
+}
+
 plant_stale_entry() {
   printf 'crates/clean/src/lib.rs 1\n' >> "$1/$REGISTER"
 }
@@ -138,6 +144,7 @@ gate_selftest() {
   gate_selftest_without_tool grep "it is grep saying it could not search"
   gate_selftest_case "$want" plant_unregistered
   gate_selftest_case "$want" plant_unregistered_bound
+  gate_selftest_case "$want" plant_unregistered_path
   gate_selftest_case "$want" plant_stale_entry
   gate_selftest_passes "a registered raw site" plant_registered
   gate_selftest_passes "a read inside the k_stats funnel" plant_in_a_door

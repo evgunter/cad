@@ -1108,7 +1108,7 @@ impl<T: crate::real::Real> Lever<T> {
 ///
 /// **A bound formed in `T`** (the hull of a form's coefficients over a
 /// stretch) is a margin whose second parameter is [`HullBound`]
-/// ([`Margin::hull_bound`]), decided on its number wherever that decides.
+/// ([`Margin::hull_bound`]), decided by [`Decide::hull_bound_within`].
 #[derive(Debug, Clone, Copy)]
 pub struct Margin<T, A = ()> {
     reading: T,
@@ -1386,9 +1386,8 @@ impl<T: crate::real::Real> Margin<T> {
 
     /// **This margin, whose reading is a bound over a stretch** (the
     /// hull of a form's coefficients, over norms bounded the same way):
-    /// decided on its number wherever that decides, and through its
-    /// expression only where it does not ([`Decide::hull_bound_within`]).
-    /// The verdict is the plain margin's at every scalar.
+    /// decided by [`Decide::hull_bound_within`], whose verdict is the
+    /// plain margin's at every scalar.
     ///
     /// **What the caller owes**: that the reading is a bound of its form
     /// over the whole stretch, on the side its verdict uses. The mark
@@ -2495,11 +2494,12 @@ impl MarginDiag {
         self.with_zero(Some(Zero::Unasked))
     }
 
-    /// **Whether this is a Zero no proof was asked of**: it may be an
-    /// exact zero or a small size, and nothing here tells which.
-    #[must_use]
-    pub const fn unasked(self) -> bool {
-        matches!(self.zero(), Some(Zero::Unasked))
+    /// **Whether this is a Zero that may be exact**: no proof of it was
+    /// asked for, and the reading does not rule one out, as an enclosure
+    /// that leaves out 0 does.
+    fn may_be_exact(self) -> bool {
+        let ruled_out = matches!(self.0, Reading::Enclosure { lo, hi, .. } if lo > 0.0 || hi < 0.0);
+        matches!(self.zero(), Some(Zero::Unasked)) && !ruled_out
     }
 
     /// This reading, a Zero left at `index` on a deferring session's
@@ -3788,7 +3788,7 @@ impl Indeterminate {
                 Some("a reading with no size on the side this decision accepts"),
                 KindLever::Door,
             ),
-            Shows::Offer(_) | Shows::Floor | Shows::Unresolved if margin.unasked() => (
+            Shows::Offer(_) | Shows::Floor | Shows::Unresolved if margin.may_be_exact() => (
                 Some("a zero within the tolerance, which may be exact"),
                 KindLever::Door,
             ),
@@ -4013,9 +4013,9 @@ pub trait Decide: SpanLocate {
     ///   encloses the value at every member, so it reads no definite sign
     ///   on an identity, and the order moves no verdict.
     ///
-    /// A `Zero` read either way says it was not asked for a proof
-    /// ([`MarginDiag::unasked`]), and no debug build checks a proof of it
-    /// against its enclosure, there being none.
+    /// A `Zero` read either way is marked as asked for no proof, which a
+    /// refusal of it tells where its enclosure holds 0, and no debug build
+    /// checks a proof of it against its enclosure, there being none.
     ///
     /// # Errors
     ///

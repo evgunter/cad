@@ -38,10 +38,7 @@
 //! only readings of that shape.
 
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::{
-    Band, Decide, Decided, HullBound, Indeterminate, Lever, Margin, MarginTerms, Real, Sign,
-    SizedPass,
-};
+use geom_core::{Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass};
 
 /// **Reads a reach's bound from above** for [`ReachBounds::lazy`]: the
 /// farthest of what holds the faces, or `None` where nothing does.
@@ -263,84 +260,77 @@ pub enum Order {
 /// coefficient's at every lever; its size grows with the lever. That is
 /// what makes a definite sign at the bound from below stand, and the door
 /// takes no other shape.
-///
-/// `B` is what the coefficient is: `()` a reading, [`HullBound`] a bound
-/// of one over a stretch, and the margin at each lever is decided as that.
 #[derive(Clone, Copy, Debug)]
-pub struct Levered<T, B = ()> {
+pub struct Levered<T> {
     coefficient: T,
     order: Order,
-    is: core::marker::PhantomData<B>,
+    /// Whether the coefficient is a bound over a stretch, so that the
+    /// margin at each lever is decided as one ([`Margin::hull_bound`]).
+    over_a_stretch: bool,
 }
 
 impl<T: Real> Levered<T> {
     /// `x · l`.
     #[must_use]
     pub fn first(coefficient: T) -> Self {
-        Self::of(coefficient, Order::First)
+        Self {
+            coefficient,
+            order: Order::First,
+            over_a_stretch: false,
+        }
     }
 
     /// `x · l² / 2`.
     #[must_use]
     pub fn second(coefficient: T) -> Self {
-        Self::of(coefficient, Order::Second)
+        Self {
+            coefficient,
+            order: Order::Second,
+            over_a_stretch: false,
+        }
     }
-}
 
-impl<T: Real> Levered<T, HullBound> {
     /// `x · l`, `x` a bound over a stretch ([`Margin::hull_bound`], whose
     /// terms its caller owes).
     #[must_use]
     pub fn first_hull_bound(coefficient: T) -> Self {
-        Self::of(coefficient, Order::First)
-    }
-}
-
-impl<T: Real, B: Coefficient> Levered<T, B> {
-    fn of(coefficient: T, order: Order) -> Self {
         Self {
             coefficient,
-            order,
-            is: core::marker::PhantomData,
+            order: Order::First,
+            over_a_stretch: true,
         }
     }
 
-    /// The margin at `lever`.
-    #[must_use]
-    pub fn at(self, lever: Lever<T>) -> Margin<T, B> {
-        B::mark(match self.order {
+    /// The margin at `lever`, not yet marked a bound where it is one
+    /// ([`Levered::decide`] marks it).
+    fn at(self, lever: Lever<T>) -> Margin<T> {
+        match self.order {
             Order::First => Margin::levered(self.coefficient, lever),
             Order::Second => Margin::sagitta(self.coefficient, lever),
-        })
+        }
     }
-}
 
-/// **What a [`Levered`] coefficient is**: a reading (`()`) or a
-/// [`HullBound`]. Sealed.
-pub trait Coefficient: MarginTerms + sealed::Sealed {
-    /// The margin of such a coefficient.
-    #[doc(hidden)]
-    fn mark<T: Real>(margin: Margin<T>) -> Margin<T, Self>;
-}
-
-impl Coefficient for () {
-    fn mark<T: Real>(margin: Margin<T>) -> Margin<T> {
-        margin
-    }
-}
-
-impl Coefficient for HullBound {
-    fn mark<T: Real>(margin: Margin<T>) -> Margin<T, Self> {
-        margin.hull_bound()
+    /// The reading decided at `lever` under `name`.
+    fn decide(
+        self,
+        name: &'static str,
+        lever: Lever<T>,
+        band: Band,
+    ) -> Result<Decided, Indeterminate>
+    where
+        T: Decide,
+    {
+        let margin = self.at(lever);
+        if self.over_a_stretch {
+            geom_core::k_stats::decide_reported(name, margin.hull_bound(), band)
+        } else {
+            geom_core::k_stats::decide_reported(name, margin, band)
+        }
     }
 }
 
 mod sealed {
     pub trait Sealed {}
-
-    impl Sealed for () {}
-
-    impl Sealed for geom_core::HullBound {}
 }
 
 /// **Which of a decision's signs are one action, and so what the door
@@ -417,13 +407,13 @@ pub struct ReachRows<A: Acts> {
 ///
 /// The reading's escalation at either bound, the straddle, or the Zero
 /// no bound from above stands behind.
-pub fn decide_at_reach<T: Decide, A: Acts, B: Coefficient>(
+pub fn decide_at_reach<T: Decide, A: Acts>(
     rows: ReachRows<A>,
-    reading: Levered<T, B>,
+    reading: Levered<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<A::Answer, Indeterminate> {
-    let lower = geom_core::k_stats::decide_reported(rows.name, reading.at(reach.below()), band)?;
+    let lower = reading.decide(rows.name, reach.below(), band)?;
     if lower.sign != Sign::Zero {
         return Ok(A::answer(lower));
     }
@@ -443,10 +433,10 @@ pub fn decide_at_reach<T: Decide, A: Acts, B: Coefficient>(
 ///
 /// The reading's escalation at the bound from above, the straddle, or the
 /// Zero no bound from above stands behind.
-pub fn decide_past_a_zero<T: Decide, A: Acts, B: Coefficient>(
+pub fn decide_past_a_zero<T: Decide, A: Acts>(
     rows: ReachRows<A>,
     lower: Decided,
-    reading: Levered<T, B>,
+    reading: Levered<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<A::Answer, Indeterminate> {
@@ -467,7 +457,7 @@ pub fn decide_past_a_zero<T: Decide, A: Acts, B: Coefficient>(
             SizedPass::NonZero,
         ));
     };
-    let upper = geom_core::k_stats::decide_reported(rows.name, reading.at(above), band)?;
+    let upper = reading.decide(rows.name, above, band)?;
     match upper.sign {
         Sign::Zero => Ok(A::answer(lower)),
         sign if A::alike(sign) => Ok(A::answer(lower)),

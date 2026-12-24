@@ -5966,8 +5966,7 @@ pub enum Asks {
     /// A value of the construction: asked wherever its number reads no
     /// definite sign, a `Zero` included, which it may prove.
     Value,
-    /// A bound over a stretch ([`Decide::hull_bound_within`]): asked only
-    /// where neither its number nor its first-order enclosure decides.
+    /// A bound over a stretch: asked last ([`Decide::hull_bound_within`]).
     HullBound,
 }
 
@@ -5994,10 +5993,8 @@ impl<T: Decide> Sym<T> {
             (Ok(_), Asks::HullBound) => true,
             (Ok(decided), Asks::Value) => decided.sign != Sign::Zero,
         };
-        // A bound's own order: its Zero says no proof was asked for, and
-        // over a box its expression's first-order enclosure is read before
-        // the identity test. A sound enclosure of an identity holds 0, so
-        // this reads no sign the test would call Zero.
+        // A bound's own order, and why it moves no verdict:
+        // `Decide::hull_bound_within`.
         let unasked = |d: Decided| match (asks, d.sign) {
             (Asks::HullBound, Sign::Zero) => Decided {
                 margin: d.margin.as_unasked(),
