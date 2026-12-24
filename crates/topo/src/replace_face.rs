@@ -4015,13 +4015,11 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         return Err(refused(SectionVerdict::Tangent));
     }
     let region = region?;
-    let posed = |over: &geom_brep::Reach<T>| arm_serves(edge, (new_surface, neighbour), over, band);
     let esc = |source| ReplaceFaceError::Escalated { source };
     let unlaned = || ReplaceFaceError::NurbsLaneUnsupported {
         edge,
         scalar: T::NAME,
     };
-    posed(&region)?;
     let read = |wide: T| {
         let read_over =
             // question-mark: premise — with no ball there is no region to read the section over.
@@ -4035,10 +4033,8 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
             Some(ball) => geom_brep::Reach::Ball(ball),
             None => region.clone(),
         };
-        if read_over.is_some() {
-            // question-mark: premise — a pose no arm serves has no section to read.
-            posed(&over)?;
-        }
+        // question-mark: premise — a pose no arm serves has no section to read.
+        arm_serves(edge, (new_surface, neighbour), &over, band)?;
         let section = crate::offset_derive::section_of(
             || marches.walls.ok_or_else(unlaned),
             marches.general,

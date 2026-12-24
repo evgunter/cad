@@ -247,11 +247,11 @@ fn an_equal_tee_shells_closed_and_open() {
     shells("an equal tee, open", &body, t, &ends, open, 1e-7);
 }
 
-/// A frustum about `y` over `|y| ≤ 20` mm, its radius `10 − y/10` mm, with
+/// A frustum about `y` over `|y| ≤ half`, its radius `mid − slope·y`, with
 /// every face inset by `t`.
-fn frustum(t: f64) -> AtRestBody<f64> {
-    let r = |y: f64| BIG - 0.1 * y - t * 1.01_f64.sqrt();
-    let (a, b) = (t - 0.020, 0.020 - t);
+fn frustum((mid, slope, half): (f64, f64, f64), t: f64) -> AtRestBody<f64> {
+    let r = |y: f64| mid - slope * y - t * slope.hypot(1.0);
+    let (a, b) = (t - half, half - t);
     let turn = [(0.0, a), (r(a), a), (r(b), b), (0.0, b)];
     let turn = turn.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
     let tol = Tol::witness();
@@ -259,18 +259,20 @@ fn frustum(t: f64) -> AtRestBody<f64> {
     finished("the frustum", body, tol)
 }
 
-/// A rod of radius 4 mm out of `of(0)`, its axis `off` the other's and
-/// its seams turned `spin`, shelled by 1 mm:
-/// its cavity is held to the same rod, inset, out of `of(1 mm)`.
+/// A rod of radius 4 mm out of `of(0)`, its axis `off` the other's, its
+/// seams turned `spin` and the whole of it `turn` about `y`, shelled by `t`:
+/// its cavity is held to the same rod, inset, out of `of(t)`.
 fn a_rod_out_of_it_shells(
     label: &str,
-    (off, spin): (f64, f64),
+    (off, spin, turn): (f64, f64, f64),
+    t: f64,
     of: impl Fn(f64) -> AtRestBody<f64>,
 ) {
-    let t = 0.001;
     let joined = |t: f64| {
         let shift = Vec3::new(0.0, off, 0.0);
-        united(&of(t), &rod_x(0.004 - t, (0.0, REACH - t), spin, shift))
+        let rod = rod_x(0.004 - t, (0.0, REACH - t), spin, shift);
+        let still = Vec3::new(0.0, 0.0, 0.0);
+        united(&of(t), &placed(&rod, Vec3::unit_y(), turn, still))
     };
     let body = joined(0.0);
     let want = volume(&body) - volume(&joined(t));
@@ -282,13 +284,28 @@ fn a_rod_out_of_it_shells(
 /// carries, and asks no kind.
 #[test]
 fn a_rod_on_a_cone_shells() {
-    a_rod_out_of_it_shells("a rod on a cone", (0.003, 1.0), frustum);
+    a_rod_out_of_it_shells("a rod on a cone", (0.003, 1.0, 0.0), 0.001, |t| {
+        frustum((BIG, 0.1, 0.020), t)
+    });
+}
+
+/// **A rod square on a steep cone shells.** The first ball its section's
+/// pose is asked over cuts a branch of it within the band, and a wider one
+/// does not. Red where the first answer is final.
+#[test]
+fn a_rod_square_on_a_steep_cone_shells() {
+    a_rod_out_of_it_shells(
+        "a rod square on a steep cone",
+        (0.0, 0.0, 0.4),
+        0.0003,
+        |t| frustum((0.012, 0.5, 0.015), t),
+    );
 }
 
 /// **A rod on a ball, off its centre, shells.**
 #[test]
 fn a_rod_on_a_ball_shells() {
-    a_rod_out_of_it_shells("a rod on a ball", (0.002, 0.3), |t| {
+    a_rod_out_of_it_shells("a rod on a ball", (0.002, 0.3, 0.0), 0.001, |t| {
         let tol = Tol::witness();
         let ball = ball_poled_z(BIG - t, Vec3::new(0.0, 0.0, 0.0), tol);
         finished("the ball", ball, tol)

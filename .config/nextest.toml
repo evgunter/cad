@@ -73,6 +73,7 @@ failure-output = "immediate-final"
 #   54   s  sweep::all shell_pipe_tee::a_seam_the_inset_moves_into_a_hole_refuses
 #   70   s  sweep::all shell_pipe_tee::a_loop_round_neither_rod_shells
 #   92   s  sweep::all shell_pipe_tee::a_drilled_rod_whose_seam_stands_clear_shells
+#   53   s  sweep::all shell_pipe_tee::a_rod_square_on_a_steep_cone_shells
 # A claim swept from inside its bound to past it (this box, dev, alone; topo's beside three others):
 #    3.8 s  topo clearance::claim_rows::a_clearance_is_in_doubt_only_past_its_bound
 #    1.6 s  editor-core::all a_claim_is_in_doubt_only_past_its_bound_interval::a_length_is_in_doubt_only_past_its_bound
