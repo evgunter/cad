@@ -770,3 +770,17 @@ the next unit once 10556 is in, before the tie row and the region row. It
 builds on the readers that 10556 rewrites, so it is not started beside it.
 LEVER has a fork of its own out, on faces that are not decided to be one
 surface or two (check 12); nothing of ours waits on it.
+
+## 2026-12-24, 22:30Z: two planes that are one are no reason to refuse their edge
+
+PR 10868 is steps 1 to 4 of the open-edge unit, in draft. LEVER read in it
+that a line between two planes was refused where the planes are decided one
+as far as their faces reach, which holds of neighbouring facets of an
+ordinary fine cone. `[edges]` answers that: a known curve owes no
+transversality. Decided: the refusal comes out unless the lane names a wrong
+body that it alone stops. Whether two such faces ought to be one is check
+12's question, and LEVER's fork.
+
+For PR 10099's next merge of main: EMBED's PR 10823 took out `KeptRun` and
+its kin. `oval_clearance`, `runs_from_edge` and `EdgeLocus::of` are kept for
+that branch, and EMBED trims them after it lands.
