@@ -439,6 +439,8 @@ fn point_on(piece: &Stretch<'_>, toward: &Point3<Interval>) -> Point3<Interval> 
     carrier.eval(Interval::from_f64(t0 + (t1 - t0) * f))
 }
 
+use crate::cell_region::probe_mode;
+
 /// **What [`by_feet`] spends on a part**, past which the part is handed on:
 /// a piece costs one, and [`BY_STOPS`] where its stops are read to clear it.
 ///
@@ -544,6 +546,33 @@ fn by_feet(
     }
     // A carrier with no closed form is handed on before it is cut.
     signed_forms(w.surface, &stretch_of(at, whole_of(at))?.mid)?;
+    if !probe_mode::TWO.get() {
+        return feet_by(at, w, trim_low, region, band);
+    }
+    let got = [1, 2].into_iter().find_map(|mode| {
+        probe_mode::MODE.set(mode);
+        feet_by(at, w, trim_low, region, band)
+    });
+    probe_mode::MODE.set(0);
+    got
+}
+
+fn budget() -> u32 {
+    match (probe_mode::MODE.get(), probe_mode::mutant()) {
+        (2, _) | (0, 1) => 256,
+        // No budget to speak of, to count what a part would spend.
+        (_, 8) => 1 << 20,
+        _ => FEET_BUDGET,
+    }
+}
+
+fn feet_by(
+    at: &PartAt<'_, Interval>,
+    w: &FaceRead<'_>,
+    trim_low: f64,
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Option<Read> {
     let (mut read, mut spent) = (0u32, 0u32);
     let mut stack = vec![whole_of(at)];
     let mut run: Vec<RunFeet> = Vec::new();
@@ -555,10 +584,11 @@ fn by_feet(
         if let Some(t) = next {
             read += 1;
             spent += 1;
-            if spent > FEET_BUDGET
+            probe_mode::PIECES.set(spent);
+            if spent > budget()
                 || (read >= FIRST_LOOK
                     && read.is_power_of_two()
-                    && !will_fit(at, t, w, trim_low, FEET_BUDGET - spent, region, band))
+                    && probe_mode::mutant() != 8 && !will_fit(at, t, w, trim_low, budget() - spent, region, band))
             {
                 return None;
             }
@@ -620,7 +650,10 @@ fn by_feet(
 }
 
 /// What a piece costs that `by` cleared ([`FEET_BUDGET`]).
-const fn price(by: ClearedBy) -> u32 {
+fn price(by: ClearedBy) -> u32 {
+    if probe_mode::MODE.get() != 0 || probe_mode::mutant() == 2 {
+        return 1;
+    }
     match by {
         ClearedBy::Held => 1,
         ClearedBy::Stops => BY_STOPS,
@@ -808,6 +841,10 @@ fn feet_of(
     region: &mut Regions<'_>,
     band: Band,
 ) -> FeetPiece {
+    let mode = probe_mode::MODE.get();
+    if mode == 1 && farthest_from_carrier(w.surface, s).is_none_or(|far| far >= trim_low) {
+        return FeetPiece::Unread;
+    }
     let Some((form, nearest_all_along)) = nearest_form(w.surface, s) else {
         return FeetPiece::Unread;
     };
@@ -836,11 +873,11 @@ fn feet_of(
         })
     };
     let first = match s.straight_ends() {
-        Some(ends) if is_plane(w.surface) => plane_feet(w, *ends).map(|piece| FeetSet {
+        Some(ends) if is_plane(w.surface) && mode != 1 => plane_feet(w, *ends).map(|piece| FeetSet {
             piece,
             about: middle_foot,
-            apart: farthest_from_carrier(w.surface, s)
-                .map_or(0.0, |far| (trim_low - far).next_down().max(0.0)),
+            apart: if mode == 2 || probe_mode::mutant() == 3 { 0.0 } else { farthest_from_carrier(w.surface, s)
+                .map_or(0.0, |far| (trim_low - far).next_down().max(0.0)) },
         }),
         _ => Some(FeetSet {
             piece: near_piece(s),
@@ -850,6 +887,9 @@ fn feet_of(
     };
     if let Some(by) = first.and_then(&mut clears) {
         return FeetPiece::Clear(uv, by);
+    }
+    if mode == 1 {
+        return FeetPiece::Unread;
     }
     // A cone has two forms, one a line. The box is of the feet on one of
     // them, so it is read only where that is the nearer all along: else a
@@ -951,7 +991,7 @@ fn on_the_face(
     let mut stack = vec![t];
     while let Some(t) = stack.pop() {
         *spent += 1;
-        let Some(s) = stretch_of(at, t).filter(|_| *spent <= FEET_BUDGET) else {
+        let Some(s) = stretch_of(at, t).filter(|_| *spent <= budget()) else {
             return OnFace::Undecided;
         };
         if stands_off(at, t, &s, w.surface, band) {
