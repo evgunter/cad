@@ -83,3 +83,10 @@ PR 10499 at 20dcafcbeb. I read the fix pass whole. Both MAJORs are closed at the
 PR 10567 at 20286ee83c, marked ready. Main had rewritten the router meanwhile (PR 10360), so the questions sit on a shape the reviewer did not see. I read that diff whole in place of a second review: each question cuts the pairs at one edge of the band (`curve_pair::BandEdge`), an open one keeps its escalation, and what a caller goes on from (`EndToEnd`) is recorded. The lane compared 24,000 random readings with main's and found no change but `Parallel` read as `Apart`.
 
 For the ladders lane: `pose.rs`' `beside` can cross by the tilt over a box where a member crosses by its offsets, so the leaf would part with nothing undecided. By reading, not measured. It carries that row's marker.
+
+## 2026-12-24 13:28 UTC — the band reading is reviewed
+
+PR 10504, both reviews on b4c2cdbec1: APPROVE-WITH-FIXES, no MAJOR, no wrong side, f64 identical to the merge base. One adjudicated list went to the lane, which does its f64 defect (`attempts/lower-bound-met`) first. What outlives the unit:
+
+- **A length within the band carries the sign that `decide` read of it.** The door read it later off the reporting margin, which Ev ruled out (PR 3402), and got it wrong at the symbolic scalar.
+- **A length just short of K·ε is evidence about K**, though it is no refusal any more (decided by me: tallied, and flagged as one just above is). The other choice, no signal at all, would let a wrong K go unseen at every reader that this door takes over.
