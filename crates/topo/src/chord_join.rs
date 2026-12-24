@@ -3927,7 +3927,8 @@ fn between_edge_is_section<T: Decide>(
 ///
 /// # Errors
 ///
-/// A bound's own escalation, where the band cannot tell.
+/// A bound's own escalation, where the band cannot tell and the other
+/// bound is not off the plane.
 fn rides_plane<T: Decide>(
     body: &Body<T>,
     ctx: &SectionCtx<T>,
@@ -3940,12 +3941,12 @@ fn rides_plane<T: Decide>(
     };
     let (lo, hi) = cover.range_along(ctx.normal.get());
     let at = (ctx.origin - Point3::origin()).dot(ctx.normal.get());
-    for bound in [lo, hi] {
-        if decide(ChordJoinRead::ConicInPlaneMid, Margin::of(bound - at), band)? != Sign::Zero {
-            return Ok(false);
-        }
+    let on = |bound: T| decide(ChordJoinRead::ConicInPlaneMid, Margin::of(bound - at), band);
+    match (on(lo), on(hi)) {
+        (Ok(sign), _) | (_, Ok(sign)) if sign != Sign::Zero => Ok(false),
+        (Err(e), _) | (_, Err(e)) => Err(e),
+        (Ok(_), Ok(_)) => Ok(true),
     }
-    Ok(true)
 }
 
 /// [`crate::live::FaceView::outer_cycle`] for `face`, the caller's key:
