@@ -193,15 +193,19 @@ fn a_lens_is_no_disc() {
 /// **A bend's end caps run the tube's radius**, though the wall past their
 /// rims is a torus, which a plane can meet in two circles: every arc of a
 /// cap's rim states the one circle, the seam of one half a turn on. So they
-/// do on a frame turned off the axes with sizes that round, at `f64` and,
-/// the tube's radius over a box, at `Sym<Interval>`. Red (a run of 0) where
-/// only a quadric past the rim raises a cap, and without end on the turned
-/// frame over the box where the arcs' seams are compared too.
+/// do off the axes with sizes that round: turned about a skew axis at `f64`,
+/// and about the sketch's normal at `Sym<Interval>` with the tube's radius
+/// over a box, where a bend turned about a skew axis does not finish. Red (a
+/// run of 0) where only a quadric past the rim raises a cap.
 #[test]
 fn a_bends_caps_run_the_tubes_radius() {
-    fn at<T: Decide + topo::AtRestPolicy + geom_brep::ScalarLanes>(minor: T, half: f64) {
+    fn at<T: Decide + topo::AtRestPolicy + geom_brep::ScalarLanes>(
+        minor: T,
+        half: f64,
+        axis: [f64; 3],
+    ) {
         let num = T::from_f64;
-        let axis = Vec3::new(num(1.0), num(-2.0), num(0.7)).normalize();
+        let axis = Vec3::new(num(axis[0]), num(axis[1]), num(axis[2])).normalize();
         let origin = geom_core::Point3::origin();
         let turned = RigidMotion::rotation_about_normalized_axis(origin, axis, num(0.9));
         let turned = turned.expect("a turn");
@@ -224,7 +228,7 @@ fn a_bends_caps_run_the_tubes_radius() {
             }
         }
     }
-    at::<f64>(0.37, 0.0);
+    at::<f64>(0.37, 0.0, [1.0, -2.0, 0.7]);
     let budget = SymBudget {
         max_terms: 4096,
         max_degree: 128,
@@ -234,6 +238,6 @@ fn a_bends_caps_run_the_tubes_radius() {
         let (lo, hi) = (0.37 - half, 0.37 + half);
         let symbol = ParamSymbol::new(test_utils::symbol_id("a_bends_tube_radius"));
         let minor = Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi);
-        at::<Sym<Interval>>(minor, half);
+        at::<Sym<Interval>>(minor, half, [0.0, 0.0, 1.0]);
     });
 }
