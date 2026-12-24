@@ -1752,3 +1752,13 @@ mod check_seven_over_a_box_review;
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
 mod completion_refuses_a_stale_row;
+#[path = "separation_reads_turned_directions.rs"]
+mod separation_reads_turned_directions;
+#[path = "shell_rounded_box.rs"]
+mod shell_rounded_box;
+#[path = "the_walk_cuts_where_its_cells_read.rs"]
+mod the_walk_cuts_where_its_cells_read;
+#[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
+mod two_curved_rims_tangent_at_a_vertex_alone;
+#[path = "walls_of_one_solid_that_cross.rs"]
+mod walls_of_one_solid_that_cross;
