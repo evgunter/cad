@@ -34,8 +34,11 @@ lofts of other sizes refuse alike in both operand orders.
 Cutting a wall keeps the wall's whole surface on each half. The union
 then stops in turn at these readings, each of which hid the next. 4 and
 on were seen on a local prototype at ε 1e-6, which takes the two halves'
-walls as one carrier and steps past each stop, some of them unsoundly; no
-union has come out of it yet, so more may stand behind them:
+walls as one carrier and steps past each stop, some of them unsoundly.
+With every one of them stepped past, all ten poses (three lofts cut in z,
+in y and by a notch, and one order swapped) unite to the loft's volume,
+area, faces, edges and vertices, so these are all the stops of those
+poses. Other tolerances and halves that don't match were not run:
 
 1. **An edge against the partner's untrimmed wall.** An edge of one half
    that bounds the wall, a cap rim or a corner seam, lies along the other
@@ -85,12 +88,23 @@ union has come out of it yet, so more may stand behind them:
     Its regularity is read off the two walls' implicit normals, which a
     spline has none of.
 12. **A cut edge that outlives the merge**, in `ops::describe_edges`
-    (`EdgeUndescribed`, `SmoothAtAFit`): the notches.
+    (`EdgeUndescribed`, `SmoothAtAFit`): the notches. A wall and its
+    notched piece share three edges, and once the first is dissolved
+    `merge_faces::merge_group` sets a curved face aside as
+    `PeriodClosure`, though a wall whose chart does not close has no
+    period to close.
+13. **A wall against the partner's next wall**, in the interior-loop guard
+    (`ops::guard_refusal`, `CurvedPairUnsupported`): the z and y cuts.
+    The two meet along the corner seam alone, which is a side of both
+    charts, and the pair's boundary pass resolves no section that runs
+    along a side unless that row is handed to it (`ssi_pair_boundary`).
+    The guard speaks after the body is built and gated.
 
 2 and 3 are answered, and 4 and 5 from the glue's record. 1 waits on
 whether the ladder may decide two spline surfaces one: the row in `refs`.
-6 looks answerable by the reading that answers 2. The rest have no
-answer yet, and all of 4 and on are met only once 1 is answered.
+6 looks answerable by the reading that answers 2, and 11 by the chart
+reading that edge descriptions use (`pcurves::seam_reading`), which reads
+all the seams' vertices as crossings. The rest have no answer yet, and all of 4 and on are met only once 1 is answered.
 
 ## Done when
 
