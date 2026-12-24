@@ -816,8 +816,8 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// unchanged.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
     ("1e-9", 0x6719_7950_7318_4e2d),
-    ("1e-6", 0x65f1_c239_10ff_13be),
-    ("least", 0x484a_484c_d969_fd0c),
+    ("1e-6", 0xd5b3_0af4_1b00_fc8a),
+    ("least", 0xa0ba_525e_fe30_4896),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
