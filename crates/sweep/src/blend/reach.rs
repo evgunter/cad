@@ -3797,6 +3797,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 // The other band has no face yet: name its chain.
                 let (at, chain) = (meet_of(other.chain).entity(), convexity_of(reach.chain));
                 let bound = clear.bound;
+                // question-mark: not-a-search — every band must read clear, and the loop ends
+                // early only on a request already refused.
                 let (sign, open) = clearance_sign(clear, at, chain, band)?;
                 if sign == Sign::Positive {
                     return Ok(CandidateRead::Clear);
@@ -3911,8 +3913,6 @@ fn strip_face<T: geom_brep::ScalarLanes + Bounds>(
         let Some((depth, out)) = boundary_reading(body, face, &exact.core)? else {
             continue;
         };
-        // question-mark: not-a-search — every face must read clear, and the loop ends
-        // early only on a request already refused.
         if classify_bound(depth)? == Sign::Negative && sure(BOUNDARY_OUT, out, band) {
             return Err(BlendError::FaceClearance {
                 at: EntityId::Face(face),

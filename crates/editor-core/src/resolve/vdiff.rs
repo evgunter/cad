@@ -131,6 +131,9 @@ pub enum RunStatus {
     /// No result in the run: the node does not exist in that run's
     /// document.
     Absent,
+    /// No result in the run, which was not asked for this node of its
+    /// document ([`NodeStanding::NotAsked`]).
+    NotAsked,
 }
 
 /// **One decision two runs answered with the other sign**: the
@@ -719,6 +722,7 @@ fn status<T: topo::AtRestPolicy + Decide>(run: &Evaluation<T>, id: RecipeNodeId)
         Err(NodeStanding::Failed { .. }) => RunStatus::Failed,
         Err(NodeStanding::Poisoned { .. }) => RunStatus::Poisoned,
         Err(NodeStanding::NotInDocument { .. }) => RunStatus::Absent,
+        Err(NodeStanding::NotAsked { .. }) => RunStatus::NotAsked,
     }
 }
 
@@ -1172,7 +1176,7 @@ impl VerdictVector {
             // declaration order decides nothing: reordering
             // [`RunStatus`] moves no key. `Ok`/`Failed`/`Poisoned` carry
             // the bytes every key already minted was built from, and
-            // `Absent` is appended rather than inserted. The match is
+            // the rest are appended rather than inserted. The match is
             // exhaustive, which is what forces a new variant to be given
             // a byte here before it can reach a key.
             h.write_tag(match row.outcome {
@@ -1180,6 +1184,7 @@ impl VerdictVector {
                 RunStatus::Failed => 2,
                 RunStatus::Poisoned => 3,
                 RunStatus::Absent => 4,
+                RunStatus::NotAsked => 5,
             });
             h.write_u64(row.verdicts.len() as u64);
             for v in &row.verdicts {

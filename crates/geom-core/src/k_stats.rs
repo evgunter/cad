@@ -324,9 +324,9 @@ pub enum Role {
 /// choice by anything inside it, since a decision taken inside a check
 /// only feeds that check: this sets the role to `Check` whatever it was,
 /// and nothing but a scope's own exit, or a parallel job taking its own
-/// spawner's role ([`par_map`]), sets it back. There is no public door
-/// that sets a role: a job's role is captured inside [`par_map`] from
-/// the thread that maps, never handed in.
+/// spawner's role ([`Spawner`]), sets it back. There is no public door
+/// that sets a role: a job's role is captured from the thread that asks
+/// for the job ([`Spawner::here`]), never handed in.
 ///
 /// The role is this thread's for the call, [`par_map`] hands it to
 /// its workers, and a panic inside `work` restores the outer role on
@@ -338,9 +338,9 @@ pub fn checking<R>(work: impl FnOnce() -> R) -> R {
 }
 
 /// `work` with `role` this thread's role exactly, the outer one restored
-/// on exit and on unwind. Private: [`checking`] and [`par_map`]'s job
-/// wrapper are its only callers, so a choice is set only where a job's
-/// spawner was in one.
+/// on exit and on unwind. Private: [`checking`] and [`Spawner::run`] are
+/// its only callers, so a choice is set only where a job's spawner was in
+/// one.
 fn with_role<R>(role: Role, work: impl FnOnce() -> R) -> R {
     struct Restore(Role);
     impl Drop for Restore {
@@ -359,9 +359,10 @@ fn in_attempt() -> bool {
 }
 
 /// `work` with `depth` attempts of [`read_in_turn`] open on this thread,
-/// the outer count restored on exit and on unwind: [`par_map`] hands a
-/// job its spawner's count, and the door raises it by one per attempt.
-/// [`UNSETTLED`] starts clear and is restored with it.
+/// the outer count restored on exit and on unwind: [`Spawner::run`] hands
+/// a job its spawner's count, and the door raises it by one per attempt.
+/// [`UNSETTLED`] starts clear and is restored with it, so an attempt reads
+/// nothing that ran on its thread before it.
 fn with_attempts<R>(depth: usize, work: impl FnOnce() -> R) -> R {
     struct Restore(usize, bool);
     impl Drop for Restore {
@@ -418,18 +419,47 @@ where
     R: Send,
 {
     use rayon::prelude::*;
-    let role = current_role();
-    let attempts = ATTEMPTS.with(Cell::get);
-    #[cfg(feature = "test-support")]
-    let watches = Watches::current();
+    let spawner = Spawner::here();
     items
         .into_par_iter()
-        .map(|item| {
-            #[cfg(feature = "test-support")]
-            let _carried = watches.carry();
-            with_attempts(attempts, || with_role(role, || run(item)))
-        })
+        .map(|item| spawner.run(|| run(item)))
         .collect()
+}
+
+/// **What a job takes from the thread that asked for it, whichever
+/// thread runs it**: the role its decisions are recorded in, the
+/// attempts of [`read_in_turn`] open around it, and the test watches
+/// open there. [`par_map`] takes it for its jobs; a caller that runs
+/// recorded work on threads of its own takes it once, before it starts
+/// them, and runs that work inside [`Self::run`].
+#[derive(Clone)]
+pub struct Spawner {
+    role: Role,
+    attempts: usize,
+    #[cfg(feature = "test-support")]
+    watches: Watches,
+}
+
+impl Spawner {
+    /// This thread's.
+    #[must_use]
+    pub fn here() -> Self {
+        Self {
+            role: current_role(),
+            attempts: ATTEMPTS.with(Cell::get),
+            #[cfg(feature = "test-support")]
+            watches: Watches::current(),
+        }
+    }
+
+    /// `work`, as the spawner's: the running thread's own role, attempts
+    /// and watches are set aside for the call and restored after it, on
+    /// an unwind too.
+    pub fn run<R>(&self, work: impl FnOnce() -> R) -> R {
+        #[cfg(feature = "test-support")]
+        let _carried = self.watches.carry();
+        with_attempts(self.attempts, || with_role(self.role, work))
+    }
 }
 
 /// **Records `sign` under `name` as a verdict of this thread's role**,
@@ -506,9 +536,57 @@ pub(crate) fn current_role() -> Role {
 struct Frame {
     id: u64,
     recorded: Recorded,
-    /// The held readings whose record this frame holds ([`leave_once`]),
-    /// each with how many marks the frame had once it was left.
-    left: std::collections::BTreeMap<HeldReading, usize>,
+    /// The held readings whose record this frame holds ([`leave_once`]).
+    left: std::collections::BTreeMap<HeldReading, Left>,
+    /// How often one of `left` was asked for again.
+    again: Rests<usize>,
+}
+
+/// A held reading whose record a frame holds.
+struct Left {
+    /// How many marks the frame had once it was left.
+    marks: usize,
+    /// What the reading left undecided.
+    rests: Rests<bool>,
+}
+
+/// What a stretch of a frame rests on undecided: an escalation, or a
+/// candidate left unread. With `usize`, how many asks for a held reading
+/// rested on each.
+#[derive(Clone, Copy, Default)]
+struct Rests<N> {
+    escalated: N,
+    unread: N,
+}
+
+/// Where a stretch of a frame begins ([`Frame::rests_since`]).
+struct Since {
+    escalations: usize,
+    marks: usize,
+    again: Rests<usize>,
+}
+
+impl Frame {
+    fn here(&self) -> Since {
+        Since {
+            escalations: self.recorded.escalations.len(),
+            marks: self.recorded.marks.len(),
+            again: self.again,
+        }
+    }
+
+    /// What was left undecided since `since`, by what was recorded and by
+    /// the held readings asked for again, whose record stands with their
+    /// first asker.
+    fn rests_since(&self, since: &Since) -> Rests<bool> {
+        let unread = |m: &Mark| m.candidate().is_some_and(|(read, _)| !read.answered());
+        let marks = self.recorded.marks.get(since.marks..).unwrap_or_default();
+        Rests {
+            escalated: self.recorded.escalations.len() != since.escalations
+                || self.again.escalated != since.again.escalated,
+            unread: marks.iter().any(unread) || self.again.unread != since.again.unread,
+        }
+    }
 }
 
 /// Classifies `margin` against `band`, noting `name` for the recorder
@@ -532,6 +610,15 @@ fn classify<T: Decide, A: MarginTerms>(
     classify_quoting(name, margin, band, |source| source)
 }
 
+/// Holds the name before it, and restores it, on an unwind too.
+struct Named(Predicate);
+
+impl Drop for Named {
+    fn drop(&mut self) {
+        CURRENT.with(|c| c.set(self.0));
+    }
+}
+
 /// The one classification body, and the one place a door reads a margin.
 /// [`classify`] is this with the escalation left as classified, and
 /// [`classify_bound`] with the band read as a claim's; a row whose
@@ -553,11 +640,12 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     // happened to classify last. M10-8's shape report was charging each
     // replay's first decisions to the previous replay's last predicate
     // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
-    let prev = CURRENT.with(|c| c.replace(name));
-    let outcome = margin
-        .sign_within(against)
-        .map_err(|e| e.with_predicate(name));
-    CURRENT.with(|c| c.set(prev));
+    let outcome = {
+        let _named = Named(CURRENT.with(|c| c.replace(name)));
+        margin
+            .sign_within(against)
+            .map_err(|e| e.with_predicate(name))
+    };
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
     // feature off there is no branch here at all, which is the whole
@@ -1241,40 +1329,33 @@ pub fn read_candidate<R>(
     pair: [usize; 2],
     work: impl FnOnce() -> (CandidateRead, R),
 ) -> R {
-    let before = FRAMES.with(|f| {
-        f.borrow().last().map(|top| {
-            let r = &top.recorded;
-            (top.id, r.verdicts.len(), r.escalations.len(), r.marks.len())
-        })
-    });
+    let before = FRAMES
+        .with(|f| (f.borrow().last()).map(|top| (top.id, top.recorded.verdicts.len(), top.here())));
     let named = |read| MarkItem::Named(read, pair.map(place));
+    // The name says nothing of the reading until the reading is done.
     push_mark(site.0, named(CandidateRead::Stands));
     let (read, out) = work();
     push_mark(site.0, MarkItem::Closed);
-    if let Some((id, verdicts, escalations, marks)) = before {
+    if let Some((id, verdicts, since)) = before {
         FRAMES.with(|f| {
             let mut frames = f.borrow_mut();
             let Some(top) = frames.last_mut().filter(|top| top.id == id) else {
                 return;
             };
-            let kept = &mut top.recorded;
+            let marks = since.marks;
             // A search inside `work` that left a candidate of its own unread
             // left this one's answer resting on it.
-            let answered = |m: &Mark| m.candidate().is_none_or(|(read, _)| read.answered());
-            let inner = kept.marks.get(marks + 1..).unwrap_or_default();
-            let (escalated, open) = (
-                kept.escalations.len() != escalations,
-                !inner.iter().all(answered),
-            );
+            let Rests { escalated, unread } = top.rests_since(&since);
+            let kept = &mut top.recorded;
             let read = match read {
                 CandidateRead::Stands => return,
-                CandidateRead::Clear if !escalated && !open => {
+                CandidateRead::Clear if !escalated && !unread => {
                     kept.verdicts.truncate(verdicts);
                     kept.marks.truncate(marks);
                     // What a reading left inside the candidate is gone with
                     // it: the candidate's name is a mark, so each was left at
                     // more marks than stood before it.
-                    top.left.retain(|_, at| *at <= marks);
+                    top.left.retain(|_, left| left.marks <= marks);
                     return;
                 }
                 CandidateRead::Clear | CandidateRead::Unread if !escalated => CandidateRead::Unread,
@@ -1318,17 +1399,20 @@ pub fn screen_candidate<R>(
     pair: [usize; 2],
     work: impl FnOnce() -> (bool, R),
 ) -> R {
-    let escalations =
-        || FRAMES.with(|f| f.borrow().last().map(|top| top.recorded.escalations.len()));
     read_candidate(site, pair, || {
-        let before = escalations();
+        let before = FRAMES.with(|f| f.borrow().last().map(Frame::here));
         let (clear, out) = work();
+        let escalated = FRAMES.with(|f| {
+            let frames = f.borrow();
+            (frames.last().zip(before.as_ref()))
+                .is_some_and(|(top, since)| top.rests_since(since).escalated)
+        });
         let read = if clear {
             CandidateRead::Clear
-        } else if escalations() == before {
-            CandidateRead::Stands
-        } else {
+        } else if escalated {
             CandidateRead::Unread
+        } else {
+            CandidateRead::Stands
         };
         (read, out)
     })
@@ -1358,19 +1442,48 @@ impl HeldReading {
 /// the same askers hold it at one place. An inner frame does not know what
 /// its outer one holds, and is left its own.
 ///
+/// **What the reading left undecided is every asker's.** Its escalation is
+/// on the record once, with the first asker, and one that comes later in the
+/// frame rests on it as much: a clear answer over it is
+/// [`CandidateRead::Undecided`], as the first one's is. (No leaf certifies
+/// over a frame that holds an escalation, so the later name costs no
+/// certificate; without it, that asker would be dropped as clear.) The first
+/// asker is never dropped from under it: a candidate that holds an
+/// escalation is not clear, and what is taken back or superseded later is a
+/// frame of its own (an attempt's, [`detached`]'s), whose `left` goes with
+/// it, so that the next asker outside leaves the reading, its escalation
+/// included.
+///
+/// **A reading asked for in an inner frame and again in its outer one is on
+/// the outer record twice**, once where the inner frame was spliced and once
+/// at the later ask. A leaf and its witness do that alike: which asks leave
+/// it is read off the frames and the asks the record keeps, and a clear
+/// candidate, which one of the two may lack, takes back what it left.
+///
 /// The askers owe one thread and one order, as a frame does: a reading served
 /// to a pool's workers is replayed to each ([`replay_or_derive`]).
 pub fn leave_once(reading: HeldReading, leave: impl FnOnce()) {
-    let holds =
-        FRAMES.with(|f| (f.borrow().last()).is_some_and(|top| top.left.contains_key(&reading)));
-    if holds {
-        return;
-    }
+    let since = FRAMES.with(|f| {
+        let mut frames = f.borrow_mut();
+        let Some(top) = frames.last_mut() else {
+            return Some(None);
+        };
+        let Some(Left { rests, .. }) = top.left.get(&reading) else {
+            return Some(Some(top.here()));
+        };
+        top.again.escalated += usize::from(rests.escalated);
+        top.again.unread += usize::from(rests.unread);
+        None
+    });
+    let Some(since) = since else { return };
     leave();
     FRAMES.with(|f| {
-        if let Some(top) = f.borrow_mut().last_mut() {
-            let marks = top.recorded.marks.len();
-            top.left.insert(reading, marks);
+        if let Some((top, since)) = f.borrow_mut().last_mut().zip(since) {
+            let left = Left {
+                marks: top.recorded.marks.len(),
+                rests: top.rests_since(&since),
+            };
+            top.left.insert(reading, left);
         }
     });
 }
@@ -3007,6 +3120,7 @@ impl Bracket {
                 id,
                 recorded: Recorded::default(),
                 left: std::collections::BTreeMap::new(),
+                again: Rests::default(),
             });
             frames.len() - 1
         });
@@ -4452,6 +4566,50 @@ mod tests {
             .flat_map(|lo| at.into_iter().map(move |hi| (lo, hi)))
             .filter(|(lo, hi)| lo <= hi)
             .collect()
+    }
+
+    /// **A decision that panics leaves no name behind** on its thread, which
+    /// may be one that a pool keeps. Red if the name is put back only where
+    /// the decision answers.
+    #[test]
+    fn a_decision_that_panics_leaves_no_name_behind() {
+        struct Panics;
+        impl From<Panics> for Against {
+            fn from(_: Panics) -> Self {
+                panic!("the band is not to be had")
+            }
+        }
+        let before = CURRENT.with(Cell::get);
+        let caught = std::panic::catch_unwind(|| {
+            classify_quoting(
+                StatsAsked::ScopeCheck.predicate(),
+                Margin::of(1.0),
+                Panics,
+                |e| e,
+            )
+        });
+        assert!(caught.is_err());
+        assert_eq!(CURRENT.with(Cell::get), before);
+    }
+
+    /// **A job reads and leaves nothing of the thread it runs on**, whose
+    /// attempts may be another question's: an unsettled reading there is
+    /// not the job's, and the job's is not the next one's. Red if
+    /// [`Spawner::run`] does not set the flag aside, or does not put it back.
+    #[test]
+    fn a_job_and_its_thread_keep_their_unsettled_readings_apart() {
+        let job = Spawner::here();
+        for before in [false, true] {
+            UNSETTLED.with(|u| u.set(before));
+            let (found, left) = job.run(|| {
+                let found = UNSETTLED.with(Cell::get);
+                note_unsettled();
+                (found, UNSETTLED.with(Cell::get))
+            });
+            assert_eq!((found, left), (false, true), "the job's own");
+            assert_eq!(UNSETTLED.with(Cell::get), before, "the thread's own");
+        }
+        UNSETTLED.with(|u| u.set(false));
     }
 
     /// **[`decide_bound`] answers more than [`decide`] and never

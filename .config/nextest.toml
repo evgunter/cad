@@ -168,6 +168,16 @@ failure-output = "immediate-final"
 #   2.31 s  editor-core::all review_10194::review_no_door_panics_on_a_read_whose_body_is_gone
 #   1.80 s  viewer::all review_10194::review_each_door_answers_over_a_stranded_source
 #   0.38 s  viewer::all review_10194::driven::review_no_surface_says_an_unnamed_variable
+# Two dozen drawn documents, each run seven times: serially, and under a drawn
+# schedule on one thread and on four, from nothing and over a prior (this box,
+# opt 1, alone):
+#   12 s  editor-core::all a_node_starts_once_what_it_reads_has_settled::drawn_schedules_say_what_the_serial_walk_says_over_many_documents
+#   12 s  editor-core::all a_node_starts_once_what_it_reads_has_settled::a_census_that_two_nodes_read_is_recorded_alike_over_many_documents
+#    2 s  editor-core::all review_10701_b::review_what_is_shown_as_nodes_settle_is_the_finished_runs
+#    2 s  editor-core::all review_10701_b::review_a_run_canceled_at_any_start_leaves_a_sound_memo
+#    1 s  editor-core::all review_10701_b::review_two_readers_of_one_assembly_record_alike_under_a_drawn_schedule
+#   0.3 s  editor-core::all review_10701_b::review_the_threads_counts_are_the_serial_walks
+#   0.3 s  editor-core::all review_10701_b::review_two_readers_of_one_assembly_record_alike_whichever_ran_first
 # Lofts split by a plane across their spline walls, both halves meshed and measured
 # (this box, numeric crates at opt 1, alone), and one through the verb:
 #   1.41 s  sweep::all a_plane_splits_a_loft::a_barrel_cut_across_shares_its_cut_and_keeps_its_walls
@@ -4557,6 +4567,13 @@ not (
   (binary_id(viewer::all) & (test(=measure_faces::driven::faces_that_are_not_parallel_are_offered_no_gap_and_no_distance) | test(=measure_faces::driven::parallel_faces_of_two_blocks_are_offered_both_and_no_note) | test(=measure_faces::driven::a_gap_through_a_block_points_at_a_distance) | test(=measure_faces::driven::a_fraction_typed_at_a_count_stays_and_says_a_count_is_whole) | test(=measure_faces::driven::a_fraction_typed_at_a_count_variable_stays_in_its_row) | test(=measure_faces::driven::each_choice_of_a_tool_says_what_it_is_for))) |
   (binary_id(editor-core::all) & test(=review_10194::review_no_door_panics_on_a_read_whose_body_is_gone)) |
   (binary_id(viewer::all) & (test(=review_10194::review_each_door_answers_over_a_stranded_source) | test(=review_10194::driven::review_no_surface_says_an_unnamed_variable))) |
+  (binary_id(editor-core::all) & test(=a_node_starts_once_what_it_reads_has_settled::drawn_schedules_say_what_the_serial_walk_says_over_many_documents)) |
+  (binary_id(editor-core::all) & test(=a_node_starts_once_what_it_reads_has_settled::a_census_that_two_nodes_read_is_recorded_alike_over_many_documents)) |
+  (binary_id(editor-core::all) & test(=review_10701_b::review_what_is_shown_as_nodes_settle_is_the_finished_runs)) |
+  (binary_id(editor-core::all) & test(=review_10701_b::review_a_run_canceled_at_any_start_leaves_a_sound_memo)) |
+  (binary_id(editor-core::all) & test(=review_10701_b::review_two_readers_of_one_assembly_record_alike_under_a_drawn_schedule)) |
+  (binary_id(editor-core::all) & test(=review_10701_b::review_the_threads_counts_are_the_serial_walks)) |
+  (binary_id(editor-core::all) & test(=review_10701_b::review_two_readers_of_one_assembly_record_alike_whichever_ran_first)) |
   (binary_id(editor-core::all) & (test(=a_nodes_result_at_the_symbolic_scalar_is_its_keys::a_leaf_served_its_values_counts_its_products_gather) | test(=a_blends_remedy_reviewed::a_chamfer_ten_times_its_disc_states_a_size) | test(=e6_split_reads_interval::a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_child) | test(=dsc_checks::touching_placements_are_the_lints_contact_and_no_at_rest_finding) | test(=a_run_over_a_memo_is_the_run_from_nothing::the_host_this_file_drives_evaluates) | test(=m4_pr6_golden::golden_document_evaluates_green_at_its_pinned_eps) | test(=eval10_section_reads_the_nominal::a_seed_on_a_section_radius_moves_the_lofted_wall) | test(=e6_split_reads_interval::a_budget_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid) | test(=intent_dprime3_assemble_product_slot::a_placed_seat_made_the_product_is_at_rest))) |
   (binary_id(viewer) & test(=app::properties_pane_tests::a_run_that_stopped_leaves_what_is_drawn_as_it_was)) |
   (binary_id(viewer::all) & (test(=review_10479::a_copy_before_the_row_that_runs_out_can_still_be_moved) | test(=review_10479::a_document_over_its_budget_can_be_brought_back) | test(=review_10479::a_document_past_its_budget_takes_a_gesture_on_geometry_that_settled) | test(=review_10479::a_document_past_its_budget_takes_an_edit_that_does_not_read_the_row) | test(=review_10479::a_mate_the_document_refuses_says_why_past_its_budget) | test(=review_10479::an_edit_that_reads_the_row_that_ran_out_is_said_to_be_untried) | test(=review_10479::driven::the_app_takes_what_does_not_read_the_row_and_says_what_it_could_not_try))) |

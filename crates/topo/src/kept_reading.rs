@@ -76,12 +76,17 @@ impl<V: core::fmt::Debug> Kept<V> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use geom_core::k_stats::{Bracket, CandidateRead, SearchSite, read_candidate};
+    use geom_core::k_stats::{
+        Bracket, CandidateRead, Mark, Recorded, SearchSite, detached, read_candidate,
+        screen_candidate, splice, splice_superseded,
+    };
     use geom_core::{Band, Margin, Tol};
 
     use super::Kept;
     use crate::separating::SeparatingRead;
     use crate::validate::decide;
+
+    const SEARCH: SearchSite = SearchSite::new("kept_reading_search", "the test's search");
 
     /// **A reading first asked for by a clear candidate still leaves its
     /// decisions with the next to ask**: the clear one takes its own copy
@@ -89,7 +94,6 @@ mod tests {
     /// there would. Red where only the first ask records it.
     #[test]
     fn a_reading_a_clear_candidate_took_first_is_on_the_next_ones_record() {
-        const SEARCH: SearchSite = SearchSite::new("kept_reading_search", "the test's search");
         let band = Band::linear(Tol::witness()).unwrap();
         let derive = || decide(SeparatingRead::Gap, Margin::of(1.0), band).unwrap();
         let kept = Kept::new();
@@ -114,7 +118,6 @@ mod tests {
     /// every ask leaves it, or where the clear one's copy counts as left.
     #[test]
     fn a_frame_holds_a_shared_reading_once() {
-        const SEARCH: SearchSite = SearchSite::new("kept_reading_search", "the test's search");
         let band = Band::linear(Tol::witness()).unwrap();
         let derive = || decide(SeparatingRead::Gap, Margin::of(1.0), band).unwrap();
         let kept = Kept::new();
@@ -134,5 +137,93 @@ mod tests {
         let named: Vec<_> = record.marks.iter().map(|m| (m.before, m.item)).collect();
         assert_eq!(named[0].0, 0, "before the first that stands: {named:?}");
         assert_eq!(named[1].0, 1, "and inside it: {named:?}");
+    }
+
+    /// The names the candidates on `record` have, in order.
+    fn names(record: &Recorded) -> Vec<CandidateRead> {
+        (record.marks.iter().filter_map(Mark::candidate))
+            .map(|(read, _)| read)
+            .collect()
+    }
+
+    /// **A held reading that escalated is undecided for every candidate that
+    /// rests on it**, though its escalation is on the record once. Red where
+    /// only what a candidate itself records says it rests on one: the second
+    /// is then dropped as clear, and the third read as standing.
+    #[test]
+    fn a_later_asker_rests_on_the_escalation_the_first_one_holds() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let in_band = 0.5 * (band.zero() + band.escalate());
+        let derive = || decide(SeparatingRead::Gap, Margin::of(in_band), band).is_err();
+        let kept = Kept::new();
+        let bracket = Bracket::open();
+        for at in 0..2 {
+            read_candidate(SEARCH, [0, at], || {
+                (CandidateRead::Clear, *kept.get(derive))
+            });
+        }
+        screen_candidate(SEARCH, [0, 2], || (false, *kept.get(derive)));
+        let record = bracket.finish();
+        assert_eq!(record.escalations.len(), 1, "one copy");
+        assert_eq!(names(&record), [CandidateRead::Undecided; 3]);
+    }
+
+    /// **An escalation superseded with its first asker is left again for the
+    /// next**: the first asked in a run of its own, whose escalations are not
+    /// spliced. Red where the frame around it takes the reading as left.
+    #[test]
+    fn an_escalation_superseded_with_its_first_asker_is_the_next_ones() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let in_band = 0.5 * (band.zero() + band.escalate());
+        let derive = || decide(SeparatingRead::Gap, Margin::of(in_band), band).is_err();
+        let kept = Kept::new();
+        let bracket = Bracket::open();
+        let ask = |at| {
+            read_candidate(SEARCH, [0, at], || {
+                (CandidateRead::Clear, *kept.get(derive))
+            })
+        };
+        let (_, attempt) = detached(|| ask(0));
+        splice_superseded(attempt);
+        ask(1);
+        let record = bracket.finish();
+        assert_eq!(record.escalations.len(), 1, "the later asker's");
+        assert_eq!(names(&record), [CandidateRead::Undecided; 2]);
+    }
+
+    /// **A reading asked for in an inner frame and then in its outer one is
+    /// on the record twice, with or without a clear candidate between**: what
+    /// a leaf's wider boxes hand on does not move which asks leave it. Red
+    /// where the clear one's copy counts as left in either frame.
+    #[test]
+    fn an_inner_and_an_outer_ask_leave_the_same_with_a_clear_candidate_between() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let derive = || decide(SeparatingRead::Gap, Margin::of(1.0), band).unwrap();
+        let run = |handed_on: bool| {
+            let kept = Kept::new();
+            let clear = |at| {
+                if handed_on {
+                    read_candidate(SEARCH, [0, at], || {
+                        (CandidateRead::Clear, *kept.get(derive))
+                    });
+                }
+            };
+            let bracket = Bracket::open();
+            clear(0);
+            let ((), inner) = detached(|| {
+                clear(0);
+                kept.get(derive);
+                clear(1);
+            });
+            splice(inner);
+            clear(1);
+            kept.get(derive);
+            clear(2);
+            kept.get(derive);
+            bracket.finish()
+        };
+        let witness = run(false);
+        assert_eq!(witness.verdicts.len(), 2, "one a frame");
+        assert_eq!(run(true), witness);
     }
 }
