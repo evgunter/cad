@@ -129,7 +129,7 @@ LANE.update({'TIE-edgeface-tied':'ties lane, being built','TIE-edgeface-end':'ti
 LANE.update({'VT 11':'two-walls-at-a-vertex lane','VT 12':'two-walls-at-a-vertex lane','VT 4+7':'two-walls-at-a-vertex lane','VT 13':'corner-ball and pinched-wall lane','PINCHED-WALL':'corner-ball and pinched-wall lane','PIERCE-WIDE':'none: a tie, EdgeFaceAcrossRim'})
 for k,w,l in (('PINCHED-FACE','a cylinder face with two vertices on one point: a cell holding both corners is stuck, beside an edge it shares with a plane; the test is red on main too, by the mesher','pinched-walls lane, diagnosis first'),('SPLINE-WALL-CORNER','a spline wall\'s cell at its corner is unread down to the floor, against a plane; both tests are red on main too, for main\'s own reason; four more in pair-readings.tsv','spline lane, to try')):
     SAY[k]=w; LANE[k]=l; m.ROW[k]=('',None)
-for k,w,l in (('FAMILY-BUDGET','a question over a box of parameters spends its budget','none'),('STALE-PIN','a pin on a refusal the body no longer owes','PR 10363'),('GRAZE-PLANE','a plane sliver','none'),('SPLINE-WALL-CORNER','a spline wall\'s cell at its corner is unread down to the floor, against a plane; the two cube tests are red on main too, for main\'s own reason; more in pair-readings.tsv','spline lane, to try'),('NEAR-COAXIAL','two near-coaxial cylinders','PR 10410'),('FITTED-CORNER','a corner between two fitted sections','none')):
+for k,w,l in (('SEAM-TWO-CELLS','one place on a closed wall\'s seam met as two cells','gate lane; a fix under way on main'),('FAMILY-BUDGET','a question over a box of parameters spends its budget','none'),('STALE-PIN','a pin on a refusal the body no longer owes','PR 10363'),('GRAZE-PLANE','a plane sliver','none'),('SPLINE-WALL-CORNER','a spline wall\'s cell at its corner is unread down to the floor, against a plane; the two cube tests are red on main too, for main\'s own reason; more in pair-readings.tsv','spline lane, to try'),('NEAR-COAXIAL','two near-coaxial cylinders','PR 10410'),('FITTED-CORNER','a corner between two fitted sections','none')):
     SAY[k]=w; LANE[k]=l; m.ROW[k]=('',None)
 C=collections.defaultdict(list)
 for r in R:
@@ -141,7 +141,7 @@ for r in R:
     if r[1]=='HOLE-RIM' and not s: c='JUNCTION'
     if 'the_notched_half_donut_is_embedded_at_f64' in r[3]: c='SINGLE'
     c=next((k for k,v in SHAPE.items() if any(x in r[3] for x in v)),c)
-    if r[1] in('PINCHED-FACE','SPLINE-WALL-CORNER','FAMILY-BUDGET','STALE-PIN','GRAZE-PLANE','NOT-THE-QUESTION'): c=r[1]
+    if r[1] in('PINCHED-FACE','SPLINE-WALL-CORNER','FAMILY-BUDGET','STALE-PIN','SEAM-TWO-CELLS','GRAZE-PLANE','NOT-THE-QUESTION'): c=r[1]
     if c=='JUNCTION' and (D.get(r[3]) or [[0,0,'']])[0][2].endswith('/Vertex'): c='CAP-CORNER'
     C[c].append((r,'exit' if D.get(r[3]) else 'kinds or subject'))
 def xsig(e): # (kinds, arm, exit) without counts
