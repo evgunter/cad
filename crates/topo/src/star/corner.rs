@@ -109,7 +109,8 @@ impl<T: geom_brep::ScalarLanes> Corner<T> {
 
     /// **Whether two corners at one point share an open part**, in one
     /// `face`: a bound of one is inside the other, or the two share a
-    /// first bound or a second. The ends of a shared part are bounds of
+    /// first bound or a second, seen along the face's normal, so a bound
+    /// that stands over the other's counts. The ends of a shared part are bounds of
     /// one inside or on the other, so two corners that share one do one
     /// of these.
     ///
@@ -137,7 +138,7 @@ impl<T: geom_brep::ScalarLanes> Corner<T> {
                 .holds(edge, face, band)
                 .and_then(|holds| match holds {
                     Holds::In => Ok(true),
-                    Holds::Along(bound) => Ok(bound == own),
+                    Holds::Along(bound) | Holds::Over(bound) => Ok(bound == own),
                     Holds::Out => Ok(false),
                     Holds::OneBound => Err(geom_brep::claim::edge::Unread::OneBound.into()),
                 });

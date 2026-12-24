@@ -10648,7 +10648,7 @@ fn pinch_corners_at<T: geom_brep::ScalarLanes>(
                     edge: *edge,
                 });
             }
-            Ok(Holds::Out | Holds::Along(_) | Holds::OneBound) => {}
+            Ok(Holds::Out | Holds::Along(_) | Holds::Over(_) | Holds::OneBound) => {}
             Err(_) if tie_refused => {}
             Err(EdgeSideRefusal::InBand(source)) => return Err(escalated(vertex)(source)),
             Err(EdgeSideRefusal::Unread(why)) => {

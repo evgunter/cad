@@ -651,6 +651,9 @@ fn places<T: geom_brep::ScalarLanes>(
                 Holds::In => found.push(Place::Corner(h)),
                 Holds::OneBound if wraps()? => found.push(Place::Corner(h)),
                 Holds::Along(Bound::Second) | Holds::Out | Holds::OneBound => {}
+                // The chord lies in the face, so it is on no edge of it that
+                // it stands off.
+                Holds::Over(_) => return Err(Limit::NoCorner.into()),
             }
         }
     }

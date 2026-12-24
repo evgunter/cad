@@ -46,9 +46,12 @@ pub enum Holds {
     In,
     /// Outside it.
     Out,
-    /// Together with one of its bounds over the whole part where both run, or
-    /// over it along the face's normal: to neither side of it.
+    /// Together with one of its bounds over the whole part where both run.
     Along(Bound),
+    /// Clear of one of its bounds along the face's normal, and to neither
+    /// side of it ([`EdgeSide::Over`]). The two are not one edge: seen along
+    /// the normal the edge is on the bound, and in space it is off it.
+    Over(Bound),
     /// Apart from both bounds, which run together over the whole part
     /// where both run: one edge, about which the corner is nothing or the
     /// whole turn. The edges do not say which.
@@ -62,8 +65,10 @@ enum Turn {
     Near(bool),
     /// By their directions: left or right, unread near a half turn.
     Far(Option<bool>),
-    /// Not at all: the two run together, or one leaves over the other.
+    /// Not at all: the two run together.
     Together,
+    /// Not at all: one leaves over the other.
+    Over,
 }
 
 /// **Whether `edge` leaves the corner's point inside the corner** swept
@@ -85,7 +90,8 @@ pub fn corner_holds<T: crate::ScalarLanes>(
     let turn = |from: &EdgeRun<T>, to: &EdgeRun<T>| {
         Ok::<_, EdgeSideRefusal>(match edge_side(to, from, face, band)? {
             EdgeSide::Clear(clear) => Turn::Near(clear.side() == NonzeroSign::Positive),
-            EdgeSide::Together(_) | EdgeSide::Over(_) => Turn::Together,
+            EdgeSide::Together(_) => Turn::Together,
+            EdgeSide::Over(_) => Turn::Over,
             EdgeSide::Apart => {
                 let (from, to) = (heading(from), heading(to));
                 // Past 120° the sine is no surer than the directions are.
@@ -99,19 +105,26 @@ pub fn corner_holds<T: crate::ScalarLanes>(
         })
     };
     let after = turn(first, edge)?;
-    if matches!(after, Turn::Together) {
-        return Ok(Holds::Along(Bound::First));
+    match after {
+        Turn::Together => return Ok(Holds::Along(Bound::First)),
+        Turn::Over => return Ok(Holds::Over(Bound::First)),
+        Turn::Near(_) | Turn::Far(_) => {}
     }
     let before = turn(edge, second)?;
-    if matches!(before, Turn::Together) {
-        return Ok(Holds::Along(Bound::Second));
+    match before {
+        Turn::Together => return Ok(Holds::Along(Bound::Second)),
+        Turn::Over => return Ok(Holds::Over(Bound::Second)),
+        Turn::Near(_) | Turn::Far(_) => {}
     }
     let left = match (after, before) {
         (Turn::Near(a), Turn::Near(b)) if a == b => a,
         _ => {
             let across = turn(second, first)?;
-            if matches!(across, Turn::Together) {
-                return Ok(Holds::OneBound);
+            match across {
+                Turn::Together => return Ok(Holds::OneBound),
+                // The corner's bounds are both in its face.
+                Turn::Over => return Err(Unread::Direction.into()),
+                Turn::Near(_) | Turn::Far(_) => {}
             }
             match [after, before, across] {
                 // One near pair stands apart from the third edge.

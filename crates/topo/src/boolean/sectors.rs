@@ -2553,8 +2553,9 @@ pub(super) fn faces_at<T: Decide>(
 }
 
 /// **Whether an edge leaving the vertex along `dir`, coplanar with `s`,
-/// runs into its face**: inside the sector, or along a divider of it,
-/// which the face lies both sides of ([`sector_holds`]).
+/// runs into its face**, seen along the face's normal: inside the sector,
+/// or along or over a divider of it, which the face lies both sides of
+/// ([`sector_holds`]).
 pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     edge: (Vec3<T>, BoundSupport<T>, Option<&EdgeRun<T>>),
@@ -2562,8 +2563,8 @@ pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
 ) -> Result<bool, BooleanError> {
     Ok(match sector_holds(s, edge, band)? {
         Holds::In => true,
-        Holds::Along(Bound::First) => !s.start_edge(),
-        Holds::Along(Bound::Second) => !s.end_edge(),
+        Holds::Along(Bound::First) | Holds::Over(Bound::First) => !s.start_edge(),
+        Holds::Along(Bound::Second) | Holds::Over(Bound::Second) => !s.end_edge(),
         Holds::Out => false,
         Holds::OneBound => return Err(one_bound()),
     })
@@ -2626,7 +2627,9 @@ pub(super) fn direction_sense<T: Decide>(
 
 /// **Whether two coplanar sectors, one of each operand, overlap**: some
 /// bound of one is inside the other, or both bounds of one run together
-/// with the other's two ([`sector_holds`]). The ends of a shared part are
+/// with the other's two, or over them ([`sector_holds`]). The question is
+/// of the tangent plane the two share: two faces that touch there and part
+/// overlap in it where one's sector stands over the other's. The ends of a shared part are
 /// bounds of one inside or on the other, and two sectors that share one
 /// bound alone share a part only where another bound is inside, so the
 /// faces' senses play no part. A ladder over the readings ([`climb`],
@@ -2659,7 +2662,7 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
             2 => read(b, &a0).map(|h| h == Holds::In),
             3 => read(b, &a1).map(|h| h == Holds::In),
             _ => read(a, &b0).and_then(|first| {
-                let along = |h| matches!(h, Holds::Along(_));
+                let along = |h| matches!(h, Holds::Along(_) | Holds::Over(_));
                 Ok(along(first) && along(read(a, &b1)?))
             }),
         };
