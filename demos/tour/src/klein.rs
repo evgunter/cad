@@ -214,9 +214,7 @@ use pncad::profile::SketchPlane;
 use pncad::sweep::blend::{BlendError, fillet_edges};
 use pncad::sweep::{PathLeg, Revolution, RevolveAxis, path_sweep, revolve};
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{
-    AtRestBody, Body, BooleanError, BooleanOp, EdgeKey, Operand, PairRefusalSite, Surface,
-};
+use pncad::topo::{AtRestBody, Body, EdgeKey, Surface};
 
 use crate::booleans::finished;
 use crate::scalar::Scalar;

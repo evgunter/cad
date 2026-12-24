@@ -918,7 +918,7 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
         visit(&stop);
     }
 
-    println!("\n-- the Klein bottle: a non-orientable surface, two bodies deep --");
+    println!("\n-- the Klein bottle: a non-orientable surface, one body through itself --");
     for stop in klein::stops(tol) {
         visit(&stop);
     }
