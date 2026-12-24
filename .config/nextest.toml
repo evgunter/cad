@@ -1551,6 +1551,7 @@ failure-output = "immediate-final"
 #    0.34 s  geom-brep extent::tests::a_pieced_locus_reads_each_stations_distance_as_its_covers_do
 # The same, over random carriers periodic loops among them, at the
 # gate's test profile alone:
+#    0.69 s  geom-brep extent::far_points::rows::the_run_through_the_blocks_is_the_farthest_stations_own
 #    0.34 s  geom-brep extent::locus_fuzz::a_pieced_locus_reads_random_stations_as_its_covers_do
 # The near run's pieces against sampled points, and its runs cut to their
 # floor, each alone, the middle of three passes, gate profile (libs and
@@ -2622,6 +2623,8 @@ failure-output = "immediate-final"
 # A moving chart's cells read against a search over its members (hosted,
 # alone, scaled to the median runner):
 #    6.35 s  geom-brep patch_bound::moving_rows::what_a_moving_chart_reads_holds_every_members
+# Prisms 10 to 15 ε thin under every Boolean (a cloud box, beside others):
+#    8.0 s   sweep::all a_loop_a_few_eps_thin_is_extruded_and_cut::a_loop_a_few_eps_thin_is_extruded_and_cut
 # The twisted loft's re-attach threshold, measured per sign by bisecting
 # the kernel's certifier (hosted, alone, the fastest of three):
 #    3.95 s  sweep::all offc_r1_probes::the_twisted_reattach_threshold_is_where_it_was_measured
@@ -2766,6 +2769,7 @@ failure-output = "immediate-final"
 #    0.39 s  topo clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam
 #    0.68 s  topo clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave
 #    0.26 s  topo clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe
+#    7.8 s   topo clearance::part_distance::path_rows::a_head_from_a_point_side_ends_at_its_leave_beside_any_cell
 #    1.6 s   topo surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet
 # Parts beside a spline face, each at rest and turned (a 4-core box, opt 1, ε 1e-9, alone, beside a build):
 #    0.22 s  topo clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance
@@ -3247,7 +3251,7 @@ not (
   (binary_id(editor-core::all) & (test(=a_revolve_turns_about_a_line_of_its_profile::each_form_of_the_axis_builds_at_every_scalar) | test(=a_revolve_turns_about_a_line_of_its_profile::a_clearance_is_decided_over_a_toleranced_slide) | test(=a_revolve_turns_about_a_line_of_its_profile::a_toleranced_slide_is_sampled_and_stacked_up) | test(=review_10323::every_half_disc_makes_its_ball) | test(=review_10323::every_state_the_doors_reach_opens_again))) |
   (binary_id(viewer) & (test(=app::drive::axis_pick_review::named_is_taken_over_a_half_disc) | test(=app::drive::axis_pick_review::named_is_taken_over_a_profile_with_a_hole) | test(=app::drive::axis_pick_review::named_is_taken_over_two_sides_in_one_line_on_an_axis) | test(=app::drive::axis_pick_review::flip_and_re_pick_leave_a_shared_variable_and_undo))) |
   (binary_id(sweep::all) & test(=a_profile_touching_its_axis_twice_revolves::a_line_refused_without_building_is_refused_by_the_build)) |
-  (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=clearance::part_distance::head_end_rows::a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
+  (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=clearance::part_distance::path_rows::a_head_from_a_point_side_ends_at_its_leave_beside_any_cell) | test(=clearance::part_distance::head_end_rows::a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
   (binary_id(topo) & (test(=spline_trim::loops::rows::a_chart_with_a_stalled_side_is_read_on_windows) | test(=spline_trim::loops::rows::a_side_by_side_gap_is_read_in_metres) | test(=spline_trim::loops::rows::loops_that_meet_refuse) | test(=spline_trim::loops::rows::loops_touching_at_a_corner_refuse_on_a_small_stack))) |
   (binary_id(geom-brep) & test(=props::quad::trimmed::tests::a_ringed_face_measures_its_outer_loop_less_its_rings)) |
   (binary_id(geom-brep) & test(=props::quad::cover::tests::a_ringed_faces_area_reads_alike_on_either_closed_channel)) |
@@ -3448,6 +3452,7 @@ not (
   (binary_id(topo) & test(=boolean::section_cert::section_cert_cone_pair_rows::a_parallel_axis_cone_cuts_one_loop_each_side_round_the_partner)) |
   (binary_id(geom-brep) & test(=curve_pair::section_side_oracle_rows::a_far_curved_edges_reading_never_answers_against_its_crossing)) |
   (binary_id(geom-brep) & test(=curve_pair::section_side_oracle_rows::a_near_curved_edges_reading_is_its_crossings)) |
+  (binary_id(geom-brep) & test(=extent::far_points::rows::the_run_through_the_blocks_is_the_farthest_stations_own)) |
   (binary_id(geom-brep) & test(=extent::locus_fuzz::a_pieced_locus_reads_random_stations_as_its_covers_do)) |
   (binary_id(geom-brep) & test(=extent::near_run::piece_fuzz::no_piece_leaves_its_bulge_and_no_low_end_passes_a_sampled_distance)) |
   (binary_id(geom-brep) & test(=extent::near_run::piece_fuzz::no_cut_lowers_a_low_end)) |
@@ -3855,6 +3860,7 @@ not (
   (binary_id(sweep::all) & test(=a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume)) |
   (binary_id(sweep::all) & test(=a_near_right_angle_drum_pair::the_filed_turn_builds_at_its_sliced_volume_at_the_default_band)) |
   (binary_id(sweep::all) & test(=a_near_right_angle_drum_pair::the_unions_solid_is_embedded_where_a_seam_pierces_its_wall)) |
+  (binary_id(sweep::all) & test(=a_loop_a_few_eps_thin_is_extruded_and_cut::a_loop_a_few_eps_thin_is_extruded_and_cut)) |
   (binary_id(sweep::all) & test(=a_mirrored_body_is_its_image::a_spline_loft_mirrors_to_its_image)) |
   (binary_id(sweep::all) & test(=a_moved_body_keeps_its_verdict::every_surface_class_keeps_its_verdict_under_a_move)) |
   (binary_id(sweep::all) & test(=a_moved_body_keeps_its_verdict::an_offset_cap_keeps_its_verdict_under_a_move)) |
