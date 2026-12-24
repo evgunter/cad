@@ -78,3 +78,5 @@ PR 10355: marked ready 11:06Z at 084047185f.
 PR 10332: last pass 11:05Z to 12:00Z, 65de560705. w9 reads line_clear_of and the merge from 12:01Z.
 
 PR 10480: d5's second read 12:12Z (c190dabff3): NOT-MERGEABLE-AS-IS for one sentence of PATHS-DESIGN, the code sound. The orchestrator's adjudication of the first read's M1 rested on two precedents and missed PATHS section 4 item 1 and its Not-yet table (PR 8631): the sentence goes back, and the question is filed. The lift's hole (MINOR) is TAKEN. Sent 12:16Z.
+
+PR 10553: fix pass 11:07Z to 12:25Z, d5864dac68; it waits for PR 10480's head.
