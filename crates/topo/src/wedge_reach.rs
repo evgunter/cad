@@ -1119,7 +1119,8 @@ mod wedge_reach_rows {
     /// and not by the way it walks them.
     #[test]
     fn a_loop_out_and_back_along_one_arc_is_no_disc() {
-        use crate::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSurface, MefSite, MevSite};
+        use crate::euler::{FaceSurface, MefSite, MevSite};
+        use crate::{EdgeCurveSpec, EdgeDescriptionSpec};
         use core::f64::consts::PI;
         use geom::{Curve3, Frame, Surface};
         use geom_brep::{FaceSense, ReadRun as _, SurfacePair};
@@ -1127,7 +1128,7 @@ mod wedge_reach_rows {
         let (z, r) = (-0.5, 0.75_f64.sqrt());
         let centre = Point3::new(0.0, 0.0, z);
         let at = |x: f64| Point3::new(x, 0.0, z);
-        for seam in [0.0, 0.3] {
+        for seam in [0.0_f64, 0.3] {
             let mut body = Body::<f64>::new();
             let seed = body.mvfs(at(r), FaceSense::ALONG).unwrap();
             let plane = body.add_surface(Surface::Plane {
