@@ -421,18 +421,32 @@ fn builds(
     want: f64,
     t: Tol,
 ) -> AtRestBody<f64> {
+    builds_at((VOLUME_WIDTH, 2e-3), what, op, operands, want, t)
+}
+
+/// [`builds`], the volume asked at `width`, which a body thinner than
+/// [`VOLUME_WIDTH`] serves needs narrower, and its bracket held to `share`
+/// of the volume.
+fn builds_at(
+    (width, share): (f64, f64),
+    what: &str,
+    op: BooleanOp,
+    operands: (&AtRestBody<f64>, &AtRestBody<f64>),
+    want: f64,
+    t: Tol,
+) -> AtRestBody<f64> {
     let what = format!("{what}, {op:?}");
     let ran = run(op, operands, t);
     let built = ran.unwrap_or_else(|e| panic!("{what}: builds: {e:?}"));
     let body = &built.body().expect("never empty here").body;
-    let measured = topo::mass_properties(body, t, topo::test_support::resolution(VOLUME_WIDTH))
+    let measured = topo::mass_properties(body, t, topo::test_support::resolution(width))
         .expect("the body measures")
         .enclosure;
     let (volume, pad) = (measured.volume, measured.volume_pad);
     topo::test_support::assert_volume_near(&what, volume, pad, want, 1e-9);
     // Met or stopped short, the bracket is read at its own width, which
     // has to be narrow for the row to say anything.
-    assert!(pad < 2e-3 * want, "{what}: {volume} ± {pad}");
+    assert!(pad < share * want, "{what}: {volume} ± {pad}");
     let mesh = mesh::tessellate(body, DELTA, t).unwrap_or_else(|e| panic!("{what}: meshes: {e:?}"));
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: {e:?}"));
     mesh::validate::check_volume(&mesh, volume, measured.surface_area, DELTA)
@@ -491,9 +505,7 @@ fn drilled_above(z0: f64, r: f64) -> f64 {
 
 /// **The drilled body is cut again across its hole**, by a level plane that
 /// crosses the rim on each wall twice, so an edge of each rim is split
-/// twice. The upper part builds. The lower one keeps the barrel's end where
-/// the join cannot yet read a spline wall's corner
-/// (`work/honejoin/a-collinear-edge-pair-on-a-plane-by-spline-pair-reads-a-nan-join-margin.md`).
+/// twice. Both parts build.
 ///
 /// Red against: a split that leaves each part of a loop's edge the image of
 /// the whole edge, which the part's own view of the loop does not pair with.
@@ -520,11 +532,12 @@ fn a_drilled_barrel_is_cut_again_across_its_hole() {
         drilled_above(z0, 0.2),
         t,
     );
-    let lower = run(BooleanOp::Intersect, cut, t);
-    assert!(
-        matches!(lower, Err(BooleanError::JoinUndecided(_))),
-        "drilled, lower part: {:?}",
-        lower.map(|_| "it builds")
+    builds(
+        "drilled, lower part",
+        BooleanOp::Intersect,
+        cut,
+        host.volume - rod.shared - drilled_above(z0, 0.2),
+        t,
     );
 }
 
@@ -754,45 +767,54 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
 }
 
 /// **A thin loop**: a rod that grazes the barrel's bulge to a depth of
-/// 0.01. The union, which keeps the rod's seam, builds. The other two lose
-/// the seam between the loop's two arcs, and the join cannot yet read a
-/// spline wall's corner at the vertices that leaves
-/// (`work/honejoin/a-collinear-edge-pair-on-a-plane-by-spline-pair-reads-a-nan-join-margin.md`).
-/// At 30 ε deep ∖ refuses there too, or at the section, whose search
-/// cannot part so small a loop from a touch, or, where 30 ε is under the
-/// crossing search's own floor (at 1e-12), at the rod's seam crossing the
-/// wall.
+/// 0.01 builds in every operation. ∩ and ∖ lose the rod's seam between the
+/// loop's two arcs, so each keeps a corner that the join reads and drops.
+/// What the two share is a lens about half as thick as the graze is deep, so
+/// its volume is asked at a width of 1e-4 of the depth: about 4e-4 of the
+/// volume, which is a quarter of the depth by the lens's area.
+///
+/// At 30 ε deep each builds, or refuses at the section, whose search cannot
+/// part so small a loop from a touch, or, where 30 ε is under the crossing
+/// search's own floor (at 1e-12), at the rod's seam crossing the wall. The
+/// lens is asked there at ε, the finest width there is, and the budget runs
+/// out short of it
+/// (`work/quad/a-spline-walls-half-width-grows-with-its-distance-from-the-shells-reference.md`),
+/// so its bracket is held only to exclude an empty body. That bar is a pin,
+/// and no evidence for the lens's volume, and it is read at 1e-6 alone: at
+/// 1e-9 and 1e-12 a graze so shallow refuses.
 #[test]
-fn a_rod_grazing_the_bulge_builds_its_union() {
+fn a_rod_grazing_the_bulge_builds() {
     let t = Tol::witness();
     let host = BARREL.host(t);
-    let rod = grazing(1e-2, t);
-    builds(
-        "barrel, grazing rod",
-        BooleanOp::Union,
-        (&host.body, &rod.body),
-        host.volume + rod.volume - rod.shared,
-        t,
-    );
-    for (depth, op) in [
-        (1e-2, BooleanOp::Intersect),
-        (1e-2, BooleanOp::Subtract),
-        (30.0 * t.eps(), BooleanOp::Subtract),
-    ] {
-        let ran = run(op, (&host.body, &grazing(depth, t).body), t);
-        // The section's whole reading, which accounts for every cell or
-        // refuses.
-        let at_the_section = matches!(
-            &ran,
-            Err(BooleanError::GermSectionUnbuilt { why, .. })
-                if format!("{why:?}").starts_with("Refused(Unaccounted")
-        );
-        let at_the_floor = matches!(ran, Err(BooleanError::SplineCrossingUnsettled { .. }));
-        assert!(
-            matches!(ran, Err(BooleanError::JoinUndecided(_)))
-                || (depth < 1e-2 && (at_the_section || at_the_floor)),
-            "{depth} deep, {op:?}: {:?}",
-            ran.map(|_| "it builds")
-        );
+    for (depth, thin) in [(1e-2, (1e-6, 4e-4)), (30.0 * t.eps(), (t.eps(), 1.0))] {
+        let rod = grazing(depth, t);
+        let thick = (VOLUME_WIDTH, 2e-3);
+        let operands = (&host.body, &rod.body);
+        for (op, want, asked) in [
+            (
+                BooleanOp::Union,
+                host.volume + rod.volume - rod.shared,
+                thick,
+            ),
+            (BooleanOp::Intersect, rod.shared, thin),
+            (BooleanOp::Subtract, host.volume - rod.shared, thick),
+        ] {
+            if depth < 1e-2 {
+                let refused = match run(op, operands, t) {
+                    // The section's whole reading, which accounts for every
+                    // cell or refuses.
+                    Err(BooleanError::GermSectionUnbuilt { why, .. }) => {
+                        format!("{why:?}").starts_with("Refused(Unaccounted")
+                    }
+                    Err(BooleanError::SplineCrossingUnsettled { .. }) => true,
+                    _ => false,
+                };
+                if refused {
+                    continue;
+                }
+            }
+            let what = format!("barrel, a rod {depth} deep");
+            builds_at(asked, &what, op, operands, want, t);
+        }
     }
 }
