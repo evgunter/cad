@@ -378,11 +378,11 @@ fn line_arc_struts(built: &Extruded<f64>) -> (usize, usize) {
                 Surface::Plane { .. }
             )
         };
-        for i in 0..n {
+        for (i, wall) in walls.iter().enumerate() {
             if plane(i) == plane((i + n - 1) % n) {
                 continue;
             }
-            match description(&built.body, walls[i].strut) {
+            match description(&built.body, wall.strut) {
                 EdgeDescription::TangentIntersection { .. } => struts.0 += 1,
                 _ => struts.1 += 1,
             }
