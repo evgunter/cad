@@ -2179,3 +2179,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 12:36Z **Correction, PR 10376:** the cells left out on the keel's body were one ulp wide (an edge's two uses read one ruling 2.2e-16 rad apart), not a real piece of face. Real face is lost only in the unit row's cell a whole turn wide. The cover rule is therefore stricter than it needs to be by that ulp; the lane reads the two values as one line, their hull, and compares again. It goes in with the review's points.
 
 2026-12-24 12:38Z **PR 10384 merged into main** (3881249026), compiled with main as it stood; merged over main's own hosted reds, listed on the PR.
+
+2026-12-24 12:39Z **A red listed as main's is the gate's own:** `hand_written_impl_census::every_hand_written_walk_is_held_to_its_declaration` names `carry.rs:60` (`FinishedOperand`'s `Debug`), which main doesn't have. Fixed with 10524's review points. **Class: a scan can be red on main for one site and on the gate for another**, so the merge lane compares the texts of every row marked "main's".
