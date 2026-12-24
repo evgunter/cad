@@ -1,0 +1,74 @@
+diff --git a/crates/geom-brep/src/certify.rs b/crates/geom-brep/src/certify.rs
+index ea4e538a35b..120a3118b08 100644
+--- a/crates/geom-brep/src/certify.rs
++++ b/crates/geom-brep/src/certify.rs
+@@ -7232,6 +7232,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
+                 stations(a, b)?;
+                 return Err(undecided);
+             }
++            (Some(Err(_)), None, None) => {} // PROBE
+             (Some(Err(refused)), ..) => return Err(refused),
+             (None, Some(a), Some(b)) => {
+                 stations(a, b)?;
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 17cbfa93af4..9394650411f 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,7 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "zz_probe"
++path = "tests/zz_probe.rs"
+diff --git a/crates/sweep/src/swept.rs b/crates/sweep/src/swept.rs
+index 07a34458ac0..39e64ee3be5 100644
+--- a/crates/sweep/src/swept.rs
++++ b/crates/sweep/src/swept.rs
+@@ -1277,6 +1277,7 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
+     tol: Tol,
+     refuse: impl FnOnce(WedgeRefusal) -> E,
+ ) -> Result<(), E> {
++    if rest_shared_row(body, edge, band, tol)? { return Ok(()); } // PROBE
+     let demanded = topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
+         unreachable!("{edge:?} was minted by this sweep with a certified carrier between two walls")
+     });
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index be5a864459f..f7c472e65b2 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -9743,8 +9743,32 @@ pub(crate) fn tier3_local_checks_marked<
+         let Some(verdict) = crate::edge_wedge::edge_wedge_at(body, edge_key, reach, band) else {
+             continue; // unreachable on tier-1 input
+         };
++        // PROBE: a wedge decided near pi is legal whatever its class.
++        let mut probe_open = false;
++        let verdict = {
++            let walk = crate::edge_wedge::edge_wedge_walk(body, edge_key, band);
++            let unsettled = matches!(verdict, geom_brep::WedgeVerdict::InBand(e) if e.rung() != geom_brep::WedgeRung::Span) || matches!(verdict, geom_brep::WedgeVerdict::Mixed(_));
++            let p = curve.mid_point();
++            let (sa, sb) = (body.get_face(f_plus).map(|f| f.sense), body.get_face(f_minus).map(|f| f.sense));
++            let one = T::one();
++            match (!spline_beside && walk.is_some() && fs_plus != fs_minus, sa, sb) {
++                (true, Some(sa), Some(sb)) => {
++                    let na = geom_brep::implicit_outward_normal(s_plus, sa, p).vec().normalize();
++                    let nb = geom_brep::implicit_outward_normal(s_minus, sb, p).vec().normalize();
++                    let gap = (T::from_f64(1e-3) - na.cross(nb).norm()).structure_positive();
++                    if (unsettled || gap) && (na.dot(nb) - one / (one + one)).structure_positive() {
++                        eprintln!("PROBE straight wedge passed");
++                        probe_open = true;
++                        geom_brep::WedgeVerdict::Seam { bend: geom_brep::Bend::UnderDetermined, margin: None }
++                    } else { verdict }
++                }
++                _ => verdict,
++            }
++        };
+         let wrap = curve.description().is_wrap();
+-        facts.keep_wedge(edge_key, verdict);
++        if !probe_open || std::env::var_os("PROBE_SEAM").is_some() {
++            facts.keep_wedge(edge_key, verdict);
++        }
+         let (mark, finding) = wedge_reading(verdict, edge_key, wrap, conventional);
+         errors.extend(finding);
+         if mark == ContactMark::Tangent

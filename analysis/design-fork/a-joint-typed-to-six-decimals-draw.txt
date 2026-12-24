@@ -10,3 +10,4 @@ C: 324,938 tokens, first report. A: 303,931 after its first report was delivered
 B: 209,409 tokens in total after round 2.
 
 C round 2: 164,612 tokens (that round alone, as the harness reported it).
+A round 2 delivered 2026-12-24 about 17:50Z, told at 17:40Z to report without its queued run.
