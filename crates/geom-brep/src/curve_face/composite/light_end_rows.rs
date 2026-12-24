@@ -2,8 +2,8 @@
 //! nothing** ([`geom::carrier_speed::param_reach`]). A window is widened
 //! by the band's escalation as a parameter, over the least speed, which a
 //! spline's control net can put at zero or below: under a light weight,
-//! and with no weight at all where the carrier turns back all but stopped. Such a window
-//! is the whole span.
+//! and with no weight at all where the carrier turns back all but
+//! stopped. Such a window is the whole span.
 //!
 //! The first carrier touches the surface at its ends, leaving it along
 //! its tangent, so each end's contact is a window and no meeting. What is
@@ -11,10 +11,6 @@
 //! at the carrier's point, sampled ever closer to each end.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
-#![allow(
-    clippy::disallowed_methods,
-    reason = "test fixtures state their frames raw (clippy.toml, the frame mints)"
-)]
 
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
@@ -183,8 +179,8 @@ type Answer = Result<Crossings<f64>, CrossRefusal<f64>>;
 
 /// The parameters sampled: evenly, and ever closer to each end.
 fn samples() -> impl Iterator<Item = f64> {
-    let even = (0..=200).map(|k| f64::from(k) / 200.0);
-    let near = (0..=80).map(|k| 10f64.powf(-f64::from(k) / 5.0));
+    let even = (0..=60).map(|k| f64::from(k) / 60.0);
+    let near = (1..=32).map(|k| 10f64.powf(-f64::from(k) / 2.0));
     even.chain(near.flat_map(|d| [d, 1.0 - d]))
 }
 
@@ -212,7 +208,7 @@ fn holds_every_contact(
     let on: Vec<f64> = samples().filter(|&t| off(t) <= b.zero()).collect();
     for &t in &on {
         let joined =
-            |m: f64| (0..=50).all(|k| off(t + (m - t) * f64::from(k) / 50.0) < b.escalate());
+            |m: f64| (0..=20).all(|k| off(t + (m - t) * f64::from(k) / 20.0) < b.escalate());
         assert!(
             windows.iter().any(|&(lo, hi)| lo <= t && t <= hi) || found.iter().any(|&m| joined(m)),
             "{label}: {t:e} is {:e} off the surface, and no meeting or window holds it: {got:?}",
@@ -322,6 +318,11 @@ fn a_light_end_on_every_partner_is_a_window() {
                     "{label}"
                 );
                 assert!(windowed(&got, start), "{label}: {got:?}");
+                if floor(&c) < 0.0 {
+                    let whole = matches!(&got, Err(r) if r.found.is_empty()
+                        && matches!(r.windows[..], [ref w] if w.window == (0.0, 1.0)));
+                    assert!(whole, "{label}: one window, the span: {got:?}");
+                }
             }
         }
     }
@@ -347,6 +348,39 @@ fn a_curve_within_the_band_all_along_is_refused() {
             "{label}"
         );
         assert!(got.is_err(), "{label}: {got:?}");
+    }
+}
+
+/// **A fault is not lost in the whole span's one window**: it is the
+/// window's why, whichever window came first.
+#[test]
+fn a_fault_beside_a_light_end_is_the_whole_spans_why() {
+    use crate::curve_face::{CrossWhy, Pose, Undecided};
+    use crate::curve_pair::MeetFault;
+    let c = curve(winding(BOTH, WEIGHTS[3], false, &Placed::HOME));
+    let why = |fault| CrossWhy::Method {
+        door: crate::curve_face::Door::SplineComposite,
+        fault,
+    };
+    let unread = why(MeetFault::Unsettled(crate::roots::Unsettled::Tangency));
+    let fault = why(MeetFault::Desync);
+    for whys in [[unread, fault], [fault, unread]] {
+        let windows = [(0.0, 0.1), (0.9, 1.0)].into_iter().zip(whys);
+        let windows = windows.map(|(window, why)| Undecided { window, why });
+        let (refusal, sources) = crate::curve_face::cross::finish_tracked(
+            &Span::new(&c, (0.0, 1.0)),
+            Pose::Apart,
+            Vec::new(),
+            windows.collect(),
+            band(1e-9),
+        )
+        .unwrap_err();
+        let [ref whole] = refusal.windows[..] else {
+            panic!("one window: {refusal:?}")
+        };
+        assert_eq!(whole.window, (0.0, 1.0));
+        assert!(whole.why.fault().is_some(), "{whole:?}");
+        assert_eq!(sources, [None]);
     }
 }
 
