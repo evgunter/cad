@@ -88,7 +88,9 @@ fn gathered(half: f64, takers: usize) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNo
     (r.doc, gather, takers)
 }
 
-/// The record `node` holds in `ev`: its verdicts, in order.
+/// The record `node` holds in `ev`: its verdicts, in order, then the names
+/// of the candidates its searches left standing, each at its place among
+/// them. What certifies a leaf.
 fn record<T: topo::AtRestPolicy + geom_core::Decide>(
     ev: &Evaluation<T>,
     node: RecipeNodeId,
@@ -96,11 +98,10 @@ fn record<T: topo::AtRestPolicy + geom_core::Decide>(
     if let Some(e) = ev.node_error(node) {
         panic!("{node:?} builds: {:?}", e.kind);
     }
-    ev.stand(node)
-        .ok()
-        .map(|r| r.verdicts())
-        .map(|log| log.iter().map(|v| format!("{v:?}")).collect())
-        .expect("the node holds a record")
+    let held = ev.stand(node).expect("the node holds a record");
+    let names = held.marks().iter().filter(|m| m.stands());
+    let verdicts = held.verdicts().iter().map(|v| format!("{v:?}"));
+    verdicts.chain(names.map(|m| format!("{m:?}"))).collect()
 }
 
 /// Whether a logged verdict is a census pass's. The containment
@@ -161,15 +162,15 @@ fn the_gather_under_a_union_driven_certifies_its_leaves() {
 
 /// How many times the gate's census asked its boxes for the faces near an
 /// edge, in `marks`: once an edge, whatever its pairs read. The two copies
-/// stand apart, so every pair the boxes hand on is read clear and leaves no
-/// verdict (`geom_core::k_stats::read_candidate`): the queries are what
-/// shows that a census ran. The flush pass's are another door's, which
+/// stand apart, so every pair the boxes hand on is read clear and leaves
+/// nothing (`geom_core::k_stats::read_candidate`): the searches' own marks
+/// are what shows that a census ran. The flush pass's are another door's, which
 /// its first reader runs.
 fn census_queries(marks: &[geom_core::k_stats::Mark]) -> usize {
     marks
         .iter()
         .filter(|m| {
-            m.item == geom_core::k_stats::MarkItem::End && m.site.name == "census_edge_face"
+            m.item == geom_core::k_stats::MarkItem::Searched && m.site.name == "census_edge_face"
         })
         .count()
 }
@@ -323,7 +324,7 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
 /// a leaf 0.06 rad wide at `-0.35` the census is handed pairs of edges and
 /// faces the witness's boxes pass by. It decides each apart, which leaves
 /// nothing on the record (`geom_core::k_stats::read_candidate`), so the
-/// leaf holds the witness's verdicts, more marks beside them. With the read
+/// leaf holds the witness's record. With the read
 /// door shut one such pair is undecided over the leaf and apart at the
 /// witness: its escalation stays, and the drive splits the leaf. Red with
 /// a pair read apart kept (more verdicts than the witness's), and with an
@@ -358,14 +359,9 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
             .0;
         let at = |ev: &Evaluation<Sym<Interval>>| {
             let stand = ev.stand(takers[0]).expect("the taker builds");
-            (stand.escalations().len(), stand.marks().len())
+            stand.escalations().len()
         };
-        let (escalations, marks) = at(&ev);
-        let expected = witness.stand(takers[0]).expect("the taker builds");
-        assert!(
-            marks > expected.marks().len(),
-            "door {door}: the leaf's boxes hand on more: {marks}"
-        );
+        let escalations = at(&ev);
         if door == "open" {
             assert_eq!(escalations, 0, "door open: the leaf decides everything");
             assert_eq!(
@@ -377,4 +373,187 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
             assert!(escalations > 0, "door shut: the undecided pair stays");
         }
     }
+}
+
+/// `parts`, each an outline extruded by its thickness and stood at its
+/// place, and the last of them slid along `axis` by the variable `slide`
+/// (`at`, uniform over `at + span`), gathered and taken by a union.
+fn slid(
+    parts: &[(Vec<(f64, f64)>, f64, [f64; 3])],
+    axis: TargetAxis,
+    at: f64,
+    (lo, hi): (f64, f64),
+) -> (ProfileDoc, RecipeNodeId) {
+    use editor_core::Coord;
+    let mut r = Recorder::new();
+    let name = || VarName::from_static("slide");
+    r.push(DocEdit::DeclareVar {
+        name: name(),
+        def: editor_core::VarDecl::Free(FreeVar::Continuous {
+            dim: Dimension::Length,
+            value: at,
+            display_unit: UnitSym::canonical_for(Dimension::Length),
+            distribution: Some(editor_core::Distribution::Uniform { lo, hi }),
+        }),
+    });
+    for (k, (outline, thick, place)) in parts.iter().enumerate() {
+        let p = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon(outline.clone()).expect("finite corners")],
+            ids: Vec::new(),
+            on: None,
+        }));
+        let solid = r.insert(Node::Extrude {
+            profile: p.into(),
+            distance: len(*thick),
+        });
+        let mut placed = fixture::turned_to(*place, &[]);
+        if k + 1 == parts.len() {
+            for (c, by) in &mut placed {
+                if *c == Coord::slide(axis) {
+                    *by = Formula::named(name(), Dimension::Length);
+                }
+            }
+        }
+        r.in_world_by(solid, placed);
+    }
+    r.assemble_world_copies();
+    let gather = r
+        .doc
+        .product()
+        .and_then(|var| r.doc.operation_of(var))
+        .expect("the product is a gather");
+    let taker = r.insert(Node::Union {
+        members: Bodies::spelled(vec![gather.into()]),
+    });
+    (r.doc, taker)
+}
+
+/// An angle, legs 3 cm long and 1 cm wide, 1 cm thick.
+fn angle() -> Vec<(f64, f64)> {
+    vec![
+        (0.0, 0.0),
+        (0.03, 0.0),
+        (0.03, 0.01),
+        (0.01, 0.01),
+        (0.01, 0.03),
+        (0.0, 0.03),
+    ]
+}
+
+/// How the leaf over `slide`'s offsets `[lo, hi]` from its witness reads at
+/// `taker` beside the drive's witness: the comparison, and whether the two
+/// hold one record, which is what certifies a leaf.
+fn leaf_beside_witness(
+    doc: &ProfileDoc,
+    taker: RecipeNodeId,
+    (lo, hi): (f64, f64),
+) -> (editor_core::resolve::Comparison, bool) {
+    use editor_core::analysis::{BoxAxis, ParamBox};
+    let tol = Tol::witness();
+    let slide = doc.var_named("slide").expect("slide");
+    let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
+    let stop = editor_core::Stop::default();
+    let nominal = editor_core::drive::witness_options(&analyzed, &stop);
+    let witness: Evaluation<f64> = evaluate(doc, None, &CancelToken::new(), &nominal, tol);
+    let axes = std::collections::BTreeMap::from([(slide, BoxAxis::Varying { lo, hi })]);
+    let opts = EvalOptions {
+        param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
+        ..EvalOptions::default()
+    };
+    let dials = editor_core::drive::SymbolicDials::default();
+    let leaf: Evaluation<Sym<Interval>> =
+        geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
+            evaluate(doc, None, &CancelToken::new(), &opts, tol)
+        })
+        .0;
+    let stand = leaf.stand(taker).expect("the taker builds over the leaf");
+    assert_eq!(stand.escalations().len(), 0, "the leaf decides everything");
+    let read = editor_core::resolve::compare_at(&witness, &leaf, taker)
+        .records
+        .expect("both runs hold a record");
+    (read, record(&witness, taker) == record(&leaf, taker))
+}
+
+/// **A leaf on which a pair no longer stands names the turn** (ERROR-DESIGN
+/// E6). A pin hangs in the notch of one of two angles, touching nothing,
+/// and is slid along x towards the other's. At the witness it lies inside
+/// the first angle's reach, so the census's gate on the two solids stands;
+/// over the leaf it is decided outside both. Both bodies are valid, so the
+/// leaf took a decision the other way, and the comparison says which: the
+/// pair of solids stands at the witness and is clear over the leaf. No leaf
+/// of the drive over the whole slide is parted, which E6 calls a kernel
+/// defect.
+///
+/// Red where a pair decided clear leaves nothing and one that stands has no
+/// name to miss.
+#[test]
+fn a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted() {
+    use editor_core::drive::{RefusalReason, Turn};
+    use editor_core::resolve::FirstTurn;
+    use geom_core::k_stats::CandidateRead::{Clear, Stands};
+    let parts = [
+        (angle(), 0.01, [0.0; 3]),
+        (angle(), 0.01, [0.04, 0.0, 0.0]),
+        (square(0.0, 0.0, 0.004), 0.006, [0.02, 0.02, 0.002]),
+    ];
+    let (doc, taker) = slid(&parts, TargetAxis::X, 0.02, (0.0, 0.045));
+    let (read, _) = leaf_beside_witness(&doc, taker, OUT_OF_THE_NOTCH);
+    let turns: Vec<_> = [read.branch, read.checks]
+        .into_iter()
+        .filter_map(|part| match part {
+            FirstTurn::Stood(t) => Some((t.site.name, t.from, t.to)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        turns,
+        [("census_backstop_solids", Stands, Clear)],
+        "{read:?}"
+    );
+
+    let config = DriveConfig {
+        max_leaves: 16,
+        ..DriveConfig::default()
+    };
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let stop = editor_core::Stop::default();
+    let verdict = drive(&doc, &analyzed, &config, &stop, Tol::witness()).expect("it builds");
+    let mut pairs = 0;
+    for leaf in verdict.refused() {
+        match &leaf.reason {
+            RefusalReason::Parted { .. } => panic!("a parted leaf: {}", verdict.serialize()),
+            RefusalReason::FlipCrossing { flipped } => {
+                pairs += flipped
+                    .turns()
+                    .filter(|t| matches!(t, Turn::Pair { .. }))
+                    .count();
+            }
+            _ => {}
+        }
+    }
+    assert!(pairs > 0, "a leaf names its pair: {}", verdict.serialize());
+}
+
+/// The pin's slides, offset from the witness, that part it from the first
+/// angle's reach and leave it short of the second's.
+const OUT_OF_THE_NOTCH: (f64, f64) = (0.0085, 0.011);
+
+/// **A leaf whose pin rests on another block does not read as its
+/// witness.** Two like blocks, the pin resting on the first at the witness
+/// and on the second over the leaf: every reading of the two contacts is
+/// alike, verdict for verdict, and the names of the cells that touch are
+/// not. Red with the names left out of what certifies a leaf.
+#[test]
+fn a_pin_resting_on_another_block_does_not_read_as_its_witness() {
+    let block = |x| (square(0.0, 0.0, 0.01), 0.01, [x, 0.02, 0.0]);
+    let pin = (square(0.0, 0.0, 0.004), 0.006, [0.02, 0.02, 0.01]);
+    let (doc, taker) = slid(
+        &[block(0.0), block(0.03), pin],
+        TargetAxis::X,
+        0.0,
+        (-0.001, 0.033),
+    );
+    let (read, equal) = leaf_beside_witness(&doc, taker, (0.0295, 0.0305));
+    assert!(!equal, "the leaf certifies on the witness's record");
+    assert!(read.turned(), "and a pair turned: {read:?}");
 }

@@ -9,9 +9,12 @@
 //! ([`Candidates`] — the boolean edge×face sweep's convention, one
 //! door over: a tree per entity class over the snapshot's boxes, the
 //! candidates a subsequence of the arena order, so every sweep's
-//! decision order, verdict order and error vector are the exact
-//! all-pairs sweep's restricted to the survivors; the pad and the
-//! conservative-superset argument are stated at [`Trees`]), plus the
+//! decision order and error vector are the exact all-pairs sweep's
+//! restricted to the survivors; the pad and the conservative-superset
+//! argument are stated at [`Trees`]). Its record is smaller than either's:
+//! a pair a sweep decides clear leaves nothing, as one the filter passes by
+//! does, and a pair that stands opens its verdicts with its name
+//! ([`read_candidate`]). Beside the sweeps run the
 //! conformal-patch arm and the cross-solid backstop named below. The
 //! conformal arm groups by carrier KEY — not a coordinate sweep, and
 //! it takes no filter; the backstop pairs every face of one solid
@@ -327,7 +330,8 @@ use crate::live::NAMES_ONLY_LIVE;
 use bvh::{Aabb, Bvh};
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span as CarrierSpan};
 use geom_core::k_stats::{
-    CandidateRead, Magnitude, Pick, QuerySite, choose_at, decide_reported, read_candidate, straddle,
+    CandidateRead, Magnitude, Pick, SearchSite, choose_at, decide_reported, mark_search,
+    read_candidate, straddle,
 };
 use geom_core::ladder::{Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_evidence};
 use geom_core::one_line::on_one_line;
@@ -905,83 +909,91 @@ impl Class {
     /// The items whose box overlaps `query`, ascending — a subsequence
     /// of the snapshot order, independent of tree shape
     /// ([`Bvh::overlapping`]'s contract); every item where nothing
-    /// prunes.
-    fn overlapping(&self, site: QuerySite, query: &Aabb) -> Vec<usize> {
+    /// prunes. One query of the search `site`, whose candidates are read
+    /// one by one through [`read_candidate`].
+    fn searched(&self, site: SearchSite, query: &Aabb) -> Vec<usize> {
         match &self.tree {
-            Some(tree) => tree.overlapping(site, query),
-            None => (0..self.boxes.len()).collect(),
+            Some(tree) => tree.searched(site, query),
+            None => {
+                mark_search(site);
+                (0..self.boxes.len()).collect()
+            }
         }
     }
 
     /// The items after `i` whose box overlaps item `i`'s — the
     /// self-join of a class, ascending.
-    fn later(&self, site: QuerySite, i: usize) -> Vec<usize> {
-        let mut out = self.overlapping(site, self.query(i));
+    fn later(&self, site: SearchSite, i: usize) -> Vec<usize> {
+        let mut out = self.searched(site, self.query(i));
         out.retain(|&j| j > i);
         out
     }
 }
 
-// The census's box queries, one site per call ([`Class::overlapping`]).
-const COLLINEAR_EDGES: QuerySite = QuerySite::new(
+// The census's searches, one site per query ([`Class::searched`]).
+const COLLINEAR_EDGES: SearchSite = SearchSite::new(
     "census_collinear_edges",
     "the later edges whose boxes meet an edge's, read for collinear overlaps",
 );
-const VERTEX_VERTEX: QuerySite = QuerySite::new(
+const VERTEX_VERTEX: SearchSite = SearchSite::new(
     "census_vertex_vertex",
     "the later vertices whose boxes meet a vertex's",
 );
-const VERTEX_EDGE: QuerySite = QuerySite::new(
+const VERTEX_EDGE: SearchSite = SearchSite::new(
     "census_vertex_edge",
     "the straight edges whose boxes meet a vertex's",
 );
-const VERTEX_CURVED_EDGE: QuerySite = QuerySite::new(
+const VERTEX_CURVED_EDGE: SearchSite = SearchSite::new(
     "census_vertex_curved_edge",
     "the curved edges whose boxes meet a vertex's",
 );
-const VERTEX_FACE: QuerySite = QuerySite::new(
+const VERTEX_FACE: SearchSite = SearchSite::new(
     "census_vertex_face",
     "the faces whose boxes meet a vertex's",
 );
-const EDGE_FACE: QuerySite =
-    QuerySite::new("census_edge_face", "the faces whose boxes meet an edge's");
-const EDGE_IN_CURVED_FACE: QuerySite = QuerySite::new(
+const EDGE_FACE: SearchSite =
+    SearchSite::new("census_edge_face", "the faces whose boxes meet an edge's");
+const EDGE_IN_CURVED_FACE: SearchSite = SearchSite::new(
     "census_edge_in_curved_face",
     "the faces whose boxes meet an edge's, read for an edge lying in a curved face",
 );
-const EDGE_EDGE: QuerySite = QuerySite::new(
+const EDGE_EDGE: SearchSite = SearchSite::new(
     "census_edge_edge",
     "the later edges whose boxes meet an edge's",
 );
-const CURVED_EDGE_LINE: QuerySite = QuerySite::new(
+const CURVED_EDGE_LINE: SearchSite = SearchSite::new(
     "census_curved_edge_line",
     "the straight edges whose boxes meet a curved edge's",
 );
-const CURVED_EDGE_CURVED: QuerySite = QuerySite::new(
+const CURVED_EDGE_CURVED: SearchSite = SearchSite::new(
     "census_curved_edge_curved",
     "the later curved edges whose boxes meet a curved edge's",
 );
-const PLANAR_FACE_PAIRS: QuerySite = QuerySite::new(
+const CURVED_OVERLAPS: SearchSite = SearchSite::new(
+    "census_curved_overlaps",
+    "the later curved edges whose boxes meet a curved edge's, read for overlaps along one curve",
+);
+const PLANAR_FACE_PAIRS: SearchSite = SearchSite::new(
     "census_planar_face_pairs",
     "the later faces whose boxes meet a face's, read for planar face pairs",
 );
-const CURVED_SAME_SIDE: QuerySite = QuerySite::new(
+const CURVED_SAME_SIDE: SearchSite = SearchSite::new(
     "census_curved_same_side",
     "the later faces whose boxes meet a face's, read for curved faces on one side",
 );
-const TANGENT_LINES: QuerySite = QuerySite::new(
+const TANGENT_LINES: SearchSite = SearchSite::new(
     "census_tangent_lines",
     "the later faces whose boxes meet a face's, read for tangent lines on one solid",
 );
-const BACKSTOP_REACHES: QuerySite = QuerySite::new(
+const BACKSTOP_REACHES: SearchSite = SearchSite::new(
     "census_backstop_reaches",
     "the later reaches whose boxes meet a reach's, across solids",
 );
-const BACKSTOP_SOLIDS: QuerySite = QuerySite::new(
+const BACKSTOP_SOLIDS: SearchSite = SearchSite::new(
     "census_backstop_solids",
     "the later solids whose extents meet a solid's",
 );
-const FLUSH_PAIRS: QuerySite = QuerySite::new(
+const FLUSH_PAIRS: SearchSite = SearchSite::new(
     "census_flush_pairs",
     "the later faces whose boxes meet a face's, read for flush pairs",
 );
@@ -1503,13 +1515,13 @@ impl Declared {
     /// stands. Any other touch's escalations are held in `pass` for
     /// [`drop_shadows`]. `true` where the lane found anything.
     ///
-    /// A touch the lane reads clear leaves no record
-    /// ([`read_candidate`]): every pass that reads the boxes' candidates
-    /// through here says which are.
+    /// The touch is candidate `pair` of the search `site`, and the lane
+    /// says whether it stands ([`read_candidate`]).
     #[allow(clippy::too_many_arguments)] // the touch, its two sides, the lane and the run's state
     fn absorb<X: AsRef<[FaceKey]>, Y: AsRef<[FaceKey]>>(
         &self,
         pass: &mut UnreadPass,
+        (site, pair): (SearchSite, [usize; 2]),
         (p, q): (EntityId, EntityId),
         sides: impl FnOnce() -> (X, Y),
         errors: &mut Vec<ValidationError>,
@@ -1517,11 +1529,11 @@ impl Declared {
     ) -> bool {
         if self.unread.is_empty() {
             let before = errors.len();
-            let _ = read_candidate(|| lane(errors), |&read| read);
+            read_candidate(site, pair, || (lane(errors), ()));
             return errors.len() > before;
         }
         let mut found = Vec::new();
-        let _ = read_candidate(|| lane(&mut found), |&read| read);
+        read_candidate(site, pair, || (lane(&mut found), ()));
         if found.is_empty() {
             return false;
         }
@@ -1620,8 +1632,8 @@ impl Declared {
     /// which answers for it, an in-band reading included. Where no
     /// pair could be read there, the refusal stands in the finding's
     /// place. A lane that finds nothing asks no pair, nor does one whose
-    /// cells no confirmed pair names. `true` where a confirmed pair
-    /// answered for what the lane found.
+    /// cells no confirmed pair names. What the lane returned, beside `true`
+    /// where a confirmed pair answered for what it found.
     ///
     /// `q` answers for everything the lane finds, so a lane reads one
     /// touch: a point, or a run of two straight edges on one line, whose
@@ -1633,7 +1645,7 @@ impl Declared {
     /// sides are read at the run's ends too
     /// ([`curved_overlap_sides`]).
     #[allow(clippy::too_many_arguments)] // the touch, its two sides, the lane and the run's state
-    fn confine<T: geom_brep::ScalarLanes>(
+    fn confine<T: geom_brep::ScalarLanes, R>(
         &self,
         body: &Body<T>,
         geo: &Geo<T>,
@@ -1642,23 +1654,22 @@ impl Declared {
         q: Point3<T>,
         band: Band,
         errors: &mut Vec<ValidationError>,
-        lane: impl FnOnce(&mut Vec<ValidationError>),
-    ) -> bool {
+        lane: impl FnOnce(&mut Vec<ValidationError>) -> R,
+    ) -> (R, bool) {
         let named = sides
             .0
             .iter()
             .any(|&fx| sides.1.iter().any(|&fy| self.confirmed.contains(&(fx, fy))));
         if !named {
-            lane(errors);
-            return false;
+            return (lane(errors), false);
         }
         let mut found = Vec::new();
-        lane(&mut found);
+        let out = lane(&mut found);
         if found.is_empty() {
-            return false;
+            return (out, false);
         }
         let mut read = Vec::new();
-        match self.holds(body, geo, cells, sides, q, band, &mut read) {
+        let answered = match self.holds(body, geo, cells, sides, q, band, &mut read) {
             Some(true) => true,
             Some(false) => {
                 errors.extend(found);
@@ -1668,7 +1679,8 @@ impl Declared {
                 errors.extend(read);
                 false
             }
-        }
+        };
+        (out, answered)
     }
 
     /// A vertex against a face: a confirmed pair meeting over an area
@@ -2892,13 +2904,9 @@ pub(crate) fn collinear_overlaps<T: Decide + Bounds>(
         for j in class.later(COLLINEAR_EDGES, i) {
             let eb = candidate(&edges, j);
             let mut errors = Vec::new();
-            let read = read_candidate(
-                || parallel_overlap(ea, eb, band, &mut errors),
-                |read| match read {
-                    Some(None) => CandidateRead::Clear,
-                    Some(Some(_)) | None => CandidateRead::Stands,
-                },
-            );
+            let read = read_candidate(COLLINEAR_EDGES, [i, j], || {
+                met_or_clear(parallel_overlap(ea, eb, band, &mut errors))
+            });
             let Some(overlap) = read else {
                 return Err(([ea.key, eb.key], escalation_pushed(errors)));
             };
@@ -3574,6 +3582,7 @@ fn sweep_vertex_vertex<T: geom_brep::ScalarLanes>(
             let &(kb, pb) = candidate(&geo.verts, j);
             let found = declared.absorb(
                 pass,
+                (VERTEX_VERTEX, [i, j]),
                 (EntityId::Vertex(ka), EntityId::Vertex(kb)),
                 || (geo.faces_of(ka), geo.faces_of(kb)),
                 errors,
@@ -3596,10 +3605,9 @@ fn pair_vertex_vertex<T: geom_brep::ScalarLanes>(
     (kb, pb): (VertexKey, Point3<T>),
     errors: &mut Vec<ValidationError>,
 ) -> CandidateRead {
-    let mut read = CandidateRead::Stands;
     let cells = (EntityId::Vertex(ka), EntityId::Vertex(kb));
     let sides = (geo.faces_of(ka), geo.faces_of(kb));
-    declared.confine(
+    let (read, _) = declared.confine(
         body,
         geo,
         cells,
@@ -3614,13 +3622,12 @@ fn pair_vertex_vertex<T: geom_brep::ScalarLanes>(
                 band,
                 errors,
             ) else {
-                return;
+                return CandidateRead::Stands;
             };
-            if zero.is_none() {
-                read = CandidateRead::Clear;
-            }
-            if let Some(margin) = zero
-                && !geo.same_point(ka, kb)
+            let Some(margin) = zero else {
+                return CandidateRead::Clear;
+            };
+            if !geo.same_point(ka, kb)
                 && !declared.vv.contains(&(ka, kb))
                 && !declared.at_conventional(geo, ka, EntityId::Vertex(kb))
                 && !declared.at_conventional(geo, kb, EntityId::Vertex(ka))
@@ -3631,6 +3638,7 @@ fn pair_vertex_vertex<T: geom_brep::ScalarLanes>(
                     margin: Some(margin),
                 });
             }
+            CandidateRead::Stands
         },
     );
     read
@@ -3654,7 +3662,7 @@ fn sweep_vertex_edge<T: geom_brep::ScalarLanes>(
         for j in cands
             .trees
             .edges
-            .overlapping(VERTEX_EDGE, cands.trees.verts.query(i))
+            .searched(VERTEX_EDGE, cands.trees.verts.query(i))
         {
             let e = candidate(&geo.edges, j);
             if vk == e.v0 || vk == e.v1 {
@@ -3662,6 +3670,7 @@ fn sweep_vertex_edge<T: geom_brep::ScalarLanes>(
             }
             let found = declared.absorb(
                 pass,
+                (VERTEX_EDGE, [i, j]),
                 (EntityId::Vertex(vk), EntityId::Edge(e.key)),
                 || (geo.faces_of(vk), [e.f_plus, e.f_minus]),
                 errors,
@@ -3684,10 +3693,9 @@ fn pair_vertex_edge<T: geom_brep::ScalarLanes>(
     e: &EdgeGeo<T>,
     errors: &mut Vec<ValidationError>,
 ) -> CandidateRead {
-    let mut read = CandidateRead::Stands;
     let cells = (EntityId::Vertex(vk), EntityId::Edge(e.key));
     let sides = (geo.faces_of(vk), [e.f_plus, e.f_minus]);
-    declared.confine(
+    let (read, _) = declared.confine(
         body,
         geo,
         cells,
@@ -3698,7 +3706,7 @@ fn pair_vertex_edge<T: geom_brep::ScalarLanes>(
         |errors| {
             let on = on_edge_interior_reading(q, e, band, errors);
             if matches!(on, Some(None)) {
-                read = CandidateRead::Clear;
+                return CandidateRead::Clear;
             }
             if let Some(Some((_, margin))) = on
                 && !declared.ve_recorded(vk, e.key)
@@ -3713,6 +3721,7 @@ fn pair_vertex_edge<T: geom_brep::ScalarLanes>(
                     margin: Some(margin),
                 });
             }
+            CandidateRead::Stands
         },
     );
     read
@@ -3760,7 +3769,7 @@ fn sweep_vertex_curved_edge<T: geom_brep::ScalarLanes>(
         for j in cands
             .trees
             .curved
-            .overlapping(VERTEX_CURVED_EDGE, cands.trees.verts.query(i))
+            .searched(VERTEX_CURVED_EDGE, cands.trees.verts.query(i))
         {
             let Some((ek, ends, sides)) = *candidate(&edges, j) else {
                 continue;
@@ -3770,6 +3779,7 @@ fn sweep_vertex_curved_edge<T: geom_brep::ScalarLanes>(
             }
             let found = declared.absorb(
                 pass,
+                (VERTEX_CURVED_EDGE, [i, j]),
                 (EntityId::Vertex(vk), EntityId::Edge(ek)),
                 || (geo.faces_of(vk), [sides.0, sides.1]),
                 errors,
@@ -3816,10 +3826,9 @@ fn pair_vertex_curved_edge<T: geom_brep::ScalarLanes>(
     if !curved::may_rest_on(body, ek, q, band) {
         return CandidateRead::Clear;
     }
-    let mut read = CandidateRead::Stands;
     let cells = (EntityId::Vertex(vk), EntityId::Edge(ek));
     let faces = (geo.faces_of(vk), [sides.0, sides.1]);
-    declared.confine(
+    let (read, _) = declared.confine(
         body,
         geo,
         cells,
@@ -3830,7 +3839,7 @@ fn pair_vertex_curved_edge<T: geom_brep::ScalarLanes>(
         |errors| {
             let on = curved::on_curved_interior_reading(body, ek, q, band, errors);
             if matches!(on, Some(None)) {
-                read = CandidateRead::Clear;
+                return CandidateRead::Clear;
             }
             if let Some(Some(margin)) = on
                 && !declared.ve_recorded(vk, ek)
@@ -3845,6 +3854,7 @@ fn pair_vertex_curved_edge<T: geom_brep::ScalarLanes>(
                     margin: Some(margin),
                 });
             }
+            CandidateRead::Stands
         },
     );
     read
@@ -4052,7 +4062,7 @@ fn sweep_vertex_face<T: geom_brep::ScalarLanes>(
         for j in cands
             .trees
             .faces
-            .overlapping(VERTEX_FACE, cands.trees.verts.query(i))
+            .searched(VERTEX_FACE, cands.trees.verts.query(i))
         {
             let f = candidate(&geo.faces, j);
             if f.boundary.contains(&vk) {
@@ -4060,6 +4070,7 @@ fn sweep_vertex_face<T: geom_brep::ScalarLanes>(
             }
             let found = declared.absorb(
                 pass,
+                (VERTEX_FACE, [i, j]),
                 (EntityId::Vertex(vk), EntityId::Face(f.key)),
                 || (geo.faces_of(vk), [f.key]),
                 errors,
@@ -4088,10 +4099,9 @@ fn pair_vertex_face<T: geom_brep::ScalarLanes>(
     if declared.vf_face_backed(geo, vk, f.key) {
         return CandidateRead::Stands;
     }
-    let mut read = CandidateRead::Stands;
     let cells = (EntityId::Vertex(vk), EntityId::Face(f.key));
     let sides = (geo.faces_of(vk), [f.key]);
-    declared.confine(
+    let (read, _) = declared.confine(
         body,
         geo,
         cells,
@@ -4130,10 +4140,12 @@ fn pair_vertex_face<T: geom_brep::ScalarLanes>(
                         on_plane(Some(margin), errors),
                         Some(Out | OnEdge(_) | OnVertex(_))
                     ) {
-                        read = CandidateRead::Clear;
+                        CandidateRead::Clear
+                    } else {
+                        CandidateRead::Stands
                     }
                 }
-                Some(None) => read = CandidateRead::Clear,
+                Some(None) => CandidateRead::Clear,
                 None => {
                     let on = |()| {
                         let mut found = Vec::new();
@@ -4144,6 +4156,7 @@ fn pair_vertex_face<T: geom_brep::ScalarLanes>(
                         errors.extend(refused);
                         errors.extend(carried);
                     }
+                    CandidateRead::Stands
                 }
             }
         },
@@ -4350,7 +4363,7 @@ fn sweep_edge_face<T: crate::props::AtRestPolicy>(
         for j in cands
             .trees
             .faces
-            .overlapping(EDGE_FACE, cands.trees.edges.query(i))
+            .searched(EDGE_FACE, cands.trees.edges.query(i))
         {
             let f = candidate(&geo.faces, j);
             if f.key == e.f_plus || f.key == e.f_minus {
@@ -4358,6 +4371,7 @@ fn sweep_edge_face<T: crate::props::AtRestPolicy>(
             }
             let found = declared.absorb(
                 pass,
+                (EDGE_FACE, [i, j]),
                 (EntityId::Edge(e.key), EntityId::Face(f.key)),
                 || ([e.f_plus, e.f_minus], [f.key]),
                 errors,
@@ -5056,9 +5070,8 @@ fn ef_overlap_lane<T: crate::props::AtRestPolicy>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> CandidateRead {
-    let before = errors.len();
-    let cells = ef_overlap_cells(body, e, f, geo, band, errors);
-    if cells.is_empty() && errors.len() == before {
+    let Overlap { cells, unread } = ef_overlap_cells(body, e, f, geo, band, errors);
+    if cells.is_empty() && !unread {
         return CandidateRead::Clear;
     }
     for cell in cells {
@@ -5267,7 +5280,7 @@ fn sweep_edge_in_curved_face<T: crate::props::AtRestPolicy>(
         for j in cands
             .trees
             .every_face
-            .overlapping(EDGE_IN_CURVED_FACE, cands.trees.edges.query(i))
+            .searched(EDGE_IN_CURVED_FACE, cands.trees.edges.query(i))
         {
             let f = cands.every_face[j];
             if f == e.f_plus
@@ -5278,39 +5291,54 @@ fn sweep_edge_in_curved_face<T: crate::props::AtRestPolicy>(
                 continue;
             }
             let surface = match body.face(f).map(|f| f.surface()) {
-                Some(Ok(surface)) => surface,
+                // The carriers this pass reads: a line lies on no sphere and
+                // no torus, and a spline face is no carrier of its.
+                Some(Ok(surface)) if geom_brep::variety::Variety::ruled(surface).is_some() => {
+                    surface
+                }
                 _ => continue,
             };
-            let _ = read_candidate(
-                || {
-                    match line_on_quadric_carrier(
-                        surface,
-                        e.p0,
-                        e.p1,
-                        CensusRead::CurvedResidual,
-                        band,
-                    ) {
-                        Some(Ok(true)) => {}
-                        None | Some(Ok(false)) => return CandidateRead::Clear,
-                        Some(Err(cause)) => {
-                            errors.push(ValidationError::CensusEscalated { cause });
-                            return CandidateRead::Stands;
-                        }
-                    }
-                    let before = errors.len();
-                    let runs = runs_past_shared_ends(body, geo, e, f, band, errors);
-                    if runs.is_empty() && errors.len() == before {
-                        return CandidateRead::Clear;
-                    }
-                    for span in runs {
-                        errors.extend(edge_in_face_finding(body, geo, e, f, span, band));
-                    }
-                    CandidateRead::Stands
-                },
-                |&read| read,
-            );
+            read_candidate(EDGE_IN_CURVED_FACE, [i, j], || {
+                (
+                    pair_edge_in_curved_face(body, geo, e, f, surface, band, errors),
+                    (),
+                )
+            });
         }
     }
+}
+
+/// One edge and one curved face of [`sweep_edge_in_curved_face`], `surface`
+/// the face's carrier. Clear where the line is decided off the carrier,
+/// or every part of it on the carrier is decided outside the face.
+fn pair_edge_in_curved_face<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    e: &EdgeGeo<T>,
+    f: FaceKey,
+    surface: &geom::Surface<T>,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> CandidateRead {
+    match line_on_quadric_carrier(surface, e.p0, e.p1, CensusRead::CurvedResidual, band) {
+        Some(Ok(true)) => {}
+        Some(Ok(false)) => return CandidateRead::Clear,
+        None => return CandidateRead::Stands,
+        Some(Err(cause)) => {
+            errors.push(ValidationError::CensusEscalated { cause });
+            return CandidateRead::Stands;
+        }
+    }
+    let Some(runs) = runs_past_shared_ends(body, geo, e, f, band, errors) else {
+        return CandidateRead::Stands;
+    };
+    if runs.is_empty() {
+        return CandidateRead::Clear;
+    }
+    for span in runs {
+        errors.extend(edge_in_face_finding(body, geo, e, f, span, band));
+    }
+    CandidateRead::Stands
 }
 
 /// **Every run of line edge `e` its own solid's curved face `f` holds
@@ -5323,7 +5351,7 @@ fn runs_past_shared_ends<T: geom_brep::ScalarLanes>(
     f: FaceKey,
     band: Band,
     errors: &mut Vec<ValidationError>,
-) -> Vec<(T, T)> {
+) -> Option<Vec<(T, T)>> {
     let shares = [e.v0, e.v1].map(|v| geo.vertex_faces.get(&v).is_some_and(|fs| fs.contains(&f)));
     let read = |span| {
         let mut unread = Vec::new();
@@ -5344,15 +5372,15 @@ fn runs_past_shared_ends<T: geom_brep::ScalarLanes>(
 /// band is undecided over, a station cannot be told from the vertex; that
 /// stretch is the vertex's own neighbourhood, and the runs past it are
 /// what the edge says of the face's inside. What neither reads is pushed
-/// as the whole edge read it.
+/// as the whole edge read it, and the answer is `None`.
 fn runs_past<T: Decide, E>(
     (len, shares): (T, [bool; 2]),
     band: Band,
     read: impl Fn((T, T)) -> Result<Vec<(T, T)>, Vec<E>>,
     errors: &mut Vec<E>,
-) -> Vec<(T, T)> {
+) -> Option<Vec<(T, T)>> {
     let unread = match read((T::zero(), len)) {
-        Ok(runs) => return runs,
+        Ok(runs) => return Some(runs),
         Err(unread) => unread,
     };
     let [start, end] = shares.map(|shared| {
@@ -5367,10 +5395,10 @@ fn runs_past<T: Decide, E>(
     if matches!(left, Ok(Sign::Positive))
         && let Ok(runs) = read(span)
     {
-        return runs;
+        return Some(runs);
     }
     errors.extend(unread);
-    Vec::new()
+    None
 }
 
 /// [`runs_past`] on a stand-in for the face, whose boundary is undecided
@@ -5393,6 +5421,8 @@ mod runs_past_rows {
         };
         let mut errors = Vec::new();
         let runs = runs_past((1.0, shares), band, read, &mut errors);
+        assert_eq!(runs.is_none(), !errors.is_empty(), "unread where refused");
+        let runs = runs.unwrap_or_default();
         [runs, errors]
     }
 
@@ -5959,7 +5989,7 @@ fn ef_cells_or_refusal<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Vec<Cell<T>>, TouchUnread> {
     let mut refused = Vec::new();
-    let cells = ef_overlap_cells(body, edge, face, geo, band, &mut refused);
+    let cells = ef_overlap_cells(body, edge, face, geo, band, &mut refused).cells;
     if refused.is_empty() {
         Ok(cells)
     } else {
@@ -6632,6 +6662,14 @@ struct Cell<T: Real> {
     mid: Point3<T>,
 }
 
+/// What [`ef_overlap_cells`] reads of an edge and a face: the cells, and
+/// whether a reading beside them refused (pushed), so that no cell says
+/// nothing of the edge.
+struct Overlap<T: Real> {
+    cells: Vec<Cell<T>>,
+    unread: bool,
+}
+
 /// The rows the face's loop is built under for the crossing cuts: a
 /// conic arc's span by [`crate::containment::carrier_loop`].
 /// The crossings themselves are the meeting reading's
@@ -6656,8 +6694,11 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
     geo: &Geo<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
-) -> Vec<Cell<T>> {
-    let mut out = Vec::new();
+) -> Overlap<T> {
+    let mut out = Overlap {
+        cells: Vec::new(),
+        unread: false,
+    };
     let end = |s| Cut {
         s,
         at: CutAt::Vertex,
@@ -6669,11 +6710,14 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
         };
         // A vertex on the interior cuts it there; at an end it is that
         // end's own cut, and off the segment it cuts nothing.
-        if let Some(Some((s, _))) = on_edge_interior_reading(pw, e, band, errors) {
-            cuts.push(end(s));
+        match on_edge_interior_reading(pw, e, band, errors) {
+            Some(Some((s, _))) => cuts.push(end(s)),
+            Some(None) => {}
+            None => out.unread = true,
         }
     }
     let Some(crossings) = boundary_crossings(body, e, f, band, errors) else {
+        out.unread = true;
         return out;
     };
     cuts.extend(crossings);
@@ -6689,6 +6733,7 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
         band,
         errors,
     ) {
+        out.unread = true;
         return out;
     }
     for pair in cuts.windows(2) {
@@ -6703,17 +6748,20 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
                 errors.push(ValidationError::CensusEscalated {
                     cause: cause.erased(),
                 });
+                out.unread = true;
                 continue;
             }
         }
         let mid = e.p0 + e.dir.get() * geom::mid_param(lo.s, hi.s);
-        if contain(body, f.plane(), mid, band, errors) != Some(FaceContainment::In) {
+        let at = contain(body, f.plane(), mid, band, errors);
+        out.unread |= at.is_none();
+        if at != Some(FaceContainment::In) {
             // Out: no overlap here. OnEdge: a collinear boundary rest —
             // the edge-edge overlap pass's finding. OnVertex: degenerate
             // cell, vertex passes cover it.
             continue;
         }
-        out.push(Cell { lo, hi, mid });
+        out.cells.push(Cell { lo, hi, mid });
     }
     out
 }
@@ -7018,6 +7066,7 @@ fn sweep_edge_edge<T: geom_brep::ScalarLanes>(
             let eb = candidate(&geo.edges, j);
             let found = declared.absorb(
                 pass,
+                (EDGE_EDGE, [i, j]),
                 (EntityId::Edge(ea.key), EntityId::Edge(eb.key)),
                 || ([ea.f_plus, ea.f_minus], [eb.f_plus, eb.f_minus]),
                 errors,
@@ -7047,7 +7096,7 @@ fn pair_edge_edge<T: geom_brep::ScalarLanes>(
     match ee_meeting(ea, eb, band, errors) {
         Some(Some(Meeting::Cross(margin))) => {
             let q = ee_cross_point(ea, eb);
-            declared.confine(body, geo, cells, sides, q, band, errors, |errors| {
+            let ((), _) = declared.confine(body, geo, cells, sides, q, band, errors, |errors| {
                 ee_crossing_lane(body, geo, declared, ea, eb, margin, band, errors);
             });
         }
@@ -7057,11 +7106,10 @@ fn pair_edge_edge<T: geom_brep::ScalarLanes>(
             // An aligned pair holding it is that overlap, reported once
             // as the pair's interference.
             let q = ea.p0 + ea.dir.get() * geom::mid_param(span.0, span.1);
-            let mut certified = false;
-            let answered = declared.confine(body, geo, cells, sides, q, band, errors, |errors| {
-                certified =
-                    ee_collinear_lane(body, (ea, eb), (span, margin), geo, declared, band, errors);
-            });
+            let (certified, answered) =
+                declared.confine(body, geo, cells, sides, q, band, errors, |errors| {
+                    ee_collinear_lane(body, (ea, eb), (span, margin), geo, declared, band, errors)
+                });
             if (certified || answered) && !declared.overlap_holds(body, geo, cells, sides, q, band)
             {
                 errors.extend(ee_overlap_sides(body, (ea, eb), span, band));
@@ -7150,24 +7198,10 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
         .map(|e| (e.key, (e.f_plus, e.f_minus)))
         .collect();
     for (i, &(a, sides_a)) in curved.iter().enumerate() {
-        let query = cands.trees.curved.query(i);
-        let others = cands
-            .trees
-            .edges
-            .overlapping(CURVED_EDGE_LINE, query)
-            .into_iter()
-            .map(|j| *candidate(&lines, j))
-            .chain(
-                cands
-                    .trees
-                    .curved
-                    .later(CURVED_EDGE_CURVED, i)
-                    .into_iter()
-                    .map(|j| *candidate(&curved, j)),
-            );
-        for (b, sides_b) in others {
+        let mut read = |site, j: usize, (b, sides_b): (EdgeKey, (FaceKey, FaceKey))| {
             let found = declared.absorb(
                 pass,
+                (site, [i, j]),
                 (EntityId::Edge(a), EntityId::Edge(b)),
                 || ([sides_a.0, sides_a.1], [sides_b.0, sides_b.1]),
                 errors,
@@ -7186,6 +7220,13 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
             if let Some(t) = trace.as_deref_mut() {
                 t.cee.note((EntityId::Edge(a), EntityId::Edge(b)), found);
             }
+        };
+        let query = cands.trees.curved.query(i);
+        for j in cands.trees.edges.searched(CURVED_EDGE_LINE, query) {
+            read(CURVED_EDGE_LINE, j, *candidate(&lines, j));
+        }
+        for j in cands.trees.curved.later(CURVED_EDGE_CURVED, i) {
+            read(CURVED_EDGE_CURVED, j, *candidate(&curved, j));
         }
     }
 }
@@ -7225,11 +7266,39 @@ pub(crate) fn curved_overlap<T: geom::StoresFoot>(
     b: EdgeKey,
     band: Band,
 ) -> Option<curved::Interior<T>> {
-    let met = curved::interiors_meeting(body, a, b, band, &mut Vec::new());
-    if !curved::one_curve_overlap(met.as_ref()) {
-        return None;
-    }
-    met.flatten()
+    one_curve(curved_meeting(body, a, b, band))
+}
+
+/// The meeting pass 5′ reads of `a` and `b`, its refusals dropped:
+/// [`curved_overlap`]'s reading, and each candidate's of
+/// [`curved_overlaps`].
+fn curved_meeting<T: geom::StoresFoot>(
+    body: &Body<T>,
+    a: EdgeKey,
+    b: EdgeKey,
+    band: Band,
+) -> Option<Option<curved::Interior<T>>> {
+    curved::interiors_meeting(body, a, b, band, &mut Vec::new())
+}
+
+/// `met` where it is an overlap along one curve
+/// ([`curved::one_curve_overlap`]).
+fn one_curve<T: Decide>(met: Option<Option<curved::Interior<T>>>) -> Option<curved::Interior<T>> {
+    curved::one_curve_overlap(met.as_ref())
+        .then_some(met)
+        .flatten()
+        .flatten()
+}
+
+/// A meeting reading as a search's candidate, beside itself: clear where
+/// it decided that the two do not meet, and standing where they do or it
+/// did not decide.
+fn met_or_clear<M>(met: Option<Option<M>>) -> (CandidateRead, Option<Option<M>>) {
+    let read = match met {
+        Some(None) => CandidateRead::Clear,
+        Some(Some(_)) | None => CandidateRead::Stands,
+    };
+    (read, met)
 }
 
 /// **Every two curved edges of `body` [`curved_overlap`] reads overlapping
@@ -7252,21 +7321,16 @@ pub(crate) fn curved_overlaps<T: geom::StoresFoot>(
         .map(|k| (k, boxed(k)))
         .collect();
     let mut found = Vec::new();
+    mark_search(CURVED_OVERLAPS);
     for (i, &(a, box_a)) in curved.iter().enumerate() {
-        for &(b, box_b) in &curved[i + 1..] {
+        for (j, &(b, box_b)) in curved.iter().enumerate().skip(i + 1) {
             if !box_a.overlaps(&box_b) {
                 continue;
             }
-            let met = read_candidate(
-                || curved::interiors_meeting(body, a, b, band, &mut Vec::new()),
-                |met| match met {
-                    Some(None) => CandidateRead::Clear,
-                    Some(Some(_)) | None => CandidateRead::Stands,
-                },
-            );
-            if curved::one_curve_overlap(met.as_ref())
-                && let Some(met) = met.flatten()
-            {
+            let met = read_candidate(CURVED_OVERLAPS, [i, j], || {
+                met_or_clear(curved_meeting(body, a, b, band))
+            });
+            if let Some(met) = one_curve(met) {
                 found.push((ordered(a, b), met.point));
             }
         }
@@ -7292,19 +7356,22 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     let cells = (EntityId::Edge(a), EntityId::Edge(b));
     let sides = (&[sides_a.0, sides_a.1][..], &[sides_b.0, sides_b.1][..]);
     let recorded = declared.ee_recorded(a, b);
-    let answered = !recorded
-        && declared.confine(body, geo, cells, sides, met.point, band, errors, |errors| {
-            let contact = if met.overlap {
-                CensusContact::EdgeEdgeOverlap { a, b }
-            } else {
-                CensusContact::EdgeEdgeCross { a, b, side: None }
-            };
-            errors.push(ValidationError::UnrecordedContact {
-                contact,
-                witness: witness(met.point),
-                margin: Some(met.margin),
+    let answered = !recorded && {
+        let ((), answered) =
+            declared.confine(body, geo, cells, sides, met.point, band, errors, |errors| {
+                let contact = if met.overlap {
+                    CensusContact::EdgeEdgeOverlap { a, b }
+                } else {
+                    CensusContact::EdgeEdgeCross { a, b, side: None }
+                };
+                errors.push(ValidationError::UnrecordedContact {
+                    contact,
+                    witness: witness(met.point),
+                    margin: Some(met.margin),
+                });
             });
-        });
+        answered
+    };
     // As pass 5's overlap: a record or a confirmed pair answers for the
     // run, never for its sides (D1); an aligned pair holding it is that
     // overlap, reported once as the pair's interference. No row reaches
@@ -8856,6 +8923,32 @@ fn door_one<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **Whether Door 1 decides `fa` and `fb` on one carrier facing the same
+/// way** ([`door_one`]), for the two searches of such pairs
+/// ([`curved_same_side_pairs`], [`flush_pairs`]): the margin that decided
+/// it.
+///
+/// # Errors
+///
+/// What any other pair is to such a search: clear where Door 1 decides two
+/// carriers or faces that face opposite ways, and standing where it does
+/// not decide or reads nothing.
+fn one_side<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    fa: FaceKey,
+    fb: FaceKey,
+    band: Band,
+) -> Result<MarginDiag, CandidateRead> {
+    match door_one(body, fa, fb, band) {
+        DoorOne::One {
+            aligned: true,
+            margin,
+        } => Ok(margin),
+        DoorOne::One { aligned: false, .. } | DoorOne::Neither => Err(CandidateRead::Clear),
+        DoorOne::Undecided(_) | DoorOne::Unread => Err(CandidateRead::Stands),
+    }
+}
+
 /// **The planar face-pair arm** (`[assertions]`): two planar faces of
 /// different solids meeting over an area are one pair, decided once.
 ///
@@ -8947,7 +9040,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             }
             // Clear where the two carriers are decided two, or the faces are
             // decided to share no area.
-            let read = || {
+            let mut read = || {
                 let (aligned, margin) = match door_one(body, fa.key, fb.key, band) {
                     DoorOne::One { aligned, margin } => (aligned, margin),
                     DoorOne::Undecided(err) => {
@@ -8981,30 +9074,20 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                     DoorOne::Neither => return CandidateRead::Clear,
                     DoorOne::Unread => return CandidateRead::Stands,
                 };
+                let read = |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
+                    lane.declared_overlap(body, x.key, body, y.key, premise, band)
+                };
                 if !aligned {
-                    // Either frame order's area decides; none is decided where both
-                    // read none.
-                    let mut none = true;
-                    for (x, y) in [(fa.key, fb.key), (fb.key, fa.key)] {
-                        let premise = crate::chart_region::CarrierPremise::Decided;
-                        let area = lane.declared_overlap(body, x, body, y, premise, band);
-                        if matches!(area, Ok(crate::chart_region::ChartOverlap::PositiveArea)) {
-                            found.opposed.push(FoundPair {
-                                a: fa.key,
-                                b: fb.key,
-                                margin,
-                            });
-                            return CandidateRead::Stands;
-                        }
-                        none &= area.is_ok();
-                    }
-                    if none {
-                        return CandidateRead::Clear;
+                    match opposed_area(body, geo, read, fa, fb, band) {
+                        OpposedArea::Shared => found.opposed.push(FoundPair {
+                            a: fa.key,
+                            b: fb.key,
+                            margin,
+                        }),
+                        OpposedArea::Apart => return CandidateRead::Clear,
+                        OpposedArea::Unread => {}
                     }
                 } else {
-                    let read = |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
-                        lane.declared_overlap(body, x.key, body, y.key, premise, band)
-                    };
                     match aligned_area(body, geo, read, fa, fb, band) {
                         Ok(true) => found.same_side.push(FoundPair {
                             a: fa.key,
@@ -9022,7 +9105,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                 }
                 CandidateRead::Stands
             };
-            let _ = read_candidate(read, |&read| read);
+            read_candidate(PLANAR_FACE_PAIRS, [i, j], || (read(), ()));
         }
     }
     found
@@ -9100,7 +9183,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
             if sa == sb {
                 continue;
             }
-            let read = || {
+            let mut read = || {
                 // `Some(apart)` where the axial spans decide: the faces'
                 // interiors, whose heights lie strictly inside their
                 // boundaries', are apart unless the spans overlap.
@@ -9123,15 +9206,9 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
                     Some(Ok(_)) => true,
                     Some(Err(_)) => return CandidateRead::Stands,
                 };
-                let margin = match door_one(body, fa, fb, band) {
-                    DoorOne::One {
-                        aligned: true,
-                        margin,
-                    } => margin,
-                    DoorOne::One { aligned: false, .. } | DoorOne::Neither => {
-                        return CandidateRead::Clear;
-                    }
-                    DoorOne::Undecided(_) | DoorOne::Unread => return CandidateRead::Stands,
+                let margin = match one_side(body, fa, fb, band) {
+                    Ok(margin) => margin,
+                    Err(read) => return read,
                 };
                 if apart {
                     out.apart.extend([(fa, fb), (fb, fa)]);
@@ -9158,7 +9235,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
                 }
                 CandidateRead::Stands
             };
-            let _ = read_candidate(read, |&read| read);
+            read_candidate(CURVED_SAME_SIDE, [i, j], || (read(), ()));
         }
     }
     out
@@ -9462,6 +9539,61 @@ fn aligned_area<T: geom_brep::ScalarLanes>(
             Err(cause)
         }
     })
+}
+
+/// What two opposed planar faces on one carrier share ([`opposed_area`]).
+enum OpposedArea {
+    /// A definitely positive area, as the region door reads it: a rest.
+    Shared,
+    /// Decided none.
+    Apart,
+    /// Neither: the sweeps read the pair's cells.
+    Unread,
+}
+
+/// **Whether two planar faces on a carrier Door 1 decided, facing opposite
+/// ways, share an area**: [`same_side_overlap`]'s question of an opposed
+/// pair. The region door answers a positive or an empty area in either
+/// frame order. Where it answers neither (an arc its walk does not read, a
+/// shared boundary), the faces' own reading may prove the two apart
+/// ([`face_interiors_meet`]), and proves nothing else here: a rest is found
+/// on the region door's area alone, and the pair stands otherwise.
+///
+/// That proof is taken off the record. A pair it proves apart leaves
+/// none ([`read_candidate`]), and a pair it does not is left where the
+/// region door left it, so an outcome resting on none of its readings
+/// holds none of them.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a proof that the pair is apart, whose record goes with the clear pair, and which decides nothing where it fails (F63)"
+)]
+fn opposed_area<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    read: impl Fn(
+        &FaceGeo<T>,
+        &FaceGeo<T>,
+        crate::chart_region::CarrierPremise,
+    ) -> Result<crate::chart_region::ChartOverlap, ChartRegionError>,
+    fa: &FaceGeo<T>,
+    fb: &FaceGeo<T>,
+    band: Band,
+) -> OpposedArea {
+    use crate::chart_region::{CarrierPremise, ChartOverlap};
+    let mut empty = false;
+    for (x, y) in [(fa, fb), (fb, fa)] {
+        match read(x, y, CarrierPremise::Decided) {
+            Ok(ChartOverlap::PositiveArea) => return OpposedArea::Shared,
+            Ok(ChartOverlap::Empty) => empty = true,
+            Err(_) => {}
+        }
+    }
+    let apart = || face_interiors_meet(body, geo, fa.key, fb.key, Facing::Opposite, band);
+    if empty || matches!(geom_core::k_stats::unlogged("F63", apart), Ok(false)) {
+        OpposedArea::Apart
+    } else {
+        OpposedArea::Unread
+    }
 }
 
 /// Why [`same_side_overlap`] read no verdict.
@@ -9786,10 +9918,10 @@ fn sweep_same_solid_tangent_lines<T: Decide + crate::props::AtRestPolicy>(
             {
                 continue;
             }
-            let _ = read_candidate(
-                || same_solid_tangent_pair(body, x.face, y.face, band, errors),
-                |&read| read,
-            );
+            read_candidate(TANGENT_LINES, [i, j], || {
+                let read = same_solid_tangent_pair(body, x.face, y.face, band, errors);
+                (read, ())
+            });
         }
     }
 }
@@ -10558,6 +10690,8 @@ mod in_plane;
 mod link_fuzz;
 #[cfg(test)]
 mod pierce_fuzz;
+#[cfg(test)]
+mod standing_rows;
 
 /// The predicates `errors` escalated, for the census's test rows.
 #[cfg(test)]
@@ -13383,19 +13517,16 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                         )
                     })
                 };
-                let read = read_candidate(
-                    || {
-                        let met = || met.contains(&(a.face, b.face));
-                        let apart = || faces_apart((body, a.face), (body, b.face), &[], pad, band);
-                        if world() || (!met() && apart()) {
-                            CandidateRead::Clear
-                        } else {
-                            CandidateRead::Stands
-                        }
-                    },
-                    |&read| read,
-                );
-                if read == CandidateRead::Stands {
+                let stands = read_candidate(BACKSTOP_REACHES, [i, j], || {
+                    let met = || met.contains(&(a.face, b.face));
+                    let apart = || faces_apart((body, a.face), (body, b.face), &[], pad, band);
+                    if world() || (!met() && apart()) {
+                        (CandidateRead::Clear, false)
+                    } else {
+                        (CandidateRead::Stands, true)
+                    }
+                });
+                if stands {
                     // The lone loop is the cause only where it is what
                     // keeps each face out of the exact sweeps.
                     let why = if (a.lone || b.lone)
@@ -13814,7 +13945,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             // a clear first pair, it would be on no pair's record. A wide
             // leaf whose boxes hand on a pair its witness's do not would
             // then read it first there, and the pair both hold would lack it.
-            let gate = || {
+            let (unclaimable, reaches) = read_candidate(BACKSTOP_SOLIDS, [i, j], || {
                 let mut unclaimable = false;
                 let mut reaches = false;
                 for (outer, inner) in [(sa, sb), (sb, sa)] {
@@ -13848,14 +13979,14 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                         reaches |= !separated;
                     }
                 }
-                (unclaimable, reaches)
-            };
-            let (unclaimable, reaches) = read_candidate(gate, |&(unclaimable, reaches)| {
-                if unclaimable || reaches || found || declared_only || coincident.is_some() {
+                let stands =
+                    unclaimable || reaches || found || declared_only || coincident.is_some();
+                let read = if stands {
                     CandidateRead::Stands
                 } else {
                     CandidateRead::Clear
-                }
+                };
+                (read, (unclaimable, reaches))
             });
             // **Why arm 2 decides the pair** — the one statement of the
             // argument; the module and arm docs point here.
@@ -14149,7 +14280,7 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
             }
         }
         let before = errors.len();
-        let cells = ef_overlap_cells(body, e, f, geo, band, errors);
+        let cells = ef_overlap_cells(body, e, f, geo, band, errors).cells;
         if cells.is_empty() && errors.len() == before {
             errors.push(stale);
         }
@@ -15573,17 +15704,10 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
             if ga == gb {
                 continue;
             }
-            let read = || {
-                let margin = match door_one(body, fa, fb, band) {
-                    DoorOne::One {
-                        aligned: true,
-                        margin,
-                    } => margin,
-                    // No flush pair, whatever else the two are.
-                    DoorOne::One { aligned: false, .. } | DoorOne::Neither => {
-                        return CandidateRead::Clear;
-                    }
-                    DoorOne::Undecided(_) | DoorOne::Unread => return CandidateRead::Stands,
+            let mut read = || {
+                let margin = match one_side(body, fa, fb, band) {
+                    Ok(margin) => margin,
+                    Err(read) => return read,
                 };
                 let planar = planar_face(geo, fa).zip(planar_face(geo, fb));
                 let reason = || match planar {
@@ -15634,7 +15758,7 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
                 }
                 CandidateRead::Stands
             };
-            let _ = read_candidate(read, |&read| read);
+            read_candidate(FLUSH_PAIRS, [i, j], || (read(), ()));
         }
     }
     out
@@ -16652,80 +16776,6 @@ mod tests {
         (body, off)
     }
 
-    /// The verdicts the census of two blocks leaves, `[0, 1]³` and one over
-    /// `(x, y, z)`, neither recorded as touching the other: each predicate
-    /// with its sign.
-    fn two_blocks_record(
-        x: (f64, f64),
-        y: (f64, f64),
-        z: (f64, f64),
-    ) -> (Vec<(&'static str, Sign)>, usize) {
-        let tol = Tol::witness();
-        let block = |(x0, x1): (f64, f64), (y0, y1): (f64, f64), (z0, z1): (f64, f64)| {
-            let outline = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
-            crate::test_support_fixtures::prism_z::<f64>(&outline, z0, z1, tol).body
-        };
-        let mut body = block((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
-        crate::graft_disjoint_all_keyed(&mut body, &block(x, y, z)).unwrap();
-        let bracket = geom_core::k_stats::Bracket::open();
-        let _ = census_and_certify(&body, &Default::default(), band(), tol, None);
-        let log = bracket.finish();
-        let across = |m: &&geom_core::k_stats::Mark| {
-            matches!(m.item, geom_core::k_stats::MarkItem::Candidate(_))
-        };
-        (
-            log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),
-            log.marks.iter().filter(across).count(),
-        )
-    }
-
-    /// **Two blocks a little past the band's edge leave no verdict**: their
-    /// boxes, padded by more than the gap, hand every pass its pairs, and
-    /// each is read clear, a block's own corners on its own faces' planes
-    /// with them. Red with any pass keeping a pair it reads clear.
-    #[test]
-    fn two_blocks_apart_leave_the_census_no_verdict() {
-        let gap = 1.1 * band().escalate();
-        assert!(gap < 2.0 * sweep_pad(band()), "the boxes meet");
-        let (record, candidates) = two_blocks_record((1.0 + gap, 2.0), (0.0, 1.0), (0.0, 1.0));
-        assert!(candidates > 0, "the boxes hand the passes pairs");
-        assert_eq!(record, [], "every pair reads clear");
-    }
-
-    /// **A pair that meets keeps what it was read by**, in each pass that
-    /// finds one here: two corners, two edges on one line, a corner in a
-    /// face and an edge in its plane. Red with a pass answering such a pair
-    /// clear: its finding stands, and its record is gone.
-    #[test]
-    fn a_pair_that_meets_keeps_its_reading() {
-        for (what, block, readings) in [
-            (
-                "corner on corner",
-                [(1.0, 2.0), (1.0, 2.0), (1.0, 2.0)],
-                &[CensusRead::VertexVertex][..],
-            ),
-            (
-                "edge along edge",
-                [(1.0, 2.0), (1.0, 2.0), (0.5, 1.5)],
-                &[CensusRead::EdgesParallel],
-            ),
-            (
-                "block on a face",
-                [(0.25, 0.75), (0.25, 0.75), (1.0, 2.0)],
-                &[CensusRead::VertexFace, CensusRead::EdgeFace],
-            ),
-        ] {
-            let [x, y, z] = block;
-            let (record, _) = two_blocks_record(x, y, z);
-            for reading in readings {
-                assert!(
-                    record.contains(&(reading.key(), Sign::Zero)),
-                    "{what}: {reading:?} stays: {record:?}"
-                );
-            }
-        }
-    }
-
     /// A census escalation, for the rows that hand a lane's findings in.
     fn escalation(predicate: geom_core::Predicate) -> ValidationError {
         ValidationError::CensusEscalated {
@@ -16782,6 +16832,7 @@ mod tests {
         let cells = (EntityId::Edge(edge.key), EntityId::Face(fb));
         let found = declared.absorb(
             &mut pass,
+            (EDGE_FACE, [0, 0]),
             cells,
             || ([fa], [fb]),
             &mut errors,
@@ -16795,6 +16846,7 @@ mod tests {
         let again = (EntityId::Vertex(edge.v0), EntityId::Face(fb));
         declared.absorb(
             &mut pass,
+            (VERTEX_FACE, [0, 0]),
             again,
             || ([fa], [fb]),
             &mut errors,
@@ -16845,6 +16897,7 @@ mod tests {
             let v = geo.verts[0].0;
             declared.absorb(
                 &mut pass,
+                (VERTEX_FACE, [0, 0]),
                 (EntityId::Vertex(v), EntityId::Face(fb)),
                 || ([first, second], [fb]),
                 &mut errors,
@@ -22009,7 +22062,7 @@ mod tests {
             let e = geo.line_edge(edge).unwrap();
             let f = planar_face(&geo, face).unwrap();
             let mut errors = Vec::new();
-            let cells = ef_overlap_cells(&body, e, f, &geo, band(), &mut errors);
+            let cells = ef_overlap_cells(&body, e, f, &geo, band(), &mut errors).cells;
             assert!(errors.is_empty(), "{errors:?}");
             let got: Vec<_> = cells
                 .iter()
@@ -22368,7 +22421,7 @@ mod tests {
                     })
                     .expect("the floor's top");
                 let mut errors = Vec::new();
-                let cells = ef_overlap_cells(&body, e, top, &geo, band, &mut errors);
+                let cells = ef_overlap_cells(&body, e, top, &geo, band, &mut errors).cells;
                 assert!(errors.is_empty() && cells.len() == 2, "{errors:?}");
                 let verdicts: Vec<TouchVerdict> = cells
                     .iter()
@@ -22568,7 +22621,7 @@ mod tests {
             let geo = snapshot(body);
             let f = planar_face(&geo, face).unwrap();
             let mut errors = Vec::new();
-            let cells = ef_overlap_cells(body, e, f, &geo, band(), &mut errors);
+            let cells = ef_overlap_cells(body, e, f, &geo, band(), &mut errors).cells;
             let y = |c: Cut<f64>| (e.p0 + e.dir.get() * c.s).y;
             (
                 cells

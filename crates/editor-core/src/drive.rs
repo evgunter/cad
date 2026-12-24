@@ -125,7 +125,8 @@ use crate::eval::{
 use crate::node::{Node, RecipeNodeId};
 use crate::program::ProfileProgram;
 use crate::resolve::{
-    Comparison, NodeComparison, PartedAt, Parting, RunStatus, VerdictFlip, compare_at,
+    Comparison, FirstTurn, NodeComparison, PairTurn, PartedAt, Parting, RunStatus, VerdictFlip,
+    compare_at,
 };
 use crate::spoken::SpokenNode;
 use crate::var::VarId;
@@ -670,6 +671,17 @@ pub enum Turn {
         /// The predicate, the witness's sign and the leaf's.
         flip: VerdictFlip,
     },
+    /// A search's candidate at a node: it stands in one run and is
+    /// decided clear in the other.
+    Pair {
+        /// The node whose search it is.
+        node: RecipeNodeId,
+        /// The role of the search's decisions, as a verdict's.
+        role: Role,
+        /// The search, the candidate, and each run's answer, the
+        /// witness's first.
+        turn: PairTurn,
+    },
     /// A guided structure decision of the profile lift.
     Structure(StructureFlip),
 }
@@ -679,7 +691,7 @@ impl Turn {
     #[must_use]
     pub fn node(&self) -> RecipeNodeId {
         match self {
-            Self::Verdict { node, .. } => *node,
+            Self::Verdict { node, .. } | Self::Pair { node, .. } => *node,
             Self::Structure(f) => f.node,
         }
     }
@@ -2436,16 +2448,14 @@ fn turns_at(node: RecipeNodeId, compared: &NodeComparison) -> Vec<Turn> {
         return Vec::new();
     };
     [
-        (Role::Choice, records.branch.flip()),
-        (Role::Check, records.checks.flip()),
+        (Role::Choice, records.branch),
+        (Role::Check, records.checks),
     ]
     .into_iter()
-    .filter_map(|(role, flip)| {
-        Some(Turn::Verdict {
-            node,
-            role,
-            flip: flip?,
-        })
+    .filter_map(|(role, turn)| match turn {
+        FirstTurn::Turned(flip) => Some(Turn::Verdict { node, role, flip }),
+        FirstTurn::Stood(turn) => Some(Turn::Pair { node, role, turn }),
+        FirstTurn::Agree | FirstTurn::Parted(_) => None,
     })
     .collect()
 }
@@ -2742,6 +2752,10 @@ fn render_reason(r: &RefusalReason) -> String {
             for (node, (from, to)) in flipped.standings() {
                 let _ = write!(s, " {}:status:{from:?}->{to:?}", node.full());
             }
+            let part = |role: &Role| match role {
+                Role::Choice => "",
+                Role::Check => "(check)",
+            };
             for turn in flipped.turns() {
                 let _ = match turn {
                     Turn::Verdict { node, role, flip } => write!(
@@ -2749,12 +2763,20 @@ fn render_reason(r: &RefusalReason) -> String {
                         " {}:{}{}:{:?}->{:?}",
                         node.full(),
                         flip.predicate,
-                        match role {
-                            Role::Choice => "",
-                            Role::Check => "(check)",
-                        },
+                        part(role),
                         flip.from,
                         flip.to
+                    ),
+                    Turn::Pair { node, role, turn } => write!(
+                        s,
+                        " {}:{}[{},{}]{}:{:?}->{:?}",
+                        node.full(),
+                        turn.site.name,
+                        turn.pair[0],
+                        turn.pair[1],
+                        part(role),
+                        turn.from,
+                        turn.to
                     ),
                     Turn::Structure(f) => {
                         write!(s, " {}:structure:{:?}", f.node.full(), f.refusal.decision)

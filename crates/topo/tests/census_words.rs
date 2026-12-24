@@ -8,7 +8,9 @@ use std::collections::BTreeSet;
 
 use geom_core::Tol;
 use geom_core::decision::Decision as _;
-use topo::test_support::{CylFrame, cyl_wall_sheet, holed_block, seamless_drum, straddle_seat};
+use topo::test_support::{
+    CylFrame, cyl_wall_sheet, holed_block, prism_z, seamless_drum, straddle_seat,
+};
 use topo::{Body, CensusRead, CensusSpeedRead, PointTouchRead};
 
 /// Whether `predicate` is a decision of a census pass. The containment
@@ -34,12 +36,27 @@ fn logged(body: &Body<f64>) -> BTreeSet<geom_core::Predicate> {
     names.filter(|&p| census_pass(p)).collect()
 }
 
+/// Two blocks of one body, the second over `z`, narrower than the first:
+/// resting on its top or driven through it.
+fn block_on_block(z: (f64, f64)) -> Body<f64> {
+    let tol = Tol::witness();
+    let block = |(lo, hi): (f64, f64), (z0, z1)| {
+        prism_z::<f64>(&[(lo, lo), (hi, lo), (hi, hi), (lo, hi)], z0, z1, tol).body
+    };
+    let mut body = block((0.0, 1.0), (0.0, 1.0));
+    topo::graft_disjoint(&mut body, &block((0.25, 0.75), z)).expect("the graft");
+    body
+}
+
 /// **Each census predicate tier 3′ logs over a seat straddling a
-/// post, a holed block, a drum and a cylinder wall has words.**
+/// post, a holed block, a drum, a cylinder wall, and a block resting on
+/// another and driven through it has words.** The last two hold pairs that
+/// stand: a pair the census decides clear leaves no predicate on the log.
 ///
 /// Red where the census logs a predicate `decision_words` has no words
-/// for, or (the anti-vacuity half) where it no longer logs the edge–face
-/// residual and the parallel read the gate's flip moved diagnoses onto.
+/// for, or (the anti-vacuity half) where it no longer logs one of those
+/// named here, the edge–face residual and the parallel read the gate's
+/// flip moved diagnoses onto among them.
 #[test]
 fn every_census_predicate_on_the_log_has_words() {
     let tol = Tol::witness();
@@ -56,12 +73,26 @@ fn every_census_predicate_on_the_log_has_words() {
         holed_block::<f64>(4.0, &[1.0, 3.0], tol),
         seamless_drum::<f64>(0.8125, 1.0, tol),
         wall,
+        block_on_block((1.0, 2.0)),
+        block_on_block((0.5, 2.0)),
     ];
     let logged: BTreeSet<geom_core::Predicate> = bodies.iter().flat_map(logged).collect();
     for p in [
-        topo::CensusRead::EdgeFace.erased(),
-        topo::CensusRead::EdgesParallel.erased(),
-    ] {
+        CensusRead::ConfinedCarrier,
+        CensusRead::EdgeFace,
+        CensusRead::EdgesGap,
+        CensusRead::EdgesParallel,
+        CensusRead::EdgesSpan,
+        CensusRead::OverlapCornerAfterLeaving,
+        CensusRead::OverlapCornerBeforeArriving,
+        CensusRead::OverlapCornerStraddle,
+        CensusRead::OverlapCornerStraight,
+        CensusRead::OverlapCornerTurn,
+        CensusRead::PierceLever,
+        CensusRead::PierceSpan,
+    ]
+    .map(|read| read.erased())
+    {
         assert!(logged.contains(&p), "the census logs no {p}: {logged:?}");
     }
     let wordless: Vec<geom_core::Predicate> = logged

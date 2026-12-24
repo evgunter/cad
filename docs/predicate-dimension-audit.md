@@ -2793,10 +2793,19 @@ Flagged, NOT fixed here (dispositions):
     witness and not at some member is undecided or not clear over the leaf,
     so it stays on the leaf's record.
 
+  - A pair that stands opens its verdicts with its name, which the
+    certificate compares. So a pair that stands in one run and is clear in
+    the other is a question that turned, and it is named as one.
+
   **Carried as `k_stats::read_candidate`**, which keeps the record wherever
   the pass does not answer `CandidateRead::Clear` or an escalation was
-  recorded. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
-  move. Rows: `geom-core`
+  recorded. Beside it, one reading goes off the log whole
+  (`k_stats::unlogged`): the faces' own proof that an opposed planar pair
+  whose area the region door does not read is apart
+  (`topo/src/census.rs`'s `opposed_area`). Where it holds, the pair is clear
+  and leaves nothing; where it does not, it decides nothing. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `topo` `census::standing_rows`; `geom-core`
   `k_stats::tests::a_clear_candidate_leaves_no_record_and_any_other_stays_whole`;
   `editor-core`
   `a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through`.
