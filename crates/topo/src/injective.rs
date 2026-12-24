@@ -1605,7 +1605,9 @@ pub(crate) struct TieSide {
 
 /// **The ties the face's record ties bring**, by the name of the point:
 /// where a record ties two edges tangent at a point inside both, one each
-/// way along their tangent, between the pieces they are cut into there
+/// way along their tangent, between the pieces they are cut into there; and
+/// where it ties a vertex inside an edge, one for each side there and each
+/// piece of that edge along one ray, under the vertex's class
 /// (`clearance::boundary_of`).
 pub(crate) type RecordedTies = BTreeMap<VertexKey, Vec<Tie>>;
 
@@ -1797,11 +1799,14 @@ impl Facts {
         }
     }
 
-    /// These facts with the ties the face's record ties bring. Each is
-    /// under a name that is no vertex of the body's, so tier 3 keeps none
-    /// there.
+    /// These facts with the ties the face's record ties bring, beside the
+    /// ones tier 3 keeps under the same name. A side is held only where every
+    /// tie of it agrees ([`held_to_facts`]), so two that put one side apart
+    /// two ways hold nothing, and neither stands in for the other.
     pub(crate) fn recording(mut self, ties: &RecordedTies) -> Self {
-        self.ties.extend(ties.iter().map(|(&v, t)| (v, t.clone())));
+        for (&v, brought) in ties {
+            self.ties.entry(v).or_default().extend(brought);
+        }
         self
     }
 
@@ -41627,6 +41632,43 @@ mod presentation_rows {
         b.facts.get_or_insert_with(Facts::default).ties =
             BTreeMap::from([(vertex(1), ties.to_vec())]);
         b
+    }
+
+    /// **A tie a record brings stands beside tier 3's own at the same vertex**
+    /// ([`Facts::recording`]), and a side the two part two ways is held by
+    /// neither: a face in `y = 0` whose edge 3 is tied above the floor's edge 5.
+    /// A brought tie of another edge leaves that one there, and one of the same
+    /// edge that agrees leaves the side held. One that disagrees takes it,
+    /// whichever of the two was tier 3's. Red if a brought tie replaces tier
+    /// 3's, or is dropped where tier 3 keeps one.
+    #[test]
+    fn a_brought_tie_stands_beside_tier_3s_own() {
+        let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        let wall = plane_through_origin([0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
+        let sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
+        let local = two_edges_and_vertex_1();
+        let sep = about_vertex_1(&floor, &sep_b, &local, 0.5);
+        let on = OnCarrier::of(&sep, band()).unwrap();
+        let extent = geom_core::test_support::fixture_lever(iv0(1.0));
+        let at = (vertex(1), origin());
+        let read = |own: &[Tie], brought: &[Tie]| {
+            let b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [2, 3]);
+            let mut b = tied_at_1(b, own);
+            let brought = BTreeMap::from([(vertex(1), brought.to_vec())]);
+            b.facts = b.facts.map(|f| f.recording(&brought));
+            let of = about_vertex_1(&wall, &b, &local, 0.5);
+            let kept = b.facts.as_ref().map_or(0, |f| f.ties_at(vertex(1)));
+            let held = held_to_facts(&of, &on, at, Sign::Positive, (extent, band()));
+            (kept, held)
+        };
+        let (above, below) = (tie_up([3, 5], -1.0), tie_up([3, 5], 1.0));
+        let other = tie_up([2, 9], -1.0);
+        assert_eq!(read(&[above], &[]), (1, true), "tier 3's alone");
+        assert_eq!(read(&[], &[above]), (1, true), "the record's alone");
+        assert_eq!(read(&[above], &[other]), (2, true), "of another edge");
+        assert_eq!(read(&[above], &[above]), (2, true), "the two agree");
+        assert_eq!(read(&[above], &[below]), (2, false), "tier 3's above");
+        assert_eq!(read(&[below], &[above]), (2, false), "the record's above");
     }
 
     /// **The angle a kept tie admits is read as depth**, not passed over
