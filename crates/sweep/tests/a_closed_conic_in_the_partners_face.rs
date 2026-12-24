@@ -1526,19 +1526,19 @@ enum Tip {
 /// What `r` reads as a [`Tip`] other than [`Tip::Built`].
 fn refused_as(r: &Result<BooleanResult<f64>, BooleanError>) -> Option<Tip> {
     use topo::BooleanDecision::{Coincidence, Crossing};
-    Some(match r.as_ref().err()? {
-        BooleanError::Escalated {
-            decision: Crossing(topo::CrossingDecision::OnEdge),
-            ..
-        } => Tip::OnEdge,
+    let refused = r.as_ref().err()?;
+    if let Some((decision, _)) = refused.escalated() {
+        return match decision {
+            Crossing(topo::CrossingDecision::OnEdge) => Some(Tip::OnEdge),
+            Coincidence(topo::Coincide::Sectors, _) => Some(Tip::Sectors),
+            _ => None,
+        };
+    }
+    Some(match refused {
         BooleanError::CurvedPierceEscalated {
             decision: topo::BooleanDecision::BoundaryMeeting,
             ..
         } => Tip::Meeting,
-        BooleanError::Escalated {
-            decision: Coincidence(topo::Coincide::Sectors, _),
-            ..
-        } => Tip::Sectors,
         BooleanError::CurvedPierceUnsupported { .. } => Tip::Pierce,
         _ => return None,
     })
