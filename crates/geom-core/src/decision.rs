@@ -14,8 +14,9 @@
 //!   so a site can pass an escalation on but cannot re-key it. It is
 //!   erased into an [`Indeterminate`] by [`Escalation::erased`], where it
 //!   leaves the family.
-//! - [`Names`] is what a decide door takes. Every [`Decision`] is one and
-//!   nothing else is, so no string reaches a door.
+//! - [`Names`] is what a decide door takes: a [`Decision`], or a
+//!   [`Handed`] one of any family. Nothing else is, so no string reaches
+//!   a door.
 
 use core::any::TypeId;
 use core::fmt;
