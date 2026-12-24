@@ -104,7 +104,6 @@ fn tied(arms: &[Arm], at: u64, stored: Stored, ties: Ties) -> Boundary {
                 edges: [edge(10), edge(key)],
                 ends: [rim, end],
                 ray: v3(0.0, end.away(), 0.0),
-                parting: v3(0.0, 0.0, side),
                 parting_dir: v3(0.0, 0.0, side.signum()),
                 arm: geom_core::test_support::fixture_lever(iv0(1.0)),
             })
