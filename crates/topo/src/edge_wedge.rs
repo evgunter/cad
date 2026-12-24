@@ -74,12 +74,18 @@ fn walk_of<T: crate::props::AtRestPolicy>(
         })
     };
     let (plus, minus) = (side(sides.plus)?, side(sides.minus)?);
+    let (t0, t1) = curve.params();
     let image = |face: geom_brep::SideFace<'_, T>, side: crate::readback::EdgeSide| {
         face.surface.spline_chart()?;
-        spline_image(body, side.half_edge, band).map(geom_brep::SideImage::of_edge)
+        if let Some(row) = body.pcurve(side.half_edge) {
+            return Some(geom_brep::SideImage::of_edge(row.clone()));
+        }
+        // The contact reader reads a row along an image a certificate
+        // holds, which is a stored one. A body whose row is missing has its
+        // class at the stations and from the chart's turn bound alone.
+        spline_image(body, side.half_edge, band).map(geom_brep::SideImage::derived)
     };
     let images = (image(plus, sides.plus), image(minus, sides.minus));
-    let (t0, t1) = curve.params();
     Some(EdgeRead {
         walk: geom_brep::WedgeWalk::along_edge(plus, minus, curve.carrier(), t0, t1)
             .on_charts(images.0, images.1)

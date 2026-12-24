@@ -181,6 +181,7 @@ pub use certify::{
 };
 pub use chart_cover::{eval_in_cover, placed_on_net};
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
+pub use contact::EdgeOnRow;
 pub use curvature_arm::{
     chart_curvature_arm, circle_curvature_arm, curvature_lever_arm, parallel_curvature_arm,
     uniform_curvature_arm, within_carrier_bend,

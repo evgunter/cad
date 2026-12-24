@@ -549,20 +549,27 @@ pub(crate) enum SeamUnread {
 pub(crate) fn seam_reading<T: Decide + AtRestPolicy>(
     faces: [SeamSide<'_, T>; 2],
     witness: geom_core::Point3<T>,
+    tangent: Option<geom_core::Vec3<T>>,
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<geom_brep::DihedralClass, SeamUnread> {
-    geom_brep::classify_seam(faces.map(|f| f.0), witness, reach, T::nurbs_lane(), band).map_err(
-        |refusal| match refusal {
-            geom_brep::SeamEscalation::Lever(e) => SeamUnread::Lever(e),
-            geom_brep::SeamEscalation::Crease(c) => SeamUnread::Crease(c),
-            geom_brep::SeamEscalation::SmoothAtAFit => SeamUnread::SmoothAtAFit,
-            geom_brep::SeamEscalation::SplineReadAsAnalytic => unreachable!(
-                "a SeamSide reads every spline face at its chart: seam_face and \
-             SeamSide::analytic mint no other"
-            ),
-        },
+    geom_brep::classify_seam(
+        faces.map(|f| f.0),
+        witness,
+        tangent,
+        reach,
+        T::nurbs_lane(),
+        band,
     )
+    .map_err(|refusal| match refusal {
+        geom_brep::SeamEscalation::Lever(e) => SeamUnread::Lever(e),
+        geom_brep::SeamEscalation::Crease(c) => SeamUnread::Crease(c),
+        geom_brep::SeamEscalation::SmoothAtAFit => SeamUnread::SmoothAtAFit,
+        geom_brep::SeamEscalation::SplineReadAsAnalytic => unreachable!(
+            "a SeamSide reads every spline face at its chart: seam_face and \
+             SeamSide::analytic mint no other"
+        ),
+    })
 }
 
 /// **A face of a seam edge, as its dihedral reads it** at the edge's
@@ -599,7 +606,8 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
     // the describer as unplaced (its caller's typed refusal), never a
     // selection of another reading.
     let image = pcurve_of(body, half_edge, band).ok()?;
-    let uv = image.eval(geom::mid_param(t0, t1));
+    let mid = geom::mid_param(t0, t1);
+    let uv = image.eval(mid);
     // A fit's point is charged its allowance: the arm decides.
     let allowance = geom_brep::FitAllowance::of_image(&image, band);
     #[cfg(test)]
@@ -608,6 +616,7 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
         chart,
         uv: (uv.x, uv.y),
         allowance,
+        row: geom_brep::EdgeOnRow::at(&image, curve?.carrier(), mid),
     }))
 }
 
