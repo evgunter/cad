@@ -857,7 +857,7 @@ impl ChartArmCells {
             let held = MEMO.with_borrow(|m| m.get(&key).cloned());
             let cells = held.unwrap_or_else(|| {
                 let v = net.knots_v_f64_interim().domain();
-                let cells = crate::patch_bound::cells_refined(&one, splits).ok().map(|cells| {
+                let cells = crate::patch_bound::cells_refined(&one, 2).ok().map(|cells| {
                     std::rc::Rc::new(cells.iter().map(|c| every_span(c, v)).collect::<Vec<_>>())
                 });
                 MEMO.with_borrow_mut(|m| m.insert(key, cells.clone()));

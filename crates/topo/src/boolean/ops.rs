@@ -3952,6 +3952,16 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             |side: crate::readback::EdgeSide| body.proven_face(side.face).expect_described();
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
+        // PROTOTYPE: an edge stated as a screw's known row or column of the
+        // wall's own chart keeps that statement.
+        let screw = |s: &geom::Surface<T>| s.spline_chart().is_some_and(|n| n.screw().is_some());
+        if let Some(geom_brep::EdgeDescription::Chart(c)) =
+            existing.as_ref().map(geom_brep::EdgeCurve::description)
+            && !c.wrap
+            && ((c.surface == s1 && screw(surf1)) || (c.surface == s2 && screw(surf2)))
+        {
+            continue;
+        }
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
         let reach_read = crate::wedge_reach(
