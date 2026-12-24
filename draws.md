@@ -4,3 +4,6 @@
 - 2026-12-24T13:42:49Z: byte 102, arm OO (a second review, if one runs, is another Opus). R1 is an Opus, on the frozen head 7c556afd5d.
 - Implementer's session at the PR: Opus 5.6. Tokens at 13:04Z: input 62,755, output 601,438, cache write 2,810,003, cache read 111,861,819.
 - Review 1 dispatched 13:43:12Z (session_013mPGJ4DmLZR8b1km5NHH9p).
+- Review 1 reported 14:55:22Z, 1 h 12 min. Opus 5.6 as served. Tokens: input 1,913, output 102,093, cache write 438,642, cache read 21,568,207. APPROVE-WITH-FIXES: MAJOR 1 (DEMONSTRATED), MINOR 4, NOTE 2; rubric 4/4/3. Executed: about 100k cuts, 13 mutants, rows on lever/split-face-review-10639 (the name lever/split-face-review was taken by PR 10108's).
+- A MAJOR, so the second review runs on the fix pass's head: arm OO, a fresh Opus.
+- Adjudicated 15:00Z (UNBLINDED): 1, 2, 4, 5, 6 TAKEN; 3 ARGUED DOWN as a fault (the run across the narrower face is the rule that the line hinge brings to tier 3; the refusal is kept, said and pinned); 7 to be answered. Style TAKEN but for the argument tuples, left to the lane.
