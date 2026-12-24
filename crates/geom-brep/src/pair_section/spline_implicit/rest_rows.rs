@@ -65,7 +65,7 @@ fn chart(wall: &Surface<f64>) -> &NurbsSurface<f64> {
 
 /// The edge certificate of `carrier` over `span` as the `Intersection` of
 /// `partner` and `wall`, its witness the carrier's own middle.
-fn at_rest(
+pub(super) fn at_rest(
     carrier: &Curve3<f64>,
     (t0, t1): (f64, f64),
     partner: &Surface<f64>,

@@ -200,7 +200,7 @@ fn cap_transverse_trio_at_the_certified_scalar() {
     let radius = iv(0.1);
     let circle = cap_transverse(v, v3(0.0, 0.0, -1.0), tau, radius, lever, band)
         .expect("a perpendicular cap is Zero");
-    assert!(matches!(circle, EndSection::Circle), "{circle:?}");
+    assert!(matches!(circle, EndSection::Circle(_)), "{circle:?}");
     // Oblique: a definite departure picks the ellipse, its major axis
     // enclosing `r / cos φ`. The normal is the f64 twin's, derived from
     // the tilt.

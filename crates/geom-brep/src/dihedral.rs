@@ -1971,9 +1971,10 @@ pub struct SecondOrder<T: geom_core::Real> {
 /// the faces' contact over the whole edge proves it
 /// ([`crate::WedgeWalk`]'s contact class, [`crate::contact`]): on a line
 /// or a conic carrier the faces' gradients composed with it, an identity
-/// that decides either class; elsewhere a crease's turn bound, and no
-/// reading of a tangency, which answers `InBand` at
-/// [`MustCarryRung::Span`] as tier 3's fold leaves it unread.
+/// that decides either class, and on a spline carrier the same identity
+/// for a crease; elsewhere a crease's turn bound, and no reading of a
+/// tangency, which answers `InBand` at [`MustCarryRung::Span`] as tier
+/// 3's fold leaves it unread.
 ///
 /// **The one home of the EDGE-level rule** — gate and verdict policy,
 /// over the stations [`interior_stations`] owns and the walk
