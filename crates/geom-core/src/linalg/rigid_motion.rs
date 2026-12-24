@@ -97,7 +97,8 @@
 //! - [`RigidMotion::squared`] — a stated axis over its length and a
 //!   stated reference's part square to it (`square_part`) over its own, poison where
 //!   either is zero; [`RigidMotion::squared_about`], the same about a
-//!   unit axis the caller already holds, the axis kept bit for bit.
+//!   unit axis the caller already holds, the axis kept as
+//!   `Repair::SquareAboutHeldW` keeps a held axis.
 //!   Both are banned in production (`clippy.toml`): a frame there is a
 //!   decided mint's or the next door's;
 //! - [`RigidMotion::squared_about_stated`] — `squared_about` with
@@ -178,24 +179,60 @@
 //!
 //! # The mint invariant
 //!
-//! **At `f64` every mint stores axes within 32 units of roundoff of a
-//! rotation**: each stored column within that distance of the matching
-//! column of the polar factor of the three. Every product and image of a
-//! frame, and every mint by construction through `from_linear`, is
-//! measured by `measured_frame`, which keeps the columns only where each
-//! of the Gram defect's entries is within its charge (`16u` of terms
-//! near 2, so `32u`, and `35u` with the margin's own rounding); a column
-//! of that defect is then under `√3·35u` long, and the distance to the
-//! polar factor, half that to first order, under `30.3u`. A frame past
-//! the charge is squared about its `w`, and a squared seam is posed so it
-//! does not cancel (`square_part`), within a few units at every width.
-//! The mints that sign, permute or re-place a frame's axes store a
-//! minted frame's entries. So no chain of products drifts. It is a
-//! property of construction and nothing reads it: a frame is read as the
-//! rotation it holds, its stored axes at `f64` and the enclosure of their
-//! polar factor at `Interval` (`RigidMotion`'s walk). `mint_rows`
-//! holds each mint to it (`MINT_UNITS`) against the exact distance
-//! (`crate::test_support::polar_distance`).
+//! **No frame's axes are stored except through the keep, so at `f64`
+//! every stored frame is within 8 units of roundoff of a rotation**: each
+//! stored column, `u`, `v` and `w` alike, within that distance of the
+//! matching column of the polar factor of the three. The principle is
+//! structural: a frame's axes are a `held::Axes`, a type whose fields
+//! are private to one small module, so every frame's axes come from its
+//! doors, and a mint cannot store axes any other way. Its current doors:
+//!
+//! - **The keep** (`held::Axes::kept`), for every mint whose axes come
+//!   from arithmetic: products and images of a frame, turns, inverses,
+//!   squarings, Gram–Schmidt, the aim mints, renormalization, a frame
+//!   read at `f64` from a lane, and the `f64` door's admission. Its
+//!   current means: the columns keep their bits where each of the six
+//!   entries of the Gram defect `G = MᵀM − I` (three column norms less
+//!   one, three orthogonalities), formed exactly and compared by sign, is
+//!   within nine units of roundoff ([`KEPT_GRAM_DEFECT`]), and the
+//!   determinant's margin is within its rounding charge. Then a column of
+//!   `G` is under `√3·9u` long, and the distance to the polar factor,
+//!   `(I + G)^½ − I` applied to it, is half that to first order: under
+//!   `7.8u`. Columns past the keep are repaired, by the mint's own
+//!   repair. Most square about `w`, with the seam posed so it does not
+//!   cancel (`square_part`) and `v` normalized; a mint that formed one
+//!   column as the raw cross of the other two normalizes that column
+//!   first; a mint that keeps the caller's axis keeps it as
+//!   `Repair::SquareAboutHeldW` says; and every repair ends, if its
+//!   result still falls past, in the squaring about `w` read over its
+//!   length. That this last squaring passes the keep is measured, not
+//!   argued: its outputs stand under `4u`, with exact Gram entries under
+//!   `5.4u`, over tens of millions drawn, and that measurement was on
+//!   axes the draws normalized; axes held as callers hand them (up to
+//!   past the keep's nine units, either side) are drawn by `mint_rows`'
+//!   held-axis row. A debug build asserts it of every repaired frame. So
+//!   a stored frame measured again keeps its bits.
+//! - **The written world frames** (`held::Axes::world`,
+//!   `held::Axes::of_exact_pair`), entries `0` and `±1` exactly.
+//! - **A held frame's own axes relabelled** (`held::Axes::relabelled`),
+//!   permuted and signed with determinant `+1` (asserted), so their Gram
+//!   entries are the held frame's and the keep's decision is too.
+//! - **Poison**, and the suites' test door (`as_given`, compiled for
+//!   tests and `test-support` only), which admits a reflected or
+//!   rounded frame on purpose.
+//!
+//! So no chain of products drifts. It is a property of construction and
+//! nothing reads it: a frame is read as the rotation it holds, its
+//! stored axes at `f64` and the enclosure of their polar factor at
+//! `Interval` (`RigidMotion`'s walk). At an enclosure scalar the
+//! keep stores the construction's columns as given, since the
+//! construction's argument covers every value enclosed. `mint_rows`
+//! holds the mints to it (`MINT_UNITS`) against the exact distance of
+//! all three columns (`crate::test_support::polar_distances`). The `f64`
+//! door's admission is wider and unchanged (`check_rigid`'s charge, the
+//! admission floor's `16u` of terms near 2): a frame it admits past the
+//! keep threshold is stored squared, so the door refuses nothing it
+//! refused before and stores nothing past the invariant.
 //!
 //! # Crossing scalars
 //!
@@ -304,7 +341,97 @@ use crate::tolerance::Tol;
 /// docs](self), "The mint invariant"): a statement of what construction
 /// keeps, held by the suites and read by nothing.
 #[cfg(test)]
-const MINT_UNITS: u32 = 32;
+const MINT_UNITS: u32 = 8;
+
+/// **The keep's threshold**: nine units of roundoff on each exact Gram
+/// entry ([module docs](self), "The mint invariant", derives the bound it
+/// gives). A frame whose six Gram entries are all within it keeps its
+/// bits; past it, it is repaired (`held::Axes::kept`). The determinant's
+/// margin, which only tells a rotation from a reflection, keeps its
+/// rounding charge.
+const KEPT_GRAM_DEFECT: f64 = 9.0 * crate::UNIT_ROUNDOFF;
+
+/// **Whether every entry of `MᵀM − I` is within [`KEPT_GRAM_DEFECT`]**,
+/// `M`'s columns the three given: each entry a sum of three products
+/// less its identity term, formed exactly and compared with the threshold
+/// by sign, with no rounding. A non-finite entry is not within.
+///
+/// Each entry is an expansion (Shewchuk's error-free products and
+/// Grow-Expansion, `crate::exact`'s arithmetic) held on the stack: at
+/// most six product terms, the identity's `−1`, and the threshold's
+/// `∓9u`, so nine components. `|e| ≤ 9u` is read as `e − 9u ≤ 0` and
+/// `e + 9u ≥ 0`, each the sign of its expansion's largest nonzero
+/// component. The preconditions are `crate::exact`'s: finite entries, and
+/// no product below the normal range, which a column's entry near unit
+/// meets; a product that underflows moves the entry by under `2⁻¹⁰²²`.
+fn exact_gram_within(cols: [[f64; 3]; 3]) -> bool {
+    use crate::exact::{two_product, two_sum};
+    if !cols.iter().flatten().all(|x| x.is_finite()) {
+        return false;
+    }
+    // Grow-Expansion: `b` added to the expansion `e[..n]` exactly.
+    fn grow(e: &mut [f64; 9], n: &mut usize, b: f64) {
+        let mut q = b;
+        for c in e.iter_mut().take(*n) {
+            let (s, h) = two_sum(q, *c);
+            *c = h;
+            q = s;
+        }
+        e[*n] = q;
+        *n += 1;
+    }
+    // The sign of an expansion: its largest nonzero component's (zero
+    // components may sit anywhere; the others increase in magnitude).
+    fn sign(e: &[f64]) -> f64 {
+        e.iter().rev().copied().find(|c| *c != 0.0).unwrap_or(0.0)
+    }
+    (0..3).all(|i| {
+        (i..3).all(|j| {
+            let (x, y) = (cols[i], cols[j]);
+            let mut e = [0.0; 9];
+            let mut n = 0;
+            for k in 0..3 {
+                let (p, r) = two_product(x[k], y[k]);
+                grow(&mut e, &mut n, r);
+                grow(&mut e, &mut n, p);
+            }
+            if i == j {
+                grow(&mut e, &mut n, -1.0);
+            }
+            let shifted = |t: f64| {
+                let (mut d, mut m) = (e, n);
+                grow(&mut d, &mut m, t);
+                sign(&d[..m])
+            };
+            shifted(-KEPT_GRAM_DEFECT) <= 0.0 && shifted(KEPT_GRAM_DEFECT) >= 0.0
+        })
+    })
+}
+
+/// **Whether the keep keeps the columns `[u, v, w]` as given**: at a
+/// point scalar, each of their six exact Gram entries within
+/// [`KEPT_GRAM_DEFECT`] ([`exact_gram_within`]) and their determinant's
+/// margin within its rounding charge (`charged_margins`); at an
+/// enclosure scalar, always. The one test `held::Axes::kept` reads, so
+/// every stored frame passes it and a stored frame measured again keeps
+/// its bits.
+fn keeps_its_bits<T: Real>(u: Vec3<T>, v: Vec3<T>, w: Vec3<T>) -> bool {
+    if !matches!(T::WITNESS, crate::Witness::Inexact) {
+        return true;
+    }
+    let point = |x: T| x.told_reading().ends().map_or(f64::NAN, |(lo, _)| lo);
+    let det = det_margin(&Mat3::from_cols(u, v, w));
+    let det_within = match (
+        det.value.told_reading().ends(),
+        det.error.told_reading().ends(),
+    ) {
+        (Some((lo, hi)), Some((charge, _))) => {
+            charge.is_finite() && lo.abs().max(hi.abs()) <= charge
+        }
+        _ => false,
+    };
+    det_within && exact_gram_within([u, v, w].map(|c| [point(c.x), point(c.y), point(c.z)]))
+}
 
 /// **A motion that cannot be non-rigid.** An origin and a right-handed
 /// orthonormal triple; the only spellings are the mints the
@@ -345,13 +472,15 @@ const MINT_UNITS: u32 = 32;
 /// let x: UnitVec3<f64> = UnitVec3::new(Vec3::unit_x(), Asked::Axis, band).unwrap();
 /// ```
 ///
-/// and the one mint that takes perpendicularity on trust —
-/// `from_aim`, whose `perp_raw` is perpendicular to the aim only
-/// because its callers form it as a cross product with the aim — is
-/// not reachable from outside `geom_core`'s `linalg`, for the same
-/// single reason. The public aim door is
+/// and the mint that takes a perpendicular its caller formed,
+/// `from_aim` (whose `perp_raw` is square to the aim because its
+/// callers form it as a cross product with the aim, as
+/// [`crate::linalg::frame::point_at`] does), is not reachable from
+/// outside `geom_core`'s `linalg`, for the same single reason. It squares
+/// the perpendicular against the aim and stores through the keep, as
+/// every mint does. The public aim door is
 /// [`RigidMotion::from_aim_and_reference`], which makes the
-/// perpendicular rather than trusting one:
+/// perpendicular from a reference:
 ///
 /// ```compile_fail
 /// use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
@@ -363,10 +492,269 @@ const MINT_UNITS: u32 = 32;
 #[derive(Debug, Clone, Copy)]
 pub struct RigidMotion<T: Real> {
     origin: Point3<T>,
-    u: UnitVec3<T>,
-    v: UnitVec3<T>,
-    w: UnitVec3<T>,
+    axes: held::Axes<T>,
 }
+
+/// **Where a frame's axes are made.** `held::Axes` is the only value a
+/// [`RigidMotion`]'s axes can be, and its fields are private to this
+/// module, so every frame's axes come from one of its doors:
+///
+/// - [`held::Axes::kept`]: three computed columns through the keep (the
+///   module docs, "The mint invariant"). At a point scalar they keep
+///   their bits where they pass it and are repaired where they do not;
+///   at an enclosure scalar they are kept as the construction made them.
+///   Every mint whose axes come from arithmetic stores through it.
+/// - [`held::Axes::world`], [`held::Axes::of_exact_pair`]: the world
+///   frames, entries `0` and `±1` written exactly.
+/// - [`held::Axes::relabelled`]: a held frame's own axes permuted and
+///   signed, right-handed (asserted), so their Gram entries are the
+///   held frame's, permuted and signed, and the keep's decision is the
+///   held frame's.
+/// - [`held::Axes::poisoned`]: every entry poison.
+/// - `held::Axes::as_given`: the suites' test door alone (compiled for
+///   tests and `test-support`), which admits a point box of a rounded
+///   frame, or a reflected one, on purpose.
+///
+/// A new mint cannot store axes any other way.
+mod held {
+    use super::{keeps_its_bits, squared_square_to};
+    use crate::{Real, UnitVec3, Vec3};
+
+    /// A frame's three axes, made only by this module's doors.
+    #[derive(Debug, Clone, Copy)]
+    pub(super) struct Axes<T: Real> {
+        u: UnitVec3<T>,
+        v: UnitVec3<T>,
+        w: UnitVec3<T>,
+    }
+
+    /// What [`Axes::kept`] does with columns the keep does not keep.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(super) enum Repair {
+        /// Square about `w` read over its own length (`w` a computed
+        /// column): Gram–Schmidt from the axis.
+        SquareAboutW,
+        /// **When a held axis keeps its bits**, the one statement of it
+        /// (each door that keeps a held `w` points here): square about
+        /// `w` as given (`w` a unit the mint holds), and store that frame,
+        /// `w`'s bits with it, where it passes the keep. Where it does
+        /// not, square about `w` read over its length, as every repair
+        /// ends. Never where `w`'s own `w·w − 1` is past nine units (a
+        /// diagonal entry of the frame's Gram), and not always within it:
+        /// `v = w × u` carries `w`'s length, so from eight units some
+        /// frames about a held axis fall past. Axes within seven units
+        /// kept their bits in every draw measured, and the row
+        /// `a_held_axis_within_the_keep_keeps_its_bits_when_its_frame_is_repaired`
+        /// holds six.
+        SquareAboutHeldW,
+        /// Normalize the named column, the cross of the other two that
+        /// the mint formed raw; the others are kept. Past the keep still,
+        /// square about `w` read over its length.
+        NormalizeCross(Column),
+    }
+
+    /// A column of a frame: the one [`Repair::NormalizeCross`] renews.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(super) enum Column {
+        V,
+        W,
+    }
+
+    /// How [`Axes::relabelled`] takes a held axis: as it is, negated,
+    /// or as `0 − x` (a zero component `+0`).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(super) enum Signed {
+        Kept,
+        Negated,
+        Difference,
+    }
+
+    impl<T: Real> Axes<T> {
+        pub(super) fn u(self) -> UnitVec3<T> {
+            self.u
+        }
+
+        pub(super) fn v(self) -> UnitVec3<T> {
+            self.v
+        }
+
+        pub(super) fn w(self) -> UnitVec3<T> {
+            self.w
+        }
+
+        fn given(u: Vec3<T>, v: Vec3<T>, w: Vec3<T>) -> Self {
+            Self {
+                u: UnitVec3::by_construction(u),
+                v: UnitVec3::by_construction(v),
+                w: UnitVec3::by_construction(w),
+            }
+        }
+
+        fn squared_about(w: UnitVec3<T>, u: Vec3<T>) -> Self {
+            let (u, v) = squared_square_to(w, u);
+            Self { u, v, w }
+        }
+
+        /// **Three computed columns through the keep**: kept as given
+        /// where [`keeps_its_bits`] keeps them (at an enclosure scalar,
+        /// always), repaired by `repair` where it does not. Every repair
+        /// ends, where its result still falls past the keep, in the
+        /// squaring about `w` read over its length. That this squaring
+        /// passes the keep is measured, not argued (exact Gram entries
+        /// under 5.4 u over tens of millions drawn, and `mint_rows`'
+        /// held-axis row on axes past the keep), and a debug build
+        /// asserts it of every repaired frame whose entries are finite.
+        pub(super) fn kept(u: Vec3<T>, v: Vec3<T>, w: Vec3<T>, repair: Repair) -> Self {
+            if keeps_its_bits(u, v, w) {
+                return Self::given(u, v, w);
+            }
+            let repaired = match repair {
+                Repair::SquareAboutW => Self::squared_about(UnitVec3::squared(w), u),
+                Repair::SquareAboutHeldW => {
+                    let held = Self::squared_about(UnitVec3::by_construction(w), u);
+                    if held.keeps() {
+                        held
+                    } else {
+                        Self::squared_about(UnitVec3::squared(w), u)
+                    }
+                }
+                Repair::NormalizeCross(column) => {
+                    let renewed = match column {
+                        Column::V => Self::given(u, UnitVec3::squared(v).get(), w),
+                        Column::W => Self::given(u, v, UnitVec3::squared(w).get()),
+                    };
+                    if renewed.keeps() {
+                        renewed
+                    } else {
+                        Self::squared_about(UnitVec3::squared(w), u)
+                    }
+                }
+            };
+            debug_assert!(
+                repaired.keeps() || !repaired.finite(),
+                "a repaired frame falls past the keep: {repaired:?}"
+            );
+            repaired
+        }
+
+        fn keeps(self) -> bool {
+            keeps_its_bits(self.u.get(), self.v.get(), self.w.get())
+        }
+
+        fn finite(self) -> bool {
+            [self.u, self.v, self.w].iter().all(|a| {
+                let c = a.get();
+                [c.x, c.y, c.z].iter().all(|x| x.is_bounded())
+            })
+        }
+
+        /// The world axes, `x̂`, `ŷ`, `ẑ` each as written.
+        pub(super) fn world() -> Self {
+            Self {
+                u: UnitVec3::exact_x(),
+                v: UnitVec3::exact_y(),
+                w: UnitVec3::exact_z(),
+            }
+        }
+
+        /// Two signed world axes (`0`, `1`, `2` for `x̂`, `ŷ`, `ẑ`, negated
+        /// where `true`) and their cross product, which is the signed
+        /// third world axis exactly. Distinct axes, asserted.
+        pub(super) fn of_exact_pair(u: (usize, bool), v: (usize, bool)) -> Self {
+            assert!(u.0 < 3 && v.0 < 3 && u.0 != v.0, "two distinct world axes");
+            let axis = |(k, negative): (usize, bool)| {
+                let e = [
+                    UnitVec3::exact_x(),
+                    UnitVec3::exact_y(),
+                    UnitVec3::exact_z(),
+                ][k];
+                if negative { -e } else { e }
+            };
+            let (u, v) = (axis(u), axis(v));
+            Self {
+                u,
+                v,
+                w: UnitVec3::cross_of_orthonormal(u, v),
+            }
+        }
+
+        /// **These axes permuted and signed**: the new `u`, `v`, `w` are
+        /// the held axes `picks[i].0` (`0`, `1`, `2` for `u`, `v`, `w`),
+        /// each taken as `picks[i].1` says. A permutation with signs whose
+        /// determinant is `+1`, asserted, so the result is right-handed
+        /// and its Gram entries are these axes', permuted and signed.
+        pub(super) fn relabelled(self, picks: [(usize, Signed); 3]) -> Self {
+            let [a, b, c] = picks.map(|p| p.0);
+            assert!(
+                a < 3 && b < 3 && c < 3 && a != b && b != c && a != c,
+                "a relabelling is a permutation"
+            );
+            let even = (b + 3 - a) % 3 == 1;
+            let negations = picks.iter().filter(|p| p.1 != Signed::Kept).count();
+            assert!(
+                even == (negations % 2 == 0),
+                "a relabelling keeps the frame right-handed"
+            );
+            let axes = [self.u, self.v, self.w];
+            let take = |(k, how): (usize, Signed)| match how {
+                Signed::Kept => axes[k],
+                Signed::Negated => -axes[k],
+                Signed::Difference => UnitVec3::by_construction(Vec3::zero() - axes[k].get()),
+            };
+            Self {
+                u: take(picks[0]),
+                v: take(picks[1]),
+                w: take(picks[2]),
+            }
+        }
+
+        /// Every entry poison.
+        pub(super) fn poisoned() -> Self {
+            let p = UnitVec3::by_construction(Vec3::new(
+                crate::poison(),
+                crate::poison(),
+                crate::poison(),
+            ));
+            Self { u: p, v: p, w: p }
+        }
+
+        /// The columns as given, unmeasured: the suites' test door alone.
+        #[cfg(any(test, feature = "test-support"))]
+        pub(super) fn as_given(u: Vec3<T>, v: Vec3<T>, w: Vec3<T>) -> Self {
+            Self::given(u, v, w)
+        }
+    }
+
+    impl Axes<f64> {
+        /// **These axes with each `−0` entry read `+0`**
+        /// ([`crate::fold_signed_zero`]): every entry equal to its source
+        /// by `==` (asserted), so the frame is the same rotation, its Gram
+        /// entries unchanged, and nothing is squared again.
+        pub(super) fn signed_zeros_folded(self) -> Self {
+            let folded = Self {
+                u: self.u.signed_zeros_folded(),
+                v: self.v.signed_zeros_folded(),
+                w: self.w.signed_zeros_folded(),
+            };
+            let entries = |a: Self| {
+                [a.u, a.v, a.w].map(|c| {
+                    let c = c.get();
+                    [c.x, c.y, c.z]
+                })
+            };
+            assert!(
+                entries(folded)
+                    .iter()
+                    .flatten()
+                    .zip(entries(self).iter().flatten())
+                    .all(|(a, b)| a == b),
+                "folding a signed zero moved a value"
+            );
+            folded
+        }
+    }
+}
+use held::{Column, Repair, Signed};
 
 /// Which of an authored pair a decided mint refused, so a caller can
 /// name the axis in its own vocabulary. It is the ROLE in the mint,
@@ -593,19 +981,13 @@ fn charged_margins<T: Real>(map: &Affine3<T>) -> [(RigidCheck, crate::Rounded<T>
     let l = &map.linear;
     let one = T::one();
     let (n0, n1, n2) = (l.c0.dot(l.c0), l.c1.dot(l.c1), l.c2.dot(l.c2));
-    let mean = (n0 + n1 + n2) / T::from_f64(3.0);
-    [
+    let rest = [
         (RigidCheck::Col0Unit, n0 - one, n0 + one),
         (RigidCheck::Col1Unit, n1 - one, n1 + one),
         (RigidCheck::Col2Unit, n2 - one, n2 + one),
         (RigidCheck::Col01Orth, l.c0.dot(l.c1), n0 + n1),
         (RigidCheck::Col12Orth, l.c1.dot(l.c2), n1 + n2),
         (RigidCheck::Col02Orth, l.c0.dot(l.c2), n0 + n2),
-        (
-            RigidCheck::DetPlusOne,
-            l.determinant() - one,
-            mean.powi(3) + one,
-        ),
     ]
     .map(|(check, defect, terms)| {
         (
@@ -615,7 +997,21 @@ fn charged_margins<T: Real>(map: &Affine3<T>) -> [(RigidCheck, crate::Rounded<T>
                 error: crate::rounding_charge(terms),
             },
         )
-    })
+    });
+    let [a, b, c, d, e, f] = rest;
+    [a, b, c, d, e, f, (RigidCheck::DetPlusOne, det_margin(l))]
+}
+
+/// The determinant's margin of [`charged_margins`], `det − 1` charged on
+/// the cube of the columns' mean squared norm plus one.
+fn det_margin<T: Real>(l: &Mat3<T>) -> crate::Rounded<T> {
+    let one = T::one();
+    let (n0, n1, n2) = (l.c0.dot(l.c0), l.c1.dot(l.c1), l.c2.dot(l.c2));
+    let mean = (n0 + n1 + n2) / T::from_f64(3.0);
+    crate::Rounded {
+        value: l.determinant() - one,
+        error: crate::rounding_charge(mean.powi(3) + one),
+    }
 }
 
 /// Whether `m`'s value is, for every value its scalar stands for, at
@@ -688,14 +1084,14 @@ impl<T: Real> RigidMotion<T> {
     /// The frame's first axis: the image of `x̂`.
     #[must_use]
     pub fn u(self) -> UnitVec3<T> {
-        self.u
+        self.axes.u()
     }
 
     /// The frame's second axis, orthogonal to [`Self::u`]: the image
     /// of `ŷ`.
     #[must_use]
     pub fn v(self) -> UnitVec3<T> {
-        self.v
+        self.axes.v()
     }
 
     /// The frame's third axis, the image of `ẑ`: `u × v` as the
@@ -703,13 +1099,13 @@ impl<T: Real> RigidMotion<T> {
     /// the aim mints stored it.
     #[must_use]
     pub fn w(self) -> UnitVec3<T> {
-        self.w
+        self.axes.w()
     }
 
     /// The linear part: columns `u`, `v`, `w` ([`Mat3::from_cols`]).
     #[must_use]
     pub fn linear(self) -> Mat3<T> {
-        Mat3::from_cols(self.u.get(), self.v.get(), self.w.get())
+        Mat3::from_cols(self.u().get(), self.v().get(), self.w().get())
     }
 
     /// The translation: `origin − Point3::origin()`, componentwise
@@ -773,7 +1169,7 @@ impl<T: Real> RigidMotion<T> {
     /// `θ ≈ 1e-3`, about `1000ε` in `cos α`.
     #[must_use]
     pub fn swing(self, c: T, s: T) -> UnitVec3<T> {
-        UnitVec3::kept_or_squared(self.w.get() * c + self.u.get() * s).0
+        UnitVec3::kept_or_squared(self.w().get() * c + self.u().get() * s).0
     }
 
     /// The identity motion: the world xy frame at the coordinate
@@ -793,39 +1189,36 @@ impl<T: Real> RigidMotion<T> {
     pub fn world() -> Self {
         Self {
             origin: Point3::origin(),
-            u: UnitVec3::exact_x(),
-            v: UnitVec3::exact_y(),
-            w: UnitVec3::exact_z(),
+            axes: held::Axes::world(),
         }
     }
 
     /// The world **xy** frame at `origin`: `u = x̂`, `v = ŷ`, `w = ẑ`.
     #[must_use]
     pub fn axes_xy(origin: Point3<T>) -> Self {
-        Self::exact(origin, UnitVec3::exact_x(), UnitVec3::exact_y())
+        Self::exact(origin, (0, false), (1, false))
     }
 
     /// The world **yz** frame at `origin`: `u = ŷ`, `v = ẑ`, `w = x̂`.
     #[must_use]
     pub fn axes_yz(origin: Point3<T>) -> Self {
-        Self::exact(origin, UnitVec3::exact_y(), UnitVec3::exact_z())
+        Self::exact(origin, (1, false), (2, false))
     }
 
     /// The world **zx** frame at `origin`: `u = ẑ`, `v = x̂`, `w = ŷ`.
     #[must_use]
     pub fn axes_zx(origin: Point3<T>) -> Self {
-        Self::exact(origin, UnitVec3::exact_z(), UnitVec3::exact_x())
+        Self::exact(origin, (2, false), (0, false))
     }
 
-    /// The three world frames' shared body: two exact basis vectors and
-    /// the cross product they determine, which is the third basis
-    /// vector exactly.
-    fn exact(origin: Point3<T>, u: UnitVec3<T>, v: UnitVec3<T>) -> Self {
+    /// The world frames' shared body: two signed world axes (`0`, `1`,
+    /// `2` for `x̂`, `ŷ`, `ẑ`, negated where `true`) and the cross product
+    /// they determine, which is the signed third basis vector exactly
+    /// ([`held::Axes::of_exact_pair`]).
+    fn exact(origin: Point3<T>, u: (usize, bool), v: (usize, bool)) -> Self {
         Self {
             origin,
-            u,
-            v,
-            w: UnitVec3::cross_of_orthonormal(u, v),
+            axes: held::Axes::of_exact_pair(u, v),
         }
     }
 
@@ -834,19 +1227,19 @@ impl<T: Real> RigidMotion<T> {
     /// ±1.
     #[must_use]
     pub fn half_turn_x() -> Self {
-        Self::exact(Point3::origin(), UnitVec3::exact_x(), -UnitVec3::exact_y())
+        Self::exact(Point3::origin(), (0, false), (1, true))
     }
 
     /// The half-turn about `ŷ`: `diag(−1, 1, −1)`, exact.
     #[must_use]
     pub fn half_turn_y() -> Self {
-        Self::exact(Point3::origin(), -UnitVec3::exact_x(), UnitVec3::exact_y())
+        Self::exact(Point3::origin(), (0, true), (1, false))
     }
 
     /// The half-turn about `ẑ`: `diag(−1, −1, 1)`, exact.
     #[must_use]
     pub fn half_turn_z() -> Self {
-        Self::exact(Point3::origin(), -UnitVec3::exact_x(), -UnitVec3::exact_y())
+        Self::exact(Point3::origin(), (0, true), (1, true))
     }
 
     /// **The world xy frame at `origin`, turned `turns` of a turn about
@@ -880,9 +1273,7 @@ impl<T: Real> RigidMotion<T> {
     fn as_given(m: Mat3<T>, origin: Point3<T>) -> Self {
         Self {
             origin,
-            u: UnitVec3::by_construction(m.c0),
-            v: UnitVec3::by_construction(m.c1),
-            w: UnitVec3::by_construction(m.c2),
+            axes: held::Axes::as_given(m.c0, m.c1, m.c2),
         }
     }
 
@@ -894,8 +1285,10 @@ impl<T: Real> RigidMotion<T> {
     /// rounding charge.
     ///
     /// - At a point scalar ([`Witness::Inexact`](crate::Witness::Inexact))
-    ///   a frame within every charge keeps its bits; one past a charge,
-    ///   every margin within `√ε`, is squared about its `w`
+    ///   a frame whose six exact Gram entries are within
+    ///   [`KEPT_GRAM_DEFECT`] and whose determinant's margin is within its
+    ///   charge keeps its bits; one
+    ///   past either, every margin within `√ε`, is squared about its `w`
     ///   ([`Self::squared_about`] of `w` squared: Gram–Schmidt from the
     ///   axis), so a chain of rigid images does not drift off rigid; one
     ///   past `√ε`, or not finite, is poison.
@@ -911,32 +1304,12 @@ impl<T: Real> RigidMotion<T> {
     ///   reflected, swapped or non-finite frame stands far past it.
     ///
     /// A poisoned frame keeps its origin, its axes every entry poison.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the door's own squaring of a frame past its rounding charge, Gram–Schmidt from its axis: the measured kernel the banned door shares"
-    )]
     fn measured_frame(origin: Point3<T>, u: Vec3<T>, v: Vec3<T>, w: Vec3<T>) -> Self {
-        let kept = || Self {
+        let poisoned = || Self {
             origin,
-            u: UnitVec3::by_construction(u),
-            v: UnitVec3::by_construction(v),
-            w: UnitVec3::by_construction(w),
-        };
-        let poisoned = || {
-            let p = UnitVec3::by_construction(Vec3::new(
-                crate::poison(),
-                crate::poison(),
-                crate::poison(),
-            ));
-            Self {
-                origin,
-                u: p,
-                v: p,
-                w: p,
-            }
+            axes: held::Axes::poisoned(),
         };
         let margins = charged_margins(&Affine3::from_parts(Mat3::from_cols(u, v, w), Vec3::zero()));
-        let mut squared = false;
         for (_, m) in margins {
             let (Some((lo, hi)), Some((charge, _))) =
                 (m.value.told_reading().ends(), m.error.told_reading().ends())
@@ -957,14 +1330,13 @@ impl<T: Real> RigidMotion<T> {
                     if defect > super::unit_vec::SQUARING_REACH {
                         return poisoned();
                     }
-                    squared |= defect > charge;
+                    // Within reach: kept or squared by the keep below.
                 }
             }
         }
-        if squared {
-            Self::squared_about(origin, UnitVec3::squared(w), u)
-        } else {
-            kept()
+        Self {
+            origin,
+            axes: held::Axes::kept(u, v, w, Repair::SquareAboutW),
         }
     }
 
@@ -1128,9 +1500,9 @@ impl<T: Real> RigidMotion<T> {
         let l = self.linear();
         Ok(Self::measured_frame(
             origin,
-            l * inner.u.get(),
-            l * inner.v.get(),
-            l * inner.w.get(),
+            l * inner.u().get(),
+            l * inner.v().get(),
+            l * inner.w().get(),
         ))
     }
 
@@ -1215,9 +1587,7 @@ impl<T: Real> RigidMotion<T> {
     pub fn world_at(origin: Point3<T>) -> Result<Self, RigidMotionError> {
         Ok(Self {
             origin: finite(origin, MotionPart::Translation)?,
-            u: UnitVec3::exact_x(),
-            v: UnitVec3::exact_y(),
-            w: UnitVec3::exact_z(),
+            axes: held::Axes::world(),
         })
     }
 
@@ -1240,22 +1610,29 @@ impl<T: Real> RigidMotion<T> {
     /// `None` where the two name one axis, or an index is not an axis.
     #[must_use]
     pub fn with_signed_axes(self, u: (usize, bool), v: (usize, bool)) -> Option<Self> {
-        let axes = [self.u, self.v, self.w];
         let k = match (u.0, v.0) {
             (0, 1) | (1, 0) => 2,
             (1, 2) | (2, 1) => 0,
             (2, 0) | (0, 2) => 1,
             _ => return None,
         };
-        let signed = |e: UnitVec3<T>, negative: bool| if negative { -e } else { e };
+        let signed = |negative: bool| {
+            if negative {
+                Signed::Negated
+            } else {
+                Signed::Kept
+            }
+        };
         // `axes[i] × axes[j] = axes[k]` for the cyclic order, its negative
         // for the other.
         let cyclic = (u.0 + 1) % 3 == v.0;
         Some(Self {
             origin: self.origin,
-            u: signed(axes[u.0], u.1),
-            v: signed(axes[v.0], v.1),
-            w: signed(axes[k], u.1 ^ v.1 ^ !cyclic),
+            axes: self.axes.relabelled([
+                (u.0, signed(u.1)),
+                (v.0, signed(v.1)),
+                (k, signed(u.1 ^ v.1 ^ !cyclic)),
+            ]),
         })
     }
 
@@ -1284,9 +1661,9 @@ impl<T: Real> RigidMotion<T> {
         // A rigid image of a rigid frame, measured as one.
         Ok(Self::measured_frame(
             self.origin,
-            spin(self.u),
-            spin(self.v),
-            spin(self.w),
+            spin(self.u()),
+            spin(self.v()),
+            spin(self.w()),
         ))
     }
 }
@@ -1302,11 +1679,14 @@ impl<T: SpanLocate> RigidMotion<T> {
     pub fn point_value(self) -> Option<RigidMotion<f64>> {
         let read = |x: T| x.point_value().filter(|x| x.is_finite());
         let o = self.origin;
+        let (u, v, w) = (
+            self.u().point_value()?,
+            self.v().point_value()?,
+            self.w().point_value()?,
+        );
         Some(RigidMotion {
             origin: Point3::new(read(o.x)?, read(o.y)?, read(o.z)?),
-            u: self.u.point_value()?,
-            v: self.v.point_value()?,
-            w: self.w.point_value()?,
+            axes: held::Axes::kept(u.get(), v.get(), w.get(), Repair::SquareAboutW),
         })
     }
 }
@@ -1357,12 +1737,10 @@ impl<T: Real> RigidMotion<T> {
             return Self { origin, ..stated };
         }
         if let Some([cu, cv, cw]) = T::square_frame([w.x, w.y, w.z], [u.x, u.y, u.z]) {
-            let axis = |[x, y, z]: [T; 3]| UnitVec3::by_construction(Vec3::new(x, y, z));
+            let axis = |[x, y, z]: [T; 3]| Vec3::new(x, y, z);
             return Self {
                 origin,
-                u: axis(cu),
-                v: axis(cv),
-                w: axis(cw),
+                axes: held::Axes::kept(axis(cu), axis(cv), axis(cw), Repair::SquareAboutW),
             };
         }
         Self::squared_about(origin, UnitVec3::squared(w), u)
@@ -1393,7 +1771,8 @@ impl<T: Real> RigidMotion<T> {
     }
 
     /// **[`RigidMotion::squared`] about a unit axis the caller holds**:
-    /// `w` kept bit for bit, and `u`'s part square to it normalized
+    /// `w` kept as `Repair::SquareAboutHeldW` keeps a held axis, and
+    /// `u`'s part square to it normalized
     /// (`w × (u × w)` over its length), the one step of the squaring a
     /// witness axis leaves. For a frame derived from an axis and a raw
     /// reference, as a section plane's from its normal and a chord: no
@@ -1402,7 +1781,10 @@ impl<T: Real> RigidMotion<T> {
     #[must_use]
     pub fn squared_about(origin: Point3<T>, w: UnitVec3<T>, u: Vec3<T>) -> Self {
         let (u, v) = squared_square_to(w, u);
-        Self { origin, u, v, w }
+        Self {
+            origin,
+            axes: held::Axes::kept(u.get(), v.get(), w.get(), Repair::SquareAboutHeldW),
+        }
     }
 }
 
@@ -1445,7 +1827,16 @@ fn square_part<T: Real>(a: Vec3<T>, x: Vec3<T>) -> Vec3<T> {
 /// `w × u`.
 fn squared_square_to<T: Real>(w: UnitVec3<T>, u: Vec3<T>) -> (UnitVec3<T>, UnitVec3<T>) {
     let u = UnitVec3::squared(square_part(w.get(), u));
-    (u, UnitVec3::cross_of_orthonormal(w, u))
+    let v = match T::WITNESS {
+        // At a point scalar `w × u` carries both columns' norms' rounding
+        // and its own; normalized, it stands as near unit as they do, so
+        // a squared frame's Gram entries stay well under the keep
+        // threshold and measuring it again keeps it (module docs, "The
+        // mint invariant").
+        crate::Witness::Inexact => UnitVec3::squared(w.get().cross(u.get())),
+        crate::Witness::Exact => UnitVec3::cross_of_orthonormal(w, u),
+    };
+    (u, v)
 }
 
 /// The columns `[u, v, w]` of [`RigidMotion::squared_about`] of `w`
@@ -1469,7 +1860,7 @@ impl<T: Real> RigidMotion<T> {
     /// [`RigidMotion::squared`] reads them, so `w` is then the `f64`
     /// squaring's axis read by its enclosure, not `w`'s own bits;
     /// elsewhere (at `f64`, and where either is a bracket) `squared_about`,
-    /// `w` kept bit for bit. The door for a frame about an axis the
+    /// `w` kept as `Repair::SquareAboutHeldW` says. The door for a frame about an axis the
     /// caller holds and a reference square to it by the caller's
     /// construction (a seam, a radial, a ruling in the section plane):
     /// nothing is decided, and a stated frame is no wider at an enclosure
@@ -1525,9 +1916,7 @@ impl<T: Real> RigidMotion<T> {
     /// selection could name.
     #[must_use]
     pub fn select_le_zero(d: T, when_le: Self, when_gt: Self) -> Self {
-        let pick = |a: UnitVec3<T>, b: UnitVec3<T>| {
-            UnitVec3::by_construction(Vec3::select(d, a.get(), b.get()))
-        };
+        let pick = |a: UnitVec3<T>, b: UnitVec3<T>| Vec3::select(d, a.get(), b.get());
         Self {
             origin: Point3::origin()
                 + Vec3::select(
@@ -1535,9 +1924,12 @@ impl<T: Real> RigidMotion<T> {
                     when_le.origin - Point3::origin(),
                     when_gt.origin - Point3::origin(),
                 ),
-            u: pick(when_le.u, when_gt.u),
-            v: pick(when_le.v, when_gt.v),
-            w: pick(when_le.w, when_gt.w),
+            axes: held::Axes::kept(
+                pick(when_le.u(), when_gt.u()),
+                pick(when_le.v(), when_gt.v()),
+                pick(when_le.w(), when_gt.w()),
+                Repair::SquareAboutW,
+            ),
         }
     }
 
@@ -1546,8 +1938,11 @@ impl<T: Real> RigidMotion<T> {
     #[must_use]
     pub fn reversed(self) -> Self {
         Self {
-            v: -self.v,
-            w: -self.w,
+            axes: self.axes.relabelled([
+                (0, Signed::Kept),
+                (1, Signed::Negated),
+                (2, Signed::Negated),
+            ]),
             ..self
         }
     }
@@ -1560,10 +1955,12 @@ impl<T: Real> RigidMotion<T> {
     /// `0 − n` reads it bit for bit. Nothing is decided.
     #[must_use]
     pub fn reversed_as_difference(self) -> Self {
-        let from_zero = |e: UnitVec3<T>| UnitVec3::by_construction(Vec3::zero() - e.get());
         Self {
-            v: from_zero(self.v),
-            w: from_zero(self.w),
+            axes: self.axes.relabelled([
+                (0, Signed::Kept),
+                (1, Signed::Difference),
+                (2, Signed::Difference),
+            ]),
             ..self
         }
     }
@@ -1576,8 +1973,11 @@ impl<T: Real> RigidMotion<T> {
     #[must_use]
     pub fn rolled(self) -> Self {
         Self {
-            v: self.w,
-            w: UnitVec3::by_construction(Vec3::zero() - self.v.get()),
+            axes: self.axes.relabelled([
+                (0, Signed::Kept),
+                (2, Signed::Kept),
+                (1, Signed::Difference),
+            ]),
             ..self
         }
     }
@@ -1588,8 +1988,11 @@ impl<T: Real> RigidMotion<T> {
     #[must_use]
     pub fn quarter_turned(self) -> Self {
         Self {
-            u: self.v,
-            v: -self.u,
+            axes: self.axes.relabelled([
+                (1, Signed::Kept),
+                (0, Signed::Negated),
+                (2, Signed::Kept),
+            ]),
             ..self
         }
     }
@@ -1602,14 +2005,17 @@ impl<T: Real> RigidMotion<T> {
     /// unit and square to both over the reals, so its normalization is a
     /// rounding of a unit vector square to `w`: nothing is decided, and
     /// the axes are not re-squared (no `u − w(w·u)` step, which the base
-    /// never took). [`RigidMotion::quarter_turned`] is the same turn with
-    /// no arithmetic, a rounding apart.
+    /// never took). It stores through the keep: `v` is the raw cross
+    /// wherever the keep keeps the frame, and is normalized where it does
+    /// not (`Repair::NormalizeCross`).
+    /// [`RigidMotion::quarter_turned`] is the same turn with no
+    /// arithmetic, a rounding apart.
     #[must_use]
     pub fn quarter_turned_renormalized(self) -> Self {
-        let u = UnitVec3::by_construction(self.w.get().cross(self.u.get()).normalize());
+        let w = self.w().get();
+        let u = self.w().get().cross(self.u().get()).normalize();
         Self {
-            u,
-            v: UnitVec3::cross_of_orthonormal(self.w, u),
+            axes: held::Axes::kept(u, w.cross(u), w, Repair::NormalizeCross(Column::V)),
             ..self
         }
     }
@@ -1619,8 +2025,11 @@ impl<T: Real> RigidMotion<T> {
     #[must_use]
     pub fn half_turned(self) -> Self {
         Self {
-            u: -self.u,
-            v: -self.v,
+            axes: self.axes.relabelled([
+                (0, Signed::Negated),
+                (1, Signed::Negated),
+                (2, Signed::Kept),
+            ]),
             ..self
         }
     }
@@ -1637,9 +2046,9 @@ impl<T: Real> RigidMotion<T> {
         let l = by.linear();
         Self::measured_frame(
             by.transform_point(self.origin),
-            l * self.u.get(),
-            l * self.v.get(),
-            l * self.w.get(),
+            l * self.u().get(),
+            l * self.v().get(),
+            l * self.w().get(),
         )
     }
 
@@ -1660,9 +2069,9 @@ impl<T: Real> RigidMotion<T> {
         let sign = |axis: Negated, c: Vec3<T>| if axis == negated { -c } else { c };
         Self::measured_frame(
             map.transform_point(self.origin),
-            sign(Negated::U, l * self.u.get()),
-            sign(Negated::V, l * self.v.get()),
-            sign(Negated::W, l * self.w.get()),
+            sign(Negated::U, l * self.u().get()),
+            sign(Negated::V, l * self.v().get()),
+            sign(Negated::W, l * self.w().get()),
         )
     }
 
@@ -1699,83 +2108,20 @@ impl<T: Real> RigidMotion<T> {
             self.origin,
             self.transform_vec(along),
             self.transform_vec(left),
-            self.w.get(),
+            self.w().get(),
         )
     }
 }
 
 impl<T: Real> RigidMotion<T> {
-    /// **How far this motion's stored axes may be from the rotation they
-    /// hold**: `(axis, seam)`, bounds on `‖w − Rẑ‖` and `‖u − Rx̂‖`, `R` the
-    /// **polar factor** of the stored columns `M = [u v w]`: the one
-    /// rotation a frame means at every scalar, the one the enclosure lane
-    /// reads ([`Real::enclose_rotation`]). A reader that levers a frame
-    /// charges these rather than reading the frame's convention off its
-    /// entries (fork 274 decision 1).
-    ///
-    /// **Zero at an enclosure scalar** ([`crate::Witness::Exact`]): every
-    /// mint there encloses a rotation for each point of its inputs' box.
-    /// Read across from `f64` it is the enclosure of the polar factor
-    /// ([`Real::enclose_rotation`]); minted at the scalar it is a formula
-    /// that yields a rotation in exact arithmetic ([`RigidMotion::squared`],
-    /// a turn, an aim, a least turn); and composed, inverted or permuted
-    /// it is a product, transpose or signed permutation of such. No
-    /// production door mints one from raw entries
-    /// ([`RigidMotion::check_rigid`] is `f64` only, and the doors that
-    /// admit stated entries are test builds only).
-    ///
-    /// **Measured at a point scalar**, since composition adds rounding at
-    /// every turn and no constant bounds it, from the Gram defect
-    /// `G = MᵀM − I`, all six of its entries read exactly
-    /// ([`exact_sum_of_products`]). `M = R(I + G)^½`, so
-    /// `(M − R)eⱼ = R·S·eⱼ` with `S = (I + G)^½ − I = G·h(G)`,
-    /// `h(λ) = 1/(1 + √(1 + λ))`. Every eigenvalue of `G` is at least `−1`
-    /// (`I + G` is a Gram matrix) and at most `‖G‖` in size, so
-    /// `‖h(G)‖ ≤ 1/(1 + √(1 − ‖G‖))`, read as `1` where `‖G‖ ≥ 1`, and
-    ///
-    /// `‖(M − R)eⱼ‖ ≤ ‖G·eⱼ‖ / (1 + √(1 − ‖G‖))`,
-    ///
-    /// `‖G‖` bounded by the lesser of its largest row sum and its
-    /// Frobenius norm. Near rigid that is `‖G·eⱼ‖/2` to first order, the
-    /// distance itself. The bound is finite at any stored entries: a zero
-    /// or doubled axis reads at least its true distance, `1`. The few
-    /// operations after the exact entries, on non-negative terms, are
-    /// charged as a short chain ([`crate::rounding_charge`]). An
-    /// axis-aligned frame reads exactly zero.
-    ///
-    /// `R` is a rotation, not a reflection, because a stored frame is
-    /// right-handed by its mint (`v = w × u`), and `‖G‖ < 1` keeps `M`
-    /// off singular.
-    #[must_use]
-    pub fn rounding(self) -> (T, T) {
-        if T::WITNESS == crate::real::Witness::Exact {
-            return (T::zero(), T::zero());
-        }
-        let (u, v, w) = (self.u.get(), self.v.get(), self.w.get());
-        let (one, zero) = (T::one(), T::zero());
-        let gram = |x: Vec3<T>, y: Vec3<T>, k: T| {
-            exact_sum_of_products(&[(x.x, y.x), (x.y, y.y), (x.z, y.z)], k)
-        };
-        let (guu, gvv, gww) = (gram(u, u, -one), gram(v, v, -one), gram(w, w, -one));
-        let (guv, guw, gvw) = (gram(u, v, zero), gram(u, w, zero), gram(v, w, zero));
-        let column = |a: T, b: T, c: T| (a.powi(2) + b.powi(2) + c.powi(2)).sqrt();
-        let (on_u, on_v, on_w) = (
-            column(guu, guv, guw),
-            column(guv, gvv, gvw),
-            column(guw, gvw, gww),
-        );
-        let rows = (guu + guv + guw).max(guv + gvv + gvw).max(guw + gvw + gww);
-        let frobenius = (on_u.powi(2) + on_v.powi(2) + on_w.powi(2)).sqrt();
-        let norm = rows.min(frobenius);
-        let lever = one + (one - norm).max(zero).sqrt();
-        let off = |x: T| x + crate::rounding_charge(x);
-        (off(on_w / lever), off(on_u / lever))
-    }
-
     /// **A test's fixture motion built at `U`**, every entry through
     /// `f`, by the walk [`MapScalar`](crate::scalar_map::MapScalar) takes:
-    /// test builds only. Between scalars of one witness kind it carries
-    /// what `f` answers, a mirror included, so no door takes it.
+    /// test builds only. Between scalars of one witness kind the image is
+    /// stored through the keep, as the walk's is: a lift keeps its bits.
+    /// A closure that is no lift is repaired at `f64` (a mirror becomes a
+    /// rotation: `identity().fixture_at(|x| -x)` is the half turn about
+    /// `ŷ`), and at `Interval` stored as given, the keep reading no
+    /// enclosure, so a mirror there is a box of reflections.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn fixture_at<U: Real>(self, f: impl Fn(T) -> U) -> RigidMotion<U> {
@@ -1791,7 +2137,11 @@ impl<T: Real> RigidMotion<T> {
     ///   the claim is the same claim, so the entries are carried through
     ///   `f` as they are, and the image evaluates to the source bit for
     ///   bit in its value channel (a dual or form over an enclosure read
-    ///   at `Interval` by its bracket).
+    ///   at `Interval` by its bracket). The image is stored through the
+    ///   keep (`held::Axes::kept`): a lift of a stored frame passes it in
+    ///   its value channel, so its entries, the derivative channel of a
+    ///   dual or form target included, are carried as `f` answers them
+    ///   (`mint_rows`' walk row pins it on `f64`, dual and form targets).
     /// - **From `f64` to `Interval`** a rounded entry read as an
     ///   enclosure encloses nothing, so the image is the polar factor of
     ///   the mapped entries, enclosed ([`Real::enclose_rotation`]); its
@@ -1807,19 +2157,22 @@ impl<T: Real> RigidMotion<T> {
     pub(crate) fn walk_by<U: Real>(self, f: impl Fn(T) -> U) -> RigidMotion<U> {
         let origin = self.origin.map(&f);
         if T::WITNESS == U::WITNESS {
-            let carry = |d: UnitVec3<T>| UnitVec3::by_construction(d.get().map(&f));
+            let carry = |d: UnitVec3<T>| d.get().map(&f);
             RigidMotion {
                 origin,
-                u: carry(self.u),
-                v: carry(self.v),
-                w: carry(self.w),
+                axes: held::Axes::kept(
+                    carry(self.u()),
+                    carry(self.v()),
+                    carry(self.w()),
+                    Repair::SquareAboutW,
+                ),
             }
         } else {
             let column = |d: UnitVec3<T>| {
                 let c = d.get().map(&f);
                 [c.x, c.y, c.z]
             };
-            let stated = [column(self.u), column(self.v), column(self.w)];
+            let stated = [column(self.u()), column(self.v()), column(self.w())];
             let stated_whole = stated.iter().flatten().all(|x| !x.is_poison());
             match U::enclose_rotation(stated) {
                 Some([u, v, w]) => {
@@ -1832,12 +2185,10 @@ impl<T: Real> RigidMotion<T> {
                         "a stored frame read at an enclosure named no rotation: \
                          η not below ½ or its determinant not positive"
                     );
-                    let axis = |[x, y, z]: [U; 3]| UnitVec3::by_construction(Vec3::new(x, y, z));
+                    let axis = |[x, y, z]: [U; 3]| Vec3::new(x, y, z);
                     RigidMotion {
                         origin,
-                        u: axis(u),
-                        v: axis(v),
-                        w: axis(w),
+                        axes: held::Axes::kept(axis(u), axis(v), axis(w), Repair::SquareAboutW),
                     }
                 }
                 None => {
@@ -1845,83 +2196,14 @@ impl<T: Real> RigidMotion<T> {
                         false,
                         "no read carries a frame into a lane: the target is not a plain enclosure"
                     );
-                    let poisoned = || {
-                        UnitVec3::by_construction(Vec3::new(
-                            crate::poison(),
-                            crate::poison(),
-                            crate::poison(),
-                        ))
-                    };
                     RigidMotion {
                         origin,
-                        u: poisoned(),
-                        v: poisoned(),
-                        w: poisoned(),
+                        axes: held::Axes::poisoned(),
                     }
                 }
             }
         }
     }
-}
-
-/// **`|Σ xᵢ·yᵢ + k|`, bounded above**, read exactly apart from a
-/// double-double accumulation, at a point scalar whose value channel is
-/// binary64 ([`RigidMotion::rounding`]'s one reader): each product split
-/// error-free by Dekker's two-product (Veltkamp's split by `2²⁷ + 1`, no
-/// fused multiply), each sum by Knuth's two-sum, the pair `(hi, lo)`
-/// kept. What is charged on top is what rounds:
-///
-/// - `lo`'s six additions, each off by `u` of a partial sum no larger than
-///   `L`, the sum of the error terms' magnitudes: `8u·L` covers them;
-/// - the pair's final collapse to one number, `u` of its value;
-/// - a product under the split's floor `τ = 10⁻²⁹⁰`, above the `2⁻⁹⁶⁹`
-///   past which its error term can underflow: the tent
-///   `max(0, min(t, τ, 2τ − t))` of the rounded product's size `t`, so
-///   `t` below `τ`, and zero from `2τ`, where the split is exact. A
-///   product that rounds to zero is charged nothing: it is off by under
-///   `2⁻¹⁰⁷⁴`, below any distance a frame's reader levers.
-///
-/// So where every product and sum is exact (an axis-aligned frame) the
-/// bound is the value itself, and zero on a unit axis.
-///
-/// The kit is spelled here at `T` because [`crate::exact::two_sum`] and
-/// [`crate::exact::two_product`] are `f64` only (the product by fused
-/// multiply-add, which `Real` does not offer). At a dual or symbolic
-/// scalar over `f64` every step runs on the value channel as plain `f64`
-/// arithmetic, so its value is the `f64` read bit for bit.
-fn exact_sum_of_products<T: Real>(terms: &[(T, T); 3], k: T) -> T {
-    let split = |x: T| {
-        let c = T::from_f64(134_217_729.0) * x;
-        let hi = c - (c - x);
-        (hi, x - hi)
-    };
-    let two_product = |x: T, y: T| {
-        let p = x * y;
-        let ((xh, xl), (yh, yl)) = (split(x), split(y));
-        (p, ((xh * yh - p) + xh * yl + xl * yh) + xl * yl)
-    };
-    let two_sum = |x: T, y: T| {
-        let s = x + y;
-        let yy = s - x;
-        (s, (x - (s - yy)) + (y - yy))
-    };
-    let tau = T::from_f64(1e-290);
-    let tent = |t: T| t.min(tau).min(tau + tau - t).max(T::zero());
-    let (mut hi, mut lo) = (k, T::zero());
-    let (mut low, mut floor) = (T::zero(), T::zero());
-    for &(x, y) in terms {
-        let (p, e) = two_product(x, y);
-        floor = floor + tent(p.abs());
-        let (s, f) = two_sum(hi, p);
-        hi = s;
-        low = low + f.abs() + e.abs();
-        lo = lo + f + e;
-    }
-    let (s, f) = two_sum(hi, lo);
-    let value = s + f;
-    let u = T::from_f64(crate::UNIT_ROUNDOFF);
-    let charge = T::from_f64(8.0) * u * low + u * value.abs() + floor;
-    value.abs() + charge
 }
 
 impl RigidMotion<f64> {
@@ -1986,7 +2268,7 @@ impl RigidMotion<f64> {
 
 impl<T: Decide> RigidMotion<T> {
     /// **The frame aimed along the unit `d`, standing at `origin`**: `w =
-    /// d`, and `u`, `v` the images of `x̂`, `ŷ` under the shortest turn
+    /// d` (kept as `Repair::SquareAboutHeldW` keeps a held axis), and `u`, `v` the images of `x̂`, `ŷ` under the shortest turn
     /// carrying `ẑ` onto `d`, rational in `d = (a, b, c)` with the one
     /// divisor `1 + c`; where `c` reads negative ([`reads_negative`]) it
     /// aims from `−ẑ` instead (divisor `1 − c`), after the half turn about
@@ -2021,9 +2303,7 @@ impl<T: Decide> RigidMotion<T> {
         }
         Ok(Self {
             origin: finite(origin, MotionPart::Translation)?,
-            u: UnitVec3::by_construction(x),
-            v: UnitVec3::by_construction(y),
-            w: d,
+            axes: held::Axes::kept(x, y, d.get(), Repair::SquareAboutHeldW),
         })
     }
 }
@@ -2039,11 +2319,12 @@ impl<T: Decide> RigidMotion<T> {
     /// [`UnitVec3Error`] for the first axis whose length the band cannot
     /// decide.
     pub fn renormalized(self, site: impl Names, band: Band) -> Result<Self, UnitVec3Error> {
+        let u = UnitVec3::new(self.u().get(), site, band)?;
+        let v = UnitVec3::new(self.v().get(), site, band)?;
+        let w = UnitVec3::new(self.w().get(), site, band)?;
         Ok(Self {
             origin: self.origin,
-            u: UnitVec3::new(self.u.get(), site, band)?,
-            v: UnitVec3::new(self.v.get(), site, band)?,
-            w: UnitVec3::new(self.w.get(), site, band)?,
+            axes: held::Axes::kept(u.get(), v.get(), w.get(), Repair::SquareAboutHeldW),
         })
     }
 }
@@ -2105,7 +2386,9 @@ impl<T: Decide> RigidMotion<T> {
     /// Evaluation order (fixed, D9): `u = normalize(u_raw)`, then
     /// `v_perp` the part of `v_raw` square to `u` (`square_part`: `u ×
     /// (v_raw × u)` at `f64`, `v_raw − u·(v_raw·u)` at an enclosure), then
-    /// `v = normalize(v_perp)`, then `w = u × v`. On a pair that is
+    /// `v = normalize(v_perp)`, then `w = u × v`, stored through the keep,
+    /// which normalizes `w` only where the frame would fall past it
+    /// (`Repair::NormalizeCross`, a few in ten million). On a pair that is
     /// already exactly orthonormal every step is exact and the frame's
     /// axes are the caller's vectors bit for bit, with one exception: a
     /// `−0.0` component of `v_raw` comes back `+0.0`, because the part
@@ -2129,9 +2412,12 @@ impl<T: Decide> RigidMotion<T> {
         let v = Self::residual(u, v_raw, site, band)?;
         Ok(Self {
             origin,
-            u,
-            v,
-            w: UnitVec3::cross_of_orthonormal(u, v),
+            axes: held::Axes::kept(
+                u.get(),
+                v.get(),
+                u.get().cross(v.get()),
+                Repair::NormalizeCross(Column::W),
+            ),
         })
     }
 
@@ -2153,13 +2439,21 @@ impl<T: Decide> RigidMotion<T> {
     }
 
     /// **An aim already decided, plus a perpendicular the CALLER
-    /// guarantees**: `perp_raw ⊥ aim` is this door's unchecked
-    /// precondition, which is why it is not public — the public aim
-    /// door is [`Self::from_aim_and_reference`], which forms the
-    /// perpendicular itself.
+    /// forms**: `perp_raw ⊥ aim` over the reals is this door's
+    /// precondition, which is why it is not public. The public aim door
+    /// is [`Self::from_aim_and_reference`], which forms the perpendicular
+    /// itself.
     ///
-    /// Evaluation order (fixed, D9): `u = normalize(perp_raw)`, then
-    /// `v = aim × u`, with `w` the aim itself.
+    /// Evaluation order (fixed, D9): `perp_raw`'s length is decided; at
+    /// `f64` its part square to the aim (`square_part`, which does not
+    /// cancel) over its length is `u`, since a perpendicular formed as a
+    /// cross product with the aim stands off square by its rounding over
+    /// the roll's sine (at an enclosure, `perp_raw` normalized); then
+    /// `v = aim × u`, with `w` the aim itself, stored through the keep
+    /// (`v` normalized where the frame would fall past it; past it still,
+    /// squared about the aim read over its length,
+    /// `Repair::NormalizeCross`). A `perp_raw`
+    /// on the aim line refuses at the length's decision, as before.
     ///
     /// # Errors
     ///
@@ -2174,15 +2468,27 @@ impl<T: Decide> RigidMotion<T> {
         site: impl Names,
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
-        let u = UnitVec3::new(perp_raw, site, band).map_err(|error| OrthonormalizeError {
+        let decided = UnitVec3::new(perp_raw, site, band).map_err(|error| OrthonormalizeError {
             axis: OrthoAxis::V,
             error,
         })?;
+        // At a point scalar the decided perpendicular is square to the aim
+        // only to its cross product's rounding over the roll's sine off
+        // the aim, so its part square to the aim is taken (`square_part`,
+        // posed so it does not cancel) and normalized; at an enclosure
+        // scalar the decided direction already encloses the perpendicular.
+        let u = match T::WITNESS {
+            crate::Witness::Inexact => UnitVec3::squared(square_part(aim.get(), decided.get())),
+            crate::Witness::Exact => decided,
+        };
         Ok(Self {
             origin,
-            u,
-            v: UnitVec3::cross_of_orthonormal(aim, u),
-            w: aim,
+            axes: held::Axes::kept(
+                u.get(),
+                aim.get().cross(u.get()),
+                aim.get(),
+                Repair::NormalizeCross(Column::V),
+            ),
         })
     }
 
@@ -2204,7 +2510,8 @@ impl<T: Decide> RigidMotion<T> {
     /// normalize and `v = aim × u`; where the aim and the reference are
     /// stated points at an enclosure scalar, `u` and `v` the `f64`
     /// frame's read by its enclosure, as every frame door reads them.
-    /// `w` is the aim verbatim at every scalar: the held door's stated
+    /// `w` is the aim verbatim at every scalar (at `f64`, as
+    /// `Repair::SquareAboutHeldW` keeps a held axis): the held door's stated
     /// read would replace it with the `f64` squaring's axis read by its
     /// enclosure, which can stand off the aim's own bits, so the frame's
     /// axis and the one the caller holds beside it would part. The
@@ -2229,9 +2536,15 @@ impl<T: Decide> RigidMotion<T> {
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
         Self::residual(aim, reference, site, band)?;
+        let squared = Self::squared_about_stated(origin, aim, reference);
         Ok(Self {
-            w: aim,
-            ..Self::squared_about_stated(origin, aim, reference)
+            axes: held::Axes::kept(
+                squared.u().get(),
+                squared.v().get(),
+                aim.get(),
+                Repair::SquareAboutHeldW,
+            ),
+            ..squared
         })
     }
 
@@ -2507,13 +2820,13 @@ impl<T: Decide> RigidMotion<T> {
         band: Band,
         tol: Tol,
     ) -> Result<Self, TurnError> {
-        let turn = Self::least_turn(self.w, direction, Point3::origin(), arm, site, band, tol)?;
+        let turn = Self::least_turn(self.w(), direction, Point3::origin(), arm, site, band, tol)?;
         let l = turn.linear();
         Ok(Self::measured_frame(
             self.origin,
-            l * self.u.get(),
-            l * self.v.get(),
-            l * self.w.get(),
+            l * self.u().get(),
+            l * self.v().get(),
+            l * self.w().get(),
         ))
     }
 }
@@ -2658,9 +2971,7 @@ impl RigidMotion<f64> {
     pub fn signed_zeros_folded(self) -> Self {
         Self {
             origin: self.origin.map(crate::fold_signed_zero),
-            u: self.u.signed_zeros_folded(),
-            v: self.v.signed_zeros_folded(),
-            w: self.w.signed_zeros_folded(),
+            axes: self.axes.signed_zeros_folded(),
         }
     }
 }
@@ -2707,18 +3018,18 @@ mod tests {
                 }
             };
             assert_eq!(
-                format!("{:?}", image.u.get()),
-                format!("{:?}", column(Negated::U, frame.u)),
+                format!("{:?}", image.u().get()),
+                format!("{:?}", column(Negated::U, frame.u())),
                 "{negated:?}: u"
             );
             assert_eq!(
-                format!("{:?}", image.v.get()),
-                format!("{:?}", column(Negated::V, frame.v)),
+                format!("{:?}", image.v().get()),
+                format!("{:?}", column(Negated::V, frame.v())),
                 "{negated:?}: v"
             );
             assert_eq!(
-                format!("{:?}", image.w.get()),
-                format!("{:?}", column(Negated::W, frame.w)),
+                format!("{:?}", image.w().get()),
+                format!("{:?}", column(Negated::W, frame.w())),
                 "{negated:?}: w"
             );
             assert_eq!(
@@ -2726,7 +3037,7 @@ mod tests {
                 format!("{:?}", mirror.transform_point(frame.origin)),
                 "{negated:?}"
             );
-            let turning = image.u.get().cross(image.v.get()).dot(image.w.get());
+            let turning = image.u().get().cross(image.v().get()).dot(image.w().get());
             assert!(
                 (turning - 1.0).abs() < 1e-12,
                 "{negated:?}: right-handed, {turning}"
@@ -2737,7 +3048,12 @@ mod tests {
             Vec3::zero(),
         );
         assert!(
-            frame.reflected_by(&stretch, Negated::U).u.get().x.is_nan(),
+            frame
+                .reflected_by(&stretch, Negated::U)
+                .u()
+                .get()
+                .x
+                .is_nan(),
             "a stretch is no isometry: poison"
         );
     }
@@ -2767,7 +3083,7 @@ mod tests {
         let lifted = RigidMotion::<f64>::identity()
             .fixture_at(|x| Dual::<Interval>::constant(Interval::from_f64(x)));
         assert!(
-            lifted.u.get().x.is_poison(),
+            lifted.u().get().x.is_poison(),
             "a release build answers poison"
         );
     }
@@ -2787,12 +3103,12 @@ mod tests {
             0.83,
         )
         .unwrap();
-        let reflected = RigidMotion {
-            w: -turned.w,
-            ..turned
-        };
+        let reflected = RigidMotion::as_given(
+            Mat3::from_cols(turned.u().get(), turned.v().get(), -turned.w().get()),
+            turned.origin(),
+        );
         let lifted = reflected.included::<geom_core::Interval>();
-        for c in [lifted.u, lifted.v, lifted.w] {
+        for c in [lifted.u(), lifted.v(), lifted.w()] {
             for x in [c.get().x, c.get().y, c.get().z] {
                 assert!(
                     x.lo().is_nan() && x.hi().is_nan(),
@@ -2801,7 +3117,7 @@ mod tests {
             }
         }
         let kept = turned.included::<geom_core::Interval>();
-        assert!(!kept.u.get().x.lo().is_nan(), "the rotation itself lifts");
+        assert!(!kept.u().get().x.lo().is_nan(), "the rotation itself lifts");
     }
 
     /// **A rounded rotation lifts to an enclosure of its polar factor at
@@ -2819,7 +3135,7 @@ mod tests {
         .unwrap();
         let polar = turned.included::<geom_core::Interval>();
         let width = |x: Interval| x.hi() - x.lo();
-        let entries: Vec<Interval> = [polar.u, polar.v, polar.w]
+        let entries: Vec<Interval> = [polar.u(), polar.v(), polar.w()]
             .iter()
             .flat_map(|c| [c.get().x, c.get().y, c.get().z])
             .collect();
@@ -2841,7 +3157,7 @@ mod tests {
     #[test]
     fn a_frame_squared_at_an_enclosure_reads_stated_points_as_a_choice() {
         let bits = |m: &RigidMotion<Interval>| {
-            [m.u, m.v, m.w]
+            [m.u(), m.v(), m.w()]
                 .iter()
                 .flat_map(|c| [c.get().x, c.get().y, c.get().z])
                 .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
@@ -3194,7 +3510,7 @@ mod tests {
             [m.origin.x, m.origin.y, m.origin.z]
                 .into_iter()
                 .chain(
-                    [m.u, m.v, m.w]
+                    [m.u(), m.v(), m.w()]
                         .iter()
                         .flat_map(|c| [c.get().x, c.get().y, c.get().z]),
                 )
@@ -3202,7 +3518,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let width = |m: &RigidMotion<Interval>| {
-            [m.u, m.v, m.w]
+            [m.u(), m.v(), m.w()]
                 .iter()
                 .flat_map(|c| [c.get().x, c.get().y, c.get().z])
                 .map(|x| x.hi() - x.lo())
@@ -3311,20 +3627,24 @@ mod tests {
             let decided =
                 RigidMotion::from_aim_and_reference(o, aim, lift(u), SITE, band()).unwrap();
             let held = RigidMotion::squared_about_stated(o, aim, lift(u));
-            assert_eq!(ends(decided.w), ends(aim), "w is the aim, at {w:?}");
+            assert_eq!(ends(decided.w()), ends(aim), "w is the aim, at {w:?}");
             assert_eq!(
-                (ends(decided.u), ends(decided.v)),
-                (ends(held.u), ends(held.v)),
+                (ends(decided.u()), ends(decided.v())),
+                (ends(held.u()), ends(held.v())),
                 "u and v are the stated read, at {w:?}"
             );
-            let admitted =
-                RigidMotion::measured_frame(o, decided.u.get(), decided.v.get(), decided.w.get());
+            let admitted = RigidMotion::measured_frame(
+                o,
+                decided.u().get(),
+                decided.v().get(),
+                decided.w().get(),
+            );
             assert_eq!(
-                [admitted.u, admitted.v, admitted.w].map(ends),
-                [decided.u, decided.v, decided.w].map(ends),
+                [admitted.u(), admitted.v(), admitted.w()].map(ends),
+                [decided.u(), decided.v(), decided.w()].map(ends),
                 "rigid to its rounding, at {w:?}"
             );
-            if ends(held.w) != ends(aim) {
+            if ends(held.w()) != ends(aim) {
                 moved += 1;
             }
         }
@@ -3347,7 +3667,7 @@ mod tests {
     #[test]
     fn a_frame_about_a_held_axis_keeps_the_stated_read() {
         let entries = |m: &RigidMotion<Interval>| {
-            [m.u, m.v, m.w]
+            [m.u(), m.v(), m.w()]
                 .iter()
                 .flat_map(|c| [c.get().x, c.get().y, c.get().z])
                 .collect::<Vec<_>>()
@@ -3369,7 +3689,7 @@ mod tests {
             bits(&door),
             "the frame door's read, bit for bit"
         );
-        let ux = held.u.get().x;
+        let ux = held.u().get().x;
         assert!(
             ux.lo() >= 0.6 - f64::EPSILON && ux.hi() <= 0.6 + f64::EPSILON,
             "u.x at the f64 squaring's enclosure: {ux:?}"
@@ -3455,8 +3775,8 @@ mod tests {
     /// For the Gram–Schmidt and exact mints the hand spelling is
     /// `from_cols(u, v, u × v)`: the frame's `w` IS that cross
     /// product, evaluated once at the mint. For the aim mints it is
-    /// `from_cols(x, aim × x, aim)` — the arithmetic the retired
-    /// aiming frame constructor spelled — where `w` is the aim
+    /// `from_cols(x, aim × x normalized, aim)` — the arithmetic the retired
+    /// aiming frame constructor spelled, its `v` normalized — where `w` is the aim
     /// VERBATIM and `u × v` is a rounding away from it, which is the
     /// reason this row carries both corpora rather than recomputing
     /// `u × v` for all of them.
@@ -3476,10 +3796,11 @@ mod tests {
             let f =
                 RigidMotion::from_axis_and_reference(o, axis_raw, ref_raw, SITE, band()).unwrap();
             // The seam's arithmetic is `mint_rows`' to hold; here the
-            // placement is the stored seam, the aim and their cross.
+            // placement is the stored seam, the aim and their cross,
+            // normalized (the squaring stores `v` so).
             let (aim, x) = (axis_raw.normalize(), f.u().get());
-            let hand =
-                Affine3::from_parts(Mat3::from_cols(x, aim.cross(x), aim), o - Point3::origin());
+            let v = UnitVec3::squared(aim.cross(x)).get();
+            let hand = Affine3::from_parts(Mat3::from_cols(x, v, aim), o - Point3::origin());
             assert_eq!(bits12(&f.to_affine()), bits12(&hand), "from_axis at {o:?}");
         }
     }
@@ -4114,7 +4435,7 @@ mod motion_rows {
         let at_sym =
             RigidMotion::admitted_for_a_suite(&turn.map(Sym::<Interval>::from_f64), band())
                 .expect("a point map is rigid at Sym");
-        for axis in [at_sym.u, at_sym.v, at_sym.w] {
+        for axis in [at_sym.u(), at_sym.v(), at_sym.w()] {
             let a = axis.get();
             for c in [a.x, a.y, a.z] {
                 assert!(c.plain_constant().is_some(), "an axis at Sym is a literal");
@@ -5669,154 +5990,6 @@ mod least_turn_spelling_probe {
             }
         }
     }
-
-    /// **An axis-aligned frame's rounding is exactly zero at `f64`**: its
-    /// products and sums are exact, so [`RigidMotion::rounding`] charges
-    /// nothing on top. A blanket charge on the double-double's terms would
-    /// read `10⁻³²` here, and it did move the thread-count golden's
-    /// `tilted_cut_upper` pads.
-    #[test]
-    fn an_axis_aligned_frames_rounding_is_zero() {
-        let id = RigidMotion::<f64>::identity();
-        let frames = [
-            id,
-            id.quarter_turned(),
-            id.quarter_turned().quarter_turned(),
-            id.half_turned(),
-            id.reversed(),
-            id.quarter_turned().reversed(),
-            id.quarter_turned().inverse().unwrap(),
-        ];
-        for (i, f) in frames.into_iter().enumerate() {
-            assert_eq!(f.rounding(), (0.0, 0.0), "frame {i}: {f:?}");
-        }
-    }
-
-    /// A frame with the stored entries `(u, v, w)` taken as they are, for
-    /// rows that probe the measure off rigid.
-    fn stored(u: Vec3<f64>, v: Vec3<f64>, w: Vec3<f64>) -> RigidMotion<f64> {
-        RigidMotion {
-            origin: crate::Point3::origin(),
-            u: UnitVec3::by_construction(u),
-            v: UnitVec3::by_construction(v),
-            w: UnitVec3::by_construction(w),
-        }
-    }
-
-    /// **The measure never reads under a frame's polar distance, off rigid
-    /// by any amount the series oracle reaches**: 6000 random rotations,
-    /// each stored entry moved by up to `s` for `s` from `10⁻¹⁶` to
-    /// `10⁻⁷`. Each frame's `(axis, seam)` is at least its exact distance
-    /// from its polar factor ([`crate::test_support::polar_distance`],
-    /// read independently of the bound), and their median ratio is at
-    /// most `1.5`.
-    #[test]
-    fn a_frames_rounding_never_reads_under_its_polar_distance() {
-        use super::tests::{SITE, band};
-        let mut seed = 0x51_7cc1_b727_220a_u64;
-        let mut next = || {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            (seed >> 11) as f64 / (1u64 << 53) as f64
-        };
-        let mut ratios = Vec::new();
-        for scale in [1e-16, 1e-14, 1e-12, 1e-10, 1e-8, 1e-7] {
-            for i in 0..1000 {
-                let axis = Vec3::new(next() - 0.5, next() - 0.5, next() - 0.5);
-                let axis = UnitVec3::new(axis, SITE, band()).unwrap();
-                let turn = RigidMotion::rotation(axis, 6.0 * next()).unwrap();
-                let mut moved = |c: UnitVec3<f64>| {
-                    let c = c.get();
-                    let mut jog = || (next() - 0.5) * 2.0 * scale;
-                    Vec3::new(c.x + jog(), c.y + jog(), c.z + jog())
-                };
-                let f = stored(moved(turn.u), moved(turn.v), moved(turn.w));
-                let (d_axis, d_seam) = f.rounding();
-                let (t_axis, t_seam) = crate::test_support::polar_distance(&f);
-                let under = |bound: f64, truth: f64| bound < truth * (1.0 - 8.0 * f64::EPSILON);
-                assert!(
-                    !under(d_axis, t_axis) && !under(d_seam, t_seam),
-                    "scale {scale:e}, frame {i}: rounding ({d_axis:e}, {d_seam:e}) under the \
-                     polar distance ({t_axis:e}, {t_seam:e})"
-                );
-                for (d, t) in [(d_axis, t_axis), (d_seam, t_seam)] {
-                    if t > 0.0 {
-                        ratios.push(d / t);
-                    }
-                }
-            }
-        }
-        ratios.sort_by(f64::total_cmp);
-        let median = ratios[ratios.len() / 2];
-        println!(
-            "rounding over polar distance: median {median:.3}, worst {:.3}",
-            ratios[ratios.len() - 1]
-        );
-        assert!(
-            median <= 1.5,
-            "the measure is tight: median ratio {median:.3}"
-        );
-    }
-
-    /// **A degenerate frame reads a finite bound at least its distance**:
-    /// a zero axis, and a doubled one square to its seam, are each `1`
-    /// from the polar factor's unit axis, and the measure reads at least
-    /// that, never NaN.
-    #[test]
-    fn a_degenerate_frames_rounding_is_finite_and_covers_it() {
-        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
-        let zero = Vec3::new(0.0, 0.0, 0.0);
-        for (what, f) in [
-            ("zero axis", stored(x, y, zero)),
-            ("doubled axis", stored(x, y, z * 2.0)),
-        ] {
-            let (d_axis, d_seam) = f.rounding();
-            assert!(
-                d_axis.is_finite() && d_seam.is_finite(),
-                "{what}: ({d_axis}, {d_seam}) is finite"
-            );
-            assert!(
-                d_axis >= 1.0,
-                "{what}: the axis is 1 from its rotation's, read {d_axis}"
-            );
-        }
-    }
-
-    /// **At a dual or symbolic scalar over `f64` the measure runs on the
-    /// value channel**: the Veltkamp split and the two-sums read the same
-    /// `f64` arithmetic there, so the value of the rounding is the `f64`
-    /// rounding bit for bit, on a composed frame whose defect is not
-    /// zero. A form that simplified `c − (c − x)` to `x` in its value
-    /// would read the split's `hi` as `x` and the error terms as zero.
-    #[test]
-    fn the_measure_at_a_dual_or_symbolic_scalar_is_the_f64_measure() {
-        use super::tests::{SITE, band};
-        let axis = UnitVec3::new(Vec3::new(0.3, -0.5, 0.8), SITE, band()).unwrap();
-        let turn = RigidMotion::rotation(axis, 1.234).unwrap();
-        let mut f = turn;
-        for _ in 0..8 {
-            f = turn.compose(f).unwrap();
-        }
-        let at_f64 = f.rounding();
-        assert!(
-            at_f64.0 > 0.0 || at_f64.1 > 0.0,
-            "a defect to measure: {at_f64:?}"
-        );
-        let sym = f.fixture_at(crate::sym::Sym::<f64>::from_f64).rounding();
-        let dual = f.fixture_at(crate::dual::Dual::<f64>::from_f64).rounding();
-        let bits = |p: (f64, f64)| (p.0.to_bits(), p.1.to_bits());
-        assert_eq!(
-            bits((sym.0.value(), sym.1.value())),
-            bits(at_f64),
-            "Sym<f64>"
-        );
-        assert_eq!(
-            bits((dual.0.value, dual.1.value)),
-            bits(at_f64),
-            "Dual<f64>"
-        );
-    }
 }
 
 #[cfg(test)]
@@ -5829,8 +6002,8 @@ mod least_turn_spelling_probe {
 mod mint_rows {
     //! **Every mint stores a rotation to a few rounding units**
     //! ([module docs](super), "The mint invariant"): each `f64` mint's
-    //! stored axes against the polar factor of themselves
-    //! ([`crate::test_support::polar_distance`], read exactly and
+    //! stored columns, all three, against the polar factor of themselves
+    //! ([`crate::test_support::polar_distances`], read exactly and
     //! independently of any bound), over a counterexample search.
     use super::tests::{SITE, band};
     use super::*;
@@ -5841,11 +6014,11 @@ mod mint_rows {
         f64::from(super::MINT_UNITS) * crate::UNIT_ROUNDOFF
     }
 
-    /// The farther of a frame's axis and seam from its polar factor, in
-    /// units of roundoff.
+    /// The farthest of a frame's three columns from its polar factor's,
+    /// in units of roundoff (`v` included: the frame stores it).
     fn units(m: &RigidMotion<f64>) -> f64 {
-        let (axis, seam) = crate::test_support::polar_distance(m);
-        axis.max(seam) / crate::UNIT_ROUNDOFF
+        let [u, v, w] = crate::test_support::polar_distances(m);
+        u.max(v).max(w) / crate::UNIT_ROUNDOFF
     }
 
     fn vec(rng: &mut fuzz::Rng, reach: f64) -> Vec3<f64> {
@@ -6224,5 +6397,833 @@ mod mint_rows {
                 fuzz::replay()
             );
         }
+    }
+
+    /// A rotation's stored columns jogged by up to `amp` units of
+    /// roundoff per entry, as raw numbers the `f64` door reads: a file's
+    /// frame, or an editor's placement, rounded at its source.
+    fn jogged(d: &mut fuzz::Rng, amp: f64) -> Affine3<f64> {
+        let unit = |d: &mut fuzz::Rng| loop {
+            let v = Vec3::new(d.range(-1.0, 1.0), d.range(-1.0, 1.0), d.range(-1.0, 1.0));
+            if v.norm() > 0.1 {
+                break v;
+            }
+        };
+        let (w, r) = (unit(d), unit(d));
+        let base = RigidMotion::squared_about(Point3::origin(), UnitVec3::squared(w), r).linear();
+        let mut jog = |c: Vec3<f64>| {
+            c + Vec3::new(d.range(-1.0, 1.0), d.range(-1.0, 1.0), d.range(-1.0, 1.0))
+                * (amp * crate::UNIT_ROUNDOFF)
+        };
+        Affine3::from_parts(
+            Mat3::from_cols(jog(base.c0), jog(base.c1), jog(base.c2)),
+            Vec3::zero(),
+        )
+    }
+
+    /// **A frame the `f64` door admits at its edge is stored within the
+    /// bound**: raw matrices jogged up to 36 u per entry, every one the
+    /// door admits (its charge, the admission floor's `16u` of terms near
+    /// 2, unchanged) is stored within `MINT_UNITS` of its rotation, all
+    /// three columns. Red at the keep threshold of the door's own charge,
+    /// which stored such frames as given, up to about 27 u off.
+    #[test]
+    fn a_frame_the_door_admits_at_its_edge_is_stored_within_the_bound() {
+        let mut admitted = 0;
+        let mut worst = 0.0_f64;
+        let mut rng = fuzz::start("rigid_motion::mint_rows::door_edge");
+        for _ in 0..fuzz::scaled(20_000) {
+            let d = &mut rng;
+            let amp = d.range(0.0, 36.0);
+            let Ok(m) = RigidMotion::check_rigid(&jogged(d, amp)) else {
+                continue;
+            };
+            admitted += 1;
+            worst = worst.max(units(&m));
+        }
+        println!("door edge: {admitted} admitted, worst {worst:.2}u");
+        assert!(
+            admitted > 1000,
+            "the door admits frames past the keep threshold"
+        );
+        assert!(
+            worst <= f64::from(super::MINT_UNITS),
+            "an admitted frame stored {worst:.2}u off its rotation, past {}u",
+            super::MINT_UNITS
+        );
+    }
+
+    /// The three ways [`RigidMotion::to_affine`] reads back in: composed
+    /// with the identity on either side and through the door. A stored
+    /// frame is the same twelve numbers through each.
+    fn assert_measured_again_keeps(m: RigidMotion<f64>, what: &str) {
+        let bits = super::tests::bits12(&m.to_affine());
+        let identity = RigidMotion::<f64>::world();
+        for (how, again) in [
+            ("composed with the identity", m.compose(identity).unwrap()),
+            (
+                "the identity composed with it",
+                identity.compose(m).unwrap(),
+            ),
+            (
+                "read back through the door",
+                RigidMotion::check_rigid(&m.to_affine()).unwrap(),
+            ),
+        ] {
+            assert_eq!(
+                super::tests::bits12(&again.to_affine()),
+                bits,
+                "{what}: {how} moved a bit"
+            );
+        }
+    }
+
+    /// **A stored frame measured again keeps its bits**, from every mint
+    /// that forms a column at `f64`. Frames the door admitted (squared
+    /// where past the keep threshold), `gram_schmidt` frames, and frames
+    /// quarter-turned with a renormalized seam: each, composed with the
+    /// identity and read back through the door, is the same twelve
+    /// numbers each time. The keep threshold sits above what each mint
+    /// stores (module docs), so a stored frame is not squared again. A
+    /// draw past it is rare (a few in ten million per mint), so the pinned
+    /// row below holds each mint's crossed column at one.
+    #[test]
+    fn a_stored_frame_measured_again_keeps_its_bits() {
+        let mut rng = fuzz::start("rigid_motion::mint_rows::idempotent");
+        let unit = |d: &mut fuzz::Rng| loop {
+            let v = vec(d, 1.0);
+            if v.norm() > 0.1 {
+                break v;
+            }
+        };
+        for _ in 0..fuzz::scaled(8_000) {
+            let d = &mut rng;
+            let amp = d.range(0.0, 36.0);
+            if let Ok(m) = RigidMotion::check_rigid(&jogged(d, amp)) {
+                assert_measured_again_keeps(m, &format!("jogged {amp:.1}u"));
+            }
+            let (a, b) = (unit(d), unit(d));
+            if let Ok(m) = RigidMotion::gram_schmidt(Point3::origin(), a, b, SITE, band()) {
+                assert_measured_again_keeps(m, &format!("gram_schmidt of {a:?}, {b:?}"));
+            }
+            let turned = RigidMotion::squared(Point3::origin(), a, b).quarter_turned_renormalized();
+            assert_measured_again_keeps(turned, &format!("quarter turn of squared({a:?}, {b:?})"));
+        }
+    }
+
+    /// **The keep's exact read decides as an `Expansion` does**: on
+    /// columns jogged to straddle the keep threshold (entries 4 to 14 u
+    /// off), `exact_gram_within`'s stack expansions against every entry
+    /// read by [`crate::exact::Expansion`] and compared with the
+    /// threshold by sign. The two agree on every draw, and some draws
+    /// fall on each side of the threshold.
+    #[test]
+    fn the_keeps_exact_read_decides_as_an_expansion() {
+        use crate::exact::Expansion;
+        let k = super::KEPT_GRAM_DEFECT;
+        let exact = |cols: [[f64; 3]; 3]| {
+            (0..3).all(|i| {
+                (i..3).all(|j| {
+                    let (x, y) = (cols[i], cols[j]);
+                    let mut e = Expansion::product(x[0], y[0]);
+                    e.add_expansion(&Expansion::product(x[1], y[1]));
+                    e.add_expansion(&Expansion::product(x[2], y[2]));
+                    if i == j {
+                        e.add(-1.0);
+                    }
+                    let sign = |shift: f64| {
+                        let mut d = e.clone();
+                        d.add(shift);
+                        d.components().last().copied().unwrap_or(0.0)
+                    };
+                    sign(-k) <= 0.0 && sign(k) >= 0.0
+                })
+            })
+        };
+        let mut rng = fuzz::start("rigid_motion::mint_rows::keep_exact_read");
+        let (mut kept, mut not) = (0usize, 0usize);
+        for _ in 0..fuzz::scaled(20_000) {
+            let d = &mut rng;
+            let amp = d.range(4.0, 14.0);
+            let l = jogged(d, amp).linear;
+            let cols = [l.c0, l.c1, l.c2].map(|c| [c.x, c.y, c.z]);
+            let got = super::exact_gram_within(cols);
+            assert_eq!(got, exact(cols), "jogged {amp:.2}u: {cols:?}");
+            if got {
+                kept += 1;
+            } else {
+                not += 1;
+            }
+        }
+        assert!(
+            kept > 0 && not > 0,
+            "kept {kept}, not {not}: the draws miss a side"
+        );
+    }
+
+    /// **A walked frame keeps its bits, on `f64`, dual and form
+    /// targets**: stored frames from the door, `gram_schmidt`, `point_at`
+    /// and chains of compositions, walked between scalars of one kind
+    /// (`walk_by`) to `f64` by the identity, to a dual whose derivative is
+    /// half its value, and to a `Sym` form. The image is stored through
+    /// the keep, and every lift of a stored frame passes it in its value
+    /// channel, so each entry's value is the source's bit for bit and the
+    /// dual's derivative channel is what `f` answered.
+    #[test]
+    fn a_walked_frame_keeps_its_bits_on_f64_dual_and_form_targets() {
+        use crate::Dual;
+        use crate::sym::Sym;
+        let entries = |m: RigidMotion<f64>| {
+            [m.u(), m.v(), m.w()].map(|a| {
+                let c = a.get();
+                [c.x, c.y, c.z]
+            })
+        };
+        let mut rng = fuzz::start("rigid_motion::mint_rows::walk");
+        let mut chain = RigidMotion::<f64>::world();
+        for _ in 0..fuzz::scaled(2_000) {
+            let d = &mut rng;
+            let amp = d.range(0.0, 36.0);
+            let (a, b) = (vec(d, 1.0), vec(d, 1.0));
+            let mut frames = vec![];
+            if let Ok(m) = RigidMotion::check_rigid(&jogged(d, amp)) {
+                frames.push(m);
+            }
+            if let Ok(m) = RigidMotion::gram_schmidt(Point3::origin(), a, b, SITE, band()) {
+                frames.push(m);
+                chain = m.compose(chain).unwrap();
+                frames.push(chain);
+            }
+            if let Ok(m) = crate::linalg::frame::point_at(
+                Point3::origin(),
+                Point3::origin() + a,
+                b,
+                Tol::witness(),
+            ) {
+                frames.push(m);
+            }
+            // A source the keep does not keep (the test door's columns,
+            // jogged past it): the walk stores it through the keep, so
+            // its image passes, where a walk that skipped the keep would
+            // carry it as given.
+            let amp = d.range(20.0, 36.0);
+            let off = RigidMotion::as_given(jogged(d, amp).linear, Point3::origin());
+            let walked = off.walk_by(|x| x);
+            assert!(
+                super::keeps_its_bits(walked.u().get(), walked.v().get(), walked.w().get()),
+                "a walk carried a frame past the keep: {walked:?}"
+            );
+            for m in frames {
+                let want = entries(m);
+                let same = m.walk_by(|x| x);
+                assert_eq!(
+                    entries(same).map(|c| c.map(f64::to_bits)),
+                    want.map(|c| c.map(f64::to_bits)),
+                    "f64: {m:?}"
+                );
+                let dual = m.walk_by(|x| Dual::<f64>::new(x, 0.5 * x));
+                for (axis, w) in [dual.u(), dual.v(), dual.w()].iter().zip(want) {
+                    let c = axis.get();
+                    for (x, w) in [c.x, c.y, c.z].iter().zip(w) {
+                        assert_eq!(x.value.to_bits(), w.to_bits(), "dual value: {m:?}");
+                        assert_eq!(
+                            x.deriv.to_bits(),
+                            (0.5 * w).to_bits(),
+                            "dual derivative: {m:?}"
+                        );
+                    }
+                }
+                let form = m.walk_by(<Sym<f64> as Real>::from_f64);
+                for (axis, w) in [form.u(), form.v(), form.w()].iter().zip(want) {
+                    let c = axis.get();
+                    for (x, w) in [c.x, c.y, c.z].iter().zip(w) {
+                        let (lo, hi) = x.told_reading().ends().unwrap();
+                        assert!(
+                            lo.to_bits() == w.to_bits() && hi.to_bits() == w.to_bits(),
+                            "form value: {m:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A frame about a held axis is stored within the keep, whatever
+    /// length the axis holds**: the axis `topo::ring_path::parallel` held
+    /// in review (11.47 u past unit length), axes made as callers make
+    /// them, [`UnitVec3::held`] of `m.turn(d)`, and unit axes scaled
+    /// across every length `held` keeps as given (the axis's own
+    /// `w·w − 1` up to past the keep's nine units, either side), through
+    /// each door that keeps a held `w` (`squared_about`,
+    /// `squared_about_stated`, `aimed`, `from_aim_and_reference`). Every
+    /// frame passes the keep: where the frame about the axis as given
+    /// falls past it, the repair squares about the axis read over its
+    /// length. Red
+    /// with that last squaring dropped (`Repair::SquareAboutHeldW`
+    /// returning the frame about `w` as held).
+    #[test]
+    fn a_frame_about_a_held_axis_is_stored_within_the_keep_at_every_length() {
+        let o = Point3::origin();
+        let held_cols = |m: RigidMotion<f64>| {
+            [m.u(), m.v(), m.w()].map(|a| {
+                let c = a.get();
+                [c.x, c.y, c.z]
+            })
+        };
+        let check = |w: UnitVec3<f64>, r: Vec3<f64>, what: &str| {
+            let mut frames = vec![
+                ("squared_about", RigidMotion::squared_about(o, w, r)),
+                (
+                    "squared_about_stated",
+                    RigidMotion::squared_about_stated(o, w, r),
+                ),
+            ];
+            if let Ok(m) = RigidMotion::aimed(o, w) {
+                frames.push(("aimed", m));
+            }
+            if let Ok(m) = RigidMotion::from_aim_and_reference(o, w, r, SITE, band()) {
+                frames.push(("from_aim_and_reference", m));
+            }
+            for (door, m) in frames {
+                let c = held_cols(m);
+                assert!(
+                    super::keeps_its_bits(m.u().get(), m.v().get(), m.w().get()),
+                    "{door} of {what}: past the keep {c:?}"
+                );
+            }
+        };
+        // The axis `topo::ring_path::parallel` holds in
+        // `chord_join::torus_ring_rows`: `w·w − 1` is 11.47 u, and `held`
+        // keeps it as given.
+        let reviewed = Vec3::new(
+            -0.243_803_333_166_585_53,
+            -0.860_868_064_251_112_4,
+            -0.446_616_290_219_475_5,
+        );
+        let w = UnitVec3::held(reviewed);
+        assert!(same_bits(w.get(), reviewed), "held keeps the reviewed axis");
+        assert!(
+            reviewed.dot(reviewed) - 1.0 > 9.0 * crate::UNIT_ROUNDOFF,
+            "the reviewed axis is past the keep"
+        );
+        check(w, Vec3::new(0.3, -0.2, 0.9), "the reviewed ring_path axis");
+        let mut rng = fuzz::start("rigid_motion::mint_rows::held_axis_lengths");
+        let (mut kept_long, mut kept_short) = (0usize, 0usize);
+        for _ in 0..fuzz::scaled(20_000) {
+            let d = &mut rng;
+            let (a, b, r) = (vec(d, 1.0), vec(d, 1.0), vec(d, 1.0));
+            if a.norm() < 0.1 || b.norm() < 0.1 || r.norm() < 0.1 {
+                continue;
+            }
+            // As callers make it: a held axis turned by a frame.
+            let m = RigidMotion::squared(o, a, b);
+            check(
+                UnitVec3::held(m.turn(UnitVec3::squared(r)).get()),
+                r + a,
+                "a turned axis",
+            );
+            // A unit axis scaled by up to 40 u either side, where `held`
+            // keeps it as given.
+            let s = 1.0 + d.range(-40.0, 40.0) * crate::UNIT_ROUNDOFF;
+            let raw = UnitVec3::squared(a).get() * s;
+            let w = UnitVec3::held(raw);
+            if same_bits(w.get(), raw) {
+                let n = raw.dot(raw) - 1.0;
+                if n > 9.0 * crate::UNIT_ROUNDOFF {
+                    kept_long += 1;
+                }
+                if n < -9.0 * crate::UNIT_ROUNDOFF {
+                    kept_short += 1;
+                }
+                check(w, b, &format!("an axis held at length {s}"));
+            }
+        }
+        assert!(
+            kept_long > 0 && kept_short > 0,
+            "held kept {kept_long} axes long and {kept_short} short past the keep: the draws miss a side"
+        );
+    }
+
+    /// Whether two vectors hold the same bits, component by component.
+    fn same_bits(a: Vec3<f64>, b: Vec3<f64>) -> bool {
+        [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
+            .iter()
+            .all(|(p, q)| p.to_bits() == q.to_bits())
+    }
+
+    /// **A held axis well within the keep is stored bit for bit when its
+    /// frame is repaired**: over axes whose `w·w − 1` reads within six
+    /// units (turned and squared axes, and unit axes scaled by up to three
+    /// units either side, where `held` keeps them as given), each door that
+    /// keeps a held `w` (`squared_about`, `squared_about_stated`,
+    /// `aimed`, `from_aim_and_reference`) stores the frame with `w`'s own
+    /// bits, against a raw reference the repair squares. The band is
+    /// measured, not the rule (`Repair::SquareAboutHeldW` states that):
+    /// `v = w × u` carries `w`'s length, so from eight units some frames
+    /// about a held axis fall past the keep and are squared about it read
+    /// over its length. Two axes at the keep's edge are pinned through
+    /// `aimed`, whose own columns fall past it. Red there with
+    /// `Repair::SquareAboutHeldW` squaring about `w` read over its length
+    /// alone (the frame about `w` as given dropped); the drawn band is
+    /// held by the keep's first test, the columns as the door formed them.
+    #[test]
+    fn a_held_axis_within_the_keep_keeps_its_bits_when_its_frame_is_repaired() {
+        let o = Point3::origin();
+        let within = |w: Vec3<f64>| (w.dot(w) - 1.0).abs() <= 6.0 * crate::UNIT_ROUNDOFF;
+        let check = |w: UnitVec3<f64>, r: Vec3<f64>, what: &str| {
+            let mut frames = vec![
+                ("squared_about", RigidMotion::squared_about(o, w, r)),
+                (
+                    "squared_about_stated",
+                    RigidMotion::squared_about_stated(o, w, r),
+                ),
+            ];
+            if let Ok(m) = RigidMotion::aimed(o, w) {
+                frames.push(("aimed", m));
+            }
+            if let Ok(m) = RigidMotion::from_aim_and_reference(o, w, r, SITE, band()) {
+                frames.push(("from_aim_and_reference", m));
+            }
+            for (door, m) in frames {
+                assert!(
+                    same_bits(m.w().get(), w.get()),
+                    "{door} of {what}: stored {:?} for the held {:?}",
+                    m.w().get(),
+                    w.get()
+                );
+            }
+        };
+        // Two axes at the keep's edge (`w·w − 1` about nine units short)
+        // whose aimed columns (`aimed`'s rational turn) fall past the
+        // keep and whose frame squared about the axis as given passes:
+        // the repair's first squaring keeps their bits, and the squaring
+        // about the axis read over its length would move them.
+        for w in [
+            Vec3::new(
+                -0.001_543_854_117_665_763_7,
+                -0.999_997_849_024_379_5,
+                -0.001_385_085_223_625_390_6,
+            ),
+            Vec3::new(
+                -0.018_015_676_039_695_01,
+                0.998_114_222_066_692_9,
+                0.058_680_790_085_276_73,
+            ),
+        ] {
+            let held = UnitVec3::held(w);
+            assert!(same_bits(held.get(), w), "held keeps the edge axis");
+            let m = RigidMotion::aimed(o, held).unwrap();
+            assert!(
+                same_bits(m.w().get(), w),
+                "aimed of an edge axis: stored {:?} for the held {w:?}",
+                m.w().get()
+            );
+        }
+        let mut rng = fuzz::start("rigid_motion::mint_rows::held_axis_bits");
+        let mut moved_by_normalizing = 0usize;
+        for _ in 0..fuzz::scaled(20_000) {
+            let d = &mut rng;
+            let (a, b, r) = (vec(d, 1.0), vec(d, 1.0), vec(d, 1.0));
+            if a.norm() < 0.1 || b.norm() < 0.1 || r.norm() < 0.1 {
+                continue;
+            }
+            let m = RigidMotion::squared(o, a, b);
+            let s = 1.0 + d.range(-3.0, 3.0) * crate::UNIT_ROUNDOFF;
+            for (w, what) in [
+                (m.turn(UnitVec3::squared(r)).get(), "a turned axis"),
+                (UnitVec3::squared(a).get(), "a squared axis"),
+                (UnitVec3::squared(a).get() * s, "a scaled axis"),
+            ] {
+                let held = UnitVec3::held(w);
+                if !same_bits(held.get(), w) || !within(w) {
+                    continue;
+                }
+                if !same_bits(UnitVec3::squared(w).get(), w) {
+                    moved_by_normalizing += 1;
+                }
+                check(held, r + a, what);
+            }
+        }
+        assert!(
+            moved_by_normalizing > 0,
+            "no drawn axis moves when normalized: the row would not see a repair that normalizes it"
+        );
+    }
+
+    /// **A relabelling that would reflect a frame is refused loud**:
+    /// `held::Axes::relabelled` asserts its permutation with signs has
+    /// determinant `+1`. Every caller passes a fixed right-handed spec,
+    /// so this row is what holds the assertion: each odd spec with no
+    /// sign flip (and each even spec with one) panics, and the four
+    /// right-handed specs the mints use do not.
+    #[test]
+    fn a_relabelling_that_would_reflect_a_frame_panics() {
+        use super::held::{Axes, Signed};
+        let world = Axes::<f64>::world();
+        for picks in [
+            [
+                (0, Signed::Kept),
+                (1, Signed::Negated),
+                (2, Signed::Negated),
+            ],
+            [
+                (0, Signed::Kept),
+                (2, Signed::Kept),
+                (1, Signed::Difference),
+            ],
+            [(1, Signed::Kept), (0, Signed::Negated), (2, Signed::Kept)],
+            [
+                (0, Signed::Negated),
+                (1, Signed::Negated),
+                (2, Signed::Kept),
+            ],
+        ] {
+            let _ = world.relabelled(picks);
+        }
+        for picks in [
+            [(1, Signed::Kept), (0, Signed::Kept), (2, Signed::Kept)],
+            [(0, Signed::Negated), (1, Signed::Kept), (2, Signed::Kept)],
+            [(0, Signed::Kept), (2, Signed::Kept), (1, Signed::Kept)],
+        ] {
+            let reflected = std::panic::catch_unwind(|| world.relabelled(picks));
+            assert!(
+                reflected.is_err(),
+                "{picks:?} relabelled a frame into a reflection"
+            );
+        }
+    }
+
+    /// **A renormalized frame is stored within the keep**: a frame the
+    /// door stores (found among 20M jogged door frames), whose three axes
+    /// each normalized alone stand 9.35 u past the keep in exact Gram,
+    /// about one frame in a thousand. [`RigidMotion::renormalized`]
+    /// stores through the keep (squared about its decided `w` there), so
+    /// the frame passes it and keeps its bits measured again. Red with the
+    /// three normalized axes stored as given.
+    #[test]
+    fn a_renormalized_frame_is_stored_within_the_keep() {
+        let stored = Affine3::from_parts(
+            Mat3::from_cols(
+                Vec3::new(
+                    0.292_106_904_614_130_47,
+                    -0.352_128_938_725_825_57,
+                    0.889_201_195_899_204_4,
+                ),
+                Vec3::new(
+                    0.749_748_202_664_054_1,
+                    -0.492_912_160_952_845_85,
+                    -0.441_492_054_500_210_8,
+                ),
+                Vec3::new(
+                    0.593_760_211_599_575_4,
+                    0.795_639_875_883_944_5,
+                    0.120_024_993_333_089_91,
+                ),
+            ),
+            Vec3::zero(),
+        );
+        let m = RigidMotion::check_rigid(&stored).unwrap();
+        assert_eq!(
+            super::tests::bits12(&m.to_affine()),
+            super::tests::bits12(&stored),
+            "the door no longer stores the frame as given"
+        );
+        let alone = [m.u(), m.v(), m.w()].map(|a| {
+            let c = UnitVec3::new(a.get(), SITE, band()).unwrap().get();
+            [c.x, c.y, c.z]
+        });
+        assert!(
+            !super::exact_gram_within(alone),
+            "the axes normalized alone are within the keep"
+        );
+        let r = m.renormalized(SITE, band()).unwrap();
+        let cols = [r.u(), r.v(), r.w()].map(|a| {
+            let c = a.get();
+            [c.x, c.y, c.z]
+        });
+        assert!(
+            super::exact_gram_within(cols),
+            "renormalized: past the keep"
+        );
+        assert_measured_again_keeps(r, "renormalized");
+    }
+
+    /// **A frame aimed at a point is stored within the keep at every
+    /// roll**: [`crate::linalg::frame::point_at`], whose perpendicular
+    /// is the roll reference crossed with the aim, so square to the aim
+    /// only to its rounding over the roll's sine off the aim. The
+    /// reviewed input (a random pair, 15.9 u past the keep as `from_aim`
+    /// stored it raw), and rolls `1e-1`, `1e-4`, `1e-6` and `1e-8` off
+    /// the aim (up to `5·10⁷` u when stored raw). Each frame passes the
+    /// keep, stands within `MINT_UNITS` of its rotation, keeps its bits
+    /// under `compose(identity)`, and the `f64` door admits its own
+    /// `to_affine` bit for bit. A roll along the aim refuses, at the roll
+    /// reference.
+    #[test]
+    fn a_frame_aimed_at_a_point_is_stored_within_the_keep_at_every_roll() {
+        use crate::linalg::frame::{FrameError, FrameInput, point_at};
+        let o = Point3::origin();
+        let held = |m: RigidMotion<f64>, what: &str| {
+            let cols = [m.u(), m.v(), m.w()].map(|a| {
+                let c = a.get();
+                [c.x, c.y, c.z]
+            });
+            assert!(super::exact_gram_within(cols), "{what}: past the keep");
+            assert!(
+                units(&m) <= f64::from(super::MINT_UNITS),
+                "{what}: {:.2}u off",
+                units(&m)
+            );
+            assert_measured_again_keeps(m, what);
+        };
+        let target = Point3::new(
+            0.503_835_237_031_752,
+            0.614_458_782_827_557_6,
+            -0.276_983_459_522_303_97,
+        );
+        let roll = Vec3::new(
+            0.549_751_615_617_892_5,
+            0.657_058_988_853_161_7,
+            -0.283_538_575_775_794_2,
+        );
+        held(
+            point_at(o, target, roll, Tol::witness()).unwrap(),
+            "the reviewed pair",
+        );
+        let mut rng = fuzz::start("rigid_motion::mint_rows::point_at_roll");
+        for width in [1e-1, 1e-4, 1e-6, 1e-8] {
+            for _ in 0..fuzz::scaled(200) {
+                let d = &mut rng;
+                let aim = vec(d, 1.0);
+                let off = vec(d, 1.0);
+                if aim.norm() < 0.1 || off.norm() < 0.1 {
+                    continue;
+                }
+                let side = off - aim * (aim.dot(off) / aim.dot(aim));
+                let roll = aim.normalize() + side.normalize() * width;
+                // Rolls the band refuses at 1e-8 are the length decision's,
+                // unchanged; every frame that is built is held.
+                if let Ok(m) = point_at(o, o + aim, roll, Tol::witness()) {
+                    held(m, &format!("roll {width:e} off the aim {aim:?}"));
+                }
+            }
+        }
+        let along = point_at(o, target, target - o, Tol::witness());
+        assert!(
+            matches!(
+                along,
+                Err(FrameError::Degenerate {
+                    input: FrameInput::RollReference,
+                    ..
+                })
+            ),
+            "a roll along the aim: {along:?}"
+        );
+    }
+
+    /// **The keep's exact read decides at the threshold itself**: an
+    /// off-diagonal Gram entry of `9u + 2⁻¹¹⁰` is past the keep and one
+    /// of `9u − 2⁻¹¹⁰` is within it. Both straddle every enclosure, and
+    /// both round to `9u` as one `f64`, so only the comparison by sign
+    /// tells them apart.
+    #[test]
+    fn the_keeps_exact_read_tells_an_entry_a_hair_past_nine_units() {
+        let k = super::KEPT_GRAM_DEFECT;
+        let hair = 2.0_f64.powi(-110);
+        let cols = |t: f64| [[1.0, t, 0.0], [k, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        assert!(!super::exact_gram_within(cols(hair)), "9u + 2⁻¹¹⁰ is kept");
+        assert!(
+            super::exact_gram_within(cols(-hair)),
+            "9u − 2⁻¹¹⁰ is not kept"
+        );
+        assert!(super::exact_gram_within(cols(0.0)), "9u is not kept");
+    }
+
+    /// **Each mint that crosses two axes at `f64` keeps a frame whose raw
+    /// cross falls past the keep**: three inputs, found by search, where
+    /// the cross of the two columns already formed stands past
+    /// [`KEPT_GRAM_DEFECT`] in exact Gram. The squaring of `w` and `u`
+    /// (its `v`, 9.76 u raw), `gram_schmidt` (its `w`, 9.42 u raw), and
+    /// the renormalized quarter turn (its `v`, 9.35 u raw). Each mint
+    /// normalizes that cross (`squared_square_to`, `Repair::NormalizeCross`), so the
+    /// stored frame is within the keep and measured again keeps its bits.
+    /// Red with the raw cross restored at any one of the three.
+    #[test]
+    fn a_frame_whose_raw_cross_falls_past_the_keep_is_stored_within_it() {
+        let raw_past = |a: Vec3<f64>, b: Vec3<f64>, c: Vec3<f64>| {
+            !super::exact_gram_within([a, b, c].map(|x| [x.x, x.y, x.z]))
+        };
+        let o = Point3::origin();
+
+        let (w, r) = (
+            Vec3::new(
+                0.787_288_010_920_378_1,
+                0.628_274_473_834_536_3,
+                -0.138_063_108_263_163_37,
+            ),
+            Vec3::new(
+                0.562_037_712_561_233_5,
+                0.991_475_523_392_543_6,
+                0.306_596_577_983_190_3,
+            ),
+        );
+        let squared = RigidMotion::squared_about(o, UnitVec3::squared(w), r);
+        let (u, w) = (squared.u().get(), squared.w().get());
+        assert!(
+            raw_past(u, w.cross(u), w),
+            "the squaring's raw v is within the keep"
+        );
+        assert_measured_again_keeps(squared, "the squaring");
+
+        let (a, b) = (
+            Vec3::new(
+                -0.341_050_134_602_073_34,
+                0.926_735_417_598_842_7,
+                -0.633_741_584_974_705_9,
+            ),
+            Vec3::new(
+                0.830_964_700_025_349_1,
+                0.766_576_910_055_731_6,
+                -0.352_198_366_481_296,
+            ),
+        );
+        let gs = RigidMotion::gram_schmidt(o, a, b, SITE, band()).unwrap();
+        let (u, v) = (gs.u().get(), gs.v().get());
+        assert!(
+            raw_past(u, v, u.cross(v)),
+            "gram_schmidt's raw w is within the keep"
+        );
+        assert_measured_again_keeps(gs, "gram_schmidt");
+
+        let (a, b) = (
+            Vec3::new(
+                0.124_224_976_221_622_98,
+                0.791_671_281_658_539_6,
+                -0.760_648_843_453_298_1,
+            ),
+            Vec3::new(
+                0.710_562_692_021_548_9,
+                0.023_585_855_706_765_857,
+                -0.362_449_239_893_718_47,
+            ),
+        );
+        let turned = RigidMotion::squared(o, a, b).quarter_turned_renormalized();
+        let (u, w) = (turned.u().get(), turned.w().get());
+        assert!(
+            raw_past(u, w.cross(u), w),
+            "the quarter turn's raw v is within the keep"
+        );
+        assert_measured_again_keeps(turned, "the renormalized quarter turn");
+    }
+
+    /// **A point read through a stored frame and placed back stays within
+    /// the admission floor's statement**: a point read through the frame's
+    /// transpose and placed forward at `f64` along the box's chord, in the
+    /// direction the frame's defect `MMᵀ − I` turns most, against the
+    /// exact answer (the point itself, the frame read as its rotation).
+    /// The frames are those the door admits at its edge, plus one found by
+    /// a climb over frames the door keeps as given (one ulp at a time from
+    /// Gram entries of 8.8 u toward the largest round trip; Gram 8.91 u,
+    /// 7.50 u from its rotation), the worst found: 26.8 u of the lever. The
+    /// whole distance, the frame's own term and the arithmetic's rounding
+    /// together, is within `32·u` of the lever.
+    ///
+    /// The 32 is an empirical ceiling with about 5 u of room, not a derived
+    /// bound. The frame's own term is `‖MMᵀ − I‖` of the lever, which six
+    /// Gram entries at the 9 u keep can bring to 27 u when aligned, and
+    /// the arithmetic's rounding (three dots and their sum) adds a few u
+    /// more when it adds rather than cancels. Red at the keep threshold of
+    /// the door's charge: a frame stored 27 u off carries about `79·u` of
+    /// the lever.
+    #[test]
+    fn a_point_read_through_a_stored_frame_and_placed_back_is_within_the_floor() {
+        use crate::exact::Expansion;
+        let exact_gap = |a: Point3<f64>, b: Point3<f64>| {
+            let d = |p: f64, q: f64| {
+                let mut e = Expansion::product(p, 1.0);
+                e.add(-q);
+                e.components().iter().sum::<f64>()
+            };
+            Vec3::new(d(a.x, b.x), d(a.y, b.y), d(a.z, b.z)).norm()
+        };
+        // The worst of the two chord directions along the defect's
+        // largest turn, found from `seed` by power iteration.
+        let round_trip = |m: &RigidMotion<f64>, seed: Vec3<f64>| {
+            let (u, v, w) = (m.u().get(), m.v().get(), m.w().get());
+            let defect = |x: Vec3<f64>| u * u.dot(x) + v * v.dot(x) + w * w.dot(x) - x;
+            let mut dir = seed;
+            for _ in 0..30 {
+                let y = defect(dir);
+                if y.norm() > 0.0 {
+                    dir = y.normalize();
+                }
+            }
+            let mut worst = 0.0_f64;
+            for dir in [dir, -dir] {
+                let half = crate::tolerance::SESSION_BOX_EXTENT
+                    / dir.x.abs().max(dir.y.abs()).max(dir.z.abs());
+                let (origin, x) = (Point3::origin() - dir * half, Point3::origin() + dir * half);
+                let rel = x - origin;
+                let back = origin + (u * u.dot(rel) + v * v.dot(rel) + w * w.dot(rel));
+                let lever = exact_gap(x, origin);
+                worst = worst.max(exact_gap(back, x) / (crate::UNIT_ROUNDOFF * lever));
+            }
+            worst
+        };
+        let climbed = Affine3::from_parts(
+            Mat3::from_cols(
+                Vec3::new(
+                    -0.674_176_665_488_272_6,
+                    -0.720_645_623_715_776_7,
+                    0.161_727_266_502_633_83,
+                ),
+                Vec3::new(
+                    0.715_103_212_110_710_5,
+                    -0.691_673_614_616_584,
+                    -0.101_069_317_164_876_31,
+                ),
+                Vec3::new(
+                    0.184_697_644_110_744_82,
+                    0.047_513_112_532_525_35,
+                    0.981_646_211_421_107_2,
+                ),
+            ),
+            Vec3::zero(),
+        );
+        let kept = RigidMotion::check_rigid(&climbed).unwrap();
+        assert_eq!(
+            super::tests::bits12(&kept.to_affine()),
+            super::tests::bits12(&climbed),
+            "the climbed frame is no longer kept as given"
+        );
+        // The climb's own seed: the arithmetic's share depends on the
+        // direction's bits.
+        let seed = Vec3::new(
+            -0.615_166_022_921_759,
+            0.080_638_856_183_774_31,
+            0.166_066_524_008_131_82,
+        );
+        let mut worst = round_trip(&kept, seed);
+        let climbed_worst = worst;
+        assert!(
+            climbed_worst > 26.0,
+            "the climbed frame's round trip reads {climbed_worst:.2} u, no longer the worst found"
+        );
+        let mut rng = fuzz::start("rigid_motion::mint_rows::round_trip");
+        for _ in 0..fuzz::scaled(4_000) {
+            let d = &mut rng;
+            let amp = d.range(0.0, 36.0);
+            let Ok(m) = RigidMotion::check_rigid(&jogged(d, amp)) else {
+                continue;
+            };
+            let seed = Vec3::new(d.range(-1.0, 1.0), d.range(-1.0, 1.0), d.range(-1.0, 1.0));
+            worst = worst.max(round_trip(&m, seed));
+        }
+        println!("round trip: climbed frame {climbed_worst:.2}, worst {worst:.2} u of the lever");
+        assert!(
+            worst <= 32.0,
+            "a point read back through a stored frame stands {worst:.2} u of the lever off, \
+             past the floor's 32 u"
+        );
     }
 }
