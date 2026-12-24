@@ -42,7 +42,8 @@ mod name_column {
             &CancelToken::new(),
             &EvalOptions::default(),
             tol,
-        );
+        )
+        .expect("nothing stops the run");
         let body = demo_tour::heatsink::solidify(&r, &ev, 5, tol);
         let rendered = demo_tour::face_names(&ev, r.solid, &body);
         let rows = body

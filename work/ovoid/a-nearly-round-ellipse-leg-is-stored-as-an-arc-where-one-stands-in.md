@@ -2,11 +2,10 @@
 id: a-nearly-round-ellipse-leg-is-stored-as-an-arc-where-one-stands-in
 kind: unit
 title: A nearly round ellipse leg is stored as an arc of a circle where one stands in for it, and refuses nowhere
-status: parked
+status: open
 opened: 2026-12-24
 priority: P1
 cost: M
-blocked_on: [ellipse-to-draws-the-stretched-circle-from-a-point-tip]
 ---
 
 Ev, PR 10422 (2026-12-24): a sketch's ellipse arc may be stretched by any
