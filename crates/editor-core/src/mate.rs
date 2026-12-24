@@ -1437,7 +1437,7 @@ impl MateFault {
 /// `decision::words`): each is decided where a placement's bundle is
 /// solved (`coset`, and the chart its values are read on), so a flip
 /// between two runs of a placement reads what turned.
-pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
+pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
     (
         MateRead::AxesParallel.erased(),
         "whether a mate's two axes are parallel",

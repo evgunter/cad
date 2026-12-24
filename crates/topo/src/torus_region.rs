@@ -503,7 +503,7 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
             open: false,
         };
         if let Some(apex) = first.end {
-            on_the_sheet(apex.place - end.place, apex.row, band)?;
+            on_the_sheet(apex.place - end.place, geom_core::Handed(apex.row), band)?;
         }
         if self.apex.is_some() && !parallel_first {
             let (x, y, _) = self.frame().local(corner.at());
@@ -1379,7 +1379,7 @@ mod tests {
         let rho = R + MINOR * f64::cos(v);
         leg.end = Some(region::End {
             place: rho * 0.8 - 5e-9,
-            row: <TorusFaceRegion<f64> as Legs<f64>>::AT.key(),
+            row: <TorusFaceRegion<f64> as Legs<f64>>::AT.erased(),
             open: false,
         });
         let got = region::landings(&region, &side, &leg, b).unwrap();
@@ -1389,7 +1389,7 @@ mod tests {
         let (y, reach) = at.into_parts();
         let placed = leg
             .values()
-            .place(y, reach, <TorusFaceRegion<f64> as Legs<f64>>::AT.key(), b);
+            .place(y, reach, <TorusFaceRegion<f64> as Legs<f64>>::AT, b);
         assert!(
             matches!(&placed, Err(crate::ray_walk::RayFault::InBand(_))),
             "{placed:?}"

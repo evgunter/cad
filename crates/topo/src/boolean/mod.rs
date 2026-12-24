@@ -354,6 +354,7 @@ pub use voids::{
 /// [`BooleanDecision::ConicBend`] where a bound's bend carries no
 /// bound).
 #[must_use]
+#[deny(clippy::wildcard_enum_match_arm)]
 pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(words) = geom_brep::sector_shape::rung_words(predicate) {
         return Some(words);
@@ -428,7 +429,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether an edge's faces part one way from an end of the edge where they meet flush"
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
-            _ => return None,
+            R::RowWay | R::RowSpan => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -449,7 +450,33 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether a straight edge of one solid runs along a face of the other, flat or a \
              cylinder wall's axis"
             }
-            _ => return None,
+            R::Clearance
+            | R::StoredFrameReach
+            | R::GrazeReach
+            | R::Kappa
+            | R::BellyGraze
+            | R::GrazeSide
+            | R::Disc
+            | R::ConeLead
+            | R::ConeOnSurface
+            | R::ConeApex
+            | R::ConeApexSpread
+            | R::ConeDepth
+            | R::ConeGraze
+            | R::SecondHarmonic
+            | R::Noise
+            | R::Coaxial
+            | R::Constant
+            | R::Extreme
+            | R::ConicApex
+            | R::ConicApexSpread
+            | R::TorusTilt
+            | R::TorusOffset
+            | R::TorusConstant
+            | R::Meridian
+            | R::TorusPlaneHeight
+            | R::ContourResidual
+            | R::ContourSide => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -460,7 +487,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             // which way the face's carrier faces there.
             R::Departure => Coincide::SectorSide.subject(),
             R::Kind => Coincide::Sectors.subject(),
-            _ => return None,
+            R::Frame => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -468,7 +495,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(match read {
             R::Parallel => PlaneRung::Parallel.subject(),
             R::Orient => PlaneRung::Orientation.subject(),
-            _ => return None,
+            R::Offset => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -476,7 +503,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(match read {
             R::Order | R::Apart => CrossingDecision::Order.subject(),
             R::EndReach => CrossingDecision::OnEdge.subject(),
-            _ => return None,
+            R::BracketScalarOrder => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -485,7 +512,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::RootsApart => CrossingDecision::Order.subject(),
             R::RootAtEnd => CrossingDecision::OnEdge.subject(),
             R::RootOn => "whether a meeting found on a spline face lies on it",
-            _ => return None,
+            R::PastTheBand | R::AtTheEnd | R::PastTheEnd | R::EndFoot => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -493,7 +520,14 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(match read {
             R::EndStretch | R::RootAtCrease => CrossingDecision::OnEdge.subject(),
             R::RootOn => "whether a crossing found along a spline edge lies on the face",
-            _ => return None,
+            R::PastTheBand
+            | R::Divisor
+            | R::Slope
+            | R::Side
+            | R::Weight
+            | R::BracketSide
+            | R::BracketBand
+            | R::Posed => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -525,7 +559,21 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::EndChord | R::EndSide | R::EndStraddle | R::On | R::At | R::Within => {
                 CrossingDecision::OnEdge.subject()
             }
-            _ => return None,
+            R::WindowHalve
+            | R::WindowSpeed
+            | R::WindowClear
+            | R::Restarted
+            | R::Unwalked
+            | R::Near
+            | R::Clear
+            | R::ArcNearest
+            | R::ArcNoAngle
+            | R::PastStraddle
+            | R::PastReach
+            | R::RunEnd
+            | R::PastReachStraddle
+            | R::WholeTurn
+            | R::WholeTurnStraddle => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -539,7 +587,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Run | R::Off | R::At | R::Nearest | R::OffAxis | R::Plane => {
                 CrossingDecision::OnEdge.subject()
             }
-            _ => return None,
+            R::Budget => return None,
         });
     }
     if <geom_brep::EdgePairPose as geom_core::decision::Decision>::of(predicate).is_some()
@@ -551,7 +599,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use geom_brep::MeetRead as R;
         return Some(match read {
             R::Same | R::Stretch => "how two edges' carriers meet",
-            _ => return None,
+            R::Window | R::WindowContact | R::OverGap | R::Order => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -567,7 +615,18 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::WallOutlineReach | R::WallTurnTrue | R::RayConeNappe | R::ConePartialReach => {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
-            _ => return None,
+            R::RayConeIncidence
+            | R::RayTorusIncidence
+            | R::Advance
+            | R::Denom
+            | R::Order
+            | R::Vertex
+            | R::Edge
+            | R::EdgeSpan
+            | R::Winding
+            | R::MetEdgeRepresents
+            | R::MetEdgeReaches
+            | R::AtInfinityEnclosure => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -576,7 +635,13 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             // Tier 3's tied vertex, which every door's finish reads.
             R::Ray => "whether two edges leave a vertex along one direction",
             R::Sense => "whether two edges along one line leave a vertex the same way",
-            _ => return None,
+            R::Curved
+            | R::Alike
+            | R::LuneWidth
+            | R::LuneWidthStraddle
+            | R::Parting
+            | R::PartingStraddle
+            | R::Normal => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -592,7 +657,22 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             // The coincidences these names decide.
             R::VertexFaceSide => Coincide::VertexOnFace.subject(),
             R::SheetsPart => Coincide::Sectors.subject(),
-            _ => return None,
+            R::InPlaneCornerSide
+            | R::SheetsPartStraddle
+            | R::SplineSheetOffCarrier
+            | R::JunctionWhich
+            | R::JunctionBoundaryAtEnd
+            | R::JunctionBoundarySplit
+            | R::JunctionBoundaryClear
+            | R::JunctionCornerVertex
+            | R::JunctionCorner
+            | R::JunctionCornerStraight
+            | R::JunctionOnRim
+            | R::JunctionSide
+            | R::JunctionReach
+            | R::JunctionRimReach
+            | R::JunctionWindowsApart
+            | R::ConeRootNappe => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -600,7 +680,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(match read {
             R::PlaneSide | R::EndOnPartner => Coincide::VertexOnCurvedFace.subject(),
             R::InBisector => Coincide::EdgeOnCurvedFace.subject(),
-            _ => return None,
+            R::CrossingsApart => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -624,7 +704,12 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::HeldCarrierDatum => {
                 "whether a face lies on the carrier of a face its pierce point's vertex bounds"
             }
-            _ => return None,
+            R::NodeCapLine
+            | R::NodeEdgeSector
+            | R::NodeRimWedge
+            | R::GermLine
+            | R::HeldPierceCurved
+            | R::PierceApexPlane => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -645,7 +730,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::PassStraddle
             | R::PassBend
             | R::PassBendStraddle => BooleanDecision::RiderPass.subject(),
-            _ => return None,
+            R::ClosePoleSide | R::RiderWallSideStraddle | R::RiderWallBendAcrossStraddle => {
+                return None;
+            }
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -655,21 +742,37 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Wall | R::CutOnRay | R::DividerSection | R::RunsIntoBend => {
                 Coincide::Sectors.subject()
             }
-            _ => return None,
+            R::EntersRise
+            | R::LumpSenses
+            | R::JunctionSite
+            | R::JunctionBoundRidesRim
+            | R::BoundSideOfLocus
+            | R::GermTiePlane
+            | R::CrescentAcross
+            | R::Crescent
+            | R::RunAhead
+            | R::BoundsParallel
+            | R::EdgesCollinear => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::sector_shape::ApexSectorRead as R;
         return Some(match read {
             R::Within => Coincide::Sectors.subject(),
-            _ => return None,
+            R::Tilt
+            | R::TiltStraddle
+            | R::Window
+            | R::WindowStraddle
+            | R::PartnerTilt
+            | R::PartnerTiltStraddle
+            | R::WithinStraddle => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::boolean::insert::InsertRead as R;
         return Some(match read {
             R::MovedRay => Coincide::Sectors.subject(),
-            _ => return None,
+            R::BesideFlush | R::SharedCutOrder => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -678,7 +781,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Side | R::Nappe | R::Coaxial | R::OneCone | R::Meet | R::BoundsAlong => {
                 Coincide::Sectors.subject()
             }
-            _ => return None,
+            R::Parallel | R::ShareApex | R::PlaneNormal => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -686,7 +789,20 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(match read {
             R::ApexCoaxial => Coincide::Sectors.subject(),
             R::PlaneNormal => geom_core::DIRECTION_LENGTH_SUBJECT,
-            _ => return None,
+            R::FootSpeed
+            | R::Chord
+            | R::FootTravel
+            | R::LineTravel
+            | R::Nearest
+            | R::OnRuling
+            | R::ConeApexPlane
+            | R::FootHeading
+            | R::FootAhead
+            | R::EdgeHeading
+            | R::Facing
+            | R::SeamGermSide
+            | R::SeamGermOnPlane
+            | R::RunCornerOnChord => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -815,7 +931,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::WedgeAfterLeaving | R::WedgeBeforeArriving | R::WedgeTurn | R::WedgeStraight => {
                 BooleanDecision::LineWedges.subject()
             }
-            _ => return None,
+            R::BackstopGap | R::BackstopContainment => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -859,7 +975,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether a point stands clear of the locus where a face's carrier has no one \
              nearest point: a cylinder's axis, a sphere's centre, or a cone's apex plane"
             }
-            _ => return None,
+            R::OnSpline => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -869,7 +985,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether a face's boundary edge stands clear of the ball that holds a \
              crossing's run to its edge's end"
             }
-            _ => return None,
+            R::BallInReach => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -878,7 +994,21 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::DiscCarrier | R::ArcEndVertex | R::CurvedCarrier => {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
-            _ => return None,
+            R::Vertex
+            | R::EdgeLength
+            | R::Edge
+            | R::EdgeSide
+            | R::EdgeAdvance
+            | R::ArcSpan
+            | R::ArcStraddle
+            | R::SpiricEnd
+            | R::SpiricClear
+            | R::SpiricOn
+            | R::SpiricLeaf
+            | R::SplineEnd
+            | R::SplineClear
+            | R::SplineOn
+            | R::SplineLeaf => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -896,7 +1026,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineClear
             | R::SplineOn
             | R::SplineLeaf => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
-            _ => return None,
+            R::Parallel | R::Corner => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -973,7 +1103,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineSide
             | R::SplineTurn
             | R::SplineAdvance => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
-            _ => return None,
+            R::Plane | R::Query => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

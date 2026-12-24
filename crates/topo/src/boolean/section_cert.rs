@@ -1649,11 +1649,11 @@ pub(super) fn of_pair_section<T: Decide>(
         Err(e) if let Some(predicate) = e.crossing_side_undecided() => {
             return Section::Unordered(predicate);
         }
-        Err(SectionError::Unordered { predicate }) => return Section::Unordered(predicate),
+        Err(&SectionError::Unordered { predicate }) => return Section::Unordered(predicate),
         Err(SectionError::Escalated(diag) | SectionError::ApexStandOff(diag)) => {
             return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
         }
-        Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),
+        Err(&SectionError::Pinched { predicate }) => return Section::Tangent(predicate),
         // A cone's aperture or seam guard decided `Zero` over the region:
         // a margin in the band's zero, which a tighter band may part.
         Err(SectionError::ConeAtTheBand { .. }) => {
@@ -1932,8 +1932,8 @@ pub(crate) fn certify_section_pair<T: Decide>(
 ) -> Result<Vec<Cleared>, Refusal> {
     let (parts, single) = match section {
         Section::Components { parts, single } => (parts, *single),
-        Section::Tangent(name) => return Err(Refusal::Tangent(name)),
-        Section::Unordered(name) => return Err(Refusal::Unordered(name)),
+        &Section::Tangent(name) => return Err(Refusal::Tangent(name)),
+        &Section::Unordered(name) => return Err(Refusal::Unordered(name)),
         // Two cones' touch at their common apex, a vertex both faces hold,
         // is that vertex pair's, whose contact is the pair's event there:
         // the vertex lanes read the touch's neighbourhood with their fan

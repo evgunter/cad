@@ -448,7 +448,7 @@ fn a_curved_edge_clears_the_span_only_past_its_reach() {
     );
     let (got, rows) = half_disc_read::<f64>(centre, radius, origin, (x, y));
     assert!(
-        got == Found::Refused && rows == [CensusRead::PierceCurveClear.key()],
+        got == Found::Refused && rows == [CensusRead::PierceCurveClear.erased()],
         "read {got:?}, refused by {rows:?}"
     );
 }

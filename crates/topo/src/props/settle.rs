@@ -479,12 +479,24 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                relation_step(enclosure, RelOp::Le, b, "t", band),
+                relation_step(
+                    enclosure,
+                    RelOp::Le,
+                    b,
+                    geom_core::test_support::StandIn::Reading.erased(),
+                    band
+                ),
                 le,
                 "{what}: ≤"
             );
             assert_eq!(
-                relation_step(enclosure, RelOp::Ge, b, "t", band),
+                relation_step(
+                    enclosure,
+                    RelOp::Ge,
+                    b,
+                    geom_core::test_support::StandIn::Reading.erased(),
+                    band
+                ),
                 ge,
                 "{what}: ≥"
             );
@@ -496,7 +508,15 @@ mod tests {
     #[test]
     fn a_containment_reads_both_ends() {
         let band = band();
-        let read = |lo, hi| contains_step(e(lo, hi), 1.0, 2.0, "t", band);
+        let read = |lo, hi| {
+            contains_step(
+                e(lo, hi),
+                1.0,
+                2.0,
+                geom_core::test_support::StandIn::Reading.erased(),
+                band,
+            )
+        };
         assert_eq!(read(1.2, 1.8), Step::Settled(true), "inside");
         assert_eq!(read(2.2, 2.4), Step::Settled(false), "above");
         assert_eq!(read(0.2, 0.4), Step::Settled(false), "below");
@@ -508,7 +528,13 @@ mod tests {
     #[test]
     fn a_poisoned_enclosure_is_no_answer() {
         assert!(matches!(
-            relation_step(e(f64::NAN, f64::NAN), RelOp::Le, 1.0, "t", band()),
+            relation_step(
+                e(f64::NAN, f64::NAN),
+                RelOp::Le,
+                1.0,
+                geom_core::test_support::StandIn::Reading.erased(),
+                band()
+            ),
             Step::Poisoned(_)
         ));
     }

@@ -221,7 +221,7 @@ fn rim_refusal<V: core::fmt::Debug>(
             Err(PropsError::SphereLoop { what })
                 if *what == arc.key()
         ),
-        _ => refuses_as(r, rim.key()),
+        _ => refuses_as(r, rim),
     }
 }
 

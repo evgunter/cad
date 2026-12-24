@@ -8346,12 +8346,17 @@ mod corner_rows {
         // A crossing's reach, as the door hands it on.
         let reach = |along: f64| {
             let held = geom_core::test_support::enclosure((0.5, 0.5), along);
-            let (admitted, ()) =
-                decide_admit::<f64, ()>("offset_corner_reach_row", 0.5, &held, band, |_| Checked {
+            let (admitted, ()) = decide_admit::<f64, ()>(
+                geom_core::test_support::StandIn::Reading,
+                0.5,
+                &held,
+                band,
+                |_| Checked {
                     residual: geom_core::Margin::of(0.0),
                     witness: (),
-                })
-                .unwrap();
+                },
+            )
+            .unwrap();
             admitted.into_parts().1.along()
         };
         let pair = |gap: f64, along: f64| {

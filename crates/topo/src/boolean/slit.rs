@@ -2751,7 +2751,7 @@ mod torus_rows {
                 Err(crate::boolean::BooleanError::Escalated { diag, .. })
                     if geom_core::test_support::escalated(
                         diag,
-                        geom_brep::SectionLimbRead::HullValue.erased(),
+                        geom_brep::SectionLimbRead::HullValue,
                         (9.0e-9, band().escalate()),
                     )
             ),

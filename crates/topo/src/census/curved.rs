@@ -1843,7 +1843,8 @@ mod tests {
                 super::interiors_meeting(&body, a, b, band(), &mut errors)
             });
             assert!(errors.is_empty(), "no reading escalates: {errors:?}");
-            assert_eq!(curve_pair(&log), [], "the census's reading logged");
+            let logged = curve_pair(&log);
+            assert!(logged.is_empty(), "the census's reading logged {logged:?}");
             let (ra, rb) = (
                 super::read(&body, a, band(), &mut errors).unwrap(),
                 super::read(&body, b, band(), &mut errors).unwrap(),

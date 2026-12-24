@@ -1707,7 +1707,7 @@ geom_core::decisions! {
 
 /// What each of this layer's decisions decides, in words
 /// (`crate::decision::words` reads them).
-pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
+pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
     (
         EvalRead::DirectionNorm.erased(),
         geom_core::DIRECTION_LENGTH_SUBJECT,
@@ -2143,7 +2143,7 @@ fn kernel_loops_named(error: &profile::ProfileError) -> Vec<usize> {
 /// ([`profile::validate::PINNED_UNDER_GUIDANCE`]), each mark kept in its place
 /// among the verdicts that stay.
 fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded {
-    let pinned = |name: &str| profile::validate::PINNED_UNDER_GUIDANCE.contains(&name);
+    let pinned = |name: geom_core::Predicate| profile::validate::PINNED_UNDER_GUIDANCE.contains(&name);
     let kept_before = |k: usize| {
         all.verdicts[..k.min(all.verdicts.len())]
             .iter()

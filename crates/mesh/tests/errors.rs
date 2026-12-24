@@ -390,7 +390,7 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
         (
             R::Undecided {
                 ring,
-                cause: ChainSideUnread::InBand(cause),
+                cause: ChainSideUnread::InBand(cause.erased()),
             },
             "undecided",
             "within the tolerance band",
