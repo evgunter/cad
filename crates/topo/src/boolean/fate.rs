@@ -824,7 +824,6 @@ fn place<T: geom_brep::ScalarLanes>(
     aim: &Aim<T>,
     band: Band,
 ) -> Result<Option<Place>, CutError> {
-    // question-mark: which — the side a corner holds names which place answers.
     let Some(found) = places(body, at, root, divisions, aim, band)? else {
         return Ok(None);
     };

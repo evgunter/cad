@@ -2672,10 +2672,14 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
             1 => read(a, &b1).map(|h| h == Holds::In),
             2 => read(b, &a0).map(|h| h == Holds::In),
             3 => read(b, &a1).map(|h| h == Holds::In),
-            _ => read(a, &b0).and_then(|first| {
+            _ => {
                 let along = |h| matches!(h, Holds::Along(_) | Holds::Over(_));
-                Ok(along(first) && along(read(a, &b1)?))
-            }),
+                match (read(a, &b0).map(along), read(a, &b1).map(along)) {
+                    (Ok(false), _) | (_, Ok(false)) => Ok(false),
+                    (Ok(true), both) | (both, Ok(true)) => both,
+                    (Err(first), Err(_)) => Err(first),
+                }
+            }
         };
         Rung::holds(held, (), BooleanError::refusal)
     });

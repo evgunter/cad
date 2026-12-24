@@ -1158,6 +1158,7 @@ fn walked_off<T: Decide<Value = T>>(
 ) -> Result<Departed<T>, DepartureRefusal> {
     let (zero, clear) = (band.zero_width().at::<T>(), band.escalate_width().at::<T>());
     let mut at = other;
+    let mut found = None;
     for _ in 0..WALKED_POINTS {
         let Some((dist, _)) = height(surface, carrier.eval(at)) else {
             return Err(DepartureRefusal::Unread);
@@ -1170,22 +1171,24 @@ fn walked_off<T: Decide<Value = T>>(
             };
             let most = most_the_other_way(surface, carrier, (end, at), side, band);
             if most.is_ok_and(|most| at_least(zero, most)) {
-                let stands = decide("curve_face_departure", Margin::of(dist), band)
-                    .map_err(DepartureRefusal::InBand)?;
-                if stands == Sign::Zero {
-                    return Err(DepartureRefusal::Unproved);
-                }
-                one_sided_run(surface, carrier, (end, at), side, band)?;
-                return Ok(Departed::Off {
-                    side,
-                    at,
-                    start: end,
-                });
+                found = Some((dist, side));
+                break;
             }
         }
         at = geom::mid_param(end, at);
     }
-    Err(DepartureRefusal::Cross(why))
+    let (dist, side) = found.ok_or(DepartureRefusal::Cross(why))?;
+    let stands =
+        decide("curve_face_departure", Margin::of(dist), band).map_err(DepartureRefusal::InBand)?;
+    if stands == Sign::Zero {
+        return Err(DepartureRefusal::Unproved);
+    }
+    one_sided_run(surface, carrier, (end, at), side, band)?;
+    Ok(Departed::Off {
+        side,
+        at,
+        start: end,
+    })
 }
 
 /// The points [`walked_off`] tries: the last is a millionth of the span
