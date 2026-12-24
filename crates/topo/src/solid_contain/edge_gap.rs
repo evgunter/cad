@@ -182,9 +182,11 @@ pub(super) enum Start {
     /// beyond every face), so the passage reads nothing.
     Behind,
     /// Its near end decided behind and its far end not: the ray may pass
-    /// the edge at its start, before anything it crosses, so it reads
-    /// nothing ([`RayFault::Graze`]). A mark along the passage could lie
-    /// behind the start and be dropped, or past where the count turns.
+    /// the edge at its start, before anything it crosses, or not at all, and
+    /// a narrower box may say which. So the ray ends unsettled
+    /// ([`RayFault::Unsettled`]) wherever it could meet the edge there. A
+    /// mark along the passage could lie behind the start and be dropped, or
+    /// past where the count turns.
     Straddles,
     /// Not decided behind at either end.
     Ahead,

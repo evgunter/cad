@@ -347,3 +347,58 @@ fn a_distance_is_passed_on_its_lower_bound_and_met_on_its_upper() {
         assert_eq!(read(lo, hi), want, "{lo} to {hi}");
     }
 }
+
+/// The unit brick, and the ray from `(x, 0, 1)`, a point of the line of its
+/// edge along `x`, back along that edge and into the brick, leaning off the
+/// edge so little that where the two come closest is enclosed some bands
+/// wide about the ray's start. At ε 1e-6 no lean does that and still crosses
+/// the brick's planes, and the start is only near the edge's line.
+fn from_the_edges_line(x: f64) -> Result<Option<Strict>, RayFault<PointInSolidError>> {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = band.zero();
+    let body = crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+    let sel = SolidFaces::of_body(&body).unwrap();
+    let geos: Vec<_> = sel
+        .faces()
+        .iter()
+        .map(|&f| (f, face_geo(&body, f, &sel.charts, band).unwrap()))
+        .collect();
+    let q = Point3::new(x, 0.0, 1.0);
+    let ball = selection_ball(&body, sel.faces(), q, band).unwrap();
+    let lean = (5e-17 / eps).max(50.0 * eps);
+    let d = UnitVec3::squared(Vec3::new(-1.0, lean, -lean));
+    if eps < 1e-7 {
+        let kept = 10.0 * eps;
+        let straddles =
+            crate::census::line_passes(&body, (q, d, ball.radius() * 2.0), |_, _, _| true)
+                .iter()
+                .any(|p| p.gap[0] < kept && p.along[0] < -kept && p.along[1] > kept);
+        assert!(straddles, "the edge's line is passed about the start");
+    }
+    cast_ray(&body, &geos, ball, d, band)
+}
+
+/// **An edge whose line the ray may pass at its start, two metres past the
+/// edge's end, costs the ray nothing**: it goes on into the brick, and reads
+/// its start outside. Red at ε 1e-9 and at the least ε where a straddling
+/// start is asked before the edge's ends.
+#[test]
+fn a_start_straddling_an_edges_line_past_its_end_still_reads_its_side() {
+    let read = from_the_edges_line(3.0);
+    assert!(matches!(read, Ok(Some(Strict::Out))), "{read:?}");
+}
+
+/// **A ray that may meet an edge at its own start ends unsettled**, since a
+/// narrower box may place the passage. Red at ε 1e-9 and at the least ε where
+/// it ends as a graze, which claims that no member reads a side.
+#[test]
+fn a_start_straddling_an_edge_it_may_meet_ends_the_ray_unsettled() {
+    let read = from_the_edges_line(0.5);
+    let straddles = Band::linear(Tol::witness()).unwrap().zero() < 1e-7;
+    match read {
+        Err(RayFault::Unsettled) => {}
+        Err(_) if !straddles => {}
+        other => panic!("{other:?}"),
+    }
+}

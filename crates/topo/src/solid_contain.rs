@@ -2900,15 +2900,14 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         let faces = [pass.faces.0, pass.faces.1];
         let [lo, hi] = pass.along;
         let at = geom::mid_param(lo, hi);
-        match edge_gap::start(ray, (lo, hi), rows, band) {
-            edge_gap::Start::Behind => continue,
-            edge_gap::Start::Straddles => return Err(RayFault::Graze),
-            edge_gap::Start::Ahead => {}
+        let start = edge_gap::start(ray, (lo, hi), rows, band);
+        if start == edge_gap::Start::Behind {
+            continue;
         }
         // Where the lines come closest, against each end of the edge:
         // inside it, past it (the edge's nearest point to the ray is that
         // end, its vertex read above), or in band of it.
-        let mut inside = true;
+        let (mut inside, mut past) = (true, false);
         for [lo, hi] in pass.reach {
             let near = one_sided(
                 rows.edge_span(),
@@ -2926,16 +2925,23 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
                 band,
                 "neither inside nor past the end is marked, on both readings",
             );
-            if far.shows() != Some(Sign::Negative) {
+            past = far.shows() == Some(Sign::Negative);
+            if !past {
                 let mut wanting = Wanting::default();
                 wanting.note(&near);
                 wanting.note(&far);
                 let _ = wanting.rests();
-                meets.mark(faces, at, Mark::Graze);
             }
             break;
         }
+        if past {
+            continue;
+        }
+        if start == edge_gap::Start::Straddles {
+            return Err(RayFault::Unsettled);
+        }
         if !inside {
+            meets.mark(faces, at, Mark::Graze);
             continue;
         }
         let gap = gap.map_err(|diag| edge_gap::set_aside(pass.faces.0, diag))?;

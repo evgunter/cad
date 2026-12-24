@@ -88,7 +88,7 @@ enum Folded<T> {
     Nothing,
     /// Read nowhere: a graze marked at each of these advances.
     Grazes(Vec<T>),
-    /// Passed perhaps at the ray's start, which reads nothing
+    /// Passed perhaps at the ray's start, which settles nothing
     /// ([`Start::Straddles`]).
     AtStart,
     /// A passage whose gap nothing placed: the ray is set aside.
@@ -256,7 +256,7 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
             }
             let (at, (lo, hi), gap) = match fold(&found, ray, band, rows) {
                 Folded::Nothing => continue,
-                Folded::AtStart => return Err(RayFault::Graze),
+                Folded::AtStart => return Err(RayFault::Unsettled),
                 Folded::Grazes(at) => {
                     for s in at {
                         meets.mark(faces, s, Mark::Graze);
