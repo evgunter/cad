@@ -1595,7 +1595,7 @@ mod tests {
         }
     }
 
-    /// A circle of radius ½ over the flat wall that goes over the side
+    /// A circle of radius ¾ over the flat wall that goes over the side
     /// `v = high` beside a corner by `rise`, its top `beside` from the
     /// corner; the wall's four corners by its two reflections.
     struct Dip {
@@ -1605,7 +1605,7 @@ mod tests {
     }
 
     impl Dip {
-        const RADIUS: f64 = 0.5;
+        const RADIUS: f64 = 0.75;
 
         fn cylinder(&self) -> geom::Surface<f64> {
             let [x, y] = self.place([self.beside, 1.0 + self.rise - Self::RADIUS]);
@@ -1709,7 +1709,7 @@ mod tests {
     }
 
     /// **A step that bends far off its own cubic is followed in shorter
-    /// ones**: half the way round the circle, over a side and back, its
+    /// ones**: most of a radius each way over a side and back, its
     /// exit found among all three of the circle's crossings, and refused
     /// where it is missing.
     ///
@@ -1753,6 +1753,58 @@ mod tests {
             past[0] = dip.place([dip.place(exit)[0] - 1e-12, 0.0])[0];
             let step = (past, dip.at(0.0));
             assert_eq!(matched(on, step, &[exit], &[false]), Some(0));
+        }
+    }
+
+    /// **A side the locus touches and turns back from ends no branch**, on
+    /// a step that touches it beside the corner and leaves by the
+    /// adjoining side. The boundary pass refuses the section there as a
+    /// graze of the touched side, so no touch reaches the match. Were one
+    /// listed, the match refuses and does not end there; were it not, the
+    /// exit is the side the locus leaves by.
+    ///
+    /// Red against: the first crossing met taken without asking whether
+    /// the locus leaves there.
+    #[test]
+    fn a_side_touched_within_the_step_ends_no_branch() {
+        use crate::ssi::boundary::ChartEnd;
+        let [flat, _] = walls(0.0, 0.0);
+        for flip in CORNERS {
+            let dip = Dip {
+                rise: 0.0,
+                beside: 6e-4,
+                flip,
+            };
+            let cylinder = dip.cylinder();
+            let on = (&cylinder, &flat);
+            let step = (dip.at(-1.2e-3), dip.at(9e-4));
+            let [touch, _, last] = dip.crossings();
+            assert_eq!(matched(on, step, &[touch, last], &[false; 2]), None);
+            assert_eq!(matched(on, step, &[last], &[false]), Some(0));
+
+            let domain = crate::ssi::SsiDomain {
+                center: geom_core::Point3::origin(),
+                half_extent: 4.0,
+                extent: 1.0,
+                floor_scale: 1.0,
+            };
+            let section =
+                crate::ssi::implicit_chart::ImplicitSection::of(&cylinder, &flat, domain, band())
+                    .unwrap();
+            let touched = if flip[1] {
+                ChartEnd::Low
+            } else {
+                ChartEnd::High
+            };
+            assert!(
+                matches!(
+                    section.pass(),
+                    Err(SsiError::BoundaryGraze { side: Some(side), .. })
+                        if side.fixed == crate::ssi::ChartAxis::V && side.end == touched
+                ),
+                "{flip:?}: {:?}",
+                section.pass().err()
+            );
         }
     }
 
