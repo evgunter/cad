@@ -232,13 +232,15 @@ pub(super) fn certified_edge<T: geom_core::CertifiedBounds>(e: &LoopEdge<T>) -> 
     geom_core::scalar_map::Reads::read_brackets(e)
 }
 
-/// A traversed carrier and its span read at `Interval` by their brackets,
-/// one read of the pair ([`geom_core::scalar_map::Reads::read_brackets`]).
+/// A traversed carrier and its span read at `Interval` by their brackets
+/// ([`geom_core::scalar_map::Reads::read_brackets`]), a spline's the ones
+/// its curve holds.
 pub(super) fn certified_traversed<T: geom_core::CertifiedBounds>(
     carrier: &Curve3<T>,
     span: (T, T),
 ) -> (Curve3<Interval>, (Interval, Interval)) {
-    geom_core::scalar_map::Reads::read_brackets(&(carrier.clone(), span))
+    use geom_core::scalar_map::Reads as _;
+    (carrier.read_brackets(), span.read_brackets())
 }
 
 /// A point carried by `−by`, as [`moved_by`] carries a face's geometry.

@@ -52,3 +52,12 @@ that is 5,034 windows at about 1.4 ms each, 7.0 s of the row's 17.5 s
 the whole curve's, so the window's reach would be looser where the speed
 varies. The table held on the net, at each scalar asked, serves both
 readers.
+
+## Two more readers in a boolean (2026-12-24)
+
+At `f64`, in the unit ball ∪ the rod with PR 9707 in: `curve_pair::walk`'s
+`Read::of` asks `span_speed_upper_bounds` 5 times for 2 curves
+(0.46 × 10⁹ instructions), and that PR's `contact::RowSpans::of` 44 times
+for 8 curves (4.0 × 10⁹). The second gains from a table on the net only
+once the net outlives the check that builds it:
+`work/sect/an-edge-on-a-loop-builds-its-clamped-view-again-at-every-certification.md`.

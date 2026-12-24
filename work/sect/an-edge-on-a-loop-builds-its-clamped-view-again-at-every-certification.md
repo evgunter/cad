@@ -1,0 +1,83 @@
+---
+id: an-edge-on-a-loop-builds-its-clamped-view-again-at-every-certification
+kind: issue
+title: An edge on a periodic cubic builds its clamped view again at every certification, and a reading made on the view with it
+status: open
+opened: 2026-12-24
+priority: P2
+cost: M
+---
+
+
+Found by the trace of `a-boolean-builds-one-spline-again-and-computes-its-meters-again`
+(2026-12-24, "Traced").
+
+## What
+
+An edge on a `geom::PeriodicNurbs3` stores the loop and an interval, and
+its checks read the loop's clamped view over that interval
+(`PeriodicNurbs3::clamped_view`: two knot insertions, or the base opening
+copied). The view is a curve of its own with cells of its own, and it is
+dropped with the check. Each certification builds it twice:
+
+- check 0, the session box: `session_box::edge_in_box` through
+  `Curve3::cover_over`;
+- `certify::ReadSpec::of`, for every check after it.
+
+An edge is certified again by the door that mints it, by its restatement,
+by the vertex fusion's rebase, by the graft and by the gate. So ball ∪ rod
+builds 100 views for its 8 pairs of loop and span (58 through
+`Curve3::clamped_net`, 42 in covers), 0.60 × 10⁹ of its 31.4 × 10⁹
+main-thread instructions. Ball ∖ stub: 100 views, 0.69 × 10⁹ of 23.8.
+
+**What is read on a view goes with it.** On main that is little. With
+PR 9707 in, the contact reader takes the view's speed span by span
+(`contact::RowSpans::of` → `NurbsCurve3::span_speed_upper_bounds`), once a
+certification: 44 passes for 8 views, 4.01 × 10⁹ on ball ∪ rod and
+2.24 × 10⁹ on ball ∖ stub. That is 13 % and 9 % of the operation, and
+about five sixths of it repeats.
+
+| door (ball ∪ rod, PR 9707 in) | passes | distinct views |
+|---|---|---|
+| `mef_chords`, a chord minted | 14 | 8 |
+| `join_vertices_onto`, the fused edges rebased | 8 | 4 |
+| `restate_edge`, an edge described on the partner's face | 8 | 4 |
+| `graft_door` | 4 | 4 |
+| the gate's re-validation (`validate.rs`) | 4 | 4 |
+| `edge_wedge::fold_of` | 4 | 4 |
+| `mekr_cycles`, a ring joined | 2 | 2 |
+
+Two more readers of span speeds hold no table: `ring_path::spline_crossings`
+through `curve_pair::walk::Read::of` (5 passes, 2 distinct, 0.46 × 10⁹)
+and the ones of
+`work/tesslane/a-nets-speed-table-is-rebuilt-on-every-ask.md`.
+
+## The choice
+
+Two parts, and the second alone buys nothing here: the span speeds have to
+be held on a curve, and that curve has to outlive the check.
+
+The span speeds held on the net, as `accel_spans` is, is the tesslane
+row's. For the view:
+
+1. **The loop holds its views**, keyed by the span's two ends, bit for
+   bit. True by construction (a view is a function of the loop and the
+   span) and every reader gains, check 0 included. But a stored loop then
+   keeps a view of about 500 points for every span ever asked, and nothing
+   trims it; `NurbsCurve3::with_span_memo` leaves the same kind of table
+   to one question's edge for that reason. It would have to take the
+   edge readers alone and not a window of a walk.
+2. **The edge holds its view** beside its certificate, and a door that
+   keeps the loop and the span hands it on, as the locus certificate is
+   handed on (`certificate-over-a-span`). It is dropped with the edge. The
+   hand-over has to be checked where it is taken (one loop by its `Arc`,
+   one span by its bits), since an `EdgeCurveSpec`'s fields are public and
+   a view carried in one would be a caller's word.
+3. **The readers read the loop.** The contact reader needs span speeds and
+   span rows, and the loop's own nets have both on every knot span but the
+   two that the interval's ends cut, where the whole span's bound is
+   looser. No view is held. It changes what is read, so it is a change of
+   bound and not only of cost.
+
+Whichever is taken, check 0 and `ReadSpec::of` can share one view inside
+one certification: about half of the 0.60 × 10⁹.

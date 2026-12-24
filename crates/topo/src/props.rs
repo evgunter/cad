@@ -8102,8 +8102,8 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// read with it — `quad_lane::certified_edge` (`wiring_rows` pins the
     /// pointer).
     lift_edge: fn(&LoopEdge<T>) -> LoopEdge<Interval>,
-    /// A traversed carrier and its span read the same way, by one read of
-    /// the pair — `quad_lane::certified_traversed` (`wiring_rows` pins the
+    /// A traversed carrier and its span read the same way —
+    /// `quad_lane::certified_traversed` (`wiring_rows` pins the
     /// pointer).
     lift_traversed: fn(&geom::Curve3<T>, (T, T)) -> (geom::Curve3<Interval>, (Interval, Interval)),
     /// The side a cylinder or sphere face's loops encode where no
