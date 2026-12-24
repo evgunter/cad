@@ -7012,6 +7012,38 @@ pub(crate) struct PointTies<T: Real> {
     meetings: BTreeMap<EdgeKey, Vec<(usize, T)>>,
 }
 
+/// **The classes of vertices the question reads as one**, each of two or
+/// more: those of one solid on one point key, joined by the vertex pairs
+/// `recorded`, and so by every chain of them. The one home of that rule: the
+/// question's names ([`PointTies::of_tied`]) and the ties tier 3′ keeps
+/// across vertices (`tied_vertex::ties_across`) both ask it.
+pub(crate) fn vertex_classes<T: Real>(
+    body: &Body<T>,
+    recorded: &[[VertexKey; 2]],
+) -> Vec<BTreeSet<VertexKey>> {
+    let mut on: BTreeMap<(crate::SolidKey, crate::PointKey), Vec<VertexKey>> = BTreeMap::new();
+    for (v, vertex) in body.vertices() {
+        if let Some(s) = crate::census::census_entity_solid(body, EntityId::Vertex(v)) {
+            on.entry((s, vertex.point)).or_default().push(v);
+        }
+    }
+    let mut classes: Vec<BTreeSet<VertexKey>> = on
+        .into_values()
+        .filter(|vs| vs.len() > 1)
+        .map(|vs| vs.into_iter().collect())
+        .collect();
+    for pair in recorded {
+        let (meets, mut rest): (Vec<_>, Vec<_>) = classes
+            .into_iter()
+            .partition(|c| pair.iter().any(|v| c.contains(v)));
+        let mut joined: BTreeSet<VertexKey> = pair.iter().copied().collect();
+        joined.extend(meets.into_iter().flatten());
+        rest.push(joined);
+        classes = rest;
+    }
+    classes
+}
+
 impl<T: Real> Default for PointTies<T> {
     fn default() -> Self {
         Self {
@@ -7035,27 +7067,7 @@ impl<T: Real> PointTies<T> {
     /// The point-key classes joined by the vertex ties `records` keeps,
     /// and its edge ties ([`crate::Tier3Facts`]'s record ties).
     pub(crate) fn of_tied(body: &Body<T>, records: &crate::rest_facts::RecordTies<T>) -> Self {
-        let mut on: BTreeMap<(crate::SolidKey, crate::PointKey), Vec<VertexKey>> = BTreeMap::new();
-        for (v, vertex) in body.vertices() {
-            if let Some(s) = crate::census::census_entity_solid(body, EntityId::Vertex(v)) {
-                on.entry((s, vertex.point)).or_default().push(v);
-            }
-        }
-        let mut classes: Vec<BTreeSet<VertexKey>> = on
-            .into_values()
-            .filter(|vs| vs.len() > 1)
-            .map(|vs| vs.into_iter().collect())
-            .collect();
-        for pair in &records.vertices {
-            let (meets, mut rest): (Vec<_>, Vec<_>) = classes
-                .into_iter()
-                .partition(|c| pair.iter().any(|v| c.contains(v)));
-            let mut joined: BTreeSet<VertexKey> = pair.iter().copied().collect();
-            joined.extend(meets.into_iter().flatten());
-            rest.push(joined);
-            classes = rest;
-        }
-        let vertices = classes
+        let vertices = vertex_classes(body, &records.vertices)
             .into_iter()
             .filter_map(|c| Some((c.first().copied()?, c)))
             .flat_map(|(least, c)| c.into_iter().map(move |v| (v, least)))
