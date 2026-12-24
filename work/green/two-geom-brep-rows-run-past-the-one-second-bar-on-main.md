@@ -2,8 +2,9 @@
 id: two-geom-brep-rows-run-past-the-one-second-bar-on-main
 kind: issue
 title: Main red: two geom-brep rows run at 1.4 and 2.6 s in the fast set, unlisted, and red every PR that runs the crate
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P1
 cost: E
 ---
@@ -21,3 +22,8 @@ Both landed on 2026-12-23, and neither is in `.config/nextest.toml`.
 ## Owed
 
 Each is made faster, or gets its slow-set line with its time.
+
+## Closed, 2026-12-24
+
+Both are on the slow list of `.config/nextest.toml` on main, with their times
+(1.56 s and 2.92 s).
