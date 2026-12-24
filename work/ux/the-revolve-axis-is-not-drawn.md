@@ -2,11 +2,11 @@
 id: the-revolve-axis-is-not-drawn
 kind: issue
 title: a revolve's axis is only numbers in Properties - not drawn, not pickable, and not re-pointable at a datum once made
-status: parked
+status: dispatched
 opened: 2026-12-10
 priority: P1
 cost: H
-blocked_on: [a-revolves-axis-line-holds-a-point2-and-a-direction2]
+branch: ux/axis-pick
 refs: [a-profile-cannot-be-re-seated-on-a-datum]
 ---
 
