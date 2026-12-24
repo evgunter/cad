@@ -38,7 +38,8 @@ walls as one carrier and steps past each stop, some of them unsoundly.
 With every one of them stepped past, all ten poses (three lofts cut in z,
 in y and by a notch, and one order swapped) unite to the loft's volume,
 area, faces, edges and vertices, so these are all the stops of those
-poses. Other tolerances and halves that don't match were not run:
+poses at that tolerance. At 1e-9 all ten unite too, and at 1e-12 seven:
+the other three meet 14. Halves that don't match were not run:
 
 1. **An edge against the partner's untrimmed wall.** An edge of one half
    that bounds the wall, a cap rim or a corner seam, lies along the other
@@ -99,17 +100,21 @@ poses. Other tolerances and halves that don't match were not run:
     charts, and the pair's boundary pass resolves no section that runs
     along a side unless that row is handed to it (`ssi_pair_boundary`).
     The guard speaks after the body is built and gated.
+14. **At 1e-12 alone, a face about a shared line**
+    (`LineMaterialUnread`, `LineUnread::Contradicted`): the round barrel
+    cut in y and by the notch, and the twist by the notch. An edge reads
+    on one side of the partner's face along its extent and on the other
+    at its point. Not looked into; the prototype's own steps may cause it.
 
 2 and 3 are answered, 4 and 5 from the glue's record, and 6, 7 and 9:
-`sectors::one_run`, `join::ends_facing`, and `spline_region::none_within`, by
-which a spline face with no point near a point says nothing about it. 1 and 8
-rest on one reading of two spline faces as one surface, by the distance
-between their nets (`crates/topo/README.md`;
+`sectors::one_run`, `join::ends_facing`, and `spline_region::none_within`,
+by which a spline face with no point near a point says nothing about it. 11
+is answered by `edge_join::class_beside_a_spline`. 1 and 8 rest on one
+reading of two spline faces as one surface, by the distance between their
+nets (`crates/topo/README.md`;
 `work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). 10
-looks answerable by showing that the merge dissolves the edge, and 11 by the
-chart reading that edge descriptions use (`pcurves::seam_reading`), which
-reads all the seams' vertices as crossings. 12 and 13 have no answer yet. All
-of 4 and on are met only once 1 is answered.
+looks answerable by showing that the merge dissolves the edge. 12, 13 and 14
+have no answer yet. All of 4 and on are met only once 1 is answered.
 
 ## Done when
 
