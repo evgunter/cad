@@ -588,6 +588,7 @@ fn too_wide(e: &BlendError) -> Option<Vec<Indeterminate>> {
 /// it cannot decide, and that part stands down, named with the enclosures
 /// read. Any part it builds is held to the same closed form.
 fn each_part_at_interval(verb: Verb) {
+    let mut said = Vec::new();
     for part in parts() {
         let source = body::<Interval>(&part.profile);
         let rims: Vec<EdgeKey> = part
@@ -604,10 +605,13 @@ fn each_part_at_interval(verb: Verb) {
                 &format!("{}, {verb:?} at Interval, eps {}", part.name, tol().eps()),
                 &format!("that its rims blend in one call: enclosures too wide, {read:?}"),
             );
+            said.push(format!("DOWN {} {read:?}", part.name));
             continue;
         }
         builds::<Interval>(&part, &part.corners, verb, 0.04);
+        said.push(format!("BUILT {}", part.name));
     }
+    panic!("SAID {verb:?}\n{}", said.join("\n"));
 }
 
 #[test]
