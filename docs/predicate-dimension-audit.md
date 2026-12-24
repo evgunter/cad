@@ -2824,7 +2824,8 @@ Flagged, NOT fixed here (dispositions):
 
   **Carried as `k_stats::unlogged("F64", ..)`**. Not a `decide_flagged`
   site; `LEDGER_FLAGGED_SITES` does not move. Rows: `topo`
-  `census::own_pairs_rows::the_gates_log_is_one_at_every_scalar` and
+  `census::own_pairs_rows::the_gates_log_is_one_at_f64_and_interval`, its
+  twin at `Sym`, and
   `editor-core/tests/onehome_switch_parity_interval.rs`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by

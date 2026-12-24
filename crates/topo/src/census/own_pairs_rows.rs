@@ -176,13 +176,17 @@ fn logged<T: AtRestPolicy + Decide>(copies: usize) -> String {
 /// (`editor_core`'s `resolve/vdiff.rs`). Red where the own pairs are
 /// read on the log.
 #[test]
-fn the_gates_log_is_one_at_every_scalar() {
-    let point = logged::<f64>(2);
-    assert_eq!(point, logged::<Interval>(2), "plain Interval parts");
+fn the_gates_log_is_one_at_f64_and_interval() {
+    assert_eq!(logged::<f64>(2), logged::<Interval>(2));
+}
+
+/// [`the_gates_log_is_one_at_f64_and_interval`], at the symbolic scalar.
+#[test]
+fn the_gates_log_is_one_at_f64_and_sym() {
     let budget = SymBudget {
         max_terms: 64,
         max_degree: 8,
     };
     let (sym, _) = geom_core::sym::with_session(budget, || logged::<Sym<Interval>>(2));
-    assert_eq!(point, sym, "Sym<Interval> parts");
+    assert_eq!(logged::<f64>(2), sym);
 }
