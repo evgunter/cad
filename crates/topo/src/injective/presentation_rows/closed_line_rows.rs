@@ -320,13 +320,15 @@ fn an_arc_leaving_the_rims_vertex_across_it_is_not_read() {
 }
 
 /// **An arc whose bend off the rim is not decided is not read**: one on the
-/// rim itself, and one whose bend is an enclosure holding zero. No smaller
+/// rim itself, and one whose bend is an enclosure holding zero, though it is
+/// tied to the rim on the face's side. No smaller
 /// cell decides it, so it is refused at once. Red if order
 /// two admits a bend that is not decided onto the face.
 #[test]
 fn an_arc_whose_bend_off_the_rim_is_undecided_is_not_read() {
     let [_, before] = halves(0.75, 0.0);
-    let slack = Interval::from_bounds(-1e-12, 1e-12);
+    // Its middle is onto the face, where the fixture puts its tie.
+    let slack = Interval::from_bounds(-1e-12, 3e-12);
     for (what, c) in [("on the rim", iv0(0.0)), ("either side of it", slack)] {
         let after = Arm {
             v: [c, -c, iv0(0.0)],

@@ -9559,7 +9559,8 @@ fn chart_without<'a>(
 /// vertex, so their longitudes are whole turns apart; more than half a turn
 /// apart, they are a turn or more, and the parallel's edge is all of it, with
 /// one tangent where it closes. The half turn only tells no turn from one or
-/// more, so it concedes nothing. [`Iso::full`] is not asked: it is read
+/// more, so it concedes nothing; and a ruling, whose two ends at one vertex
+/// are one height, is told by it too. [`Iso::full`] is not asked: it is read
 /// off a row whose moving channel is stated as an angle, and a rim a cut has
 /// made anew may store its longitude as a plain linear channel, its far end a
 /// rounding short of the turn. What that rounding leaves out lies at the
@@ -9583,7 +9584,7 @@ fn closed_line_at(
         closed(r)
             && u.iso.zip(u.image).is_some_and(|(iso, [p, q])| {
                 let run = (iso.moving(q) - iso.moving(p)).abs();
-                iso.held == Axis::V && certified_lo(run) > 0.5 * TURN
+                certified_lo(run) > 0.5 * TURN
             })
     };
     let &e = walls
