@@ -14,13 +14,13 @@ back (MINOR 1), a tolerance lever that cannot work (MINOR 2), the lean term
 `crates/geom-brep/src/section_circle.rs:136-143`, `:154-162`. DEMONSTRATED, sure.
 
 `path_sweep` of tube 0.25: a quarter turn on ring 1, then 0.5 rad on ring
-1+d to the same side.
+1+d to the same side, for d = 1e-9, 1e-8, … 1e-3.
 
 | ε | d that finishes natively and refuses on import | the file's miss as read |
 |---|---|---|
 | 1e-9 | 1e-7 | 1.39e-9 m |
 | 1e-12 | 1e-9, 1e-7, 1e-6, 1e-5, 1e-4 | 1.39e-7 down to 1.39e-12 m |
-| 1e-6 | none tried | |
+| 1e-6 | none of the seven | |
 
 At 1e-9, d = 1e-6, 1e-4 and 1e-3 come back. At 1e-12, d = 1e-3 does. The
 other d tried at those two ε are refused by the sweep itself.
