@@ -36,3 +36,7 @@ The tilted cut with a pocket pins 18/33/13 (certified, parted, out of budget) an
 PR 10501, frozen at 01346653df, dual, a concurrent pair (sessions session_01FZy7wpwL8kR4j2Xzq75Tsh and session_01FZy7wojQW4wwJKYp41VZzN). The draw is on `analysis/opus-first/attempts-1224`. The reason for the tier: it sets the shape that about 70 more sites follow, and it changes when the reader door calls a refusal final. Six sites moved; the lane goes on with part 2.
 
 Two helpers named `asked` now exist, one here in `k_stats` and one private in the pose router (PR 10567). One goes when both have landed.
+
+## 2026-12-24 11:54 UTC — one-sided's review: two lost readings
+
+NOT-MERGEABLE-AS-IS, two MAJORs, both demonstrated and both taken. (1) A walk that spends its budget on undecided pieces leaves none of them, and one box records as its witness does while a member answers otherwise. (2) A ray that stops at a mark leaves only the last cluster's missing orders. The class is a budget exit that drops what it halved on: the lane sweeps the files it touched, and the fix is asked for in `bisect`, so that an exit cannot drop it. The door is renamed, since `geom_core::sym` has an `aside` already. I read the fix pass myself. On-demand sums clusters too, and is told.
