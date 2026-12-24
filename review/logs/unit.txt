@@ -1,0 +1,36 @@
+P1 clean net, piece [0,.25]: ResidualExceeded { check: SurfaceResidual { surface: SurfaceKey(1v1) }, sample: 1, margin: MarginDiag(Value(2.0926841393098528e-7, None, ZeroWord(0))) }
+P1 same net leaving the plane past .7, piece [0,.25]: ResidualExceeded { check: SurfaceResidual { surface: SurfaceKey(1v1) }, sample: 1, margin: MarginDiag(Value(2.0926841393098528e-7, None, ZeroWord(0))) }
+P1 that net cut to [0,.25]: ResidualExceeded { check: SurfaceResidual { surface: SurfaceKey(1v1) }, sample: 1, margin: MarginDiag(Value(2.0926841393098528e-7, None, ZeroWord(0))) }
+P2 spiric offset 0.0: twice same bits true ; same_content true
+P2 spiric offset -0.0: twice same bits false ; same_content true
+P2 spiric offset 0.3: twice same bits true ; same_content true
+P2 line: twice same bits true
+P2 line: at Interval twice same true ; run back of lift is lift of run back false
+P2 circle: twice same bits true
+P2 circle: at Interval twice same true ; run back of lift is lift of run back false
+P2 net: twice same bits true
+P2 net: at Interval twice same true ; run back of lift is lift of run back true
+P2 0-[0.1,0.3] = [-0.3,-0.1] exact true
+P2 0-[0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001,0.3333333333333333] = [-0.3333333333333333,-0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001] exact true
+P2 0-[-0.7,0.123456789] = [-0.123456789,0.7] exact true
+P4 components 2
+base 0 1 window 0 2 period 1
+P4 ulp below the opening: (covers, has a view) = (false, false)
+P4 at it: (covers, has a view) = (true, true)
+P4 whole: (covers, has a view) = (true, true)
+P4 whole, an ulp more: (covers, has a view) = (true, false)
+P4 across: (covers, has a view) = (true, true)
+P4 to window end: (covers, has a view) = (true, true)
+P4 an ulp past the window: (covers, has a view) = (false, true)
+P4 1.4 turns: (covers, has a view) = (true, false)
+P4 two turns: (covers, has a view) = (true, false)
+P4 third turn: (covers, has a view) = (false, true)
+P4 reversed ends: (covers, has a view) = (true, false)
+P4 nan: (covers, has a view) = (false, false)
+P4 view past the turn stands off the opening by 4.585973723508303e-16
+P5 same cylinder, frame moved along its axis: covers false
+P5 swapped true twice false
+P6 component 0 kind Nurbs closed false knots Some(717) covers a cone edge: false
+P6   1 chords: whole net 0.358s, cut nets 0.334s
+P6   2 chords: whole net 0.250s, cut nets 0.242s
+P6   4 chords: whole net 0.398s, cut nets 0.254s

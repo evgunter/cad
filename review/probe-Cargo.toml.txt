@@ -1,0 +1,21 @@
+[package]
+name = "probe"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[features]
+pins = ["geom-brep/read-pins-testing"]
+[dependencies]
+geom = { path = "/home/user/cad/crates/geom" }
+geom-core = { path = "/home/user/cad/crates/geom-core", features=["test-support"] }
+geom-brep = { path = "/home/user/cad/crates/geom-brep", features=["test-support"] }
+topo = { path = "/home/user/cad/crates/topo", features=["test-support"] }
+sweep = { path = "/home/user/cad/crates/sweep", features=["test-support"] }
+profile = { path = "/home/user/cad/crates/profile", features=["test-support"] }
+mesh = { path = "/home/user/cad/crates/mesh" }
+step-export = { path = "/home/user/cad/crates/step-export" }
+step-import = { path = "/home/user/cad/crates/step-import" }
+slotmap = "1"
+
+[profile.release]
+debug-assertions = true

@@ -5,3 +5,38 @@
 1 ball0.893xtorus1.186/0.345 A-B | faces 2 edges 2 {"Circle": 1, "Periodic": 1} vol 2.5425356 pad 3.5e-10 mesh 2.5345 step ERR IMP Topology { id: 2092, what: "internal: a built carrier that does not reverse" }
 1 ball0.893xtorus1.186/0.345 B-A | faces 3 edges 9 {"Circle": 6, "Periodic": 3} vol 2.3439878 pad 3.9e-10
 1 ball0.893xtorus1.186/0.345 (A-B)u(AnB) | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(9v1), face: FaceKey(1v5), face_of: B, why: Tangency }
+1 ball0.893xtorus1.186/0.345 (AnB)u(A-B) | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(10v1), face: FaceKey(2v1), face_of: B, why: Tangency }
+1 ball0.893xtorus1.186/0.345 (AuB)-B | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(4v5), face: FaceKey(4v1), face_of: B, why: Tangency }
+1 ball0.893xtorus1.186/0.345 (AuB)nA | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(4v5), face: FaceKey(2v1), face_of: B, why: Tangency }
+1 ball0.893xtorus1.186/0.345 (AuB)-box | faces 5 edges 11 {"Circle": 5, "Periodic": 2, "Spiric": 4} vol 2.5759396 pad 6.6e-7 mesh 2.5682 step ERR EXP UnsupportedCurve { edge: EdgeKey(20v3), kind: "spiric: export tolerance not met" }
+1 ball0.893xtorus1.186/0.345 (AuB)-rod0.365 | faces 4 edges 12 {"Circle": 6, "Line": 1, "Periodic": 5} vol 4.6333702 pad 4.5e-10 mesh 4.6213 step ERR IMP Topology { id: 4232, what: "a curved ADVANCED_FACE with more than one bound that is not a recognized periodic band — an interior ring on a curved patch (a promoted cu
+2 rod0.408xrod0.324 AuB | faces 7 edges 15 {"Circle": 5, "Ellipse": 1, "Line": 4, "Periodic": 5} vol 1.9091734 pad 5.7e-7 mesh 1.9013 step ERR IMP Topology { id: 67, what: "internal: a built carrier that does not reverse" }
+2 rod0.408xrod0.324 BuA | faces 7 edges 15 {"Circle": 5, "Ellipse": 1, "Line": 4, "Periodic": 5} vol 1.9091734 pad 5.7e-7
+2 rod0.408xrod0.324 AnB | faces 3 edges 3 {"Circle": 1, "Ellipse": 1, "Periodic": 1} vol 0.2581677 pad 5.7e-7 mesh 0.2576 step ERR IMP Topology { id: 1894, what: "internal: a built carrier that does not reverse" }
+2 rod0.408xrod0.324 BnA | faces 3 edges 3 {"Circle": 1, "Ellipse": 1, "Periodic": 1} vol 0.2581677 pad 5.7e-7
+2 rod0.408xrod0.324 A-B | faces 5 edges 9 {"Circle": 3, "Ellipse": 1, "Line": 2, "Periodic": 3} vol 0.8378106 pad 5.7e-7 mesh 0.8345 step ERR IMP Topology { id: 67, what: "internal: a built carrier that does not reverse" }
+2 rod0.408xrod0.324 B-A | faces 5 edges 9 {"Circle": 3, "Ellipse": 1, "Line": 2, "Periodic": 3} vol 0.8131951 pad 5.7e-7
+2 rod0.408xrod0.324 (A-B)u(AnB) | REFUSED PointSplitCarrierUnsupported { operand: B, edge: EdgeKey(20v1) }
+2 rod0.408xrod0.324 (AnB)u(A-B) | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(20v1), face: FaceKey(1v3), face_of: B, why: Tangency }
+2 rod0.408xrod0.324 (AuB)-B | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(11v3), face: FaceKey(3v1), face_of: B, why: Tangency }
+2 rod0.408xrod0.324 (AuB)nA | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(11v3), face: FaceKey(3v1), face_of: B, why: Tangency }
+2 rod0.408xrod0.324 (AuB)-box | REFUSED ResultInvalid { findings: NotFinished { findings: [Pcurve { finding: Certify { half_edge: HalfEdgeKey(6v9), error: ImageMismatch { image: Projected, why: "the stored net'
+2 rod0.408xrod0.324 (AuB)-rod0.456 | faces 10 edges 24 {"Circle": 6, "Ellipse": 3, "Line": 4, "Periodic": 11} vol 1.2177013 pad 1.4e-7 mesh 1.2131 step ERR IMP Topology { id: 76, what: "internal: a built carrier that does not reverse" }
+3 rod0.698xtorus1.002/0.207 AuB | REFUSED CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Cylinder, other_face: FaceKey(3v1), other_kind: Torus }
+3 rod0.698xtorus1.002/0.207 BuA | REFUSED CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+3 rod0.698xtorus1.002/0.207 AnB | REFUSED CurvedPairUnsupported { op: Some(Intersect), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Cylinder, other_face: FaceKey(3v1), other_kind: Torus }
+3 rod0.698xtorus1.002/0.207 BnA | REFUSED CurvedPairUnsupported { op: Some(Intersect), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+3 rod0.698xtorus1.002/0.207 A-B | REFUSED CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Cylinder, other_face: FaceKey(3v1), other_kind: Torus }
+3 rod0.698xtorus1.002/0.207 B-A | REFUSED CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+4 ball0.985xcone1.045 AuB | faces 3 edges 4 {"Circle": 2, "Line": 1, "Periodic": 1} vol 4.9195286 pad 8.0e-9 mesh 4.9055 step ERR IMP Topology { id: 1261, what: "a curved ADVANCED_FACE with more than one bound that is not a recognized periodic band — an interior ring on a curved patch (a promoted cu
+4 ball0.985xcone1.045 BuA | faces 3 edges 4 {"Circle": 2, "Line": 1, "Periodic": 1} vol 4.9195286 pad 8.0e-9
+4 ball0.985xcone1.045 AnB | faces 2 edges 2 {"Line": 1, "Periodic": 1} vol 0.6059057 pad 8.0e-9 mesh 0.6027 step ERR IMP Adoption { id: 1243, attempts: [AdoptionAttempt { candidate: Intersection, refusal: DescriptionUncertified { edge: Keyed(EdgeKey(2v1)), error: ResidualExceeded { chec
+4 ball0.985xcone1.045 BnA | faces 2 edges 2 {"Line": 1, "Periodic": 1} vol 0.6059057 pad 8.0e-9
+4 ball0.985xcone1.045 A-B | faces 2 edges 3 {"Circle": 1, "Line": 1, "Periodic": 1} vol 3.3983695 pad 8.0e-9 mesh 3.3884 step ERR IMP Topology { id: 1261, what: "a curved ADVANCED_FACE with more than one bound that is not a recognized periodic band — an interior ring on a curved patch (a promoted cu
+4 ball0.985xcone1.045 B-A | faces 3 edges 3 {"Circle": 1, "Line": 1, "Periodic": 1} vol 0.9152534 pad 8.0e-9
+4 ball0.985xcone1.045 (A-B)u(AnB) | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(4v1), face: FaceKey(1v5), face_of: B, why: Tangency }
+4 ball0.985xcone1.045 (AnB)u(A-B) | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(3v1), face: FaceKey(2v1), face_of: B, why: Tangency }
+4 ball0.985xcone1.045 (AuB)-B | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(4v1), face: FaceKey(2v1), face_of: B, why: Tangency }
+4 ball0.985xcone1.045 (AuB)nA | REFUSED SplineCrossingUnsettled { operand: A, edge: EdgeKey(4v1), face: FaceKey(2v1), face_of: B, why: Tangency }
+4 ball0.985xcone1.045 (AuB)-box | faces 4 edges 5 {"Circle": 3, "Line": 1, "Periodic": 1} vol 2.9570211 pad 5.1e-6 mesh 2.9497 step ERR IMP Topology { id: 1302, what: "a curved ADVANCED_FACE with more than one bound that is not a recognized periodic band — an interior ring on a curved patch (a promoted cu
+4 ball0.985xcone1.045 (AuB)-rod0.229 | faces 5 edges 7 {"Circle": 3, "Ellipse": 1, "Line": 2, "Periodic": 1} vol 4.6072724 pad 1.0e-5 mesh 4.5960 step ERR IMP Topology { id: 1261, what: "a curved ADVANCED_FACE with more than one bound that is not a recognized periodic band — an interior ring on a curved patch (a promoted cu

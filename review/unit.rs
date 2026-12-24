@@ -48,7 +48,6 @@ fn main(){
   // P5 same surface stated differently
   let w2=cyl::<f64>(0.3,[0.1,0.,0.5],[0.,0.,1.]); println!("P5 same cylinder, frame moved along its axis: covers {}",cert.covers(c.carrier(),(b0,b1),[&w2,&s],band()));
   println!("P5 swapped {} twice {}",cert.covers(c.carrier(),(b0,b1),[&s,&w],band()),cert.covers(c.carrier(),(b0,b1),[&s,&s],band()));
-  let b2=Band::linear(Tol::new(1e-8).unwrap()).unwrap(); println!("P5 wider band {}",cert.covers(c.carrier(),(b0,b1),[&w,&s],b2));
 
   // P6: what a deriving edge on a cone costs, whole net and a span against its cut net
   { let k=Surface::Cone{frame:Frame::new(Point3::new(0.,0.,1.2),Vec3::unit_z(),Vec3::unit_x()),half_angle:geom::HalfAngle::fixture(0.5)};

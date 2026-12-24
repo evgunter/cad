@@ -1,0 +1,6 @@
+5 rod0.559xcone0.968 AuB time 14.98
+5 rod0.559xcone0.968 AuB | faces 5 edges 10 {"Circle": 3, "Ellipse": 2, "Line": 2, "Nurbs": 3} vol 3.6790351 pad 2.0e-6 mesh 3.6683 step ERR IMP Interpretation { id: 1171, refusal: Ambiguous { reading: EdgeOnDescription, gap: 9.994462368823065e-9, k: 10.0, run_eps: 1e-9 }, file: FileCoincidence { eps_in: 1e-9 
+5 rod0.559xcone0.968 BuA time 15.46
+5 rod0.559xcone0.968 BuA | faces 5 edges 10 {"Circle": 3, "Ellipse": 2, "Line": 2, "Nurbs": 3} vol 3.6790351 pad 2.0e-6
+5 rod0.559xcone0.968 AnB time 13.97
+5 rod0.559xcone0.968 AnB | faces 3 edges 6 {"Circle": 1, "Ellipse": 1, "Line": 1, "Nurbs": 3} vol 1.0317113 pad 9.4e-7 mesh 1.0293 step ERR IMP Topology { id: 888, what: "internal: a built carrier that does not reverse" }

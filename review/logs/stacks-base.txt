@@ -1,0 +1,788 @@
+== 1
+_int_free (av=0x7f860a203ac0 , p=0x55854d7c48b0, have_lock=0) at ./malloc/malloc.c:4499
+__GI___libc_free (mem=0x55854d7c48c0) at ./malloc/malloc.c:3398
+::halved
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<(geom_core::spline::derivative::Grid, geom_core::spline::de
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::slice::iter::Iter, &geom_core::spline::derivati
+geom_core::spline::derivative::grid_pieces::
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 2
+geom_core::spline::compose::bern_square_row
+<alloc::vec::Vec as alloc::vec::spec_from_iter_nested::SpecFromIterNested<alloc::vec::Vec, core::iter::adapters::map::Ma
+geom_core::spline::compose::ch_mul
+::on
+::new
+geom_brep::pcurve_cache::spans_of
+geom_brep::memo::read::<geom_brep::memo::Words, core::result::Result, geom_brep::pcurve_cache::twin_span_hulls::{closure
+geom_brep::pcurve_cache::twin_span_hulls::
+::round
+geom_brep::memo::read::
+geom_brep::pcurve_cache::limb2_offset_sup::
+geom_brep::within_band::stages::
+geom_brep::within_band::edge_operand::
+geom_brep::edge_nurbs::analytic_edge_limbs::
+geom_core::k_stats::run_replayable::<core::result::Result, geom_brep::certify::run_checks::{closure#15}>
+geom_brep::locus_certificate::read_or_derive::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 3
+__GI___libc_malloc (bytes=24) at ./malloc/malloc.c:3351
+::halved
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<(geom_core::spline::derivative::Grid, geom_core::spline::de
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::slice::iter::Iter, &geom_core::spline::derivati
+geom_core::spline::derivative::grid_pieces::
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 4
+geom_core::constant::station::
+<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Iter>, ::length_upper_boun
+<core::iter::adapters::map::Map<core::slice::iter::Iter<(usize, alloc::vec::Vec)>, ::length_upper_bound::{closure#0}> as
+::length_upper_bound
+::carry
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 5
+::halved
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<(geom_core::spline::derivative::Grid, geom_core::spline::de
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::slice::iter::Iter, &geom_core::spline::derivati
+geom_core::spline::derivative::grid_pieces::
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 6
+__memcpy_avx512_unaligned_erms
+geom_brep::ssi::enclose::implicit_gradient_enclosure::
+geom_brep::ssi::one_arc::face_walk::
+geom_brep::ssi::one_arc::face_roots::
+geom_brep::ssi::one_arc::one_arc_r3::
+geom_brep::ssi::certify::certify_branch::::{closure#3}
+geom_brep::ssi::certify::certify_branch::
+geom_brep::edge_nurbs::analytic_edge_limbs::
+geom_core::k_stats::run_replayable::<core::result::Result, geom_brep::certify::run_checks::{closure#15}>
+geom_brep::locus_certificate::read_or_derive::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 7
+_int_free (av=0x7f860a203ac0 , p=, have_lock=0) at ./malloc/malloc.c:4622
+__GI___libc_free (mem=0x55854e1cfd10) at ./malloc/malloc.c:3398
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 8
+_int_malloc (av=av@entry=0x7f860a203ac0 , bytes=bytes@entry=24) at ./malloc/malloc.c:4109
+__GI___libc_malloc (bytes=24) at ./malloc/malloc.c:3336
+::clone
+<core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<core::slice::iter::Iter, core::slice::iter::Iter>, geom_c
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<geom_core::spline::derivative::QuotientPiece, core::iter::a
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<core::slice::iter::Ite
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 9
+::halved
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<(geom_core::spline::derivative::Grid, geom_core::spline::de
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::slice::iter::Iter, &geom_core::spline::derivati
+geom_core::spline::derivative::grid_pieces::
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 10
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<f64, core::iter::adapters::map::Map<core::slice::iter::Iter
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<alloc::vec::Vec, core::iter::adapters::map::Map<core::slice
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 11
+__GI___libc_malloc (bytes=24) at ./malloc/malloc.c:3334
+<alloc::vec::Vec as core::clone::Clone>::clone
+::halved
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<(geom_core::spline::derivative::Grid, geom_core::spline::de
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::slice::iter::Iter, &geom_core::spline::derivati
+geom_core::spline::derivative::grid_pieces::
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 12
+::halved
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<(geom_core::spline::derivative::Grid, geom_core::spline::de
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::slice::iter::Iter, &geom_core::spline::derivati
+geom_core::spline::derivative::grid_pieces::
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 13
+::nonneg_corners
+::signed_corners
+::mul
+::mul
+geom_brep::ssi::enclose::axial_split
+::over::
+geom_brep::ssi::enclose::implicit_gradient_enclosure::
+geom_brep::ssi::one_arc::narrowed::
+geom_brep::ssi::one_arc::face_walk::
+geom_brep::ssi::one_arc::face_roots::
+geom_brep::ssi::one_arc::one_arc_r3::
+geom_brep::ssi::certify::certify_branch::::{closure#3}
+geom_brep::ssi::certify::certify_branch::
+geom_brep::edge_nurbs::analytic_edge_limbs::
+geom_core::k_stats::run_replayable::<core::result::Result, geom_brep::certify::run_checks::{closure#15}>
+geom_brep::locus_certificate::read_or_derive::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 14
+<core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<core::slice::iter::Iter, core::slice::iter::Iter>, geom_c
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<geom_core::spline::derivative::QuotientPiece, core::iter::a
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<core::slice::iter::Ite
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 15
+::halved
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<(geom_core::spline::derivative::Grid, geom_core::spline::de
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::slice::iter::Iter, &geom_core::spline::derivati
+geom_core::spline::derivative::grid_pieces::
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 16
+tcache_put (tc_idx=, chunk=) at ./malloc/malloc.c:3955
+_int_malloc (av=av@entry=0x7f860a203ac0 , bytes=bytes@entry=72) at ./malloc/malloc.c:3958
+__GI___libc_malloc (bytes=72) at ./malloc/malloc.c:3336
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<[f64; 3], core::iter::adapters::map::Map<core::slice::iter:
+<core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<core::slice::iter::Iter, core::slice::iter::Iter>, geom_c
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<geom_core::spline::derivative::QuotientPiece, core::iter::a
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<core::slice::iter::Ite
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<::certify_edge_spec::{closure#2}>
+::certify_edge_spec
+::mef_with
+::mef::
+::join::
+::join::
+topo::boolean::join::bool_connect::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 17
+checked_request2size (req=72) at ./malloc/malloc.c:1345
+_int_malloc (av=av@entry=0x7f860a203ac0 , bytes=bytes@entry=72) at ./malloc/malloc.c:3878
+__GI___libc_malloc (bytes=72) at ./malloc/malloc.c:3336
+::halved
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<(geom_core::spline::derivative::Grid, geom_core::spline::de
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::slice::iter::Iter, &geom_core::spline::derivati
+geom_core::spline::derivative::grid_pieces::
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<&dyn core::ops::function::Fn<(geom_brep::keys::SurfaceKey,), Output = core::result::Result>>
+topo::boolean::combine::graft_door::
+topo::boolean::combine::graft_solids_impl::
+topo::boolean::combine::graft_staged::
+topo::boolean::combine::graft_solid::
+topo::boolean::finish::setopfinish::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 18
+tcache_put (tc_idx=0, chunk=0x55854ddcc9a0) at ./malloc/malloc.c:3166
+_int_free (av=0x7f860a203ac0 , p=0x55854ddcc9a0, have_lock=0) at ./malloc/malloc.c:4549
+__GI___libc_free (mem=0x55854ddcc9b0) at ./malloc/malloc.c:3398
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<&dyn core::ops::function::Fn<(geom_brep::keys::SurfaceKey,), Output = core::result::Result>>
+topo::boolean::combine::graft_door::
+topo::boolean::combine::graft_solids_impl::
+topo::boolean::combine::graft_staged::
+topo::boolean::combine::graft_solid::
+topo::boolean::finish::setopfinish::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 19
+<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Windows>, ::derive::{closu
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<geom_core::spline::derivative::Vector, core::iter::adapters
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slic
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<&dyn core::ops::function::Fn<(geom_brep::keys::SurfaceKey,), Output = core::result::Result>>
+topo::boolean::combine::graft_door::
+topo::boolean::combine::graft_solids_impl::
+topo::boolean::combine::graft_staged::
+topo::boolean::combine::graft_solid::
+topo::boolean::finish::setopfinish::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 20
+malloc_consolidate (av=av@entry=0x7f860a203ac0 ) at ./malloc/malloc.c:4874
+_int_malloc (av=av@entry=0x7f860a203ac0 , bytes=bytes@entry=2049) at ./malloc/malloc.c:4041
+_int_realloc (av=av@entry=0x7f860a203ac0 , oldp=oldp@entry=0x55854d289a90, oldsize=oldsize@entry=1040, nb=2064) at ./mal
+__GI___libc_realloc (oldmem=0x55854d289aa0, bytes=2048) at ./malloc/malloc.c:3517
+::finish_grow
+::reserve::do_reserve_and_handle::
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<f64, core::iter::adapters::GenericShunt<core::iter::adapter
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::slice::iter::Iter, ::constant::{closure#0}>, f6
+::constant
+::length_upper_bound
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+::run
+::attach::<&dyn core::ops::function::Fn<(geom_brep::keys::SurfaceKey,), Output = core::result::Result>>
+topo::boolean::combine::graft_door::
+topo::boolean::combine::graft_solids_impl::
+topo::boolean::combine::graft_staged::
+topo::boolean::combine::graft_solid::
+topo::boolean::finish::setopfinish::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 21
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<geom_core::spline::derivative::QuotientPiece, core::iter::a
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<core::slice::iter::Ite
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+<geom_brep::certify::AtRest<f64, ::certify_rebased_run::{closure#0}> as geom_core::certify_half::CertifyHalf>::run
+::certify_rebased_run
+::join_vertices_onto
+topo::fuse::fuse::
+topo::boolean::zip::glue::<f64, core::iter::adapters::chain::Chain<core::iter::sources::once::Once, core::iter::adapters
+topo::boolean::zip::zip_seam::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 22
+<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Windows>, ::derive::{closu
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<geom_core::spline::derivative::Vector, core::iter::adapters
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slic
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+<geom_brep::certify::AtRest<f64, ::certify_rebased_run::{closure#0}> as geom_core::certify_half::CertifyHalf>::run
+::certify_rebased_run
+::join_vertices_onto
+topo::fuse::fuse::
+topo::boolean::zip::glue::<f64, core::iter::adapters::chain::Chain<core::iter::sources::once::Once, core::iter::adapters
+topo::boolean::zip::zip_seam::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 23
+::halved
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<(geom_core::spline::derivative::Grid, geom_core::spline::de
+core::iter::adapters::try_process::<core::iter::adapters::map::Map<core::slice::iter::Iter, &geom_core::spline::derivati
+geom_core::spline::derivative::grid_pieces::
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+<geom_brep::certify::AtRest<f64, ::certify_rebased_run::{closure#0}> as geom_core::certify_half::CertifyHalf>::run
+::certify_rebased_run
+::join_vertices_onto
+topo::fuse::fuse::
+topo::boolean::zip::glue::<f64, core::iter::adapters::chain::Chain<core::iter::sources::once::Once, core::iter::adapters
+topo::boolean::zip::zip_seam::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 24
+__GI___libc_malloc (bytes=24) at ./malloc/malloc.c:3347
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<f64, core::iter::adapters::map::Map<core::slice::iter::Iter
+<alloc::vec::Vec as alloc::vec::spec_from_iter::SpecFromIter<alloc::vec::Vec, core::iter::adapters::map::Map<core::slice
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+<geom_brep::certify::AtRest<f64, ::certify_rebased_run::{closure#0}> as geom_core::certify_half::CertifyHalf>::run
+::certify_rebased_run
+::join_vertices_onto
+topo::fuse::fuse::
+topo::boolean::zip::glue::<f64, core::iter::adapters::chain::Chain<core::iter::sources::once::Once, core::iter::adapters
+topo::boolean::zip::zip_seam::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 25
+::powi
+::sup_norm
+<core::iter::adapters::map::Map<core::iter::adapters::enumerate::Enumerate<core::slice::iter::Iter>, ::length_upper_boun
+<core::iter::adapters::map::Map<core::slice::iter::Iter<(usize, alloc::vec::Vec)>, ::length_upper_bound::{closure#0}> as
+::length_upper_bound
+::carry
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+<geom_brep::certify::AtRest<f64, ::certify_rebased_run::{closure#0}> as geom_core::certify_half::CertifyHalf>::run
+::certify_rebased_run
+::join_vertices_onto
+topo::fuse::fuse::
+topo::boolean::zip::glue::<f64, core::iter::adapters::chain::Chain<core::iter::sources::once::Once, core::iter::adapters
+topo::boolean::zip::zip_seam::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main
+== 26
+__GI___libc_free (mem=0x55854d1a0c00) at ./malloc/malloc.c:3392
+geom_core::spline::derivative::grid_pieces::
+geom_core::spline::derivative::shared_pieces::
+::speed_pieces_by_span
+::length_upper_bound
+::carry
+::carry
+::carry
+::contact_class
+geom_brep::dihedral::pair_contact_class::
+geom_brep::certify::edge_contact::
+geom_brep::certify::run_checks::
+<geom_brep::certify::AtRest<f64, ::certify_rebased_run::{closure#0}> as geom_core::certify_half::CertifyHalf>::run
+::certify_rebased_run
+::join_vertices_onto
+topo::fuse::fuse::
+topo::boolean::zip::glue::<f64, core::iter::adapters::chain::Chain<core::iter::sources::once::Once, core::iter::adapters
+topo::boolean::zip::zip_seam::
+topo::boolean::ops::boolean_pipeline::
+topo::boolean::ops::boolean_op_given::
+topo::boolean::ops::boolean_op_with::
+probe::main
+std::sys::backtrace::__rust_begin_short_backtrace::<fn(),
+std::rt::lang_start::::{closure#0}
+std::rt::lang_start_internal
+main

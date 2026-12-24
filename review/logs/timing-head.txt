@@ -1,0 +1,4 @@
+5 rod0.559xcone0.968 AuB time 22.49
+5 rod0.559xcone0.968 AuB | faces 5 edges 9 {"Circle": 3, "Ellipse": 2, "Line": 2, "Nurbs": 2} vol 3.6790351 pad 2.0e-6 mesh 3.6685 step ERR IMP Topology { id: 2483, what: "a sphere or cone face whose boundary's winding about the surface axis its own geometry cannot state through the chart inverse, so whether 
+5 rod0.559xcone0.968 BuA time 22.39
+5 rod0.559xcone0.968 BuA | faces 5 edges 9 {"Circle": 3, "Ellipse": 2, "Line": 2, "Nurbs": 2} vol 3.6790351 pad 2.0e-6

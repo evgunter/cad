@@ -1,0 +1,6 @@
+P6 component 0 kind Nurbs closed false knots Some(717) covers a cone edge: false
+P7 bent net over its whole span: AnalyticRung3(Limb { operand: Cylinder, margin: MarginDiag(Value(0.00013293101176569975, None, ZeroWord(0))) }); greatest change 6.7e-4
+P7 bent past 0.88 of the net; equals the marched net on [0,.25] bit for bit: true
+P7 marched net, piece: ACCEPTED
+P7 bent net, piece: ACCEPTED
+P7 bent net cut to the piece: ACCEPTED
