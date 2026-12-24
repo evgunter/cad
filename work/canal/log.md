@@ -204,3 +204,7 @@ and passes the tiers, and its mesh refuses a flat end cap
 PR 10456 (the growth): the first review says NOT-MERGEABLE-AS-IS. The core
 proof holds; what is read past an open edge's ends, a flat past the size
 at which its feet meet, and the size that a stop states are wrong.
+
+PR 10369 (the coaxial arms): the fix pass is in, every finding taken or
+argued. Main is merged into it, the hosted gate runs, and the reviewer
+confirms M1 and M2 on 648657ab26f.
