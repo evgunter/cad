@@ -6728,9 +6728,9 @@ impl ValidationError {
                 }
                 // A configuration the merge does not take yet: its words end
                 // "no way through yet", row 2.
-                Merge::UnsupportedConfiguration { .. } | Merge::PeriodClosure { .. } => {
-                    Ok(Refusal::Limit)
-                }
+                Merge::UnsupportedConfiguration { .. }
+                | Merge::PeriodClosure { .. }
+                | Merge::NeighbourNetsUndecided { .. } => Ok(Refusal::Limit),
                 // The class reading's own standing: its worst cell's margin
                 // in band, in band definite, a limit unread.
                 Merge::ClassUnheld { refusal } => Ok(refusal.refusal()),
@@ -9287,10 +9287,8 @@ pub(crate) fn curve_crease_errors<T: geom_core::spline::SpanLocate>(
 /// [`tier3_local_checks`] with the check-4 contact marks KEPT (the
 /// same pass — never classifying twice; the mark is the verdict the
 /// dihedral/jet loop derives anyway), and the per-entity facts the
-/// embedding question reads ([`crate::Tier3Facts`]): each face's run
-/// from its edges (check 2) and from the vertices two faces can share
-/// alone, each edge's class (check 4), each face's singular vertices
-/// (check 6).
+/// embedding question reads ([`crate::Tier3Facts`]), each edge's class
+/// (check 4) and each face's singular vertices (check 6) among them.
 ///
 /// `plus_v` is check 7, handed in rather than dispatched ([`PlusVCheck`]
 /// says why): the one check of this battery that CERTIFIES is the one
@@ -9605,11 +9603,6 @@ pub(crate) fn tier3_local_checks_marked<
             (t0, t1),
         );
         reaches.insert(edge_key, reach);
-        let faces = [sides.plus.face, sides.minus.face];
-        let runs = wedges.runs_from_edge(faces, curve.carrier(), (t0, t1));
-        for (face, run) in faces.into_iter().zip(runs) {
-            facts.keep_edge_run(face, edge_key, run);
-        }
         match crate::policy_lane::reattach(
             crate::policy_lane::Origin::Callers,
             curve,
@@ -9670,9 +9663,6 @@ pub(crate) fn tier3_local_checks_marked<
             ));
         }
     }
-
-    // The vertices two faces can share with no edge on them.
-    facts.keep_fan_runs(body, &wedges);
 
     // ------------------------------------------------------------------
     // Tier 3, checks 4–5 (one edge sweep, samples shared):
