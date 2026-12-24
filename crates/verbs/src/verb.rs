@@ -107,10 +107,10 @@ pub struct Members {
 /// **Extrudes the operand profile to a parallel plane** — the verb
 /// [`Extrude::run_profile`] answers.
 ///
-/// The payload is the door's parameter list minus the operand: the
-/// depth, the side it goes toward, and how far the far end stands
-/// sideways, in the profile's own coordinates
-/// (`sweep::Extrusion::Slid`). The door's extrusion by an explicit
+/// The payload is the depth and how far the far end stands sideways, in
+/// the profile's own coordinates (`sweep::Extrusion::Distance`), always
+/// along the profile's normal: a sweep the other way is one back from its
+/// far end, which its caller places. The door's extrusion by an explicit
 /// world VECTOR is deliberately absent: no recipe spells
 /// one, so a payload for it would be a row every commitment on this
 /// vocabulary (content tag, wire spelling, Python constructor, viewer
@@ -119,8 +119,6 @@ pub struct Members {
 pub struct Extrude<T: Real> {
     /// The depth, a size: the distance between the end planes.
     pub distance: T,
-    /// Which side of the profile plane the depth goes toward.
-    pub side: sweep::ExtrudeSide,
     /// The far end's offset along the profile's own axes, zero for a
     /// straight extrude.
     pub slide: geom_core::Vec2<T>,

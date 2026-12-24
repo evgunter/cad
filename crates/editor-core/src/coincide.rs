@@ -862,9 +862,9 @@ pub enum Recourse {
     /// ([`geom_core::sym::deferred::Undischarged::OverTheBudget`]), so
     /// whether it is zero is not decided there.
     Budget,
-    /// Draw the profile where its straight sweep runs along the face it traces:
-    /// the wall leaves that face's trace along its tangent and a slide
-    /// along that face's axis would keep the tangency, but the door
+    /// Draw the profile where its straight sweep runs along the face it
+    /// traces: the wall leaves that face's trace along its tangent and a
+    /// slide along that face's axis would keep the tangency, but the door
     /// shows the extrude's heading that axis neither by a statement it
     /// reads nor, with every variable a symbol, as an identity: a frame
     /// spun about an axis off its `z` turns the heading by a variable,

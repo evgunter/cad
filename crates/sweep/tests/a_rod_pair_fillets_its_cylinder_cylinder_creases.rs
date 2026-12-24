@@ -111,16 +111,9 @@ fn extruded(lp: ProfileLoop<f64>) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(tol())
         .expect("the profile validates");
-    extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: L,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the profile extrudes")
-    .body
+    extrude(&profile, Extrusion::straight(L, ExtrudeSide::Along), tol())
+        .expect("the profile extrudes")
+        .body
 }
 
 /// A rod of radius `R` about `(cx, 0, z)`, `z ∈ [0, L]`.
@@ -129,16 +122,9 @@ fn rod(cx: f64) -> AtRestBody<f64> {
     let p = Profile::new(SketchPlane::xy(), vec![disc.into()])
         .validate(tol())
         .expect("the disc validates");
-    extrude(
-        &p,
-        Extrusion::Distance {
-            depth: L,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the disc extrudes")
-    .body
+    extrude(&p, Extrusion::straight(L, ExtrudeSide::Along), tol())
+        .expect("the disc extrudes")
+        .body
 }
 
 /// The straight edges between two cylinders.

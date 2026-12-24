@@ -56,10 +56,7 @@ fn turned(what: &str, rim: ProfileLoop<f64>, turns: &[(Vec3<f64>, f64)]) -> AtRe
     let profile = Profile::new(SketchPlane::<f64>::xy(), vec![rim])
         .validate(tol())
         .unwrap();
-    let extent = Extrusion::Distance {
-        depth: 6.0,
-        side: ExtrudeSide::Along,
-    };
+    let extent = Extrusion::straight(6.0, ExtrudeSide::Along);
     let mut rod = extrude(&profile, extent, tol()).unwrap().body.into_body();
     let turns = turns
         .iter()

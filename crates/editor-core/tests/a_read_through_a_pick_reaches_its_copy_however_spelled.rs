@@ -255,8 +255,8 @@ fn the_edit_door_refuses_a_read_loop_through_every_spelling_of_a_pick() {
 /// load**: the snapshot the tree before the fix wrote (its door admitted
 /// the loop the row above refuses) answers `ReadCycle`, and the sentence
 /// it prints is true: no edit on this tree writes one. Each extrude's
-/// `slide` was added to the file by hand when the field arrived, reading
-/// a constant zero that the file held.
+/// `slide`, a field that tree did not have, is written in by hand, its two
+/// zeros the extrude's own, so the loop is all that is wrong with it.
 #[test]
 fn a_read_loop_through_a_pick_of_a_pick_is_refused_at_load() {
     let text = include_str!("golden/a_read_loop_through_a_pick_of_a_pick.cad");
@@ -269,6 +269,13 @@ fn a_read_loop_through_a_pick_of_a_pick_is_refused_at_load() {
          file; report it",
         "the refusal a user reads"
     );
+    // The pair's third member is the reader of its own copy.
+    let looping = ",\n              \"115:1128090b4ec23a8f\"";
+    assert_eq!(text.matches(looping).count(), 1);
+    let cut = text.replace(looping, "");
+    if let Err(e) = editor_core::persist::load(&cut, Tol::witness()) {
+        panic!("without its loop the file loads: {e}");
+    }
 }
 
 /// **The one tracked document the load door refuses as a read loop is

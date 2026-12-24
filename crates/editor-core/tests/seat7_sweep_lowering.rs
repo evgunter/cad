@@ -212,9 +212,9 @@ fn both_sweeps_evaluate_in_one_document() {
 /// `cut_cylinder`'s and `kitchen_sink`'s numbers are the ones
 /// `seat8_split_lowering` pins: one feed, one number per document.
 ///
-/// The feed takes no arena key and no mint id (`fixture::digest`'s
-/// module docs), so a row moves only when a body, a value or the cell a
-/// name denotes does. A row that moves is re-cut when the move is
+/// The feed takes no arena key, and of a mint id its ordinal at most
+/// (`fixture::digest`'s module docs), so a row moves when a body, a value
+/// or the cell a name denotes does, or an id minted ahead of a cited step. A row that moves is re-cut when the move is
 /// explained and right, and the PR that re-cuts it says what moved and
 /// why. A row whose body moved with no one judging the new body is
 /// PINNED at what main reads and named below with the row that owes the
@@ -232,11 +232,6 @@ fn both_sweeps_evaluate_in_one_document() {
 ///   `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`;
 /// - `kitchen_sink`: pinned, unjudged, on PR 8072's row and on
 ///   `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`.
-///
-/// Every row was re-cut when an extrude came to hold its far end's two
-/// slides: a name's `@id` ordinals, which `fixture::digest::id_free`
-/// feeds, move with the two constants each extrude mints. With the
-/// ordinals left out, each document digests alike before and after.
 #[test]
 fn the_sweep_documents_evaluate_to_their_committed_digests() {
     let rows: [(&str, u64); 5] = [
@@ -720,10 +715,7 @@ fn raw_cylinder(r: f64, h: f64) -> Body<f64> {
         .unwrap();
     sweep::extrude(
         &sketch,
-        sweep::Extrusion::Distance {
-            depth: 2.0 * h,
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(2.0 * h, sweep::ExtrudeSide::Along),
         tol(),
     )
     .unwrap()

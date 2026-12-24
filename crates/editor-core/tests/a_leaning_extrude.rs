@@ -8,15 +8,17 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{self, len, len2};
-use crate::intent_s6_c_trace::{boss_steps, cylinder, eval};
+use crate::intent_s6_c_trace::{BOSS_H, boss_steps, cylinder, eval};
 use crate::intent_s6_d_tangency::{by_its_heading, proven, tangency};
 use editor_core::coincide::{Proof, Recourse};
+use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
-    Coord, Dimension, DocEdit, DrawnOn, Evaluation, Formula, FreeVar, LoopProgram, Node,
-    NodeErrorKind, Operand, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, TargetAxis,
-    VarDecl, VarId, VarName, all_vertices, extrude_translation, vertex_position,
+    CancelToken, Coord, Dimension, DocEdit, DrawnOn, EvalOptions, Evaluation, Formula, FreeValue,
+    FreeVar, LoopProgram, Node, NodeErrorKind, Operand, Placed, ProfileDoc, ProfileProgram,
+    RecipeNodeId, Seeding, SketchAxis, SlotId, TargetAxis, VarDecl, VarId, VarName, all_edges,
+    all_faces, all_vertices, extrude_translation, vertex_position,
 };
-use geom_core::Tol;
+use geom_core::{Dual64, Tol};
 
 /// A triangle of area 3: no two of its corners a slide apart.
 const TRIANGLE: [(f64, f64); 3] = [(0.0, 0.0), (3.0, 0.0), (1.0, 2.0)];
@@ -200,14 +202,6 @@ fn a_lean_by_an_angle_is_a_formula_that_saves_and_replays() {
         corners(&eval(&doc), node),
         "and it builds the same corners"
     );
-    let set = |doc: ProfileDoc, name, value| {
-        let var = doc.var_named(name).expect("declared");
-        let edit = DocEdit::SetVarValue {
-            var: var.into(),
-            value: editor_core::FreeValue::Continuous(value),
-        };
-        fixture::step(doc, edit).0
-    };
     let doc = set(loaded, "depth", 2.0);
     let doc = set(doc, "lean", -0.5);
     at(&doc, 2.0, -0.5);
@@ -225,20 +219,13 @@ fn a_slide_is_written_as_the_depth_is() {
         assert!(doc.lowers_to_constant(doc.slot(node, slot).expect("the slot")));
         assert_eq!(slot.label(), said);
     }
-    let edit = DocEdit::SetParam {
-        node,
-        slot: SlotId::Slide(Y),
-        value: len(0.75).into(),
-        fresh: Vec::new(),
-    };
-    let doc = fixture::step(doc, edit).0;
+    let doc = write(doc, node, SlotId::Slide(Y), len(0.75));
     is_the_prism("written", &eval(&doc), node, [0.0, 0.75, 1.0], |p| p);
 }
 
-/// **A leaning extrude of an arc refuses, and says what to do** in the
-/// document's words.
-#[test]
-fn a_leaning_disc_says_it_takes_straight_segments() {
+/// The disc of radius ½, extruded by `distance` and slid by `slide`: its
+/// refusal.
+fn disc_refuses(distance: f64, slide: [f64; 2]) -> (NodeErrorKind, String) {
     let disc = Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
             centre: len2([0.0, 0.0]),
@@ -252,47 +239,212 @@ fn a_leaning_disc_says_it_takes_straight_segments() {
         doc,
         Node::Extrude {
             profile: profile.into(),
-            distance: len(-1.0),
-            slide: len2([0.5, 0.0]),
+            distance: len(distance),
+            slide: len2(slide),
         },
     );
-    let ev = eval(&doc);
-    let refused = &ev.node_error(node).expect("it refuses").kind;
+    let kind = eval(&doc)
+        .node_error(node)
+        .expect("it refuses")
+        .kind
+        .clone();
+    let said = kind.to_string();
+    (kind, said)
+}
+
+/// **A leaning extrude that refuses says which number to change** in the
+/// document's words: a disc's slide, definite or in the band, and a depth
+/// of nothing, which no slide makes up for.
+#[test]
+fn a_leaning_extrude_that_refuses_names_its_slide_or_its_depth() {
+    use sweep::ExtrudeError as E;
+    let (kind, said) = disc_refuses(-1.0, [0.5, 0.0]);
     assert!(
-        matches!(
-            refused,
-            NodeErrorKind::Extrude(sweep::ExtrudeError::ObliqueExtrusion)
-        ),
-        "{refused:?}"
+        matches!(kind, NodeErrorKind::Extrude(E::ObliqueExtrusion)),
+        "{kind:?}"
     );
-    let said = refused.to_string();
     assert!(
         said.contains("this one holds an arc") && said.contains("slide of 0"),
         "{said}"
     );
+    let in_band = 3.0 * Tol::witness().eps();
+    let (kind, said) = disc_refuses(1.0, [0.0, in_band]);
+    assert!(
+        matches!(kind, NodeErrorKind::Extrude(E::ExtrusionEscalated { .. })),
+        "{kind:?}"
+    );
+    assert!(said.contains("slide leans it"), "{said}");
+    let (kind, said) = disc_refuses(0.0, [0.5, 0.0]);
+    assert!(
+        matches!(kind, NodeErrorKind::Extrude(E::DegenerateExtrusion)),
+        "{kind:?}"
+    );
+    assert!(said.contains("no definite depth"), "{said}");
 }
 
-/// The boss that is tangent by construction to the cylinder it traces,
-/// drawn on the wall's own axis, its far end slid by `slide`: the proof
-/// of its one tangency.
-fn boss_slid(slide: impl FnOnce(&ProfileDoc) -> [Formula; 2]) -> Proof {
-    let (doc, standing) = cylinder(crate::intent_s6_c_trace::RADIUS, None);
-    let doc = declare(doc, "s", Dimension::Length, 0.0);
-    let frame = crate::intent_s6_d_tangency::off_the_wall(&doc, standing);
-    let slide = slide(&doc);
-    let scene = crate::intent_s6_c_trace::boss_on(doc, standing, frame, boss_steps());
-    let written = slide.into_iter().zip([
-        SlotId::Slide(editor_core::SketchAxis::X),
-        SlotId::Slide(editor_core::SketchAxis::Y),
-    ]);
-    let doc = written.fold(scene.doc, |doc, (value, slot)| {
+fn set(doc: ProfileDoc, name: &'static str, value: f64) -> ProfileDoc {
+    let var = doc.var_named(name).expect("declared").into();
+    let value = FreeValue::Continuous(value);
+    fixture::step(doc, DocEdit::SetVarValue { var, value }).0
+}
+
+fn write(doc: ProfileDoc, node: RecipeNodeId, slot: SlotId, value: Formula) -> ProfileDoc {
+    let edit = DocEdit::SetParam {
+        node,
+        slot,
+        value: value.into(),
+        fresh: Vec::new(),
+    };
+    fixture::step(doc, edit).0
+}
+
+/// **A slide passing through zero renames nothing**, and moves the far
+/// end alone.
+#[test]
+fn a_slide_through_zero_keeps_every_name() {
+    for depth in [1.5, -1.5] {
+        let doc = declare(empty(), "s", Dimension::Length, 0.0);
+        let slide = [
+            named("s", Dimension::Length),
+            Formula::zero(Dimension::Length),
+        ];
+        let (doc, node) = leaning(doc, None, len(depth), slide);
+        let read = |s: f64| {
+            let ev = eval(&set(doc.clone(), "s", s));
+            (
+                all_faces(&ev, node),
+                all_edges(&ev, node),
+                all_vertices(&ev, node),
+                corners(&ev, node),
+            )
+        };
+        let (faces, edges, names, still) = read(0.0);
+        for s in [-0.75, 1e-13, 1e-8, 0.75, 30.0, 0.0] {
+            let (f, e, v, at) = read(s);
+            assert_eq!((&f, &e, &v), (&faces, &edges, &names), "at {s}");
+            for (p, q) in at.iter().zip(&still) {
+                let by = if q[2] == 0.0 { 0.0 } else { s };
+                let off = (p[0] - q[0] - by).abs() + (p[1] - q[1]).abs() + (p[2] - q[2]).abs();
+                assert!(off < 1e-12, "at {s}: {p:?} from {q:?}");
+            }
+        }
+    }
+}
+
+/// **A slide's derivative through the wiring is its difference**, at a
+/// slide of zero and off it, for a boss and a pocket's tool, one variable
+/// on both axes.
+#[test]
+fn a_slides_derivative_is_its_difference() {
+    let s = || named("s", Dimension::Length);
+    for (depth, s0) in [(1.5, 0.0), (-1.5, 0.0), (1.5, 0.6), (-1.5, -0.6)] {
+        let twice = Formula::add(s(), s()).unwrap();
+        let doc = declare(empty(), "s", Dimension::Length, s0);
+        let (doc, node) = leaning(doc, None, len(depth), [s(), twice]);
+        let opts = EvalOptions {
+            seeding: Seeding::one(doc.var_named("s").unwrap()),
+            ..EvalOptions::default()
+        };
+        let seeded = editor_core::test_support::evaluate_any::<Dual64>(
+            &doc,
+            None,
+            &CancelToken::new(),
+            &opts,
+            Tol::witness(),
+        );
+        let h = 1e-4;
+        let [up, down] = [h, -h].map(|h| eval(&set(doc.clone(), "s", s0 + h)));
+        for v in all_vertices(&up, node) {
+            let [a, b] = [&up, &down].map(|ev| vertex_position(ev, node, &v).unwrap().to_array());
+            let p = vertex_position(&seeded, node, &v).unwrap().to_array();
+            for k in 0..3 {
+                let due = (a[k] - b[k]) / (2.0 * h);
+                let got = p[k].deriv;
+                assert!((got - due).abs() < 1e-9, "{depth} {s0}: {got} for {due}");
+            }
+        }
+    }
+}
+
+/// **A slide takes a length**, and a save from before it refuses, saying
+/// to write it again.
+#[test]
+fn a_slide_refuses_an_angle_and_a_save_without_one() {
+    let (doc, node) = leaning(empty(), None, len(1.0), editor_core::straight());
+    for axis in [SketchAxis::X, SketchAxis::Y] {
         let edit = DocEdit::SetParam {
-            node: scene.boss,
-            slot,
-            value: value.into(),
+            node,
+            slot: SlotId::Slide(axis),
+            value: Formula::literal(0.2, Dimension::Angle).unwrap().into(),
             fresh: Vec::new(),
         };
-        fixture::step(doc, edit).0
+        let refused = doc
+            .apply(&edit, Tol::witness())
+            .expect_err("an angle is no slide")
+            .to_string();
+        assert!(refused.contains("needs a length expression"), "{refused}");
+    }
+    let text = editor_core::save(&doc, Tol::witness()).unwrap();
+    let slide = text.find("\"slide\"").expect("a slide is saved");
+    let at = text[..slide].rfind(',').unwrap();
+    let end = slide + text[slide..].find(']').unwrap() + 1;
+    let old = format!("{}{}", &text[..at], &text[end..]);
+    let said = editor_core::load(&old, Tol::witness())
+        .expect_err("an older save refuses")
+        .to_string();
+    assert!(
+        said.contains("missing field `slide`") && said.contains("regenerate the file"),
+        "{said}"
+    );
+}
+
+/// **A split and its inline keep each slide on its own axis**: the part a
+/// leaning extrude is cut into leans it as it did, and inlined it is the
+/// document's extrude again.
+#[test]
+fn a_split_and_its_inline_keep_each_slide_on_its_axis() {
+    use fixture::resolver::{PartStore, with_resolver};
+    let by = [0.5, -0.25, 1.5];
+    let (doc, node) = leaning(empty(), None, len(by[2]), len2([by[0], by[1]]));
+    let (doc, _) = fixture::place(doc, node);
+    let read = |doc: &ProfileDoc| {
+        doc.ids().iter().find_map(|&id| {
+            let by = extrude_translation(doc.node(id)?, doc.nominal_env())?;
+            Some(by.to_array())
+        })
+    };
+    let cut = std::collections::BTreeSet::from_iter(doc.ids().iter().copied());
+    let id = editor_core::DocumentId::derive("a-leaning-extrudes-part");
+    let out = fixture::split_world(&doc, &cut, id, Tol::witness(), None).expect("it splits");
+    assert_eq!(read(&out.part), Some(by), "the part's");
+    let mut store = PartStore::default();
+    store.insert(out.part.clone(), Tol::witness());
+    let resolver = with_resolver(store).resolver.unwrap();
+    let back = editor_core::inline(&out.remainder, out.instance, &resolver, Tol::witness());
+    assert_eq!(read(&back.expect("it inlines").doc), Some(by), "inlined");
+}
+
+/// A boss traced along a cylinder's wall, on the wall's own axis turned by
+/// `turned`, `depth` high with its far end slid by `slide`: the proof of
+/// its one tangency.
+fn boss_slid(
+    turned: impl FnOnce(Operand) -> Operand,
+    depth: Formula,
+    slide: [Formula; 2],
+) -> Proof {
+    let (doc, standing) = cylinder(crate::intent_s6_c_trace::RADIUS, None);
+    let doc = declare(doc, "s", Dimension::Length, 0.0);
+    let doc = declare(doc, "h", Dimension::Length, 0.25);
+    let frame = turned(crate::intent_s6_d_tangency::off_the_wall(&doc, standing));
+    let scene = crate::intent_s6_c_trace::boss_on(doc, standing, frame, boss_steps());
+    let [x, y] = slide;
+    let slots = [
+        (SlotId::Distance, depth),
+        (SlotId::Slide(SketchAxis::X), x),
+        (SlotId::Slide(SketchAxis::Y), y),
+    ];
+    let doc = slots.into_iter().fold(scene.doc, |doc, (slot, value)| {
+        write(doc, scene.boss, slot, value)
     });
     tangency(
         doc,
@@ -313,16 +465,47 @@ fn boss_slid(slide: impl FnOnce(&ProfileDoc) -> [Formula; 2]) -> Proof {
 /// Red where the door takes an extrude to run along its frame's `z`.
 #[test]
 fn a_wall_that_may_lean_is_not_tangent_by_construction() {
+    let as_read = |frame| frame;
+    let high = || len(BOSS_H);
     let zero = || Formula::zero(Dimension::Length);
     let s = || named("s", Dimension::Length);
-    let straight = boss_slid(|_| editor_core::straight());
+    let straight = boss_slid(as_read, high(), editor_core::straight());
     assert!(proven(&straight), "{straight:?}");
-    let across = boss_slid(|_| [zero(), s()]);
+    let across = boss_slid(as_read, high(), [zero(), s()]);
     assert!(
         matches!(&across, Proof::Unproven { recourse, .. } if *recourse != Recourse::ReadTheAxis),
         "slid across the wall by a variable: {across:?}"
     );
     let nothing = Formula::sub(s(), s()).unwrap();
-    let same = boss_slid(|_| [zero(), nothing]);
+    let same = boss_slid(as_read, high(), [zero(), nothing]);
     assert!(by_its_heading(&same), "{same:?}");
+}
+
+/// **A wall that leans back along its traced face's axis is tangent for
+/// every depth**: the boss drawn on the wall's frame turned an eighth of a
+/// turn about its own x, or its own y, and slid back by its depth `h`,
+/// runs along the cylinder again, which the replay shows as an identity in
+/// `h`. Slid the other way it runs across it.
+///
+/// Red where the heading's two slides are swapped, or their sign is lost.
+#[test]
+fn a_wall_that_leans_back_along_its_traced_face_proves_by_its_heading() {
+    let zero = || Formula::zero(Dimension::Length);
+    let h = || named("h", Dimension::Length);
+    let turned = |about: PoseRole| {
+        move |frame: Operand| {
+            Operand::Pose(Box::new(PoseDef::Spin {
+                pose: RoleRead::plain(frame.clone()),
+                about: RoleRead::through(frame, about),
+                by: Formula::turn_over(8).unwrap(),
+            }))
+        }
+    };
+    // The cylinder's axis in the turned sketch runs along `(0, 1, 1)`, or
+    // `(−1, 0, 1)`.
+    let about_x = boss_slid(turned(PoseRole::X), h(), [zero(), h()]);
+    assert!(by_its_heading(&about_x), "about x: {about_x:?}");
+    let back = [Formula::neg(h()).unwrap(), zero()];
+    let about_y = boss_slid(turned(PoseRole::Y), h(), back);
+    assert!(by_its_heading(&about_y), "about y: {about_y:?}");
 }

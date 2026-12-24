@@ -25,8 +25,8 @@ use crate::corpus;
 
 /// FNV-1a 64 over every node's names by what they say
 /// (`fixture::digest::name_shapes`): each name, its node ids spelled by
-/// place, with its entry's shape — no arena key, no mint id and no
-/// geometry.
+/// place, with its entry's shape — no arena key, no geometry, and of any
+/// other mint id its ordinal alone.
 fn digest(ev: &editor_core::Evaluation<f64>) -> u64 {
     let mut h = crate::fixture::digest::Fnv::new();
     for (place, id) in ev.order.iter().enumerate() {
@@ -52,9 +52,9 @@ fn digest(ev: &editor_core::Evaluation<f64>) -> u64 {
 /// edges, in one pin.
 ///
 /// The digest reads each name by what it says and its entry's shape,
-/// with no arena key, mint id or geometry, so a renumbered arena, a
-/// re-minted id or a moved body moves no row; a renamed role, a new
-/// name or a new tie does. Which cell a name denotes is the seat
+/// with no arena key or geometry, so a renumbered arena or a moved body
+/// moves no row; a renamed role, a new name, a new tie or another ordinal
+/// for a cited step does. Which cell a name denotes is the seat
 /// digests' (`fixture::digest::digest`), which read it by its geometry.
 ///
 /// `die_composed` and `die_composed_tour` are the only registered
@@ -84,16 +84,6 @@ fn digest(ev: &editor_core::Evaluation<f64>) -> u64 {
 /// A row moves when its document's names move, and a row is added with every document the registry gains.
 /// The PR that moves a row says which documents moved and why.
 /// [`every_corpus_documents_name_tables_are_golden`] reads it.
-///
-/// Every document with an extrude whose names cite an id minted after it
-/// was re-cut when an extrude came to hold its far end's two slides: the
-/// digest spells such an id by its ordinal
-/// (`work/fixture/a-fixture-digest-feeds-the-ordinals-of-minted-ids.md`).
-/// With the ordinals left out, all 35 rows are what they were.
-///
-/// The eight documents that hold a revolve moved with them: main had come
-/// to store the line a revolve turns about as a variable, one more id.
-/// What this row reads without the ids did not move by that either.
 const PINNED: &[(&str, u64)] = &[
     ("die", 0xbaf71c9eab9d3d9b),
     ("corner_table", 0x93fcc031c9fd6a42),

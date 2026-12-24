@@ -26,15 +26,6 @@ use editor_core::Node;
 /// id moves; a row is added with every placement the registry gains.
 /// The PR that moves a row says which copies moved, by how many points
 /// and why.
-///
-/// Every row whose node an extrude precedes was re-cut when an extrude
-/// came to hold its far end's two slides, two more minted constants: no
-/// copy moved. With the node's id left out of the word, all 132 words
-/// are what they were.
-///
-/// The eight documents that hold a revolve moved with them: main had come
-/// to store the line a revolve turns about as a variable, one more id.
-/// What this row reads without the ids did not move by that either.
 // Main's for the eighteen documents that moved apart from `path_sweeps`,
 // unjudged: `work/green/main-red-eighteen-corpus-documents-placed-bits-and-persisted-text-moved-after-8d4547cd.md`.
 const PINNED: &[(&str, u32, u64)] = &[

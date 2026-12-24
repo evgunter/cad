@@ -1598,7 +1598,7 @@ pub enum Node<P, S: Slot = crate::VarId> {
         profile: S::Read,
         /// Extrusion depth ([`SlotId::Distance`]), signed: a depth
         /// that is zero, or that the band cannot sign, refuses
-        /// (`sweep::Extrusion::Slid`).
+        /// (`sweep::Extrusion::Distance`).
         distance: S,
         /// How far the far end stands sideways of the profile along the
         /// profile's x and its y — Length, [`SlotId::Slide`]`(X | Y)`:

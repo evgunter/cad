@@ -505,16 +505,12 @@ fn the_extrude_dispatch_is_the_extrude_door() {
     let profile = disc(0.5);
     let door = sweep::extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap();
     let via = Extrude {
         distance: 1.0,
-        side: ExtrudeSide::Along,
         slide: Vec2::new(0.0, 0.0),
     }
     .run_profile(&profile, tol())
@@ -575,16 +571,12 @@ fn a_sweep_refusal_crosses_the_dispatch_unaltered() {
     let profile = disc(0.5);
     let door = sweep::extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 0.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap_err();
     let via = Extrude {
         distance: 0.0,
-        side: ExtrudeSide::Along,
         slide: Vec2::new(0.0, 0.0),
     }
     .run_profile(&profile, tol())

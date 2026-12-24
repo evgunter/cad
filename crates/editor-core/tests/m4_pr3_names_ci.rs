@@ -42,8 +42,9 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 
 /// Names-only digest (review R11): each name with its node ids spelled
 /// by their place and its entry's shape (`fixture::digest::name_shapes`)
-/// — no arena key, no mint id. It moves only where what the names SAY
-/// moves: the role vocabulary, the entry shapes, the recipe's structure.
+/// — no arena key, and of any other mint id its ordinal alone. It moves
+/// where what the names SAY moves: the role vocabulary, the entry shapes,
+/// the recipe's structure, a cited step's place in the mint.
 fn digest_names(ev: &Evaluation<f64>) -> u64 {
     let mut h = crate::fixture::digest::Fnv::new();
     for (place, id) in ev.order.iter().enumerate() {
@@ -58,11 +59,6 @@ fn digest_names(ev: &Evaluation<f64>) -> u64 {
 
 /// The pinned names-only die digest ([`digest_names`]); update only on a
 /// ratified naming change.
-///
-/// Re-cut when an extrude came to hold its far end's two slides: the
-/// digest spells a profile step's id by its ordinal, which the two
-/// constants move. With the ordinals left out it reads what it read, so
-/// no name says anything else.
 const DIE_NAMES_DIGEST: u64 = 0x17f7_0264_e9bc_0fa3;
 
 /// **The die's tables are a function of its recipe and verdicts, and

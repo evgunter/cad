@@ -116,7 +116,6 @@ pub(crate) fn extrude<T: DoorScalar>() -> ExtrudeVerb<T> {
     ProfileVerb {
         build: |by| Extrude {
             distance: by.z,
-            side: sweep::ExtrudeSide::Along,
             slide: Vec2::new(by.x, by.y),
         },
         run: Extrude::run_profile,

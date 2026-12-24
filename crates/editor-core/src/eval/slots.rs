@@ -124,8 +124,9 @@ pub fn extrude_translation<T: Decide, P: crate::program::ProfilePayload>(
 
 /// **Whether an extrude runs along its profile's normal by
 /// construction**: its slides are the constant zero, whatever its
-/// variables hold. `false` for a slide that only happens to be zero,
-/// and for any other node.
+/// variables hold and however its depth is written, which is not read.
+/// `false` for a slide that only happens to be zero, and for any other
+/// node.
 pub(crate) fn runs_along_its_normal<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     node: &Node<P>,
@@ -133,8 +134,11 @@ pub(crate) fn runs_along_its_normal<P: crate::program::ProfilePayload>(
     let Node::Extrude { slide, .. } = node else {
         return false;
     };
-    slide.iter().all(|&var| doc.lowers_to_constant(var))
-        && extrude_translation(node, doc.nominal_env()).is_some_and(|by| by.x == 0.0 && by.y == 0.0)
+    let env = doc.nominal_env();
+    slide.iter().all(|&var| {
+        doc.lowers_to_constant(var)
+            && eval_var(var, crate::Dimension::Length, env).is_ok_and(|by| by == 0.0)
+    })
 }
 
 /// The angle in a named slot, with the form it was written in

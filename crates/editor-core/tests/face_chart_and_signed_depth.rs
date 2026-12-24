@@ -1502,6 +1502,54 @@ fn a_negative_depth_is_a_pockets_tool_under_the_face() {
     );
 }
 
+/// **A leaning pocket's tool is carried over its whole lift**: a square
+/// drawn on the near-pole cap and extruded down by a depth with its far
+/// end slid as far, so the far end stands farther from the frame's origin
+/// than its depth or its slide alone. Below the edge of the arm it
+/// reaches the tool refuses backwards, and past it it builds.
+///
+/// *Breaks if* the lifted reach is read from the depth alone: the arm is
+/// then shorter, and the tool builds at the first tilt.
+#[test]
+fn a_leaning_pockets_tool_is_carried_over_its_whole_lift() {
+    let tol = Tol::witness();
+    let edge = |arm| geom_core::test_support::least_turn_band_edge(tol, arm);
+    let meet = (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt();
+    let (side, height, down) = (meet / 8.0, meet, 3.0 * meet);
+    let corner = |over: f64, below: f64| {
+        ((over + side).powi(2) + side.powi(2) + below.powi(2)).sqrt() + height
+    };
+    let whole = edge(corner(down, down));
+    let depth_alone = edge(corner(0.0, down).max(corner(down, 0.0)));
+    assert!(depth_alone < 0.8 * whole, "FIXTURE: {depth_alone} {whole}");
+    let backwards = oriented(SignedAxis::PlusX, SignedAxis::MinusZ);
+    let tool = |tilt| {
+        let (doc, copy, top, backwards) = near_the_pole(tilt, height);
+        let at = on(Some(backwards), 0.0, [0.0, 0.0]);
+        let square = [(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)];
+        let square = LoopProgram::polygon(square).expect("finite corners");
+        let (doc, profile) = drawn_loop(&doc, copy, top, at, square);
+        let (doc, tool) = fixture::insert(
+            doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(-down),
+                slide: [len(down), len(0.0)],
+            },
+        );
+        let ev = eval(&doc);
+        assert!(chart_in(&ev, profile).is_ok(), "it charts at {tilt}");
+        built_or_refused(&ev, tool)
+    };
+    let short = tool((depth_alone * whole).sqrt());
+    assert!(
+        matches!(&short, Err(Some(e)) if refuses_backwards(e, backwards)),
+        "under the whole lift's edge: {short:?}"
+    );
+    let past = tool(1.2 * whole);
+    assert!(past.is_ok(), "past it: {past:?}");
+}
+
 /// **A zero depth refuses**, typed, as the sweep's own degenerate
 /// extrusion.
 #[test]

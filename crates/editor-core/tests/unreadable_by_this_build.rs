@@ -191,8 +191,7 @@ fn a_missing_required_field_refuses_naming_it() {
 /// document is the profile and the extrude alone, the extrude reading
 /// the profile's output and going up the profile's own +z; and again
 /// when a construction came to define its space beside its body (D′1),
-/// whose row the table now holds; and when an extrude came to hold its
-/// far end's two slides, each the constant zero here.
+/// whose row the table now holds.
 const OLDER_SHAPED: &str = concat!(
     "id: c7e37d80a53df4cb1d21656a27d56c2d\n",
     "{\"snapshot\":{\"id\":\"c7e37d80a53df4cb1d21656a27d56c2d\",\"mint\":{\"chain",

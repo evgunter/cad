@@ -88,17 +88,6 @@ fn reverse_misreads(ev: &editor_core::Evaluation<f64>) -> Vec<String> {
 /// documents moved and why.
 /// [`every_corpus_documents_names_read_back_and_its_persisted_text_is_pinned`]
 /// reads it.
-///
-/// Every document with an extrude was re-cut when an extrude came to
-/// hold its far end's two slides. Its text gains the field and the two
-/// constant zeros it reads, and every later id is renumbered. With those
-/// taken out and the ids numbered by order, all 35 texts are what they
-/// were.
-///
-/// The eight documents that hold a revolve moved with them: main had come
-/// to store the line a revolve turns about as a variable, one more id.
-/// Apart from that variable and the revolves that read it, their texts did
-/// not move (`die_tool`'s spins its axis by nothing, no longer by a quarter).
 // Main's for the nineteen documents that moved apart from `path_sweeps`,
 // unjudged: `work/green/main-red-eighteen-corpus-documents-placed-bits-and-persisted-text-moved-after-8d4547cd.md`.
 const PINNED: &[(&str, u64)] = &[

@@ -137,8 +137,8 @@ fn a_split_document_read_by_port_round_trips_byte_identical() {
 /// carriers and loops, its edges' curves and descriptions, its points'
 /// bits), each split side under its role, and each name table, name by
 /// name with the cell it denotes (`fixture::digest`'s module docs). It
-/// feeds no arena key and no mint id, so a renumbered arena or a
-/// re-minted id moves no row; a renamed field or a moved bit does.
+/// feeds no arena key, and of a mint id its ordinal at most, so a
+/// renumbered arena moves no row; a moved bit does.
 /// They are goldens in the ordinary sense — when one moves the question
 /// is whether the new behaviour is right, never how to restore the old
 /// number — and the PR that re-cuts one says what moved and why. A row
@@ -152,11 +152,6 @@ fn a_split_document_read_by_port_round_trips_byte_identical() {
 /// - `part_select`: judged;
 /// - `cut_cylinder` and `kitchen_sink`: pinned, unjudged, on the rows
 ///   `seat7_sweep_lowering`'s list gives for them.
-///
-/// Every row was re-cut when an extrude came to hold its far end's two
-/// slides: a name's `@id` ordinals, which `fixture::digest::id_free`
-/// feeds, move with the two constants each extrude mints. With the
-/// ordinals left out, each document digests alike before and after.
 #[test]
 fn the_split_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();

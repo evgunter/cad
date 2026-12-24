@@ -239,10 +239,7 @@ pub fn rod_sliver(tol: Tol) -> Body<f64> {
     )
     .validate(tol)
     .expect("a disc");
-    let depth = Extrusion::Distance {
-        depth: 2.0,
-        side: crate::ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(2.0, crate::ExtrudeSide::Along);
     let rod = finished(
         "the rod",
         extrude(&disc, depth, tol)

@@ -197,16 +197,9 @@ fn the_cut_loft_builds_and_takes_the_cutters_part() {
         let vp = Profile::new(SketchPlane::xy(), vec![lp])
             .validate(t)
             .unwrap();
-        sweep::extrude(
-            &vp,
-            sweep::Extrusion::Distance {
-                depth: 3.0,
-                side: ExtrudeSide::Along,
-            },
-            t,
-        )
-        .unwrap()
-        .body
+        sweep::extrude(&vp, sweep::Extrusion::straight(3.0, ExtrudeSide::Along), t)
+            .unwrap()
+            .body
     };
     let loft = finished("the loft", loft, t);
     let cutter = finished("the cutter", cutter, t);

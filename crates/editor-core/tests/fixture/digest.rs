@@ -57,17 +57,21 @@
 //!
 //! # What it leaves out: arena keys and mint ids
 //!
-//! **No arena key and no mint id is fed.** Each cell is read by its
-//! geometry ([`KeyFree`]): a vertex by its point, an edge by its
-//! directed ends and its curve, a face by its sense, its carrier and its
-//! loops as canonically rotated cycles of signed edge readings, and a
-//! key inside another entity's `Debug` by a hash of the reading of the
-//! cell it names. A node is fed by its place in the evaluation order,
-//! and a name by its `Debug` with every node id spelled the same way
-//! ([`id_free`]). So a build-order change that renumbers an arena, or a
-//! change to how ids are minted, moves no digest; a name that comes to
-//! denote another cell, a cell that moves, and a body whose topology
-//! changes each do.
+//! **No arena key is fed, and of a mint id its ordinal at most.** Each
+//! cell is read by its geometry ([`KeyFree`]): a vertex by its point, an
+//! edge by its directed ends and its curve, a face by its sense, its
+//! carrier and its loops as canonically rotated cycles of signed edge
+//! readings, and a key inside another entity's `Debug` by a hash of the
+//! reading of the cell it names. A node is fed by its place in the
+//! evaluation order, and a name by its `Debug`, with every node id in it
+//! spelled the same way and every other id (a profile step's, say) by its
+//! ordinal in the document's mint ([`id_free`]). So a build-order change
+//! that renumbers an arena moves no digest, and neither does another
+//! chain digest under the same ordinals. A name that comes to denote
+//! another cell, a cell that moves and a body whose topology changes each
+//! do, and so does one more id minted ahead of a step that a name cites,
+//! which moves no body and renames nothing
+//! (`work/fixture/a-fixture-digest-feeds-the-ordinals-of-minted-ids.md`).
 //!
 //! **What a cell does not reach is not fed.** A body is fed as its
 //! faces, its edges and its points; an arena entry no face or edge

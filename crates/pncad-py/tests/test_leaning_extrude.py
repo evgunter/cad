@@ -13,6 +13,7 @@ import unittest
 from pncad import (
     Doc,
     DocEdit,
+    EditError,
     EvaluationError,
     FreeValue,
     FreeVar,
@@ -58,11 +59,14 @@ class LeaningExtrude(unittest.TestCase):
             self.stands(doc, node, by)
 
     def test_a_slide_left_out_is_written_later(self):
-        doc = Doc()
-        node = doc.insert(Node.extrude(self.foot(doc), 1.0 * m))
-        self.stands(doc, node, (0.0, 0.0, 1.0))
-        doc.apply(DocEdit.set_param(node, "slide_y", 0.75 * m))
-        self.stands(doc, node, (0.0, 0.75, 1.0))
+        for word, by in [("slide_x", (0.75, 0.0, 1.0)), ("slide_y", (0.0, 0.75, 1.0))]:
+            doc = Doc()
+            node = doc.insert(Node.extrude(self.foot(doc), 1.0 * m))
+            self.stands(doc, node, (0.0, 0.0, 1.0))
+            doc.apply(DocEdit.set_param(node, word, 0.75 * m))
+            self.stands(doc, node, by)
+            with self.assertRaises(EditError):
+                doc.apply(DocEdit.set_param(node, word, 5 * deg))
 
     def test_a_lean_by_an_angle_follows_its_variables(self):
         doc = Doc()

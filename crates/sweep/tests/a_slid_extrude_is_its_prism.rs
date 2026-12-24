@@ -1,11 +1,11 @@
-//! **A depth with its far end slid sideways** (`Extrusion::Slid`): the
+//! **A depth with its far end slid sideways** (`Extrusion::Distance`): the
 //! prism between the profile and its copy at the slid place, by closed
-//! form, and at a zero slide the depth's own body at every scalar.
+//! form, and one body with the vector that the depth and the slide come to.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Bounds as _, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, Tol, Vec2};
+use geom_core::{Dual64, Point2, Point3, RigidMotion, Tol, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, ValidatedProfile};
-use sweep::{ExtrudeError, ExtrudeSide, Extrusion, extrude};
+use sweep::{ExtrudeError, ExtrudeSide, Extruded, Extrusion, extrude};
 
 /// An L of area 3.
 const L: [(f64, f64); 6] = [
@@ -17,10 +17,10 @@ const L: [(f64, f64); 6] = [
     (0.0, 2.0),
 ];
 
-fn the_l<T: geom_core::Decide>() -> ValidatedProfile<T> {
+fn the_l<T: geom_core::Decide>(plane: SketchPlane<T>) -> ValidatedProfile<T> {
     let k = T::from_f64;
     Profile::new(
-        SketchPlane::<T>::xy(),
+        plane,
         vec![ProfileLoop::polygon(
             L.map(|(x, y)| Point2::new(k(x), k(y))),
         )],
@@ -53,7 +53,7 @@ fn near(what: &str, got: f64, want: f64) {
 /// on either side of the plane.
 #[test]
 fn a_slid_prism_stands_where_its_slide_says() {
-    let vp = the_l::<f64>();
+    let vp = the_l(SketchPlane::<f64>::xy());
     for (depth, slide) in [
         (1.5, (0.0, 0.0)),
         (1.5, (0.7, 0.0)),
@@ -64,7 +64,7 @@ fn a_slid_prism_stands_where_its_slide_says() {
             let what = format!("{depth} by {slide:?} {side:?}");
             let built = extrude(
                 &vp,
-                Extrusion::Slid {
+                Extrusion::Distance {
                     depth,
                     side,
                     slide: Vec2::new(slide.0, slide.1),
@@ -101,11 +101,11 @@ fn a_slid_prism_stands_where_its_slide_says() {
 /// vector has none, and a negative depth is told so.
 #[test]
 fn a_slide_is_no_depth() {
-    let vp = the_l::<f64>();
+    let vp = the_l(SketchPlane::<f64>::xy());
     let at = |depth| {
         extrude(
             &vp,
-            Extrusion::Slid {
+            Extrusion::Distance {
                 depth,
                 side: ExtrudeSide::Along,
                 slide: Vec2::new(1.0, 0.0),
@@ -118,95 +118,84 @@ fn a_slide_is_no_depth() {
     assert!(matches!(at(-1.0), Err(ExtrudeError::NegativeDepth { .. })));
 }
 
-fn param(name: &str, lo: f64, hi: f64) -> Sym<Interval> {
-    Sym::param_over(
-        ParamSymbol::new(test_utils::symbol_id(name)),
-        Interval::from_bounds(lo, hi),
-        lo,
-        hi,
-    )
+/// The xy plane, and one tilted about a skew axis off the origin.
+fn planes<T: geom_core::Decide>() -> [SketchPlane<T>; 2] {
+    let v = |[x, y, z]: [f64; 3]| Vec3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z));
+    let tilted = RigidMotion::squared(
+        Point3::origin() + v([0.1, 0.2, 0.3]),
+        v([0.3, -0.7, 0.4]),
+        v([1.0, 0.2, 0.1]),
+    );
+    [SketchPlane::xy(), SketchPlane::from_frame(tilted)]
 }
 
-/// A depth, and the same depth with a zero slide.
-fn straight_two_ways<T: Real>(depth: T) -> [Extrusion<T>; 2] {
-    let side = ExtrudeSide::Along;
-    [
-        Extrusion::Distance { depth, side },
-        Extrusion::Slid {
-            depth,
-            side,
-            slide: Vec2::new(T::zero(), T::zero()),
-        },
-    ]
+/// Where a body's vertices stand, in its own order.
+fn points<T: geom_core::Real + topo::AtRestPolicy>(e: &Extruded<T>) -> Vec<Point3<T>> {
+    let at = |v: topo::PointKey| *e.body.get_point(v).unwrap();
+    e.body.vertices().map(|(_, v)| at(v.point)).collect()
 }
 
-/// The depth's body is the zero slide's, by every bit either stores.
-fn one_body<T: geom_core::Decide + topo::AtRestPolicy>(
-    what: &str,
-    vp: &ValidatedProfile<T>,
-    depth: T,
-) {
-    let [by_depth, by_slide] = straight_two_ways(depth)
-        .map(|by| format!("{:?}", extrude(vp, by, Tol::witness()).unwrap()));
-    assert!(by_depth == by_slide, "{what}: a zero slide moves the body");
-}
-
-/// Every vertex's enclosure, and how the session decided what it was
-/// asked, of `profile` extruded `by` at the symbolic box.
-fn over_a_box(
-    profile: fn() -> ValidatedProfile<Sym<Interval>>,
-    by: usize,
-) -> (Vec<[u64; 6]>, geom_core::SymCounts) {
-    let budget = SymBudget {
-        max_terms: 512,
-        max_degree: 64,
-    };
-    geom_core::sym::with_session(budget, || {
-        let depth = param("depth", 0.3, 0.41);
-        let built = extrude(&profile(), straight_two_ways(depth)[by], Tol::witness()).unwrap();
-        let bits = |x: Sym<Interval>| {
-            let ends = x.ends().unwrap();
-            [ends.lo().to_bits(), ends.hi().to_bits()]
-        };
-        let points = built.body.vertices().map(|(_, v)| {
-            let p = *built.body.get_point(v.point).unwrap();
-            let ([a, b], [c, d], [e, f]) = (bits(p.x), bits(p.y), bits(p.z));
-            [a, b, c, d, e, f]
-        });
-        points.collect()
-    })
-}
-
-/// **A zero slide is the depth's own body**: on the plane a document
-/// draws its profiles on, bit for bit at the nominal and over an
-/// enclosure, and with the depth over a box it stands in the same
-/// enclosures and leaves no more to the numbers than the depth does, so
-/// a caller that always says a slide loses no proof by it. A disc is
-/// asked once more, whether it leans, which the symbols answer.
+/// **A slide and the vector it comes to are one extrusion**: on any plane
+/// and either side of it they build one prism, or refuse alike, at slides
+/// from under ε to a thousand times the profile.
 #[test]
-fn a_zero_slide_is_the_depth() {
-    one_body("an L", &the_l::<f64>(), 1.5);
-    one_body("a disc", &a_disc::<f64>(), 0.3);
-    let near = Interval::from_bounds(0.3, 0.3 + 1e-12);
-    one_body("an L over an enclosure", &the_l(), near);
-    one_body("a disc over an enclosure", &a_disc(), near);
-    for (what, profile, more) in [
-        ("an L", the_l as fn() -> ValidatedProfile<Sym<Interval>>, 0),
-        ("a disc", a_disc, 1),
-    ] {
-        let (at, depth) = over_a_box(profile, 0);
-        let (slid_at, slid) = over_a_box(profile, 1);
-        assert_eq!(at, slid_at, "{what}: the vertices' enclosures");
-        assert_eq!(
-            (slid.symbolic, slid.numeric, slid.frozen, slid.retried),
-            (
-                depth.symbolic + more,
-                depth.numeric,
-                depth.frozen,
-                depth.retried
-            ),
-            "{what}: what the symbols decided"
-        );
+fn a_slide_is_the_vector_it_comes_to() {
+    let tol = Tol::witness();
+    for plane in planes::<f64>() {
+        let vp = the_l(plane);
+        let frame = plane.frame();
+        let (u, v, n) = (frame.u().get(), frame.v().get(), frame.w().get());
+        for depth in [1.5, 20.0 * tol.k() * tol.eps()] {
+            for (x, y) in [(0.5, 0.0), (0.0, 1e-13), (3.0, -4.0), (1000.0, 1.0)] {
+                for side in ExtrudeSide::ALL {
+                    let rise = if side == ExtrudeSide::Along { n } else { -n };
+                    let slide = Vec2::new(x, y);
+                    let slid = Extrusion::Distance { depth, side, slide };
+                    let vector = Extrusion::Vector(rise * depth + u * x + v * y);
+                    let what = format!("{depth:e} {side:?} ({x}, {y})");
+                    match [slid, vector].map(|by| extrude(&vp, by, tol)) {
+                        [Ok(a), Ok(b)] => {
+                            let near = 1e-12 * (40.0 + x.abs());
+                            for (p, q) in points(&a).iter().zip(points(&b)) {
+                                assert!((*p - q).norm() < near, "{what}: {p:?} {q:?}");
+                            }
+                        }
+                        [Err(a), Err(b)] => assert_eq!(
+                            core::mem::discriminant(&a),
+                            core::mem::discriminant(&b),
+                            "{what}: {a} / {b}"
+                        ),
+                        [a, b] => panic!("{what}: {:?} / {:?}", a.err(), b.err()),
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A slide moves the far end alone**, by its own axis: its tangent there
+/// is one along `u`, at a slide of zero as anywhere.
+#[test]
+fn a_slides_tangent_moves_the_far_end_alone() {
+    let c = Dual64::constant;
+    for plane in planes::<Dual64>() {
+        let u = plane.frame().u().get();
+        for at in [0.0, -3.0] {
+            let by = Extrusion::Distance {
+                depth: c(1.5),
+                side: ExtrudeSide::Along,
+                slide: Vec2::new(Dual64::variable(at), c(0.0)),
+            };
+            let built = extrude(&the_l(plane), by, Tol::witness()).unwrap();
+            let moved = points(&built).into_iter().filter(|p| {
+                let d = [p.x.deriv, p.y.deriv, p.z.deriv];
+                let off = |to: [f64; 3]| (0..3).map(|k| (d[k] - to[k]).abs()).sum::<f64>();
+                let far = off([u.x.value, u.y.value, u.z.value]) < 1e-12;
+                assert!(far || off([0.0; 3]) < 1e-12, "{at}: {d:?}");
+                far
+            });
+            assert_eq!(moved.count(), L.len(), "{at}: the far end's corners");
+        }
     }
 }
 
@@ -217,7 +206,7 @@ fn a_slid_disc_refuses() {
     let at = |x| {
         extrude(
             &a_disc::<f64>(),
-            Extrusion::Slid {
+            Extrusion::Distance {
                 depth: 1.0,
                 side: ExtrudeSide::Along,
                 slide: Vec2::new(x, 0.0),

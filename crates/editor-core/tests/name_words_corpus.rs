@@ -110,8 +110,6 @@ const NAME_WORDS: [(&str, [usize; 4]); 2] = [
 /// a node stores, an id minted earlier, or a document the corpus gains
 /// re-pins it; the PR that moves it says which words moved, and that
 /// with each tag masked no other did where that is so.
-// Every tag moved when an extrude came to hold its far end's two slides;
-// with each tag masked, all 41 060 lines are the same, in the same order.
 // Main's, unjudged, as [`NAME_WORDS`].
 const SAID_DIGEST: u64 = 0x9bca_eb6e_8e0a_adfd;
 

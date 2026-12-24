@@ -102,17 +102,10 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, z0: f64, z1: f64) -> Body<f64> {
     let p = Profile::new(SketchPlane::xy_at(Point3::new(0.0, 0.0, z0)), loops)
         .validate(tol())
         .expect("the fixture's profile validates");
-    extrude(
-        &p,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the fixture extrudes")
-    .body
-    .into_body()
+    extrude(&p, Extrusion::straight(z1 - z0, ExtrudeSide::Along), tol())
+        .expect("the fixture extrudes")
+        .body
+        .into_body()
 }
 
 /// The square `[−h, h]²`.

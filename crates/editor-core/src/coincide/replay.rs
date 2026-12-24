@@ -185,9 +185,9 @@ type Proved = Result<Rung, Left>;
 /// **The symbolic rungs for each row the first rung left**
 /// (`left`, in the shape of `nodes`), each row's two axes read as the
 /// mates state them where `axes_one` holds, and a traced sweep's heading
-/// read where `headings` names one ([`swept_along`]): in the order given, a rung that
-/// proved the row or why the replay could not, and `None` for a row
-/// the first rung proved. `nodes` holds each deciding node with its
+/// read where `headings` names one ([`swept_along`]): in the order given,
+/// a rung that proved the row or why the replay could not, and `None` for
+/// a row the first rung proved. `nodes` holds each deciding node with its
 /// rows in decision order, which is what a row's ordinal is counted in.
 ///
 /// The replay resolves the parts a document instances only for an
@@ -198,8 +198,8 @@ type Proved = Result<Rung, Left>;
 /// (`work/intent/an-unmated-row-on-a-part-resolves-parts-at-sym-for-seconds.md`).
 /// Where no left row asks the replay anything, nothing is replayed, and
 /// otherwise the nodes the asking rows name and what those read
-/// ([`reads_of`]), once for all of them. `then` is handed the answers with that replay
-/// still open ([`Open`]).
+/// ([`reads_of`]), once for all of them. `then` is handed the answers with
+/// that replay still open ([`Open`]).
 pub(super) fn rungs<R>(
     doc: &crate::doc::Doc<ProfileProgram>,
     nodes: &[(RecipeNodeId, &[NamedCoincidence])],
@@ -775,19 +775,21 @@ geom_core::decisions! {
 /// **The Zeros that show a traced sweep runs along the face its piece
 /// leaves**, the heading the trace statement leaves to the replay
 /// ([`super::Traced::HeadingUnread`]): the face, read as the profile
-/// reads it through its decided frame ([`ReadEvaluation::traced_faces_of`]), on a cylinder whose axis,
+/// reads it through its decided frame
+/// ([`ReadEvaluation::traced_faces_of`]), on a cylinder whose axis,
 /// carried into the sketch's coordinates, has no component across the
 /// extrude's translation there ([`crate::extrude_translation`]): the
 /// axis's height above the sketch times what the extrude leans by per
 /// unit of its depth is all it leans by itself.
-/// Each component is decided Zero and discharged by the tier, so the
+/// Both components are decided Zero and discharged by the tier, so the
 /// heading is the axis as a polynomial identity in the symbols: a
 /// profile on a cap of the face's own extrude, whose normal and whose
-/// wall's generator are both that extrude's heading. Each component is
-/// a sine, or for a leaning extrude at least one, levered at `arm`, the reach of the two faces the row decided
-/// ([`pair_arm`]), which a tilt of the sweep turns its wall across. A
-/// face on any other carrier, or one the replay does not read, is not
-/// shown so: `None`.
+/// wall's generator are both that extrude's heading. The two together
+/// are no shorter than the sine of the angle between the axis and the
+/// heading. Each is levered at `arm`, the reach of the two faces the row
+/// decided ([`pair_arm`]), which a tilt of the sweep turns its wall
+/// across. A face on any other carrier, or one the replay does not read,
+/// is not shown so: `None`.
 fn swept_along(
     doc: &crate::doc::Doc<ProfileProgram>,
     ev: &ReadEvaluation<Lane>,

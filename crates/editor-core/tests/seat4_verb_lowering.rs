@@ -172,9 +172,9 @@ fn both_blends_evaluate_in_one_document() {
 /// is whether the new behaviour is right, never how to restore the old
 /// number.
 ///
-/// The feed takes no arena key and no mint id (`fixture::digest`'s
-/// module docs), so a row moves only when a body, a value or the cell a
-/// name denotes does. A row that moves is re-cut when the move is
+/// The feed takes no arena key, and of a mint id its ordinal at most
+/// (`fixture::digest`'s module docs), so a row moves when a body, a value
+/// or the cell a name denotes does, or an id minted ahead of a cited step. A row that moves is re-cut when the move is
 /// explained and right, and the PR that re-cuts it says what moved and
 /// why. A row whose body moved with no one judging the new body is
 /// PINNED at what main reads and named below with the row that owes the
@@ -187,11 +187,6 @@ fn both_blends_evaluate_in_one_document() {
 ///   `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
 /// - `die_chamfer`: judged, but for its move at PR 9006, pinned unjudged on
 ///   `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
-///
-/// Every row was re-cut when an extrude came to hold its far end's two
-/// slides: a name's `@id` ordinals, which `fixture::digest::id_free`
-/// feeds, move with the two constants each extrude mints. With the
-/// ordinals left out, each document digests alike before and after.
 #[test]
 fn the_blend_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
@@ -275,9 +270,9 @@ fn a_boolean_document_round_trips_byte_identical() {
 /// is what "nothing observable moved" means here; without it the
 /// constants would only say the branch agrees with itself.
 ///
-/// The feed takes no arena key and no mint id (`fixture::digest`'s
-/// module docs), so a row moves only when a body, a value or the cell a
-/// name denotes does. A row that moves is re-cut when the move is
+/// The feed takes no arena key, and of a mint id its ordinal at most
+/// (`fixture::digest`'s module docs), so a row moves when a body, a value
+/// or the cell a name denotes does, or an id minted ahead of a cited step. A row that moves is re-cut when the move is
 /// explained and right, and the PR that re-cuts it says what moved and
 /// why. A row whose body moved with no one judging the new body is
 /// PINNED at what main reads and named below with the row that owes the
@@ -287,11 +282,6 @@ fn a_boolean_document_round_trips_byte_identical() {
 /// Every row of
 /// [`the_boolean_documents_evaluate_to_their_committed_digests`] is
 /// judged; none is pinned.
-///
-/// Every row was re-cut when an extrude came to hold its far end's two
-/// slides: a name's `@id` ordinals, which `fixture::digest::id_free`
-/// feeds, move with the two constants each extrude mints. With the
-/// ordinals left out, each document digests alike before and after.
 #[test]
 fn the_boolean_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
@@ -417,9 +407,7 @@ fn the_boolean_documents_evaluate_to_their_committed_digests() {
 /// (`selector: Witness(p)` where it spelled `witness: p`), which changes
 /// the edge curve's `Debug` the digest feeds. With that `Debug` written in
 /// main's shape the digest reproduces main's value at all three ε rows,
-/// so nothing else moved. Re-blessed again when an extrude came to hold
-/// its far end's two slides, whose minted constants move the ids that
-/// the digest feeds.
+/// so nothing else moved.
 #[test]
 fn an_empty_boolean_evaluates_to_its_committed_digest() {
     let mut r = corpus::Recorder::new();

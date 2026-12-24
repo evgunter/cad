@@ -1655,11 +1655,6 @@ fn every_moat_round_a_diamond_pocket_touching_the_block_walls_splits_along_its_f
 ///
 /// *Breaks if* the names are minted against the operands as held, in
 /// their own frames: the moat's edges then read as merged seams.
-///
-/// It was re-cut when an extrude came to hold its far end's two
-/// slides: a name's `@id` ordinals, which `fixture::digest::id_free`
-/// feeds, move with the two constants each extrude mints. With the
-/// ordinals left out, the evaluation digests alike before and after.
 #[test]
 fn the_kite_moats_subtract_names_its_edges_where_its_result_stands() {
     let (ev, _, _) = moat_split(

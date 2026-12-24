@@ -1347,10 +1347,7 @@ fn the_authoring_ladder_runs_on_one_dependency() {
     .expect("profile validates");
     let built = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: real(0.5),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(real(0.5), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude");
@@ -1725,10 +1722,7 @@ fn a_boolean_result_validates_at_tier_3_prime() {
         let profile = validated(plane, vec![rect.into()], Tol::witness()).expect("slab profile");
         let body = extrude(
             &profile,
-            Extrusion::Distance {
-                depth: real(z.1 - z.0),
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along),
             Tol::witness(),
         )
         .expect("slab extrude");

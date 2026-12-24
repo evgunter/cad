@@ -59,8 +59,8 @@ splines, it reads the outline twice, and a profile drawn on a face cannot.
 An extrude holds `slide`, its far end's two slides, beside its depth, and
 every reader takes the translation they come to from one function
 (`extrude_translation`, `crates/editor-core/src/eval/slots.rs`). The
-kernel has a form for it, `sweep::Extrusion::Slid`, and a zero slide there
-is the depth's own body, bit for bit. The viewer edits the slides on their
+kernel's one depth form holds the slide too (`sweep::Extrusion::Distance`),
+zero for a straight extrude. The viewer edits the slides on their
 rows and draws the line of a selected leaning extrude, and Python writes
 `Node.extrude(profile, depth, slide=(dx, dy))`. An arc profile with a
 definite slide refuses, which is
