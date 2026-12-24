@@ -273,16 +273,16 @@ impl Standing {
 }
 
 /// **`next` kept as the batch's refusal** where it outranks the one kept
-/// ([`Refusal::preferred`]), with `over`, the document it was raised
-/// over, kept beside it.
+/// ([`Refusal::preferred`]), with `raised` kept beside it: the document it
+/// was raised over, and what it is about.
 fn keep_refusal(
     kept: &mut Option<Refusal>,
-    kept_over: &mut Option<DocumentKey>,
+    kept_raised: &mut Option<(DocumentKey, frame::Subject)>,
     next: Refusal,
-    over: DocumentKey,
+    raised: (DocumentKey, frame::Subject),
 ) {
     if kept.as_ref().is_none_or(|shown| shown.rank() > next.rank()) {
-        *kept_over = Some(over);
+        *kept_raised = Some(raised);
     }
     *kept = Refusal::preferred(kept.take(), next);
 }
@@ -861,6 +861,9 @@ pub struct ViewerApp {
     /// A fit is owed, and will be taken by the viewport pane on the
     /// next frame — the only place that knows the real aspect.
     pending_fit: bool,
+    /// The drawn corners of what was just added, which the viewport pane
+    /// shows whole on the next frame ([`Camera::drawn_back_to_show`]).
+    pending_added: Vec<pncad::geom_core::Point3<f64>>,
     /// The last thing that went wrong, kept so a refused operation is
     /// visible instead of silently dropped — with what it is ABOUT, so
     /// the next event about that subject can retire it
@@ -1536,6 +1539,7 @@ impl ViewerApp {
             side_dragged: false,
             drafts: Drafts::default(),
             pending_fit: true,
+            pending_added: Vec::new(),
             // Whatever the preferences file had to say, in the one
             // place this crate puts a thing that went wrong.
             status: frame::startup_notices(&notices),
@@ -1766,6 +1770,9 @@ impl ViewerApp {
             return;
         }
         let (stands, from) = self.followed_in(index, &view);
+        // The first picture of a part just added: the index is the landed
+        // run's, which holds it where its frame puts it.
+        let added = index.corners_in_spaces(&view, &self.session.take_landed_inserts());
         match index.scene_marked(&view, &focus, &site) {
             Ok(mesh) => {
                 // The key is set ONLY on success: a refused build
@@ -1783,6 +1790,7 @@ impl ViewerApp {
                 self.scene_placing = placing;
                 self.scene = Arc::new(mesh);
                 self.follow_the_edited(stands, from);
+                self.pending_added.extend(added);
                 self.revision = self.revision.wrapping_add(1);
                 // The badge's read, ended by the rebuild it was
                 // waiting for.
@@ -2141,6 +2149,7 @@ impl ViewerApp {
     fn document_replaced(&mut self) {
         self.derived = DocumentDerived::owed();
         self.scene_stands = SceneStands::default();
+        self.pending_added.clear();
         // Another document's graph is fitted afresh, as its picture is.
         self.graph = crate::pane::graph::GraphView::default();
         self.drafts.document_replaced();
@@ -2210,6 +2219,14 @@ impl ViewerApp {
         }
     }
 
+    /// **A count's refused text goes with what it counts**, said
+    /// ([`Drafts::retain_counts`]).
+    fn follow_the_counts(&mut self, notices: &mut Vec<frame::Message>) {
+        let doc = self.session.committed_doc();
+        let gone = self.drafts.retain_counts(&self.tools, doc);
+        notices.extend(gone.iter().map(crate::offer::TextGone::notice));
+    }
+
     /// Perform one frame's whole batch of operations, keeping the
     /// refusal worth showing.
     ///
@@ -2229,7 +2246,32 @@ impl ViewerApp {
         // notice shown.
         let mut notices = core::mem::take(&mut self.notices);
         let answered = self.tools.take_answered();
+        // An edge or a face a tool's set let go of is not left selected,
+        // since a person reads the selection's mark as the tool's own: the
+        // one body it is on is, a pattern's member or a split's half among
+        // them, which marks no edge and no face.
+        let let_go = self.tools.take_let_go();
+        let picked = ops.iter().rev().find_map(|op| match op {
+            // select-pick: admitted — reads what the frame's pick selects
+            SessionOp::Select(pick) => Some(pick),
+            _ => None,
+        });
+        let selected = picked.unwrap_or_else(|| self.session.selection());
+        if let_go.contains(selected)
+            && let Some(body) = crate::nodes::DrawnBody::of_selection(selected)
+        {
+            let alone = (self.picks.index())
+                .is_some_and(|index| index.only_body_of(body.node()) == Some(body));
+            let body = if alone {
+                Selection::Node(body.node())
+            } else {
+                Selection::Body(body)
+            };
+            // select-pick: admitted — the tool was fed this frame's picks
+            ops.push(SessionOp::Select(body));
+        }
         self.follow_the_placement_editor(&mut notices);
+        self.follow_the_counts(&mut notices);
         // A tool opened, closed or swapped since the last batch — a
         // Cancel in its panel, the previous batch's commit — retires
         // what the line says about the tool that was open. Before the
@@ -2302,8 +2344,9 @@ impl ViewerApp {
         // module docs).
         let mut performed: Vec<SessionOp> = Vec::with_capacity(ops.len());
         let mut answered_save_choice = false;
-        // The document the kept refusal was raised over.
-        let mut refused_over = None;
+        // The document the kept refusal was raised over, and what it is
+        // about.
+        let mut raised = None;
         for (i, op) in ops.into_iter().enumerate() {
             if i >= first_offer && self.document_key() != drawn_over {
                 notices.push(frame::Message::new(
@@ -2343,6 +2386,12 @@ impl ViewerApp {
                     tools: &mut self.tools,
                 },
             );
+            // **The rest of a drag whose press was refused is no news**:
+            // the press said why, and the line keeps it.
+            if (outcome.refusal.as_ref()).is_some_and(crate::session::Refusal::is_of_no_drag) {
+                performed.pop();
+                continue;
+            }
             answered_save_choice |= answers && outcome.refusal.is_none();
             // **Where an outcome's news reaches the user**: what this
             // operation's document transition took out of the display
@@ -2438,8 +2487,8 @@ impl ViewerApp {
             }
             match outcome.refusal {
                 Some(next) => {
-                    let over = self.document_key();
-                    keep_refusal(&mut refusal, &mut refused_over, next, over);
+                    let at = (self.document_key(), frame::refusal_subject(&accepted_op));
+                    keep_refusal(&mut refusal, &mut raised, next, at);
                 }
                 None if replaced => {
                     self.document_replaced();
@@ -2485,9 +2534,11 @@ impl ViewerApp {
             // refuses (a gesture in flight) is said, never dropped.
             if let Some(next) = &selects
                 && self.tools.open_kind().is_none()
-                && let Some(said) = self.drafts.leaving_loses(next.node())
+                && let Some(said) = self
+                    .drafts
+                    .leaving_loses(next.node(self.session.committed_doc()))
             {
-                notices.extend(next.node().map(|made| {
+                notices.extend(next.node(self.session.committed_doc()).map(|made| {
                     crate::offer::Stayed {
                         made: crate::nodes::name_of(self.session.committed_doc(), made),
                         said: said.to_owned(),
@@ -2504,8 +2555,8 @@ impl ViewerApp {
                 let selected = self.session.select_as_asked(selection);
                 notices.extend(frame::outcome_notices(&selected));
                 if let Some(next) = selected.refusal {
-                    let over = self.document_key();
-                    keep_refusal(&mut refusal, &mut refused_over, next, over);
+                    let at = (self.document_key(), frame::Subject::Document);
+                    keep_refusal(&mut refusal, &mut raised, next, at);
                 }
             }
             // After the match, so a replaced document's held picks are
@@ -2517,6 +2568,7 @@ impl ViewerApp {
         // closed) or in it (an undo, a replaced document) — is said, here
         // and only here.
         self.follow_the_placement_editor(&mut notices);
+        self.follow_the_counts(&mut notices);
         let left = self.tools.take_dropped(self.session.landed_pair());
         let mut drafted = self.drafts.take_dropped();
         // One editor left is said once, whatever of it went.
@@ -2530,10 +2582,18 @@ impl ViewerApp {
         // later op of the batch took that field away, what went is said.
         let in_field =
             (refusal.as_ref()).is_some_and(|said| said_in_field.contains(&crate::shown(said)));
+        let about = raised.map_or(frame::Subject::Document, |(_, about)| about);
+        frame::deliver(
+            &mut Vec::new(),
+            &mut self.status,
+            frame::drag_status(&performed),
+        );
         let verdict = frame::frame_status(
             &notices,
             &performed,
-            refusal.as_ref().filter(|_| !in_field),
+            (refusal.as_ref())
+                .filter(|_| !in_field)
+                .map(|refusal| (refusal, about)),
             frame::refusal_speaker(&performed, self.session.committed_doc()),
         );
         // A refusal that offers a save stands it up; a save, fork or
@@ -2551,7 +2611,7 @@ impl ViewerApp {
                 *slot = None;
             }
         }
-        let refusal = refusal.filter(|_| refused_over == Some(now));
+        let refusal = refusal.filter(|_| raised.is_some_and(|(over, _)| over == now));
         if matches!(
             &refusal,
             Some(Refusal::Workspace(error))
@@ -2832,7 +2892,7 @@ impl ViewerApp {
                             ui.label("nothing has been checked yet");
                         }
                     },
-                    Some((report, (landed, _))) => {
+                    Some((report, landed)) => {
                         if report.findings.is_empty() && report.pending.is_empty() {
                             ui.label(if listed.is_empty() {
                                 "no findings"
@@ -2996,9 +3056,9 @@ impl ViewerApp {
     /// floor and scrolls sideways as one unit. Each row also scrolls on
     /// its own, for what is wider than any folding: the New… form, whose
     /// field and two buttons need more than the floor, and the second
-    /// row's sentences. The reads come first on the second row, at its
-    /// left, so a red badge is in sight whatever the status line says
-    /// after them.
+    /// row's sentences. The parts that offer another version come first on
+    /// the second row ([`Self::parts_read`]), and the reads after them, so
+    /// a red badge is in sight whatever the status line says after it.
     ///
     /// **No scroll bar**: a bar over a row of controls would take the
     /// clicks aimed at them, so the regions have none and the wheel
@@ -3029,15 +3089,17 @@ impl ViewerApp {
                 rule.center().y,
                 ui.visuals().widgets.noninteractive.bg_stroke,
             );
-            // The second row: the reads at its left, then the status
-            // line. While there is a status the reads take at most half
-            // the row, so the line always has room to begin in; each
-            // half scrolls on its own.
+            // The second row: the parts whose file is not what is drawn,
+            // the reads, then the status line. While there is a status it
+            // keeps half the row, or a third beside the parts, so the line
+            // always has room to begin in; the reads and the line scroll,
+            // each on its own, and the parts are always in view.
             fixed_row(ui, laid, line, |ui| {
-                let cap = if self.status.is_some() {
-                    laid / 2.0
-                } else {
-                    laid
+                let parts = self.parts_read(ui, ops, laid);
+                let cap = match (self.status.is_some(), parts > 0.0) {
+                    (true, true) => laid * 2.0 / 3.0 - parts,
+                    (true, false) => laid / 2.0,
+                    (false, _) => laid - parts,
                 };
                 sideways_within(ui, "viewer_reads", Some(line), Some(cap), |ui| {
                     ui.set_max_width(f32::INFINITY);
@@ -3348,13 +3410,71 @@ impl ViewerApp {
         }
     }
 
+    /// **The parts whose file is not what is drawn of them, and the accept
+    /// of each other version**, first in the toolbar's second row; how wide
+    /// they stand. An offer to act on is in view whatever else the row
+    /// says, so it has at most three quarters of the row's `laid` points,
+    /// half while a status stands, with the sentence cut short before the
+    /// button and each whole on hover.
+    ///
+    /// **While the pointer rests on the row, nothing after them moves**:
+    /// room they give up stands empty (the accept that ends them is under
+    /// the pointer), and they take no more than they had until it leaves.
+    fn parts_read(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, laid: f32) -> f32 {
+        let begun = ui.cursor().left();
+        let stood = egui::Id::new("viewer_parts_stood");
+        let held = if ui.rect_contains_pointer(ui.max_rect()) {
+            ui.data(|data| data.get_temp::<f32>(stood))
+        } else {
+            None
+        };
+        let share = laid * if self.status.is_some() { 0.5 } else { 0.75 };
+        let most = held.map_or(share, |held| held.min(share));
+        let apart = self.session.parts_apart();
+        if most > 0.0
+            && let Some(badge) = self
+                .session
+                .landed_pair()
+                .and_then(|(landed, _)| frame::parts_badge(&apart, landed))
+        {
+            let offers: Vec<_> = apart.into_iter().flat_map(|part| part.offers).collect();
+            let buttons: f32 = offers
+                .iter()
+                .filter_map(crate::recourse::Offer::label)
+                .map(|label| button_width(ui, label))
+                .sum();
+            let room = (most - buttons).max(most / 2.0);
+            let whole = crate::nodes::said_in(self.session.doc(), badge.said());
+            ui.scope(|ui| {
+                ui.set_max_width(room);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                let drawn = draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+                if button_width(ui, &whole) > room {
+                    drawn.on_hover_text(whole);
+                }
+            });
+            let room = most - (ui.cursor().left() - begun);
+            if let Some(crate::widgets::Taken::Op(op)) =
+                crate::widgets::offer_controls_on_a_line(ui, &offers, &self.theme, room)
+            {
+                self.offered.push(op);
+            }
+        }
+        let drawn = ui.cursor().left() - begun;
+        let wide = held.unwrap_or(0.0).max(drawn);
+        ui.data_mut(|data| data.insert_temp(stood, wide));
+        ui.add_space(wide - drawn);
+        wide
+    }
+
     /// **The toolbar's second row, before its status line**: the reads
     /// that badge the document's state, the reddest at the left — the
     /// nodes that failed, the product's verdict and its recourse — then
     /// the evaluation's progress, the standing choices, the at-rest
     /// verdict and the checks, the display budget's δ, the palette
     /// picker and what it says about the preferences, and the display
-    /// seams' badges. `shown` is how wide the row's window on them is.
+    /// seams' badges.
+    /// `shown` is how wide the row's window on them is.
     fn reads_row(
         &mut self,
         ui: &mut egui::Ui,
@@ -3847,6 +3967,7 @@ impl eframe::App for ViewerApp {
                     step_edited: &mut step_edited,
                     step_note: self.step_note,
                     pending_fit: &mut self.pending_fit,
+                    pending_added: &mut self.pending_added,
                     projection_fault: &mut self.projection_fault,
                     viewport_reads: &mut self.viewport_reads,
                     notices: &mut self.notices,
@@ -4125,6 +4246,7 @@ pub(crate) struct ViewerBehavior<'a> {
     /// ([`marks::PanelFocus::note`]), with the step it is about.
     pub(crate) step_note: Option<marks::HeldNote>,
     pub(crate) pending_fit: &'a mut bool,
+    pub(crate) pending_added: &'a mut Vec<pncad::geom_core::Point3<f64>>,
     /// Where the viewport leaves a view matrix it could not form, for
     /// [`frame::projection_badge`] to read: a read of the camera, so
     /// the pane holds it rather than writing a sentence the toolbar
@@ -5357,6 +5479,48 @@ mod tests {
             app.controls_shown,
             "the folded control's click opened the guide"
         );
+    }
+
+    /// **A move of a drag that lands clears what an earlier move was
+    /// refused for**, and nothing refused since the drag began. Red where
+    /// the batch does not deliver [`frame::drag_status`], and where
+    /// [`frame::refusal_subject`] calls a move's refusal the document's.
+    #[test]
+    fn a_move_that_lands_clears_what_an_earlier_one_was_refused_for() {
+        use pncad::document::Frame;
+        let tol = pncad::tolerance::witness();
+        let (doc, profile) = crate::test_support::inserted(
+            &pncad::document::Doc::empty_derived("moved-alone", tol),
+            crate::test_support::rectangle([0.0, 0.0], 0.01, 0.01),
+            tol,
+        );
+        let (doc, block) = crate::test_support::inserted(
+            &doc,
+            pncad::document::Node::Extrude {
+                profile: profile.into(),
+                distance: crate::test_support::len(0.01),
+            },
+            tol,
+        );
+        let mut app = ViewerApp::assemble_on_plate(&egui::Context::default(), tol)
+            .expect("startup that needs no graphics device");
+        app.session = crate::session::DocSession::inline(doc, tol);
+        app.session.pump();
+        let moved = |by| SessionOp::PreviewFreeMove {
+            node: block,
+            frame: Frame::translation([by, 0.0, 0.0]),
+        };
+        app.perform_batch(vec![SessionOp::BeginFreeMove { node: block }]);
+        assert!(app.status.is_none(), "it began: {:?}", app.status);
+        app.perform_batch(vec![moved(pncad::tolerance::SESSION_BOX_EXTENT)]);
+        assert!(app.status.is_some(), "the premise: a move is refused");
+        app.perform_batch(vec![moved(0.01)]);
+        assert!(app.status.is_none(), "{:?}", app.status);
+        app.perform_batch(vec![SessionOp::Undo]);
+        let said = format!("{:?}", app.status);
+        assert!(app.status.is_some(), "the premise: an undo is refused");
+        app.perform_batch(vec![moved(0.02)]);
+        assert_eq!(format!("{:?}", app.status), said);
     }
 
     /// **Every painted part of the toolbar lies inside its row, at every
@@ -9419,7 +9583,7 @@ mod properties_pane_tests {
         let mut session = crate::session::DocSession::inline(document, tol);
         session.pump();
         let face = cap_of(pncad::prelude::CapEnd::End);
-        let body = face.feature();
+        let body = face.feature(session.doc()).expect("a feature");
         session.perform(SessionOp::Select(Selection::Face(face)));
         if stale {
             let deleted = session.perform(SessionOp::DeleteNode { node: body });
@@ -9643,7 +9807,11 @@ mod properties_pane_tests {
             "the insert is one step"
         );
         assert_eq!(
-            driven.app.session.selection().node(),
+            driven
+                .app
+                .session
+                .selection()
+                .node(driven.app.session.doc()),
             Some(profile),
             "the creation selects what it made"
         );
@@ -12343,8 +12511,9 @@ mod properties_pane_tests {
         );
     }
 
-    /// **Text refused in an offset goes with its row**: it is on no field
-    /// a person could look at, and is not counted as typed and unsaved.
+    /// **Text refused in an offset goes with its row**, and the line says
+    /// so: it is on no field a person could look at, and is not counted as
+    /// typed and unsaved.
     #[test]
     fn rv_an_offsets_refused_text_goes_with_its_row() {
         let (dir, mut driven, _) = two_copies("rv offset");
@@ -12357,8 +12526,10 @@ mod properties_pane_tests {
         driven.click(crate::pane::properties::REMOVE_CONSTRAINT);
         driven.settle();
         driven.quiet();
-        assert!(!rv_shows(&mut driven, "5 deg"), "the row left");
+        assert!(!rv_shows(&mut driven, "offset = "), "the row left");
         assert!(driven.app.drafts.placement_fields.refused.is_empty());
+        let said = status(&driven).unwrap_or_default();
+        assert!(said.contains("“5 deg”, typed in a field"), "{said}");
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 
@@ -15350,7 +15521,7 @@ mod properties_pane_tests {
         driven.app.checks_shown = true;
         let rows = crate::frame::check_rows(
             driven.app.session.checks().expect("the landing checked"),
-            driven.app.session.landed_pair().expect("landed").0,
+            driven.app.session.landed_pair().expect("landed"),
             driven.app.session.current(),
         );
         let row = rows
@@ -15789,6 +15960,126 @@ mod properties_pane_tests {
         assert_eq!(kinds(&driven), [VarKind::Axis], "one undo gives it back");
     }
 
+    /// **The refusal of a door's target change names the button that the
+    /// editor it opens draws**, and the button takes the marked rows. Red
+    /// where the two have other words.
+    #[test]
+    fn a_held_target_change_names_the_button_drawn_beside_it() {
+        let (mut driven, copy) = rv_refused_tubes(false);
+        let space = |driven: &Driven| driven.app.session.committed_doc().node_space(copy);
+        let before = space(&driven);
+        driven.click(crate::widgets::CLOSE);
+        driven.settle();
+        driven
+            .app
+            .perform_batch(vec![SessionOp::IntoOwnSpace { placement: copy }]);
+        driven.settle();
+        let said = status(&driven).unwrap_or_default();
+        let named = (said.split("press \"").nth(1))
+            .and_then(|rest| rest.split('"').next())
+            .unwrap_or_else(|| panic!("the refusal names a button: {said}"))
+            .to_owned();
+        assert!(named.starts_with("remove the 1 that reads "), "{said}");
+        driven.click(&named);
+        driven.settle();
+        assert!(driven.each(&named).is_empty(), "the button is spent");
+        assert_ne!(
+            space(&driven),
+            before,
+            "and the copy goes where it was sent"
+        );
+    }
+
+    /// **What a tool lets go of leaves the one body it was on selected**: a
+    /// pattern's member, and each half of a split, marked alone, and
+    /// `Select all edges` still loads that member's. A node that draws one
+    /// body is selected itself. Red where the whole of the node is
+    /// selected, which draws several and so names none to load.
+    #[test]
+    fn a_let_go_edge_leaves_its_one_body_selected() {
+        use crate::nodes::DrawnBody;
+        use crate::session::{EdgeSelection, ToolPlane};
+        use crate::test_support::{block_section, row_of_copies, two_mating_bodies};
+        use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
+        use pncad::document::{Operand, TargetAxis};
+        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        let tol = pncad::tolerance::witness();
+        let block = |at| block_section(at, 0.04);
+        let (doc, bodies, copies) = two_mating_bodies([&block, &block], tol);
+        let (doc, row) = row_of_copies(&doc, copies[0], 3, (TargetAxis::Y, 0.1), tol);
+        let mut session = crate::session::DocSession::inline(doc, tol);
+        session.pump();
+        // The right body split across its middle.
+        let pose = |def| Operand::Pose(Box::new(def));
+        let bottom = StableName {
+            kind: EntityKind::Face,
+            node: bodies[1],
+            path: vec![RoleSeg::Cap(CapEnd::Start)],
+        };
+        let face = Operand::select(Operand::from(bodies[1]), vec![bottom]);
+        let inward = pose(PoseDef::Flip {
+            pose: RoleRead::plain(pose(PoseDef::Plane { face })),
+        });
+        let middle = pose(PoseDef::Slide {
+            pose: RoleRead::plain(inward.clone()),
+            along: RoleRead::through(inward, PoseRole::Normal),
+            by: crate::test_support::len_mm(crate::test_support::MATING_HEIGHT[1] / 2.0),
+        });
+        let made = session.perform(SessionOp::AddSplit {
+            target: bodies[1].into(),
+            plane: ToolPlane::Read(RoleRead::plain(middle)),
+        });
+        assert!(made.refusal.is_none(), "{:?}", made.refusal);
+        session.pump();
+        let doc = session.committed_doc();
+        let split = (doc.ids().into_iter())
+            .find(|&id| matches!(doc.node(id), Some(pncad::document::Node::Split { .. })))
+            .expect("the split");
+        let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        let _ = driven.quiet();
+        for (node, body, alone) in [
+            (row, 2, false),
+            (split, 0, false),
+            (split, 1, false),
+            (copies[1], 0, true),
+        ] {
+            let edge = {
+                let index = driven.on_screen();
+                let first = index.edges_in(node, body)[0];
+                EdgeSelection {
+                    name: index.edge_name_of(first).expect("named").clone(),
+                    node,
+                    body,
+                }
+            };
+            driven.app.tools.open(crate::tools::ToolKind::Blend);
+            // Both clicks in one batch: a split's edges are held for no
+            // frame after the one they are picked in
+            // (`work/doctail/a-pick-on-a-splits-half-is-dropped-as-removed-by-an-edit.md`).
+            driven.click_through(vec![Selection::Edge(edge.clone()); 2]);
+            let on = DrawnBody::new(node, body);
+            let want = if alone {
+                Selection::Node(node)
+            } else {
+                Selection::Body(on)
+            };
+            assert_eq!(driven.app.session.selection(), &want);
+            let index = driven.on_screen();
+            let marked = crate::marks::focus(index, driven.app.session.doc(), &want);
+            if !alone {
+                let own = index.ids_in(node, body).iter().copied().collect();
+                assert_eq!(marked, own, "that body alone is marked");
+            }
+            let edges = index.edges_in(node, body).len();
+            if node != split {
+                driven.click("Select all edges");
+                let tool = driven.app.tools.blend().expect("open");
+                assert_eq!((tool.target(), tool.count()), (Some(on), edges));
+            }
+            driven.app.tools.close();
+        }
+    }
+
     /// Reviewer (9796): the tubes scene with the pair refused and the
     /// offer drawn, the target a pattern's member where `member`.
     /// Answers the app and where the pattern's copy is mated.
@@ -15871,14 +16162,30 @@ mod properties_pane_tests {
 
     const RV_BUTTON: &str = "replace mates 1 and 2 with one frame mate";
 
-    /// **A change the history would refuse gets no button, and is held
-    /// with its reason, not tried again every frame**: the pattern's
-    /// member (`work/doctail/a-mate-on-a-pattern-member-cannot-be-struck.md`).
+    /// The kinds of the mates `copy` holds in the document.
+    fn rv_kinds(driven: &Driven, copy: RecipeNodeId) -> Vec<pncad::document::VarKind> {
+        crate::placement::PlacementEditor::edit(driven.app.session.committed_doc(), copy)
+            .expect("a placement")
+            .rows()
+            .iter()
+            .map(crate::placement::MateRow::kind)
+            .collect()
+    }
+
+    /// **A mate on a pattern's member comes off as any other does**: by the
+    /// offer, which puts one frame mate in the place of two, and by
+    /// `remove`, which lets the mate it was refused over land. Red if there
+    /// is no button, or the draft is held.
     #[test]
-    fn rv_a_press_refused_where_it_lands_says_why_and_stops() {
-        let (mut driven, _) = rv_refused_tubes(true);
-        assert!(driven.each(RV_BUTTON).is_empty(), "no press would land");
-        // The landed mate taken off, which the history refuses.
+    fn rv_a_mate_on_a_patterns_member_comes_off() {
+        use pncad::document::VarKind;
+        let (mut driven, copy) = rv_refused_tubes(true);
+        driven.click(RV_BUTTON);
+        let _ = driven.quiet();
+        assert_eq!(rv_kinds(&driven, copy), [VarKind::Frame]);
+
+        let (mut driven, copy) = rv_refused_tubes(true);
+        assert_eq!(rv_kinds(&driven, copy), [VarKind::Axis], "the premise");
         let remove = driven.each(crate::pane::properties::REMOVE_CONSTRAINT)[0];
         driven.click_at(remove);
         let mut frames = Vec::new();
@@ -15889,8 +16196,9 @@ mod properties_pane_tests {
         }
         let _ = driven.quiet();
         let tool = driven.app.tools.placement().expect("open");
-        assert!(tool.pending().is_some(), "the draft says it is held");
-        assert!(!frames[5], "and is not landing for ever: {frames:?}");
+        assert!(tool.pending().is_none(), "held: {:?}", tool.pending());
+        assert!(!frames[5], "it is not landing for ever: {frames:?}");
+        assert_eq!(rv_kinds(&driven, copy), [VarKind::Plane]);
     }
 
     /// **The button stays through a drag, and the control under it stays
@@ -18272,7 +18580,7 @@ mod properties_pane_tests {
         let painted = driven.quiet();
         let rows = crate::frame::check_rows(
             driven.app.session.checks().expect("the landing checked"),
-            driven.app.session.landed_pair().expect("landed").0,
+            driven.app.session.landed_pair().expect("landed"),
             driven.app.session.current(),
         );
         assert!(
@@ -27321,7 +27629,7 @@ mod properties_pane_tests {
             "the pointer resting on the outline hovers the profile"
         );
         assert_eq!(
-            driven.marks().edges().hovered.len(),
+            driven.marks().edges().hovered_outline.len(),
             2 * 4,
             "the hovered profile's four sides are marked"
         );
@@ -27334,7 +27642,7 @@ mod properties_pane_tests {
             "a click on the outline selects the profile"
         );
         assert_eq!(
-            driven.marks().edges().selected.len(),
+            driven.marks().edges().selected_outline.len(),
             2 * 4,
             "the selected profile's four sides are marked"
         );

@@ -69,8 +69,8 @@ geom_core::decisions! {
 /// **The name covers both, and the two are kept apart inside it.**
 /// Every corner reading ([`Self::holds`], [`Self::bounds`]) reads a tip
 /// of either kind alike, as the full turn they share. A reader of a
-/// slit's line, its two edges ([`Self::face_at`], for `recl::slit_line`
-/// and `join::slit_tip_on`), reads the two-edge tips alone: a wrap tip
+/// slit's line, its two edges ([`Self::face_at`], for `recl::slit_line`,
+/// and [`Self::slits`], for `join::slit_tip_on`), reads the two-edge tips alone: a wrap tip
 /// has one edge, and no line of two.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SlitTips {
@@ -139,6 +139,11 @@ impl SlitTips {
             slits: pairs.into_iter().collect(),
             wraps: std::collections::BTreeSet::new(),
         }
+    }
+
+    /// Every two-edge tip, in key order.
+    pub(crate) fn slits(&self) -> impl Iterator<Item = (VertexKey, FaceKey)> + '_ {
+        self.slits.iter().copied()
     }
 
     /// The face carrying a slit `vertex` is the tip of, if it is one: a

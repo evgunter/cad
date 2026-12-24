@@ -14,14 +14,18 @@ pub fn at_the_least_band() -> bool {
 
 /// [`geom_core::test_support::escalated`].
 #[must_use]
-pub fn escalated(cause: &Indeterminate, predicate: &str, band: (f64, f64)) -> bool {
+pub fn escalated(cause: &Indeterminate, predicate: geom_core::Predicate, band: (f64, f64)) -> bool {
     geom_core::test_support::escalated(cause, predicate, band)
 }
 
 /// Whether a pcurve pass refused on one half-edge's certification
 /// escalating `predicate` with its margin in `(lo, hi]`.
 #[must_use]
-pub fn pcurve_escalates(error: &topo::PcurveMintError, predicate: &str, band: (f64, f64)) -> bool {
+pub fn pcurve_escalates(
+    error: &topo::PcurveMintError,
+    predicate: geom_core::Predicate,
+    band: (f64, f64),
+) -> bool {
     matches!(
         error,
         topo::PcurveMintError::Certify {

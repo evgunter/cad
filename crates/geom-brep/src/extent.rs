@@ -2562,7 +2562,7 @@ impl<T: SpanLocate> BoundaryStations<T> {
 mod near_run;
 #[cfg(any(test, feature = "test-support"))]
 pub use near_run::with_near_run_start;
-pub use near_run::{NearRun, RunFrom, RunPart};
+pub use near_run::{NearRun, RunEdge, RunFrom, RunPart};
 
 /// **The line a closed planar curve with a centre winds once about**:
 /// through the centre of a circle, an ellipse or a spiric oval, square

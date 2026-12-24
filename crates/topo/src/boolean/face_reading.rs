@@ -464,12 +464,15 @@ enum OnTheTrim<T: Real> {
 }
 
 /// A point of a crossing's span on a face's boundary: its parameter, the
-/// point, the cell it is placed on, and the member it was found on.
+/// point, the cell it is placed on, and the member a search put it beside.
 struct OnMember<T: Real> {
     t: T,
     p: Point3<T>,
     placed: super::reduce::Placed,
-    met: MetMember<T>,
+    /// `None` at a meeting of the boundary pass, which has the tangent of
+    /// what it solves (`geom_brep::curve_pair::Meeting`); a search's own
+    /// iterate ([`Span::beside`]) has none at a dual over an enclosure.
+    beside: Option<MetMember<T>>,
 }
 
 /// **The boundary member of `face` the crossing `stored` is one meeting
@@ -568,7 +571,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
                 t,
                 p,
                 placed,
-                met: MetMember::of(&boundary, m.on_boundary),
+                beside: None,
             }),
             None => return Err(super::reduce::disagree()),
         }
@@ -603,7 +606,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
                     t,
                     p,
                     placed,
-                    met: MetMember::on(member, u),
+                    beside: Some(MetMember::on(member, u)),
                 }),
             }
         }
@@ -621,10 +624,18 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             diag.map_or(TrimWhy::Unread(TrimUnread::Stretch), TrimWhy::InBand),
         ));
     }
-    if let Some(OnMember { t, placed, met, .. }) = places.into_iter().next() {
+    if let Some(OnMember {
+        t,
+        p,
+        placed,
+        beside,
+    }) = places.into_iter().next()
+    {
+        let Some(met) = beside else {
+            return Ok(OnTheTrim::At(t, p, placed));
+        };
         // The body stores this parameter, so it leaves with the tangent of
-        // the meeting it is: a search's own iterate has none at a dual over
-        // an enclosure.
+        // the member's equation.
         let Placed::At(at, _) = placed else {
             return Err(super::reduce::disagree());
         };

@@ -1354,6 +1354,21 @@ impl<T: Real> Body<T> {
         }
     }
 
+    /// **The run `h1 → h2` of a loop**: its cycle in `next` order from
+    /// `h1` through `h2`, both held ([`Body::loop_cycle`]). `Err` names the
+    /// half that is lost: `h1` where its cycle does not close, `h2` where
+    /// that cycle does not hold it.
+    pub(crate) fn cycle_run(
+        &self,
+        h1: HalfEdgeKey,
+        h2: HalfEdgeKey,
+    ) -> Result<Vec<HalfEdgeKey>, HalfEdgeKey> {
+        let mut run = self.loop_cycle(h1).ok_or(h1)?;
+        let end = run.iter().position(|&he| he == h2).ok_or(h2)?;
+        run.truncate(end + 1);
+        Ok(run)
+    }
+
     /// [`Body::loop_cycle`] proven to stay in `r#loop`: `None` also
     /// where a member, `he` included, does not claim `r#loop`
     /// ([`Body::claims`]), so a torn `next` that strays into another
