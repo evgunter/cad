@@ -1330,11 +1330,6 @@ mod tests {
         ]
     }
 
-    /// Reads every cell of `c`'s memo.
-    fn read_all<T: SpanLocate + geom_core::CertifiedEnclosure>(c: &PeriodicNurbs3<T>) {
-        let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
-    }
-
     /// **A loop's memo is its clones' and no other loop's**: a clone taken
     /// before the first read shares every cell, and a loop built from it
     /// (run back, or its points mapped) starts with none, so its brackets
@@ -1342,10 +1337,11 @@ mod tests {
     /// under a memo held by value.
     #[test]
     fn a_loop_made_of_another_holds_nothing_of_its_memo() {
+        use geom_core::Bounds as _;
         use geom_core::scalar_map::Included as _;
         let c = PeriodicNurbs3::interpolate(&loop_points(9)).unwrap();
         let early = c.clone();
-        read_all(&c);
+        let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
         for (cell, filled) in filled(&early) {
             assert!(filled, "a clone does not share {cell}");
         }
@@ -1356,8 +1352,7 @@ mod tests {
             }
             let (read, own) = (of.held_brackets(), of.included());
             assert!(
-                read.read()
-                    .same_values(&own, |a, b| a.repr_bits() == b.repr_bits()),
+                read.read().same_values(&own, |a, b| a.ends() == b.ends()),
                 "a loop {made} reads its own brackets"
             );
         }
@@ -1374,11 +1369,12 @@ mod tests {
             max_terms: 64,
             max_degree: 8,
         };
-        let _ = geom_core::sym::with_session(budget, || read_all(&c));
+        let read_all = || (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
+        let _ = geom_core::sym::with_session(budget, read_all);
         for (cell, filled) in filled(&c) {
             assert!(!filled, "a session's read filled {cell}");
         }
-        read_all(&c);
+        let _ = read_all();
         for (cell, filled) in filled(&c) {
             assert!(filled, "a read outside a session left {cell} empty");
         }

@@ -2809,7 +2809,7 @@ mod tests {
     }
 
     /// Reads every cell of `c`'s memo.
-    fn read_all<T: geom_core::Decide + geom_core::CertifiedEnclosure>(c: &NurbsCurve3<T>) {
+    fn read_all(c: &NurbsCurve3<Sym<f64>>) {
         let _ = (c.speed_lower_bound(), c.speed_upper_bound());
         let _ = (c.accel_upper_bound(), c.accel_spans());
         let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
@@ -2866,10 +2866,11 @@ mod tests {
             "a projection's own meter"
         );
         let raised = c.elevate_degree(1).unwrap();
-        assert!(
-            raised.memo.speed.get().is_none(),
-            "another curve's own meter"
-        );
+        for (made, of) in [("raised", raised), ("run back", c.reversed())] {
+            for (cell, filled) in of.memo.filled() {
+                assert!(!filled, "a curve {made} holds the first one's {cell}");
+            }
+        }
     }
 
     /// **A reader of one speed bound computes one**: each half of
