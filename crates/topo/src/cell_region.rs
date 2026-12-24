@@ -941,14 +941,24 @@ impl Slab {
     /// The slabs across the patch's two families of chart lines: each square,
     /// at the centre station, to one partial and in the tangent plane. `None`
     /// where the partials do not give a direction or the patch's extent along
-    /// it does not certify.
+    /// it does not certify, and past a spline chart's domain.
     fn pair(
         surface: &Surface<Interval>,
         (mu, mv): (f64, f64),
         (u, v): ((f64, f64), (f64, f64)),
     ) -> [Option<Self>; 2] {
-        let at = surface.point_jet(mu, mv);
-        let (su, sv, _) = crate::injective::rect_jet(surface, u, v);
+        let (at, (su, sv, _)) = match surface.spline_chart() {
+            // Past the net's domain it claims no partial, and the chart there is
+            // a closed wall's cover, not the net: no slab is read.
+            Some(net) => match net.rect_jet(u, v) {
+                Some(partials) => (net.point_ders(mu, mv), partials),
+                None => return [None; 2],
+            },
+            None => (
+                surface.point_jet(mu, mv),
+                crate::injective::rect_jet(surface, u, v),
+            ),
+        };
         let off = |(lo, hi): (f64, f64), mid: f64| {
             Interval::from_bounds(lo, hi) - Interval::from_bounds(mid, mid)
         };
@@ -3620,5 +3630,42 @@ pub(crate) mod margin_rows {
         };
         assert!(!slab.clear_of_stop(&arc(0.0), band()), "bent back through");
         assert!(slab.clear_of_stop(&arc(0.02), band()), "past it whole");
+    }
+
+    /// **A slab on a spline chart holds the cell's image, and past its domain
+    /// none is read**: a closed barrel wall, cells inside its period at five
+    /// places round it, every lattice point within the slabs; and cells that run
+    /// on past either end of the period, where the net's own numbers are not the
+    /// wall's. Red where a cell past the domain gets a slab.
+    #[test]
+    fn a_spline_wall_has_a_slab_inside_its_domain_and_none_past_it() {
+        let period = 1.0;
+        let wall = geom::Surface::Nurbs(std::sync::Arc::new(
+            crate::test_support_closed_wall::barrel(period, 0.0),
+        ));
+        let wall = geom_core::scalar_map::Reads::read_brackets(&wall);
+        let v = (0.3, 0.6);
+        for i in 0..5_i32 {
+            let u = (0.2 * f64::from(i), 0.2 * f64::from(i) + 0.2_f64.min(period));
+            let u = (u.0.max(0.0), u.1.min(period));
+            for slab in super::Slab::pair(&wall, super::centre(u, v), (u, v)) {
+                let slab = slab.expect("a slab inside the domain");
+                let half = slab.half.ends().unwrap().lo();
+                for k in 0..=400_i32 {
+                    let (i, j) = (k % 21, k / 21);
+                    let step = |(lo, hi): (f64, f64), k: i32| lo + (hi - lo) * f64::from(k) / 20.0;
+                    let p = wall.point_eval(step(u, i), step(v, j));
+                    let off = (p - slab.centre).dot(slab.dir).ends().unwrap();
+                    assert!(
+                        off.lo().max(-off.hi()) <= half,
+                        "{u:?}: {off:?}, {half} held"
+                    );
+                }
+            }
+        }
+        for u in [(-0.1, 0.1), (0.9, 1.1), (1.1, 1.2)] {
+            let slabs = super::Slab::pair(&wall, super::centre(u, v), (u, v));
+            assert!(slabs.iter().all(Option::is_none), "{u:?}: {slabs:?}");
+        }
     }
 }
