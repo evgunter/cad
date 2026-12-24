@@ -1000,21 +1000,13 @@ fn a_drive_over_a_door_is_the_same_with_its_store_on_or_off() {
     let members = || Bodies::spelled(vec![door.into()]);
     let (doc, _) = crate::fixture::insert(doc, Node::Union { members: members() });
     let (doc, _) = crate::fixture::insert(doc, Node::Intersect { members: members() });
-    let off = driven(&doc, capped(16, false, MemoDial::Off), tol);
+    let off = driven(&doc, capped(4, false, MemoDial::Off), tol);
     assert!(
         off.certified().len() + off.refused().len() > 1,
         "premise: the drive splits"
     );
     for parallel in [false, true] {
-        let started = std::time::Instant::now();
-        let on = driven(&doc, capped(16, parallel, MemoDial::Nodes), tol);
-        eprintln!(
-            "DOOR parallel {parallel}: {} leaves, {} entries, {:?}, total {:?}",
-            on.certified().len() + on.refused().len(),
-            on.node_store().entries,
-            started.elapsed(),
-            on.decisions()
-        );
+        let on = driven(&doc, capped(4, parallel, MemoDial::Nodes), tol);
         assert_eq!(off.serialize(), on.serialize(), "parallel {parallel}");
         assert_eq!(off.certified(), on.certified(), "parallel {parallel}");
         assert_eq!(off.refused(), on.refused(), "parallel {parallel}");

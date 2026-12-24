@@ -2548,6 +2548,11 @@ failure-output = "immediate-final"
 # orders, a pick against its copy, a family of doors), each at
 # `Sym<Interval>`, read alone in the test profile on the review box:
 #   0.80 s  editor-core::all review_door_readers::review_a_counting_read_by_many_is_run_once
+#      @D@  editor-core::all a_drive_serves_a_node_result_once::a_drive_over_a_door_is_the_same_with_its_store_on_or_off
+#   0.36 s  editor-core::all a_readers_log_follows_from_what_it_reads::a_counting_that_refuses_is_every_readers
+#    8.8 s  editor-core::all review_door_readers::review_unions_of_unions_copies_and_a_door_read_twice
+#    4.3 s  editor-core::all review_door_readers::review_members_that_are_a_family_and_instances
+#   0.50 s  editor-core::all review_door_readers::review_two_landings_of_one_run_log_alike_with_doors
 #    3.8 s  editor-core::all review_gather_records::a_doors_census_reads_one_record_whoever_asks_first
 #    2.4 s  editor-core::all review_gather_records::a_pick_reads_its_copys_record_and_not_its_pieces_sources
 #    2.3 s  editor-core::all review_gather_records::a_family_of_doors_gathers_over_records_that_registered
@@ -3759,6 +3764,11 @@ not (
   (binary_id(editor-core::all) & test(=union_pinch_member_order::the_junction_where_three_wedges_meet_has_one_name_plate_first_or_last)) |
   (binary_id(sweep::all) & test(=shell10_r2_probes::r2_e2e_four_solids_hollowed_once_then_one_opened)) |
   (binary_id(editor-core::all) & test(=review_door_readers::review_a_counting_read_by_many_is_run_once)) |
+  (binary_id(editor-core::all) & test(=a_drive_serves_a_node_result_once::a_drive_over_a_door_is_the_same_with_its_store_on_or_off)) |
+  (binary_id(editor-core::all) & test(=a_readers_log_follows_from_what_it_reads::a_counting_that_refuses_is_every_readers)) |
+  (binary_id(editor-core::all) & test(=review_door_readers::review_unions_of_unions_copies_and_a_door_read_twice)) |
+  (binary_id(editor-core::all) & test(=review_door_readers::review_members_that_are_a_family_and_instances)) |
+  (binary_id(editor-core::all) & test(=review_door_readers::review_two_landings_of_one_run_log_alike_with_doors)) |
   (binary_id(editor-core::all) & test(=review_gather_records::a_doors_census_reads_one_record_whoever_asks_first)) |
   (binary_id(editor-core::all) & test(=review_gather_records::a_pick_reads_its_copys_record_and_not_its_pieces_sources)) |
   (binary_id(editor-core::all) & test(=review_gather_records::a_family_of_doors_gathers_over_records_that_registered)) |
