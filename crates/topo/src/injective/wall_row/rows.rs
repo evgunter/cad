@@ -227,7 +227,7 @@ impl Kind {
         let point =
             |x: f64, y: f64, z: f64| pose.transform_point(Point3::new(x, y, z + lift)).map(at);
         let unit = |x: f64, z: f64| {
-            geom_core::UnitVec3::checked(pose.transform_vec(Vec3::new(x, 0.0, z)).map(at))
+            geom_core::UnitVec3::held(pose.transform_vec(Vec3::new(x, 0.0, z)).map(at))
         };
         let half = core::f64::consts::FRAC_1_SQRT_2;
         Psi::Carrier(match self {
@@ -651,8 +651,9 @@ fn only_a_carrier_along_the_edge_itself_is_read() {
 
 /// **A wall met along a row is not stuck where a carrier may sign it**
 /// ([`unsigned_by_row`]): beside a part stuck at the edge's vertex the wall
-/// is typed stuck there with no carrier, and not with a plane's or a sphere's,
-/// which a smaller cell may read. Red if either is not exempt.
+/// is typed stuck there with no carrier, or with one it stands off there, and
+/// not with a plane's or a sphere's, which a smaller cell may read. Red if either
+/// is not exempt, or if a sphere is wherever it stands.
 #[test]
 fn a_wall_a_carrier_may_sign_is_not_stuck_beside_a_stuck_part() {
     let asked = Asked::of(0.0);
@@ -673,13 +674,12 @@ fn a_wall_a_carrier_may_sign_is_not_stuck_beside_a_stuck_part() {
         ball: Ball::holding(Point3::origin(), Point3::origin()),
     };
     let read = Ok(Presentation::Of(Box::new(asked.presented(&surface))));
-    let sphere = Psi::Carrier(Implicit::Sphere {
-        c: Point3::new(at(0.5), at(0.5), at(1.0)),
-        r: at(1.0),
-    });
+    let sphere = Kind::Sphere.carrier(0.0, &Affine3::identity());
+    let off = Kind::Sphere.carrier(-0.1, &Affine3::identity());
     let stuck = |psi| unsigned_by_row(&piece, &read, &[key(1)], psi, band());
     assert_eq!(stuck(None), vec![key(1)], "no carrier");
     assert!(stuck(Some(&sphere)).is_empty(), "a sphere");
+    assert_eq!(stuck(Some(&off)), vec![key(1)], "a sphere off the vertex");
     assert!(stuck(Some(&plane)).is_empty(), "a plane");
 }
 
@@ -739,7 +739,11 @@ fn a_wall_off_the_carrier_at_the_vertex_is_not_exempt() {
 #[test]
 fn a_wall_past_a_cones_apex_is_not_read() {
     let small = 0.3 * band().zero();
-    let asked = Asked::of(0.0);
+    // As thin as the needle is, so that its slope across is told.
+    let asked = Asked {
+        y: 0.5 + band().zero(),
+        ..Asked::of(0.0)
+    };
     for (nappe, want) in [(1.0, Some(Sign::Positive)), (-1.0, None)] {
         let (surface, boundary, _) = asked.built(&Affine3::identity());
         let p = asked.presented(&surface);
