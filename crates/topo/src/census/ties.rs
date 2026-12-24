@@ -974,8 +974,8 @@ mod kind_rows {
     /// cylinder sheet refuse `EdgeSpanOffPlanes`, and a line on it as a
     /// slit `EdgeFaceOffPlanes`; two arcs of one circle overlapping
     /// along it refuse `EdgeCurve`; an edge on a face with no end named
-    /// refuses `EdgeFaceEndUnrecorded`, and one with three ends named
-    /// `EdgeFace`; and
+    /// refuses `EdgeFaceEndUnrecorded`, and one with three points named
+    /// names all three; and
     /// where the
     /// census held a record on its citation, every record refuses
     /// `Held`. The records are not confirmed here: this reads only what
@@ -1186,8 +1186,8 @@ mod kind_rows {
             Some(UnreadTie::EdgeMeetingNotOne),
             "two arcs crossing twice"
         );
-        // The cube's edge `ox` against the face `far` off `o`: records
-        // naming a third end contradict each other.
+        // The cube's edge `ox` against the face `far` off `o`: every
+        // point that a record names is a candidate.
         let corners: Vec<_> = body
             .face(far)
             .map(|f| f.boundary().map(|m| m.vertex()).collect())
