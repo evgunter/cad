@@ -136,34 +136,6 @@ struct SearchRegion {
     extent: f64,
 }
 
-impl SearchRegion {
-    /// The march's three limbs, run on `read` over this region.
-    fn limbs<T: Certifies + CertifiedBounds>(
-        &self,
-        read: &Curve3<T>,
-        span: (T, T),
-        [a, b]: &[Surface<T>; 2],
-        band: Band,
-    ) -> Result<SsiCertificate, SsiError> {
-        let lane = Lane::Spatial {
-            pair: (a, b),
-            slab: self.slab,
-        };
-        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — the
-        //   extent the march's tube was levered by, a stated length
-        let extent = T::from_f64(self.extent);
-        certify_branch(
-            read,
-            span,
-            lane,
-            extent,
-            band,
-            Limbs::All,
-            &mut Refused::default(),
-        )
-    }
-}
-
 #[cfg(any(test, feature = "test-support"))]
 impl<T: Real> LocusCertificate<T> {
     /// Whether `other` holds the same proof, every field: the carrier,
@@ -393,8 +365,8 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
             Some(Search {
                 region: Some(region),
                 ..
-            }) => region
-                .limbs(read, *span, pair, *band)
+            }) => self
+                .limbs_over(region, read)
                 .err()
                 .map(|e| format!("{e:?}")),
             // Its pair holds a spline wall, and an edge between two
@@ -403,6 +375,30 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
                 Some("a chart search's, which no analytic pair's edge reads".to_owned())
             }
         }
+    }
+
+    /// The march's three limbs, run on `read`, the certificate's curve as
+    /// its proof reads it, over `region`.
+    fn limbs_over(
+        &self,
+        region: &SearchRegion,
+        read: &Curve3<T>,
+    ) -> Result<SsiCertificate, SsiError> {
+        let Proof {
+            span,
+            pair: [a, b],
+            band,
+            ..
+        } = &*self.0;
+        let lane = Lane::Spatial {
+            pair: (a, b),
+            slab: region.slab,
+        };
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — the
+        //   extent the march's tube was levered by, a stated length
+        let extent = T::from_f64(region.extent);
+        let mut refused = Refused::default();
+        certify_branch(read, *span, lane, extent, *band, Limbs::All, &mut refused)
     }
 
     /// **An edge's locus certificate**: the first of `held` that covers
@@ -1148,17 +1144,12 @@ mod tests {
                 assert_eq!(region.extent, domain.extent);
                 assert_eq!(format!("{:?}", region.slab), format!("{:?}", domain.slab()));
             }
-            let proof = &*branch.locus().0;
+            let search = branch.locus().0.search.unwrap();
             let read = Curve3::Nurbs(branch.locus().net());
-            let again = proof.search.unwrap().region.unwrap().limbs(
-                &read,
-                proof.span,
-                &proof.pair,
-                proof.band,
-            );
+            let again = branch.locus().limbs_over(&search.region.unwrap(), &read);
             assert_eq!(
                 format!("{:?}", again.unwrap()),
-                format!("{:?}", proof.search.unwrap().limbs),
+                format!("{:?}", search.limbs),
                 "the proof run again over the held region"
             );
         }

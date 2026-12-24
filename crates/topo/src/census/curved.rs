@@ -787,9 +787,10 @@ mod tests {
             (TouchUnread::OffInterior, geom_core::kernel_defect_ending!()),
         ] {
             assert!(
-                why.sentence().ends_with(ending),
+                why.sentence(Some(geom_brep::recourse::Reading::AtRest.into()))
+                    .ends_with(ending),
                 "{why:?}: {}",
-                why.sentence()
+                why.sentence(Some(geom_brep::recourse::Reading::AtRest.into()))
             );
         }
     }
@@ -825,7 +826,7 @@ mod tests {
                      longer overlap"
                 ),
             ),
-            (TouchUnread::OffInterior, geom_core::kernel_defect_ending!()),
+            (TouchUnread::OffInterior, "disagree"),
         ] {
             let undecided = why.undecided();
             assert_eq!(undecided, Undecided::Touch(why), "{why:?}: carried whole");
@@ -834,6 +835,12 @@ mod tests {
                 undecided.what().ends_with(ending),
                 "{why:?}: {}",
                 undecided.what()
+            );
+            // The disagreement alone is a defect, the kernel's.
+            assert_eq!(
+                undecided.fault(),
+                (why == TouchUnread::OffInterior).then_some(geom_core::Culprit::Kernel),
+                "{why:?}"
             );
         }
         let corrupt = TouchUnread::Corrupt.undecided();
@@ -917,7 +924,10 @@ mod tests {
             let mut errors = Vec::new();
             super::refuse_meeting(EdgeKey::default(), why, &mut errors);
             assert_eq!(
-                errors.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                errors
+                    .iter()
+                    .map(|e| e.render(geom_brep::recourse::Reading::AtRest))
+                    .collect::<Vec<_>>(),
                 [format!(
                     "an edge could not be checked: {reading}. {recourse}"
                 )],
@@ -980,7 +990,10 @@ mod tests {
                 "{why:?}: the cause renders as its reason's sentence"
             );
             assert_eq!(
-                errors.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                errors
+                    .iter()
+                    .map(|e| e.render(geom_brep::recourse::Reading::AtRest))
+                    .collect::<Vec<_>>(),
                 [format!(
                     "an edge could not be checked: {sentence}. {recourse}"
                 )],
