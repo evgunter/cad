@@ -2435,3 +2435,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:23Z **PR 10264 holds main with 8634 locally**; its own reading is unchanged, 8634 frees its cone body without it, and the lane is asking which bodies still need the reading. Full run going.
 
 2026-12-24 17:25Z **PR 10518 reviewed twice: approve with fixes, no MAJOR, no wrong certificate.** Coded blind (21 distinct, 7 shared); the list is with the lane. Its must-refuse body never reaches the new reading; a fuzz row takes that place.
+
+2026-12-24 17:26Z **PR 10640 drawn and queued** on the host for two reviews. **PR 10438 merged current main locally**: main's own corner reading is asked first and unchanged, its own only where that parts nothing; three columns decide what the PR still claims. The two fillet vertices (plane and ball) are not PR 10663's nor 10727's; the plane-vertex lane traces them.
