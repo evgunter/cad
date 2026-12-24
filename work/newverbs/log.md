@@ -342,3 +342,10 @@ Nothing dispatched.
   a single review runs on Opus with no draw, and a dual unit draws its
   second reviewer by `docs/OPUS-FIRST-PROTOCOL.md`: regions (10225, H) is
   the first.
+- 2026-12-24 — **Ev answered question 2** (PR 10203): go ahead, without
+  committing to always modelling threads, since the numbers for many are
+  bad. The page now says that a thread is built as geometry and that a form
+  without it is open, with its own row and the comparison with plain
+  cylinders that Ev asked about. Nine units are cut;
+  `a-section-sweeps-along-a-screw` goes first, dual, letter H, because all
+  the others stand on what its wall stores.
