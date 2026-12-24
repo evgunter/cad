@@ -3127,7 +3127,9 @@ pub(crate) mod doors {
             euler.push(E::RestJoinUndecided { edge, diag });
             euler.push(E::SplitSmoothEscalated { edge, diag });
             euler.push(E::SplitSmoothBendEscalated { edge, diag });
-            euler.push(E::SplitSmoothUnspanned { edge, diag });
+            for spent in [None, Some(geom_brep::SpanCap::Halvings.ran_out())] {
+                euler.push(E::SplitSmoothUnspanned { edge, diag, spent });
+            }
             euler.push(E::SplitParamEscalated { edge, diag });
         }
         euler.extend(
