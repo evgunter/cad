@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use pncad::document::{
     BodyRead, Dimension, Doc, DocEdit, Formula, FreeVar, Label, LineMove, Node, Operand,
     OperandSlot, Pose2Def, ProfileProgram, RecipeNodeId, Said, Sentence, SketchAxis, SlotId,
-    SlotValue, Speaker, TargetAxis, VarDecl, VarId, VarName, VarRef, stand,
+    SlotValue, Speaker, TargetAxis, VarDecl, VarId, VarKind, VarName, VarRef, stand,
 };
 use pncad::geom_core::Tol;
 use viewer::spaces::Stands;
@@ -43,17 +43,20 @@ fn unnamed(doc: &D) -> Vec<(VarId, Option<RecipeNodeId>)> {
         .collect()
 }
 
-/// A space's name by a plain walk.
-fn walked_space(doc: &D, space: VarId) -> Sentence {
+/// A space's name by a plain walk: `None` for one with a name or a label
+/// of its own.
+fn walked_space(doc: &D, space: VarId) -> Option<Sentence> {
     let by = Speaker::of(doc);
-    let spoken = || Said(&doc.spoken_space(space), by).sentence();
-    if space == VarId::WORLD || doc.var_name(space).is_some() {
+    let spoken = || Some(Said(&doc.spoken_space(space), by).sentence());
+    if doc
+        .var(space)
+        .is_none_or(|var| var.kind() != VarKind::Space)
+        || space == VarId::WORLD
+    {
         return spoken();
     }
     let unnamed = unnamed(doc);
-    let Some(&(_, of)) = unnamed.iter().find(|(at, _)| *at == space) else {
-        return spoken();
-    };
+    let &(_, of) = unnamed.iter().find(|(at, _)| *at == space)?;
     let said = |of: Option<RecipeNodeId>| of.map(|node| viewer::nodes::name_of(doc, node));
     let own = said(of);
     let alike: Vec<VarId> = (unnamed.iter())
@@ -63,14 +66,25 @@ fn walked_space(doc: &D, space: VarId) -> Sentence {
     let nth = (alike.iter().position(|&at| at == space))
         .filter(|_| alike.len() > 1)
         .map(|at| at + 1);
-    match (of, nth) {
+    Some(match (of, nth) {
         (Some(of), None) => pncad::document::sentence!("the space of ", by.node(of)),
         (Some(of), Some(nth)) => {
             pncad::document::sentence!(format!("space {nth} of "), by.node(of))
         }
         (None, None) => "Space".into(),
         (None, Some(nth)) => format!("Space {nth}").into(),
-    }
+    })
+}
+
+/// What a person called `space`: its label, else its variable's name.
+fn own_name(doc: &D, space: VarId) -> Option<String> {
+    let node = doc.operation_of(space)?;
+    let label = matches!(doc.node(node), Some(Node::Space))
+        .then(|| doc.label(node))
+        .flatten();
+    label
+        .map(|label| label.as_str().to_owned())
+        .or_else(|| doc.var_name(space).map(ToString::to_string))
 }
 
 /// A variable's name by a plain walk.
@@ -117,22 +131,35 @@ struct Seen {
     refused: usize,
     applied: BTreeMap<&'static str, usize>,
     names: BTreeSet<String>,
+    /// Own names told further, another space reading as they do.
+    further: usize,
 }
 
 fn compare(doc: &D, seen: &mut Seen, after: &str) {
     seen.states += 1;
     let mut vars = doc.var_ids();
     vars.push(VarId::WORLD);
+    let mut read = BTreeSet::new();
     for var in vars {
-        let mut want = walked_space(doc, var);
         let stands = Stands::at(doc, var);
-        assert_eq!(stands.name(), viewer::nodes::said(&want), "after {after}");
-        // An unnamed, unlabelled `new_space()`'s node is said by its space.
-        if var != VarId::WORLD {
-            seen.names.insert(viewer::nodes::said_in(doc, &want));
-            want.append(", not the world".into());
+        let name = stands.name();
+        if let Some(want) = walked_space(doc, var) {
+            assert_eq!(name, viewer::nodes::said_in(doc, &want), "after {after}");
+            assert_eq!(*stands.sentence(), want, "mentions and all, after {after}");
+        } else {
+            let own = own_name(doc, var).expect("it has its own");
+            let further = name.strip_prefix(&own).expect("its own name opens it");
+            assert!(
+                further.is_empty() || further.starts_with(", "),
+                "{name}, after {after}"
+            );
+            seen.further += usize::from(!further.is_empty());
         }
-        assert_eq!(stands.target(), want, "mentions and all, after {after}");
+        if doc.var(var).map(pncad::document::Var::kind) == Some(VarKind::Space) {
+            seen.names.insert(name);
+            let heading = stands.heading().to_lowercase();
+            assert!(read.insert(heading), "two read {stands}, after {after}");
+        }
         let said = viewer::props::variable_label(doc, var);
         assert_eq!(said, walked_variable(doc, var), "after {after}");
         seen.names.insert(said);
@@ -159,7 +186,7 @@ fn compare(doc: &D, seen: &mut Seen, after: &str) {
         if matches!(doc.node(node), Some(Node::Space)) && doc.label(node).is_none() {
             let space = doc.outputs(node)[0];
             let want = doc.var_name(space).map_or_else(
-                || viewer::nodes::said_in(doc, &walked_space(doc, space)),
+                || viewer::nodes::said_in(doc, &walked_space(doc, space).expect("unnamed")),
                 ToString::to_string,
             );
             assert_eq!(viewer::nodes::name_of(doc, node), want, "after {after}");
@@ -185,7 +212,7 @@ impl Dice {
 }
 
 /// Labels a person could type that read as a generated name does.
-const LABELS: [&str; 12] = [
+const LABELS: [&str; 14] = [
     "pin",
     "Space",
     "Space 2",
@@ -198,6 +225,8 @@ const LABELS: [&str; 12] = [
     "copy 1 of pin",
     "the pattern of Tube",
     "the space of Tube",
+    "n0",
+    "The world",
 ];
 
 /// One random edit of `doc`: what it was, and the document after it, or
@@ -414,6 +443,7 @@ fn a_kept_name_is_a_walked_one_after_every_edit() {
     ] {
         assert!(has(like), "the edits reach a space said `{like}`");
     }
+    assert!(seen.further > 0, "the edits reach an own name told further");
     for what in [
         "place", "label", "delete", "retarget", "undo", "load", "pattern", "split", "inline",
     ] {

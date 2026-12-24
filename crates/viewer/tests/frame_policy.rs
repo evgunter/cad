@@ -376,12 +376,12 @@ fn cause_ordinal(cause: &AdmissionFault) -> usize {
 }
 
 /// A space no document holds, by its tagged id: `the space <id>`.
-fn spoken_space(tag: u64) -> pncad::document::SpokenSpace {
-    pncad::document::ProfileDoc::empty(
+fn spoken_space(tag: u64) -> viewer::spaces::Stands {
+    let doc = pncad::document::ProfileDoc::empty(
         pncad::document::DocumentId::derive("frame-policy-spaces"),
         pncad::geom_core::Tol::witness(),
-    )
-    .spoken_space(pncad::document::VarId::new(0, tagged(tag)))
+    );
+    viewer::spaces::Stands::at(&doc, pncad::document::VarId::new(0, tagged(tag)))
 }
 
 /// One of each admission fault.

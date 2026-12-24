@@ -16,8 +16,8 @@
 
 use pncad::document::{
     Dimension, DimensionError, Doc, DocumentId, EditError, EvalError, Node, Operand, ParseError,
-    ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, SlotKind, Speaker, SpokenNode,
-    SpokenSpace, SpokenVar, VarId, VarKind, VarName, say,
+    ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, SlotKind, Speaker, SpokenNode, SpokenVar,
+    VarId, VarKind, VarName, say,
 };
 use std::path::{Path, PathBuf};
 
@@ -37,6 +37,7 @@ use crate::docio::DocIoError;
 use crate::history::History;
 use crate::props::{self, Notation, SlotValue};
 use crate::session::SessionOp;
+use crate::spaces::Stands;
 
 /// The node kind a creation op's seat requires — the payload of
 /// [`Refusal::WrongNodeKind`], so the refusal names what was wanted
@@ -755,14 +756,14 @@ pub enum Refusal {
         /// The placement, for the editor to open on.
         placement: RecipeNodeId,
         /// The space it would leave.
-        space: Box<SpokenSpace>,
+        space: Box<Stands>,
         /// How many of its constraints read that space.
         reading: usize,
         /// What the button that removes them all reads, in the editor
         /// this opens ([`crate::spaces::remove_readers`]).
         button: Box<str>,
         /// The space it would move into, `None` for a new space.
-        into: Option<Box<SpokenSpace>>,
+        into: Option<Box<Stands>>,
         /// The target the editor opens with.
         target: super::PlaceTarget,
     },
@@ -774,9 +775,9 @@ pub enum Refusal {
         /// The operand, as the document held it at the refusal.
         operand: SpokenNode,
         /// The space it stands in.
-        space: Box<SpokenSpace>,
+        space: Box<Stands>,
         /// The first operand's space.
-        into: Box<SpokenSpace>,
+        into: Box<Stands>,
     },
     /// A combine was asked of a body and of a list that holds it, or of
     /// what is built from that list: the result takes the body's place
@@ -801,7 +802,7 @@ pub enum Refusal {
         /// is read.
         placement: Option<RecipeNodeId>,
         /// The space it would move into.
-        into: Box<SpokenSpace>,
+        into: Box<Stands>,
         /// What reads the space it would leave.
         reader: StillReads,
     },
@@ -977,9 +978,9 @@ impl Refusal {
                 copy: again(copy),
                 placement,
                 button: crate::spaces::remove_readers(doc, reading, space.id()).into(),
-                space: Box::new(doc.spoken_space(space.id())),
+                space: Box::new(Stands::at(doc, space.id())),
                 reading,
-                into: into.map(|into| Box::new(doc.spoken_space(into.id()))),
+                into: into.map(|into| Box::new(Stands::at(doc, into.id()))),
                 target,
             },
             Self::ListedInOperand { held, list, built } => Self::ListedInOperand {
@@ -993,8 +994,8 @@ impl Refusal {
                 into,
             } => Self::OperandInAnotherSpace {
                 operand: again(operand),
-                space: Box::new(doc.spoken_space(space.id())),
-                into: Box::new(doc.spoken_space(into.id())),
+                space: Box::new(Stands::at(doc, space.id())),
+                into: Box::new(Stands::at(doc, into.id())),
             },
             Self::SpaceStillRead {
                 copy,
@@ -1004,7 +1005,7 @@ impl Refusal {
             } => Self::SpaceStillRead {
                 copy: again(copy),
                 placement,
-                into: Box::new(doc.spoken_space(into.id())),
+                into: Box::new(Stands::at(doc, into.id())),
                 reader: match reader {
                     StillReads::Node(node) => StillReads::Node(again(node)),
                     StillReads::Product { built } => StillReads::Product {
@@ -1618,7 +1619,7 @@ impl Refusal {
                 " and ",
             )
         };
-        let space = |space: &SpokenSpace| Said(space, by).sentence();
+        let space = |space: &Stands| space.sentence().clone();
         let _ = match self {
             Self::DrivenByExpression {
                 dimension,
