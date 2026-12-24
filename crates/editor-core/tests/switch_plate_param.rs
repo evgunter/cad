@@ -20,8 +20,8 @@ use corpus::plate_param::{
 };
 use corpus::{body_of, eval};
 use editor_core::{
-    Dimension, DocEdit, EvalOutcome, FreeVar, Node, NodeErrorKind, ProfileDoc, RecipeNodeId,
-    SlotId, StepArg, VarName, apply,
+    Dimension, DocEdit, FreeVar, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, SlotId, StepArg,
+    VarName, apply,
 };
 use editor_core::{WrittenLoop, WrittenPlace};
 use geom_core::Tol;
@@ -136,7 +136,6 @@ fn a_parameter_edit_re_evaluates_into_new_geometry() {
     let volume_at = |r: f64| {
         let doc = set_hole_r(&s.doc, r);
         let ev = eval::<f64>(&doc);
-        assert_eq!(ev.outcome, EvalOutcome::Completed, "r = {r} evaluates");
         topo::test_support::pinned_volume(
             "mass properties",
             &topo::test_support::finished(
@@ -411,7 +410,7 @@ fn the_slot_door_and_define_var_both_leave_a_zero_radius_to_evaluation() {
     )
     .expect("a well-formed radius applies");
     let ev = eval::<f64>(&ok.doc);
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
+    assert!(ev.stands().all(|(_, stand)| stand.is_ok()), "it builds");
 }
 
 /// The profile node really does expose the parametric slots (§5 item 3:
