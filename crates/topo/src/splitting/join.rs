@@ -1169,10 +1169,6 @@ fn section_kind<T: Decide>(
 /// that the section's frame runs along an edge of it
 /// (`section_loops::chord_frame`).
 ///
-/// The join's body is mid-operation, and an edge's curve is a link there
-/// ([`crate::live::OPERATORS_KEEP_LINKS`]): a torn one panics, where a
-/// null edge is stepped over.
-///
 /// # Errors
 ///
 /// [`JoinError::DegenerateSection`] where a loop is one point, or holds a
@@ -1657,10 +1653,11 @@ mod torn_hop_rows {
         );
     }
 
-    /// `loops_have_extent`: a torn curve on a completed section's below loop
-    /// panics rather than being stepped over as null scaffolding.
+    /// A torn curve on a completed section's below loop panics where the
+    /// loop's turn is read, rather than being stepped over as null
+    /// scaffolding.
     #[test]
-    fn a_sections_region_panics_on_a_torn_curve() {
+    fn a_sections_turn_panics_on_a_torn_curve() {
         let tol = Tol::witness();
         let cube = crate::test_support_fixtures::geometric_cube::<f64>(tol).body;
         let mut red = reduced(&cube, Point3::new(0.0, 0.0, 0.5), Vec3::unit_z());
@@ -1668,8 +1665,14 @@ mod torn_hop_rows {
         let [section] = &completed[..] else {
             panic!("a cube cut through its middle has one section");
         };
-        let bounds = |b: &Body<f64>| section_bounds(b, section);
-        assert!(bounds(&red.body).is_ok(), "the sound section bounds");
+        let normal = red.plane.normal.get();
+        let is_outline = |b: &Body<f64>| {
+            matches!(
+                crate::splitting::section_loops::loop_sense(b, section.below_loop, normal, band()),
+                Ok(true)
+            )
+        };
+        assert!(is_outline(&red.body), "the sound section is an outline");
         let LoopBoundary::Cycle { first } = red.body.get_loop(section.below_loop).unwrap().boundary
         else {
             panic!("the below loop is a cycle");
@@ -1682,12 +1685,9 @@ mod torn_hop_rows {
             EntityId::Edge(edge),
             GeomRef::Curve(curve)
         );
-        assert_torn_op_panics(
-            "loops_have_extent",
-            &mut red.body,
-            &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-            |b| bounds(b),
-        );
+        assert_torn_op_panics("loop_sense", &mut red.body, &[&named, ROW_FOUR], |b| {
+            is_outline(b)
+        });
     }
 
     /// [`loops_have_extent`] of a completed section, as [`Sweep::cut`] asks it.
