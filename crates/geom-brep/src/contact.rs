@@ -3609,7 +3609,7 @@ fn rim_cover<T: Decide>(
             flips: !posed_minus.flips,
         };
         if !posed_plus.same_row(&posed_minus) {
-            return None;
+            panic!("ZZ-RIM two copies at {}", T::NAME);
         }
     }
     Some(rim_pieces(
