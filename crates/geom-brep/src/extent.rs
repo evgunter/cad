@@ -2699,7 +2699,7 @@ impl<T: SpanLocate> EdgeLocus<T> {
 
 /// Each station is read as its own one-point cover about the locus, by
 /// the locus's own distance, or against the locus's pieces' covers
-/// ([`Cover::range_about`], [`Ellipse::distance_below`],
+/// ([`Cover::nearest_about`], [`Ellipse::distance_below`],
 /// [`Pieced::nearest_from`]).
 #[derive(Clone, Debug)]
 enum Locus<T: Real> {
@@ -2776,7 +2776,7 @@ impl<T: SpanLocate> Locus<T> {
             // One point's range about a line or a circle is its distance;
             // a station held as a box is read at its nearest.
             Self::About(around) => {
-                Cover::points(vec![p]).map_or_else(T::zero, |at| at.range_about(around).0)
+                Cover::points(vec![p]).map_or_else(T::zero, |at| at.nearest_about(around))
             }
             Self::Ellipse(ellipse) => ellipse.distance_below(p),
             Self::Pieces { pieces, .. } => pieces
@@ -3855,7 +3855,7 @@ mod tests {
     /// The second assertion states why this row cannot tell the range's
     /// near bound from its far one: a station is a one-point cover, and
     /// a one-point cover's range about the line is one enclosure at both
-    /// ends. That the run reads the near bound (`range_about(..).0`) is
+    /// ends. That the run reads the near bound (`nearest_about`) is
     /// held by argument at `Locus::distance_below`, its one caller
     /// building one-point covers only, and by no row.
     #[test]

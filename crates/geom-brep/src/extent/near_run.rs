@@ -866,8 +866,7 @@ impl<T: SpanLocate> NearRun<T> {
             Some(
                 cover
                     .as_ref()?
-                    .range_about(&Around::Circle(*circle.as_ref()?))
-                    .0,
+                    .nearest_about(&Around::Circle(*circle.as_ref()?)),
             )
         };
         [about(&from.whole, &to.round), about(&to.whole, &from.round)]

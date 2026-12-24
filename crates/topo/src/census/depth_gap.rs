@@ -275,7 +275,7 @@ fn clears<T: Decide>(gap: T, band: Band) -> bool {
 /// An upper bound on the depth about `around` over the face read as
 /// `read`, `around` in the face's coordinates.
 fn greatest_on<T: Decide>(read: &Read<T>, around: &Around<T>) -> Option<T> {
-    greatest([Some(read.cover.range_about(around).1)].into_iter())
+    greatest([Some(read.cover.farthest_about(around))].into_iter())
 }
 
 /// A lower bound on the depth about `around` over the face `f`, read as
@@ -293,7 +293,7 @@ fn least_on<T: geom_brep::ScalarLanes>(
         Around::Line(line) => face_nearest(body, f, &read.cover, &Site::Line(line), band),
         // cover-reader: refuses — a face's nearest distance where its least lies on the boundary: a looser reading lowers the least depth, refusing a pair that is apart
         Around::Point(center) => face_nearest(body, f, &read.cover, &Site::Point(center), band),
-        Around::Circle(_) => read.cover.range_about(around).0,
+        Around::Circle(_) => read.cover.nearest_about(around),
     };
     greatest([Some(near)].into_iter())
 }

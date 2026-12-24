@@ -1172,6 +1172,28 @@ impl<T: Real> Cover<T> {
         sites
     }
 
+    /// **The nearest the region stands from `around`**:
+    /// [`Cover::nearest_from`] from a line or a point, and the first of
+    /// [`Cover::range_about`]'s two from a circle, whose two ends one walk
+    /// reads.
+    pub fn nearest_about(&self, around: &Around<T>) -> T {
+        match around {
+            Around::Line(line) => self.nearest_from(&Site::Line(*line)),
+            Around::Point(point) => self.nearest_from(&Site::Point(*point)),
+            Around::Circle(core) => self.0.circle_range(core).0,
+        }
+    }
+
+    /// **The farthest the region stands from `around`**, as
+    /// [`Cover::nearest_about`] reads the nearest.
+    pub fn farthest_about(&self, around: &Around<T>) -> T {
+        match around {
+            Around::Line(line) => self.farthest_from(&Site::Line(*line)),
+            Around::Point(point) => self.farthest_from(&Site::Point(*point)),
+            Around::Circle(core) => self.0.circle_range(core).1,
+        }
+    }
+
     /// **The nearest and farthest the region stands from `around`**: a
     /// lower bound on the least distance of any of its points, never
     /// below zero, and an upper bound on the greatest:
