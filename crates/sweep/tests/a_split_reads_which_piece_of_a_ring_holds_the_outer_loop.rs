@@ -1,11 +1,15 @@
-//! **A split links every ring its plane crosses to the face's outer loop
-//! before a chord divides it.** Holes with several lobes across the cut,
-//! so that a face has pairs of crossings with both ends on one ring. Such
-//! a pair joined while its loop is still a ring gives the outer loop to
-//! the wrong piece.
+//! **A split reads which piece of a divided ring holds the face's outer
+//! loop.** Holes with several lobes across the cut, so that a face has
+//! pairs of crossings with both ends on one ring, and a chord between them
+//! divides that ring.
 //!
-//! Red, the plates and the drum, where the split joins its pairs in the
-//! order the reduction records its null edges.
+//! With the side read, the rows are green in whatever order the pairs are
+//! joined. The four-lobed plate goes red where nothing reads it
+//! (`ChordJoiner::new` for `ChordJoiner::reading_sides`) and the pairs are
+//! not joined along the section (in the null edges' record order, or every
+//! other pair first). The other rows stay green there: they hold their
+//! volumes, and the chevron the order by coordinates its own docs name.
+//! The side read alone is held by topo's `a_band_cut_at_its_hole_alone`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -240,13 +244,13 @@ fn a_walls_ring_crossed_four_times_splits_wherever_it_lies() {
         tol(),
     );
     let o = Point3::new(0.0, 0.0, 0.0);
-    for k in 0..8 {
-        let label = format!("at {k}/8 of a turn");
+    for k in 0..16 {
+        let label = format!("at {k}/16 of a turn");
         // Clear of the drum's seam, wherever it is.
         let turn = Affine3::rotation_about_axis(
             o,
             Vec3::unit_y(),
-            0.3 + f64::from(k) * core::f64::consts::FRAC_PI_4,
+            0.3 + f64::from(k) * core::f64::consts::FRAC_PI_8,
         );
         let out = topo::transform_rigid(
             &tool,

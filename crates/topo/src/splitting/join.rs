@@ -19,39 +19,38 @@
 //!
 //! Every crossing is paired before the first chord is minted, each with
 //! one of its own face ([`pair_crossings`]); a crossing with no partner
-//! refuses there. The sweep then joins the pairs, and retires a null
-//! edge once both its halves are joined.
+//! refuses there. The sweep then joins the pairs as they come, and retires
+//! a null edge once both its halves are joined.
 //!
 //! **A wall's chords are arcs of one statement of its section**: the
 //! pairing reads the section over the whole face, and hands it to each
-//! chord with its pair ([`Pair`]).
+//! chord with its pair ([`Pair`]). So the pairing and its chords stand on
+//! one verdict of what the plane cuts the wall in.
 //!
-//! **No chord divides a ring unread.** A chord between two crossings of one
-//! loop walls a run of it off to a new face. Where the loop is the face's
-//! outer, either of the two pieces may be the new face; where it is a
-//! ring, one of them holds the outer loop. So the sweep takes each pair
-//! whose crossings lie on two loops at that moment, which merges the two,
-//! and only when none is left the pairs on one loop ([`next_pair`]). By
-//! then every ring the plane crosses is part of the outer loop, wherever
-//! the section meets the outer loop at all: a section that leaves the
-//! face into a hole comes out of it on the same loop, so its runs in the
-//! face link every loop it crosses.
+//! **No chord parts another pair.** The pairs of a face are the runs of the
+//! section through it, which meet at most at their ends, so the two
+//! crossings of a run lie in one piece of the face however the other runs
+//! divide it. A pair
+//! found in two faces refuses ([`JoinError::PartedCrossings`]).
 //!
-//! - **A planar face**: its section line starts and ends outside the
-//!   outer loop.
-//! - **A cylinder's or a cone's wall cut along rulings**: each ruling
-//!   does too.
-//! - **A wall cut in a closed conic**: the conic goes round the axis, and
-//!   meets the outer loop where the wall stops short of a turn or is cut
-//!   along a seam, as every wall a constructor writes is. A band with no
-//!   seam may be crossed at a hole alone.
+//! **Which piece holds the outer loop is read, not arranged.** A chord
+//! between two crossings of one loop walls a run of it off to a new face.
+//! Where the loop is the face's outer, either piece may be the new face.
+//! Where it is a ring, one piece holds the outer loop, and the join reads
+//! which ([`ChordJoiner::reading_sides`]). No order of the pairs spares
+//! that reading on every wall: a band with no seam may be crossed at a hole
+//! alone. *Not yet* where the join mints one chord, an edge in the plane
+//! standing in for the other
+//! (`work/boxfinish/a-cut-level-with-a-pockets-floor-takes-the-mouths-arc-for-the-section-the-other-way-round.md`).
 //!
-//! For a pair left on a ring the join reads which piece holds the outer
-//! loop ([`crate::chord_join::JoinPlan::unsided`]).
+//! A sphere is cut nowhere here: the reduction refuses a sphere face the
+//! plane may meet.
 //!
-//! Past that the order decides only which cells keep their keys and which
-//! way a chord's curve is stored: the first pair in the reduction's
-//! record order is joined next.
+//! The order the pairs come in decides only which cells keep their keys
+//! and which way a chord's curve is stored. They come face by face, the
+//! faces in the order the reduction's null-edge records first reach them;
+//! a face of two crossings gives one pair, and one of more gives its pairs
+//! as they lie along its section.
 //!
 //! # What this lane adds to the core's `cut`
 //!
@@ -164,13 +163,13 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         above_set.insert(r.attr.above_end, ());
     }
 
-    let mut pairs = pair_crossings(red, &above_set, band)?;
+    let pairs = pair_crossings(red, &above_set, band)?;
     let mut st = Sweep {
         open: pairs
             .iter()
             .flat_map(|pair| [(pair.halves.0, ()), (pair.halves.1, ())])
             .collect(),
-        joiner: ChordJoiner::new(band),
+        joiner: ChordJoiner::reading_sides(band),
         completed: Vec::new(),
         above_set,
         plane: red.plane,
@@ -182,11 +181,11 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         },
     };
 
-    while !pairs.is_empty() {
-        let Pair {
-            halves: (end, half),
-            section: read,
-        } = pairs.remove(next_pair(&red.body, &pairs)?);
+    for Pair {
+        halves: (end, half),
+        section: read,
+    } in pairs
+    {
         let faces = [he_face(&red.body, end)?, he_face(&red.body, half)?];
         if faces[0] != faces[1] {
             return Err(JoinError::PartedCrossings { faces });
@@ -232,9 +231,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
             joiner, section, ..
         } = &mut st;
         joiner.place_pending(&mut red.body, (end, half), tol)?;
-        let plan = joiner
-            .plan(&red.body, (end, half), SegmentEdge::InPlane(section))?
-            .unsided(&red.body)?;
+        let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section))?;
         let lane = JoinLane::Split(section, read.as_deref());
         if let Some(curve) = joiner.segment_curve(&mut red.body, &plan, lane, leave)? {
             joiner.join(&mut red.body, &plan, &curve, tol)?;
@@ -289,22 +286,6 @@ struct Pair<T: geom_core::Real> {
     /// left it, the section is held at another anchor, and two arcs of one
     /// ellipse would be two statements of it.
     section: Option<Rc<WallSection<T>>>,
-}
-
-/// Which of `pairs` is joined next: the first whose crossings lie on two
-/// loops, else the first (module docs).
-fn next_pair<T: Decide>(body: &Body<T>, pairs: &[Pair<T>]) -> Result<usize, JoinError> {
-    let on = |he| {
-        let half = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
-        Ok::<_, JoinError>(half.parent_loop)
-    };
-    for (k, pair) in pairs.iter().enumerate() {
-        let (a, b) = pair.halves;
-        if on(a)? != on(b)? {
-            return Ok(k);
-        }
-    }
-    Ok(0)
 }
 
 /// The edge of a half-edge.
@@ -542,7 +523,8 @@ fn leave_on<T: Decide>(
 struct Crossing<T: Decide> {
     half: HalfEdgeKey,
     point: Point3<T>,
-    /// Starts at an above end (`Sweep::is_down`).
+    /// Starts at an above end: the face's boundary runs down through the
+    /// plane here.
     down: bool,
     /// The section's direction into the face there ([`split_leave`]).
     leave: geom_core::Vec3<T>,

@@ -53,4 +53,4 @@ crossings are paired along that face's own section, and pairs that lie on
 two loops are joined first. On `probe/leaf-draws`' 1,600 models, eps 1e-9,
 1,377 succeed over the box and 1,319 certify. All 23 of this row certify,
 4 #24 with them, and none that main certifies is lost. The same defect at
-`f64` alone is `crates/sweep/tests/a_split_links_a_ring_before_it_divides_it.rs`.
+`f64` alone is `crates/sweep/tests/a_split_reads_which_piece_of_a_ring_holds_the_outer_loop.rs`.

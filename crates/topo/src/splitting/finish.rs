@@ -828,12 +828,13 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
 #[derive(Debug)]
 pub struct SplitNaming {
     /// The section faces each side keeps, with their side, in section
-    /// completion order (the join sweeps in the reduction's record order
-    /// and pairs by recorded predicate verdicts, so the position is a
-    /// function of the operand's arenas and the verdict vector — N4's covariance). A section
-    /// polygon nested as a ring of another (`section_loops::nest`) has
-    /// no face of its own and no row; the face that took it as a ring
-    /// keeps its own row.
+    /// completion order. The join takes its pairs face by face, in the order
+    /// the reduction's records first reach the faces, and each face's along
+    /// its section, by recorded predicate verdicts: so the position is a
+    /// function of the operand's arenas and the verdict vector (N4's
+    /// covariance). A section polygon nested as a ring of another
+    /// (`section_loops::nest`) has no face of its own and no row; the face
+    /// that took it as a ring keeps its own row.
     pub sections: Vec<(FaceKey, PlaneSide)>,
     /// Chord-mef fragment rows: `(new face, divided-from face)` in
     /// mint order, call-time keys ([`crate::chord_join`]'s `ChordJoiner`

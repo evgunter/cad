@@ -1358,6 +1358,8 @@ pub(crate) enum CutOutcome {
 /// resolution and any side-specific certification stay with the
 /// callers — the core is side-agnostic.
 pub(crate) struct ChordJoiner {
+    /// How the lane orders a join's halves.
+    order: HalvesOrder,
     /// Faces minted by `join`'s mefs — the sliver (section-polygon-in-
     /// progress) faces `cut` may kill.
     slivers: SecondaryMap<FaceKey, ()>,
@@ -1402,10 +1404,43 @@ pub(crate) struct ChordJoiner {
     completed: SecondaryMap<FaceKey, ()>,
 }
 
+/// Whether a lane chose the order of a join's two halves by a reading of
+/// their loop, which says which run the first chord walls off.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HalvesOrder {
+    /// It did: the run is a region off the face's outer loop.
+    Read,
+    /// It did not: where the halves lie on one ring, the join reads which
+    /// piece holds the outer loop ([`ChordJoiner::place_piece`]).
+    Unread,
+}
+
+/// Whether both halves lie on one loop of `face`, and it is a ring.
+fn on_one_ring<T: Decide>(
+    body: &Body<T>,
+    (h1, h2): (HalfEdgeKey, HalfEdgeKey),
+    face: FaceKey,
+) -> Result<bool, JoinError> {
+    let (l1, l2) = (he_loop(body, h1)?.0, he_loop(body, h2)?.0);
+    let outer = body.get_face(face).ok_or_else(|| corrupt_face(face))?.outer;
+    Ok(l1 == l2 && l1 != outer)
+}
+
 impl ChordJoiner {
-    /// A fresh core.
+    /// A fresh core, for a lane that orders each join's halves by a
+    /// reading of their loop.
     pub(crate) fn new(band: Band) -> Self {
+        Self::ordered(band, HalvesOrder::Read)
+    }
+
+    /// A fresh core, for a lane whose halves come in no order it read.
+    pub(crate) fn reading_sides(band: Band) -> Self {
+        Self::ordered(band, HalvesOrder::Unread)
+    }
+
+    fn ordered(band: Band, order: HalvesOrder) -> Self {
         Self {
+            order,
             slivers: SecondaryMap::new(),
             fragments: FragmentRows::new(crate::lineage::LineageRows::FaceDivisions),
             absorbed: crate::lineage::Substitutions::new(
@@ -3860,6 +3895,11 @@ impl<T: Decide> SegmentEdge<'_, T> {
 /// inherits an off-plane boundary edge. A boolean match reads the
 /// segment's locus instead ([`SegmentEdge::Locus`]).
 ///
+/// *Not yet*: whether the arc is the one being joined. Two arcs of one
+/// conic join the same ends, and where the section runs the other way
+/// round the wall from the edge, the edge still stands in for it
+/// (`work/boxfinish/a-cut-level-with-a-pockets-floor-takes-the-mouths-arc-for-the-section-the-other-way-round.md`).
+///
 /// Past `he`, the split's join's key, its edge and curve are links,
 /// mid-operation ([`crate::live::OPERATORS_KEEP_LINKS`]): a miss panics,
 /// and a torn curve is not null scaffolding.
@@ -4599,11 +4639,11 @@ impl<T: Decide> IslandReading<T> {
         }))
     }
 
-    /// **The reading of `face`'s outer loop as an island closed by
-    /// itself**: the whole loop, `chord` the edge of it a join minted. The
-    /// paths arrive at the chord's midpoint, away from every vertex, and the
-    /// left normal is read there along the loop's direction of travel. An escalation where that point is not decided off a cone's
-    /// apex or a torus's axis.
+    /// **The reading of a walled-off face's outer loop as an island closed
+    /// by itself**: the whole loop. The paths arrive at the chord's
+    /// midpoint, away from every vertex, and the left normal is read there
+    /// along the loop's direction of travel. An escalation where that point
+    /// is not decided off a cone's apex or a torus's axis.
     ///
     /// # Errors
     ///
@@ -4612,7 +4652,7 @@ impl<T: Decide> IslandReading<T> {
     /// run over `chord`, or it carries no certified curve.
     pub(crate) fn of_closed_loop(
         body: &Body<T>,
-        (face, chord): (FaceKey, EdgeKey),
+        WalledOff { face, chord }: WalledOff,
         band: Band,
     ) -> Result<Result<Self, Indeterminate>, JoinError> {
         let invariant = |what| JoinError::SectionInvariant { face, what };
@@ -5441,9 +5481,6 @@ pub(crate) struct JoinPlan {
     /// Where the halves are a null strut's, the chord that walls off a
     /// face alone ([`Lone`]).
     strut: Option<Lone>,
-    /// Whether the join divides a ring of the face in an order nothing
-    /// read ([`Self::unsided`]).
-    unsided: bool,
     /// The edge the skip let stand in for a chord it dropped, where it
     /// dropped one and the edge is not null scaffolding: the chord the
     /// join mints in its place is a copy of it.
@@ -5516,31 +5553,7 @@ impl JoinPlan {
             locus,
             closed,
             strut,
-            unsided: false,
             stands_in,
-        })
-    }
-
-    /// The plan of a lane that chose its halves' order by no reading of
-    /// their loop. Where that loop is a ring of the face, the first chord
-    /// walls a run of it off with nothing said of which piece holds the
-    /// outer loop, and [`ChordJoiner::join`] reads it.
-    ///
-    /// # Errors
-    ///
-    /// Corruption on a torn half or face.
-    pub(crate) fn unsided<T: Decide>(self, body: &Body<T>) -> Result<Self, JoinError> {
-        let on = |he| {
-            let half = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
-            Ok::<_, JoinError>(half.parent_loop)
-        };
-        let face = body
-            .get_face(self.face)
-            .ok_or_else(|| corrupt_face(self.face))?;
-        let (l1, l2) = (on(self.halves.0)?, on(self.halves.1)?);
-        Ok(Self {
-            unsided: l1 == l2 && l1 != face.outer,
-            ..self
         })
     }
 
@@ -5636,22 +5649,34 @@ pub(crate) fn reads_loop_side<T: Decide>(surface: &geom::Surface<T>) -> bool {
     LoopSide::of(surface).is_some()
 }
 
-/// **Whether the region of `face`, walled off in `oldf` by one loop whose
-/// `chord` a join minted, holds `outer`**, the loop of `oldf` that was its
+/// A face a chord walled off, and the chord, which bounds it.
+#[derive(Clone, Copy)]
+pub(crate) struct WalledOff {
+    pub(crate) face: FaceKey,
+    pub(crate) chord: EdgeKey,
+}
+
+/// **Whether the region of `walled`, walled off in `oldf`, holds `outer`**, the loop of `oldf` that was its
 /// outer: the one reader of which side of a loop in a face holds the
 /// face's outer loop, for a one-site loop's lone ring, a null strut and a
 /// divided ring alike ([`LoopSide`]).
 ///
-/// On a plane, `face`'s outer loop and `outer` wind one way about the
-/// plane's chart normal exactly when `outer` lies outside it. Elsewhere
-/// the loop bounding `face` is read as an island closed by itself
-/// ([`IslandReading::of_closed_loop`]), from the points of `outer`
-/// ([`loop_references`]: its vertices, then its edges' midpoints): `face`
+/// On a plane, the walled-off face's outer loop and `outer` wind one way
+/// about the plane's chart normal exactly when `outer` lies outside it.
+/// Elsewhere the loop bounding the face is read as an island closed by
+/// itself ([`IslandReading::of_closed_loop`]), from the points of `outer`
+/// ([`loop_references`]: its vertices, then its edges' midpoints): the face
 /// lies on the loop's left, so it holds `outer` exactly when the island
 /// winds clockwise, `outer` on its left.
 ///
-/// No path here takes a detour, and a sphere needs none while its faces
-/// keep their reference sets. A path from a reference reads in band where
+/// Every path arrives at the middle of the chord, off every vertex of the
+/// loop, and one that meets the loop's rest in band says nothing: another
+/// reference's is read, and where none decides the join refuses.
+///
+/// No path here takes a detour. A loop of one vertex on a sphere needs
+/// none while its faces keep their reference sets (the split, which is
+/// where loops of several come from, refuses a sphere in its reduction).
+/// A path from a reference reads in band where
 /// it runs through the loop's vertex: on a sphere, where the reference
 /// lies on the great circle through the vertex and the loop's midpoint,
 /// that is, on the plane through the centre, the vertex and the midpoint.
@@ -5672,9 +5697,10 @@ pub(crate) fn loop_holds_outer<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     oldf: FaceKey,
     outer: LoopKey,
-    (face, chord): (FaceKey, EdgeKey),
+    walled: WalledOff,
     band: Band,
 ) -> Result<bool, JoinError> {
+    let face = walled.face;
     let invariant = |what| JoinError::SectionInvariant { face: oldf, what };
     let escalated = |diag| JoinError::Escalated { face: oldf, diag };
     let surface = body
@@ -5699,7 +5725,7 @@ pub(crate) fn loop_holds_outer<T: Decide + crate::props::AtRestPolicy>(
         LoopSide::Paths(_) => {}
     }
     let references = loop_references(body, outer, &[])?;
-    let island = IslandReading::of_closed_loop(body, (face, chord), band)?.map_err(escalated)?;
+    let island = IslandReading::of_closed_loop(body, walled, band)?.map_err(escalated)?;
     match island
         .read_paths_from(references, face, band, |path| island.read(path, band))?
         .map_err(escalated)?
@@ -5813,6 +5839,8 @@ impl ChordJoiner {
             return self.join_lone_ring(body, plan, ring, curve, tol);
         }
         let (h2, oldf) = (plan.halves.1, plan.face);
+        let divides_ring =
+            self.order == HalvesOrder::Unread && on_one_ring(body, plan.halves, oldf)?;
         // Each chord minted, with the face it divided.
         let mut made: Vec<(EdgeKey, FaceKey)> = Vec::new();
         let mut newf = None;
@@ -5904,9 +5932,10 @@ impl ChordJoiner {
             && curve.spec.is_some()
             && let (Some((first, _)), Some(second), &[e1, e2]) = (newf, second, &minted[..])
         {
+            let walled = |face, chord| WalledOff { face, chord };
             let (lone, kept) = match lone {
-                Lone::First => ((first, e1), e2),
-                Lone::Second => ((second, e2), e1),
+                Lone::First => (walled(first, e1), e2),
+                Lone::Second => (walled(second, e2), e1),
             };
             self.log_mints(plan, &made)?;
             self.place_piece(body, oldf, lone, kept, tol)?;
@@ -5917,11 +5946,14 @@ impl ChordJoiner {
         // chords minted, the new face is one of the ring's two pieces,
         // closed by the second chord, the first chord's plus half is on the
         // other, and the second face is the sliver between the chords. A
-        // single chord walls off a sliver alone.
-        if plan.unsided
-            && let (Some((piece, _)), Some(_), &[kept, closing]) = (newf, second, &minted[..])
+        // single chord, the ring's own edge standing in for the other, is
+        // not read: *Not yet*, where the edge lies in the section and is not
+        // the arc being joined
+        // (`work/boxfinish/a-cut-level-with-a-pockets-floor-takes-the-mouths-arc-for-the-section-the-other-way-round.md`).
+        if divides_ring
+            && let (Some((face, _)), Some(_), &[kept, chord]) = (newf, second, &minted[..])
         {
-            self.place_piece(body, oldf, (piece, closing), kept, tol)?;
+            self.place_piece(body, oldf, WalledOff { face, chord }, kept, tol)?;
             return Ok(minted);
         }
         // Ring re-homing (`laringmv`, the lkemr/ring-placement mirror
@@ -5977,29 +6009,18 @@ impl ChordJoiner {
     }
 
     /// **Which piece of a divided ring is the new face** ([`Self::join`]):
-    /// `piece` the face its chord walled off, a null strut's lone face or
-    /// a run of the ring, with that chord, and `kept` the chord whose plus half stays in the
-    /// loop of `oldf` holding the rest of the ring. Where the region of
-    /// `piece` holds `oldf`'s outer loop ([`loop_holds_outer`]), its loop is
-    /// the hole the section cuts in `oldf` ([`Self::cut_hole`]), and the
-    /// ring holding the kept chord bounds the region on the other side,
-    /// promoted to a face of its own ([`Self::promote_ring`]), as in a lone
-    /// ring ([`Self::join_lone_ring`]). Otherwise `piece` is that region. It
-    /// takes the rings of `oldf` it holds.
-    ///
-    /// A null strut is read by [`loop_holds_outer`] on any face it reads,
-    /// though only a plane is known to reach here from the Boolean: a
-    /// strut's loop touches the face's boundary at a vertex without
-    /// crossing it, and on a curved face that is a wall lying tangent to
-    /// the boundary's other face along an edge through the vertex, which
-    /// the crossing layer refuses first (a boss tangent to a bead's bore
-    /// along the bore's wrap edge refuses `CurvedPierceUnsupported` in
-    /// every op).
+    /// `piece`, or the piece the loop holding `kept`'s plus half bounds.
+    /// Where the region of `piece` holds `oldf`'s outer loop
+    /// ([`loop_holds_outer`]), its loop is the hole the section cuts in
+    /// `oldf` ([`Self::cut_hole`]), and `kept`'s loop bounds the region on
+    /// the other side, promoted to a face of its own
+    /// ([`Self::promote_ring`]). Otherwise `piece` is that region. The new
+    /// face takes the rings of `oldf` it holds.
     fn place_piece<T: Decide + crate::props::AtRestPolicy>(
         &mut self,
         body: &mut Body<T>,
         oldf: FaceKey,
-        (piece, chord): (FaceKey, EdgeKey),
+        piece: WalledOff,
         kept: EdgeKey,
         tol: Tol,
     ) -> Result<(), JoinError> {
@@ -6014,15 +6035,15 @@ impl ChordJoiner {
             .get_half_edge(plus)
             .ok_or_else(|| corrupt_he(plus))?
             .parent_loop;
-        if !loop_holds_outer(body, oldf, outer, (piece, chord), self.band)? {
-            return self.rehome_rings(body, oldf, piece, held, tol);
+        if !loop_holds_outer(body, oldf, outer, piece, self.band)? {
+            return self.rehome_rings(body, oldf, piece.face, held, tol);
         }
         if held == outer {
             return Err(invariant(
                 "a piece of a divided loop holds the outer loop that was divided",
             ));
         }
-        let cut = self.cut_hole(body, oldf, piece, tol)?;
+        let cut = self.cut_hole(body, oldf, piece.face, tol)?;
         let enclosed = self.promote_ring(body, oldf, held, tol)?;
         self.rehome_rings(body, oldf, enclosed, cut, tol)
     }
@@ -6078,8 +6099,8 @@ impl ChordJoiner {
     /// region holds the old face's outer loop ([`loop_holds_outer`]) bounds the
     /// hole the loop cuts in the old face, and becomes its ring
     /// (`kfmrh_minting`, which re-mints the old face where the hole's
-    /// rows do not stand on it); the other is the region inside the loop, which takes the
-    /// old face's rings it encloses.
+    /// rows do not stand on it); the other is the region inside the loop,
+    /// which takes the old face's rings it encloses.
     fn join_lone_ring<T: Decide + crate::props::AtRestPolicy>(
         &mut self,
         body: &mut Body<T>,
@@ -6126,8 +6147,26 @@ impl ChordJoiner {
             .collect();
         let (disc, hole) = match (sided, &walled[..], &minted[..]) {
             (true, &[a, b], &[on_a, on_b]) => match (
-                loop_holds_outer(body, oldf, outer, (a, on_a), self.band)?,
-                loop_holds_outer(body, oldf, outer, (b, on_b), self.band)?,
+                loop_holds_outer(
+                    body,
+                    oldf,
+                    outer,
+                    WalledOff {
+                        face: a,
+                        chord: on_a,
+                    },
+                    self.band,
+                )?,
+                loop_holds_outer(
+                    body,
+                    oldf,
+                    outer,
+                    WalledOff {
+                        face: b,
+                        chord: on_b,
+                    },
+                    self.band,
+                )?,
             ) {
                 (false, true) => (Some(a), b),
                 (true, false) => (Some(b), a),
@@ -6537,7 +6576,10 @@ mod spline_loop_row {
         };
         let band = Band::linear(tol).unwrap();
         for (old, new) in [(lines, crescent), (crescent, lines)] {
-            let walled = (face(new), edge(new));
+            let walled = super::WalledOff {
+                face: face(new),
+                chord: edge(new),
+            };
             let held = super::loop_holds_outer(&body, face(old), old, walled, band);
             assert!(matches!(held, Ok(false)), "{held:?}");
         }
