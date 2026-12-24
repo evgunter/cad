@@ -990,3 +990,89 @@ fn a_line_of_an_unfinished_outline_is_refused_once_and_waits() {
         assert_eq!(line.piece(), Some(&side));
     }
 }
+
+/// **A variable deleted under a revolve does not stop its other edits**,
+/// where the axis's slide reads it as where the angle does, by itself or
+/// in a formula: a re-point at another profile, a new angle and a write of
+/// the line's other number leave that read as it stood.
+#[test]
+fn a_deleted_variable_a_revolve_reads_does_not_stop_its_other_edits() {
+    use editor_core::{Dimension, FreeVar, VarDecl, VarName};
+    let mut refused = Vec::new();
+    for in_line in [true, false] {
+        for summed in [false, true] {
+            let dim = match in_line {
+                true => Dimension::Length,
+                false => Dimension::Angle,
+            };
+            let (doc, _) = step(
+                empty(),
+                DocEdit::DeclareVar {
+                    name: VarName::from_static("w"),
+                    def: VarDecl::Free(FreeVar::continuous(dim, -1.0)),
+                },
+            );
+            let var = doc.var_named("w").expect("declared");
+            let read = match summed {
+                false => Formula::var(var, dim),
+                true => Formula::add(Formula::var(var, dim), Formula::literal(-0.5, dim).unwrap())
+                    .expect("one dimension"),
+            };
+            let (slide, angle) = match in_line {
+                true => (read, full_turn()),
+                false => (len(-1.0), read),
+            };
+            let (doc, half) = insert(doc, drawn(on_y(), None));
+            let (doc, other) = insert(doc, drawn(off_square(), None));
+            let line = Pose2Def::moved(SketchAxis::Y, [slide, len(0.0)], ang(0.0));
+            let (doc, body) = insert(doc, revolve(half, line, angle));
+            let (doc, _) = step(doc, DocEdit::DeleteVar { var: var.into() });
+            let mut edits = vec![
+                (
+                    "another profile",
+                    DocEdit::SetParam {
+                        node: body,
+                        slot: SlotId::Operand(OperandSlot::Profile),
+                        value: SlotValue::Read(other.into()),
+                        fresh: Vec::new(),
+                    },
+                ),
+                (
+                    "the other slide",
+                    DocEdit::SetParam {
+                        node: body,
+                        slot: SlotId::AxisLine(LineMove::SlideY),
+                        value: SlotValue::Formula(len(0.5)),
+                        fresh: Vec::new(),
+                    },
+                ),
+            ];
+            if in_line {
+                edits.push((
+                    "the profile redrawn",
+                    redrawn(
+                        half,
+                        on_y(),
+                        steps_of(&doc, half).into_iter().map(Some).collect(),
+                    ),
+                ));
+                edits.push((
+                    "a new angle",
+                    DocEdit::SetParam {
+                        node: body,
+                        slot: SlotId::RevolveAngle,
+                        value: SlotValue::Formula(ang(1.0)),
+                        fresh: Vec::new(),
+                    },
+                ));
+            }
+            for (what, edit) in edits {
+                let said = editor_core::apply(&doc, &edit, Tol::witness());
+                if let Err(why) = said {
+                    refused.push(format!("{what} (line {in_line}, sum {summed}): {why}"));
+                }
+            }
+        }
+    }
+    assert!(refused.is_empty(), "{}", refused.join("\n"));
+}
