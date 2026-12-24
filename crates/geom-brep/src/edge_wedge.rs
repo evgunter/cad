@@ -1273,19 +1273,21 @@ impl<T: Decide> WedgeWalk<'_, T> {
         let Ok(stations) = read_stations(self, reach, band) else {
             return false;
         };
-        let decided: Vec<Option<Convexity>> = stations
+        let (mut tangent, mut corner, mut signs) = (false, false, Vec::new());
+        for read in stations
             .into_iter()
             .filter_map(|station| class_pass(core::iter::once(station), reach, band).ok())
             .flatten()
-            .filter_map(|read| match read.dihedral {
+        {
+            match read.dihedral {
                 Dihedral::Corner(c) => {
-                    let (sign, _) = c.convexity(&read.station, senses, band).ok()?;
-                    Some(Some(sign))
+                    corner = true;
+                    signs.extend(c.convexity(&read.station, senses, band).ok().map(|s| s.0));
                 }
-                Dihedral::Tangent(_) => Some(None),
-            })
-            .collect();
-        decided.windows(2).any(|pair| pair[0] != pair[1])
+                Dihedral::Tangent(_) => tangent = true,
+            }
+        }
+        (tangent && corner) || signs.windows(2).any(|pair| pair[0] != pair[1])
     }
 
     /// The least product of the faces' unit outward normals at `station`

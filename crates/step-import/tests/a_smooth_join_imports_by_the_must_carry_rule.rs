@@ -55,10 +55,9 @@ fn kinds(body: &Body<f64>, pick: impl Fn(&Curve3<f64>) -> bool) -> Vec<&'static 
 }
 
 /// Writes `body`, reads it back, and asserts the import ships tier-3
-/// valid with the native body's descriptions over the edges `pick`
-/// selects, which must include `want`.
+/// valid, with the edges `pick` selects marked as the native body's are,
+/// and each stating its two surfaces' intersection.
 fn round_trips(label: &str, body: &AtRestBody<f64>, pick: impl Fn(&Curve3<f64>) -> bool + Copy) {
-    let native = kinds(body, pick);
     let imported =
         import(&write(body)).unwrap_or_else(|e| panic!("{label}: the file reads back: {e}"));
     assert_eq!(
@@ -66,10 +65,11 @@ fn round_trips(label: &str, body: &AtRestBody<f64>, pick: impl Fn(&Curve3<f64>) 
         Ok(()),
         "{label}: the import is tier-3 valid"
     );
-    assert_eq!(
-        kinds(&imported, pick),
-        native,
-        "{label}: the import adopts what the native body stores"
+    assert_eq!(marks(&imported, pick), marks(body, pick), "{label}");
+    let stored = kinds(&imported, pick);
+    assert!(
+        !stored.is_empty() && stored.iter().all(|k| *k == "Intersection"),
+        "{label}: {stored:?}"
     );
 }
 
@@ -154,11 +154,9 @@ fn a_bore_join_round_trips_whatever_its_bend() {
         let (ring, r_bore) = ring_at(margin);
         let rims = bore_circles(r_bore);
         assert_eq!(kinds(&ring, rims), ["Intersection"; 2], "{margin:e}");
-        round_trips(&format!("{margin:e}"), &ring, rims);
         let got = marks(&ring, rims);
         assert!(got.contains(&mark), "{margin:e}: {got:?}");
-        let imported = import(&write(&ring)).expect("read above");
-        assert_eq!(marks(&imported, rims), got, "{margin:e}");
+        round_trips(&format!("{margin:e}"), &ring, rims);
     }
 }
 
@@ -278,8 +276,8 @@ fn is_line(c: &Curve3<f64>) -> bool {
 
 /// **The declared-tangent stadium and the split shoulder round-trip at
 /// thin depths**: the stadium's line–arc joints and the shoulder's seam
-/// along its tangent ruling, each written and read back with the native
-/// body's descriptions over every line edge, tier-3 valid.
+/// along its tangent ruling, each written and read back with every line
+/// edge marked as the native body's is, tier-3 valid.
 #[test]
 fn thin_tangent_joins_round_trip() {
     let thin = 0.5 * (2.0 * tol().eps()).sqrt();

@@ -587,8 +587,11 @@ fn walls_whose_section_circles_agree_within_eps_are_joined() {
     }
 }
 
-/// **A wall further off is not joined**: at three ε the circle's reading
-/// is undecided and refuses as that, and at a clear miss there is no
+/// **A wall further off is not joined.** At three ε outward the circle's
+/// reading is undecided and refuses as that. Moved three ε along the pipe,
+/// the bend still holds its neighbour's circle, which it is tangent to
+/// there, so the joint is their edge, and what refuses is the far bend's
+/// own end cut, off the plane it is printed on. At a clear miss there is no
 /// circle to join on.
 #[test]
 fn a_wall_off_its_neighbours_section_circle_refuses() {
@@ -598,7 +601,18 @@ fn a_wall_off_its_neighbours_section_circle_refuses() {
         ("two bends, along", two_bends(), ALONG),
         ("a straight, out", into_a_straight(), OUT),
     ];
-    for (name, legs, unit) in across {
+    match moved(&two_bends(), ALONG, 3.0 * tol().eps()) {
+        Err(StepImportError::Interpretation {
+            refusal:
+                InterpretationRefusal::SectionInBand {
+                    reading: InterpretationReading::EdgeSection,
+                    ..
+                },
+            ..
+        }) => {}
+        other => panic!("along, three ε off: {:?}", other.map(|b| made_of(&b))),
+    }
+    for (name, legs, unit) in across.into_iter().skip(1) {
         match moved(&legs, unit, 3.0 * tol().eps()) {
             Err(e @ StepImportError::BuildEscalated { source, .. }) => {
                 assert_eq!(

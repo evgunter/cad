@@ -254,6 +254,29 @@ pub(crate) fn edge_at_rest<T: crate::props::AtRestPolicy>(
     }
 }
 
+/// **Whether an edge's two faces run on to opposite sides of it**, along
+/// all of it ([`geom_brep::WedgeWalk::runs_on`]), levered at their extent.
+/// `false` where they do not, are not read to, or the edge has no wedge. It
+/// is asked to choose a description, so what it reads is superseded.
+#[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: faces not read to run on are asked their wedge"
+)]
+pub fn edge_faces_run_on<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> bool {
+    let (open, asked) = geom_core::k_stats::detached(|| {
+        levered(&FacePoints::of(body), edge, band, |read, reach| {
+            read.walk.runs_on(reach, band)
+        })
+    });
+    geom_core::k_stats::splice_superseded(asked);
+    open.is_some_and(|(_, open)| open)
+}
+
 /// **Whether an edge's two surfaces touch along it**: it states a tangency
 /// (`TangentIntersection`), or a shared row, which states nothing of how its
 /// walls meet, and its whole wedge reads smooth. `false` for a row whose

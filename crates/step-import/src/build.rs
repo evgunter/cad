@@ -693,6 +693,7 @@ fn choose(
     analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band)).or_else(|refused| {
         let one = crate::one_record::undecided(solid, (plus, minus), file);
         if one.is_none()
+            && !in_one_surface(&refused)
             && let Some(row) = shared_row(spec, (sa, sb), eps_band)
         {
             return Ok(row);
@@ -729,6 +730,11 @@ fn shared_row(
         })
         .then_some(())?;
     Some(Chosen::built(Description::SharedRow, spec.carrier.clone()))
+}
+
+/// Whether `refused` is of an edge between two records of one surface.
+fn in_one_surface(refused: &StepImportError) -> bool {
+    matches!(refused, StepImportError::NotYetSupported { lane, .. } if *lane == ONE_LOCUS_LANE)
 }
 
 /// Whether `refused` is [`on_description`]'s: the build found the edge's

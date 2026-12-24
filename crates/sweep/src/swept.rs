@@ -1254,18 +1254,23 @@ where
 
 /// **An edge described where it rests**, once both its faces exist
 /// (`extrude`'s module docs, step 4): the one spelling of the rule the
-/// sweep verbs store a join, rim or hinge by. A row that both walls'
-/// charts share is stated as one ([`rest_shared_row`]), and nothing is
-/// asked of how the walls meet along it. Any other edge is described by its
-/// whole wedge: [`topo::edge_wedge_description`] reads it, a refusal leaves
-/// as the caller's typed error through `refuse`, and what it demands is
-/// stored by [`store_demanded`]. Two planes that cross have one line, which
-/// states itself, so their edge is read by its wedge first and stated as a
-/// row where that is undecided.
+/// sweep verbs store a join, rim or hinge by.
 ///
-/// The second arm is interim under DESIGN `[edges]` (D2): a construction never classifies
-/// its own joins by measurement, and SELECT's unit 2 replaces this with
-/// structural selectors (`work/select/onpair-has-no-incidence-lane-on-a-spline-adjacent-pair.md`).
+/// A row that both walls' charts share is stated as one
+/// ([`rest_shared_row`]). Where the walls run on to opposite sides of it
+/// ([`topo::edge_faces_run_on`]) nothing is asked of how they meet along it.
+/// Where they are not read to, they may stand over each other, and their
+/// angle or their bend is all that holds them apart: the whole wedge is read
+/// ([`topo::edge_wedge_description`]), and a refusal leaves as the caller's
+/// typed error through `refuse`. An edge that is no such row is described by
+/// what its wedge demands ([`store_demanded`]). Two planes that cross have
+/// one line, which states itself, so their edge is described by its wedge,
+/// and as a row where that is undecided and they run on.
+///
+/// The wedge's description is interim under DESIGN `[edges]` (D2): a
+/// construction never classifies its own joins by measurement, and SELECT's
+/// unit 2 replaces this with structural selectors
+/// (`work/select/onpair-has-no-incidence-lane-on-a-spline-adjacent-pair.md`).
 /// New code does not copy it.
 ///
 /// # Panics
@@ -1286,8 +1291,11 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
     let planes = topo::edge_faces(body, edge).map(|face| {
         let surface = body.get_surface(face_surface_key(body, face));
         matches!(surface, Ok(geom::Surface::Plane { .. }))
-    });
-    if planes != [true; 2] && rest_shared_row(body, edge, band, tol)? {
+    }) == [true; 2];
+    if !planes
+        && topo::edge_faces_run_on(body, edge, band)
+        && rest_shared_row(body, edge, band, tol)?
+    {
         return Ok(());
     }
     let (demanded, read) = geom_core::k_stats::detached(|| {
@@ -1297,12 +1305,19 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
             )
         })
     });
-    if demanded.is_err() && planes == [true; 2] && rest_shared_row(body, edge, band, tol)? {
+    if planes
+        && demanded.is_err()
+        && topo::edge_faces_run_on(body, edge, band)
+        && rest_shared_row(body, edge, band, tol)?
+    {
         geom_core::k_stats::splice_superseded(read);
         return Ok(());
     }
     geom_core::k_stats::splice(read);
-    store_demanded(body, edge, demanded.map_err(refuse)?, tol)?;
+    let demanded = demanded.map_err(refuse)?;
+    if planes || !rest_shared_row(body, edge, band, tol)? {
+        store_demanded(body, edge, demanded, tol)?;
+    }
     Ok(())
 }
 

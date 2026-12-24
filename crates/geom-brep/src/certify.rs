@@ -10172,7 +10172,7 @@ mod tests {
             .unwrap_err(),
             CertifyError::NotTransverse {
                 lever: None,
-                sample: 1,
+                sample: 4,
                 verdict: Refused::Zero(Classified {
                     margin: MarginDiag::value(0.0),
                     band: band(),
