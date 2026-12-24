@@ -30,6 +30,17 @@ fn keys<K: slotmap::Key, const N: usize>() -> [K; N] {
     [(); N].map(|()| minted.insert(()))
 }
 
+/// `N` distinct keys, none of them one of [`stand`]'s: every map mints the
+/// same first keys, and a sheet added to the four must share no edge or
+/// surface with them.
+fn added<K: slotmap::Key, const N: usize>() -> [K; N] {
+    let mut minted = slotmap::SlotMap::<K, ()>::with_key();
+    for _ in 0..4 {
+        minted.insert(());
+    }
+    [(); N].map(|()| minted.insert(()))
+}
+
 fn plane<T: Real>(p: Point3<T>, m: Vec3<T>, u: Vec3<T>) -> geom::Surface<T> {
     geom::Surface::Plane {
         frame: geom::Frame::new(p, m, u),
@@ -64,6 +75,27 @@ fn half<T: Decide>(
     let sense = geom_brep::FaceSense::ALONG;
     FaceSector::tangent(surface, sense, m, p, fan, band())
         .expect("a half plane")
+        .on_surface(on)
+}
+
+/// The corner at `p` from `d0` round to `d1` about `d0 × d1`, both square
+/// to their edges `ends`' bends, on `surface`.
+fn corner<T: Decide>(
+    p: Point3<T>,
+    surface: geom::Surface<T>,
+    (d0, d1): (Vec3<T>, Vec3<T>),
+    ends: [Bound<T>; 2],
+    on: SurfaceKey,
+) -> TangentPiece<T> {
+    let fan = TangentFan::Corner {
+        d0: Dir::row(d0),
+        d1: Dir::row(d1),
+        bounds: ends,
+        spur: false,
+    };
+    let sense = geom_brep::FaceSense::ALONG;
+    FaceSector::tangent(surface, sense, d0.cross(d1).normalize(), p, fan, band())
+        .expect("a corner")
         .on_surface(on)
 }
 
@@ -156,7 +188,7 @@ fn undersides_on_two_surfaces_refuse<T: Decide>() {
 fn an_edge_across_the_open_end_refuses<T: Decide>() {
     let h = core::f64::consts::FRAC_1_SQRT_2;
     for p in apexes::<T>() {
-        let ([e], [left, right]) = (keys(), keys());
+        let ([e], [left, right]) = (added(), added());
         let x = v(1.0, 0.0, 0.0);
         let (l, r) = (v(0.0, -h, h), v(0.0, h, h));
         let mut pieces = stand(p, 0.0, true);
@@ -172,7 +204,7 @@ fn an_edge_across_the_open_end_refuses<T: Decide>() {
 /// at a ray another sector holds.
 fn a_sheet_through_the_line_refuses<T: Decide>() {
     for p in apexes::<T>() {
-        let ([on], x) = (keys(), v(1.0, 0.0, 0.0));
+        let ([on], x) = (added(), v(1.0, 0.0, 0.0));
         let fan = TangentFan::Inside {
             reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one())),
             frame: [x, v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
@@ -185,6 +217,118 @@ fn a_sheet_through_the_line_refuses<T: Decide>() {
         pieces.push(sheet);
         let got = read(p, pieces, TOUCH);
         assert!(!rests(&got), "{got:?}");
+    }
+}
+
+/// **A third sheet on the touch line refuses**: the plate hollowed by a
+/// three-sided pyramid with its tip at `p` and one edge along the line, so
+/// that three sheets meet on it and the record names two. Everything about
+/// the line is material, and the hollow stands clear of the floor. Red where
+/// the walls are cut at a ray another sector is bounded by.
+fn a_hollows_edge_on_the_line_refuses<T: Decide>() {
+    for p in apexes::<T>() {
+        let ([z, a, b], on) = (added::<EdgeKey, 3>(), added::<SurfaceKey, 3>());
+        let up = v(0.0, 0.0, 1.0);
+        let (left, right) = (v::<T>(-1.0, -1.0, 1.0), v::<T>(1.0, -1.0, 1.0));
+        let mut pieces = stand(p, 0.0, true);
+        for (k, (d, e)) in [
+            ((right, a), (up, z)),
+            ((up, z), (left, b)),
+            ((left, b), (right, a)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let m = d.0.cross(e.0).normalize();
+            let ends = [edge(d.1, 0.0), edge(e.1, 0.0)];
+            let side = plane(p, m, d.0.normalize());
+            pieces.push(corner(p, side, (d.0, e.0), ends, on[k]));
+        }
+        let got = read(p, pieces, TOUCH);
+        assert!(matches!(got, TouchVerdict::Unread(_)), "{got:?}");
+    }
+}
+
+/// **A groove's edge at the open end refuses**: the plate grooved along `x`,
+/// the groove's edge through `p` bending up between the two walls. The
+/// remainder reads the edge clear of the floor, and has no walls to read it
+/// against. Red where a sheet that is a face of neither edge is passed at an
+/// open end.
+fn a_groove_across_the_open_end_refuses<T: Decide>() {
+    let n = 1.25_f64.sqrt();
+    let x = v(1.0, 0.0, 0.0);
+    for p in apexes::<T>() {
+        for y in [-1.0, 0.25] {
+            let ([e], [low, high]) = (added(), added());
+            let bent = || Bound {
+                bend: v(0.0, y, 1.0),
+                ..edge(e, 1.0)
+            };
+            let (l, h) = (v(0.0, 0.5 / n, 1.0 / n), v(0.0, -1.0 / n, -0.5 / n));
+            let mut pieces = stand(p, 0.0, true);
+            pieces.push(half(p, plane(p, l, x), (l, -x), bent(), low));
+            pieces.push(half(p, plane(p, h, x), (h, x), bent(), high));
+            let got = read(p, pieces, TOUCH);
+            assert!(matches!(got, TouchVerdict::Unread(_)), "{y}: {got:?}");
+        }
+    }
+}
+
+/// **Two walls tangent from inside refuse**: a blade standing on the floor,
+/// its two sides a plane and the wall of a bore, no thickness left between
+/// them along the line. Red where a pair of sheets open at an end is read
+/// with the material between them.
+fn a_blade_with_no_thickness_on_the_line_refuses<T: Decide>() {
+    for p in apexes::<T>() {
+        let ([e, a], [side, floor, bore]) = (keys(), keys());
+        let (x, y, z) = (v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0));
+        let wall = geom::Surface::Cylinder {
+            frame: geom::Frame::new(p - y, z, y),
+            radius: geom::Radius::fixture_at(1.0, Tol::witness()),
+        };
+        let fan = TangentFan::Edge {
+            along: UnitVec3::squared(x),
+            reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one())),
+            edge: edge(a, -1.0),
+        };
+        let inward = geom_brep::FaceSense::AGAINST;
+        let pieces = vec![
+            half(p, plane(p, y, x), (y, -x), edge(e, 0.0), side),
+            half(p, plane(p, z, x), (z, x), edge(e, 0.0), floor),
+            FaceSector::tangent(wall, inward, -y, p, fan, band())
+                .expect("a half plane")
+                .on_surface(bore),
+            half(p, plane(p, z, x), (z, -x), edge(a, -1.0), floor),
+        ];
+        let got = read(p, pieces, TOUCH);
+        assert!(matches!(got, TouchVerdict::Unread(_)), "{got:?}");
+    }
+}
+
+/// **An open end no record names refuses**: half the plate and half the rod,
+/// cut square at `x = 0` and joined there along an edge their walls share,
+/// so that the walls are bounded along the line with nothing cut. Red where
+/// a pair of any two faces is read open.
+fn an_open_end_off_the_record_refuses<T: Decide>() {
+    for p in apexes::<T>() {
+        let ([line, e, a, f], [side, under, wall, end]) = (keys(), keys());
+        let (x, y, z) = (v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0));
+        let rod = geom::Surface::Cylinder {
+            frame: geom::Frame::new(p + y, z, -y),
+            radius: geom::Radius::fixture_at(1.0, Tol::witness()),
+        };
+        let foot = || plane(p, -z, x);
+        let [line, e, f] = [line, e, f].map(|k| edge(k, 0.0));
+        let arc = edge(a, 1.0);
+        let pieces = vec![
+            corner(p, plane(p, y, x), (z, x), [line, e], side),
+            corner(p, foot(), (x, -y), [e, f], under),
+            corner(p, rod, (x, z), [arc, line], wall),
+            corner(p, foot(), (y, x), [f, arc], under),
+            half(p, plane(p, -x, y), (-x, -y), f, end),
+        ];
+        let got = read(p, pieces, None);
+        assert!(matches!(got, TouchVerdict::Unread(_)), "{got:?}");
     }
 }
 
@@ -203,4 +347,8 @@ at_both! {
     undersides_on_two_surfaces_refuse
     an_edge_across_the_open_end_refuses
     a_sheet_through_the_line_refuses
+    a_hollows_edge_on_the_line_refuses
+    a_groove_across_the_open_end_refuses
+    a_blade_with_no_thickness_on_the_line_refuses
+    an_open_end_off_the_record_refuses
 }
