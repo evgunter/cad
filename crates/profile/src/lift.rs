@@ -747,13 +747,12 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
     let want_table = &want.loop_;
     // A whole ellipse's vertex is a point of it, rounded at its size and
     // its centre's, so a coordinate near zero carries more than its own
-    // last bits.
-    let vertex_floor = match want_table.segments.as_slice() {
+    // last bits: its gap is counted in the last bits of that size.
+    let vertex_size = match want_table.segments.as_slice() {
         [Segment::Ellipse(e)] => {
-            let size = e.semi_u.max(e.semi_v) + e.centre.x.abs().max(e.centre.y.abs());
-            VALUE_EQUAL_ABS.max(size * f64::EPSILON * VALUE_EQUAL_ULPS as f64)
+            Some(e.semi_u.max(e.semi_v) + e.centre.x.abs().max(e.centre.y.abs()))
         }
-        _ => VALUE_EQUAL_ABS,
+        _ => None,
     };
     if want_table.vertices.len() != got.vertices().len() || want.tangent != got.constructed_joints()
     {
@@ -806,12 +805,6 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
     }
     for (w, g) in want_rows.into_iter().zip(got_rows) {
         for (field, (x, y)) in w.into_iter().zip(g).enumerate() {
-            // The vertex's two coordinates lead its row.
-            let floor = if field < 2 {
-                vertex_floor
-            } else {
-                VALUE_EQUAL_ABS
-            };
             if x.to_bits() != y.to_bits() {
                 verdict.bit_identical = false;
             }
@@ -821,7 +814,10 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
             if abs > verdict.worst_abs {
                 verdict.worst_abs = abs;
             }
-            if gap > VALUE_EQUAL_ULPS && abs > floor {
+            // The vertex's two coordinates lead its row.
+            let rounded = field < 2
+                && vertex_size.is_some_and(|size| ulps(size, size + abs) <= VALUE_EQUAL_ULPS);
+            if gap > VALUE_EQUAL_ULPS && abs > VALUE_EQUAL_ABS && !rounded {
                 verdict.equal = false;
             }
         }
