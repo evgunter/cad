@@ -76,5 +76,11 @@ divided face or edge, an operation put before the one that divided it
 renames them: in the pair of bites that overlap, 17 of 28 names hold in
 both orders, against 21 with the pieces stated on their parent's own name.
 
+**An edge that is shortened and stays in one piece keeps its selection**
+(Ev, 2026-12-24, in chat: "a shortened edge can keep its selection yes"),
+as a trimmed face does. Today the lone piece takes `Ends` and the
+selection of the edge fails, in 5 of the 12 pairs above. To settle in the
+build: a selection of one piece, when that piece is shortened again.
+
 **No report of a trimmed face** (Ev, 2026-12-24, PR 10510: "the third
 case doesn't seem like it needs to be loud").

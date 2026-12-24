@@ -119,10 +119,11 @@ tells apart only what that variable holds.
     that on.
   - **It re-points nothing and rebinds nothing** (REFERENCES DM6, N5). A
     selection is a read and a name, and an edit upstream changes neither.
-    A name passed on denotes the same entity: an edge whole, and a face
-    or what is left of it. Where a face is divided, an edge divided or
-    shortened, or either merged or gone, the name does not resolve, and
-    says so.
+    A name passed on denotes the same entity, or what is left of it in
+    one piece: a face trimmed, or an edge shortened. Where it is divided,
+    merged or gone, the name does not resolve, and says so. The current
+    means, for an edge: a piece states its ends (N2), and a selection of
+    the edge resolves while exactly one piece lies on its line.
   - **It never asks whether operations commute.** Each states what it
     did to its own input, in the recipe's order, and passes a name on
     only where it left the entity. So a reorder that changes the body
