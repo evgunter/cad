@@ -920,7 +920,7 @@ fn a_root_of_an_open_side_is_offered_over_a_box() {
     }
     for (met, open) in told(0.03, 1e-8) {
         assert_eq!(met.unwrap().points.len(), 3, "crossings alike");
-        assert_eq!(open, [""; 0], "nothing left undecided");
+        assert!(open.is_empty(), "nothing left undecided: {open:?}");
     }
 }
 
