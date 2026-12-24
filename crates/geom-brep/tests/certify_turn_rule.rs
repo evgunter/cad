@@ -400,7 +400,11 @@ fn the_certified_readers_agree_with_the_reads_they_retired() {
     };
     let headroom =
         |(t0, t1): (f64, f64)| Margin::metered(TAU - (t1 - t0), geom_core::InfSpeed::new(radius));
-    let old_split = |span| match decide("bool_split_span_period", headroom(span), band) {
+    let old_split = |span| match decide(
+        geom_core::test_support::StandIn::Reading,
+        headroom(span),
+        band,
+    ) {
         Ok(Sign::Positive | Sign::Zero) => Read::Proceeds,
         Ok(Sign::Negative) => Read::Refuses,
         Err(_) => Read::Escalates,

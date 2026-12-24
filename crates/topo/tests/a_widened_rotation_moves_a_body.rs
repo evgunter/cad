@@ -107,7 +107,7 @@ fn a_widened_axis_moves_the_cube() {
     let turn_about = |x: Interval, y: Interval| {
         let axis = UnitVec3::new(
             Vec3::new(x, y, Interval::from_f64(1.0)),
-            "test_widened_axis",
+            geom_core::test_support::StandIn::Reading,
             band(),
         )
         .expect("an axis with a length");
