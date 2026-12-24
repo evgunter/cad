@@ -72,7 +72,7 @@ use crate::doc::Doc;
 use crate::label::Label;
 use crate::names::words::Detail;
 use crate::names::{NameTable, StableName, Whose};
-use crate::node::{MintId, Node, RecipeNodeId, SectionId, StepId};
+use crate::node::{MintId, Node, RecipeNodeId, SectionId, SlotId, StepId};
 use crate::program::ProfilePayload;
 
 /// How many hex digits a tag shows (`test_utils::refusal::NODE_TAG_DIGITS`
@@ -291,7 +291,7 @@ impl<P> Doc<P> {
         let of = self.defined_by(id).map(|(node, _)| {
             (
                 self.spoken(node),
-                matches!(self.node(node), Some(Node::Space)),
+                self.node(node).is_some_and(Node::is_new_space),
             )
         });
         SpokenSpace {
@@ -569,9 +569,9 @@ impl SpokenName {
                 facts: held
                     .facts
                     .iter()
-                    .filter_map(|fact| match *fact {
-                        NodeFact::Step(id, _) => Some(NodeFact::Step(id, doc.step(id)?)),
-                        other => Some(other),
+                    .filter_map(|fact| match fact {
+                        NodeFact::Step(id, _) => Some(NodeFact::Step(*id, doc.step(*id)?)),
+                        other => Some(other.clone()),
                     })
                     .collect(),
                 ..held.clone()
@@ -894,9 +894,17 @@ trait HoldsNodes {
     ) -> Option<(&'static str, String)> {
         None
     }
+    /// What the node `id` calls its slot `slot` ([`Node::slot_label`]),
+    /// `None` where it is not held here.
+    fn slot_label(&self, _id: RecipeNodeId, _slot: SlotId) -> Option<String> {
+        None
+    }
 }
 
 impl<P: ProfilePayload> HoldsNodes for Doc<P> {
+    fn slot_label(&self, id: RecipeNodeId, slot: SlotId) -> Option<String> {
+        Some(self.node(id)?.slot_label(slot))
+    }
     fn speak(&self, id: RecipeNodeId) -> SpokenNode {
         self.spoken(id)
     }
@@ -1164,7 +1172,7 @@ pub(crate) struct OutputOf {
 
 /// One thing a sentence's words read off the document beyond a node's
 /// name ([`HeldNodes::facts`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum NodeFact {
     /// A profile step, where the document drew it.
     Step(StepId, StepAt),
@@ -1184,20 +1192,32 @@ enum NodeFact {
     /// A loft section, with its loft, its 1-based position there and
     /// the loft's section count.
     Section(RecipeNodeId, SectionId, (usize, usize)),
+    /// A node's slot, with what the node calls it.
+    Slot(RecipeNodeId, SlotId, Box<str>),
+}
+
+/// What a fact is about beyond its one id ([`NodeFact::key`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FactOf {
+    /// The node a name was read at.
+    Site(RecipeNodeId),
+    /// The node's slot.
+    Slot(SlotId),
 }
 
 impl NodeFact {
     /// What the fact is about: one fact is kept per key.
-    fn key(self) -> (u8, MintId, Option<MintId>) {
+    fn key(&self) -> (u8, MintId, Option<FactOf>) {
         match self {
             Self::Step(id, _) => (0, id.0, None),
             Self::SoleProfile(node, _) => (1, node.0, None),
             Self::Carry(node, _) => (2, node.0, None),
             Self::Output(var, _) => (3, var.0, None),
             Self::Constraint(mate, _) => (4, mate.id.0, None),
-            Self::Placed(minter, read, _) => (6, minter.0, read.map(|site| site.0)),
-            Self::Site(var, _) => (7, var.0, None),
             Self::Section(_, id, _) => (5, id.0, None),
+            Self::Placed(minter, read, _) => (6, minter.0, read.map(FactOf::Site)),
+            Self::Site(var, _) => (7, var.0, None),
+            Self::Slot(node, slot, _) => (8, node.0, Some(FactOf::Slot(*slot))),
         }
     }
 
@@ -1230,6 +1250,10 @@ impl NodeFact {
             }
             Self::Section(loft, id, _) if doc.node(loft).is_some() => {
                 Some(Self::Section(loft, id, doc.section_at(loft, id)?))
+            }
+            Self::Slot(node, slot, _) if doc.node(node).is_some() => {
+                let label = doc.slot_label(node, slot)?.into_boxed_str();
+                Some(Self::Slot(node, slot, label))
             }
             held => Some(held),
         }
@@ -1293,7 +1317,7 @@ impl HeldNodes {
     /// Keeps `fact`, once per key.
     fn keep(&mut self, fact: NodeFact) {
         if self.facts.iter().all(|held| held.key() != fact.key()) {
-            self.facts = self.facts.iter().copied().chain([fact]).collect();
+            self.facts = self.facts.iter().cloned().chain([fact]).collect();
         }
     }
 
@@ -1315,13 +1339,22 @@ impl HeldNodes {
             facts: self
                 .facts
                 .iter()
-                .filter_map(|fact| fact.respoken(doc))
+                .filter_map(|fact| fact.clone().respoken(doc))
                 .collect(),
         }
     }
 }
 
 impl HoldsNodes for HeldNodes {
+    fn slot_label(&self, id: RecipeNodeId, slot: SlotId) -> Option<String> {
+        self.facts.iter().find_map(|fact| match fact {
+            NodeFact::Slot(node, held, label) if *node == id && *held == slot => {
+                Some(label.to_string())
+            }
+            _ => None,
+        })
+    }
+
     fn constraint_at(&self, mate: crate::mate::MateRef) -> Option<usize> {
         self.facts.iter().find_map(|fact| match *fact {
             NodeFact::Constraint(held, at) if held == mate => Some(at),
@@ -1422,6 +1455,11 @@ impl<P> Recording<'_, P> {
 }
 
 impl<P: ProfilePayload> HoldsNodes for Recording<'_, P> {
+    fn slot_label(&self, id: RecipeNodeId, slot: SlotId) -> Option<String> {
+        let label = self.doc.slot_label(id, slot)?;
+        (self.said.borrow_mut()).keep(NodeFact::Slot(id, slot, label.as_str().into()));
+        Some(label)
+    }
     fn document(&self) -> Option<DocumentId> {
         Some(self.doc.id())
     }
@@ -1769,6 +1807,24 @@ impl<'a> Speaker<'a> {
         }
     }
 
+    /// **The slot `slot` of the node `node`, called what its row is**
+    /// ([`Node::slot_label`]), where this speaker holds the node; by its
+    /// address alone ([`SlotId::label`]) where it does not.
+    pub(crate) fn slot(self, node: RecipeNodeId, slot: SlotId) -> String {
+        (self.doc.and_then(|doc| doc.slot_label(node, slot)))
+            .or_else(|| self.kept?.slot_label(node, slot))
+            .unwrap_or_else(|| slot.label())
+    }
+
+    /// [`Self::slot`] of the node the enclosing sentence is about
+    /// ([`Self::about`]).
+    pub(crate) fn slot_here(self, slot: SlotId) -> String {
+        match self.subject {
+            Some(node) => self.slot(node, slot),
+            None => slot.label(),
+        }
+    }
+
     /// What the node `id` makes of an entity it carries in, in this
     /// speaker's document; `None` by tag or where it holds no such node.
     pub(crate) fn carry(self, id: RecipeNodeId) -> Option<Carry> {
@@ -1914,6 +1970,14 @@ impl<'a> Speaker<'a> {
                 out.append(self.operand(&body.read));
                 Ok(())
             }
+            Operand::Pose2(def) => match &**def {
+                crate::Pose2Def::Along { piece } => {
+                    write!(out, "the line along a {} of the profile", piece.role)
+                }
+                crate::Pose2Def::Moved { axis, .. } => {
+                    write!(out, "the profile's {} moved", axis.label())
+                }
+            },
             Operand::Pick { placement, of } => {
                 match of.as_slice() {
                     [piece] => {

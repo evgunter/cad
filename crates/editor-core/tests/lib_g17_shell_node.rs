@@ -617,7 +617,7 @@ fn the_shell_door_keeps_designation_order_and_drops_repeats() {
         .map(|(_, name)| name)
         .collect();
     assert_eq!(names, vec![&b, &a]);
-    assert_eq!(node.slots(), vec![SlotId::ShellThickness]);
+    assert_eq!(node.own_slots(), vec![SlotId::ShellThickness]);
     assert_eq!(
         SlotId::ShellThickness.dimension(),
         Some(editor_core::Dimension::Length)

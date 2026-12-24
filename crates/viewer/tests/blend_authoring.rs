@@ -391,7 +391,7 @@ fn the_chamfer_twin_authors_the_other_node_from_the_same_picks() {
             .committed_doc()
             .node(chamfer)
             .expect("the node is there")
-            .slots(),
+            .own_slots(),
         vec![SlotId::ChamferDistance]
     );
 
@@ -1535,11 +1535,14 @@ fn axis_cylinder(session: &mut DocSession) -> RecipeNodeId {
         session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: common::ang(core::f64::consts::TAU),
         },
     )

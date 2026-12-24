@@ -228,19 +228,23 @@ pub(crate) enum Walk {
     /// [`first_unnamed_reader_fault`] over the variable table: a
     /// variable with no name has exactly one reader (VR2, VR9).
     UnnamedReader,
-    /// [`first_program_fault`] over the profile programs' lattice of
-    /// verbs and their blocks' indices against the document's variable
-    /// table (`Doc::block_fault`: an index that is no index, a read of
-    /// it outside its block), and the path programs' open walk of the
-    /// lattice ([`crate::program::ProfilePayload::path_fault`]) — the questions
-    /// the edit door asks a program too (`[recipe.doors]`): a violation
-    /// is the corrupt-file class, which no authoring surface produces.
+    /// [`first_program_fault`] over the profile programs
+    /// ([`crate::ProfileProgram::door_fault`]) and their blocks' indices
+    /// against the document's variable table (`Doc::block_fault`: an
+    /// index that is no index, a read of it outside its block), and the
+    /// path programs ([`crate::program::ProfilePayload::path_fault`]) —
+    /// the questions the edit door asks a program too (`[recipe.doors]`).
     /// A block whose index was deleted loads, as every reader of a
     /// deleted variable does, and is refused at evaluation. No value is read, so a program
     /// whose values refuse loads (V1 class 2: legal at rest) and is
     /// refused typed at evaluation. A step argument's kind is
     /// [`Walk::SlotRead`]'s, not a second spelling here.
     Program,
+    /// [`first_line_fault`] over the lines of profiles and the revolves
+    /// that turn about them ([`crate::LineFault`]): the predicates the
+    /// edit door asks of a revolve it writes. After [`Walk::Program`],
+    /// whose lattice says which pieces a program draws.
+    Line,
     /// [`validate_snapshot`] over the document's structural invariants
     /// — the ones `apply` maintains, re-checked because a parsed
     /// snapshot is not trusted and an in-memory one can be corrupted
@@ -261,7 +265,7 @@ impl Walk {
     /// Every walk, in the order [`validate_document`] runs them —
     /// which it runs them BY, so this is the order rather than a
     /// description of it.
-    pub(crate) const ORDER: [Walk; 16] = [
+    pub(crate) const ORDER: [Walk; 17] = [
         Walk::NonFinite,
         Walk::Distribution,
         Walk::DisplayUnit,
@@ -276,6 +280,7 @@ impl Walk {
         Walk::PayloadRead,
         Walk::OperandRead,
         Walk::Program,
+        Walk::Line,
         Walk::Snapshot,
         Walk::UnnamedReader,
     ];
@@ -346,6 +351,7 @@ impl Walk {
                     refusal: Box::new(refusal),
                 }
             }),
+            Walk::Line => first_line_fault(snapshot).map(super::PersistError::Snapshot),
             Walk::Snapshot => validate_snapshot(snapshot)
                 .err()
                 .map(super::PersistError::Snapshot),
@@ -389,8 +395,8 @@ impl Walk {
 ///
 /// The slot walks before [`Walk::Program`] is a contract of the same
 /// kind with a different reason: a step whose argument is an angle
-/// where the role fixes a length is a slot fault, and "your loop is not
-/// a legal lattice walk" is the wrong sentence for it.
+/// where the role fixes a length is a slot fault, and a program fault
+/// is the wrong sentence for it.
 ///
 /// The rest are FREE, and no row pins them: [`Walk::NonFinite`],
 /// [`Walk::Distribution`] and [`Walk::DisplayUnit`] read the param
@@ -686,6 +692,27 @@ fn first_pose_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         })
     })
 }
+
+/// The first line of a profile, in id order, no door could have written,
+/// then the first revolve whose line is not in its profile's coordinates
+/// ([`Walk::Line`]). A line along a piece whose step was dropped since
+/// loads, and refuses at evaluation.
+fn first_line_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
+    let shape = snapshot.vars.iter().find_map(|(&id, var)| {
+        Some(SnapshotError::LineShape {
+            var: snapshot.spoken_var(id),
+            fault: snapshot.line_shape_fault(var.def().pose2()?)?,
+        })
+    });
+    shape.or_else(|| {
+        let (id, fault) = snapshot.first_line_fault()?;
+        Some(SnapshotError::AxisLine {
+            node: snapshot.spoken(id),
+            fault,
+        })
+    })
+}
+
 /// The first selection, in id order, no door could have written
 /// ([`Walk::Selection`]).
 fn first_selection_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
@@ -1436,6 +1463,22 @@ pub enum SnapshotError {
         /// Why.
         fault: crate::pose::PoseFault,
     },
+    /// A line of a profile no door could have written
+    /// ([`crate::LineFault`]).
+    LineShape {
+        /// The line's variable.
+        var: SpokenVar,
+        /// Why.
+        fault: crate::LineFault,
+    },
+    /// A revolve whose line is not in its profile's coordinates — the edit
+    /// doors' [`crate::EditError::AxisLine`].
+    AxisLine {
+        /// The revolve.
+        node: SpokenNode,
+        /// Why.
+        fault: crate::LineFault,
+    },
     /// A selection whose body read no door could have written.
     SelectionBody {
         /// The selection.
@@ -1870,6 +1913,26 @@ impl crate::Say for SnapshotError {
                 f,
                 by.var(var),
                 " is not a pose a door writes: ",
+                Said(fault, by),
+                format_args!(
+                    ". {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
+            Self::LineShape { var, fault } => say!(
+                f,
+                by.var(var),
+                " is not a line of a profile a door writes: ",
+                Said(fault, by),
+                format_args!(
+                    ". {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
+            Self::AxisLine { node, fault } => say!(
+                f,
+                by.mention(node),
+                " cannot turn about its line: ",
                 Said(fault, by),
                 format_args!(
                     ". {}",
@@ -2557,19 +2620,18 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
 }
 
 /// The first program fault in the document's profile and path nodes
-/// (module docs): a step order the program's shape refuses at every
-/// value, read off the program alone
-/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), a
-/// step reading a trace the profile does not hold
-/// ([`ProfileProgram::trace_fault`](crate::ProfileProgram::trace_fault)), then
-/// a profile's blocks' faults in the document (`Doc::block_fault`); and
-/// a path's program that is not one chain drawn on no frame
+/// (module docs): what no edit can be on the way to, read off the
+/// program alone
+/// ([`ProfileProgram::door_fault`](crate::ProfileProgram::door_fault)),
+/// then a profile's blocks' faults in the document (`Doc::block_fault`);
+/// and a path's program that is not one chain drawn on no frame
 /// ([`crate::program::ProfilePayload::path_fault`]).
 fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRefusal)> {
     use crate::program::ProfilePayload as _;
     snapshot.nodes.iter().find_map(|(&id, node)| {
         let checked = match node {
-            Node::Profile(program) => crate::program::ProfilePayload::lattice(program)
+            Node::Profile(program) => program
+                .door_fault()
                 .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
             Node::Path(program) => program.path_fault(),
             _ => return None,
@@ -2603,6 +2665,7 @@ mod tests {
             OutputSignature,
             Selection,
             Pose,
+            Line,
             DefinitionRead,
             ObservedRead,
             DefinitionCycle,
@@ -2628,6 +2691,7 @@ mod tests {
             | Walk::OutputSignature
             | Walk::Selection
             | Walk::Pose
+            | Walk::Line
             | Walk::DefinitionRead
             | Walk::ObservedRead
             | Walk::DefinitionCycle
@@ -2659,6 +2723,8 @@ mod tests {
             SelectionShape,
             SelectionBody,
             PoseShape,
+            LineShape,
+            AxisLine,
             ReadCycle,
             WitnessSite,
             WitnessOnMissingNode,
@@ -2711,6 +2777,7 @@ mod tests {
                 Walk::Selection
             }
             SnapshotError::PoseShape { .. } => Walk::Pose,
+            SnapshotError::LineShape { .. } | SnapshotError::AxisLine { .. } => Walk::Line,
             // An operand's kind is the operand walk's; the expression
             // walks raise the rest, and the slot walk runs first.
             SnapshotError::SlotVarKind {
@@ -2857,6 +2924,16 @@ mod tests {
             SnapshotError::PoseShape {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
                 fault: crate::pose::PoseFault::DoubleFlip,
+            },
+            SnapshotError::LineShape {
+                var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
+                fault: crate::LineFault::Unminted {
+                    step: crate::StepId::new(0, 8),
+                },
+            },
+            SnapshotError::AxisLine {
+                node: node(),
+                fault: crate::LineFault::OtherCoordinates { of: at(9).id() },
             },
             SnapshotError::ReadCycle { at: at(9) },
             SnapshotError::WitnessSite { node: node() },
@@ -3112,7 +3189,12 @@ mod tests {
         let crate::program::LoopProgram::Chain(steps) = &mut program.loops[0] else {
             panic!("a polygon is a chain");
         };
-        steps.pop();
+        // A trace read by a profile that is drawn on nothing.
+        *steps.last_mut().expect("a triangle has steps") =
+            crate::program::ProgramStep::LineTo(crate::program::ProgramTarget::OnTrace {
+                face: 0,
+                crossing: crate::TraceCrossing::first(crate::TracePassage::Leave),
+            });
         match save(&doc, tol) {
             Err(e @ PersistError::ProfileProgram { .. }) => {
                 let PersistError::ProfileProgram { node, .. } = &e else {
@@ -3126,14 +3208,14 @@ mod tests {
                     "{said}"
                 );
             }
-            other => panic!("an unclosed chain refuses at save, got {other:?}"),
+            other => panic!("a trace read on no frame refuses at save, got {other:?}"),
         }
     }
 
     /// **A path's program is one open chain at the load door too**: a
     /// path node whose loop closes — here a circle over the straight
-    /// path's own variables — is refused as no path, by the walk the
-    /// edit door's check is shared with.
+    /// path's own variables — is refused as no path, as the edit door
+    /// refuses it.
     #[test]
     fn the_load_door_refuses_a_path_that_closes() {
         use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep};
@@ -3176,37 +3258,32 @@ mod tests {
         }
     }
 
-    /// A path's chain that returns to its start is refused at the load
-    /// door as closing the loop, the walk the edit door asks.
+    /// A path's chain that returns to its start is held by the save and
+    /// load doors: its steps are evaluation's to judge.
     #[test]
-    fn the_load_door_refuses_a_path_chain_that_closes() {
-        use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep, ProgramTarget};
+    fn the_load_door_holds_a_path_chain_that_closes() {
+        use crate::program::{LoopProgram, ProgramStep, ProgramTarget};
         let tol = Tol::witness();
         let doc = ProfileDoc::empty_derived("check-path-closes", tol);
-        let applied = doc
-            .apply(
-                &crate::DocEdit::InsertNode {
-                    node: Box::new(crate::test_support::straight_path(1.0)),
-                    fresh: Vec::new(),
-                },
-                tol,
-            )
-            .expect("a straight path inserts");
-        let path = applied.record.minted.expect("an insert mints a node");
-        let mut doc = applied.doc;
-        let Some(Node::Path(program)) = doc.nodes_mut().get_mut(&path) else {
-            panic!("the path is a path");
+        let crate::Node::Path(mut program) = crate::test_support::straight_path(1.0) else {
+            panic!("a straight path is a path");
         };
         let LoopProgram::Chain(steps) = &mut program.loops[0] else {
             panic!("a straight path is a chain");
         };
         steps.push(ProgramStep::LineTo(ProgramTarget::Start));
-        match save(&doc, tol) {
-            Err(PersistError::ProfileProgram { refusal, .. }) => {
-                assert_eq!(*refusal, ProgramRefusal::NotAPath(PathFault::Closes),)
-            }
-            other => panic!("a closing path refuses at save, got {other:?}"),
-        }
+        let applied = doc
+            .apply(
+                &crate::DocEdit::InsertNode {
+                    node: Box::new(crate::Node::Path(program)),
+                    fresh: Vec::new(),
+                },
+                tol,
+            )
+            .expect("the edit door holds it");
+        let text = save(&applied.doc, tol).expect("it saves");
+        let loaded = crate::persist::load(&text, tol).expect("the load door holds it");
+        assert_eq!(save(&loaded, tol).expect("it saves again"), text);
     }
 
     /// A non-finite metadata float names its record by the name's

@@ -31,13 +31,14 @@ use sweep::{Revolution, RevolveAxis};
 use topo::ClearanceLaneOf;
 use topo::splitting::SplitPart;
 
-use super::anchor::{self, ProfilePre, ProfileValue};
+use super::anchor::{self, PieceLines, ProfilePre, ProfileValue};
 use super::slots::{self, SlotValues};
 use super::{BooleanValue, NodeErrorKind, PoseValue, SplitSide, Stand, ValuePayload};
 use crate::mate::solve::distance_from;
 use crate::names::{self, NameTable, SplitHalf};
 use crate::node::{Axis3, Node, RecipeNodeId, SlotId};
 use crate::program::ProfileProgram;
+use profile::path::prefix::{read_loop, read_path};
 use topo::BooleanOp;
 
 pub(super) use super::results::Results;
@@ -249,11 +250,13 @@ impl<'a, T: topo::AtRestPolicy + super::ProfileLane> LaneEnv<'a, T> {
     pub(crate) fn pass_one<'p>(
         &self,
         pre: &'p ProfilePre,
-    ) -> Option<&'p profile::ValidatedProfile<T>> {
+    ) -> Option<(&'p profile::ValidatedProfile<T>, &'p PieceLines<T>)> {
         match self.pass_two {
-            super::PassTwo::SkippedAtF64 => {
-                T::pass_one(&pre.validated_f64, self.params, self.nominal)
-            }
+            super::PassTwo::SkippedAtF64 => T::pass_one(
+                (&pre.validated_f64, &pre.lines_f64),
+                self.params,
+                self.nominal,
+            ),
             #[cfg(any(test, feature = "test-support"))]
             super::PassTwo::Run => None,
         }
@@ -352,7 +355,7 @@ pub(crate) enum OpInput<'n, T: geom_core::Real> {
 pub(crate) enum ProfileForm<T: geom_core::Real> {
     /// The `f64` lane over the nominal IS the first pass: its validated
     /// form is the value.
-    FirstPass(profile::ValidatedProfile<T>),
+    FirstPass(profile::ValidatedProfile<T>, PieceLines<T>),
     /// Every other lane replays the program, resolved at the lane
     /// scalar, guided by the first pass's records.
     Lane(crate::ResolvedProgram<T>),
@@ -402,7 +405,7 @@ impl<T: geom_core::Real> OpInput<'_, T> {
                 ..
             } => Some(resolved),
             Self::Profile {
-                form: ProfileForm::FirstPass(_),
+                form: ProfileForm::FirstPass(..),
                 ..
             }
             | Self::Path {
@@ -593,10 +596,12 @@ where
                 tol,
             ))
         }
-        Node::Revolve { profile, .. } => {
+        Node::Revolve { profile, axis, .. } => {
             let results = &seat_view(O::Profile)?;
             constructed(wire_revolve(
                 id,
+                doc,
+                (*axis, &seat_view(O::AxisLine)?),
                 at(O::Profile, *profile)?,
                 results,
                 vals,
@@ -1707,13 +1712,13 @@ geom_core::decisions! {
 
 /// What each of this layer's decisions decides, in words
 /// (`crate::decision::words` reads them).
-pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
+pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
     (
-        EvalRead::DirectionNorm.key(),
+        EvalRead::DirectionNorm.erased(),
         geom_core::DIRECTION_LENGTH_SUBJECT,
     ),
     (
-        EvalRead::RevolveFullTurn.key(),
+        EvalRead::RevolveFullTurn.erased(),
         "whether the revolve makes a full turn",
     ),
 ];
@@ -1803,7 +1808,7 @@ pub(crate) fn need_angle<T: Decide>(
 /// # Panics
 ///
 /// When `found` is `None`, which only a kernel bug reaches:
-/// `slots::eval_slots` evaluates every row `Node::slots` declares for
+/// `slots::eval_slots` evaluates every row `Doc::slots` declares for
 /// the node, a reader asks only for the slots its node's kind declares,
 /// and the slot's address fixes whether it is a scalar or a count, so
 /// the value is always there.
@@ -1812,7 +1817,7 @@ fn declared<V>(found: Option<V>, slot: SlotId) -> V {
     let Some(value) = found else {
         unreachable!(
             "the node's {slot:?} slot is not among its evaluated values, though \
-             `slots::eval_slots` evaluates every slot `Node::slots` declares and its reader \
+             `slots::eval_slots` evaluates every slot `Doc::slots` declares and its reader \
              asks only for one its node declares"
         )
     };
@@ -1838,19 +1843,68 @@ fn slot_count<T: Decide>(vals: &SlotValues<T>, slot: SlotId) -> i64 {
     declared(slots::count(vals, slot), slot)
 }
 
-/// A declared `[Expr; 2]` slot pair as a sketch-plane point, each
-/// component read through [`declared`] under its own slot.
-#[track_caller]
-fn slot_point2<T: Decide>(vals: &SlotValues<T>, f: fn(Axis3) -> SlotId) -> Point2<T> {
-    Point2::new(
-        slot_scalar(vals, f(Axis3::X)),
-        slot_scalar(vals, f(Axis3::Y)),
-    )
+/// **The line a revolve turns about**, in its profile's coordinates:
+/// the one reading its body ([`wire_revolve`]) and its `axis` output
+/// ([`pose`]) share. A line along a piece is the piece's own start and
+/// ray, as its profile's finished outline drew them, read in `results`,
+/// the view of the seat the line is read at; an axis moved is through the
+/// point its slides reach, `vals` holding its numbers, along the axis
+/// turned by its spin.
+///
+/// # Errors
+///
+/// [`NodeErrorKind::UnresolvedRead`] for a line the document does not
+/// hold, and [`NodeErrorKind::AxisPiece`] for a piece the profile does
+/// not draw.
+fn revolve_axis<T: topo::AtRestPolicy + Decide>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    axis: crate::VarId,
+    results: &View<'_, T>,
+    vals: &SlotValues<T>,
+) -> Result<RevolveAxis<T>, NodeErrorKind> {
+    use crate::pose2::{LineMove, Pose2Def, SketchAxis};
+    let Some(line) = doc.var(axis).and_then(|held| held.def().pose2()) else {
+        return Err(NodeErrorKind::UnresolvedRead {
+            slot: crate::OperandSlot::AxisLine,
+            var: axis,
+        });
+    };
+    Ok(match line {
+        Pose2Def::Along { piece } => {
+            let gone = || NodeErrorKind::AxisPiece {
+                piece: piece.clone(),
+            };
+            let at = doc.profile_of_step(piece.step).ok_or_else(gone)?;
+            let drawn = &value_as(results, at, super::family::PROFILE)?.payload;
+            let ValuePayload::Profile(drawn) = drawn else {
+                return Err(gone());
+            };
+            let (origin, ray) = drawn.lines.along(piece).ok_or_else(gone)?;
+            RevolveAxis {
+                origin,
+                dir: ray.get(),
+            }
+        }
+        Pose2Def::Moved { axis, .. } => {
+            let at = SlotId::AxisLine;
+            let along_x = heading(vals, at(LineMove::Spin));
+            RevolveAxis {
+                origin: Point2::new(
+                    slot_scalar(vals, at(LineMove::SlideX)),
+                    slot_scalar(vals, at(LineMove::SlideY)),
+                ),
+                dir: match axis {
+                    SketchAxis::X => along_x,
+                    SketchAxis::Y => Vec2::new(-along_x.y, along_x.x),
+                },
+            }
+        }
+    })
 }
 
 /// **A direction in a profile's plane, at the heading `slot` holds**:
 /// the unit vector at that angle from the profile's x axis, `(cos h,
-/// sin h)` — a revolve's axis ([`SlotId::AxisHeading`]), a path
+/// sin h)` — the turn of a line of the profile, a path
 /// sweep's bend ([`SlotId::Heading`]). Unit by construction, up to the
 /// rounding of the sine and cosine, which a heading written as a
 /// fraction of a turn reads exactly ([`geom_core::Angle`]); its readers
@@ -1894,7 +1948,7 @@ fn pose_unit<T: Decide>(
     role: &'static str,
     band: Band,
 ) -> Result<UnitVec3<T>, DirectionRefusal> {
-    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band)
+    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm, band)
         .map_err(|error| DirectionRefusal { role, error })
 }
 
@@ -1913,20 +1967,15 @@ pub(crate) fn frame_axes<T: Decide>(
     v_raw: Vec3<T>,
     band: Band,
 ) -> Result<RigidMotion<T>, DirectionRefusal> {
-    RigidMotion::gram_schmidt(
-        origin,
-        u_raw,
-        v_raw,
-        topo::PoseQueryRead::UnitNorm.key(),
-        band,
-    )
-    .map_err(|e| DirectionRefusal {
-        role: match e.axis {
-            OrthoAxis::U => FRAME_X_ROLE,
-            OrthoAxis::V => FRAME_Y_ROLE,
+    RigidMotion::gram_schmidt(origin, u_raw, v_raw, topo::PoseQueryRead::UnitNorm, band).map_err(
+        |e| DirectionRefusal {
+            role: match e.axis {
+                OrthoAxis::U => FRAME_X_ROLE,
+                OrthoAxis::V => FRAME_Y_ROLE,
+            },
+            error: e.error,
         },
-        error: e.error,
-    })
+    )
 }
 
 /// The program-order coordinates of a profile's `n` loops, as the
@@ -1954,45 +2003,105 @@ fn loop_coordinates(n: usize) -> Result<core::ops::Range<u32>, NodeErrorKind> {
 /// validation run under the same tolerance the evaluation pins.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, whole: the f64 pass's recording is read for its decisions and spliced whole"
+    reason = "reader door, whole: the f64 pass's recording is read for its decisions and spliced whole; a loop past the wrong one is read aside"
 )]
 pub(crate) fn prepare_profile(
     resolved: &crate::ResolvedProgram<f64>,
     ids: &[Vec<crate::node::StepId>],
     tol: Tol,
-) -> Result<ProfilePre, NodeErrorKind> {
+) -> Result<ProfilePre, Box<ProfileRefused>> {
     let plane = profile::SketchPlane::xy();
     let (elaborated, recording) = geom_core::k_stats::detached(|| {
-        let mut loops = Vec::with_capacity(resolved.loops.len());
-        let mut replay_records = Vec::with_capacity(resolved.loops.len());
-        // The kernel's loops are numbered as names number loops.
-        loop_coordinates(resolved.loops.len())?;
-        for (steps, at) in resolved.loops.iter().zip(resolved.written.loops()) {
-            let (lp, record) = profile::replay_recording(steps, tol).map_err(|error| {
+        // The first loop that is wrong, and the first only unfinished,
+        // which is said where nothing else is wrong.
+        let (mut wrong, mut unfinished) = (None, None);
+        let mut read = Vec::with_capacity(resolved.loops.len());
+        for (index, steps) in resolved.loops.iter().enumerate() {
+            let one = || read_loop(steps, tol);
+            // The first wrong loop is what refuses, so a loop after it
+            // is read for its picture only.
+            let one = match wrong {
+                None => one(),
+                Some(_) => geom_core::k_stats::detached(one).0,
+            };
+            if let Err(short) = &one {
+                let first = if short.is_unfinished() {
+                    &mut unfinished
+                } else {
+                    &mut wrong
+                };
+                first.get_or_insert(index);
+            }
+            read.push(one);
+        }
+        let Some(stop) = wrong.or(unfinished) else {
+            let mut loops = Vec::with_capacity(read.len());
+            let mut records = Vec::with_capacity(read.len());
+            let mut emitted = Vec::with_capacity(read.len());
+            for (lp, record, pieces) in read.into_iter().flatten() {
+                loops.push(lp);
+                records.push(record);
+                emitted.push(pieces);
+            }
+            // The loops are the replay's own construction, so validation
+            // decides no arc's consistency checks (D1).
+            let replayed = profile::ConstructedProfile::new(plane, loops);
+            // The kernel's loops are numbered as names number loops.
+            let validated = loop_coordinates(resolved.loops.len()).and_then(|_| {
+                (replayed.validate_recording(tol))
+                    .map_err(|error| validation_refusal(error, &resolved.written))
+            });
+            return match validated {
+                Ok((validated_f64, canonical)) => Ok((records, emitted, validated_f64, canonical)),
+                Err(kind) => Err(Box::new(ProfileRefused {
+                    kind,
+                    stop: None,
+                    loops: (replayed.into_parts().1.into_iter())
+                        .map(super::WrittenLoop::Closed)
+                        .collect(),
+                })),
+            };
+        };
+        // Beside a loop only unfinished, the closed ones are held to what
+        // stands whatever it becomes.
+        let among = wrong.is_none().then(|| {
+            let (at, closed): (Vec<_>, Vec<_>) = (read.iter().enumerate())
+                .filter_map(|(at, one)| Some((at, one.as_ref().ok()?.0.clone())))
+                .unzip();
+            profile::ConstructedProfile::new(plane, closed).wrong_among(&at, tol)
+        });
+        let (kind, stop) = match (
+            among.flatten(),
+            &read[stop],
+            &resolved.written.loops()[stop],
+        ) {
+            (Some(error), ..) => (validation_refusal(error, &resolved.written), None),
+            (None, Err(short), at) => (
                 NodeErrorKind::ProfileReplay {
                     loop_: at.loop_(),
                     member: Box::new(at.member().clone()),
-                    error,
-                }
-            })?;
-            loops.push(lp);
-            replay_records.push(record);
-        }
-        // The loops are the replay's own construction, so validation
-        // decides no arc's consistency checks (D1).
-        let replayed = profile::ConstructedProfile::new(plane, loops);
-        let (validated_f64, canonical) = replayed
-            .validate_recording(tol)
-            .map_err(|error| validation_refusal(error, &resolved.written))?;
-        Ok::<_, NodeErrorKind>((replay_records, validated_f64, canonical))
+                    error: short.refused.clone(),
+                },
+                Some(stop),
+            ),
+            (None, Ok(_), _) => unreachable!("the loop at {stop} is one that did not close"),
+        };
+        Err(Box::new(ProfileRefused {
+            kind,
+            stop,
+            loops: (read.into_iter().zip(&resolved.loops))
+                .map(|(one, steps)| super::WrittenLoop::of(one, steps))
+                .collect(),
+        }))
     });
     let decided = unpinned(recording.recorded());
     geom_core::k_stats::splice(recording);
-    let (replay_records, validated_f64, canonical) = elaborated?;
+    let (replay_records, emitted, validated_f64, canonical) = elaborated?;
     let naming = anchor::validated_naming(&canonical);
     let pieces = super::ProfilePieces::publish(&naming, &replay_records, &resolved.written, ids);
     Ok(ProfilePre {
         validated_f64,
+        lines_f64: PieceLines::of(&emitted, &resolved.written, ids),
         naming,
         pieces,
         structure: profile::ProfileStructure {
@@ -2004,84 +2113,99 @@ pub(crate) fn prepare_profile(
     })
 }
 
-/// **What a refused profile program wrote, as far as it got**
-/// ([`super::WrittenLoops`]): each kernel loop of `loops` replayed, one
-/// whose replay refused as the prefix before its refused step that the
-/// preview draws too ([`profile::path::prefix::drawable_prefix`]), one
-/// that did not resolve (`Err`) as no leg at the place it names as far
-/// as that resolves ([`super::WrittenLoop::Unresolved`]); on the frame
-/// `on` carried
-/// over the loops' reach, which `at_f64` gives at `f64`; and the places
-/// `kind` names on them ([`super::WrittenPlace`]). `None` where the
-/// frame does not carry the loops. Called on the first-pass lane only
-/// ([`super::ProfileLane::is_first_pass`]).
-///
-/// Every decision here is made aside and dropped: the node's log is
-/// what its refusal decided, and drawing it decides nothing for it.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: the loops a failed node draws for its refusal's payload are made aside; the refusal decided none of them"
-)]
-pub(crate) fn written_loops<T: crate::mate::SolveScalar>(
-    loops: &[crate::program::LoopResolved],
-    kind: &NodeErrorKind,
-    on: Option<trace::OnFrame<T>>,
-    tol: Tol,
-    at_f64: impl Fn(&RigidMotion<T>) -> Option<RigidMotion<f64>>,
-) -> Option<super::WrittenLoops> {
-    use super::{WrittenLoop, WrittenPlace};
-    use profile::path::prefix::{drawable_prefix, loop_anchor};
-    let (written, _aside) = geom_core::k_stats::detached(|| {
-        let written: Vec<WrittenLoop> = (loops.iter())
-            .map(|steps| {
-                let steps = match steps {
-                    Ok(steps) => steps,
-                    Err(anchor) => return WrittenLoop::Unresolved { anchor: *anchor },
-                };
-                match profile::replay(steps, tol) {
-                    Ok(lp) => WrittenLoop::Closed(lp),
-                    Err(error) => WrittenLoop::Cut {
-                        drawn: drawable_prefix(steps, error.raised_at(), tol).prefix,
-                        anchor: loop_anchor(steps),
-                    },
-                }
-            })
-            .collect();
+/// **A profile's program refused by its f64 pass** ([`prepare_profile`]).
+pub(crate) struct ProfileRefused {
+    /// The refusal.
+    pub kind: NodeErrorKind,
+    /// The kernel loop a replay's refusal is about.
+    stop: Option<usize>,
+    /// Each kernel loop, as far as it draws.
+    loops: Vec<super::WrittenLoop>,
+}
+
+impl ProfileRefused {
+    /// **A program some loop of which did not resolve**, `kind`: each
+    /// loop of `loops` read on its own, one that did not resolve (`Err`)
+    /// as no leg at the place it names as far as that resolves
+    /// ([`super::WrittenLoop::Unresolved`]). Read aside, since the
+    /// refusal decided none of them.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: the loops a failed node draws for its refusal's payload are made aside; the refusal decided none of them"
+    )]
+    pub(crate) fn unresolved(
+        kind: NodeErrorKind,
+        loops: Vec<crate::program::LoopResolved>,
+        tol: Tol,
+    ) -> Self {
+        let (loops, _aside) = geom_core::k_stats::detached(|| {
+            (loops.into_iter())
+                .map(|steps| match steps {
+                    Ok(steps) => super::WrittenLoop::of(read_loop(&steps, tol), &steps),
+                    Err(anchor) => super::WrittenLoop::Unresolved { anchor },
+                })
+                .collect()
+        });
+        Self {
+            kind,
+            stop: None,
+            loops,
+        }
+    }
+
+    /// **What the refused program wrote, as far as it got**
+    /// ([`super::WrittenLoops`]), and the refusal: its loops on the frame
+    /// `on` carried over their reach, which `at_f64` gives at `f64`, and
+    /// the places the refusal names on them ([`super::WrittenPlace`]).
+    /// `None` where the frame does not carry the loops. Called on the
+    /// first-pass lane only ([`super::ProfileLane::is_first_pass`]).
+    ///
+    /// The frame is carried aside: drawing the loops decides nothing for
+    /// the node.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: the frame a failed node's loops are drawn on is carried aside; the refusal did not decide it"
+    )]
+    pub(crate) fn written<T: crate::mate::SolveScalar>(
+        self,
+        on: Option<trace::OnFrame<T>>,
+        tol: Tol,
+        at_f64: impl Fn(&RigidMotion<T>) -> Option<RigidMotion<f64>>,
+    ) -> (NodeErrorKind, Option<super::WrittenLoops>) {
+        use super::{WrittenLoop, WrittenPlace};
+        let Self { kind, stop, loops } = self;
         let places = |error: &profile::ProfileError| {
             let places = error.places();
             (places.segments.into_iter().map(WrittenPlace::Segment))
                 .chain(places.loops.into_iter().map(WrittenPlace::Loop))
                 .collect()
         };
-        let named: Vec<WrittenPlace> = match kind {
+        let named: Vec<WrittenPlace> = match &kind {
             NodeErrorKind::Profile(error) => places(error),
             NodeErrorKind::RepeatedProfile { error, .. } => places(error),
-            // The replay refuses the first loop it cannot draw.
-            NodeErrorKind::ProfileReplay { .. } => (written.iter())
-                .position(|lp| matches!(lp, WrittenLoop::Cut { .. }))
-                .map(WrittenPlace::Stop)
-                .into_iter()
-                .collect(),
+            NodeErrorKind::ProfileReplay { .. } => {
+                stop.map(WrittenPlace::Stop).into_iter().collect()
+            }
             // A resolve refusal is at the loops that did not resolve.
-            _ => (written.iter().enumerate())
+            _ => (loops.iter().enumerate())
                 .filter(|(_, lp)| matches!(lp, WrittenLoop::Unresolved { .. }))
                 .map(|(at, _)| WrittenPlace::Stop(at))
                 .collect(),
         };
-        let frame = match on {
-            None => None,
+        let (frame, _aside) = geom_core::k_stats::detached(|| match on {
+            None => Some(None),
             Some(on) => {
-                let carried = on.carrying(Ok(written_reach(&written)), tol).ok()?;
-                Some(at_f64(carried.map())?)
+                let carried = on.carrying(Ok(written_reach(&loops)), tol).ok()?;
+                Some(Some(at_f64(carried.map())?))
             }
-        };
-        Some(super::WrittenLoops {
+        });
+        let written = frame.map(|frame| super::WrittenLoops {
             frame,
-            loops: written,
+            loops,
             named,
-        })
-    });
-    written
+        });
+        (kind, written)
+    }
 }
 
 /// How far from the profile's origin its written loops reach, bounded
@@ -2148,7 +2272,8 @@ fn kernel_loops_named(error: &profile::ProfileError) -> Vec<usize> {
 /// ([`profile::validate::PINNED_UNDER_GUIDANCE`]), each mark kept in its place
 /// among the verdicts that stay.
 fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded {
-    let pinned = |name: &str| profile::validate::PINNED_UNDER_GUIDANCE.contains(&name);
+    let pinned =
+        |name: geom_core::Predicate| profile::validate::PINNED_UNDER_GUIDANCE.contains(&name);
     let kept_before = |k: usize| {
         all.verdicts[..k.min(all.verdicts.len())]
             .iter()
@@ -2175,7 +2300,7 @@ fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded 
 
 /// **A path's f64 precompute**, [`PathPre`]: [`prepare_profile`]'s
 /// replay for the one chain a path's program holds, as a path
-/// (`profile::replay_open_recording`), its decisions logged as the
+/// ([`read_path`]), its decisions logged as the
 /// node's own. A path is not validated as a region, so the replay is
 /// the whole of it.
 #[expect(
@@ -2191,10 +2316,10 @@ pub(crate) fn prepare_path(
         unreachable!("a path's one chain lowers to one kernel loop")
     };
     let (replayed, recording) = geom_core::k_stats::detached(|| {
-        profile::replay_open_recording(steps, tol).map_err(|error| NodeErrorKind::ProfileReplay {
+        read_path(steps, tol).map_err(|short| NodeErrorKind::ProfileReplay {
             loop_: 0,
             member: Box::default(),
-            error,
+            error: short.refused,
         })
     });
     let decided = unpinned(recording.recorded());
@@ -2276,12 +2401,14 @@ fn lane_replay_refusal<T: geom_core::Real>(
 // bound of its own
 pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
     resolved: &crate::ResolvedProgram<T>,
+    ids: &[Vec<crate::node::StepId>],
     plane: profile::SketchPlane<T>,
     pre: &ProfilePre,
     tol: Tol,
-) -> Result<profile::ValidatedProfile<T>, NodeErrorKind> {
+) -> Result<(profile::ValidatedProfile<T>, PieceLines<T>), NodeErrorKind> {
     let kernel_loops = resolved.loops.iter().zip(resolved.written.loops());
     let mut loops = Vec::with_capacity(resolved.loops.len());
+    let mut emitted = Vec::with_capacity(resolved.loops.len());
     for (li, (steps, at)) in loop_coordinates(resolved.loops.len())?.zip(kernel_loops) {
         let Some(record) = pre.structure.replay.get(li as usize) else {
             unreachable!(
@@ -2290,13 +2417,15 @@ pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
                 pre.structure.replay.len()
             )
         };
-        let lp = profile::replay_guided(steps, record, tol)
+        let (lp, pieces) = profile::path::program::replay_guided_emitting(steps, record, tol)
             .map_err(|error| lane_replay_refusal(at, &error))?;
         loops.push(lp);
+        emitted.push(pieces);
     }
-    profile::ConstructedProfile::new(plane, loops)
+    let validated = profile::ConstructedProfile::new(plane, loops)
         .validate_guided(tol, &pre.structure.canonical)
-        .map_err(|error| validation_refusal(error, &resolved.written))
+        .map_err(|error| validation_refusal(error, &resolved.written))?;
+    Ok((validated, PieceLines::of(&emitted, &resolved.written, ids)))
 }
 
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
@@ -2311,15 +2440,15 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
     tol: Tol,
 ) -> Result<Arc<ProfileValue<T>>, NodeErrorKind> {
     let plane = profile::SketchPlane::xy();
-    let validated = match form {
+    let (validated, lines) = match form {
         // The first pass's validated form is the value, on the
         // profile's own `xy`, and the node logs what the second pass it
         // skips decides.
-        ProfileForm::FirstPass(first) => {
+        ProfileForm::FirstPass(first, lines) => {
             geom_core::k_stats::relog(&pre.decided);
-            first.clone().on_plane(plane)
+            (first.clone().on_plane(plane), lines.clone())
         }
-        ProfileForm::Lane(resolved) => lane_profile::<T>(resolved, plane, pre, tol)?,
+        ProfileForm::Lane(resolved) => lane_profile::<T>(resolved, &program.ids, plane, pre, tol)?,
     };
     // The profile stands in the frame it is drawn on, carried over its
     // own loops' reach.
@@ -2334,6 +2463,7 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
         naming: pre.naming.clone(),
         written: pre.written.clone(),
         pieces: pre.pieces.clone(),
+        lines,
         edge_radii: edge_radii(program, pre),
         forms: written_forms(program, pre),
         frame,
@@ -2534,6 +2664,8 @@ fn wire_extrude<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPo
 // bound of its own
 fn wire_revolve<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
+    doc: &crate::doc::Doc<ProfileProgram>,
+    (axis, axis_results): (crate::VarId, &View<'_, T>),
     profile: RecipeNodeId,
     results: &View<'_, T>,
     vals: &SlotValues<T>,
@@ -2542,12 +2674,9 @@ fn wire_revolve<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPo
     operand(results, profile, super::family::PROFILE, |v| {
         matches!(v.payload, ValuePayload::Profile(_)).then_some(())
     })?;
-    // The kernel's `RevolveAxis` and the node's axis line are both in
-    // the profile's own 2-D coordinates, so the wiring is the identity.
-    let axis2 = RevolveAxis {
-        origin: slot_point2(vals, SlotId::Origin),
-        dir: heading(vals, SlotId::AxisHeading),
-    };
+    // The kernel's `RevolveAxis` and the line are both in the profile's
+    // own 2-D coordinates, so the wiring is the identity.
+    let axis2 = revolve_axis(doc, axis, axis_results, vals)?;
     let b = band(tol)?;
     // Kernel contract: exactly-full must SAY Full. Anything else wires
     // Partial and the kernel's own classification rules on it.
@@ -6689,7 +6818,7 @@ mod loop_coordinates_tests {
 mod written_loops_tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{NodeErrorKind, written_loops};
+    use super::{NodeErrorKind, ProfileRefused};
     use geom_core::{Point2, RigidMotion, Tol, k_stats::Bracket};
     use profile::{Step, Target};
 
@@ -6706,13 +6835,12 @@ mod written_loops_tests {
     }
 
     /// **Keeping what a failed profile wrote decides nothing for the
-    /// node**: the replays `written_loops` runs log nothing into the
-    /// frame it runs in, so the node's verdict log is what its refusal
-    /// decided. The control: the same replay in the frame logs.
+    /// node**: the loops read for their picture log nothing into the
+    /// frame they are read in, so the node's verdict log is what its
+    /// refusal decided. The control: the same replay in the frame logs.
     #[test]
     fn the_kept_loops_log_nothing_in_the_nodes_frame() {
         let tol = Tol::witness();
-        let loops = [Ok(square(0.0)), Ok(square(0.5))];
         let control = Bracket::open();
         profile::replay(&square(0.0), tol).expect("a square replays");
         assert!(
@@ -6721,7 +6849,8 @@ mod written_loops_tests {
         );
         let frame = Bracket::open();
         let kind = NodeErrorKind::Profile(profile::ProfileError::PlaneNotFinite);
-        let kept = written_loops::<f64>(&loops, &kind, None, tol, |m: &RigidMotion<f64>| Some(*m));
+        let refused = ProfileRefused::unresolved(kind, vec![Ok(square(0.0)), Ok(square(0.5))], tol);
+        let (_, kept) = refused.written::<f64>(None, tol, |m: &RigidMotion<f64>| Some(*m));
         let recorded = frame.finish();
         assert_eq!(kept.map(|k| k.loops.len()), Some(2), "both loops are kept");
         assert!(

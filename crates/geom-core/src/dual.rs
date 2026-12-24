@@ -892,6 +892,12 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         Self::still(T::from_place(x))
     }
 
+    /// `T`'s bound with a ZERO tangent: a bound is no function of the
+    /// inputs.
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        Self::still(T::from_bound(b))
+    }
+
     /// The value channel's: a sentence tells no tangent.
     fn told_reading(&self) -> crate::told::Reading {
         self.value.told_reading()
@@ -947,6 +953,30 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         Self {
             value: T::difference_dot(q.map(|x| x.value), o.map(|x| x.value), n.map(|x| x.value)),
             ..plain
+        }
+    }
+
+    /// The value `T`'s ([`Real::axis_foot`]); the derivative the plain
+    /// formulas' chain rule.
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> crate::AxisFoot<Self> {
+        let plain = crate::real::plain_axis_foot(at, by, o, k, r);
+        let value = |p: [Self; 3]| p.map(|x| x.value);
+        let posed = T::axis_foot(value(at), value(by), value(o), value(k), r.value);
+        crate::AxisFoot {
+            radial: core::array::from_fn(|i| Self {
+                value: posed.radial[i],
+                ..plain.radial[i]
+            }),
+            offset: Self {
+                value: posed.offset,
+                ..plain.offset
+            },
         }
     }
 
