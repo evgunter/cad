@@ -301,7 +301,7 @@ pub(super) fn edge_tangent_at<T: geom::StoresFoot>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Option<EdgeTangent<T>>> {
-    if let Some(line) = super::edge_line(body, e) {
+    if let Some(line) = super::course(body, e).filter(|_| std::env::var("BF_FACES").is_ok()).map(|r| r.line).or_else(|| super::edge_line(body, e)) {
         return Some(Some(EdgeTangent::Straight(line.dir.get().normalize())));
     }
     let r = read(body, e, band, errors)?;

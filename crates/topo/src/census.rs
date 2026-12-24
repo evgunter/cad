@@ -2699,14 +2699,20 @@ pub(crate) fn at_vertices<'s, T: Decide>(span: CarrierSpan<'s, T>, body: &Body<T
 
 /// PROBE (BF_FACES): an edge's carrier and span as a reader takes them.
 pub(crate) fn carrier_read<T: Decide>(body: &Body<T>, key: EdgeKey, curve: &geom_brep::EdgeCurve<T>) -> (geom::Curve3<T>, (T, T)) {
-    let own = || (curve.carrier().clone(), curve.params());
-    if curve.carrier().as_line().is_none() || std::env::var("BF_FACES").is_err() { return own(); }
-    let ends = body.edge_vertices(key).and_then(|(u, v)| {
-        let p = |v| body.vertices.get(v).and_then(|d| body.points.get(d.point)).copied();
-        Some((p(u)?, p(v)?))
-    });
-    let Some((a, b)) = ends else { return own() };
-    faces_line(body, key, (a, b)).map_or_else(own, |l| (geom::Curve3::Line(l), (T::zero(), (b - a).dot(l.dir.get()))))
+    match course(body, key) {
+        Some(r) if std::env::var("BF_FACES").is_ok() => (geom::Curve3::Line(r.line), (T::zero(), r.length)),
+        _ => (curve.carrier().clone(), curve.params()),
+    }
+}
+
+/// PROBE: PR 10137's `straight_edge::course`: the planes' direction, else the chord between the vertices.
+pub(crate) fn course<T: Decide>(body: &Body<T>, key: EdgeKey) -> Option<geom_brep::StraightEdge<T>> {
+    body.edge(key)?.certified()?.carrier().as_line()?;
+    let (u, v) = body.edge_vertices(key)?;
+    let p = |v| body.vertices.get(v).and_then(|d| body.points.get(d.point)).copied();
+    let ends = (p(u)?, p(v)?);
+    let dir = faces_line(body, key, ends).map(|l| l.dir);
+    Some(geom_brep::line_through_or_chord(dir, ends))
 }
 
 /// One edge's census geometry ([`line_edges`]); `None` where a link
@@ -2722,8 +2728,7 @@ fn edge_geo<T: Decide>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
         .edge(key)?
         .certified()
         .and_then(|c| c.carrier().as_line());
-    let held = faces_line(body, key, (p0, p1)).or(held);
-    let read = read_through(held, (p0, p1));
+    let read = if std::env::var("BF_FACES").is_ok() { course(body, key)? } else { read_through(held, (p0, p1)) };
     Some(EdgeGeo {
         key,
         v0,

@@ -66,6 +66,8 @@ impl<T: Decide> FaceBoundary<'_, T> {
             .collect()
     }
 
+    pub(crate) fn courses(&self) -> Vec<(Point3<T>, Span<'_, T>)> { self.edges.iter().map(|e| (e.start.1, Span::new(&e.course.0, e.course.1))).collect() }
+
     /// The lone vertices' points, as the pass takes them.
     pub(crate) fn lone_points(&self) -> Vec<Point3<T>> {
         self.lone.iter().map(|&(_, p)| p).collect()
@@ -80,7 +82,7 @@ impl<T: Decide> FaceBoundary<'_, T> {
     where
         T: geom::StoresFoot,
     {
-        curve_face::read(swept, &self.spans(), &self.lone_points(), band)
+        curve_face::read(swept, &self.courses(), &self.lone_points(), band)
     }
 
     /// **Every meeting of `swept` with the boundary, read past each
@@ -89,8 +91,7 @@ impl<T: Decide> FaceBoundary<'_, T> {
     where
         T: geom::StoresFoot,
     {
-        let courses: Vec<_> = self.edges.iter().map(|e| (e.start.1, Span::new(&e.course.0, e.course.1))).collect();
-        curve_face::located(swept, &courses, &self.lone_points(), band)
+        curve_face::located(swept, &self.courses(), &self.lone_points(), band)
     }
 }
 

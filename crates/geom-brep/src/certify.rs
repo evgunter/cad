@@ -5110,6 +5110,14 @@ pub fn line_through<T: Decide>(
     }
 }
 
+/// PROBE: the direction stated, else the chord.
+pub fn line_through_or_chord<T: Decide>(dir: Option<geom_core::UnitVec3<T>>, ends: (Point3<T>, Point3<T>)) -> StraightEdge<T> {
+    dir.and_then(|d| line_along(d, ends)).unwrap_or_else(|| {
+        let (line, length) = geom::Line::chord(ends.0, ends.1);
+        StraightEdge { line, length, miss: T::zero() }
+    })
+}
+
 /// The greatest tilt between a stated direction and the chord
 /// [`line_along`] takes one for the other at: over `D` metres along the
 /// axis it moves a projection by at most `D·tilt²/2`, one unit of roundoff
