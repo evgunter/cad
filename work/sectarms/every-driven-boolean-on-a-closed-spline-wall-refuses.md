@@ -1,0 +1,66 @@
+---
+id: every-driven-boolean-on-a-closed-spline-wall-refuses
+kind: issue
+title: Every driven boolean on a closed spline wall refuses typed: tilted planes at the join, balls and steep planes at the pads, a crossing cylinder at a chart loop
+status: open
+opened: 2026-12-23
+priority: P1
+---
+
+Filed by the lane that built the seam crossing of a wall's image
+(`a-wall-image-does-not-cross-a-closed-side-in-the-cover`), which drove
+these first, on main at `2a888799b`.
+
+## What
+
+Two closed spline walls of height 1, a rounded square barrel and a
+sixteen-sided ring extruded straight, each capped by planes and cut into
+two faces at `u` 0 and 0.5 (the seam on an edge), the barrel also at 0.05
+and 0.95 (the seam inside a face). Each was cut by the partners below, by
+`topo::subtract` at ε = 1e-6. No pose gave a wrong body, and none gave a
+body. At 1e-9 and 1e-12 the refusals that came back were the same; two
+poses (`tiltxy`, 1e-12, barrel) ran past 100 s.
+
+| Partner | Refusal |
+| --- | --- |
+| a half space tilted 0.3 rad about x, y or an oblique axis | `Join(BooleanJoin(UnpairedLooseEnds { count: 2 }))` |
+| a half space tilted 1.2 rad | `GermSectionUnbuilt`, `Carry(PadsMeet { stop: Work })`, pads about 3e-5 |
+| a ball of radius 1.5, and one of radius 0.3 on the seam edge | `GermSectionUnbuilt`, `Carry(PadsMeet { stop: Work })`, pads about 1e-5 |
+| a ball of radius 0.3 inside one face | `FallbackExtentUnsupported`: a closed loop interior to both faces (`work/germ/interior-loop-cut-in.md` is the kind) |
+| a cylinder of radius 0.2 crossing the axis | `GermSectionUnbuilt`, `Carry(Unminted(ChartLoop))` |
+| a half space through the seam, within ε | `SplineCrossingUnsettled { why: Tangency }`, or `PadsMeet` |
+| a half space 20ε off the seam | `Escalated`, `bool_spline_region_carrier`, margin 4.74e-6 |
+| a half space across the axis, level | the section comes back with a branch of no length |
+
+The two poses that reach a section across the seam (a cylinder of radius
+0.3 parallel to the axis, a half space 1e-3 off the seam) were stopped by
+the image, and are its item's.
+
+**Which stage raises each**, read off the source by the refusal's name and
+not by following each pose in it:
+
+| Refusal | Raised in | Stage | Program |
+| --- | --- | --- | --- |
+| `UnpairedLooseEnds` | `crates/topo/src/boolean/join.rs` | the join, once the sections are made: their ends do not pair | SPLICE |
+| `PadsMeet` | `crates/geom-brep/src/pair_section.rs` | the section of a face pair: two arcs' tubes are not told apart | SECTARMS |
+| `Unminted(ChartLoop)` | `crates/geom-brep/src/pair_section.rs` | the section of a face pair: a component has no carrier | SECTARMS |
+| `FallbackExtentUnsupported` | `crates/topo/src/boolean/ops.rs` | the extent scan before the narrow phase | GERM, by `interior-loop-cut-in` |
+| `SplineCrossingUnsettled` | `crates/topo/src/boolean/reduce.rs` | an edge's crossing of a spline face | SPLICE |
+| `bool_spline_region_carrier` | `crates/topo/src/spline_region.rs` | a crossing's place in a spline face's trim | SPLICE |
+
+**Who brings such a wall in.** No verb makes one on main: `loft` writes a
+one-segment section as four walls
+(`one_segment_loop::a_lofted_one_segment_section_is_four_quarter_walls`),
+a profile segment is a line or an arc, and `revolve` makes the analytic
+kinds. What is left is a face described by its surface
+(`FaceSurface::New`), which made every body here, and a STEP file.
+
+Which of these are one cause is not known. The tilted planes are the
+ordinary case: a plane cutting a tube across is a normal boolean on
+normal geometry, and has to build.
+
+## Done when
+
+Each pose of the table builds with its volume against a second path, or
+has a row of its own that says what stops it; the tilted half spaces
+build.

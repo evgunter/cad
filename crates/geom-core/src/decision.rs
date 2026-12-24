@@ -5,9 +5,9 @@
 //!   declared through [`decisions!`](crate::decisions), one enum per door
 //!   family. Its one text key, `<crate>::<Enum>::<Variant>`, is derived
 //!   from the type, so no row carries a hand-written name.
-//! - [`Predicate`] is the erased, `Copy` token: what an escalation holds
-//!   once it leaves its family. It compares by key and gives
-//!   [`Predicate::name`].
+//! - [`Predicate`] is the erased decision: what an escalation holds once
+//!   it leaves its family. [`Decision::erased`] gives it and
+//!   [`Decision::of`] reads it back.
 //! - [`Escalation<D>`] is what a decide door returns when it is handed a
 //!   `D: Decision`: the [`Indeterminate`] and the decision it was decided
 //!   under. Its fields are private and only the decide funnel mints one,
@@ -36,10 +36,23 @@ pub trait Decision: Copy + Eq + fmt::Debug + 'static {
     /// process a reader compares the variant or the [`Predicate`].
     fn key(self) -> &'static str;
 
+    /// The decision as an escalation holds it once it leaves the family.
+    /// What an escalation holds is compared with this and not with
+    /// [`Decision::key`], which is text for the edge of the process.
+    fn erased(self) -> Predicate;
+
+    /// **The decision `predicate` is, as this family declares it**, `None`
+    /// where another family decided it: how a reader that holds an erased
+    /// decision asks its question of one family, by an exhaustive match on
+    /// the variant.
+    #[must_use]
+    fn of(predicate: Predicate) -> Option<Self> {
+        Self::ALL.iter().copied().find(|d| d.erased() == predicate)
+    }
+
     /// The decision whose key `key` is, `None` where another family's.
-    /// While the crates migrate an escalation holds its decision as text,
-    /// and this is how a reader of that text gets the variant back
-    /// ([`Predicate::decided`] on a token). It goes with the text.
+    /// [`Decision::of`] reads an escalation's; this goes when the last
+    /// reader of a key's text does.
     #[must_use]
     fn of_key(key: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|d| d.key() == key)
@@ -47,48 +60,14 @@ pub trait Decision: Copy + Eq + fmt::Debug + 'static {
 }
 
 /// **The erased decision**: what an escalation holds once it leaves the
-/// family that decided it. It compares by key, so two decisions are one
-/// token exactly when they are one variant of one enum.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Predicate(&'static str);
-
-impl Predicate {
-    /// The decision's text key ([`Decision::key`]), for a reader at the
-    /// edge of the process.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        self.0
-    }
-
-    /// **The decision as the family `D` declares it**, `None` where
-    /// another family decided it: how a reader that holds the erased
-    /// token asks its question of one family, by an exhaustive match on
-    /// the variant.
-    #[must_use]
-    pub fn decided<D: Decision>(self) -> Option<D> {
-        D::of_key(self.0)
-    }
-}
-
-impl fmt::Debug for Predicate {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(self.0, f)
-    }
-}
-
-impl<D: Decision> From<D> for Predicate {
-    fn from(decision: D) -> Self {
-        Self(decision.key())
-    }
-}
-
-/// While the crates migrate: a name a door has not yet been handed as a
-/// [`Decision`]. Removed when the last crate has converted.
-impl From<&'static str> for Predicate {
-    fn from(name: &'static str) -> Self {
-        Self(name)
-    }
-}
+/// family that decided it. Two decisions are one `Predicate` exactly when
+/// they are one variant of one enum.
+///
+/// It is the decision's key as text while the crates' readers move off
+/// text, and becomes a token of its own when they have. So a field that
+/// holds one is typed `Predicate` and a reader compares it with
+/// [`Decision::erased`]; neither changes then.
+pub type Predicate = &'static str;
 
 /// **An undecided reading, keyed by the decision it was decided under.**
 ///
@@ -179,7 +158,7 @@ impl<D: Decision> Names for D {
     type Escalation = Escalation<D>;
 
     fn predicate(self) -> Predicate {
-        self.into()
+        self.erased()
     }
 
     fn escalation(self, source: Indeterminate, _: Mint) -> Escalation<D> {
@@ -198,7 +177,7 @@ impl Names for &'static str {
     type Escalation = Indeterminate;
 
     fn predicate(self) -> Predicate {
-        self.into()
+        self
     }
 
     fn escalation(self, source: Indeterminate, _: Mint) -> Indeterminate {
@@ -258,6 +237,15 @@ macro_rules! decisions {
                     ),)*
                 }
             }
+
+            /// The decision as an escalation holds it
+            /// (`geom_core::decision::Decision::erased`), callable in a
+            /// `const`.
+            #[must_use]
+            #[allow(dead_code)]
+            $vis const fn erased(self) -> $crate::decision::Predicate {
+                <$enum>::key(self)
+            }
         }
 
         impl $crate::decision::Decision for $enum {
@@ -267,6 +255,10 @@ macro_rules! decisions {
                 // The inherent `const fn`, which a path names before the
                 // trait's.
                 <$enum>::key(self)
+            }
+
+            fn erased(self) -> $crate::decision::Predicate {
+                <$enum>::erased(self)
             }
         }
     };
@@ -296,8 +288,8 @@ mod tests {
 
     #[test]
     fn a_predicate_compares_by_its_decision() {
-        assert_eq!(Predicate::from(Row::Coincide), Row::Coincide.into());
-        assert_ne!(Predicate::from(Row::Coincide), Row::Order.into());
+        assert_eq!(Row::Coincide.erased(), Row::Coincide.erased());
+        assert_ne!(Row::Coincide.erased(), Row::Order.erased());
     }
 
     #[test]
@@ -309,9 +301,9 @@ mod tests {
                 Order,
             }
         }
-        let token = Predicate::from(Row::Order);
-        assert_eq!(token.decided(), Some(Row::Order));
-        assert_eq!(token.decided::<Other>(), None);
+        assert_eq!(Row::of(Row::Order.erased()), Some(Row::Order));
+        assert_eq!(Other::of(Row::Order.erased()), None);
+        assert_eq!(Row::of(crate::UNNAMED_PREDICATE), None);
     }
 
     #[test]
@@ -322,7 +314,7 @@ mod tests {
             .expect_err("a margin between the band's edges is undecided");
         assert_eq!(escalation.decision(), Row::Order);
         let erased = escalation.erased();
-        assert_eq!(erased.predicate, Some("geom_core::Row::Order"));
+        assert_eq!(erased.predicate, Some(Row::Order.erased()));
         assert_eq!(
             k_stats::decide(Row::Order, Margin::of(1.0), band),
             Ok(Sign::Positive)
