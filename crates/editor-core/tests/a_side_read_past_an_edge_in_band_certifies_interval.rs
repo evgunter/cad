@@ -210,47 +210,59 @@ fn a_cut_whose_side_is_read_past_an_edge_in_band_certifies_whole() {
     }
 }
 
-/// **The box moves the edge itself.** From 0.5 ε to 9 ε off the ray
-/// every member meets the edge, and the box certifies in one leaf though
-/// it reaches across ε, where the gap's sign is undecided. From 6 ε to
-/// 14 ε its members lie on both sides of K·ε: the leaves clear of that
-/// certify, and those left refused close on it from both sides. The
-/// second drive is what shows that the first one's ray reads the edge.
+/// The side reads `run` answers, and how many of them on an aim after the
+/// first.
+fn side_reads<R>(run: impl FnOnce() -> R) -> (R, usize, usize) {
+    let watch = geom_core::k_stats::door_watch::watch();
+    let out = run();
+    let side: Vec<usize> = watch
+        .finish()
+        .iter()
+        .filter(|a| a.name == topo::SideAtInfinityRead::Side.erased())
+        .map(|a| a.at)
+        .collect();
+    let later = side.iter().filter(|&&at| at > 0).count();
+    (out, side.len(), later)
+}
+
+/// **The box moves the edge itself, and the first ray is set aside only
+/// where its members pass the edge on both sides of K·ε.** Boxes inside
+/// the band, one of them reaching across ε, where the gap's sign is
+/// undecided, are read by the first ray, as is one clear of the band. A
+/// box from 6 ε to 14 ε sets that ray aside and is read by a later one,
+/// which shows that the first ray reads the edge. Each certifies in one
+/// leaf. Red where the gap is asked for its sign: 3 ε to 9 ε is refused
+/// `SliverTerminal`, and 0.5 ε to 9 ε is read by a later ray.
 #[test]
-fn only_a_box_across_the_bands_edge_is_undecided() {
+fn only_a_box_across_the_bands_edge_sets_the_ray_aside() {
     let eps = Tol::witness().eps();
-    let member = |k: f64| {
-        move |by| {
+    for (lo, hi, set_aside) in [
+        (3.0, 9.0, false),
+        (0.5, 9.0, false),
+        (12.0, 20.0, false),
+        (6.0, 14.0, true),
+    ] {
+        let (at, half) = (0.5 * (lo + hi) * eps, 0.5 * (hi - lo) * eps);
+        let (v, reads, later) = side_reads(|| driven(at, (0.0, half)));
+        assert_eq!(
+            (v.certified().len(), refusals(&v)),
+            (1, Vec::new()),
+            "{lo} ε to {hi} ε"
+        );
+        assert!(reads > 0, "{lo} ε to {hi} ε: the side is read");
+        assert_eq!(
+            later > 0,
+            set_aside,
+            "{lo} ε to {hi} ε: {later} of {reads} side reads on a later aim"
+        );
+        members_agree(&v, |by| {
             cut_prism(
-                k * eps,
+                at,
                 Spread {
                     at: (3.0, by),
                     half: (0.0, 0.0),
                 },
             )
-        }
-    };
-    let inside = driven(4.75 * eps, (0.0, 4.25 * eps));
-    assert_eq!(
-        (inside.certified().len(), refusals(&inside)),
-        (1, Vec::new()),
-        "0.5 ε to 9 ε"
-    );
-    members_agree(&inside, member(4.75));
-
-    let across = driven(10.0 * eps, (0.0, 4.0 * eps));
-    let refused = refusals(&across);
-    assert!(
-        !refused.is_empty()
-            && refused
-                .iter()
-                .all(|((lo, hi), _)| lo.abs() < eps && hi.abs() < eps),
-        "6 ε to 14 ε: refused about K·ε alone: {refused:?}"
-    );
-    let certified: Vec<_> = across.certified().iter().map(|l| span(&l.box_)).collect();
-    assert!(
-        certified.iter().any(|c| c.1 < 0.0) && certified.iter().any(|c| c.0 > 0.0),
-        "6 ε to 14 ε: certified on both sides of K·ε: {certified:?}"
-    );
-    members_agree(&across, member(10.0));
+        });
+    }
 }
