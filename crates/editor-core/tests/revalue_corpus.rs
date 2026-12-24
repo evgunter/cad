@@ -123,6 +123,13 @@ struct Found {
     /// align apart from the choices, and their launderings count in
     /// `laundered` with the rest.
     checks: usize,
+    /// The decisions on no node's record ([`Decision::off_record`]),
+    /// paired and re-valued question by question ([`steps`]).
+    off_record: usize,
+    /// The escalations the `p0` build's nodes hold on their records: a
+    /// scope whose verdicts are unlogged hands its escalations to the
+    /// node where it refused, and this is where the row sees them.
+    on_record: usize,
 }
 
 fn continuous_vars(doc: &ProfileDoc) -> Vec<(VarId, f64)> {
@@ -178,13 +185,18 @@ fn replayed<R>(
     editor_core::coincide::with_replay_session(options(at), f)
 }
 
-fn build(doc: &ProfileDoc, opts: &EvalOptions) -> Vec<Decision> {
-    record(|| {
+/// `doc`'s decisions, and how many escalations its nodes' records hold.
+fn build(doc: &ProfileDoc, opts: &EvalOptions) -> (Vec<Decision>, usize) {
+    let (on_record, decisions) = record(|| {
         let ev: Evaluation<Sym<f64>> =
             evaluate(doc, None, &CancelToken::new(), opts, Tol::witness());
-        ev.order.len()
-    })
-    .1
+        ev.order
+            .iter()
+            .filter_map(|&id| ev.stand(id).ok())
+            .map(|built| built.escalations().len())
+            .sum()
+    });
+    (decisions, on_record)
 }
 
 /// How far two builds' choices are compared.
@@ -228,14 +240,44 @@ fn compare_prefix(doc: &ProfileDoc) -> Found {
 }
 
 /// `decisions` split into the choices and the checks
-/// ([`geom_core::k_stats::Role`]): another sign of a check can only make
-/// the build refuse, and both builds built, so a check cannot part or
-/// flip a document's row.
+/// ([`geom_core::k_stats::Role`]), of those on a node's record: another
+/// sign of a check can only make the build refuse, and both builds built,
+/// so a check cannot part or flip a document's row. The others are read
+/// apart ([`steps`]).
 fn streams(decisions: &[Decision]) -> (Vec<Decision>, Vec<Decision>) {
-    decisions
-        .iter()
-        .cloned()
+    (decisions.iter().filter(|d| !d.off_record).cloned())
         .partition(|d| d.role == geom_core::k_stats::Role::Choice)
+}
+
+/// The decisions off the record that were taken after one check and
+/// before the next, and that check's predicate, `None` before the first.
+type Steps = (Option<&'static str>, Vec<Decision>);
+
+/// **The decisions on no node's record** ([`Decision::off_record`]), by
+/// where on the record they were taken: one list for each stretch from a
+/// choice to the next, and in it one for each stretch from a check to the
+/// next. The route a question walks differs from build to build, and what
+/// it steers that matters shows in a decision that is on the record. So
+/// two builds' steps pair within one stretch, up to their first difference
+/// there, and a route that parted in one hides nothing of the next.
+fn steps(decisions: &[Decision]) -> Vec<Vec<Steps>> {
+    let mut choices: Vec<Vec<Steps>> = vec![vec![(None, Vec::new())]];
+    for d in decisions {
+        let Some(checks) = choices.last_mut() else {
+            unreachable!("one stretch at least")
+        };
+        if d.off_record {
+            let Some((_, steps)) = checks.last_mut() else {
+                unreachable!("one stretch at least")
+            };
+            steps.push(d.clone());
+        } else if d.role == geom_core::k_stats::Role::Choice {
+            choices.push(vec![(None, Vec::new())]);
+        } else {
+            checks.push((Some(d.predicate), Vec::new()));
+        }
+    }
+    choices
 }
 
 /// The two builds' decisions compared: the choices aligned
@@ -248,6 +290,12 @@ fn streams(decisions: &[Decision]) -> (Vec<Decision>, Vec<Decision>) {
 /// and nothing on the record says which reading a decision belongs to,
 /// so no later pair is known to be one decision
 /// (`work/honejoin/revalue-pairs-the-ray-casters-decisions-only-to-their-first-difference.md`).
+///
+/// The decisions off the record are paired and re-valued stretch by
+/// stretch ([`steps`]), up to the last choice the builds share, and what one
+/// of them left undecided is not counted in `escalated`: an attempt set
+/// aside is no reading of a node's, and one the node rests on is on its
+/// record ([`Found::on_record`]).
 fn compare_decisions(
     p0: &[Decision],
     p1: &[Decision],
@@ -284,6 +332,20 @@ fn compare_decisions(
     // holds them too.
     found.escalated += reader.escalated;
     found.laundered.extend(reader.laundered);
+    let mut off = Found::default();
+    let (s0, s1) = (steps(p0), steps(p1));
+    // What follows the last shared choice of two builds that part is read
+    // on two routes.
+    let shared = common + usize::from(!parts);
+    for (q0, q1) in s0.iter().zip(&s1).take(shared) {
+        let checked = q0.iter().zip(q1).take_while(|((a, _), (b, _))| a == b);
+        for ((_, a), (_, b)) in checked {
+            tally(&mut off, a, b, in_step(a, b), env0, env);
+        }
+    }
+    found.off_record = off.compared;
+    found.drifted += off.drifted;
+    found.laundered.extend(off.laundered);
     Some(found)
 }
 
@@ -368,14 +430,15 @@ fn compare_moved(doc: &ProfileDoc, mode: Move, until: Until<'_>) -> Option<Found
             .collect()
     };
     let (env, env0) = (env_at(&at_p1), env_at(&at_p0));
-    let p1 = replayed(&at_p1, |opts| build(doc, opts)).0;
+    let (p1, _) = replayed(&at_p1, |opts| build(doc, opts)).0;
     replayed(&at_p0, |opts| {
-        let p0 = build(doc, opts);
+        let (p0, on_record) = build(doc, opts);
         compare_decisions(&p0, &p1, until, &|s| env0.get(&s).copied(), &|s| {
             env.get(&s).copied()
         })
         .map(|found| Found {
             mode: Some(mode),
+            on_record,
             ..found
         })
     })
@@ -428,6 +491,15 @@ fn holds(
         found.escalated, 0,
         "{name}: a decision the f64 channel escalated, where a session that discharges as it \
          decides could prove Zero and take another branch than this deferring one ({found:?})"
+    );
+    assert_eq!(
+        found.on_record, 0,
+        "{name}: a node's record holds an escalation ({found:?})"
+    );
+    assert!(
+        found.off_record > 0,
+        "{name}: no decision taken off a node's record was re-valued, so the row says nothing of \
+         them ({found:?})"
     );
     assert!(
         found.moved >= floor,
@@ -863,11 +935,13 @@ fn revalue_census() {
             seen,
             parted,
             checks,
+            off_record,
+            on_record,
         } = &found;
         eprintln!(
             "{} ({:.1?}) {mode:?}: compared {compared}, moved {moved}, drifted {drifted}, opaque {opaque}, escalated {escalated}, \
              laundered {laundered:?}, after_flip {after_flip:?}, flips {flips:?}, parted {parted:?}, \
-             checks {checks}",
+             checks {checks}, off_record {off_record}, on_record {on_record}",
             cd.name,
             t.elapsed()
         );
@@ -986,6 +1060,144 @@ fn a_check_laundering_is_caught_and_its_flips_part_nothing() {
         found.laundered,
         BTreeSet::from(["revalue_reader_laundered"]),
         "the checks' laundering is caught"
+    );
+}
+
+/// **A decision taken in an unlogged scope aligns apart, and a laundering
+/// among them is still caught.** Each build decides a document's
+/// predicate, then in an unlogged scope a margin laundered through
+/// `from_f64`, one left in the band's gap, and, at `p1` only, one more
+/// ahead of the rest of its route; then the document's next. The
+/// document's decisions align, nothing flips, parts or escalates, and the
+/// laundering is reported. Red where the scopes' decisions are read with
+/// the document's (they part it, and the undecided one counts), and where
+/// they are not read (the laundering is missed).
+#[test]
+fn an_unlogged_laundering_is_caught_and_its_route_parts_nothing() {
+    use geom_core::Real;
+    use geom_core::predicate::{Band, Margin};
+    let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+    let w = ParamSymbol::new(13);
+    let decide =
+        |name: &'static str, m: Sym<f64>| geom_core::k_stats::decide(name, Margin::of(m), band);
+    let build = |d: f64| {
+        let x = Sym::<f64>::from_f64(2.0) + Sym::param(w, d);
+        record(|| {
+            let _ = decide("revalue_doc", x);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the row's subject: decisions the log does not hold"
+            )]
+            geom_core::k_stats::unlogged("a test row", || {
+                let xx = x * x;
+                let _ = decide("revalue_off_laundered", xx - Sym::from_f64(xx.value()));
+                let _ = decide("revalue_off_undecided", Sym::from_f64(5.0e-9));
+                if d > 0.3 {
+                    let _ = decide("revalue_off_extra", x);
+                }
+                let _ = decide("revalue_off_last", x);
+            });
+            let _ = decide("revalue_doc_after", x * x);
+        })
+        .1
+    };
+    let p1 = session(|| build(0.5));
+    let found = session(|| {
+        let p0 = build(0.25);
+        assert_eq!(
+            p0.iter().filter(|d| d.off_record).count(),
+            3,
+            "the recorder tags the scope's decisions and no other"
+        );
+        compare_decisions(&p0, &p1, Until::End, &|s| (s == w).then_some(0.25), &|s| {
+            (s == w).then_some(0.5)
+        })
+    })
+    .expect("the document's decisions align: the scope's extra one parts nothing");
+    assert_eq!(found.compared, 2, "the document's two decisions");
+    assert_eq!(
+        (found.escalated, found.parted, found.checks),
+        (0, None, 0),
+        "{found:?}"
+    );
+    assert!(found.flips.is_empty(), "{found:?}");
+    assert_eq!(
+        found.off_record, 2,
+        "the scope's decisions up to where the two routes part"
+    );
+    assert_eq!(
+        found.laundered,
+        BTreeSet::from(["revalue_off_laundered"]),
+        "the scope's laundering is caught"
+    );
+}
+
+/// **A step inside a question's attempt aligns apart, and a laundering in
+/// one is still caught, whatever the question before it did.** Each build
+/// asks two questions of the reader door between the document's own
+/// decisions. The first walks one step more at `p1`, ahead of the rest. The
+/// second's step is laundered through `from_f64`. The document's decisions
+/// align and nothing parts, and the laundering is reported. Red where the
+/// attempts' steps are read with the document's (the first question parts
+/// it), where they are not read, and where they pair as one stream (the
+/// first question's extra step hides the second's).
+#[test]
+fn a_laundering_inside_an_attempt_is_caught_past_a_parted_one() {
+    use geom_core::Real;
+    use geom_core::k_stats::{Ended, read_in_turn};
+    use geom_core::predicate::{Band, Margin, Sign};
+    let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+    let w = ParamSymbol::new(14);
+    let decide =
+        |name: &'static str, m: Sym<f64>| geom_core::k_stats::decide(name, Margin::of(m), band);
+    let build = |d: f64| {
+        let x = Sym::<f64>::from_f64(2.0) + Sym::param(w, d);
+        let ask = |name: &'static str, steps: &dyn Fn()| {
+            let read = read_in_turn(name, [()], |(), _| {
+                steps();
+                Ok::<_, core::convert::Infallible>(Ok::<Sign, Ended<()>>(Sign::Positive))
+            });
+            assert!(matches!(read, Ok(Ok(Sign::Positive))));
+        };
+        record(|| {
+            let _ = decide("revalue_doc", x);
+            ask("revalue_routed", &|| {
+                if d > 0.3 {
+                    let _ = decide("revalue_step_extra", x);
+                }
+                let _ = decide("revalue_step", x);
+            });
+            let _ = decide("revalue_doc_between", x);
+            ask("revalue_laundering", &|| {
+                let xx = x * x;
+                let _ = decide("revalue_step_laundered", xx - Sym::from_f64(xx.value()));
+            });
+            let _ = decide("revalue_doc_after", x * x);
+        })
+        .1
+    };
+    let p1 = session(|| build(0.5));
+    let found = session(|| {
+        let p0 = build(0.25);
+        assert_eq!(
+            p0.iter().filter(|d| d.off_record).count(),
+            2,
+            "the recorder tags the attempts' decisions and no other"
+        );
+        compare_decisions(&p0, &p1, Until::End, &|s| (s == w).then_some(0.25), &|s| {
+            (s == w).then_some(0.5)
+        })
+    })
+    .expect("the document's decisions align: a question's extra step parts nothing");
+    assert_eq!(
+        (found.compared, found.off_record, found.parted),
+        (3, 1, None),
+        "{found:?}"
+    );
+    assert_eq!(
+        found.laundered,
+        BTreeSet::from(["revalue_step_laundered"]),
+        "the second question's laundering is caught"
     );
 }
 
@@ -1167,13 +1379,13 @@ fn the_instrument_and_the_door_replay_in_one_session() {
         .map(|(id, _)| (*id, 0.0))
         .collect();
     let key = |d: &[Decision]| -> Vec<_> { d.iter().map(|x| (x.predicate, x.sign)).collect() };
-    let (instrument, instrument_counts) = replayed(&at_p0, |opts| key(&build(doc, opts)));
+    let (instrument, instrument_counts) = replayed(&at_p0, |opts| key(&build(doc, opts).0));
     let (door, door_counts) = editor_core::coincide::with_replay_session(
         EvalOptions {
             symbols: true,
             ..EvalOptions::default()
         },
-        |opts| key(&build(doc, opts)),
+        |opts| key(&build(doc, opts).0),
     );
     assert!(!instrument.is_empty(), "the replay decides");
     assert_eq!(
@@ -1198,7 +1410,7 @@ fn the_instrument_and_the_door_replay_in_one_session() {
 #[ignore = "evidence: the side reader's exact ties at a nominal"]
 fn reader_ties_at_the_nominal() {
     for cd in corpus::documents() {
-        let (decisions, _) = replayed(&BTreeMap::new(), |opts| build(&cd.doc, opts));
+        let (decisions, _) = replayed(&BTreeMap::new(), |opts| build(&cd.doc, opts).0);
         let checks: Vec<(usize, &Decision)> = decisions
             .iter()
             .enumerate()

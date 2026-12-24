@@ -1069,9 +1069,47 @@ pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
 /// that frame recorded, which reaches no frame of the caller's.
 fn unlogged_recording<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> (R, Recorded) {
     let _ = ledger_row;
+    #[cfg(feature = "sym-revalue-testing")]
+    let _off = off_the_record::Scope::enter();
     let scope = Bracket::open();
     let out = work();
     (out, scope.finish())
+}
+
+/// **Whether a decision taken now is on no node's record**: in an unlogged
+/// scope ([`unlogged`], [`unlogged_but_escalations`], [`check_unlogged`]),
+/// or inside an attempt of [`read_in_turn_with`], whose answer is recorded
+/// and whose steps are not. It is what the symbolic recorder tags its
+/// decisions with (`sym::revalue::Decision::off_record`), since it takes
+/// every decision and not the log's alone. An unlogged scope's verdicts
+/// reach no frame of the caller's, so neither does one of a scope inside it.
+#[cfg(feature = "sym-revalue-testing")]
+pub(crate) mod off_the_record {
+    use std::cell::Cell;
+
+    thread_local! {
+        static DEPTH: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// An unlogged scope, open until dropped.
+    pub(super) struct Scope(());
+
+    impl Scope {
+        pub(super) fn enter() -> Self {
+            DEPTH.with(|d| d.set(d.get() + 1));
+            Self(())
+        }
+    }
+
+    impl Drop for Scope {
+        fn drop(&mut self) {
+            DEPTH.with(|d| d.set(d.get() - 1));
+        }
+    }
+
+    pub(crate) fn here() -> bool {
+        DEPTH.with(Cell::get) > 0 || super::ATTEMPTS.with(Cell::get) > 0
+    }
 }
 
 /// **Runs `work` with its verdicts and marks held off the log, and its
@@ -1101,6 +1139,8 @@ pub fn unlogged_but_escalations<R>(
     refused: impl FnOnce(&R) -> bool,
 ) -> R {
     let _ = ledger_row;
+    #[cfg(feature = "sym-revalue-testing")]
+    let _off = off_the_record::Scope::enter();
     let scope = Bracket::open();
     let out = work();
     let recorded = scope.finish();
