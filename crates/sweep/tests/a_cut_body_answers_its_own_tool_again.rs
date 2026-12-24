@@ -263,7 +263,8 @@ fn a_torus_cut_by_a_rod() {
 /// and moved up to just under the zero band either way across the cut.
 ///
 /// The two halves refuse their union, where no ray reads a point in the
-/// glued faces' torus
+/// glued faces' torus, for want of a clear ray or, at the least ε, of a
+/// reading of a ray against the cut's spline edge
 /// (`work/splice/a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face.md`):
 /// past every corner, which the record places.
 #[test]
@@ -303,6 +304,7 @@ fn a_torus_cut_by_a_plane_answers_the_brick_again() {
                 Err(BooleanError::PointInFaceRefused {
                     refusal: topo::ContainError::Curved(
                         topo::PointInSolidError::RegionRayExhausted { .. }
+                            | topo::PointInSolidError::EdgeCarrierUnsupported { .. }
                     ),
                     ..
                 })

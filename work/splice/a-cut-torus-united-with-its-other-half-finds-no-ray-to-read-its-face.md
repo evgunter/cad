@@ -17,7 +17,9 @@ A torus about `y` (centre circle 2, tube 1) is cut by a brick from
 `x = 1.5` to `5`. The half less the brick and the half in common with it
 both build. **Their union refuses**, in both orders at 1e-6:
 `PointInFaceRefused { refusal: Curved(RegionRayExhausted) }` on the near
-half's torus face. Before a glued face's corner was read on its partner's
+half's torus face. At the least ε, 1.37e-12, it is
+`Curved(EdgeCarrierUnsupported)`, the ray against the cut's spline edge
+(`UncrossableCarrier::Spline`). Before a glued face's corner was read on its partner's
 plane by the glue's record, it refused earlier, at `ConicBendRead::Bend`.
 
 The less-the-brick operations on the same two halves build

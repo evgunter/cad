@@ -121,15 +121,16 @@ meet 14. Halves that don't match were not run:
 `join::ends_facing`, and `spline_region::none_within`, by which a spline
 face with no point near a point says nothing about it. 11 is answered by
 `edge_join::class_beside_a_spline`. 4 and 5 are answered from the glue's
-record where a vertex of each half meets and where a vertex pierces a face,
-by unit rows, and no union of a cut loft's halves has reached them outside the prototype.
-1 and 8 rest on one reading of two spline faces as one surface, by the
+record where a vertex of each half meets and where a vertex pierces a
+face. 1 and 8 rest on one reading of two spline faces as one surface, by the
 distance between their nets (`crates/topo/README.md`;
-`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). PR
-10428 makes that reading and answers 8 by it. The crossing stage's use of
-it, 1, reads the glue's record. 10 looks answerable by showing that the merge
-dissolves the edge. 13 is answered by PR 10458. 12 and 14 have no answer yet. All of 4 and on are
-met only once 1 is answered.
+`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). The
+crossing stage's use of it, 1, reads the glue's record, and the square
+barrel cut at `z = 0.6` passes 1 to 7 and stops at 8, in both orders at the
+three ε (`crates/sweep/tests/a_cut_loft_unites_again.rs`). PR 10428 makes
+the reading that answers 8. 10 looks answerable by showing that the merge
+dissolves the edge. 13 is answered by PR 10458. 12 and 14 have no answer
+yet.
 
 ## Done when
 

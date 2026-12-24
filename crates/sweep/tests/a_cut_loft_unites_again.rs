@@ -67,9 +67,10 @@ fn built(r: Result<BooleanResult<f64>, BooleanError>) -> AtRestBody<f64> {
 }
 
 /// **The halves of the barrel cut at `z = 0.6` hold its volume, and their
-/// union refuses at a join along the cut's spline edge**, in either order,
-/// past the crossing search, which reads that edge on the other half's wall
-/// by the glue's record. Red where the union
+/// union refuses where two walls would keep one record**, in either order:
+/// no reading says that a wall's spline edges stay on the kept wall. The
+/// crossing search is past, which reads the cut's edge on the other half's
+/// wall by the glue's record, and so is the join along that edge. Red where the union
 /// builds: hold it to the barrel's volume, area and faces then.
 #[test]
 fn a_cut_barrels_halves_hold_its_volume_and_their_union_refuses() {
@@ -92,7 +93,12 @@ fn a_cut_barrels_halves_hold_its_volume_and_their_union_refuses() {
         assert!(
             matches!(
                 united,
-                Err(BooleanError::GermEdgeCarrierUnsupported { closed: false, .. })
+                Err(BooleanError::ClassUnheld {
+                    refusal: topo::ClassUnheld {
+                        reading: topo::ClassReading::Unread(topo::ClassUnread::EdgeUnread),
+                        ..
+                    }
+                })
             ),
             "{united:?}"
         );
