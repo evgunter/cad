@@ -207,7 +207,7 @@ fn stretches<T: Decide>(
         let past = |lo: T, hi: T| {
             proved(
                 SplineKnownRead::StretchInside,
-                Margin::of((hi - lo) * speed - T::from_f64(band.escalate())),
+                Margin::of((hi - lo) * speed - band.escalate_width().at::<T>()),
                 "the end cuts nothing",
             )
         };
@@ -224,7 +224,7 @@ fn stretches<T: Decide>(
 fn within<T: Decide>(read: SplineKnownRead, p: Point3<T>, q: Point3<T>, band: Band) -> bool {
     proved(
         read,
-        Margin::of(T::from_f64(band.zero()) - (p - q).norm()),
+        Margin::of(band.zero_width().at::<T>() - (p - q).norm()),
         "nothing is left out: the run is asked for itself, or the pair's reading refuses there",
     )
 }
