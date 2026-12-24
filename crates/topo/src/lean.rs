@@ -58,11 +58,17 @@ use crate::live::FaceView;
 const PIECES: u32 = 8;
 
 /// About how many points of the boundary the points inside a face are
-/// sought from. More of them only bring the bound from below nearer the
-/// run.
+/// sought from.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the points at one count are not among those at another, so more of them can
+/// lower the bound from below, and a face told to lean at one count can be
+/// left in the band at another.
 const RIM: usize = 16;
 
-/// How many balls of clearance a ruling is followed through each way.
+/// How many balls of clearance a ruling is followed through each way. A cap:
+/// the farthest that any of them reached is kept, so more only raise the bound
+/// from below.
 const BALLS: u32 = 8;
 
 /// **A face's run one way** (the module's "The run"), in metres, bounded

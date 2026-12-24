@@ -58,6 +58,7 @@ pub mod along;
 pub mod approx;
 pub mod cone_slope;
 pub mod inversion;
+mod nearest;
 pub mod nurbs;
 pub mod projection;
 pub mod radius;

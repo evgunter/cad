@@ -254,6 +254,14 @@ impl Coincidences {
         }
     }
 
+    /// Whether edges `a` and `b` are handed on as overlapping along a
+    /// length.
+    pub(crate) fn overlap(&self, a: EdgeKey, b: EdgeKey) -> bool {
+        let [a, b] = crate::census::ordered(a, b);
+        let run = crate::CensusContact::EdgeEdgeOverlap { a, b };
+        self.0.iter().any(|t| t.contact == run)
+    }
+
     /// The meetings, for the gate that reads them.
     pub(crate) fn into_touches(self) -> Vec<SelfTouch> {
         self.0

@@ -53,6 +53,8 @@ geom_core::decisions! {
         PartnerTiltStraddle,
         /// A direction is within the corner.
         Within,
+        /// A ray lies within every one of the corners it is read against.
+        RayWithin,
         /// That reading's two readings disagree.
         WithinStraddle,
     }

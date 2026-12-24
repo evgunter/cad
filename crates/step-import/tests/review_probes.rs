@@ -467,8 +467,8 @@ fn g7_nonapex_cone_derives_but_cannot_launder_a_wrong_apex() {
 }
 
 /// **A `CONICAL_SURFACE` whose semi-angle is outside `(0, π/2)` is
-/// refused at its record**, by the half-angle's one mint
-/// (`geom::HalfAngle::given`): zero, the `f64` nearest a quarter turn,
+/// refused at its record**, by the slope's one way in for an angle
+/// (`geom::ConeSlope::from_half_angle`): zero, the `f64` nearest a quarter turn,
 /// an angle past it and a negative one are each the mint's own refusal,
 /// naming record 5, which end the number fails, and the file's own
 /// number exactly as it states it (told as given). One ulp inside the
