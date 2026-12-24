@@ -101,7 +101,8 @@
 //!
 //! A pair that touches, or lies on one surface, would spend most of that to
 //! decline, so a point that no cell about it settles is looked for before
-//! the sweep ([`open`]). It only ever declines sooner.
+//! the sweep ([`open`]). It only ever declines sooner, and what it reads is
+//! not counted.
 
 use core::cell::Cell;
 use core::convert::Infallible;
@@ -612,7 +613,11 @@ fn over(
             FacesDeclined::Coincident
         });
     }
-    let spent = || boxes.read_so_far() + coordinates.read_so_far() > WORK;
+    // The budget is the sweep's alone: the search has its own bound, in its
+    // starts and steps, and costs no pair near the limit its answer.
+    let read = || boxes.read_so_far() + coordinates.read_so_far();
+    let searched = read();
+    let spent = || read() - searched > WORK;
     let mut declined = FacesDeclined::Unread;
     for at_most in AT_MOST {
         let faces = Faces {
