@@ -10813,7 +10813,7 @@ fn nested_rim<T: geom_brep::ScalarLanes>(
 ) -> bool {
     matches!(routing, Ok(crate::rim_wedge::RimRouting::Seam))
         && matches!(
-            crate::rim_wedge::departures(a, fa, b, fb, crate::rim_wedge::Locus::Rim(rim), band),
+            crate::rim_wedge::departures(a, fa, b, fb, rim, band),
             Ok(crate::rim_wedge::Departure::Same)
         )
 }
@@ -10924,7 +10924,7 @@ fn junction_of<T: crate::props::AtRestPolicy>(
         return None;
     }
     let Ok((crate::rim_wedge::Departure::Opposite, touch)) =
-        crate::rim_wedge::touch(a, fa, b, fb, crate::rim_wedge::Locus::Rim(rim), band)
+        crate::rim_wedge::touch(a, fa, b, fb, rim, band)
     else {
         return None;
     };
@@ -11048,7 +11048,7 @@ fn route_rim<T: geom_brep::ScalarLanes>(
                 fa,
                 b,
                 fb,
-                crate::rim_wedge::Locus::Rim(rim),
+                rim,
                 band,
             )
             .map_err(|e| rim_unread(e, read, [(Operand::A, fa, sa), (Operand::B, fb, sb)]))?
