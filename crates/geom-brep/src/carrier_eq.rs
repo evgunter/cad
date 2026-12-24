@@ -1575,7 +1575,7 @@ mod tests {
                     assert!(diag.margin.is_invalid(), "{radius}: {diag:?}");
                     assert_eq!(
                         diag.predicate,
-                        Some(CarrierEqRead::SphereRadius.key()),
+                        Some(CarrierEqRead::SphereRadius.erased()),
                         "{radius}"
                     );
                 }

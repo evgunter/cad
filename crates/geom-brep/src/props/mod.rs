@@ -179,7 +179,7 @@ pub use loop_area::{
 #[must_use]
 pub fn decided_by_props(predicate: &str) -> bool {
     fn of<D: geom_core::decision::Decision>(predicate: &str) -> bool {
-        D::of_key(predicate).is_some()
+        D::of(predicate).is_some()
     }
     [
         of::<FaceRead>,
@@ -1502,7 +1502,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(FaceRead::Extent.key()),
+                predicate: Some(FaceRead::Extent.erased()),
                 terminal_sliver: false,
             },
             check: PropsCheck::Extent,
@@ -1533,7 +1533,7 @@ mod tests {
                 cause: Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(RimRead::Fit.key()),
+                    predicate: Some(RimRead::Fit.erased()),
                     terminal_sliver: false,
                 },
                 check,
@@ -1592,7 +1592,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(FaceRead::Extent.key()),
+                predicate: Some(FaceRead::Extent.erased()),
                 terminal_sliver: false,
             },
             check: PropsCheck::Extent,

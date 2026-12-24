@@ -646,7 +646,7 @@ fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol, want: impl Fn(&str) -> Wan
                         Err(BooleanError::Escalated {
                             decision: BooleanDecision::Coincidence(Coincide::CornerCrossing, _),
                             diag,
-                        }) if diag.predicate == Some(topo::FanRead::Parallel.key())
+                        }) if diag.predicate == Some(topo::FanRead::Parallel.erased())
                             && diag.margin.rejected_sign() == Some(geom_core::Sign::Zero)
                     ),
                     "{what}: refuses on the corner's crossing question, got {:?}",

@@ -1742,7 +1742,7 @@ mod redfirst {
             5.06 + (b.zero() + b.escalate()) * 0.5,
         );
         match rim_identity(&base, &in_band, b) {
-            Err(d) => assert_eq!(d.predicate, Some(RimWedgeRead::Radius.key())),
+            Err(d) => assert_eq!(d.predicate, Some(RimWedgeRead::Radius.erased())),
             Ok(v) => panic!("in-band must escalate, not answer {v}"),
         }
         let definite = circle([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.06 + b.escalate() * 1e6);
@@ -1763,7 +1763,7 @@ mod redfirst {
             5.06,
         );
         match rim_identity(&base, &in_band, b) {
-            Err(d) => assert_eq!(d.predicate, Some(RimWedgeRead::Center.key())),
+            Err(d) => assert_eq!(d.predicate, Some(RimWedgeRead::Center.erased())),
             Ok(v) => panic!("in-band must escalate, not answer {v}"),
         }
         let definite = circle([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 5.06);
@@ -2168,7 +2168,7 @@ mod arc_end_rows {
         let q = beside_the_arc_end(end, zero);
         let narrow = Band::new(zero, 1.25 * zero).unwrap();
         let is_straddle =
-            |d: &Indeterminate| d.predicate == Some(geom_brep::SpanRead::EndStraddle.key());
+            |d: &Indeterminate| d.predicate == Some(geom_brep::SpanRead::EndStraddle.erased());
         assert!(
             matches!(
                 contains((&body, cap, PairSide::First), q, narrow),
@@ -2469,7 +2469,7 @@ mod boundary_midpoint_rows {
                     Err(RimUnread::InBand(Indeterminate {
                         predicate: Some(read),
                         ..
-                    })) if read == RimWedgeRead::CoverOrder.key()),
+                    })) if read == RimWedgeRead::CoverOrder.erased()),
                 "theta {theta}: at the run's K the piece escalates, got {run:?}"
             );
         }

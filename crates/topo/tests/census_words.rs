@@ -14,13 +14,13 @@ use topo::{Body, CensusRead, CensusSpeedRead, PointTouchRead};
 /// Whether `predicate` is a decision of a census pass. The containment
 /// backstop's two readings are no pass's.
 fn census_pass(predicate: &str) -> bool {
-    CensusRead::of_key(predicate).is_some_and(|read| {
+    CensusRead::of(predicate).is_some_and(|read| {
         !matches!(
             read,
             CensusRead::BackstopGap | CensusRead::BackstopContainment
         )
-    }) || CensusSpeedRead::of_key(predicate).is_some()
-        || PointTouchRead::of_key(predicate).is_some()
+    }) || CensusSpeedRead::of(predicate).is_some()
+        || PointTouchRead::of(predicate).is_some()
 }
 
 /// The census passes' predicates tier 3′ logs over `body`, its census

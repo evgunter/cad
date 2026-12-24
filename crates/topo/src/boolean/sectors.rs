@@ -4416,7 +4416,7 @@ mod tests {
         )
         .unwrap();
         let on = OnReading {
-            predicate: geom_brep::EntersRead::Enters.key(),
+            predicate: geom_brep::EntersRead::Enters.erased(),
             decided,
             by: crate::bound_side::TiedBy::Slack(crate::bound_side::Hidden::Across {
                 lower: moved,
@@ -4507,7 +4507,7 @@ mod tests {
                 Err(BooleanError::Escalated {
                     decision: BooleanDecision::Coincidence(Coincide::CornerCrossing, _),
                     diag,
-                }) if diag.predicate == Some(FanRead::Parallel.key())
+                }) if diag.predicate == Some(FanRead::Parallel.erased())
             ),
             "overlapping, the corner's tilt: {over:?}"
         );
@@ -4620,7 +4620,7 @@ mod tests {
             *decision,
             BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
         );
-        assert_eq!(diag.predicate, Some(ApexSectorRead::Within.key()));
+        assert_eq!(diag.predicate, Some(ApexSectorRead::Within.erased()));
         let text = err.render(geom_brep::recourse::Reading::Build);
         assert!(
             text.starts_with("how two corners of the two solids overlap where they meet is ")
@@ -4797,7 +4797,7 @@ mod tests {
                 panic!("{arm:e}: an escalation: {err:?}");
             };
             assert_eq!(*decision, BooleanDecision::DirectionSense, "{arm:e}");
-            assert_eq!(diag.predicate, Some(GermOrderRead::Sense.key()), "{arm:e}");
+            assert_eq!(diag.predicate, Some(GermOrderRead::Sense.erased()), "{arm:e}");
             assert_eq!(
                 diag.margin.diagnostic_f64_for_error_text().value(),
                 Some(arm),
@@ -5788,7 +5788,7 @@ mod tests {
     fn the_charge_resolves_the_slope_against_the_band_at_every_radius() {
         let charge_escalated = |r: Result<SideCode, BooleanError>| {
             matches!(r, Err(BooleanError::Escalated { diag, .. })
-                if diag.predicate == Some(BoundSideRead::SectorSideCurved.key()))
+                if diag.predicate == Some(BoundSideRead::SectorSideCurved.erased()))
         };
         let b = band();
         let n = OutwardNormal::from_chart(Vec3::new(-1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG);
@@ -6063,7 +6063,7 @@ mod tests {
         );
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::EntersRead::SectorOrder2.key())
+            Some(geom_brep::EntersRead::SectorOrder2.erased())
         );
         let text =
             BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
@@ -6114,7 +6114,7 @@ mod tests {
             panic!("the arm gate escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::LeverArm(LeverArm::SectorSide));
-        assert_eq!(diag.predicate, Some(SectorPairRead::EntersRise.key()));
+        assert_eq!(diag.predicate, Some(SectorPairRead::EntersRise.erased()));
         let text =
             BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
         assert_eq!(recourse_markers(&text), 1, "{text}");
@@ -6194,7 +6194,7 @@ mod tests {
             panic!("the arm gate escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::LeverArm(LeverArm::SectorSide));
-        assert_eq!(diag.predicate, Some(geom_brep::EntersRead::EntersArm.key()));
+        assert_eq!(diag.predicate, Some(geom_brep::EntersRead::EntersArm.erased()));
         let text =
             BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
         assert!(
@@ -6533,7 +6533,7 @@ mod tests {
             Err(BooleanError::Escalated { diag, .. }) => {
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::EntersRead::SectorOrder2.key())
+                    Some(geom_brep::EntersRead::SectorOrder2.erased())
                 );
             }
             other => panic!("an in-band sagitta must escalate: {other:?}"),

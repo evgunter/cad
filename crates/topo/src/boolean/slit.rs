@@ -5894,13 +5894,13 @@ mod curved_carrier_rows {
         let sliver = 1.0 - 0.5 * (band().zero() + band().escalate());
         assert!(
             matches!(mint(sliver), Err(geom::SpiricInvalid::Escalated(d))
-                if d.predicate == Some(geom::SpiricSite::MintTwoOvals.key())),
+                if d.predicate == Some(geom::SpiricSite::MintTwoOvals.erased())),
             "in the sliver the mint escalates on its own row: {:?}",
             mint(sliver)
         );
         assert!(
             matches!(section(sliver, 0.0), Err(geom_brep::SectionError::Escalated(d))
-                if d.predicate == Some(geom::SpiricSite::PlaneTorusTwoOvals.key())),
+                if d.predicate == Some(geom::SpiricSite::PlaneTorusTwoOvals.erased())),
             "in the sliver the section escalates on its own row: {:?}",
             section(sliver, 0.0)
         );

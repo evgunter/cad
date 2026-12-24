@@ -422,7 +422,7 @@ fn the_split_param_escalation_reads_whole_through_the_blend_door() {
         site: "meridian split",
         source: Box::new(topo::EulerOpError::SplitParamEscalated {
             edge: topo::EdgeKey::default(),
-            diag: escalation(Some(geom_brep::SpanRead::EndChord.key())),
+            diag: escalation(Some(geom_brep::SpanRead::EndChord.erased())),
         }),
     }
     .render(geom_brep::recourse::Reading::Build);

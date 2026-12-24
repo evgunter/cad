@@ -94,7 +94,7 @@ fn members_that_answer_differently_hold_different_records() {
             let rows: Vec<_> = log
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == topo::SolidPointRead::Read.key())
+                .filter(|v| v.predicate == topo::SolidPointRead::Read.erased())
                 .map(|v| v.sign)
                 .collect();
             match side {

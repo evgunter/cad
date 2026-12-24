@@ -151,7 +151,7 @@ fn a_fitted_hull_escalation_renders_its_own_recourse_through_the_mint() {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::SectionLimbRead::HullSupChart.key()),
+                predicate: Some(geom_brep::SectionLimbRead::HullSupChart.erased()),
                 terminal_sliver: false,
             },
         },

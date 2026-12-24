@@ -540,7 +540,7 @@ fn torus_axis_margins(scale: f64) -> Vec<f64> {
     geom_brep::require_iso_rectangle(&torus, &edges, band()).expect("one meridian edge");
     k_stats::take_samples()
         .iter()
-        .filter(|s| s.predicate == geom_brep::MeridianRead::TorusAxis.key())
+        .filter(|s| s.predicate == geom_brep::MeridianRead::TorusAxis.erased())
         .map(|s| s.margin)
         .collect()
 }

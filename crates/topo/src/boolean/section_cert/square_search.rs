@@ -624,7 +624,7 @@ fn check(p: &Pose) -> (Vec<String>, &'static str) {
     let near = |m: f64| m <= 16.0 * b.escalate();
     match &sec {
         Section::Tangent(name) => {
-            let shallow = *name == geom_brep::TorusArmRead::SquareFoldDrift.key()
+            let shallow = *name == geom_brep::TorusArmRead::SquareFoldDrift.erased()
                 && fold_drift(&p.ring, &p.wall) >= b.zero() / 32.0;
             let walk = [
                 geom_brep::TorusArmRead::SquareWalk.key(),

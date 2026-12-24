@@ -600,7 +600,7 @@ impl<T: Decide> ConeRuledPose<T> {
             == Sign::Zero
         {
             return Err(SectionError::Pinched {
-                predicate: ConeDecision::GeneratorAlongAxis.key(),
+                predicate: ConeDecision::GeneratorAlongAxis.erased(),
             });
         }
         let o = frame.origin();
@@ -685,7 +685,7 @@ impl<T: Decide> ConeRuledPose<T> {
         Ok(Some(match (first_on.sign, second_on.sign) {
             (Sign::Zero, Sign::Zero) => {
                 return Err(SectionError::Pinched {
-                    predicate: ConeDecision::PartnerApexOnCone.key(),
+                    predicate: ConeDecision::PartnerApexOnCone.erased(),
                 });
             }
             (_, Sign::Zero) => (false, on_one, second_on),
@@ -732,7 +732,7 @@ impl<T: Decide> ConeRuledPose<T> {
         match decided.sign {
             Sign::Positive => Ok(ConeStance::Touch { normal }),
             Sign::Zero => Err(SectionError::Pinched {
-                predicate: ConeDecision::ApexForm.key(),
+                predicate: ConeDecision::ApexForm.erased(),
             }),
             Sign::Negative => {
                 // `Q(cos θ e₁ + sin θ e₂) = h + b cos 2θ + s₂ sin 2θ`, `h`
@@ -956,7 +956,7 @@ pub(crate) fn cone_ruled<T: Decide>(
         ConeStance::Sheets if pose.tangent.is_some() => {
             let Some(SphereTangency::Touches(points)) = &pose.tangent else {
                 return Err(SectionError::Pinched {
-                    predicate: ConeDecision::SphereTangency.key(),
+                    predicate: ConeDecision::SphereTangency.erased(),
                 });
             };
             for &(margin, at) in points {
@@ -1317,7 +1317,7 @@ fn crossing_turn<T: Decide>(
         Sign::Positive => Ok((false, lines[1])),
         Sign::Negative => Ok((true, -lines[1])),
         Sign::Zero => Err(SectionError::Unordered {
-            predicate: RulingRead::CrossingTurn.key(),
+            predicate: RulingRead::CrossingTurn.erased(),
         }),
     }
 }
@@ -1376,7 +1376,7 @@ fn crossing_side<T: Decide>(
         Sign::Positive => Ok(cone),
         Sign::Negative => Ok(cone.other()),
         Sign::Zero => Err(SectionError::Unordered {
-            predicate: RulingRead::CrossingSide.key(),
+            predicate: RulingRead::CrossingSide.erased(),
         }),
     }
 }
@@ -1453,14 +1453,14 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_turn([l0, near(in_band())], n, lever, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingTurn.key())
+                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingTurn.erased())
             ),
             "a sine in band"
         );
         assert!(
             matches!(
                 super::crossing_turn([l0, near(0.5 * band().zero())], n, lever, band()),
-                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingTurn.key()
+                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingTurn.erased()
             ),
             "a sine decided Zero"
         );
@@ -1477,7 +1477,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_turn([l0, near(2.0 * band().zero())], n, short, band()),
-                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingTurn.key()
+                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingTurn.erased()
             ),
             "a sine at a quarter of the lever, decided Zero"
         );
@@ -1510,14 +1510,14 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_side(bend(2.0 * in_band()), PairSide::First, lever, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingSide.key())
+                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingSide.erased())
             ),
             "a sagitta in band"
         );
         assert!(
             matches!(
                 super::crossing_side(bend(band().zero()), PairSide::First, lever, band()),
-                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingSide.key()
+                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingSide.erased()
             ),
             "a sagitta decided Zero"
         );
@@ -1537,7 +1537,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_side(bend(16.0 * band().zero()), PairSide::First, short, band()),
-                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingSide.key()
+                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingSide.erased()
             ),
             "the sagitta at a quarter of the lever, decided Zero"
         );

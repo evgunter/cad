@@ -343,7 +343,7 @@ fn radius_disagreement_is_three_outcome_honest() {
         Err(ChartRegionError::Escalated(d)) => {
             assert_eq!(
                 d.predicate,
-                Some(topo::ChartRegionRead::CylinderRadius.key())
+                Some(topo::ChartRegionRead::CylinderRadius.erased())
             );
         }
         other => panic!("an in-band radius disagreement escalates named: {other:?}"),
@@ -420,7 +420,7 @@ fn a_bridged_verdict_tightens_the_premise_budget() {
         Err(ChartRegionError::Escalated(d)) => {
             assert_eq!(
                 d.predicate,
-                Some(topo::ChartRegionRead::CylinderRadius.key())
+                Some(topo::ChartRegionRead::CylinderRadius.erased())
             );
         }
         other => panic!("the bridged budget must escalate the same pair: {other:?}"),

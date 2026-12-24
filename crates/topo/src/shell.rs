@@ -4078,7 +4078,7 @@ mod pcurve_finding_endings {
         let cause = geom_core::Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(crate::pcurves::PcurveJointRead::VStretch.key()),
+            predicate: Some(crate::pcurves::PcurveJointRead::VStretch.erased()),
             terminal_sliver: false,
         };
         for (finding, defect) in [

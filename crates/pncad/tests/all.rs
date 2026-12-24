@@ -739,7 +739,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     );
     assert_eq!(
         blend_size_refusal_is_matchable(&BlendSizeRefusal::Band(ClassifiedMargin {
-            predicate: BlendDecision::Size.key(),
+            predicate: BlendDecision::Size.erased(),
             reading: MarginDiag::value(1e-12),
             band,
             sign: Sign::Zero,
@@ -749,7 +749,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     assert_eq!(
         pair_miss_and_knife_refusal_are_matchable(
             PairMiss::NotCoaxial(ClassifiedMargin {
-                predicate: BlendDecision::SupportCoaxiality.key(),
+                predicate: BlendDecision::SupportCoaxiality.erased(),
                 reading: MarginDiag::value(1e-3),
                 band,
                 sign: Sign::Positive,

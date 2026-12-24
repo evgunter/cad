@@ -757,7 +757,7 @@ fn a_group_that_stops_being_divided_is_resized_to_one_and_offers_the_base() {
 fn a_recorded_turn_outranks_the_group_size_rung() {
     let h = hand();
     let turn = |sign| Verdict {
-        predicate: topo::SolidPointRead::OnPlane.key(),
+        predicate: topo::SolidPointRead::OnPlane.erased(),
         sign,
         role: geom_core::k_stats::Role::Choice,
     };
@@ -779,7 +779,7 @@ fn a_recorded_turn_outranks_the_group_size_rung() {
     assert_eq!(
         diag(&f),
         &Diagnosis::PredicateFlip {
-            predicate: topo::SolidPointRead::OnPlane.key(),
+            predicate: topo::SolidPointRead::OnPlane.erased(),
             from: Sign::Negative,
             to: Sign::Positive,
         }
@@ -933,7 +933,7 @@ fn a_recorded_turn_outranks_a_parting() {
     assert_eq!(
         d,
         Diagnosis::PredicateFlip {
-            predicate: topo::SolidPointRead::OnPlane.key(),
+            predicate: topo::SolidPointRead::OnPlane.erased(),
             from: Sign::Negative,
             to: Sign::Positive,
         }

@@ -3375,7 +3375,7 @@ mod pair_contact_tests {
             band,
         );
         match collinear_overlap(&s1, &s2, None, band) {
-            Err(e) => assert_eq!(e.source().predicate, Some(Gate::CollinearOverlap.key())),
+            Err(e) => assert_eq!(e.source().predicate, Some(Gate::CollinearOverlap.erased())),
             Ok(PairOutcome::Overlap) => panic!("read an overlap"),
             Ok(PairOutcome::Contacts(c)) => panic!("read {} contacts", c.len()),
         }
@@ -3527,7 +3527,7 @@ mod pair_contact_tests {
                 match pair_contacts(host, other, shared, band) {
                     Err(e) => assert_eq!(
                         e.source().predicate,
-                        Some(Gate::CollinearOverlap.key()),
+                        Some(Gate::CollinearOverlap.erased()),
                         "{shared:?}"
                     ),
                     Ok(_) => panic!("{shared:?}: the straddle must escalate"),
@@ -3848,7 +3848,7 @@ mod pair_contact_tests {
             ),
             (
                 "in-band secant: the arc skips the facing point but ends across the line",
-                Err(Some(Gate::CarrierLineCircle.key())),
+                Err(Some(Gate::CarrierLineCircle.erased())),
                 read(&line((-2.0, 0.0), (2.0, 0.0), band), &secant, band),
             ),
             (
@@ -4052,7 +4052,7 @@ mod pair_contact_tests {
             ),
             (
                 "square: the arc holds the crossing 2Kε from its end, read in band",
-                Err(Some(Gate::ArcSpan.key())),
+                Err(Some(Gate::ArcSpan.erased())),
                 read(
                     &radial,
                     &arc::<T>((0.0, 0.0), 1.0, 0.0, three_quarters, band),
@@ -4211,7 +4211,7 @@ mod pair_contact_tests {
         use CKind::{Crossing, Touch};
         let (small, large): (KindsRead, KindsRead) = if eps == 1e-6 {
             (
-                Err(Some(Gate::VertexSeparation.key())),
+                Err(Some(Gate::VertexSeparation.erased())),
                 Ok(vec![Touch, Touch]),
             )
         } else if eps == 1e-9 {

@@ -234,7 +234,7 @@ fn a_size_in_band_escalates_at_both_doors() {
                     site: BlendSite::Chain,
                     decision: BlendDecision::Size,
                     source,
-                } if source.predicate == Some(sweep::blend::BlendDecision::Size.key())
+                } if source.predicate == Some(sweep::blend::BlendDecision::Size.erased())
                     && source.margin == MarginDiag::value(size)
             ),
             "{door}: the size escalates at the door: {:?}",
@@ -449,7 +449,7 @@ mod certified {
                             decision: BlendDecision::Size,
                             source,
                             ..
-                        } if source.predicate == Some(sweep::blend::BlendDecision::Size.key())
+                        } if source.predicate == Some(sweep::blend::BlendDecision::Size.erased())
                             && source.margin == MarginDiag::enclosure(-1e-3, 1e-3)
                     ),
                     "{door} on {what}, a wide straddle escalates as the size: {:?}",

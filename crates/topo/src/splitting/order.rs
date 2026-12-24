@@ -526,7 +526,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some(SplitOrderRead::FrameArm.key()),
+                    Some(SplitOrderRead::FrameArm.erased()),
                     "{label}, {spread}"
                 );
                 assert_eq!(
@@ -652,7 +652,7 @@ mod tests {
             tol,
         );
         let err = in_plane_frame(&plane, fixture_lever(iv(1.0)), band, exact).unwrap_err();
-        assert_eq!(err.predicate, Some(SplitOrderRead::FrameAxis.key()));
+        assert_eq!(err.predicate, Some(SplitOrderRead::FrameAxis.erased()));
         let said = crate::chord_join::JoinError::OrderEscalated {
             decision: decision_of(&err),
             diag: err,
@@ -734,6 +734,6 @@ mod tests {
         );
         let mid = 0.5 * (1.0 + tol.k()) * tol.eps();
         let err = sort_along_line(&[0.0, mid], band).unwrap_err();
-        assert_eq!(err.predicate, Some(SplitOrderRead::LineOrder.key()));
+        assert_eq!(err.predicate, Some(SplitOrderRead::LineOrder.erased()));
     }
 }

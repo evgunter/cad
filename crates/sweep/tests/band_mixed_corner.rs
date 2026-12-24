@@ -600,7 +600,7 @@ fn a_blends_bands_and_corners_mint_their_radii_under_their_producers_rows() {
         rows.iter().all(|row| radius_rows.contains(row))
             && radius_rows
                 .iter()
-                .all(|p| rows.contains(p) || *p == geom::RadiusMint::TorusTube.key()),
+                .all(|p| rows.contains(p) || *p == geom::RadiusMint::TorusTube.erased()),
         "the band cylinders' radii are predicate 3's, the corner spheres' stated \
          ones, and every mixed corner's tube under the convention's own tube row: \
          {radius_rows:?}"

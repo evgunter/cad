@@ -266,7 +266,7 @@ fn a_shallow_crossing_is_solved_for() {
         let signs: Vec<_> = log
             .verdicts
             .iter()
-            .filter(|v| v.predicate == EdgePairPose::FoundOne.key())
+            .filter(|v| v.predicate == EdgePairPose::FoundOne.erased())
             .map(|v| v.sign)
             .collect();
         assert!(
@@ -543,7 +543,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
             let bracket = Bracket::open();
             posed(&mut found, &a, &b, c, band());
             let same = |e: &geom_core::k_stats::Escalation| {
-                e.source.predicate == Some(super::MeetRead::Same.key())
+                e.source.predicate == Some(super::MeetRead::Same.erased())
             };
             let log = bracket.finish().escalations;
             (found.held.len(), log.iter().filter(|e| same(e)).count())

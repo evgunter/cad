@@ -2278,7 +2278,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         "CensusEscalated/SpanRounding".to_owned(),
         ValidationError::CensusEscalated {
             cause: Indeterminate {
-                predicate: Some(CensusRead::SpanRounding.key()),
+                predicate: Some(CensusRead::SpanRounding.erased()),
                 ..diag()
             },
         },

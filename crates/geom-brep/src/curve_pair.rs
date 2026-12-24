@@ -82,7 +82,7 @@ use crate::roots::{RootRefusal, Unsettled};
 #[must_use]
 pub fn decided_by_curve_pair(predicate: &str) -> bool {
     fn of<D: geom_core::decision::Decision>(predicate: &str) -> bool {
-        D::of_key(predicate).is_some()
+        D::of(predicate).is_some()
     }
     [
         of::<MeetRead>,

@@ -972,7 +972,7 @@ impl SplitReduceError {
                 .fmt(f),
             Self::SliverSection { diag, .. } => diag
                 .undecided(
-                    if diag.predicate == Some(VertexSectionRead::Side.key()) {
+                    if diag.predicate == Some(VertexSectionRead::Side.erased()) {
                         "whether a vertex on the split plane lies on the section that plane \
                          cuts in a face at the vertex"
                     } else {
@@ -1857,7 +1857,7 @@ mod gate_reads_carried_records {
                     (escalation.decision, escalation.cause.predicate),
                     (
                         crate::CensusDecision::Touch,
-                        Some(geom_brep::PlaneEqRead::Offset.key())
+                        Some(geom_brep::PlaneEqRead::Offset.erased())
                     ),
                     "the decision and predicate: {err:?}"
                 );

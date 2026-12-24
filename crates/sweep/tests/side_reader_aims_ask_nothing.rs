@@ -24,13 +24,13 @@ use topo::{AtRestBody, ContactRecords};
 /// `p`: a cap's in-face walk, a wall's region walk, a curved aim's
 /// on-chart certificate.
 fn walks(p: &str) -> bool {
-    topo::LoopRead::of_key(p).is_some() || topo::RuledRegionRead::of_key(p).is_some() || on_chart(p)
+    topo::LoopRead::of(p).is_some() || topo::RuledRegionRead::of(p).is_some() || on_chart(p)
 }
 
 /// Whether `p` is a curved aim's on-chart certificate.
 fn on_chart(p: &str) -> bool {
     use topo::FaceNormalRead as R;
-    matches!(R::of_key(p), Some(R::OnChart | R::OnCone | R::OnSpline))
+    matches!(R::of(p), Some(R::OnChart | R::OnCone | R::OnSpline))
 }
 
 /// Every face's aimed ray's reading of `body`, and the predicates they
@@ -106,7 +106,7 @@ fn a_rod_and_a_drilled_plate_read_their_side_by_turns_alone() {
         );
         assert!(
             predicates.iter().any(|p| {
-                <topo::SideAtInfinityRead as geom_core::decision::Decision>::of_key(p)
+                <topo::SideAtInfinityRead as geom_core::decision::Decision>::of(p)
                     .is_some_and(|read| read != topo::SideAtInfinityRead::Side)
             }),
             "{what}: the aims cast rays"

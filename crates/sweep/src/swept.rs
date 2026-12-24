@@ -3100,7 +3100,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(in_band()),
                 band: band(),
-                predicate: Some(geom_brep::WedgeRead::SecondOrder.key()),
+                predicate: Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 terminal_sliver: false,
             },
         )
@@ -3114,7 +3114,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(-0.5),
                 band: band(),
-                predicate: Some(geom_brep::WedgeChartRead::Span.key()),
+                predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
                 terminal_sliver: false,
             },
         )

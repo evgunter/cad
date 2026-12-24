@@ -3850,14 +3850,14 @@ fn two_arc_held_ellipses_in_one_plane_meet_where_they_are_turned_at_f64() {
         let swing_gap = band().zero() == 1e-9;
         match at {
             Ok(pts) if pts.len() == 1 && (pts[0] - p).norm() <= band().escalate() => {}
-            Err(ref f) if swing_gap && named(f) == Some(EdgePairPose::Swing.key()) => {}
+            Err(ref f) if swing_gap && named(f) == Some(EdgePairPose::Swing.erased()) => {}
             // At 1e-6 the carrier, 1e8 m across, lies past the session
             // box: the pair's band-only foot poses against the box and
             // is shallow, and the meeting point reads the straddle of its
             // gap and reach. Conservative; `R` is owed to this path
             // (`FOOT_REACH`).
             Err(ref f)
-                if band().zero() == 1e-6 && named(f) == Some(geom::CarrierRead::Straddle.key()) => {
+                if band().zero() == 1e-6 && named(f) == Some(geom::CarrierRead::Straddle.erased()) => {
             }
             other => failed.push(format!(
                 "s = {s}: {}",

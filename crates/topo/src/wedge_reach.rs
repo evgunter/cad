@@ -1144,7 +1144,7 @@ mod wedge_reach_rows {
                         .verdicts
                         .iter()
                         .filter(|v| {
-                            v.predicate == crate::cover::CoverRead::HoldsPoint.key()
+                            v.predicate == crate::cover::CoverRead::HoldsPoint.erased()
                                 && v.sign == sign
                         })
                         .count()
@@ -1303,7 +1303,7 @@ mod wedge_reach_rows {
             log.recorded()
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == crate::cover::CoverRead::HoldsPoint.key())
+                .filter(|v| v.predicate == crate::cover::CoverRead::HoldsPoint.erased())
                 .count()
         };
         let (finished, log) = read(super::WedgeReach::new(&body, band()));

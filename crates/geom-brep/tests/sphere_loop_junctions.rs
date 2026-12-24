@@ -241,8 +241,8 @@ fn a_lens_inside_the_escalation_of_its_own_ends_refuses_however_narrow() {
             assert!(
                 matches!(
                     props_refusal(&lens),
-                    Some(what) if what == geom_brep::SphereFaceRead::LoopCuspReach.key()
-                        || what == geom_brep::SphereFaceRead::LoopCusp.key()
+                    Some(what) if what == geom_brep::SphereFaceRead::LoopCuspReach.erased()
+                        || what == geom_brep::SphereFaceRead::LoopCusp.erased()
                 ),
                 "{name}: {:?}",
                 boundary_material_sign(&unit_sphere(), &lens, band())
@@ -289,7 +289,7 @@ fn a_spur_along_a_long_arc_is_refused_on_the_lesser_reading() {
         ];
         assert_eq!(
             props_refusal(&lp),
-            Some(geom_brep::SphereFaceRead::LoopCusp.key()),
+            Some(geom_brep::SphereFaceRead::LoopCusp.erased()),
             "{name}"
         );
         held_in_band_ending_on(
@@ -340,7 +340,7 @@ fn a_near_tangent_horn_is_refused_on_its_turn_at_the_shorter_reach() {
         let name = format!("the long arc arriving: {long_arriving}");
         assert_eq!(
             props_refusal(&lp),
-            Some(geom_brep::SphereFaceRead::LoopTurn.key()),
+            Some(geom_brep::SphereFaceRead::LoopTurn.erased()),
             "{name}"
         );
         held_in_band_ending_on(
@@ -397,7 +397,7 @@ fn a_horn_whose_closing_edge_the_band_holds_is_refused_not_walked() {
                 matches!(
                     &l.lies,
                     Err(Unread::Side { why: SideUnread::InBand(InBand::Loop, cause), .. })
-                        if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.key())
+                        if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.erased())
                 ),
                 "{name}: {:?} reads {:?}",
                 l.singularity,
@@ -440,7 +440,7 @@ fn a_ball_with_two_touching_flats_ends_on_reshaping_its_corner() {
         let name = format!("caps {b1}, {b2}");
         assert_eq!(
             props_refusal(&lp),
-            Some(geom_brep::SphereFaceRead::LoopTurn.key()),
+            Some(geom_brep::SphereFaceRead::LoopTurn.erased()),
             "{name}"
         );
         let got = located(&lp);

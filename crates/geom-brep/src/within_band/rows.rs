@@ -139,7 +139,7 @@ fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     assert!(
         base_trail
             .iter()
-            .any(|&(p, s)| p == WithinBandRead::Within.key() && s == Sign::Zero),
+            .any(|&(p, s)| p == WithinBandRead::Within.erased() && s == Sign::Zero),
         "the reader read the circle within the band: {base_trail:?}"
     );
     let iv = <Interval as Real>::from_f64;

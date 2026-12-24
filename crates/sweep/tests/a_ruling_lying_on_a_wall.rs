@@ -868,7 +868,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                 assert_eq!(*decision, BooleanDecision::CurveMeeting, "{label}");
                 assert_eq!(
                     diag.predicate,
-                    Some(geom::CarrierRead::Gap.key()),
+                    Some(geom::CarrierRead::Gap.erased()),
                     "{label}: on the end's reading"
                 );
             } else if meter_refuses {

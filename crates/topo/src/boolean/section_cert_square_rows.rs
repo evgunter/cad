@@ -388,7 +388,7 @@ fn a_crossing_at_a_tubes_top_refuses_r_order() {
             assert!(
                 matches!(
                     sec,
-                    Section::Unordered(read) if read == geom_brep::TorusArmRead::SquareFoldHalf.key()
+                    Section::Unordered(read) if read == geom_brep::TorusArmRead::SquareFoldHalf.erased()
                 ),
                 "{off} zeros off the top: {sec:?}"
             );
@@ -498,7 +498,7 @@ fn a_pipe_along_the_cores_tangent_places_its_folds_within_the_band() {
             let what = format!("R {big_r}, δ {delta:e}");
             let parts = match super::section_cert_rows::classify(&ring.surface(), &wall.surface()) {
                 Section::Tangent(what)
-                    if what == geom_brep::TorusArmRead::SquareFoldDrift.key() =>
+                    if what == geom_brep::TorusArmRead::SquareFoldDrift.erased() =>
                 {
                     drifting += 1;
                     continue;

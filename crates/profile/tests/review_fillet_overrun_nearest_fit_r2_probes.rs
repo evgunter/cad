@@ -50,7 +50,7 @@ fn anchor_fit_satisfied(res: &Result<ProfileLoop<f64>, PathError<f64>>, what: &s
 
 /// Whether `e` is the leg fit escalating in band.
 fn fit_in_band(e: &PathError<f64>) -> bool {
-    matches!(e, PathError::Escalated { source, .. } if source.predicate == Some(profile::Gate::FilletLegFit.key()))
+    matches!(e, PathError::Escalated { source, .. } if source.predicate == Some(profile::Gate::FilletLegFit.erased()))
 }
 
 // ------------------------------------------------------------ fixtures
@@ -139,7 +139,7 @@ fn reach_classifies_every_candidate_and_fit_the_corner_side_ones() {
     let reach: Vec<Sign> = r
         .verdicts
         .iter()
-        .filter(|v| v.predicate == profile::Gate::FilletLegReach.key())
+        .filter(|v| v.predicate == profile::Gate::FilletLegReach.erased())
         .map(|v| v.sign)
         .collect();
     assert_eq!(reach.len(), 8, "two candidates at each of two crossings");

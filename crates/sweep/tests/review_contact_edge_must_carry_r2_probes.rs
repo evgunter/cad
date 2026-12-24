@@ -150,7 +150,7 @@ fn in_band(result: Result<Filleted<f64>, BlendRefusal>, what: &str) -> (f64, Str
             };
             assert_eq!(
                 source.predicate,
-                Some(geom_brep::WedgeRead::SecondOrder.key()),
+                Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 "{what}"
             );
             let ErrorTextReading::Value(m) = source.margin.diagnostic_f64_for_error_text() else {
@@ -595,7 +595,7 @@ fn r2_the_rules_stations_scale_with_the_contact_edge_count() {
         });
         let spent = k_stats::take_samples()
             .iter()
-            .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
+            .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.erased())
             .count();
         let contact = crate::common::contact_edges::intrinsic_edges(&out.body);
         assert_eq!(

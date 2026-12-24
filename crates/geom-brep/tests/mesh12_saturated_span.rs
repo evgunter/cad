@@ -116,11 +116,11 @@ fn is_forward_refusal<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> bool {
 /// admits reads as this refusal; one it refuses or escalates reads as
 /// that first.
 fn is_admitted_then_one_curve<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> bool {
-    matches!(r, Err(PropsError::SphereLoop { what }) if *what == geom_brep::SphereFaceRead::LoopCusp.key())
+    matches!(r, Err(PropsError::SphereLoop { what }) if *what == geom_brep::SphereFaceRead::LoopCusp.erased())
         || matches!(
             r,
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(geom_brep::SphereFaceRead::LoopCusp.key())
+                if cause.predicate == Some(geom_brep::SphereFaceRead::LoopCusp.erased())
         )
 }
 fn is_winding_escalation<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> bool {

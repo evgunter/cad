@@ -1462,7 +1462,7 @@ pub fn grid_a_overruns_inside_the_band() -> (usize, usize, usize) {
     grid_a(|n, _, _, res| {
         if let Err(e) = res
             && let PathError::Escalated { source, .. } = e.refusal()
-            && source.predicate == Some(profile::Gate::FilletLegFit.key())
+            && source.predicate == Some(profile::Gate::FilletLegFit.erased())
         {
             taken.insert(n);
         }

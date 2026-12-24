@@ -5011,7 +5011,7 @@ mod boundary_pre_pass_climbs {
             diag: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a valid band"),
-                predicate: Some(crate::solid_contain::SolidPointRead::OnPlane.key()),
+                predicate: Some(crate::solid_contain::SolidPointRead::OnPlane.erased()),
                 terminal_sliver: false,
             },
         }
@@ -5798,7 +5798,7 @@ mod escalated_ending_rows {
             let diag = Indeterminate {
                 margin,
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(RuledRegionRead::Cross.key()),
+                predicate: Some(RuledRegionRead::Cross.erased()),
                 terminal_sliver: false,
             };
             let contfp = ContainError::Escalated {

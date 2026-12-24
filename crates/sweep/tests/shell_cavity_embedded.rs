@@ -302,7 +302,7 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
                 && matches!(
                     &*error,
                     topo::ReplaceFaceError::Escalated { source }
-                        if source.predicate == Some(topo::OffsetDeriveRead::CornerOnSurface.key())
+                        if source.predicate == Some(topo::OffsetDeriveRead::CornerOnSurface.erased())
                 ) => {}
         other => panic!(
             "the general offset door refuses the curved twin at Interval, typed; got {:?}",
@@ -367,7 +367,7 @@ fn cell_readings(recorded: &geom_core::k_stats::Recorded) -> usize {
             topo::ClearanceRead::Margin.key(),
         ]
         .contains(&p)
-            || <topo::CellRegionRead as geom_core::decision::Decision>::of_key(p).is_some()
+            || <topo::CellRegionRead as geom_core::decision::Decision>::of(p).is_some()
     };
     let verdicts = recorded.verdicts.iter().filter(|v| engine(v.predicate));
     let escalations = recorded

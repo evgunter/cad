@@ -147,7 +147,7 @@ geom_core::decisions! {
 /// states; `None` for a name that is not one of the three or their
 /// straddles.
 pub fn rung_words(predicate: &str) -> Option<&'static str> {
-    Some(match geom_core::decision::Decision::of_key(predicate)? {
+    Some(match geom_core::decision::Decision::of(predicate)? {
         SectorRead::Arm | SectorRead::ArmStraddle => SectorRung::Arm.subject(),
         SectorRead::Reflex | SectorRead::ReflexStraddle => "whether a corner is convex or reflex",
         SectorRead::Straight | SectorRead::StraightStraddle => {
@@ -906,7 +906,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a spike is a rung refusal, not a chord-length one: {e:?}");
         };
-        assert_eq!(e.predicate, Some(SectorRead::Straight.key()));
+        assert_eq!(e.predicate, Some(SectorRead::Straight.erased()));
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -939,7 +939,7 @@ mod tests {
                 ),
                 Some((
                     SectorRung::Arm,
-                    Some(SectorRead::Arm.key()),
+                    Some(SectorRead::Arm.erased()),
                     ErrorTextReading::Value(tiny),
                     Some(Sign::Zero)
                 )),
@@ -1035,7 +1035,7 @@ mod tests {
             )
             .expect_err("Zero at 1, Positive at 10")
             .predicate,
-            Some(SectorRead::ReflexStraddle.key())
+            Some(SectorRead::ReflexStraddle.erased())
         );
     }
 
@@ -1402,7 +1402,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a collapsed chord has a finite length: {e:?}");
         };
-        assert_eq!(e.predicate, Some(SectorRead::Arm.key()));
+        assert_eq!(e.predicate, Some(SectorRead::Arm.erased()));
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),

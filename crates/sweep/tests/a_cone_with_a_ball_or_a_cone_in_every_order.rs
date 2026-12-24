@@ -644,7 +644,7 @@ fn a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
             let label = format!("{name}, {op}");
             match r {
                 Err(topo::BooleanError::Escalated { diag, .. })
-                    if diag.predicate == Some(geom_brep::RulingRead::BranchStraddle.key()) => {}
+                    if diag.predicate == Some(geom_brep::RulingRead::BranchStraddle.erased()) => {}
                 other => {
                     let (_, shown) = outcome(&label, other, tol, 0.0);
                     panic!("{label}: {shown}, not the ruling's straddle read in band");

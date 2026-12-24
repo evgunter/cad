@@ -6593,7 +6593,7 @@ mod side_ladder_rows {
                 Some(PathRefusal::Frame {
                     site,
                     cause: UnitVec3Error::Degenerate,
-                }) if site == crate::ring_path::RingPathRead::ParallelSeam.key()),
+                }) if site == crate::ring_path::RingPathRead::ParallelSeam.erased()),
             "a pair ending on the axis: {frame:?}"
         );
         let side = |offers: &[(Point3<f64>, Point3<f64>)], margin: f64| {
@@ -6617,7 +6617,7 @@ mod side_ladder_rows {
                 Err(JoinError::DegeneratePath {
                     site,
                     ..
-                }) if site == crate::ring_path::RingPathRead::ParallelSeam.key()),
+                }) if site == crate::ring_path::RingPathRead::ParallelSeam.erased()),
             "only degenerate paths: {alone:?}"
         );
         for offers in [[on_axis, fine], [fine, on_axis]] {
@@ -6903,7 +6903,7 @@ mod tests {
                     matches!(
                         got,
                         Err(JoinError::Escalated { ref diag, .. })
-                            if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key())
+                            if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
                     ),
                     "h = {h}, k = {k}: an in-band tilt must escalate, got {:?}",
                     got.map(|w| w.map(|w| match w.case {
@@ -6969,7 +6969,7 @@ mod tests {
                 matches!(
                     got,
                     Err(JoinError::Escalated { ref diag, .. })
-                        if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key())
+                        if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
                 ),
                 "k = {k}: an in-band tilt must escalate, got {:?}",
                 got.map(|w| w.map(|w| match w.case {
@@ -7017,7 +7017,7 @@ mod tests {
                 matches!(
                     got,
                     Err(JoinError::Escalated { ref diag, .. })
-                        if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key())
+                        if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
                 ),
                 "φ = {phi}, k = {k}: an in-band tilt over the rim must escalate, got {:?}",
                 got.map(|w| w.map(|w| match w.case {
@@ -7368,7 +7368,7 @@ mod tests {
             matches!(
                 got,
                 Err(JoinError::Escalated { ref diag, .. })
-                    if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key())
+                    if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
             ),
             "the tilt over the face from the hinge station is in the band, got {:?}",
             got.map(|w| w.map(|w| match w.case {
@@ -7558,7 +7558,7 @@ mod tests {
         let JoinError::Escalated { diag, .. } = err else {
             panic!("expected an escalation, got {err:?}");
         };
-        assert_eq!(diag.predicate, Some(ChordJoinRead::ArcLeaveSection.key()));
+        assert_eq!(diag.predicate, Some(ChordJoinRead::ArcLeaveSection.erased()));
     }
 
     #[test]
@@ -7577,7 +7577,7 @@ mod tests {
             diag: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(ChordJoinRead::SectionLoop.key()),
+                predicate: Some(ChordJoinRead::SectionLoop.erased()),
                 terminal_sliver: false,
             },
         }
@@ -8772,7 +8772,7 @@ mod apex_section_standing_rows {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: geom_core::Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a band")),
-            predicate: Some(geom::EllipseFrame::Basis.key()),
+            predicate: Some(geom::EllipseFrame::Basis.erased()),
             terminal_sliver: false,
         };
         let table = |source| {

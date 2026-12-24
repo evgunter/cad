@@ -426,7 +426,7 @@ fn in_band_refusal(result: Result<Filleted<f64>, BlendRefusal>, what: &str) -> B
             };
             assert_eq!(
                 source.predicate,
-                Some(geom_brep::WedgeRead::SecondOrder.key()),
+                Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 "{what}: the escalation names the metered predicate"
             );
             let ErrorTextReading::Value(m) = source.margin.diagnostic_f64_for_error_text() else {
@@ -769,7 +769,7 @@ fn each_contact_edge_spends_the_rules_stations_once_beside_the_certificates() {
     });
     let spent = k_stats::take_samples()
         .iter()
-        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
+        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.erased())
         .count();
     let contact = intrinsic_edges(&out.body);
     assert_eq!(

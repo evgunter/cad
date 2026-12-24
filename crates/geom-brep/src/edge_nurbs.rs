@@ -4104,7 +4104,7 @@ mod tests {
             cause: OneArcRefusal::Undecided(Indeterminate {
                 margin: geom_core::MarginDiag::value(m),
                 band,
-                predicate: Some(SectionLimbRead::TubeOneArc.key()),
+                predicate: Some(SectionLimbRead::TubeOneArc.erased()),
                 terminal_sliver: false,
             }),
         };
@@ -4681,7 +4681,7 @@ mod tests {
         let verdicts = read
             .verdicts
             .iter()
-            .filter(|v| v.predicate == SectionLimbRead::HullValue.key())
+            .filter(|v| v.predicate == SectionLimbRead::HullValue.erased())
             .count();
         assert_eq!(verdicts, 1, "only the answering end is on the log");
     }
@@ -5001,7 +5001,7 @@ mod tests {
         assert!(
             limb2
                 .iter()
-                .any(|d| d.predicate == SectionLimbRead::HullSup.key() && d.proven),
+                .any(|d| d.predicate == SectionLimbRead::HullSup.erased() && d.proven),
             "the cylinder's decision is a theorem: {limb2:?}"
         );
     }

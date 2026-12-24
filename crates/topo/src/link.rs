@@ -7992,7 +7992,7 @@ mod turn_unread_rows {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(crate::link::LinkRead::Wedge.key()),
+            predicate: Some(crate::link::LinkRead::Wedge.erased()),
             terminal_sliver: false,
         };
         assert_eq!(

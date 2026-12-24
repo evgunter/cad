@@ -785,7 +785,7 @@ fn off_surface_boundaries_must_refuse_typed() {
             curved_face(&s, &edges, geom_brep::FaceSense::ALONG, band()),
             Err(PropsError::OffSurface {
                 what
-            }) if what == geom_brep::CylinderFaceRead::CircleOffAxis.key()),
+            }) if what == geom_brep::CylinderFaceRead::CircleOffAxis.erased()),
         "off-surface rim (center off the axis) must be a typed refusal, \
          not a silently fabricated contribution"
     );

@@ -2203,7 +2203,7 @@ mod display_tests {
             (
                 NamingError::Escalated {
                     source: Indeterminate {
-                        predicate: Some(crate::names::NameRead::OnMemberEdge.key()),
+                        predicate: Some(crate::names::NameRead::OnMemberEdge.erased()),
                         ..escalation()
                     },
                 },

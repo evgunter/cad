@@ -243,7 +243,7 @@ mod tests {
             .expect_err("Zero at √101, Positive at 11");
         assert_eq!(
             straddle.predicate,
-            Some(ApexSectorRead::WithinStraddle.key()),
+            Some(ApexSectorRead::WithinStraddle.erased()),
             "{straddle:?}"
         );
     }

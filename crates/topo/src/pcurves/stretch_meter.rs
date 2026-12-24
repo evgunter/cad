@@ -568,7 +568,7 @@ fn each_branch_astride_the_walks_mark_is_tried() {
         );
         assert!(
             matches!(&out, Err(geom_brep::BranchMiss::Undecided(cause))
-                    if cause.predicate == Some(PcurveJointRead::PoleGap.key())),
+                    if cause.predicate == Some(PcurveJointRead::PoleGap.erased())),
             "gap {turns}τ {side:+}·0.8ε/lever: the nearer branch is in band: {out:?}"
         );
     }

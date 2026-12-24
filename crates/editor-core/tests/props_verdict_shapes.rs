@@ -275,7 +275,7 @@ fn a_turn_after_other_candidates_is_no_flip() {
     assert_eq!(
         named(&a, &b),
         VerdictFlip {
-            predicate: geom_brep::PlaneEqRead::Parallel.key(),
+            predicate: geom_brep::PlaneEqRead::Parallel.erased(),
             from: Sign::Zero,
             to: Sign::Positive,
         },
@@ -300,7 +300,7 @@ fn a_check_scoped_query_parts_nothing() {
     assert_eq!(
         named(&a, &b),
         VerdictFlip {
-            predicate: geom_brep::PlaneEqRead::Parallel.key(),
+            predicate: geom_brep::PlaneEqRead::Parallel.erased(),
             from: Sign::Zero,
             to: Sign::Positive,
         },

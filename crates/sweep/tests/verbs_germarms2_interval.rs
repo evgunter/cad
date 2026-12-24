@@ -186,7 +186,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     {
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::EntersRead::Enters.key()),
+            Some(geom_brep::EntersRead::Enters.erased()),
             "{what}: the escape admits its site's measured predicate alone; direct {d}, re-posed {r}"
         );
         let text = format!("{:?}", diag.margin);

@@ -318,7 +318,7 @@ fn the_chamfers_probe_rows_are_exactly_its_own_questions() {
     let mut names: Vec<&str> = samples
         .iter()
         .map(|s| s.predicate)
-        .filter(|n| BlendDecision::of_key(n).is_some())
+        .filter(|n| BlendDecision::of(n).is_some())
         .collect();
     names.sort_unstable();
     names.dedup();

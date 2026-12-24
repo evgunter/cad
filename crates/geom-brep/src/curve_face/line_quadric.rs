@@ -1755,7 +1755,7 @@ mod line_cone_rows {
                 got,
                 Ok(Err(Unsettled::Meter {
                     row
-                })) if row == LineQuadricRead::ConeRootSlack.key()),
+                })) if row == LineQuadricRead::ConeRootSlack.erased()),
             "the meter refuses, got {got:?}"
         );
     }

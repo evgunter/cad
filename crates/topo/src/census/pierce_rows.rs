@@ -284,7 +284,7 @@ fn refused_by_the_span(got: Found, rows: &[&str]) -> bool {
         && !rows.is_empty()
         && rows
             .iter()
-            .all(|r| *r == CensusRead::PierceSpanStraddle.key())
+            .all(|r| *r == CensusRead::PierceSpanStraddle.erased())
 }
 
 /// **A crossing far from a face's curved edge is read a pierce at both

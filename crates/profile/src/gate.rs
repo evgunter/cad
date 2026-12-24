@@ -241,7 +241,7 @@ impl Gate {
 /// its escalation carries.
 #[must_use]
 pub fn decision_subject(predicate: &str) -> Option<&'static str> {
-    Gate::of_key(predicate).map(Gate::subject)
+    Gate::of(predicate).map(Gate::subject)
 }
 
 /// An escalation, with the gate that raised it.

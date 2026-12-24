@@ -1387,7 +1387,7 @@ mod pre_filter_tests {
             .iter()
             .map(|v| v.predicate)
             .filter(|p| {
-                <super::SideAtInfinityRead as geom_core::decision::Decision>::of_key(p)
+                <super::SideAtInfinityRead as geom_core::decision::Decision>::of(p)
                     .is_some_and(|read| read != super::SideAtInfinityRead::Side)
             })
             .collect()
@@ -1420,7 +1420,7 @@ mod pre_filter_tests {
                     .verdicts
                     .iter()
                     .all(|v| v.role == geom_core::k_stats::Role::Check
-                        && v.predicate != SideAtInfinityRead::Side.key()),
+                        && v.predicate != SideAtInfinityRead::Side.erased()),
             "an unread question records no answer and no escalation: {log:?}"
         );
         let want = PointInSolidError::PartialSplineFace { face: spline };

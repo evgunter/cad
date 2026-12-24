@@ -114,7 +114,7 @@ fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
     let stopped = Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work));
     assert_eq!(
         read(stopped),
-        ("in band", 0, vec![Some(RingPlaceRead::Side.key())])
+        ("in band", 0, vec![Some(RingPlaceRead::Side.erased())])
     );
 }
 

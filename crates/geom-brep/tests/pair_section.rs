@@ -293,7 +293,7 @@ fn a_radius_not_definitely_positive_is_refused_where_it_is_minted() {
         unminted(small)
             .expect_err("a radius in the band is undecided")
             .predicate,
-        Some(geom::RadiusMint::Convention.key()),
+        Some(geom::RadiusMint::Convention.erased()),
     );
 }
 
@@ -638,7 +638,7 @@ fn declared_equal_walls_meeting_at_a_sliver_are_the_bisector_loops() {
     for (label, x, y) in [("a, b", &a, &c), ("b, a", &c, &a)] {
         let got = pose(x, y);
         assert!(
-            matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::CcDecision::Parallel.key())),
+            matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::CcDecision::Parallel.erased())),
             "{label} in band: got {:?}",
             got.map(|p| p.stance())
         );
@@ -1246,7 +1246,7 @@ fn a_tilted_plane_counts_its_loops_on_the_torus() {
             [geom_brep::ZeroVerdict {
                 decision: geom_brep::SectionDecision::Tangency(read),
                 ..
-            }] if *read == geom_brep::PlaneTorusRead::NearTube.key()),
+            }] if *read == geom_brep::PlaneTorusRead::NearTube.erased()),
         "touching the near tube circle: {:?}",
         section.decided()
     );

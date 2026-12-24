@@ -1490,7 +1490,7 @@ impl SsiError {
             BandVerdict::Refused(_) => row,
         };
         match self {
-            Self::TransversalityBand { .. } => Some(MarchRead::Transversality.key()),
+            Self::TransversalityBand { .. } => Some(MarchRead::Transversality.erased()),
             Self::BoundaryGraze { verdict, .. } => {
                 Some(named(verdict, BoundaryRead::Crossing.key()))
             }

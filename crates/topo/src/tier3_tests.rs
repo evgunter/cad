@@ -2402,7 +2402,7 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
                     ..
                 },
                 ..
-            } if *read == geom_brep::WedgeRead::SecondOrder.key())),
+            } if *read == geom_brep::WedgeRead::SecondOrder.erased())),
         "{in_band:?}"
     );
 }
@@ -2601,7 +2601,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         matches!(
             rule(r2),
             MustCarryVerdict::InBand(e) if e.rung() == MustCarryRung::Bend
-                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.key())
+                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.erased())
         ),
         "in band: the rule escalates second-order: {:?}",
         rule(r2)
@@ -2617,7 +2617,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
                         ..
                     },
                     ..
-                } if *read == geom_brep::WedgeRead::SecondOrder.key())),
+                } if *read == geom_brep::WedgeRead::SecondOrder.erased())),
         "in band: tier 3 escalates second-order: {tier3:?}"
     );
 }
@@ -3529,7 +3529,7 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
     );
     assert_eq!(
         read.iter()
-            .filter(|&&p| p != SolidPointRead::OnPlane.key())
+            .filter(|&&p| p != SolidPointRead::OnPlane.erased())
             .collect::<Vec<_>>(),
         [&SolidPointRead::Read.key()],
         "the log holds the point's side and nothing of a ray"

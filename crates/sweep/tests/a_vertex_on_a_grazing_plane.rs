@@ -739,7 +739,7 @@ fn sine_verdicts<R>(work: impl FnOnce() -> R) -> (R, Vec<geom_core::Sign>) {
     let signs = recorded
         .verdicts
         .iter()
-        .filter(|v| v.predicate == topo::VertexSectionRead::Sine.key())
+        .filter(|v| v.predicate == topo::VertexSectionRead::Sine.erased())
         .map(|v| v.sign)
         .collect();
     (r, signs)

@@ -3116,10 +3116,10 @@ mod tests {
                     ..
                 }),
             ) => {
-                assert_eq!(diag.predicate, Some(EllipseFrame::Basis.key()));
+                assert_eq!(diag.predicate, Some(EllipseFrame::Basis.erased()));
                 assert_eq!(
                     refused.escalation().map(|d| d.predicate),
-                    Some(Some(EllipseFrame::Basis.key()))
+                    Some(Some(EllipseFrame::Basis.erased()))
                 );
                 assert_ne!(
                     EllipseInvalid::escalated_subject(&diag),
@@ -3143,7 +3143,7 @@ mod tests {
                     ..
                 }),
             ) => {
-                assert_eq!(diag.predicate, Some(SpiricFrame::Basis.key()));
+                assert_eq!(diag.predicate, Some(SpiricFrame::Basis.erased()));
                 assert!(refused.escalation().is_some());
             }
             other => panic!("an in-band axis escalates the spiric's frame: {other:?}"),

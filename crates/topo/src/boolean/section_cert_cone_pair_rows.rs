@@ -505,8 +505,8 @@ fn coaxial_cones_a_hair_apart_refuse_on_the_sweep() {
     // sweep answers the parallels, each witness on both cones.
     for s in [read(&first, &second), read(&second, &first)] {
         match &s {
-            Section::Tangent(what) if *what == geom_brep::RulingRead::Discriminant.key() => {}
-            Section::Touch(t) if t.name == SectionCertRead::ConeApexes.key() => {}
+            Section::Tangent(what) if *what == geom_brep::RulingRead::Discriminant.erased() => {}
+            Section::Touch(t) if t.name == SectionCertRead::ConeApexes.erased() => {}
             Section::Components { parts, .. } if !parts.is_empty() => {
                 for w in parts.iter().filter_map(|c| c.witness) {
                     for surf in [&first, &second] {
@@ -552,7 +552,7 @@ fn coaxial_cones_a_hair_apart_over_a_hair_wide_region_refuse_on_the_aperture() {
     };
     for s in [read(&narrow, &partner), read(&partner, &narrow)] {
         assert!(
-            matches!(s, Section::Tangent(read) if read == SectionCertRead::ConeAtTheBand.key()),
+            matches!(s, Section::Tangent(read) if read == SectionCertRead::ConeAtTheBand.erased()),
             "a cone on its convention's edge over the region: {s:?}"
         );
     }

@@ -16910,7 +16910,7 @@ mod tests {
             matches!(
                 interval,
                 Err(PcurveCertifyError::Escalated { check, ref cause, .. })
-                    if check == azimuth && cause.predicate == Some(EnvelopeRead::FidelityTwin.key())
+                    if check == azimuth && cause.predicate == Some(EnvelopeRead::FidelityTwin.erased())
             ),
             "in band, Interval: {interval:?}"
         );
@@ -17075,7 +17075,7 @@ mod tests {
         let cause = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(ProjectedRead::AzimuthPeriod.key()),
+            predicate: Some(ProjectedRead::AzimuthPeriod.erased()),
             terminal_sliver: false,
         };
         assert_eq!(
@@ -18295,7 +18295,7 @@ mod tests {
                 Indeterminate {
                     margin,
                     band: Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(ChartIncidence::Torus.key()),
+                    predicate: Some(ChartIncidence::Torus.erased()),
                     terminal_sliver: false,
                 },
             ))
@@ -18371,7 +18371,7 @@ mod tests {
         let cause = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(ChartIncidence::Cone.key()),
+            predicate: Some(ChartIncidence::Cone.erased()),
             terminal_sliver: false,
         };
         let m = MarginDiag::value(4e-10);
@@ -18484,7 +18484,7 @@ mod tests {
         let cause = param_rate_gate(&carrier, band())
             .expect_err("a poison meter cannot license a metered span");
         assert!(cause.margin.is_invalid());
-        assert_eq!(cause.predicate, Some(PcurveInterval::Meter.key()));
+        assert_eq!(cause.predicate, Some(PcurveInterval::Meter.erased()));
         // A HEALTHY net of the same shape licenses its span, so the
         // refusal above is the meter's, not the lane's.
         let ok_knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
@@ -18511,7 +18511,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(ProjectedRead::AzimuthPeriod.key()),
+                predicate: Some(ProjectedRead::AzimuthPeriod.erased()),
                 terminal_sliver: false,
             },
         };
@@ -18532,7 +18532,7 @@ mod tests {
         let cause = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(crate::SectionLimbRead::HullSupChart.key()),
+            predicate: Some(crate::SectionLimbRead::HullSupChart.erased()),
             terminal_sliver: false,
         };
         for margin in [cause.margin, geom_core::MarginDiag::INVALID] {
@@ -19244,7 +19244,7 @@ mod iso_family {
         let refusal = IsoFamilyRefusal::Undecided(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-8),
             band: Band::new(1e-9, 1e-6).expect("a band"),
-            predicate: Some(crate::pcurve_cache::ChartClass::RadialMoving.key()),
+            predicate: Some(crate::pcurve_cache::ChartClass::RadialMoving.erased()),
             terminal_sliver: false,
         });
         assert_eq!(
@@ -19467,7 +19467,7 @@ mod check_4_class_rows {
         let cause = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(crate::pcurve_cache::ChartClass::TorusAxial.key()),
+            predicate: Some(crate::pcurve_cache::ChartClass::TorusAxial.erased()),
             terminal_sliver: false,
         };
         let undecided = PcurveCertifyError::Escalated {

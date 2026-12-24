@@ -3381,7 +3381,7 @@ pub(super) fn section_unbuilt(
         // The cylinder pose's parallelism, the axes' own decision with
         // its lever a turn.
         Uncarried::Section(SectionError::Escalated(diag))
-            if diag.predicate == Some(geom_brep::CcDecision::Parallel.key()) =>
+            if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased()) =>
         {
             BooleanError::Escalated {
                 decision: BooleanDecision::CylinderAxes,
@@ -6333,7 +6333,7 @@ mod edge_foot_rows {
                 matches!(
                     heading(Vec3::new(1.0, lean, 0.0), p),
                     Err(FootRefusal::Heading(diag))
-                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.key())
+                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.erased())
                 ),
                 "{pl:?}: an in-band heading escalates"
             );
@@ -6426,7 +6426,7 @@ mod edge_foot_rows {
                 matches!(
                     &got,
                     Err(FootRefusal::Heading(diag))
-                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.key())
+                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.erased())
                 ),
                 "{pl:?}: in band at speed ¼: {got:?}"
             );
@@ -7257,7 +7257,7 @@ mod first_pair_rows {
 
     fn escalates_nearest(got: &Result<Option<(Slot, Slot)>, BooleanError>) -> bool {
         matches!(got, Err(BooleanError::Escalated { diag, .. })
-            if diag.predicate == Some(GermJoinRead::Nearest.key()))
+            if diag.predicate == Some(GermJoinRead::Nearest.erased()))
     }
 
     /// **A mutual pair's two entries must read one distance**
@@ -7892,7 +7892,7 @@ mod of_join_rows {
         Indeterminate {
             margin: MarginDiag::value(1.2e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::CertifyRead::EndpointEnd.key()),
+            predicate: Some(geom_brep::CertifyRead::EndpointEnd.erased()),
             terminal_sliver: false,
         }
     }

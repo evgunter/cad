@@ -82,7 +82,7 @@ const SHARED: &[&str] = &[
 
 /// Whether `predicate` is a decision of `D`.
 fn of<D: geom_core::decision::Decision>(predicate: &str) -> bool {
-    D::of_key(predicate).is_some()
+    D::of(predicate).is_some()
 }
 
 /// Whether `predicate` is one the crossing pipeline decides.
@@ -92,6 +92,6 @@ pub fn decided_by_crossing(predicate: &str) -> bool {
         || geom_brep::curve_face::decided_by_curve_face(predicate)
         // A crossing on a spline, re-read where it is stored: the
         // certificate decides it, on the pipeline's roots alone.
-        || predicate == geom_brep::StoredRootRead::SplineFaceOn.key()
-        || predicate == geom_brep::StoredRootRead::SplineCompositeBracket.key()
+        || predicate == geom_brep::StoredRootRead::SplineFaceOn.erased()
+        || predicate == geom_brep::StoredRootRead::SplineCompositeBracket.erased()
 }

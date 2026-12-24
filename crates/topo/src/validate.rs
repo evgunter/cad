@@ -15080,7 +15080,7 @@ mod tests {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-            predicate: Some(ContainRead::CurvedCarrier.key()),
+            predicate: Some(ContainRead::CurvedCarrier.erased()),
             terminal_sliver: false,
         };
         let face = FaceKey::default();
@@ -15282,7 +15282,7 @@ mod tests {
         let cause = Indeterminate {
             margin: geom_core::MarginDiag::INVALID,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeRead::MaterialSide.key()),
+            predicate: Some(geom_brep::WedgeRead::MaterialSide.erased()),
             terminal_sliver: false,
         };
         let rows = [
@@ -15344,7 +15344,7 @@ mod tests {
             Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band,
-                predicate: Some(geom_brep::ChartIncidence::Sphere.key()),
+                predicate: Some(geom_brep::ChartIncidence::Sphere.erased()),
                 terminal_sliver: false,
             },
         ));
@@ -15466,7 +15466,7 @@ mod tests {
                     Indeterminate {
                         margin: MarginDiag::value(5e-9),
                         band,
-                        predicate: Some(geom_brep::ChartIncidence::Sphere.key()),
+                        predicate: Some(geom_brep::ChartIncidence::Sphere.erased()),
                         terminal_sliver: false,
                     },
                 )),
@@ -15895,7 +15895,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(geom_brep::WedgeRead::Arm.key()),
+            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
             terminal_sliver: false,
         };
         let collapsed = CertifyError::ArmCollapsed {
@@ -17902,7 +17902,7 @@ mod tests {
         let refused = wedge_holds(n, a, b, d, band).expect_err("the readings disagree");
         assert_eq!(
             refused.predicate,
-            Some(AtRestRead::PinchCornerStraddle.key())
+            Some(AtRestRead::PinchCornerStraddle.erased())
         );
     }
 
@@ -19057,7 +19057,7 @@ mod tests {
                 _ => matches!(
                     verdict,
                     RingNestingVerdict::Undecided(ContainError::Escalated { diag: ref d, .. })
-                        if d.predicate == Some(geom::CarrierRead::Gap.key())
+                        if d.predicate == Some(geom::CarrierRead::Gap.erased())
                 ),
             };
             assert!(ok, "{name}: wrong verdict");
@@ -19169,7 +19169,7 @@ mod tests {
                 "in the spiric's band" => matches!(
                     verdict,
                     RingNestingVerdict::Undecided(ContainError::Escalated { diag: ref d, .. })
-                        if d.predicate == Some(ContainRead::SpiricOn.key())
+                        if d.predicate == Some(ContainRead::SpiricOn.erased())
                 ),
                 _ => matches!(
                     verdict,
@@ -20917,7 +20917,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(CensusRead::VertexVertex.key()),
+                predicate: Some(CensusRead::VertexVertex.erased()),
                 terminal_sliver: false,
             },
         };

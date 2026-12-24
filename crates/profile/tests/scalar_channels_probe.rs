@@ -117,7 +117,7 @@ fn probe_records_the_near_tangent_escalation() {
     let hit = samples
         .iter()
         .find(|s| {
-            s.predicate == profile::Gate::CarrierCirclesInternal.key()
+            s.predicate == profile::Gate::CarrierCirclesInternal.erased()
                 && s.outcome == SampleOutcome::Indeterminate
         })
         .expect("the in-band internal clearance must be recorded");

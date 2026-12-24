@@ -408,7 +408,7 @@ fn an_extruded_arcs_wall_mints_its_radius_under_the_conventions_row() {
         !radius_rows.is_empty()
             && radius_rows
                 .iter()
-                .all(|&p| p == geom::RadiusMint::Convention.key()),
+                .all(|&p| p == geom::RadiusMint::Convention.erased()),
         "the wall's radius is minted as a stated one: {radius_rows:?}"
     );
 }
@@ -687,7 +687,7 @@ fn error_paths_are_typed_and_leave_no_body() {
     .unwrap_err();
     assert!(
         matches!(err, ExtrudeError::ExtrusionEscalated { ref source }
-            if source.predicate == Some(sweep::ExtrusionRead::NormalComponent.key())),
+            if source.predicate == Some(sweep::ExtrusionRead::NormalComponent.erased())),
         "{err:?}"
     );
     // Oblique vector: definite normal + definite in-plane component.

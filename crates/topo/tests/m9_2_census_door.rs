@@ -204,7 +204,7 @@ fn plane_on_cylinder_tangency_mints_the_ruling_and_refuses_apart_or_crossing() {
             apart: true,
             predicate,
             ..
-        }) if predicate == geom_brep::SectionPoseRead::PlaneCylinderGap.key() => {}
+        }) if predicate == geom_brep::SectionPoseRead::PlaneCylinderGap.erased() => {}
         other => panic!("clearance must refuse apart: {other:?}"),
     }
     match tangent_locus(&plane_at(0.5), &cyl, metre_patch(), band()) {
@@ -212,7 +212,7 @@ fn plane_on_cylinder_tangency_mints_the_ruling_and_refuses_apart_or_crossing() {
             apart: false,
             predicate,
             ..
-        }) if predicate == geom_brep::SectionPoseRead::PlaneCylinderGap.key() => {}
+        }) if predicate == geom_brep::SectionPoseRead::PlaneCylinderGap.erased() => {}
         other => panic!("a crossing must refuse crossing: {other:?}"),
     }
     // An oblique axis is outside the closed-form lane, typed.
@@ -260,7 +260,7 @@ fn parallel_cylinders_mint_the_external_and_internal_generators() {
             apart: true,
             predicate,
             ..
-        }) if predicate == geom_brep::CcDecision::ParallelGap.key() => {}
+        }) if predicate == geom_brep::CcDecision::ParallelGap.erased() => {}
         other => panic!("{other:?}"),
     }
     match tangent_locus(&cyl_r(0.0, 1.0), &cyl_r(1.0, 1.0), metre_patch(), band()) {
@@ -268,7 +268,7 @@ fn parallel_cylinders_mint_the_external_and_internal_generators() {
             apart: false,
             predicate,
             ..
-        }) if predicate == geom_brep::LocusRead::InternalGap.key() => {}
+        }) if predicate == geom_brep::LocusRead::InternalGap.erased() => {}
         other => panic!("{other:?}"),
     }
     // Skew/crossing axes and unsupported kinds are typed.
@@ -412,7 +412,7 @@ fn r1_probe_plane_cylinder_gap_row_is_scale_covariant() {
         Err(TangentLocusError::Escalated(d)) => {
             assert_eq!(
                 d.predicate,
-                Some(geom_brep::SectionPoseRead::PlaneCylinderGap.key()),
+                Some(geom_brep::SectionPoseRead::PlaneCylinderGap.erased()),
                 "the gap row escalates"
             );
         }

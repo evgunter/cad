@@ -329,7 +329,7 @@ fn a_polygonal_ring_is_metered_edge_by_edge_clear_crossed_and_in_band() {
     };
     assert_eq!(
         source.predicate,
-        Some(sweep::blend::BlendDecision::RingClearance.key())
+        Some(sweep::blend::BlendDecision::RingClearance.erased())
     );
 }
 

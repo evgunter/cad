@@ -1646,7 +1646,7 @@ mod tests {
             source: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(ExtrusionRead::NormalComponent.key()),
+                predicate: Some(ExtrusionRead::NormalComponent.erased()),
                 terminal_sliver: false,
             },
         }

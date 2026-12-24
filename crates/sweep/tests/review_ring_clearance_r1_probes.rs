@@ -583,7 +583,7 @@ mod recorded {
                 .expect("carves");
                 let mut margins: Vec<f64> = k_stats::take_samples()
                     .iter()
-                    .filter(|s| s.predicate == sweep::blend::BlendDecision::RingClearance.key())
+                    .filter(|s| s.predicate == sweep::blend::BlendDecision::RingClearance.erased())
                     .map(|s| s.margin)
                     .collect();
                 margins.sort_by(f64::total_cmp);

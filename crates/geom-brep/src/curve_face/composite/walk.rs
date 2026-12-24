@@ -1304,7 +1304,7 @@ fn near_end<T: Decide>(
                 // from the end over which `f` reads within the band
                 // ([`near_run`]); an end read off is no meeting.
                 Err(CompositeRefusal::Unsettled(Unsettled::Meter { row }))
-                    if row == CompositeRead::BracketSide.key() =>
+                    if row == CompositeRead::BracketSide.erased() =>
                 {
                     // Reached, at any scalar, by a steep crossing within the
                     // band of the piece's end whose residual at the end
@@ -1324,7 +1324,7 @@ fn near_end<T: Decide>(
                 // end's own zero holds a change (a joined bracket is
                 // `closed`'s answer where they show one beside it).
                 Err(refusal @ CompositeRefusal::Unsettled(Unsettled::Meter { row }))
-                    if row == CompositeRead::BracketBand.key() =>
+                    if row == CompositeRead::BracketBand.erased() =>
                 {
                     return match decide(CompositeRead::RootOn, off(end).1, band) {
                         Ok(Sign::Positive | Sign::Negative) => Ok(Meeting::Past),

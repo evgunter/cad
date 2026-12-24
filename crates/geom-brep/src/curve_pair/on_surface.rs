@@ -2013,7 +2013,7 @@ mod tests {
             Err(FamilyRefusal::Escalated {
                 family: "parallel",
                 diag,
-            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::CircleFrame.key())),
+            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::CircleFrame.erased())),
             other => panic!(
                 "a parallel straddling the apex escalates: {:?}",
                 other.map(|c| c.carrier())
@@ -2163,7 +2163,7 @@ mod tests {
             Err(FamilyRefusal::Escalated {
                 family: "parallel",
                 diag,
-            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::ParallelRadius.key())),
+            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::ParallelRadius.erased())),
             _ => panic!(
                 "a lemon's parallel between the band's ends escalates: {}",
                 told(&open)

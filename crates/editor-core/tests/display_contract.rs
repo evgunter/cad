@@ -1797,7 +1797,7 @@ fn a_predicate_flip_names_its_signs_as_words() {
     let sign_words = as_strs(&sign_debug);
     assert_f6(
         &Diagnosis::PredicateFlip {
-            predicate: editor_core::names::NameRead::OnMemberEdge.key(),
+            predicate: editor_core::names::NameRead::OnMemberEdge.erased(),
             from: geom_core::predicate::Sign::Positive,
             to: geom_core::predicate::Sign::Negative,
         },
@@ -1819,7 +1819,7 @@ fn a_predicate_flip_names_its_signs_as_words() {
     // it, never by its name: tier 3's check 7, wordless on purpose
     // (`edit_refusal_recourse::WORDLESS` says why).
     let unnamed = Diagnosis::PredicateFlip {
-        predicate: topo::AtRestRead::VolumeExact.key(),
+        predicate: topo::AtRestRead::VolumeExact.erased(),
         from: geom_core::predicate::Sign::Zero,
         to: geom_core::predicate::Sign::Positive,
     }
@@ -2067,7 +2067,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
     let path = [
         (
             Diagnosis::PredicateFlip {
-                predicate: topo::SolidPointRead::OnPlane.key(),
+                predicate: topo::SolidPointRead::OnPlane.erased(),
                 from: Sign::Negative,
                 to: Sign::Positive,
             },
@@ -2113,7 +2113,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
     let up = [
         (
             upstream(UpstreamCause::PredicateFlip {
-                predicate: topo::SolidPointRead::OnPlane.key(),
+                predicate: topo::SolidPointRead::OnPlane.erased(),
                 at: RecipeNodeId::new(0, tagged(10)),
                 from: Sign::Negative,
                 to: Sign::Positive,
@@ -2751,7 +2751,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 source: geom_core::Indeterminate {
                     margin: geom_core::predicate::MarginDiag::INVALID,
                     band: geom_core::Band::new(1e-9, 1e-6).expect("a valid band"),
-                    predicate: Some(editor_core::names::NameRead::OnMemberEdge.key()),
+                    predicate: Some(editor_core::names::NameRead::OnMemberEdge.erased()),
                     terminal_sliver: false,
                 },
             },

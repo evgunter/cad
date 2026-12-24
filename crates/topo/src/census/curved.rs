@@ -1656,7 +1656,7 @@ mod tests {
                 && matches!(
                     errors.as_slice(),
                     [ValidationError::CensusEscalated { cause }]
-                        if cause.predicate == Some(geom_brep::EdgePairPose::CoplanarSubSide.key())
+                        if cause.predicate == Some(geom_brep::EdgePairPose::CoplanarSubSide.erased())
                 ),
             "the triple contact escalates: {errors:?}"
         );

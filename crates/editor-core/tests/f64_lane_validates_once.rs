@@ -123,7 +123,7 @@ fn a_margin_definite_at_f64_and_indeterminate_at_interval_escalates_at_interval(
         served
             .verdicts
             .iter()
-            .any(|v| v.predicate == profile::Gate::PathJunctionTurn.key()),
+            .any(|v| v.predicate == profile::Gate::PathJunctionTurn.erased()),
         "the first pass decided the junction at f64"
     );
     assert!(

@@ -412,7 +412,7 @@ mod rows {
                 "plane touching",
                 plane(c + k, k),
                 Some(Some(
-                    crate::intersect::SectionPoseRead::PlaneSphereGap.key(),
+                    crate::intersect::SectionPoseRead::PlaneSphereGap.erased(),
                 )),
             ),
             ("plane clear", plane(c + k * 1.5, k), None),
@@ -421,14 +421,14 @@ mod rows {
                 "sphere touching outside",
                 sphere(c + k * 1.5, 0.5),
                 Some(Some(
-                    crate::intersect::SectionPoseRead::SpheresExternal.key(),
+                    crate::intersect::SectionPoseRead::SpheresExternal.erased(),
                 )),
             ),
             (
                 "sphere touching inside",
                 sphere(c + k * 0.5, 0.5),
                 Some(Some(
-                    crate::intersect::SectionPoseRead::SpheresInternal.key(),
+                    crate::intersect::SectionPoseRead::SpheresInternal.erased(),
                 )),
             ),
             ("sphere clear", sphere(c + k * 3.0, 0.5), None),
@@ -539,7 +539,7 @@ mod rows {
         assert!(matches!(line.carrier, ClassCarrier::Unminted(_)));
         assert_eq!(
             tangent_row(&s),
-            Some(crate::intersect::SectionPoseRead::PlaneCylinderGap.key())
+            Some(crate::intersect::SectionPoseRead::PlaneCylinderGap.erased())
         );
         assert!(matches!(
             read(&tilted, &wall(), None),
@@ -600,7 +600,7 @@ mod rows {
             Err(SectionError::Escalated(diag)) => {
                 assert_eq!(
                     diag.predicate,
-                    Some(crate::intersect::SectionPoseRead::PlaneCylinderParallel.key())
+                    Some(crate::intersect::SectionPoseRead::PlaneCylinderParallel.erased())
                 );
             }
             other => panic!("the tilt reads in band across the region: {other:?}"),

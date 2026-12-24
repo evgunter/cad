@@ -2191,7 +2191,7 @@ mod axis_rows {
         assert_eq!(answer, "off", "off by its end gap at f64");
         assert!(
             !record.iter().any(
-                |(p, _)| *p == crate::chart_singularity::ChartSingularityRead::OnBoundary.key()
+                |(p, _)| *p == crate::chart_singularity::ChartSingularityRead::OnBoundary.erased()
             ),
             "no distance read at f64: {record:?}"
         );

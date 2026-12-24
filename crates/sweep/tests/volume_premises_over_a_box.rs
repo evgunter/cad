@@ -420,7 +420,7 @@ fn false_premise<T: CertifiedPolicy + CertifiedBounds>(
     let c = T::from_f64;
     match named {
         // The wall's radius is not its rims'.
-        n if n == geom_brep::RimRead::Fit.key() => restated(
+        n if n == geom_brep::RimRead::Fit.erased() => restated(
             seamless_drum::<T>(R, 1.0, tol),
             &[
                 (Some(Stored::Surface), R, r + c(OFF)),
@@ -429,7 +429,7 @@ fn false_premise<T: CertifiedPolicy + CertifiedBounds>(
             ],
         ),
         // Both rims' centres stand off the wall's axis.
-        n if n == geom_brep::CylinderFaceRead::CircleOffAxis.key() => restated(
+        n if n == geom_brep::CylinderFaceRead::CircleOffAxis.erased() => restated(
             placed_drum::<T>(tol),
             &[
                 (Some(Stored::Curve), 7.0, c(7.0 + OFF)),
@@ -438,7 +438,7 @@ fn false_premise<T: CertifiedPolicy + CertifiedBounds>(
             ],
         ),
         // One ruling stands outside the wall.
-        n if n == geom_brep::MeridianRead::OnSurface.key() => restated(
+        n if n == geom_brep::MeridianRead::OnSurface.erased() => restated(
             ruled_cylinder::<T>(tol),
             &[(Some(Stored::Curve), -R, c(-R - OFF))],
         ),

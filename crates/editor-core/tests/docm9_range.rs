@@ -385,7 +385,7 @@ fn a_boundary_past_undecided_ground_is_proven_different() {
     assert!(
         named
             .iter()
-            .any(|(p, from, to)| *p == profile::Gate::PathJunctionTurn.key()
+            .any(|(p, from, to)| *p == profile::Gate::PathJunctionTurn.erased()
                 && *from == geom_core::Sign::Positive
                 && *to == geom_core::Sign::Negative),
         "the flip was not named: {named:?}"
@@ -466,7 +466,7 @@ fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
     assert!(
         named
             .iter()
-            .any(|(p, from, to)| *p == profile::Gate::SegmentGap.key()
+            .any(|(p, from, to)| *p == profile::Gate::SegmentGap.erased()
                 && *from == geom_core::Sign::Negative
                 && *to != geom_core::Sign::Negative),
         "the gap's flip was not named: {named:?}"

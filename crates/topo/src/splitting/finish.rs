@@ -3511,7 +3511,7 @@ mod smooth_arm_rows {
                     (escalation.rung(), escalation.diag().predicate),
                     (
                         geom_brep::WedgeRung::Sign,
-                        Some(geom_brep::WedgeRead::Sign.key())
+                        Some(geom_brep::WedgeRead::Sign.erased())
                     ),
                     "the corner's sign, read along an edge square to its crease"
                 );
@@ -3955,7 +3955,7 @@ mod whole_body_side_rows {
         };
         assert_eq!(
             diag.predicate,
-            Some(crate::splitting::finish::SplitFinishRead::EdgeSide.key()),
+            Some(crate::splitting::finish::SplitFinishRead::EdgeSide.erased()),
             "{diag:?}"
         );
         let tilted = plane(Vec3::new(0.0, 1.0, 0.1), in_band, tol);

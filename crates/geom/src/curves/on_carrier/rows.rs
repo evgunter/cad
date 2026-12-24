@@ -339,7 +339,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
         !rec.recorded()
             .escalations
             .iter()
-            .any(|e| e.predicate() == FootRead::Nearer.key()),
+            .any(|e| e.predicate() == FootRead::Nearer.erased()),
         "the polish's tie-break is a heuristic's and stays out of the log"
     );
     for r in [0.05, 1e-3] {
@@ -459,7 +459,7 @@ fn a_seed_no_search_admitted_certifies_no_parameter() {
     );
     let got = foot.on_carrier(band());
     assert!(
-        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some(CarrierRead::Unadmitted.key())),
+        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some(CarrierRead::Unadmitted.erased())),
         "{got:?}"
     );
 }

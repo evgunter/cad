@@ -301,7 +301,7 @@ fn a_right_angled_cone_refuses_the_axis_normal_division() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneConeCos.key())
+        Some(geom_brep::SectionPoseRead::PlaneConeCos.erased())
     );
 }
 
@@ -326,7 +326,7 @@ fn a_closed_cone_refuses_the_apex_lane_division() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneConeSin.key())
+        Some(geom_brep::SectionPoseRead::PlaneConeSin.erased())
     );
     // A cone well inside its convention keeps its lanes.
     assert!(matches!(
@@ -350,7 +350,7 @@ fn the_pose_is_read_over_the_callers_reach() {
     let far = route_pose(&cone, &c, &at_apex(30.0), band());
     assert!(near.implemented, "within the band over a unit reach");
     assert!(
-        matches!(far, Err(SectionError::Escalated(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::ConeCylinderParallel.key())),
+        matches!(far, Err(SectionError::Escalated(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::ConeCylinderParallel.erased())),
         "in the band over a reach of thirty: {far:?}"
     );
 }

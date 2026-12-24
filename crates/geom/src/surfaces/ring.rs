@@ -467,7 +467,7 @@ mod tests {
         );
         assert_eq!(
             verdict.expect_err("undecided").predicate,
-            Some(RingConvention::Ring.key())
+            Some(RingConvention::Ring.erased())
         );
         let (half, _, verdict) = read(2.0, f64::NAN);
         assert_eq!(half, "tube", "NaN");

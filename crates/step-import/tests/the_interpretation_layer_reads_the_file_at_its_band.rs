@@ -580,7 +580,7 @@ fn a_torus_the_files_band_does_not_read_a_ring_refuses_at_its_record() {
     let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
     let at = rows
         .iter()
-        .position(|&row| row == geom::RadiusMint::TorusTube.key())
+        .position(|&row| row == geom::RadiusMint::TorusTube.erased())
         .expect("the tube is decided");
     assert_eq!(
         rows.get(at + 1),

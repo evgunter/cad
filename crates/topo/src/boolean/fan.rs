@@ -791,7 +791,7 @@ mod rows {
                         DeclarationRead::Moot,
                     ),
                 diag,
-            }) if diag.predicate == Some(FanRead::Parallel.key()) => *diag,
+            }) if diag.predicate == Some(FanRead::Parallel.erased()) => *diag,
             other => panic!("unglued planes refuse on the tilt: {other:?}"),
         };
         let zero = 0.1 * b.zero();

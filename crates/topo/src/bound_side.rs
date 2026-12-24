@@ -750,7 +750,7 @@ impl<T: geom_core::Real> ReadFault<T> {
             Self::Charge(Classified { margin, band }) => Indeterminate {
                 margin,
                 band,
-                predicate: Some(BoundSideRead::SectorSideCurved.key()),
+                predicate: Some(BoundSideRead::SectorSideCurved.erased()),
                 terminal_sliver: false,
             },
         }
@@ -974,7 +974,7 @@ pub(crate) fn read<T: Decide>(
                 face,
                 rd,
                 by: TiedBy::Charge,
-                predicate: BoundSideRead::SectorSideCurved.key(),
+                predicate: BoundSideRead::SectorSideCurved.erased(),
                 decided: cleared,
             })),
             Some(refused) => Err(BoundSideFault::Charge(refused)),
@@ -1075,7 +1075,7 @@ impl<T: Decide> Tie<T> {
                     face,
                     rd,
                     by: TiedBy::Band,
-                    predicate: geom_brep::EntersRead::EntersArm.key(),
+                    predicate: geom_brep::EntersRead::EntersArm.erased(),
                     decided: Decided {
                         sign: Sign::Zero,
                         margin: escalation.diag().margin,
@@ -1316,7 +1316,7 @@ impl<T: Decide> Tie<T> {
             return Err(ReadFault::Unwitnessed(Indeterminate {
                 margin: geom_core::MarginDiag::INVALID,
                 band: rd.band,
-                predicate: Some(BoundSideRead::Unwitnessed.key()),
+                predicate: Some(BoundSideRead::Unwitnessed.erased()),
                 terminal_sliver: false,
             }));
         };
@@ -2493,7 +2493,7 @@ mod tests {
                         Err(ReadFault::Witness(Indeterminate {
                             predicate: Some(read),
                             ..
-                        })) if read == BoundSideRead::WitnessSide.key()),
+                        })) if read == BoundSideRead::WitnessSide.erased()),
                     "{what}: a witness against its parting refuses"
                 );
                 let (cylinder, p, arc) = arc_into_a_cylinder(shift, 0.9);

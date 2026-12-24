@@ -208,7 +208,7 @@ fn an_in_band_carrier_disagreement_escalates_naming_the_row() {
         Err(ChartRegionError::Escalated(diag)) => {
             assert_eq!(
                 diag.predicate,
-                Some(topo::ChartRegionRead::CarrierTilt.key()),
+                Some(topo::ChartRegionRead::CarrierTilt.erased()),
                 "the escalation names the row that could not decide: {diag:?}"
             );
         }

@@ -871,7 +871,7 @@ fn a_flat_cone_thinner_than_the_contact_reader_reads_is_refused_at_interval_turn
     match flat_cone::<Interval>(25.0, Some(FLAT_CONE_TURNS[0])) {
         Err(sweep::RevolveError::SliverJoin { escalation, .. }) => assert_eq!(
             escalation.diag().predicate,
-            Some(geom_brep::ContactRead::Touch.key()),
+            Some(geom_brep::ContactRead::Touch.erased()),
             "refused under the contact reader's touch"
         ),
         Err(other) => panic!(
@@ -8658,7 +8658,7 @@ fn the_apex_window(refused: &SplitConeRefusal) -> bool {
                 ..
             }),
             ..
-        })) if *read == topo::ApexSectorRead::Window.key())
+        })) if *read == topo::ApexSectorRead::Window.erased())
 }
 
 /// **A cone cut through its apex past a graze is embedded where its
@@ -8961,7 +8961,7 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
                         ..
                     },
                     ..
-                }) if *read == topo::ApexSectorRead::Window.key());
+                }) if *read == topo::ApexSectorRead::Window.erased());
             if !at_the_apex_window {
                 failed.push(format!(
                     "the {alpha}° cone, {op}, at Interval: {:?}",

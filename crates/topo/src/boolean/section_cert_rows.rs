@@ -1042,7 +1042,7 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
             "{label}: tangent at {:?}",
             t.at
         );
-        let d = if name == geom_brep::SectionPoseRead::SpheresExternal.key() {
+        let d = if name == geom_brep::SectionPoseRead::SpheresExternal.erased() {
             d - push
         } else {
             d + push
@@ -3647,7 +3647,7 @@ fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
         };
         let got = classify(&unit_cone(), &turned);
         assert!(
-            matches!(got, Section::Tangent(read) if read == SectionCertRead::ConePairAxes.key()),
+            matches!(got, Section::Tangent(read) if read == SectionCertRead::ConePairAxes.erased()),
             "tilt {t:e}: {got:?}"
         );
     }

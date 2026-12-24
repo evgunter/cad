@@ -106,7 +106,7 @@ fn r1_arcs_ending_past_a_pole_across_the_whole_band() {
         matches!(
             &indeterminate,
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(geom_brep::MeridianRead::Pole.key())
+                if cause.predicate == Some(geom_brep::MeridianRead::Pole.erased())
         ),
         "an indeterminate membership margin escalates under the pole's name: \
          {indeterminate:?}"
@@ -160,7 +160,7 @@ fn r1_the_multi_wrap_span_splits_the_two_doors() {
             r,
             Err(PropsError::SpanUncertified {
                 what
-            }) if *what == geom_brep::MeridianRead::SpanWinding.key())
+            }) if *what == geom_brep::MeridianRead::SpanWinding.erased())
     };
     let shape = require_iso_rectangle(&sphere(), &pair, band());
     let fc = curved_face(&sphere(), &pair, geom_brep::FaceSense::ALONG, band()).map(|_| ());
@@ -172,7 +172,7 @@ fn r1_the_multi_wrap_span_splits_the_two_doors() {
             fc,
             Err(PropsError::SphereLoop {
                 what
-            }) if what == geom_brep::SphereFaceRead::ArcSpanWinding.key()),
+            }) if what == geom_brep::SphereFaceRead::ArcSpanWinding.erased()),
         "the flux lane: {fc:?}"
     );
     assert!(winding(&branch), "the branch door: {branch:?}");

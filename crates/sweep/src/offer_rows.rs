@@ -356,7 +356,7 @@ fn a_brick_grazing_a_tube_in_band_escalates_at_the_glue_door() {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::SectionPoseRead::PlaneCylinderGap.key()),
+            Some(geom_brep::SectionPoseRead::PlaneCylinderGap.erased()),
             "op {k}: {err:?}"
         );
         assert_eq!(

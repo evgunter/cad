@@ -210,7 +210,7 @@ fn a_far_cone_sections_arc_off_its_cone_reads_the_distance() {
                     against_moved_cone(delta, k),
                     Some(Err(PropsError::OffSurface {
                         what
-                    })) if what == geom_brep::ConeFaceRead::EllipseOnCone.key()),
+                    })) if what == geom_brep::ConeFaceRead::EllipseOnCone.erased()),
                 "δ = {delta:e}: {k} ε off is not off the cone: {:?}",
                 against_moved_cone(delta, k)
             );

@@ -502,7 +502,7 @@ mod straddle_rows {
         assert!(
             matches!(
                 passes(&through, &geom::Ray::new(q, geom::stated_direction(d)), at, band),
-                Passes::Inside(_, Err(diag)) if diag.predicate == Some(geom::CarrierRead::Straddle.key())
+                Passes::Inside(_, Err(diag)) if diag.predicate == Some(geom::CarrierRead::Straddle.erased())
             ),
             "an arc through the vertex"
         );

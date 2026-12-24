@@ -1610,7 +1610,7 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
         let family = in_id_order(flips.flips_on_nodes(path))
             .into_iter()
             .find(|(_, f)| {
-                <crate::names::NameRead as geom_core::decision::Decision>::of_key(f.predicate)
+                <crate::names::NameRead as geom_core::decision::Decision>::of(f.predicate)
                     .is_some_and(crate::names::NameRead::discriminates)
             });
         let flip = |f: VerdictFlip| Diagnosis::PredicateFlip {

@@ -402,7 +402,7 @@ fn the_hairline_lens_at_interval_consumes_the_recorded_pick() {
             };
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::CarrierCirclesInternal.key()),
+                Some(profile::Gate::CarrierCirclesInternal.erased()),
                 "the other pocket's joint is an arc/arc clearance the enclosure lane cannot \
                  certify at this eps; another predicate here is a different finding: \
                  {refused:?}"
@@ -747,7 +747,7 @@ fn a_center_arc_whose_centre_leaves_its_bisector_refuses_at_the_guided_replay() 
         ReplayErrorKind::Path(PathError::Escalated { source, .. }) => {
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::PathArcCenterEquidistant.key())
+                Some(profile::Gate::PathArcCenterEquidistant.erased())
             );
         }
         other => panic!("expected the Center door's equidistance gate, got {other:?}"),

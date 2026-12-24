@@ -2859,7 +2859,7 @@ pub(in crate::boolean) mod tests {
         else {
             panic!("an in-band point off the wall escalates: {refusal:?}");
         };
-        assert_eq!(diag.predicate, Some(ContainRead::CurvedCarrier.key()));
+        assert_eq!(diag.predicate, Some(ContainRead::CurvedCarrier.erased()));
         assert_eq!(
             decision,
             Some(crate::boolean::ContainDecision::Carrier),

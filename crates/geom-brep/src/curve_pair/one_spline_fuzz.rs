@@ -352,7 +352,7 @@ impl Pair {
                 predicate.is_none() || self.class() != Class::Clear,
                 "{label}: spans clear of each other refused on {predicate:?}"
             );
-            let by_net = predicate == Some(PairWalkRead::OneSpline.key());
+            let by_net = predicate == Some(PairWalkRead::OneSpline.erased());
             assert!(by_net || !between, "{label}: refused on {predicate:?}");
             let gap = hi > lo && self.lift == 5e-9;
             assert!(!by_net || gap, "{label}: refused by the nets");

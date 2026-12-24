@@ -363,7 +363,7 @@ fn diagonal_chord_split_refuses_typed_not_silent() {
                     source,
                     geom_brep::PropsError::OffSurface {
                         what
-                    } if what == geom_brep::MeridianRead::OnSurface.key()),
+                    } if what == geom_brep::MeridianRead::OnSurface.erased()),
                 "expected OffSurface, got {source:?}"
             );
         }

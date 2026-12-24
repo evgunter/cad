@@ -419,7 +419,7 @@ fn the_lane_log_opens_with_the_pre_pass<T: editor_core::test_support::AnyEvaluat
     );
     assert!(
         op.iter()
-            .any(|v| v.predicate == profile::Gate::VertexSeparation.key()),
+            .any(|v| v.predicate == profile::Gate::VertexSeparation.erased()),
         "{}: and its own validation",
         T::NAME
     );

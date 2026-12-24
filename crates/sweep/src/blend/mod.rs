@@ -662,7 +662,7 @@ impl BlendDecision {
     fn sized_on(self, arm: &RefusedArm<'_>) -> Option<(&'static str, SizedPass)> {
         match (self, arm) {
             (Self::MaterialSide, RefusedArm::Undecided(source))
-                if source.predicate == Some(geom_brep::WedgeRead::PairingWedge.key()) =>
+                if source.predicate == Some(geom_brep::WedgeRead::PairingWedge.erased()) =>
             {
                 Some(("wedge opening", SizedPass::Positive))
             }
@@ -3785,7 +3785,7 @@ mod recourse_tests {
                 face: FaceKey::default(),
                 chain,
                 margin: ClassifiedMargin {
-                    predicate: crate::blend::BlendDecision::RingClearance.key(),
+                    predicate: crate::blend::BlendDecision::RingClearance.erased(),
                     reading: MarginDiag::value(-1e-3),
                     band: Band::new(1e-9, 1e-6).expect("a band"),
                     sign: Sign::Negative,
@@ -3808,7 +3808,7 @@ mod recourse_tests {
                 face: FaceKey::default(),
                 chain: Convexity::Convex,
                 margin: ClassifiedMargin {
-                    predicate: crate::blend::BlendDecision::RingClearance.key(),
+                    predicate: crate::blend::BlendDecision::RingClearance.erased(),
                     reading: MarginDiag::value(-1e-3),
                     band: Band::new(1e-9, 1e-6).expect("a band"),
                     sign: Sign::Negative,
@@ -3914,7 +3914,7 @@ mod recourse_tests {
                 ..
             } => assert_eq!(
                 source.predicate,
-                Some(crate::blend::BlendDecision::CarrierFrame.key())
+                Some(crate::blend::BlendDecision::CarrierFrame.erased())
             ),
             other => panic!("an in-band seam escalates the carrier frame: {other:?}"),
         }

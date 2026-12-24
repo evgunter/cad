@@ -1149,7 +1149,7 @@ fn a_planted_flip_refuses_flip_crossing_and_names_what_flipped() {
     assert!(
         named
             .iter()
-            .any(|(p, w, l)| *p == profile::Gate::PathJunctionTurn.key()
+            .any(|(p, w, l)| *p == profile::Gate::PathJunctionTurn.erased()
                 && *w == geom_core::Sign::Positive
                 && *l == geom_core::Sign::Negative),
         "the flip was not named: {named:?}"
@@ -1526,7 +1526,7 @@ fn a_sliver_wrapped_in_the_ops_own_error_is_priced_sliver_terminal_not_budget() 
     assert!(
         slivers
             .iter()
-            .all(|p| *p == sweep::ExtrusionRead::NormalComponent.key()),
+            .all(|p| *p == sweep::ExtrusionRead::NormalComponent.erased()),
         "every sliver here is the extrude's normal component: {slivers:?}"
     );
     let sliver_mass = v

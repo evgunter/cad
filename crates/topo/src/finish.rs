@@ -2931,7 +2931,7 @@ pub(crate) mod standing_tests {
             cause: TieRefused::InBand(Indeterminate {
                 margin: MarginDiag::value(margin),
                 band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-                predicate: Some(crate::tied_vertex::TiedVertexRead::Parting.key()),
+                predicate: Some(crate::tied_vertex::TiedVertexRead::Parting.erased()),
                 terminal_sliver: false,
             }),
         }

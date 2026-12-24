@@ -258,7 +258,7 @@ fn certify_poison_meter_escalates_invalid_at_the_meter() {
         Err(CertifyError::Escalated { cause, .. }) => {
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::CertifyRead::NurbsSpanMeter.key()),
+                Some(geom_brep::CertifyRead::NurbsSpanMeter.erased()),
                 "{cause:?}"
             );
             assert!(cause.margin.is_invalid(), "{cause:?}");
@@ -311,7 +311,7 @@ fn iso_lane_poison_meter_escalates_invalid_end_to_end() {
         }) => {
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::PcurveInterval::Meter.key()),
+                Some(geom_brep::PcurveInterval::Meter.erased()),
                 "{cause:?}"
             );
             assert!(cause.margin.is_invalid(), "{cause:?}");
@@ -373,7 +373,7 @@ fn fitted_lane_poison_meter_escalates_invalid_end_to_end() {
         }) => {
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::PcurveInterval::Meter.key()),
+                Some(geom_brep::PcurveInterval::Meter.erased()),
                 "{cause:?}"
             );
             assert!(cause.margin.is_invalid(), "{cause:?}");

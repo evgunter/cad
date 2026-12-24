@@ -471,7 +471,7 @@ fn an_uncovered_spline_touching_a_wall_escalates() {
             assert_eq!(e, edge, "located at the spline");
             assert_eq!(
                 diag.predicate,
-                Some(geom_brep::CompositeRead::PastTheBand.key()),
+                Some(geom_brep::CompositeRead::PastTheBand.erased()),
                 "the composite's reading escalates"
             );
         }
@@ -1166,7 +1166,7 @@ fn an_edge_parallel_to_a_spline_faces_boundary_refuses_at_a_dual() {
         matches!(
             &family,
             Err(BooleanError::Escalated { diag, .. })
-                if diag.predicate == Some(geom_brep::LiftRead::Slope.key())
+                if diag.predicate == Some(geom_brep::LiftRead::Slope.erased())
         ),
         "{family:?}"
     );

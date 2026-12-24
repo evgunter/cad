@@ -3286,7 +3286,7 @@ fn motion() -> Vec<(String, NodeErrorKind)> {
                 source: Indeterminate {
                     margin: MarginDiag::value(5.0e-9),
                     band,
-                    predicate: Some(geom_core::RigidCheck::Col01Orth.key()),
+                    predicate: Some(geom_core::RigidCheck::Col01Orth.erased()),
                     terminal_sliver: false,
                 },
             },
@@ -3324,7 +3324,7 @@ fn certify_refusals() -> Vec<(&'static str, geom_brep::CertifyError, &'static st
         cause: Indeterminate {
             margin,
             band,
-            predicate: Some(geom_brep::WedgeRead::Wedge.key()),
+            predicate: Some(geom_brep::WedgeRead::Wedge.erased()),
             terminal_sliver: false,
         },
     };

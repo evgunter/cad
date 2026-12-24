@@ -327,7 +327,7 @@ fn the_parabola_and_hyperbola_refuse_naming_their_conic() {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::SectionPoseRead::PlaneConeType.key()),
+            Some(geom_brep::SectionPoseRead::PlaneConeType.erased()),
             "{k}ε"
         );
     }

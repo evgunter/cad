@@ -145,12 +145,12 @@ fn decide_3_no_predicate_loses_a_decision() {
                 // Lowest terms (`sym/lowterms`) takes the five left on
                 // each slot, on both sides (`[103, 5] -> [108, 0]`).
                 ("r2_link", p)
-                    if p == geom_brep::CertifyRead::OnSurface1.key()
-                        || p == geom_brep::CertifyRead::OnSurface2.key() =>
+                    if p == geom_brep::CertifyRead::OnSurface1.erased()
+                        || p == geom_brep::CertifyRead::OnSurface2.erased() =>
                 {
                     Some(([108, 0], [108, 0]))
                 }
-                ("r2_link", p) if p == geom_brep::CertifyRead::MappedSource.key() => {
+                ("r2_link", p) if p == geom_brep::CertifyRead::MappedSource.erased() => {
                     Some(([180, 0], [180, 0]))
                 }
                 // **The bracket's fillet margins**: every one of its
@@ -161,10 +161,10 @@ fn decide_3_no_predicate_loses_a_decision() {
                 // by, and the normal form is in lowest terms. The trade
                 // `work/sym/the-canonical-root-trades-one-of-the-brackets-wall-margins.md`
                 // measured is not on this tree (its dated note).
-                ("r2_filleted_bracket", p) if p == geom_brep::CertifyRead::MappedSource.key() => {
+                ("r2_filleted_bracket", p) if p == geom_brep::CertifyRead::MappedSource.erased() => {
                     Some(([333, 0], [333, 0]))
                 }
-                ("r2_filleted_bracket", p) if p == geom_brep::CertifyRead::OnSurface1.key() => {
+                ("r2_filleted_bracket", p) if p == geom_brep::CertifyRead::OnSurface1.erased() => {
                     Some(([243, 0], [243, 0]))
                 }
                 _ => None,
@@ -251,7 +251,7 @@ fn decide_3_the_links_carrier_on_surface_2_rendered() {
             crate::m10_8_arc_family_interval::replay(&doc, &nominal_box(&analyzed), rules, tol);
         let mut shown = 0;
         for s in &shapes {
-            if s.predicate != geom_brep::CertifyRead::OnSurface2.key()
+            if s.predicate != geom_brep::CertifyRead::OnSurface2.erased()
                 || !matches!(
                     s.outcome,
                     ShapeOutcome::NumericZero | ShapeOutcome::Indeterminate

@@ -346,7 +346,7 @@ fn the_pinch_lists_no_node_and_refuses_to_carry() {
         assert_eq!(listed(&section).len(), 2, "{label}: two lobes");
         assert_eq!(
             section.tangency().map(|z| z.decision.name()),
-            Some(geom_brep::CcDecision::CrossingNest.key()),
+            Some(geom_brep::CcDecision::CrossingNest.erased()),
             "{label}"
         );
         let got = section.carry(Some(SsiLane::marched()), band());
@@ -376,7 +376,7 @@ fn walls_touching_outside_are_one_point() {
     on_both(c.witness.expect("its point"), &a, &b, "the touch");
     assert_eq!(
         section.tangency().map(|z| z.decision.name()),
-        Some(geom_brep::CcDecision::CrossingGap.key())
+        Some(geom_brep::CcDecision::CrossingGap.erased())
     );
 }
 
@@ -1137,7 +1137,7 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
     let between = node.point + (node.lines[0] + node.lines[1]).normalize() * 1.3e-4;
     assert_eq!(
         escalates_on(between),
-        Some(geom_brep::SectionSiteRead::SiteInSpan.key()),
+        Some(geom_brep::SectionSiteRead::SiteInSpan.erased()),
         "near a node, on two of its arcs: {:?}",
         tight_carried.site(between, tight)
     );
@@ -1145,7 +1145,7 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
     let near = node.point + node.lines[0] * 1.05e-4;
     assert_eq!(
         escalates_on(near),
-        Some(geom_brep::SectionSiteRead::SiteAtNode.key()),
+        Some(geom_brep::SectionSiteRead::SiteAtNode.erased()),
         "in band of the node: {:?}",
         tight_carried.site(near, tight)
     );

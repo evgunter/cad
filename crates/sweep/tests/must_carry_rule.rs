@@ -289,7 +289,7 @@ fn is_bore_circle(r_bore: f64) -> impl Fn(&Curve3<f64>) -> bool {
 fn assert_in_band_payload(source: geom_core::Indeterminate) {
     assert_eq!(
         source.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.key()),
+        Some(geom_brep::WedgeRead::SecondOrder.erased()),
         "the escalation must name the must-carry rule's one metered predicate"
     );
     let b = band();
@@ -677,7 +677,7 @@ fn the_rule_answers_one_pair_the_same_way_in_both_surface_orders() {
                 );
                 assert_eq!(
                     escalation.diag().predicate,
-                    Some(geom_brep::WedgeRead::Wedge.key()),
+                    Some(geom_brep::WedgeRead::Wedge.erased()),
                     "{order}: the sliver is the first-order wedge's escalation"
                 );
             }
@@ -734,7 +734,7 @@ fn a_tangency_over_a_collapsed_arm_escalates_at_the_arm_in_both_orders() {
             let source = escalation.diag();
             assert_eq!(
                 source.predicate,
-                Some(geom_brep::WedgeRead::Arm.key()),
+                Some(geom_brep::WedgeRead::Arm.erased()),
                 "{order}, extent {extent:e}: the escalation is the first-order arm's"
             );
             assert_eq!(
@@ -825,7 +825,7 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
     let count = |samples: Vec<geom_core::k_stats::MarginSample>| {
         samples
             .iter()
-            .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
+            .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.erased())
             .count()
     };
 
@@ -948,7 +948,7 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
             (
                 after
                     .iter()
-                    .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
+                    .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.erased())
                     .count(),
                 after.len()
             ),
@@ -1002,7 +1002,7 @@ fn a_filleted_block_spends_the_rules_stations_once_per_smooth_strut() {
     .body;
     let metered = k_stats::take_samples()
         .iter()
-        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
+        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.erased())
         .count();
     assert_eq!(
         intrinsic_edges(&body),

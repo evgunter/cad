@@ -1262,7 +1262,7 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
     for (k, refusal) in [
         (-0.05, None),
         (0.05, None),
-        (0.2, Some(geom_brep::BoundaryRead::SideCoincidence.key())),
+        (0.2, Some(geom_brep::BoundaryRead::SideCoincidence.erased())),
         (-0.1, None),
     ] {
         let dz = k * eps;

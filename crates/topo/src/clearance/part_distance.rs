@@ -3563,7 +3563,7 @@ pub(super) fn ask(
                 Whole::Found => continue,
                 Whole::WithinBand(length) => {
                     return Some(EngineRefusal::Sliver {
-                        predicate: ClearanceRead::SelfGap.key(),
+                        predicate: ClearanceRead::SelfGap.erased(),
                         a: x.face,
                         b: y.face,
                         near: Some(Box::new(NearPart {
@@ -3592,7 +3592,7 @@ pub(super) fn ask(
                 Read::Clear => {}
                 Read::InBand(length) => {
                     return Some(EngineRefusal::Sliver {
-                        predicate: ClearanceRead::SelfGap.key(),
+                        predicate: ClearanceRead::SelfGap.erased(),
                         a: x.face,
                         b: y.face,
                         near: Some(Box::new(NearPart {
@@ -3605,7 +3605,7 @@ pub(super) fn ask(
                 }
                 Read::Undecided(RunStop::Cuts, separation) => {
                     return Some(EngineRefusal::BracketBudget {
-                        predicate: ClearanceRead::SelfGap.key(),
+                        predicate: ClearanceRead::SelfGap.erased(),
                         a: x.face,
                         b: y.face,
                         max_bracket_pairs: RUN_CUTS as usize,
@@ -3627,7 +3627,7 @@ pub(super) fn ask(
                 }
                 Read::AtBand(separation) => {
                     return Some(EngineRefusal::BandGap {
-                        predicate: ClearanceRead::SelfGap.key(),
+                        predicate: ClearanceRead::SelfGap.erased(),
                         a: x.face,
                         b: y.face,
                         separation,

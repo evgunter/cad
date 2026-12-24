@@ -59,7 +59,7 @@ fn sliver_radius_is_typed() {
         RevolveError::SliverRadius { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(geom::RadiusMint::RevolveVertex.key())
+                Some(geom::RadiusMint::RevolveVertex.erased())
             );
             assert_eq!(
                 source.band,
@@ -167,7 +167,7 @@ fn child_a_wall_parallel_to_the_axis_from_a_pinned_vertex() {
             }) => {
                 assert_eq!(
                     source.predicate,
-                    Some(geom::RadiusMint::RevolveVertex.key())
+                    Some(geom::RadiusMint::RevolveVertex.erased())
                 );
                 assert_eq!(source.band, geom_core::Band::linear(tol).unwrap());
             }

@@ -346,7 +346,7 @@ fn a_knifes_end_is_recorded_as_the_blends_choice() {
             recorded
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == geom_brep::WedgeRead::CuspSide.key() && v.role == role)
+                .filter(|v| v.predicate == geom_brep::WedgeRead::CuspSide.erased() && v.role == role)
                 .count()
         };
         assert!(

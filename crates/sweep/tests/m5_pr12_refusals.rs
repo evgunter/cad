@@ -356,7 +356,7 @@ fn trio_hostless_annulus_ring_containment() {
     let definite = refuse(0.75);
     assert!(
         matches!(&definite, BlendError::RingClearance { margin, .. }
-            if margin.predicate == sweep::blend::BlendDecision::RingClearance.key()
+            if margin.predicate == sweep::blend::BlendDecision::RingClearance.erased()
                 && margin.sign == Sign::Negative
                 && margin.reading.diagnostic_f64_for_error_text().value().is_some_and(|m| (m - -0.01).abs() < 1e-12)),
         "the definite arm classifies at the exact containment margin: {definite_at}",
@@ -367,7 +367,7 @@ fn trio_hostless_annulus_ring_containment() {
     let exact = refuse(0.9 - 0.16);
     assert!(
         matches!(&exact, BlendError::RingClearance { margin, .. }
-            if margin.predicate == sweep::blend::BlendDecision::RingClearance.key() && margin.sign == Sign::Zero),
+            if margin.predicate == sweep::blend::BlendDecision::RingClearance.erased() && margin.sign == Sign::Zero),
         "a ring exactly on the trim circle refuses: {exact_at}",
         exact_at = exact.render(geom_brep::recourse::Reading::Build)
     );
@@ -375,7 +375,7 @@ fn trio_hostless_annulus_ring_containment() {
     let escalated = refuse(0.9 - 0.16 + in_band());
     assert!(
         matches!(&escalated, BlendError::Escalated { source, .. }
-            if source.predicate == Some(sweep::blend::BlendDecision::RingClearance.key())),
+            if source.predicate == Some(sweep::blend::BlendDecision::RingClearance.erased())),
         "the in-band arm escalates under the ring predicate: {escalated_at}",
         escalated_at = escalated.render(geom_brep::recourse::Reading::Build)
     );
@@ -470,7 +470,7 @@ fn trio_chain_g1() {
             source,
         } => assert_eq!(
             source.predicate,
-            Some(sweep::blend::BlendDecision::ChainArm.key())
+            Some(sweep::blend::BlendDecision::ChainArm.erased())
         ),
         other => panic!("an arm decided zero must refuse as the arm gate, got {other:?}"),
     }
@@ -545,7 +545,7 @@ fn trio_convexity_sign() {
         recorded
             .verdicts
             .iter()
-            .filter(|v| v.predicate == geom_brep::WedgeRead::Sign.key() && v.role == role)
+            .filter(|v| v.predicate == geom_brep::WedgeRead::Sign.erased() && v.role == role)
             .count()
     };
     assert!(
@@ -632,7 +632,7 @@ fn trio_corner_independence() {
         BlendError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(sweep::blend::BlendDecision::CornerIndependence.key())
+                Some(sweep::blend::BlendDecision::CornerIndependence.erased())
             );
         }
         other => panic!("an in-band determinant must escalate, got {other:?}"),
@@ -879,7 +879,7 @@ fn trio_support_coaxiality() {
             source,
         } => assert_eq!(
             source.predicate,
-            Some(sweep::blend::BlendDecision::SupportCoaxiality.key())
+            Some(sweep::blend::BlendDecision::SupportCoaxiality.erased())
         ),
         other => panic!("an in-band departure must escalate at the chain, got {other:?}"),
     }

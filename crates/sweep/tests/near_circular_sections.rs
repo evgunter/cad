@@ -853,7 +853,7 @@ fn bisector_rows(frame: &str, map: &Affine3<f64>, r: f64) {
     let (a, b) = walls(banded_sine(r).asin());
     let got = cylinder_cylinder_section(&a, &b, &reach.ball(), band());
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::CcDecision::Parallel.key())),
+        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::CcDecision::Parallel.erased())),
         "{frame}, r {r:e} in the pose's band: got {got:?}"
     );
 }
@@ -918,7 +918,7 @@ fn a_sliver_crossing_serves_its_long_semi_axis_to_a_few_u() {
                     served += 1;
                 }
                 Err(SectionError::Escalated(d))
-                    if d.predicate == Some(geom_brep::CcDecision::Parallel.key())
+                    if d.predicate == Some(geom_brep::CcDecision::Parallel.erased())
                         && phi * r < 2.0 * band().escalate() => {}
                 // Parallel by the pose, through one origin: one wall.
                 Err(SectionError::CoincidentSurfaces) if phi * r < 2.0 * band().escalate() => {}

@@ -43,7 +43,7 @@ fn a_revolved_torus_holds_the_ring_its_wall_decided() {
         .iter()
         .map(|v| v.predicate)
         .filter(|&p| {
-            p == geom::RadiusMint::TorusTube.key() || p == geom::RingConvention::Ring.key()
+            p == geom::RadiusMint::TorusTube.erased() || p == geom::RingConvention::Ring.erased()
         })
         .collect();
     assert!(

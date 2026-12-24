@@ -242,7 +242,7 @@ fn m10_9_the_fillet_tangency_residual_rendered() {
             let mut seen = 0;
             for s in shapes
                 .iter()
-                .filter(|s| s.predicate == profile::Gate::CarrierLineCircle.key())
+                .filter(|s| s.predicate == profile::Gate::CarrierLineCircle.erased())
             {
                 seen += 1;
                 if seen <= 2 {

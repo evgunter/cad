@@ -5216,7 +5216,7 @@ mod tests {
             assert_eq!(at_interval, at_f64, "{clearance:?}");
             assert_eq!(
                 at_interval.predicate,
-                Some(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key()),
+                Some(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased()),
                 "{clearance:?}"
             );
             assert_eq!(
@@ -6923,7 +6923,7 @@ mod tests {
             (cause.margin, cause.predicate, cause.terminal_sliver),
             (
                 MarginDiag::enclosure(-0.5, 0.5),
-                Some(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key()),
+                Some(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased()),
                 false
             ),
             "the escalation carries the straddling enclosure: {cause:?}"
@@ -7952,7 +7952,7 @@ mod tests {
         };
         assert_eq!(
             cause.predicate,
-            Some(crate::ssi::certify::SectionLimbRead::ChartDomain.key())
+            Some(crate::ssi::certify::SectionLimbRead::ChartDomain.erased())
         );
         assert!(
             matches!(
@@ -8052,7 +8052,7 @@ mod tests {
                 Err(SsiError::CertificateEscalated { limb, cause }) => {
                     *limb == SsiLimb::HullSupChart
                         && cause.predicate
-                            == Some(crate::ssi::certify::SectionLimbRead::ChartDomain.key())
+                            == Some(crate::ssi::certify::SectionLimbRead::ChartDomain.erased())
                 }
                 Err(SsiError::CertificateLimb { limb, margin }) => {
                     let reach = MarginDiag::diagnostic_f64_for_error_text(*margin);

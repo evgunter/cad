@@ -619,7 +619,7 @@ fn revalue_plate_param_apart_to_its_parting() {
         },
         &[],
         (
-            Some(geom_brep::EntersRead::Enters.key()),
+            Some(geom_brep::EntersRead::Enters.erased()),
             geom_brep::EntersRead::SectorOrder2Arm.key(),
         ),
         "work/inlane/under-the-apart-move-plate-param-parts-at-a-side-exactly-zero-at-the-nominal.md",
@@ -684,7 +684,7 @@ fn revalue_boss_union_apart_to_its_parting() {
         },
         &[],
         (
-            Some(topo::SeparatingRead::SameAxis.key()),
+            Some(topo::SeparatingRead::SameAxis.erased()),
             topo::SeparatingRead::SameAxis.key(),
         ),
         "work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md",

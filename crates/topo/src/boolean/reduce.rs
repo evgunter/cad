@@ -8845,7 +8845,7 @@ mod declaration_order_rows {
         );
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::EdgeFacePose::TorusPlaneHeight.key())
+            Some(geom_brep::EdgeFacePose::TorusPlaneHeight.erased())
         );
         let text = got.render(geom_brep::recourse::Reading::Build);
         assert!(
@@ -8987,7 +8987,7 @@ mod wall_root_tests {
             panic!("the lane escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::WallRoots(WallRung::Discriminant));
-        assert_eq!(diag.predicate, Some(geom_brep::EdgeFacePose::Disc.key()));
+        assert_eq!(diag.predicate, Some(geom_brep::EdgeFacePose::Disc.erased()));
         let text =
             BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
         assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
@@ -11107,7 +11107,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &sphere),
             (
                 BooleanDecision::ArcSphereRoots,
-                Some(geom_brep::EdgeFacePose::Constant.key())
+                Some(geom_brep::EdgeFacePose::Constant.erased())
             )
         );
     }
@@ -11128,7 +11128,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &wall),
             (
                 BooleanDecision::ArcCylinderRoots,
-                Some(geom_brep::EdgeFacePose::Constant.key())
+                Some(geom_brep::EdgeFacePose::Constant.erased())
             )
         );
     }
@@ -11151,7 +11151,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &cone),
             (
                 BooleanDecision::ArcConeRoots,
-                Some(geom_brep::EdgeFacePose::Constant.key())
+                Some(geom_brep::EdgeFacePose::Constant.erased())
             )
         );
     }
@@ -11942,7 +11942,7 @@ mod end_rule_rows {
             let got = read(pole, into(sin), along);
             assert!(
                 matches!(&got, Err(BooleanError::Escalated { diag, .. })
-                    if diag.predicate == Some(geom_brep::SpanRead::EndChord.key())),
+                    if diag.predicate == Some(geom_brep::SpanRead::EndChord.erased())),
                 "a root {along}ε along from a start {}ε off: {got:?}",
                 along * sin
             );

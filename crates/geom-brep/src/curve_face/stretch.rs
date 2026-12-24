@@ -362,7 +362,7 @@ mod rows {
                     plain
                         .0
                         .iter()
-                        .any(|v| v.predicate == StretchRead::Chord.key()),
+                        .any(|v| v.predicate == StretchRead::Chord.erased()),
                     "slope {slope:?} to {to:e}: a probe reads the chord"
                 );
                 assert_eq!(
@@ -398,7 +398,7 @@ mod rows {
         assert!(
             undecided
                 .iter()
-                .any(|e| e.source.predicate == Some(StretchRead::Chord.key())),
+                .any(|e| e.source.predicate == Some(StretchRead::Chord.erased())),
             "a probe the members part over is left undecided on the record: {undecided:?}"
         );
     }

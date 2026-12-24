@@ -391,7 +391,7 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
         // decides nothing the plate returns, so it is not this row's.
         over_band_set(&shapes)
             .into_iter()
-            .filter(|e| e.over > 0 && e.predicate != geom_brep::WithinBandRead::Noise.key())
+            .filter(|e| e.over > 0 && e.predicate != geom_brep::WithinBandRead::Noise.erased())
             .collect::<Vec<_>>()
     };
     // Below the flip by twenty ε of margin: the true margin clears the

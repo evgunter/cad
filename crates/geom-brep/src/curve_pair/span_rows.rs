@@ -576,7 +576,7 @@ fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
             let placed: Vec<&&str> = names
                 .iter()
                 .filter(|n| {
-                    <super::SpanRead as geom_core::decision::Decision>::of_key(n)
+                    <super::SpanRead as geom_core::decision::Decision>::of(n)
                         .is_some_and(|read| read != super::SpanRead::EndChord)
                 })
                 .collect();
@@ -670,7 +670,7 @@ fn a_refusal_names_the_reading_it_rests_on() {
     let read = span.read(both, 0.5, band());
     assert!(
         matches!(read, Err(SpanRefusal::Both(refused))
-            if refused.escalation().is_ok_and(|d| d.predicate == Some(geom::CarrierRead::Gap.key()))),
+            if refused.escalation().is_ok_and(|d| d.predicate == Some(geom::CarrierRead::Gap.erased()))),
         "off the carrier in band, in band of the start: {read:?}"
     );
 }

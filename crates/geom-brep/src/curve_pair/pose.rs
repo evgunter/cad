@@ -2320,7 +2320,7 @@ fn transverse<T: geom::StoresFoot>(
                 // height's extreme in the gap, which a finer band decides.
                 // The basin is only the polish's premise for reading it.
                 Err(MeetFault::Unsettled(Unsettled::Meter { row }))
-                    if row == EdgePairPose::Basin.key() =>
+                    if row == EdgePairPose::Basin.erased() =>
                 {
                     Err(MeetFault::Escalated(gap))
                 }
@@ -3150,7 +3150,7 @@ mod held_bound_rows {
             let bracket = Bracket::open();
             let offered = reflected(&c, &r, &j, k(1e-8), band);
             let log = bracket.finish().escalations;
-            let same = |p: Option<&str>| p == Some(crate::curve_pair::MeetRead::Same.key());
+            let same = |p: Option<&str>| p == Some(crate::curve_pair::MeetRead::Same.erased());
             let open = log.iter().filter(|e| same(e.source.predicate)).count();
             (offered, open)
         };
@@ -3435,7 +3435,7 @@ mod polish_rows {
         assert!(
             matches!(
                 got,
-                Err(MeetFault::Unsettled(Unsettled::Meter { row })) if row == EdgePairPose::Basin.key()),
+                Err(MeetFault::Unsettled(Unsettled::Meter { row })) if row == EdgePairPose::Basin.erased()),
             "{got:?}"
         );
     }

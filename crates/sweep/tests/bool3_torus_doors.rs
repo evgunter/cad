@@ -723,7 +723,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
             .iter()
             .map(|v| v.predicate)
             .filter(|&p| {
-                p == geom::RadiusMint::TorusTube.key() || p == geom::RingConvention::Ring.key()
+                p == geom::RadiusMint::TorusTube.erased() || p == geom::RingConvention::Ring.erased()
             })
             .collect()
     };
@@ -781,7 +781,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // the cut), and a third read is a reader of the ring.
         let named = [geom_brep::OnSurfaceRead::CircleFrame.key()];
         let is_belly = |h: &&margin_watch::Hit| {
-            crossing && h.predicate == geom_brep::EdgeFacePose::BellyGraze.key()
+            crossing && h.predicate == geom_brep::EdgeFacePose::BellyGraze.erased()
         };
         for (run, hits) in [("the boolean", &during_values), ("tier 3", &tier3_values)] {
             let bellies = hits.iter().filter(is_belly).count();

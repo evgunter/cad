@@ -261,7 +261,7 @@ fn the_interval_escalation_carries_an_enclosure() {
     };
     assert_eq!(
         cause.predicate,
-        Some(geom_brep::SectionLimbRead::HullSup.key())
+        Some(geom_brep::SectionLimbRead::HullSup.erased())
     );
     let ErrorTextReading::Enclosure { lo, hi } =
         MarginDiag::diagnostic_f64_for_error_text(cause.margin)

@@ -496,7 +496,7 @@ fn a_spine_whose_ring_half_is_in_band_escalates_at_its_link() {
                 decision: BlendDecision::SpineRegularity,
                 source,
                 ..
-            } if source.predicate == Some(geom::RingConvention::Ring.key())
+            } if source.predicate == Some(geom::RingConvention::Ring.erased())
         ),
         "the link escalates on the ring half: {:?}",
         refusal.error

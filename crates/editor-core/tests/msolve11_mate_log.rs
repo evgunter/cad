@@ -321,7 +321,7 @@ fn a_reused_placement_carries_the_log_a_fresh_one_does() {
     assert!(
         fresh_log
             .iter()
-            .any(|v| v.predicate == topo::PoseQueryRead::UnitNorm.key()),
+            .any(|v| v.predicate == topo::PoseQueryRead::UnitNorm.erased()),
         "the fold charts the cap's values: {fresh_log:?}"
     );
     assert_eq!(

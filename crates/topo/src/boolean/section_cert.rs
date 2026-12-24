@@ -1232,7 +1232,7 @@ fn cone_pair<T: Decide>(
                     Ok(_) => essential_pair(true, true),
                     Err(tan)
                         if tan.undecided.is_none()
-                            && tan.name == SectionCertRead::ConeApexes.key() =>
+                            && tan.name == SectionCertRead::ConeApexes.erased() =>
                     {
                         Section::touch(tan.name, apex, true)
                     }

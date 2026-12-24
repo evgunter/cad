@@ -292,7 +292,7 @@ fn a_wall_resting_on_the_cone_is_one_touch() {
         );
         assert!(
             s.tangency()
-                .is_some_and(|z| z.decision.name() == crate::NurbsSectionRead::CriticalValue.key()),
+                .is_some_and(|z| z.decision.name() == crate::NurbsSectionRead::CriticalValue.erased()),
             "{what}: a tangency decided Zero: {:?}",
             s.tangency()
         );

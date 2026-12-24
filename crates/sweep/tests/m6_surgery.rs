@@ -334,7 +334,7 @@ fn the_composed_die_certifies_and_tessellates_watertight() {
     let die = topo::test_support::finished("die", built, Tol::witness());
     assert!(
         log.iter()
-            .any(|v| v.predicate == sweep::blend::BlendDecision::RingClearance.key()),
+            .any(|v| v.predicate == sweep::blend::BlendDecision::RingClearance.erased()),
         "K-FUNNEL: sweep::BlendDecision::RingClearance never reached the funnel"
     );
     assert_eq!(topo::validate(&die), Ok(()), "tier 1");
@@ -464,7 +464,7 @@ fn ring_clearance_trio_definite_pass_definite_refuse_in_band_escalate() {
         sweep::blend::BlendError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(sweep::blend::BlendDecision::RingClearance.key())
+                Some(sweep::blend::BlendDecision::RingClearance.erased())
             );
         }
         other => panic!(

@@ -4928,7 +4928,7 @@ mod plane_pair_rows {
         let got = plane_plane_section(&floor, &tilted, arm, Point3::origin(), band());
         assert!(
             matches!(&got, Err(SectionError::Escalated(d)) if d.predicate
-                == Some(crate::carrier_pose::PoseRead::PlanesParallel.key())),
+                == Some(crate::carrier_pose::PoseRead::PlanesParallel.erased())),
             "a tilt in band escalates on the pose's parallelism, got {got:?}"
         );
     }

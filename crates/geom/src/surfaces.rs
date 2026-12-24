@@ -2430,7 +2430,7 @@ mod tests {
             Err(SpineMiss::Ring {
                 verdict: Err(cause),
                 ..
-            }) => cause.predicate == Some(crate::rows::RingConvention::Ring.key()),
+            }) => cause.predicate == Some(crate::rows::RingConvention::Ring.erased()),
             _ => false,
         };
         let got = SpineRegular::regular_as("p3", s, geom_core::Size::fixture(r), band);

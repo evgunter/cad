@@ -180,7 +180,7 @@ fn seeds() -> Vec<BlendError> {
             source: Indeterminate {
                 margin: MarginDiag::value(0.0),
                 band,
-                predicate: Some(BlendDecision::RingClearance.key()),
+                predicate: Some(BlendDecision::RingClearance.erased()),
                 terminal_sliver: false,
             },
         },
@@ -190,7 +190,7 @@ fn seeds() -> Vec<BlendError> {
             source: Indeterminate {
                 margin: MarginDiag::value(0.0),
                 band,
-                predicate: Some(BlendDecision::RadiusHeadroom.key()),
+                predicate: Some(BlendDecision::RadiusHeadroom.erased()),
                 terminal_sliver: false,
             },
         },
@@ -203,7 +203,7 @@ fn seeds() -> Vec<BlendError> {
             source: Indeterminate {
                 margin: MarginDiag::value(0.0),
                 band,
-                predicate: Some(BlendDecision::RingClearance.key()),
+                predicate: Some(BlendDecision::RingClearance.erased()),
                 terminal_sliver: false,
             },
         },
@@ -215,7 +215,7 @@ fn seeds() -> Vec<BlendError> {
             source: Indeterminate {
                 margin: MarginDiag::value(0.0),
                 band,
-                predicate: Some(BlendDecision::ChainG1.key()),
+                predicate: Some(BlendDecision::ChainG1.erased()),
                 terminal_sliver: false,
             },
         },

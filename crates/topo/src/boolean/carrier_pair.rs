@@ -916,7 +916,7 @@ mod lever_rows {
             })) => {
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::CarrierEqRead::CylAxisParallel.key()),
+                    Some(geom_brep::CarrierEqRead::CylAxisParallel.erased()),
                     "{diag:?}"
                 );
                 assert_eq!(
@@ -1002,7 +1002,7 @@ mod lever_rows {
             })) => {
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::CarrierEqRead::CylAxisOffset.key()),
+                    Some(geom_brep::CarrierEqRead::CylAxisOffset.erased()),
                     "{diag:?}"
                 );
                 assert_eq!(
@@ -1219,7 +1219,7 @@ mod lever_rows {
         );
         assert_eq!(
             at_door.predicate,
-            Some(geom_brep::CarrierEqRead::CylReachStraddle.key()),
+            Some(geom_brep::CarrierEqRead::CylReachStraddle.erased()),
             "{at_door:?}"
         );
         assert_eq!(
@@ -1272,7 +1272,7 @@ mod lever_rows {
         );
         assert_eq!(
             at_door.predicate,
-            Some(geom_brep::CarrierEqRead::SphereReachStraddle.key()),
+            Some(geom_brep::CarrierEqRead::SphereReachStraddle.erased()),
             "{at_door:?}"
         );
         assert_eq!(
@@ -1360,7 +1360,7 @@ mod lever_rows {
         );
         assert_eq!(
             at_door.predicate,
-            Some(CarrierWitnessRead::TorusStraddle.key()),
+            Some(CarrierWitnessRead::TorusStraddle.erased()),
             "{at_door:?}"
         );
         let geom_core::ErrorTextReading::Enclosure { lo, hi } =

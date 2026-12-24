@@ -200,7 +200,7 @@ fn the_turn_at_the_pole_is_served_on_the_mark_at_both_bounds() {
             .verdicts
             .iter()
             .filter(|v| {
-                v.predicate == topo::PcurveJointRead::SingularTurn.key()
+                v.predicate == topo::PcurveJointRead::SingularTurn.erased()
                     && v.sign == geom_core::Sign::Zero
             })
             .count();

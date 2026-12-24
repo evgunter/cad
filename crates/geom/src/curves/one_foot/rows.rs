@@ -253,7 +253,7 @@ fn the_searchs_route_is_off_the_verdict_log() {
     fn route(log: &geom_core::k_stats::Recorded) -> Vec<&'static str> {
         let names = log.verdicts.iter().map(|v| v.predicate);
         names
-            .filter(|p| crate::FootRead::of_key(p).is_some())
+            .filter(|p| crate::FootRead::of(p).is_some())
             .collect()
     }
     fn at<V: StoresFoot + geom_core::Decide<Value = V>>(case: &Case, scalar: &str) -> usize

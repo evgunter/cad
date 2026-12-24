@@ -7989,7 +7989,7 @@ mod ruling_scale_rows {
                 match (generator, &read) {
                     (true, Ok(())) => {}
                     (false, Err(PropsError::NotIsoRectangle { what }))
-                        if *what == MeridianRead::Generator.key() => {}
+                        if *what == MeridianRead::Generator.erased() => {}
                     _ => panic!("shift {shift:e}, dir ×{k}: {read:?}"),
                 }
             }
@@ -8145,12 +8145,12 @@ mod pole_climb_rows {
         );
         assert_eq!(
             escalated(read(at(3e-9, 0.5))),
-            Some(SphereFaceRead::PoleCircle.key()),
+            Some(SphereFaceRead::PoleCircle.erased()),
             "in band, over the arc"
         );
         assert_eq!(
             escalated(read(at(3e-10, 1.0 + 5e-9 / cap.sin()))),
-            Some(SphereFaceRead::PoleOnArc.key()),
+            Some(SphereFaceRead::PoleOnArc.erased()),
             "Zero, its foot in band of the arc's end"
         );
         // A circle about the pole: the pole on its axis, its foot anywhere.
@@ -8178,12 +8178,12 @@ mod pole_climb_rows {
         );
         assert_eq!(
             escalated(pole(3e-9, 0.0)),
-            Some(SphereFaceRead::PoleCircle.key()),
+            Some(SphereFaceRead::PoleCircle.erased()),
             "on the axis of a circle in band"
         );
         assert_eq!(
             escalated(pole(2e-10, 3e-9)),
-            Some(SphereFaceRead::PoleCircle.key()),
+            Some(SphereFaceRead::PoleCircle.erased()),
             "a band off the axis of a circle within ε, its foot in the span"
         );
     }

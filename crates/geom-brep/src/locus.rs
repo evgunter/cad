@@ -245,7 +245,7 @@ fn locus_of<T: Decide>(
                     geom_core::k_stats::splice_superseded(log);
                     Err(TangentLocusError::NotTangent {
                         apart: true,
-                        predicate: LocusRead::FaceClear.key(),
+                        predicate: LocusRead::FaceClear.erased(),
                         decided,
                     })
                 }
@@ -825,7 +825,7 @@ fn parallel_cylinder_gaps<T: Decide>(
         (Sign::Negative, margin) => {
             return Ok(CylinderGap::NotTangent {
                 apart: true,
-                predicate: CcDecision::ParallelGap.key(),
+                predicate: CcDecision::ParallelGap.erased(),
                 decided: Decided {
                     sign: Sign::Negative,
                     margin,
@@ -878,7 +878,7 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let gaps = |band: Band| parallel_cylinder_gaps((1.0, 0.5), 1.5 + 6e-9, 2e-9, band);
         let refused = gaps(band).err().expect("the far row in band");
-        assert_eq!(refused.predicate, Some(CcDecision::ParallelGap.key()));
+        assert_eq!(refused.predicate, Some(CcDecision::ParallelGap.erased()));
         let offered = refused.offered_band().expect("a floor with a size");
         assert!(
             matches!(
@@ -891,7 +891,7 @@ mod tests {
         let far_offer = Band::new(8e-10, 8e-9).unwrap();
         assert_eq!(
             gaps(far_offer).err().and_then(|e| e.predicate),
-            Some(CcDecision::ParallelGapFloor.key()),
+            Some(CcDecision::ParallelGapFloor.erased()),
             "at the far reading's own offer"
         );
     }
@@ -971,7 +971,7 @@ mod tests {
         match tangent_locus(&plane, &cyl, ten, band) {
             Err(TangentLocusError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some(SectionPoseRead::PlaneCylinderParallel.key()),
+                Some(SectionPoseRead::PlaneCylinderParallel.erased()),
                 "the axis row escalates"
             ),
             other => panic!("over 10 m the tilt reads in band and escalates: {other:?}"),
@@ -1004,7 +1004,7 @@ mod tests {
                 apart: false,
                 predicate,
                 decided,
-            }) if predicate == SectionPoseRead::PlaneCylinderGap.key() => assert_eq!(
+            }) if predicate == SectionPoseRead::PlaneCylinderGap.erased() => assert_eq!(
                 decided.sign,
                 Sign::Positive,
                 "the gap under the radius keeps its reading: {decided:?}"
@@ -1103,7 +1103,7 @@ mod tests {
         match tangent_locus(&plane, &cyl, off_axis, band) {
             Err(TangentLocusError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some(SectionPoseRead::PlaneCylinderParallel.key()),
+                Some(SectionPoseRead::PlaneCylinderParallel.erased()),
                 "the axis row escalates"
             ),
             other => panic!("the tilt levered across the extent reads in band: {other:?}"),
@@ -1155,7 +1155,7 @@ mod tests {
             Err(TangentLocusError::Escalated(d)) => {
                 assert_eq!(
                     d.predicate,
-                    Some(SectionPoseRead::PlaneCylinderParallel.key())
+                    Some(SectionPoseRead::PlaneCylinderParallel.erased())
                 );
             }
             other => panic!("at the tangent height the tilt escalates: {other:?}"),
@@ -1198,7 +1198,7 @@ mod tests {
         }
         match tangent_locus(&along(0.0, 0.0), &along(2.0, theta), ten, band) {
             Err(TangentLocusError::Escalated(d)) => {
-                assert_eq!(d.predicate, Some(CcDecision::Parallel.key()));
+                assert_eq!(d.predicate, Some(CcDecision::Parallel.erased()));
             }
             other => panic!("at the tangent distance the tilt escalates: {other:?}"),
         }
@@ -1276,7 +1276,7 @@ mod tests {
                 Err(TangentLocusError::Escalated(d)) => {
                     assert_eq!(
                         d.predicate,
-                        Some(SectionPoseRead::PlaneCylinderGap.key()),
+                        Some(SectionPoseRead::PlaneCylinderGap.erased()),
                         "{why}"
                     );
                 }

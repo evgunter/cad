@@ -352,7 +352,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
                         // which `Band::new` admits.
                         Sign::Positive | Sign::Negative => {
                             return Err(SectionError::Pinched {
-                                predicate: CcDecision::AxesMeet.key(),
+                                predicate: CcDecision::AxesMeet.erased(),
                             });
                         }
                     }

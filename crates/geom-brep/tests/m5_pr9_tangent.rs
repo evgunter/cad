@@ -276,7 +276,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
     assert_eq!(check, geom_brep::CertCheck::TangentSecondOrder);
     assert_eq!(
         cause.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.key())
+        Some(geom_brep::WedgeRead::SecondOrder.erased())
     );
 }
 
@@ -993,7 +993,7 @@ fn a_renamed_refusal_leaves_no_second_order_escalation_on_the_log() {
     );
     assert!(
         recorded.verdicts.iter().any(|v| v.predicate
-            == geom_brep::CertifyRead::TangentNormalParallel.key()
+            == geom_brep::CertifyRead::TangentNormalParallel.erased()
             && v.sign == geom_core::Sign::Positive),
         "the naming reading's definite verdict left the verdict channel: {:?}",
         recorded.verdicts
@@ -1033,7 +1033,7 @@ fn a_definite_second_order_refusal_leaves_the_naming_escalation_off_the_log() {
         recorded
             .verdicts
             .iter()
-            .any(|v| v.predicate == geom_brep::WedgeRead::SecondOrder.key()
+            .any(|v| v.predicate == geom_brep::WedgeRead::SecondOrder.erased()
                 && v.sign == geom_core::Sign::Zero),
         "the definite second-order verdict left the verdict channel: {:?}",
         recorded.verdicts

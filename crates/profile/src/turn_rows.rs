@@ -192,12 +192,12 @@ fn the_arc_sweep_range_agrees_with_the_old_product() {
             new_range(arc(sweep), Range::Chord, band),
             old_range(arc(sweep), Range::Chord, band),
         );
-        if near_zero.contains(&sweep) && old == Outcome::Escalated(Some(Gate::ArcSweepRange.key()))
+        if near_zero.contains(&sweep) && old == Outcome::Escalated(Some(Gate::ArcSweepRange.erased()))
         {
             renamed += 1;
             assert_eq!(
                 new,
-                Outcome::Escalated(Some(Gate::ArcSweepLength.key())),
+                Outcome::Escalated(Some(Gate::ArcSweepLength.erased())),
                 "Δθ = {sweep}: the listed delta"
             );
         } else {

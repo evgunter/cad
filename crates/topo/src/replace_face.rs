@@ -6821,7 +6821,7 @@ mod pose_reach_rows {
                         matches!(
                             got,
                             Err(geom_brep::SectionError::Escalated(ref d))
-                                if d.predicate == Some(geom_brep::SectionPoseRead::ConeCylinderParallel.key())
+                                if d.predicate == Some(geom_brep::SectionPoseRead::ConeCylinderParallel.erased())
                         ),
                         "k = {k} ({label}): the tilt is in band, escalated: {got:?}"
                     );
@@ -7402,7 +7402,7 @@ mod spline_corner {
             matches!(
                 &got,
                 Err(ReplaceFaceError::Escalated { source })
-                    if source.predicate == Some(crate::replace_face::ReplaceFaceRead::VertexAgreement.key())
+                    if source.predicate == Some(crate::replace_face::ReplaceFaceRead::VertexAgreement.erased())
             ),
             "a gap of {gap:e} escalates, got {got:?}"
         );
@@ -7715,7 +7715,7 @@ mod spline_corner {
                 )
             };
             let in_band = |d: &geom_core::Indeterminate| {
-                d.predicate == Some(geom_brep::CompositeRead::PastTheBand.key())
+                d.predicate == Some(geom_brep::CompositeRead::PastTheBand.erased())
             };
             assert!(
                 matches!(corner(true), Ok(Err(CornerVerdict::Undecided { source })) if in_band(&source)),
@@ -8371,7 +8371,7 @@ mod corner_rows {
         );
         let straddle = pair(0.5 * eps, reach(4.0 * eps));
         assert!(
-            matches!(&straddle, Err(d) if d.predicate == Some(crate::replace_face::ReplaceFaceRead::VertexAgreement.key())),
+            matches!(&straddle, Err(d) if d.predicate == Some(crate::replace_face::ReplaceFaceRead::VertexAgreement.erased())),
             "some candidate within ε and some past it: {straddle:?}"
         );
         assert!(

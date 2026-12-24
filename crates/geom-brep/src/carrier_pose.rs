@@ -207,7 +207,7 @@ pub enum CarrierPoseRefusal {
 /// the pose does not decide.
 #[must_use]
 pub fn decision_words(predicate: &str) -> Option<&'static str> {
-    Some(match geom_core::decision::Decision::of_key(predicate)? {
+    Some(match geom_core::decision::Decision::of(predicate)? {
         PoseRead::PlanesParallel => "whether the two planes are parallel",
         PoseRead::AxesParallel => "whether the two axes are parallel",
         PoseRead::RoundSide => {

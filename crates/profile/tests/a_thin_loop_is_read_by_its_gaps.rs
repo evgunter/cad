@@ -324,7 +324,7 @@ fn an_arc_and_its_chord_are_a_loop_by_the_bow() {
             Err(ProfileError::Escalated { source, .. }) => {
                 assert_eq!(
                     source.predicate,
-                    Some(profile::Gate::SegmentStraightness.key())
+                    Some(profile::Gate::SegmentStraightness.erased())
                 );
             }
             other => panic!("bow {bow}ε: {:?}", other.map(|_| "valid")),

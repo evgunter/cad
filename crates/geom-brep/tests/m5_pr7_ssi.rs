@@ -498,7 +498,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
             Err(SsiError::CertificateEscalated {
                 limb: SsiLimb::OnLocus,
                 ref cause,
-            }) if cause.predicate == Some(geom_brep::SectionLimbRead::OnLocus.key()) => {
+            }) if cause.predicate == Some(geom_brep::SectionLimbRead::OnLocus.erased()) => {
                 break;
             }
             Err(e) => panic!("LIMB-2: unexpected refusal while scanning: {e}"),

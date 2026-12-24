@@ -242,12 +242,12 @@ fn r2_the_arm_gate_is_shadowed_by_a_gate_of_the_same_magnitude() {
             .expect_err("an in-band arc extent cannot resolve a corner");
         assert_ne!(
             predicate_of(&err),
-            Some(profile::Gate::FilletCornerArm.key()),
+            Some(profile::Gate::FilletCornerArm.erased()),
             "the arm gate answered first at extent {extent:e}: {err}"
         );
         assert_eq!(
             predicate_of(&err),
-            Some(profile::Gate::PathCornerReachArc.key()),
+            Some(profile::Gate::PathCornerReachArc.erased()),
             "the shadowing gate at extent {extent:e}: {err}"
         );
     }

@@ -3011,7 +3011,7 @@ mod tests {
             matches!(
                 log_read(&log),
                 Some(Undecided::Sliver(name))
-                    if name == geom_brep::WedgeRead::SecondOrder.key()
+                    if name == geom_brep::WedgeRead::SecondOrder.erased()
             ),
             "the in-band second-order refusal is a sliver: {log:?}"
         );

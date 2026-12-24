@@ -123,8 +123,8 @@ fn k() -> f64 {
 fn offset_row(s: &Section<f64>) -> &'static str {
     let name = tangent(s);
     assert!(
-        name == geom_brep::TorusPairRead::AxesOffset.key()
-            || name == geom_brep::TorusPairRead::AxesOffsetFloor.key(),
+        name == geom_brep::TorusPairRead::AxesOffset.erased()
+            || name == geom_brep::TorusPairRead::AxesOffsetFloor.erased(),
         "refused on the offset, got {name}"
     );
     name
@@ -223,7 +223,7 @@ fn parallel_rows_serve_a_side_on_the_floor() {
     for (row, s) in parallel_rows(0.9) {
         match (row, &s) {
             (row, Section::Components { parts, .. })
-                if row == geom_brep::TorusArmRead::WallNearOuter.key() =>
+                if row == geom_brep::TorusArmRead::WallNearOuter.erased() =>
             {
                 assert!(parts.is_empty(), "{row}: the pin is clear of the tube")
             }

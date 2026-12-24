@@ -58,7 +58,7 @@ fn r2_middle_slab_at_every_band_edge_at_the_run_band() {
             assert_eq!((slab, corner), (1, 0), "step {s:e}");
             assert_eq!(
                 source.predicate,
-                Some(sweep::LoftRead::CornerPinned.key()),
+                Some(sweep::LoftRead::CornerPinned.erased()),
                 "step {s:e}"
             );
         }

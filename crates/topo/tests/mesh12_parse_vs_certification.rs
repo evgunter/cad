@@ -122,12 +122,12 @@ fn parse_disp<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> Disp {
     match r {
         Ok(_) => Disp::Admit,
         Err(PropsError::SphereLoop { what })
-            if *what == geom_brep::SphereFaceRead::LoopCusp.key() =>
+            if *what == geom_brep::SphereFaceRead::LoopCusp.erased() =>
         {
             Disp::Admit
         }
         Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(geom_brep::SphereFaceRead::LoopCusp.key()) =>
+            if cause.predicate == Some(geom_brep::SphereFaceRead::LoopCusp.erased()) =>
         {
             Disp::Admit
         }
