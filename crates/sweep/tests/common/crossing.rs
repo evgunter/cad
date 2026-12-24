@@ -4,8 +4,8 @@
 //!
 //! A decision's type is the family of the module that decides it
 //! (`[topo.homes]`, `crates/topo/README.md`), so the pipeline's are the
-//! Boolean's own families and its containment walk's, the spiric sites
-//! `geom` decides for it (`geom::SpiricSite`) and those of the curve ×
+//! Boolean's own families and its containment walk's, `geom`'s own spiric
+//! sites (`geom::SpiricSite`) and those of the curve ×
 //! face doors it reads
 //! (`geom_brep::curve_face::decided_by_curve_face`, so a door renamed or
 //! moved there needs no edit here). A face's azimuth window, which the
@@ -68,6 +68,7 @@ const SHARED: &[geom_core::Predicate] = &[
     topo::TouchSheetsRead::Part.erased(),
     topo::TouchSheetsRead::Straddle.erased(),
     topo::ReduceUnraisedRead::SplineSheetOffCarrier.erased(),
+    topo::ReduceUnraisedRead::PieceMidpointAtEnd.erased(),
     topo::ConeNappeRead::Own.erased(),
     topo::SectorUnaskedRead::DividerSection.erased(),
     topo::DeclaredSectorRead::BoundSideOfLocus.erased(),

@@ -20,8 +20,9 @@ Over a box the number is then wide and holds zero, so a decision on `h`
 answers Zero and the same decision on `|h|` escalates. That lane met it:
 with a line's end decided by its distance from the plane, a slab along a
 leaning boxed vector refused, which builds with the signed height decided
-(`a_line_along_a_boxed_vector_lies_on_the_wall_built_on_it` in
-`crates/geom-brep/src/within_band/line_ends_rows.rs`).
+(`a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_more`
+in `crates/sweep/tests/a_sweep_keeps_the_frame_it_is_handed.rs`, which
+sees it at ε 1e-6 only).
 
 Searched once, `crates/*/src`, for a margin that is `.abs()` of one signed
 quantity. These four are at a generic scalar and go on where it reads Zero:

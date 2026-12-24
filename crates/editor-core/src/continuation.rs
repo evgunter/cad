@@ -4,8 +4,9 @@
 //! the recipe and never recorded.
 //!
 //! A node **continues** a body when it is that body changed in place, in
-//! its space, carrying its entities ([`continues`]): a fillet, a chamfer
-//! or a shell continues its input; an operator left with one operand
+//! its space, carrying its entities ([`continues`]): an operation that
+//! works one body in place (a fillet, a chamfer, a shell and a draft
+//! today) continues its input; an operator left with one operand
 //! read whole continues that operand; a cut whose tool is deleted
 //! continues its target. Nothing else continues anything — a placement,
 //! a mirror image, a split half, a pattern, a construction — and the
@@ -68,7 +69,7 @@ fn sole_whole(reads: &[(VarId, bool)]) -> Option<VarId> {
 }
 
 /// **The body `node` continues, read off its recipe**: a fillet's, a
-/// chamfer's or a shell's input (the body its selection is read in), and
+/// chamfer's, a shell's or a draft's input (the body its selection is read in), and
 /// an operator's one operand where it holds exactly one, read whole.
 /// `None` for every other node, and for one `doc` does not hold.
 ///
@@ -98,7 +99,9 @@ pub fn continues<P: crate::program::ProfilePayload>(
         Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => doc
             .selection(*selection)
             .and_then(|select| whole(&select.body)),
-        Node::Shell { open, .. } => doc.selection(*open).and_then(|select| whole(&select.body)),
+        Node::Shell { open: faces, .. } | Node::Draft { walls: faces, .. } => {
+            doc.selection(*faces).and_then(|select| whole(&select.body))
+        }
         Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
             match members {
                 Bodies::Spelled(reads) => sole_whole(
