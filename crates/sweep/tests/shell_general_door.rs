@@ -212,12 +212,12 @@ fn a_curved_spline_cap_moves_with_its_sides_where_its_certificates_hold_row() {
 }
 
 /// **The sealed shell builds through the door, and the opened shell
-/// refuses its lift.** The sealed shell builds the cavity through the
+/// stops at its volume.** The sealed shell builds the cavity through the
 /// general door, its cap's edges the cavity fit's own isos as the moved
 /// body's above are, and the thin solid weighs the box less the cavity,
-/// `4 − (2 − 2T)² (1 − 2T)`. The opened shell lifts the cavity's fitted
-/// cap back onto the designated spline cap, which is an offset of a fit,
-/// and that is not built.
+/// `4 − (2 − 2T)² (1 − 2T)`. The opened shell's rim is the designated
+/// spline cap with a hole in it, and no volume is computed for a spline
+/// face with a hole.
 #[test]
 fn shelling_a_spline_capped_box_builds_sealed_and_refuses_open() {
     let eps = Tol::witness().eps();
@@ -235,22 +235,17 @@ fn shelling_a_spline_capped_box_builds_sealed_and_refuses_open() {
         (volume - want).abs() <= pad + 10.0 * eps,
         "eps {eps:e}: the sealed shell weighs {volume} against its closed form {want}"
     );
-    let e = topo::shell_open(&at_rest, T, &[cap], Tol::witness())
-        .expect_err("an offset of a fit is not built");
+    let refused = topo::shell_open(&at_rest, T, &[cap], Tol::witness())
+        .expect_err("a spline face with a hole is not measured");
+    let ShellError::NotValid { findings } = &refused else {
+        panic!("eps {eps:e}: expected the closing validation, got {refused:?}");
+    };
     assert!(
-        matches!(
-            &e,
-            ShellError::Lift { face, error }
-                if *face == cap
-                    && matches!(
-                        error.as_ref(),
-                        ReplaceFaceError::Offset {
-                            error: geom_brep::OffsetError::ApproxNesting,
-                            ..
-                        }
-                    )
-        ),
-        "expected the lift to refuse offsetting the cavity's fit, got {e:?}"
+        findings
+            .as_slice()
+            .iter()
+            .any(|e| matches!(e, topo::ValidationError::VolumeUncomputable { .. })),
+        "eps {eps:e}: the rim is built, and its volume is what stops it: {findings:?}"
     );
 }
 

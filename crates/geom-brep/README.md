@@ -1015,17 +1015,19 @@ smoothly, or at what angle:
 other operation that thickens faces calls the same one. The result is as
 closed as any body. What opens is the shape, and not the topology.
 
-*Not yet*: the square end. The cavity is made closed first, and the
-opened face's side of it is moved back out to that face, so every rim
-lies in the opened face, one that has no such rim refuses, and an opened
-face still needs an offset of its own. An opening of several faces that
+*Not yet*: the square end. The cavity is made closed first. An opened
+face stays where it is in it, or goes in as far as the deepest inner rim
+behind it and is moved back out, so every rim lies in the opened face,
+one that has no such rim refuses, and an opened face beside a wall that
+leans in still needs an offset of its own. An opening of several faces that
 share an edge refuses too. A square end along an edge that is neither
 straight nor a circle, and one that would run into another part of the
 body, will refuse at first
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
-inside out, two parallel planar walls closer than `2t`
+inside out, two parallel planar walls closer than `2t`, or a wall no
+further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
 and a cavity that crosses itself (`CavityCrosses`).
 
