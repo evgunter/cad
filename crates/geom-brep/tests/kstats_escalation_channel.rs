@@ -31,7 +31,7 @@ use geom_core::{Band, ErrorTextReading, Point3, Sign, Tol, Vec3};
 
 /// The one escalation `recorded` holds, as `(predicate, margin, the
 /// sign the gate rejected)`.
-fn sole_escalation(recorded: &Recorded) -> (&'static str, ErrorTextReading, Option<Sign>) {
+fn sole_escalation(recorded: &Recorded) -> (geom_core::Predicate, ErrorTextReading, Option<Sign>) {
     assert_eq!(
         recorded.escalations.len(),
         1,
@@ -48,7 +48,7 @@ fn sole_escalation(recorded: &Recorded) -> (&'static str, ErrorTextReading, Opti
 }
 
 /// The verdicts, as `(predicate, sign)` pairs.
-fn verdicts(recorded: &Recorded) -> Vec<(&'static str, Sign)> {
+fn verdicts(recorded: &Recorded) -> Vec<(geom_core::Predicate, Sign)> {
     recorded
         .verdicts
         .iter()
@@ -79,7 +79,7 @@ fn an_indeterminate_minted_after_a_definite_verdict_is_on_the_escalation_log() {
     let escalated = out.expect_err("the predicate escalates to its caller");
     assert_eq!(
         escalated.diag().predicate,
-        Some(geom_brep::EntersRead::EntersArm.key())
+        Some(geom_brep::EntersRead::EntersArm.erased())
     );
     assert_eq!(
         (
@@ -90,13 +90,13 @@ fn an_indeterminate_minted_after_a_definite_verdict_is_on_the_escalation_log() {
     );
     assert_eq!(
         verdicts(&recorded),
-        [(geom_brep::EntersRead::EntersArm.key(), Sign::Zero)],
+        [(geom_brep::EntersRead::EntersArm.erased(), Sign::Zero)],
         "the frame still holds the funnel's definite verdict"
     );
     assert_eq!(
         sole_escalation(&recorded),
         (
-            geom_brep::EntersRead::EntersArm.key(),
+            geom_brep::EntersRead::EntersArm.erased(),
             ErrorTextReading::Value(0.0),
             Some(Sign::Zero)
         ),
@@ -120,16 +120,16 @@ fn the_order2_sector_arm_gate_records_its_escalation() {
     let recorded = bracket.finish();
     assert_eq!(
         out.expect_err("a collapsed arm escalates").diag().predicate,
-        Some(geom_brep::EntersRead::SectorOrder2Arm.key())
+        Some(geom_brep::EntersRead::SectorOrder2Arm.erased())
     );
     assert_eq!(
         verdicts(&recorded),
-        [(geom_brep::EntersRead::SectorOrder2Arm.key(), Sign::Zero)]
+        [(geom_brep::EntersRead::SectorOrder2Arm.erased(), Sign::Zero)]
     );
     assert_eq!(
         sole_escalation(&recorded),
         (
-            geom_brep::EntersRead::SectorOrder2Arm.key(),
+            geom_brep::EntersRead::SectorOrder2Arm.erased(),
             ErrorTextReading::Value(0.0),
             Some(Sign::Zero)
         )
@@ -159,16 +159,16 @@ fn the_dihedral_arm_gate_records_its_escalation() {
     let recorded = bracket.finish();
     assert_eq!(
         out.expect_err("a collapsed arm escalates").diag().predicate,
-        Some(geom_brep::WedgeRead::Arm.key())
+        Some(geom_brep::WedgeRead::Arm.erased())
     );
     assert_eq!(
         verdicts(&recorded),
-        [(geom_brep::WedgeRead::Arm.key(), Sign::Zero)]
+        [(geom_brep::WedgeRead::Arm.erased(), Sign::Zero)]
     );
     assert_eq!(
         sole_escalation(&recorded),
         (
-            geom_brep::WedgeRead::Arm.key(),
+            geom_brep::WedgeRead::Arm.erased(),
             ErrorTextReading::Value(0.0),
             Some(Sign::Zero)
         )
@@ -213,21 +213,21 @@ fn the_dihedral_sign_gate_records_its_escalation() {
     };
     assert_eq!(
         escalation.diag().predicate,
-        Some(geom_brep::WedgeRead::Sign.key())
+        Some(geom_brep::WedgeRead::Sign.erased())
     );
     let signs: Vec<_> = verdicts(&recorded)
         .into_iter()
-        .filter(|(name, _)| *name == geom_brep::WedgeRead::Sign.key())
+        .filter(|(name, _)| *name == geom_brep::WedgeRead::Sign.erased())
         .collect();
     assert_eq!(
         signs,
-        [(geom_brep::WedgeRead::Sign.key(), Sign::Zero)],
+        [(geom_brep::WedgeRead::Sign.erased(), Sign::Zero)],
         "the fold stops at the first"
     );
     assert_eq!(
         sole_escalation(&recorded),
         (
-            geom_brep::WedgeRead::Sign.key(),
+            geom_brep::WedgeRead::Sign.erased(),
             ErrorTextReading::Value(0.0),
             Some(Sign::Zero)
         )

@@ -116,11 +116,9 @@ no tube is needed (`intersect::tube_bounds`).
   never read as a margin of zero.
 - **A line against a plane is asked at its two ends.** Its height over the
   plane is affine, so no point between the ends stands further off than
-  the further end. Over a box each end's height is an identity of its own,
-  where the height at a free parameter puts the line's start and its slope
-  in one, whose coefficients pass the symbolic tier's cap sooner. Each end
-  is read in certification arithmetic at every scalar, since at `f64` a
-  plain product at kilometre scale rounds past a band of 1e-12.
+  the further end. Each end is read in certification arithmetic at every
+  scalar. An end that does not pass proves nothing yet, and goes on to the
+  reader's later stages.
 - **A refusal is typed, and nothing is retried.** The certificate halves
   its spans until one rule stops it (`descent`), and the refusal says
   what stopped it.
@@ -749,7 +747,14 @@ use it. *Not yet*: the intersection search (C3;
   columns, and the bounded approximation loop.
 - **A loft or a sweep defines its surface.** The NURBS *is* the wall and
   approximates nothing, so it owes no residual. Only what is derived
-  from it carries a certificate.
+  from it carries a certificate. A wall that has a kind of its own is
+  stored as that kind (DESIGN [surfaces]), which the verb that builds it
+  reads off its own inputs, by a margin. *Not yet*: a loft stores every
+  wall as a NURBS, a flat one
+  (`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`) and a
+  cylinder or a cone
+  (`work/sectarms/a-lofts-cylinder-or-cone-wall-is-stored-as-a-spline.md`)
+  included.
 - By decision there is no surface fitting to scattered data, no
   reduction of degree, and no boolean in the chart beyond trim loops.
 
@@ -765,8 +770,8 @@ numbers are cited from code.
 3. **Splitting an edge** divides its carrier: a NURBS by inserting a
    knot, a conic by its interval (`EdgeCurveSpec::split_specs`).
 4. **Contact** between bodies is in `crates/topo/README.md`.
-5. **Merging faces** joins runs on one surface by the same ladder, and
-   never by comparing numbers. A curved run that closes its chart's
+5. **Merging faces** joins runs on one surface by the same ladder, on a
+   margined verdict. A curved run that closes its chart's
    whole period refuses.
 6. **Meshing** draws a curved face in its chart, from its loops' stored
    pcurves, with a proved chord bound: in closed form on an analytic

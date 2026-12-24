@@ -1594,7 +1594,7 @@ pub fn pick_arc_rim<T: Decide>(
     };
     let pick = |candidates| {
         probe_pick(
-            IsoImageRead::ArcRowDirection.key(),
+            IsoImageRead::ArcRowDirection,
             carrier,
             (t0, span),
             wall,
@@ -1641,7 +1641,7 @@ pub fn pick_arc_rim<T: Decide>(
 /// not rob the rest of their turn; the first is answered only when no
 /// candidate holds.
 pub fn probe_pick<T: Decide>(
-    what: &'static str,
+    what: impl geom_core::Names,
     carrier: &Curve3<T>,
     (t0, span): (T, T),
     surface: &Surface<T>,
@@ -2535,7 +2535,9 @@ impl<T: Decide> TouchMargin<T> {
 /// ([`AnalyticRung3Refusal::KernelLimit`]) and never a miss.
 ///
 /// `ends` are a line's distances from a plane at its ends
-/// ([`line_plane_ends`]): there the sup is attained at an end, so a
+/// ([`line_plane_ends`]). The within-band reader asks them first, for
+/// *within* alone ([`crate::within_band`]'s stage 1); here they say what a
+/// line is that did not pass there. There the sup is attained at an end, so a
 /// reading that neither clears the band nor shows a measured miss
 /// defers to those measured values ([`measured_ends`], in certification
 /// arithmetic at every scalar): both ends in the band pass, an end past
@@ -2610,9 +2612,9 @@ fn limb2_enclosure_as<T: Decide>(
     identity: impl FnOnce(&dyn Fn(T) -> T) -> T,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
     let (predicate, limb) = if floor > 0.0 {
-        (SectionLimbRead::HullValue.key(), Rung3Limb::HullValue)
+        (SectionLimbRead::HullValue, Rung3Limb::HullValue)
     } else {
-        (SectionLimbRead::HullSup.key(), Rung3Limb::HullSup)
+        (SectionLimbRead::HullSup, Rung3Limb::HullSup)
     };
     let enclosure = identity_bracket(floor, upper, identity);
     match crate::dihedral::decide_reported(predicate, geom_core::Margin::of(enclosure), band) {
@@ -2624,9 +2626,12 @@ fn limb2_enclosure_as<T: Decide>(
         Err(cause) if floor > 0.0 => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
             limb,
-            cause,
+            cause: cause.erased(),
         }),
-        Err(cause) => Err(AnalyticRung3Refusal::Stalled { operand, cause }),
+        Err(cause) => Err(AnalyticRung3Refusal::Stalled {
+            operand,
+            cause: cause.erased(),
+        }),
     }
 }
 
@@ -2715,7 +2720,8 @@ fn free_residual<T: Decide>(
 }
 
 /// **Limb 2 at a line's ends against a plane**, where the composite
-/// bound did not clear the band: the carrier's distance from the plane
+/// bound did not clear the band, and the within-band reader's own reading
+/// of the ends did not pass ([`crate::within_band`]'s stage 1): the carrier's distance from the plane
 /// is affine in the parameter, so its magnitude is convex and its sup
 /// over the interval is attained at an end. Each end's distance is
 /// measured in certification arithmetic (C9) — `|(p − o)·n|` over `|n|`,
@@ -2835,23 +2841,27 @@ pub(crate) fn line_plane_ends<T: geom_core::CertifiedBounds>(
     params: (T, T),
     operand: &Surface<T>,
 ) -> Option<[(geom_core::Interval, geom_core::Interval); 2]> {
-    let lift = geom_core::Interval::from_certified;
-    let vec = |v: geom_core::Vec3<T>| geom_core::Vec3::new(lift(v.x), lift(v.y), lift(v.z));
     match (carrier, operand) {
-        (
-            Curve3::Line(geom::Line { origin: q, dir }),
-            Surface::Plane {
-                frame: plane_frame, ..
-            },
-        ) => {
-            let (origin, normal) = (plane_frame.origin(), plane_frame.axis());
-            let (q, d) = (vec(*q - geom_core::Point3::origin()), vec(dir.get()));
-            let (o, n) = (vec(origin - geom_core::Point3::origin()), vec(normal));
-            let lever = n.norm();
-            Some([params.0, params.1].map(|t| ((q + d * lift(t) - o).dot(n), lever)))
+        (Curve3::Line(line), Surface::Plane { frame }) => {
+            Some([params.0, params.1].map(|t| line_plane_end(line, frame, t)))
         }
         _ => None,
     }
+}
+
+/// One of [`line_plane_ends`]: `line`'s point at `t` against `frame`'s
+/// plane.
+pub(crate) fn line_plane_end<T: geom_core::CertifiedBounds>(
+    line: &geom::Line<T>,
+    frame: &geom::Frame<T>,
+    t: T,
+) -> (geom_core::Interval, geom_core::Interval) {
+    let lift = geom_core::Interval::from_certified;
+    let vec = |v: geom_core::Vec3<T>| geom_core::Vec3::new(lift(v.x), lift(v.y), lift(v.z));
+    let from = |p: geom_core::Point3<T>| vec(p - geom_core::Point3::origin());
+    let (q, d) = (from(line.origin), vec(line.dir.get()));
+    let (o, n) = (from(frame.origin()), vec(frame.axis()));
+    ((q + d * lift(t) - o).dot(n), n.norm())
 }
 
 /// Limb 2's measured miss at a break: a certified floor on the
@@ -3949,7 +3959,7 @@ mod tests {
                     free_residual(&line, (k(0.0), k(1.0)), &[&y0, &z0], free)
                 });
                 let bare = crate::dihedral::decide_reported(
-                    "touch_row_bare",
+                    geom_core::test_support::StandIn::Reading,
                     geom_core::Margin::of(bare),
                     band,
                 )
@@ -3961,7 +3971,7 @@ mod tests {
                 tangent_touch_limb(&line, (k(0.0), k(1.0)), [(&y0, true), (&z0, true)], band).map(
                     |touch| match touch {
                         TouchMargin::Scalar(margin) => crate::dihedral::decide_reported(
-                            "touch_row",
+                            geom_core::test_support::StandIn::Reading,
                             geom_core::Margin::of(margin),
                             band,
                         )
@@ -4105,7 +4115,7 @@ mod tests {
             cause: OneArcRefusal::Undecided(Indeterminate {
                 margin: geom_core::MarginDiag::value(m),
                 band,
-                predicate: Some(SectionLimbRead::TubeOneArc.key()),
+                predicate: Some(SectionLimbRead::TubeOneArc.erased()),
                 terminal_sliver: false,
             }),
         };
@@ -4682,7 +4692,7 @@ mod tests {
         let verdicts = read
             .verdicts
             .iter()
-            .filter(|v| v.predicate == SectionLimbRead::HullValue.key())
+            .filter(|v| v.predicate == SectionLimbRead::HullValue.erased())
             .count();
         assert_eq!(verdicts, 1, "only the answering end is on the log");
     }
@@ -4891,9 +4901,9 @@ mod tests {
             .into_iter()
             .filter(|d| {
                 [
-                    SectionLimbRead::HullSup.key(),
-                    SectionLimbRead::HullValue.key(),
-                    crate::WithinBandRead::LineEnd.key(),
+                    SectionLimbRead::HullSup.erased(),
+                    SectionLimbRead::HullValue.erased(),
+                    crate::WithinBandRead::LineEnd.erased(),
                 ]
                 .contains(&d.predicate)
             })
@@ -4960,7 +4970,14 @@ mod tests {
                 .iter()
                 .map(|d| (d.predicate, d.sign, d.proven))
                 .collect::<Vec<_>>(),
-            vec![(crate::WithinBandRead::LineEnd.key(), Some(Sign::Zero), true); 4],
+            vec![
+                (
+                    crate::WithinBandRead::LineEnd.erased(),
+                    Some(Sign::Zero),
+                    true
+                );
+                4
+            ],
             "one decision per end and operand, each a theorem"
         );
     }
@@ -5000,7 +5017,7 @@ mod tests {
         assert!(
             limb2
                 .iter()
-                .any(|d| d.predicate == SectionLimbRead::HullSup.key() && d.proven),
+                .any(|d| d.predicate == SectionLimbRead::HullSup.erased() && d.proven),
             "the cylinder's decision is a theorem: {limb2:?}"
         );
     }
