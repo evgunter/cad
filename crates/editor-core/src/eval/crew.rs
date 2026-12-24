@@ -12,10 +12,10 @@
 //! **No step waits inside another.** The first seat's steps run on the
 //! calling thread, and the parallel work inside them in the pool that
 //! thread was in; every other seat has a rayon pool to itself while it
-//! runs steps, and runs them there. Two steps on one pool would share its queue: a step's
-//! inner map would then wait behind the other step, and a worker waiting
-//! on a map could take the whole other step onto its stack and finish it
-//! before returning.
+//! runs steps, and runs them there. Two steps on one pool would share its
+//! queue: a step's inner map would then wait behind the other step, and a
+//! worker waiting on a map could take the whole other step onto its stack
+//! and finish it before returning.
 //!
 //! **The threads grow with the machine, and not with its square.** Each
 //! pool is half as wide as the one before it, down to one thread
