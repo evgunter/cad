@@ -28,6 +28,9 @@ fail-fast = false
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
+# A drum cut a slight tilt off its wall, at places round its rim (this box, ci profile, alone):
+#    7.1 s  sweep::all what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed::what_a_tilted_cut_leaves_of_a_drum_finishes
+#    5.8 s  sweep::all what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed::a_tilted_cut_whose_tip_is_read_from_neither_face_refuses_typed
 # Three lofts built as a mismatch refusal advises (this box, dev, alone):
 #    1.6 s  sweep::all a_loft_says_what_its_sections_differ_in::the_advised_points_build_a_loft_that_does_not_twist
 # The document's side of the same: pairs of outlines lofted, refused and as advised (this box, dev, four at a time):
@@ -2333,6 +2336,7 @@ not (
   (binary_id(sweep::all) & (test(=the_football_revolves::a_sheet_past_half_a_turn_from_its_cap_spends_its_budget_at_the_cusp) | test(=the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded) | test(=the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded) | test(=the_football_revolves::a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn))) |
   (binary_id(sweep::all) & (test(=pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one) | test(=pinned_corners_at_the_loft_door::a_second_foot_clear_of_the_band_builds) | test(=pinned_corners_at_the_loft_door::a_second_foot_within_the_band_of_the_other_cap_is_a_sliver))) |
   (binary_id(step-import::all) & (test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_back_within_the_band_of_the_face_it_left_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::a_blade_is_refused_at_the_vertex_its_edge_leaves_along_the_floor) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_hugs_the_face_it_left_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_tied_only_within_the_faces_plane_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_keeps_rising_is_embedded_and_a_level_one_is_not) | test(=a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_that_rises_from_the_vertex_it_touches_the_floor_at_builds) | test(=a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_lying_along_the_floor_is_not_certified))) |
+  (binary_id(sweep::all) & (test(=what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed::what_a_tilted_cut_leaves_of_a_drum_finishes) | test(=what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed::a_tilted_cut_whose_tip_is_read_from_neither_face_refuses_typed))) |
   (binary_id(sweep::all) & test(=a_rigid_turn_keeps_a_slivers_volume::the_faces_beside_a_slivers_ellipse_run_its_width)) |
   (binary_id(sweep::all) & test(=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below)) |
   (binary_id(sweep::all) & test(=a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall)) |
