@@ -75,7 +75,7 @@ fn stations(degree: usize) -> Vec<f64> {
 
 /// The ring's `(x, y)` control points as rows of a net closed in both
 /// channels: a tube of the ring's section swept round the ring at radius 3.
-fn doughnut() -> NurbsSurface<f64> {
+pub(crate) fn doughnut() -> NurbsSurface<f64> {
     let tube = tube();
     let ring: Vec<_> = tube.control().iter().step_by(2).copied().collect();
     let control = ring
@@ -90,7 +90,7 @@ fn doughnut() -> NurbsSurface<f64> {
 }
 
 /// The tube with its last column `gap` metres off its first, along `y`.
-fn tube_apart(gap: f64) -> NurbsSurface<f64> {
+pub(crate) fn tube_apart(gap: f64) -> NurbsSurface<f64> {
     let tube = tube();
     let mut control = tube.control().to_vec();
     for p in &mut control[16..] {
@@ -194,7 +194,7 @@ fn certify_enclosed(
 }
 
 /// The channels of a chart exchanged, and of a point in it.
-fn exchanged(
+pub(crate) fn exchanged(
     wall: &NurbsSurface<f64>,
     image: &NurbsCurve2<f64>,
 ) -> (NurbsSurface<f64>, NurbsCurve2<f64>) {
@@ -524,8 +524,8 @@ fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
 fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
     use crate::props::PropsError;
     use crate::props::quad::{TrimChord, TrimPiece, trim_past_seam};
-    use geom_core::Bounds as _;
     use geom_core::interval::certification::Certification as _;
+    use geom_core::test_support::RawEnds as _;
     let wall = tube();
     let pt = |(u, v): (f64, f64)| (Interval::point(u), Interval::point(v));
     let read = |a, b, general: bool| {
@@ -640,7 +640,7 @@ fn a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused() {
 }
 
 /// The tube with its `u` over `[lo, hi]`, its bends at the quarters of it.
-fn tube_over((lo, hi): (f64, f64)) -> NurbsSurface<f64> {
+pub(crate) fn tube_over((lo, hi): (f64, f64)) -> NurbsSurface<f64> {
     let tube = tube();
     let at = |&x: &f64| if x == 1.0 { hi } else { lo + x * (hi - lo) };
     NurbsSurface::new(
@@ -731,7 +731,7 @@ fn a_midpoint_a_rounding_off_a_seam_is_left_where_it_is() {
 /// both sides of a seam the box is astride.
 #[test]
 fn a_point_in_the_cover_is_the_walls_a_whole_number_of_lengths_back() {
-    use geom_core::Bounds as _;
+    use geom_core::test_support::RawEnds as _;
     let unit = tube();
     let c = Interval::from_f64;
     for domain in [(0.0, 1.0)].into_iter().chain(INEXACT) {

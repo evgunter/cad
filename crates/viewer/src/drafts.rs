@@ -2051,7 +2051,7 @@ impl Drafts {
         // on the row later.
         if self
             .slot_focus
-            .is_some_and(|(node, _)| Some(node) != edited.node())
+            .is_some_and(|(node, _)| Some(node) != edited.node(doc))
         {
             self.slot_focus = None;
         }
@@ -2062,7 +2062,7 @@ impl Drafts {
         {
             self.let_go(DropWhy::NodeGone);
         }
-        self.abandon_profile_edit_off(edited);
+        self.abandon_profile_edit_off(doc, edited);
         if let Some(node) = self.profile_edit.as_ref().map(|held| held.node) {
             // A refusal drops the draft (`profile_edit`'s contract) and
             // is said by the pane when it next draws.
@@ -2166,8 +2166,8 @@ impl Drafts {
     /// **Drop the edit draft unless its node is what the pane edits** —
     /// a tool opened, or the selection moving off a profile, abandons
     /// what was typed into it.
-    pub(crate) fn abandon_profile_edit_off(&mut self, edited: &Edited) {
-        let Some(held) = self.left_by(edited.node()) else {
+    pub(crate) fn abandon_profile_edit_off(&mut self, doc: &Doc<ProfileProgram>, edited: &Edited) {
+        let Some(held) = self.left_by(edited.node(doc)) else {
             return;
         };
         let (node, said, changed) = (held.node, held.said.clone(), held.holds_changes());
@@ -3201,6 +3201,9 @@ pub(crate) struct TraceShown {
 pub(crate) enum CommitFault {
     /// A pick the commit needs is not held, or not read yet.
     Seat(SeatError),
+    /// The measure chosen is not taken over what the seats hold, or not
+    /// known to be yet.
+    Unmeasured(crate::combine::Unmeasured),
     /// A draft field is not a value a literal may hold.
     Dimension(DimensionError),
     /// A profile draft is not a program's shape.
@@ -3216,12 +3219,12 @@ pub(crate) enum CommitFault {
 
 impl CommitFault {
     /// **Whether the commit is withheld over this fault** before the
-    /// click: a pick it waits for, the fault the form itself is still
-    /// short of. A literal or a measure the click would be refused over
+    /// click: a pick or a reading it waits for, or one that rules the
+    /// choice out. A literal or a measure the click would be refused over
     /// is said at the click.
     pub(crate) fn withholds(&self) -> bool {
         match self {
-            Self::Seat(_) => true,
+            Self::Seat(_) | Self::Unmeasured(_) => true,
             Self::Dimension(_)
             | Self::Program(_)
             | Self::Traced(_)
@@ -3265,6 +3268,7 @@ impl std::fmt::Display for CommitFault {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Seat(error) => error.fmt(f),
+            Self::Unmeasured(why) => why.fmt(f),
             Self::Dimension(error) => error.fmt(f),
             Self::Program(error) => error.fmt(f),
             Self::Traced(error) => error.fmt(f),
@@ -4325,9 +4329,9 @@ mod tests {
             drafts.expr_text = "gap".to_owned();
             let goes = drafts.opening_loses(&Tools::new(), Way::Open(ToolKind::Boolean), None);
             assert_eq!(goes.len(), 1, "{goes:?}");
-            drafts.abandon_profile_edit_off(&Edited::Selection(Selection::Node(profile)));
+            drafts.abandon_profile_edit_off(&doc, &Edited::Selection(Selection::Node(profile)));
             assert_eq!(drafts.expr_text, "gap", "still on it");
-            drafts.abandon_profile_edit_off(&Edited::default());
+            drafts.abandon_profile_edit_off(&doc, &Edited::default());
             assert_eq!((drafts.expr_target, drafts.expr_text.as_str()), (None, ""));
             let said = drafts.take_dropped();
             assert_eq!(said.len(), 1, "changed {changed}: {said:?}");
@@ -4374,9 +4378,9 @@ mod tests {
         assert!(edit.differs_from_base());
         edit.revert();
         assert!(!edit.differs_from_base());
-        drafts.abandon_profile_edit_off(&Edited::Selection(Selection::Node(profile)));
+        drafts.abandon_profile_edit_off(&before, &Edited::Selection(Selection::Node(profile)));
         assert!(drafts.profile_edit.is_some(), "still selected, still held");
-        drafts.abandon_profile_edit_off(&Edited::default());
+        drafts.abandon_profile_edit_off(&before, &Edited::default());
         assert!(drafts.profile_edit.is_none(), "selection left, draft gone");
         // A node the editor cannot hold leaves nothing stale behind.
         assert!(

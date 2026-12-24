@@ -10,7 +10,7 @@
 //! - A die's pip slid across its face: the section site's foot is a closed
 //!   one with no reach, so its residual is read alone and is zero at every
 //!   member. Red if it is read under such a bound: the `Subtract` refuses at
-//!   `section_site_foot_along`.
+//!   `SectionSiteRead::SiteFootAlong`.
 //!
 //! The blocks are off centre. Centred, the middles of their long edges
 //! meet at the nominal alone, and the union's record parts on whether they

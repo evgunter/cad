@@ -12,7 +12,7 @@
 //!
 //! The door reads `L` against `T` by the line × torus door's ladder
 //! ([`super::line_quadric::line_torus_roots`]). It keeps each root on the
-//! oval's side (`spiric_plane_oval_side`, the root's offset along
+//! oval's side (`SpiricOvalRead::Side`, the root's offset along
 //! `m = axis × û` from the axis's projection), and names each kept root by
 //! the spiric's own parameter, within half a turn of the span's middle.
 //! A count the band cannot hold refuses: the count read again on the
@@ -35,7 +35,7 @@
 //! the oval lies wholly between two neighbouring lines or past both outer
 //! ones, and any one of its points decides which (the door reads the
 //! span's middle; the choice carries nothing): its distance across `L`
-//! read against `escalate/s` (`spiric_plane_oval_in_band`). Between them,
+//! read against `escalate/s` (`SpiricOvalRead::InBand`). Between them,
 //! every height of the oval off `Q` lies within the escalation, and the
 //! reading refuses. So no meeting is answered for an oval with a height
 //! off `Q` under the escalation, at any tilt the door reads.
@@ -66,11 +66,15 @@ use super::line_quadric::line_torus_roots;
 use crate::curve_pair::{MeetFault, Span};
 use crate::roots::{RootRefusal, Roots, Unsettled};
 
-/// The row a root of the line is decided on the oval's side under.
-const OVAL_SIDE: &str = "spiric_plane_oval_side";
-
-/// The row an oval no line meets is decided past the band's lines under.
-const OVAL_IN_BAND: &str = "spiric_plane_oval_in_band";
+geom_core::decisions! {
+    /// Where a line crosses a spiric's oval.
+    pub enum SpiricOvalRead {
+        /// Which side of the oval a root lies on.
+        Side,
+        /// An oval no line meets stands past the band.
+        InBand,
+    }
+}
 
 /// **The spiric × plane method**: the span's parameters at which `line`
 /// (the pose's `P ∩ Q`, with `across` its unit square to it in `P` and
@@ -135,8 +139,12 @@ fn spiric_roots<T: Decide>(
     // and any point's side of the moved lines is the whole oval's.
     if found.is_empty() {
         let across_line = (span.carrier().eval(mid) - line.origin).dot(across);
-        match decide(OVAL_IN_BAND, Margin::of(across_line.abs() - shift), band)
-            .map_err(MeetFault::Escalated)?
+        match decide(
+            SpiricOvalRead::InBand,
+            Margin::of(across_line.abs() - shift),
+            band,
+        )
+        .map_err(|e| MeetFault::Escalated(e.erased()))?
         {
             Sign::Positive => {}
             Sign::Zero | Sign::Negative => return Err(MeetFault::Unsettled(Unsettled::Tangency)),
@@ -147,7 +155,7 @@ fn spiric_roots<T: Decide>(
 
 /// **Where `line`, a line of the span's own plane, meets the span's oval**:
 /// its roots against the torus, each decided on the oval's side of the
-/// axis's projection (`spiric_plane_oval_side`). The line lies in the
+/// axis's projection (`SpiricOvalRead::Side`). The line lies in the
 /// plane, so a root's offset along `m = â × û` from the axis's projection
 /// is its distance from that projection, and the ovals stand at least
 /// `√((R − r)² − offset²)` from it, past the band wherever the regime is:
@@ -188,8 +196,9 @@ fn on_the_oval<T: Decide>(
     let mut out = Vec::new();
     for t in ts {
         let y = line.origin + line.dir.get() * t;
-        match decide(OVAL_SIDE, Margin::of((y - center).dot(m)), band)
-            .map_err(MeetFault::Escalated)?
+        // question-mark: not-a-search — every root is kept or dropped by its own side.
+        match decide(SpiricOvalRead::Side, Margin::of((y - center).dot(m)), band)
+            .map_err(|e| MeetFault::Escalated(e.erased()))?
         {
             Sign::Positive => out.push(y),
             Sign::Negative => {}

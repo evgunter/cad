@@ -391,7 +391,7 @@ pub fn decide_admit<T: Certifies, W>(
     band: Band,
     check: impl FnOnce(T) -> Checked<T, W>,
 ) -> Result<(Admitted<T>, W), Unadmitted> {
-    let key = row.predicate().name();
+    let key = row.predicate();
     let over = enclosure.over();
     let along = enclosure.length();
     // NaN ends or length, ends out of order, or a negative length bound

@@ -34,13 +34,8 @@ use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::test_support::{brick, finished};
 use topo::{Body, BooleanError};
 
-fn vol(body: &Body<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
-        Tol::witness(),
-    )
-    .volume
+fn vol(body: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("the measured body", body, Tol::witness()).volume
 }
 
 /// The vase's bulge-arc data, shared by the fixture and the analytic

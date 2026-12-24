@@ -324,7 +324,13 @@ impl Interval {
         } else {
             Decoration::Trv
         };
-        Self(DInterval::from_bounds(Bounds::lo(x), Bounds::hi(x)).with_dec_capped(cap))
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "carried: the enclosure is capped below `Def`, so the refusal stays on it"
+        )]
+        let ends = x.unasked_ends();
+        let (lo, hi) = ends.unwrap_or((f64::NAN, f64::NAN));
+        Self(DInterval::from_bounds(lo, hi).with_dec_capped(cap))
     }
 
     /// `[lo, hi]` decorated `Def`: the conversion from
@@ -402,7 +408,7 @@ pub fn norm_sup(v: &[Interval; 3]) -> f64 {
 #[must_use]
 pub fn div_down(num: f64, den: f64) -> f64 {
     let q = Interval::from_bounds(num, num) / Interval::from_bounds(den, den);
-    if q.is_certified() { q.lo() } else { num / den }
+    q.ends().map_or(num / den, crate::Ends::lo)
 }
 
 /// The larger of two `f64` bounds, `NaN` if either is: [`Real::max`] at
@@ -424,8 +430,19 @@ pub fn min_bound(a: f64, b: f64) -> f64 {
 /// bound on the value, or no bound at all. Asked by name because a
 /// refused enclosure carries ordinary endpoints.
 #[must_use]
-pub fn certified_hi(x: Interval) -> f64 {
-    if x.is_certified() { x.hi() } else { f64::NAN }
+// sole-bounds: payload — an enclosure's upper end as an outward f64 bound, `NaN` when refused, and
+// stop
+pub fn certified_hi<T: crate::Bounds>(x: T) -> f64 {
+    x.ends().map_or(f64::NAN, crate::Ends::hi)
+}
+
+/// The lower end of an enclosure, `NaN` when it is refused:
+/// [`certified_hi`]'s other side.
+#[must_use]
+// sole-bounds: payload — an enclosure's lower end as an outward f64 bound, `NaN` when refused, and
+// stop
+pub fn certified_lo<T: crate::Bounds>(x: T) -> f64 {
+    x.ends().map_or(f64::NAN, crate::Ends::lo)
 }
 
 /// The middle of an enclosure, `NaN` at poison: [`crate::SpanLocate::middle`]
@@ -444,7 +461,7 @@ pub fn middle_of<T: crate::SpanLocate>(x: T) -> f64 {
 #[must_use]
 pub fn div_up(num: f64, den: f64) -> f64 {
     let q = Interval::from_bounds(num, num) / Interval::from_bounds(den, den);
-    if q.is_certified() { q.hi() } else { num / den }
+    q.ends().map_or(num / den, crate::Ends::hi)
 }
 
 /// `a + b` rounded UP — an upper bound on the real sum, which is what a
@@ -455,7 +472,7 @@ pub fn div_up(num: f64, den: f64) -> f64 {
 #[must_use]
 pub fn add_up(a: f64, b: f64) -> f64 {
     let s = Interval::from_bounds(a, a) + Interval::from_bounds(b, b);
-    if s.is_certified() { s.hi() } else { a + b }
+    s.ends().map_or(a + b, crate::Ends::hi)
 }
 
 impl Interval {
@@ -665,12 +682,10 @@ impl Real for Interval {
     fn register_equal(self, other: Self, _tol: Tol) -> crate::sym::SymRegistration {
         use crate::real::CertifiedEnclosure as _;
         use crate::sym::SymRegistration;
-        let (Some((a_lo, a_hi)), Some((b_lo, b_hi))) =
-            (self.certified_bracket(), other.certified_bracket())
-        else {
+        let Some((a, b)) = self.certified_bracket().zip(other.certified_bracket()) else {
             return SymRegistration::Unwitnessed;
         };
-        if a_hi >= b_lo && b_hi >= a_lo {
+        if a.hi() >= b.lo() && b.hi() >= a.lo() {
             SymRegistration::Witnessed
         } else {
             SymRegistration::Contradicted
@@ -772,7 +787,9 @@ impl Real for Interval {
             .iter()
             .flatten()
             .fold(Self::zero(), |acc, &x| acc + x.powi(2));
-        let eta = Real::sqrt(frobenius).hi();
+        // Every entry's width is formed from `η` and the row sums, so a
+        // refused entry anywhere refuses them all.
+        let eta = certified_hi(Real::sqrt(frobenius));
         let [u, v, w] = m;
         let cross = [
             u[1] * v[2] - u[2] * v[1],
@@ -780,7 +797,7 @@ impl Real for Interval {
             u[0] * v[1] - u[1] * v[0],
         ];
         let det = dot(cross, w);
-        if !(eta < 0.5 && det.lo() > 0.0) {
+        if !(eta < 0.5 && certified_lo(det) > 0.0) {
             let poison = Self::from_bounds(f64::NAN, f64::NAN);
             return Some([[poison; 3]; 3]);
         }
@@ -798,7 +815,7 @@ impl Real for Interval {
         // `(M·G)` column `j` is `Σₗ M_l · G_lj`, `M_l` column `l`.
         Some(core::array::from_fn(|j| {
             core::array::from_fn(|r| {
-                let rho = (lever * reach[r] * sums[j]).hi();
+                let rho = certified_hi(lever * reach[r] * sums[j]);
                 match (&gram, exact) {
                     // `m[j][r] − ½ Σₗ m[l][r]·g[l][j]`, exact: `−½·m` is
                     // exact (a power of two), and every product and sum an
@@ -834,6 +851,9 @@ impl Real for Interval {
     /// entry's own denominators, so an entry the plain evaluation leaves
     /// unbounded has an unbounded derivative too (over 200 000 boxes
     /// leaning degenerate, none had one without the other).
+    ///
+    /// Kept for a bare `Interval`, which has no expression to read: `Sym`
+    /// has no centered form and squares by the plain formula.
     fn square_frame(w: [Self; 3], u: [Self; 3]) -> Option<[[Self; 3]; 3]> {
         let x: [Self; 6] = [w[0], w[1], w[2], u[0], u[1], u[2]];
         if !x.iter().all(|e| e.is_finite_enclosure()) {
@@ -946,7 +966,7 @@ impl Real for Interval {
         };
         let [big_a, big_b, d] = parts.map(|e| enclose_expansion(&e, 0.0));
         let rise = (big_a.powi(2) + big_b.powi(2)).sqrt() + d.abs();
-        if !(rise.is_certified() && Bounds::lo(rise) > 0.0) {
+        if !rise.ends().is_some_and(|x| x.lo() > 0.0) {
             return plain();
         }
         enclose_expansion(&squares, 0.0) / rise
@@ -957,7 +977,8 @@ impl Real for Interval {
     /// and `η ≥ |g|`, `v/|v| = v·(1 + g)^(−1/2) = v − ½·g·v + v·Σₖ₌₂ cₖgᵏ`,
     /// so each component `vᵢ` lies within `ρᵢ = |vᵢ|·(3/8)·η²/(1 − η)` of
     /// `(v − ½·g·v)ᵢ`, answered so with outward rounding (a zero component
-    /// stays zero); poisoned where `η` is not below one half.
+    /// stays zero); poisoned where `η` is not below one half, or a component
+    /// does not certify.
     ///
     /// Stated as points (a direction lifted from `f64`), `g` and each
     /// `vᵢ − ½·g·vᵢ` are exact expansions enclosed once, as in
@@ -976,7 +997,7 @@ impl Real for Interval {
             Some(gram) => enclose_expansion(gram, 0.0),
             None => v[0].powi(2) + v[1].powi(2) + v[2].powi(2) - Self::one(),
         };
-        let eta = Real::abs(g).hi();
+        let eta = certified_hi(Real::abs(g));
         if eta.is_nan() || eta >= 0.5 {
             return Some([Self::from_bounds(f64::NAN, f64::NAN); 3]);
         }
@@ -985,7 +1006,7 @@ impl Real for Interval {
         let half = Self::from_f64(0.5);
         Some(core::array::from_fn(|i| {
             let x = v[i];
-            let rho = (Real::abs(x) * lever).hi();
+            let rho = certified_hi(Real::abs(x) * lever);
             match (&gram, exact) {
                 (Some(gram), Some(a)) => {
                     let mut w = crate::exact::Expansion::default();
@@ -1292,14 +1313,6 @@ impl Bounds for Interval {
             .then(|| crate::Ends::of(self.0.lo(), self.0.hi()))
             .flatten()
     }
-
-    fn lo(self) -> f64 {
-        self.0.lo()
-    }
-
-    fn hi(self) -> f64 {
-        self.0.hi()
-    }
 }
 
 /// The certified door, refusing exactly where [`Decide::sign_within`]
@@ -1327,8 +1340,8 @@ impl crate::real::CertifiedEnclosure for Interval {
         None
     }
 
-    fn certified_bracket(self) -> Option<(f64, f64)> {
-        self.is_certified().then(|| (self.0.lo(), self.0.hi()))
+    fn certified_bracket(self) -> Option<crate::Ends> {
+        self.ends()
     }
 
     fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(record: C) -> C {
@@ -1372,8 +1385,8 @@ impl crate::spline::SpanLocate for Interval {
     /// expression.
     fn homogeneous_step(x: Self, y: Self, t: Self) -> Self {
         let plain = x + (y - x) * t;
-        let (xl, xh, yl, yh) = (Bounds::lo(x), Bounds::hi(x), Bounds::lo(y), Bounds::hi(y));
-        let (tl, th) = (Bounds::lo(t), Bounds::hi(t));
+        let (xl, xh, yl, yh) = (x.0.lo(), x.0.hi(), y.0.lo(), y.0.hi());
+        let (tl, th) = (t.0.lo(), t.0.hi());
         let finite = [xl, xh, yl, yh].iter().all(|v| v.is_finite());
         if !(finite && tl >= 0.0 && th <= 1.0) {
             return plain;
@@ -1405,7 +1418,7 @@ impl crate::spline::SpanLocate for Interval {
         self,
         knots: &'a crate::spline::KnotVector,
     ) -> Option<crate::spline::SpanSet<'a>> {
-        let range = crate::spline::ParamRange::new(Bounds::lo(self), Bounds::hi(self))?;
+        let range = crate::spline::ParamRange::new(self.0.lo(), self.0.hi())?;
         let (first, last) = knots.span_range(range);
         Some(crate::spline::SpanSet { first, last })
     }
@@ -1421,7 +1434,7 @@ impl crate::spline::SpanLocate for Interval {
     fn clip_to(self, lo: f64, hi: f64) -> Self {
         // A narrowing that keeps the decoration: the rebuilt bounds are
         // capped at `self`'s, so an uncertified value stays uncertified.
-        let (l, h) = (Bounds::lo(self).max(lo), Bounds::hi(self).min(hi));
+        let (l, h) = (self.0.lo().max(lo), self.0.hi().min(hi));
         let meets = matches!(
             l.partial_cmp(&h),
             Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
@@ -1435,34 +1448,37 @@ impl crate::spline::SpanLocate for Interval {
         ))
     }
 
-    fn restrict_window(
-        window: &[Self],
+    fn restrict_windows<const N: usize>(
+        windows: [&[Self]; N],
         span: crate::spline::Span<'_>,
         held: &[Self],
         ends: (f64, f64),
         _held_ends: (Self, Self),
-    ) -> Vec<Self> {
+    ) -> [Vec<Self>; N] {
         // The certified restriction reads the knots' `f64` vector (C6's
         // interim), which a carrier's point knots have; the held values
         // are checked for length only, as at every scalar.
         if held.len() != span.structure().len() {
-            return vec![Self::from_f64(f64::NAN); span.degree() + 1];
+            return core::array::from_fn(|_| vec![Self::from_f64(f64::NAN); span.degree() + 1]);
         }
-        crate::spline::blossom::restrict_window(window, span, ends)
+        span.bernstein_rows(windows, ends)
     }
 
     fn point_value(self) -> Option<f64> {
-        let (lo, hi) = (Bounds::lo(self), Bounds::hi(self));
-        (lo == hi && !lo.is_nan()).then_some(lo)
+        self.ends()?.point()
     }
 
-    fn structure_bracket(self) -> Option<(f64, f64)> {
-        let (lo, hi) = (Bounds::lo(self), Bounds::hi(self));
+    fn unasked_ends(self) -> Option<(f64, f64)> {
+        let (lo, hi) = (self.0.lo(), self.0.hi());
         (!self.is_poison() && lo <= hi).then_some((lo, hi))
     }
 
+    fn structure_ends(self) -> Option<crate::Ends> {
+        self.ends()
+    }
+
     fn structure_positive(self) -> bool {
-        Bounds::lo(self) > 0.0 && !self.is_poison()
+        self.ends().is_some_and(|x| x.lo() > 0.0)
     }
 
     fn plain_constant(self) -> Option<f64> {
@@ -1525,7 +1541,7 @@ impl crate::spline::SpanLocate for Interval {
 impl Decide for Interval {
     fn enclosure_probe(self) -> Option<(f64, f64)> {
         use crate::real::CertifiedEnclosure as _;
-        self.certified_bracket()
+        self.certified_bracket().map(crate::Ends::pair)
     }
 
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
@@ -1864,6 +1880,7 @@ fn enclose_expansion(e: &crate::exact::Expansion, slack: f64) -> Interval {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use crate::test_support::RawEnds as _;
     use proptest::prelude::*;
 
     use super::*;
@@ -2055,13 +2072,25 @@ mod tests {
         use crate::spline::SpanLocate;
         let x = Interval::from_bounds(0.2, 0.8);
         let c = x.clip_to(0.5, 1.0);
-        assert_eq!((Bounds::lo(c), Bounds::hi(c)), (0.5, 0.8));
+        assert_eq!(
+            (
+                crate::test_support::RawEnds::lo(c),
+                crate::test_support::RawEnds::hi(c)
+            ),
+            (0.5, 0.8)
+        );
         assert!(c.is_certified());
         let uncertified = Interval::from_bounds(-1.0, 4.0).sqrt();
         assert!(!uncertified.is_certified());
         assert!(!uncertified.clip_to(0.5, 1.0).is_certified());
         let missed = x.clip_to(0.9, 1.0);
-        assert_eq!((Bounds::lo(missed), Bounds::hi(missed)), (0.2, 0.8));
+        assert_eq!(
+            (
+                crate::test_support::RawEnds::lo(missed),
+                crate::test_support::RawEnds::hi(missed)
+            ),
+            (0.2, 0.8)
+        );
         assert!(Real::is_poison(
             Interval::from_f64(f64::NAN).clip_to(0.0, 1.0)
         ));

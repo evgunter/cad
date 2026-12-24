@@ -1109,7 +1109,7 @@ pub fn refusal_speaker<'d>(ops: &[SessionOp], doc: &'d Doc<ProfileProgram>) -> S
 /// labels, one per notice — is the better answer and is not this
 /// function's to give: it needs a value that carries several
 /// subjects, and
-/// `work/vnews/one-line-one-subject-loses-a-mixed-frames-expiry.md`
+/// `work/chrome/one-line-one-subject-loses-a-mixed-frames-expiry.md`
 /// owns that fork. Until then the line is one string, and one string
 /// needs a mark.
 ///
@@ -1192,7 +1192,7 @@ pub fn frame_status_untargeted(
 /// line is about `Document`, which has no [`StatusUpdate::Expire`]
 /// issuer ([`SUBJECTS_WITH_AN_EXPIRY_ISSUER`]), so the camera event
 /// that would have retired the camera half no longer can. That is
-/// `work/vnews/one-line-one-subject-loses-a-mixed-frames-expiry.md`,
+/// `work/chrome/one-line-one-subject-loses-a-mixed-frames-expiry.md`,
 /// which owns the fork; this function is the rule it is a consequence
 /// of, and the rule is unchanged.
 fn joined_subject(notices: &[Message]) -> Subject {
@@ -2254,7 +2254,14 @@ impl std::fmt::Display for StartupNotice {
 
 /// **What startup had to say**, and `None` when it had nothing.
 ///
-/// [`Subject::Preferences`]. **Typed by source, not by sentence**: the
+/// [`Subject::Preferences`], for the whole line: a [`Message`] has one
+/// subject, and this line is the settings file's but for
+/// [`StartupNotice::LaunchDirUnreadable`]. That arm is no preference, and
+/// takes the line's subject because nothing in a run retires it: the
+/// launch directory is read once, at startup. Whoever makes a write of the
+/// settings file expire this subject splits that arm out first.
+///
+/// **Typed by source, not by sentence**: the
 /// door takes [`StartupNotice`]s, so every sentence through it arrives
 /// as one of startup's source types, rendered by that type's own
 /// `Display`, and gets this subject and this [`Retold`]. The arms are
@@ -2781,6 +2788,65 @@ pub fn checks_badge(
         .detailed(detail)
 }
 
+/// **What the toolbar says of the parts whose file is not what the
+/// assembly draws** ([`crate::parts::PartApart`]): each part once, by its
+/// file's name and how many copies of it stand here, or by its first
+/// copy, a link to it, where it has no file. `None` while every part's
+/// file is what is drawn.
+///
+/// [`Tone::Advisory`], whatever became of the file: the pinned version is
+/// what the document asks for and what is drawn, so nothing is wrong with
+/// the document or the picture. It is said where a person looks who
+/// changed a part and opened the assembly to see it. The accept of
+/// another version is offered beside it.
+#[must_use]
+pub fn parts_badge(parts: &[crate::parts::PartApart], doc: &Doc<ProfileProgram>) -> Option<Badge> {
+    use crate::parts::Standing;
+    let by = Speaker::of(doc);
+    let one = |part: &crate::parts::PartApart| -> Option<Sentence> {
+        let copies = match part.instances.len() {
+            1 => "1 copy".to_owned(),
+            n => format!("{n} copies"),
+        };
+        let became = match part.standing {
+            Standing::Current => return None,
+            Standing::Behind if part.drawn => "holds another version than the one used here",
+            Standing::Behind => "holds another version than the one this document asks for",
+            Standing::Gone => "is gone, and the version kept of it is drawn",
+            Standing::GoneOrDamaged => {
+                "is gone or does not open, and the version kept of it is drawn"
+            }
+            Standing::Damaged => "does not open, and the version kept of it is drawn",
+        };
+        let named = match &part.file {
+            Some(file) => Sentence::from(file.as_str()),
+            None => {
+                let first = *part.instances.first()?;
+                sentence!("the file of ", by.node(first))
+            }
+        };
+        Some(sentence!(named, format_args!(" ({copies}) {became}")))
+    };
+    let said: Vec<Sentence> = parts.iter().filter_map(one).collect();
+    if said.is_empty() {
+        return None;
+    }
+    let badge = Badge::read(
+        Subject::Document,
+        sentence!("parts: ", Sentence::joined(said, "; ")),
+        Tone::Advisory,
+    );
+    let why: Vec<&str> = parts
+        .iter()
+        .filter_map(|part| part.why.as_deref())
+        .collect();
+    Some(if why.is_empty() {
+        badge
+    } else {
+        badge.detailed(why.join("\n"))
+    })
+}
+
 /// **One requirement as the Checks window lists it**: where it stands,
 /// the label of the button that selects it, what was asked and found,
 /// and why it has no answer.
@@ -3043,7 +3109,10 @@ fn overlap_bounds(
         .filter_map(|(site, label)| {
             let named = match part {
                 Some(instance) => (
-                    crate::nodes::said_in(landed, &pncad::document::sentence!(by.name(&site.face))),
+                    crate::nodes::said_in(
+                        landed,
+                        &pncad::document::sentence!(by.at(instance).name(&site.face)),
+                    ),
                     Selection::Node(instance),
                 ),
                 None => cell_selection(site.copy.var, &site.face, by, landed)?,
@@ -3070,7 +3139,10 @@ fn cell_selection(
     let Some(on) = on else {
         let node = landed.operation_of(input)?;
         return Some((
-            crate::nodes::said_in(landed, &pncad::document::sentence!(by.name(name))),
+            crate::nodes::said_in(
+                landed,
+                &pncad::document::sentence!(by.through(input).name(name)),
+            ),
             Selection::Node(node),
         ));
     };
@@ -3120,7 +3192,7 @@ fn coincidence_cells(
         .filter_map(|(cell, label)| {
             let named = match (cell, part) {
                 (NamedCell::Entity { name, .. }, Some(instance)) => (
-                    said(pncad::document::sentence!(by.name(name))),
+                    said(pncad::document::sentence!(by.at(instance).name(name))),
                     Selection::Node(instance),
                 ),
                 (NamedCell::Tool { .. } | NamedCell::Piece { .. }, Some(_)) => return None,
@@ -3202,8 +3274,9 @@ fn row_key(finding: &CheckFinding, earlier: &[RowKey]) -> RowKey {
 ///
 /// The report is the landed run's: its placements' ids are spelled in the
 /// document that run was over, which the committed one passes while a
-/// run is outstanding. `landed` must be that run's document
-/// (`DocSession::landed_pair`). [`ChecksReport::speaker`] refuses another
+/// run is outstanding. `landed` must be that run's document, with the run
+/// (`DocSession::landed_pair`): a copy's face is said in its part's words,
+/// which the run holds. [`ChecksReport::speaker`] refuses another
 /// document, but not another version of this one, since a document's id
 /// survives every edit: the landed-against-committed choice is the
 /// caller's, and `ViewerApp::checks_window` makes it.
@@ -3213,10 +3286,10 @@ fn row_key(finding: &CheckFinding, earlier: &[RowKey]) -> RowKey {
 /// ([`CheckFinding::headline_beside_its_assertion`]).
 pub fn check_rows(
     report: &ChecksReport,
-    landed: &Doc<ProfileProgram>,
+    (landed, evaluation): (&Doc<ProfileProgram>, &Evaluation<f64>),
     current: Option<Current<'_>>,
 ) -> Vec<CheckRow> {
-    let by = report.speaker(landed);
+    let by = report.speaker(landed).within(evaluation);
     let mut keys: Vec<RowKey> = Vec::new();
     let mut rows: Vec<CheckRow> = report
         .findings
@@ -4122,6 +4195,17 @@ mod tests {
     use crate::display::{AdmissionFault, Held};
     use crate::nodes::RowStatus;
 
+    /// A run of `doc`.
+    fn evaluated(doc: &Doc<ProfileProgram>) -> Evaluation<f64> {
+        pncad::document::evaluate::<f64>(
+            doc,
+            None,
+            &pncad::document::CancelToken::new(),
+            &pncad::document::EvalOptions::default(),
+            pncad::geom_core::Tol::witness(),
+        )
+    }
+
     /// **One unproven coincidence between `cells`, about `subject`,
     /// reported over `doc`**: the Checks window's rows are read from
     /// this. Built by hand, the one fixture here that does: a run of the
@@ -4198,7 +4282,7 @@ mod tests {
             a: copy(0),
             b: copy(1),
         };
-        let rows = check_rows(&report, &doc, None);
+        let rows = check_rows(&report, (&doc, &evaluated(&doc)), None);
         assert_eq!(
             rows.iter()
                 .map(|row| (
@@ -4249,7 +4333,7 @@ mod tests {
             name: name.clone(),
         };
         let report = coincidence_report(&doc, split, vec![cell(0), cell(1)]);
-        let rows = check_rows(&report, &doc, None);
+        let rows = check_rows(&report, (&doc, &evaluated(&doc)), None);
         let face = |body| {
             Selection::Face(FaceSelection {
                 name: name.clone(),
