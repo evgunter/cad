@@ -1696,15 +1696,8 @@ pub trait Construct<T: geom_core::Real> {
     /// element nothing decided. A half-edge with no row keeps none: the op carries
     /// what is there, and the finish completes what is missing.
     ///
-    /// The carry is exact on every chart; two readers of the split body are
-    /// narrower, both stated at `split_cache`. On a SPLINE chart the
-    /// recovery step the caveat below names, `mint_pcurves`, refuses on
-    /// a described-NURBS wall's split: the iso derivation's rim arms
-    /// map an edge's WHOLE interval onto the chart's whole `u` domain,
-    /// which a sub-edge no longer spans (pre-existing, filed on ISO's
-    /// slate; a split of such a wall no longer NEEDS that pass). And
-    /// the trimmed quadrature lane refuses a carried `General` row's
-    /// sub-range typed (filed on QUAD's slate).
+    /// The carry is exact on every chart. What still reads a split body
+    /// short is stated at `split_cache`.
     ///
     /// # Tier-3 caveat (review F2)
     ///
@@ -2190,7 +2183,7 @@ pub trait Construct<T: geom_core::Real> {
     /// passes over one whose loop rides a spiric or NURBS carrier (the
     /// residue named at the arm's banner), so a planar face bounded so
     /// can carry an inverted bit through this door and certify. The
-    /// test-only hand-flip door [`Body::flipped_face_sense_for_tests`]
+    /// test-only hand-flip door `Body::flipped_face_sense_for_tests`
     /// is the deliberate exception to the coherence rule; it is not the
     /// only way to break it.
     ///

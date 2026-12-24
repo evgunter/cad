@@ -529,7 +529,7 @@ enum Want {
 /// 1e-12**: the ruling sweep's ceiling over the crossing reads about
 /// `1.0`–`1.3·10⁻¹²`, in band, on the moved rods and the rod at `π/3`,
 /// so every run refuses there before any march
-/// (`work/sectcone/a-crossing-on-the-cone-k-escalates-its-ruling-tangency-at-1e-12.md`,
+/// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`,
 /// which holds the probes that read it). At the default ε and `1e-6`
 /// the row builds.
 fn escalates_at_the_finest(tol: Tol) -> Want {
@@ -537,7 +537,7 @@ fn escalates_at_the_finest(tol: Tol) -> Want {
         Want::Refuses("the ruling tangency escalated", |e| {
             matches!(
                 e,
-                BooleanError::Escalated { diag, .. } if diag.predicate == Some(geom_brep::RulingRead::Tangency.key())
+                BooleanError::Escalated { diag, .. } if diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
             )
         })
     } else {
@@ -878,9 +878,10 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
 
 /// **The rod along `z` crossing `K`'s side `10⁻³` inside its base rim
 /// refuses in every run** ([`rim_pose`]), a narrowing of the node pass:
-/// at the default ε at a minted edge's description, its end-endpoint
-/// residual (`DescriptionUncertified { Minted, EndpointEnd }`: past the
-/// band with `K` first, in band with `K` second); at `1e-6` at the base
+/// at the default ε at the end pin of a chord carried from the section,
+/// past the band with `K` first (`DescriptionUncertified { Minted,
+/// EndpointEnd }`) and in band with `K` second (`JoinError::Escalated`,
+/// by its margin); at `1e-6` at the base
 /// rim's pierce of the rod's wall (`CurvedPierceEscalated {
 /// conic_quadric_sub_side }`, naming `K`'s operand); at `1e-12` at the
 /// ruling sweep's tangency (probes 51081677825, 51081684857, 51081691125)
@@ -907,7 +908,7 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
                         operand: topo::Operand::A,
                         diag,
                         ..
-                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.key())
+                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
                 )
             })
         } else {
@@ -918,7 +919,7 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
                         operand: topo::Operand::B,
                         diag,
                         ..
-                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.key())
+                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
                 )
             })
         }
@@ -926,28 +927,41 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
         Want::Refuses("the ruling tangency escalated", |e| {
             matches!(
                 e,
-                BooleanError::Escalated { diag, .. } if diag.predicate == Some(geom_brep::RulingRead::Tangency.key())
+                BooleanError::Escalated { diag, .. } if diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
             )
         })
     } else {
-        Want::Refuses("a minted edge's end-endpoint residual", |e| {
-            matches!(
-                e,
-                BooleanError::Join(j) if matches!(
-                    j.error(),
-                    topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
-                        edge: topo::EdgeSubject::Minted,
-                        error: geom_brep::CertifyError::ResidualExceeded {
-                            check: geom_brep::CertCheck::EndpointEnd,
-                            ..
-                        } | geom_brep::CertifyError::Escalated {
-                            check: geom_brep::CertCheck::EndpointEnd,
-                            ..
-                        },
-                    })
+        // One edge's end pin, past the band with `K` first and in it with
+        // `K` second, where the edge is a chord carried from the section.
+        if name == "K first" {
+            Want::Refuses("a minted edge's end past the band", |e| {
+                matches!(
+                    e,
+                    BooleanError::Join(j) if matches!(
+                        j.error(),
+                        topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
+                            edge: topo::EdgeSubject::Minted,
+                            error: geom_brep::CertifyError::ResidualExceeded {
+                                check: geom_brep::CertCheck::EndpointEnd,
+                                ..
+                            },
+                        })
+                    )
                 )
-            )
-        })
+            })
+        } else {
+            Want::Refuses("a carried chord's end in band", |e| {
+                matches!(
+                    e,
+                    BooleanError::Join(j) if matches!(
+                        j.error(),
+                        topo::JoinError::Escalated { diag, .. }
+                            if diag.predicate
+                                == Some(geom_brep::CertifyRead::EndpointEnd.erased())
+                    )
+                )
+            })
+        }
     }
 }
 
@@ -989,7 +1003,7 @@ fn narrow_cone_runs(tol: Tol) -> Want {
             matches!(
                 e,
                 BooleanError::Escalated { diag, .. }
-                    if diag.predicate == Some(geom_brep::RulingRead::Tangency.key())
+                    if diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
             )
         })
     } else {
@@ -1048,7 +1062,7 @@ fn a_ball_crossing_the_cones_side_refuses_at_its_pose_in_every_order() {
                             predicate
                         }),
                         ..
-                    } if *predicate == geom_brep::ConeDecision::SphereTangency.key())
+                    } if *predicate == geom_brep::ConeDecision::SphereTangency.erased())
             })
         },
         tol,

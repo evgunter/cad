@@ -283,7 +283,7 @@ pub use fate::{SubstitutedFace, UncutFace};
 // join's own predicate.
 pub(crate) use edge_join::joinable_at_rest;
 pub use edge_join::{
-    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided,
+    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
     is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge,
 };
 pub use holdings::{Held, HeldRefusal, Holdings};
@@ -429,7 +429,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether an edge's faces part one way from an end of the edge where they meet flush"
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
-            R::RowRegular => "whether a spline face leaves its edge in some direction all along it",
+            R::RowRegular => "whether a face leaves its edge in some direction all along it",
             R::RowWay | R::RowSpan => return None,
         });
     }
@@ -505,6 +505,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Order | R::Apart => CrossingDecision::Order.subject(),
             R::EndReach => CrossingDecision::OnEdge.subject(),
             R::BracketScalarOrder => return None,
+            // A meter, as `EndRunRead::Budget` is: no decision to name.
+            R::EndOwed => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -7381,6 +7383,10 @@ impl BooleanError {
                 "the class of faces the operation's one-carrier verdicts glue, read whole \
                  across its operands: {refusal}"
             ),
+            Self::JoinDesync { what } if at.is_none_or(|at| at.is_file()) => {
+                write!(f, "two bodies could not be joined into one: {what}")?;
+                geom_brep::recourse::defect_ended(f, at)
+            }
             Self::JoinDesync { what } => write!(
                 f,
                 "A/B lockstep invariant violated: {what} (kernel bug or corrupt \
@@ -7415,11 +7421,11 @@ impl BooleanError {
                 if let Some(cause) = cause {
                     write!(f, " ({})", crate::merge_faces::refusal_payload(cause))?;
                 }
-                write!(
-                    f,
-                    ". {}",
-                    crate::merge_faces::undescribed_ending(cause.as_deref(), *fitted)
-                )
+                f.write_str(&crate::merge_faces::undescribed_ending(
+                    cause.as_deref(),
+                    *fitted,
+                    at,
+                ))
             }
             Self::MixedSeam {
                 stations: Some(stations),
@@ -7638,7 +7644,7 @@ impl BooleanError {
                     f,
                     "an edge on the line from {from} to {to}, where two or more of the \
                      result's edges lie, bounds material the check cannot read: {}",
-                    why.sentence_on_line()
+                    why.sentence_on_line(at)
                 ),
             },
         }

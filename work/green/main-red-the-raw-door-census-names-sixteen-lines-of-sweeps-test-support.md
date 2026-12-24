@@ -2,9 +2,11 @@
 id: main-red-the-raw-door-census-names-sixteen-lines-of-sweeps-test-support
 kind: issue
 title: Main red: profile's raw_door_census names sixteen lines of sweep's test_support fixtures (a vertex table written by hand)
-status: open
+status: closed
 opened: 2026-12-05
 priority: P2
+closed: 2026-12-24
+pr: 10419
 ---
 
 
@@ -42,3 +44,8 @@ green because it is in the slow set (`.config/nextest.toml`'s `ci`
 filter): the per-PR gate runs a slow test only when the diff spells its
 name or edits its file, so it reds only in the nightly and on a PR that
 edits `raw_door_census.rs`.
+
+## Closed by PR 10419 (2026-12-24, SCALAR)
+
+The census does know the `test-support` cfg. It did not find it on `sweep`'s declaration, where an `#[allow(…)]` over
+several lines stands between the cfg and the `mod`. It reads whole attributes now, and the row is green.

@@ -22,10 +22,10 @@ verb that nobody can author (P0). There are three parts:
 2. the lean in a document, in Python and in the viewer, as two slides
    (`a-document-cannot-extrude-along-a-tilted-direction`). It stacks on
    the first;
-3. the wall of an arc leg along a lean, which is the elliptic cylinder
-   that PR 10337 asks Ev about. It closes
-   `extrude-arc-walls-are-ruled-in-n-not-w`, and is built after OVOID's
-   ellipse segment, whose extrusion mints the same wall.
+3. the wall of an arc leg along a lean, which is an elliptic
+   cylinder. First the surface kind, stacked on OVOID's spheroid (PR 10328),
+   and then the extrusion that mints it, which closes
+   `extrude-arc-walls-are-ruled-in-n-not-w`.
 
 **The creasing loft** (`a-lofts-refined-arc-sub-walls-crease-between-their-sections`)
 goes to Ev once the probe on `lathe/loft-probe` has measured the wall that

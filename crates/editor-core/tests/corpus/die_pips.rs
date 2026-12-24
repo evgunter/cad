@@ -73,7 +73,7 @@
 use super::PlacePart;
 use editor_core::Formula;
 use editor_core::{
-    Coord, FrameMove, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep,
+    Coord, Dimension, FrameMove, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep,
     ProgramTarget, TargetAxis,
 };
 
@@ -96,7 +96,30 @@ const PIP_C: f64 = DIE_L + (PIP_R - PIP_H);
 
 /// The pipped-cube corpus document.
 pub fn document() -> CorpusDoc {
+    pipped(Recorder::new(), len(DIE_L / 2.0))
+}
+
+/// **[`document`] with the pip's slide along its face's `y` a declared
+/// variable**, `slide`, at the face's middle: the one number that moves the
+/// pip and nothing of the die.
+pub fn document_sliding_its_pip(slide: &'static str) -> CorpusDoc {
+    let name = || editor_core::VarName::from_static(slide);
     let mut r = Recorder::new();
+    r.push(editor_core::DocEdit::DeclareVar {
+        name: name(),
+        def: editor_core::VarDecl::Free(editor_core::FreeVar::Continuous {
+            dim: Dimension::Length,
+            value: DIE_L / 2.0,
+            display_unit: editor_core::UnitSym::canonical_for(Dimension::Length),
+            distribution: None,
+        }),
+    });
+    pipped(r, Formula::named(name(), Dimension::Length))
+}
+
+/// The document onto `r`, its pip slid `along_y` from the face's corner
+/// along the face's `y`.
+fn pipped(mut r: Recorder, along_y: Formula) -> CorpusDoc {
     let h = DIE_L / 2.0;
 
     // ---- the sharp cube, [0, L]³ ----
@@ -141,7 +164,7 @@ pub fn document() -> CorpusDoc {
         own,
         &[
             FrameMove::Slide(TargetAxis::X, len(h)),
-            FrameMove::Slide(TargetAxis::Y, len(h)),
+            FrameMove::Slide(TargetAxis::Y, along_y),
         ],
     );
     let pip = r.on_axis(ball, pole, len(PIP_C), crate::fixture::meridian_up());
