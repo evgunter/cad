@@ -1894,19 +1894,24 @@ mod tests {
         assert!(is_crease(kink), "the coincident-row fold read {kink:?}");
     }
 
-    /// A point on a kinked chart near its fold, where the projection
-    /// accepts the zero-speed fold as a foot, is not refused as off the
-    /// chart: the foot is irregular, so the distance decides nothing.
+    /// A point on a kinked chart near its fold, where Newton takes the
+    /// zero-speed fold for a foot, is read at itself and not as off the
+    /// chart: a sheet rising from the floor past the fold has its side, and
+    /// a point within the band of the fold is the crease's.
     #[test]
     fn a_point_on_a_kinked_chart_is_not_refused_off_it() {
-        let on = Point3::new(0.3, 1e-3, 1e-3);
-        let got = side(
-            face(&kinked(), crate::FaceSense::ALONG),
-            face(&floor(), crate::FaceSense::ALONG),
-            on,
-            X,
-        );
-        assert!(is_crease(got), "a point on the chart read {got:?}");
+        let read = |rise: f64| {
+            side(
+                face(&kinked(), crate::FaceSense::ALONG),
+                face(&floor(), crate::FaceSense::ALONG),
+                Point3::new(0.3, rise, rise),
+                X,
+            )
+        };
+        let got = read(1e-3);
+        assert_eq!(got.ok(), Some(FaceSide::Outside), "on the rising sheet");
+        let got = read(0.1 * band().zero());
+        assert!(is_crease(got), "a point on the fold read {got:?}");
     }
 
     /// Beside the kink, the regularity reach reads the distance to it:

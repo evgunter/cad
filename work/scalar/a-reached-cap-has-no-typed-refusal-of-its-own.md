@@ -84,7 +84,7 @@ reached, since a larger cap would not help it.
      docs say so. The two builds stay until limb 3 links a tube along a side
      (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`),
      since a break at every landing makes edges refuse that certify;
-   - limb 2's `HullStop::Work`, which `ssi/refine.rs` answers with a refit
+   - limb 2's `BoundStop::Work`, which `ssi/refine.rs` answers with a refit
      and `ssi/ends.rs::branches` with the march: part of the construction,
      so its docs say so;
    - limb 3's cover, whose spent bound passes on to a narrower tube: the

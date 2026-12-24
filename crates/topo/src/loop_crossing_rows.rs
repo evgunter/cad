@@ -86,24 +86,22 @@ fn sheet(outline: &[(f64, f64)], arcs: &[Arc]) -> (Body<f64>, Vec<VertexKey>, Ve
     sheet_at(outline, arcs)
 }
 
-/// [`sheet`] at a scalar.
-fn sheet_at<T: AtRestPolicy>(
+/// The two faces around `outline` in `z = 0`, on chords, with no plane
+/// yet: the first's loop runs as `outline` does, the other's back.
+pub(crate) fn outlined_at<T: AtRestPolicy>(
     outline: &[(f64, f64)],
-    arcs: &[Arc],
 ) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
     let f = T::from_f64;
     let corners: Vec<_> = outline.iter().map(|&(x, y)| (f(x), f(y))).collect();
-    sheet_through(&corners, arcs)
+    outlined_through(&corners)
 }
 
-/// [`sheet`] through corners of a scalar.
-fn sheet_through<T: AtRestPolicy>(
+/// [`outlined_at`] through corners of a scalar.
+fn outlined_through<T: AtRestPolicy>(
     outline: &[(T, T)],
-    arcs: &[Arc],
 ) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
-    let tol = tol();
-    let f = T::from_f64;
-    let p = |k: usize| Point3::new(outline[k].0, outline[k].1, f(0.0));
+    let (tol, zero) = (tol(), T::from_f64(0.0));
+    let p = |k: usize| Point3::new(outline[k].0, outline[k].1, zero);
     let mut body = Body::<T>::new();
     let seed = body.mvfs(p(0), geom_brep::FaceSense::ALONG).unwrap();
     let r#loop = seed.r#loop;
@@ -127,6 +125,26 @@ fn sheet_through<T: AtRestPolicy>(
         )
         .unwrap();
     edges.push(close.edge);
+    (body, corners, edges)
+}
+
+/// [`sheet`] at a scalar.
+fn sheet_at<T: AtRestPolicy>(
+    outline: &[(f64, f64)],
+    arcs: &[Arc],
+) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let f = T::from_f64;
+    let corners: Vec<_> = outline.iter().map(|&(x, y)| (f(x), f(y))).collect();
+    sheet_through(&corners, arcs)
+}
+
+/// [`sheet`] through corners of a scalar.
+fn sheet_through<T: AtRestPolicy>(
+    outline: &[(T, T)],
+    arcs: &[Arc],
+) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let (tol, f) = (tol(), T::from_f64);
+    let (mut body, corners, edges) = outlined_through(outline);
     plane_every_face(&mut body, tol);
     for (edge, conic, (param_start, param_end)) in arcs {
         let he = body.get_edge(edges[*edge]).unwrap().he_plus;
