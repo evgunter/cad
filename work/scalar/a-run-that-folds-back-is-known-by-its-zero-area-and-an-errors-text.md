@@ -2,12 +2,14 @@
 id: a-run-that-folds-back-is-known-by-its-zero-area-and-an-errors-text
 kind: issue
 title: The Boolean joiner knows a run that folds back on itself by a Zero area and by an error's text
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 parent: a-mean-width-or-thickness-is-not-a-distance-margin
 branch: scalar/a-run-that-folds-back-is-known-by-its-edges
+closed: 2026-12-24
+pr: 10104
 ---
 
 ## What is wrong
@@ -90,3 +92,15 @@ The fast sets, the planted rows left out:
 - 36 of the 108 pass two arcs that one join minted, which `twins` alone
   shows to be one segment.
 - A run with a slit and no tie is in the slow set (`topo`'s keel rows).
+
+## Closed by PR 10104 (2026-12-24)
+
+The joiner asks what the operation has recorded before it reads any area (`folds_back`,
+`crates/topo/src/boolean/join.rs`), and a run that folds back takes its order from the tie or the glued
+slit. No error's text is compared any more: `RunTurn` carries "this run encloses nothing" to where the
+slit's order is read, and a zero area with no such structure is a refusal of its own.
+
+One kind of run is still known by a reading and not by a record: out along two collinear edges and back
+along one chord, past a vertex that the operation never put on the chord (`corners_on_chord`). It goes with
+`work/cleavetail/a-chord-past-a-vertex-of-its-own-line-is-not-divided-there.md`. What replaces `2·A/P` for
+a run that encloses something is the parent's.
