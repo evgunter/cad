@@ -2992,8 +2992,8 @@ failure-output = "immediate-final"
 #   0.74 s  viewer::all lists_keep_their_entries::a_tool_of_a_cut_keeps_its_bodies
 #   0.78 s  viewer::all lists_keep_their_entries::another_list_of_a_list_takes_the_result
 #    4.5 s  viewer::all lists_keep_their_entries::a_combine_keeps_what_the_product_holds
-#    1.0 s  viewer::all lists_keep_their_entries::a_cut_leaves_its_tool_where_it_shapes_the_product
-#    1.0 s  viewer::all lists_keep_their_entries::a_shaping_list_is_found_wherever_the_product_reads_it
+#    0.9 s  viewer::all lists_keep_their_entries::a_cut_leaves_its_tool_where_it_shapes_the_product
+#    1.8 s  viewer::all lists_keep_their_entries::a_shaping_list_is_found_wherever_the_product_reads_it
 #   1.33 s  viewer::all lists_keep_their_entries::the_last_entry_left_stays_as_it_was
 # The Boolean tool's named commit, driven through the app: each press lands a
 # cut or a union and waits for its picture (this box, debug, each alone):
