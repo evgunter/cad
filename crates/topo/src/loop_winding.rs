@@ -7,7 +7,7 @@
 //!   role and sense by it; the splitter's
 //!   `splitting::section_loops::loop_sense`; the chord joiner's
 //!   `loop_holds_outer`; and, through
-//!   [`Construct::planar_loop_winding`](crate::Construct::planar_loop_winding),
+//!   [`Construct::planar_loop_winding`](crate::construction::Construct::planar_loop_winding),
 //!   the sweep's contact cap (`blend::open::contact`), which tells the
 //!   cap from the ring by the turns of its two loops;
 //! - of an open run closed by the chord an operation will mint: the
