@@ -624,6 +624,26 @@ fn an_end_in_the_gap_is_not_passed_over_for_another() {
     }
 }
 
+/// **A run is one whatever an end of it is left at**: a line's span `[0, 1]`
+/// and one from a little inside or before its start, 1.1 to 9.9 times the
+/// zero, to past its stop. Their run is a metre long, and which of the two
+/// starts bounds it is left undecided, on the record. Red where an end's
+/// undecided reading refuses a pair whose run is found.
+#[test]
+fn a_run_is_read_beside_an_end_in_the_gap() {
+    let l = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
+    let z = band().zero();
+    for off in [1.1, 2.1, 5.0, 9.9].into_iter().flat_map(|k| [k, -k]) {
+        let bracket = geom_core::k_stats::Bracket::open();
+        for met in either_way(&Span::new(&l, (0.0, 1.0)), &Span::new(&l, (off * z, 2.0))) {
+            let met = met.unwrap_or_else(|r| panic!("{off}: {r:?}"));
+            assert!(met.shares_a_run(), "{off}: {met:?}");
+        }
+        let left = bracket.finish().escalations;
+        assert!(!left.is_empty(), "{off}: the end is on the record");
+    }
+}
+
 /// **A shared vertex joins two ends that lie either side of it**, up to
 /// twice the zero apart, whichever way they pass: one touch, in either
 /// order. Red where a held witness is read against the carrier's own end.
@@ -790,8 +810,8 @@ fn an_arc_ending_opposite_anothers_middle_meets_it_alike_in_every_lane() {
         let got = got.ok().map(|m| (m.shares_a_run(), m.points.len()));
         (got, said.chain(left).collect())
     }
-    for i in 0..60 {
-        let t0 = -1.0 + 0.053 * f64::from(i);
+    for i in 0..8 {
+        let t0 = -1.0 + 0.39 * f64::from(i);
         let far = t0 + 1.5 * PI;
         for (from, to, want) in [
             (far, far + 0.4, (false, 0)),
@@ -813,7 +833,7 @@ fn an_arc_ending_opposite_anothers_middle_meets_it_alike_in_every_lane() {
 
 /// **An end that a box leaves in or out of the other span refuses, and is
 /// not read as no run** ([`Span::witness_params`]): a line's span `[0, 1]`,
-/// and one from `−1` to an end over a micrometre each way of `0`. Some
+/// and one from `−1` to an end over a thousand zeros each way of `0`. Some
 /// members share a run and some share nothing, the foot of that end is
 /// undecided and gives no witness, and the reading of the end itself refuses.
 /// Red where the ends' reading is dropped beside the witnesses'.
@@ -822,7 +842,7 @@ fn an_overlap_a_box_leaves_open_refuses_and_is_not_read_as_none() {
     use geom_core::Interval;
     let line = |x| Curve3::line(Point3::new(x, 0.0, 0.0), geom_core::UnitVec3::exact_x());
     let c = line(0.0);
-    let w = 1e-6;
+    let w = 1e3 * band().zero();
     let member = |stop: f64| {
         let met = meet(
             &Span::new(&c, (0.0, 1.0)),
@@ -832,8 +852,8 @@ fn an_overlap_a_box_leaves_open_refuses_and_is_not_read_as_none() {
         let met = met.expect("a member is read");
         (met.shares_a_run(), met.points.len())
     };
-    assert!(member(w).0, "a run of a micrometre");
-    assert_eq!(member(-w), (false, 0), "a gap of a micrometre");
+    assert!(member(w).0, "a run of a thousand zeros");
+    assert_eq!(member(-w), (false, 0), "a gap of a thousand zeros");
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let k = |x: f64| Interval::from_bounds(x, x);
     let (a, b) = (

@@ -66,7 +66,9 @@
 //!
 //! The run is the reader's to certify against its own object, since the
 //! span holds none: the curve × face lane reads the surface's distance
-//! over it ([`crate::curve_face::carrier_distance::run_on`]). A reader
+//! over it ([`crate::curve_face::carrier_distance::run_reading`]), on, off
+//! or neither ([`RunReading`]); a root whose place turns on a run read
+//! neither way escalates over it ([`Span::place_root`]). A reader
 //! with no object ([`Span::place_param`]: a bare parameter) or whose
 //! object is the point itself ([`Span::place`]) has no run longer than
 //! the chord, and reads the chords alone. Without the run's premise an
@@ -200,7 +202,7 @@ use geom_core::k_stats::{self, Answer, Answered, AttemptEnd, Says, decide_report
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
 
-use crate::curve_face::carrier_distance::Run;
+use crate::curve_face::carrier_distance::{Run, RunReading};
 
 geom_core::decisions! {
     /// Where a point of an edge's carrier stands on the edge's span.
@@ -653,6 +655,50 @@ pub enum RootPlace<T> {
     Past,
 }
 
+/// **Why [`Span::place_root`] could not place a root.**
+#[derive(Clone, Copy, Debug)]
+pub enum RootUnplaced<T> {
+    /// An end's chord, or a side, in the band's gap, or the turn rule
+    /// undecided (the chords' and sides' reading).
+    Band(Indeterminate),
+    /// The place turns on a run read neither on nor off
+    /// ([`RunReading::Uncertified`]): that reading's diagnosis, or `None`
+    /// where its certificate ran out, and the hull of every such run,
+    /// ascending (its parameters on the copy each was read on).
+    Run(Option<Indeterminate>, (T, T)),
+}
+
+/// **What a root's place says**, compared between readings of its runs
+/// ([`Span::place_root`]): joined to which ends, inside, past, or at an
+/// end by its chord; `None` where the place is undecided.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RootShape {
+    Joined { start: bool, stop: bool },
+    Inside,
+    Past,
+    End(SpanEnd),
+}
+
+impl RootShape {
+    /// What `place` says.
+    fn of_place<T: Copy>(place: &RootPlace<T>) -> Self {
+        match place {
+            RootPlace::Joined(joins) => Self::Joined {
+                start: joins.start.is_some(),
+                stop: joins.stop.is_some(),
+            },
+            RootPlace::Inside => Self::Inside,
+            RootPlace::Past => Self::Past,
+            RootPlace::End(end) => Self::End(*end),
+        }
+    }
+
+    /// What a reading says, or `None` where it is undecided.
+    fn of<T: Copy>(place: &Result<RootPlace<T>, Indeterminate>) -> Option<Self> {
+        place.as_ref().ok().map(Self::of_place)
+    }
+}
+
 /// **A root's certified run to one end** ([`RootPlace::Joined`]): the
 /// root's parameter on the copy the run is read from, and the run, the
 /// parameters from it to the end's, ascending. The one door every reader
@@ -691,8 +737,13 @@ impl<T: Copy> Joins<T> {
     }
 }
 
-/// The runs [`Span::place_root`] has read, by end and copy turn.
-type RunsRead<T> = Vec<((SpanEnd, i32), Option<EndRun<T>>)>;
+/// A run [`Span::place_root`] read three ways: by its end and its copy's
+/// turn, its parameters, and what it read.
+type ThreeWayRun<T> = ((SpanEnd, i32), Run<T>, RunReading);
+
+/// The runs `Span::place_root_by` has asked joined or not, by end and
+/// copy turn, each its certified run where joined.
+type RunsJoined<T> = Vec<((SpanEnd, i32), Option<EndRun<T>>)>;
 
 /// **The copies a region reads a root's runs from**: the turns from the
 /// root's naming on the turn from the start (`Span::on_turn`) its run to
@@ -1063,43 +1114,37 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// **The parameters a shared run of this span and another is read
-    /// at**: this span's middle, its two ends, and halfway between each of
-    /// those and each of `feet` that lies inside it ([`Self::place_param`]),
-    /// the feet on this carrier of the other span's ends.
+    /// at**: this span's middle, and halfway from each of its ends to each
+    /// of `feet`, the feet on this carrier of the other span's ends, that
+    /// lies inside it ([`Self::place_param`]). The pair has read both
+    /// spans' ends already, and their rings answer for a point beside one.
     ///
-    /// **An overlap of positive length holds one inside it**, read on this
-    /// span or on the other. It ends at ends of this span and at feet inside
-    /// it. `[t0, foot]` and `[foot, t1]` have their halfway points; an
-    /// overlap between two feet is all of the other span, and one between
-    /// `t0` and `t1` all of this one, and their middles are read. A foot at
-    /// an end of this span bounds what that end bounds. They find a run and
-    /// no more: an overlap too short to be read inside, its ends within the
-    /// band of each other, is read by its ends (`Found::finish`).
+    /// By the length of the overlap, which runs between ends of this span
+    /// and feet inside it:
+    /// - past two escalations, one of these on either span is inside both:
+    ///   the halfway point where one end of this span bounds it, and a
+    ///   span's middle where it is all of that span;
+    /// - up to one, there is none, and its ends are one meeting;
+    /// - between, the halfway point is in the gap of both ends, and refuses.
     ///
-    /// **The ends are there for a halfway point beside one.** A foot just
-    /// inside this span is just past an end of the other, and halfway to it
-    /// lies in the band's gap of both. That is no second meeting, and the
-    /// end's own ring says so. They are read whatever the feet are: a foot
-    /// past the span is held to neither, so no naming of it shows.
-    ///
-    /// **No answer rests on a foot whose place is undecided**, so it gives
-    /// none and its escalation is superseded. It is the foot of an end that
-    /// the pair has read on this span. A run found is one whatever that end
-    /// is. Where none is found, that end is undecided and refuses, or is
-    /// a meeting, and an overlap from it to another refuses as two meetings
-    /// in one stretch.
+    /// **A foot's place is a choice of which points to read**, so its
+    /// verdicts are off the record. The list rests on it: one left
+    /// undecided, or poisoned, gives none, and hands its escalation on.
     ///
     /// An endless span has its middle alone, since an ended one's overlap
     /// with it is that span.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F63): which points a shared run is read at, no verdict a reading; an undecided place hands on its escalation"
+    )]
     pub fn witness_params(&self, feet: impl IntoIterator<Item = T>, band: Band) -> Vec<T> {
-        let mid = geom::mid_param(self.t0, self.t1);
+        let mut ts = vec![geom::mid_param(self.t0, self.t1)];
         if !self.ended {
-            return vec![mid];
+            return ts;
         }
-        let mut ts = vec![mid, self.t0, self.t1];
         for t in feet {
-            let place = k_stats::step(
-                "a run that a foot in the band's gap would witness is read by its ends",
+            let place = k_stats::unlogged_but_escalations(
+                "F63",
                 || self.place_param(t, band),
                 Result::is_err,
             );
@@ -1341,29 +1386,132 @@ impl<'a, T: Decide> Span<'a, T> {
     /// on its parameter on the turn from the start (a turn back in a
     /// closed span's gap), which put it inside, past one end, or in the
     /// gap; and then its runs, the arcs from it to each end that pass no
-    /// other end. `joined(end, run)` answers whether the carrier over
-    /// `run`, from the root to `end`'s parameter, is everywhere decided on
-    /// the object the root is a root against. A run joining the root to an
-    /// end makes it that end's meeting ([`RootPlace::Joined`]), and in the
-    /// gap both ends' where both join it. Inside the span a root joined to
-    /// both is neither end's and reads by its chords. Where a side is
-    /// undecided, the root is read in each region the side allows, and
-    /// answered only where they agree.
+    /// other end. `read(end, run)` reads the carrier over `run`, from the
+    /// root to `end`'s parameter, against the object the root is a root
+    /// against ([`RunReading`]), each run once. A run on the object joins
+    /// the root to its end and makes it that end's meeting
+    /// ([`RootPlace::Joined`]), and in the gap both ends' where both join
+    /// it. Inside the span a root joined to both is neither end's and
+    /// reads by its chords. Where a side is undecided, the root is read in
+    /// each region the side allows, and answered only where they agree.
+    ///
+    /// A run read neither on nor off ([`RunReading::Uncertified`]) is read
+    /// both ways: not joined, and joined, each such end alone and all
+    /// together. Where every reading puts the root in one place, that is
+    /// its place; where they differ, the place turns on a run the band
+    /// does not read, and the root escalates over it
+    /// ([`RootUnplaced::Run`]); where its chord is in the gap too, it
+    /// escalates on the chord as it would alone ([`RootUnplaced::Band`]).
+    /// Either quotes, of the readings it turns on (the uncertain runs',
+    /// and the chord's where that is in the gap), the one that binds first
+    /// (`MarginDiag::binds_before`), so the tolerance it offers decides
+    /// them all. A run [`RunReading::Unread`] joins
+    /// nothing, and the root is placed by its chords.
     ///
     /// # Errors
     ///
-    /// The undecided side's straddle where the regions disagree; the turn
-    /// rule's undecided reading (`SpanRead::WholeTurn`) where an
-    /// undecided side asks whether a closed span leaves a gap; an end's
-    /// chord in the band's gap where the root is not that end's.
+    /// [`RootUnplaced::Band`]: the undecided side's straddle where the
+    /// regions disagree; the turn rule's undecided reading
+    /// (`SpanRead::WholeTurn`) where an undecided side asks whether
+    /// a closed span leaves a gap; an end's chord in the band's gap where
+    /// the root is not that end's. [`RootUnplaced::Run`] as above.
+    pub fn place_root(
+        &self,
+        t: T,
+        mut read: impl FnMut(SpanEnd, Run<T>) -> RunReading,
+        band: Band,
+    ) -> Result<RootPlace<T>, RootUnplaced<T>> {
+        // Each run read once, by its end and its copy's turn: the rule
+        // reads the same runs whatever they answer, so every reading
+        // below asks for the runs the first one read.
+        let mut runs: Vec<ThreeWayRun<T>> = Vec::new();
+        let first = self.place_root_by(
+            t,
+            |key, run| {
+                let reading = read(key.0, run);
+                runs.push((key, run, reading));
+                reading == RunReading::On
+            },
+            band,
+        );
+        let uncertain: Vec<(SpanEnd, Run<T>, Option<Indeterminate>)> = runs
+            .iter()
+            .filter_map(|&((end, _), run, reading)| match reading {
+                RunReading::Uncertified(diag) => Some((end, run, diag)),
+                RunReading::On | RunReading::Off | RunReading::Unread => None,
+            })
+            .collect();
+        if uncertain.is_empty() {
+            return first.map_err(RootUnplaced::Band);
+        }
+        let joining = |joins: &[SpanEnd]| {
+            self.place_root_by(
+                t,
+                |key, _| match runs.iter().find(|(k, ..)| *k == key).map(|r| r.2) {
+                    Some(RunReading::On) => true,
+                    Some(RunReading::Uncertified(_)) => joins.contains(&key.0),
+                    Some(RunReading::Off | RunReading::Unread) | None => false,
+                },
+                band,
+            )
+        };
+        let ends: Vec<SpanEnd> = [SpanEnd::Start, SpanEnd::Stop]
+            .into_iter()
+            .filter(|end| uncertain.iter().any(|&(e, ..)| e == *end))
+            .collect();
+        let mut readings = vec![joining(&ends)];
+        if ends.len() > 1 {
+            readings.extend(ends.iter().map(|&end| joining(&[end])));
+        }
+        let shape = RootShape::of(&first);
+        if readings.iter().all(|place| RootShape::of(place) == shape) {
+            return first.map_err(RootUnplaced::Band);
+        }
+        // The uncertain runs' reading that binds first.
+        let diag = uncertain
+            .iter()
+            .filter_map(|&(.., diag)| diag)
+            .reduce(|a, b| {
+                if a.margin.binds_before(b.margin) {
+                    a
+                } else {
+                    b
+                }
+            });
+        let run = uncertain
+            .iter()
+            .map(|&(_, Run { root, end }, _)| (root.min(end), root.max(end)))
+            .reduce(|(a0, a1), (b0, b1)| (a0.min(b0), a1.max(b1)))
+            .unwrap_or_else(|| unreachable!("an uncertain run was read"));
+        match (first, diag) {
+            // The place turns on a chord in the gap and on a run too: the
+            // root escalates on its chord, as it would alone, and the
+            // refusal quotes the reading that binds, so the tolerance it
+            // offers decides both.
+            (Err(chord), Some(diag)) if diag.margin.binds_before(chord.margin) => {
+                Err(RootUnplaced::Band(diag))
+            }
+            (Err(chord), _) => Err(RootUnplaced::Band(chord)),
+            (Ok(_), diag) => Err(RootUnplaced::Run(diag, run)),
+        }
+    }
+
+    /// [`Self::place_root`] with each run read as joined or not:
+    /// `joined((end, turn), run)` for the run to `end` read on the copy
+    /// `turn` turns from the root's naming. It reads the same runs, in the
+    /// same order, whatever they answer.
+    ///
+    /// # Errors
+    ///
+    /// [`RootUnplaced::Band`]'s.
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: each midpoint's side read in turn against its chord: a side the chord answers past leaves its run superseded"
     )]
-    pub fn place_root(
+    fn place_root_by(
         &self,
         t: T,
-        mut joined: impl FnMut(SpanEnd, Run<T>) -> bool,
+        mut joined: impl FnMut((SpanEnd, i32), Run<T>) -> bool,
         band: Band,
     ) -> Result<RootPlace<T>, Indeterminate> {
         if !self.ended {
@@ -1485,7 +1633,7 @@ impl<'a, T: Decide> Span<'a, T> {
             };
         }
         // Each run read once, by its end and its copy's turn.
-        let mut runs: RunsRead<T> = Vec::new();
+        let mut runs: RunsJoined<T> = Vec::new();
         let mut run = |end: SpanEnd, k: i32| -> Option<EndRun<T>> {
             if let Some((_, got)) = runs.iter().find(|(key, _)| *key == (end, k)) {
                 return *got;
@@ -1495,7 +1643,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 _ => a,
             };
             let to = self.end(end).0;
-            let got = joined(end, Run { root: at, end: to }).then(|| EndRun {
+            let got = joined((end, k), Run { root: at, end: to }).then(|| EndRun {
                 at,
                 run: (at.min(to), at.max(to)),
             });
@@ -1525,16 +1673,10 @@ impl<'a, T: Decide> Span<'a, T> {
                 },
             });
         }
-        // What an answer says, for agreement: its place and the ends it
-        // joins, or the escalation itself, in full (the same chord read at
-        // the same margin). A region reads no chord at an end, which
-        // returns before any region is read.
-        let says = |place: &Result<RootPlace<T>, Indeterminate>| match place {
-            Ok(RootPlace::Joined(joins)) => Ok((1_u8, joins.start.is_some(), joins.stop.is_some())),
-            Ok(RootPlace::Inside) => Ok((2, false, false)),
-            Ok(RootPlace::Past) => Ok((3, false, false)),
-            Ok(RootPlace::End(_)) => unreachable!("an end's chord answers before the regions"),
-            Err(why) => Err(*why),
+        // What an answer says, for agreement: its shape, or the escalation
+        // itself, in full (the same chord read at the same margin).
+        let says = |place: &Result<RootPlace<T>, Indeterminate>| {
+            place.as_ref().map(RootShape::of_place).map_err(|why| *why)
         };
         let agree = answers.windows(2).all(|w| says(&w[0]) == says(&w[1]));
         // Agreeing readings join the same ends, perhaps by different

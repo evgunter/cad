@@ -3101,11 +3101,11 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     let not_a_path = E::ProfileProgramRefused {
         node: sp(1),
         refusal: Box::new(pncad::document::ProgramRefusal::NotAPath(
-            pncad::document::PathFault::Closes,
+            pncad::document::PathFault::CompleteLoop,
         )),
     };
     carries(&not_a_path, &["node", "path_fault"]);
-    assert_eq!(edit_payload(&not_a_path).path_fault, Some("closes"));
+    assert_eq!(edit_payload(&not_a_path).path_fault, Some("complete_loop"));
     carries(
         &E::Dimension(DimensionError::Mismatch {
             op: "+",

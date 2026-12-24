@@ -69,8 +69,8 @@ where the start's chord is read first. The row is `geom-brep`'s
 `a_parameter_in_a_closed_spans_gap_is_past_one_end_in_every_lane`: with the old
 naming it fails on the two sides swapped.
 
-`Span::branch` stays for what is held to a span or decided inside it. Its
-reader `Span::witness_params` has the same tie
+`Span::branch` stays for what is decided inside a span. Its reader
+`Span::witness_params` had the same tie, until PR 10372
 (`work/boxfinish/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`).
 
 **`topo`'s `ring_path` had the same fault.** Its in-span reading put a sign for
