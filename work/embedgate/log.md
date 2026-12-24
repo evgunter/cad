@@ -2321,3 +2321,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 15:10Z **BOX-DOC's re-pin on main:** GREEN has an open P2 row on that test (its answer once differed by optimisation level). The last two nightlies build the body at three epsilon. The census lane pushes the one-assertion change with that evidence, if runs at opt 0 and 2 agree.
 
 2026-12-24 15:14Z **PR 10584 (tiny corner balls) is to be closed unmerged:** no body at an admitted epsilon needs it (1.37e-12 is the least), and its narrow corner reads without it; its row is P3. **PR 10411:** ten points done on main 416f49cff63, no new refusal from PR 10220 on its bodies; two of its bodies touch themselves at an unrecorded point and are pinned as told so. Checks running, one push to come. Its review figures are with the lane.
+
+2026-12-24 15:17Z **PR 10264: its one review is in, APPROVE-WITH-FIXES**, no unsound certificate; eight points sent (a false paragraph on lenses, one constructor for "near one edge" that PR 10663 will share, two stale arguments, a row or a word for the vertex filter). Then one push on a main with PR 10220.
