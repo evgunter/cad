@@ -137,3 +137,11 @@ PR 10499 merged. I compiled it with the day's main and ran topo's ray, side-read
 
 - `k_stats::proved` stays, for a question asked one way and then the other. Where neither way is proved nothing undecided is left on the record, as on main: OVOID's callers refuse there, so nothing certifies, but a refusal that a smaller box would settle may read as final.
 - PR 10525 is retargeted to main. The band lane's `attempts/curved-edge-sign` is unblocked.
+
+## 2026-12-24 15:15 UTC — a leaf can certify over members that the kernel builds differently
+
+Found by the first review of PR 10503 (its second is still out, so the lane has no list yet). The glue door puts a face on the other operand's plane where only their BOXES meet. Where the boxes meet at the witness and over the leaf, both records hold the pair and agree, and a member whose boxes miss is built otherwise with nothing on the record. Shown by the real drive on two prisms with tops 0.4 ε apart: one leaf certified, 13 surfaces at one member against 11 at the witness.
+
+- **It is on main**: without the prism's notch the base certifies the same leaf. PR 10503 widens it, since the notch's clear pair is what parted the leaf before.
+- ONEROUND's row holds the f64 defect alone. The certificate is this program's, and its cure goes in PR 10503: over a box, a glued pair whose faces are not shown to meet at every member is left unread, so the leaf splits.
+- **The class**: a record that agrees says nothing of a question that some member never asks. Any search whose boxes decide what is asked owes the argument that a pair standing over the leaf is asked at every member.
