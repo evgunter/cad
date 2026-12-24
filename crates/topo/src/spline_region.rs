@@ -51,7 +51,7 @@ use crate::chain_parity::{ChainSideUnread, Side};
 use crate::contain::{ContainDecision, ContainError, CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
 use crate::pcurves::PIECE_VISITS;
-use crate::spline_trim::{Patch, Rect, Trim, bezier_cells};
+use crate::spline_trim::{ChartBands, Patch, Rect, Trim, bezier_cells};
 use crate::validate::{decide, decide_reported};
 // What this arm's rows read of the trim beside what the arm itself does.
 #[cfg(test)]
@@ -135,6 +135,9 @@ pub(super) fn spline_face_placement<T: Decide>(
 /// sheet within the band of it is, and a meeting's own sheet may be
 /// outside the trim where another passing within the band is inside it.
 ///
+/// `bands` says what the chart is decided at and how far off the trim the
+/// point must lie ([`ChartBands`]).
+///
 /// `None` where the trim is not read, or the point lies within the band
 /// of it along the chart with no decision to name.
 ///
@@ -146,7 +149,7 @@ pub(super) fn spline_chart_placement<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     (u, v): (f64, f64),
-    band: Band,
+    bands: ChartBands,
 ) -> Result<Option<FaceContainment>, ContainError> {
     // Reached on a finished body's spline face: a boolean operand's, or one
     // the clearance engine reads a path of (`cell_region::path_on_face`).
@@ -157,10 +160,10 @@ pub(super) fn spline_chart_placement<T: Decide>(
     let Some(cells) = bezier_cells(&chart.value_view()) else {
         return Ok(None);
     };
-    let Some(trim) = Trim::of(body, face, chart, &cells, PIECE_VISITS, band) else {
+    let Some(trim) = Trim::of(body, face, chart, &cells, PIECE_VISITS, bands.chart) else {
         return Ok(None);
     };
-    match trim.place(&cells, Rect::point(u, v), band) {
+    match trim.place_at(&cells, Rect::point(u, v), bands) {
         Side::In => Ok(Some(FaceContainment::In)),
         Side::Out => Ok(Some(FaceContainment::Out)),
         Side::Near(ChainSideUnread::Stopped(_)) => Ok(None),
