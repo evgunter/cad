@@ -35,11 +35,14 @@
 //! state it ([`Curve3::reversed`]); a clamped piece of a spline, or a
 //! loop's opening, is another one, and reads nothing.
 //!
-//! **Only a proof makes one.** Its fields are private, and each
-//! constructor runs the limbs on the curve it then holds: the edge door's
+//! **Only a proof makes one**: a certificate stands only beside the curve
+//! that its proof is about. Its fields are private, and a constructor
+//! either runs the limbs on the curve it then holds, as the edge door's
 //! ([`LocusCertificate::of_edge`], and on a spline wall
 //! [`LocusCertificate::of_spline_edge`]) and a search's
-//! ([`LocusCertificate::searched`]).
+//! ([`LocusCertificate::searched`]) do, or moves a proof and its whole
+//! support by a translation that rounds none of their numbers
+//! ([`LocusCertificate::chart_proof_moved`]).
 //!
 //! **The agreement pin.** In every test build — this crate's, and every
 //! dependent's, whose dev-dependencies turn on this crate's
@@ -74,14 +77,15 @@ use crate::ssi::certify::{
     narrow_rung,
 };
 use crate::ssi::enclose::Box3;
+use crate::ssi::pose::Anchor;
 
 /// **C2's limbs over one support** (module docs): a curve, the span of it
-/// they were proved over, the surface pair and the band. Its fields are
-/// private and every constructor runs the limbs itself, on the curve it
-/// then holds, so a certificate beside a curve it does not certify is
-/// unrepresentable: what a reader may take from one is what
-/// [`Self::covers`] answers of the reader's own curve. Cheap to clone: the
-/// proof is shared.
+/// they were proved over, the surface pair and the band. It stands only
+/// beside the curve that its proof is about: its fields are private, and a
+/// constructor either runs the limbs on the curve it then holds, or moves a
+/// proof and its whole support by a translation that rounds none of their
+/// numbers. What a reader may take from one is what [`Self::covers`]
+/// answers of the reader's own curve. Cheap to clone: the proof is shared.
 #[derive(Clone, Debug)]
 pub struct LocusCertificate<T: Real>(Arc<Proof<T>>);
 
@@ -524,19 +528,20 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
         band: Band,
         lane: NurbsLane<T>,
     ) -> Result<Self, PlaneNurbsRefusal> {
-        // A record that states nothing here is no read ([`read_or_derive`]),
-        // so its images are not read either.
-        let found = held
-            .iter()
-            .filter(|c| c.0.recorded.here().is_some() && c.covers(stored, params, pair, band))
-            .find_map(|c| Some((*c, c.images()?, c.run_of(stored, params)?)));
-        if let Some((certificate, images, run)) = found {
-            let sides = sides(&certificate.0.pair);
+        let found = first_read(
+            held.iter()
+                .filter(|c| c.covers(stored, params, pair, band))
+                .filter_map(|c| {
+                    let read = (sides(&c.0.pair), c.images()?, c.run_of(stored, params)?);
+                    Some((Held::locus(c), read))
+                }),
+        );
+        if let Some((.., (sides, images, run))) = found {
             lane.spline_crossing((params, run), sides, images, extent, band)?;
         }
         read_or_derive(
             Certified::Locus,
-            found.map(|(certificate, ..)| Held::locus(certificate)),
+            found.map(|(held, ..)| held),
             || {
                 let [a, b] = pair;
                 let sides = SplinePair::of([a, b]).ok_or(PlaneNurbsRefusal::WrongLane {
@@ -626,6 +631,55 @@ impl LocusCertificate<f64> {
             },
         };
         Ok(Self::of(carrier, span, pair, band, by, recorded))
+    }
+
+    /// **A chart search's proof moved from `anchor` to the world with its
+    /// whole support** (`ssi::pose`), by a translation that rounds none of
+    /// its numbers: the carrier moved, between `world`, the pair that was
+    /// proved as it stands in the world, and the span, the band, the limbs
+    /// and the recorded decisions as they are. A door hands its own operands,
+    /// or the plane at the pivot it read; a reader's own pair is
+    /// [`Self::covers`]' to compare. The images stay as they are too: they
+    /// are in the charts' own parameters, which a translation leaves.
+    ///
+    /// The limbs read the curve and the surfaces by their differences from
+    /// each other, and a translation that rounds none of the numbers either
+    /// is stated by leaves every difference as it was, so what they proved
+    /// of the support they read is true of this one.
+    ///
+    /// `None` where a number rounds or the pair is not `world`'s
+    /// ([`Anchor::curve_moved`], [`Anchor::moves_onto`]), and for any other
+    /// proof: an ℝ³ search's holds a box that stands in the world too, and
+    /// an edge door's was never read about an anchor.
+    pub(crate) fn chart_proof_moved(
+        &self,
+        anchor: Anchor,
+        world: [Surface<f64>; 2],
+    ) -> Option<Self> {
+        let Proof {
+            carrier,
+            span,
+            pair: [a, b],
+            band,
+            by: by @ Prover::Charts { .. },
+            recorded,
+            ..
+        } = &*self.0
+        else {
+            return None;
+        };
+        if !(anchor.moves_onto(a, &world[0]) && anchor.moves_onto(b, &world[1])) {
+            return None;
+        }
+        let carrier = anchor.curve_moved(carrier)?;
+        Some(Self::of(
+            carrier,
+            *span,
+            world,
+            *band,
+            by.clone(),
+            recorded.clone(),
+        ))
     }
 
     /// The clamped net the limbs were proved on: the carrier over its
@@ -805,15 +859,26 @@ impl<'a, T: Real> Held<'a, LocusCertificate<T>> {
     }
 }
 
+/// **The one a reader reads** of the certificates its comparison found, in
+/// the order it is read, each beside what the reader has of it: the first
+/// whose record can be replayed in this scope ([`Replayable::here`]). A
+/// record that does not state here what its derivation would (one taken in
+/// a check scope, read in a choice scope) is no read.
+fn first_read<'a, R: 'a, X>(
+    held: impl IntoIterator<Item = (Held<'a, R>, X)>,
+) -> Option<(Held<'a, R>, k_stats::Recorded, X)> {
+    held.into_iter()
+        .find_map(|(held, beside)| held.recorded.here().map(|here| (held, here, beside)))
+}
+
 /// **A certificate read by its support, or derived** (module docs): the
 /// one rule for every kind.
 ///
 /// `held` is what a reader's comparison found, in the order it is read.
-/// The first whose record can be replayed in this scope
-/// ([`Replayable::here`]) is returned, and that record is replayed in the
-/// derivation's place ([`k_stats::replay_or_derive`]), so the frame holds
-/// exactly what the proof it rests on left. Where there is none, `derive` runs,
-/// and records its decisions where the caller's go.
+/// The one it reads ([`first_read`]) is returned, and its record is
+/// replayed in the derivation's place ([`k_stats::replay_or_derive`]), so
+/// the frame holds exactly what the proof it rests on left. Where there is
+/// none, `derive` runs, and records its decisions where the caller's go.
 ///
 /// In a test build a certificate that is read is derived `again`,
 /// detached from the decision record: `again` says what is amiss, and
@@ -835,14 +900,10 @@ pub(crate) fn read_or_derive<'a, R: 'a, E>(
     derive: impl FnOnce() -> Result<R, E>,
     again: impl FnOnce(&R) -> Option<String>,
 ) -> Result<R, E> {
-    // A record that does not state here what its derivation would (one
-    // taken in a check scope, read in a choice scope) is no read.
-    let read = held
-        .into_iter()
-        .find_map(|held| held.recorded.here().map(|here| (held, here)));
+    let read = first_read(held.into_iter().map(|held| (held, ())));
     #[cfg(any(test, feature = "read-pins-testing"))]
     counts::tally(kind, read.is_some());
-    let Some((held, here)) = read else {
+    let Some((held, here, ())) = read else {
         return derive();
     };
     #[cfg(any(test, feature = "read-pins-testing"))]
@@ -1363,8 +1424,8 @@ mod tests {
     /// allocations of the net and the wall and with its pair in the other
     /// order reads that proof; the wall's control, the partner, the net or
     /// the band changed derives its own. Red under a proof of the piece
-    /// alone or levered by it, a comparison by address, and one that leaves out an input
-    /// the limbs read.
+    /// alone or levered by it, a comparison by address, and one that leaves
+    /// out an input the limbs read.
     #[test]
     fn one_proof_on_a_spline_wall_serves_every_piece_of_its_net() {
         let (wall, plane) = (saddle(0.0), upright());
@@ -1409,6 +1470,117 @@ mod tests {
             ("the band", &fwd, [&plane, &wall], wider),
         ] {
             assert_eq!(read(curve, (0.5, 0.75), pair, band), (0, 1), "{what}");
+        }
+    }
+
+    /// **A held proof's images are its own pair's**: two charts, a wall
+    /// `(u, v, 2uv + v)` and the flat sheet that cuts it along
+    /// `(t, 1/2, t + 1/2)`, held in one order and asked in the other. The
+    /// angle closes along the cut, so an edge at its far end, a little
+    /// longer than the band's far end, crosses or does not by its sine there,
+    /// which the wall's image read as the flat sheet's misplaces. Red where
+    /// the images are paired in the asker's order.
+    #[test]
+    fn a_proof_held_in_the_other_order_is_read_through_its_own_images() {
+        let at = Point3::new;
+        let wall = sheet([
+            at(0.0, 0.0, 0.0),
+            at(0.0, 1.0, 1.0),
+            at(1.0, 0.0, 0.0),
+            at(1.0, 1.0, 3.0),
+        ]);
+        let flat = sheet([
+            at(-1.0, 0.5, 0.0),
+            at(-1.0, 0.5, 2.0),
+            at(2.0, 0.5, 0.0),
+            at(2.0, 0.5, 2.0),
+        ]);
+        let cut = segment(at(0.0, 0.5, 0.5), at(1.0, 0.5, 1.5));
+        let whole = at_the_door(&[], &cut, (0.0, 1.0), [&flat, &wall], band()).unwrap();
+        let read = |params, pair| {
+            let (got, count) = asked(|| at_the_door(&[&whole], &cut, params, pair, band()));
+            // A crossing refused is refused before the proof is read.
+            assert_eq!(count, (u64::from(got.is_ok()), 0), "{params:?}: {got:?}");
+            got.is_ok()
+        };
+        let mut crossed = Vec::new();
+        for s in [1.05, 1.3, 1.6, 2.0, 3.0] {
+            let params = (1.0 - s * band().escalate(), 1.0);
+            let held = read(params, [&flat, &wall]);
+            assert_eq!(read(params, [&wall, &flat]), held, "{s}");
+            crossed.push(held);
+        }
+        assert!(
+            crossed.contains(&true) && crossed.contains(&false),
+            "{crossed:?}"
+        );
+        assert!(read((0.5, 1.0), [&wall, &flat]));
+    }
+
+    /// **A loop's proof made at the door is the loop's**: on the wall the
+    /// loop sweeps along `z`, cut by the plane `z = 0`, the edge once round
+    /// it proves its turn, and an edge across the turn, one on the loop run
+    /// back and one on the loop's twin read that proof. The door reads a loop
+    /// through a clamped view, and a proof that kept the view in place of
+    /// the loop would cover none of these: red under one that does.
+    #[test]
+    fn a_loops_proof_made_at_the_door_serves_every_turn_of_it() {
+        let points: Vec<_> = (0..8)
+            .map(|i| {
+                let a = f64::from(i) * core::f64::consts::FRAC_PI_4;
+                Point3::new(a.cos(), a.sin(), 0.0)
+            })
+            .collect();
+        let ring = || {
+            let ring = PeriodicNurbs3::interpolate(&points).unwrap();
+            Curve3::Periodic(Arc::new(ring))
+        };
+        let (ring, twin) = (ring(), ring());
+        let Curve3::Periodic(turn) = &ring else {
+            unreachable!("a loop");
+        };
+        let (b0, b1) = turn.base_span();
+        let view = super::net_over(&ring, (b0, b1));
+        let swept = view
+            .control()
+            .iter()
+            .flat_map(|p| [-1.0, 1.0].map(|z| Point3::new(p.x, p.y, z)));
+        let wall = Surface::Nurbs(Arc::new(
+            NurbsSurface::new(
+                view.knot_values().clone(),
+                KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                swept.collect(),
+                vec![1.0; 2 * view.control().len()],
+            )
+            .unwrap(),
+        ));
+        let flat = plane(0.0);
+        let ask = |held: &[&LocusCertificate<f64>], curve: &Curve3<f64>, params: (f64, f64)| {
+            let read = super::reading_of(curve, params).unwrap();
+            let read = read.as_ref().unwrap_or(curve);
+            let extent = crate::edge_extent_inf(read, params.0, params.1);
+            asked(|| {
+                LocusCertificate::of_spline_edge(
+                    held,
+                    (curve, read),
+                    params,
+                    [&flat, &wall],
+                    extent,
+                    band(),
+                    NurbsLane::certified(),
+                )
+                .unwrap_or_else(|e| panic!("{params:?}: {e:?}"))
+            })
+        };
+        let t = |share: f64| b0 + share * (b1 - b0);
+        let (made, count) = ask(&[], &ring, (b0, b1));
+        assert_eq!((made.span(), count), ((b0, b1), (0, 1)));
+        for (curve, params) in [
+            (&ring, (t(0.9), t(1.15))),
+            (&ring.reversed(), (-t(1.15), -t(0.9))),
+            (&twin, (t(0.5), t(0.75))),
+        ] {
+            assert_eq!(ask(&[&made], curve, params).1, (1, 0), "{params:?}");
         }
     }
 

@@ -2,7 +2,7 @@
 id: a-loft-cut-in-two-does-not-unite-again
 kind: issue
 title: A loft cut by a plane refuses the union of its two halves
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P0
 cost: M
@@ -38,7 +38,8 @@ walls as one carrier and steps past each stop, some of them unsoundly.
 With every one of them stepped past, all ten poses (three lofts cut in z,
 in y and by a notch, and one order swapped) unite to the loft's volume,
 area, faces, edges and vertices, so these are all the stops of those
-poses. Other tolerances and halves that don't match were not run:
+poses at that tolerance. At 1e-9 nine unite and at 1e-12 seven: the others
+meet 14. Halves that don't match were not run:
 
 1. **An edge against the partner's untrimmed wall.** An edge of one half
    that bounds the wall, a cap rim or a corner seam, lies along the other
@@ -62,9 +63,9 @@ poses. Other tolerances and halves that don't match were not run:
 5. **The same edge as a cut sector's ray**, in `sectors::cut_ray`, which
    asks that tangent again (`SectorPairRead::CutOnRay`).
 6. **The two copies of the cut edge as one segment**, in
-   `sectors::one_segment`, which pairs lines, circles and one plane's
+   `sectors::one_segment`, which paired lines, circles and one plane's
    sections of a cylinder or cone (`GermEdgeCarrierUnsupported`).
-7. **A germ along a spline edge**, in `join::germ_locus`, which orders
+7. **A germ along a spline edge**, in `join::germ_locus`, which ordered
    germs along a line, a circle or an ellipse
    (`EdgeCarrierUnsupported`, site `GermFrame`).
 8. **The class a glue leaves on one record**, in `one_record::worst_cell`
@@ -73,10 +74,10 @@ poses. Other tolerances and halves that don't match were not run:
    record, and a spline has neither reading.
 9. **Which loop of a cut face is inside**, in `join::loop_roles`
    (`SectionLoopUndecided`): the barrel and the round barrel cut in z. One
-   loop's witnesses read nothing and the other's is in band. It may be
-   the prototype's step past 7, or a chord whose region lies on a spline
-   face and reads no normal
-   (`work/cleavetail/a-section-chord-on-a-spline-region-reads-no-region-normal.md`).
+   loop's region is the cut face, which lies on the other half and reads
+   neither side. The other's are the walls, whose far corners are well
+   outside the other half and on its walls' carriers, off their trims,
+   and `point_in_solid` read each such corner in band.
 10. **An edge left between two faces of one spline record**, in
     `Body::recharted_onto` (`crates/topo/src/attach.rs`,
     `OneRecordUncertified`). It is restated in the kept chart, whose image
@@ -99,25 +100,41 @@ poses. Other tolerances and halves that don't match were not run:
     charts, and the pair's boundary pass resolves no section that runs
     along a side unless that row is handed to it (`ssi_pair_boundary`).
     The guard speaks after the body is built and gated.
+    PR 10458 hands it over and clears this stop, measured 2026-12-24 on
+    three lofts (square, round, twisted 0.2 rad a station), each cut level,
+    upright and leaning, both orders, at the least ε, 1e-9 and 1e-6, with a
+    cut wall's two parts given as settled one carrier. Of the 360 pairs of
+    spline walls the guard lists, main refuses 336 (every one of the 288
+    that share a corner, and 48 of the 72 that share nothing) and 10458
+    none. That is the guard's own listing: the 162 operations on the same
+    halves all stop at 1, with 10458 in.
+14. **At tighter tolerances, a face about a shared line**, in
+    `recl::resolve_edge_edge` (`LineMaterialUnread`,
+    `LineUnread::Contradicted`): the twist cut by the notch at 1e-9 and
+    1e-12, and the round barrel cut in y and by the notch at 1e-12. An edge
+    reads on one side of the partner's face along its extent and on the
+    other at its point. Not looked into. The prototype steps past this
+    reading in part, so its own step may be what refuses.
 
-2 and 3 are answered. 4 and 5 are answered from the glue's record where a
-vertex of each half meets, by unit rows; the pierce's corner still
-measures
+2 and 3 are answered, and 6, 7 and 9: `sectors::one_run`,
+`join::ends_facing`, and `spline_region::none_within`, by which a spline
+face with no point near a point says nothing about it. 11 is answered by
+`edge_join::class_beside_a_spline`. 4 and 5 are answered from the glue's
+record where a vertex of each half meets, by unit rows; the pierce's corner
+still measures
 (`work/topo/two-corner-readers-of-an-edge-on-a-glued-face-ask-no-record.md`),
-and no union of a cut loft's halves has reached them outside the
-prototype. 1 and 8 rest on
-one reading of two spline faces as one surface, by the distance between
-their nets (`crates/topo/README.md`;
-`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
-PR 10428 makes that reading and answers 8 by it. The crossing stage's use of
-it, 1, comes after PR 10440. 6 looks answerable by
-the reading that answers 2; 7 by the order the topology gives the germs;
-10 by showing that the merge dissolves the edge; and 11 by the chart
-reading that edge descriptions use (`pcurves::seam_reading`), which reads
-all the seams' vertices as crossings. 9, 12 and 13 have no answer yet. All
-of 4 and on are met only once 1 is answered.
+and no union of a cut loft's halves has reached them outside the prototype.
+1 and 8 rest on one reading of two spline faces as one surface, by the
+distance between their nets (`crates/topo/README.md`;
+`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). PR
+10428 makes that reading and answers 8 by it. The crossing stage's use of
+it, 1, comes after PR 10440. 10 looks answerable by showing that the merge
+dissolves the edge. 13 is answered by PR 10458. 12 and 14 have no answer yet. All of 4 and on are
+met only once 1 is answered.
 
 ## Done when
 
 The three lofts, cut by each of these at ε 1e-6, 1e-9 and 1e-12, unite to
 the loft's volume and area, with a closed mesh.
+
+- 2026-12-24 — dispatched: SECTARMS builds it, across PRs 10706, 10489, 10732, 10458 and 10531 and the rows its log names. (SPLICE orchestrator)

@@ -710,8 +710,8 @@ impl PlaneNurbsRefusal {
             Self::CarrierEnclosure(r) => Decision::Ssi(SsiError::CarrierEnclosure(*r)),
             Self::Unsupported { what } => Decision::Ssi(SsiError::UnsupportedCertificate { what }),
             // A carrier off its wall is limb 1's decided refusal, as
-            // [`Self::Limb`] is; an ambiguous branch and a seam end as
-            // the SSI door ends them.
+            // [`Self::Limb`] is; the other stops end as the SSI door ends
+            // them.
             Self::WallImage(crate::WallImageStop::OffWall { margin, .. }) => Decision::Check(
                 SsiLimb::OnLocus.check(),
                 RefusedArm::SignCertain(Some(*margin)),
@@ -892,9 +892,10 @@ impl core::fmt::Display for PlaneNurbsRefusal {
 
 /// **The certified plane × NURBS derivation** — the whole of what a
 /// scalar with certification rights can prove about this edge class.
-/// The doors inject it through the residual lanes' one door
-/// ([`crate::certify::NurbsLane`]), which a curved partner shares
-/// ([`curved_nurbs_limbs`]).
+/// A curved partner has its twin ([`curved_nurbs_limbs`]). An edge's
+/// certificate runs the same parts, with its tube levered by its whole
+/// net's extent and its angle by its own
+/// (`LocusCertificate::of_spline_edge`).
 ///
 /// The operand ORDER is load-bearing exactly as it is in the fitted
 /// pcurve lane: the NURBS wall is operand **b**, because
@@ -985,8 +986,8 @@ pub fn plane_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 /// The analytic operand of a residual × NURBS edge lane, and where the
 /// lanes differ by it: which surfaces are partners, what an interior
 /// sample reads of one, and the stream each decision is recorded under.
-/// The image the wall's limbs are read on is the one difference read in
-/// the door itself ([`residual_nurbs_limbs`]).
+/// The image the wall's limbs are read on is the one difference read
+/// elsewhere, where the images are derived ([`spline_door`]).
 #[derive(Clone, Copy)]
 enum Partner<'a, T: Real> {
     /// A plane, by its normal: flat, so the wall's curvature alone sets
@@ -2896,10 +2897,9 @@ fn identity_bracket<T: Decide>(lo: f64, hi: f64, identity: impl FnOnce(&dyn Fn(T
 /// **Limb 2's and the touch's symbolic identity** ([`limb2_enclosure_as`],
 /// [`tangent_touch_limb`]): the residual of the carrier's own description
 /// against each of `operands`, with the carrier's parameter free (`free`
-/// mints it). Each operand is read as the composite reads it, its frame
-/// made orthonormal ([`crate::pcurve_cache::orthonormal_chart`], the
-/// operand itself at an enclosure scalar), so each
-/// residual is of the surface the margin bounds the distance from; its
+/// mints it). Each operand is read as the composite reads it, through the
+/// rotation its frame holds, so each residual is of the surface the
+/// margin bounds the distance from; its
 /// implicit form ([`crate::implicit::implicit_residual`]) vanishes
 /// exactly on that surface.
 ///
@@ -2932,15 +2932,11 @@ fn free_residual<T: Decide>(
     operands: &[&Surface<T>],
     free: &dyn Fn(T) -> T,
 ) -> T {
-    let twins: Vec<Surface<T>> = operands
-        .iter()
-        .map(|s| crate::pcurve_cache::orthonormal_chart(s))
-        .collect();
     let at = |t: T| {
         let p = carrier.eval(free(t));
-        twins
+        operands
             .iter()
-            .map(|twin| crate::implicit::implicit_residual(twin, p))
+            .map(|operand| crate::implicit::implicit_residual(operand, p))
             .collect::<Vec<T>>()
     };
     let residuals: Vec<T> = match carrier {
@@ -3701,8 +3697,7 @@ impl core::fmt::Display for AnalyticRung3Refusal {
 /// pcurve mint read too.
 ///
 /// `partner` is the analytic surface the carrier is read beside, where
-/// there is one: an image that misses past its cap then reads the
-/// partner's limbs first
+/// there is one: an image that misses then reads the partner's limbs first
 /// ([`crate::ssi::certify::partner_before_image_miss`]).
 ///
 /// The image is `f64`: a proposal, which its consumer enters at `T`
@@ -3717,11 +3712,12 @@ impl core::fmt::Display for AnalyticRung3Refusal {
 /// could not be followed (never a best-effort foot), naming the chain's
 /// foot; [`PlaneNurbsRefusal::PcurveFit`] when the interpolation
 /// refuses; [`PlaneNurbsRefusal::Limb`] with [`SsiLimb::ImageMiss`]
-/// where the image still missed the foot path past its cap, carrying the
-/// miss; [`PlaneNurbsRefusal::WallImage`] where the image stopped, with
-/// the carrier's parameter and the length it turned on: the carrier off
-/// the wall past the band, or several sheets of the wall within the band
-/// of it ([`crate::WallImageStop`]). Beside a `partner`, what the partner's limbs
+/// where the image still missed the foot path and could be refined no
+/// further, carrying the miss; [`PlaneNurbsRefusal::WallImage`] where the
+/// image stopped ([`crate::WallImageStop`]): the carrier off the wall past
+/// the band, or several sheets of the wall within the band of it, each
+/// with the carrier's parameter and the length it turned on, or the
+/// image's rounds or knots run out; or whatever `per_sample` returns. Beside a `partner`, what the partner's limbs
 /// refuse of the carrier stands before a miss or a carrier off the wall.
 // bounds: edge-lane — M7-8, the declare-and-check edge lane; necessity in geom-core real.rs
 pub(crate) fn chart_image<T>(
@@ -3736,20 +3732,21 @@ where
     use crate::carrier_image::ImageRefusal;
     crate::carrier_image::carrier_image(carrier, params, wall, band).map_err(|e| {
         match (e, partner) {
-            // Beside an analytic partner, the image's own reading (a miss
-            // past the cap, a foot off the wall) stands behind what the
-            // partner's limbs refuse of the carrier alone, by the one
-            // rule.
-            (e @ (ImageRefusal::Miss(_) | ImageRefusal::OffWall { .. }), Some(partner)) => {
-                refusal(crate::ssi::certify::partner_before_image_miss(
-                    e.into_lane(),
-                    carrier,
-                    params,
-                    partner,
-                    band,
-                    &mut crate::ssi::certify::Refused::default(),
-                ))
-            }
+            // Beside an analytic partner, an image that misses (refined as
+            // far as it goes, out of work, or off the wall) stands behind
+            // what the partner's limbs refuse of the carrier alone, by the
+            // one rule.
+            (
+                e @ (ImageRefusal::Miss(_) | ImageRefusal::Spent(_) | ImageRefusal::OffWall { .. }),
+                Some(partner),
+            ) => refusal(crate::ssi::certify::partner_before_image_miss(
+                e.into_lane(),
+                carrier,
+                params,
+                partner,
+                band,
+                &mut crate::ssi::certify::Refused::default(),
+            )),
             (e, _) => e.into_lane(),
         }
     })
@@ -4109,8 +4106,8 @@ mod tests {
     /// number is the bound `[floor, upper]`, not its expression's value,
     /// so the tier's zero is returned beside an enclosure that excludes
     /// 0 and the check on a proven zero (`sym::discharge_checked`) leaves it out
-    /// (`Decide::free_identity`). Red if that check stops reading the
-    /// margin's DAG for its free parameter (it panics here).
+    /// (`Decide::free_identity`). Red if that check stops reading what the
+    /// margin's number is (it panics here).
     #[test]
     fn a_floor_clear_of_zero_under_a_discharging_identity_passes_limb_two() {
         use geom_core::{Interval, Sym, SymBudget, SymRules};
