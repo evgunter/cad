@@ -1,6 +1,6 @@
 //! **The §2c fused fillet family** — the surface half of the sealed
 //! kernel (`verbs.rs`): `fillet_arc`, `arc_fillet`, `arc_fillet_arc`,
-//! the arc-arrival builders, and the endpoint-free `arc_to(spec)` legs.
+//! the arc-arrival builders, and the `arc_to(spec)` legs.
 //!
 //! Every verb here consumes only its incoming state's binding bits plus
 //! its own authored arguments (the §2c axiom); the `Decide + Bounds`
@@ -21,6 +21,7 @@
 //! | `Radius{r,side}` | — | directed point — ARC EXTENSION (centre DERIVED from the tip's two binding bits; a plain point has no tangent to derive from, so the pair is a missing impl) | Directed anchor (binders pending) |
 //! | `Sweep{r,side,angle}` | Directed | Directed | — |
 //! | `ArcLen{r,side,len}` | Directed | Directed | — |
+//! | `End{p}` | Directed | — | — |
 //!
 //! # Examples (the §2c design conversation's own chains)
 //!
@@ -126,8 +127,8 @@
 //!
 //! Every row is spelled by ONE verb name per site: `arc_to(spec)` is
 //! the sharp arc leg from both the Point tip (`Bulge`/`Via`/`Center`,
-//! [`PointLeg`]) and the Directed tip (`Sweep`/`ArcLen`,
-//! [`TangentIncoming`]); the fused verbs take their incoming mode the
+//! [`PointLeg`]) and the Directed tip (`Sweep`/`ArcLen`/`End`,
+//! [`DirectedLeg`]); the fused verbs take their incoming mode the
 //! same way.
 
 use geom_core::{Point2, Real, Sign, Tol};
@@ -137,11 +138,11 @@ use crate::structure::PieceRole;
 
 use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
 use super::program::{ArcData, ClosedLoop, PieceEmission, Step, Target};
-use super::verbs::{self, ArcLen, Center, DirectedPoint, PendingArc, Radius, Sweep, Via};
+use super::verbs::{self, ArcLen, Center, DirectedPoint, End, PendingArc, Radius, Sweep, Via};
 use super::{
     Core, Curve, Drawn, Emitted, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED,
-    PartialPath, PathError, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
-    leg_end_tip, linear_band, seam_joint,
+    PartialPath, PathError, Plain, SeamArrival, Start, TangentArcTarget, Tip, UnitVec2,
+    WithIncoming, in_state, leg_end_tip, linear_band, seam_joint,
 };
 
 // ------------------------------------------------------------------
@@ -1097,8 +1098,8 @@ pub trait PointIncoming<T: ArcCarrierScalar> {
 
 /// Whether an incoming's carrier passes through the tip by its mode's
 /// algebra: a `Bulge` or `Via` carrier is derived from the chord, so
-/// both ends are on it, and a `Radius`, `Sweep` or `ArcLen` carrier is
-/// centred the radius off the tip along its normal; a `Center` carrier
+/// both ends are on it, and a `Radius`, `Sweep`, `ArcLen` or `End`
+/// carrier is centred the radius off the tip along its normal; a `Center` carrier
 /// is the authored centre, on which the tip lies only to the door's
 /// `Gate::PathArcCenterEquidistant` decision.
 fn head_on_circle<T: Real>(wire: &ArcData<T>) -> crate::Held {
@@ -1107,7 +1108,8 @@ fn head_on_circle<T: Real>(wire: &ArcData<T>) -> crate::Held {
         | ArcData::Via { .. }
         | ArcData::Radius { .. }
         | ArcData::Sweep { .. }
-        | ArcData::ArcLen { .. } => crate::Held::ByConstruction,
+        | ArcData::ArcLen { .. }
+        | ArcData::End { .. } => crate::Held::ByConstruction,
         ArcData::Center { .. } => crate::Held::ByDecision,
     }
 }
@@ -1121,6 +1123,7 @@ fn through_point<T: Real>(wire: &ArcData<T>) -> Option<Point2<T>> {
         | ArcData::Radius { .. }
         | ArcData::Sweep { .. }
         | ArcData::ArcLen { .. }
+        | ArcData::End { .. }
         | ArcData::Center { .. } => None,
     }
 }
@@ -1775,10 +1778,10 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<WithIncoming>, NoAng> {
 /// for an interior target, the closed loop for [`Start`].
 ///
 /// Admissibility is the state-keyed matrix: the endpoint-FREE pair
-/// (`Sweep`/`ArcLen`) has no impl here — from a bare point there is no
-/// departure tangent to sweep about, so that pair is unrepresentable
-/// rather than refused. It reaches `arc_to` from the Directed tip
-/// instead ([`TangentIncoming`]).
+/// (`Sweep`/`ArcLen`) and `End` have no impl here — from a bare point
+/// there is no heading to leave along, so each is unrepresentable
+/// rather than refused. They reach `arc_to` from the Directed tip
+/// instead ([`DirectedLeg`]).
 /// SEALED, on the same rule as the lattice markers: the admissible
 /// (state, mode) pairs ARE the matrix, so a foreign impl would mint a
 /// row the doctrine does not have. The impls below are the whole
@@ -1939,4 +1942,57 @@ impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for Center<T, super::Arrive
     }
 }
 
-impl<T: geom_core::Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {}
+// ------------------------------------------------------------------
+// The arc leg from a DIRECTED tip: `arc_to(spec)` over the modes that
+// leave along the bound heading (PATHS-DESIGN §2 "Legs").
+// ------------------------------------------------------------------
+
+/// **An arc leg's spec from a DIRECTED tip**: `Sweep` and `ArcLen`,
+/// whose endpoint is derived, and [`End`], whose shape is. `Out` is
+/// where the spec leaves the chain: a directed point, or the closed loop
+/// for an `End` at [`Start`]. Sealed, as [`PointLeg`] is.
+pub trait DirectedLeg<T: ArcCarrierScalar, F: Flavor>: super::sealed::Sealed {
+    /// The state the leg leaves the chain in.
+    type Out;
+    #[doc(hidden)]
+    fn to_wire(&self) -> ArcData<T>;
+    /// Draws the leg. Its caller has recorded the step.
+    #[doc(hidden)]
+    fn leg_from(path: PartialPath<T, HasPos<F>, HasAng>, spec: Self, tol: Tol) -> Self::Out;
+}
+
+impl<T> super::sealed::Sealed for Sweep<T> {}
+impl<T> super::sealed::Sealed for ArcLen<T> {}
+impl<Tgt> super::sealed::Sealed for End<Tgt> {}
+
+impl<T: ArcCarrierScalar, F: Flavor> DirectedLeg<T, F> for Sweep<T> {
+    type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
+    fn to_wire(&self) -> ArcData<T> {
+        TangentIncoming::to_wire(self)
+    }
+    fn leg_from(path: PartialPath<T, HasPos<F>, HasAng>, spec: Self, tol: Tol) -> Self::Out {
+        path.arc_to_kernel(spec, tol)
+    }
+}
+
+impl<T: ArcCarrierScalar, F: Flavor> DirectedLeg<T, F> for ArcLen<T> {
+    type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
+    fn to_wire(&self) -> ArcData<T> {
+        TangentIncoming::to_wire(self)
+    }
+    fn leg_from(path: PartialPath<T, HasPos<F>, HasAng>, spec: Self, tol: Tol) -> Self::Out {
+        path.arc_to_kernel(spec, tol)
+    }
+}
+
+impl<T: ArcCarrierScalar, F: Flavor, Tgt: TangentArcTarget<T, F>> DirectedLeg<T, F> for End<Tgt> {
+    type Out = Tgt::Out;
+    fn to_wire(&self) -> ArcData<T> {
+        ArcData::End {
+            target: self.p.to_wire(),
+        }
+    }
+    fn leg_from(path: PartialPath<T, HasPos<F>, HasAng>, spec: Self, tol: Tol) -> Self::Out {
+        Tgt::tangent_arc_from(path, spec.p, tol)
+    }
+}

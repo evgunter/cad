@@ -9701,6 +9701,7 @@ fn arc_mode_tag(mode: profile::ArcMode) -> u8 {
         M::Center => 33,
         M::Sweep => 34,
         M::ArcLen => 35,
+        M::End => 36,
     }
 }
 
@@ -9807,6 +9808,7 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
                 side(h, *sd);
                 f(h, *len);
             }
+            ArcData::End { target: t } => target(h, t),
         }
     }
     h.write_tag(verb_tag(step.verb()));
@@ -9963,6 +9965,7 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
                 f(h, r);
                 f(h, len);
             }
+            ArcData::End { target: t } => target(h, t),
         }
     }
     match step {

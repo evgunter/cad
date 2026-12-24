@@ -303,14 +303,15 @@ impl<T: Real> ArcData<T> {
     ///
     /// A read-back door rather than a convenience: a census over the
     /// mode x target matrix has to be able to ASK a spec what it
-    /// targets, and matching the three endpoint-full variants at every
+    /// targets, and matching the endpoint-full variants at every
     /// such site is how a new mode goes missing from one of them.
     #[must_use]
     pub fn target(&self) -> Option<&Target<T>> {
         match self {
             ArcData::Bulge { target, .. }
             | ArcData::Via { target, .. }
-            | ArcData::Center { target, .. } => Some(target),
+            | ArcData::Center { target, .. }
+            | ArcData::End { target } => Some(target),
             ArcData::Radius { .. } | ArcData::Sweep { .. } | ArcData::ArcLen { .. } => None,
         }
     }
@@ -321,7 +322,8 @@ impl<T: Real> ArcData<T> {
         match self {
             ArcData::Bulge { target, .. }
             | ArcData::Via { target, .. }
-            | ArcData::Center { target, .. } => Some(target),
+            | ArcData::Center { target, .. }
+            | ArcData::End { target } => Some(target),
             ArcData::Radius { .. } | ArcData::Sweep { .. } | ArcData::ArcLen { .. } => None,
         }
     }
@@ -341,7 +343,7 @@ impl<T: Real> ArcData<T> {
 /// What it does NOT unify is the mode's field LAYOUT: the typed
 /// surface's standalone spec types ([`Radius`](super::Radius),
 /// [`Bulge`], [`Via`], [`Center`], [`Sweep`](super::Sweep),
-/// [`ArcLen`](super::ArcLen)) spell their fields under their own
+/// [`ArcLen`](super::ArcLen), [`End`](super::End)) spell their fields under their own
 /// generics, because the state-keyed trait matrix keys on them
 /// (`Center<T, Point2<T>>` and `Center<T, Start>` are different
 /// impls), and `editor-core` spells two more layouts for reasons G1
@@ -360,10 +362,11 @@ macro_rules! arc_modes {
         /// the VQ contracts rely on that distinctness). The typed
         /// surface consumes the standalone types
         /// ([`Radius`](super::Radius), [`Bulge`], [`Via`], [`Center`],
-        /// [`Sweep`](super::Sweep), [`ArcLen`](super::ArcLen)) through
-        /// the state-keyed trait matrix; the wire and the replay
-        /// driver match THIS enum exhaustively, which is the round-9
-        /// forcing argument for the whole family shipping at once.
+        /// [`Sweep`](super::Sweep), [`ArcLen`](super::ArcLen),
+        /// [`End`](super::End)) through the state-keyed trait matrix; the
+        /// wire and the replay driver match THIS enum exhaustively, which
+        /// is the round-9 forcing argument for the whole family shipping
+        /// at once.
         #[derive(Clone, Copy, Debug)]
         pub enum ArcData<T: Real> {
             $( $(#[doc = $doc])* $name { $($(#[doc = $fdoc])* $f : $ft),* } ),*
@@ -441,15 +444,21 @@ arc_modes! {
         /// The arc length, meters.
         len: T,
     }
+    /// `End { p }` — the one arc that leaves along the bound heading and
+    /// ends at `p`; its shape and end direction derived.
+    mode End {
+        /// The authored endpoint (`Start` closes).
+        target: Target<T>,
+    }
 }
 
 impl<T: Real> ArcData<T> {
     /// **Whether this spec's carrier was authored by a RADIUS
     /// argument.**
     ///
-    /// Three of the six modes carry one — `Radius`, `Sweep` and
-    /// `ArcLen` — and three author the same carrier from a bulge, a
-    /// through-point or a centre and carry none. That is what decides
+    /// `Radius`, `Sweep` and `ArcLen` carry one. The others author the
+    /// same carrier from a bulge, a through-point, a centre or the
+    /// bound heading, and carry none. That is what decides
     /// whether an arc emitted from this spec has an address for the
     /// replay's radius-emission record: an arc no radius drew has no
     /// radius to name.
@@ -460,7 +469,7 @@ impl<T: Real> ArcData<T> {
     /// its arcs out of the record silently.
     ///
     /// **Its mirror is a document-layer table.** `editor-core`'s
-    /// `spec_roles` decides, over the same six modes, whether the spec
+    /// `spec_roles` decides, over the same modes, whether the spec
     /// holds a `CarrierRadius`/`CarrierRadius2` ARGUMENT — the address
     /// the emission this predicate admits is read against. The two
     /// decide one fact in two crates, and
@@ -473,7 +482,7 @@ impl<T: Real> ArcData<T> {
     pub fn carries_radius(&self) -> bool {
         match self {
             Self::Radius { .. } | Self::Sweep { .. } | Self::ArcLen { .. } => true,
-            Self::Bulge { .. } | Self::Via { .. } | Self::Center { .. } => false,
+            Self::Bulge { .. } | Self::Via { .. } | Self::Center { .. } | Self::End { .. } => false,
         }
     }
 }
@@ -1390,19 +1399,21 @@ transition_table! {
             }
         }
         row {
-            /// **§2c**: the endpoint-free SHARP arc legs — `arc_to(spec)` with
-            /// `Sweep`/`ArcLen`, the arc analogs of `line(len)`: tangent
-            /// departure (already junction-checked when the director bound),
-            /// endpoint derived, terminating at a directed point.
+            /// **The arc leg along the bound heading** (PATHS-DESIGN §2
+            /// "Legs"), whose joint the director already read. `Sweep` and
+            /// `ArcLen`, the arc analogs of `line(len)`, author the shape
+            /// and derive the endpoint. `End { p }` authors the endpoint
+            /// and derives the shape: `p` is a point, [`Start`] to close,
+            /// or `Start.arrives_tangent()` to close with the seam's
+            /// tangency declared and checked.
+            ///
+            /// `End`'s target on the heading's line is no arc: ahead of
+            /// the tip the leg is the straight segment, and behind it or
+            /// at the tip it refuses [`PathError::DegenerateArcChord`].
             on [T: ArcCarrierScalar, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
-            fn arc_to [<S: super::family::TangentIncoming<T>>(
-                mut self,
-                spec: S,
-                tol: Tol,
-            ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>] {
-                self.core
-                    .record(Step::ArcTo(super::family::TangentIncoming::to_wire(&spec)));
-                self.arc_to_kernel(spec, tol)
+            fn arc_to [<S: super::family::DirectedLeg<T, F>>(mut self, spec: S, tol: Tol) -> S::Out] {
+                self.core.record(Step::ArcTo(super::family::DirectedLeg::to_wire(&spec)));
+                <S as super::family::DirectedLeg<T, F>>::leg_from(self, spec, tol)
             }
             arms {
                 DirectedPlain(p0) specs [ARC_TO_DIRECTED] => do_arc_to_directed(p0, spec, TipState::DirectedPlain, tol),
@@ -1499,8 +1510,9 @@ transition_table! {
             /// junction check runs at `Start` with both directions known).
             on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
             fn tangent_arc_to [
-                <Tgt: super::TangentArcTarget<T, F>>(self, target: Tgt, tol: Tol) -> Tgt::Out
+                <Tgt: super::TangentArcTarget<T, F>>(mut self, target: Tgt, tol: Tol) -> Tgt::Out
             ] {
+                self.core.record(Step::TangentArcTo(super::TangentArcTarget::to_wire(&target)));
                 <Tgt as super::TangentArcTarget<T, F>>::tangent_arc_from(self, target, tol)
             }
             arms {
@@ -2439,6 +2451,9 @@ impl<T: Real> ArcData<T> {
                 side,
                 len: f(len),
             },
+            ArcData::End { target } => ArcData::End {
+                target: target.fixture_at(&f),
+            },
         }
     }
 }
@@ -3278,11 +3293,12 @@ spec_dispatch! {
             tol,
         )?)),
     }
-    refuse { Radius, Sweep, ArcLen }
+    refuse { Radius, Sweep, ArcLen, End }
 }
 
 spec_dispatch! {
-    /// The sharp arc leg from a Directed tip: the endpoint-free modes.
+    /// The arc leg from a Directed tip: the modes that leave along the
+    /// bound heading.
     forms ARC_TO_DIRECTED;
     fn do_arc_to_directed [<T: ArcCarrierScalar, F: Flavor>(
         p: PartialPath<T, HasPos<F>, HasAng>,
@@ -3298,6 +3314,13 @@ spec_dispatch! {
         ArcLen { r, side, len } => Ok(Applied::Tip(DynTip::DirectedPoint(
             p.arc_to(super::ArcLen { r, side, len }, tol)?,
         ))),
+        End {} @ Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(
+            p.arc_to(super::End { p: q }, tol)?,
+        ))),
+        End {} @ Start => Ok(Applied::Closed(p.arc_to(super::End { p: Start }, tol)?)),
+        End {} @ StartArriving => Ok(Applied::Closed(
+            p.arc_to(super::End { p: Start.arrives_tangent() }, tol)?,
+        )),
     }
     refuse { Radius, Bulge, Via, Center }
 }
@@ -3314,7 +3337,8 @@ spec_dispatch! {
     /// An ARC ARRIVAL on an opened fillet — the shared second half of
     /// the `FilletArc` / `ArcFilletArc` rows, each mode through its own
     /// `ArrivalSpec` impl (the typed surface's exact code). `Bulge` is
-    /// never an arrival: no chord exists there.
+    /// never an arrival, since no chord exists there, and nor is `End`,
+    /// which leaves along a heading.
     forms ARRIVAL;
     fn do_arrival [<T: ArcCarrierScalar>(
         open: PartialPath<T, NoPos, NoAng>,
@@ -3366,7 +3390,7 @@ spec_dispatch! {
             tol,
         )?)),
     }
-    refuse { Bulge, Sweep, ArcLen }
+    refuse { Bulge, Sweep, ArcLen, End }
 }
 
 spec_dispatch! {
@@ -3393,7 +3417,7 @@ spec_dispatch! {
         Bulge @ Start, Bulge @ StartArriving,
         Via @ Start, Via @ StartArriving,
         Center @ Start, Center @ StartArriving,
-        Radius, Sweep, ArcLen,
+        Radius, Sweep, ArcLen, End,
     }
 }
 
@@ -3423,7 +3447,7 @@ spec_dispatch! {
         Bulge @ Start, Bulge @ StartArriving,
         Via @ Start, Via @ StartArriving,
         Center @ Start, Center @ StartArriving,
-        Sweep, ArcLen,
+        Sweep, ArcLen, End,
     }
 }
 
@@ -3445,7 +3469,7 @@ spec_dispatch! {
         },
         ArcLen { r, side, len } => Ok(p.arc_fillet_kernel(super::ArcLen { r, side, len }, radius, tol)?),
     }
-    refuse { Radius, Bulge, Via, Center }
+    refuse { Radius, Bulge, Via, Center, End }
 }
 
 spec_dispatch! {
@@ -3467,7 +3491,7 @@ spec_dispatch! {
     }
     refuse {
         Center @ Start, Center @ StartArriving,
-        Radius, Bulge, Via, Sweep, ArcLen,
+        Radius, Bulge, Via, Sweep, ArcLen, End,
     }
 }
 

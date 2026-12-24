@@ -341,6 +341,16 @@ pub struct ArcLen<T> {
     pub len: T,
 }
 
+/// Leg mode `End { p }`: the one arc that leaves the tip along its bound
+/// heading and ends at `p`, its end direction derived
+/// ([`PartialPath::arc_to`](super::PartialPath::arc_to) from a directed
+/// tip).
+#[derive(Clone, Copy, Debug)]
+pub struct End<Tgt> {
+    /// The authored endpoint (or [`Start`](super::Start) to close).
+    pub p: Tgt,
+}
+
 // ------------------------------------------------------------------
 // Pure derivations (each consumes binding bits + authored args only).
 // ------------------------------------------------------------------
