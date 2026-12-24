@@ -53,7 +53,9 @@ fn two_families() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 /// `b`'s 5 passing the 3 left.
 const OUT_AT_B: u64 = 6;
 
-/// `ran` ran out at `b` after `a`, holding `a` and not `b`.
+/// `ran` ran out at `b` after `a`, holding `a` and not `b`, and hands out
+/// what a reader asks of `a` alone. Red if a run that stopped hands out
+/// nothing, or lets a reader have the family it did not build.
 fn out_at_b(ran: Ran, a: RecipeNodeId, b: RecipeNodeId, what: &str) -> Underway<f64> {
     let run = ran.expect_err(what);
     assert_eq!(
@@ -73,6 +75,16 @@ fn out_at_b(ran: Ran, a: RecipeNodeId, b: RecipeNodeId, what: &str) -> Underway<
         run.owed(b),
         Some(Owed::Stopped),
         "{what}: the crossing family holds no result"
+    );
+    let settled = run.reads(&[a]).expect("the first family settled");
+    assert!(
+        settled.stands().any(|(node, _)| node == a),
+        "{what}: a reader of the first family is handed it"
+    );
+    assert_eq!(
+        run.reads(&[a, b]).expect_err("the second did not"),
+        (b, Owed::Stopped),
+        "{what}: a reader of both is refused at the one owed"
     );
     run
 }
