@@ -1821,12 +1821,12 @@ impl<T: Decide> Course<T> for Round<T> {
     /// a parallel well off another lies in its plane to second order, and
     /// would be read as running along it.
     ///
-    /// **Why twice.** The edge may stand off the surface by the band, which is
-    /// no distance to the leg's side. So past twice the band it is past the
-    /// band to the side, as an edge clear of a straight leg is
-    /// ([`one_side_along`]). A vertex within the band of its end is then on that
-    /// side too, and the next edge's end is there or in band of the leg: the
-    /// leg slips through no corner.
+    /// **Why twice.** A leg slips through a corner only where the next edge is
+    /// decided past it, its end more than the band to the other side. Two ends
+    /// at one vertex are at most twice the band apart, so this edge's end would
+    /// stand less than the band to its own side, and it is at most the band off
+    /// the surface: less than twice the band from the leg, and what
+    /// [`circles_apart`] says with it. No such edge is called clear.
     fn clear_of<N: geom_core::Names>(
         &self,
         edge: &RegionEdge<T>,

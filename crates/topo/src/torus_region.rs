@@ -1421,6 +1421,7 @@ mod tests {
         let band = Band::new(0.5 * b, b).unwrap();
         let corners = [
             (0.99, 0.2, 1.6, -1.25),
+            (1.0, 0.7, 1.6, -1.02),
             (0.99, 0.3, 1.6, -1.3),
             (0.9, 0.5, 1.6, -1.1),
             (0.0, 1.05, 1.1, -0.9),
@@ -1770,7 +1771,7 @@ mod tests {
     /// refuses otherwise than the first, by its last bits. It may rise or fall
     /// with nothing wrong. What must hold is the row's other assertion, that
     /// no frame answers against another.
-    const KEPT_TORUS: usize = 29;
+    const KEPT_TORUS: usize = 28;
 
     /// The frame pins' patch, `0.4 < u < 2.9`, `−0.5 < v < 0.8`, on each of
     /// [`geom::test_support::CHART_FRAMES`], its 3D edges fixed.
