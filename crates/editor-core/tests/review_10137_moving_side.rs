@@ -1,12 +1,13 @@
 //! **NEVER MERGE as it stands**: a reviewer's row for PR 10137 at `c911669b1`.
 //!
-//! A block whose far side is a dimension at ±1e-4, and one flush with it,
-//! through the document: which boxes take the `f64` record whole.
+//! A block whose far side is a dimension at ±1e-4, and one beside it, through
+//! the document: each boolean takes the `f64` record whole.
 //!
-//! On the PR's base `a8726a0f7` and on its head, all do but the union of two
-//! blocks flush on both long sides: 6 left open on the base, and on the head
-//! nothing open and a record that parts (`SpanRead::On`, Zero against
-//! Positive). Red on both for that one case.
+//! Green on `c911669b1`. On its base `a8726a0f7` the union of the two blocks
+//! flush on both long sides leaves 8 readings open and parts, first at
+//! `EdgePairPose::Parallel`, so that case is a gain of the PR.
+//!
+//! A `BoxAxis::Varying` holds offsets from the nominal, not values.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -91,10 +92,7 @@ fn review_10137_a_flush_block_certifies_over_a_moving_side() {
             Tol::witness(),
         );
         let side = doc.var_named("side").expect("the variable");
-        let axis = BoxAxis::Varying {
-            lo: x - w,
-            hi: x + w,
-        };
+        let axis = BoxAxis::Varying { lo: -w, hi: w };
         let opts = EvalOptions {
             param_box: Some(Arc::new(ParamBox::from_axes(BTreeMap::from([(
                 side, axis,
