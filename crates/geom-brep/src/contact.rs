@@ -3942,6 +3942,50 @@ mod tests {
         case::<Interval>();
     }
 
+    /// **A crease that closes at its second order logs its answer and no
+    /// escalation.** A wall leaning up from the floor as `u²`, whose first
+    /// order at the start is zero, beside one leaning as `u`.
+    #[test]
+    fn a_crease_closing_at_its_second_order_logs_no_escalation() {
+        fn case<T: Decide + Debug>(what: &str, tip: T) {
+            let row = crate::Pcurve::iso_row(c(0.0), (c(0.0), c(1.0)), (c(0.0), c(1.0)));
+            for (middle, order) in [(c::<T>(0.5), "u"), (c(0.0), "u²")] {
+                let net = |y: f64, z: [T; 3]| {
+                    [0.0, 0.5, 1.0]
+                        .iter()
+                        .zip(z)
+                        .map(|(&x, z)| Point3::new(c(x), c(y), z))
+                        .collect::<Vec<_>>()
+                };
+                let (near, far) = (net(0.0, [c(0.0); 3]), net(1.0, [c(0.0), middle * tip, tip]));
+                let control = near
+                    .into_iter()
+                    .zip(far)
+                    .flat_map(|(a, b)| [a, b])
+                    .collect();
+                let wall = Surface::Nurbs(std::sync::Arc::new(
+                    geom::NurbsSurface::new(bezier(3), bezier(2), control, vec![T::one(); 6])
+                        .unwrap(),
+                ));
+                let bracket = geom_core::k_stats::Bracket::open();
+                let got = read_images([&wall, &floor()], &line([0.0; 3], [1.0, 0.0, 0.0]), |_| {
+                    row.clone()
+                });
+                let log = bracket.finish();
+                println!("{what} {order}: {got:?}");
+                for e in &log.escalations {
+                    println!("   escalation {:?}", e.source);
+                }
+                for v in &log.verdicts {
+                    println!("   verdict {} {:?}", v.predicate, v.sign);
+                }
+            }
+        }
+        case::<f64>("f64", 1.0);
+        case::<Interval>("point", c(1.0));
+        case::<Interval>("box", Interval::from_bounds(0.99, 1.01));
+    }
+
     /// **A spline carrier between two analytic faces reads crossings, span
     /// by span, and no touch.** A quadratic along the `x` axis whose speed
     /// jumps at a double knot. A plane leaning off the floor crosses it on

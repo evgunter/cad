@@ -230,3 +230,126 @@ fn with_no_box_an_arc_section_refuses_and_a_rotated_copy_places() {
         rotated_run.node_error(rotated_loft)
     );
 }
+
+/// A rectangle with a vertex in the middle of its lower side, moved by `sag`.
+fn sagged(sag: f64) -> LoopProgram<Formula> {
+    LoopProgram::polygon([(0.0, 0.0), (1.0, sag), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)]).unwrap()
+}
+
+/// SCRATCH: a loft through three sections whose lower joint opens as `v²` or as `v`.
+#[test]
+fn scratch_a_joint_opening_at_its_second_order() {
+    let half = Tol::witness().eps() / 16.0;
+    let mut out = String::new();
+    for (what, middle) in [("v", -0.1), ("v2", -0.05)] {
+        for boxed in [false, true] {
+            let mut r = Recorder::new();
+            r.push(DocEdit::DeclareVar {
+                name: VarName::from_static("w"),
+                def: editor_core::VarDecl::Free(FreeVar::Continuous {
+                    dim: Dimension::Length,
+                    value: 1.0,
+                    display_unit: UnitSym::canonical_for(Dimension::Length),
+                    distribution: Some(Distribution::Uniform {
+                        lo: -half,
+                        hi: half,
+                    }),
+                }),
+            });
+            let w = || Formula::named(VarName::from_static("w"), Dimension::Length);
+            let sags = [0.0, middle, -0.2];
+            let ids: Vec<_> = sags
+                .iter()
+                .map(|&q| {
+                    r.insert(Node::Profile(ProfileProgram {
+                        loops: vec![sagged(q)],
+                        ids: Vec::new(),
+                        on: None,
+                    }))
+                })
+                .collect();
+            let slide = |by| {
+                vec![editor_core::StationMove::Slide {
+                    along: editor_core::Axis3::Z,
+                    by,
+                }]
+            };
+            let loft = r.insert(Node::Loft {
+                first: ids[0].into(),
+                then: vec![
+                    editor_core::LoftSection {
+                        id: None,
+                        profile: ids[1].into(),
+                        station: slide(len(1.0)),
+                    },
+                    editor_core::LoftSection {
+                        id: None,
+                        profile: ids[2].into(),
+                        station: slide(len(2.0)),
+                    },
+                ],
+                v_degree: Formula::count(2),
+                first_id: None,
+            });
+            r.insert(Node::Profile(ProfileProgram {
+                loops: vec![rect(w())],
+                ids: Vec::new(),
+                on: None,
+            }));
+            let run = editor_core::evaluate::<f64>(
+                &r.doc,
+                None,
+                &editor_core::CancelToken::new(),
+                &editor_core::EvalOptions::default(),
+                Tol::witness(),
+            );
+            out += &format!("\n");
+            out += &format!(
+                "{what} boxed={boxed} f64: {:?}",
+                run.node_error(loft).map(|e| format!("{:?}", e.kind)
+                    .chars()
+                    .take(500)
+                    .collect::<String>())
+            );
+            if !boxed {
+                continue;
+            }
+            let analyzed = analyzed_box(&r.doc, &AnalysisPolicy::default());
+            let verdict = drive(
+                &r.doc,
+                &analyzed,
+                &DriveConfig {
+                    max_leaves: 16,
+                    ..DriveConfig::default()
+                },
+                &editor_core::Stop::default(),
+                Tol::witness(),
+            );
+            let verdict = match verdict {
+                Ok(v) => v,
+                Err(e) => {
+                    out += &format!(
+                        "\n{what} drive err {}",
+                        format!("{e:?}").chars().take(600).collect::<String>()
+                    );
+                    continue;
+                }
+            };
+            out += &format!("\n");
+            out += &format!(
+                "{what} drive: {:?} {:?}",
+                verdict.receipt(),
+                verdict
+                    .refused()
+                    .iter()
+                    .map(|l| format!("{:?}", l.reason)
+                        .chars()
+                        .take(700)
+                        .collect::<String>())
+                    .take(2)
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+    panic!("{out}");
+}
