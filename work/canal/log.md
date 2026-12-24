@@ -320,3 +320,14 @@ readings is to come from the weights. Back to the author; I read the delta.
 
 PR 10456 (growth) is frozen again at 597ac3d37de, with both confirmations out.
 PR 10488 (reach) merges it.
+
+18:35Z. PR 10408's second confirmation: no MAJOR. One guard is too wide (it
+refuses the offset of any face on an equal plane), which settles the shape of
+the question: a band whose description names the surface and that shares an
+edge with the face. **Ruling:** C7's new sentence, that a stated tangency is
+smooth whatever is known of its bend, applies what PR 10289 ratified and
+changes none of it, so it lands with the PR and its body says so. The
+alternative was an `[ev]` PR; it lost because nothing Ev decided is altered.
+
+The carve on today's main: 977 of 979 of its sweep rows pass, and the two red
+are reach's, whose tip has them rewritten.
