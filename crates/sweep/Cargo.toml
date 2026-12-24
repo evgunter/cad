@@ -98,6 +98,7 @@ profile = { path = "../profile", features = ["test-support"] }
 # shell verb produces, whose cavity the writer reads as a void.
 # Dev-only — no consumer's build graph sees it.
 step-export = { path = "../step-export" }
+step-import = { path = "../step-import" }
 # `sweep-testing` for the same reason editor-core's dev-dependency
 # carries it: several suites here run the §4.4 differential pair and
 # name `SweepStrategy::Idealized`, which is reference surface gated out

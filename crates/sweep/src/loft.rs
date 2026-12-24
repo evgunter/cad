@@ -1746,7 +1746,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
             early.map(|pinned| {
                 let wall = body
                     .get_half_edge(hes[0])
-                    .and_then(|h| body.get_loop(h.r#loop))
+                    .and_then(|h| body.get_loop(h.parent_loop))
                     .map(|l| l.face)
                     .unwrap_or_else(|| unreachable!("PROBE: the wall was minted just now"));
                 // strut+ , near+, strut-, far-: the half before near+.
