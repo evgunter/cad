@@ -1457,6 +1457,7 @@ BOUND_AS = {
     # A reference read at a node the document no longer holds: the
     # verdict `Evaluation.resolve` answers when its `at` names one.
     "stranded_at": "Evaluation.resolve",
+    "resolve_underway": "Evaluation.resolve",
     # The verdict's three PAYLOADS, curated so the arms cross. The
     # carrier-projection rule places them: `Resolution` projects a
     # discriminant (`resolution_status_tag`), so its payloads project
