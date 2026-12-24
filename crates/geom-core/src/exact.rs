@@ -1292,6 +1292,7 @@ mod tests {
     /// their arithmetic; its terms are held by
     /// `a_quartics_sign_algebra_matches_an_integer_oracle`.
     #[test]
+    #[allow(clippy::panic)]
     fn a_dyadic_reading_is_the_expansions_on_ordinary_inputs() {
         use crate::test_support::stored_belly::within;
         for (p, q, s) in [(1.5, 1.25, 0.75), (-2.5, 0.875, 1.25), (-1.0, -3.0, -2.0)] {
