@@ -211,6 +211,22 @@ fn a_meeting_beside_the_extreme_is_read() {
     }
 }
 
+/// **Two spans of one curve are still said to be of one curve**, apart or
+/// not: the one-curve reading decides them, and its answer names it.
+#[test]
+fn spans_apart_on_one_curve_are_read_on_one_curve() {
+    let unit = || circle([0.0; 3], UP, 1.0);
+    let near = circle([0.5 * ZERO, 0.0, 0.0], UP, 1.0);
+    for other in [unit(), near] {
+        all_read(
+            "arcs of one circle",
+            &(unit(), (0.0, 1.0)),
+            &(other, (3.0, 4.0)),
+            Ok((0, true)),
+        );
+    }
+}
+
 /// Every bound the stage reads of a pair, in the order it reads them.
 fn bounds<T: StoresFoot>(a: (&Curve3<T>, (T, T)), b: (&Curve3<T>, (T, T))) -> Vec<T> {
     let axis = |c: &Curve3<T>| c.conic().map(Conic::axis);

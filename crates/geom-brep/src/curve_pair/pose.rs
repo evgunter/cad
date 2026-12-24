@@ -149,7 +149,10 @@
 //! in the band's gap for them and says nothing of the spans. This stage
 //! runs where a side is a conic, after the screens that prove a pair apart
 //! (the router's, and `EdgePairPose::PlaneApart`) and before every other
-//! reading: the tilt, the swings, the one-curve gap and the extremes.
+//! reading: the tilt, the swings, the one-curve gap and the extremes. Two
+//! conics that the one-curve reading decides are one curve are left to it:
+//! that is an answer about the pair, spans apart or not, and its readers
+//! ask for it.
 //!
 //! **Each bound is a lower bound on the distance between the two spans**,
 //! read from each span's cover ([`Curve3::cover_over`]), a region that
@@ -2297,6 +2300,20 @@ fn spans_apart<T: geom::StoresFoot>(
     })
 }
 
+/// **Whether [`conic_conic`]'s one-curve reading will decide one curve**,
+/// which it says of two spans apart too: looked at ahead, so the stage
+/// leaves it that answer. The look leaves nothing on the log: where it is
+/// one curve that reading is taken again, on the log, and where it is not
+/// the stage answers from its own bounds or the readings after it answer.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: which of two readings to take first, dropped whichever way it reads, and read again where it is the one that answers"
+)]
+fn decides_one_curve<T: Decide>(ka: &dyn Conic<T>, kb: &dyn Conic<T>, band: Band) -> bool {
+    let (one, _) = geom_core::k_stats::detached(|| one_curve(ka, kb, band));
+    matches!(one, Ok(true))
+}
+
 /// Two conics, `a` the one parametrized in one plane (module docs).
 fn conic_conic<T: geom::StoresFoot>(
     a: &Span<'_, T>,
@@ -2325,7 +2342,10 @@ fn conic_conic<T: geom::StoresFoot>(
             return Ok(Pose::Apart);
         }
     }
-    if known.is_empty() && spans_apart((a, ka.axis()), (b, kb.axis()), band) {
+    if known.is_empty()
+        && !decides_one_curve(&ka, &kb, band)
+        && spans_apart((a, ka.axis()), (b, kb.axis()), band)
+    {
         return Ok(Pose::Apart);
     }
     // Both swings are read before either is acted on, so the route does
