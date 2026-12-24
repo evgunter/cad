@@ -527,7 +527,10 @@ geom_core::decisions! {
         /// neither a spike nor a slit); at a strip's end, the
         /// corner's one line edge off the other's line; at a line
         /// meeting a curve, the line edge off the line along the
-        /// second axis ([`present_vertex_corner`]). Its distances,
+        /// second axis ([`present_vertex_corner`]). One more is an edge's
+        /// ray against the way a corner's part runs from the vertex, the
+        /// sign of their product ([`held_to_facts`]: an edge decided
+        /// against it is no edge of the part). Its distances,
         /// in metres, are decided past the band (the second kind),
         /// each a piece clear of a separator: the base's points off
         /// a cap's line, and a strip middle's cap height over its
@@ -24397,6 +24400,11 @@ fn signed_from_apex(
 /// Where the face has no other edge at `v`, or one with no tie, it is not
 /// held, and the pair is not certified by this reading: tier 3 has not read
 /// that tangency of the body.
+///
+/// **Every edge is asked, whichever way the cell lies** ([`Tangent::toward`]
+/// has no counterpart here): at a cusp all the sheet's edges leave along the
+/// one ray, so none leaves against the part read, and tier 3 reads each
+/// against every edge of `sep` along that ray.
 fn held_from_apex(
     of: &Piece<'_>,
     sep: &Piece<'_>,
@@ -24438,7 +24446,10 @@ struct Tangent {
     side: Sign,
     sine: Interval,
     /// The way the tangent side runs from the vertex, where the face's part
-    /// lies on that way alone; `None` where it runs on through the vertex.
+    /// lies on that way alone; `None` where it runs on through the vertex. It
+    /// is the image's derivative along that side enclosed over the whole piece
+    /// ([`Presented::leaving`]), of no set length: a direction to take signs
+    /// against and not a unit.
     toward: Option<Vec3<Interval>>,
 }
 
@@ -24936,6 +24947,28 @@ impl<'p, 'b> OnCarrier<'p, 'b> {
     }
 }
 
+/// **The side of `sep`'s face that the piece `p` of `of` stands on, read at
+/// order two** at the vertex `n` the two share alone ([`tangent_at`]): of the
+/// ways it can be read tangent, the first whose sine across is past the band
+/// ([`parts`]) and that is held to the facts there ([`held_to_facts`]). The
+/// one such reading: [`first_order`] asks it where the carrier has to sign
+/// every piece of a face, and where some may be set aside.
+fn tangent_side<'a>(
+    of: &Piece<'a>,
+    sep: &OnCarrier<'_, 'a>,
+    p: &Presented<'_>,
+    (n, extent): ((VertexKey, Point3<Interval>), Lever<Interval>),
+    band: Band,
+) -> Option<Sign> {
+    tangent_at(&sep.psi, p, n, band)
+        .into_iter()
+        .find(|t| {
+            parts([t.sine], &sep.psi, Some(extent), band)
+                && held_to_facts(of, sep, n, t, (extent, band))
+        })
+        .map(|t| t.side)
+}
+
 /// **A face proved on `side` of another's surface, tangent to it at the
 /// vertex `v`, held to the facts kept there** (DESIGN `[topology.tiers]`:
 /// where two leave along a common tangent direction, "tier 3 reads one order
@@ -24947,8 +24980,9 @@ impl<'p, 'b> OnCarrier<'p, 'b> {
 /// the two stand apart: an edge that hugs the surface for metres has a sign
 /// too. Tier 3 decides that, at each tie it keeps and of each edge that
 /// leaves a vertex inside a face's corner. So every edge of `of` that leaves
-/// `v` tangent to `sep`'s surface is asked for its facts ([`facts_of_end`]),
-/// and each fact answers one of three ways:
+/// `v` tangent to `sep`'s surface, but for one that leaves against the way the
+/// part read runs (below), is asked for its facts ([`facts_of_end`]), and each
+/// fact answers one of three ways:
 ///
 /// - **it agrees**: a tie that parts the edge from `sep`'s surface, on
 ///   `side`, by a sagitta past the band at the tie's arm
@@ -25014,7 +25048,7 @@ fn held_to_facts<'a>(
     of: &Piece<'a>,
     sep: &OnCarrier<'_, 'a>,
     (v, q): (VertexKey, Point3<Interval>),
-    (side, toward): (Sign, Option<Vec3<Interval>>),
+    &Tangent { side, toward, .. }: &Tangent,
     (extent, band): (Lever<Interval>, Band),
 ) -> bool {
     let psi = &sep.psi;
@@ -25734,7 +25768,9 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// 1. one face's carrier with the other presented ([`implicit_of`]). At a
 ///    vertex the pair shares alone, a side of the other tangent to the
 ///    carrier is read at order two, and held to tier 3's facts there
-///    ([`tangent_at`], [`held_to_facts`]);
+///    ([`tangent_side`]). It is asked twice: to sign every piece of the other,
+///    first of all, and after 2, 3 and 5 to set aside the pieces it does read
+///    so, where each pair it leaves is parted by one of those;
 /// 2. the planes through the shared cell ([`planes_through`]): through
 ///    straight shared edges, a conic one's own plane, or a vertex the pair
 ///    shares alone;
@@ -25770,10 +25806,12 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// A pair none of them parts is a [`cusp`] or splits.
 ///
 /// A face presented in two pieces ([`Presentation::Pair`]) is read piece
-/// by piece: a carrier parts the pair only where it signs every piece of
-/// the other face, and the planes and the graph are asked of every piece
-/// of one face against every piece of the other, each pair under a
-/// separator of its own. The pieces cover each face's part of its cell,
+/// by piece: every piece of one face against every piece of the other, each
+/// pair under a separator of its own, the planes, the graph or a tie. A
+/// carrier parts a piece from all of its own face's at once, so it parts the
+/// pair where it signs every piece of the other face; and at a vertex the pair
+/// shares alone the pieces it reads at order two are parted by it and the
+/// pairs left by the rest. The pieces cover each face's part of its cell,
 /// so a coincidence of the faces is one of some piece pair, and the pair
 /// is certified only where all of them are.
 ///
@@ -26397,16 +26435,7 @@ fn first_order(
                     // Where order one does not certify, order two: across the
                     // tangent side the two part by the sine, along it by tier
                     // 3's fact.
-                    .or_else(|| {
-                        let (n, extent) = node.zip(extent)?;
-                        tangent_at(psi, p, n, band)
-                            .into_iter()
-                            .find(|t| {
-                                parts([t.sine], psi, Some(extent), band)
-                                    && held_to_facts(of, &on, n, (t.side, t.toward), (extent, band))
-                            })
-                            .map(|t| t.side)
-                    })
+                    .or_else(|| tangent_side(of, &on, p, node.zip(extent)?, band))
                     // A sheet from its apex alone, its radius cancelled, held
                     // to tier 3's facts alike.
                     .or_else(|| signed_from_apex(of, sep, psi, p, band))
@@ -26563,8 +26592,21 @@ fn first_order(
     // edge lists the edge's ends, so it holds the corner of a piece off
     // that edge.
     let (qxs, qys) = (px.pieces(), py.pieces());
-    let parted =
-        |qx: &Presented<'_>, qy: &Presented<'_>| pieces_parted(x, y, near, qx, qy, extent, band);
+    let place =
+        |qs: &[&Presented<'_>], q: &Presented<'_>| qs.iter().position(|p| std::ptr::eq(*p, q));
+    // Each piece pair is read once, whoever asks for it again below.
+    let read = std::cell::RefCell::new(BTreeMap::new());
+    let parted = |qx: &Presented<'_>, qy: &Presented<'_>| {
+        let at = place(&qxs, qx).zip(place(&qys, qy));
+        if let Some(got) = at.and_then(|at| read.borrow().get(&at).copied()) {
+            return got;
+        }
+        let got = pieces_parted(x, y, near, qx, qy, extent, band);
+        if let Some(at) = at {
+            read.borrow_mut().insert(at, got);
+        }
+        got
+    };
     if every_piece_pair(&qxs, &qys, parted) {
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
@@ -26579,29 +26621,35 @@ fn first_order(
     // lies in this one's own plane, which then parts nothing, and one end of
     // this one's edge leaves outside the other face's corner: the end tier 3
     // holds a fact of is read off the carrier, the other by a plane.
-    if two
-        && creased
-        && near.edges.is_empty()
-        && let Some((n, extent)) = node.zip(extent)
-    {
-        let off = |of: &Piece<'_>, sep: &Piece<'_>, q: &Presented<'_>| {
-            OnCarrier::of(sep, band).is_some_and(|on| {
-                tangent_at(&on.psi, q, n, band).into_iter().any(|t| {
-                    parts([t.sine], &on.psi, Some(extent), band)
-                        && held_to_facts(of, &on, n, (t.side, t.toward), (extent, band))
-                })
+    //
+    // Not between two parts of one face (`two`): each lies on the other's
+    // carrier, off which nothing of it can be read.
+    if two && let Some(at) = node.zip(extent) {
+        // Whether each piece is so read: asked only of a piece some pair not
+        // parted holds, and once.
+        let carriers = [std::cell::OnceCell::new(), std::cell::OnceCell::new()];
+        let aside = [&qxs, &qys].map(|qs| vec![std::cell::OnceCell::new(); qs.len()]);
+        let set_aside = |k: usize, i: usize| {
+            *aside[k][i].get_or_init(|| {
+                let (of, sep, q) = if k == 0 {
+                    (x, y, qxs[i])
+                } else {
+                    (y, x, qys[i])
+                };
+                carriers[k]
+                    .get_or_init(|| OnCarrier::of(sep, band))
+                    .as_ref()
+                    .is_some_and(|on| tangent_side(of, on, q, at, band).is_some())
             })
         };
-        let (offx, offy): (Vec<bool>, Vec<bool>) = (
-            qxs.iter().map(|q| off(x, y, q)).collect(),
-            qys.iter().map(|q| off(y, x, q)).collect(),
-        );
-        if (offx.contains(&true) || offy.contains(&true))
-            && qxs
-                .iter()
-                .zip(&offx)
-                .all(|(qx, &ox)| ox || qys.iter().zip(&offy).all(|(qy, &oy)| oy || parted(qx, qy)))
-        {
+        let known = |k: usize, i: usize| aside[k][i].get() == Some(&true);
+        let left_parted = |qx: &Presented<'_>, qy: &Presented<'_>| {
+            let Some((i, j)) = place(&qxs, qx).zip(place(&qys, qy)) else {
+                return false;
+            };
+            known(0, i) || known(1, j) || parted(qx, qy) || set_aside(0, i) || set_aside(1, j)
+        };
+        if every_piece_pair(&qxs, &qys, left_parted) {
             return Outcome::Certified {
                 corner: corner(&qxs) || corner(&qys),
             };
@@ -26615,7 +26663,7 @@ fn first_order(
         across_x.as_ref().map(Presentation::pieces),
         across_y.as_ref().map(Presentation::pieces),
     );
-    if second_readings_part(&qxs, &qys, ax.as_deref(), ay.as_deref(), parted) {
+    if second_readings_part(&qxs, &qys, ax.as_deref(), ay.as_deref(), &parted) {
         return Outcome::Certified { corner: true };
     }
     // A piece whose zero is a shared vertex alone, beside a shared edge:
@@ -27108,8 +27156,9 @@ fn needs_smaller(
 /// where each of its pieces is: a coincidence with the face in the cell
 /// is one with some piece. No piece is no reading, not a vacuous one.
 /// The one home of that rule: the carrier arm, the piece pairs under the
-/// planes and the graph, and the pieces against a vertex alone all ask
-/// through it.
+/// planes and the graph, those pairs where a carrier has set some pieces
+/// aside, and the pieces against a vertex alone all ask through it. What
+/// certifies a piece may differ from one to the next.
 fn every_piece(pieces: &[&Presented<'_>], holds: impl Fn(&Presented<'_>) -> bool) -> bool {
     each_piece(pieces, |p| holds(p).then_some(())).is_some()
 }
@@ -41481,6 +41530,16 @@ mod presentation_rows {
         }
     }
 
+    /// A part read on `side` of a surface, its tangent side running `toward`,
+    /// or on through the vertex: what [`held_to_facts`] is asked of.
+    fn read_on(side: Sign, toward: Option<Vec3<Interval>>) -> Tangent {
+        Tangent {
+            side,
+            sine: iv0(1.0),
+            toward,
+        }
+    }
+
     /// The boundary `b` with tier 3's `ties` at vertex 1.
     fn tied_at_1(mut b: Boundary, ties: &[Tie]) -> Boundary {
         b.facts.get_or_insert_with(Facts::default).ties =
@@ -41535,7 +41594,7 @@ mod presentation_rows {
             );
             let of = about_vertex_1(&wall, &b, &local, 0.5);
             let at = (vertex(1), origin());
-            held_to_facts(&of, &on, at, (side, None), (extent, band()))
+            held_to_facts(&of, &on, at, &read_on(side, None), (extent, band()))
         };
         // From edge 3 to the floor's edge 5 is down: edge 3 is above.
         let (above, below) = (tie_up([3, 5], -1.0), tie_up([3, 5], 1.0));
@@ -41603,7 +41662,13 @@ mod presentation_rows {
         let ray_of = |k: u64| tangent.iter().find(|t| t.0 == edge(k)).unwrap().2;
         assert_eq!(tangent.len(), 2, "both along the floor");
         let held = |toward: Option<Vec3<Interval>>| {
-            held_to_facts(&of, &on, at, (Sign::Positive, toward), (extent, band()))
+            held_to_facts(
+                &of,
+                &on,
+                at,
+                &read_on(Sign::Positive, toward),
+                (extent, band()),
+            )
         };
         assert!(held(Some(ray_of(3))), "the tied edge's way");
         assert!(!held(Some(ray_of(2))), "the way of the one with no fact");
@@ -41619,31 +41684,31 @@ mod presentation_rows {
             (Interval::from_bounds(0.5, 1.0), false, "along edge 6"),
         ] {
             let way = Some(Vec3::new(iv0(1.0), y, iv0(0.0)));
-            let got = held_to_facts(&of, &on, at, (Sign::Positive, way), (extent, band()));
+            let got = held_to_facts(
+                &of,
+                &on,
+                at,
+                &read_on(Sign::Positive, way),
+                (extent, band()),
+            );
             assert_eq!(got, held, "a way {what}");
         }
     }
 
-    /// **A ledge is parted from the round wall whose rim lies in its plane
-    /// only on tier 3's tie** ([`first_order`]): the plane `z = 0` over
-    /// `y < 0`, its straight edge two edges that meet at vertex 1, and a wall
-    /// hanging from its rim, the unit cylinder about `(0, 1)`, in `x > 0`
-    /// alone. The ledge's edge toward `+x` and the rim leave the vertex along
-    /// one tangent, the other edge leaves outside the wall's corner, and no
-    /// plane parts the pair. With the tie of the first two that parts them the
-    /// pair is certified, either face first. With none, with one that parts
-    /// them the other way, or with one between the rim and the ledge's far
-    /// edge, it is not. Red if a piece is set aside off the wall's cylinder
-    /// with no fact asked, or if every piece of the ledge has to be read off
-    /// the cylinder.
-    #[test]
-    fn a_ledge_over_a_wall_hung_from_its_plane_is_parted_on_the_tie_alone() {
-        let (ledge_plane, ledge) = sector_at_vertex_1(PZ, MX, PX, (2, 3));
-        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
-        let axis = Point3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+    /// **A wall hung from its rim**: the cylinder of radius `r` about `(0, r)`,
+    /// upright, over a radian of it from the origin to `x > 0`, and a metre
+    /// down from `z = 0`; turned about the origin by the matrix whose columns
+    /// are `turn`. Its rim is edge 5 and the ruling at vertex 1, the origin,
+    /// edge 4; the chart's `u` runs from the vertex and its `v` up.
+    fn hung_wall(turn: [[f64; 3]; 3], r: f64) -> (Surface<Interval>, Boundary) {
+        let column = |k: usize, by: f64| {
+            let [x, y, z] = turn[k];
+            Vec3::new(iv0(x), iv0(y), iv0(z)) * iv0(by)
+        };
+        let axis = origin() + column(1, r);
         let round = Surface::Cylinder {
-            frame: geom::Frame::new(axis, v3(0.0, 0.0, 1.0), v3(0.0, -1.0, 0.0)),
-            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+            frame: geom::Frame::new(axis, column(2, 1.0), column(1, -1.0)),
+            radius: geom::Radius::fixture(iv0(r), geom_core::Tol::witness()),
         };
         let hung = |key: u64, arc, plus, held, to: (f64, f64)| Rim {
             stated: None,
@@ -41664,10 +41729,11 @@ mod presentation_rows {
         };
         let rim = Curve3::circle(
             axis,
-            v3(0.0, 0.0, 1.0),
-            geom_core::Size::fixture(iv0(1.0)),
-            v3(0.0, -1.0, 0.0),
+            column(2, 1.0),
+            geom_core::Size::fixture(iv0(r)),
+            column(1, -1.0),
         );
+        let down = origin() + column(2, -1.0);
         let wall = Boundary {
             closes: false,
             unmet: None,
@@ -41676,24 +41742,38 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 hung(5, (rim, (iv0(0.0), iv0(1.0))), false, Axis::V, (1.0, 0.0)),
-                hung(
-                    4,
-                    chord_segment(origin(), Point3::new(iv0(0.0), iv0(0.0), iv0(-1.0))),
-                    true,
-                    Axis::U,
-                    (0.0, -1.0),
-                ),
+                hung(4, chord_segment(origin(), down), true, Axis::U, (0.0, -1.0)),
             ],
-            vertices: BTreeMap::from([
-                (vertex(1), origin()),
-                (vertex(104), Point3::new(iv0(0.0), iv0(0.0), iv0(-1.0))),
-            ]),
+            vertices: BTreeMap::from([(vertex(1), origin()), (vertex(104), down)]),
             extent: Some([(0.0, 1.0), (-1.0, 0.0)]),
             walk: None,
             facts: None,
         }
         .with_runs()
         .with_vertex_runs(&[vertex(1)]);
+        (round, wall)
+    }
+
+    /// The matrix that moves nothing, by its columns.
+    const AS_IT_IS: [[f64; 3]; 3] = [PX, [0.0, 1.0, 0.0], PZ];
+
+    /// **A ledge is parted from the round wall whose rim lies in its plane
+    /// only on tier 3's tie** ([`first_order`]): the plane `z = 0` over
+    /// `y < 0`, its straight edge two edges that meet at vertex 1, and a wall
+    /// hanging from its rim, the unit cylinder about `(0, 1)`, in `x > 0`
+    /// alone. The ledge's edge toward `+x` and the rim leave the vertex along
+    /// one tangent, the other edge leaves outside the wall's corner, and no
+    /// plane parts the pair. With the tie of the first two that parts them the
+    /// pair is certified, either face first. With none, with one that parts
+    /// them the other way, or with one between the rim and the ledge's far
+    /// edge, it is not. Red if a piece is set aside off the wall's cylinder
+    /// with no fact asked, or if every piece of the ledge has to be read off
+    /// the cylinder.
+    #[test]
+    fn a_ledge_over_a_wall_hung_from_its_plane_is_parted_on_the_tie_alone() {
+        let (ledge_plane, ledge) = sector_at_vertex_1(PZ, MX, PX, (2, 3));
+        let (round, wall) = hung_wall(AS_IT_IS, 1.0);
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
         // From `from`, an edge of the ledge, to the rim: the rim bends by one
         // a metre toward `+y`, away from the ledge.
         let tie = |from: u64, bend: f64| Tie {
@@ -41728,6 +41808,127 @@ mod presentation_rows {
         ] {
             assert_eq!(parted(&ties), [false; 2], "{what}");
         }
+    }
+
+    /// **No ledge is parted from a wall that comes through it** (a
+    /// counterexample search: the seed varies and is logged, the count scales
+    /// with `CAD_FUZZ_EFFORT`): the ledge and the wall of
+    /// [`a_ledge_over_a_wall_hung_from_its_plane_is_parted_on_the_tie_alone`],
+    /// the wall's radius drawn, the ledge on the wall's outer side or on its
+    /// inner, where the rim runs into it, and the wall turned about each axis by
+    /// nothing or by an angle from a thousandth of the band to a tenth of a
+    /// radian, either way. The tie is the geometry's: kept where the rim and the
+    /// ledge's edge leave the vertex within the band at a metre, parting as
+    /// their curvatures do. Where the wall comes through the ledge more than
+    /// `1.5 ε` deep, over the cell, or its rim lies in the ledge, the pair is
+    /// not certified, either face first; and one in twenty of all of them is.
+    /// The depth is what is conceded, not how far along the ledge the two
+    /// cross: a rim within the band of the ledge's plane may stand `1e-11 m`
+    /// past it for a centimetre before it bends away.
+    ///
+    /// It holds the geometry read and not the facts asked: with none asked for,
+    /// the depth order two concedes keeps every such wall out by itself, and
+    /// this row stays green. The facts are the row's above. Red if a piece is
+    /// set aside with nothing read of it.
+    #[test]
+    fn no_ledge_is_parted_from_a_wall_that_comes_through_it() {
+        const CASES: usize = 100;
+        const REACH: f64 = 0.25;
+        let eps = band().zero();
+        let mut rng = test_utils::fuzz::start("ledge_over_a_turned_wall");
+        let local = both_rims_and_vertex_1();
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let cases = test_utils::fuzz::scaled(CASES);
+        let (mut certified, mut through) = (0, 0);
+        for case in 0..cases {
+            let r = rng.log_uniform(0.3, 3.0);
+            let inner = rng.unit() < 0.4;
+            let mut angle = || {
+                let size = rng.log_uniform(1e-3 * eps, 0.1);
+                match rng.below(4) {
+                    0 | 1 => 0.0,
+                    2 => size,
+                    _ => -size,
+                }
+            };
+            let about = [angle(), angle(), angle()];
+            // About `x`, then `y`, then `z`.
+            let turned = |p: [f64; 3]| {
+                (0..3).fold(p, |mut p, k| {
+                    let (sin, cos) = about[k].sin_cos();
+                    let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+                    (p[i], p[j]) = (cos * p[i] - sin * p[j], sin * p[i] + cos * p[j]);
+                    p
+                })
+            };
+            let turn = AS_IT_IS.map(turned);
+            // How deep the wall comes through the ledge, at the greatest over
+            // the cell: on each ruling that meets the ledge's plane, how far
+            // inside the ledge it does or how far past the plane it goes on,
+            // the lesser.
+            let side = if inner { 1.0 } else { -1.0 };
+            let depth = (0..=64)
+                .map(|k| REACH * f64::from(k) / 64.0)
+                .chain([0.5, 1.0, 2.0].map(|k| (k * about[2].abs()).min(REACH)))
+                .filter_map(|u| {
+                    let top = turned([r * u.sin(), r * (1.0 - u.cos()), 0.0]);
+                    let up = turn[2];
+                    let v = -top[2] / up[2];
+                    let inside = side * (top[1] + v * up[1]);
+                    (-REACH..=0.0).contains(&v).then(|| inside.min(top[2]))
+                })
+                .fold(f64::NEG_INFINITY, f64::max);
+            let [ray, bend, _] = turn;
+            let bend = bend.map(|c| c / r);
+            // The rim's curvature square to the ledge's edge, whose own is none.
+            let parting = Vec3::new(iv0(0.0), iv0(bend[1]), iv0(bend[2]));
+            let ties = if ray[1].hypot(ray[2]) < band().escalate() {
+                let size = bend[1].hypot(bend[2]);
+                vec![Tie {
+                    edges: [edge(3), edge(5)],
+                    parting,
+                    parting_dir: parting * iv0(1.0 / size),
+                    ..tie_up([3, 5], 1.0)
+                }]
+            } else {
+                vec![]
+            };
+            let ledge = if inner {
+                sector_at_vertex_1(PZ, PX, MX, (3, 2))
+            } else {
+                sector_at_vertex_1(PZ, MX, PX, (2, 3))
+            };
+            let f = (ledge.0, tied_at_1(ledge.1, &ties));
+            let (round, wall) = hung_wall(turn, r);
+            let g = (round, tied_at_1(wall, &ties));
+            let (x, y) = (
+                cell_keyed(1, &f, &local, (-REACH, REACH), (0.0, REACH)),
+                cell_keyed(2, &g, &local, (0.0, REACH), (-REACH, 0.0)),
+            );
+            let got = [(&x, &y), (&y, &x)]
+                .map(|(a, b)| certify_pair(a, b, &near, band()))
+                .map(|o| matches!(o, Outcome::Certified { .. }));
+            // Along the ledge from inside it, no deeper than nothing.
+            let in_it = inner && about[0] == 0.0 && about[1] == 0.0;
+            if depth > 1.5 * eps || in_it {
+                through += 1;
+                assert_eq!(
+                    got,
+                    [false; 2],
+                    "case {case}: {depth:e} through, r {r}, inner {inner}, turned {about:?}; {}",
+                    test_utils::fuzz::replay()
+                );
+            }
+            certified += usize::from(got[0]);
+        }
+        assert!(
+            20 * certified >= cases && 20 * through >= cases,
+            "{certified} certified and {through} through, of {cases}; {}",
+            test_utils::fuzz::replay()
+        );
     }
 
     /// **A sheet proved from its apex alone is held to a tie of every edge
@@ -41817,7 +42018,7 @@ mod presentation_rows {
                 let b = along_at_1(tied_at_1(b, ties), along);
                 let of = about_vertex_1(&wall, &b, &local, 0.5);
                 let at = (vertex(1), origin());
-                held_to_facts(&of, &on, at, (side, None), (extent, band()))
+                held_to_facts(&of, &on, at, &read_on(side, None), (extent, band()))
             };
         let (above, below) = (Sign::Positive, Sign::Negative);
         let out = outside_the_floor();
@@ -41874,7 +42075,7 @@ mod presentation_rows {
                 let b = along_at_1(b, &[a]);
                 let of = about_vertex_1(&floor, &b, &local, 0.5);
                 let at = (vertex(1), origin());
-                let held = held_to_facts(&of, &on, at, (above, None), (extent, band()));
+                let held = held_to_facts(&of, &on, at, &read_on(above, None), (extent, band()));
                 assert_eq!(held, a.outward == outward, "outside the cylinder: {a:?}");
             }
         }
@@ -41915,7 +42116,13 @@ mod presentation_rows {
             let b = along_at_1(tied_at_1(b, ties), along);
             let of = about_vertex_1(&wall, &b, &local, 0.5);
             let at = (vertex(1), origin());
-            held_to_facts(&of, &on, at, (Sign::Positive, None), (extent, band()))
+            held_to_facts(
+                &of,
+                &on,
+                at,
+                &read_on(Sign::Positive, None),
+                (extent, band()),
+            )
         };
         let [above, below] = [-1.0, 1.0].map(|up| tie_up([3, 5], up));
         assert!(read(&[above], &[]), "the tie alone");
@@ -42095,7 +42302,13 @@ mod presentation_rows {
             let want = if tangent { vec![edge(3)] } else { vec![] };
             assert_eq!(got, want, "a sine of {sine:e} at {metres} m");
             let at = (vertex(1), origin());
-            let held = held_to_facts(&of, &on, at, (Sign::Positive, None), (extent, band()));
+            let held = held_to_facts(
+                &of,
+                &on,
+                at,
+                &read_on(Sign::Positive, None),
+                (extent, band()),
+            );
             assert!(!held, "a sine of {sine:e}, with no fact kept");
         }
     }
