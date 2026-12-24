@@ -71,6 +71,12 @@ all of them faces of one role on one carrier with another extent. In the
 other five a fillet or chamfer selects an edge that the first operation
 shortened, and does not resolve. The build should keep these as rows.
 
+**The mark goes on at the instance**, by its node id, and not at the first
+operation that reads the placed part: an operation put between the two would
+become the first reader, and rename every later name on the part (run). It
+needs the changed sentence of `crates/editor-core/ASSEMBLY.md` A3. And an
+operation that continues a member of a family writes `Member`, as today (DM3).
+
 **A piece goes bare too.** With the wrapper left on the pieces of a
 divided face or edge, an operation put before the one that divided it
 renames them: in the pair of bites that overlap, 17 of 28 names hold in

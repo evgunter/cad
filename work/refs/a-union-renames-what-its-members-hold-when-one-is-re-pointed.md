@@ -32,18 +32,31 @@ on the end of a cut's tool: every face the tool left is renamed.
 NS3 asks that a feature added elsewhere rename nothing that survives
 (`crates/editor-core/src/names/README.md`).
 
-**Two directions, neither weighed.**
+**The rule** is N1's (`crates/editor-core/src/names/README.md`): a name says
+what made an entity, which copy it is on, and which piece of an assembly it
+is in. How it was weighed, and the experiments, are on the branch
+`analysis/design-fork/what-a-selection-means`.
 
-- A member is keyed by an id minted when it is listed, as a profile's
-  steps and a loft's sections are (N1: authored things are named by
-  minted ids), and not by the variable that it reads. That would answer
-  the third row and the tool's fillet. It changes DM4's "the key is the
-  read", which was decided against keying by the operation read and did
-  not weigh a minted id.
-- An operation that adds bodies to one body, with that body in a seat of
-  its own as a cut's `from` is. That would answer the fourth row for
-  bosses. It is a second way to write a union, against DM4's "an
-  operator's shape is its algebra's".
+**The units, in order**, after
+`work/perf/a-cut-renames-every-face-it-keeps.md`, which puts the mark on at an
+instance:
 
-It is a design fork (`docs/DESIGN-FORK-PROTOCOL.md`), and starts once PR
-10510 is decided.
+1. A placement and a mirror mark their copies, by their node.
+2. An assemble marks a piece by an id that the member gets when it is listed.
+   `SetMembers` states a whole new list today, and has to carry the ids.
+   `VarDef::Pick` names pieces by the read, and takes the same id.
+3. A union, an intersect and a cut's tools pass names on. `From` goes.
+   - Start with the cases that share a name, as failing rows: two cuts of
+     one plate united apart; a split body whose half is chamfered along the
+     section, united again; a body and its drafted self, where edges are
+     shared as well as walls; `(plate - slot)` met with `(plate - pocket)`,
+     where the slot divides the face.
+   - The readers that take the operand off a name, of which the coincidence
+     door's walk (`coincide.rs`) and the mate's member walk
+     (`mate/member.rs`) are the real work: both answer from the document
+     alone.
+
+**Not shown yet.** The experiment rewrote the names of finished tables. It
+does not show that an emitter can decide without the read (which of two equal
+names comes first, whether a set is one face), so the third unit starts with
+that.

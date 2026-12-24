@@ -134,16 +134,12 @@ record how deep its body joined, and removing one body would rename all
 that joined before it. In the die, whose 21 pips are fused into one
 tool, one deletion would break up to twenty fillets.
 
-- **A name records the read, not the depth.** An operation that gathers
-  bodies wraps the name of what it carries in `From { read, of }`, where
-  `read` is the variable the body came through and `of` its name there.
-  One segment serves every such seat: the members of a union, an
-  intersect or an assemble, and a cut's tools. An operation that
-  continues one body (DM6) passes that body's names on, since in a chain
-  of those the read is the depth (names README, N1).
-  - The key is the read, not the node that minted the inner name, since
-    two placements of one body carry identical tables; nor the operation
-    read, since two outputs of one operation are two variables.
+- **A name records neither the depth nor the read.** An operation that
+  gathers bodies passes on their names (names README, N1), since in a run
+  of operations the read is the depth. What has to be told apart is told by
+  what made it several: two placements of one body by the placements' marks,
+  and an assemble's pieces by the ids that its members got when they were
+  listed.
   - No position is recorded, so removing a member leaves the others'
     names alone.
 - **`SetMembers` is the one edit to a list**, and it states the whole
