@@ -3027,39 +3027,21 @@ pub fn loft_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
         .map(|lofted| completed_loft(lofted, tol))
 }
 
-/// **[`crate::loft_body`] over a stated match**: `rims` says what each
-/// section gives each wall, `[loop][wall][section]`
-/// ([`crate::Lofted::rims`]).
-///
-/// # Errors
-///
-/// The loft's own, its finish's among them.
-pub fn loft_body_on_rims<T: geom_core::Decide + topo::AtRestPolicy>(
-    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
-    places: &[profile::SketchPlane<T>],
-    rims: Vec<Vec<Vec<crate::LoftRim>>>,
-    v_degree: usize,
-    tol: geom_core::Tol,
-) -> Result<crate::Lofted<T>, crate::LoftError> {
-    crate::loft::loft_body_on_rims(sections, places, rims, v_degree, tol)?.leaf(tol)
-}
-
 /// **A 20 × 10 rectangle at `z = 0` under a centred circle of radius
-/// `r` at `z = h`**, both about the axis, with the rims of the walls
-/// their convex hull has: a triangle on each side of the rectangle, its
-/// tip where the circle faces as the side does, and a piece of a cone
-/// from each corner to the quarter of the circle between two tips.
+/// `r` at `z = h`**, both about the axis, with the struts of the walls
+/// their convex hull has ([`vertex_struts`]): a triangle on each side of
+/// the rectangle, its tip where the circle faces as the side does, and a
+/// piece of a cone from each corner to the quarter of the circle between
+/// two tips.
 #[must_use]
-#[allow(clippy::type_complexity)]
 pub fn rectangle_to_circle(
     r: f64,
     h: f64,
 ) -> (
     Vec<Section>,
     Vec<SketchPlane<f64>>,
-    Vec<Vec<Vec<crate::LoftRim>>>,
+    crate::strut::Struts<f64>,
 ) {
-    use crate::LoftRim::{Corner, Side};
     use geom_core::Point2;
     use profile::RawLoop;
     let rectangle = ProfileLoop::polygon(
@@ -3072,21 +3054,50 @@ pub fn rectangle_to_circle(
             .map(|(x, y)| (Point2::new(x, y), quarter))
             .to_vec(),
     );
-    // Side `k` of the rectangle faces the way the circle does at its
-    // vertex `k + 3`, and corner `k` lies before side `k`.
-    let walls = (0..4)
-        .flat_map(|k| {
-            [
-                vec![Corner(k), Side((k + 2) % 4)],
-                vec![Side(k), Corner((k + 3) % 4)],
-            ]
-        })
-        .collect();
     (
         vec![vec![rectangle], vec![circle]],
         stacked_at(&[0.0, h]),
-        vec![walls],
+        vertex_struts(&[&[
+            (4, &[0, 0, 1, 1, 2, 2, 3, 3]),
+            (4, &[2, 3, 3, 4, 4, 5, 5, 6]),
+        ]]),
     )
+}
+
+/// **Struts through vertices**, `[loop][section]`: a section's vertex
+/// count and the vertex each strut passes through there, counted on past
+/// the loop's end.
+#[must_use]
+pub fn vertex_struts<T: Real>(loops: &[&[(usize, &[usize])]]) -> crate::strut::Struts<T> {
+    use crate::strut::{Round, StrutEnd, Struts};
+    Struts::new(
+        loops
+            .iter()
+            .map(|sections| {
+                sections
+                    .iter()
+                    .map(|&(n, at)| {
+                        Round::new((0..n).map(StrutEnd::Vertex).collect(), at.to_vec())
+                    })
+                    .collect()
+            })
+            .collect(),
+    )
+}
+
+/// **[`crate::loft_body`] over stated struts.**
+///
+/// # Errors
+///
+/// The loft's own, its finish's among them.
+pub fn loft_body_on_struts<T: geom_core::Decide + topo::AtRestPolicy>(
+    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
+    places: &[profile::SketchPlane<T>],
+    struts: crate::strut::Struts<T>,
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T>, crate::LoftError> {
+    crate::loft::loft_body_on_struts(sections, places, struts, v_degree, tol)?.leaf(tol)
 }
 
 /// `lofted` with its body's rows completed.

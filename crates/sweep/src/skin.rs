@@ -102,8 +102,8 @@ use geom_core::{
     Lever, MOVE_RECOURSE, MarginDiag, Point2, Point3, RANGE_ENDING, Real, RigidMotion, Share, Sign,
     TurnError, Turns, UnitVec3, UnitVec3Error, Vec3, ordinal,
 };
-use crate::loft::LoftRim;
-use crate::loft::rims::Rims;
+use crate::loft::rims::{WholeRim, by_index, whole};
+use crate::strut::Struts;
 use profile::{
     CanonicalStructure, ConstructedLoop, ConstructedProfile, Profile, ProfileError, ProfileLoop,
     Segment, SketchPlane, ValidatedProfile,
@@ -2150,28 +2150,31 @@ fn by_index_strips<T: SpanLocate>(
     validated: &[ValidatedProfile<T>],
     places: &[SketchPlane<T>],
 ) -> Result<CurveGrid<T>, SkinError> {
-    let rims = Rims::by_index(validated)?;
-    compatible_strips(&loft_curves(validated, places)?, &rims)
+    let struts = by_index(validated)?;
+    compatible_strips(&loft_curves(validated, places)?, &struts)
 }
 
 /// The compatible section curves of every strip, `[loop][wall]`, each
 /// strip one curve per section, from each section's curves
-/// `[section][loop][segment]` and what each section gives each wall.
+/// `[section][loop][segment]` and the struts the walls run between.
 ///
 /// A section that gives a wall a corner has no curve there: its row is
 /// the corner's stored point at every control point ([`corner_row`]), on
 /// the knots the wall's sides are brought to.
 pub(crate) fn compatible_strips<T: SpanLocate>(
     sections: &[Vec<Vec<NurbsCurve3<T>>>],
-    rims: &Rims,
+    struts: &Struts<T>,
 ) -> Result<CurveGrid<T>, SkinError> {
-    let strip = |l: usize, by_section: &[LoftRim]| {
+    let strip = |l: usize, wall: usize| {
+        let by_section: Vec<WholeRim> = (0..sections.len())
+            .map(|i| whole(struts.round(l, i).rim(wall)))
+            .collect();
         let sides: Vec<NurbsCurve3<T>> = by_section
             .iter()
             .zip(sections)
             .filter_map(|(rim, s)| match *rim {
-                LoftRim::Side(k) => Some(s[l][k].clone()),
-                LoftRim::Corner(_) => None,
+                WholeRim::Side(k) => Some(s[l][k].clone()),
+                WholeRim::Corner(_) => None,
             })
             .collect();
         // One side beside corners is compatible as it is.
@@ -2188,20 +2191,18 @@ pub(crate) fn compatible_strips<T: SpanLocate>(
             .iter()
             .zip(sections)
             .map(|(rim, s)| match *rim {
-                LoftRim::Side(_) => {
+                WholeRim::Side(_) => {
                     beside = sides_in_order
                         .next()
                         .unwrap_or_else(|| unreachable!("one compatible curve per side"));
                     Ok(beside.clone())
                 }
-                LoftRim::Corner(k) => corner_row(s[l][k].control()[0], beside),
+                WholeRim::Corner(k) => corner_row(s[l][k].control()[0], beside),
             })
             .collect::<Result<Vec<_>, _>>()
     };
-    rims.walls()
-        .iter()
-        .enumerate()
-        .map(|(l, walls)| walls.iter().map(|w| strip(l, w)).collect())
+    (0..struts.loops())
+        .map(|l| (0..struts.walls(l)).map(|wall| strip(l, wall)).collect())
         .collect()
 }
 
@@ -2627,7 +2628,7 @@ pub fn sweep_geometry<L: SectionLoop>(
     let stations = on_stations(&validated, &places);
     let compat = compatible_strips(
         &swept_curves(&validated, &places)?,
-        &Rims::by_index(&stations)?,
+        &by_index(&stations)?,
     )?;
     // The carry's parameters are its station shares, `i / (stations −
     // 1)`: exactly 0 and 1 at the ends and strictly ascending by
