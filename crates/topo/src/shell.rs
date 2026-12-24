@@ -843,7 +843,7 @@ impl<T: Real> ShellError<T> {
                 f,
                 "whether the thin solid's inner walls stay clear of each other could not be \
                  certified: {}. {}",
-                cavity_refusal_said(refusal),
+                embedding_refusal_said(refusal),
                 embedding_refusal_ending(refusal, WALL_OR_GEOMETRY)
             ),
             Self::ChartSenseMixed { .. } => write!(
@@ -957,10 +957,11 @@ const THINNER_WALL: &str = "use a thinner wall";
 /// The lever of every refusal the wall or the geometry answers.
 const WALL_OR_GEOMETRY: &str = "change the wall thickness, or move the geometry";
 
-/// A refusal of the cavity's self-intersection question in words, its
+/// A refusal of an op's embedding question over the walls it moved (the
+/// cavity's here, a drafted wall's in [`crate::draft`]) in words, its
 /// faces unnamed: the payload names them, and they are keys the user
 /// never saw.
-fn cavity_refusal_said(
+pub(crate) fn embedding_refusal_said(
     refusal: &crate::clearance::EngineRefusal,
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
@@ -1017,15 +1018,15 @@ fn cavity_refusal_said(
              there"
                 .into()
         }
-        R::EmptyScope { .. } => "the cavity has no face".into(),
+        R::EmptyScope { .. } => "no wall was put to it".into(),
         R::BoxDependent { .. } => {
-            "an upper bound's pair was confirmed at one point only, which the cavity's \
-             question never asks"
+            "an upper bound's pair was confirmed at one point only, which this question \
+             never asks"
                 .into()
         }
         R::MaterialUnread { .. } => {
-            "a part of one side was not read against the other's material, which the \
-             cavity's question never asks"
+            "a part of one side was not read against the other's material, which this \
+             question never asks"
                 .into()
         }
     }
@@ -5333,13 +5334,12 @@ fn edge_box_in<T: Decide>(
     }
 }
 
-/// The `(u, v)` box of `frame` holding `cover`: its box in the frame's
-/// rows, about the frame's origin.
+/// The `(u, v)` box of `frame` holding `cover`: its range along each
+/// in-plane row, from the frame's origin.
 fn cover_box_in<T: Decide>(cover: &geom::cover::Cover<T>, frame: &InPlane<T>) -> [(T, T); 2] {
-    let (lo, hi) = cover.box_in(&geom::cover::BoxAxes::Rows([frame.u, frame.v, frame.n]));
-    let o = frame.origin - geom_core::Point3::origin();
-    let (ou, ov) = (o.dot(frame.u), o.dot(frame.v));
-    [(lo.x - ou, lo.y - ov), (hi.x - ou, hi.y - ov)]
+    let (ulo, uhi) = cover.range_along(frame.origin, frame.u);
+    let (vlo, vhi) = cover.range_along(frame.origin, frame.v);
+    [(ulo, vlo), (uhi, vhi)]
 }
 
 /// Do the two footprints overlap when both are projected into `a`'s
