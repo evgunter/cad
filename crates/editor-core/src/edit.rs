@@ -6812,14 +6812,18 @@ fn stranded_references<P: crate::program::ProfilePayload>(
 
 /// Whether `carrier`'s name was minted by the node `node` of `doc`: not
 /// where it is a part's, whose copy may spell it at the same id
-/// ([`crate::doc::ReadIn`]).
+/// ([`crate::doc::ReadIn`]), nor where the body it is read in is gone:
+/// the delete that took the body reported it, and nothing says since
+/// whether that body was a part's copy.
 fn names_node<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     carrier: NameCarrier<'_>,
     node: RecipeNodeId,
 ) -> bool {
     let name = carrier.name();
-    name.node == node && !doc.read_of(carrier).parts(name)
+    let bodiless = matches!(carrier, NameCarrier::Store { body, .. }
+        if doc.read_operation(body).is_none());
+    name.node == node && !bodiless && !doc.read_of(carrier).parts(name)
 }
 
 /// Whether `carrier` is an appearance key or a selection whose body
@@ -8508,7 +8512,9 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
         // A selection this edit authored at `id` is held to the read
         // it replaced there: a name that read could reach and this one
         // cannot is one the edit took. A name no read there ever
-        // reached is evaluation's to refuse, as at the insert door.
+        // reached is evaluation's to refuse, as at the insert door; and
+        // one the replaced selection did not hold was never read in its
+        // body, so nothing took it from there.
         let replaced = || {
             let slot = new
                 .nodes
@@ -8534,7 +8540,12 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
             continue;
         };
         let authored = before.selection(var).is_none();
-        for name in &select.names {
+        let held_there = |name: &StableName| {
+            before
+                .selection(old)
+                .is_none_or(|select| select.names.contains(name))
+        };
+        for name in select.names.iter().filter(|name| held_there(name)) {
             let held = |var| NameCarrier::Select { var, name };
             if let Some(took) = taken_out_of_reach(
                 (before.read_of(held(old)), &was),

@@ -180,8 +180,9 @@ mod driven {
     }
 
     /// **A new plane is not seated on a face whose copy is gone**, though
-    /// the host has a feature that spells it alike. Red if the face is
-    /// read off the host's extrude and fed to the plane's first mate.
+    /// the host has a feature that spells it alike: the editor opens empty,
+    /// with nothing to take back. Red if the face is read off the host's
+    /// extrude and fed to the plane's first mate, which drops it.
     #[test]
     fn a_new_plane_reads_no_held_face_of_a_deleted_copy_off_the_host() {
         let (dir, mut d) = saved_from_its_part("part-version-review-datum", 1);
@@ -195,7 +196,10 @@ mod driven {
         );
         click(&mut d, "Add");
         click(&mut d, "New plane");
-        println!("{}", d.dump());
+        let dump = d.dump();
+        assert!(dump.contains("editing the datum"), "the premise\n{dump}");
+        assert!(dump.contains("pick a flat face"), "{dump}");
+        assert!(!dump.contains("no longer resolves"), "{dump}");
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 

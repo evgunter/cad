@@ -520,6 +520,14 @@ fn each_paint_is_stranded_by_the_delete_of_what_it_is_on() {
     );
     let (_, notices) = deleted(doc, copy);
     assert_eq!(stranded(&notices), [(on_copy, Took::Body)]);
+    // The copy first: its paint is reported once, and the block's delete
+    // takes the block's alone.
+    let (host, plate, copy, _) = colliding();
+    let paints = [paint(&host, plate, &cap), paint(&host, copy, &cap)];
+    let (doc, notices) = deleted(edited(host, paints).0, copy);
+    assert_eq!(stranded(&notices), [(on_copy, Took::Body)]);
+    let (_, notices) = deleted(doc, plate);
+    assert_eq!(stranded(&notices), [(on_plate, Took::Node)]);
 }
 
 /// **A reshaped sketch of the host's strands no edge of a copy's**, whose
@@ -871,6 +879,64 @@ fn a_takeover_rebinds_no_name_of_a_copys() {
         panic!("the fillet stays")
     };
     assert_eq!(done.doc.selection(*selection).unwrap().names, [carried]);
+}
+
+/// **A name written for the copy was taken from nowhere**: a fillet read
+/// the copy through a union that the host's own block and a second copy
+/// are in too, and is written to read the copy itself. Red if the new name is looked for in
+/// the union, where what it carries reads as the host's block's.
+#[test]
+fn a_name_written_for_the_copy_strands_nothing() {
+    let filleted = |id: &str| {
+        let (doc, body) = block(id, "block");
+        let (doc, inner) = insert(doc, fixture::stood(body));
+        let edge = upright(&doc, &EvalOptions::default(), inner);
+        let (doc, result) = rounded(doc, inner, vec![edge]);
+        (doc, inner, result)
+    };
+    let (part, _, result) = filleted("written-part");
+    let whole = editor_core::BodyRead::plain(Operand::output(result, 0));
+    let (part, stood) = insert(part, fixture::stood(whole));
+    let mut store = PartStore::new();
+    let part = store.insert(delivering(part, stood), Tol::witness());
+    let (host, inner, own) = filleted("written-host");
+    assert_eq!(own, result, "the premise: one id in both");
+    let (host, _) = deleted(host, own);
+    let (host, other) = with_copy(host, part.clone(), "another copy");
+    let (host, copy) = with_copy(host, part, "copy");
+    let aside = |x| editor_core::Frame::translation([x, 0.0, 0.0]);
+    let (host, stood) = fixture::in_world(host, inner, &aside(4.0));
+    let (host, other) = fixture::in_world(host, other, &aside(8.0));
+    let (host, union) = fixture::union_over(host, &[stood, other, copy]);
+    let opts = with_resolver(store);
+    let of_the_copy = host.output(copy, 0).unwrap();
+    assert_eq!(failure(&host, &opts, copy), None, "the premise");
+    assert_eq!(failure(&host, &opts, union), None, "the premise");
+    let (held, carried) = fixture::run(&host, &opts)
+        .table_at(union)
+        .unwrap()
+        .iter()
+        .find_map(|(name, _)| match name.path.as_slice() {
+            [RoleSeg::From { read, of }]
+                if *read == of_the_copy
+                    && of.node == result
+                    && of.kind == EntityKind::Edge
+                    && matches!(of.path.as_slice(), [RoleSeg::From { .. }]) =>
+            {
+                Some((name.clone(), StableName::clone(of)))
+            }
+            _ => None,
+        })
+        .expect("an edge the part's fillet carried, in the union");
+    let (host, on_union) = rounded(host, union, vec![held]);
+    let write = DocEdit::SetParam {
+        node: on_union,
+        slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Selection),
+        value: Operand::select(Operand::output(copy, 0), vec![carried]).into(),
+        fresh: Vec::new(),
+    };
+    let (_, notices) = edited(host, [write]);
+    assert!(notices.is_empty(), "{notices:?}");
 }
 
 /// A part of two pins, and a host whose first edits are its: the host,
