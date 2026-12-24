@@ -1657,6 +1657,7 @@ failure-output = "immediate-final"
 # and on main 6629bfb3b6):
 #    2.26 s (main 0.107 s)  topo clearance::vertex_alone_rows::two_faces_parting_shallowly_from_a_vertex_they_share_alone_are_certified
 #    1.31 s (main 0.043 s)  topo tongue_rows::at_interval::rows::the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds
+#    1.2 / 1.3 s            topo tongue_rows::{at_f64,at_interval}::rows::the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded
 #    0.29 s (main 0.32 s)   sweep::all self_intersection_proves_injectivity::a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face
 # The first two are slower on this tree: the part ask
 # (part_distance::distance_to_face) places its stations along the pair's
@@ -3000,6 +3001,7 @@ not (
   (binary_id(topo) & (test(=clearance::cylinder_window_rows::a_cylinder_window_holds_a_face_with_a_curved_rim) | test(=clearance::cylinder_window_rows::a_cylinder_face_on_its_loops_complement_takes_the_whole_turn))) |
   (binary_id(topo) & (test(=tongue_rows::at_f64::rows::the_clear_tongues_pair_is_certified_once_distance_only_clears) | test(=tongue_rows::at_interval::rows::the_clear_tongues_pair_is_certified_once_distance_only_clears))) |
   (binary_id(topo) & (test(=clearance::vertex_alone_rows::two_faces_parting_shallowly_from_a_vertex_they_share_alone_are_certified) | test(=tongue_rows::at_interval::rows::the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds))) |
+  (binary_id(topo) & (test(=tongue_rows::at_f64::rows::the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded) | test(=tongue_rows::at_interval::rows::the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded))) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face)) |
   (binary_id(sweep::all) & test(=degree1_loft_slabs::the_walls_struts_and_rings_are_one_per_slab)) |
   (binary_id(sweep::all) & test(=a_slab_over_a_box_is_embedded::a_slab_whose_depth_is_the_box_is_embedded)) |

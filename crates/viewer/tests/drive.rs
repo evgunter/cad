@@ -180,9 +180,8 @@ mod driven {
     /// failure refused the whole index and the sphere never reached the
     /// picture.
     ///
-    /// Over the slow-set bar, but `app`-gated, which the slow-set name
-    /// check cannot see
-    /// (`work/green/the-slow-set-name-check-cannot-see-app-feature-tests.md`).
+    /// Over the slow-set bar when it was written, and not listed there:
+    /// the name check could not see an `app`-gated test then. It can now.
     #[test]
     fn a_failed_revolve_does_not_hide_the_sphere_revolved_after_it() {
         let mut driver = started("drive-partial-picture");

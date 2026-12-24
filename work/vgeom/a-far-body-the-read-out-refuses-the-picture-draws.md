@@ -2,9 +2,10 @@
 id: a-far-body-the-read-out-refuses-the-picture-draws
 kind: issue
 title: A body far out builds, its read-out and STEP export refuse to compose it, and the viewer draws it uncertified
-status: open
+status: closed
 priority: P3
 opened: 2026-10-27
+closed: 2026-12-24
 ---
 
 
@@ -42,3 +43,12 @@ Moved from `work/intent/` by `git mv`, id and body unchanged: residue of INTENT'
 Since PR 7088, the door that places a copy asks the session box where it stands (`Framed::asked_where_it_stands`, `[placement.frame]`). A copy past the 1 km box refuses at its placement, so the 1e7 block this row describes no longer builds. Inside the box, composing a copy into the world rounds below ε, so the read-out composes every copy that builds. The pin is re-scoped and renamed `a_far_turned_copy_refuses_at_its_placement_and_exports_nothing` (`crates/pncad/tests/all.rs`): the placement refuses with `OutsideSessionBox` alone, and `step_for_node` refuses on the node's standing (`ExportError::Standing`).
 
 What may remain is a different shape: a body that builds inside the box but whose picture and read-out still disagree, for example a curved face bulging past the box (`work/oneround/the-session-box-reach-misses-a-curved-faces-bulge.md`). Unless one of those is found, the question this row asks (should the picture refuse what the read-out refuses) has no case left, and the row is a candidate to close.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+PR 7088, as the section above says: a copy past the session box refuses
+where it is placed, and
+`a_far_turned_copy_refuses_at_its_placement_and_exports_nothing`
+(`crates/pncad/tests/all.rs`) pins it. Inside the box the read-out
+composes every copy that builds, so no case is left where the picture
+draws what the read-out refuses.
