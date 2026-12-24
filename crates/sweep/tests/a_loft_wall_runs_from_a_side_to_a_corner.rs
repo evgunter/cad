@@ -403,9 +403,14 @@ fn an_interior_section_gives_a_corner_to_both_slabs() {
     watertight("interior", &l);
 }
 
-/// **The walls build at every scalar their sections do**: the antiprism at
-/// an enclosure scalar, each corner one stored point of the walls beside
-/// it, and at a dual, whose finish gates the body its values build.
+/// **The walls build at an enclosure scalar as at `f64`**: the antiprism
+/// at `Interval`, each corner one stored point of the walls beside it.
+/// **At a dual the loft refuses its finish**, as every loft with a
+/// collapsed side does there: a dual has no identity channel to read the
+/// corner's row by
+/// (`work/dualfinish/a-spline-walls-collapsed-side-is-not-read-at-a-dual.md`).
+/// The refusal is pinned so the row goes red when that lands. Once it
+/// does, ask here that the loft builds.
 #[test]
 fn a_wall_comes_to_a_corner_at_every_scalar() {
     use geom_core::{Dual, Interval};
@@ -429,14 +434,22 @@ fn a_wall_comes_to_a_corner_at_every_scalar() {
         .map(|s| geom_brep::chart_singularity::singular_points(s).len())
         .sum();
     assert_eq!(collapsed, 6, "Interval: one collapsed side a wall");
-    if let Err(e) = loft_body::<Dual<f64>>(
+    let dual = loft_body::<Dual<f64>>(
         &lift_sections(&sections),
         &lift_places(&places, tol()),
         &vertex_struts(&[&ANTIPRISM]),
         1,
         tol(),
-    ) {
-        panic!("Dual: the antiprism builds, got {e}");
+    );
+    match dual {
+        Err(LoftError::NotFinished { findings }) => {
+            assert_eq!(
+                findings.as_slice().len(),
+                6,
+                "Dual: one finding a wall, {findings:?}"
+            );
+        }
+        other => panic!("Dual: the finish refuses the walls' rows, got {other:?}"),
     }
 }
 

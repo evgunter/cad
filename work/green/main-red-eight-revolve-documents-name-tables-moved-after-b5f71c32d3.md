@@ -1,0 +1,50 @@
+---
+id: main-red-eight-revolve-documents-name-tables-moved-after-b5f71c32d3
+kind: issue
+title: Main red: lib_g16_corpus_name_digests reads eight corpus documents with a revolve at new name tables since the nightly of 2026-12-24 (b5f71c32d3)
+status: open
+opened: 2026-12-24
+priority: P1
+cost: E
+---
+
+
+Found by LOFTMATCH (PR 10577), running the row on `loftmatch/point-rim`,
+which holds main at `04acfa5981`.
+
+## The finding
+
+`editor-core::all lib_g16_corpus_name_digests::every_corpus_documents_name_tables_are_golden`
+is in the slow set, so no PR run asks it. It passes on the nightly of
+2026-12-24 (run 51517239357, main `b5f71c32d3`), and reads eight rows new
+here:
+
+| document | pinned | read |
+| --- | --- | --- |
+| `kitchen_sink` | `0x1a5debaa269a544b` | `0xb20341dc8cf56f45` |
+| `die_pips` | `0x12e9579484bded0f` | `0xe22327fa5c8eadf1` |
+| `die_tool` | `0x37d3cb415ee63ff6` | `0xc28dc5c06e426a7c` |
+| `die_composed` | `0xdfdcbea055159d9d` | `0x2d6baef30a008fea` |
+| `die_composed_tour` | `0x41726d4e2a284da9` | `0x681043b1dc1f51e4` |
+| `pin_in_bore` | `0x608f7fa16579fe28` | `0x7dc9d7c04b60214b` |
+| `axis_projection` | `0x6b49b2843959b06d` | `0xfd24fadf9ce850f5` |
+| `revolves_on_one_axis` | `0x22ae7f88d671b250` | `0x9ab209fbc3ee0b84` |
+
+None of them has a loft's name in its tables, and the branch's change to
+a loft wall's name (`LoftRim`) moves none of them: a digest taken with
+that change undone reads the same eight values, and reads `loft_prism`,
+the one row the branch re-takes, at its old pin.
+
+## Suspected cause, not run
+
+PR 10323, "A revolve's axis is a line of its profile" (merge
+`40ab61d245`), which is after the nightly's commit. It changes the recipe
+of a document that revolves (`corpus/die_pips.rs`, `die_tool.rs`,
+`revolves_on_one_axis.rs`, the saved `die_composed_tour.pncad`), and the
+digest spells a node by its place in the evaluation order. The row was
+not run on main itself, or on that merge.
+
+## What would settle it
+
+Compare one document's names before and after the merge. If they differ
+only in the places of nodes, re-take the eight pins.
