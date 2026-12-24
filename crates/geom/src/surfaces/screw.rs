@@ -135,24 +135,36 @@ impl<T: geom_core::SpanLocate> SweptByScrew<T> {
 pub fn screw_took_general_route<T: Real>(surface: &crate::Surface<T>, stage: &'static str) {
     #[cfg(any(test, feature = "test-support"))]
     if surface.screw().is_some() {
-        GENERAL_ROUTES.with_borrow_mut(|seen| seen.push(stage));
+        GENERAL_ROUTES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(stage);
     }
     #[cfg(not(any(test, feature = "test-support")))]
     let _ = (surface, stage);
 }
 
+/// The stages reported ([`screw_took_general_route`]). A stage may run on
+/// another thread than the one that asked, so they are the process's.
 #[cfg(any(test, feature = "test-support"))]
-std::thread_local! {
-    /// The stages reported on this thread ([`screw_took_general_route`]).
-    static GENERAL_ROUTES: core::cell::RefCell<Vec<&'static str>> =
-        const { core::cell::RefCell::new(Vec::new()) };
-}
+static GENERAL_ROUTES: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
 
 /// `run`'s answer, and the stages that read a screw's wall by the general
-/// route under it, on this thread.
+/// route while it ran. One such run stands at a time, so a test that takes
+/// the general route on purpose takes it under one.
 #[cfg(any(test, feature = "test-support"))]
 pub fn general_routes_of<R>(run: impl FnOnce() -> R) -> (R, Vec<&'static str>) {
-    let before = GENERAL_ROUTES.take();
+    use std::sync::{Mutex, PoisonError};
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let take = || {
+        core::mem::take(
+            &mut *GENERAL_ROUTES
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        )
+    };
+    take();
     let out = run();
-    (out, GENERAL_ROUTES.replace(before))
+    (out, take())
 }

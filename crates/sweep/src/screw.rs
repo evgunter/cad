@@ -54,7 +54,7 @@ use core::fmt;
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Screw, SweptByScrew};
-use geom_brep::curve_pair::{self, Hit, MeetKind, Span, SpanEnd};
+use geom_brep::curve_pair::SpanEnd;
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, FlatFit, Pcurve, ScrewFitError};
 use geom_core::spline::SplineError;
 use geom_core::{
@@ -63,6 +63,7 @@ use geom_core::{
 };
 use profile::{ConstructedSegment, PlanarChain, SegmentKind, SketchPlane, ValidatedProfile};
 use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
+use topo::screw_turns::SectionsUnread;
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, ShellKey, SolidKey, SurfaceSlot};
 
 use crate::loft::{LoopSegment, one_row, state_junction, strut_row};
@@ -600,42 +601,20 @@ fn pair_apart<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<(), ScrewSweepError> {
     let segments = [x.at, y.at];
-    let undecided = |source| ScrewSweepError::TurnsUndecided {
-        turns,
-        segments,
-        source,
-    };
-    let ends = |p: &Piece<T>| (p.curve.eval(p.span.0), p.curve.eval(p.span.1));
-    let meets = if x.curve.as_line().is_some() && y.curve.as_line().is_some() {
-        if beside {
-            topo::line_segments_overlap(ends(x), ends(y), band)
-        } else {
-            topo::line_segments_meet(ends(x), ends(y), band)
-        }
-        .map_err(|source| undecided(Some(source)))?
-    } else {
-        let off_joint = |m: &curve_pair::Meeting<T>| match (m.on_a, m.on_b) {
-            (Hit::End(a), Hit::End(b)) => !joined(a, b),
-            _ => true,
-        };
-        let (a, b) = (Span::new(&x.curve, x.span), Span::new(&y.curve, y.span));
-        match curve_pair::meet(&a, &b, band) {
-            Ok(met) => met.points.iter().any(off_joint),
-            Err(refusal) if refusal.found.iter().any(off_joint) => true,
-            Err(refusal) => {
-                return Err(match refusal.fault.kind() {
-                    MeetKind::Fault { what } => ScrewSweepError::TurnsFault {
-                        segments,
-                        readings: what,
-                    },
-                    MeetKind::Escalated(source) | MeetKind::Touch(source) => {
-                        undecided(Some(source))
-                    }
-                    MeetKind::Unread(_) => undecided(None),
-                });
-            }
-        }
-    };
+    let meets = topo::screw_turns::sections_meet(
+        [(&x.curve, x.span), (&y.curve, y.span)],
+        beside,
+        joined,
+        band,
+    )
+    .map_err(|refusal| match refusal {
+        SectionsUnread::Undecided(source) => ScrewSweepError::TurnsUndecided {
+            turns,
+            segments,
+            source,
+        },
+        SectionsUnread::Fault(readings) => ScrewSweepError::TurnsFault { segments, readings },
+    })?;
     if meets {
         return Err(ScrewSweepError::TurnsMeet { turns, segments });
     }

@@ -1064,7 +1064,7 @@ impl<T: Real> geom_core::CertifyHalf<T> for Derived {
 mod tests {
     use super::*;
     use crate::{Curve3, Frame, Screw};
-    use geom_core::{UnitVec3, Vec3};
+    use geom_core::{Bounds, UnitVec3, Vec3};
     use std::sync::Arc;
 
     fn tol() -> Tol {
@@ -1223,5 +1223,201 @@ mod tests {
             d: 1.0,
         };
         assert_eq!(ask(&offset, &spec.fit), Err(ScrewFitError::NotAScrew));
+    }
+
+    /// Each case over 2.3 climbs, as its wall and the reading of its net.
+    fn read_walls() -> Vec<(&'static str, NurbsSurface<f64>, ScrewNet)> {
+        cases()
+            .into_iter()
+            .map(|(name, mut s)| {
+                s.rise = s.screw.climb.abs() * 2.3;
+                let spec = built(&s, tol());
+                let net = ScrewNet::read(&s, &spec.fit).expect("a screw's net");
+                (name, spec.fit, net)
+            })
+            .collect()
+    }
+
+    fn holds(x: Interval, v: f64, by: f64) -> bool {
+        x.ends()
+            .is_some_and(|e| e.lo() - by <= v && v <= e.hi() + by)
+    }
+
+    /// **The measures are the net's own**: the flux about a centre off the
+    /// axis and the area, over the whole chart and over a part whose edges
+    /// are no knots, against Gauss' rule on the stored net's partials; and
+    /// each is held close.
+    #[test]
+    fn a_wall_measures_what_its_net_does() {
+        // Four points on each part integrate the flux and the area to
+        // rounding, the parts being a span or less.
+        let (a, b) = (0.861_136_311_594_052_6, 0.339_981_043_584_856_3);
+        let (wa, wb) = (0.347_854_845_137_453_85, 0.652_145_154_862_546_2);
+        let rule = [(-a, wa), (-b, wb), (b, wb), (a, wa)];
+        let centre = Point3::new(0.301, -0.2005, 0.1002);
+        for (name, fit, net) in read_walls() {
+            let end = fit.knots_v_f64_interim().domain().1;
+            for (u, v) in [
+                ((0.0, 1.0), (0.0, end)),
+                ((0.13, 0.71), (0.3 * end, 0.45 * end)),
+            ] {
+                let cuts = |knots: &KnotVector, (lo, hi): (f64, f64)| {
+                    let mut at = vec![lo];
+                    at.extend(knots.knots().iter().copied().filter(|k| lo < *k && *k < hi));
+                    at.push(hi);
+                    at.dedup();
+                    at
+                };
+                let (cu, cv) = (
+                    cuts(fit.knots_u_f64_interim(), u),
+                    cuts(fit.knots_v_f64_interim(), v),
+                );
+                let (mut flux, mut area) = (0.0, 0.0);
+                for x in cu.windows(2) {
+                    for y in cv.windows(2) {
+                        for (s, ws) in rule {
+                            for (t, wt) in rule {
+                                let at =
+                                    |c: &[f64], s: f64| 0.5 * (c[0] + c[1] + s * (c[1] - c[0]));
+                                let jet = fit.ders(at(x, s), at(y, t));
+                                let n = jet.du.cross(jet.dv);
+                                let w = ws * wt * 0.25 * (x[1] - x[0]) * (y[1] - y[0]);
+                                flux += w * (jet.point - centre).dot(n);
+                                area += w * long(n);
+                            }
+                        }
+                    }
+                }
+                let own = net
+                    .measure(u, v, Some(centre.map(Interval::from_f64)))
+                    .expect("measured");
+                for (what, held, sum) in [("flux", own.flux, flux), ("area", own.area, area)] {
+                    let by = 1e-9 * sum.abs().max(1e-3 * area);
+                    assert!(holds(held, sum, by), "{name}, {what}: {held:?} for {sum:e}");
+                    let e = held.ends().expect("held");
+                    assert!(
+                        e.hi() - e.lo() <= 1e-4 * area.max(sum.abs()),
+                        "{name}, {what}: {held:?}"
+                    );
+                }
+            }
+            assert!(net.measure((0.0, 1.0), (0.0, 2.0 * end), None).is_none());
+        }
+    }
+
+    /// **What one span bounds holds on every span, and closely**: the
+    /// partials' lengths and the area element at points of the whole wall,
+    /// and the distance between two points of one span, wherever it is.
+    #[test]
+    fn one_span_bounds_every_span() {
+        for (name, fit, net) in read_walls() {
+            let stretch = net.stretch().expect("bounded");
+            let one = net.span().expect("a span");
+            let (spans, width) = net.spans();
+            let mut sup: (f64, f64) = (0.0, 0.0);
+            let mut inf = (f64::INFINITY, f64::INFINITY, f64::INFINITY);
+            for i in 0..=60 {
+                for j in 0..=97 {
+                    let u = f64::from(i) / 60.0;
+                    let jet = fit.ders(u, f64::from(j) / 97.0 * int(spans) * width);
+                    let (a, b, n) = (long(jet.du), long(jet.dv), long(jet.du.cross(jet.dv)));
+                    sup = (sup.0.max(a), sup.1.max(b));
+                    inf = (inf.0.min(a), inf.1.min(b), inf.2.min(n));
+                }
+            }
+            let slip = 1.0 + 1e-12;
+            assert!(
+                sup.0 <= stretch.sup.0 * slip
+                    && sup.1 <= stretch.sup.1 * slip
+                    && inf.0 * slip >= stretch.inf.0
+                    && inf.1 * slip >= stretch.inf.1
+                    && inf.2 * slip >= stretch.area_inf,
+                "{name}: {sup:?} {inf:?} in {stretch:?}"
+            );
+            assert!(
+                stretch.sup.0 <= 1.05 * sup.0
+                    && stretch.sup.1 <= 1.05 * sup.1
+                    && stretch.area_inf >= 0.75 * inf.2,
+                "{name}: {stretch:?} is loose of {sup:?} {inf:?}"
+            );
+            let (p, q) = ((0.21, 0.13), (0.83, 0.92));
+            let of = |x: f64| Interval::from_f64(x * width);
+            let far = |k: usize| {
+                let at = |(u, t): (f64, f64)| fit.eval(u, (int(k) + t) * width);
+                long(at(p) - at(q))
+            };
+            let at = |(u, t): (f64, f64)| one.eval(Interval::from_f64(u), of(t));
+            let held = (at(p) - at(q)).norm();
+            for k in [0, 1, spans / 2, spans - 1] {
+                assert!(holds(held, far(k), 1e-15), "{name}, span {k}: {held:?}");
+            }
+        }
+    }
+
+    /// **The crossings have the sign that the net's own normals give**, at
+    /// a shared strut and along a row against a plane square to the axis,
+    /// and none is proved against a plane that the axis lies in.
+    #[test]
+    fn a_crossing_is_the_one_the_net_shows() {
+        let walls = read_walls();
+        let find = |name: &str, nth: usize| {
+            let (_, fit, net) = walls
+                .iter()
+                .filter(|w| w.0 == name)
+                .nth(nth)
+                .expect("a case");
+            (fit, net)
+        };
+        let normal = |fit: &NurbsSurface<f64>, u: f64, v: f64| {
+            let jet = fit.ders(u, v);
+            (jet.du.cross(jet.dv), jet)
+        };
+        for nth in [0, 1] {
+            let ((crest, a), (flank, b)) = (find("crest", nth), find("flank", nth));
+            let end = crest.knots_v_f64_interim().domain().1;
+            // Fitted apart, the two take their own counts of spans.
+            if a.spans().0 == b.spans().0 {
+                let held = a.along_strut(b, (1.0, 0.0)).expect("one screw");
+                for v in [0.0, 0.37 * end, end] {
+                    let ((m, jet), (n, _)) = (normal(crest, 1.0, v), normal(flank, 0.0, v));
+                    let width = a.spans().1;
+                    let turned = m.cross(n).dot(jet.dv) * width.powi(3);
+                    assert!(
+                        holds(held, turned, 1e-9 * turned.abs()),
+                        "{held:?} {turned:e}"
+                    );
+                }
+                assert!(held.ends().is_some_and(|e| e.lo() > 0.0 || e.hi() < 0.0));
+            }
+            assert!(a.along_strut(b, (0.5, 0.0)).is_none());
+            assert!(
+                a.along_strut(find("crest", 1 - nth).1, (1.0, 0.0))
+                    .is_none()
+            );
+        }
+        let axis = Vec3::new(1.0, 2.0, 2.0) / 3.0;
+        for (name, fit, net) in &walls {
+            let held = net
+                .along_row(axis.map(Interval::from_f64))
+                .expect("a plane square to the axis");
+            for i in 0..=20 {
+                for v in [0.0, 0.41] {
+                    let (n, jet) = normal(fit, f64::from(i) / 20.0, v);
+                    let turned = n.cross(axis).dot(jet.du) * net.spans().1;
+                    assert!(
+                        holds(held, turned, 1e-9 * turned.abs()),
+                        "{name}: {held:?} {turned:e}"
+                    );
+                }
+            }
+            assert!(
+                held.ends().is_some_and(|e| e.lo() > 0.0 || e.hi() < 0.0),
+                "{name}: {held:?}"
+            );
+            let beside = net.along_row(
+                Vec3::new(2.0, 1.0, -2.0).map(Interval::from_f64) / Interval::from_f64(3.0),
+            );
+            assert!(beside.is_none_or(|x| x.ends().is_none_or(|e| e.lo() < 0.0 && e.hi() > 0.0)));
+        }
     }
 }
