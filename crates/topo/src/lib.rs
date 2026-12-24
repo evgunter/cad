@@ -151,6 +151,17 @@ mod lane_seal {
 
     /// What [`crate::AtRestPolicy::claim_at_base`] answers.
     pub struct BaseClaim(pub(crate) Result<crate::props::Stop, crate::props::MassPropsError>);
+
+    /// The loop [`crate::AtRestPolicy::turn_at_base`] is asked: its
+    /// sides, how many edges were left out of it, and the face's normal.
+    pub struct BaseLoop<'a, T: geom_core::Real>(
+        pub(crate) &'a [crate::loop_winding::turn::Side<'a, T>],
+        pub(crate) usize,
+        pub(crate) geom_core::Vec3<T>,
+    );
+
+    /// What [`crate::AtRestPolicy::turn_at_base`] answers.
+    pub struct BaseTurn(pub(crate) crate::loop_winding::LoopWinding);
     impl Sealed for geom_core::NoLane {}
     impl<T: geom_core::Certifies> Sealed for crate::QuadLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::RegionLane<T> {}
@@ -206,6 +217,7 @@ pub(crate) mod face_boundary;
 pub mod face_boxes;
 pub mod face_normal;
 pub(crate) mod face_reach;
+pub(crate) mod faces_meet;
 mod finish;
 #[cfg(test)]
 mod fit_mutants;
@@ -232,6 +244,7 @@ pub mod solid_contain;
 pub(crate) mod source_walk;
 #[cfg(test)]
 mod surface_stratum_rows;
+pub(crate) mod tangent_line;
 pub(crate) mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
@@ -260,6 +273,7 @@ pub mod instance;
 #[cfg(test)]
 pub(crate) mod iso;
 pub mod joint;
+mod lean;
 pub(crate) mod line_runs;
 pub(crate) mod lineage;
 pub mod link;
@@ -479,7 +493,7 @@ pub mod test_support {
     /// **Where two edges' interiors meet at one point, by the census's one
     /// reading of the pair** ([`crate::census::RecordConfirm::edges_meet`]):
     /// `None` where they meet nowhere, along a run, at more than one
-    /// point, or the reading does not settle.
+    /// point, or at a point the reading does not settle is the only one.
     #[cfg(any(test, feature = "test-support"))]
     pub fn edges_meet_at_a_point(
         body: &Body<f64>,
@@ -497,6 +511,30 @@ pub mod test_support {
                 None
             }
         }
+    }
+
+    /// **Whether the census confirms a record of `edge` touching `face`,
+    /// asked alone** ([`crate::census::RecordConfirm::edge_face_meets`]), beside
+    /// records that each pair of `faces` touches: `Ok(false)` where it
+    /// reads the record stale. A row asks it where the gate would refuse
+    /// on another record too.
+    ///
+    /// # Errors
+    ///
+    /// The first finding that is not staleness.
+    #[cfg(any(test, feature = "test-support"))]
+    #[allow(clippy::panic)]
+    pub fn edge_face_record_confirms(
+        body: &Body<f64>,
+        (edge, face): (crate::EdgeKey, crate::FaceKey),
+        faces: &[(crate::FaceKey, crate::FaceKey)],
+        tol: geom_core::Tol,
+    ) -> Result<bool, crate::ValidationError> {
+        use crate::props::AtRestPolicy;
+        let band = geom_core::Band::linear(tol).unwrap_or_else(|e| panic!("{e:?}"));
+        let faces = faces.iter().flat_map(|&(a, b)| [(a, b), (b, a)]).collect();
+        crate::census::RecordConfirm::of(body, band, <f64 as AtRestPolicy>::region_lane())
+            .edge_face_meets((edge, face), &faces)
     }
 
     /// **How many approximating slots' certificates the finish read, and
@@ -815,8 +853,8 @@ pub mod test_support {
     pub use crate::test_support_fixtures::{
         CubeOps, CylFrame, CylKey, FaceGeometry, HINGED_ALONG_B, NullStrutListing, Prism, PrismOps,
         RingFaceOps, StraddleSeat, arc_chain_over_the_jump, assert_every_chord_named_by_the_fence,
-        brick, brick_with_fresh_keys, computed_edge_channels, cube_into, cyl_arc_at,
-        cyl_wall_sheet, cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube,
+        brick, brick_with_fresh_keys, computed_edge_channels, crossed_blocks_on_one_top, cube_into,
+        cyl_arc_at, cyl_wall_sheet, cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube,
         describe_as_intersections, drill_hole, every_chord_stated_as_its_pair, face_facing,
         fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
         mapped_cube, mef_unit_circle, plane, plane_every_face, plant_disc_face, plant_ring_face,
@@ -1768,9 +1806,9 @@ pub use cover::{
 pub use geom_brep::rest_locus;
 pub use joint::{Deck, JointElement};
 pub use lineage::{
-    ConeCopies, Division, EdgeCopies, FaceDivisions, Fate, Holders, Lineage, LineageError,
-    LineageKey, LineageRows, Minted, RowDefect, RowRefusal, SectionChords, SourceGeometry,
-    SplitEdgeDivisions, Substitutions, VertexCopies,
+    ConeCopies, Division, EdgeCopies, EdgeSplits, FaceDivisions, Fate, Holders, Lineage,
+    LineageError, LineageKey, LineageRows, Minted, RowDefect, RowRefusal, SectionChords,
+    SourceGeometry, Substitutions, VertexCopies,
 };
 pub use side_reader::{SetAside, SetAsideWhy};
 pub use solid_contain::{
@@ -1798,8 +1836,9 @@ pub use census::{
 pub use census::{census_traces, census_traces_planted};
 pub use contact::{
     CONTACT_RECOURSE, ContactFinding, ContactPair, ContactReach, ContactRefusal, ContactVerdict,
-    ContactVerifyRead, GlueClass, RestRow, RestRuling, RestVerdict, TangentRow, TangentRuling,
-    TangentVerdict, UNREAD_CONTACT_RECOURSE, Uncertified,
+    ContactVerifyRead, ContactVerifyUnraisedRead, GlueClass, RestRow, RestRuling, RestVerdict,
+    TangentInBand, TangentMargin, TangentRow, TangentRuling, TangentVerdict,
+    UNREAD_CONTACT_RECOURSE, Uncertified,
 };
 pub use entity::{
     Edge, EdgeKey, EntityId, Face, FaceKey, GeomRef, HalfEdge, HalfEdgeKey, Loop, LoopBoundary,
@@ -1910,6 +1949,7 @@ pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // identity, like `readback`'s.
 pub use attach::AttachRead;
 pub use boolean::BooleanSiteRead;
+pub use boolean::TouchLocusRead;
 pub use boolean::{
     ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, ConeNappeRead,
     CrossingsApartRead, DeclaredSectorRead, EdgeJoinRead, FaceReadingRead, FactoredCrossingRead,
@@ -1956,11 +1996,12 @@ pub use finish::{
 pub use finish::{finishes_on_this_thread, gates_on_this_thread};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
+pub use geom_core::Reflection;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
 pub use link::LinkRead;
 pub use loop_winding::LoopWindingRead;
-pub use mirror::{Reflection, mirror_body};
+pub use mirror::mirror_body;
 pub use offset_axial::OffsetAxialRead;
 pub use offset_derive::OffsetDeriveRead;
 pub use offset_nappe::OffsetNappeRead;
@@ -2043,6 +2084,8 @@ mod narrow_faces_rows;
 mod one_question_restricts_once_rows;
 #[cfg(test)]
 mod pending_face_rows;
+#[cfg(test)]
+mod planar_turn_rows;
 #[cfg(test)]
 mod revolved_notch_bodies;
 #[cfg(test)]
