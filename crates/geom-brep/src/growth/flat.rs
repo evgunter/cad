@@ -243,6 +243,8 @@ enum Lost {
 struct Carried {
     psi: [Interval; 2],
     at: f64,
+    /// Where they stand at the size asked for, once they are past it.
+    asked: Option<[Interval; 2]>,
 }
 
 impl Carried {
@@ -251,6 +253,7 @@ impl Carried {
         Self {
             psi: [Interval::zero(); 2],
             at: 0.0,
+            asked: None,
         }
     }
 }
@@ -327,18 +330,23 @@ fn carry(
     let least_step = goal * if alone { LEAST_STEP_ALONE } else { LEAST_STEP };
     let mut now = Carried {
         psi: feet.settled(from.psi, Interval::point(from.at)),
-        at: from.at,
+        ..from
     };
     let mut step = FIRST_STEP * (goal - from.at);
     // A setback at which the feet are proved to have passed each other.
     let mut crossed = None;
     loop {
-        // One bracket holds the feet at every size asked for, so no step
-        // ends among them.
-        let to = if goal - now.at < 1.25 * step || now.at + step >= asked.0 {
+        let to = if goal - now.at < 1.25 * step {
             goal
         } else {
             now.at + step
+        };
+        // One bracket holds the feet at every size asked for, so no step
+        // ends among them.
+        let to = if asked.0 <= to && to < asked.1 && asked.1 <= goal {
+            asked.1
+        } else {
+            to
         };
         let d = Interval::from_bounds(now.at, to);
         let grown = [0, 1].map(|i| bracket(&run.pair[i], &sheets[i], now.psi[i], d, work));
@@ -346,12 +354,16 @@ fn carry(
         if let [Some(a), Some(b)] = grown {
             let over = [a, b];
             if least(square.apart(over)) > 0.0 || least(square.apart(feet.settled(over, d))) > 0.0 {
+                if now.at < asked.0 && to >= asked.1 {
+                    now.asked = Some(feet.settled(over, run.size));
+                }
                 if to >= goal {
-                    return Ok((goal >= asked.1).then(|| feet.settled(over, run.size)));
+                    return Ok(now.asked);
                 }
                 now = Carried {
                     psi: feet.settled(over, Interval::point(to)),
                     at: to,
+                    ..now
                 };
                 step *= LONGER;
                 continue;

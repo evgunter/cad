@@ -419,7 +419,10 @@ impl Run {
         if !self.asks_a_size() {
             return Err(Self::undecided(0.0, track.start.place()));
         }
-        let (size, goal) = (greatest(self.size), self.furthest());
+        let (low, size, goal) = (least(self.size), greatest(self.size), self.furthest());
+        // The edge's path at the least size asked for, once a layer that
+        // covers every one of them has passed.
+        let mut asked: Option<Track> = None;
         let mut thick = FIRST_LAYER * size;
         let mut reached = 0.0;
         // The layer under the one being tried, and everywhere the ends have
@@ -433,17 +436,23 @@ impl Run {
         loop {
             // Half way to a ceiling, so that the growth comes to it.
             let until = ceiling.map_or(goal, |c| 0.5 * (reached + c.limit));
-            // A layer that would end inside the last sliver takes it all.
-            let sliver = ceiling.is_none() && reached + thick >= least(self.size);
-            let to = if sliver || until - reached < 1.25 * thick {
+            let to = if until - reached < 1.25 * thick {
                 until
             } else {
                 reached + thick
             };
+            // No layer ends among the sizes asked for.
+            let to = if low <= to && to < size { size } else { to };
             match self.layer(&track, (reached, to), work) {
                 Ok(layer) => {
+                    if reached < low && to >= size {
+                        asked = self.path_at(low, (&track, reached), &layer, work);
+                    }
                     if ceiling.is_none() && to >= goal {
-                        return self.grown_ball(&track, reached, &layer, work);
+                        let there = asked
+                            .as_ref()
+                            .ok_or_else(|| Self::undecided(reached, track.start.place()))?;
+                        return self.grown_ball(there, work);
                     }
                     reached = to;
                     track = layer.top.clone();
@@ -499,41 +508,38 @@ impl Run {
         }
     }
 
-    /// The blend itself, `past` the layer that carries it over the size asked
-    /// for from `track` at the radius `from`.
-    fn grown_ball(
+    /// The edge's path at the size `low`, which `layer` covers, from its path
+    /// at the size `from` where the layer starts: an open edge's two ends, or
+    /// a point of a closed one's.
+    fn path_at(
         &self,
-        track: &Track,
-        from: f64,
-        past: &Layer,
+        low: f64,
+        (track, from): (&Track, f64),
+        layer: &Layer,
         work: &mut Work,
-    ) -> Result<Growth, GrowthRefusal> {
-        let (low, high) = (least(self.size), greatest(self.size));
-        // An open edge's ends at the size asked for, or a point of a closed
-        // one's path there.
-        let mut up = |x: &tube::Spot| {
-            if from < low {
-                tube::carry(&self.pair, x.clone(), self.turn, (from, low), work).map(|(_, x)| x)
-            } else {
-                Some(x.clone())
-            }
-        };
-        let there = match (&track.end, past.cells.first()) {
-            (Some(end), _) => up(&track.start).zip(up(end)).map(|(start, end)| Track {
-                start,
-                end: Some(end),
-            }),
-            (None, cell) => cell.map(|cell| Track {
-                start: cell.top(&self.pair, low),
+    ) -> Option<Track> {
+        let Some(end) = &track.end else {
+            return Some(Track {
+                start: layer.cells.first()?.top(&self.pair, low),
                 end: None,
-            }),
+            });
         };
-        let Some(there) = there else {
-            return Err(Self::undecided(from, track.start.place()));
+        let mut up = |x: &tube::Spot| {
+            tube::carry(&self.pair, x.clone(), self.turn, (from, low), work).map(|(_, x)| x)
         };
+        Some(Track {
+            start: up(&track.start)?,
+            end: Some(up(end)?),
+        })
+    }
+
+    /// The blend itself, over the edge's path `there` at the least size
+    /// asked for.
+    fn grown_ball(&self, there: &Track, work: &mut Work) -> Result<Growth, GrowthRefusal> {
+        let (low, high) = (least(self.size), greatest(self.size));
         let last = self
-            .layer(&there, (low, high), work)
-            .map_err(|at| Self::undecided(from, lift(at)))?;
+            .layer(there, (low, high), work)
+            .map_err(|at| Self::undecided(low, lift(at)))?;
         let (chord, fold) = read::ball(self, &last, work);
         let sections = last
             .cells

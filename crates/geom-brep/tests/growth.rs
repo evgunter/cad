@@ -495,6 +495,7 @@ fn a_flat_stops_where_its_two_feet_meet() {
     let across = 2.0 * tip;
     let below = ask(0.97 * across).unwrap().chord().least;
     assert!(below.lo() > 0.0 && below.hi() < 0.1 * across, "{below:?}");
+    ask(0.995 * across).unwrap();
     for d in [9.0 * MM, 12.0 * MM] {
         stops_at(ask(d), GrowthEnd::ContactsMeet, across);
     }
@@ -809,6 +810,8 @@ fn a_cap_and_a_cone_stop_the_ball_at_their_closed_forms() {
         )
     };
     in_cone(4.0).unwrap();
+    // Within a hundredth of the stop, whatever the tolerance.
+    in_cone(4.1).unwrap();
     stops_at(
         in_cone(4.5),
         GrowthEnd::Headroom { support: 0 },
