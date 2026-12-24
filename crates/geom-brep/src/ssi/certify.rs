@@ -220,6 +220,11 @@ pub const SSI_TUBE_RADIUS_MAX: f64 = 1.0 / 8.0;
 
 /// How many halvings the ladder tries before giving up. The last rung
 /// is `SSI_TUBE_RADIUS_MAX · 2^−(SSI_TUBE_RUNGS−1)` of the extent.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a ladder that spends them gives way to another layout of the tube or a
+/// finer grade at a node, and in the boundary pass to another reading of a
+/// side's stretch (`super::boundary`).
 pub const SSI_TUBE_RUNGS: usize = 20;
 
 /// The absolute floor on the tube radius, as a multiple of ε: below
@@ -1687,6 +1692,10 @@ pub(crate) fn chart_domain_limb<T: Decide>(
 
 /// The halvings [`image_escape`] cuts a piece by while its enclosure
 /// leaves the rectangle.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// an escape read past the band refuses the carrier's image, and the branch is
+/// refitted on more samples, or marched where the candidate was the Hermite's.
 const ESCAPE_ROUNDS: usize = 16;
 
 /// A piece of an image whose enclosure leaves the rectangle: its
@@ -2896,6 +2905,10 @@ fn span_hulls<T: geom_core::CertifiedBounds>(
 /// The most halvings a chain takes about one node end ([`chain_hulls`]):
 /// a few for each of the twenty or so times an end span is halved to
 /// reach a box at the finest band the kernel runs, with room.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a rung that spends them is not read, and the tube's next rung is the one
+/// that a branch then stores.
 const NODE_END_HALVINGS: usize = 128;
 
 /// `span`'s two halves at its parameter's midpoint, the one nearer the

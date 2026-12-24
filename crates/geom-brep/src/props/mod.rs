@@ -158,7 +158,7 @@ pub use curved::SphereFaceRead;
 pub use curved::TorusFaceRead;
 use geom::Curve3;
 use geom_core::spline::SpanLocate;
-use geom_core::{Band, Decide, Indeterminate, Point3, Real, Sign, SizedPass, Vec3};
+use geom_core::{Decide, Indeterminate, Margin, Point3, Real, Sign, SizedPass, Vec3, k_stats};
 pub use quad::QuadRead;
 
 use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, Unsized};
@@ -1228,24 +1228,40 @@ pub fn anchor_points<T: SpanLocate>(edges: &[LoopEdge<T>]) -> Vec<Point3<T>> {
         .collect()
 }
 
+geom_core::decisions! {
+    /// How two stored points are put in order.
+    pub enum PointOrder {
+        /// By their coordinates in turn ([`first_by_coordinates`]).
+        Coordinate,
+    }
+}
+
 /// **Whether `p` comes before `q` by its coordinates in turn**: the
 /// lesser x, or, at equal x, the lesser y, or, at equal y, the lesser z;
 /// `false` where the two are one point, and `None` where an enclosure
 /// leaves a coordinate's order open. Decided on the least band
-/// ([`Band::least`]), the home of an exact order, so at `f64` it is the
+/// ([`geom_core::Band::least`]), the home of an exact order, so at `f64` it is the
 /// exact order and answers for every pair; it asks the same question of
-/// `q` and `p` whichever is passed first.
+/// `q` and `p` whichever is passed first. It picks which of two stored
+/// points to read about, each as sound, so it is read off the log (ledger
+/// row F73 in `docs/predicate-dimension-audit.md`).
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F73): which of two stored points to read about, each as sound, and an open order is handed back as `None`"
+)]
 pub fn first_by_coordinates<T: Decide>(p: Point3<T>, q: Point3<T>) -> Option<bool> {
-    for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
-        // NO-DECISION: which of two stored points to read about, each as sound.
-        match d.sign_within(Band::least()).ok()?.sign {
-            Sign::Negative => return Some(true),
-            Sign::Positive => return Some(false),
-            Sign::Zero => {}
+    k_stats::unlogged("F73", || {
+        for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
+            match k_stats::prove(PointOrder::Coordinate, Margin::sign_of(d))? {
+                Sign::Negative => return Ok(true),
+                Sign::Positive => return Ok(false),
+                Sign::Zero => {}
+            }
         }
-    }
-    Some(false)
+        Ok::<_, geom_core::Escalation<PointOrder>>(false)
+    })
+    .ok()
 }
 
 /// The flux and area of a **planar** face from its loops (outer +

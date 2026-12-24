@@ -2,7 +2,7 @@
 id: arc-tos-self-aiming-modes-are-checked-from-a-directed-tip
 kind: unit
 title: arc_to(Bulge | Via | Center) is admitted from a Directed tip, its departure checked against the bound direction
-status: parked
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
