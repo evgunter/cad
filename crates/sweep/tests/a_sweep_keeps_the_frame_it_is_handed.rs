@@ -1264,8 +1264,10 @@ fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_m
 /// zero, so not spelled, and its enclosure is as wide as before
 /// (measured: `[0, 3.6e-2]`; the same for a lean in both coordinates,
 /// and for either coordinate on a plane turned about a generic axis).
-/// Lines ask nothing of the lean's size, so the holed quad builds and
-/// each normal and strut holds every member's, as wide as that enclosure.
+/// Lines ask nothing of the lean's size, so the holed quad is constructed
+/// and each normal and strut holds every member's, as wide as that
+/// enclosure. The door's finish then refuses it: over walls that wide the
+/// volume's enclosure holds zero, and no aimed ray reads the side.
 /// A disc has to read the lean as zero, and escalates, where every member
 /// builds at `f64`. Today's truth
 /// (`work/boxfinish/a-door-reading-a-world-vector-against-a-frame-cancels-only-over-the-reals.md`):
@@ -1289,7 +1291,12 @@ fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_builds
         .collect();
     in_session(|| {
         let local = || Vec3::new(lit(0.0), lit(lean), boxed(0x9f3, lo, hi));
-        let slab = skew_along(tilted::<S>(), false, local()).expect("lines take any lean");
+        let slab = sweep::test_support::extrude_construction(
+            &skew(tilted::<S>(), false),
+            Extrusion::Vector(tilted::<S>().frame().transform_vec(local())),
+            tol(),
+        )
+        .expect("lines take any lean");
         for (l, walls) in slab.walls.iter().enumerate() {
             for (i, wall) in walls.iter().enumerate() {
                 let held = wall_and_strut(&slab.body, wall);
@@ -1307,6 +1314,19 @@ fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_builds
                 }
             }
         }
+        let unfinished = skew_along(tilted::<S>(), false, local())
+            .expect_err("today the finish reads no volume's sign over the box");
+        let ExtrudeError::NotFinished { findings } = unfinished else {
+            panic!("the finish refuses: {unfinished:?}")
+        };
+        let findings = findings.into_findings();
+        assert!(
+            matches!(
+                findings[..],
+                [topo::ValidationError::OrientationUndecided { .. }]
+            ),
+            "the side alone is undecided: {findings:?}"
+        );
         let refused = disc_along(tilted::<S>(), local()).expect_err("today the box is refused");
         assert!(
             matches!(refused, ExtrudeError::ExtrusionEscalated { ref source }
