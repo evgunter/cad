@@ -127,6 +127,7 @@ pub fn prefix(state: TipState) -> Vec<Step<f64>> {
 ///
 /// Always: a fixture that reaches it holds a kind its row does not read.
 #[track_caller]
+#[allow(clippy::panic)] // a fixture helper: a test fails by it
 pub fn no_ellipse_arc() -> ! {
     panic!("no fixture here holds an ellipse arc")
 }
