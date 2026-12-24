@@ -68,9 +68,9 @@ at seed 1, on one piece:
 
 Read from the code, none of it run on a document.
 
-- **Where both answer one class and their records differ**, the node stands,
-  and `resolve::vdiff` finds the two runs parted with nothing left open. The
-  leaf is refused and not split.
+- **Where both read a touch and their records differ**, the node stands, and
+  `resolve::vdiff` finds the two runs parted with nothing left open. The leaf
+  is refused and not split.
 - **Where the box says `Mixed`**, it turns on who asked. Check 4 refuses the
   edge (`edge_wedge`, `WedgeRefusal::Mixed`). A node that fails so is split
   (`drive::classify_replay` answers `Bisect`), unless its record turned.
