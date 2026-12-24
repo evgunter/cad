@@ -2111,7 +2111,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(AttachRead::RechartBoundary.key()),
+                predicate: Some(AttachRead::RechartBoundary.erased()),
                 terminal_sliver: false,
             },
         },
@@ -2156,7 +2156,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(VertexJoinRead::Join.key()),
+                predicate: Some(VertexJoinRead::Join.erased()),
                 terminal_sliver: false,
             },
         },
@@ -2195,7 +2195,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::SpanRead::EndChord.key()),
+                predicate: Some(geom_brep::SpanRead::EndChord.erased()),
                 terminal_sliver: false,
             },
         },
@@ -2204,7 +2204,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::WedgeRead::Arm.key()),
+                predicate: Some(geom_brep::WedgeRead::Arm.erased()),
                 terminal_sliver: false,
             },
         },
@@ -2213,7 +2213,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::WedgeRead::SecondOrder.key()),
+                predicate: Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 terminal_sliver: false,
             },
         },
@@ -2222,7 +2222,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(-0.5),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::WedgeChartRead::Span.key()),
+                predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
                 terminal_sliver: false,
             },
         },
@@ -2238,7 +2238,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::WedgeRead::SecondOrder.key()),
+                predicate: Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 terminal_sliver: false,
             },
         },
@@ -2255,7 +2255,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: Some(geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(PcurveJointRead::Branch.key()),
+                predicate: Some(PcurveJointRead::Branch.erased()),
                 terminal_sliver: false,
             }),
         },
@@ -2264,7 +2264,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: Some(geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(PcurveSiteRead::TurnCloses.key()),
+                predicate: Some(PcurveSiteRead::TurnCloses.erased()),
                 terminal_sliver: false,
             }),
         },

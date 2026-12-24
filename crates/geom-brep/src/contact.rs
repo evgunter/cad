@@ -65,6 +65,10 @@
 //! A cone's arm along a ruling is a factor of the margin, exact, so an
 //! apex the edge reaches is an end where the margin closes, read one
 //! order down there as any closing crease is.
+//!
+//! **The crossing, the touch, the end's order and a row's distance from
+//! its plane are bounds over their piece** (a hull of coefficients over a
+//! hull of norms), so each is decided as one ([`Margin::hull_bound`]).
 
 use std::borrow::Cow;
 
@@ -360,7 +364,9 @@ impl<T: Real> core::fmt::Debug for LazyArm<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Known(arm) => f.debug_tuple("LazyArm").field(arm).finish(),
-            Self::Deferred { cell, .. } => f.debug_tuple("LazyArm").field(&cell.get()).finish(),
+            Self::Deferred { cell, read: _ } => {
+                f.debug_tuple("LazyArm").field(&cell.get()).finish()
+            }
         }
     }
 }
@@ -1187,7 +1193,7 @@ fn touch<T: Decide>(
 ) -> Result<geom_core::k_stats::Magnitude, Indeterminate> {
     let decided = crate::decide_at_reach(
         CONTACT_TOUCH_ROWS,
-        crate::Levered::first(magnitude),
+        crate::Levered::first_hull_bound(magnitude),
         touching,
         band,
     )
@@ -1227,7 +1233,8 @@ fn factor_crosses<T: Decide>(
         .crossing
         .get()
         .ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))?;
-    crate::dihedral::decide_positive(ContactRead::Crossing, Margin::levered(x, arm), band)
+    let margin = Margin::levered(x, arm).hull_bound();
+    crate::dihedral::decide_positive(ContactRead::Crossing, margin, band)
         .map(|_| ())
         .map_err(Escalation::erased)
 }
@@ -1359,7 +1366,7 @@ fn end_read_factor<T: Decide>(
                 Ok::<_, core::convert::Infallible>(
                     crate::dihedral::decide_positive(
                         ContactRead::EndOrder,
-                        Margin::levered(x * norms.least, arm),
+                        Margin::levered(x * norms.least, arm).hull_bound(),
                         band,
                     )
                     .map(|_| sign)
@@ -1457,6 +1464,38 @@ fn crossing_margin<T: Decide>(
         })
         .reduce(T::min)
         .unwrap_or_else(T::zero)
+}
+
+/// Which of a verdict's pieces lies closest to the band ([`closest`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Closest {
+    /// A crossing's: the least margin.
+    Least,
+    /// A touch's: the greatest.
+    Greatest,
+}
+
+/// **The piece whose margin lies closest to the band**, the earlier of
+/// two that tie: the margin's end nearest the band, read on the value
+/// channel ([`geom_core::SpanLocate::structure_ends`]), so a dual and
+/// a symbolic build record the piece their base does. It picks which
+/// decision already taken is recorded and decides nothing. A margin with
+/// no certified ends is closer than any.
+fn closest<K, T: Decide>(pieces: impl IntoIterator<Item = (K, T)>, which: Closest) -> Option<K> {
+    // The nearness to the band, least first.
+    let near = |margin: T| {
+        margin
+            .structure_ends()
+            .map_or(f64::NEG_INFINITY, |ends| match which {
+                Closest::Least => ends.lo(),
+                Closest::Greatest => -ends.hi(),
+            })
+    };
+    pieces
+        .into_iter()
+        .map(|(piece, margin)| (piece, near(margin)))
+        .reduce(|a, b| if b.1 < a.1 { b } else { a })
+        .map(|(piece, _)| piece)
 }
 
 /// Records, in the caller's frame, the decisions that read `p` as `got`:
@@ -1624,24 +1663,12 @@ pub(crate) fn decide_cover<T: Decide>(
     // The verdict's closest call: the least crossing, or the greatest
     // touch. Each piece was decided at its own arms, so recording it
     // re-takes a decision already made.
-    let closest = |key: &dyn Fn(&Piece<T>, PieceRead) -> Option<T>, least: bool| {
-        read.iter()
-            .filter_map(|(p, got)| key(p, *got).map(|k| (p, *got, k)))
-            .reduce(|a, b| {
-                // Ties keep the earlier piece.
-                let kept = if least { a.2.min(b.2) } else { a.2.max(b.2) };
-                if kept.same_value(a.2) { a } else { b }
-            })
-    };
     if let Some(sign) = verdict.crossing() {
-        let least = closest(
-            &|p, got| match got {
-                PieceRead::Crossing(s) => Some(crossing_margin(p, s, arms, faces)),
-                _ => None,
-            },
-            true,
-        );
-        if let Some((p, got, _)) = least {
+        let crossings = read.iter().filter_map(|(p, got)| match *got {
+            PieceRead::Crossing(s) => Some(((p, *got), crossing_margin(p, s, arms, faces))),
+            _ => None,
+        });
+        if let Some((p, got)) = closest(crossings, Closest::Least) {
             take(p, got);
         }
         for (p, got) in &read {
@@ -1673,8 +1700,10 @@ pub(crate) fn decide_cover<T: Decide>(
     }
     match *verdict {
         PieceRead::Touching => {
-            let most = closest(&|p, _| sine_bounds(p).ok().map(|(.., most)| most), false);
-            if let Some((p, got, _)) = most {
+            let touches = read
+                .iter()
+                .filter_map(|(p, got)| Some(((p, *got), sine_bounds(p).ok()?.2)));
+            if let Some((p, got)) = closest(touches, Closest::Greatest) {
                 take(p, got);
             }
             Ok(Contact::Touching)
@@ -2661,8 +2690,9 @@ fn net_pieces<T: Decide>(
             let off = bvec_dot_const(&bvec_minus(&a0, &bvec_along(*origin, &w0)), *normal);
             let ((lo, hi), (least, _)) = (off.hull(), w0.hull());
             let gap = lo.abs().max(hi.abs()) / least;
+            let gap = Margin::of(gap).hull_bound();
             // question-mark: not-a-search — every span of the row must lie on the plane.
-            if crate::dihedral::decide_magnitude(ContactRead::RowOnPlane, Margin::of(gap), band)
+            if crate::dihedral::decide_magnitude(ContactRead::RowOnPlane, gap, band)
                 .map_err(Escalation::erased)?
                 != geom_core::k_stats::Magnitude::Zero
             {
@@ -2891,8 +2921,7 @@ mod tests {
     }
 
     fn line<T: Decide>(o: [f64; 3], dir: [f64; 3]) -> Curve3<T> {
-        let dir = geom::stated_direction(Vec3::new(dir[0], dir[1], dir[2]));
-        Curve3::line(p(o), dir.fixture_at(T::from_f64))
+        Curve3::line(p(o), geom_core::UnitVec3::squared(v(dir)))
     }
 
     /// The circle of radius `r` about the z axis at height `z`.
@@ -3781,6 +3810,244 @@ mod tests {
         cases::<geom_core::Dual64>();
     }
 
+    /// **The piece recorded is the closest at every scalar**, whatever its
+    /// place, a tie the earlier one's. Red where the pick asks which
+    /// operand a minimum equals through the whole scalar, which a symbolic
+    /// value never answers, so the last piece is kept.
+    #[test]
+    fn the_closest_piece_is_the_closest_at_every_scalar() {
+        fn cases<T: Decide>() {
+            let of = |margins: [f64; 4], which| {
+                closest(margins.map(c::<T>).into_iter().enumerate(), which)
+            };
+            assert_eq!(
+                of([2.0, 1.0, 1.0, 3.0], Closest::Least),
+                Some(1),
+                "{}",
+                T::NAME
+            );
+            assert_eq!(
+                of([2.0, 5.0, 5.0, 3.0], Closest::Greatest),
+                Some(1),
+                "{}",
+                T::NAME
+            );
+        }
+        cases::<f64>();
+        cases::<Interval>();
+        cases::<geom_core::Dual64>();
+        cases::<geom_core::Sym<f64>>();
+        cases::<geom_core::Sym<Interval>>();
+        // Two that overlap: the one whose near end is nearer the band.
+        let wide = [
+            Interval::from_bounds(1.0, 3.0),
+            Interval::from_bounds(2.0, 2.5),
+        ];
+        let of = |which| closest(wide.into_iter().enumerate(), which);
+        assert_eq!(
+            (of(Closest::Least), of(Closest::Greatest)),
+            (Some(0), Some(0))
+        );
+    }
+
+    /// `f` in a symbolic session holding one parameter, 1 give or take
+    /// `width`.
+    fn over_one<R>(width: f64, f: impl FnOnce(geom_core::Sym<Interval>) -> R) -> R {
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let (lo, hi) = (1.0 - width, 1.0 + width);
+        let run = || {
+            let symbol = geom_core::ParamSymbol::new(1);
+            f(geom_core::Sym::param_over(
+                symbol,
+                Interval::from_bounds(lo, hi),
+                lo,
+                hi,
+            ))
+        };
+        geom_core::sym::with_session(budget, run).0
+    }
+
+    /// **A touch is asked of the identity test only where nothing cheaper
+    /// decides it.** A cylinder meets its tangent plane along a ruling, its
+    /// radius a parameter's square. At a point its numbers read the touch;
+    /// over a narrow box they straddle and the expression's first-order
+    /// enclosure reads it; over a wide one that straddles too and the test
+    /// proves it.
+    /// Red at the first two where the margin is decided as a value, and at
+    /// the last where an undecided bound is not asked.
+    #[test]
+    fn a_touch_asks_for_a_proof_only_where_nothing_cheaper_decides() {
+        for (width, proven) in [(0.0, false), (1e-6, false), (1e-2, true)] {
+            over_one(width, |root| {
+                let r = root * root;
+                let at = Point3::new(r * c(0.6), r * c(0.8), c(0.0));
+                let cylinder = Surface::Cylinder {
+                    frame: frame([0.0; 3], [0.0, 0.0, 1.0]),
+                    radius: geom::Radius::fixture(r, Tol::witness()),
+                };
+                let tangent = Surface::Plane {
+                    frame: geom::Frame::new(at, v([0.6, 0.8, 0.0]), v([0.0, 0.0, 1.0])),
+                };
+                let ruling = Curve3::line(at, geom_core::UnitVec3::squared(v([0.0, 0.0, 1.0])));
+                let (got, decisions) = geom_core::sym::revalue::record(|| {
+                    read([&tangent, &cylinder], &ruling, (0.0, 1.0))
+                });
+                assert!(touching(&got), "{width}: {got:?}");
+                let any = decisions.iter().any(|d| d.proven);
+                assert_eq!(any, proven, "{width}: a proof was asked for");
+            });
+        }
+    }
+
+    /// **Each margin of a cover is decided as what it is**: a bound over
+    /// its piece, or a quantity ([`ContactRead::RowRegular`], a quotient of two
+    /// bounds from above). Three walls on the floor along the `x` axis, one
+    /// flat, one leaning, one leaning up from the floor at the edge's
+    /// start, the reach's two bounds unequal. The instrument counts the
+    /// definite bounds and walks none. Red where a site changes which door
+    /// it decides through, or is read by none of the three.
+    #[test]
+    fn each_margin_of_a_cover_is_decided_as_what_it_is() {
+        use geom_core::sym::{Asks, contradiction, revalue};
+        type S = geom_core::Sym<Interval>;
+        struct Twice;
+        impl crate::ReadAbove<S> for Twice {
+            fn above(&self) -> Option<Lever<S>> {
+                Some(geom_core::test_support::fixture_lever(c(2.0)))
+            }
+        }
+        over_one(0.0, |_| {
+            let arm = geom_core::test_support::fixture_lever(S::one());
+            let arms = ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::lazy(arm, &Twice),
+            };
+            let row = crate::Pcurve::iso_row(c(0.0), (c(0.0), c(1.0)), (c(0.0), c(1.0)));
+            let x_axis = geom_core::UnitVec3::squared(v([1.0, 0.0, 0.0]));
+            let (_, decisions) = revalue::record(|| {
+                for [from, to] in [[0.0, 0.0], [0.5, 0.5], [0.0, 1.0]] {
+                    let wall = wall_of::<S>(&[&AXIS, &[[0.0, 1.0, from], [1.0, 1.0, to]]]);
+                    let got = contact_over(
+                        [(&wall, Some(&row)), (&floor(), None)],
+                        &Curve3::line(p([0.0; 3]), x_axis),
+                        (c(0.0), c(1.0)),
+                        arms,
+                        band(),
+                    )
+                    .unwrap();
+                    let right = if to == 0.0 {
+                        touching(&got)
+                    } else {
+                        crossing(&got)
+                    };
+                    assert!(right, "{from}, {to}: {got:?}");
+                }
+            });
+            for (name, asks) in [
+                (ContactRead::Touch, Asks::HullBound),
+                (ContactRead::Crossing, Asks::HullBound),
+                (ContactRead::EndOrder, Asks::HullBound),
+                (ContactRead::RowOnPlane, Asks::HullBound),
+                (ContactRead::RowRegular, Asks::Value),
+            ] {
+                let mut of = decisions
+                    .iter()
+                    .filter(|d| d.predicate == name.key())
+                    .peekable();
+                assert!(of.peek().is_some(), "{name:?}: no wall decided it");
+                assert!(of.all(|d| d.asks == asks), "{name:?}: not {asks:?}");
+            }
+            let bounds: Vec<_> = decisions
+                .into_iter()
+                .filter(|d| d.asks == Asks::HullBound)
+                .collect();
+            let definite = bounds
+                .iter()
+                .filter(|d| matches!(d.sign, Some(Sign::Positive | Sign::Negative)))
+                .count();
+            let report = contradiction::check(&bounds).unwrap();
+            assert_eq!((report.checked, report.hull_bounds), (0, definite));
+        });
+    }
+
+    /// **A cover records its closest call**: two walls over a row of two
+    /// knot spans, one leaning more than the other, decided last at the
+    /// least crossing of the two, and at the greatest touch where both
+    /// leans are within the band. Red where the two ends are swapped.
+    #[test]
+    fn a_cover_records_the_piece_closest_to_the_band() {
+        let within = 0.1 * band().zero();
+        for (lean, name) in [(1.0, ContactRead::Crossing), (within, ContactRead::Touch)] {
+            // The closest call on the first span, and on the second. The
+            // verdict's record is the last decision: nothing follows it.
+            for lean in [[lean, lean, 0.5 * lean], [0.5 * lean, lean, lean]] {
+                let run = || {
+                    read_strips::<geom_core::Sym<f64>>(
+                        [0.0, 0.5, 1.0],
+                        [off(1.0, [0.0; 3]), off(-1.0, lean)],
+                    )
+                };
+                let budget = geom_core::SymBudget {
+                    max_terms: 4096,
+                    max_degree: 128,
+                };
+                let ((got, decisions), _) =
+                    geom_core::sym::with_session(budget, || geom_core::sym::revalue::record(run));
+                assert!(got.is_ok(), "{name:?}: {got:?}");
+                let read: Vec<f64> = decisions
+                    .iter()
+                    .filter(|d| d.predicate == name.key() && d.sign != Some(Sign::Negative))
+                    .filter_map(|d| d.value)
+                    .collect();
+                let (least, most) = read
+                    .iter()
+                    .fold((f64::MAX, f64::MIN), |(l, m), &x| (l.min(x), m.max(x)));
+                assert!(least < most, "{name:?}: the two spans read apart");
+                let closest = if name == ContactRead::Touch {
+                    most
+                } else {
+                    least
+                };
+                assert_eq!(read.last(), Some(&closest), "{name:?}, {lean:?}: {read:?}");
+            }
+        }
+    }
+
+    /// **A Zero that no proof was asked of is not called a size**: a touch
+    /// whose reach nothing bounds from above is refused with a margin that
+    /// is zero in exact arithmetic and `6e-17` in `f64`. One whose
+    /// enclosure leaves out 0 is a size, and is called what plain
+    /// `Interval` calls it. Red where either is told as the other.
+    #[test]
+    fn a_refused_touch_nobody_proved_may_be_exact() {
+        over_one(0.0, |r| {
+            let arm = geom_core::test_support::fixture_lever(c(1.0));
+            let zero = r * c(0.1) + r * c(0.2) - r * c(0.3);
+            let size = r * c(0.6 * band().zero());
+            let bare = touch::<Interval>(
+                c::<Interval>(1.0) * c(0.6 * band().zero()),
+                crate::ReachBounds::below_only(geom_core::test_support::fixture_lever(c(1.0))),
+                band(),
+            );
+            let words = |sine: geom_core::Sym<Interval>| {
+                touch(sine, crate::ReachBounds::below_only(arm), band())
+                    .unwrap_err()
+                    .to_string()
+            };
+            let exact = words(zero.abs());
+            assert!(
+                exact.contains("a zero within the tolerance, which may be exact"),
+                "{exact}"
+            );
+            let sized = bare.unwrap_err().to_string();
+            assert!(sized.contains("a near-coincidence"), "{sized}");
+            assert_eq!(words(size), sized);
+        });
+    }
+
     // -----------------------------------------------------------------
     // An arc row
     // -----------------------------------------------------------------
@@ -4102,7 +4369,7 @@ mod tests {
                     .expect_err("an edge within the band along the row");
                 assert_eq!(
                     cause.predicate,
-                    Some(ContactRead::RowWay.key()),
+                    Some(ContactRead::RowWay.erased()),
                     "{x:?}: {cause:?}"
                 );
             }

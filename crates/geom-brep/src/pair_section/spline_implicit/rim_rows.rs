@@ -106,17 +106,24 @@ fn moved(partner: &Surface<f64>, by: &RigidMotion<f64>) -> Surface<f64> {
 /// its end. The slope of the wall out of the partner along the rim is
 /// `lean`'s over [`TALL`].
 fn leaning(rim: &Rim, lean: [f64; 3]) -> NurbsSurface<f64> {
+    standing_off(rim, lean, [0.0; 3])
+}
+
+/// [`leaning`], its row `v = 0` standing off the rim by `off` metres along
+/// the partner's normal, at the same three places.
+fn standing_off(rim: &Rim, lean: [f64; 3], off: [f64; 3]) -> NurbsSurface<f64> {
     let k2 = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
     let k1 = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let out = [(1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
     let (sin, cos) = rim.rise.sin_cos();
     let control = out
         .into_iter()
-        .zip(lean)
-        .flat_map(|((x, y), lean)| {
+        .zip(lean.into_iter().zip(off))
+        .flat_map(|((x, y), (lean, off))| {
+            let near = R + off * cos;
             let far = R - TALL * sin + lean * cos;
             let up = TALL * cos + lean * sin;
-            [pt(R * x, R * y, 0.0), pt(far * x, far * y, up)]
+            [pt(near * x, near * y, off * sin), pt(far * x, far * y, up)]
         })
         .collect();
     let weights = [1.0, std::f64::consts::FRAC_1_SQRT_2, 1.0]
@@ -130,13 +137,22 @@ fn leaning(rim: &Rim, lean: [f64; 3]) -> NurbsSurface<f64> {
 /// `(0, R)` between `rim`'s partner and the wall leaning by `lean`, the
 /// three moved by `by`; or its refusal.
 fn read(rim: &Rim, lean: [f64; 3], by: &RigidMotion<f64>) -> Result<(), CertifyError> {
+    read_wall(rim, &leaning(rim, lean), by)
+}
+
+/// [`read`] of the wall `wall`.
+fn read_wall(
+    rim: &Rim,
+    wall: &NurbsSurface<f64>,
+    by: &RigidMotion<f64>,
+) -> Result<(), CertifyError> {
     let circle = Curve3::circle(
         by.transform_point(pt(0.0, 0.0, 0.0)),
         by.transform_vec(Vec3::unit_z()),
         geom_core::Size::fixture(R),
         by.transform_vec(Vec3::unit_x()),
     );
-    let wall = leaning(rim, lean).map_points(|p| by.transform_point(p));
+    let wall = wall.map_points(|p| by.transform_point(p));
     at_rest(
         &circle,
         (0.0, std::f64::consts::FRAC_PI_2),
@@ -275,7 +291,11 @@ fn a_spheres_rim_nearly_tangent_at_its_far_end_certifies() {
 /// is read in them, so they are seats.
 #[test]
 fn a_turned_rim_whose_node_is_past_its_start_certifies() {
-    let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the turn's axis", band());
+    let axis = geom_core::UnitVec3::new(
+        Vec3::new(1.0, 2.0, 3.0),
+        geom_core::test_support::StandIn::Reading,
+        band(),
+    );
     let by = RigidMotion::rotation(axis.unwrap(), 0.7).expect("a rotation");
     for rim in rims() {
         if !["the sphere", "the cone"].contains(&rim.what) {
@@ -361,7 +381,11 @@ fn turned_pad(rim: &Rim) -> f64 {
 /// where the step is within ε.
 #[test]
 fn a_shallow_end_reads_its_step_without_a_seats_rounding() {
-    let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "the turn's axis", band());
+    let axis = geom_core::UnitVec3::new(
+        Vec3::new(1.0, 0.0, 0.0),
+        geom_core::test_support::StandIn::Reading,
+        band(),
+    );
     let quarter = RigidMotion::rotation(axis.unwrap(), std::f64::consts::FRAC_PI_2);
     let lean = [0.1 * LEAN, 0.05 * LEAN, 0.0];
     for by in [RigidMotion::identity(), quarter.expect("a rotation")] {
@@ -390,7 +414,9 @@ fn a_turned_pairs_end_reads_the_same_step() {
             ([0.3, -1.0, -2.0], 2.8),
         ] {
             let axis = Vec3::new(axis[0], axis[1], axis[2]);
-            let axis = geom_core::UnitVec3::new(axis, "the turn's axis", band()).unwrap();
+            let axis =
+                geom_core::UnitVec3::new(axis, geom_core::test_support::StandIn::Reading, band())
+                    .unwrap();
             let by = RigidMotion::rotation(axis, angle).expect("a rotation");
             let (turned, _) = step(&rim, lean, &by);
             assert!(
@@ -434,7 +460,11 @@ fn a_shallow_tangent_end_is_cut_past_its_box() {
 /// answer, and a wall crossing at 11° certifies turned or not.
 #[test]
 fn a_turned_walls_loose_bound_ends_in_the_kernels_limit() {
-    let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the turn's axis", band());
+    let axis = geom_core::UnitVec3::new(
+        Vec3::new(1.0, 2.0, 3.0),
+        geom_core::test_support::StandIn::Reading,
+        band(),
+    );
     let turn = RigidMotion::rotation(axis.unwrap(), 0.7).expect("a rotation");
     for rim in rims() {
         if !matches!(rim.what, "the sphere" | "the cone") {
@@ -456,3 +486,32 @@ fn a_turned_walls_loose_bound_ends_in_the_kernels_limit() {
         }
     }
 }
+
+/// **A rim whose ladder refuses reads few of its rungs whole.** A shallow
+/// wall's rim refuses beside the node, the same window refusing at rung
+/// after rung; each later rung is asked that window first
+/// ([`crate::ssi::certify`]'s chart ladder). Which wall refuses there
+/// goes with the band: the tangent rim itself at 1e-12, and at a coarser
+/// band a shallower wall, half of ε inside the partner. Red at every band
+/// against reading every rung whole.
+#[test]
+fn a_shallow_rim_reads_few_rungs_whole() {
+    let c = cylinder();
+    let eps = band().zero();
+    let (far, off) = if eps < 1e-10 {
+        (0.1 * LEAN, 0.0)
+    } else {
+        (0.01 * LEAN, -0.5 * eps)
+    };
+    let lean = [0.0, 0.5 * far, far].map(|l| l + off);
+    let wall = standing_off(&c, lean, [off; 3]);
+    let mut got = Ok(());
+    let probes = crate::ssi::certify::chart_probes(|| {
+        got = read_wall(&c, &wall, &RigidMotion::identity());
+    });
+    assert!(got.is_err(), "the rim's ladder takes a rung");
+    assert!((2..=PROBES).contains(&probes), "{probes} rungs read whole");
+}
+
+/// The most rungs a shallow rim reads whole.
+const PROBES: usize = 10;

@@ -302,7 +302,7 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
                 && matches!(
                     &*error,
                     topo::ReplaceFaceError::Escalated { source }
-                        if source.predicate == Some(topo::OffsetDeriveRead::CornerOnSurface.key())
+                        if source.predicate == Some(topo::OffsetDeriveRead::CornerOnSurface.erased())
                 ) => {}
         other => panic!(
             "the general offset door refuses the curved twin at Interval, typed; got {:?}",
@@ -358,16 +358,16 @@ fn the_planar_dumbbell_refuses_at_the_planar_gate() {
 /// engine's cell readings: its five distance compares and its cells'
 /// region readings.
 fn cell_readings(recorded: &geom_core::k_stats::Recorded) -> usize {
-    let engine = |p: &str| {
+    let engine = |p: geom_core::Predicate| {
         [
-            topo::ClearanceRead::SelfGap.key(),
-            topo::ClearanceRead::SupportGap.key(),
-            topo::ClearanceRead::DepthGap.key(),
-            topo::ClearanceRead::RadialGap.key(),
-            topo::ClearanceRead::Margin.key(),
+            topo::ClearanceRead::SelfGap.erased(),
+            topo::ClearanceRead::SupportGap.erased(),
+            topo::ClearanceRead::DepthGap.erased(),
+            topo::ClearanceRead::RadialGap.erased(),
+            topo::ClearanceRead::Margin.erased(),
         ]
         .contains(&p)
-            || <topo::CellRegionRead as geom_core::decision::Decision>::of_key(p).is_some()
+            || <topo::CellRegionRead as geom_core::decision::Decision>::of(p).is_some()
     };
     let verdicts = recorded.verdicts.iter().filter(|v| engine(v.predicate));
     let escalations = recorded

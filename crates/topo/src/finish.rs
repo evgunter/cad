@@ -2660,6 +2660,7 @@ mod tests {
     fn a_refusal_is_an_escalation_only_where_every_finding_reads_in_band() {
         use super::{CensusDecision, CensusEscalation, NotFinished};
         use crate::validate::{CensusSubject, CensusUnsupportedCause as Cause, ValidationError};
+        use geom_core::test_support::StandIn;
         let cause = |predicate| geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-9),
             band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
@@ -2675,50 +2676,50 @@ mod tests {
         let rows = [
             (
                 ValidationError::CensusEscalated {
-                    cause: cause(geom_brep::PlaneEqRead::Offset.key()),
+                    cause: cause(geom_brep::PlaneEqRead::Offset.erased()),
                 },
                 CensusDecision::Touch,
-                geom_brep::PlaneEqRead::Offset.key(),
+                geom_brep::PlaneEqRead::Offset.erased(),
             ),
             (
                 ValidationError::CensusEscalated {
-                    cause: cause(crate::census::CensusRead::SpanRounding.key()),
+                    cause: cause(crate::census::CensusRead::SpanRounding.erased()),
                 },
                 CensusDecision::SpanOverlap,
-                crate::census::CensusRead::SpanRounding.key(),
+                crate::census::CensusRead::SpanRounding.erased(),
             ),
             (
                 unsupported(Cause::ContactLane(
                     crate::contact::ContactRefusal::Escalated {
-                        diag: cause("contact_gap"),
+                        diag: cause(StandIn::Reading.erased()),
                     },
                 )),
                 CensusDecision::FacesTouch,
-                "contact_gap",
+                StandIn::Reading.erased(),
             ),
             (
                 unsupported(Cause::ChartRegion(crate::ChartRegionError::Escalated(
-                    cause("region_overlap"),
+                    cause(StandIn::Another.erased()),
                 ))),
                 CensusDecision::RegionsOverlap,
-                "region_overlap",
+                StandIn::Another.erased(),
             ),
             (
                 unsupported(Cause::Containment(crate::ContainError::Escalated {
                     decision: placed,
                     escalation: straddle,
-                    diag: cause("loop_boundary"),
+                    diag: cause(StandIn::Reading.erased()),
                 })),
                 CensusDecision::Containment {
                     decision: placed,
                     escalation: straddle,
                 },
-                "loop_boundary",
+                StandIn::Reading.erased(),
             ),
         ];
         let read =
             |findings: Vec<ValidationError>| NotFinished::for_tests(findings).census_escalation();
-        for (finding, decision, predicate) in &rows {
+        for &(ref finding, ref decision, predicate) in &rows {
             let got = read(vec![finding.clone()]);
             assert_eq!(
                 got,
@@ -2935,7 +2936,7 @@ pub(crate) mod standing_tests {
             cause: TieRefused::InBand(Indeterminate {
                 margin: MarginDiag::value(margin),
                 band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-                predicate: Some(crate::tied_vertex::TiedVertexRead::Parting.key()),
+                predicate: Some(crate::tied_vertex::TiedVertexRead::Parting.erased()),
                 terminal_sliver: false,
             }),
         }
@@ -3280,7 +3281,7 @@ pub(crate) mod standing_tests {
         let straddle = Indeterminate {
             margin: MarginDiag::enclosure(5e-9, 2e-8),
             band,
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         assert!(!geom_core::ladder::in_band(&straddle));

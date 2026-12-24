@@ -693,13 +693,24 @@ pub struct GeometryWitness {
 
 impl PartialEq for GeometryWitness {
     fn eq(&self, other: &Self) -> bool {
-        self.a == other.a
-            && self.b == other.b
-            && self.a_uv == other.a_uv
-            && self.b_uv == other.b_uv
-            && self.distance == other.distance
-            && self.a_point.equals_exactly(other.a_point)
-            && self.b_point.equals_exactly(other.b_point)
+        // Destructured, so a field added here has to say how it
+        // compares.
+        let Self {
+            a,
+            a_uv,
+            a_point,
+            b,
+            b_uv,
+            b_point,
+            distance,
+        } = self;
+        *a == other.a
+            && *b == other.b
+            && *a_uv == other.a_uv
+            && *b_uv == other.b_uv
+            && *distance == other.distance
+            && a_point.equals_exactly(other.a_point)
+            && b_point.equals_exactly(other.b_point)
     }
 }
 

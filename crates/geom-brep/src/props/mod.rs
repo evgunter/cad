@@ -179,9 +179,9 @@ pub use loop_area::{
 /// Whether `predicate` is decided by a face's mass-properties reading:
 /// a name of a family declared in this module or under it.
 #[must_use]
-pub fn decided_by_props(predicate: &str) -> bool {
-    fn of<D: geom_core::decision::Decision>(predicate: &str) -> bool {
-        D::of_key(predicate).is_some()
+pub fn decided_by_props(predicate: geom_core::Predicate) -> bool {
+    fn of<D: geom_core::decision::Decision>(predicate: geom_core::Predicate) -> bool {
+        D::of(predicate).is_some()
     }
     [
         of::<FaceRead>,
@@ -1503,7 +1503,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(FaceRead::Extent.key()),
+                predicate: Some(FaceRead::Extent.erased()),
                 terminal_sliver: false,
             },
             check: PropsCheck::Extent,
@@ -1534,7 +1534,7 @@ mod tests {
                 cause: Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(RimRead::Fit.key()),
+                    predicate: Some(RimRead::Fit.erased()),
                     terminal_sliver: false,
                 },
                 check,
@@ -1593,7 +1593,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(FaceRead::Extent.key()),
+                predicate: Some(FaceRead::Extent.erased()),
                 terminal_sliver: false,
             },
             check: PropsCheck::Extent,

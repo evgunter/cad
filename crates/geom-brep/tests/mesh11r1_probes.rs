@@ -106,7 +106,7 @@ fn r1_arcs_ending_past_a_pole_across_the_whole_band() {
         matches!(
             &indeterminate,
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(geom_brep::MeridianRead::Pole.key())
+                if cause.predicate == Some(geom_brep::MeridianRead::Pole.erased())
         ),
         "an indeterminate membership margin escalates under the pole's name: \
          {indeterminate:?}"
