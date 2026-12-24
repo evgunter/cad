@@ -603,7 +603,7 @@ pub enum MergeCoplanarError {
     },
     /// Two faces either side of a shared edge lie on splines, and neither
     /// their nets nor their points decide whether one record holds both
-    /// ([`crate::boolean::PairVerdict::NetsUndecided`]): one surface on two
+    /// ([`geom_brep::one_net::NetsUndecided`]): one surface on two
     /// nets that the kernel does not compare yet reads so. Nets that a band
     /// alone leaves open are [`MergeCoplanarError::Escalated`] with
     /// [`MergeDecision::NeighbourCoincidence`]. Refused under both failure
