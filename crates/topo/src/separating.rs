@@ -41,18 +41,23 @@ use crate::entity::{EdgeKey, FaceKey};
 use crate::live::BoundaryMember;
 use crate::validate::decide;
 
-/// K name: the offset between two items' anchors (metres), before it
-/// is read as a unit axis.
-pub(crate) const PAIR_AXIS: &str = "bool_pair_axis";
-
-/// K name: a planar face's normal, a pure number levered by the face's
-/// extent from below ([`planar_axis`], [`UnitVec3::levered`]), before it
-/// is read as a unit axis.
-pub(crate) const PAIR_NORMAL: &str = "bool_pair_normal";
-
-/// K name: two reaches' gap along a candidate direction, less both
-/// items' pads (metres).
-pub(crate) const PAIR_GAP: &str = "bool_pair_gap";
+geom_core::decisions! {
+    /// Whether a direction holds two items apart.
+    pub enum SeparatingRead {
+        /// The two anchors stand apart.
+        Axis,
+        /// A face's normal has a length.
+        Normal,
+        /// The two stand apart along the direction.
+        Gap,
+        /// Two candidate axes are one direction.
+        ///
+        /// How far two candidate axes part two points of the faces they
+        /// were read off (metres): the sine between them at those faces'
+        /// reach.
+        SameAxis,
+    }
+}
 
 /// One item a reach is read for: a face, an edge (the sweep's piercing
 /// side), or a full circle or ball no body holds (the extent scan's
@@ -98,10 +103,6 @@ impl<T: Real> Circle<T> {
         Cover::arc(&self.frame, (self.radius, self.radius), CoverSpan::Whole)
     }
 }
-
-/// K name: how far two candidate axes part two points of the faces they
-/// were read off (metres): the sine between them at those faces' reach.
-const PAIR_SAME_AXIS: &str = "bool_pair_same_axis";
 
 /// **The candidate axes `faces` give**: each planar face's outward
 /// normal ([`planar_axis`]), one axis per direction. One the band cannot
@@ -151,7 +152,7 @@ pub(crate) fn face_axes<'b, T: Decide + 'b>(
     let one_direction = |n: UnitVec3<T>, k: UnitVec3<T>| {
         let parted = Margin::levered(n.get().cross(k.get()).norm(), lever);
         matches!(
-            check_unlogged(PAIR_SAME_AXIS, parted.value(), band, "F61"),
+            check_unlogged(SeparatingRead::SameAxis, parted.value(), band, "F61"),
             Ok(Sign::Zero)
         )
     };
@@ -206,7 +207,7 @@ pub(crate) fn planar_axis<T: Decide>(
     let n = crate::face_normal::face_outward_normal(body, face)?;
     // cover-reader: refuses — the face's boundary edges' extents from below lever whether its normal has a length, decided positive: a shorter arm only refuses a normal, never admits one the face's full extent would not
     let arm = crate::cover::face_extent_below(body, face)?;
-    UnitVec3::levered(n.vec(), PAIR_NORMAL, band, arm).ok()
+    UnitVec3::levered(n.vec(), SeparatingRead::Normal, band, arm).ok()
 }
 
 /// **One operand pair's candidate axes** ([`face_axes`] over every face
@@ -285,7 +286,7 @@ pub(crate) fn apart_by<T: Decide>(
     face_cover: &FaceCoverAlong<'_, T>,
 ) -> bool {
     let between = match (anchor(x, xi), anchor(y, yi)) {
-        (Some(p), Some(q)) => UnitVec3::new(q - p, PAIR_AXIS, band).ok(),
+        (Some(p), Some(q)) => UnitVec3::new(q - p, SeparatingRead::Axis, band).ok(),
         _ => None,
     };
     // cover-reader: refuses — the narrow phase's axes between two anchors, read on each face's cover: a looser cover closes a gap that parts the pair
@@ -318,7 +319,10 @@ fn apart_along<T: Decide>(
     // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band, or a knob's
     //   override, held as f64: the band's sweep pad, a tolerance
     let gap = (yl - xh).max(xl - yh) - T::from_f64(2.0 * pad);
-    matches!(decide(PAIR_GAP, Margin::of(gap), band), Ok(Sign::Positive))
+    matches!(
+        decide(SeparatingRead::Gap, Margin::of(gap), band),
+        Ok(Sign::Positive)
+    )
 }
 
 /// The span of `items` along `dir`: the least and greatest support any
@@ -440,7 +444,7 @@ mod tests {
     /// A turn by `angle` about `axis`.
     fn turn<T: Decide>(axis: (f64, f64, f64), angle: T, band: Band) -> RigidMotion<T> {
         let axis = Vec3::new(axis.0, axis.1, axis.2).map(T::from_f64);
-        let axis = UnitVec3::new(axis, PAIR_AXIS, band).unwrap();
+        let axis = UnitVec3::new(axis, SeparatingRead::Axis, band).unwrap();
         RigidMotion::rotation(axis, angle).unwrap()
     }
 

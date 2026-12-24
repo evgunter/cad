@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{Dir, Reading, Sign, metric};
+use crate::link::LinkRead;
 use geom_brep::LeverBounds;
 use geom_core::test_support::fixture_lever;
 use geom_core::{Band, UnitVec3, Vec3};
@@ -72,7 +73,7 @@ fn a_directions_side_is_agreed_at_both_bounds_of_its_arm() {
     let rd = Reading::plain(band());
     let side = |t: f64| {
         Dir::at(unit(1.0, 0.0, t), between(1.0, 2.0)).side(
-            (super::LINK_PLANE, super::LINK_PLANE_STRADDLE),
+            (LinkRead::Plane, LinkRead::PlaneStraddle),
             n,
             rd,
         )
@@ -110,18 +111,13 @@ fn a_turn_is_levered_at_the_lesser_of_its_two_arms() {
         LeverBounds::Exact(fixture_lever(1.0)),
     );
     assert_eq!(
-        long.turn(
-            (super::LINK_PLANE, super::LINK_PLANE_STRADDLE),
-            m,
-            short,
-            rd
-        )
-        .ok(),
+        long.turn((LinkRead::Plane, LinkRead::PlaneStraddle), m, short, rd)
+            .ok(),
         Some(Sign::Zero)
     );
     assert_eq!(
         short
-            .turn((super::LINK_PLANE, super::LINK_PLANE_STRADDLE), m, long, rd)
+            .turn((LinkRead::Plane, LinkRead::PlaneStraddle), m, long, rd)
             .ok(),
         Some(Sign::Zero)
     );

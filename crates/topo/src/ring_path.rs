@@ -33,7 +33,7 @@
 //! a meridian, a parallel or a spiric oval, whose plane's other loop is
 //! the meridian across the axis, the parallel across the tube or the
 //! oval across the axis's trace. The split
-//! is decided at the crossing, **`split_ring_path_torus_loop`**, as the
+//! is decided at the crossing, **`RingPathRead::TorusLoop`**, as the
 //! boolean join's section loops are told apart.
 //!
 //! The tube's top and bottom circles (the parallels of radius `R`) are
@@ -90,11 +90,73 @@
 //! another.
 
 use geom::Conic;
+use geom_core::decision::Escalation;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Lever, Margin, Point3, Real, Sign, Vec3};
 use geom_core::{UnitVec3, UnitVec3Error};
+pub use spline_wall::SplineWallPathRead;
 
 use crate::validate::decide;
+
+geom_core::decisions! {
+    /// Where a ring closed across a face runs, and what it crosses.
+    pub enum RingPathRead {
+        /// A path stands off a cone's apex.
+        OffApex,
+        /// A path has a length.
+        Span,
+        /// Two ends are on one nappe.
+        Nappe,
+        /// A path stands off a torus's core.
+        OffCore,
+        /// A path rises along the axis.
+        Rise,
+        /// A path turns about the axis.
+        Turn,
+        /// A parallel starts off the seam.
+        ParallelSeam,
+        /// A crossing leans across the path.
+        Lean,
+        /// Which of a torus section's loops a point is on.
+        TorusLoop,
+        /// A circle is a meridian of the torus.
+        TorusMeridian,
+        /// A circle is a parallel of the torus.
+        TorusParallel,
+        /// Which side of the core a parallel is on.
+        TorusParallelSide,
+        /// A parallel is the torus's crest.
+        TorusCrest,
+        /// A path grazes a crest.
+        CrestGraze,
+        /// A meridian names a radial.
+        CrestRadial,
+        /// Which side of a crest a path is on.
+        CrestSide,
+        /// A straight edge crosses the path.
+        LineAcross,
+        /// Which side of the path's plane an end is on.
+        SegmentSide,
+        /// An end on the plane has a lead off it.
+        LeadPoint,
+        /// Two rulings stand apart.
+        RulingsApart,
+        /// Two rulings are not one.
+        RulingsDistinct,
+        /// A spline piece has a length.
+        SplinePiece,
+        /// A spline piece crosses the path.
+        SplineAcross,
+        /// A crossing is within the edge's span.
+        InSpan,
+        /// A segment stands off the path.
+        SegmentApart,
+        /// An edge is on the path's circle.
+        SameCircle,
+        /// An edge in the path's plane stands off it.
+        CoplanarApart,
+    }
+}
 
 /// The surface a path runs on: the kinds the ring lane reads without a
 /// chart.
@@ -206,17 +268,19 @@ impl<T: Decide> Quadric<T> {
     }
 
     /// Whether `p` is decided off a cone's apex or a torus's axis (its
-    /// distance from the axis, **`split_ring_path_off_apex`**, charged
+    /// distance from the axis, **`RingPathRead::OffApex`**, charged
     /// the two points' [`resolution`]): always on a cylinder and a
     /// sphere.
     pub(crate) fn off_apex(&self, p: Point3<T>, band: Band) -> Result<bool, Indeterminate> {
         match *self {
             Self::Cylinder { .. } | Self::Sphere { .. } => Ok(true),
             Self::Cone { axis, .. } | Self::Torus { axis, .. } => Ok(decide(
-                "split_ring_path_off_apex",
+                RingPathRead::OffApex,
                 Margin::of(charge(axis.distance(p), resolution(&[axis.origin, p]))),
                 band,
-            )? == Sign::Positive),
+            )
+            .map_err(Escalation::erased)?
+                == Sign::Positive),
         }
     }
 
@@ -228,15 +292,15 @@ impl<T: Decide> Quadric<T> {
     /// - A cylinder's are its two ruled paths ([`Self::ruled_paths`]).
     /// - A sphere's is the short great-circle arc, which exists when the
     ///   ends are decided neither equal nor antipodal
-    ///   (**`split_ring_path_span`**: the sine between them, levered at
+    ///   (**`RingPathRead::Span`**: the sine between them, levered at
     ///   the radius).
     /// - A cone's are its two ruled paths ([`Self::ruled_paths`]), on the
     ///   ends' one nappe (each end's height along the axis decided
-    ///   nonzero and of one sign, **`split_ring_path_nappe`**) and off
+    ///   nonzero and of one sign, **`RingPathRead::Nappe`**) and off
     ///   the apex. The arrival across the closing arc's section is
     ///   transversal on one of them wherever it is on either.
     /// - A torus's are two, from ends decided off the axis and off the
-    ///   core circle (**`split_ring_path_off_core`**: the distance from
+    ///   core circle (**`RingPathRead::OffCore`**: the distance from
     ///   it). Each first moves `from` along its tube radius onto the
     ///   tube through `to` (a segment, as short as the ends' offsets off
     ///   the carrier), then runs round that tube's meridian through the
@@ -266,10 +330,12 @@ impl<T: Decide> Quadric<T> {
                 let m = a.cross(b);
                 let (axis, sine) = m.direction_and_length();
                 if decide(
-                    "split_ring_path_span",
+                    RingPathRead::Span,
                     Margin::levered(charge(sine, slack / radius), arm),
                     band,
-                )? != Sign::Positive
+                )
+                .map_err(Escalation::erased)?
+                    != Sign::Positive
                 {
                     return Ok(Vec::new());
                 }
@@ -290,13 +356,13 @@ impl<T: Decide> Quadric<T> {
                 let slack = resolution(&[from, to, axis.origin]);
                 let nappe = |p| {
                     decide(
-                        "split_ring_path_nappe",
+                        RingPathRead::Nappe,
                         Margin::of(charge(axis.param(p), slack)),
                         band,
                     )
                 };
-                let side = nappe(from)?;
-                if side == Sign::Zero || nappe(to)? != side {
+                let side = nappe(from).map_err(Escalation::erased)?;
+                if side == Sign::Zero || nappe(to).map_err(Escalation::erased)? != side {
                     return Ok(Vec::new());
                 }
                 self.ruled_paths(axis, (from, to), slack, band)
@@ -318,11 +384,10 @@ impl<T: Decide> Quadric<T> {
                 let (off_f, off_t) = ((from - kf).norm(), (to - kt).norm());
                 let slack = resolution(&[from, to, centre]);
                 for off in [off_f, off_t] {
-                    if decide(
-                        "split_ring_path_off_core",
-                        Margin::of(charge(off, slack)),
-                        band,
-                    )? != Sign::Positive
+                    // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
+                    if decide(RingPathRead::OffCore, Margin::of(charge(off, slack)), band)
+                        .map_err(Escalation::erased)?
+                        != Sign::Positive
                     {
                         return Ok(Vec::new());
                     }
@@ -389,10 +454,10 @@ impl<T: Decide> Quadric<T> {
     ///
     /// - along `from`'s ruling to `to`'s height and round that parallel,
     ///   arriving along the parallel, where the parallel's arc is decided
-    ///   of some length (**`split_ring_path_turn`**: the arc's length);
+    ///   of some length (**`RingPathRead::Turn`**: the arc's length);
     /// - round `from`'s parallel to `to`'s ruling and along it, arriving
     ///   along the ruling, where the length along `to`'s ruling from the
-    ///   turn to `to` is decided nonzero (**`split_ring_path_rise`**:
+    ///   turn to `to` is decided nonzero (**`RingPathRead::Rise`**:
     ///   the height difference on a cylinder, the slant difference on a
     ///   cone).
     ///
@@ -442,20 +507,18 @@ impl<T: Decide> Quadric<T> {
             }
             _ => Piece::Ruling { from: a, to: b },
         };
-        let rise = decide(
-            "split_ring_path_rise",
-            Margin::of(charge(rise, slack)),
-            band,
-        )?;
+        let rise = decide(RingPathRead::Rise, Margin::of(charge(rise, slack)), band)
+            .map_err(Escalation::erased)?;
         let round_at_to = parallel((base + axis.get() * ht, axis.get()), rt, (turned, to), band)?;
         let turn = decide(
-            "split_ring_path_turn",
+            RingPathRead::Turn,
             Margin::of(charge(
                 (round_at_to.span.1 - round_at_to.span.0) * rt,
                 slack,
             )),
             band,
-        )?;
+        )
+        .map_err(Escalation::erased)?;
         let mut paths = Vec::with_capacity(2);
         if turn != Sign::Zero {
             paths.push(Path {
@@ -544,7 +607,7 @@ impl<T: Real> Path<T> {
 
 /// **A great circle's frame** on the axis `axis`, the direction of
 /// `a × b`, whose sine the path decided positive, levered over the arc
-/// (`split_ring_path_span`), and `a`, one end's direction from the
+/// (`RingPathRead::Span`), and `a`, one end's direction from the
 /// centre: the frame they state about the axis held as the unit it was
 /// squared to ([`geom_core::UnitVec3::held`],
 /// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
@@ -563,7 +626,7 @@ fn great_circle<T: Real>(centre: Point3<T>, axis: Vec3<T>, a: Vec3<T>) -> geom::
 /// way round: a parallel, or a torus's meridian.
 ///
 /// Its seam is `from`'s direction from the centre, decided
-/// (**`split_ring_path_parallel_seam`**, [`decided_direction`]): a
+/// (**`RingPathRead::ParallelSeam`**, [`decided_direction`]): a
 /// `from` on the centre, a parallel of no radius or a path through a
 /// point on the axis, names no seam and is no path
 /// ([`PathRefusal::Frame`]). The axis is the caller's: the axis itself,
@@ -580,10 +643,9 @@ fn parallel<T: Decide>(
     (from, to): (Point3<T>, Point3<T>),
     band: Band,
 ) -> Result<CircleArc<T>, PathRefusal> {
-    const SITE: &str = "split_ring_path_parallel_seam";
-    let u = decided_direction(from - centre, SITE, band)?.get();
+    let u = decided_direction(from - centre, RingPathRead::ParallelSeam, band)?.get();
     let radius = geom_core::Size::new(radius).map_err(|refusal| PathRefusal::Frame {
-        site: SITE,
+        site: RingPathRead::ParallelSeam.erased(),
         cause: match refusal {
             geom_core::SizeRefusal::Zero { .. } | geom_core::SizeRefusal::Negative { .. } => {
                 UnitVec3Error::Degenerate
@@ -683,7 +745,7 @@ pub(crate) enum PathRefusal {
     /// zero length, a non-finite one, or one that underflowed).
     Frame {
         /// The decision that read the direction.
-        site: &'static str,
+        site: geom_core::Predicate,
         /// Why it names none.
         cause: UnitVec3Error,
     },
@@ -717,14 +779,17 @@ impl PathRefusal {
 /// the path's in-band reading; a decided zero, a non-finite length or an
 /// underflow is a piece with no frame ([`PathRefusal::Frame`]), never an
 /// in-band reading.
-fn decided_direction<T: Decide>(
+fn decided_direction<N: geom_core::decision::Names, T: Decide>(
     v: Vec3<T>,
-    site: &'static str,
+    site: N,
     band: Band,
 ) -> Result<UnitVec3<T>, PathRefusal> {
     UnitVec3::new(v, site, band).map_err(|cause| match cause {
         UnitVec3Error::Escalated(diag) => PathRefusal::Band(diag),
-        cause => PathRefusal::Frame { site, cause },
+        cause => PathRefusal::Frame {
+            site: site.predicate(),
+            cause,
+        },
     })
 }
 
@@ -761,7 +826,7 @@ pub(crate) enum CarrierPath<T: Real> {
 
 impl<T: Decide> CarrierPath<T> {
     /// **Which side of a chord the path arrives from**
-    /// (**`split_ring_path_lean`**): the cosine between the path's
+    /// (**`RingPathRead::Lean`**): the cosine between the path's
     /// arrival and the chord's left normal where it arrives, `N × t` (`N`
     /// the outward normal there of a face of sense `sense`, and `t` the
     /// chord's direction of travel `travel`). Positive where the path
@@ -787,10 +852,11 @@ impl<T: Decide> CarrierPath<T> {
             band: Band,
         ) -> Result<Sign, Indeterminate> {
             decide(
-                "split_ring_path_lean",
+                RingPathRead::Lean,
                 Margin::levered(-arrival.dot(left) / left.norm(), lever),
                 band,
             )
+            .map_err(Escalation::erased)
         }
         match self {
             Self::Quadric(quadric, path, to) => read(
@@ -1355,15 +1421,16 @@ pub(crate) struct ArcLoop<T: Real> {
 }
 
 impl<T: Decide> ArcLoop<T> {
-    /// **`split_ring_path_torus_loop`** at `p`: positive on the arc's
+    /// **`RingPathRead::TorusLoop`** at `p`: positive on the arc's
     /// own loop, the margin charged `slack` ([`charge`]).
     fn read(&self, p: Point3<T>, slack: T, band: Band) -> Result<Sign, Indeterminate> {
         let m = self.split.margin(p);
         decide(
-            "split_ring_path_torus_loop",
+            RingPathRead::TorusLoop,
             Margin::of(charge(if self.positive { m } else { -m }, slack)),
             band,
         )
+        .map_err(Escalation::erased)
     }
 }
 
@@ -1411,14 +1478,14 @@ impl<T: Decide> Quadric<T> {
     /// other circle (no plane section of a torus outside the touching
     /// poses is another circle) and on a sphere or a cone. The circle's
     /// axis is decided square to the torus's
-    /// (**`split_ring_torus_meridian`**: `n̂·â`, levered at the circle's
-    /// radius) or along it (**`split_ring_torus_parallel`**:
+    /// (**`RingPathRead::TorusMeridian`**: `n̂·â`, levered at the circle's
+    /// radius) or along it (**`RingPathRead::TorusParallel`**:
     /// `‖n̂ × â‖`, levered at the radius), and a parallel's side, its
-    /// radius less `R` (**`split_ring_torus_parallel_side`**). A parallel
+    /// radius less `R` (**`RingPathRead::TorusParallelSide`**). A parallel
     /// of radius `R` in that band is the tube's top or bottom circle,
     /// whose plane touches the torus: its arc is a
     /// [`LoopArc::Crest`], told apart from the other by its centre's
-    /// height (**`split_ring_torus_crest`**). None is charged a
+    /// height (**`RingPathRead::TorusCrest`**). None is charged a
     /// coordinate resolution: a section lane mints a circle's axis and
     /// radius from the plane's and the torus's stored directions and
     /// radii, never from a difference of far points
@@ -1463,10 +1530,12 @@ impl<T: Decide> Quadric<T> {
             })
         };
         if decide(
-            "split_ring_torus_meridian",
+            RingPathRead::TorusMeridian,
             Margin::levered(n.dot(axis.get()), arm),
             band,
-        )? == Sign::Zero
+        )
+        .map_err(Escalation::erased)?
+            == Sign::Zero
         {
             let w = geom::Line {
                 origin: centre,
@@ -1482,29 +1551,35 @@ impl<T: Decide> Quadric<T> {
             })));
         }
         if decide(
-            "split_ring_torus_parallel",
+            RingPathRead::TorusParallel,
             Margin::levered(n.cross(axis.get()).norm(), arm),
             band,
-        )? != Sign::Zero
+        )
+        .map_err(Escalation::erased)?
+            != Sign::Zero
         {
             return Ok(None);
         }
         let positive = match decide(
-            "split_ring_torus_parallel_side",
+            RingPathRead::TorusParallelSide,
             Margin::of(radius - major),
             band,
-        )? {
+        )
+        .map_err(Escalation::erased)?
+        {
             Sign::Positive => true,
             Sign::Negative => false,
             Sign::Zero => {
                 // The tube's top or bottom circle: its side of the
-                // equator plane (**`split_ring_torus_crest`**, the
+                // equator plane (**`RingPathRead::TorusCrest`**, the
                 // centre's height, `±r` on the torus).
                 let top = match decide(
-                    "split_ring_torus_crest",
+                    RingPathRead::TorusCrest,
                     Margin::of((k - centre).dot(axis.get())),
                     band,
-                )? {
+                )
+                .map_err(Escalation::erased)?
+                {
                     Sign::Positive => true,
                     Sign::Negative => false,
                     Sign::Zero => return Ok(None),
@@ -1559,7 +1634,7 @@ impl<T: Decide> Quadric<T> {
 ///   meridian or parallel through a point of an arc's carrier, or of its
 ///   plane's other loop, runs so.
 /// - A segment meets a conic's or an oval's plane where its ends'
-///   offsets from it (**`split_ring_path_segment_side`**) differ in
+///   offsets from it (**`RingPathRead::SegmentSide`**) differ in
 ///   sign. A segment decided apart from a conic arc
 ///   ([`segment_misses`]) meets it nowhere, as a torus path's lead from
 ///   a point on an arc's plane is. One with an end on the plane and the
@@ -1568,19 +1643,19 @@ impl<T: Decide> Quadric<T> {
 ///   band, so it is passed over where the arc reads it out of span (a
 ///   path from a ring vertex on an arc's plane, off the arc) and says
 ///   nothing otherwise. One with both ends on the plane says nothing
-///   unless its length is in the band (**`split_ring_path_lead_point`**:
+///   unless its length is in the band (**`RingPathRead::LeadPoint`**:
 ///   a lead from a point already on its tube) and that point is decided
 ///   off the arc (on the plane's other loop, or out of the arc's span).
 /// - A ruling meets a circle piece's plane once (it is decided across
-///   it, **`split_ring_path_line_across`**: the cosine between the
+///   it, **`RingPathRead::LineAcross`**: the cosine between the
 ///   plane's normal and the ruling, levered at the piece's radius), and
 ///   another ruling nowhere off the apex (the two are decided apart,
-///   **`split_ring_path_rulings_apart`**: the sine between them,
+///   **`RingPathRead::RulingsApart`**: the sine between them,
 ///   levered at the segment's distance from the apex, and charged each
 ///   direction's rounding: the resolution over that distance and over
 ///   the arc's length).
 /// - On a torus, a meeting point counts only on the arc's own loop of
-///   its plane ([`ArcLoop`], **`split_ring_path_torus_loop`**).
+///   its plane ([`ArcLoop`], **`RingPathRead::TorusLoop`**).
 /// - Every reading above is charged the path's resolution
 ///   ([`path_resolution`], [`charge`]): the spread of its pieces' stored
 ///   terms and the arcs' stored centres, origins or ends, and a conic
@@ -1588,14 +1663,14 @@ impl<T: Decide> Quadric<T> {
 ///   read between two directions, and two readings whose zero only hands
 ///   the case to charged readings, so that a charge would only widen it:
 ///   the lead's length, and [`misses_in_plane`]'s
-///   **`split_ring_path_same_circle`**, whose zero hands the arcs' ends
+///   **`RingPathRead::SameCircle`**, whose zero hands the arcs' ends
 ///   to the in-span readings. Where a stored term lies far from the
 ///   arc it serves (a section's centre far along its plane), points
 ///   that should lie on one plane or one circle are stored further apart
 ///   than the band, and a margin inside their rounding stands down
 ///   rather than decide.
 /// - Each meeting point counts when it lies strictly inside the piece's
-///   span and the arc's (**`split_ring_path_in_span`**: the distance
+///   span and the arc's (**`RingPathRead::InSpan`**: the distance
 ///   along the piece or the arc to a span end — a parameter levered at a
 ///   circle's radius, a conic's minor semi-axis or an oval's tube radius
 ///   (each the least speed of its parameter), or a line's length —
@@ -1619,9 +1694,9 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
     // one decided out of span passes the crossing over whatever the
     // others read.
     // Every in-span reading takes its carrier, whose period it reads
-    // ([`span_readings`]).
+    // ([`span_reading`]).
     let in_span = |carrier: &geom::Curve3<T>, t: T, span: (T, T), arm: T| {
-        span_readings(carrier, t, span, arm, slack, band)
+        span_reading(carrier, t, span, arm, slack, band)
     };
     let inside = Ok(Sign::Positive);
     // A crossing of a torus arc's plane on the plane's other loop is no
@@ -1651,7 +1726,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
         arrives_on,
         |piece, arc, arrival| -> Result<Option<bool>, PathRefusal> {
             let mut flip = false;
-            let mut readings: Vec<[Result<Sign, Indeterminate>; 5]> = Vec::with_capacity(2);
+            let mut readings: Vec<[Result<Sign, Indeterminate>; 3]> = Vec::with_capacity(2);
             match (piece.clone(), arc.clone()) {
                 (Piece::Arc(p) | Piece::Meridian(p), LoopArc::Conic(_) | LoopArc::Oval(_)) => {
                     let sec = section(arc);
@@ -1690,21 +1765,20 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     };
                     for (m, slope) in roots {
                         let t = m.t();
-                        let [p0, p1] = m.readings();
-                        let [a0, a1] = in_span(
+                        let on_arc = in_span(
                             &carrier(arc),
                             param(arc, p.at(t)),
                             sec.span,
                             sec.speed * slope,
                         );
-                        readings.push([p0, p1, a0, a1, on_own(sec.own, p.at(t))]);
+                        readings.push([m.reading(), on_arc, on_own(sec.own, p.at(t))]);
                     }
                 }
                 // A crest is a torus's, whose paths' arcs are parallels
                 // (`Piece::Arc`) and meridians. A parallel keeps its
                 // distance from the axis, so it meets the cylinder
                 // `ρ = R` nowhere unless it runs along it
-                // (**`split_ring_path_crest_graze`**: its radius less `R`).
+                // (**`RingPathRead::CrestGraze`**: its radius less `R`).
                 (
                     Piece::Arc(p),
                     LoopArc::Crest {
@@ -1712,9 +1786,11 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     },
                 ) => {
                     if decide_m(
-                        "split_ring_path_crest_graze",
+                        RingPathRead::CrestGraze,
                         Margin::of(charge(p.circle.radius() - major, slack)),
-                    )? == Sign::Zero
+                    )
+                    .map_err(Escalation::erased)?
+                        == Sign::Zero
                     {
                         return Ok(None);
                     }
@@ -1733,13 +1809,13 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                         own,
                     },
                 ) => {
-                    // `ê`, decided (**`split_ring_path_crest_radial`**): a
+                    // `ê`, decided (**`RingPathRead::CrestRadial`**): a
                     // meridian centred on the core line names no radial,
                     // and is no path ([`PathRefusal::Frame`]).
                     let centre = p.circle.frame().origin();
                     let e = decided_direction(
                         geom::Line { origin: c, dir: a }.offset(centre),
-                        "split_ring_path_crest_radial",
+                        RingPathRead::CrestRadial,
                         band,
                     )?;
                     let PlaneMeet::Meets(roots) = plane_roots(
@@ -1760,20 +1836,19 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     for (m, slope) in roots {
                         let t = m.t();
                         let s = circle.param_in(p.at(t), span);
-                        let [p0, p1] = m.readings();
-                        let [a0, a1] = in_span(
+                        let on_arc = in_span(
                             &geom::Curve3::Circle(circle),
                             s,
                             span,
                             circle.radius() * slope,
                         );
-                        readings.push([p0, p1, a0, a1, own.read(p.at(t), slack, band)]);
+                        readings.push([m.reading(), on_arc, own.read(p.at(t), slack, band)]);
                     }
                 }
                 // The torus's one segment is the lead along a tube radius,
                 // in a meridian half-plane, where `ρ − R` is a multiple of
                 // its offset from the core point at its start, so it keeps
-                // its sign (**`split_ring_path_crest_side`**). A segment
+                // its sign (**`RingPathRead::CrestSide`**). A segment
                 // whose ends are decided across the cylinder is no lead,
                 // and says nothing.
                 (
@@ -1790,7 +1865,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                         |p: Point3<T>| geom::Line { origin: c, dir: a }.distance(p) - major;
                     let side = |p| {
                         decide_m(
-                            "split_ring_path_crest_side",
+                            RingPathRead::CrestSide,
                             Margin::of(charge(rho_less(p), slack)),
                         )
                     };
@@ -1800,7 +1875,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     if [s0, s1].contains(&Ok(Sign::Zero)) {
                         return Ok(None);
                     }
-                    if s0? != s1? {
+                    if s0.map_err(Escalation::erased)? != s1.map_err(Escalation::erased)? {
                         return Ok(None);
                     }
                 }
@@ -1813,9 +1888,11 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                 ) => {
                     let across = p.circle.axis().dot(dir.get());
                     if decide_m(
-                        "split_ring_path_line_across",
+                        RingPathRead::LineAcross,
                         Margin::levered(across, geom_brep::circle_curvature_arm(&p.circle)),
-                    )? == Sign::Zero
+                    )
+                    .map_err(Escalation::erased)?
+                        == Sign::Zero
                     {
                         return Ok(None);
                     }
@@ -1827,10 +1904,9 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     // The plane moved by δ moves the root by δ over the
                     // slope the ruling crosses it at, `|m̂·d̂|`.
                     let slope = across.abs();
-                    let [p0, p1] = in_span(&p.carrier(), t, p.span, p.circle.radius() * slope);
+                    let on_piece = in_span(&p.carrier(), t, p.span, p.circle.radius() * slope);
                     let ruling = geom::Curve3::Line(geom::Line { origin, dir });
-                    let [a0, a1] = in_span(&ruling, s, span, slope);
-                    readings.push([p0, p1, a0, a1, inside]);
+                    readings.push([on_piece, in_span(&ruling, s, span, slope), inside]);
                 }
                 (
                     Piece::Segment { from, to, .. } | Piece::Ruling { from, to },
@@ -1843,7 +1919,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     let offset = |x: Point3<T>| sec.plane.height(x);
                     let (d0, d1) = (offset(from), offset(to));
                     let side =
-                        |d| decide_m("split_ring_path_segment_side", Margin::of(charge(d, slack)));
+                        |d| decide_m(RingPathRead::SegmentSide, Margin::of(charge(d, slack)));
                     let (s0, s1) = (side(d0), side(d1));
                     // A segment decided apart from a conic arc meets it
                     // nowhere. One along the plane says nothing unless its
@@ -1863,19 +1939,24 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     {
                         return Ok(Some(flip));
                     }
-                    let (s0, s1) = (s0?, s1?);
+                    let (s0, s1) = (
+                        s0.map_err(Escalation::erased)?,
+                        s1.map_err(Escalation::erased)?,
+                    );
                     if s0 == Sign::Zero && s1 == Sign::Zero {
                         // question-mark: premise — the lead's length is read on an end already
                         // decided on the plane.
                         let point =
-                            decide_m("split_ring_path_lead_point", Margin::of((to - from).norm()))?
+                            decide_m(RingPathRead::LeadPoint, Margin::of((to - from).norm()))
+                                .map_err(Escalation::erased)?
                                 == Sign::Zero;
                         if !point {
                             return Ok(None);
                         }
-                        let [a0, a1] =
-                            in_span(&carrier(arc), param(arc, from), sec.span, sec.speed);
-                        let reading = [a0, a1, on_own(sec.own, from)];
+                        let reading = [
+                            in_span(&carrier(arc), param(arc, from), sec.span, sec.speed),
+                            on_own(sec.own, from),
+                        ];
                         if reading.contains(&Ok(Sign::Negative)) {
                             return Ok(Some(flip));
                         }
@@ -1891,8 +1972,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     // The plane moved by δ moves the root by δ over the
                     // slope the segment crosses it at, `|n̂·d̂|`.
                     let slope = ((d0 - d1) / (to - from).norm()).abs();
-                    let [a0, a1] =
-                        in_span(&carrier(arc), param(arc, x), sec.span, sec.speed * slope);
+                    let on_arc = in_span(&carrier(arc), param(arc, x), sec.span, sec.speed * slope);
                     // With one end on the plane and the other decided off
                     // it, the segment meets the plane once, at that end:
                     // the crossing's place on the segment is in the zero
@@ -1904,7 +1984,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     } else {
                         inside
                     };
-                    readings.push([on_end, inside, a0, a1, on_own(sec.own, x)]);
+                    readings.push([on_end, on_arc, on_own(sec.own, x)]);
                 }
                 (
                     Piece::Segment { ruling, lever, .. },
@@ -1921,16 +2001,18 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     // the arc's over its length.
                     let rounding = slack / lever.length() + slack / (span.1 - span.0);
                     if decide_m(
-                        "split_ring_path_rulings_apart",
+                        RingPathRead::RulingsApart,
                         Margin::levered(charge(ruling.cross(dir.get()).norm(), rounding), lever),
-                    )? != Sign::Positive
+                    )
+                    .map_err(Escalation::erased)?
+                        != Sign::Positive
                     {
                         return Ok(None);
                     }
                 }
                 // Two rulings of a cylinder are parallel, and meet nowhere
                 // where they are decided apart
-                // (**`split_ring_path_rulings_distinct`**: the distance
+                // (**`RingPathRead::RulingsDistinct`**: the distance
                 // between their lines, charged `slack`).
                 (
                     Piece::Ruling { from, .. },
@@ -1944,9 +2026,11 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     }
                     let gap = geom::Line { origin, dir }.distance(from);
                     if decide_m(
-                        "split_ring_path_rulings_distinct",
+                        RingPathRead::RulingsDistinct,
                         Margin::of(charge(gap, slack)),
-                    )? != Sign::Positive
+                    )
+                    .map_err(Escalation::erased)?
+                        != Sign::Positive
                     {
                         return Ok(None);
                     }
@@ -2078,7 +2162,7 @@ impl<T: Decide> Piece<T> {
 /// on it ([`SplineArc`]):
 /// every meeting it finds lies inside both spans and is a crossing, the
 /// sine between the two curves' directions there decided past the band
-/// (**`split_ring_path_spline_across`**, levered at the piece's reach
+/// (**`RingPathRead::SplineAcross`**, levered at the piece's reach
 /// from the meeting, from below, whatever the piece's kind, and charged
 /// `slack`). The arrival on the closing
 /// chord, at the end of the path's last piece, is no crossing before it
@@ -2104,8 +2188,8 @@ fn spline_crossings<T: geom::StoresFoot>(
     // A piece of no length (a path's first, from an end already on the
     // turn's height, parallel or iso curve) crosses nothing: the next
     // piece starts at its point and reads a meeting there as its own
-    // start (**`split_ring_path_spline_piece`**, its length).
-    if decide("split_ring_path_spline_piece", extent, band)? == Sign::Zero {
+    // start (**`RingPathRead::SplinePiece`**, its length).
+    if decide(RingPathRead::SplinePiece, extent, band).map_err(Escalation::erased)? == Sign::Zero {
         return Ok(Some(0));
     }
     let on_piece = Span::new(&curve, params);
@@ -2141,10 +2225,12 @@ fn spline_crossings<T: geom::StoresFoot>(
         )
         .below();
         if decide(
-            "split_ring_path_spline_across",
+            RingPathRead::SplineAcross,
             Margin::levered(charge(sine, slack / length.length()), length),
             band,
-        )? != Sign::Positive
+        )
+        .map_err(Escalation::erased)?
+            != Sign::Positive
         {
             return Ok(None);
         }
@@ -2199,11 +2285,10 @@ impl<T: Decide> ConicArc<T> {
     }
 }
 
-/// **Whether `t` lies inside `span`**, read at each end
-/// (**`split_ring_path_in_span`**: the parameter's distance from the
-/// end, metered at the rate `arm`, charged `slack` metres: `slack / arm`
-/// in the parameter, [`charge`]), each reading kept whole, escalations
-/// included.
+/// **Whether `t` lies inside `span`** (**`RingPathRead::InSpan`**: the
+/// parameter's distance inside it, from its nearer end, metered at the
+/// rate `arm`, charged `slack` metres: `slack / arm` in the parameter,
+/// [`charge`]), negative past it.
 ///
 /// **Its premise, which this door cannot check:** `t` and `span` are
 /// both a parameter of `carrier`, the curve whose span is read: a piece's
@@ -2212,37 +2297,44 @@ impl<T: Decide> ConicArc<T> {
 /// `t` off it. A ruling's carrier is formed from its line only to answer
 /// that it has no period.
 ///
-/// On a carrier with a period
-/// ([`geom::Curve3::period`]) each end's distance is also read on `t`'s
-/// copy a period away
-/// ([`Period::span_margins`](geom_core::period::Period::span_margins)):
-/// every periodic `t` read here is named about its span's middle
-/// (`plane_roots`, `CircleArc::param`, `Conic::param_in`, `Oval::param`),
-/// and a box across the middle's antipode is named whole on one copy, so
-/// on a near-full arc its other copy can reach into the span past the
-/// start (`span_turn_rows`). At `f64` the copy is no nearer. The period
-/// is the carrier's answer, never one built here. The meter stays this
-/// lane's own: a root's distance from an end is levered by the slope its
-/// piece crosses the other's plane at ([`path_parity`]).
-fn span_readings<T: Decide>(
+/// On a carrier with a period ([`geom::Curve3::period`]) the distance is
+/// read on `t`'s copy a period away too
+/// ([`Period::inside_by`](geom_core::period::Period::inside_by)): a box
+/// named whole on one copy can reach into a near-full arc's span on the
+/// other (`span_turn_rows`).
+///
+/// **One reading, and not one for each end.** Every periodic `t` read here
+/// is named about its span's middle (`plane_roots`, `CircleArc::param`,
+/// `Conic::param_in`, `Oval::param`). At the middle's antipode two copies
+/// are as near, a rounding takes one at `f64`, and the copy says which end
+/// `t` is past. The lesser distance is the same number on both. A naming on
+/// the turn from the start would move the tie to the start instead, where a
+/// path does meet an arc, and no chord is read before this.
+///
+/// On a span shorter than the escalation at `arm`, a `t` at one end has
+/// the other in the band's gap, and it reads zero, at an end. No reader
+/// flips a parity or reads a miss on a zero.
+///
+/// The period is the carrier's answer, never one built here. The meter
+/// stays this lane's own: a root's distance from an end is levered by the
+/// slope its piece crosses the other's plane at ([`path_parity`]).
+fn span_reading<T: Decide>(
     carrier: &geom::Curve3<T>,
     t: T,
-    (lo, hi): (T, T),
+    span: (T, T),
     arm: T,
     slack: T,
     band: Band,
-) -> [Result<Sign, Indeterminate>; 2] {
-    let read = |m: T| {
-        decide(
-            "split_ring_path_in_span",
-            Margin::metered(charge(m, slack / arm), InfSpeed::new(arm)),
-            band,
-        )
-    };
-    let (start, stop) = carrier
+) -> Result<Sign, Indeterminate> {
+    let inside = carrier
         .period()
-        .map_or((t - lo, hi - t), |p| p.span_margins(t, (lo, hi)));
-    [read(start), read(stop)]
+        .map_or((t - span.0).min(span.1 - t), |p| p.inside_by(t, span));
+    decide(
+        RingPathRead::InSpan,
+        Margin::metered(charge(inside, slack / arm), InfSpeed::new(arm)),
+        band,
+    )
+    .map_err(Escalation::erased)
 }
 
 /// **`m` shrunk toward zero by `slack`**, to zero inside it: a margin
@@ -2322,7 +2414,7 @@ fn path_resolution<T: Decide>(path: &Path<T>, arcs: &[LoopArc<T>]) -> T {
 
 /// **Whether the segment `from → to`, an end of which lies on
 /// `conic`'s plane, misses the arc**
-/// (**`split_ring_path_segment_apart`**): its midpoint is decided
+/// (**`RingPathRead::SegmentApart`**): its midpoint is decided
 /// farther from the arc ([`ConicArc::distance_floor`]) than half its
 /// length, within which every point of it lies of the midpoint,
 /// charged `slack` ([`charge`]).
@@ -2335,10 +2427,12 @@ fn segment_misses<T: Decide>(
     let half = (to - from).norm() * T::from_f64(0.5);
     let mid = from.mid(to);
     Ok(decide(
-        "split_ring_path_segment_apart",
+        RingPathRead::SegmentApart,
         Margin::of(charge(conic.distance_floor(mid) - half, slack)),
         band,
-    )? == Sign::Positive)
+    )
+    .map_err(Escalation::erased)?
+        == Sign::Positive)
 }
 
 /// **Whether the circle piece `p`, which [`plane_roots`] cannot cut
@@ -2346,20 +2440,20 @@ fn segment_misses<T: Decide>(
 /// as a path's meridian or parallel through a point of an arc's
 /// carrier, or of its plane's other loop, does. Either:
 /// - the two circles are decided apart
-///   (**`split_ring_path_coplanar_apart`**: the annulus about the
+///   (**`RingPathRead::CoplanarApart`**: the annulus about the
 ///   conic's centre between `min(a, b)` and `max(a, b)`, which holds
 ///   the conic, against the piece's circle, by the centres' distance).
 ///   A point on both would bound that distance by the triangle
 ///   inequality, so the reading holds whatever the planes: a parallel
 ///   against its plane's other loop on a torus, a meridian against the
 ///   one across the axis; or
-/// - they are one circle (**`split_ring_path_same_circle`**: the conics'
+/// - they are one circle (**`RingPathRead::SameCircle`**: the conics'
 ///   bound on how far a point of either lies from the other,
 ///   [`geom::Conic::pairing_gap`], a tilt out of one plane included, read
 ///   as computed, which reads exactly zero on two statements of one locus)
 ///   and the arcs are decided disjoint on it:
 ///   each end of either lies outside the other's span
-///   ([`span_readings`]). Two arcs of one circle overlap only where one
+///   ([`span_reading`]). Two arcs of one circle overlap only where one
 ///   holds an end of the other.
 ///
 /// `Ok(false)` where neither is decided. The apart and in-span readings
@@ -2375,18 +2469,14 @@ fn misses_in_plane<T: Decide>(
     }
     let conic = arc.conic();
     let differ = geom::Conic::pairing_gap(&p.circle, conic);
-    if decide("split_ring_path_same_circle", Margin::of(differ), band)? != Sign::Zero {
+    if decide(RingPathRead::SameCircle, Margin::of(differ), band).map_err(Escalation::erased)?
+        != Sign::Zero
+    {
         return Ok(false);
     }
-    // An end lies outside a span when either of its two readings is
-    // decided outside; an escalation counts only where neither is.
     let outside =
         |carrier: &geom::Curve3<T>, t: T, span: (T, T), arm: T| -> Result<bool, Indeterminate> {
-            let readings = span_readings(carrier, t, span, arm, slack, band);
-            if readings.contains(&Ok(Sign::Negative)) {
-                return Ok(true);
-            }
-            readings.iter().find_map(|r| r.err()).map_or(Ok(false), Err)
+            Ok(span_reading(carrier, t, span, arm, slack, band)? == Sign::Negative)
         };
     // Two overlapping arcs of one circle hold at least two ends inside
     // each other, so any three of the four readings decide the same.
@@ -2414,7 +2504,7 @@ fn misses_in_plane<T: Decide>(
 }
 
 /// **Whether the circle piece `p` and `arc`'s conic are decided apart**
-/// (**`split_ring_path_coplanar_apart`**): the annulus about the conic's
+/// (**`RingPathRead::CoplanarApart`**): the annulus about the conic's
 /// centre between its least and greatest radius, which holds the conic,
 /// against the piece's circle, by the centres' distance, charged `slack`
 /// ([`charge`]). A point on both would bound that distance by the
@@ -2438,10 +2528,12 @@ fn coplanar_apart<T: Decide>(
         .max(inner - p.circle.radius() - apart)
         .max(p.circle.radius() - outer - apart);
     Ok(decide(
-        "split_ring_path_coplanar_apart",
+        RingPathRead::CoplanarApart,
         Margin::of(charge(gap, slack)),
         band,
-    )? == Sign::Positive)
+    )
+    .map_err(Escalation::erased)?
+        == Sign::Positive)
 }
 
 /// **Where the circle piece `p` meets the plane of `plane`, with unit
@@ -2621,13 +2713,12 @@ impl<T: Copy> InSpan<T> {
         }
     }
 
-    /// The piece's own in-span readings: inside is past both ends, an end
-    /// on one.
-    fn readings(self) -> [Result<Sign, Indeterminate>; 2] {
-        match self {
-            Self::Inside(_) => [Ok(Sign::Positive), Ok(Sign::Positive)],
-            Self::End(_) => [Ok(Sign::Zero), Ok(Sign::Zero)],
-        }
+    /// The piece's own in-span reading ([`span_reading`]).
+    fn reading(self) -> Result<Sign, Indeterminate> {
+        Ok(match self {
+            Self::Inside(_) => Sign::Positive,
+            Self::End(_) => Sign::Zero,
+        })
     }
 }
 
@@ -3351,7 +3442,7 @@ mod tests {
     /// on the arc's own circle off its span, and is read apart from the
     /// arc ([`misses_in_plane`]); its lead starts on the plane, and
     /// is read apart by its distance from the arc
-    /// (**`split_ring_path_segment_apart`**). The far ends are the grid,
+    /// (**`RingPathRead::SegmentApart`**). The far ends are the grid,
     /// points inside the island and the other carrier points. A box's
     /// edge piercing a torus leaves a ring vertex on two such planes at
     /// once, and the one-face torus's outer loop (its wrap edges) lies on
@@ -3501,7 +3592,7 @@ mod tests {
 
     /// **A piece on a circle tilted out of the arc's plane is not read
     /// as on the arc's circle** (reviewer row, PR 9157;
-    /// **`split_ring_path_same_circle`**): one centre and one radius
+    /// **`RingPathRead::SameCircle`**): one centre and one radius
     /// `1e3`, the piece's plane turned `1e-6` rad about the seam, so the
     /// two circles stand `1e-3` m apart at their widest. The same-circle
     /// reading counts the tilt ([`geom::Conic::pairing_gap`]), and the
@@ -3600,7 +3691,7 @@ mod tests {
     /// about `(1.4, 1.4)` in its plane over `(−1.6, 4)` cross near
     /// `(−0.52, 0.85)`, and every end is read outside by at least
     /// 0.19 m. The span readings decide disjointness on one circle only
-    /// (**`split_ring_path_same_circle`**): red against the mutant "the
+    /// (**`RingPathRead::SameCircle`**): red against the mutant "the
     /// same-circle gate skipped". In three frames, at scales 1 and 1e3.
     #[test]
     fn crossing_arcs_of_two_circles_are_not_read_apart_by_their_ends() {
@@ -3863,7 +3954,9 @@ mod tests {
         for (fault, want) in [
             (MeetFault::Unsettled(Unsettled::Exhausted), "unread"),
             (
-                MeetFault::Unsettled(Unsettled::Meter { row: "probe" }),
+                MeetFault::Unsettled(Unsettled::Meter {
+                    row: geom_core::test_support::StandIn::Reading.erased(),
+                }),
                 "unread",
             ),
             (MeetFault::Unsupported { pose: "probe" }, "unread"),
@@ -4026,11 +4119,11 @@ mod tests {
         let diag = || Indeterminate {
             margin: geom_core::MarginDiag::value(0.5 * band().escalate()),
             band: band(),
-            predicate: Some("split_ring_path_spline_across"),
+            predicate: Some(RingPathRead::SplineAcross.erased()),
             terminal_sliver: false,
         };
         assert!(
-            matches!(meet_refused(MeetFault::Escalated(diag())), Err(d) if d.predicate == Some("split_ring_path_spline_across")),
+            matches!(meet_refused(MeetFault::Escalated(diag())), Err(d) if d.predicate == Some(RingPathRead::SplineAcross.erased())),
             "an escalation of the reader escalates"
         );
         for (fault, what) in [
@@ -4077,9 +4170,9 @@ mod tests {
 
     /// **A piece that runs along the cylinder `ρ = R` says nothing of a
     /// crest arc**: a parallel of radius `R` over the arc's span
-    /// (**`split_ring_path_crest_graze`**), a segment from the arc up a
+    /// (**`RingPathRead::CrestGraze`**), a segment from the arc up a
     /// tube radius, and a segment whose ends lie either side of the
-    /// cylinder (**`split_ring_path_crest_side`**), each read against the
+    /// cylinder (**`RingPathRead::CrestSide`**), each read against the
     /// tube's top arc of the island "up to the top" alone, in three
     /// frames. [`Quadric::paths`] builds none of these where it would
     /// decide a parity: the meridian or the lead its parallel at `R`
@@ -4189,7 +4282,7 @@ mod tests {
 
     /// **A segment with one end decided on the crest cylinder says nothing
     /// of a crest arc, whatever its other end reads**
-    /// (**`split_ring_path_crest_side`**): its first end lies in the band
+    /// (**`RingPathRead::CrestSide`**): its first end lies in the band
     /// off the cylinder `ρ = R`, its last on the crest. The last end
     /// answers alone, so the first's refusal is not the pair's. Red
     /// against reading the ends in order with `?`, which refuses at the
@@ -4405,9 +4498,9 @@ mod frame_cause_rows {
     ///
     /// - a parallel run from its own centre (a parallel of no radius, a
     ///   path through a point on the axis) names no seam
-    ///   (**`split_ring_path_parallel_seam`**); one off it is a path;
+    ///   (**`RingPathRead::ParallelSeam`**); one off it is a path;
     /// - a meridian against a torus's crest, centred on the core line,
-    ///   names no radial (**`split_ring_path_crest_radial`**).
+    ///   names no radial (**`RingPathRead::CrestRadial`**).
     #[test]
     fn a_piece_with_no_frame_is_its_paths_frame_cause() {
         let (o, z, x) = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
@@ -4415,7 +4508,7 @@ mod frame_cause_rows {
         assert_eq!(
             on_axis,
             Some(PathRefusal::Frame {
-                site: "split_ring_path_parallel_seam",
+                site: RingPathRead::ParallelSeam.erased(),
                 cause: UnitVec3Error::Degenerate,
             }),
             "a parallel from its centre"
@@ -4445,7 +4538,7 @@ mod frame_cause_rows {
         assert_eq!(
             got,
             Err(PathRefusal::Frame {
-                site: "split_ring_path_crest_radial",
+                site: RingPathRead::CrestRadial.erased(),
                 cause: UnitVec3Error::Degenerate,
             }),
             "a meridian centred on the core line"

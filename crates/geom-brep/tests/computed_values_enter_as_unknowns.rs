@@ -46,7 +46,7 @@ fn the_plane_nurbs_lanes_computed_values_are_unknowns() {
             )
             .expect("the true locus certifies at Sym")
         });
-        let revalued = |predicate: &str| -> Vec<Option<f64>> {
+        let revalued = |predicate: geom_core::Predicate| -> Vec<Option<f64>> {
             decisions
                 .iter()
                 .filter(|d| d.predicate == predicate)
@@ -54,10 +54,10 @@ fn the_plane_nurbs_lanes_computed_values_are_unknowns() {
                 .collect()
         };
         [
-            "plane_nurbs_transversality",
-            "ssi_hull_sup",
-            "ssi_hull_sup_chart",
-            "ssi_tube_transversality",
+            geom_brep::NurbsTransversality::Plane.erased(),
+            geom_brep::SectionLimbRead::HullSup.erased(),
+            geom_brep::SectionLimbRead::HullSupChart.erased(),
+            geom_brep::SectionLimbRead::TubeTransversality.erased(),
         ]
         .map(|p| (p, revalued(p)))
     });

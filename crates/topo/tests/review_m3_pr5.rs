@@ -569,7 +569,7 @@ fn a_band_elevation_refuses_only_over_the_face() {
         let got = point_in_solid(&cube, q, band, tol);
         assert!(
             matches!(&got, Err(topo::PointInSolidError::Escalated { diag, .. })
-                if diag.predicate == Some("bool_point_in_solid_plane")),
+                if diag.predicate == Some(topo::SolidPointRead::OnPlane.erased())),
             "{q:?}: a point in band over the face refuses on its elevation, got {got:?}"
         );
     }

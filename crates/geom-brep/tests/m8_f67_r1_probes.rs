@@ -251,12 +251,16 @@ fn certify_axis(carrier: Curve3<f64>, t0: f64, t1: f64) -> Result<EdgeCurve<f64>
 }
 
 /// CLAIM 2, certify gate: a poison meter escalates `Invalid` naming
-/// `nurbs_span_meter` — never a silent pass, never `IntervalNotForward`.
+/// `geom_brep::CertifyRead::NurbsSpanMeter` — never a silent pass, never `IntervalNotForward`.
 #[test]
 fn certify_poison_meter_escalates_invalid_at_the_meter() {
     match certify_axis(degenerate_net(), 0.0, 1.0) {
         Err(CertifyError::Escalated { cause, .. }) => {
-            assert_eq!(cause.predicate, Some("nurbs_span_meter"), "{cause:?}");
+            assert_eq!(
+                cause.predicate,
+                Some(geom_brep::CertifyRead::NurbsSpanMeter.erased()),
+                "{cause:?}"
+            );
             assert!(cause.margin.is_invalid(), "{cause:?}");
         }
         other => panic!("a poison meter must escalate at the meter: {other:?}"),
@@ -282,7 +286,7 @@ fn quarter_cylinder_wall() -> Surface<f64> {
 }
 
 /// CLAIM 2, iso lane: the poison meter refuses AT THE METER
-/// (`pcurve_interval_meter`, `Invalid`), end-to-end through
+/// (`geom_brep::PcurveInterval::Meter`, `Invalid`), end-to-end through
 /// `PcurveCache::certify`, not just at the helper.
 #[test]
 fn iso_lane_poison_meter_escalates_invalid_end_to_end() {
@@ -305,7 +309,11 @@ fn iso_lane_poison_meter_escalates_invalid_end_to_end() {
             cause,
             ..
         }) => {
-            assert_eq!(cause.predicate, Some("pcurve_interval_meter"), "{cause:?}");
+            assert_eq!(
+                cause.predicate,
+                Some(geom_brep::PcurveInterval::Meter.erased()),
+                "{cause:?}"
+            );
             assert!(cause.margin.is_invalid(), "{cause:?}");
         }
         other => panic!("the iso lane must refuse a poison meter at the meter: {other:?}"),
@@ -363,7 +371,11 @@ fn fitted_lane_poison_meter_escalates_invalid_end_to_end() {
             cause,
             ..
         }) => {
-            assert_eq!(cause.predicate, Some("pcurve_interval_meter"), "{cause:?}");
+            assert_eq!(
+                cause.predicate,
+                Some(geom_brep::PcurveInterval::Meter.erased()),
+                "{cause:?}"
+            );
             assert!(cause.margin.is_invalid(), "{cause:?}");
         }
         other => panic!("the fitted lane must refuse a poison meter at the meter: {other:?}"),
@@ -387,7 +399,7 @@ fn probe_segment(length: f64, domain: f64) -> Curve3<Probe> {
 }
 
 /// CLAIM 1 extension to the F6 sites: the iso lane's
-/// `pcurve_interval_meter` AND `pcurve_interval_forward` margins are
+/// `geom_brep::PcurveInterval::Meter` AND `geom_brep::PcurveInterval::Forward` margins are
 /// both invariant under `t → 2t`.
 #[test]
 fn iso_lane_gate_and_span_margins_are_reparametrization_invariant() {
@@ -435,14 +447,17 @@ fn iso_lane_gate_and_span_margins_are_reparametrization_invariant() {
             band(),
         );
         let samples = k_stats::take_samples();
-        let get = |name: &str| {
+        let get = |read: geom_brep::PcurveInterval| {
             samples
                 .iter()
-                .find(|s| s.predicate == name)
-                .unwrap_or_else(|| panic!("{name} must fire"))
+                .find(|s| s.predicate == read.erased())
+                .unwrap_or_else(|| panic!("{read:?} must fire"))
                 .margin
         };
-        (get("pcurve_interval_meter"), get("pcurve_interval_forward"))
+        (
+            get(geom_brep::PcurveInterval::Meter),
+            get(geom_brep::PcurveInterval::Forward),
+        )
     };
     let (gate1, fwd1) = margins(1.0);
     let (gate2, fwd2) = margins(2.0);

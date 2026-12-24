@@ -1656,14 +1656,26 @@ pub enum WrittenReads {
     Whole(SeatReads),
 }
 
+/// **Where a written selection's names are read.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeatOn {
+    /// On the drawn body the document says.
+    Body(DrawnBody),
+    /// Through this variable, which no one drawn body is: a piece of a
+    /// copy ([`crate::world::read_body`]).
+    Read(VarId),
+    /// Nowhere said: the body is written as no variable.
+    Unsaid,
+}
+
 /// **What a read as written reads**, resolved against the document it
 /// was loaded from and said by [`SeatReads::said`]: what the panel says
 /// of a seat a mate holds as written.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SeatReads {
-    /// Entities selected on a drawn body, by name; the body where the
-    /// document says which; and what is taken of them.
-    Entities(Vec<StableName>, Option<DrawnBody>, Option<Gives>),
+    /// Entities selected, by name; where they were read; and what is
+    /// taken of them.
+    Entities(Vec<StableName>, SeatOn, Option<Gives>),
     /// A node, and the role its frame is read through; `None` for one
     /// read whole.
     Node(RecipeNodeId, Option<pose::PoseRole>),
@@ -1730,12 +1742,15 @@ impl SeatReads {
             Operand::Node(node) | Operand::Output { node, .. } => Self::Node(*node, role),
             // A selection as written reads its body by variable.
             Operand::Select { body, names } => {
-                let drawn = on.or_else(|| match &body.read {
-                    Operand::Var(var) => crate::world::read_body(doc, *var),
-                    _ => None,
-                });
+                let at = match (on, &body.read) {
+                    (Some(on), _) => SeatOn::Body(on),
+                    (None, Operand::Var(var)) => {
+                        crate::world::read_body(doc, *var).map_or(SeatOn::Read(*var), SeatOn::Body)
+                    }
+                    (None, _) => SeatOn::Unsaid,
+                };
                 let gives = pose.and_then(|pose| MateReading { pose, role }.gives());
-                Self::Entities(names.clone(), drawn, gives)
+                Self::Entities(names.clone(), at, gives)
             }
             Operand::Pose(def) => match &**def {
                 pose::PoseDef::Plane { face: read } => {
@@ -1778,7 +1793,7 @@ impl SeatReads {
     /// through an axis and a point, each in its own role.
     fn pairs(&self, role: PairRole, out: &mut Vec<Paired>) {
         match self {
-            Self::Entities(names, Some(on), gives) => {
+            Self::Entities(names, SeatOn::Body(on), gives) => {
                 out.extend(names.iter().map(|name| Paired {
                     role,
                     what: Referent::Entity(name.clone(), *on),
@@ -1799,7 +1814,9 @@ impl SeatReads {
                     part.pairs(role, out);
                 }
             }
-            Self::Entities(_, None, _) | Self::Var(_) | Self::Unsaid => {}
+            Self::Entities(_, SeatOn::Read(_) | SeatOn::Unsaid, _)
+            | Self::Var(_)
+            | Self::Unsaid => {}
         }
     }
 
@@ -1811,7 +1828,14 @@ impl SeatReads {
     #[must_use]
     pub fn said(&self, by: Speaker<'_>) -> Sentence {
         match self {
-            Self::Entities(names, on, _) => crate::nodes::entities_said(names, *on, by),
+            Self::Entities(names, on, _) => {
+                let (on, by) = match *on {
+                    SeatOn::Body(on) => (Some(on), by.at(on.node())),
+                    SeatOn::Read(var) => (None, by.through(var)),
+                    SeatOn::Unsaid => (None, by.unread()),
+                };
+                crate::nodes::entities_said(names, on, by)
+            }
             Self::Node(node, _) => sentence!(by.node(*node)),
             Self::Var(var) => by.read(*var),
             Self::Built(built, parts) => {
@@ -2668,6 +2692,8 @@ pub enum PlaceAsk {
     /// Several sources read the body: each is offered as the body to
     /// place.
     Source {
+        /// The body to place.
+        body: Operand,
         /// The space the body stands in.
         space: VarId,
         /// The sources, in id order.
@@ -3400,6 +3426,14 @@ enum Purpose {
     Siding,
 }
 
+/// [`door_on`] of a drawn body no entity of which is picked.
+fn body_door(
+    doc: &Doc<ProfileProgram>,
+    body: crate::nodes::DrawnBody,
+) -> Result<Opening, Box<PlacementEvent>> {
+    door_on(doc, body.node(), Some(body.body()), None, Purpose::Opening)
+}
+
 /// **The one rule for what a pick on `node` opens** (`body` the output a
 /// viewport pick hit, `name` the entity it named), shared by every door
 /// that opens the editor by a pick — the viewport and the graph — and by
@@ -4002,6 +4036,19 @@ impl PlacementEditor {
         self.opened(doc, door_on(doc, node, None, None, Purpose::Opening))
     }
 
+    /// **One body of a node that draws several, selected**: with nothing
+    /// open it opens as a pick on that body does; open, it is no pick.
+    pub(crate) fn pick_body(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        body: crate::nodes::DrawnBody,
+    ) -> Option<PlacementEvent> {
+        if self.draft.is_some() {
+            return None;
+        }
+        self.opened(doc, body_door(doc, body))
+    }
+
     /// **Whether a pick of `selection` opens the editor on something**,
     /// with nothing open: [`door_on`]'s rule, by the pick each kind of
     /// selection is ([`Self::pick`], [`Self::pick_node`]).
@@ -4024,6 +4071,7 @@ impl PlacementEditor {
             Selection::Edge(edge) => picked(edge.clone().into()).ok(),
             Selection::Vertex(vertex) => picked(vertex.clone().into()).ok(),
             Selection::Node(node) => door_on(doc, *node, None, None, Purpose::Opening).ok(),
+            Selection::Body(body) => body_door(doc, *body).ok(),
             Selection::None | Selection::Variable(_) => None,
         }
     }
@@ -4104,7 +4152,11 @@ impl PlacementEditor {
         let (body, space) = self.placing.take()?;
         match crate::world::place_asks(doc, &body) {
             crate::world::PlaceAsks::Source(sources) => {
-                self.asking = Some(PlaceAsk::Source { space, sources });
+                self.asking = Some(PlaceAsk::Source {
+                    body,
+                    space,
+                    sources,
+                });
                 None
             }
             crate::world::PlaceAsks::Name(source) => {
@@ -4646,7 +4698,7 @@ impl PlacementEditor {
     }
 
     /// **Strike everything in the draft that reads `space`**, as one
-    /// change (`strike the N that read <space>`): each mate row struck
+    /// change (`remove the N that read <space>`): each mate row struck
     /// out, and each loaded value read off `space` struck so its freedom
     /// is measured afresh; the freed values are measured where the copy
     /// stands, as `remove` measures them.
@@ -5731,11 +5783,36 @@ impl PlacementEditor {
         {
             self.awaiting_half = None;
         }
-        // A placement gone is no longer one to choose; with one left there
-        // is nothing to ask.
-        if let Some(PlaceAsk::Placement(placements)) = &self.asking
-            && placements.iter().any(|&at| committed.node(at).is_none())
-        {
+        // A question goes with what it is about: the body to place, or a
+        // placement to choose, gone. A Place that waits on a source is
+        // asked again: the sources offered are those that read the body
+        // now, one left is nothing to choose, and an anonymous source no
+        // placement reads any more needs no name.
+        let moot = match &mut self.asking {
+            None => false,
+            Some(PlaceAsk::Name { body, source, .. }) => {
+                committed.unresolved_read(*source).is_some()
+                    || crate::world::place_asks(committed, body)
+                        != crate::world::PlaceAsks::Name(*source)
+            }
+            Some(PlaceAsk::Source { body, sources, .. }) => {
+                match crate::world::place_asks(committed, body) {
+                    crate::world::PlaceAsks::Source(now)
+                        if now
+                            .iter()
+                            .all(|&source| committed.unresolved_read(source).is_none()) =>
+                    {
+                        *sources = now;
+                        false
+                    }
+                    _ => true,
+                }
+            }
+            Some(PlaceAsk::Placement(placements)) => {
+                placements.iter().any(|&at| committed.node(at).is_none())
+            }
+        };
+        if moot {
             self.asking = None;
         }
         let mut events = Vec::new();
@@ -6749,7 +6826,7 @@ mod side_tests {
                     reading.side(Operand::select(body, vec![name.clone()])),
                     SeatReads::Entities(
                         vec![name],
-                        Some(DrawnBody::new(RecipeNodeId::WORLD, member)),
+                        SeatOn::Body(DrawnBody::new(RecipeNodeId::WORLD, member)),
                         reading.gives(),
                     ),
                     (kind, seat),

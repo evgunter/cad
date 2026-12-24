@@ -258,7 +258,7 @@ fn try_pipe<T: Decide + AtRestPolicy>(
 /// frame's axis and a floor height, with the window its refusal's upper
 /// end must fall in. None today: every pose builds at every ε. The two
 /// tilted frames' floor 100 m up the axis stalled rung 3 against the
-/// wall's cylinder on `ssi_hull_sup` from PR 7131 (2.193e-12 along
+/// wall's cylinder on `geom_brep::SectionLimbRead::HullSup` from PR 7131 (2.193e-12 along
 /// `(1, 2, 3)` and 1.415e-12 in the far one, cause bracket,
 /// [`geom_core::test_support::at_the_frame_cost_band`]); both build since
 /// PR 7880 (merge `dc6604a106`), whose limb 2 frames the chart's twin by
@@ -301,9 +301,13 @@ fn pipe_at_interval(
                     ),
             }),
             Some(band),
-        ) if cause.predicate == Some("ssi_hull_sup") && within(cause.margin, band) => None,
+        ) if cause.predicate == Some(geom_brep::SectionLimbRead::HullSup.erased())
+            && within(cause.margin, band) =>
+        {
+            None
+        }
         (built, pinned) => panic!(
-            "frame {o:?} axis {axis:?}, {:?}: pinned to stall on the cylinder, ssi_hull_sup \
+            "frame {o:?} axis {axis:?}, {:?}: pinned to stall on the cylinder, geom_brep::SectionLimbRead::HullSup \
              in {pinned:?}; got {:?}",
             pose,
             built.map(|_| ())
