@@ -826,7 +826,14 @@ fn revalue_plate_param_apart_to_its_parting() {
                 at_1e9: 2846,
                 at_least: 2835,
             },
-            &[],
+            &[(
+                "topo::SideAtInfinityRead::Side",
+                PerRow {
+                    at_1e6: 36,
+                    at_1e9: 36,
+                    at_least: 36,
+                },
+            )],
         ),
         &[],
         (
@@ -860,7 +867,14 @@ fn revalue_boss_union_apart_to_its_parting() {
                 at_1e9: 1705,
                 at_least: 1740,
             },
-            &[],
+            &[(
+                "F54",
+                PerRow {
+                    at_1e6: 4,
+                    at_1e9: 34,
+                    at_least: 8,
+                },
+            )],
         ),
         &[],
         (None, geom_brep::ChartIncidence::Cylinder.erased()),
@@ -930,7 +944,7 @@ fn revalue_cut_cylinder() {
             "compared: 2501,",
             "geom_brep::PlacementRead::ChartPlacement",
             "flips: [], mode: Some(Apart)",
-            "unread: 234,",
+            "unread: {\"F54\": 98, \"topo::SideAtInfinityRead::Side\": 136},",
             "right: {}",
         ],
         || {
@@ -939,7 +953,24 @@ fn revalue_cut_cylinder() {
                 Move::Apart,
                 1302,
                 Owes {
-                    unread: &[],
+                    unread: &[
+                        (
+                            "F54",
+                            PerRow {
+                                at_1e6: 4,
+                                at_1e9: 98,
+                                at_least: 16,
+                            },
+                        ),
+                        (
+                            "topo::SideAtInfinityRead::Side",
+                            PerRow {
+                                at_1e6: 5,
+                                at_1e9: 136,
+                                at_least: 11,
+                            },
+                        ),
+                    ],
                     ..Owes::default()
                 },
             );
@@ -963,7 +994,14 @@ fn revalue_boss_union() {
         Move::InStep,
         3236,
         Owes {
-            unread: &[],
+            unread: &[(
+                "F54",
+                PerRow {
+                    at_1e6: 59,
+                    at_1e9: 54,
+                    at_least: 52,
+                },
+            )],
             ..Owes::default()
         },
     );
