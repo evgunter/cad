@@ -4,6 +4,8 @@ kind: issue
 title: main red: seat7's digest of kitchen_sink moved after 9108's pin
 status: open
 opened: 2026-12-24
+priority: P2
+cost: M
 ---
 
 `seat7_sweep_lowering::the_sweep_documents_evaluate_to_their_committed_digests`

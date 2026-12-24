@@ -4,6 +4,8 @@ kind: issue
 title: Two whole-app rows are red on main: they open the Revolve tool with no profile selected
 status: open
 opened: 2026-12-24
+priority: P2
+cost: E
 ---
 
 Two rows of `app::properties_pane_tests` (`crates/viewer/src/app.rs`) fail
