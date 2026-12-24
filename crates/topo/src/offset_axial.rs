@@ -318,12 +318,13 @@ use geom_brep::EdgeCurveSpec;
 use geom_brep::{ExtentBall, LeverBounds};
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{decide, decide_reported};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
+use geom_core::scalar_map::resting_on;
 use geom_core::{
-    Arc2, Band, Decide, Indeterminate, InfSpeed, Lever, Margin, Point3, Real, Sign, SpanLocate,
-    SupSpeed, Tol, Vec3,
+    Arc2, Band, Decide, Indeterminate, InfSpeed, Lever, Margin, MarginDiag, Point3, Real, Sign,
+    SpanLocate, SupSpeed, Tol, Vec3,
 };
 
 use crate::attach::Rechart;
@@ -1972,9 +1973,9 @@ fn solve_corner<T: Decide>(
     // LINE profile as for a circle, with the azimuth carried too. ----
     let mut carried: Option<(T, T)> = None;
     if profiles.len() < 2 {
-        let mut pole = match decide(OffsetAxialRead::Pole, Margin::of(rho_old), band) {
-            Ok(Sign::Zero) => true,
-            Ok(_) => false,
+        // The Zero that puts the corner on the axis, where one does.
+        let mut pole = match decide_reported(OffsetAxialRead::Pole, Margin::of(rho_old), band) {
+            Ok(on) => on.at_zero(),
             Err(source) => {
                 return Err(ReplaceFaceError::Escalated {
                     source: source.erased(),
@@ -2002,11 +2003,11 @@ fn solve_corner<T: Decide>(
                 frame,
                 band,
             )? {
-                Some(point) => return Ok(point),
-                None => pole = true,
+                CapsMeet::Off(point) => return Ok(point),
+                CapsMeet::OnAxis(zero) => pole = Some(zero),
             }
         }
-        if !pole {
+        if pole.is_none() {
             // The carried arm: the corner's `(ρ, h)` is the OLD corner's
             // profile point under the one profile's OWN offset —
             // concentric with its circle, centre fixed and radius the
@@ -2095,7 +2096,11 @@ fn solve_corner<T: Decide>(
                     )? * r
                 }
             };
-            return Ok(frame.axis.at(h));
+            let at = frame.axis.at(h);
+            return Ok(match pole {
+                Some(on_axis) => resting_on(&at, on_axis),
+                None => at,
+            });
         }
     }
 
@@ -2279,6 +2284,15 @@ fn solve_corner<T: Decide>(
     }
 }
 
+/// Where two moved meridian caps meet a wall ([`cap_pair_corner`]).
+#[derive(Debug)]
+enum CapsMeet<T: Real> {
+    /// Off the axis: the corner.
+    Off(Point3<T>),
+    /// On the axis, as this Zero read it.
+    OnAxis(MarginDiag),
+}
+
 /// **The rim corner a circle-profile wall shares with BOTH moved
 /// meridian caps** — the sphere lune's pole corner once its caps are
 /// offset.
@@ -2301,7 +2315,7 @@ fn solve_corner<T: Decide>(
 /// plane equations, so the projection is a solving convenience and not
 /// a trusted convention.
 ///
-/// Answers `None` when the moved caps meet on the axis (`ρ_L = 0`):
+/// Answers [`CapsMeet::OnAxis`] when they meet there (`ρ_L = 0`):
 /// the corner is then an axis pole — one it already stood on, or one a
 /// lift that puts both caps back through the axis moves it onto — and
 /// the pole arm answers it.
@@ -2315,7 +2329,7 @@ fn cap_pair_corner<T: Decide>(
     arms: &[LeverBounds<T>],
     frame: &Frame<T>,
     band: Band,
-) -> Result<Option<Point3<T>>, ReplaceFaceError<T>> {
+) -> Result<CapsMeet<T>, ReplaceFaceError<T>> {
     let refuse = |what: &'static str| ReplaceFaceError::TogetherAxialCorner {
         vertex,
         surfaces,
@@ -2355,13 +2369,15 @@ fn cap_pair_corner<T: Decide>(
     let (alpha, beta) = pair.foot((c0, c1), frame);
     let (e1, e2) = (pair.e1, pair.e2);
     let rho_line = Vec3::new(alpha, beta, T::zero()).norm();
-    match decide(OffsetAxialRead::CapLine, Margin::of(rho_line), band) {
-        // The caps still hold the axis: the pole arm's territory.
-        Ok(Sign::Zero) => return Ok(None),
-        Ok(Sign::Positive) => {}
-        Ok(Sign::Negative) => {
-            unreachable!("{vertex:?}: `rho_line` is a norm, which no margin decides negative")
-        }
+    match decide_reported(OffsetAxialRead::CapLine, Margin::of(rho_line), band) {
+        Ok(off) => match off.sign {
+            // The caps still hold the axis: the pole arm's territory.
+            Sign::Zero => return Ok(CapsMeet::OnAxis(off.margin)),
+            Sign::Positive => {}
+            Sign::Negative => {
+                unreachable!("{vertex:?}: `rho_line` is a norm, which no margin decides negative")
+            }
+        },
         Err(source) => {
             return Err(ReplaceFaceError::Escalated {
                 source: source.erased(),
@@ -2465,7 +2481,7 @@ fn cap_pair_corner<T: Decide>(
             }
         }
     }
-    Ok(Some(p))
+    Ok(CapsMeet::Off(p))
 }
 
 /// Two planes parallel to the axis, `m̂·x = c`, read in the axis's
@@ -2586,8 +2602,11 @@ fn tangent_foot<T: Decide>(
     let Some((r, d, foot)) = line_circle(a, b) else {
         return Ok(None);
     };
-    match decide(OffsetAxialRead::Tangency, Margin::of(r - d.abs()), band) {
-        Ok(Sign::Zero) => Ok(Some(foot)),
+    match decide_reported(OffsetAxialRead::Tangency, Margin::of(r - d.abs()), band) {
+        Ok(tangent) if tangent.sign == Sign::Zero => Ok(Some((
+            foot.0.resting_on(tangent.margin),
+            foot.1.resting_on(tangent.margin),
+        ))),
         Ok(_) => Ok(None),
         Err(source) => Err(ReplaceFaceError::Escalated {
             source: source.erased(),
