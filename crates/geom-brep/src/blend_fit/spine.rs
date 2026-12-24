@@ -200,7 +200,7 @@ impl Band {
         let sigma = (1.0 - cos.abs() - (k + l) * away).sqrt();
         let near = 2.0 * core::f64::consts::SQRT_2 * away / sigma;
         let [k, l] = curving(near);
-        near <= room && (k * k + l * l).sqrt() * near / sigma <= 0.5
+        near <= room && (k.powi(2) + l.powi(2)).sqrt() * near / sigma <= 0.5
     }
 
     /// The section at the spine point `x`.
@@ -473,7 +473,10 @@ impl Guide {
 
 #[cfg(test)]
 mod tests {
-    use super::{Point3, Vec3, newton};
+    use geom::{BlendDescription, BlendForm, BlendSupport, Frame, NormalSide, Radius, Surface};
+    use geom_core::Tol;
+
+    use super::{Band, Point3, Vec3, newton};
 
     /// **A step rule that closes in by a fixed share each time is followed
     /// to rounding, or refused.** *Breaks if* the solve stops at the first
@@ -492,5 +495,36 @@ mod tests {
         }
         assert!(closing(0.0).is_some());
         assert!(closing(0.99).is_none());
+    }
+
+    /// **The spine point square to a point past the spine's own centre of
+    /// bend is found**: an edge of radius 1 cm, and a point 1.5 cm in from
+    /// it. *Breaks if* the solve leaves out how the spine's tangent turns,
+    /// whose steps there each go half as far again as the last.
+    #[test]
+    fn a_point_past_the_bends_centre_has_its_spine_point() {
+        let frame = Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+        let radius = Radius::fixture(0.01, Tol::witness());
+        let supports = [
+            Surface::Plane { frame },
+            Surface::Cylinder { frame, radius },
+        ]
+        .map(|surface| BlendSupport {
+            surface,
+            side: NormalSide::Along,
+        });
+        let band = Band::of(&BlendDescription {
+            form: BlendForm::Chamfer,
+            supports,
+            length: 0.001,
+            witness: Point3::new(0.01, 0.0, 0.0),
+        })
+        .unwrap();
+        let (sin, cos) = 0.1_f64.sin_cos();
+        let from = Point3::new(0.01 * cos, 0.01 * sin, 0.0);
+        let found = band
+            .square_to_spine(from, Point3::new(-0.005, 0.0, 0.0))
+            .unwrap();
+        assert!((found - band.witness).norm() < 1e-15, "{found:?}");
     }
 }

@@ -912,7 +912,8 @@ fn a_chamfer_long_beside_its_edges_bend_certifies() {
 /// **A band too sharp for the first round's stations is fitted by later
 /// ones**: a hole nearly as wide as its shaft, whose spine all but meets
 /// itself, and holes that lean. *Breaks if* a round that makes no spline,
-/// or beside which no spine is found, is taken for an answer.
+/// or beside which no spine is found, is taken for an answer, or two such
+/// rounds for a fit that has stopped improving.
 #[test]
 fn a_band_too_sharp_for_the_first_round_is_refined() {
     use NormalSide::{Against, Along};
@@ -924,6 +925,7 @@ fn a_band_too_sharp_for_the_first_round_is_refined() {
         ("spines 0.9999 alike", near(0.008_999)),
         ("10 degrees", lean(10.0)),
         ("5 degrees", lean(5.0)),
+        ("2 degrees", lean(2.0)),
     ] {
         let fit = fit_to(&d, &stretch, 1e-6).unwrap_or_else(|e| panic!("{name}: {e}"));
         certifies(&d, &fit, 1e-6).unwrap_or_else(|e| panic!("{name}: {e}"));

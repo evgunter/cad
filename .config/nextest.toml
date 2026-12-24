@@ -2944,14 +2944,21 @@ failure-output = "immediate-final"
 # and finished, four refused (local, opt-level 1):
 #   6.5 s    sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings
 # A blend's band fitted and certified on two crossing cylinders, and the fits
-# that must not certify (local, opt 0, ε 1e-9):
-#    6.1 s  geom-brep blend_fit::rows::the_witnesses_fit_and_certify_at_the_runs_eps
-#    4.2 s  geom-brep blend_fit::rows::the_bound_covers_what_an_independent_oracle_finds
-#    4.0 s  geom-brep blend_fit::rows::a_fit_moved_past_eps_does_not_certify
-#    2.5 s  geom-brep blend_fit::rows::a_fit_that_goes_round_more_than_once_does_not_certify
-#    1.5 s  geom-brep blend_fit::rows::a_plane_and_a_sphere_are_served_and_an_open_stretch_ends_where_asked
-#    1.3 s  geom-brep blend_fit::rows::a_fit_on_another_side_or_another_branch_does_not_certify
-#    0.7 s  geom-brep blend_fit::rows::a_fit_slipped_along_its_support_does_not_certify
+# that must not certify (local, opt 0, ε 1e-9, all together on 4 cores):
+#   24.0 s  geom-brep blend_fit::rows::a_band_too_sharp_for_the_first_round_is_refined
+#   10.0 s  geom-brep blend_fit::rows::a_fit_that_turns_back_at_a_triple_knot_does_not_certify
+#   10.0 s  geom-brep blend_fit::rows::a_fit_moved_past_eps_does_not_certify
+#    9.0 s  geom-brep blend_fit::rows::a_fit_that_goes_round_more_than_once_does_not_certify
+#    7.5 s  geom-brep blend_fit::rows::the_bound_covers_what_an_independent_oracle_finds
+#    7.2 s  geom-brep blend_fit::rows::the_witnesses_fit_and_certify_at_the_runs_eps
+#    5.8 s  geom-brep blend_fit::rows::a_chamfer_long_beside_its_edges_bend_certifies
+#    3.9 s  geom-brep blend_fit::rows::a_plane_and_a_sphere_are_served_and_an_open_stretch_ends_where_asked
+#    3.5 s  geom-brep blend_fit::rows::a_fit_on_another_side_or_another_branch_does_not_certify
+#    2.7 s  geom-brep blend_fit::rows::a_request_that_no_fit_answers_is_refused_by_name
+#    2.0 s  geom-brep blend_fit::rows::a_fillet_wrong_only_between_its_edges_does_not_certify
+#    1.8 s  geom-brep blend_fit::rows::a_chamfer_set_aslant_does_not_certify
+#    1.7 s  geom-brep blend_fit::rows::a_fit_slipped_along_its_support_does_not_certify
+#    2.7 s  topo transform::approx_rows::a_carried_blend_slot_derives_on_its_image
 # The high-order quadrature rule against the grid rules and against its own next
 # round, on random nets (cloud container, the gate's build):
 #    0.5 s  geom-brep props::quad::ellipse::rows::every_round_holds_the_closed_forms
@@ -2968,7 +2975,8 @@ failure-output = "immediate-final"
 default-filter = """
 not (
   (binary_id(geom-brep) & (test(=props::quad::ellipse::rows::every_round_holds_the_closed_forms) | test(=props::quad::ellipse::rows::the_rule_is_no_wider_than_the_grid_rules_it_stands_in_for) | test(=props::quad::ellipse::rows::a_rounds_flux_holds_the_next_rounds))) |
-  (binary_id(geom-brep) & (test(=blend_fit::rows::the_witnesses_fit_and_certify_at_the_runs_eps) | test(=blend_fit::rows::the_bound_covers_what_an_independent_oracle_finds) | test(=blend_fit::rows::a_fit_moved_past_eps_does_not_certify) | test(=blend_fit::rows::a_fit_that_goes_round_more_than_once_does_not_certify) | test(=blend_fit::rows::a_plane_and_a_sphere_are_served_and_an_open_stretch_ends_where_asked) | test(=blend_fit::rows::a_fit_on_another_side_or_another_branch_does_not_certify) | test(=blend_fit::rows::a_fillet_wrong_only_between_its_edges_does_not_certify) | test(=blend_fit::rows::a_chamfer_set_aslant_does_not_certify) | test(=blend_fit::rows::a_fit_slipped_along_its_support_does_not_certify))) |
+  (binary_id(geom-brep) & (test(=blend_fit::rows::a_band_too_sharp_for_the_first_round_is_refined) | test(=blend_fit::rows::a_fit_that_turns_back_at_a_triple_knot_does_not_certify) | test(=blend_fit::rows::a_fit_moved_past_eps_does_not_certify) | test(=blend_fit::rows::a_fit_that_goes_round_more_than_once_does_not_certify) | test(=blend_fit::rows::the_bound_covers_what_an_independent_oracle_finds) | test(=blend_fit::rows::the_witnesses_fit_and_certify_at_the_runs_eps) | test(=blend_fit::rows::a_chamfer_long_beside_its_edges_bend_certifies) | test(=blend_fit::rows::a_plane_and_a_sphere_are_served_and_an_open_stretch_ends_where_asked) | test(=blend_fit::rows::a_fit_on_another_side_or_another_branch_does_not_certify) | test(=blend_fit::rows::a_request_that_no_fit_answers_is_refused_by_name) | test(=blend_fit::rows::a_fillet_wrong_only_between_its_edges_does_not_certify) | test(=blend_fit::rows::a_chamfer_set_aslant_does_not_certify) | test(=blend_fit::rows::a_fit_slipped_along_its_support_does_not_certify))) |
+  (binary_id(topo) & test(=transform::approx_rows::a_carried_blend_slot_derives_on_its_image)) |
   (binary_id(text-outlines) & (test(=tests::a_damaged_font_never_panics) | test(=tests::rules::the_newest_reader_says_what_harfbuzz_says) | test(=tests::the_real_caps_stop_a_reader) | test(=tests::rules::what_gives_no_glyph_is_in_a_range))) |
   (binary_id(topo) & (test(=clearance::part_distance::spline_rows::a_part_across_a_closed_splines_seam_is_read_on_both_its_sides) | test(=clearance::part_distance::spline_rows::a_part_beside_a_cylinder_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance) | test(=clearance::part_distance::spline_rows::a_part_beside_a_folded_spline_is_read_against_every_sheet) | test(=clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::a_part_on_the_carrier_past_an_inner_trim_clears) | test(=clearance::part_distance::spline_rows::a_line_over_a_saddles_middle_is_read_to_its_distance))) |
   (binary_id(topo) & (test(=chord_join::sphere_island_rows::a_re_homing_no_path_decides_escalates_with_the_first_reading) | test(=link::dir_fuzz::a_decision_at_both_bounds_holds_at_every_length_between))) |
