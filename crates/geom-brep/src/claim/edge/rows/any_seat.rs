@@ -31,7 +31,7 @@ fn to_edge(q: Point3<f64>, e: &Edge) -> f64 {
 
 /// The bilinear patch on four corners, `(u, v)` over the unit square, `v`
 /// the faster.
-fn ruled(corners: [Point3<f64>; 4]) -> Surface<f64> {
+pub(super) fn ruled(corners: [Point3<f64>; 4]) -> Surface<f64> {
     let knots = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let net = geom::NurbsSurface::new(knots(), knots(), corners.to_vec(), vec![1.0; 4]);
     Surface::Nurbs(Arc::new(net.unwrap()))
@@ -100,7 +100,7 @@ fn a_cut_past_the_zero_down_a_cone_is_not_together_with_its_rim() {
 
 /// The polynomial curve with these coefficients, a row for each power from
 /// the constant up, over `[0, 1]`.
-fn polynomial<const N: usize>(powers: [[f64; 3]; N]) -> Edge {
+pub(super) fn polynomial<const N: usize>(powers: [[f64; 3]; N]) -> Edge {
     let choose = |n: usize, k: usize| (0..k).fold(1.0, |f, i| f * (n - i) as f64 / (i + 1) as f64);
     let control = |j: usize| {
         let mut at = [0.0; 3];
