@@ -1685,6 +1685,9 @@ fn circular_reach<T: Decide + Bounds>(
     let ps = sheet(st.p);
     let mut exact = link.start() == link.end();
     let mut sides = Vec::new();
+    // The feet on the circles the band lies outside of, each with the
+    // other foot: a chamfer's chords, below.
+    let mut chords = Vec::new();
     for (f, foot, other) in [(link.face_a, st.fa, st.fb), (link.face_b, st.fb, st.fa)] {
         let s = surface_of(body, f)?;
         exact &= matches!(s, Surface::Plane { .. } | Surface::Cylinder { .. });
@@ -1693,14 +1696,14 @@ fn circular_reach<T: Decide + Bounds>(
         };
         let on = support_side(body, link.convexity, f)?;
         let mut bound = g.scaled(sided(on, T::one()));
-        let past = {
-            let (r, z) = sheet(other);
-            ball.is_none() && certified_hi(bound.at(r, z)) >= 0.0
-        };
+        let (foot, other) = (sheet(foot), sheet(other));
+        if on == geom_brep::SurfaceSide::Outer && matches!(bound, SheetFn::Circle { .. }) {
+            chords.push((foot, other));
+        }
+        let past = ball.is_none() && certified_hi(bound.at(other.0, other.1)) >= 0.0;
         match bound {
             SheetFn::Circle { p, q, r, .. } if past && on == geom_brep::SurfaceSide::Inner => {
                 // The circle's tangent at the edge, toward the foot.
-                let foot = sheet(foot);
                 let (dr, dz) = ((q - ps.1) / r, (ps.0 - p) / r);
                 let ahead = sign(dr * (foot.0 - ps.0) + dz * (foot.1 - ps.1));
                 let (alpha, beta) = (dr * ahead, dz * ahead);
@@ -1774,15 +1777,8 @@ fn circular_reach<T: Decide + Bounds>(
                 in_sheet(line.scaled(-sign(line.at(on.0, on.1))), T::zero())
             };
             bounds.push((Role::Band, half(pa, pb, ps)));
-            for (f, foot, other) in [(link.face_a, pa, pb), (link.face_b, pb, pa)] {
-                let round = matches!(
-                    surface_of(body, f)?,
-                    Surface::Sphere { .. } | Surface::Torus { .. }
-                );
-                if round && support_side(body, link.convexity, f)? == geom_brep::SurfaceSide::Outer
-                {
-                    bounds.push((Role::Other, half(ps, foot, other)));
-                }
+            for (foot, other) in chords {
+                bounds.push((Role::Other, half(ps, foot, other)));
             }
         }
     }

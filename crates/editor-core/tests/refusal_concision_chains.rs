@@ -4204,7 +4204,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::SetbackDoesNotFit {
                 meet: sweep::blend::Meet::Edge(edge),
                 margin: decided(
-                    sweep::blend::BlendDecision::SetbackRoom.key(),
+                    sweep::blend::BlendDecision::SetbackRoom.erased(),
                     -0.2,
                     Sign::Negative,
                 ),

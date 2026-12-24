@@ -3755,7 +3755,7 @@ struct StripLevel<T: Real> {
 #[derive(Clone, Copy)]
 enum Latitude<T: Real> {
     /// The distance from the centre: a plane's.
-    Distance,
+    Radial,
     /// The height along this unit: a cylinder's, a cone's, a sphere's,
     /// and a straight strip's reach across its edge.
     Height(Vec3<T>),
@@ -3799,6 +3799,8 @@ impl<T: Real> TubeStrip<T> {
             major,
             minor,
             middle: [sum[0] / length, sum[1] / length],
+            // atan2: upper-half — half an arc from its chord and its middle, two lengths, so the
+            // read lies clear of the cut
             half: run.atan2(length),
         }
     }
@@ -3806,6 +3808,8 @@ impl<T: Real> TubeStrip<T> {
     /// The angle, in `[0, π]`, a direction makes with the arc's middle.
     fn away(&self, [x, z]: [T; 2]) -> T {
         let [mx, mz] = self.middle;
+        // atan2: upper-half — the unsigned angle between two directions, its y a magnitude, so
+        // the read lies clear of the cut
         (mx * z - mz * x).abs().atan2(mx * x + mz * z)
     }
 
@@ -3867,9 +3871,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
                 .get_face(face)
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a rim's support"))?;
             match body.get_surface(fd.surface) {
-                Ok(Surface::Plane { .. }) => {
-                    (ci, Latitude::Distance, si.get(), rim_circle.radius())
-                }
+                Ok(Surface::Plane { .. }) => (ci, Latitude::Radial, si.get(), rim_circle.radius()),
                 Ok(Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Sphere { .. }) => {
                     let u = rim_circle.axis();
                     (
@@ -4001,7 +4003,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
             }
         };
         let ((low, high), bounded) = match self.latitude {
-            Latitude::Distance => range(None)?,
+            Latitude::Radial => range(None)?,
             Latitude::Height(u) => range(Some(u))?,
             Latitude::Tube(tube) => {
                 let ((distance, _), (height, _)) = (range(None)?, range(Some(tube.axis))?);
@@ -5422,6 +5424,9 @@ fn lone_host_trim<T: Decide + topo::AtRestPolicy>(
 /// arriving at the inner circle is followed by it. Which circle is the
 /// inner is the sign the band's form was decided on
 /// (`BlendDecision::ChamferForm`), read again off the trims.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads a
+// bracket only to pick which trim circle is the inner, a sign ChamferForm has decided, and
+// refuses where the bracket does not hold it
 fn unslit_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     link: &Link<T>,
@@ -6155,6 +6160,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
     // The slit is the band's own seam; the arc the closure crossing
     // starts is the link it belongs to. (8) A plane band's dies instead.
     let slit_edge = mate_feet[ann.closure].near;
+    let keeps_slit = slit.is_some();
     if let Some(slit) = slit {
         described.push((
             slit_edge,
@@ -6200,11 +6206,11 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         rec.rim_trims
             .push((mate_trims[i].edge, l.edge(), RimSide::Mate));
     }
-    if matches!(band_surface, Surface::Plane { .. }) {
-        retire_fragment(rec, slit_edge, mate_feet[ann.closure].source);
-    } else {
+    if keeps_slit {
         rec.slits
             .push((slit_edge, mate_feet[ann.closure].source, band_named.clone()));
+    } else {
+        retire_fragment(rec, slit_edge, mate_feet[ann.closure].source);
     }
     for l in rim.chain.links() {
         rec.dead.edges.push(l.edge());
@@ -7646,7 +7652,7 @@ mod tests {
             let behind = vec![(p(0.0, 0.0), v(0.0, 1.0)), (p(0.0, 0.0), v(-1.0, 0.0))];
             let level = |window| StripLevel {
                 centre: p(0.0, 0.0),
-                latitude: Latitude::Distance,
+                latitude: Latitude::Radial,
                 at_trim: T::from_f64(0.25),
                 rim_at: T::from_f64(0.3),
                 rim_above: true,

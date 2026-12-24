@@ -1481,9 +1481,13 @@ fn missed_on_kind<T: Real>(
     (sa, sb): (&Surface<T>, &Surface<T>),
     table: &'static str,
 ) -> &'static str {
-    match (sa, sb) {
-        (Surface::Spindle { .. }, _) | (_, Surface::Spindle { .. }) => SPINDLE_SUPPORT,
-        _ => table,
+    if [sa, sb]
+        .iter()
+        .any(|s| s.kind() == geom::SurfaceKind::Spindle)
+    {
+        SPINDLE_SUPPORT
+    } else {
+        table
     }
 }
 
