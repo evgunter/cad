@@ -84,7 +84,15 @@ fn a_face_that_holds_both_sheets_crosses_itself() {
         panic!("the wall passes through itself inside the face");
     };
     assert_eq!(faces, (wall, wall));
+    // The two are one point of the wall, two places of it: the first on the
+    // side pushed through, about `u = 0.2`, the second on the side it crosses.
+    let [first, second] = stations.map(|(u, v)| speared_barrel().eval(u, v));
+    let apart = first.distance(second);
+    assert!(apart <= Tol::witness().eps(), "{apart:e} apart");
     let mut at = stations.map(|(u, _)| u);
     at.sort_by(f64::total_cmp);
-    assert!(at[0] < 0.5 && 0.5 < at[1], "{at:?}");
+    assert!(
+        (0.13..0.25).contains(&at[0]) && (0.65..0.77).contains(&at[1]),
+        "{at:?}"
+    );
 }

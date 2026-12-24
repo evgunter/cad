@@ -76,6 +76,7 @@ use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_place
 use crate::containment::{conic_floor, held_arc_floor};
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
+use crate::spline_region::ChartSide;
 use crate::validate::decide;
 
 geom_core::decisions! {
@@ -380,11 +381,19 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// itself, so that point can be in the face by another sheet while the place
 /// lies off the trim. A crossing names places, and one off the trim is no
 /// place of the face. So a spline face's station is placed in its chart
-/// ([`crate::spline_region::spline_chart_placement`]). Within the band of the
-/// trim, where the chart names no side, the place is within the band of the
-/// face's boundary on its own sheet, and the point's answer is taken. So it is
-/// on an analytic face, whose chart is one to one off its singular points, up
-/// to its turns.
+/// ([`crate::spline_region::spline_chart_placement`]).
+///
+/// **Where the chart gives no side**, on the trim or too near it, the point's
+/// answer is taken, but for one: an interior point of the face that is not
+/// this place's ([`is_its_foot`]). An analytic chart is one to one off its
+/// singular points, up to its turns, so there the point's answer is the
+/// place's.
+///
+/// **What is left to the point**: that a place the chart gives no side, whose
+/// point is in the band of an edge or a vertex of the face, is on it. The
+/// chart may give no side to a place many times the band off the trim
+/// ([`crate::spline_region::ChartSide::Near`]), and there the edge may be
+/// another sheet's.
 ///
 /// It is not [`witness`], which places a station of a set already cleared of
 /// the trim and gives no answer for one on it.
@@ -400,16 +409,59 @@ pub fn station_on_its_sheet<T: geom_brep::ScalarLanes + CertifiedBounds>(
     uv: (f64, f64),
     band: Band,
 ) -> Option<FaceContainment> {
-    if body.face(face)?.surface().ok()?.spline_chart().is_some() {
-        let bands = crate::spline_trim::ChartBands {
-            chart: band,
-            clear: None,
-        };
-        if let Ok(read) = crate::spline_region::spline_chart_placement(body, face, uv, bands) {
-            return read;
-        }
+    let surface = body.face(face)?.surface().ok()?;
+    let by_its_point = || station_region(body, face, uv, band);
+    if surface.spline_chart().is_none() {
+        return by_its_point();
     }
-    station_region(body, face, uv, band)
+    let bands = crate::spline_trim::ChartBands {
+        chart: band,
+        clear: None,
+    };
+    match crate::spline_region::spline_chart_placement(body, face, uv, bands) {
+        ChartSide::In => Some(FaceContainment::In),
+        ChartSide::Out => Some(FaceContainment::Out),
+        ChartSide::Near(_) | ChartSide::Unread => by_its_point()
+            .filter(|at| *at != FaceContainment::In || is_its_foot(body, face, uv, band)),
+    }
+}
+
+/// **Whether the place of the face that puts the point of `uv` in it is
+/// `uv`'s own**: the foot the point door found in the trim, and the chart
+/// between the two one point of the wall, its patch over the rectangle they
+/// span decided within the band of the station.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting through Interval::from_certified
+fn is_its_foot<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    (u, v): (f64, f64),
+    band: Band,
+) -> bool {
+    let Some(Ok(surface)) = body.face(face).map(|f| f.surface()) else {
+        return false;
+    };
+    let station = surface.eval_at(u, v);
+    let read = crate::spline_region::spline_face_placement(body, face, station, band);
+    let Ok((_, Some(foot))) = read else {
+        return false;
+    };
+    let lifted: Surface<Interval> = geom_core::scalar_map::Reads::read_brackets(surface);
+    let Some(chart) = lifted.spline_chart() else {
+        return false;
+    };
+    let span = |a: f64, b: f64| (a.min(b), a.max(b));
+    let centre = lifted.eval_at(u, v);
+    let on_it = |p: Point3<Interval>| {
+        let off = Margin::of((p - centre).norm());
+        matches!(
+            decide(crate::clearance::ClearanceRead::SelfGap, off, band),
+            Ok(Sign::Zero)
+        )
+    };
+    chart
+        .rect_net(span(u, foot.uv.0), span(v, foot.uv.1))
+        .is_some_and(|net| net.into_iter().all(on_it))
 }
 
 /// `held` is the band the station's premise (it lies on the face's own
@@ -1486,9 +1538,9 @@ fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
         clear: chart_clearance(body, face, (stored, boundary), band),
     };
     match crate::spline_region::spline_chart_placement(body, face, uv, bands) {
-        Ok(Some(FaceContainment::In)) => CellRegion::Inside,
-        Ok(Some(FaceContainment::Out)) => CellRegion::Outside,
-        Ok(_) | Err(_) => CellRegion::Undecided,
+        ChartSide::In => CellRegion::Inside,
+        ChartSide::Out => CellRegion::Outside,
+        ChartSide::Near(_) | ChartSide::Unread => CellRegion::Undecided,
     }
 }
 

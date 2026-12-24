@@ -77,6 +77,7 @@ use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::offset_nappe::NappeRefusal;
 use crate::sector_shape::SlitTips;
 use crate::separating::Item;
+use crate::spline_region::ChartSide;
 use crate::sweep_trace::SweepPairs;
 use crate::tangent_line::{LocusMeetings, span_on_locus};
 use crate::validate::decide;
@@ -4903,8 +4904,8 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
             clear: None,
         };
         // question-mark: which — spline_interior: which crossing is the event.
-        match crate::spline_region::spline_chart_placement(y, face, m.uv, bands).map_err(esc_y)? {
-            Some(FaceContainment::In) => {
+        match crate::spline_region::spline_chart_placement(y, face, m.uv, bands) {
+            ChartSide::In => {
                 return Ok(CurvedEvent::Pierce {
                     t: m.t,
                     p: m.point,
@@ -4915,13 +4916,15 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                     node: None,
                 });
             }
-            Some(FaceContainment::Out) => {}
-            Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) => {
-                return Err(BooleanError::ClassificationInvariant {
-                    what: "spline face: the trim placed a chart point on the boundary",
-                });
+            ChartSide::Out => {}
+            ChartSide::Near(diag) => {
+                return Err(esc_y(ContainError::Escalated {
+                    decision: None,
+                    escalation: crate::Escalation::Margin,
+                    diag,
+                }));
             }
-            None => return Err(frontier()),
+            ChartSide::Unread => return Err(frontier()),
         }
     }
     let mut recorded = false;

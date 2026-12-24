@@ -1261,7 +1261,7 @@ fn a_piece_exactly_the_querys_size_that_meets_it_keeps_it_near() {
 /// half, where its point in space reads in through the lower sheet.
 #[test]
 fn a_meetings_chart_point_is_placed_on_its_own_sheet() {
-    use super::spline_chart_placement;
+    use super::{ChartSide, spline_chart_placement};
     let whole = |band| crate::spline_trim::ChartBands {
         chart: band,
         clear: None,
@@ -1270,18 +1270,12 @@ fn a_meetings_chart_point_is_placed_on_its_own_sheet() {
     let chart = twisted(0.6);
     let (body, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
     let at = |uv| spline_chart_placement(&body, face, uv, whole(b));
-    assert!(
-        matches!(at((0.5, 0.5)), Ok(Some(FaceContainment::In))),
-        "inside the trim"
-    );
-    assert!(
-        matches!(at((0.9, 0.4)), Ok(Some(FaceContainment::Out))),
-        "past the trim"
-    );
+    assert!(at((0.5, 0.5)) == ChartSide::In, "inside the trim");
+    assert!(at((0.9, 0.4)) == ChartSide::Out, "past the trim");
     let step = (b.zero() + b.escalate()) / 2.0;
     let near = at((0.75 + step, 0.5));
     assert!(
-        matches!(near, Err(_) | Ok(None)),
+        matches!(near, ChartSide::Near(_) | ChartSide::Unread),
         "within the band of the trim along the chart: {near:?}"
     );
 
@@ -1294,12 +1288,12 @@ fn a_meetings_chart_point_is_placed_on_its_own_sheet() {
     );
     let upper = spline_chart_placement(&body, face, (0.5, 0.8), whole(b));
     assert!(
-        matches!(upper, Ok(Some(FaceContainment::Out))),
+        upper == ChartSide::Out,
         "the upper-half meeting is out of the lower-half face: {upper:?}"
     );
     let lower = spline_chart_placement(&body, face, (0.5, 0.2), whole(b));
     assert!(
-        matches!(lower, Ok(Some(FaceContainment::In))),
+        lower == ChartSide::In,
         "the lower-half meeting under it is in: {lower:?}"
     );
 }

@@ -42,10 +42,18 @@ solid that main misreads was found, which is why this is P2.
 ## Fix
 
 The walk places a spline face's station in its chart
-(`topo::cell_region::station_on_its_sheet`, on
-`spline_region::spline_chart_placement`), as a meeting's chart point and a
-path's stations are already. Within the band of the trim, where the chart
-names no side, the point door's answer stands.
+(`topo::cell_region::station_on_its_sheet`), as a meeting's chart point and a
+path's stations are already, all three by one reading: in, out, near the trim,
+or unread (`spline_region::spline_chart_placement`). What to make of a place
+the chart gives no side is each caller's.
+
+- **The walk** takes the point door's answer there, so a corner, a rim and a
+  side that is one point keep theirs. Of its `In` it takes only the place's own:
+  the foot the door found, and the wall between the two in the band's ball.
+- **What is left:** the chart may give no side to a place up to some 150 `K · ε`
+  off the trim, since it meters the gap by its slowest speed over a window. If
+  such a place's point is in the band of an *edge* of the face on another sheet,
+  it still reads on that edge.
 
 `station_region` keeps its own question, whether the station's point is in the
 face by any sheet: another reader asks it so
@@ -55,5 +63,5 @@ gives a station on the trim no answer.
 
 ## Done when
 
-The walk offers no station off the trim, and a face that holds both sheets is
-still told that it crosses itself.
+The walk offers no station off the trim, a station on it is kept, and a face
+that holds both sheets is still told that it crosses itself.

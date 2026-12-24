@@ -75,7 +75,7 @@
 //!
 //! What a pair IS, precisely: two points, one on each FACE — stations
 //! the faces' point doors place `In`, `OnEdge` or `OnVertex`
-//! ([`topo::cell_region::station_region`]) — whose separation the same
+//! ([`topo::cell_region::station_on_its_sheet`]) — whose separation the same
 //! funnel site reads against the bound ([`topo::clearance::Ask::confirms`]).
 //! A violation's pair is the closest the rebuild's station lattice
 //! FOUND, not the infimum over the two cells — on a flat pair the
@@ -1259,7 +1259,7 @@ impl ClearanceReport {
     /// distinct (window, cell) pairs [`topo::cell_region`] read as
     /// `Inside` or `Outside`, whichever partner they were paired with,
     /// and distinct witness stations a face's point door placed
-    /// ([`topo::cell_region::station_region`]). Zero says the faces'
+    /// ([`topo::cell_region::station_on_its_sheet`]). Zero says the faces'
     /// regions were never read into the answer.
     pub fn decided(&self) -> usize {
         self.decided
