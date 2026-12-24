@@ -940,6 +940,12 @@ impl Driver {
         &self.app.session
     }
 
+    /// The camera the last frame was seen through.
+    #[must_use]
+    pub fn camera(&self) -> &crate::camera::Camera {
+        &self.app.camera
+    }
+
     /// The picture the app holds, drawn or not.
     #[must_use]
     pub fn scene(&self) -> &crate::scene::SceneMesh {

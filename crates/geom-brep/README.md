@@ -97,7 +97,10 @@ it:
 3. **It is the only branch near.** In a tube round the carrier, an
    enclosure of the surfaces' crossing angle excludes zero, and the
    section is shown to enter and leave each box of the tube once. So the
-   tube holds one arc, and it runs the carrier's whole length.
+   tube holds one arc, and it runs the carrier's whole length. *Not yet*:
+   the part of a tube past a closed wall's seam, beside an edge that does
+   not cross it there, is not read
+   (`work/sectarms/limb-3-does-not-read-its-tube-across-a-seam-beside-the-image.md`).
 
 Limbs 1 and 2 are owed by every carrier, whatever made it. Limb 3 proves
 two things: how steeply the surfaces cross along the edge, and how far
@@ -148,9 +151,17 @@ its caller, and no stored hint.
   point has two places on the wall. *Not yet*: a second place farther
   along the curve is not looked for
   (`work/sectarms/a-wall-image-reads-its-branch-as-unique-only-at-its-entry.md`).
-- *Not yet*: a curve that crosses a closed wall's seam refuses. The
-  image is to run on past the seam in the chart's cover
-  (`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`).
+- A curve that crosses a closed wall's seam is followed in the chart's
+  cover, where one lap further is another point. The image breaks at the
+  crossing, with its foot on the seam's line, and the certificate charges
+  the gap between the wall's two rows there. Where the rows part past the
+  band, the wall is not closed, and its side is a side. *Not yet*: a gap
+  in the band is to escalate, since the wall may be closed, and is read as
+  no closure
+  (`work/pcert/chart-u-period-folds-an-in-band-net-closure-into-no-period.md`).
+- The tube of such an edge is read lap by lap. *Not yet*: the part of a
+  tube past a seam beside the edge is not read
+  (`work/sectarms/limb-3-does-not-read-its-tube-across-a-seam-beside-the-image.md`).
 - *Not yet*: an image that runs out of its allowed refinement is to end
   as a limit reached, and not as a fault of the edge (Ev, PR 8918)
   (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
@@ -381,14 +392,23 @@ it, and answers where they meet.
 
 **Two curves on one surface are a different question.** Their distance
 in space is zero wherever they cross on the surface, so measuring it
-would read only rounding. There, one curve is met with the *plane* of
-the other (`curve_pair::on_surface`). A fixed table says which plane,
-choosing one that crosses the surface all along its curve where there is
-one, and escalating in the band where there is none. In a plane surface
-no such plane exists, so its curves are met by formulas of the plane. So
-that a curve is really on its surface, a curve on a surface is built
-from chart coordinates on a surface record, and a pair on two records
-refuses.
+would read only rounding. There, one curve is met with a surface that
+holds the other and crosses the carrier all along it
+(`curve_pair::on_surface`). That surface is the other's *plane* where
+the plane is square to the carrier along it, as a meridian's, a ruling's
+and a cylinder's parallel's are, and else one that is: a cone's
+parallel, a sphere's small circle, and a torus's parallel beside a
+spline take a sphere. A curve that stands a little off the carrier
+crosses a square surface where its foot crosses the other, and may cross
+a leaning plane far from there. Where the plane is nearly square (within
+one in 8, today) it stands for the sphere, which grows without bound
+there, and what it leaves is kept in the meeting's reach. A fixed table
+says which curve is met with which one's surface, and a pair with no
+such choice is fixed all the same and escalates in the band. In a plane
+surface no such plane exists, so its curves are met by formulas of the
+plane. So that a curve is really on its surface, a curve on a surface is
+built from chart coordinates on a surface record, and a pair on two
+records refuses.
 
 #### A curve and a face
 
@@ -580,9 +600,32 @@ reader.
   cone's ruling at its apex, they close neither way.
 - **The method is chosen by the geometry**, and never by the class that
   the stations suggest. The methods are today's means: a trigonometric
-  polynomial along a line or conic, a B-spline along a row of spline
-  charts, and the turn bound for any other crease (`contact`,
-  `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`).
+  polynomial along a line or conic, a polynomial per knot span along a
+  spline carrier, a B-spline along a row of spline charts (an iso line
+  or an arc rim), and the turn bound for any crease these do not decide
+  (`contact`, `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`). A spline
+  carrier is a fit, on its faces within its tolerance and not by
+  construction, so along one only a crease is read and never a tangency.
+  A span is read only once the edge is decided to run along it and each
+  spline chart to leave it, past the band; a sine that is exactly zero
+  is then conceded as it stands.
+
+**A fitted face's contact is read from what the face describes.** A fit
+is within ε of the surface that it stands for, and says nothing exact of
+that surface's normal. So a tangency that the described surface has by
+construction can never be proved from the fit, and stations on the fit
+would answer with its error. Where a fitted face's description makes one
+of its edges the contact with a named surface, the class is read there: a
+rolling ball's band touches its supports, and a chamfer's crosses them.
+
+- It holds while the face across the edge lies on the surface that the
+  description names. Everywhere else the edge is read as any other.
+- The edge keeps no record of it.
+- An operation that changes the named surface restates the description and
+  certifies the fit again, or refuses.
+
+*Not yet*: no description names a surface that its face touches
+(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
 
 **A tangency has to be stored as one.** Tier 3 marks every edge that is
 definitely tangent (`ContactMark`). Where the tangency determines the
@@ -634,13 +677,16 @@ before cutting the feature. The blend is surgery in place and not a
 boolean against a body for the region, because that body would have a
 cusp along both its long edges.
 
-**A fillet of constant radius is a torus or a cylinder**: the envelope
-of equal spheres along a circle or a line. A cone belongs to a varying
-radius. *Not yet*: any other spine, which needs an approximating surface
-(O2) and refuses `SpineUnsupported`
-(`work/band/a-blend-along-a-general-spine-refuses.md`). A fillet's
-trimlines are stored as `TangentIntersection`, since that is what they
-are (C7).
+**A fillet of constant radius is the envelope of equal spheres**, whose
+centres run along its *spine*. About a line that is a cylinder, and about
+a circle a torus. A cone belongs to a varying radius. About any other
+spine it is an approximating surface (O2), which describes the blend: its
+supports, the side of each that it rests on, and its radius. The spine is
+not stored, since those determine it. *Not yet*: it refuses
+`SpineUnsupported`
+(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`). A
+fillet's trimlines are stored as `TangentIntersection`, since that is
+what they are (C7).
 
 ### Arithmetic substrate and the BVH
 
@@ -848,7 +894,7 @@ torus's radius grows by `d`, and a cone's apex slides along its axis by
   surface that crosses itself.
 - **A cone always has an offset**, since none of its numbers
   degenerates. Whether the *face* reaches the moved apex is asked by the
-  one who holds the face (`offset_apex_window`), and so is which way
+  one who holds the face (`ReplaceFaceRead::ApexWindow`), and so is which way
   "outward" turns the distance on a cone's other nappe
   (`offset_nappe::face_nappe`).
 - **A NURBS refuses** `NotClosedUnderOffset`, and goes to O2.
@@ -879,7 +925,8 @@ stores the intent, which is the base and the distance, beside a fit
   its own, and the closed enum makes every such place answer.
 
 *Not yet*: any other description. The blend along a general spine would
-be the next (C8; `work/band/a-blend-along-a-general-spine-refuses.md`).
+be the next, and what it describes is decided (C8;
+`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
 
 **O3 — The fit is certified as an edge's carrier is, over a surface.**
 What is claimed is that at every `(u, v)` the fit is within ε of the
@@ -924,11 +971,42 @@ which each face's offset was short of collapsing.
 - **Each solid is shelled as its own.** The faces of two solids are
   never read against each other.
 
-*Opened* (`shell_open`). The closed shell is made first. Then the
-cavity's side of each chosen face is moved back out to that face, and
-the pair becomes one ring, in which the wall's thickness shows. The
-result is as closed as any body. What opens is the shape, and not the
-topology.
+*Opened* (`shell_open`). **A shell is the walls of the faces that are
+kept.** An opened face is one that has none, so what an opening looks
+like follows from what a wall is:
+
+- **The wall of a set of faces** is those faces thickened by `t` along
+  their inward normals. At an edge between two of them it is found again
+  where the moved surfaces meet, as in the closed shell. At an edge that
+  only one of them has, it ends on that face's normals there: square.
+- **`shell(B, t, open)` is the wall of the faces of `B` that are not
+  opened.** With none opened, that is the closed shell.
+
+An opened face is not read at all, so nothing asks whether two faces meet
+smoothly, or at what angle:
+
+- The rim is always at right angles to its wall. It lies in the opened
+  face only where the two faces meet at 90°. Where a mouth narrows, its
+  inner edge lies below the opened face, and where a mouth widens, above
+  it, outside `B`. A flat rim is a second step, a cut by a plane.
+- Where two walls that lean differently meet at the rim, their ends stand
+  at different heights, and a small face along the joint between the two
+  closes the step.
+- An edge between two opened faces bounds no wall, and is gone from the
+  result.
+
+**One routine makes a set of faces thick**, and shell is its caller. Any
+other operation that thickens faces calls the same one. The result is as
+closed as any body. What opens is the shape, and not the topology.
+
+*Not yet*: the square end. The cavity is made closed first, and the
+opened face's side of it is moved back out to that face, so every rim
+lies in the opened face, one that has no such rim refuses, and an opened
+face still needs an offset of its own. An opening of several faces that
+share an edge refuses too. A square end along an edge that is neither
+straight nor a circle, and one that would run into another part of the
+body, will refuse at first
+(`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, two parallel planar walls closer than `2t`

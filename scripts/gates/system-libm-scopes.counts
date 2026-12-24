@@ -7,7 +7,7 @@ crates/editor-core/src/eval/wire.rs 3
 crates/editor-core/src/mate/reach.rs 1
 crates/editor-core/src/mate/solve.rs 1
 crates/geom-brep/src/certify.rs 4
-crates/geom-brep/src/contact.rs 1
+crates/geom-brep/src/contact.rs 2
 crates/geom-brep/src/curve_face.rs 1
 crates/geom-brep/src/curve_face/carrier_distance.rs 1
 crates/geom-brep/src/curve_face/circle_torus.rs 2
@@ -36,7 +36,7 @@ crates/geom-brep/src/pcurve_cache/envelope_lemma_fuzz.rs 1
 crates/geom-brep/src/pcurve_cache/projected.rs 5
 crates/geom-brep/src/pcurve_cache/speed.rs 2
 crates/geom-brep/src/pcurve_cache/test_support_channel_moves.rs 1
-crates/geom-brep/src/props/curved.rs 10
+crates/geom-brep/src/props/curved.rs 11
 crates/geom-brep/src/reach.rs 1
 crates/geom-brep/src/ssi/certify.rs 4
 crates/geom-brep/src/tangent.rs 1
@@ -88,7 +88,7 @@ crates/topo/src/boolean/ops.rs 1
 crates/topo/src/boolean/point_touch.rs 1
 crates/topo/src/boolean/reduce.rs 1
 crates/topo/src/cell_region.rs 1
-crates/topo/src/census.rs 1
+crates/topo/src/census.rs 2
 crates/topo/src/census/curved.rs 1
 crates/topo/src/census/depth_gap.rs 1
 crates/topo/src/chain_parity.rs 1
@@ -99,7 +99,7 @@ crates/topo/src/clearance.rs 2
 crates/topo/src/clearance/part_distance.rs 4
 crates/topo/src/contain.rs 1
 crates/topo/src/containment.rs 1
-crates/topo/src/cover.rs 3
+crates/topo/src/cover.rs 2
 crates/topo/src/held.rs 1
 crates/topo/src/injective.rs 4
 crates/topo/src/lib.rs 2
@@ -113,11 +113,11 @@ crates/topo/src/region.rs 4
 crates/topo/src/replace_face.rs 1
 crates/topo/src/rim_wedge.rs 3
 crates/topo/src/ring_path.rs 6
-crates/topo/src/separating.rs 1
-crates/topo/src/solid_contain.rs 3
+crates/topo/src/separating.rs 2
+crates/topo/src/solid_contain.rs 2
+crates/topo/src/spline_stops.rs 2
 crates/topo/src/splitting/section.rs 1
 crates/topo/src/stands.rs 1
-crates/topo/src/surface_group.rs 1
 crates/topo/src/test_support_fixtures.rs 1
 crates/topo/src/validate.rs 3
 interval-transcendentals/src/invtrig.rs 1

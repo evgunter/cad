@@ -30,3 +30,179 @@ Nothing dispatched.
   text as well: a glyph's outline fitted with arcs is a fit too.
 - Load is over the 30-point budget while the thread row is priced whole.
   It is cut when its fork is settled.
+
+- 2026-12-23 — **A profile of several regions is dispatched ahead of the
+  text fork.** Both text designers need it whichever way the fork goes,
+  and nothing ratified stands against it. It runs in a cloud session of
+  its own, because this box's one build slot already has three lanes.
+- 2026-12-23 — **Threads, round 1: the designers agree on the motion and
+  crossed over on the thing.** A section is carried by a screw motion,
+  written as an axis and a lead; a flank is a fit certified to that
+  description; a thread is always geometry. On whether a thread is a
+  statement on a cylindrical face or a solid built whole, each moved to
+  the other's first answer. Round 2 asks that alone.
+- 2026-12-23 — **Text: the designers agree after one round.** The
+  document carries its font as a table of letters; text is an entry in a
+  profile's list of loops; one letter for each character, with the font's
+  spacing; outlines exact, never fitted. What moved the one who had
+  pinned the font file by hash: a labelled part would be the first lone
+  part that needs a folder to replay, a font parser and shaper would run
+  in every evaluation, and only a table can hold a face of lines and
+  arcs. **Taken by me, not asked:** height is a capital's, and em can join
+  as a second form; a ligature that a font substitutes by default is an
+  entry of the table under its two or three characters; a font's nonzero
+  fill rule is translated into nesting where the font is read; crossing
+  contours refuse by name until a planar union of regions exists; a font
+  whose own flag forbids embedding is refused at the door; `skrifa` in a
+  `font-import` crate, off the kernel's graph.
+  **Measured by a designer:** of about 100 TrueType files on this box, 32
+  have a printable ASCII glyph whose contours cross, so the union belongs
+  with font files and not later. DejaVu, Liberation, Lato and IBM Plex
+  have none.
+  **Order after Ev's answer:** the built-in face of lines and arcs first,
+  since it waits only for the profile of several regions; font files wait
+  for SPLINEWALL's spline segment and its extruded wall.
+- 2026-12-23 — **A cap names its region** (the regions lane asked). A
+  name for each region's cap is always written, by the minted id of the
+  step that opens the region's outer loop, and not only where there are
+  several: NS3 says that a name never reads how many siblings there are.
+  The alternative kept one-region names as they are, and renamed the
+  first letter's caps when a second letter came. Every cap name changes
+  spelling, and a saved file that holds one refuses typed.
+- 2026-12-23 — **Threads: settled between the designers after five
+  rounds.** A section is carried by a screw motion; a flank is a fit
+  certified to that description (`Surface::Approx`'s second description);
+  no helix or helicoid kind; always geometry; "M6" stored as a row of the
+  standard's table and a fit as a letter or a typed clearance; and a
+  thread is a solid, placed and subtracted. **On the last they crossed
+  over three times**, each moved by the other's newest argument: a start
+  angle and one helix over several faces (for the solid), against a die
+  whose outer diameter must be read off the part (for a statement on a
+  face). I asked both whether the thread's own major diameter gives that
+  number. Both found that it does, one with a small margin above it, and
+  both ended on the solid, at about 70%.
+  **What today's code does**, read by both and not run: two interlocked
+  flanks reach `backstop_face_proximity` (`crates/topo/src/census.rs`)
+  and answer `CensusUndecidable`, which no assertion quiets, whatever the
+  gap. The STEP writer refuses every `Surface::Approx`; the spiric is the
+  precedent for writing a fit and stating its bound. An edge's chart row
+  refuses past one turn (`AzimuthPeriodExceeded`).
+  **Taken by me, not asked:** the fit, STEP by the spiric's rule, the
+  one-turn rule limited to periodic carriers unless its history shows
+  that Ev chose it, `tap` and `die` from one form, flat ends first.
+- 2026-12-23 — **Text: Ev's first answer (PR 10202) reopens what a font
+  is.** Ev would like to rely on the actual font if possible, wants
+  little font code of ours to maintain, and wants an option for several
+  documents to share one font. Both designers are weighing it again with
+  the comment verbatim. The PR's title drops `[ev]` until its body is
+  rewritten. On text as an entry of a sketch, Ev asked what it would
+  mean, and I answered on the PR (a "text" choice beside circle and
+  rectangle); it is not yet agreed.
+- 2026-12-23 — **Text: a font is the font file.** Given Ev's comment,
+  both designers moved to the same answer, neither seeing the other's:
+  the file held as a value, `harfrust` and `skrifa` run at every
+  evaluation, and a second definition that reads the font of a pinned
+  document. This replaces the entry above on the carried table.
+  **Measured by the designers** (Python tools, not our build): the rule
+  "one glyph per character, plus pair kerning" differed from HarfBuzz on
+  823 of 6,240 short ASCII strings in 195 files, 325 of them with the
+  same number of glyphs. About 860,000 strings over 12 HarfBuzz releases,
+  9.0 to 15.0: one step of eleven changed anything, 216 results, all
+  Latin. Whole files: median 267 KB, largest 10.8 MB; cut to ASCII with
+  layout kept, 10 to 85 KB. Code of ours: 400 and 800 lines estimated,
+  against 1,150 and 1,800 for the table.
+  **Not measured:** `harfrust` itself between releases (17 since January
+  2026), whether it is bit-identical across platforms, and `skera`, the
+  crate that would cut a font down. The first text unit measures all
+  three before it builds on them.
+  **Taken by me:** a held font is cut down, with whole files as the
+  fallback if `skera` disappoints; the read across documents admits
+  `Font` alone and ignores the other document's ε, since a font decides
+  nothing by it; our versions of the two crates stay in step with egui's;
+  a wall of a letter is named by the piece of the string that the shaper
+  reports for it; the lettering in lines and arcs is dropped for a font
+  file of straight lines, so that there is one kind of font.
+- 2026-12-23 — **Threads: Ev's first answer (PR 10203).** Agreed: "M6" is
+  stored as a reference and never as a copy. Open again: whether real
+  threads can be afforded in an assembly with many screws, on which
+  whether a thread is a placed solid also waits; whether a screw is a
+  tool of its own or one way to state a path with a roll; and whether
+  fonts and thread tables share one mechanism for standard data. Both
+  designers are weighing it with the comment verbatim. The title drops
+  `[ev]` until the body is rewritten.
+- 2026-12-23 — **Text as an entry of a sketch: agreed (Ev, PR 10202).**
+  Ev asked whether pinning the font library's version in the document
+  would be fully safe. My answer, by me and not by the designers: not
+  alone, since a build holds one version. The rule for an update is a
+  comparison of both versions over a large set of strings and fonts, and
+  a document names a version only once an update is known to move a
+  letter. A fingerprint of the letters in each document is left out,
+  since no other part of a body has one.
+- 2026-12-23 — **The thread probe reported** (`newverbs/thread-probe` at
+  fbcf956ce6; nothing merges). No wrong body in any case, and six results
+  read back valid in OpenCascade with the same volumes. Cutting takes
+  50 / 151 / 381 s for 1 / 2 / 3 turns of a general lofted wall. A lofted
+  wall strays 2.1e-3 mm from the true helicoid at 16 stations a turn, and
+  that falls as the fourth power of the stations. A crest that is flush
+  with the cylinder refuses, and one 1 µm proud builds. The interior-loop
+  guard of PR 10012 never fired. Filed: two refusals on SPLICE and the
+  cost on PERF.
+- 2026-12-23 — **Threads: settled again after Ev's first answer.** One
+  sweep whose motion has several forms, the screw first; a thread always
+  real geometry, if a prototype shows that it is fast enough, with a
+  written "blank" form as the fallback; a placed solid, unchanged; fonts
+  and thread tables by one mechanism, asked on PR 10202. The designers
+  split on the second (A for two written forms, B for always modelled),
+  and A moved to B on three arguments: a blank part can be written today,
+  seeing one real bolt would be an edit to the model, and
+  `[placement.frame]` already lets a reader use one copy of the data for
+  many placements. **The answer rests on a wall known to be a screw**
+  keeping what is known once a hole's mouth trims it. Two cloud sessions
+  measure: a prototype (`newverbs/screw-prototype`), and 1,000 copies
+  of what exists today (`newverbs/thread-scale-probe`).
+- 2026-12-23 — **A font library can be a file of its own.** Ev asked for
+  a version independent of the kernel. harfrust 0.12.0 and 0.16.2, built
+  to WebAssembly and run by `wasmi`, equal the native build on all of
+  1,512 strings (branch `analysis/newverbs-figures`,
+  `analysis/font-reader/`). The two versions differ on 4 of them. Their
+  Rust interfaces differ entirely, so a built-in library costs a port at
+  an update as well. Both designers are looking for holes in it.
+- 2026-12-23 — **Text: the font names its reader** (round 3; both
+  designers for it, separately, from the start). **Taken by me from
+  them:** the program ships every reader and folders hold none; the call
+  takes a tagged record and returns fixed-point numbers, since outlines
+  fall on halves of a font unit (554,000 coordinates of printable ASCII
+  in 108 files: none finer); a fresh instance for each string; limits far
+  above any real font, and a refusal past them; `wasmi`'s
+  `portable-dispatch` and `deterministic` features, without which it
+  overflowed the stack when itself run as WebAssembly in Node. A reader
+  has to report a glyph that it cannot outline: the experiment's does
+  not. Two builds of one reader in two directories, on one machine and
+  one toolchain, gave the same hash. **Owed by the first unit:** ARM, a
+  real browser, a rebuild in CI. Lengths are not read across documents
+  yet, since two parts reading one toleranced length are correlated.
+- 2026-12-23 — **The draft kernel is in review** (PR 10205, one full
+  review), and the document and Python unit is stacked on it
+  (`newverbs/draft-document`, a cloud session). **Taken by me:** the angle
+  is the wall's own angle with the pull, and not an amount added to its
+  lean. DR6 already speaks of a body that certifies "at its own angle",
+  and the two agree on an upright wall. The lane says that a plane wall
+  beside a curved face refuses, so a part with filleted upright edges
+  drafts before it is filleted and not after: the row
+  `a-wall-beside-a-curved-face-cannot-be-drafted` is the likely next one.
+- 2026-12-24 — **Threads, Ev's second answer** (PR 10203): one sweep whose
+  motion has several forms, yes; a thread is a solid, placed and
+  subtracted, yes. "Always real geometry" stays open until the prototype
+  and the scale measurement report, so the PR carries no `[ev]` until
+  then, and it merges whole after that answer.
+- 2026-12-24 — **Text is settled** (PR 10202, all three agreed), and cut
+  into units: the parent row lists them. The font reader is dispatched
+  first (`newverbs/font-reader`, a cloud session, dual review), since it
+  waits on nothing and its two checks, another machine and a rebuilt
+  hash, are what the design rests on. **Taken by me:** letters of straight
+  lines first, in a font that we draw and ship; plain lengths are not read
+  across documents yet. **The long pole** is a letter with curves, which
+  needs a spline segment and its extruded wall. I split those two out of
+  SPLINEWALL's rows at P0, without the drawing verbs and the ellipse, so
+  that they wait on PLANAR's pair reader alone.
+- 2026-12-24 — **From OVOID:** `ovoid/ellipse-segment` adds an ellipse arm to the profile's `Segment` and `SegmentKind`, so it touches the files of PR 10225 (`validate.rs`, the sweeps, `emit_sweep.rs`). It leaves the nesting rule alone and merges 10225 in when that lands. If ours lands first, a loop that holds an ellipse refuses typed where containment is read. (OVOID orchestrator)

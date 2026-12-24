@@ -15,7 +15,7 @@ use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::AtRestBody;
 
-use crate::common::departure_floor::each_solid_refuses_departure;
+use crate::common::departure_floor::each_solid_is_embedded;
 use crate::common::differential::{VOLUME_CLAIM, Verdict, every_op_both_orders, judged};
 
 fn tol() -> Tol {
@@ -267,10 +267,10 @@ fn review_curved() {
     // the band of the arc from the vertex at −1e-4, its crossing the
     // vertex's), and below at θ = −1e-4 (there beside main's
     // `MayOverlap`), fails tier 3′ on the census's
-    // `curve_pair_span_past_reach_straddle`, its second root past the
+    // `geom_brep::SpanRead::PastReachStraddle`, its second root past the
     // edge on one stretch with the vertex
     // (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
-    let straddle = " census=curve_pair_span_past_reach_straddle";
+    let straddle = " census=geom_brep::SpanRead::PastReachStraddle";
     report(bad, |b| {
         let main = b.contains(" c=-")
             && b.contains("∪")
@@ -312,32 +312,37 @@ fn review_curved() {
     });
 }
 
-/// **The small disc bending away, its unions at `θ = 1e-3`, are refused
-/// at the departure arm at the shared section edge past the depth
-/// floor.** The gate's ask over each solid of A ∪ B and B ∪ A of
-/// [`review_curved`]'s `r = 0.05`, `c = −0.05` pose at `θ = 1e-3`, both
-/// boss lengths: the disc's wall cell and the boss's bottom face's part
-/// beside it, `6.5e-7` apart at the depth floor, part along a direction
-/// `6.4e-3` rad off the wall's normal at the cell's centre, which none of
-/// the five fixed directions is
-/// (`work/embedwalk/the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner.md`);
-/// the search finds it, and each solid then refuses at the departure arm
-/// ([`each_solid_refuses_departure`]). At 1e-6 the pose is in band and
-/// its unions refuse to build (`LineWedges` `Overlap`), so the row asks
-/// nothing there.
+/// **The small disc bending away, its unions at `θ = 1e-3`, are one solid,
+/// embedded, at their closed form.** The gate's ask over the solid of A ∪ B and
+/// B ∪ A of [`review_curved`]'s `r = 0.05`, `c = −0.05` pose at `θ = 1e-3`, both
+/// boss lengths. The boss's bottom edge leaves the shared corner `1e-3` rad
+/// below the disc's tangent, `2.5e-8` inside the disc at the most, and crosses
+/// out of it `1e-4` along. From there the disc's wall and the boss's bottom
+/// face part at `1e-3` rad and go on parting, so nothing of the union touches
+/// but at that edge. The sliver that the two share, `1.7e-12` m² of it, is
+/// far under the volume's claim. At 1e-6 the pose is in band and its unions refuse
+/// to build (`LineWedges` `Overlap`), so the row asks nothing there.
 #[test]
-fn review_curved_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor() {
+fn review_curved_unions_are_one_embedded_solid_past_the_shared_corner() {
     if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
         return;
     }
+    let (r, theta) = (0.05, 1e-3);
     for lb in [0.04, 0.4] {
-        let (a, b) = curved_pose(0.05, -0.05, lb, 1e-3);
+        let (a, b) = curved_pose(r, -r, lb, theta);
+        let foot = boss(300.0 * tol().eps(), lb, theta);
+        let want = 0.5 * core::f64::consts::PI * r * r + 0.3 * area(&foot);
         for (op, x, y) in [("A ∪ B", &a, &b), ("B ∪ A", &b, &a)] {
-            each_solid_refuses_departure(
-                &format!("lb={lb}: {op}"),
-                topo::union(x, y, tol()),
-                tol(),
+            let what = format!("lb={lb}: {op}");
+            let built = topo::union(x, y, tol());
+            let body = &built.as_ref().unwrap().body().unwrap().body;
+            assert_eq!(body.solids().count(), 1, "{what}");
+            let v = topo::test_support::pinned_volume(&what, body, tol()).volume;
+            assert!(
+                (v - want).abs() < VOLUME_CLAIM,
+                "{what}: {v} against {want}"
             );
+            each_solid_is_embedded(&what, built, tol());
         }
     }
 }
@@ -376,9 +381,9 @@ fn review_curved_plate() {
     }
     // The small disc's hole, its arc crossing the boss's edge at the
     // shared vertex at θ = 1e-4: the union fails tier 3′ on the census's
-    // `curve_pair_span_past_reach_straddle`, as `review_curved` does
+    // `geom_brep::SpanRead::PastReachStraddle`, as `review_curved` does
     // (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
-    let straddle = " census=curve_pair_span_past_reach_straddle";
+    let straddle = " census=geom_brep::SpanRead::PastReachStraddle";
     report(bad, |b| {
         let vertex = (b.starts_with("plate r=0.05 lb=0.04 θ=0.0001: ")
             || b.starts_with("plate r=0.05 lb=0.04 θ=-0.0001: "))
@@ -418,7 +423,7 @@ fn straddles_at_coarse_band(b: &str, runs: &[(&str, &[&str])]) -> bool {
                 ))
             })
         })
-        && b.ends_with(" census=curve_pair_span_past_reach_straddle")
+        && b.ends_with(" census=geom_brep::SpanRead::PastReachStraddle")
         && at_volume(b)
 }
 
@@ -454,7 +459,7 @@ fn review_tilted() {
     }
     // On main too (at θ = ±1e-3; main refuses the larger θ): turned by
     // −0.05 about `y`, the boss's top holds the slab's short edge, and
-    // the union and `B ∖ A` are no legal operand (`plane_eq_parallel`
+    // the union and `B ∖ A` are no legal operand (`geom_brep::PlaneEqRead::Parallel`
     // in band, margin 1.7e-9, against a far brick though each operand
     // alone unites with it), and `A ∖ B` at θ = −1e-3 fails tier 3′.
     report(bad, |b| {

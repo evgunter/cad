@@ -2,9 +2,11 @@
 id: an-expensive-operation-makes-unrelated-actions-slow
 kind: issue
 title: One expensive operation, such as a boolean, makes every other action slow, even an extrude of an unrelated profile
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P0
+branch: ux/unrelated-edits
+cost: H
 ---
 
 
@@ -12,6 +14,10 @@ priority: P0
 
 From Ev (in chat, 2026-12-23): with an expensive operation in the document, such as a
 boolean, even totally unrelated actions, like extruding an unrelated profile, take a long time.
+
+Ev, asked when: **it was slow long after the boolean had finished.** So the boolean being cancelled
+or still running (1 and 2 below) does not explain the report. Look at 3 first, and at whether the
+boolean really is reused from the memo after an unrelated edit.
 
 **Wanted:** an action costs what it changes. An edit that no expensive node reads should show its
 result about as fast as it would in a document without that node, whether the expensive node has
@@ -41,7 +47,8 @@ already reuses finished nodes whose content key has not changed (`evaluate`,
 
 Time it, in a document with one slow boolean and a separate profile: extrude the profile (a) after
 the boolean has landed and (b) while it is still running, and split the time by stage (evaluation,
-gather and checks, door, clearances, index). Case (a) points at 3, case (b) at 1 and 2.
+gather and checks, door, clearances, index). Case (a) is the one reported, and points at 3; case
+(b) points at 1 and 2, which are worth fixing but are not this report.
 
 For 1, keeping the finished nodes of a cancelled run as the next run's memo looks like the
 smallest change: the prefix's results are keyed by content like any other. It would not make a

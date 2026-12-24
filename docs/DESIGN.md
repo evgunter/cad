@@ -772,7 +772,12 @@ body, and what cannot be adopted fails there, typed ([import]). So an
 imported body is never distinguishable from a native one: anything
 import admits is a state some native construction could reach.
 Conversely, a file the kernel exports from a finished body imports, at
-the tolerance the body was built at, to a body within ε of it.
+the tolerance the body was built at, to a body within ε of it. *Not
+yet:* a staircase of steps each under ε
+(`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
+and a prism folded just past the band
+(`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
+refuse.
 
 **ε belongs to the document.** A document records the ε it was authored
 under, the application pins the run's ε to it, and an assembly whose
@@ -811,8 +816,11 @@ tiers".
   its records (tier 3′). Where more than two sheets meet on a line, the
   material decides the edges, one for each creased sector of material.
   Splitting a touching result into separate bodies would be silent, so
-  only an operation the user invokes may do it. Radial-edge topology is
-  added only if sheet or wire bodies demand it.
+  only an operation the user invokes may do it. A surface with a boundary
+  would need an edge with one face, and surfaces joined three to an edge
+  an edge with more than two (radial-edge topology). Neither is
+  represented, and each is added only if something needs it that is not a
+  set of a solid's own faces.
 - **Topology is built only by the Euler operators.**
   `[topology.operators]` A small closed set of primitives that provably
   preserve the Euler–Poincaré invariant is the only public construction
@@ -881,7 +889,12 @@ promises, and holds the tier before it.
      lie apart, a **touch**. A reader in chart coordinates reads the
      loops as stored and a chart-free one the surface boundary; none
      reads a turn at a wrap tip. Whether a point lies in a face is read
-     by the point-in-face doors alone, on the face's edge curves.
+     by the point-in-face doors alone, on the face's edge curves. *Not
+     yet:* two cycles that meet where neither has a vertex pass tier 3 on
+     a spiric, spline or periodic edge
+     (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
+     and on any edge off the plane
+     (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
    - **Chart singularities are vertices**: every one in a face's closure
      is a vertex of it, and every wrap edge's tip lies on one. So a
      reader in chart coordinates meets a singularity only at a vertex.
@@ -1111,8 +1124,10 @@ The type is `EdgeDescription<T>`
   faces close (`crates/geom-brep/README.md`, C7).
 - **Whether the surfaces cross or touch is read, not stored.** The
   certificate reads it (`Intersection`, or `TangentIntersection` to
-  order k), and the description keeps no second record of it. *Not yet:*
-  `TangentIntersection` and `OnPair` are still variants of their own
+  order k), and the description keeps no second record of it. Where a
+  face is a fit, it is read from what the face describes
+  (`crates/geom-brep/README.md`, C7). *Not yet:* `TangentIntersection`
+  and `OnPair` are still variants of their own
   (`work/select/program.md`).
 - **Prefer-intrinsic, enforced at tier 3**, because a preference nobody
   enforces drifts silently. Every two-surface edge is an `Intersection`
@@ -1339,6 +1354,8 @@ suits the slot. How variables are stored is
     along the profile's +z, and its left along the direction `heading`
     names in the profile's plane.
 - *Spaces:* `Space`, a coordinate system ([placement.spaces]).
+- *Text:* `Text`, a string; and `Font`, the font file that it is drawn
+  with ([variables.text]).
 - *Selections* of a shape: one cell of a body (`Face`, `Edge`,
   `Vertex`), or the set of them a slot reads (`Faces`, `Edges`).
 
@@ -1346,7 +1363,41 @@ suits the slot. How variables are stored is
 ([units]) and optionally a distribution) or **defined**: by an `Expr`
 over other variables, by a selection of a `Body` variable, as a read of
 a body (a source, a pick), or as an output of an operation. Poses are
-only defined, and spaces only minted.
+only defined, spaces only minted, and a `Text` only free. A
+`Font` is free, or is read from another document ([variables.elsewhere]).
+
+**A value from another document.** `[variables.elsewhere]` What many
+documents share is stated once, in a document of its own, and the others
+refer to it: a variable may be defined as a read of a named value of
+another document, by a `DocRef` and under its pin ([assemblies.pins]). So
+an edit there changes nothing here until the pin is moved, which is a
+recorded edit. The value read is one that means the same wherever it is
+read, so a pose or a selection is not one, and a body comes through an
+instance. *Today's kinds* are a `Font` and a row of a table of threads.
+The program ships some such documents, the standard tables among them,
+and a document that reads one builds without a folder. *Not yet*
+(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`,
+`work/newverbs/a-thread-cannot-be-authored.md`).
+
+**Text.** `[variables.text]` A string means what its font says it means,
+and it goes on meaning that until someone edits the font. So a `Font` is
+a real font file together with the exact version of the library that
+reads it, and the kernel states no rule of its own for spacing, joined
+letters or a script. A document holds its font, cut down to the
+characters that its author asks for, or reads one from another document.
+Nothing looks for a font on the machine. A character that the font does
+not have refuses, by name.
+
+*Today's means* is a font reader: a font library built as a WebAssembly
+file that is handed the font and the string and can reach nothing else.
+It is named by its hash and run by an interpreter, so its version is not
+the kernel's, and its answer is the same on every machine. The program
+runs only readers that this project has published, since anything
+Turing-complete stays out of a document ([recipe]).
+
+A letter's outline is built as the font states it and never fitted
+([surfaces]). *Not yet*
+(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`).
 
 **No dimensioned literal.** `[variables.literals]` A dimensioned literal
 stands nowhere, neither in a slot nor inside a formula, because a
@@ -2096,7 +2147,7 @@ swallowed.
   field tells two classes apart, that field is the cause, or the variant
   splits. `Limit` is row 1's, a precision limit no tolerance moves. *Not
   yet:* the code has neither the trait nor `Unbuilt`, and row-2 arms
-  stand `Limit` (`work/onecopy/row-2-is-a-typed-standing-in-code.md`).
+  stand `Limit` (`work/standing/row-2-is-a-typed-standing-in-code.md`).
 - **Row 3's poison flows through values**, never through decisions
   ([scalars]).
 - **Rows 4 and 5 split on re-derivation, not on cost.** `unreachable!`

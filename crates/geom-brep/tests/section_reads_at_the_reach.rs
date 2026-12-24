@@ -142,7 +142,7 @@ fn the_tilt_lever_does_not_depend_on_operand_order() {
         match cylinder_cylinder_section(a, b, &reach, band()) {
             Err(geom_brep::SectionError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some("cc_axes_parallel"),
+                Some(geom_brep::CcDecision::Parallel.key()),
                 "({label}): the section escalates on the axis row"
             ),
             other => panic!("({label}): the tilt levered across the reach is in band: {other:?}"),
@@ -150,7 +150,7 @@ fn the_tilt_lever_does_not_depend_on_operand_order() {
         match tangent_locus(a, b, reach, band()) {
             Err(geom_brep::TangentLocusError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some("cc_axes_parallel"),
+                Some(geom_brep::CcDecision::Parallel.key()),
                 "({label}): the witness escalates on the same row"
             ),
             other => panic!("({label}): the witness reads the same lever: {other:?}"),
@@ -202,7 +202,7 @@ fn a_measured_lever_reaches_the_pivots_distance() {
         match cylinder_cylinder_section(a, b, &reach.ball(), band()) {
             Err(geom_brep::SectionError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some("cc_axes_parallel"),
+                Some(geom_brep::CcDecision::Parallel.key()),
                 "({label}): the section escalates on the axis row"
             ),
             other => panic!("({label}): the tilt levered at the pivot is in band: {other:?}"),
@@ -278,7 +278,7 @@ fn wall_cut(
 }
 
 fn escalated(got: &Result<PlaneCylinderSection<f64>, geom_brep::SectionError>) -> bool {
-    matches!(got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some("pc_axis_plane_parallel"))
+    matches!(got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key()))
 }
 
 fn bounded(got: &Result<PlaneCylinderSection<f64>, geom_brep::SectionError>) -> bool {
@@ -534,7 +534,7 @@ fn a_circle_past_the_window_is_held_to_the_wall_at_its_own_station() {
         let got = at(0.97);
         assert!(
             matches!(&got, Err(SectionError::Escalated(d))
-                if d.predicate.is_some_and(|p| p.starts_with("coc_coaxial"))),
+                if d.predicate.is_some_and(|p| p.starts_with(geom_brep::SectionPoseRead::ConeCylinderCoaxial.key()))),
             "1.05 off: got {got:?}"
         );
     }
@@ -558,7 +558,7 @@ fn the_swing_reads_both_ends_of_the_window() {
                     stations_listed::<T>(1.0, 0.9, (0.3 * zero, lean + turn), ((0.0, 0.0), 1.0));
                 assert!(
                     matches!(&got, Err(SectionError::Escalated(d))
-                        if d.predicate.is_some_and(|p| p.starts_with("coc_coaxial"))),
+                        if d.predicate.is_some_and(|p| p.starts_with(geom_brep::SectionPoseRead::ConeCylinderCoaxial.key()))),
                     "lean {lean:e}, turned {turn}: 1.25 zeros at an end, got {got:?}"
                 );
             }
@@ -601,15 +601,15 @@ fn the_swing_is_read_over_the_window_and_the_angles_at_the_far_side() {
                 "scale {m}: coaxial over the window, got {got:?}"
             );
             let got = stations_listed::<T>(m, 20.0, tilted(0.7, 20.5), ((20.0, 0.0), 0.5));
-            // `coc_coaxial_floor` where the sum is past the band's edge.
+            // `geom_brep::SectionPoseRead::ConeCylinderCoaxialFloor` where the sum is past the band's edge.
             assert!(
-                row(&got, "coc_coaxial"),
+                row(&got, geom_brep::SectionPoseRead::ConeCylinderCoaxial.key()),
                 "scale {m}: 1.5 bands at the station, got {got:?}"
             );
             if 3.0 * zero < band().escalate() {
                 let got = stations_listed::<T>(m, 1.0, tilted(3.0, far), off_axis);
                 assert!(
-                    row(&got, "coc_axes_parallel"),
+                    row(&got, geom_brep::SectionPoseRead::ConeCylinderParallel.key()),
                     "scale {m}: the tilt is levered at the far side, got {got:?}"
                 );
             }
@@ -659,7 +659,7 @@ fn a_parallel_pairs_swing_is_read_over_the_window() {
             let got = cylinder_cylinder_section(a, b, &ball(0.0, 21.0), band());
             assert!(
                 matches!(&got, Err(SectionError::Escalated(d))
-                    if d.predicate.is_some_and(|p| p.starts_with("cc_parallel_gap"))),
+                    if d.predicate.is_some_and(|p| p.starts_with(geom_brep::CcDecision::ParallelGap.key()))),
                 "({label}): a window 21 either way swings the gap, got {got:?}"
             );
         }

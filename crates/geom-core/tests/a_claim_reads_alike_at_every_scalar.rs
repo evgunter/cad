@@ -19,6 +19,13 @@ use geom_core::test_support::claim_on_a_bound;
 use geom_core::{Dual, ParamSymbol, Sym, Tol};
 use geom_core::{NonzeroSign, Real};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        Claim,
+    }
+}
+
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the witness tolerance has a linear band")
 }
@@ -49,7 +56,7 @@ fn the_rule_holds_at_every_end_at_interval_and_its_dual() {
             }
             let within = Interval::from_bounds(lo, hi);
             let says = claim_on_a_bound((lo, hi), band);
-            let one = decide_bound("claim", Margin::of(within), band);
+            let one = decide_bound(Asked::Claim, Margin::of(within), band);
             assert_eq!(one.as_ref().ok(), says.as_ref(), "[{lo:e}, {hi:e}]");
             match says {
                 Some(Kept::Holds) => held += 1,
@@ -58,16 +65,16 @@ fn the_rule_holds_at_every_end_at_interval_and_its_dual() {
             }
             // What stays open is the whole margin's own refusal.
             if let Err(e) = &one {
-                let two = decide("claim", Margin::of(within), band).unwrap_err();
+                let two = decide(Asked::Claim, Margin::of(within), band).unwrap_err();
                 assert_eq!(e, &two, "[{lo:e}, {hi:e}]");
             }
             // A dual over the enclosure reads its value.
-            let dual = decide_bound("claim", Margin::of(Dual::variable(within)), band);
+            let dual = decide_bound(Asked::Claim, Margin::of(Dual::variable(within)), band);
             assert_eq!(dual.ok(), says, "dual over [{lo:e}, {hi:e}]");
             if lo == hi {
-                let at = decide_bound("claim", Margin::of(lo), band);
+                let at = decide_bound(Asked::Claim, Margin::of(lo), band);
                 assert_eq!(at.ok(), says, "{lo:e} at f64");
-                let dual = decide_bound("claim", Margin::of(Dual::variable(lo)), band);
+                let dual = decide_bound(Asked::Claim, Margin::of(Dual::variable(lo)), band);
                 assert_eq!(dual.ok(), says, "dual at {lo:e}");
             }
         }
@@ -94,7 +101,11 @@ fn a_claim_over_a_box_logs_one_record() {
         (-5.0 * z, -3.0 * z, None),
     ] {
         let bracket = Bracket::open();
-        let _ = decide_bound("claim", Margin::of(Interval::from_bounds(lo, hi)), band);
+        let _ = decide_bound(
+            Asked::Claim,
+            Margin::of(Interval::from_bounds(lo, hi)),
+            band,
+        );
         let r = bracket.finish();
         let signs: Vec<_> = r.verdicts.iter().map(|v| v.sign).collect();
         assert_eq!(
@@ -133,7 +144,7 @@ fn the_rule_holds_at_the_symbolic_scalar() {
         (0.0, 1.0),
     ] {
         let (one, _) = with_session(budget, || {
-            decide_bound("claim", Margin::of(over("w", lo, hi)), band)
+            decide_bound(Asked::Claim, Margin::of(over("w", lo, hi)), band)
         });
         assert_eq!(
             one.ok(),
@@ -142,7 +153,7 @@ fn the_rule_holds_at_the_symbolic_scalar() {
         );
         // The mirror claim, on the negated margin.
         let (mirror, _) = with_session(budget, || {
-            decide_bound("claim", Margin::of(-over("w", lo, hi)), band)
+            decide_bound(Asked::Claim, Margin::of(-over("w", lo, hi)), band)
         });
         assert_eq!(
             mirror.ok(),
@@ -154,8 +165,8 @@ fn the_rule_holds_at_the_symbolic_scalar() {
             let w = over("w", lo, hi);
             let m = w * w - w * w;
             (
-                decide_bound("claim", Margin::of(m), band).ok(),
-                decide_bound("claim", Margin::of(-m), band).ok(),
+                decide_bound(Asked::Claim, Margin::of(m), band).ok(),
+                decide_bound(Asked::Claim, Margin::of(-m), band).ok(),
             )
         });
         assert_eq!(
@@ -170,8 +181,8 @@ fn the_rule_holds_at_the_symbolic_scalar() {
     let (square, _) = with_session(budget, || {
         let w = over("w", -1.0, 1.0);
         (
-            decide_bound("claim", Margin::of(w * w), band).ok(),
-            decide_bound("claim", Margin::of(-(w * w)), band).ok(),
+            decide_bound(Asked::Claim, Margin::of(w * w), band).ok(),
+            decide_bound(Asked::Claim, Margin::of(-(w * w)), band).ok(),
         )
     });
     assert_eq!(square, (Some(Kept::Holds), None));
@@ -191,12 +202,12 @@ fn a_claim_is_read_on_its_margins_expression() {
         with_session(budget, || {
             let w = over("w", 0.0, 40.0 * z);
             let m = w * Sym::from_f64(2.0) - w - Sym::from_f64(down);
-            decide_bound("claim", Margin::of(m), band)
+            decide_bound(Asked::Claim, Margin::of(m), band)
         })
         .0
     };
     assert_eq!(read(0.0).ok(), Some(Kept::Holds));
-    assert_eq!(read(3.0 * z).map_err(|e| e.band), Err(band));
+    assert_eq!(read(3.0 * z).map_err(|e| e.source().band), Err(band));
 }
 
 /// **The recording scalar leaves one sample for one claim**, at the
@@ -217,12 +228,12 @@ fn a_claim_leaves_one_sample_at_the_recording_scalar() {
         (-40.0 * z, SampleOutcome::Definite(Sign::Negative)),
     ] {
         start_recording();
-        let _ = decide_bound("claim", Margin::of(Probe(within)), band);
+        let _ = decide_bound(Asked::Claim, Margin::of(Probe(within)), band);
         let samples: Vec<_> = take_samples()
             .iter()
             .map(|s| (s.predicate, s.margin, s.band_zero, s.outcome))
             .collect();
-        assert_eq!(samples, [("claim", within, z, outcome)]);
+        assert_eq!(samples, [(Asked::Claim.erased(), within, z, outcome)]);
     }
 }
 
@@ -249,13 +260,14 @@ fn a_claim_is_one_decision_in_the_shape_report() {
     for (lo, hi) in asked(band.zero()) {
         start_shape_report();
         let (kept, _) = with_session(budget, || {
-            decide_bound("claim", Margin::of(over("w", lo, hi)), band)
+            decide_bound(Asked::Claim, Margin::of(over("w", lo, hi)), band)
         });
         let shapes = take_shape_report();
         let outcomes: Vec<_> = shapes.iter().map(|s| (s.predicate, s.outcome)).collect();
-        let [("claim", outcome)] = outcomes[..] else {
+        let [(asked, outcome)] = outcomes[..] else {
             panic!("[{lo:e}, {hi:e}]: {outcomes:?}");
         };
+        assert_eq!(asked, Asked::Claim.erased());
         assert_eq!(
             outcome == ShapeOutcome::Indeterminate,
             kept.is_err(),
@@ -274,10 +286,10 @@ fn a_claim_is_one_decision_in_the_sessions_counts() {
     let budget = crate::m10_10_r2_probes::shipped_budget();
     for (lo, hi) in asked(band.zero()) {
         let (_, claim) = with_session(budget, || {
-            decide_bound("claim", Margin::of(over("w", lo, hi)), band).is_ok()
+            decide_bound(Asked::Claim, Margin::of(over("w", lo, hi)), band).is_ok()
         });
         let (_, sign) = with_session(budget, || {
-            decide("claim", Margin::of(over("w", lo, hi)), band).is_ok()
+            decide(Asked::Claim, Margin::of(over("w", lo, hi)), band).is_ok()
         });
         assert_eq!(claim.symbolic + claim.numeric, 1, "[{lo:e}, {hi:e}]");
         assert_eq!(claim, sign, "[{lo:e}, {hi:e}]");
@@ -291,15 +303,15 @@ fn one_sided_before(
     margin: Interval,
     fails: NonzeroSign,
     band: Band,
-) -> Result<Sign, geom_core::Indeterminate> {
-    let (whole, whole_run) = k_stats::detached(|| decide("claim", Margin::of(margin), band));
+) -> Result<Sign, geom_core::Escalation<Asked>> {
+    let (whole, whole_run) = k_stats::detached(|| decide(Asked::Claim, Margin::of(margin), band));
     if whole.is_err() {
         let zero = Interval::from_f64(0.0);
         let past = match fails {
             NonzeroSign::Negative => margin.min(zero),
             NonzeroSign::Positive => margin.max(zero),
         };
-        let (part, part_run) = k_stats::detached(|| decide("claim", Margin::of(past), band));
+        let (part, part_run) = k_stats::detached(|| decide(Asked::Claim, Margin::of(past), band));
         if let Ok(Sign::Zero) = part {
             drop(whole_run);
             k_stats::splice(part_run);
@@ -349,7 +361,7 @@ fn the_door_answers_as_the_reading_it_replaced() {
             let (old, old_signs, old_esc) =
                 logged(|| one_sided_before(margin, NonzeroSign::Negative, band));
             let (new, new_signs, new_esc) =
-                logged(|| decide_bound("claim", Margin::of(margin), band));
+                logged(|| decide_bound(Asked::Claim, Margin::of(margin), band));
             assert_eq!(
                 old.as_ref().ok().map(|s| *s == Sign::Negative),
                 new.as_ref().ok().map(|k| *k == Kept::Fails),
@@ -374,7 +386,7 @@ fn the_door_answers_as_the_reading_it_replaced() {
             let (old, old_signs, old_esc) =
                 logged(|| one_sided_before(margin, NonzeroSign::Positive, band));
             let (new, new_signs, new_esc) =
-                logged(|| decide_bound("claim", Margin::of(-margin), band));
+                logged(|| decide_bound(Asked::Claim, Margin::of(-margin), band));
             assert_eq!(
                 old.as_ref().ok().map(|s| *s != Sign::Positive),
                 new.as_ref().ok().map(|k| *k == Kept::Holds),
@@ -388,14 +400,20 @@ fn the_door_answers_as_the_reading_it_replaced() {
             );
             if let (Err(old), Err(new)) = (&old, &new) {
                 assert_eq!(
-                    (old.terminal_sliver, old.margin.is_invalid()),
-                    (new.terminal_sliver, new.margin.is_invalid()),
+                    (
+                        old.source().terminal_sliver,
+                        old.source().margin.is_invalid()
+                    ),
+                    (
+                        new.source().terminal_sliver,
+                        new.source().margin.is_invalid()
+                    ),
                     "an upper bound's refusal at [{lo:e}, {hi:e}]"
                 );
             }
             // A gap past an upper bound: the old bar's `past`.
             let past = matches!(
-                decide("claim", Margin::of(margin), band),
+                decide(Asked::Claim, Margin::of(margin), band),
                 Ok(Sign::Positive)
             );
             assert_eq!(

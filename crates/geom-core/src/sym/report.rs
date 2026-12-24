@@ -60,7 +60,7 @@ pub struct FormSize {
 #[derive(Clone, Debug)]
 pub struct DecisionShape {
     /// The funnel predicate that asked.
-    pub predicate: &'static str,
+    pub predicate: crate::decision::Predicate,
     /// How it was answered.
     pub outcome: ShapeOutcome,
     /// The residual's PLAIN normal form, for a decision the tier was

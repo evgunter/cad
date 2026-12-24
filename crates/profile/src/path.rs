@@ -392,7 +392,7 @@ use crate::validate::{
     ARC_SCENE_RESOLUTION_RECOURSE, FilletLeg, FilletLegCarrier, NoCornerReason, OverrunLegs,
 };
 use crate::{BuiltArc, Stride};
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{decide, decide_reported};
 
 /// The arc-carrier fillet boundary — the algebra's derived-corner
 /// resolution and the lifted S8 ladder (LIB-G2 §3b). It is a separate
@@ -2966,8 +2966,9 @@ enum ArrivalKind {
 /// returned as a wide tuple).
 #[derive(Clone, Copy, Debug)]
 struct TangentArcGeom<T: Real> {
-    /// The leg, as [`tangent_arc`] built it.
-    arc: Option<BuiltArc<T>>,
+    /// The leg, as [`tangent_arc`] built it, or the Zero that made it a
+    /// line: the target's offset from the departure line.
+    leg: Result<BuiltArc<T>, geom_core::MarginDiag>,
     /// The arc's end tangent: the departure reflected across the chord.
     end_ang: UnitVec2<T>,
     /// The leg's carrier circle (none for a line).
@@ -3368,14 +3369,6 @@ enum Drawn<T: Real> {
     Arc(BuiltArc<T>),
 }
 
-impl<T: Real> Drawn<T> {
-    /// The arc a verb built, or the line its mode stores, measured as
-    /// `line` says.
-    fn of(arc: Option<BuiltArc<T>>, line: LineFrom<T>) -> Self {
-        arc.map_or(Self::Line(line), Self::Arc)
-    }
-}
-
 /// **A segment as its verb emits it**: a line verb's line, or an arc
 /// verb's leg ([`Drawn`]). The emitting verb's kind is read off it, so a
 /// line verb cannot emit an arc.
@@ -3439,6 +3432,12 @@ mod held {
     }
 
     impl<T: Decide> HeadStride<T> {
+        /// This stride, of a line that is one only where `zero` holds
+        /// ([`Decide::resting_on`]).
+        pub(super) fn resting_on(self, zero: geom_core::MarginDiag) -> Self {
+            Self(self.0.resting_on(zero))
+        }
+
         /// The stride of the line from `head` to `to`, from what its verb
         /// handed (`line`).
         ///
@@ -3875,10 +3874,10 @@ impl<T: Decide> Core<T> {
         g: &TangentArcGeom<T>,
         to: Point2<T>,
     ) -> Result<(Drawn<T>, T), PathError<T>> {
-        Ok(match g.arc {
-            Some(built) => (Drawn::Arc(built), leg_arm(g.carrier, g.chord)),
-            None => {
-                let held = self.head_stride(LineFrom::Chord, to)?;
+        Ok(match g.leg {
+            Ok(built) => (Drawn::Arc(built), leg_arm(g.carrier, g.chord)),
+            Err(on_line) => {
+                let held = self.head_stride(LineFrom::Chord, to)?.resting_on(on_line);
                 (Drawn::Line(LineFrom::Held(held)), held.get().length())
             }
         })
@@ -4506,13 +4505,18 @@ fn tangent_arc_geom<T: Decide>(
     let band = linear_band(tol)?;
     // The target's side of the departure line is the arc's turn sense:
     // left of the departure is counter-clockwise.
-    let (on_line, sense) = match decide(Gate::PathCollinearTarget, Margin::of(across), band) {
-        Ok(Sign::Zero) => (true, ArcSweep::Ccw),
-        Ok(Sign::Positive) => (false, ArcSweep::Ccw),
-        Ok(Sign::Negative) => (false, ArcSweep::Cw),
-        Err(source) => return Err(PathError::escalated(source)),
+    let offset = decide_reported(Gate::PathCollinearTarget, Margin::of(across), band)
+        .map_err(PathError::escalated)?;
+    // The arc arrives along `u` reflected across its chord: the
+    // tangent-chord angle is the same at both ends.
+    let end_ang = u.reflected_across(d);
+    let bent = |sense| Ok(tangent_arc(at, u, p, sense).sensed(sense));
+    let leg = match offset.sign {
+        Sign::Zero => Err(offset.margin),
+        Sign::Positive => bent(ArcSweep::Ccw),
+        Sign::Negative => bent(ArcSweep::Cw),
     };
-    if on_line {
+    if leg.is_err() {
         match decide(Gate::PathLegLength, Margin::of(along), band) {
             Ok(Sign::Positive) => {}
             Ok(_) => {
@@ -4523,15 +4527,11 @@ fn tangent_arc_geom<T: Decide>(
             Err(source) => return Err(PathError::escalated(source)),
         }
     }
-    // The arc arrives along `u` reflected across its chord: the
-    // tangent-chord angle is the same at both ends.
-    let end_ang = u.reflected_across(d);
-    let arc = (!on_line).then(|| tangent_arc(at, u, p, sense).sensed(sense));
     let chord = d.norm_squared().sqrt();
     Ok(TangentArcGeom {
-        arc,
+        leg,
         end_ang,
-        carrier: carrier_of(arc),
+        carrier: carrier_of(leg.ok()),
         chord,
     })
 }
@@ -4552,9 +4552,9 @@ fn onto_arc_geom<T: Decide>(
     tol: Tol,
 ) -> Result<(TangentArcGeom<T>, UnitVec2<T>), PathError<T>> {
     let back = tangent_arc_geom(p, -arrival, at, tol)?;
-    let arc = back.arc.map(BuiltArc::reversed);
+    let leg = back.leg.map(BuiltArc::reversed);
     let geom = TangentArcGeom {
-        arc,
+        leg,
         end_ang: arrival,
         carrier: back.carrier,
         chord: back.chord,
@@ -9260,7 +9260,7 @@ mod stored_arc_landing {
             "the flipped centre arc",
         );
         let geom = tangent_arc_geom(a, UnitVec2::exact_y(), b, Tol::witness()).unwrap();
-        let tangent = geom.arc.unwrap();
+        let tangent = geom.leg.unwrap();
         let verb = program::Verb::TangentArcTo;
         assert!(
             read(tangent, a, b, verb).is_ok(),
