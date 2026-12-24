@@ -58,6 +58,10 @@
 //! length is one span**, as a parabola's is: a second would put a double
 //! knot inside the edge, which is a crease by its knots, and an edge's
 //! curve is smooth inside it.
+//! The span is the section itself and no fit of it, so nothing is lost with
+//! its length. What grows with the weight is how unevenly the parameter
+//! runs along it, and a reader bounds the speed off the net it is handed
+//! ([`geom::carrier_speed`]).
 
 //! # The window
 //!

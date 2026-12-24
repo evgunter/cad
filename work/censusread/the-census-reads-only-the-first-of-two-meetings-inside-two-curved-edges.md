@@ -31,7 +31,9 @@ It is read, and no gate is known to pass such a body.
   two solids that cross therefore bring two curved faces into reach, and
   the census reads no such pair yet
   (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
-  When it does, this is a wrong answer.
+  **The change that reads two solids' curved faces in reach makes this
+  reachable, and a wrong answer**: it lands with this row's cure or after
+  it.
 - A curved edge against a straight one, which has two flat faces, met twice:
   the straight edge runs in the cap's plane, its solid stands wholly to one
   side of the cap, and the two spots read alike.
