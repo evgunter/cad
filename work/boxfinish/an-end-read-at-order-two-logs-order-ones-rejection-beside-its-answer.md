@@ -2,13 +2,14 @@
 id: an-end-read-at-order-two-logs-order-ones-rejection-beside-its-answer
 kind: issue
 title: A crease that closes at its second order logs order one's rejection beside its answer, so no leaf on it can certify
-status: review
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: M
 branch: boxfinish/an-end-read-keeps-one-orders-record
 pr: 10533
 refs: [two-walls-rows-held-in-enclosures-read-no-one-net]
+closed: 2026-12-24
 ---
 
 Read by the review of PR 10275, and posed on main `11fe80fd8cc`.
