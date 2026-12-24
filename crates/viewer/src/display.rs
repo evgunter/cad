@@ -1288,7 +1288,7 @@ fn outline_reach_points(
         OutlineDrawing::Datum => {
             return Ok(vec![map.transform_point(drawing.plane.frame().origin())]);
         }
-        OutlineDrawing::StandIn(mark) => mark.arcs.clone(),
+        OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => mark.arcs.clone(),
         OutlineDrawing::Profile => {
             let Some(pncad::document::ValuePayload::Profile(profile)) =
                 eval.value(drawing.node).map(|value| &value.payload)
@@ -1305,7 +1305,7 @@ fn outline_reach_points(
         }
     };
     let lit = match &drawing.kind {
-        OutlineDrawing::StandIn(mark) => mark.points().collect(),
+        OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => mark.points().collect(),
         OutlineDrawing::Profile | OutlineDrawing::Datum => Vec::new(),
     };
     let mut points: Vec<Point3<f64>> = (drawing.loops.iter())

@@ -628,12 +628,14 @@ pub use topo::{
 // `SettleVerdict` what `Stop::Settled` says a deciding predicate
 // decided; each is the one name in Rust and Python (Python's
 // `MassMeasurement.verdict` is a `SettleVerdict`, spelled as its words).
+// `HoldsAt` is what a claim the model does not determine would hold at,
+// carried with the refusal that names it.
 // `ShellRole` is a sign's verdict, carried with its carrier, and
 // `Unmet` what `MassMeasurement::met` answers where the number went
 // unmet.
 pub use topo::{
-    Budget, MassMeasurement, MassProperties, MassPropsError, Question, Settle, SettleVerdict,
-    ShellRole, Stop, Unmet, VolumeEnclosure, mass_properties,
+    Budget, HoldsAt, MassMeasurement, MassProperties, MassPropsError, Question, Settle,
+    SettleVerdict, ShellRole, Stop, Unmet, VolumeEnclosure, mass_properties,
 };
 
 // --- 7. Tessellation and export -------------------------------

@@ -726,6 +726,53 @@ impl ProfileError {
             Self::Band(_) | Self::PlaneNotFinite | Self::Structure(_) => ErrorPlaces::default(),
         }
     }
+
+    /// The same refusal, each loop it names at `at` of its index: of
+    /// loops validated apart from their profile's others, `at` where
+    /// each is among them all.
+    fn renumbered(mut self, at: impl Fn(usize) -> usize) -> Self {
+        let seg = |s: &mut SegmentRef| s.loop_index = at(s.loop_index);
+        match &mut self {
+            Self::DegenerateSegment(s)
+            | Self::NearFullArc(s)
+            | Self::InconsistentArc { at: s, .. }
+            | Self::ArcBelowSceneResolution { at: s, .. }
+            | Self::Escalated {
+                site: EscalationSite::Segment(s),
+                ..
+            } => seg(s),
+            Self::NonSimple { first, second, .. }
+            | Self::TangentialContact { first, second }
+            | Self::TangencyContradicted { first, second, .. }
+            | Self::Escalated {
+                site: EscalationSite::SegmentPair(first, second),
+                ..
+            } => {
+                seg(first);
+                seg(second);
+            }
+            Self::EmptyLoop { loop_index }
+            | Self::TangentJointOutOfRange { loop_index, .. }
+            | Self::TangentJointOnFullTurn { loop_index }
+            | Self::SliverLoop { loop_index }
+            | Self::NestingContradicted { loop_index }
+            | Self::Escalated {
+                site: EscalationSite::Loop { loop_index },
+                ..
+            } => *loop_index = at(*loop_index),
+            Self::RayCastingExhausted {
+                loop_index,
+                against_loop,
+            } => {
+                *loop_index = at(*loop_index);
+                *against_loop = at(*against_loop);
+            }
+            // A guided validation's, which names loops of its record: a
+            // profile with a loop missing is guided by none.
+            Self::Band(_) | Self::PlaneNotFinite | Self::Structure(_) => {}
+        }
+        self
+    }
 }
 
 impl fmt::Display for ProfileError {
@@ -2083,6 +2130,17 @@ impl<T: Decide> ConstructedProfile<T> {
             &mut CanonGuide::Recording(Vec::new()),
             Consistency::ByConstruction,
         )
+    }
+
+    /// **What refuses these loops whatever their profile's others
+    /// become**, of a profile whose others are not finished:
+    /// [`validate`](Self::validate)'s refusal, its loops numbered as the
+    /// profile's (`at` the place there of each of these, in order), or
+    /// `None` where they pass. Every check reads a loop alone, or two
+    /// against each other, so no loop still to come settles a refusal.
+    #[must_use]
+    pub fn wrong_among(&self, at: &[usize], tol: Tol) -> Option<ProfileError> {
+        (self.validate(tol).err()).map(|refused| refused.renumbered(|i| at[i]))
     }
 
     /// [`Profile::validate_recording`] of loops the lattice constructed,
