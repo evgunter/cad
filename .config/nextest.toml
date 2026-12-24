@@ -2703,6 +2703,7 @@ failure-output = "immediate-final"
 #   0.273 s  geom-brep half_angle::subdivision_guard_rows::review_r1_the_recut_keeps_every_root
 #   0.286 s  topo chart_region::lane_rows::two_copies_of_a_cylinder_wall_read_the_enclosure
 #   0.346 s  geom-brep props::quad::patch::tests::nurbs_patch_flux_matches_flat_and_warped_oracles
+#    6.5 s  topo census::self_touch_curved::random_corners_beside_an_edge_on_the_ruling_are_read_as_they_stand (200 bodies, by the time of 20 alone, this box)
 #   0.354 s  topo link::cone_oracle::a_near_triple_point_reads_alike_in_every_face_order
 #   0.253 s  sweep::all split_section_rings::a_flat_cut_answers_whatever_the_gap_between_crossings_on_different_faces
 #   0.274 s  sweep::all snowman::a_closed_join_through_the_door_leaves_a_conventional_vertex
@@ -2974,6 +2975,7 @@ not (
   (binary_id(sweep::all) & test(=snowman::a_closed_join_through_the_door_leaves_a_conventional_vertex)) |
   (binary_id(sweep::all) & test(=split_section_rings::a_flat_cut_answers_whatever_the_gap_between_crossings_on_different_faces)) |
   (binary_id(topo) & test(=props::at_rest_policy_tests::sym_over_f64_gates_run_the_doors)) |
+  (binary_id(topo) & test(=census::self_touch_curved::random_corners_beside_an_edge_on_the_ruling_are_read_as_they_stand)) |
   (binary_id(topo) & test(=link::cone_oracle::a_near_triple_point_reads_alike_in_every_face_order)) |
   (binary_id(geom-brep) & test(=props::quad::patch::tests::nurbs_patch_flux_matches_flat_and_warped_oracles)) |
   (binary_id(topo) & test(=chart_region::lane_rows::two_copies_of_a_cylinder_wall_read_the_enclosure)) |

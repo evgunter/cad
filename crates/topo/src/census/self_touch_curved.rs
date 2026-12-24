@@ -400,7 +400,7 @@ fn random_corners_beside_an_edge_on_the_ruling_are_read_as_they_stand() {
     let mut rng = fuzz::start("ruling_edge");
     let mut unit = || rng.unit();
     let (mut rests, mut crossings, mut unread) = ([0, 0], [0, 0], [0, 0]);
-    for i in 0..fuzz::scaled(20) {
+    for i in 0..fuzz::scaled(200) {
         let mut azimuth = || (170.0 * unit() - 85.0f64).to_radians();
         let (mut arms, mut corner) = ([azimuth(), azimuth()], [azimuth(), azimuth(), azimuth()]);
         arms.sort_by(f64::total_cmp);
