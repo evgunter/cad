@@ -8,13 +8,31 @@
 //!   `splitting::section_loops::loop_sense`; and the chord joiner's
 //!   `loop_holds_outer`;
 //! - of an open run closed by the chord an operation will mint: the
-//!   boolean join's ring lane (`boolean::join::ring_run_ccw`) and the
+//!   boolean join's ring lane (`boolean::join::ring_run_turn`) and the
 //!   fate cut's ring (`boolean::fate`); and of the one closed curve such
 //!   a cut mints.
 //!
 //! One home is what keeps them from answering about different carriers,
 //! by different claims or by different arithmetic. [`turn`] reads the
 //! turn and says what proves it. This page says what a loop is to it.
+//!
+//! # Why each loop bounds a region
+//!
+//! The reader takes a loop to wind round no point twice and round none
+//! the other way ([`turn`], "What a loop is held to"). What makes it so:
+//!
+//! - *a stored loop of a face*, for the merge, check 6 and the chord
+//!   joiner: a face's loops bound it, and the operators and the merge
+//!   keep them from crossing. Check 6 is asked of a body that may break
+//!   this. There a loop with one turn too many reads as its area does,
+//!   and one with no one turn is not read;
+//! - *a section loop*: it bounds a region of the plane that the solid
+//!   fills;
+//! - *a run and its chord*: the run is a stretch of one loop of a face,
+//!   and the chord lies in that face, from the run's end to its start,
+//!   and crosses none of the face's edges;
+//! - *one closed curve*: a conic, or a spline cut of a face, crosses
+//!   itself nowhere.
 //!
 //! A chart's winding is not read here yet: a cylinder's
 //! (`chord_join::chart_island_winding`) and a spline face's
@@ -227,7 +245,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// through `h2` — turns about `normal`, closed by `closing` from
     /// `h2`'s end back to `h1`'s start: the region the boolean join's
     /// ring lane walls off as an island's new face
-    /// (`boolean::join::ring_run_ccw`). It is
+    /// (`boolean::join::ring_run_turn`). It is
     /// [`Body::planar_loop_winding`]'s reading, the closing curve one
     /// more edge; a straight closing between two halves at one point
     /// closes nothing and is none.

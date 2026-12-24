@@ -3582,7 +3582,7 @@ fn cut_arc<T: Decide>(
 /// and read by everything that needs the chord's geometry — the joiner's
 /// `mef`/`mekr` ([`ChordJoiner::join`]) and the boolean join's role
 /// resolution, whose ring lane winds the run the first chord closes
-/// (`boolean::join::ring_run_ccw`). A curve read in one place and
+/// (`boolean::join::ring_run_turn`). A curve read in one place and
 /// assumed in another is two answers to one question.
 ///
 /// `spec` runs from the site of `halves.0` to the site of `halves.1` (the
@@ -4091,14 +4091,10 @@ pub(crate) fn chart_island_winding<T: geom_brep::ScalarLanes>(
         radius,
         u_ref,
     } = wall_chart(&surface).ok_or_else(|| ring_island_unread(face, &surface))?;
-    let cycle = body.loop_cycle(h1).ok_or_else(|| corrupt_he(h1))?;
-    let end = cycle
-        .iter()
-        .position(|&he| he == h2)
-        .ok_or_else(|| corrupt_he(h2))?;
+    let run = body.cycle_run(h1, h2).map_err(corrupt_he)?;
     // The run is no minted loop, so its lift is decided here, at the
     // join's band, by the mint's own walk.
-    let lift = crate::pcurves::Lift::decided(body, face, &surface, &cycle[..=end], false, band)
+    let lift = crate::pcurves::Lift::decided(body, face, &surface, &run, false, band)
         .map_err(|refusal| run_lift_refusal(face, &surface, refusal))?;
     let images: Vec<RunImage<'_, T>> = lift.rows().iter().map(RunImage::of).collect();
     let (Some(first), Some(last)) = (images.first(), images.last()) else {
@@ -4523,12 +4519,8 @@ impl<T: Decide> IslandReading<T> {
     ) -> Result<Result<Self, Indeterminate>, JoinError> {
         let invariant = |what| JoinError::SectionInvariant { face, what };
         let (surface, carrier) = Self::carrier(body, face)?;
-        let cycle = body.loop_cycle(h1).ok_or_else(|| corrupt_he(h1))?;
-        let end = cycle
-            .iter()
-            .position(|&he| he == h2)
-            .ok_or_else(|| corrupt_he(h2))?;
-        let mut arcs = run_loop_arcs(body, face, (surface, &carrier), &cycle[..=end], band)?;
+        let run = body.cycle_run(h1, h2).map_err(corrupt_he)?;
+        let mut arcs = run_loop_arcs(body, face, (surface, &carrier), &run, band)?;
         let (chord, q, travel) = match closing {
             Some(spec) => {
                 let (t0, t1) = (spec.param_start, spec.param_end);
@@ -4559,7 +4551,7 @@ impl<T: Decide> IslandReading<T> {
                 ));
             }
             None => {
-                let after = cycle[(end + 1) % cycle.len()];
+                let after = body.get_half_edge(h2).ok_or_else(|| corrupt_he(h2))?.next;
                 let at = |he: HalfEdgeKey| {
                     Ok::<_, JoinError>(body.resolve_vertex_point(
                         body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?.start,
@@ -4704,7 +4696,7 @@ impl<T: Decide> IslandReading<T> {
     /// ([`climb_agreeing`]): the island lies in the face, so every
     /// outer-loop point is on one side of it. That is the input's
     /// premise, not a theorem. The boolean's ring lane reads it
-    /// mid-operation (`boolean::join`'s `ring_run_ccw`), on a run of a ring
+    /// mid-operation (`boolean::join`'s `ring_run_turn`), on a run of a ring
     /// of the operand's face closed by a section piece, where no gate has
     /// placed the island in the face, so the premise is read here rather
     /// than assumed. A reference set aside beside the answer is
@@ -4803,8 +4795,8 @@ impl<T: Decide> IslandReading<T> {
 /// - **A crossing would read both sides**, and the walk would answer
 ///   with the first. At rest that is excluded by the premise
 ///   `validate::ring_nesting` rests on, checked by check 9's contact
-///   arms on `Line` and `Circle` edges and assumed on `Ellipse`,
-///   `Spiric` and NURBS ones
+///   arms on a planar face's `Line`, `Circle` and `Ellipse` edges and
+///   assumed elsewhere
 ///   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
 ///   Mid-operation it is excluded by the division: a vertex within the
 ///   zero of the cut is identified and the ring divided there, and one

@@ -1054,9 +1054,11 @@ pub enum SelfCheck {
     /// reads negative, so no declaration or move of the parts reads it.
     Normals,
     /// Which way a loop on a plane turns, where the loop crosses itself
-    /// (`crate::loop_winding::turn`), or which way a ring run on a curved
-    /// face does
-    /// (`LoopWindingRead::RingRun`), whose zero area is a degenerate run
+    /// (`crate::loop_winding::turn`); or which way a ring run on a curved
+    /// face does (`LoopWindingRead::RingRun`), and where its area reads
+    /// zero, whether its corners stand on its chord
+    /// (`GermJoinRead::RunCornerOnChord`): a zero area with a corner off
+    /// the chord is a degenerate run
     /// (`JoinDesync`).
     RingWinding,
     /// Which way a one-vertex seam edge runs against its partner

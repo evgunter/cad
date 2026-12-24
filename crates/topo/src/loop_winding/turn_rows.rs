@@ -336,7 +336,7 @@ fn a_loop_a_movement_turns_over_refuses_naming_its_two_edges() {
                     |[p, q]: [LoopTurnEdge; 2]| unread.edges == [p, q] || unread.edges == [q, p];
                 assert!(same(want), "ε {e:e}: {name}: {unread:?}");
                 assert!(!unread.crosses, "ε {e:e}: {name}");
-                assert_eq!(unread.touching(), gap == 0.0, "ε {e:e}: {name}: {unread:?}");
+                assert_eq!(touching(&unread), gap == 0.0, "ε {e:e}: {name}: {unread:?}");
                 if i % 2 == 0 {
                     let geom_core::ErrorTextReading::Value(read) =
                         unread.gap.margin.diagnostic_f64_for_error_text()
@@ -348,6 +348,12 @@ fn a_loop_a_movement_turns_over_refuses_naming_its_two_edges() {
             }
         }
     }
+}
+
+/// Whether the refusal's two edges are decided to stand within ε of each
+/// other.
+fn touching(unread: &LoopTurnUnread) -> bool {
+    unread.gap.margin.rejected_sign() == Some(geom_core::Sign::Zero)
 }
 
 /// **A curved edge is read where it runs, never as its chord**: three arcs,
@@ -371,7 +377,7 @@ fn arcs_as_thin_as_a_movement_are_not_read_off_their_chords() {
                 panic!("ε {e:e}: {got:?}");
             };
             assert!(!unread.crosses, "ε {e:e}: {unread:?}");
-            assert!(!unread.touching(), "ε {e:e}: {unread:?}");
+            assert!(!touching(&unread), "ε {e:e}: {unread:?}");
         }
     }
 }
@@ -716,5 +722,77 @@ fn an_edge_run_both_ways_is_no_part_of_the_turn() {
             t.body.planar_loop_winding(t.r#loop, normal, band),
             LoopWinding::Wound(Ok(want))
         );
+    }
+}
+
+/// **A point is found where no edge's middle is beside it**: loops that
+/// have a point up to 2 ε off every edge, none of them past `ε·P` in area
+/// and none read half way across from the middle of an edge. Red where the
+/// search is dropped.
+#[test]
+fn a_thin_loop_is_read_off_a_point_that_is_searched_for() {
+    let star = [
+        [3.3, -0.1],
+        [2.7, 1.3],
+        [1.2, 2.3],
+        [0.0, 2.9],
+        [-1.3, 4.3],
+        [-1.6, 1.1],
+        [-4.1, 1.1],
+        [-1.9, -0.7],
+        [-1.8, -2.3],
+        [-1.8, -2.9],
+        [0.1, -2.6],
+        [3.4, -3.9],
+        [1.6, -0.9],
+    ];
+    let wedges = [
+        [[0.0, 0.0], [139.9, 0.0], [4.2, 3.8]],
+        [[0.0, 0.0], [131.8, 0.0], [129.6, 3.9]],
+    ];
+    for e in EPS {
+        for corners in [&star[..], &wedges[0], &wedges[1]] {
+            let shape = polygon(&corners.iter().map(|p| p.map(|x| x * e)).collect::<Vec<_>>());
+            let (ccw, cw) = (shape.read(1.0, band(e)), shape.back().read(1.0, band(e)));
+            assert_eq!(ccw, LoopWinding::Wound(Ok(NonzeroSign::Positive)), "{e:e}");
+            assert_eq!(cw, LoopWinding::Wound(Ok(NonzeroSign::Negative)), "{e:e}");
+        }
+    }
+}
+
+/// **A loop with no point ε off every edge is turned over by a movement of
+/// less than ε** ([`super::turn`], "What is asked"): each point of a
+/// triangle goes to the centre of the largest disc that touches it there,
+/// and a hair past.
+#[test]
+fn a_refused_triangle_is_turned_over_by_less_than_eps() {
+    for corners in [
+        [[0.0, 0.0], [3.4, 0.0], [1.7, 2.944]],
+        [[0.0, 0.0], [90.0, 0.0], [2.0, 1.9]],
+        [[0.0, 0.0], [5.0, 0.0], [4.0, 2.3]],
+    ] {
+        let shape = polygon(&corners);
+        assert!(matches!(
+            shape.read(1.0, band(1.0)),
+            LoopWinding::Wound(Err(_))
+        ));
+        let mut moved = Vec::new();
+        for i in 0..3 {
+            let (a, b, c) = (corners[i], corners[(i + 1) % 3], corners[(i + 2) % 3]);
+            let along = sub(b, a);
+            let left = [-along[1] / norm(along), along[0] / norm(along)];
+            for k in 0..200 {
+                let s = f64::from(k) / 200.0;
+                let p = [a[0] + along[0] * s, a[1] + along[1] * s];
+                let to = |r: f64| [p[0] + left[0] * r, p[1] + left[1] * r];
+                // The disc grows, never past the largest.
+                let r = (0..200).fold(0.0, |r, _| {
+                    (r + off(to(r), b, c).min(off(to(r), c, a))) * 0.5
+                });
+                assert!(r * 1.01 < 1.0, "{corners:?}: moved by {r}");
+                moved.push(to(r * 1.01));
+            }
+        }
+        assert!(area(&corners) > 0.0 && area(&moved) < 0.0, "{corners:?}");
     }
 }

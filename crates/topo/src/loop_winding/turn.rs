@@ -5,46 +5,73 @@
 //! # What is asked
 //!
 //! The turn is read wherever no movement of the loop's points by less
-//! than ε could reverse it. Two readings prove that, tried in turn
-//! ([`geom_core::k_stats::read_in_turn`]), and the node's record holds
-//! the turn once, under [`LoopTurnRead::Turn`].
+//! than ε could reverse it. Of a loop that does not cross itself, that is
+//! wherever it winds round **a point `q` that stands ε or farther from
+//! every edge**:
 //!
-//! **A point the loop winds round** ([`Region::turn_beside`]). Let every
-//! edge lie ε or farther from `q`. A movement by less than ε never
-//! carries the loop over `q`, so the moved loop winds round `q` as this
-//! one does. That holds of any closed curve, whatever its edges are and
-//! however it meets itself. A ray across the loop from the middle of an
-//! edge finds the point: it stops half way to the nearest other edge, or
-//! as far off as that edge is, on either side. How the point was found
-//! is no part of the proof, so finding it decides nothing.
+//! - *With one, the turn holds.* A movement by less than ε never carries
+//!   the loop over `q`, so the moved loop winds round `q` as this one
+//!   does. That holds of any closed curve, whatever its edges are and
+//!   however it meets itself.
+//! - *With none, it does not.* Every point of the loop is touched, on the
+//!   inner side, by a largest disc that stays inside: at a corner that
+//!   points inwards by one for each direction between its two edges'
+//!   normals, and at one that points outwards by the disc of no radius.
+//!   Each of them has a radius below ε. Send every point to the centre of
+//!   its disc. The centres are the region's medial axis, which is a tree
+//!   since the region has no hole, and a closed curve on a tree bounds
+//!   nothing: the turn is gone, by a movement of less than ε. A hair
+//!   farther, the two sides of each branch have changed places.
 //!
-//! **The area** ([`Region::turn_of_area`]). A loop with no such point
-//! lies, on its inner side, wholly within ε of itself. The pieces it cuts
-//! the plane into are simply connected, since a loop is connected, and
-//! what lies within ε of the border of such a piece on its inner side has
-//! area at most `ε·P − π·ε²` (Sz.-Nagy). An edge inside the region has
-//! the region on both sides and is run twice, so it is charged twice in
-//! `P`. So an area past `ε·P` is proof. Leaving out an edge that is run
-//! both ways may part the loop into several cycles, and each past the
-//! first adds up to `π·ε²`.
+//! # How it is read
 //!
-//! *Its premise* is that the loop winds round no point more than once:
-//! it bounds a region, as every loop a caller hands over is held to. A
-//! spiral of many turns has more area than `ε·P` within ε of itself.
+//! The readings are tried in turn ([`geom_core::k_stats::read_in_turn`]),
+//! and the node's record holds the turn once, under
+//! [`LoopTurnRead::Turn`].
 //!
-//! Where the premise fails outright, in a figure of eight, points in the
-//! two lobes read opposite turns. So a point is believed only where the
-//! area agrees: a point that stands `d` off every edge has a disc of
-//! radius `d` about it in the region, so the area is at least `2·d²` with
-//! the turn's sign. A turn read here never contradicts the area's sign.
+//! 1. **A point beside an edge** ([`Region::turn_beside`]): half way from
+//!    an edge's middle to the nearest other edge, on either side. The
+//!    first few edges are looked from before the area is asked, and the
+//!    others after it.
+//! 2. **The area** ([`Region::turn_of_area`]). A loop with no such point
+//!    lies, on its inner side, wholly within ε of itself. The pieces that
+//!    it cuts the plane into are simply connected, since a loop is
+//!    connected, and what lies within ε of the border of such a piece on
+//!    its inner side has area at most `ε·P − π·ε²` (Sz.-Nagy). An edge
+//!    inside the region has the region on both sides and is run twice, so
+//!    it is charged twice in `P`. So an area past `ε·P` is proof that a
+//!    point is there. Leaving out an edge that is run both ways may part
+//!    the loop into several cycles, and each past the first adds up to
+//!    `π·ε²`.
+//! 3. **A point searched for** ([`Region::deepest`]).
+//!
+//! How a point was found is no part of the proof, so finding it decides
+//! nothing.
+//!
+//! # What a loop is held to
+//!
+//! **It bounds a region**: it winds round no point more than once, and
+//! round none the other way. The doors' callers say why theirs does
+//! ([`super`]). The area rests on it, since a spiral of many turns has
+//! more area than `ε·P` within ε of itself.
+//!
+//! In a figure of eight, points in the two lobes read opposite turns. So
+//! a point is believed at once only where the area, with its sign, is
+//! past what a movement can change. Else every other point found has to
+//! say the same ([`Region::turn_said`]), and the area no less than the
+//! disc about the point. The area alone cannot vouch for it there: two
+//! lobes that cancel leave its rounding, which is past a disc of ε. A
+//! loop that fails this has no one turn, and [`LoopTurnUnread::crosses`]
+//! says so.
 //!
 //! # What is refused
 //!
 //! Everything else ([`LoopTurnUnread`]), naming two edges and how far
-//! apart they are. That is a little more than what a movement can
-//! reverse: an equilateral triangle with sides of 3.4ε has no point ε
-//! off its edges, and its three corners still cannot be brought into
-//! line. Such a loop is a few ε across.
+//! apart they are. Beside the loops that a movement can turn over, that
+//! is a loop whose point the search does not find, which is thinner than
+//! 2ε in the mean, since its area does not read.
+
+use core::cell::RefCell;
 
 use geom::Curve3;
 use geom_brep::props::{SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, segment_kind};
@@ -76,6 +103,8 @@ geom_core::decisions! {
         Area,
         /// How far apart the two edges that a refusal names are.
         Gap,
+        /// Where the search for a point goes.
+        Search,
         /// Whether a piece of a curved edge is cut again.
         Piece,
         /// Which pair of edges a refusal names.
@@ -99,11 +128,37 @@ const FINEST_PIECE: Lit = lit!(1.0 / 64.0);
 /// is no longer its `f64`, and a parameter has no more bits to cut.
 const MOST_PIECES: u64 = 1 << 52;
 
-/// Where a point beside an edge is tried, in shares of the distance to the
-/// nearest other edge, on the one side of the edge and on the other: half
-/// way is the middle of a strip, and all the way is past the short end of
-/// a wedge.
-const STEPS: [Lit; 4] = [lit!(0.5), lit!(-0.5), lit!(1.0), lit!(-1.0)];
+/// From how many edges a point is looked for before the area is asked:
+/// the area costs less than a loop's worth of points, and reads almost
+/// every loop that the first of them do not.
+const LOOKED_FIRST: usize = 16;
+
+/// From how many edges a point is looked for in all, and a refusal's two
+/// edges are, spread evenly over a loop of more. Each look measures every
+/// edge, so a loop that nothing reads costs this many times its edges, and
+/// not their square.
+const LOOKED: usize = 256;
+
+/// The middle of an edge.
+const MIDDLE: Lit = lit!(0.5);
+
+/// The places on an edge that a disc is grown at once neither the points
+/// beside the edges nor the area have read the turn, as shares of the
+/// edge.
+const PLACES: [Lit; 4] = [lit!(0.125), lit!(0.375), lit!(0.625), lit!(0.875)];
+
+/// How often such a disc is grown: each time by half of what its centre
+/// still has beyond its radius.
+const GROWN: usize = 6;
+
+/// On how many edges it is grown: the ones with the most room beside them.
+const GROWN_ON: usize = 16;
+
+/// From how many centres a point is moved on to where it stands farther
+/// from every edge, and how often its step is halved there.
+const CLIMBS: usize = 4;
+/// See [`CLIMBS`].
+const HALVED: usize = 24;
 
 /// The chords a curved edge is read as while a point beside another edge
 /// is looked for, where its carrier has no closed distance. The point is
@@ -151,11 +206,6 @@ pub(crate) const TURN_GAP: SizedDecision = SizedDecision {
 };
 
 impl LoopTurnUnread {
-    /// Whether the two edges are decided to stand within ε of each other.
-    pub(crate) fn touching(&self) -> bool {
-        self.gap.margin.rejected_sign() == Some(Sign::Zero)
-    }
-
     /// The refusal's sentence, read at `at`: what is undecided, the
     /// distance, and the ending where it is read at a door.
     pub(crate) fn written(
@@ -209,30 +259,28 @@ enum Read {
     Turn(NonzeroSign),
     /// Nothing.
     Unread,
-    /// A point's turn, which the area does not agree with.
+    /// Points' turns that do not agree with each other or with the area.
     Crosses,
-}
-
-/// What a point beside an edge reads: how far every edge stands off it,
-/// from below, and which way the loop winds round it.
-struct Beside<T> {
-    clear: T,
-    wound: Option<NonzeroSign>,
 }
 
 /// What an attempt that reads no turn says for the refusal.
 enum Report {
-    /// A point has a turn that the area does not agree with.
+    /// [`Read::Crosses`].
     Crosses,
     /// The two edges.
     Near([LoopTurnEdge; 2], Indeterminate),
 }
 
 /// One attempt of the reader.
-enum Attempt {
-    /// The point beside side `.0`'s middle, at `.1` of [`STEPS`].
-    Beside(usize, Lit),
+enum Attempt<T: Real> {
+    /// A point beside the middle of the `.0`th of [`Region::looked`]'s
+    /// sides, to its left or its right.
+    Beside(usize, NonzeroSign),
     Area,
+    /// A point as far from every edge as [`Region::deepest`] finds one.
+    Deep(Point3<T>),
+    /// The turn that every point found says.
+    Points,
     /// Nothing read: the two edges, for the refusal.
     Refusal,
 }
@@ -302,17 +350,39 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     /// **The turn** (module docs): `Positive` counterclockwise about the
     /// normal.
     pub(crate) fn turn(&self, band: Band) -> Result<NonzeroSign, LoopTurnUnread> {
-        let attempts = (0..self.sides.len())
-            .flat_map(|side| STEPS.map(|step| Attempt::Beside(side, step)))
-            .chain([Attempt::Area, Attempt::Refusal]);
+        // Scratch: what the points beside the edges leave for the attempts
+        // after them.
+        let rooms = RefCell::new(Vec::new());
+        let mut said = [false; 2];
+        let beside = |k| TURNS.map(|to| Attempt::Beside(k, to));
+        let looked = self.looked().count();
+        let first = looked.min(LOOKED_FIRST);
+        let attempts = (0..first)
+            .flat_map(beside)
+            .chain([Attempt::Area])
+            .chain((first..looked).flat_map(beside))
+            .chain(
+                core::iter::once(())
+                    .flat_map(|()| self.deepest(&rooms.borrow()))
+                    .map(Attempt::Deep),
+            )
+            .chain([Attempt::Points, Attempt::Refusal]);
         // Each attempt is a check: every point the loop winds round reads
         // the one turn, so another sign in an attempt can only make it
         // refuse (`crate::side_reader::SIDE` has the argument).
         let read = read_in_turn(LoopTurnRead::Turn, attempts, |attempt| {
             checking(|| {
                 let read = match attempt {
-                    Attempt::Beside(side, step) => self.turn_beside((side, step), band),
+                    Attempt::Beside(k, to) => {
+                        let mut rooms = rooms.borrow_mut();
+                        if k == rooms.len() {
+                            rooms.extend(self.looked().nth(k).map(|i| (self.room(i), i)));
+                        }
+                        self.turn_beside(rooms[k], to, &mut said, band)
+                    }
+                    Attempt::Deep(q) => self.turn_about(q, &mut said, band),
                     Attempt::Area => self.turn_of_area(band),
+                    Attempt::Points => self.turn_said(said, band),
                     Attempt::Refusal => {
                         let (edges, gap) = self.nearest(band);
                         return Ok::<_, core::convert::Infallible>(Err(Ended {
@@ -370,6 +440,13 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         self.normal.cross(p - q)
     }
 
+    /// The angle that the chord `a → b` is seen under from `q`.
+    fn seen(&self, q: Point3<T>, a: Point3<T>, b: Point3<T>) -> T {
+        let (a, b) = (self.flat(a, q), self.flat(b, q));
+        // atan2: turn — the angle a chord is seen under from a point off it
+        self.normal.dot(a.cross(b)).atan2(a.dot(b))
+    }
+
     /// How far `q` stands from the chord `a → b`, in the plane.
     fn off_chord(&self, q: Point3<T>, a: Point3<T>, b: Point3<T>) -> T {
         let origin = Point3::new(T::zero(), T::zero(), T::zero());
@@ -377,17 +454,22 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         line.distance_within(origin + self.flat(q, a), (T::zero(), length))
     }
 
-    /// The middle of side `i` and a unit vector across it, in the plane.
-    fn middle(&self, i: usize) -> (Point3<T>, Vec3<T>) {
+    /// The point of side `i` at `share` of it, and a unit vector to the
+    /// left there of the way its curve runs, in the plane.
+    fn place(&self, i: usize, share: Lit) -> (Point3<T>, Vec3<T>) {
         let side = &self.sides[i];
-        let (mid, along) = match side.curve {
-            None => (side.from.mid(side.to), side.to - side.from),
-            Some(((carrier, span), _)) => {
-                let t = geom::bracket_mid(span);
+        let share = T::lit(share);
+        let (at, along) = match side.curve {
+            None => {
+                let along = side.to - side.from;
+                (side.from + along * share, along)
+            }
+            Some(((carrier, (t0, t1)), _)) => {
+                let t = t0 + (t1 - t0) * share;
                 (carrier.eval(t), carrier.deriv(t))
             }
         };
-        (mid, self.normal.cross(along).normalize())
+        (at, self.normal.cross(along).normalize())
     }
 
     /// How far `m` stands from `side`, for the choice of a point alone:
@@ -405,40 +487,189 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             .fold(self.flat(side.from, m).norm(), T::min)
     }
 
-    /// **The turn, off a point beside side `i`'s middle** (module docs):
-    /// `step` of the way to the nearest other edge.
-    fn turn_beside(&self, (i, step): (usize, Lit), band: Band) -> Result<Read, Indeterminate> {
-        let (mid, across) = self.middle(i);
+    /// How far `m`, a point of side `i` or beside it, stands from the
+    /// other sides and from its own ends: scratch.
+    fn others(&self, i: usize, m: Point3<T>) -> T {
         let side = &self.sides[i];
         let ends = self
-            .flat(side.from, mid)
+            .flat(side.from, m)
             .norm()
-            .min(self.flat(side.to, mid).norm());
-        let room = self
-            .sides
+            .min(self.flat(side.to, m).norm());
+        self.sides
             .iter()
             .enumerate()
             .filter(|&(k, _)| k != i)
-            .map(|(_, other)| self.scratch_distance(mid, other))
-            .fold(ends, T::min);
-        let q = mid + across * (room * T::lit(step));
-        let Some(Beside {
-            clear,
-            wound: Some(turn),
-        }) = self.beside(q, band)?
-        else {
+            .map(|(_, other)| self.scratch_distance(m, other))
+            .fold(ends, T::min)
+    }
+
+    /// The sides that a point is looked for from ([`LOOKED`]).
+    fn looked(&self) -> impl Iterator<Item = usize> + use<T> {
+        let n = self.sides.len();
+        (0..n).step_by(n.div_ceil(LOOKED))
+    }
+
+    /// The room beside side `i`'s middle: scratch.
+    fn room(&self, i: usize) -> T {
+        self.others(i, self.place(i, MIDDLE).0)
+    }
+
+    /// **Points as far from every edge as a short search finds them**
+    /// (module docs): scratch, on which no answer rests.
+    ///
+    /// A disc that touches an edge from one side grows until it meets
+    /// another. Where `q` is the centre of the one of radius `r`, the
+    /// farthest it can grow is past `r` by at least half of what `q`'s
+    /// distance from the others has over `r`, since distance changes no
+    /// faster than its point moves. So each step of [`GROWN`] stays inside.
+    ///
+    /// The centres that stand deepest are then moved on, by steps no
+    /// longer than they stand deep, so none leaves the piece of the plane
+    /// that it is in.
+    fn deepest(&self, rooms: &[(T, usize)]) -> Vec<Point3<T>> {
+        let depth = |q| {
+            let from = |side| self.scratch_distance(q, side);
+            self.sides
+                .iter()
+                .map(from)
+                .reduce(T::min)
+                .unwrap_or_else(|| unreachable!("a region has a side"))
+        };
+        let mut roomy = Vec::new();
+        for &room in rooms {
+            keep_most(&mut roomy, GROWN_ON, room);
+        }
+        let mut deep = Vec::new();
+        for &(_, i) in &roomy {
+            for share in PLACES {
+                let (at, left) = self.place(i, share);
+                for to in TURNS {
+                    let centre = |r: T| at + left * (r * to.unit());
+                    let r = (0..GROWN).fold(T::zero(), |r, _| {
+                        (r + self.others(i, centre(r))) * T::lit(lit!(0.5))
+                    });
+                    let q = centre(r);
+                    if self.scratch_wound(q) {
+                        keep_most(&mut deep, CLIMBS, (depth(q), q));
+                    }
+                }
+            }
+        }
+        let (_, x) = self.place(0, MIDDLE);
+        let y = self.normal.cross(x);
+        let slant = T::lit(lit!(0.707));
+        let ways = [
+            x,
+            (x + y) * slant,
+            y,
+            (y - x) * slant,
+            -x,
+            (x + y) * -slant,
+            -y,
+            (x - y) * slant,
+        ];
+        deep.into_iter()
+            .map(|(mut deep, mut q)| {
+                let mut step = deep;
+                for _ in 0..HALVED {
+                    let mut moved = false;
+                    for way in ways {
+                        let next = q + way * step;
+                        let at = depth(next);
+                        if more(at, deep) {
+                            (deep, q, moved) = (at, next, true);
+                            break;
+                        }
+                    }
+                    if !moved {
+                        step = step * T::lit(lit!(0.5));
+                    }
+                }
+                q
+            })
+            .collect()
+    }
+
+    /// Whether the loop winds round `q`, off each curved edge's chords:
+    /// scratch.
+    fn scratch_wound(&self, q: Point3<T>) -> bool {
+        let angle = self
+            .sides
+            .iter()
+            .map(|side| match side.curve.filter(|_| !side.is_chord()) {
+                None => self.seen(q, side.from, side.to),
+                Some(((carrier, span), forward)) => {
+                    let at = |k: u32| carrier.eval(T::station(span.0, span.1, k, SCRATCH_CHORDS));
+                    let swept = (0..SCRATCH_CHORDS)
+                        .map(|k| self.seen(q, at(k), at(k + 1)))
+                        .fold(T::zero(), |sum, angle| sum + angle);
+                    if forward { swept } else { -swept }
+                }
+            })
+            .fold(T::zero(), |sum, angle| sum + angle);
+        more(angle.abs(), T::pi())
+    }
+
+    /// **The turn, off a point beside side `i`'s middle** (module docs),
+    /// half way across the `room` beside it, to its left or its right.
+    fn turn_beside(
+        &self,
+        (room, i): (T, usize),
+        to: NonzeroSign,
+        said: &mut [bool; 2],
+        band: Band,
+    ) -> Result<Read, Indeterminate> {
+        let step = room * T::lit(lit!(0.5));
+        // The point stands no farther off than the edge that it is beside.
+        if !more(step, band.zero_width().at()) {
+            return Ok(Read::Unread);
+        }
+        let (mid, left) = self.place(i, MIDDLE);
+        self.turn_about(mid + left * (step * to.unit()), said, band)
+    }
+
+    /// The turn off the point `q`: the area vouches for it, or it is only
+    /// noted in `said`, by its place in [`TURNS`].
+    fn turn_about(
+        &self,
+        q: Point3<T>,
+        said: &mut [bool; 2],
+        band: Band,
+    ) -> Result<Read, Indeterminate> {
+        let Some(turn) = self.beside(q, band)? else {
             return Ok(Read::Unread);
         };
-        let disc = clear.powi(2) * T::lit(lit!(2.0));
-        Ok(if self.area_past(turn, disc)? {
-            Read::Turn(turn)
-        } else {
-            Read::Crosses
+        for (said, _) in said.iter_mut().zip(TURNS).filter(|&(_, t)| t == turn) {
+            *said = true;
+        }
+        Ok(match self.area_past(&[turn], band)? {
+            Some(turn) => Read::Turn(turn),
+            None => Read::Unread,
         })
     }
 
-    /// What `q` reads of the loop, `None` where some edge does not stand
-    /// ε off it.
+    /// **The turn that every point found says** (module docs), where the
+    /// area does not deny it.
+    fn turn_said(&self, said: [bool; 2], band: Band) -> Result<Read, Indeterminate> {
+        let turn = match said {
+            [false, false] => return Ok(Read::Unread),
+            [true, true] => return Ok(Read::Crosses),
+            [true, false] => TURNS[0],
+            [false, true] => TURNS[1],
+        };
+        let disc = band.zero_width().at::<T>().powi(2) * T::lit(lit!(2.0));
+        let agrees = match &self.measured {
+            &Measured::Closed(area, _) => turn_past(area, disc, &[turn])?,
+            Measured::Enclosed(lane, sum) => {
+                let disc = lane.lift(disc);
+                sum.turn_past(|_| disc, &[turn])?
+            }
+        };
+        Ok(agrees.map_or(Read::Crosses, Read::Turn))
+    }
+
+    /// Which way the loop winds round `q`, `None` where some edge does not
+    /// stand ε off it or the loop does not wind round it.
     ///
     /// The winding is the sum of the angles the edges are seen under. A
     /// chord is seen under less than half a turn. A piece of a curve no
@@ -446,14 +677,9 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     /// to its ends add up to `L` at most, so from a `q` outside that it is
     /// seen under its chord's angle, and stands off `q` by at least half
     /// of what `q`'s two distances have over `L`.
-    fn beside(&self, q: Point3<T>, band: Band) -> Result<Option<Beside<T>>, Indeterminate> {
+    fn beside(&self, q: Point3<T>, band: Band) -> Result<Option<NonzeroSign>, Indeterminate> {
         let eps: T = band.zero_width().at();
         let finest: T = band.zero_width().times(FINEST_PIECE).at();
-        let seen = |a: Point3<T>, b: Point3<T>| {
-            let (a, b) = (self.flat(a, q), self.flat(b, q));
-            // atan2: turn — the angle a chord is seen under from a point off it
-            self.normal.dot(a.cross(b)).atan2(a.dot(b))
-        };
         let (mut clear, mut angle): (Option<T>, T) = (None, T::zero());
         let nearer = |clear: &mut Option<T>, d: T| {
             *clear = Some(clear.map_or(d, |c| c.min(d)));
@@ -461,7 +687,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         for side in &self.sides {
             if side.is_chord() {
                 nearer(&mut clear, self.off_chord(q, side.from, side.to));
-                angle = angle + seen(side.from, side.to);
+                angle = angle + self.seen(q, side.from, side.to);
             }
         }
         for side in self.sides.iter().filter(|s| !s.is_chord()) {
@@ -485,7 +711,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
                 };
                 if positive(off - eps) {
                     nearer(&mut clear, off);
-                    swept = swept + seen(a, b);
+                    swept = swept + self.seen(q, a, b);
                     continue;
                 }
                 let m = carrier.eval(at(2 * i + 1, 2 * n));
@@ -527,40 +753,37 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             .map(|sign| sign == Sign::Positive)
             .map_err(Escalation::erased)
         };
-        let wound = if winds(angle)? {
+        Ok(if winds(angle)? {
             Some(NonzeroSign::Positive)
         } else if winds(-angle)? {
             Some(NonzeroSign::Negative)
         } else {
             None
-        };
-        Ok(Some(Beside { clear, wound }))
+        })
     }
 
-    /// Whether twice the area, signed by `turn`, is past `past`.
-    fn area_past(&self, turn: NonzeroSign, past: T) -> Result<bool, Indeterminate> {
-        Ok(match &self.measured {
-            &Measured::Closed(area, _) => turn_past(area, past, &[turn])?,
-            Measured::Enclosed(lane, sum) => {
-                let past = lane.lift(past);
-                sum.turn_past(|_| past, &[turn])?
-            }
-        }
-        .is_some())
-    }
-
-    /// **The turn, off the area** (module docs): twice the area past
-    /// twice what a movement by less than ε can change it by.
-    fn turn_of_area(&self, band: Band) -> Result<Read, Indeterminate> {
-        let turn = match &self.measured {
+    /// The one of `turns` whose signed area is past twice what a movement
+    /// by less than ε can change it by (module docs).
+    fn area_past(
+        &self,
+        turns: &[NonzeroSign],
+        band: Band,
+    ) -> Result<Option<NonzeroSign>, Indeterminate> {
+        match &self.measured {
             &Measured::Closed(area, length) => {
-                turn_past(area, moved_area(length, self.dropped, band), &TURNS)
+                turn_past(area, moved_area(length, self.dropped, band), turns)
             }
             Measured::Enclosed(_, sum) => {
-                sum.turn_past(|length| moved_area(length, self.dropped, band), &TURNS)
+                sum.turn_past(|length| moved_area(length, self.dropped, band), turns)
             }
-        }?;
-        Ok(turn.map_or(Read::Unread, Read::Turn))
+        }
+    }
+
+    /// **The turn, off the area** (module docs).
+    fn turn_of_area(&self, band: Band) -> Result<Read, Indeterminate> {
+        Ok(self
+            .area_past(&TURNS, band)?
+            .map_or(Read::Unread, Read::Turn))
     }
 
     /// How far apart a closed edge's own two sides stand, for a refusal:
@@ -583,7 +806,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     }
 
     /// **The two edges a refusal names**: of two that share no corner the
-    /// nearest, read from each edge's middle, else the two that stand
+    /// nearest, read from the middle of each that is looked from, else the two that stand
     /// farthest apart there, since edges that share a corner always come
     /// together.
     fn nearest(&self, band: Band) -> ([LoopTurnEdge; 2], Indeterminate) {
@@ -593,8 +816,8 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         let n = self.sides.len();
         let mut apart: Option<(usize, usize, T)> = None;
         let mut meeting: Option<(usize, usize, T)> = None;
-        for i in 0..n {
-            let (mid, _) = self.middle(i);
+        for i in self.looked() {
+            let (mid, _) = self.place(i, MIDDLE);
             let mut near: Option<(usize, T)> = None;
             for k in (0..n).filter(|&k| k != i) {
                 let d = self.scratch_distance(mid, &self.sides[k]);
@@ -619,6 +842,21 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         let Err(gap) = gap_reading(gap, band);
         ([self.sides[i].name, self.sides[k].name], gap)
     }
+}
+
+/// Whether `a` is more than `b`, for a choice that no answer rests on.
+fn more<T: Decide>(a: T, b: T) -> bool {
+    choose(LoopTurnRead::Search, Margin::sign_of(a - b), CHOICES) == Pick::Positive
+}
+
+/// Adds `item` to the `most` that weigh most, the first of them first.
+fn keep_most<T: Decide, I>(kept: &mut Vec<(T, I)>, most: usize, item: (T, I)) {
+    let at = kept
+        .iter()
+        .position(|&(weight, _)| more(item.0, weight))
+        .unwrap_or(kept.len());
+    kept.insert(at, item);
+    kept.truncate(most);
 }
 
 /// An upper bound on the length of `carrier` over `span`.

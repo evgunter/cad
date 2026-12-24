@@ -5954,6 +5954,32 @@ pub(crate) mod winding_arm_tests {
         );
     }
 
+    /// **Check 6 reads a loop 2.5 ε thin**: of the two faces a triangle
+    /// bounds, back to back, the one that it turns the right way about
+    /// passes, and the other is refused as inverted. Red where a thin loop
+    /// is passed unread, and where a sound one is refused.
+    #[test]
+    fn check_6_reads_a_thin_loop_both_ways_round() {
+        let tol = Tol::witness();
+        let t = tri(
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(2.0, 0.0, 0.0),
+            Point3::new(1.0, 2.5 * band(tol).zero(), 0.0),
+            tol,
+        );
+        let sound = t.body.get_loop(t.r#loop).unwrap().face;
+        let over = t.body.faces().map(|(k, _)| k).find(|&k| k != sound);
+        let inverted: Vec<_> = crate::validate::validate_geometric(&t.body, tol)
+            .expect_err("one face is turned over")
+            .into_iter()
+            .filter_map(|e| match e {
+                crate::ValidationError::LoopRoleInverted { face, .. } => Some(face),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(inverted, Vec::from_iter(over));
+    }
+
     /// The refusal-shape guard every outline ending passes: one
     /// recourse, no stage prefix, no subjectless escalation, and no
     /// offer of a declaration the merge cannot take.
@@ -6500,7 +6526,7 @@ pub(crate) mod winding_arm_tests {
             );
             let back = closed(opens, opens, false).0;
             assert!(
-                matches!(back, Ok(LoopWinding::Wound(Err(unread))) if unread.touching()),
+                matches!(&back, Ok(LoopWinding::Wound(Err(unread))) if !unread.crosses),
                 "a semicircle closed by itself run back turns no way: {back:?}"
             );
         }
