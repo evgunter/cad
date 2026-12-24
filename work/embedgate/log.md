@@ -1624,3 +1624,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 04:20Z **PR 10335 is held, unreviewed; its draw (H, byte 73) lapses with it.** Its lane found a simpler reading for the same bodies: a flat face bounded by line edges lies in the hull of its vertices, so with the shared edge's two ends on the partner's plane by tier 3's fact and every other vertex strictly to one side, the two meet in that edge alone. **Ruled local; the convexity condition of my earlier ruling goes**, being unneeded. On plain main it frees 10335's rows and `contact9` at the three ε, and it may take the notch row. A new PR, H. 10335 closes in its favour if all three tests pass on the gate's tip.
 
 2026-12-24 04:20Z **The hosting session is re-made** as session_01BJC3B3o4WVHh1cWUFVZxb3: PR 10353's second review and PR 10363's, more to follow by message; not started, for want of a container.
+
+2026-12-24 04:22Z **PR 10228 merged into main** (a cylinder's face that turns past a straight angle), compiled on 85c5af9bdb7; only tracker files moved after.
