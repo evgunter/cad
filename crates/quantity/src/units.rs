@@ -184,9 +184,9 @@ impl Factor {
         !self.pi && self.num == 1 && matches!(self.den, 1 | 10 | 100 | 1000 | 10000)
     }
 
-    /// `|number| × factor` as a quotient of two floats that are each an
-    /// integer below `2^53`, where it is one and the factor is rational.
-    fn small_terms(self, number: &Decimal) -> Option<(f64, f64)> {
+    /// `|number| × factor` as a quotient of two integers below `2^53`,
+    /// where it is one and the factor is rational.
+    fn small_terms(self, number: &Decimal) -> Option<(u64, u64)> {
         const EXACT: u64 = 1 << 53;
         if self.pi || number.figures() > 15 {
             return None;
@@ -202,7 +202,7 @@ impl Factor {
         } else {
             d = d.checked_mul(power)?;
         }
-        (n < EXACT && d < EXACT).then_some((n as f64, d as f64))
+        (n < EXACT && d < EXACT).then_some((n, d))
     }
 
     /// `|number| × factor`, exactly.
@@ -452,9 +452,21 @@ impl UnitDef {
         // Both terms of the quotient exact floats: one division rounds
         // it correctly (IEEE 754), the common case of a short literal.
         if let Some((n, d)) = self.exact.small_terms(number) {
-            return n / d;
+            return n as f64 / d as f64;
         }
         self.exact.times(number).to_f64()
+    }
+
+    /// **What `|number|` written in this unit is, as two integers whose
+    /// quotient it is exactly**, each below `2^53` and so an `f64`
+    /// itself: for a caller that forms it at a scalar that keeps more
+    /// than the nearest float. At `f64` the quotient is
+    /// [`UnitDef::canonical`]. `None` where it is no such quotient: a
+    /// unit that is a multiple of π, a number of more than fifteen
+    /// figures, one too large or too small.
+    #[must_use]
+    pub fn terms(self, number: &Decimal) -> Option<(u64, u64)> {
+        self.exact.small_terms(number)
     }
 
     /// [`UnitDef::canonical`] of a float written in this unit, which is

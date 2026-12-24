@@ -39,5 +39,10 @@ decision-name conversion (PRs 9852, 10061, 10065) is not it. The merges
 between them that touch the kernel: 10138, 9825, 10042, 10081, 10124, 10260
 and 10209. Not probed further.
 
+PR 10138 is not the cause either (SECT, 2026-12-24): the row passes at its
+merge `7a87846fe1`, run locally at the default ε. So the merge is after
+that, and the kernel merges left are 9825, 10042, 10081, 10124, 10260 and
+10209.
+
 Done when the merge is named, and the row lists the difference that stands
 or the lanes agree there.

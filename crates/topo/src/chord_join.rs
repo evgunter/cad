@@ -120,7 +120,7 @@
 //! In the plane × plane
 //! lane, on a planar face the split divides, or on a ruling section, a
 //! self-loop is a lone site, and is `mef`'s self-loop with no carrier
-//! ([`crate::null`]), which bounds nothing. A tangent ruling has no
+//! ([`crate::null`]), which has no curve to bound anything with. A tangent ruling has no
 //! self-loop: its two ends coincide along the ruling, which refuses.
 
 use crate::loop_winding::LoopWindingRead;
@@ -141,6 +141,7 @@ use crate::euler_ring::MekrSite;
 use crate::geometry::SurfaceKey;
 use crate::live::Proven;
 use crate::loop_side;
+use crate::loop_winding::LoopWinding;
 use crate::null::CurveGeom;
 #[cfg(test)]
 use crate::ring_path::path_parity;
@@ -585,6 +586,14 @@ pub enum JoinError {
         /// Its surface kind.
         kind: geom::SurfaceKind,
     },
+    /// Which way a loop on a plane turns is not read
+    /// ([`crate::LoopTurnUnread`]).
+    LoopTurn {
+        /// The face carrying the loop.
+        face: FaceKey,
+        /// Why, and how near.
+        unread: crate::LoopTurnUnread,
+    },
     /// **Every path a ring's side was asked of on a curved face is
     /// degenerate**: a piece of each names no frame (a parallel through a
     /// point on its axis, a meridian centred on the torus's axis), or one
@@ -730,6 +739,10 @@ impl JoinError {
             | Self::SectionEndEscalated { diag, .. }
             | Self::TangentChordEscalated { diag, .. }
             | Self::TangentChordBendEscalated { diag, .. } => Ok(Refusal::Margin(*diag)),
+            Self::LoopTurn { unread, .. } if unread.why == crate::LoopTurnWhy::Crosses => {
+                Err(Aborts)
+            }
+            Self::LoopTurn { unread, .. } => Ok(Refusal::Margin(unread.gap)),
             Self::SectionUnwalked(why) => Ok(why.refusal()),
             Self::RingHoming(why) => why.refusal(),
             // A tighter band may part each.
@@ -938,6 +951,7 @@ impl JoinError {
                     diag.ending(JOIN_RECOURSE)
                 )
             ),
+            Self::LoopTurn { unread, .. } => unread.written(None, at).fmt(f),
             // A fault ([`Self::refusal`]): the reduction admits no pose that
             // reaches it, so its ending is the kernel's, not a lever.
             Self::DegenerateSection { .. } => write!(
@@ -4043,7 +4057,7 @@ fn ring_island_unread<T: Real>(face: FaceKey, surface: &geom::Surface<T>) -> Joi
 /// The chart sign is the winding about `+r̂`, and the face's sense bit
 /// turns it into the winding about the outward normal.
 ///
-/// The margin is the planar arm's mean width `2A/P` (F4): `A` in m²
+/// The margin is the mean width `2A/P` (F4): `A` in m²
 /// (`R·A_chart`) and `P` an upper bound on the boundary length in
 /// metres (`R·|Δu|` plus the axial variation, per piece).
 ///
@@ -5625,6 +5639,7 @@ pub(crate) fn reads_loop_side<T: Decide>(surface: &geom::Surface<T>) -> bool {
 /// # Errors
 ///
 /// [`JoinError::RingIslandUnread`] on a face [`reads_loop_side`] does not
+/// read; [`JoinError::LoopTurn`] where a loop's turn on a plane does not
 /// read; [`JoinError::Escalated`] where no reading decides;
 /// [`JoinError::SectionInvariant`] where the readings disagree or every
 /// path reads in the zero band.
@@ -5646,10 +5661,11 @@ pub(crate) fn loop_holds_outer<T: Decide + crate::props::AtRestPolicy>(
             let face_data = body.get_face(face).ok_or_else(|| corrupt_face(face))?;
             let winding =
                 |l: LoopKey, normal: Vec3<T>| match body.planar_loop_winding(l, normal, band) {
-                    Some(Ok(sign @ (Sign::Positive | Sign::Negative))) => Ok(sign),
-                    Some(Err(diag)) => Err(escalated(diag)),
-                    _ => Err(invariant(
-                        "a one-site loop's walled-off conic does not wind definitely on its plane",
+                    LoopWinding::Wound(turn) => {
+                        turn.map_err(|unread| JoinError::LoopTurn { face: oldf, unread })
+                    }
+                    LoopWinding::EnclosesNothing | LoopWinding::Unsupported(_) => Err(invariant(
+                        "a one-site loop's walled-off conic encloses nothing on its plane",
                     )),
                 };
             let normal = plane.axis();
@@ -6054,8 +6070,10 @@ impl ChordJoiner {
             }
         };
         let outer = body.get_face(oldf).ok_or_else(|| corrupt_face(oldf))?.outer;
-        // The promoted loop is the null edge alone, which winds no area to
-        // disagree with the sense set on it, and the seam zip reads each
+        // Until the chords land the promoted face's one loop is the null
+        // edge, a point loop, so it has no outline
+        // (`crate::live::NoOutline`): what it covers is not said, and
+        // every area reader refuses it. The loop winds no area to disagree with the sense set on it, and the seam zip reads each
         // wall-off face's conic against its partner's
         // (`boolean::zip::one_vertex_sense`).
         self.promote_ring(body, oldf, ring, tol)?;
@@ -6277,7 +6295,8 @@ impl ChordJoiner {
 /// The premise: the ring is a strut, every vertex of it a copy of its
 /// pierce point ([`is_pierce_ring`]), which lies on the carrier of the
 /// face holding it, the carrier `newf` shares. So the ring's anchor is
-/// the ring's one point, and the door places it on that carrier. A point
+/// the ring's one point, within the band of that carrier by the contact
+/// that decided the pierce ([`crate::held::Held::in_band`]). A point
 /// the door reads off that carrier contradicts the premise, so it is a
 /// defect, not an outside (`fate::rehome` reads it as `Out`; this reads
 /// it as a kernel fault, which is the louder choice).
@@ -6315,7 +6334,7 @@ fn strut_in_run<T: geom_brep::ScalarLanes>(
         return Ok(None);
     }
     let p = ring_representative(body, ring).map_err(JoinError::Corrupt)?;
-    let held = crate::held::Held::constructed(p, "the pierce point of a strut ring of this face");
+    let held = crate::held::Held::in_band(p);
     match crate::contain::placement_on_carrier(body, newf, held, band) {
         Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), _, _)) => Ok(Some(true)),
         Ok((CurvedPlacement::Trim(Some(FaceContainment::Out)), _, _)) => Ok(Some(false)),
@@ -6330,7 +6349,10 @@ fn strut_in_run<T: geom_brep::ScalarLanes>(
         Err(e) => match e.refusal() {
             Ok(Refusal::Margin(diag)) => Err(JoinError::Escalated { face: newf, diag }),
             Ok(Refusal::InBand | Refusal::Unsettled) => Ok(None),
-            Ok(Refusal::Limit) => Err(ring_island_unread(newf, &surface)),
+            // A reached cap refuses as the limit does: read as no verdict it
+            // would leave the ring to another reader, and a cap decides
+            // whether there is an answer, never which.
+            Ok(Refusal::Limit | Refusal::Capped(_)) => Err(ring_island_unread(newf, &surface)),
             Err(_) => Err(JoinError::SectionInvariant {
                 face: newf,
                 what: "the point-in-face door aborts at a strut ring's pierce point",
@@ -7119,7 +7141,7 @@ mod tests {
         // (`work/shell/the-closed-form-net-builder-rounds-at-a-km-radius-not-at-the-span.md`).
         test_utils::kernel_limit::pinned_row(
             geom_core::Tol::witness().eps(),
-            &[1e-12],
+            &[test_utils::least_eps()],
             "a_rim_patchs_turn_is_levered_at_its_arcs_not_their_whole_turn",
             || {
                 let band = geom_core::Band::linear(Tol::witness()).expect("a linear band");
@@ -8009,6 +8031,44 @@ mod pending_ring_tests {
         assert!(
             matches!(got, Ok(None)),
             "a strut on a spline face reads nothing: {got:?}"
+        );
+    }
+
+    /// **A pierce point half a band past the zero band off its carrier is
+    /// read, not a premise broken** ([`super::strut_in_run`]): the contact
+    /// that decided a pierce bounds its point, and decides no residual of
+    /// it. A planar face places the point by its trim alone; a cylinder's
+    /// chart door reads the carrier first, and escalates.
+    ///
+    /// Red (a panic in `Held::check`) where the point is held as
+    /// constructed on the carrier.
+    #[test]
+    fn a_strut_a_hair_past_the_band_off_its_carrier_is_read() {
+        let band = Band::linear(tol()).unwrap();
+        let off = 1.5 * band.zero();
+        let (mut body, top, _) = slab();
+        let side = body.faces().map(|(k, _)| k).find(|&k| k != top).unwrap();
+        for (x, want) in [(1.0, true), (3.0, false)] {
+            let (ring, _) = pierce_ring(&mut body, side, Point3::new(x, 1.0, 1.0 + off), 1);
+            let got = super::strut_in_run(&body, ring, top, band);
+            assert!(matches!(got, Ok(Some(g)) if g == want), "x = {x}: {got:?}");
+        }
+        let [sheet, holder] = [(0.2, 1.4), (3.0, 4.0)].map(|window| {
+            crate::test_support_fixtures::cyl_wall_sheet(
+                &mut body,
+                crate::test_support_fixtures::CylFrame::canonical(1.0),
+                window,
+                (0.0, 1.0),
+                tol(),
+            )
+        });
+        let (r, u) = (1.0 + off, 0.8f64);
+        let p = Point3::new(r * u.cos(), r * u.sin(), 0.5);
+        let (ring, _) = pierce_ring(&mut body, holder, p, 1);
+        let got = super::strut_in_run(&body, ring, sheet, band);
+        assert!(
+            matches!(got, Err(JoinError::Escalated { face, .. }) if face == sheet),
+            "on the cylinder: {got:?}"
         );
     }
 
