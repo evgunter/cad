@@ -1148,6 +1148,7 @@ fn cell_bend(cell: &PatchCell) -> Option<f64> {
 /// which a crossing sine levered at it reads a coarse ε's touch at.
 fn turns_whole(cell: &PatchCell, kappa: f64) -> bool {
     let across = cell.s_u_sup * (cell.u.1 - cell.u.0) + cell.s_v_sup * (cell.v.1 - cell.v.0);
+    // period: angle — a turn of the normal at f64, where Period::angle() would read the same τ
     kappa * across > core::f64::consts::TAU
 }
 
