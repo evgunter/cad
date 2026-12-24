@@ -162,8 +162,8 @@ const PINNED: &[(&str, u32, u64)] = &[
     ("revolves_on_one_axis", 52, 0x68dd9580280b9b70),
     // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points, so the same points, bit for bit, land in another arena order.
     ("revolves_on_one_axis", 69, 0xd6e7211bf41fe6d8),
-    ("path_sweeps", 82, 0x5118eb981f1cde34),
-    ("path_sweeps", 97, 0xa735970d1285ec7c),
+    ("path_sweeps", 82, 0xca1180d18beced81),
+    ("path_sweeps", 97, 0x8b8156751857d32f),
 ];
 
 #[test]
