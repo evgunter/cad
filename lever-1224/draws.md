@@ -36,3 +36,6 @@ C, round 3 (2026-12-24): moved on the second point to asked once with records at
 Round 4: A and C crossed. Open: what the check at rest reads (B and C records, A values), and which pairs a later operation asks about (A all, B those with a changed face, C new neighbours only). Prompt: `undecided-faces/round-4-prompt.md`.
 
 A, round 4 (2026-12-24): moved on 1 to records at rest (the simplification principle); held on 2, in the words of B's rule. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 76, 'cache_creation_input_tokens': 859374, 'cache_read_input_tokens': 8207005, 'output_tokens': 66068} 2026-12-24T20:42:59.269Z 2026-12-24T21:39:46.210Z
+Harness figure for A after round 4: 364,937.
+
+B, round 4 (2026-12-24): moved on 2 to asked once (its own rule, run by its words, is asking again); held records at rest. Harness figure 291,620; by message, cumulative: {'claude-fable-5-2'} {'input_tokens': 112, 'cache_creation_input_tokens': 720460, 'cache_read_input_tokens': 8423812, 'output_tokens': 86536} 2026-12-24T20:42:59.269Z 2026-12-24T21:39:53.801Z
