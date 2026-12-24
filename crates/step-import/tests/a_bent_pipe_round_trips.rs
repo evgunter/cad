@@ -125,12 +125,17 @@ fn round_trip(name: &str, body: &AtRestBody<f64>, want: f64) -> AtRestBody<f64> 
 
 /// `body` holds `want` (m³), within its measure's own pad and rounding.
 fn holds(name: &str, body: &AtRestBody<f64>, want: f64) {
+    holds_within(name, body, want, 1e-13);
+}
+
+/// [`holds`], the rounding a `part` of the volume.
+fn holds_within(name: &str, body: &AtRestBody<f64>, want: f64, part: f64) {
     let e = body
         .measure(topo::test_support::pinned_resolution::<f64>(tol()))
         .unwrap_or_else(|e| panic!("{name}: measure: {e:?}"))
         .enclosure;
     assert!(
-        (e.volume - want).abs() <= e.volume_pad + 1e-12 * want,
+        (e.volume - want).abs() <= e.volume_pad + part * want,
         "{name}: volume {} against {want}, pad {}",
         e.volume,
         e.volume_pad
@@ -735,7 +740,12 @@ fn a_wall_off_its_neighbours_section_circle_refuses() {
 fn tapers(name: &str, start: RigidMotion<f64>, legs: &[Leg], bore: Option<f64>) {
     let (text, want) = written_hollow(start, legs, Off::default(), bore);
     let body = read(&text).unwrap_or_else(|e| panic!("{name}: {}", e.render()));
-    holds(name, &body, want * 1e-9);
+    // A slight cone's volume is read from its apex, far down its axis.
+    let slight = legs
+        .iter()
+        .any(|leg| matches!(leg, Leg::Taper { length, to } if (to - R).abs() < 0.02 * length));
+    let part = if slight { 1e-12 } else { 1e-13 };
+    holds_within(name, &body, want * 1e-9, part);
     let walls = 2 * (1 + usize::from(bore.is_some()));
     let cones = legs
         .iter()
@@ -820,10 +830,17 @@ fn a_taper_at_either_end_of_a_bend_imports_on_its_circles() {
 fn a_taper_off_the_section_circle_refuses_in_band() {
     let legs = [turn(1000.0, 0.7, 1.0), taper(150.0)];
     match moved(&legs, WIDE, 3.0 * tol().eps()) {
-        Err(StepImportError::BuildEscalated { source, .. }) => assert_eq!(
-            source.predicate,
-            Some(geom_brep::SectionCircleRead::Circles.erased())
-        ),
+        Err(e @ StepImportError::BuildEscalated { source, .. }) => {
+            assert_eq!(
+                source.predicate,
+                Some(geom_brep::SectionCircleRead::Circles.erased())
+            );
+            let told = e.render();
+            assert!(
+                told.contains("cross along the circle") && !told.contains("tolerance below"),
+                "only crossing there joins the walls: {told}"
+            );
+        }
         other => panic!("three ε wide: {:?}", other.map(|b| made_of(&b))),
     }
 }

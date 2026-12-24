@@ -770,9 +770,13 @@ import admits is a state some native construction could reach.
 Conversely, a file the kernel exports from a finished body imports, at
 the tolerance the body was built at, to a body within ε of it. *Not
 yet:* a staircase of steps each under ε
-(`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`)
-and a prism folded just past the band
-(`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`)
+(`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
+a prism folded just past the band
+(`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
+a bend that opens on a flare
+(`work/importgate/a-flare-that-runs-into-a-bend-refuses-to-import.md`),
+and a ball a fraction of ε off the circle it shares with a bend
+(`work/importgate/a-ball-of-ours-a-fraction-of-eps-off-a-bends-circle-does-not-re-import.md`),
 refuse.
 
 **ε belongs to the document.** A document records the ε it was authored

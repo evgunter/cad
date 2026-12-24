@@ -509,6 +509,17 @@ fn untouched(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepI
     )
 }
 
+/// The escalation at the run's band of a reading that edge `id`'s
+/// surfaces cross along the circle that it is an arc of.
+fn uncrossed(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
+    escalated_at(
+        file,
+        (BuiltEntity::Edge, id),
+        BuildQuestion::Crossing,
+        source,
+    )
+}
+
 /// The build's escalation of `question` for an entity of either kind.
 fn escalated_at(
     file: FileBand,
@@ -955,31 +966,38 @@ fn analytic_pair(
 
 /// **The section circle a taper or a ball and a bend cross along**
 /// ([`geom_brep::crossing_section_circles`]), where the printed edge is an
-/// arc of one. Each is one component of the pair's section, so a printed
-/// edge clear of them is another's, and the section readings answer it, as
-/// they do a pair the run reads clearly off one.
+/// arc of one. **The edge is read on the circle before the circle is asked
+/// of**: each is one component of the pair's section, so a printed edge
+/// clear of them is another's, and the section readings answer it, as they
+/// do an edge on a circle that the walls clearly do not share. They answer an edge too whose
+/// distance from the circle has no bound, which is no evidence either way.
 fn section_circle(
     id: u64,
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Option<Curve3<f64>>, StepImportError> {
-    let nearest = geom_brep::crossing_section_circles(sa, sb, eps_band)
-        .map_err(|source| escalated(file, id, source))?
+    let nearest = geom_brep::crossing_section_circles(sa, sb)
         .into_iter()
-        .map(|circle| (description_gap(spec, &circle), circle))
+        .map(|crossing| (description_gap(spec, crossing.circle()), crossing))
         .min_by(|(a, _), (b, _)| a.total_cmp(b));
-    let Some((gap, circle)) = nearest else {
+    let Some((gap, crossing)) = nearest.filter(|(gap, _)| gap.is_finite()) else {
         return Ok(None);
     };
-    match file.agree_at(id, Reading::EdgeOnDescription, gap) {
-        Ok(()) => Ok(Some(circle)),
-        Err(StepImportError::Interpretation {
-            refusal: crate::interpret::Refusal::EvidenceMiss { .. },
-            ..
-        }) => Ok(None),
-        Err(undecided) => Err(undecided),
+    let on_it = file.agree_at(id, Reading::EdgeOnDescription, gap);
+    if let Err(StepImportError::Interpretation {
+        refusal: crate::interpret::Refusal::EvidenceMiss { .. },
+        ..
+    }) = &on_it
+    {
+        return Ok(None);
     }
+    let shared = crossing
+        .shared(eps_band)
+        .map_err(|source| uncrossed(file, id, source))?;
+    // An edge the file leaves undecided on it is refused only on a circle
+    // that the walls share.
+    shared.map(|circle| on_it.map(|()| circle)).transpose()
 }
 
 /// The two normals of a pair of planes; `None` for any other pair.
@@ -2987,6 +3005,91 @@ mod unit_direction_rows {
 mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
+
+    /// **A section circle takes only the edge that lies on it**: where the
+    /// walls hold one, or are three ε from holding it, an edge clear of it
+    /// or with no bound on how far it stands off is left to the section's
+    /// other readings; an edge on it is its arc, or refuses undecided.
+    ///
+    /// Mutants: the printed edge not asked; the circle's own reading asked
+    /// before the edge.
+    #[test]
+    fn a_section_circle_takes_only_the_edge_that_lies_on_it() {
+        let tol = geom_core::Tol::witness();
+        let eps_band = geom_core::Band::linear(tol).unwrap();
+        let e = eps_band.zero();
+        let file = FileBand::test(1e-9);
+        let bend = Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(1.0, 0.0, 0.0),
+                Vec3::unit_y(),
+                Vec3::unit_x() * -1.0,
+            ),
+            ring: geom::RingTorus::fixture(1.0, 0.25, tol),
+        };
+        // As wide as the tube, but for `off`, where the spine leaves the
+        // origin along the ball's tangent.
+        let ball = |off: f64| Surface::Sphere {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -0.1), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.25_f64.hypot(0.1) + off, tol),
+        };
+        let edge = |carrier, t1| EdgeSpec {
+            start: 1,
+            end: 2,
+            carrier,
+            t0: 0.0,
+            t1,
+            reversed: false,
+            curve: None,
+        };
+        let arc = |z: f64, radius: f64| {
+            edge(
+                Curve3::circle(
+                    Point3::new(0.0, 0.0, z),
+                    Vec3::unit_z(),
+                    geom_core::Size::fixture(radius),
+                    Vec3::unit_x(),
+                ),
+                1.0,
+            )
+        };
+        let unbounded = arc(f64::NAN, 0.25);
+        let read = |spec: &EdgeSpec, off: f64| {
+            section_circle(7, spec, (&bend, &ball(off)), (file, eps_band))
+        };
+        for off in [0.0, 3.0 * e] {
+            for (name, spec) in [
+                ("off along the ball", &arc(-0.2, 0.25)),
+                ("another component's", &arc(0.0, 0.1)),
+                ("unbounded", &unbounded),
+            ] {
+                let circle = read(spec, off);
+                assert!(
+                    matches!(circle, Ok(None)),
+                    "{name}, {off:e} wide: {circle:?}"
+                );
+            }
+        }
+        // Near the circle at the file's band, which the walls do not share.
+        let near = read(&arc(0.0, 0.25 + 3e-9), 1e4 * e);
+        assert!(
+            matches!(near, Ok(None)),
+            "near a circle of neither: {near:?}"
+        );
+        assert!(matches!(
+            read(&arc(0.0, 0.25 + 3e-9), 0.0),
+            Err(StepImportError::Interpretation { .. })
+        ));
+        let on = arc(0.0, 0.25);
+        assert!(matches!(read(&on, 0.0), Ok(Some(Curve3::Circle(_)))));
+        assert!(matches!(
+            read(&on, 3.0 * e),
+            Err(StepImportError::BuildEscalated {
+                question: BuildQuestion::Crossing,
+                ..
+            })
+        ));
+    }
 
     /// **A spline edge's root against a plane, read as an import reads it**
     /// (`root_read(root_on(..))`): a quadratic touching the plane `z = 0`,

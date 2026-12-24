@@ -1,32 +1,37 @@
 ---
 id: a-flare-that-runs-into-a-bend-refuses-to-import
 kind: issue
-title: A flare that runs tangent into a bend refuses to import: two tori tangent along one's meridian circle and the other's parallel
+title: A pipe's bend that opens on a flare, united by our own Boolean, refuses to re-import: two tori tangent along one's meridian circle and the other's parallel
 status: open
 opened: 2026-12-24
-priority: P3
+priority: P0
 cost: M
 ---
 
 
 Found by the lane that made a taper into a bend re-import (branch
-`importgate/tapered-bends`).
+`importgate/tapered-bends`), and on a body of ours by the review of PR 10476
+(`review/PR-10476/report.md` on `importgate/review-pipe-bends`, MINOR 4).
 
-## What
+## A body of ours that does not come back
 
-A hand-written STEP file: a pipe of radius 0.25 m bends 1 rad on a ring of
-1 m and opens out at once on a flare, a fillet of radius 0.1 m revolved about
-the pipe's line, tangent to the pipe where it leaves it. It refuses at ε
-1e-9 at the circle where the two meet, whether the flare turns 1 rad or a
-full quarter:
+`path_sweep` of a tube of 0.25 m, 1 rad on a ring of 1 m, united with a
+revolved flare: about the pipe's line at its start, the half profile
+(0, -0.1), (0.35, -0.1), a quarter fillet of 0.1 m to (0.25, 0), (0, 0),
+tangent to the pipe where it leaves it. The union finishes in under a second
+at ε 1e-9 and exports. Import refuses at once at the circle where the two
+meet:
 
 ```
-a tangency of its torus and its torus with no closed-form locus
+edge #41: a tangency of its torus and its torus along no circle of theirs
 ```
 
-P3 because no body of ours was found that states it. It was not looked for
-further than `path_sweep`, which makes none. A sweep united with a revolved
-flare, or a fillet at the foot of a bent pipe, would.
+The probe is `r76_flare` in the review's `import-probes.patch`.
+`[tolerance.boundary]` promises that such a file imports, and it is a plain
+shape at no tolerance's edge, so it is P0 as the taper's row was.
+
+A hand-written STEP file of the same pipe, its flare turned 1 rad or a full
+quarter, refuses the same way.
 
 ## The locus
 
@@ -43,4 +48,5 @@ any other station the two cross, which is
 
 ## Done when
 
-The flare imports with its volume.
+The united body and the written file import with their volumes, and the
+row's link in `docs/DESIGN.md` is gone.
