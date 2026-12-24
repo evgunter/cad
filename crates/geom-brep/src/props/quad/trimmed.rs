@@ -501,6 +501,23 @@ fn image_cuts(img: &TrimPiece, m: usize) -> Vec<f64> {
         .collect()
 }
 
+/// How far the direction turns from `s` to `t`, `0` straight on, `1` at a
+/// right angle and `2` straight back: `1 − cos/(|sin| + |cos|)`, which
+/// rises with the angle and is the angle itself to first order. `0` where
+/// a leg has no length.
+fn turning(s: (f64, f64), t: (f64, f64)) -> f64 {
+    let sin = (s.0 * t.1 - s.1 * t.0).abs();
+    let cos = s.0 * t.0 + s.1 * t.1;
+    let whole = sin + cos.abs();
+    if whole == 0.0 {
+        0.0
+    } else if cos > 0.0 {
+        sin / whole
+    } else {
+        1.0 - cos / whole
+    }
+}
+
 /// For each of the ascending cuts `grid`, **the corner that leads its
 /// cell**: the interior knot of multiplicity `degree` whose control point
 /// turns the polygon at least as much as every other control point of the
@@ -528,8 +545,7 @@ fn leading_corners(img: &TrimPiece, grid: &[f64], clearance: f64) -> Vec<Option<
     for (i, w) in img.control.windows(3).enumerate() {
         let [a, b, c] = [vertex(w[0]), vertex(w[1]), vertex(w[2])];
         let (s, t) = ((b.0 - a.0, b.1 - a.1), (c.0 - b.0, c.1 - b.1));
-        let (sin, cos) = (s.0 * t.1 - s.1 * t.0, s.0 * t.0 + s.1 * t.1);
-        let turn = geom_core::Real::atan2(sin.abs(), cos);
+        let turn = turning(s, t);
         // The knots under the control point `i + 1`: all one where it
         // stands at a corner.
         let under = &knots[i + 2..i + 2 + p];
