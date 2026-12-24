@@ -957,6 +957,26 @@ fn a_part_on_the_carrier_is_read_as_close_as_its_trim_stands() {
     );
 }
 
+/// **A trim just past the band asks no closer of a part than its set needs.**
+/// A tube circle's arc half of ε off the patch's carrier, whose trim stands
+/// about a third of ε past the band. The trim's stops carry certified errors,
+/// so a set as thick as ε clears them. Red where the part is asked at once to
+/// lie as close as a stop read at the band would need: it does not, and is
+/// cut.
+#[test]
+fn a_part_near_its_carrier_is_read_whole_beside_a_trim_just_past_the_band() {
+    let half = 0.5 * band().zero();
+    let (wall, patch, beside) = tube_arc(1.02 * band().escalate(), half, (-0.01, 0.01));
+    let [_, (_, turned)] = poses();
+    let got = read(&wall, patch, &beside, &turned);
+    assert!(
+        matches!(got.feet, Some(Read::Clear)) && got.asks <= 6,
+        "{:?} in {} asks",
+        got.feet,
+        got.asks
+    );
+}
+
 /// **What is held of a part on its carrier is no less than it stands off
 /// it** ([`super::on_the_carrier`]), and no more than the band asked, but for
 /// the curvature: a line over a plane, and circles off a cylinder, a sphere
@@ -1023,7 +1043,7 @@ fn what_is_held_of_a_part_on_its_carrier_is_no_less_than_it_stands_off() {
         let PosedPart::Edge(edge) = part.at(&RigidMotion::identity()) else {
             unreachable!("each part is an edge")
         };
-        let held = super::on_the_carrier(&PartAt::Edge(&edge), &surface, 1.0, band());
+        let held = super::on_the_carrier(&PartAt::Edge(&edge), &surface, eps);
         assert!(
             held.is_some_and(|off| stands * (1.0 - 1e-3) <= off && off < 1.1 * eps),
             "{what}: {held:?} held, {stands:e} off"

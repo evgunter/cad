@@ -572,14 +572,21 @@ fn by_feet(
             // reads it whole: a fallback, never a refusal ahead of a later reading that
             // could answer
             let mut piece = read_piece(at, t, w, held, region, band)?;
-            // Before a part is cut, whether it lies on the carrier all along.
+            // Before a part is cut, whether it lies on the carrier all along: within
+            // ε, and closer where a set that thick does not clear.
             if read == 1 && matches!(piece, FeetPiece::Unread) {
-                held.off = on_the_carrier(at, w.surface, trim_low, band);
-                if held.off.is_some() {
+                for close in closeness(trim_low, band) {
+                    let Some(off) = on_the_carrier(at, w.surface, close) else {
+                        break;
+                    };
+                    held.off = Some(off);
                     // question-mark: not-a-search — `None` hands the part to the cell reading,
                     // which reads it whole: a fallback, never a refusal ahead of a later
                     // reading that could answer
                     piece = read_piece(at, t, w, held, region, band)?;
+                    if !matches!(piece, FeetPiece::Unread) {
+                        break;
+                    }
                 }
             }
             match piece {
@@ -648,19 +655,29 @@ struct Held {
     off: Option<f64>,
 }
 
+/// **How close to its carrier a part is asked to lie** ([`on_the_carrier`]),
+/// in turn while its set does not clear. At ε, which clears a stop whose own
+/// error is certified. Then, where the trim is nearer than that leaves room
+/// for, at half of what it stands past the band, which clears a stop read at
+/// the band as well. Not that alone: beside a trim that barely stands past
+/// the band it is less than a fitted spline lies off its carrier.
+///
+/// Never wider than ε, which the reading's closed forms take to be small
+/// beside the carrier's radii.
+fn closeness(trim: f64, band: Band) -> impl Iterator<Item = f64> {
+    let eps = band.zero();
+    let closer = 0.5 * (trim - band.escalate());
+    core::iter::once(eps).chain((closer < eps).then_some(closer))
+}
+
 /// **How far any point of the whole part lies from the carrier, from above**,
-/// where the part is read on it ([`crate::cell_region::lies_within`]), over
-/// every kind of edge and carrier that reading takes. `None` where it does
-/// not say so.
+/// where the part is read within `close` of it
+/// ([`crate::cell_region::lies_within`]), over every kind of edge and carrier
+/// that reading takes. `None` where it does not say so.
 ///
 /// A stretch's own reading ([`farthest_from_carrier`]) grows with its length
 /// wherever it lies, so a part on the carrier is cut to pieces that this
 /// reads whole.
-///
-/// **How close it is asked.** At ε, or closer where the trim is: at half of
-/// what the trim stands past the band, so the set clears a stop read at the
-/// band as well. Never wider than ε, which the reading's closed forms take to
-/// be small beside the carrier's radii.
 ///
 /// **What it costs.** It is outside [`FEET_BUDGET`]. The reading is asked with
 /// no gap to its band, so a part with an end, a quarter or its middle farther
@@ -671,13 +688,11 @@ struct Held {
 fn on_the_carrier(
     at: &PartAt<'_, Interval>,
     surface: &geom::Surface<Interval>,
-    trim: f64,
-    band: Band,
+    close: f64,
 ) -> Option<f64> {
     let PartAt::Edge(edge) = at else {
         return None;
     };
-    let close = band.zero().min(0.5 * (trim - band.escalate()));
     let asked = Band::new(close, close.next_up()).ok()?;
     crate::cell_region::lies_within(edge, surface, asked)
 }
