@@ -56,4 +56,4 @@ weakened on main.
 
 ## Closed (2026-12-23, EMBEDGATE)
 
-The two caps are read tangent at `V`, each face off the other's plane at order two along its closed edge and order one across it, held to tier 3's tie (`tangent_at`, `curve_bends_to`, `held_to_ties` in `crates/topo/src/injective.rs`; `[ev]` PR 9753). The gated split builds the sliver, and the row's third verdict is `Embedded` in every pose at both scalars.
+The two caps are read tangent at `V`, each face off the other's plane at order two along its closed edge and order one across it, held to tier 3's tie (`tangent_at`, `curve_bends_to`, `held_to_facts` in `crates/topo/src/injective.rs`; `[ev]` PR 9753). The gated split builds the sliver, and the row's third verdict is `Embedded` in every pose at both scalars.

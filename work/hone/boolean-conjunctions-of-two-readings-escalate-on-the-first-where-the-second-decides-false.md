@@ -11,7 +11,7 @@ cost: M
 
 
 Found by the §5 sweep of CONTACTHOLD's one-tangent-interiors-reading
-lane, which fixed the same shape in `boolean::line_through_both_faces`
+lane, which fixed the same shape in `line_runs::line_through_both_faces`
 (each station reads both faces; either deciding out settles it).
 Pattern swept: `\)\? && [a-z_:]+\(.*\)\?` over `crates/topo/src`.
 

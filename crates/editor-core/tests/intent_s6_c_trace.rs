@@ -356,7 +356,8 @@ fn the_traced_wall_moves_with_the_radius_at_dual() {
 /// interval encloses the box.
 #[test]
 fn the_traced_wall_reads_the_radius_atom_at_sym() {
-    use geom_core::{Bounds, Interval, Sym};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Sym};
     let width = RADIUS_HALF_WIDTH;
     let scene = traced_boss(RADIUS, Some(width), boss_steps());
     let boxed = EvalOptions {
@@ -1191,6 +1192,92 @@ fn a_crossing_at_a_cones_apex_has_no_tangent() {
     assert_eq!(
         (refusal.step, refusal.face, refusal.fault),
         (2, Some(0), TraceStepFault::NoTangent)
+    );
+}
+
+/// **A line past a cone's apex finds no crossing; the face's own nappe
+/// still finds its**: the triangle `(0,0)-(1,1)-(0,1)` revolved about
+/// `y`, its cone face traced on the plane through its axis, where the
+/// carrier's trace is the lines `y = ±x` and the face holds `y > 0`.
+/// From `(−2, 1/2)` along `+x` the piece enters at `x = −1/2`; from
+/// `(−2, −1/2)`, past the apex, it crosses only the nappe the face does
+/// not hold, and finds no entry.
+#[test]
+fn a_line_past_a_cones_apex_finds_no_crossing() {
+    let doc = ProfileDoc::empty_derived("s6c_apex_cone", Tol::witness());
+    let (doc, triangle) = fixture::insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(vec![
+                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, cone) = fixture::insert(
+        doc,
+        fixture::revolve_about(
+            triangle,
+            (0.0, 0.0),
+            fixture::along_y(),
+            fixture::ang(std::f64::consts::TAU),
+        ),
+    );
+    let side = face(&eval(&doc), cone, SurfaceKind::Cone);
+    let from = |y: f64| {
+        vec![
+            ProgramStep::At(len2([-2.0, y])),
+            ProgramStep::Toward {
+                dx: scl(1.0),
+                dy: scl(0.0),
+            },
+            ProgramStep::LineTo(ProgramTarget::OnTrace {
+                face: 0,
+                crossing: TraceCrossing::first(TracePassage::Enter),
+            }),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([-2.0, y + 0.5]))),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]
+    };
+    // One evaluation reads both pieces, and the sweep of the one that
+    // builds.
+    let at = &editor_core::Frame::IDENTITY;
+    let (doc, above) = drawn_on(doc, cone, at, side.clone(), from(0.5));
+    let (doc, past) = drawn_on(doc, cone, at, side, from(-0.5));
+    let (doc, swept) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: above.into(),
+            distance: len(0.125),
+        },
+    );
+    let ev = eval(&doc);
+    assert!(
+        ev.node_error(swept).is_none(),
+        "the face's nappe: {:?}",
+        ev.node_error(swept).map(|e| e.kind.to_string())
+    );
+    near(
+        max_at(&ev, swept, 0),
+        -0.5,
+        "the entry above the apex, at x = -1/2",
+    );
+    let refusal = trace_refusal(&ev, past);
+    assert_eq!(
+        (refusal.step, refusal.face, refusal.fault),
+        (
+            2,
+            Some(0),
+            TraceStepFault::NoSuchCrossing {
+                crossing: TraceCrossing::first(TracePassage::Enter),
+                found: 0,
+            }
+        ),
+        "past the apex, the phantom nappe"
     );
 }
 
