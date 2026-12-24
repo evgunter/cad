@@ -255,7 +255,6 @@ fn a_left_out_key_is_saved_and_loaded() {
     let loaded = editor_core::load(&text, Tol::witness()).expect("loads");
     assert!(loaded.bit_eq(&doc), "the same document");
     assert_eq!(text.matches("\"less\"").count(), 1, "only where a key is");
-    let seat = OperandSlot::Member(0);
     let key = doc
         .slot(
             rest,
