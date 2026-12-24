@@ -2391,3 +2391,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 16:23Z **PR 10410 is in main** (by hand; its reds are main's own): a joint of two near-concentric carriers. The cusp stays refused at 1e-9 and tighter, with a row on EMBED. GitHub refused it first over two lines at one place in EMBED's log: git unions `log.md` here, GitHub doesn't.
 
 2026-12-24 16:23Z **The spline walls' rectangle that stops at the vertex** (branch, no PR yet) frees the four wall pairs of the lofted cylinder less a ball (refused at 490 splits, `Embedded` at 53). The body still refuses on its four wall/ball pairs, which PR 10438's body says it frees and its head doesn't: with its owner. PR 10586's review started.
+
+2026-12-24 16:24Z **Main's P0 fix is written** (`embedgate/a-shared-edge-lies-on-its-two-faces`, 9d9b315872): the sagging pocket is named a crossing, the arching one passes, at four ε. No valid body newly refused in the 604 slow rows read nor in the fast sets of three crates. The draft follows the fast sets; two reviews, ahead of everything queued.
