@@ -2,7 +2,7 @@
 
 Read `CLAUDE.md` first, and `docs/prompts/reviewer-style-lane.md` in full: that page is the second half of this review, beside the claims below.
 
-**PR @@PR@@**, `embed/a-part-is-read-by-its-feet-once`, at the frozen head `@@HEAD@@`. @@BASE@@
+**PR evgunter/cad#10430**, `embed/a-part-is-read-by-its-feet-once`, at the frozen head `77255ea4cd7`. PR 10325 is on main and merged in.
 
 Read the PR body; its tracker row; `by_feet` and all that it calls (`read_piece`, `feet_of`, `will_fit`, `side_of_run`, `on_the_face`, `distance_to_trim`, `plane_feet`) in `crates/topo/src/clearance/part_distance.rs`; and `clears_every_stop`, `Reach` and `NearPiece` in `crates/topo/src/cell_region.rs`.
 
