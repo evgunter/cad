@@ -315,7 +315,7 @@ fn row(
     let near = topo::Settle::Contains {
         lo: want - within,
         hi: want + within,
-        name: "cert5_blade_volume_near",
+        name: geom_core::test_support::StandIn::Reading.erased(),
     };
     let asked = topo::mass_properties(
         &body,

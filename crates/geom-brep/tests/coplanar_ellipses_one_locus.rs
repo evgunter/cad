@@ -101,7 +101,7 @@ fn assert_two(label: &str, e: &Curve3<f64>, f: &Curve3<f64>, band: Band, definit
         let one_curve_escalated = matches!(
             got,
             Err(PoseRefusal::Closed(MeetFault::Escalated(d)))
-                if d.predicate == Some(geom_brep::EdgePairPose::OneCurve.key())
+                if d.predicate == Some(geom_brep::EdgePairPose::OneCurve.erased())
         );
         assert!(
             !one && !(definite && one_curve_escalated),

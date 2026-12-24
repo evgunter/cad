@@ -3826,7 +3826,7 @@ impl AskedPair {
 
     fn sliver(self, of: Which, stranger: StrangerPart, length: (f64, f64)) -> EngineRefusal {
         EngineRefusal::Sliver {
-            predicate: ClearanceRead::SelfGap.key(),
+            predicate: ClearanceRead::SelfGap.erased(),
             a: self.a,
             b: self.b,
             near: self.near(of, stranger, length),
@@ -3840,7 +3840,7 @@ impl AskedPair {
             Read::Clear => return None,
             Read::InBand(length) => self.sliver(of, stranger, (lo(length), hi(length))),
             Read::Undecided(RunStop::Cuts, separation) => EngineRefusal::BracketBudget {
-                predicate: ClearanceRead::SelfGap.key(),
+                predicate: ClearanceRead::SelfGap.erased(),
                 a: self.a,
                 b: self.b,
                 max_bracket_pairs: RUN_CUTS as usize,
@@ -3851,7 +3851,7 @@ impl AskedPair {
                 self.budget(CellBudget::RunFloor { of, stranger })
             }
             Read::AtBand(separation) => EngineRefusal::BandGap {
-                predicate: ClearanceRead::SelfGap.key(),
+                predicate: ClearanceRead::SelfGap.erased(),
                 a: self.a,
                 b: self.b,
                 separation,
