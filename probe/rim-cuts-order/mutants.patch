@@ -1,0 +1,110 @@
+--- /tmp/claude-0/o.rs	2026-12-24 22:06:59.794710599 +0000
++++ /tmp/claude-0/m.rs	2026-12-24 22:06:59.776295908 +0000
+@@ -633,7 +633,7 @@
+     // traversals there compare the two banks locally.
+     for x in &ra.rides {
+         for y in &rb.rides {
+-            let at = if x.to == y.from {
++            let at = if x.to == y.from && !zm(8) {
+                 x.to
+             } else if x.from == y.to {
+                 x.from
+@@ -720,7 +720,7 @@
+         }
+     }
+     let any = |piece: Piece| seen.contains(&piece);
+-    if any(Piece::NoEdge) {
++    if any(Piece::NoEdge) && !(zm(7) && any(Piece::BothWays)) {
+         return Ok(Some(Departure::NoEdge));
+     }
+     let (opposite, same) = (any(Piece::Opposite), any(Piece::Same));
+@@ -771,6 +771,12 @@
+     angle: T,
+ }
+ 
++fn zm(n: u32) -> bool {
++    use std::sync::OnceLock;
++    static M: OnceLock<u32> = OnceLock::new();
++    *M.get_or_init(|| std::env::var("ZM").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == n
++}
++
+ impl<T: Real> Touch<T> {
+     /// A touch of these stretches of `rim`, for the rows that read one: each
+     /// from an angle of the rim's own frame to another, the first one's
+@@ -882,7 +888,7 @@
+                         starts.push(rides);
+                     } else if is(hi.at)? {
+                         stops.push(rides);
+-                    } else if !at_zero && before(lo.angle, angle)? && before(angle, hi.angle)? {
++                    } else if (zm(10) || !at_zero) && before(lo.angle, angle)? && before(angle, hi.angle)? {
+                         inside.push(rides);
+                     }
+                 }
+@@ -940,7 +946,7 @@
+     /// The angle from the zero of `p`, a point on the rim and clear of the
+     /// zero.
+     fn angle(&self, p: Point3<T>) -> T {
+-        geom::Conic::azimuth(&self.circle, p).about(geom::Quarter(2))
++        geom::Conic::azimuth(&self.circle, p).about(geom::Quarter(if zm(9) { 0 } else { 2 }))
+     }
+ }
+ 
+@@ -974,13 +980,14 @@
+         let mut at_found: Vec<usize> = Vec::with_capacity(cuts.len());
+         for (i, &p) in cuts.iter().enumerate() {
+             let mut at = None;
+-            for (&q, &there) in cuts[..i].iter().zip(&at_found) {
++            for (&q, &there) in cuts[..i].iter().zip(&at_found).skip(usize::from(zm(13) && i > 1)) {
+                 let gap = Margin::norm3(p - q);
+                 // question-mark: not-a-search — every two cuts are read.
+                 if crate::validate::decide(RimWedgeRead::CoverPlace, gap, band)?
+                     == geom_core::Sign::Zero
+                 {
+                     at.get_or_insert(there);
++                    if zm(4) { break; }
+                 }
+             }
+             at_found.push(at.unwrap_or_else(|| {
+@@ -991,7 +998,7 @@
+         if found.is_empty() {
+             found.push(rim.point_at(T::zero()));
+         }
+-        let round = Round::from(rim, found[0]);
++        let round = Round::from(rim, if zm(11) { rim.point_at(T::zero()) } else { found[0] });
+         let angles: Vec<T> = core::iter::once(T::zero())
+             .chain(found[1..].iter().map(|&p| round.angle(p)))
+             .collect();
+@@ -1053,7 +1060,7 @@
+             .stops
+             .get(piece + 1)
+             .map_or_else(|| geom::conic_period::<T>().length(), |to| to.angle);
+-        self.round.point_at(geom::mid_param(from, to))
++        self.round.point_at(if zm(3) { from } else { geom::mid_param(from, to) })
+     }
+ }
+ 
+@@ -1104,7 +1111,7 @@
+     /// Whether it runs over `piece`, one of `pieces` round the rim.
+     fn covers(&self, piece: usize, pieces: usize) -> bool {
+         let on = |place: usize| (place + pieces - self.from) % pieces;
+-        self.whole || on(piece) < on(self.to)
++        self.whole || on(piece) < on(self.to) || (zm(1) && on(piece) == on(self.to))
+     }
+ }
+ 
+@@ -1136,8 +1143,8 @@
+             let past_half = Margin::of((ride.turn - half) * places.round.circle.radius());
+             // question-mark: not-a-search — every ride is placed.
+             let whole = from == to
+-                && crate::validate::decide(RimWedgeRead::CoverTurn, past_half, band)?
+-                    == geom_core::Sign::Positive;
++                && (crate::validate::decide(RimWedgeRead::CoverTurn, past_half, band)?
++                    == geom_core::Sign::Positive || zm(2)) && !zm(12);
+             rides.push(Placed {
+                 from,
+                 to,
+@@ -3094,3 +3101,4 @@
+         }
+     }
+ }
++
