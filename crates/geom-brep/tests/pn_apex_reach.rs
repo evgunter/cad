@@ -560,9 +560,9 @@ impl Apex {
     /// The reach predicate that decides the bound.
     fn row(self) -> &'static str {
         match self {
-            Self::Point => "pn_apex_point_reach",
-            Self::Pair => "pn_apex_pair_reach",
-            Self::Tangent => "pn_apex_tangent_reach",
+            Self::Point => geom_brep::SectionPoseRead::PlaneConeApexPoint.key(),
+            Self::Pair => geom_brep::SectionPoseRead::PlaneConeApexPair.key(),
+            Self::Tangent => geom_brep::SectionPoseRead::PlaneConeApexTangent.key(),
         }
     }
 }
