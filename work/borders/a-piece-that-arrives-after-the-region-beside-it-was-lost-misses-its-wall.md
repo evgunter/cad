@@ -2,11 +2,10 @@
 id: a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall
 kind: issue
 title: A union member that arrives after the region beside it was lost does not cite the wall between them, and the table turns on member order
-status: parked
+status: open
 opened: 2026-12-24
 priority: P1
 cost: M
-blocked_on: [borders-records-a-join-twice-and-reads-lineage-three-ways]
 ---
 
 
@@ -71,3 +70,10 @@ table judged by hand and not at the commonest one, which is wrong with the slant
 30ε off the corner: main is wrong there in 80 of 120 orders at each of ±30ε, and
 in 60 of the 80 that build at 0. Do not pin the leaning variants to the table read
 off the regions, since the tilt makes that one wrong in places.
+
+## The record it builds on (2026-12-24, PR 10872)
+
+A lost region stands in its operand's clone (`topo::LostRegion::body`). Its dead
+boundary edges are `DiscardRow::boundary_chains`, whose first edge is a live edge
+of that body, with its ends and its split lineage. No reader takes the dead ones
+yet.
