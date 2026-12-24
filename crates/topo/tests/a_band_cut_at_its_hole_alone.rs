@@ -99,3 +99,42 @@ fn a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up() {
         assert!(r.above.body().is_some() && r.below.body().is_some());
     }
 }
+
+/// **A side the reading leaves undecided refuses, and none is picked**:
+/// the drum turned about `(1, 2, 3)` splits at `f64`, and at `Interval`,
+/// where the path from the wall's outer loop to the section turns by no
+/// decided sign
+/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`),
+/// the join escalates on that reading.
+#[test]
+fn an_undecided_side_of_a_divided_ring_escalates() {
+    fn turned<T: AtRestPolicy>() -> Result<topo::SplitResult<T>, topo::SplitError> {
+        let k = <T as geom_core::Real>::from_f64;
+        let band = geom_core::Band::linear(tol()).unwrap();
+        let axis = geom_core::UnitVec3::new(
+            Vec3::new(1.0, 2.0, 3.0).map(k),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
+        let motion = geom_core::RigidMotion::rotation(axis, k(0.7)).unwrap();
+        let body = topo::transform_rigid(&pocketed::<T>(false), &motion).unwrap();
+        let body = finished("the turned drum", body, tol());
+        let plane = split_plane(
+            motion.transform_point(Point3::new(0.0, 0.0, 1.0).map(k)),
+            motion.transform_vec(Vec3::new(0.0, 0.0, 1.0).map(k)),
+            tol(),
+        );
+        topo::split(&body, &plane, tol())
+    }
+    assert!(turned::<f64>().is_ok(), "f64 decides the side");
+    match turned::<Interval>() {
+        Err(topo::SplitError::Join(topo::JoinError::Escalated { diag, .. })) => assert_eq!(
+            diag.predicate,
+            Some(topo::RingPathRead::Turn.erased()),
+            "{diag:?}"
+        ),
+        Err(e) => panic!("the join escalates on the side, got {e:?}"),
+        Ok(_) => panic!("the side is undecided at Interval, and one was picked"),
+    }
+}
