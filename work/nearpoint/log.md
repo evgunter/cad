@@ -43,3 +43,7 @@
   - The torus pair (PR 10189, dispatched 03:55Z) and the axis pair (PR 10382, 06:19Z) were drawn and run under the concluded protocol after it concluded, because this orchestrator had not fetched the conclusion. They should have been Opus-first draws (`docs/OPUS-FIRST-PROTOCOL.md`).
   - Each was still a concurrent Opus and Fable pair on one frozen head, with identical briefs. Neither records a row in either experiment. Their draws, stripped reports and blind codings stay on `analysis/reviewer-compare/nearpoint-{torus-shape,cylinder-axis}` as data only.
   - Any new dual unit takes an Opus-first draw.
+- 2026-12-24 — **PR 10189 merged** (`nearpoint/torus-shape`, `39826b2923`). It closes `a-torus-face-sums-its-flux-about-the-torus-centre`. Review history: a concurrent pair (no MAJOR), then a fix pass, then a confirming read, CONFIRMED-WITH-NITS. The read's nits went in during the lane's merge with main (the cone).
+  - The pair raised one f64 regression, now fixed. A small rim far from the origin read its azimuth at the world origin's distance: 4.0e-8 placed, against main's 4.6e-13.
+  - It also raised two unpinned mechanisms, `(q − p)·A⃗` and topo's routing. Both are pinned now.
+  - Next: `nearpoint/cylinder-axis` (PR 10382) folds its cylinder door into the torus's `curved_face_about`.

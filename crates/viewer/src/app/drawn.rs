@@ -1,0 +1,338 @@
+//! What is drawn, as one value: the index the picture is made of, the run
+//! it is of, and what that run's checks said.
+//!
+//! Three things are in hand at once while the document moves: the run that
+//! landed last, the one whose picture is up, and, where the checks take
+//! longer than the picture, the one whose checks were last in. Everything
+//! a person sees reads [`Drawn`]; everything that acts, and every pick,
+//! reads the session's landed run, and only while that is the run drawn.
+//!
+//! Module kind: **driver** (`crates/viewer/README.md`, Module boundaries).
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use crate::frame::{self, Badge, CheckRow};
+use crate::generation::Generation;
+use crate::nodes::NodeRow;
+use crate::pickindex::{PickIndex, PictureKey};
+use crate::recourse::Offer;
+use crate::session::{Current, DocSession, LandedRun};
+
+/// **How long work runs before the window says that it does**, in seconds:
+/// quicker than that, a mark of it would only blink.
+pub(super) const MARK_AFTER: f64 = 0.25;
+
+/// A wait, for a mark to say once it is long ([`MARK_AFTER`]).
+#[derive(Clone, Copy, Debug, Default)]
+struct Wait {
+    since: Option<f64>,
+}
+
+impl Wait {
+    /// Whether what `waits` at `now` has for long. A wait goes on from one
+    /// frame to the next, whatever it is for by then: checks that a drag
+    /// starts again at every step are one wait.
+    fn is_long(&mut self, waits: bool, now: f64) -> bool {
+        self.since = waits.then(|| self.since.unwrap_or(now));
+        self.since.is_some_and(|since| now - since >= MARK_AFTER)
+    }
+
+    /// How long until the mark is due, where one is.
+    fn due(&self, now: f64) -> Option<f64> {
+        self.since
+            .map(|since| since + MARK_AFTER - now)
+            .filter(|left| *left > 0.0)
+    }
+}
+
+/// **What the checks of one run said**, in words and in the acts they were
+/// last read with, so nothing in it holds the run.
+#[derive(Debug, Default)]
+pub(super) struct ChecksSaid {
+    /// What it was read of: the run in its state, and whether its acts
+    /// were read with it.
+    of: Option<((Generation, u32), bool)>,
+    /// The product's badge.
+    pub(super) product: Option<Badge>,
+    /// What a product that does not gather offers.
+    pub(super) recourse: Vec<Offer>,
+    /// The at-rest badge, where one is taken.
+    pub(super) at_rest: Option<Badge>,
+    /// The checks badge; `None` before a run landed.
+    pub(super) checks: Option<Badge>,
+    /// Whether that badge counts anything, or says why it cannot.
+    counts: bool,
+    /// The registry's refusal.
+    pub(super) refused: Option<String>,
+    /// Whether there is a report, and so rows to list or none.
+    pub(super) reported: bool,
+    /// The Checks window's rows.
+    pub(super) rows: Vec<CheckRow>,
+    /// Its line for the checks of the report that still run.
+    pub(super) pending: Option<String>,
+    /// Its line for the checks turned off.
+    pub(super) skipped: Option<String>,
+}
+
+/// **What is drawn** (the module's docs).
+#[derive(Debug, Default)]
+pub(super) struct Drawn {
+    /// The index the picture is made of. `None` for a picture no index
+    /// minted the ids of: the startup mesh, an empty one, and the last
+    /// picture of a document that was replaced.
+    index: Option<Arc<PickIndex>>,
+    /// Whether the scene of `index` was refused, so that the picture is
+    /// empty and no index minted its ids.
+    refused: bool,
+    /// The run the picture is of, and the landed one while there is no
+    /// index.
+    ///
+    /// **This is what holds an earlier evaluation**: one while its picture
+    /// is up, and no longer.
+    run: Option<Arc<LandedRun>>,
+    /// The runs a later one replaced whose index is still being built: at
+    /// most the one the seam builds and the one it builds next.
+    coming: Vec<Arc<LandedRun>>,
+    /// The run's requirements ([`DocSession::requirement_rows`]).
+    pub(super) requirements: Rc<Vec<(pncad::document::RecipeNodeId, NodeRow)>>,
+    /// What the checks said: of the run drawn from when they are in, and
+    /// until then of the one before.
+    pub(super) said: ChecksSaid,
+    /// The wait for the checks of the run drawn.
+    checking: Wait,
+    /// The wait for the document's own run to be drawn.
+    behind: Wait,
+    /// Whether the rows' line says they are of an earlier document.
+    pub(super) says_behind: bool,
+}
+
+impl Drawn {
+    /// The index the picture is made of.
+    pub(super) fn index(&self) -> Option<&Arc<PickIndex>> {
+        self.index.as_ref()
+    }
+
+    /// The identity of the picture ([`PickIndex::key`]).
+    pub(super) fn key(&self) -> Option<PictureKey> {
+        (self.index.as_ref())
+            .filter(|_| !self.refused)
+            .map(|index| index.key())
+    }
+
+    /// The scene of the index was refused, or was made.
+    pub(super) fn refused(&mut self, refused: bool) {
+        self.refused = refused;
+    }
+
+    /// The run the picture is of.
+    pub(super) fn generation(&self) -> Option<Generation> {
+        self.index.as_ref().map(|index| index.generation())
+    }
+
+    /// The run everything drawn speaks of.
+    pub(super) fn run(&self) -> Option<&LandedRun> {
+        self.run.as_deref()
+    }
+
+    /// The landed run, while it is the committed document's and the one
+    /// drawn.
+    pub(super) fn current<'s>(&self, session: &'s DocSession) -> Option<Current<'s>> {
+        let drawn = self.run()?.generation();
+        session
+            .current()
+            .filter(|_| session.landed_generation() == Some(drawn))
+    }
+
+    /// Whether what is said is of the current run ([`Self::current`]), and so
+    /// whether an act beside it can be pressed. The words outlive their run:
+    /// they stand while the checks of the one drawn since are out.
+    pub(super) fn live(&self, session: &DocSession) -> bool {
+        let of = self.said.of.map(|((run, _), _)| run);
+        self.current(session).is_some() && of.is_some() && of == session.landed_generation()
+    }
+
+    /// The landed run is `landed`: what is said is of it where it is the
+    /// run drawn, with what settled into it since, or nothing is.
+    pub(super) fn follow(&mut self, landed: Option<&Arc<LandedRun>>) {
+        if self.index.is_none() || self.generation() == landed.map(|run| run.generation()) {
+            self.run = landed.cloned();
+        }
+    }
+
+    /// A later run replaced `run`, which was landed, and whose picture may
+    /// still come. Where it is the one drawn, what its checks said by then
+    /// is read: a check that takes a frame is in by the next one, which in
+    /// a drag has the next run.
+    pub(super) fn replaced(&mut self, session: &DocSession, run: Arc<LandedRun>) {
+        if self.generation() == Some(run.generation()) {
+            self.run = Some(Arc::clone(&run));
+            let requirements = session.requirement_rows_of(&run);
+            if !self.read(&run, &requirements, None, false) {
+                self.checking = Wait::default();
+            }
+        }
+        self.coming.push(run);
+    }
+
+    /// Draw from `index`. `landed` is the landed run, and `builds` says of
+    /// a run whether an index of it may still come. An index of no run in
+    /// hand is not drawn.
+    pub(super) fn draw(
+        &mut self,
+        index: Option<Arc<PickIndex>>,
+        landed: Option<&Arc<LandedRun>>,
+        builds: impl Fn(Generation) -> bool,
+    ) {
+        let run = index.as_ref().map(|index| {
+            let of = index.generation();
+            (landed.into_iter().chain(&self.run).chain(&self.coming))
+                .find(|run| run.generation() == of)
+                .cloned()
+        });
+        match run {
+            None => (self.index, self.run) = (None, landed.cloned()),
+            Some(Some(run)) => (self.index, self.run) = (index, Some(run)),
+            Some(None) => {}
+        }
+        self.coming.retain(|run| builds(run.generation()));
+    }
+
+    /// Nothing is drawn: what is said is of the landed run.
+    pub(super) fn nothing(&mut self, landed: Option<&Arc<LandedRun>>) {
+        (self.index, self.run) = (None, landed.cloned());
+    }
+
+    /// Let the index go until the next frame, for a row to plant a fault in
+    /// the cache's.
+    #[cfg(test)]
+    pub(super) fn let_go(&mut self) {
+        self.index = None;
+    }
+
+    /// The runs held besides the landed one.
+    #[cfg(test)]
+    pub(super) fn earlier(&self, landed: Option<Generation>) -> usize {
+        let held: std::collections::BTreeSet<_> = (self.run.iter().chain(&self.coming))
+            .map(|run| run.generation())
+            .filter(|run| Some(*run) != landed)
+            .collect();
+        held.len()
+    }
+
+    /// **Take what the checks of the run drawn say**, where they are in;
+    /// what they said of the run before stands until then, and the badge
+    /// says that they run once that has taken long. `listed` is whether
+    /// the rows are on screen.
+    pub(super) fn read_checks(&mut self, session: &DocSession, listed: bool, now: f64) {
+        let Some(run) = self.run.clone() else {
+            *self = Self::default();
+            return;
+        };
+        self.requirements = Rc::new(session.requirement_rows_of(&run));
+        let requirements = Rc::clone(&self.requirements);
+        let current = self.current(session);
+        let owed = self.read(&run, &requirements, current, listed);
+        if self.checking.is_long(owed, now) || self.said.checks.is_none() {
+            self.say(&run, &requirements, true);
+            if !run.checked() {
+                self.said.at_rest = None;
+            }
+        }
+        let of = self.said.of.map(|((run, _), _)| run);
+        let behind = of.is_some_and(|run| run != session.generation());
+        self.says_behind = self.behind.is_long(behind, now);
+    }
+
+    /// Read what the checks of `run` said, whose requirements are
+    /// `requirements`. Whether an answer is still owed, which the badge
+    /// does not say here ([`Self::read_checks`]).
+    fn read(
+        &mut self,
+        run: &LandedRun,
+        requirements: &[(pncad::document::RecipeNodeId, NodeRow)],
+        current: Option<Current<'_>>,
+        listed: bool,
+    ) -> bool {
+        let owed = frame::RequirementCount::of(requirements).pending > 0
+            || (run.checks()).is_some_and(|report| !report.pending.is_empty());
+        // The badge counts what the rows below list, so it is taken with
+        // them. Where they are none and more is owed, it goes on saying
+        // nothing found, but never says so of rows that are gone.
+        let says = frame::checks_say(run.checks(), frame::RequirementCount::of(requirements));
+        if !owed || run.checked() && (says || self.said.counts) {
+            self.say(run, requirements, !owed || !says);
+        }
+        if !run.checked() {
+            return owed;
+        }
+        self.said.at_rest = frame::at_rest_badge(run.at_rest());
+        let (doc, evaluation) = run.pair();
+        self.said.product = frame::product_badge(run.product_fault(), doc);
+        // Read each frame while they can be pressed: what an act is offered
+        // as changes as it is tried.
+        match current.and_then(Current::gather_refusal) {
+            Some(ran) => {
+                self.said.recourse =
+                    crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
+            }
+            None if self.said.product.is_none() || current.is_some() => {
+                self.said.recourse = Vec::new();
+            }
+            // They stand, not to be pressed.
+            None => {}
+        }
+        let of = Some((run.state(), current.is_some()));
+        // So are the rows' acts, while the rows are on screen.
+        if self.said.of == of && !(listed && current.is_some()) {
+            return owed;
+        }
+        self.said.of = of;
+        self.said.refused = refusal_of(run);
+        self.said.reported = run.checks().is_some();
+        self.said.rows = run.checks().map_or_else(Vec::new, |report| {
+            frame::check_rows_after(report, (doc, evaluation), current, &self.said.rows)
+        });
+        self.said.pending = run.checks().and_then(frame::pending_line);
+        self.said.skipped = run.checks().and_then(frame::skipped_line);
+        owed
+    }
+
+    /// The badge says what the checks of `run` found, and, where `pending`,
+    /// that more is.
+    fn say(
+        &mut self,
+        run: &LandedRun,
+        requirements: &[(pncad::document::RecipeNodeId, NodeRow)],
+        pending: bool,
+    ) {
+        let requirements = frame::RequirementCount::of(requirements);
+        self.said.counts = frame::checks_say(run.checks(), requirements);
+        self.said.checks = Some(frame::checks_badge(
+            run.checks(),
+            refusal_of(run).as_deref(),
+            requirements,
+            pending,
+        ));
+    }
+
+    /// Whether the checks of the run drawn are not in, so that a badge that
+    /// says nothing meanwhile keeps its room.
+    pub(super) fn checking(&self) -> bool {
+        self.run().is_some_and(|run| !run.checked())
+    }
+
+    /// How long until a mark of work under way is due.
+    pub(super) fn mark_due(&self, now: f64) -> Option<f64> {
+        [self.checking.due(now), self.behind.due(now)]
+            .into_iter()
+            .flatten()
+            .reduce(f64::min)
+    }
+}
+
+/// The registry's refusal of `run`, in words.
+fn refusal_of(run: &LandedRun) -> Option<String> {
+    let (doc, _) = run.pair();
+    (run.checks_refusal()).map(|refusal| crate::nodes::said_in(doc, &refusal.spoken(doc)))
+}

@@ -117,7 +117,8 @@ that holds it:
   `work/splitdoor/main-red-near-tangent-pierce-poses-w60-a4-census-undecidable-at-1e-6.md`.
 - **A boundary crossing itself, undecided** (3 / 3 / 2; a rod in a
   bore, a ball resting at its pole, a rim flush in its partner's top):
-  `work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`,
+  the rod in a bore is read since 2026-12-23, the ball is
+  `work/censusread/two-whole-tangent-planes-on-one-plane-refuse-though-their-bends-part-them.md`,
   `work/parting/a-rim-on-a-spun-balls-seam-ships-one-edge-tier-3-prime-cannot-read.md`.
 - **Rows that pin today's gate finishing a self-touching body** (9 / 8
   / 5; the fixtures finished bare, the fin crown, the false record held,

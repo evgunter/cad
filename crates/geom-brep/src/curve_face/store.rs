@@ -403,9 +403,10 @@ impl<T: Decide> Stored<T> {
     /// the model.
     ///
     /// **The record does feel the length.** What the reader asks on the part
-    /// is logged, and the part's length is in some of it: a line pair's
-    /// margin holds half their overlap (`EdgePairPose::Parallel`), and a
-    /// member far off a short part is pruned where a longer one reads it
+    /// is logged, and the part's length is in some of it: whether a line pair
+    /// stands apart is answered by a margin that holds half their overlap
+    /// (`EdgePairPose::StandsApart`), so a longer part can turn the answer or
+    /// leave a box's open, and a member far off a short part is pruned where a longer one reads it
     /// (`topo::CarrierTouchRead::EdgeClear`). The points halve from the span's end, so
     /// that length turns on where the span ends
     /// (`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).

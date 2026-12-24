@@ -14,9 +14,9 @@ cost: M
 ## What
 
 `chord_polygon_area` (`crates/geom-brep/src/props/quad/trimmed.rs`)
-integrates the area under each sub-chord as a column from the chart's
-lowest `v` (`kvb[0]`) up to the chord. The column's base and its grid
-(`chord_area_cuts`, `CHORD_AREA_CELLS`) belong to the whole chart and the
+integrates the area under each sub-chord as a column from the region's
+own lowest `v` up to the chord. The column's base and its grid
+(`chord_area_cuts`, `CHORD_AREA_CELLS`) belong to the whole region and the
 chord's range, not to the knot spans that the cells lie in. So a trimmed
 chart that is split into per-span tiles reads other cells than the whole
 does, since a tile's columns start at its own lowest `v`.

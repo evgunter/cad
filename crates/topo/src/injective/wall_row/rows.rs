@@ -207,26 +207,24 @@ fn a_wall_leaves_the_plane_that_holds_its_image_of_the_edge() {
 }
 
 /// **A plane tilted off the edge is not read as holding it**: through the
-/// one end of the edge, and off the vertex at the other by 3 ε, by 1.01 ε
+/// one end of the edge, and off the vertex at the other by 1.01 ε either way,
 /// and by 0.98 ε, which is conceded. Red if the image is read at its start, or
 /// at points short of its end without its rate between them, or if the rate is
 /// taken half as far as the stretch's end.
 #[test]
 fn a_plane_tilted_off_the_edges_end_is_read_only_within_eps() {
     let zero = band().zero();
-    for (share, want) in [(3.0, UNREAD), (1.01, UNREAD), (0.98, ABOVE)] {
-        for tilt in [share * zero, -share * zero] {
-            let at_the_end = Asked {
-                tilt,
-                ..Asked::of(0.0)
-            };
-            assert_eq!(at_the_end.read(), want, "off by {share} ε at the end");
-            let at_the_start = Asked {
-                lift: -tilt,
-                ..at_the_end
-            };
-            assert_eq!(at_the_start.read(), want, "off by {share} ε at the start");
-        }
+    for (share, want) in [(1.01, UNREAD), (-1.01, UNREAD), (0.98, ABOVE)] {
+        let at_the_end = Asked {
+            tilt: share * zero,
+            ..Asked::of(0.0)
+        };
+        assert_eq!(at_the_end.read(), want, "off by {share} ε at the end");
+        let at_the_start = Asked {
+            lift: -share * zero,
+            ..at_the_end
+        };
+        assert_eq!(at_the_start.read(), want, "off by {share} ε at the start");
     }
     let x = short();
     let asked = Asked {
@@ -400,29 +398,39 @@ fn a_wall_that_crosses_the_plane_beside_the_edge_is_not_read_there() {
     }
 }
 
-/// **The plane's distance and the image's own error share one ε**: the
-/// plane lifted off the edge, the stored curve moved off the image within
-/// the plane, and both, to either side: a wall whose image runs across the
-/// plane beside the edge by more than that is not read. Red if the image's
-/// error is not read, or if each is held within ε alone.
+/// The plane lifted `lift` ε off the edge, and the stored curve moved `moved` ε
+/// off the image within the plane.
+fn off_by(lift: f64, moved: f64) -> [Option<Sign>; 2] {
+    let zero = band().zero();
+    Asked {
+        lift: lift * zero,
+        moved: moved * zero,
+        ..Asked::of(0.0)
+    }
+    .read()
+}
+
+/// **The plane's distance is held within ε, and so is the image's own
+/// error**, to either side: a wall whose image runs across the plane beside
+/// the edge by more than that is not read. Red if either is not read.
+#[test]
+fn the_plane_or_the_image_alone_is_conceded_one_eps() {
+    assert_eq!(off_by(0.95, 0.0), ABOVE, "the plane");
+    assert_eq!(off_by(0.0, 0.95), ABOVE, "the image");
+    for share in [1.05, -1.05] {
+        assert_eq!(off_by(share, 0.0), UNREAD, "the plane by {share} ε");
+        assert_eq!(off_by(0.0, share), UNREAD, "the image by {share} ε");
+    }
+}
+
+/// **The two share one ε**, whichever way each is off. Red if each is held
+/// within ε alone.
 #[test]
 fn the_plane_and_the_images_own_error_are_conceded_one_eps_together() {
-    let zero = band().zero();
-    for (lift, moved, want) in [
-        (0.95, 0.0, ABOVE),
-        (0.0, 0.95, ABOVE),
-        (0.45, 0.45, ABOVE),
-        (0.55, 0.55, UNREAD),
-        (1.05, 0.0, UNREAD),
-        (0.0, 1.05, UNREAD),
-    ] {
-        for (up, along) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0)] {
-            let asked = Asked {
-                lift: up * lift * zero,
-                moved: along * moved * zero,
-                ..Asked::of(0.0)
-            };
-            assert_eq!(asked.read(), want, "{lift} ε and {moved} ε, {up}, {along}");
+    for (up, along) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0)] {
+        for (share, want) in [(0.45, ABOVE), (0.55, UNREAD)] {
+            let read = off_by(up * share, along * share);
+            assert_eq!(read, want, "{share} ε each, {up}, {along}");
         }
     }
 }

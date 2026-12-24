@@ -182,10 +182,13 @@ pub struct ChartMeeting<T: Real> {
 /// the carrier, in escalation lengths at the span's pace (a lower bound
 /// on its mean speed). A meeting at an end is a split point decided ON
 /// within the band's zero, so its solution lies within `zero / sin θ` of the end, `θ`
-/// the crossing's angle: where the carrier runs no faster near the end
+/// the crossing's angle: where the carrier runs no slower near the end
 /// than its pace, the reach covers every crossing steeper than
 /// `zero / (1024·escalate) < 1/1024` rad, and any other is the end's box's
-/// to account for or refuses. No answer but a refusal rests on its size.
+/// to account for or refuses. No answer but a refusal rests on its size:
+/// the walk reads every box over the span itself whatever the reach, so a
+/// carrier slower than its pace at an end, whose reach is the shorter for
+/// it, refuses more and misses nothing.
 const END_REACH: f64 = 1024.0;
 
 /// The reaches a sector at an end is tried at ([`Pair::sector`]), as

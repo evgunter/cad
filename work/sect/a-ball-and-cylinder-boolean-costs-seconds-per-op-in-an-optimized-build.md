@@ -6,7 +6,8 @@ status: parked
 opened: 2026-11-02
 priority: P1
 cost: H
-blocked_on: [tier3-lane-side-reading-costs-a-second-per-transversal-body, the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did, a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube]
+blocked_on: [the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did, a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube]
+refs: [tier3-lane-side-reading-costs-a-second-per-transversal-body]
 ---
 
 
@@ -430,3 +431,12 @@ has a row, and on PR 9707. Check 2's turn leaves the list (closed) and
 the repeated meter computes take its place. After those land the
 operation is measured again, and what is then left decides whether the
 target needs a design and not another lever. (SECT orchestrator)
+
+## 2026-12-24: check 7 no longer assembles what check 6 did
+
+`tier3-lane-side-reading-costs-a-second-per-transversal-body` is closed: the
+result gate's volume reads the faces that check 6 entered. In the whole
+process (ball ∪ rod, default ε, `--release`, callgrind, the operation and
+three validations of its result), the volume's workers fell from 25.8 to
+0.04 × 10⁹ instructions, of 135.1 in all. Check 6's own reading costs what
+it did, and is now the face's one assembly. (LATHE side-reading lane)

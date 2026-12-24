@@ -2,8 +2,10 @@
 id: a-short-arc-in-the-others-zero-refuses-on-its-own-two-ends
 kind: issue
 title: A short arc that lies in the zero of another curve refuses on its own two ends: a run joins an end to what is inside a span, and never to the span's other end
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
+branch: boxfinish/a-short-arcs-two-ends
 priority: P2
 cost: E
 ---
@@ -46,3 +48,10 @@ other span goes along it too (`run_joins`).
 
 **Closes when** such an arc reads one meeting, in either order, and the two
 poses above refuse alike in both orders.
+
+## 2026-12-24: cured
+
+`run_from` reads every meeting along the span, the one at its other end
+included. Such an arc reads one meeting at its first end, in either order
+(`end_rule_rows::a_short_arc_in_the_others_zero_meets_it_once`), and both poses
+refuse at the tied vertices in both orders.

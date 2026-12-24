@@ -6,7 +6,7 @@
 //! K = 2.001 and 2.1 lack the headroom and run at the default ε, so only
 //! K = 3 is read there.
 //!
-//! The algebra the rows pin: the worst admitted vector `(ε, 0, K·ε)`
+//! The algebra the rows pin: the vector `(ε, 0, K·ε)`, a tilt of `1/K`,
 //! tilts a line wall whose chord is PERPENDICULAR to the in-plane
 //! component by `sin θ = K/√(K² + 1)`. Levered at a rim of chord
 //! `f·K·ε` the wedge would be `f·K·sin θ` (in ε), in band for `f` near
@@ -24,17 +24,14 @@
 //! `f·K·ε·sin θ` apart, inside the band, so there the rectangle is
 //! `f·K·ε/sin θ` across ([`short_side`]).
 //!
-//! The in-plane component is built at [`IN_PLANE`]·ε rather than at ε
-//! exactly: `sweep::ExtrusionRead::Obliquity`'s band is OPEN at ε, so a vector one
-//! ulp over the threshold escalates rather than being admitted, and on
-//! a tilted sketch plane — whose frame axes are irrational — building
-//! `u·ε + n·K·ε` and reading its in-plane part back rounds. It came
-//! back one ulp high at ε = 1e-12, and the gate refused it, correctly.
 //! The normal component, `K·ε`, is the extrusion's height gate's
-//! escalation itself, and read back off a tilted frame it rounds to
-//! either side of it. These rows want a vector both gates ADMIT, so each
-//! component sits a billionth on the admitted side of its threshold
-//! (the normal one at `K·ε/`[`IN_PLANE`]) instead of exactly on it;
+//! escalation itself, and on a tilted sketch plane, whose frame axes are
+//! irrational, building `u·ε + n·K·ε` and reading it back rounds to
+//! either side of it. These rows want a vector the gate ADMITS, so it
+//! sits a billionth on the admitted side, at `K·ε/`[`IN_PLANE`]. The
+//! in-plane component sits as far under ε, at [`IN_PLANE`]`·ε`: a
+//! profile of lines, as here, has no gate on it, and there it is one
+//! that a profile holding an arc could take too;
 //! every margin above is unchanged to twelve digits. On the tilted
 //! plane the slab stands a further [`TILTED_ROUNDING`] thick, a length
 //! and not a fraction of ε, which moves those margins by about a part
@@ -50,8 +47,9 @@ use sweep::{Extrusion, extrude};
 use topo::validate_geometric;
 
 /// The in-plane component's size as a fraction of ε (module docs): as
-/// close to the obliquity threshold as a rotated frame can be read
-/// back from, and below it on every frame and every ε row.
+/// close to `sweep::ExtrusionRead::Obliquity`'s threshold as a rotated
+/// frame can be read back from, and below it on every frame and every ε
+/// row.
 const IN_PLANE: f64 = 1.0 - 1e-9;
 
 /// What the tilted slab's height adds over `K·ε/`[`IN_PLANE`], in

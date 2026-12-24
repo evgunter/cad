@@ -1,0 +1,37 @@
+---
+id: a-bend-and-a-taper-of-2e-4-half-angle-refuse-at-the-edge-pair-basin
+kind: issue
+title: A bent pipe that tapers by 0.1 mm over half a metre refuses at the at-rest census: two edges that meet at a very small angle do not settle
+status: open
+opened: 2026-12-24
+priority: P3
+cost: M
+---
+
+
+Found by the lane that made a taper into a bend re-import (branch
+`importgate/tapered-bends`).
+
+## What
+
+A hand-written STEP file: a pipe of radius 250 mm bends 1 rad on a ring of
+1 m and then runs straight for 500 mm while its radius goes to 250.1 mm.
+Every edge builds on its closed form and the body refuses at the shared
+at-rest gate, at ε 1e-9:
+
+```
+CensusUnsupported { subject: Entity(Edge(..)), cause: Meeting(MeetUnread(Unsettled(Meter { row: "geom_brep::EdgePairPose::Basin" }))) }
+```
+
+on two or more edges. With the radius going to 251 mm (half-angle 0.002) it
+imports at ε 1e-9 and 1e-12 and refuses at 1e-6 with the same message, and
+at 255 mm it imports at all three.
+
+At each end of the joint a line of the cone's meets a circle arc of the
+bend's at the taper's half-angle, 2e-4 rad here, so that is the pair to look
+at first; which pair refuses was not traced. An arc and a line that leave a
+shared vertex tangent, a plain pipe's, are read.
+
+## Done when
+
+The body passes the gate at ε 1e-9, or refuses naming the angle.

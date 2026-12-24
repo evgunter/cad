@@ -4,7 +4,7 @@ kind: issue
 title: A seam between two spline walls that reads smooth refuses at the must-carry rule, whose second-order jet and arm read implicit forms
 status: open
 opened: 2026-10-27
-priority: P2
+priority: P0
 cost: M
 ---
 
@@ -45,3 +45,39 @@ every arm, and between them the rule escalates.
 Moved from SPLICE to SPLICESEAM on 2026-10-28, by `git mv` in SPLICE's split along its seams (Track size; Ev, in chat, 2026-10-28).
 
 Moved from SPLICESEAM to SPLICE on 2026-11-02, by `git mv`, when SPLICESEAM merged back into SPLICE: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so the four tracks of SPLICE's 2026-10-28 split came in under one budget.
+
+## 2026-12-24: two square lofts stacked with matching slopes stop here (P0)
+
+An ordinary union. Two lofts of square sections, one standing on the other
+with the same square at the rim, their walls running on smoothly:
+
+- below, squares of half-width 1, 1.2, 1 at `z = 0, 0.5, 1`; above, 1, 0.8,
+  1 at `z = 1, 1.5, 2`, both quadratic along `z`. Each middle section halves
+  its loft's parameter, so both walls have slope −0.8 at the rim.
+
+On main at `18fccdcb6`:
+
+| ε | union, both orders |
+|---|---|
+| 1e-6, 1e-9 | `Escalated { decision: LeverArm(Seam), WedgeRead::Arm, margin: Invalid }` |
+| 1e-12 | `CurvedPierceEscalated { decision: BoundaryMeeting }`, an earlier stop of its own |
+
+The refusal is the same with the straight rim certified as the walls' shared
+row (`a-two-chart-tube-cannot-prove-one-arc-along-a-chart-boundary`), since
+the seam's class is read before its description is chosen. Traced at 1e-9:
+all four rim edges read `Smooth` at `seam_reading`, rightly, and both images
+of each are side rows of their walls; `describe_edges` asks for the shared
+row in its `Transverse` arm alone, and its `Smooth` arm asks
+`must_carry_reading`, which has no reading of a spline wall.
+
+**A row of both walls owes no second-order reading.** Its curve is known in
+advance, and the shared row's certificate reads the touch over the whole
+row. In a scratch copy that states the shared row in the `Smooth` arm too,
+on PR 10458's head, the union builds at 1e-6 and 1e-9 in both orders, of
+the two volumes' sum. What is left for this row's reading is a smooth seam
+that is no row of both walls. The stop at 1e-12 is before any describing.
+
+With the interior-loop guard that reads a side two spline walls share (PR
+10458), the difference and the intersection of the pair build at 1e-9; the
+union stops here all the same. On main those two refuse at that guard
+(`FallbackExtentUnsupported`).
