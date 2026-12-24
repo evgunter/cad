@@ -61,3 +61,7 @@ Reproduce: `cargo nextest run -p sweep --ignore-default-filter -E 'test(=germ_to
 ## 2026-12-23: what PR 9707 buys on an everyday pair (SECT orchestrator)
 
 ball ∪ rod (`union` of a unit ball and `cyl(0.1, 0, r 0.3, z −2..2)`), default ε, opt 2, idle box, three fresh runs of each build alternated (SECT lane `sect/ball-cylinder-reprofile`): main `e2082bc52` 21.1 / 20.5 / 23.3 s, main with PRs 9957 and 9707 merged in 6.8 / 5.2 / 6.0 s. The operation asks `edge_contact` 52 times, on 16 distinct inputs. On main those calls and their wedge walks take about 7 s of it; with PR 9707 the same 52 take 0.27 s.
+
+## 2026-12-24: with PRs 9707 and 10178 in main
+
+Hosted probe 51518629069 on main, default ε, wall seconds on a hosted runner: the donut row 36.1 s, the general pose 490 s. Both are at or under their figures from before PR 9514 (42 s and 600 s, on another machine). What is left before closing is the third condition: read in nightly 51517239357, the first with both PRs, whether the 1e-12 legs still stop at their budget, and the 1e-12 rows of the table above.

@@ -711,3 +711,5 @@ Next: the donut and general-pose rows are timed on main, to close or keep
 - **Dispatched**: `a-touch-over-a-box-wider-than-its-first-order-read-…`
   on `embedsmooth/wide-touch`. **Tier: single, full**, on Opus: it chooses
   when a piece stops being asked, where a wrong choice moves a verdict.
+
+- 2026-12-24: the curved cuts' cost is back (donut row 36 s, general pose 490 s, hosted probe 51518629069 on main). The row closes once nightly 51517239357 shows its 1e-12 legs no longer stopped by it.
