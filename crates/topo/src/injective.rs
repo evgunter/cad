@@ -24105,7 +24105,7 @@ fn departure_of(
     // On one of two shared edges alone, before any of the refusals below:
     // a certificate there is the pair's.
     if let Some(certified) = two
-        .then(|| parted_at_one_edge(x, y, near, band, faces))
+        .then(|| parted_at_one_edge(x, y, near, band, faces, kept))
         .flatten()
     {
         return certified;
@@ -24181,13 +24181,14 @@ fn parted_at_one_edge(
     near: &Near,
     band: Band,
     faces: (&FacePoses, &FacePoses),
+    kept: Option<[&kept::KeptCells; 2]>,
 ) -> Option<Outcome> {
     let &[e, f] = near.edges.as_slice() else {
         return None;
     };
     [e, f]
         .into_iter()
-        .find_map(|edge| parted_near_one(x, y, near, edge, band, faces))
+        .find_map(|edge| parted_near_one(x, y, near, edge, band, faces, kept))
 }
 
 /// **The pair certified near its shared edge `edge` alone**, with those of
@@ -24199,6 +24200,7 @@ fn parted_near_one(
     edge: (usize, usize),
     band: Band,
     faces: (&FacePoses, &FacePoses),
+    kept: Option<[&kept::KeptCells; 2]>,
 ) -> Option<Outcome> {
     let ends = x.boundary.edges.get(edge.0)?.ends;
     let alone = Near {
@@ -24210,7 +24212,7 @@ fn parted_near_one(
             .filter(|v| ends.contains(v))
             .collect(),
     };
-    let read = first_order(x, y, &alone, band, true, faces, None);
+    let read = first_order(x, y, &alone, band, true, faces, kept);
     matches!(read, Outcome::Certified { .. }).then_some(read)
 }
 
