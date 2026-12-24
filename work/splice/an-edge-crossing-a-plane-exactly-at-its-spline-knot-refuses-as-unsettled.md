@@ -24,10 +24,30 @@ knot `z = 1.5`. The strut crosses the plane there at a slope and touches
 nothing, so the refusal's words (`it may touch the face, run along it, or
 cross it more than once`) do not describe it.
 
-**Not traced.** `geom_brep::roots::Unsettled::Floor` is a piece at the walk's
-floor whose enclosure the band cannot decide. One reading, not checked: here
-the knot, the middle of the edge's parameter and the crossing are one point,
-so every bisection keeps the root on a piece's end.
+## Cause
+
+Found on PR 10531's branch. The whole edge reads right, one crossing, at every
+offset tried. The boolean then splits it there, and a spline edge **split
+within some 10 ε of a knot of its carrier** has a half that reaches just past
+the knot, with an end piece that lies wholly in the band. The walk of
+`geom_brep::curve_face::composite` reads that piece alone and refuses. On the
+rail by itself, at ε 1e-6, 1e-9 and 1e-12:
+
+| the crossing stands off the knot by | the two halves |
+|---|---|
+| nothing | both read |
+| one to four units of rounding | `Floor` on the half that holds the knot |
+| 0.3 ε | `Tangency` (`Floor` at 1e-12) |
+| 3 ε | `PastTheBand` |
+| 30 ε | both read |
+
+So whether a cut at the knot's height builds rests on how the crossing's
+parameter rounds, and a cut at any angle that crosses an edge there should
+refuse too.
+
+**Repair:** read an end piece that lies in the band together with the piece
+past the knot, as the walk does where two pieces meet at a knot inside the
+span.
 
 ## Poses
 
