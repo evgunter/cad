@@ -33,3 +33,10 @@ skips that one pose at the tightest ε and says so.
 Beside it: `work/band/every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12.md`
 is the same predicate at `Interval`; whether this is that row at `f64`
 with a thousand-unit lever is not known.
+
+**2026-12-24: the skip in `sweep` looks dead.**
+`one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror` passes over
+this refusal by the name `shared_row_touch`, which `3e51e13fec` retired. The test
+still passed at ε = 1e-12 in the nightly of 2026-12-23 (run 51255719130, main
+`d35fffba5b`), which it could not do through that skip, so the moved plate
+finished there. If that holds, the arm comes out and this row closes.
