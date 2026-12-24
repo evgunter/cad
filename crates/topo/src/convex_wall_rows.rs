@@ -145,10 +145,15 @@ macro_rules! at_scalar {
             /// `a_whole_face_not_convex_or_shared_off_its_frame_is_local`.
             #[test]
             fn a_wall_that_crosses_the_top_past_its_edges_end_is_not_embedded() {
-                for (what, section) in [("the hook", HOOK), ("the hook back", HOOK_BACK)] {
-                    let got = asked(section);
-                    assert!(!matches!(got, Embedding::Embedded), "{what}: {got:?}");
-                }
+                let got = asked(HOOK);
+                assert!(!matches!(got, Embedding::Embedded), "{got:?}");
+            }
+
+            /// The row above, the wall crossing past the edge's other end.
+            #[test]
+            fn a_wall_that_crosses_the_top_past_its_edges_other_end_is_not_embedded() {
+                let got = asked(HOOK_BACK);
+                assert!(!matches!(got, Embedding::Embedded), "{got:?}");
             }
         }
     };
