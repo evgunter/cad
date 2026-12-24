@@ -5140,7 +5140,7 @@ mod tests {
             point,
             (
                 Ok(()),
-                vec![(crate::WithinBandRead::Within.key(), Sign::Zero); 2]
+                vec![(crate::WithinBandRead::Within.erased(), Sign::Zero); 2]
             )
         );
         assert_eq!(boxed, Some(point.1), "one record");
