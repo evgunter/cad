@@ -781,3 +781,221 @@ fn a_planted_end_hides_no_second_meeting() {
     }
     println!("{two} reads found two");
 }
+
+/// Whether `meet` lists a meeting of two spans that cross at `turn` at the
+/// point `at`, within the run in which they stay in the zero about it, or
+/// refuses, in either order, and answers in one at least.
+fn lists(a: &Span<'_, f64>, b: &Span<'_, f64>, (at, turn): (Point3<f64>, f64), label: &str) {
+    let run = 1.1 * band().zero() / turn.sin();
+    let mut answers = 0;
+    for met in [meet(a, b, band()), meet(b, a, band())] {
+        let Ok(met) = met else { continue };
+        answers += 1;
+        let near = |m: &super::Meeting<f64>| (m.point - at).norm() < run;
+        assert!(
+            met.points.iter().any(near),
+            "{label}: {at:?} goes unsaid: {:?}",
+            met.points
+        );
+    }
+    assert!(answers > 0, "{label}: refused in both orders");
+}
+
+/// **Two span ends at one root leave the other root owed.** An arc comes round
+/// to a gap that a line through the gap's middle crosses within the zero of
+/// both the arc's ends, and the line crosses the arc again. Red where two found
+/// meetings are taken for both roots.
+#[test]
+fn two_ends_at_one_root_leave_the_other_crossing_owed() {
+    let r = 0.5;
+    let c = circle(0.0, 0.0, r);
+    let o = Point3::new(r, 0.0, 0.0);
+    for turn in [0.01_f64, 0.03, 0.05] {
+        for gap in [22.0, 30.0, 40.0] {
+            let half = 0.5 * gap * 1e-9 / r;
+            let l = line(o, [-turn.sin(), turn.cos(), 0.0]);
+            let again = l.eval(2.0 * r * turn.sin());
+            let arc = Span::new(&c, (half, core::f64::consts::TAU - half));
+            let own = Span::new(&l, (-0.2, 0.2));
+            lists(
+                &arc,
+                &own,
+                (again, turn),
+                &format!("turn {turn}, gap {gap}"),
+            );
+        }
+    }
+}
+
+/// **So does the line's end beside the arc's**: a line that starts a little
+/// inside an arc runs back out through the arc's start and meets the arc again
+/// past its gap. Red where two found meetings are taken for both roots.
+#[test]
+fn a_line_from_inside_an_arcs_start_meets_it_again_past_its_gap() {
+    let (r, turn) = (3.854, 7.1e-4_f64);
+    let c = circle(0.0, 0.0, r);
+    let l = line(Point3::new(r, 0.0, 0.0), [-turn.sin(), -turn.cos(), 0.0]);
+    let again = l.eval(2.0 * r * turn.sin());
+    let arc = Span::new(&c, (0.0, core::f64::consts::TAU - 9e-4 / r));
+    for into in [12.0, 22.9, 200.0] {
+        let own = Span::new(&l, (-into * 1e-9, 0.1));
+        lists(&arc, &own, (again, turn), &format!("from {into} inside"));
+    }
+}
+
+/// **And two circles in one plane**, through the middle of an arc's gap within
+/// the zero of both its ends, outside each other and one inside the other. Red
+/// where two found meetings are taken for both roots.
+#[test]
+fn two_circles_through_a_gap_leave_their_other_crossing_owed() {
+    let r = 0.375;
+    let c = circle(0.0, 0.0, r);
+    let j = Point3::new(r, 0.0, 0.0);
+    for (q, side) in [(1.5, 1.0), (0.5, -1.0)] {
+        for (turn, gap) in [(7e-4_f64, 25.0), (7e-4, 1000.0), (0.01, 25.0)] {
+            // The second's centre, `q` from the first's gap, turned about it.
+            let to = v::<f64>([side * turn.cos(), side * turn.sin(), 0.0]);
+            let at = j + to * q;
+            let other = circle(at.x, at.y, q);
+            // The gap's middle, reflected across the line of centres.
+            let along = (at - Point3::origin()).normalize();
+            let from = j - Point3::origin();
+            let again = Point3::origin() + along * (2.0 * from.dot(along)) - from;
+            let half = 0.5 * gap * 1e-9 / r;
+            let arc = Span::new(&c, (half, core::f64::consts::TAU - half));
+            let start = (j.y - at.y).atan2(j.x - at.x);
+            let own = Span::new(&other, (start - 0.5, start + 0.5));
+            let label = format!("radius {q}, turn {turn}, gap {gap}");
+            lists(&arc, &own, (again, turn), &label);
+        }
+    }
+}
+
+/// **Over a box, a root whose side is left open is offered and never passed
+/// over.** The arc and the line through its gap's middle, the line's turn from
+/// the tangent boxed: from none, where it touches the arc between the two ends,
+/// to where it crosses the arc again far off. The two ends lie either side of
+/// the touch at the near member and on one side of the extreme at the far one.
+/// A box of turns alike lists the crossing. Red where an open side is taken to
+/// account for the other root, which answers the wide box with two.
+#[test]
+fn a_root_of_an_open_side_is_offered_over_a_box() {
+    fn read<T: StoresFoot>(turn: T) -> [(Met<T>, Vec<&'static str>); 2] {
+        let f = T::from_f64;
+        let r = 0.5;
+        let c = circle(f(0.0), f(0.0), f(r));
+        let dir = Vec3::new(T::zero() - turn.sin(), turn.cos(), T::zero());
+        let o = Point3::new(f(r), T::zero(), T::zero());
+        let l = Curve3::line(o, UnitVec3::squared(dir));
+        let half = 15e-9 / r;
+        let arc = Span::new(&c, (f(half), f(core::f64::consts::TAU - half)));
+        both(&arc, &Span::new(&l, (f(-0.2), f(0.2))))
+    }
+    let told = |turn: f64, half: f64| over_a_box(turn, half, read);
+    for (met, _) in told(5e-3, 5e-3 - 1e-12) {
+        assert!(met.is_err(), "from a touch to a crossing: {met:?}");
+    }
+    for (met, _) in told(0.03, 1e-8) {
+        assert_eq!(met.unwrap().points.len(), 3, "crossings alike");
+    }
+}
+
+/// **Where the curves stay in the zero between the roots, nothing is owed**: a
+/// line, and a circle on either side, touch an arc that nearly closes a little
+/// way past its gap, `0.9 ε` off at both the gap's edges. The two ends are the
+/// two meetings there, and the reflection of either across the touch is in the
+/// stretch of the nearer. Red where it is offered: no certificate joins it to
+/// the end, and the pair refuses.
+#[test]
+fn a_touch_beside_two_found_ends_leaves_nothing_owed() {
+    let r = 0.375;
+    let c = circle(0.0, 0.0, r);
+    let j = Point3::new(r, 0.0, 0.0);
+    let gap = 30e-9 / r;
+    for (own, bend, (lo, hi)) in [
+        (line(j, [0.0, 1.0, 0.0]), 1.0 / r, (-0.2, 0.2)),
+        (
+            circle(r + 1.5, 0.0, 1.5),
+            1.0 / r + 1.0 / 1.5,
+            (PI - 0.1, PI + 0.1),
+        ),
+        (circle(r - 1.5, 0.0, 1.5), 1.0 / r - 1.0 / 1.5, (-0.1, 0.1)),
+    ] {
+        let far = (1.8 * band().zero() / bend).sqrt();
+        let own = Span::new(&own, (lo, hi));
+        let from = -far / r;
+        let arc = Span::new(&c, (from, from + TAU - gap));
+        for met in [meet(&arc, &own, band()), meet(&own, &arc, band())] {
+            let points = met.unwrap().points.len();
+            assert_eq!(points, 2, "bend {bend}");
+        }
+    }
+}
+
+/// **A reflection past a span's end is not owed**: a line that crosses an arc
+/// at the arc's start and stops a little inside it, short of where it would
+/// cross again, in the arc's plane or leaning out of it past the zero over the
+/// circle's radius. What the pair has about that root shows at the line's end.
+/// Red where the reflection's window is read there: it reaches the line's end,
+/// and refuses.
+#[test]
+fn a_reflection_past_a_lines_end_is_not_owed() {
+    let r = 0.5;
+    let c = circle(0.0, 0.0, r);
+    for sag in [2.0, 5.0, 9.0] {
+        let turn = (2.0 * sag * band().zero() / r).sqrt();
+        let arc = Span::new(&c, (0.0, 1.0));
+        for lean in [0.0, 0.2 * band().zero() / (r * turn)] {
+            let l = line(Point3::new(r, 0.0, 0.0), [-turn.sin(), turn.cos(), lean]);
+            let own = Span::new(&l, (-2.0 * r * turn, 22e-9));
+            for met in [meet(&arc, &own, band()), meet(&own, &arc, band())] {
+                let points = met.unwrap().points.len();
+                assert_eq!(points, 1, "{sag} ε deep, leaning {lean:e}");
+            }
+        }
+    }
+}
+
+/// **Two crossings with the band's gap between them refuse**: an arc whose two
+/// ends lie at one root of a line, and the line's other root, the arc nowhere
+/// farther from it between than `2 ε` to `9 ε`. The band leaves open whether
+/// that is one meeting or two. Red where the other root goes unoffered, which
+/// answers with the ends alone.
+#[test]
+fn two_roots_with_the_gap_between_them_refuse() {
+    let r = 0.5;
+    let c = circle(0.0, 0.0, r);
+    let half = 15e-9 / r;
+    let arc = Span::new(&c, (half, TAU - half));
+    for sag in [2.0, 5.0, 9.0] {
+        let turn = (2.0 * sag * band().zero() / r).sqrt();
+        let l = line(Point3::new(r, 0.0, 0.0), [-turn.sin(), turn.cos(), 0.0]);
+        let own = Span::new(&l, (-0.2, 0.2));
+        for met in [meet(&arc, &own, band()), meet(&own, &arc, band())] {
+            let fault = met.unwrap_err().fault;
+            assert!(
+                matches!(fault, super::MeetFault::Escalated(_)),
+                "{sag}: {fault:?}"
+            );
+        }
+    }
+}
+
+/// **Two found ends, one at each root, leave none owed**: an arc over a chord
+/// far past the zero, that starts `0.8 ε` inside the line and stops `0.8 ε`
+/// outside it. Red where a reflection is offered all the same: a shallow
+/// crossing sets it thousands of `ε` from the arc's other end, and the pair
+/// refuses.
+#[test]
+fn two_ends_at_two_roots_leave_none_owed() {
+    let r = 0.5;
+    let c = circle(0.0, 0.0, r);
+    let sag = 100.0 * band().zero();
+    let l = line(Point3::new(r - sag, 0.0, 0.0), [0.0, 1.0, 0.0]);
+    let at = |out: f64| ((r - sag + out * band().zero()) / r).acos();
+    let arc = Span::new(&c, (-at(0.8), at(-0.8)));
+    let own = Span::new(&l, (-0.2, 0.2));
+    for met in [meet(&arc, &own, band()), meet(&own, &arc, band())] {
+        assert_eq!(met.unwrap().points.len(), 2);
+    }
+}
