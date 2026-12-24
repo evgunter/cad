@@ -1839,6 +1839,10 @@ failure-output = "immediate-final"
 #   39.51 s  viewer::all review_9783_delta::generated_documents
 #    0.62 s  viewer::all review_9783_delta::the_united_body_placed_again_stays_out_or_is_the_groups_place
 #    0.90 s  viewer::all review_9783_delta::two_of_a_pattern_united_leave_the_third_mated
+# A cut whose side's ray passes an edge in band, driven at eight boxes (this
+# box, opt 1, alone):
+#    3.3 s   editor-core::all a_side_read_past_an_edge_in_band_certifies_interval::a_cut_whose_side_is_read_past_an_edge_in_band_certifies_whole
+#    3.3 s   editor-core::all a_side_read_past_an_edge_in_band_certifies_interval::only_a_box_across_the_bands_edge_sets_the_ray_aside
 # The tilted cut driven over its box at two half-widths, and at ±0.2,
 # where some side reads answer on a later aim (this box, opt 1, alone):
 #    3.30 s  editor-core::all a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk
@@ -3846,6 +3850,7 @@ not (
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose)) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval)) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish)) |
+  (binary_id(editor-core::all) & (test(=a_side_read_past_an_edge_in_band_certifies_interval::a_cut_whose_side_is_read_past_an_edge_in_band_certifies_whole) | test(=a_side_read_past_an_edge_in_band_certifies_interval::only_a_box_across_the_bands_edge_sets_the_ray_aside))) |
   (binary_id(editor-core::all) & (test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk) | test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open))) |
   (binary_id(topo) & (test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::review_a_box_answering_on_another_aim_holds_its_witness_record) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_tilted_moving_caps_turn_holds_its_members))) |
   (binary_id(geom-brep) & test(=curve_pair::found_meeting_rows::an_ellipse_come_round_to_a_boxed_gap_is_not_one_meeting)) |

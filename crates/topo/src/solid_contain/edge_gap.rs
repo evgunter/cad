@@ -222,7 +222,7 @@ mod rows {
     /// within, though its sign is open; one wholly in the sliver band is,
     /// and no Zero. An enclosure that reaches the escalation, and a
     /// poisoned length, are unplaced. Red where the gap is asked for its
-    /// sign (the first is unplaced).
+    /// sign (0.5 ε to 9 ε is unplaced).
     #[test]
     fn a_length_across_the_bands_edge_is_unplaced() {
         let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
@@ -252,6 +252,42 @@ mod rows {
             Reach::of(poisoned.map_err(geom_core::Escalation::erased)),
             Reach::Unplaced(_)
         ));
+    }
+
+    /// **A wedge leaves its gap's sign on the record only where the ray
+    /// stops on it**: marking one leaves nothing, and the count that
+    /// reaches the mark reads the wedge with the escalation the gap's sign
+    /// ends in, logged once. Two edges on the ray are a graze. Red where
+    /// the mark is made with an escalation already logged.
+    #[test]
+    fn a_wedge_is_on_the_record_only_where_the_ray_stops_on_it() {
+        use crate::side_reader::MarkKind;
+        use geom_core::k_stats::Bracket;
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let gap = |k: f64| {
+            Reach::of(
+                decide_past(StandIn::Reading, Margin::of(k * ZERO), band)
+                    .map_err(geom_core::Escalation::erased),
+            )
+            .met()
+            .unwrap()
+            .unwrap()
+        };
+        let frame = Bracket::open();
+        let wedge = gap(0.5).mark(gap(5.0));
+        assert!(matches!(gap(0.0).mark(gap(0.5)), super::Mark::Graze));
+        assert!(frame.finish().escalations.is_empty(), "marked, not reached");
+
+        let faces = [crate::entity::FaceKey::default(); 2];
+        let hit = crate::solid_contain::RayHit::marked(faces, 1.0_f64, wedge);
+        let frame = Bracket::open();
+        let read = crate::solid_contain::RayHit::unread(&[&hit], |kind, _, diag| (kind, diag));
+        let logged = frame.finish().escalations;
+        let crate::ray_walk::RayFault::InBand((MarkKind::Wedge, diag)) = read else {
+            panic!("a wedge reads in band");
+        };
+        assert_eq!(logged.iter().map(|e| e.source).collect::<Vec<_>>(), [diag]);
+        assert_eq!(diag.margin, MarginDiag::value(5.0 * ZERO));
     }
 
     /// **A carrier's escalation is a gap only where the classifier placed
