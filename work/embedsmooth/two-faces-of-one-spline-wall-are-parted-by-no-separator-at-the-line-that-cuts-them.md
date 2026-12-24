@@ -2,10 +2,13 @@
 id: two-faces-of-one-spline-wall-are-parted-by-no-separator-at-the-line-that-cuts-them
 kind: issue
 title: Two faces of one spline wall are parted by no separator at the line that cuts them
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: H
+branch: embedgate/one-spline-wall-in-one-chart
+pr: 10690
+closed: 2026-12-24
 ---
 
 ## Finding
@@ -18,10 +21,7 @@ Each wall face is embedded, by itself and beside the caps. The two together
 are refused at the generator at `u = 0.3`, on the wall that bulges and on the
 straight one (`straight_barrel`), at `f64`, ε 1e-9.
 
-The row that pins it is
-`the_two_faces_of_one_wall_are_refused_at_their_generator`
-(`crates/topo/tests/a_face_across_its_walls_seam_is_embedded.rs`). The false
-`Crosses` on the same body hid it
+The false `Crosses` on the same body hid it
 (`a-face-across-a-closed-spline-walls-seam-is-read-as-crossing-itself`), and
 it has nothing to do with the seam.
 
@@ -65,3 +65,14 @@ The barrel is `Embedded` with every face asked, at the cuts its seam's tests
 use, and a straight wall in two faces with it. Two faces of one wall that
 overlap past their line by 3 ε are refused, and so is a wall that folds over
 the hull of two cells neither of which folds.
+
+## Closed
+
+PR 10690 reads the pair so (`injective::one_wall`). The barrel is `Embedded`
+with every face asked, at the seam tests' cuts, in either channel, and the
+straight wall with it
+(`crates/topo/tests/a_face_across_its_walls_seam_is_embedded.rs`). The overlap
+and the fold are refused on two cells
+(`crates/topo/src/clearance/one_wall_rows.rs`). The barrel whose rims are
+split on the seam is refused still, for its caps' run
+(`a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run`).

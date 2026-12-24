@@ -4,7 +4,7 @@ kind: issue
 title: A trimmed spline face across a sharp corner of its wall reads Crosses at two neighbouring points
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -37,16 +37,21 @@ face that is its whole patch, where every chart rectangle between two stations
 lies in the face. This face is trimmed. How the walk comes to those two
 stations was read off the code and not traced.
 
-It is P2 because the answer is false on a valid solid, and because a wall with
-a corner that sharp inside one face is rare: an importer splits a face at such
-a line. Main reads the same solids `Crosses` too, for the seam.
+It is P1 because the answer is false on a valid solid, and a lofted wall with a
+sharp corner at its closing line is an ordinary shape. Main reads the same
+solids `Crosses` too, for the seam.
 
 ## Fix
 
-Let a trimmed face join two stations where the path between them lies in the
-face: `RegionMemo::path` already reads whether a chart path does.
+`joins` already shows that the wall between the two stations lies in one ball
+of ε. Where that ball meets none of the face's boundary, one edge of it, or
+two edges with a common vertex in the ball, the face there is one connected
+piece and the two stations are neighbours on it. Joining them on the ball
+alone would also join the two sides of a slit narrower than ε, which the face
+does come back to itself across.
 
 ## Done when
 
-The two corners past a right angle are not told `Crosses`, and a trimmed face
-that comes back to within ε of itself elsewhere still is.
+The two corners past a right angle are not told `Crosses` (a typed refusal is
+enough: the one-to-one arm still holds across neither), and a trimmed face
+that comes back to within ε of itself still is, across a slit too.

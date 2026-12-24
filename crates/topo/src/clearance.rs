@@ -69,8 +69,8 @@
 //!
 //! A verdict is loose in two places: the window, read one way, and a
 //! face's part of a cell (a plane face's, a sphere cell's slivers at its
-//! poles, or two faces on one sphere record read as one chart), read the
-//! other.
+//! poles, or two faces on one sphere or spline record read as one chart),
+//! read the other.
 //!
 //! The inner subdivision runs over each face's **carrier window** — the
 //! rectangle of surface parameters derived in `window_of`. A window
@@ -139,7 +139,10 @@
 //! `Reading::Clear` on that alone. What it concedes there, all of it
 //! within the band in metres, is that function's to say ("What it
 //! concedes"). A touching pair of those faces that the departure splits is
-//! certified on the same reading.
+//! certified on the same reading. So is a touching pair of two faces that
+//! wear one spline record, by that chart's own argument
+//! ([`crate::injective::one_wall`]): the chart one to one over both cells,
+//! and the faces' parts of them apart in it but for the edges they share.
 //!
 //! # No ε here, and the funnelled compares
 //!
@@ -181,6 +184,7 @@
 //! true lower bound is decided and decide nothing themselves. Stated
 //! because a reviewer should meet them here rather than find them.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use std::rc::Rc;
@@ -4020,6 +4024,21 @@ where
                             other => other,
                         }
                     };
+                    // Two faces of one spline wall no separator parts may
+                    // still meet only on what they share, read in the
+                    // wall's one chart.
+                    let read = if !same
+                        && matches!(read, Outcome::Split { .. })
+                        && one_spline_wall((x, y), (&pair.a, &pair.b), band).is_some_and(
+                            |periods| {
+                                let chart = |at| x.past_its_net(at, band);
+                                injective::one_wall((&px, &py), near, (periods, chart), band, faces)
+                            },
+                        ) {
+                        Outcome::Certified { corner: false }
+                    } else {
+                        read
+                    };
                     // A pair of two faces the certificate splits may be
                     // shown to cross instead; no pair the certificate
                     // certifies or refuses is asked.
@@ -4453,6 +4472,42 @@ where
         self.locals.age();
         ControlFlow::Continue(())
     }
+}
+
+/// **The laps two faces of one spline wall are read in** by
+/// [`injective::one_wall`]: in each channel the wall closes in, its lap, where
+/// the cells `ca` and `cb` stand more than half of one apart; a channel in
+/// which they don't is read as it stands, and is not asked whether it closes.
+/// `None` for two faces that wear two records, or one no spline chart's, or
+/// are read through a motion.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
+fn one_spline_wall<T: Decide + CertifiedBounds>(
+    (x, y): (&Window<'_, T>, &Window<'_, T>),
+    (ca, cb): (&Cell, &Cell),
+    band: Band,
+) -> Option<[Option<Interval>; 2]> {
+    if x.placed.is_some()
+        || y.placed.is_some()
+        || !matches!(
+            (&x.surface, &y.surface),
+            (Surface::Nurbs(_), Surface::Nurbs(_))
+        )
+        || !Body::one_surface_record((x.body, x.record), (y.body, y.record))
+    {
+        return None;
+    }
+    let stored = x.body.face(x.face)?.surface().ok()?.spline_chart()?;
+    let lap = |axis, domain: (T, T), (a, b): ((f64, f64), (f64, f64))| {
+        let lap = Interval::from_certified(domain.1) - Interval::from_certified(domain.0);
+        let apart = (geom::mid_param(a.0, a.1) - geom::mid_param(b.0, b.1)).abs();
+        (2.0 * apart > mid_of(lap) && geom_brep::spline_net_closes(stored, axis, band))
+            .then_some(lap)
+    };
+    Some([
+        lap(ChartAxis::U, stored.knot_values_u().domain(), (ca.u, cb.u)),
+        lap(ChartAxis::V, stored.knot_values_v().domain(), (ca.v, cb.v)),
+    ])
 }
 
 /// **A common point of two cells, sought**: Gauss–Newton on
@@ -5873,7 +5928,15 @@ struct Window<'b, T: Real> {
     /// The face's poses, built once in the ask, when a cell is first read
     /// in one ([`injective::FacePoses`]).
     poses: injective::FacePoses,
+    /// The face's wall past the seams its own net stops at
+    /// ([`Window::past_its_net`]).
+    past: PastItsNet,
 }
+
+/// A closed spline wall's nets past the sides of its knot domain, each kept by
+/// the sides it is read past, `[u low, u high, v low, v high]`; `None` where
+/// the wall does not close there, or its net does not repeat.
+type PastItsNet = Rc<RefCell<BTreeMap<[bool; 4], Option<Rc<Surface<Interval>>>>>>;
 
 /// **A sphere window's cap outset**: the window holds every point of its
 /// face once each cell whose `v` reaches the window's end at the pole is
@@ -5896,6 +5959,40 @@ struct ReadThrough<T: Real> {
     /// The carrier lifted in the body's own coordinates: what a cell's
     /// region is read against, beside the face's own boundary.
     own: Surface<Interval>,
+}
+
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
+impl<T: Decide + CertifiedBounds> Window<'_, T> {
+    /// **The face's wall over the rectangle `at` of its chart's cover**: the
+    /// window's own net where its knot domain holds `at`, and the net
+    /// repeated past the seam `at` crosses where it does not
+    /// ([`face_in_cover`]). Two faces that meet on their wall's seam are read
+    /// in one chart so, each one's own window stopping at it. `None` where
+    /// there is no such net, and for a window that is no spline chart's.
+    fn past_its_net(&self, at: injective::ChartRect, band: Band) -> Option<Rc<Surface<Interval>>> {
+        let [us, vs] = crate::cell_region::spline_domain(&self.surface)?;
+        let (u, v) = at;
+        let past = [u.0 < us.0, us.1 < u.1, v.0 < vs.0, vs.1 < v.1];
+        let mut kept = self.past.borrow_mut();
+        kept.entry(past)
+            .or_insert_with(|| {
+                if past == [false; 4] {
+                    return Some(Rc::new(self.surface.clone()));
+                }
+                let stored = self.body.face(self.face)?.surface().ok()?.spline_chart()?;
+                let net = face_in_cover(stored, [u, v], band).ok()??.net?;
+                Some(Rc::new(
+                    Surface::Nurbs(std::sync::Arc::new(net)).with_rect_memo(),
+                ))
+            })
+            .clone()
+            .filter(|wall| {
+                crate::cell_region::spline_domain(wall).is_some_and(|[us, vs]| {
+                    us.0 <= u.0 && u.1 <= us.1 && vs.0 <= v.0 && v.1 <= vs.1
+                })
+            })
+    }
 }
 
 impl<'b, T: Real> Window<'b, T> {
@@ -6537,6 +6634,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         boundary,
         allowance,
         poses: injective::FacePoses::default(),
+        past: PastItsNet::default(),
     })
 }
 
@@ -10599,6 +10697,10 @@ mod buried_rows {
 #[cfg(test)]
 #[allow(clippy::panic, clippy::expect_used)]
 mod cylinder_window_rows;
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used)]
+mod one_wall_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

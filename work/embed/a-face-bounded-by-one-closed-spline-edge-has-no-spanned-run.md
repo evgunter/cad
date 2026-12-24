@@ -121,3 +121,21 @@ with the switch.
 last column stands in for: a switch on `embedgate/budget-runs-measure`
 (`PROTO_NOLEVER`) that skips `parts`' test, not a run of those branches. The
 rod's test pins today's refusal of that pose, and turns with them.
+
+## Measured (EMBEDGATE, 2026-12-24)
+
+A third shape: a cap whose rim is several edges on one closed spline curve.
+The solid is `topo::test_support::barrel_solid_split_on_the_seam` on
+`barrel(1.0, 0.0)`, cut in `u` at `(0.3, 0.95)`: each cap's rim is three edges,
+all spans of the rim's one curve. Each of the four pairs of a cap and a wall
+face was asked alone, at `f64` and ε 1e-9.
+
+- With the run, each pair is refused `Budget { Pairs }` at 3,000 pairs (13 to
+  16 s, unoptimized), and at 65,536 where the whole solid was asked (241 s).
+  Every extent read is 0.
+- With `parts` answering yes, all four are `Embedded` at under 3,000 pairs, in
+  0.4 s to 3 s.
+
+It keeps `a_face_of_iso_rows_across_its_walls_seam_has_its_volume`
+(`crates/topo/tests/a_face_across_its_walls_seam_at_rest.rs`) red on
+`embedgate/gate`, whose finish asks the question.
