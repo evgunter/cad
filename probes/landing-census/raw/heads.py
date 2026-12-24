@@ -17,7 +17,7 @@ TIP='be8ea023f5, told by the reflex-corner lane'
 for r in list(csv.reader((l for l in open(P+'reds.tsv') if l[0]!='#'),delimiter='\t',quoting=csv.QUOTE_NONE)):
     k=r[3].split('::')[-1]; w={'a_fillet_turn_builds_at_the_chamfers_band_and_escalates_in_its_own':'passes, at 1e-6 and 1e-12 too','a_brick_across_the_fillet_cylinder_by_its_ruling_crosses_at_interval_and_one_past_its_trim_is_clear':'passes, at 1e-6 and 1e-12 too','the_turn_recourse_builds_at_each_end_it_names':'passes, at 1e-6 and 1e-12 too','the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor':'gone: now the_strut_unions_are_embedded_through_their_seam_vertex, which passes, at 1e-6 and 1e-12 too','a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread':'refused: BoundaryCrossesItselfUndecided; main holds the same finding, asserted after the build','band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form':'refused, at 1e-12 too; green at 1e-6 only by an older pin on the union'}.get(k)
     if w: L[r[3]]=(w,TIP)
-for f in ('slow-set-tip-1of2.tsv','slow-set-tip-2of2.tsv'):
+for f in ('slow-set-tip.tsv',):
     if os.path.exists(P+f):
         for x in csv.DictReader(open(P+f),delimiter='\t',quoting=csv.QUOTE_NONE):
             v=x['verdict']; L[x['test']]=('passes' if v=='pass' else 'no verdict at the cap' if v=='no-verdict' else 'refused: '+x['refusal'] if x['refusal'] else 'red, not by the question',x['head'])

@@ -1,0 +1,32 @@
+# landing_table.py: landing-table.tsv, a line a cause over the reds and no-verdicts of both halves on the gate tip; run after mk, causes_tab, heads
+import json,csv,collections
+P='/home/user/cad/probes/landing-census/'; S='/tmp/claude-0/s/804891962778/scratchpad/'
+K=json.load(open(S+'cause-of.json')); Q=csv.QUOTE_NONE
+RD={x['test']:x for x in csv.DictReader((l for l in open(P+'reds.tsv') if l[0]!='#'),delimiter='\t',quoting=Q)}
+CA={x['cause']:x for x in csv.DictReader(open(P+'causes.tsv'),delimiter='\t',quoting=Q)}
+H={ # cause: (held by, how sure)
+'BALL-WALL':('PR 10477 (a run from a fitted rim)','measured by its lane: 2 of 21 pass, 2 have another cause, 17 to run'),'NO-RUN-FROM-RIM':('PR 10477','by cause'),
+'TORUS-FITTED':('PR 10383 (torus line lane)','by title'),'TIE-tangent':('PR 10384 (self-touch across a seam), else the line-and-arc lane','by title'),'TIE-curve':('PR 10311, in the gate since the tip','by title; rerun owed'),
+'LUNE-ELLIPSE':('PR 10175 (lens node)','by shape'),'NODE':('PR 10175 (lens node)','by its lane: 4 tests'),'V-THROUGH':('PR 10395 or 10399','by title'),'ROD-BY-CONE':('cost lane, diagnosis','told'),
+'CONE-APEX':('PR 10348','by title'),'JUNCTION-B':('PR 10438 (corner in columns)','by title'),'TORUS-MERIDIAN':('nobody',''),'SPLINE-WALL-CORNER':('PRs 10353, 10466, 10475','being tried'),'JUNCTION-C':('PR 10411 (a vertex passed twice)','by title'),
+'V-NEAR':('PR 10395','by its lane'),'REFLEX-CURVES':('PR 10438, or the reflex-corner lane','by title'),'JUNCTION-A':('PR 10438','by title'),'CAP-CORNER':('PR 10402 (a cap\'s rim read on)','by title'),'UNRECORDED':('meetings lane; PR 10500 for point keys','by title'),
+'STRIP2':('PRs 10264 and 10333','by title'),'KISS-VOID':('PR 10410 (near-coaxial); rightly refused where the op owes one edge','by title'),'TIE-unread-sides':('PR 10384','by title'),'TANGENT-RIMS':('PR 10363','by the orchestrator, for one of the three'),
+'SEAM-TWO-CELLS':('gate lane, a fix on main','told'),'GRAZE-CYL':('budget lane\'s sliver unit','by shape'),'THIN-PLATE':('nobody',''),'TIE-offplanes':('line-and-arc lane','told'),'V-ARC-CORNER':('PR 10399','by title'),'SECTION-END':('nobody',''),
+'VT 5+6':('PR 10398 (rim runs on into a second arc)','by title'),'VT 7+8+9+10':('PR 10468 or 10284','by title'),'VT 7+8':('PR 10284','by title'),'VT 4+7':('PR 10363 or 10284','by title'),'VT 11':('PR 10468','by title'),'VT 13':('nobody',''),
+'CUBIC-NET':('nobody',''),'REFLEX-THREE':('PR 10464','by title'),'SECOND-ORDER-EDGE':('nobody',''),'UNREAD-REFUSAL':('PR 10294 (a face inside two edges)','by title'),'TIE-in-band':('PRs 10498 and 10451','by its lane'),'PIERCE-WIDE':('nobody',''),'SEAM-ON-WALL':('nobody',''),
+'GRAZE-PLANE':('nobody',''),'NARROW':('PR 10333','by title'),'SLIT-CONE':('PR 10463','by title'),'NOTCH-END':('PR 10452','by title'),'ARC-RETURN':('nobody',''),'SPHERE-REFLEX':('nobody',''),'LOFT-WALL':('PR 10475','by title'),'SPLINE-CUSP':('PR 10353, on main','by title'),
+'FILLET-TURN':('reflex-corner lane','told: one body certifies, one stays'),'V-CORNER3':('PR 10464','by title'),'JUNCTION':('nobody',''),'PINCHED-FACE':('pinched-walls lane, on PR 10411','told'),'THIN-BORE':('nobody',''),'STALE-PIN':('nobody: a re-pin',''),'FLUSH':('PR 10464','by title'),'FAMILY-BUDGET':('nobody',''),'POKED-CROWN':('nobody',''),'NOT-THE-QUESTION':('nobody: pins, names and gates',''),'UNTRACED':('nobody',''),'SINGLE':('nobody',''),'MAIN':('main',''),'RE-PIN':('a re-pin','')}
+NOTVALID={'NOT-THE-QUESTION','STALE-PIN','MAIN','RE-PIN','KISS-VOID'}
+T=collections.defaultdict(list)
+for x in csv.DictReader(open(P+'slow-set-tip.tsv'),delimiter='\t',quoting=Q):
+    if x['verdict']=='pass': continue
+    k=K.get(x['test']); r=RD.get(x['test']); T[k[0] if k else {'a':'MAIN','c':'RE-PIN'}[r['class']]].append(x)
+o=open(P+'landing-table.tsv','w'); o.write('cause\ttests red\tno verdict\tof them, the gate refuses a body\twhat it is\theld by\thow that is known\tthe reds\tpassing over a refusal\n')
+say={'MAIN':'red on main too, for whatever reason: the gate may refuse a body besides','RE-PIN':'the test pins what the gate changes on purpose'}
+for c,v in sorted(T.items(),key=lambda z:(-len(z[1]),z[0])):
+    red=[x for x in v if x['verdict']=='red']; ca=CA.get(c,{}); h=H[c]
+    lose=str(sum(bool(x['refusal']) for x in red))
+    o.write('\t'.join([c,str(len(red)),str(len(v)-len(red)),lose,say.get(c) or ca.get('what the kernel cannot read','?'),h[0],h[1],'; '.join(x['test'].split('::')[-1] for x in v),ca.get('passes-over-a-refusal','') or ''])+'\n')
+for c,x in CA.items():
+    if c not in T and x['passes-over-a-refusal']: o.write('\t'.join([c,'0','0','0',x['what the kernel cannot read'],H.get(c,(x['in flight'],))[0],'','',x['passes-over-a-refusal']])+'\n')
+o.close(); print(sum(map(len,T.values())),len(T)); print([(c,len(v)) for c,v in T.items() if H[c][0].startswith('nobody')])

@@ -67,6 +67,13 @@ What stands between `embedgate/gate` and main, measured at the gate tip
 - `passes-over-a-refusal.tsv`: the tests of that half that pass while the gate refuses a
   body in them, with its cause and whether the body is valid. 14 more are left out by their
   name or doc, which want the refusal. `causes.tsv`'s last column sums it by cause.
+- `slow-set-tip.tsv`: both halves joined, 2,492 tests, with the refusals named alike
+  (`raw/join2.py`); `slow-set-tip-2of2*.tsv` are the gate lane's own files.
+- `landing-table.tsv`: a line a cause over the 242 reds and 8 no-verdicts of both halves:
+  the tests, in how many the gate refuses a body, who holds it and how that is known.
+  "By title" is a guess from an open PR's title, not a run. A body the gate refuses is
+  taken for valid unless its cause says not (a pin, a re-pin, KISS-VOID); it is not
+  checked one by one. `raw/landing_table.py` writes it.
 - `no-verdict.tsv`: the 34 of them with no verdict, and whether a refused body
   already shows before the cap (`raw/undec.py`).
 - `raw/missing.py`: the slow tests of a build that no run of the census has asked;
