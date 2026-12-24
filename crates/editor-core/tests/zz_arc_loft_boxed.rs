@@ -23,30 +23,32 @@ fn rect(w: Formula) -> LoopProgram<Formula> {
         P::LineTo(G::Start),
     ])
 }
-/// One corner rounded by a fixed quarter arc, the far side at `w`.
-fn fixed_arc(w: Formula) -> LoopProgram<Formula> {
-    let at = |x: Formula, y: Formula| P::LineTo(G::Point([x, y]));
+fn foot(w: Formula, h: f64, start: f64, r: Formula) -> LoopProgram<Formula> {
+    let at = |x: Formula, y: f64| P::LineTo(G::Point([x, len(y)]));
     LoopProgram::Chain(vec![
-        P::At([len(0.25), len(0.0)]),
-        at(w.clone(), len(0.0)),
-        at(w, len(2.0)),
-        at(len(0.0), len(2.0)),
-        at(len(0.0), len(0.25)),
-        P::Tangent,
-        P::TangentArcTo(G::Start),
+        P::At([len(start), len(0.0)]),
+        at(w.clone(), 0.0),
+        at(w, h),
+        at(len(0.0), h),
+        P::Toward { dx: crate::fixture::scl(0.0), dy: crate::fixture::scl(-1.0) },
+        P::Fillet(r),
+        P::CloseTo,
     ])
 }
-/// One corner rounded by a quarter arc of radius `w`.
+/// One corner rounded at a fixed radius, the far side at `w`.
+fn fixed_arc(w: Formula) -> LoopProgram<Formula> {
+    foot(w, 1.0, 0.5, len(0.25))
+}
+/// One corner rounded at the radius `w`.
 fn moving_arc(w: Formula) -> LoopProgram<Formula> {
-    let at = |x: Formula, y: Formula| P::LineTo(G::Point([x, y]));
+    foot(len(3.0), 3.0, 2.0, w)
+}
+/// The half disc on the chord from the origin to `(w, 0)`.
+fn half_disc(w: Formula) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        P::At([w.clone(), len(0.0)]),
-        at(len(2.0), len(0.0)),
-        at(len(2.0), len(2.0)),
-        at(len(0.0), len(2.0)),
-        at(len(0.0), w),
-        P::Tangent,
-        P::TangentArcTo(G::Start),
+        P::At([len(0.0), len(0.0)]),
+        P::LineTo(G::Point([w, len(0.0)])),
+        P::ArcTo(editor_core::ProgramArcData::Bulge { target: G::Start, b: crate::fixture::scl(1.0) }),
     ])
 }
 
@@ -96,11 +98,12 @@ fn doc(
 
 #[test]
 fn zz_table() {
-    let cases: [(&str, fn(Formula) -> LoopProgram<Formula>, [f64; 2]); 4] = [
+    let cases: [(&str, fn(Formula) -> LoopProgram<Formula>, [f64; 2]); 5] = [
         ("polygon", rect, [1.3, 1.1]),
         ("disc", disc, [1.3, 1.1]),
         ("fixed arc", fixed_arc, [1.3, 1.1]),
         ("moving arc", moving_arc, [1.3, 1.1]),
+        ("half disc", half_disc, [1.3, 1.1]),
     ];
     for (name, section, others) in cases {
         for (walls, degree) in [("smooth", 2), ("slabs", 1)] {
