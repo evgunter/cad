@@ -410,7 +410,7 @@ fn carry_unmoved(
         ids: Vec::new(),
         on: None,
     });
-    for slot in old.slots() {
+    for slot in old.own_slots() {
         let SlotId::Profile { loop_, step, arg } = slot else {
             unreachable!(
                 "a profile node lists only profile slots, and {} is not one",
@@ -423,7 +423,7 @@ fn carry_unmoved(
         };
         let Some(&committed) = old.expr(slot) else {
             unreachable!(
-                "`Node::slots` is the domain of `Node::expr`, and {} was listed by it",
+                "`Node::own_slots` is the domain of `Node::expr`, and {} was listed by it",
                 slot.label()
             )
         };
@@ -2852,18 +2852,6 @@ impl DocSession {
         }
     }
 
-    /// The property rows as the panel LAYS THEM OUT — [`Self::slot_rows`]
-    /// folded so that the three components of a 3-vector arrive as one
-    /// group ([`crate::props::group_rows`]).
-    ///
-    /// A second door rather than a replacement because the two answer
-    /// different questions: a test asserting what a node's slots are
-    /// wants the flat list, and a panel deciding how many lines to draw
-    /// wants this. Both are the same rows — the grouping only bundles.
-    pub fn slot_groups(&self) -> Vec<props::SlotGroup> {
-        props::group_rows(self.slot_rows())
-    }
-
     /// Take whatever the seam has finished, discarding results for
     /// documents the session has moved past.
     ///
@@ -3573,10 +3561,9 @@ impl DocSession {
             SessionOp::AddExtrude { profile, distance } => self.add_extrude(profile, distance),
             SessionOp::AddRevolve {
                 profile,
-                axis_through,
-                axis_heading,
+                axis,
                 angle,
-            } => self.add_revolve(profile, axis_through, axis_heading, angle),
+            } => self.add_revolve(profile, axis, angle),
             SessionOp::AddTube {
                 major_radius,
                 window,
@@ -5325,20 +5312,18 @@ impl DocSession {
         Ok(creating(move |run| run.insert(node)))
     }
 
-    /// Insert one revolve of an existing profile about an axis line in
-    /// its own plane ([`SessionOp::AddRevolve`]).
+    /// Insert one revolve of an existing profile about a line in
+    /// its coordinates ([`SessionOp::AddRevolve`]).
     fn add_revolve(
         &self,
         profile: RecipeNodeId,
-        axis_through: [Formula; 2],
-        axis_heading: Formula,
+        axis: pncad::document::Pose2Def<Formula>,
         angle: Formula,
     ) -> Result<Creating, Refusal> {
         self.require_kind(profile, NodeKindWanted::Profile)?;
         let node = Node::Revolve {
             profile: profile.into(),
-            axis_through,
-            axis_heading,
+            axis: axis.into(),
             angle,
         };
         Ok(creating(move |run| run.insert(node)))
