@@ -12,7 +12,10 @@
 //! parameters in common are walked whole. Copies of one curve on two nets
 //! (reversed, or with a knot inserted), two copies of one periodic cubic, a
 //! closed spline read from two starts, and a closed spline with no ends
-//! against a span of it with ends are not read so, and spend it.
+//! against a span of it with ends are not read so: where the ends and points
+//! between them show the one along the other within the band, the walk stops
+//! before the bisection with the refusal its budget would give
+//! ([`runs_in_band`]).
 //!
 //! **Ends first, then candidates.** Each span's ends are read against the
 //! other span at each of their feet there. Then each span's middle, and the
@@ -142,6 +145,8 @@ geom_core::decisions! {
         SpanOrder,
         /// Two pieces stand apart.
         Clear,
+        /// A point is farther along a run than a touch reaches.
+        Run,
         /// Two splines are one over an interval.
         OneSpline,
         /// A basis function's support meets the interval.
@@ -1251,6 +1256,62 @@ pub(super) fn meet<T: geom::StoresFoot>(
     }
 }
 
+/// The shares of a stretch [`runs_in_band`] reads: the multiples of the
+/// golden ratio's fraction, which no evenly spaced crossings fall on.
+const RUN_SHARES: [f64; 16] = {
+    let mut shares = [0.0; 16];
+    let (mut k, mut at) = (0, 0.0);
+    while k < 16 {
+        at += 0.618_033_988_749_894_9;
+        if at >= 1.0 {
+            at -= 1.0;
+        }
+        shares[k] = at;
+        k += 1;
+    }
+    shares
+};
+
+/// **Whether `a` looks to run along `b` within the band for a length**,
+/// where the bisection has no answer to give: every piece there reads in
+/// band down to the floor, and the walk ends at its budget. A run starts and
+/// stops at an end of one span or the other, so it is a stretch of `a`
+/// between two of `ends`, the parameters on it of its own ends and of the
+/// feet of `b`'s. It is one where none of [`RUN_SHARES`] of it is clear of
+/// `b`, one of them farther from its start than two curves that touch once
+/// stay within the band (`√(2ρ·escalate)` to each side, some twenty-three
+/// `floor`s in all).
+///
+/// It is a reading of points, so a pair that weaves within the band at all
+/// of them is taken for a run: that refuses a pair the walk might have
+/// read, and passes none.
+fn runs_in_band<T: Decide>(
+    a: &Read<'_, '_, T>,
+    b: &Read<'_, '_, T>,
+    ends: &[T],
+    floor: T,
+    band: Band,
+) -> bool {
+    let mut touch = band.escalate_width().at::<T>();
+    if geom_core::is_finite_length(floor) {
+        touch = touch.max(floor);
+    }
+    let touch = touch * T::from_f64(32.0);
+    let at = |t: T| a.curve().eval(t);
+    let run = |(x, y): (T, T)| {
+        let samples = RUN_SHARES.map(|share| x + (y - x) * T::from_f64(share));
+        let long = |&t: &T| {
+            let past = (at(t) - at(x)).norm() - touch;
+            surely(PairWalkRead::Run, past, band, Sign::Positive)
+        };
+        let beside =
+            |&t: &T| !matches!(near_runs(b.span, at(t), band), Ok(runs) if runs.is_empty());
+        samples.iter().any(long) && samples.iter().all(beside)
+    };
+    let ends: Vec<T> = ends.iter().map(|&t| a.span.held_param(t)).collect();
+    (ends.iter().enumerate()).any(|(k, &x)| ends[k + 1..].iter().any(|&y| run((x, y))))
+}
+
 /// [`meet`] for two spans that share no run of one spline: the ends, the
 /// witnesses and the bisection (module docs).
 ///
@@ -1270,12 +1331,18 @@ fn walked<T: geom::StoresFoot>(
         shared: None,
         beside: Box::default(),
     };
+    let mut ends_on_a = Vec::new();
     // Each span's ends against the other, first: none of an endless one.
     for (r, other, first) in [(&ra, &rb, true), (&rb, &ra, false)] {
         for (t, q) in r.span.ends() {
             let Ok(feet) = polished_feet(other, q, band) else {
                 return Err(exhausted(found));
             };
+            if first {
+                ends_on_a.push(t);
+            } else {
+                ends_on_a.extend(&feet);
+            }
             found.offer(
                 (a, b),
                 (q, super::Root::Own),
@@ -1307,7 +1374,11 @@ fn walked<T: geom::StoresFoot>(
             band,
         );
     }
-    let floor = Some(floor(&ra, &rb, band));
+    let floor = floor(&ra, &rb, band);
+    if runs_in_band(&ra, &rb, &ends_on_a, floor, band) {
+        return Err(exhausted(found));
+    }
+    let floor = Some(floor);
     let walk = bisect(
         [(Piece::whole(a.params()), Piece::whole(b.params()))],
         |(pa, pb)| -> Step<(Piece<T>, Piece<T>), core::convert::Infallible> {

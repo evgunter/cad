@@ -755,3 +755,50 @@ fn a_loop_near_a_narrow_bands_edge_is_no_contradiction() {
     let n = faults.len();
     assert!(faults.is_empty(), "{n} loops abort: {faults:?}");
 }
+
+/// **A pair that runs together on two nets is refused before the
+/// bisection**, naming no more than its ends and points between: a straight
+/// spline on a line, one longer than it, and a spline on its copy run
+/// backwards. A wave crossing the line at even steps is no run, and reads
+/// every crossing. Red where [`super::walk`]'s run reading is dropped (the
+/// walk ends at its budget, with a meeting for each piece about the run) and
+/// where its shares are even ones.
+#[test]
+fn a_run_on_two_nets_is_refused_before_the_bisection() {
+    let line = Curve3::line(at([0.0; 3]), geom_core::UnitVec3::unit_x());
+    let straight = spline::<f64>(1, vec![at([0.0; 3]), at([1.0, 0.0, 0.0])], &[1.0; 2]);
+    let arch = [[0.0, 0.0], [0.3, 0.4], [0.7, 0.4], [1.0, 0.0]];
+    let bent = |back: bool| {
+        let mut poles = arch.map(|[x, y]| at([x, y, 0.0])).to_vec();
+        if back {
+            poles.reverse();
+        }
+        spline::<f64>(3, poles, &[1.0; 4])
+    };
+    for (label, a, (b, stop)) in [
+        ("on a line", straight.clone(), (line.clone(), 1.0)),
+        ("on a longer line", straight, (line.clone(), 3.0)),
+        ("run backwards", bent(false), (bent(true), 1.0)),
+    ] {
+        let spans = [whole(&a), Span::new(&b, (0.0, stop))];
+        for (x, y) in [(0, 1), (1, 0)] {
+            let refused = meet(&spans[x], &spans[y], band()).unwrap_err();
+            let exhausted = MeetFault::Unsettled(crate::roots::Unsettled::Exhausted);
+            assert_eq!(refused.fault, exhausted, "{label}");
+            assert!(refused.found.len() < 12, "{label}: {:?}", refused.found);
+        }
+    }
+    let zigzag = (0..=16_u32)
+        .map(|k| {
+            let height = match k % 4 {
+                1 => 0.05,
+                3 => -0.05,
+                _ => 0.0,
+            };
+            at([f64::from(k) / 16.0, height, 0.0])
+        })
+        .collect();
+    let wave = spline::<f64>(1, zigzag, &[1.0; 17]);
+    let met = meet(&whole(&wave), &Span::new(&line, (0.0, 1.0)), band()).unwrap();
+    assert_eq!(met.points.len(), 9, "{:?}", met.points);
+}

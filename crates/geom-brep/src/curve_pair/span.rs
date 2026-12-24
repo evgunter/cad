@@ -1142,10 +1142,15 @@ impl<'a, T: Decide> Span<'a, T> {
             return ts;
         }
         for t in feet {
-            let t = self.hold(self.branch(t));
+            let t = self.held_param(t);
             ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
         }
         ts
+    }
+
+    /// The parameter of the span nearest `t`, `t` named on the span's own turn.
+    pub(super) fn held_param(&self, t: T) -> T {
+        self.hold(self.branch(t))
     }
 
     /// **Whether `q` is on the span, within the band** (module docs,

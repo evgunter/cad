@@ -781,22 +781,28 @@ fn a_far_end_in_band_at_interval() {
     a_far_end_in_band::<Interval>("Interval");
 }
 
-/// **A side not read** refuses `Unsided`: a corner beside a spline on the
-/// interior of an edge, on another vertex there, and on another vertex of
-/// its own point key, where the corner arm is silent; and a spur's tip,
-/// whose two sides leave along one line.
+/// **A corner beside a spline** touches what it stands on as one beside a
+/// line does: the interior of an edge, and another vertex there. On another
+/// vertex of its own point key it is the corner arm's, which passes it.
+#[test]
+fn a_corner_beside_a_spline() {
+    let (body, v, e) = splined_finger(false);
+    let (vertex, edge) = (v[1], e[4]);
+    let on = CensusContact::VertexOnEdge { vertex, edge };
+    touches("on the slab's edge", &body, &[on]);
+    let (mut body, v, _) = splined_finger(true);
+    let [a, b] = [v[1], v[5]];
+    let met = CensusContact::VertexVertex { a, b };
+    touches("on its vertex", &body, &[met]);
+    one_key(&mut body, [a, b]);
+    touches("on one point key", &body, &[]);
+}
+
+/// **A side not read** refuses `Unsided`: a spur's tip, whose two sides
+/// leave along one line.
 #[test]
 fn a_side_not_read() {
     let unsided = |why: &SelfMeetingUnread| matches!(why, SelfMeetingUnread::Unsided);
-    let (body, v, e) = splined_finger(false);
-    let among = [Cell::Vertex(v[1]), Cell::Edge(e[4])];
-    undecided("on the slab's edge", &body, &among, unsided);
-    let (mut body, v, _) = splined_finger(true);
-    let among = [v[1], v[5]].map(Cell::Vertex);
-    undecided("on its vertex", &body, &among, unsided);
-    one_key(&mut body, [v[1], v[5]]);
-    undecided("on one point key", &body, &among, unsided);
-
     let spur = [
         (0.0, 0.0),
         (8.0, 0.0),
@@ -988,4 +994,207 @@ fn the_census_finds_each_touch() {
             assert!(found.contains(&touch), "{label}: {touch:?} among {found:?}");
         }
     }
+}
+
+/// A cubic of the `z = 0` plane over `[0, 1]`, by its poles.
+type Poles = [(f64, f64); 4];
+
+/// [`sheet`] with edge `i` of each `(i, poles)` drawn on that cubic, whose
+/// first and last poles are the edge's corners.
+fn splined_sheet(
+    outline: &[(f64, f64)],
+    splines: &[(usize, Poles)],
+) -> (Body<f64>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let (mut body, v, e) = sheet(outline, &[]);
+    for &(edge, poles) in splines {
+        draw(&mut body, e[edge], bezier(&poles));
+    }
+    (body, v, e)
+}
+
+/// The Bézier curve of `poles` over `[0, 1]`.
+fn bezier(poles: &[(f64, f64)]) -> geom::NurbsCurve3<f64> {
+    let knots = geom_core::spline::KnotVector::bezier(poles.len() - 1, (0.0, 1.0)).unwrap();
+    spline(knots, poles)
+}
+
+fn spline(knots: geom_core::spline::KnotVector, poles: &[(f64, f64)]) -> geom::NurbsCurve3<f64> {
+    let net = poles
+        .iter()
+        .map(|&(x, y)| Point3::new(x, y, 0.0))
+        .collect::<Vec<_>>();
+    let weights = vec![1.0; net.len()];
+    geom::NurbsCurve3::new(knots, net, weights).unwrap()
+}
+
+/// Redraws `edge` on `curve`, over its whole domain.
+fn draw(body: &mut Body<f64>, edge: EdgeKey, curve: geom::NurbsCurve3<f64>) {
+    let he = body.get_edge(edge).unwrap().he_plus;
+    let r#loop = body.get_half_edge(he).unwrap().parent_loop;
+    let face = body.get_loop(r#loop).unwrap().face;
+    let chart = body.get_face(face).unwrap().surface;
+    let Some(geom::Surface::Plane { frame }) = body.get_surface(chart) else {
+        unreachable!("a planar face")
+    };
+    let image = curve.control().iter().map(|&p| frame.in_plane(p));
+    let image = geom::NurbsCurve2::new(
+        curve.knot_values().clone(),
+        image.map(|(u, v)| geom_core::Point2::new(u, v)).collect(),
+        curve.weights().to_vec(),
+    )
+    .unwrap();
+    let (param_start, param_end) = curve.knot_values().domain();
+    let spec = geom_brep::EdgeCurveSpec {
+        description: geom_brep::EdgeDescriptionSpec::Chart {
+            surface: chart,
+            image: Some(Box::new(geom_brep::Pcurve::General(std::sync::Arc::new(
+                image,
+            )))),
+            wrap: false,
+            declared: None,
+        },
+        carrier: Curve3::Nurbs(std::sync::Arc::new(curve)),
+        param_start,
+        param_end,
+    };
+    body.set_edge_curve(edge, spec, tol()).unwrap();
+}
+
+/// A square of side 4 with its bottom edge (edge 0, from `(0, 0)` to
+/// `(4, 0)`) for a spline.
+const SQUARE: [(f64, f64); 4] = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
+
+/// **A spline side is read against the rest of its loop**: bowed out it
+/// meets nothing; bowed in through the far side it crosses it, and on a
+/// second spline there too.
+#[test]
+fn a_spline_side_is_read_against_the_rest_of_its_loop() {
+    let bowed = |y: f64| [(0.0, 0.0), (1.0, y), (3.0, y), (4.0, 0.0)];
+    let far = [(4.0, 4.0), (3.0, 4.2), (1.0, 4.2), (0.0, 4.0)];
+    for (label, more) in [("a line", None), ("a spline", Some((2, far)))] {
+        let read = |y: f64| {
+            let splines: Vec<_> = more.into_iter().chain([(0, bowed(y))]).collect();
+            splined_sheet(&SQUARE, &splines)
+        };
+        for y in [-2.0, 2.0, 5.0] {
+            touches(label, &read(y).0, &[]);
+        }
+        let (body, _, e) = read(6.5);
+        crosses(label, &body, &[e[0], e[2]].map(Cell::Edge));
+    }
+}
+
+/// **A spline edge is read against itself**: one that loops over crosses
+/// itself, and names the one edge twice; one that turns as far without
+/// meeting itself does not. One whose loop comes back to a crease in it, as
+/// near as it turns there, is read past the crease.
+#[test]
+fn a_spline_edge_is_read_against_itself() {
+    // Its ends change sides: it loops over itself between them.
+    let (body, _, e) = splined_sheet(
+        &SQUARE,
+        &[(0, [(0.0, 0.0), (6.0, -3.0), (-2.0, -3.0), (4.0, 0.0)])],
+    );
+    crosses("the loop", &body, &[Cell::Edge(e[0])]);
+    let (body, ..) = splined_sheet(
+        &SQUARE,
+        &[(0, [(0.0, 0.0), (-3.0, -3.0), (7.0, -3.0), (4.0, 0.0)])],
+    );
+    touches("the bulb", &body, &[]);
+
+    // Out along one leg and back along another beside it, a crease at its
+    // tip, the two `apart` at the root.
+    let creased = |apart: f64| {
+        let knots =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2)
+                .unwrap();
+        let poles = [
+            (0.0, 0.0),
+            (2.0 - apart, 0.0),
+            (2.0, -3.0),
+            (2.0 + apart, 0.0),
+            (4.0, 0.0),
+        ];
+        let (mut body, _, e) = sheet(&SQUARE, &[]);
+        draw(&mut body, e[0], spline(knots, &poles));
+        (body, e)
+    };
+    touches("the creased tip", &creased(0.1).0, &[]);
+    let (body, e) = creased(-0.1);
+    crosses("the creased tip crossed", &body, &[Cell::Edge(e[0])]);
+}
+
+/// **A spline edge through one of its own loop's corners** touches it, the
+/// face apart to either side, or crosses there; through its own corner it
+/// is read the same way, against itself.
+#[test]
+fn a_spline_edge_through_a_corner() {
+    // Down onto the reflex corner `(2, 1)` of a notch in the far side.
+    let notched = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 4.0),
+        (3.0, 4.0),
+        (2.0, 1.5),
+        (1.0, 4.0),
+        (0.0, 4.0),
+    ];
+    let up_to = |y: f64| [(0.0, 0.0), (1.0, y / 0.75), (3.0, y / 0.75), (4.0, 0.0)];
+    let (body, v, e) = splined_sheet(&notched, &[(0, up_to(1.5))]);
+    let (vertex, edge) = (v[4], e[0]);
+    touches(
+        "on it",
+        &body,
+        &[CensusContact::VertexOnEdge { vertex, edge }],
+    );
+    touches(
+        "under it",
+        &splined_sheet(&notched, &[(0, up_to(1.0))]).0,
+        &[],
+    );
+    let (body, _, e) = splined_sheet(&notched, &[(0, up_to(2.0))]);
+    crosses("past it", &body, &[e[0], e[3], e[4]].map(Cell::Edge));
+
+    // A quartic through its own start halfway along, `(0, 0)` at
+    // `t = ½`: `(4·p₁ + 6·p₂ + 4·p₃ + p₄)/16 = 0`.
+    let (mut body, v, e) = sheet(&SQUARE, &[]);
+    let through = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (-1.0, -3.0),
+        (-2.5, 4.5),
+        (4.0, 0.0),
+    ];
+    draw(&mut body, e[0], bezier(&through));
+    crosses(
+        "its own corner",
+        &body,
+        &[Cell::Vertex(v[0]), Cell::Edge(e[0])],
+    );
+}
+
+/// **A spline with a cusp is undecided, and names it**: no part of it that
+/// holds the cusp runs on.
+#[test]
+fn a_cusp_is_undecided() {
+    // `C′ = 0` at `t = ½`.
+    let (body, _, e) = splined_sheet(
+        &SQUARE,
+        &[(0, [(0.0, 0.0), (4.0, -2.0), (0.0, -2.0), (4.0, 0.0)])],
+    );
+    let unread = |why: &SelfMeetingUnread| matches!(why, SelfMeetingUnread::Unread(_));
+    undecided("the cusp", &body, &[Cell::Edge(e[0])], unread);
+}
+
+/// **A thin skin between two splines of one outline is no meeting**: an
+/// arch six metres long, its two sides a tenth of a millimetre apart.
+#[test]
+fn a_thin_skin_between_two_splines_passes() {
+    let gap = 1e-4;
+    let outline = [(0.0, 0.0), (6.0, 0.0), (6.0, gap), (0.0, gap)];
+    let arch = [(0.0, 0.0), (2.0, 1.0), (4.0, -1.0), (6.0, 0.0)];
+    let mut back = arch.map(|(x, y)| (x, y + gap));
+    back.reverse();
+    let (body, ..) = splined_sheet(&outline, &[(0, arch), (2, back)]);
+    touches("the skin", &body, &[]);
 }
