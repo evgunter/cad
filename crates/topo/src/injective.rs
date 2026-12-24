@@ -26017,9 +26017,8 @@ fn vertex_pencil(
         .flat_map(|(p, at)| at.map(|i| &p.boundary.edges[i]))
         .filter(|r| !line_edge(r))
         .filter_map(|r| {
-            let (carrier, (t0, t1)) = r.arc.as_ref()?;
-            let (lo, hi) = (t0.lo().min(t1.lo()), t0.hi().max(t1.hi()));
-            Some((arc_plane(r)?, carrier.eval(Interval::from_bounds(lo, hi))))
+            let (carrier, &(t0, t1)) = r.over()?;
+            Some((arc_plane(r)?, carrier.eval(hull(t0, t1))))
         })
         .collect();
     let unposed = FacePoses::default();

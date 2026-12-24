@@ -729,6 +729,82 @@ fn rod_pose(theta: f64, motion: Option<Affine3<f64>>, tol: Tol) -> Pose {
     }
 }
 
+/// Probe: each op timed, and the body it returns with the gate's finding
+/// let through (`CAD_GATE_PASS`).
+#[test]
+#[ignore = "measurement"]
+fn probe_the_rod_by_op() {
+    let tol = Tol::witness();
+    let pose = rod_pose(0.0, None, tol);
+    println!("tangency {:?} normal {:?}", pose.at, pose.normal);
+    let (a, b) = (&pose.k.0, &pose.other.0);
+    let only = std::env::var("ROD_OP").unwrap_or_else(|_| "und".to_owned());
+    for op in ["u", "n", "d"] {
+        if !only.contains(op) {
+            continue;
+        }
+        let t = std::time::Instant::now();
+        let run = match op {
+            "u" => topo::union(a, b, tol),
+            "n" => topo::intersect(a, b, tol),
+            _ => topo::subtract(a, b, tol),
+        };
+        println!("== {op} {:.1} s", t.elapsed().as_secs_f64());
+        let res = match run {
+            Ok(res) => res,
+            Err(e) => {
+                println!("refused {e:?}");
+                continue;
+            }
+        };
+        for row in res.body().unwrap().contacts().rows() {
+            println!("record {row:?}");
+        }
+        let out = res.body().unwrap();
+        let body = &out.body;
+        let prime = topo::validate_pseudomanifold(body, out.contacts(), tol);
+        println!("PRIME {:?}", prime.map(|_| ()));
+        let t = std::time::Instant::now();
+        match topo::geometric(body, tol) {
+            Ok(g) => {
+                let r = topo::clearance::embedded(
+                    &g,
+                    body.faces().map(|(k, _)| k).collect(),
+                    geom_core::Band::linear(tol).unwrap(),
+                    topo::clearance::Budgets {
+                        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: 65_536,
+                    },
+                );
+                println!("EMBED {:.1} s {:?} {:?}", t.elapsed().as_secs_f64(), r.verdict, r.receipt);
+            }
+            Err(e) => println!("TIER3 {e:?}"),
+        }
+        for (v, p) in body.vertex_points() {
+            println!("{v:?} {p:?}");
+        }
+        let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+        for &f in &faces {
+            println!("{f:?} {:?}", topo::query::face_surface_kind(body, f));
+        }
+        for (e, _) in body.edges() {
+            let on: Vec<_> = faces
+                .iter()
+                .flat_map(|&f| faces.iter().map(move |&g| (f, g)))
+                .filter(|&(f, g)| {
+                    f < g
+                        && topo::query::edges_between(body, f, g).is_some_and(|es| es.contains(&e))
+                })
+                .collect();
+            println!(
+                "{e:?} {:?} {:?} {on:?}",
+                topo::query::edge_carrier_kind(body, e),
+                body.edge_vertices(e)
+            );
+        }
+    }
+}
+
 /// **The rod along `z` tangent to `K`'s side `10⁻³` inside its base
 /// rim**: the tangency at axial distance `2 − 10⁻³` from the apex,
 /// `(0.9995, 10⁻³, 0)`, the rod of radius `0.2` from inside, which runs
