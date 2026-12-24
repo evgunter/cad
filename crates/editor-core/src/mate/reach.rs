@@ -348,4 +348,32 @@ mod tests {
             "the D's reach is its arc's far point, 11 from the origin: {reach}"
         );
     }
+
+    /// **A whole ellipse's reach is its far point's**, which is not its
+    /// vertex: 3:1 about `(10, 0)`, its long axis along y, from its vertex
+    /// at `(11, 0)`. The square of a point's distance is `(10 + cos E)² +
+    /// 9·sin² E`, greatest at `cos E = 1` past `10/8`, so `(11, 0)` is
+    /// farthest from the origin and `(10, ±3)` from `(10, 0)`.
+    #[test]
+    fn a_whole_ellipses_reach_is_its_far_point() {
+        let ellipse = geom_core::Ellipse2 {
+            centre: Point2::new(10.0, 0.0),
+            principal: geom_core::UnitVec2::exact_y(),
+            semi_u: 3.0,
+            semi_v: 1.0,
+            sweep: core::f64::consts::TAU,
+        };
+        let lp =
+            profile::RawLoop::new([(Point2::new(11.0, 0.0), profile::Segment::Ellipse(ellipse))]);
+        let validated = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
+            .validate(Tol::witness())
+            .unwrap();
+        for (origin, want) in [(0.0, 11.0), (10.0, 3.0)] {
+            let origin = Point3::new(origin, 0.0, 0.0);
+            let reach = loops_reach_from::<f64>(&validated, origin)
+                .unwrap()
+                .unwrap();
+            assert!((reach - want).abs() < 1e-6, "from {origin:?}: {reach}");
+        }
+    }
 }

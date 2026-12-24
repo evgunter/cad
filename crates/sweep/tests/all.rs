@@ -364,6 +364,8 @@ mod an_arcs_sweep_structure_is_certified_for_every_member;
 mod an_edge_on_a_ruling_lying_in_its_own_face;
 #[path = "an_edge_running_past_a_face_reads_its_crossings.rs"]
 mod an_edge_running_past_a_face_reads_its_crossings;
+#[path = "an_ellipse_arc_refuses_every_sweep_as_unbuilt.rs"]
+mod an_ellipse_arc_refuses_every_sweep_as_unbuilt;
 #[path = "an_inside_out_thin_tube_operand.rs"]
 mod an_inside_out_thin_tube_operand;
 #[path = "an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed.rs"]

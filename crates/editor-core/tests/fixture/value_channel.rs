@@ -275,6 +275,19 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                                     d.scalar(arc.radius);
                                     d.scalar(arc.sweep);
                                 }
+                                profile::SegmentKind::Ellipse { ellipse, turn, .. } => {
+                                    d.u64(match turn {
+                                        geom_core::ArcSweep::Cw => 4,
+                                        geom_core::ArcSweep::Ccw => 3,
+                                    });
+                                    d.scalar(ellipse.centre.x);
+                                    d.scalar(ellipse.centre.y);
+                                    d.scalar(ellipse.principal.get().x);
+                                    d.scalar(ellipse.principal.get().y);
+                                    d.scalar(ellipse.semi_u);
+                                    d.scalar(ellipse.semi_v);
+                                    d.scalar(ellipse.sweep);
+                                }
                             }
                         }
                     }

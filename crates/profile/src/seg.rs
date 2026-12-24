@@ -835,16 +835,16 @@ fn resolves<T: Decide>(
 /// box holds an equal pair the difference straddles zero and escalates;
 /// equal forms are the zero form and refuse.
 fn check_semi_axes<T: Decide>(ellipse: Ellipse2<T>, band: Band) -> Result<(), SegIssue<T>> {
-    for semi in [ellipse.semi_u, ellipse.semi_v] {
-        match decide(Gate::EllipseSemiAxis, Margin::of(semi), band).map_err(SegIssue::escalated)? {
-            Sign::Positive => {}
-            Sign::Zero | Sign::Negative => {
-                return Err(SegIssue::InconsistentEllipse {
-                    check: EllipseCheck::SemiAxis,
-                });
-            }
-        }
-    }
+    let positive = |semi: T| match decide(Gate::EllipseSemiAxis, Margin::of(semi), band)
+        .map_err(SegIssue::escalated)?
+    {
+        Sign::Positive => Ok(()),
+        Sign::Zero | Sign::Negative => Err(SegIssue::InconsistentEllipse {
+            check: EllipseCheck::SemiAxis,
+        }),
+    };
+    positive(ellipse.semi_u)?;
+    positive(ellipse.semi_v)?;
     let apart = decide_reported(
         Gate::EllipseSemiAxesApart,
         Margin::of(ellipse.semi_u - ellipse.semi_v),
@@ -4858,6 +4858,109 @@ mod pair_contact_tests {
             ),
             "an end strictly inside the other span is an overlap"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic)]
+mod ellipse_seg_tests {
+    use super::*;
+    use geom_core::{Tol, UnitVec2};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"))
+    }
+
+    /// The chord arc of a `semi_u` by `semi_v` ellipse about the origin,
+    /// its principal along x, from anomaly `from` through `sweep`.
+    fn arc((semi_u, semi_v): (f64, f64), from: f64, sweep: f64) -> Seg<f64> {
+        let ellipse = Ellipse2 {
+            centre: Point2::new(0.0, 0.0),
+            principal: UnitVec2::exact_x(),
+            semi_u,
+            semi_v,
+            sweep,
+        };
+        let at = |e| ellipse.on_phase(UnitVec2::of_angle(e));
+        build_seg(
+            at(from),
+            at(from + sweep),
+            Segment::Ellipse(ellipse),
+            Consistency::Decide,
+            band(),
+        )
+        .unwrap_or_else(|e| panic!("({semi_u}, {semi_v}): {}", e.gate().key()))
+    }
+
+    /// **The lever at an ellipse end is how far the leg reaches from it**,
+    /// whichever end: a quarter of a 1 : `b` ellipse has its long
+    /// semi-axis for lever at the flat end and `b` at the sharp one, and
+    /// a turn at either is levered by its own.
+    #[test]
+    fn the_lever_is_the_conjugate_semi_diameter() {
+        for b in [0.5, 0.1, 1e-3] {
+            let quarter = arc((1.0, b), 0.0, core::f64::consts::FRAC_PI_2);
+            let (sharp, flat) = (quarter.arm(quarter.a), quarter.arm(quarter.b));
+            assert!((sharp - b).abs() < 1e-12, "b = {b}: sharp end {sharp}");
+            assert!((flat - 1.0).abs() < 1e-12, "b = {b}: flat end {flat}");
+        }
+        // A short arc reaches no further than its chord.
+        let short = arc((1.0, 0.5), 1.5, 0.01);
+        assert_eq!(short.arm(short.a).to_bits(), short.len.to_bits());
+    }
+
+    /// **A turn that swings a slender leg clear of the line it leaves
+    /// is a corner at its sharp end**, where the radius of curvature,
+    /// `b²`, would put the same turn in the band.
+    #[test]
+    fn a_turn_at_a_sharp_end_is_read_at_the_legs_reach() {
+        let band = band();
+        let b = 1e-3;
+        let leg = arc((1.0, b), 0.0, core::f64::consts::FRAC_PI_2);
+        let turn = 3.0 * band.escalate() / b;
+        assert!(turn * b * b < band.zero(), "the curvature's lever is none");
+        let arriving = UnitVec2::of_angle(core::f64::consts::FRAC_PI_2 - turn).get();
+        let read = junction_turn(
+            Gate::PathJunctionTurn,
+            arriving,
+            leg.heading_at(leg.a),
+            leg.arm(leg.a),
+            TurnSense::Signed,
+            band,
+        )
+        .unwrap_or_else(|e| panic!("escalated: {e:?}"));
+        assert_eq!(read.0.sign, Sign::Positive);
+    }
+
+    /// An ellipse arc leaves and lands along its carrier's tangent, in
+    /// its own sense.
+    #[test]
+    fn an_ellipse_arc_heads_along_its_tangent() {
+        for sweep in [1.2, -1.2] {
+            let from = 0.4_f64;
+            let leg = arc((2.0, 1.0), from, sweep);
+            for (got, e) in [
+                (leg.heading_at(leg.a), from),
+                (leg.heading_at(leg.b), from + sweep),
+            ] {
+                let v = Vec2::new(-2.0 * e.sin(), e.cos()) * sweep.signum();
+                let want = v * (1.0 / v.norm());
+                assert!((got - want).norm() < 1e-14, "sweep {sweep}: {got:?}");
+            }
+        }
+    }
+
+    /// **Containment against a loop with an ellipse arc is unbuilt**: a
+    /// ray's crossing refuses, and is no graze that another ray would
+    /// settle.
+    #[test]
+    fn a_ray_at_an_ellipse_arc_is_unbuilt_and_no_graze() {
+        let leg = arc((2.0, 1.0), 0.0, 1.0);
+        let from = Point2::new(5.0, 5.0);
+        for dir in [Vec2::new(1.0, 0.0), Vec2::new(-0.6, -0.8)] {
+            let got = ray_crossings(from, dir, &leg, band());
+            assert!(matches!(got, Err(RayRefusal::EllipseUnbuilt)), "{dir:?}");
+        }
     }
 }
 

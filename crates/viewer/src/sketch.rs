@@ -5520,6 +5520,56 @@ mod tests {
         assert_ne!(floor, cap, "the floor and the cap");
     }
 
+    /// **An ellipse arc is drawn along itself**: a leg of the loop that
+    /// starts at its vertex and is met by the next one, each chord
+    /// sagging less than asked at the sharp end as at the flat, in either
+    /// sense, and a whole one closing on its one vertex.
+    ///
+    /// Red where the arc is drawn as its chord, on the circle of a
+    /// semi-axis, or at the lesser semi-axis's count.
+    #[test]
+    fn an_ellipse_arc_is_drawn_along_itself() {
+        use super::{Curved, flatten};
+        use core::f64::consts::TAU;
+        use pncad::geom_core::{Ellipse2, UnitVec2};
+        let chord = 1.0e-3;
+        for (from, sweep) in [(0.4, 2.0), (0.4, -2.0), (1.0, TAU), (1.0, -TAU)] {
+            let e = Ellipse2 {
+                centre: Point2::new(0.5, -2.0),
+                principal: UnitVec2::of_angle(0.3),
+                semi_u: 0.1,
+                semi_v: 1.0,
+                sweep,
+            };
+            let at = |anomaly: f64| e.on_phase(UnitVec2::of_angle(anomaly));
+            let (a, b) = (at(from), at(from + sweep));
+            let whole = sweep.abs() == TAU;
+            let (vertices, legs) = if whole {
+                (vec![a], vec![Some(Curved::Ellipse(e))])
+            } else {
+                (vec![a, b], vec![Some(Curved::Ellipse(e)), None])
+            };
+            let (points, marks) = flatten(&vertices, legs, chord).expect("an ellipse arc draws");
+            let last = if whole { points.len() } else { marks[1] };
+            let mut drawn = points[..last].to_vec();
+            drawn.push(b.to_array());
+            let steps = drawn.len() - 1;
+            assert!((8..200).contains(&steps), "sweep {sweep}: {steps} chords");
+            for (k, pair) in drawn.windows(2).enumerate() {
+                #[allow(clippy::cast_precision_loss)]
+                let on = |s: f64| at(from + sweep * (k as f64 + s) / steps as f64);
+                let ([x0, y0], [x1, y1]) = (pair[0], pair[1]);
+                let miss = (on(0.0) - Point2::new(x0, y0)).norm();
+                assert!(miss < 1e-13, "sweep {sweep}, point {k}: {miss:e} off");
+                let along = pncad::geom_core::Vec2::new(x1 - x0, y1 - y0);
+                for s in [0.25, 0.5, 0.75] {
+                    let sag = (on(s) - Point2::new(x0, y0)).perp_dot(along).abs() / along.norm();
+                    assert!(sag < chord, "sweep {sweep}, chord {k}: sags {sag:e}");
+                }
+            }
+        }
+    }
+
     /// **The cap is reached at an ordinary δ, and what it costs is
     /// under a pixel where the camera can look closest.**
     ///

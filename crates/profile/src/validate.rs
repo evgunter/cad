@@ -910,9 +910,8 @@ impl fmt::Display for ProfileError {
             } => write!(
                 f,
                 "{at} stores an ellipse arc whose {} reads {margin} off its vertices, a \
-                 difference this scene's magnitude cannot resolve (the largest magnitude at \
-                 which the check's f64 rounding stays inside the tolerance band, less the one \
-                 it was read at: {headroom}). Recourse: {ELLIPSE_SCENE_RESOLUTION_RECOURSE}",
+                 difference too fine to resolve at this scene's magnitude (the largest \
+                 that resolves it, less the one it was read at: {headroom}). Recourse: {ELLIPSE_SCENE_RESOLUTION_RECOURSE}",
                 match check {
                     EllipseCheck::Landing => "sweep",
                     EllipseCheck::SemiAxis | EllipseCheck::OnCarrier | EllipseCheck::SweepRange =>
