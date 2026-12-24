@@ -12,16 +12,16 @@ use sweep::test_support::{
 };
 
 /// **A lofted cylinder less a ball proves no edge again**: four spline
-/// walls cut by one sphere, every locus certificate asked for is read, and
-/// none derived. Counted on this thread around the one operation, the
-/// reads held at least at the count measured. Red where the join drops the
+/// walls cut by one sphere off their axis, every locus certificate asked
+/// for is read, and none derived. Counted on this thread around the one
+/// operation, the reads held at least at the count measured. Red where the join drops the
 /// component's certificate, where a chord stores its component's net cut
 /// to its span, and where a door drops the parent edge's.
 #[test]
 fn a_lofted_cylinder_less_a_ball_proves_no_edge_again() {
     let tol = Tol::witness();
     let wall = finished("the wall", lofted_cylinder(2.0, tol), tol);
-    let ball = ball_poled_z(1.5, Vec3::new(0.0, 0.0, 2.0), tol);
+    let ball = ball_poled_z(1.5, Vec3::new(0.11, 0.06, 2.0), tol);
     let ball = finished("the ball", ball, tol);
     let (r0, d0) = counts::of(Certified::Locus);
     let made = topo::boolean::subtract(&wall, &ball, tol).expect("the difference");
@@ -29,7 +29,7 @@ fn a_lofted_cylinder_less_a_ball_proves_no_edge_again() {
     assert!(made.body().is_some(), "the difference is one body");
     let (reads, derived) = (r1 - r0, d1 - d0);
     assert!(
-        reads >= 36 && derived == 0,
+        reads >= 45 && derived == 0,
         "locus (reads, derivations): {reads}, {derived}"
     );
 }
