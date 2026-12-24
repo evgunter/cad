@@ -58,8 +58,10 @@ revolved blend beside a cone or another blend
   centre on the circle of the torus's tube centres. A hand-written file
   refuses here. The two are tangent along the tube's own section circle,
   so it is the closed form of `geom_brep::shared_section_circle` with a
-  point for the second spine. No body of ours was found that states it:
-  the union of such a bend and ball refuses `TangencyUnsupported`. The
-  same ball on a straight re-imports, as a coaxial pair.
-- **A bent bar of polygon section**, which has its own row
-  (`a-swept-polygon-sections-bend-refuses-to-re-import`).
+  point for the second spine. **Served now** (branch
+  `importgate/polygon-bends`), and a body of ours states it: a section
+  with an arc centred on the bend's axis sweeps a ball there, tangent to
+  the torus the arc sweeps in the next leg.
+- **A bent bar of polygon section**
+  (`a-swept-polygon-sections-bend-refuses-to-re-import`), closed by
+  `geom_brep::shared_ruling`.

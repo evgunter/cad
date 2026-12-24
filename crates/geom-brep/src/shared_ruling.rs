@@ -357,11 +357,15 @@ mod tests {
             ("a plane that crosses on it", first(), flat(0.0, 0.01)),
             ("a plane beside it", first(), flat(1e3 * band().zero(), 0.0)),
             ("a plane through the axis", first(), flat(0.0, FRAC_PI_2)),
-            (
-                "cones on one axis",
-                first(),
-                wall(v(1.0, 0.0, 0.5), v(0.4, 0.0, 1.0)),
-            ),
+            ("cones of one apex on one axis", first(), {
+                let Surface::Cone { frame, .. } = first() else {
+                    panic!("a cone")
+                };
+                Surface::Cone {
+                    frame,
+                    half_angle: HalfAngle::fixture(0.7),
+                }
+            }),
             ("a cylinder and a plane", rod(), flat(0.0, 0.0)),
             (
                 "two cylinders",
@@ -375,14 +379,18 @@ mod tests {
         }
     }
 
-    /// Three ε apart, or turned three ε across the edge, the rulings are
+    /// Three ε apart, or leaned three ε over the edge, the rulings are
     /// undecided.
     #[test]
     fn a_near_miss_escalates_the_rulings_reading() {
         let e = 3.0 * band().zero();
         for (name, b) in [
             ("a plane beside it", flat(e, 0.0)),
-            ("a plane turned about it", flat(0.0, 2.0 * e)),
+            ("a plane leaned along it", {
+                Surface::Plane {
+                    frame: frame(v(0.0, 0.0, 0.0), v(1.0, 0.0, 2.0 * e)),
+                }
+            }),
             ("a cone moved", {
                 let Surface::Cone { frame, half_angle } = wall(v(-1.0, 0.0, 0.0), v(0.4, 0.0, 1.0))
                 else {

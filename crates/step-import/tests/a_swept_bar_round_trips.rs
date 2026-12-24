@@ -463,9 +463,13 @@ fn a_bend_out_of_the_first_ones_plane_imports() {
     }
 }
 
+/// A joint's name, its bar's section and legs, and the leg and the side the
+/// joint is at.
+type Joint = (&'static str, Vec<(f64, f64)>, Vec<Leg>, usize, usize);
+
 /// The joints a wall is moved at: cone × cone in one plane and in two,
 /// cone × cylinder and cone × plane, the moved wall on either side.
-fn joints() -> Vec<(&'static str, Vec<(f64, f64)>, Vec<Leg>, usize, usize)> {
+fn joints() -> Vec<Joint> {
     let square = vec![
         (-200.0, -200.0),
         (200.0, -200.0),
