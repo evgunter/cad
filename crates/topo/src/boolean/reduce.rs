@@ -3920,39 +3920,37 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // coincident pair reach the one-sided cover rung whatever
             // its pose reads of the stored carriers.
             let on_carrier = on_declared_shared_carrier(x, x_is, edge, face, declared);
+            // The covered arc's one crossing reading, which both rungs below
+            // read.
+            let crossed = (covered && !on_carrier).then(|| {
+                let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+                geom_brep::curve_face::cross(&span, &surface, band)
+            });
             // **A covered arc lying on a carrier its parents are all
             // decided distinct from is an ON event first**, the
             // uncovered `(Zero, Zero)` arm's `LiesOn` lane: a seam's
             // rim lies on the partner's carrier, and the cover must not
             // pre-empt the lane that places it: the cover's zero
             // posture below reads ends and an interior, not the arc
-            // lying on the carrier.
-            if covered && !on_carrier {
-                let (t0, t1) = curve.params();
-                if let Ok(SpanVerdict::LiesOn) = wall_crossing(
-                    y,
+            // lying on the carrier. The pose alone says it lies there, and
+            // the face's trim is not asked.
+            if let Some(Ok(geom_brep::curve_face::Crossings {
+                pose: geom_brep::curve_face::Pose::Lies(_),
+                ..
+            })) = &crossed
+                && parents_distinct_from(x, edge, y, face, band)
+            {
+                let arc = ArcOnCarrier {
+                    x,
+                    x_is,
+                    edge_key,
+                    ends: ends_of_a_lying_curve([(u, pu), (v, pv)]),
                     face,
-                    x_is.other(),
-                    &surface,
-                    curve.carrier(),
-                    t0,
-                    t1,
+                    side: VertexFaceRead::Covered,
                     band,
-                    &escalate,
-                ) && parents_distinct_from(x, edge, y, face, band)
-                {
-                    let arc = ArcOnCarrier {
-                        x,
-                        x_is,
-                        edge_key,
-                        ends: ends_of_a_lying_curve([(u, pu), (v, pv)]),
-                        face,
-                        side: VertexFaceRead::Covered,
-                        band,
-                        tol,
-                    };
-                    return lying_on(&arc, y, contacts)?.ok_or_else(frontier);
-                }
+                    tol,
+                };
+                return lying_on(&arc, y, contacts)?.ok_or_else(frontier);
             }
             // **The covered arc's posture, read off its crossing
             // reading** ([`covered_posture`]): clear is no event; the
@@ -3975,10 +3973,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // typed. So a near miss never builds a different body; where
             // nothing settles it, it refuses where a miss would build
             // (`work/germ/a-covered-near-miss-no-vertex-splits-refuses-where-a-miss-builds.md`).
-            let crossed = (covered && !on_carrier).then(|| {
-                let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
-                geom_brep::curve_face::cross(&span, &surface, band)
-            });
             let clearance = if on_carrier {
                 Some(Ok(Sign::Zero))
             } else if let Some(answer) = &crossed {
