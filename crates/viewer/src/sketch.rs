@@ -3823,6 +3823,9 @@ struct Site {
     pen: Option<[f64; 2]>,
     /// The direction a leg leaves the pen along, unit length.
     heading: Option<[f64; 2]>,
+    /// Whether a step bound that direction, rather than the leg before
+    /// arriving along it.
+    bound: bool,
     /// The end of the leg after the row: the first step after it that
     /// moves the pen, or the chain's start where the loop closes first.
     next: Option<[f64; 2]>,
@@ -3901,6 +3904,10 @@ impl Site {
             heading: here
                 .and_then(|(_, heading)| heading)
                 .and_then(|ray| unit([ray.get().x, ray.get().y])),
+            bound: matches!(
+                tip_state_at(before, before.len(), tol),
+                Some(TipState::DirectedPlain | TipState::DirectedIncoming)
+            ),
             next: next.flatten(),
             start,
             ccw: area >= 0.0,
@@ -3995,11 +4002,10 @@ impl Site {
         // a half ellipse's whatever its stretch.
         let middle = |target: [f64; 2]| {
             let [x, y] = self.pen();
-            let middle = [
+            [
                 pncad::geom::mid_param(x, target[0]),
                 pncad::geom::mid_param(y, target[1]),
-            ];
-            self.landing(grid, middle)
+            ]
         };
         let around = winding_to(side);
         let spec = |nth: usize, spec: &mut ArcData<f64>| match spec {
@@ -4029,7 +4035,7 @@ impl Site {
                 target: at,
                 winding,
             } => {
-                *c = middle(point(nth, at));
+                *c = self.landing(grid, middle(point(nth, at)));
                 *winding = around;
             }
         };
@@ -4070,12 +4076,21 @@ impl Site {
             Step::ArcTo(arc) => spec(0, arc),
             Step::EllipseTo {
                 c,
+                along,
                 winding,
                 target: at,
                 ..
             } => {
-                *c = middle(point(0, at));
+                // Off the grid, whose nearest point would put the end off
+                // the ellipse.
+                *c = Point2::from_array(middle(point(0, at)));
                 *winding = around;
+                // A bound direction is the one the arc has to leave along,
+                // and a half ellipse stretched along it does where its end
+                // stands square to it.
+                if let Some([dx, dy]) = self.heading.filter(|_| self.bound) {
+                    *along = Vec2::new(dx, dy);
+                }
             }
             Step::Fillet { radius } => *radius = corner,
             Step::FilletArc { radius, spec: arc } | Step::ArcFillet { spec: arc, radius } => {
@@ -5225,11 +5240,13 @@ mod tests {
             Step::Line(0.01),
             Step::LineTo(Target::Start),
         ];
+        let declared = [&square[..3], &[Step::Tangent]].concat();
         type Site<'a> = (&'a str, &'a [Step<f64>], &'a [Step<f64>]);
-        let sites: [Site<'_>; 5] = [
+        let sites: [Site<'_>; 6] = [
             ("an empty loop", &[], &[]),
             ("after a lone at", &square[..1], &[]),
             ("an open end", &square[..3], &[]),
+            ("after a declared joint", &declared, &[]),
             ("between legs", &square[..2], &square[2..]),
             ("before a turn", &turned[..2], &turned[2..]),
         ];
@@ -5272,6 +5289,21 @@ mod tests {
                     super::admits_at(left, next.verb()).is_ok()
                 });
                 let standing = Standing::of(&with, tol, 1.0e-4);
+                // No loop with an ellipse arc beside another leg validates
+                // yet (`work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`),
+                // and that is all that is refused of this one.
+                if verb == Verb::EllipseTo && !after.is_empty() {
+                    let lp = super::replay(&with, tol)
+                        .unwrap_or_else(|e| panic!("{name}: the leg draws: {e:?}"));
+                    let unbuilt =
+                        super::ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()])
+                            .validate(tol);
+                    assert!(
+                        matches!(unbuilt, Err(ProfileError::EllipsePairUnbuilt { .. })),
+                        "{name}: {unbuilt:?}"
+                    );
+                    continue;
+                }
                 if typed && standing != Standing::Clean && standing > without {
                     refused.push(format!("{name}: {verb} as {step:?} ({standing:?})"));
                 }
