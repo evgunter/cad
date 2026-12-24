@@ -5393,7 +5393,20 @@ mod negated_text_tests {
             });
             assert!(outcome.refusal.is_none(), "{text}: {:?}", outcome.refusal);
         };
+        let sweep = pncad::document::VarName::from_static("sweep");
+        let declared = session.perform(SessionOp::DeclareVar {
+            name: sweep,
+            value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Angle, 1.0),
+        });
+        assert!(declared.refusal.is_none(), "{:?}", declared.refusal);
+        let shared = |session: &DocSession| {
+            let doc = session.committed_doc();
+            format!("{:?}", doc.var(doc.var_named("sweep").expect("declared")))
+        };
+        let variable = shared(&session);
         for (written, want) in [
+            // The variable's readers are not its own to turn round.
+            ("sweep", "-sweep"),
             ("90 deg", "-90 deg"),
             ("turn", "-turn"),
             ("turn + 5 deg", "-(turn + 5 deg)"),
@@ -5408,6 +5421,7 @@ mod negated_text_tests {
             set(&mut session, &back);
             let is = session.committed_doc().slot_expansion(revolve, slot);
             assert_eq!(is, was, "{written} and back by {negated} and {back}");
+            assert_eq!(shared(&session), variable, "{written} leaves the variable");
         }
     }
 }
