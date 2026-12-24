@@ -64,7 +64,7 @@ frustum and a torus (`crates/sweep/tests/a_cut_body_answers_its_own_tool_again.r
 
 What is left:
 
-- the ball at 1e-12 and a cylinder at every ε stop at a corner's dividing
+- the ball at the least ε and a cylinder at every ε stop at a corner's dividing
   ray
   (`work/splice/a-corners-divider-along-the-partners-edge-in-band-refuses-the-corner.md`);
 - the table's other pairs, which stop where a join runs along the fitted
