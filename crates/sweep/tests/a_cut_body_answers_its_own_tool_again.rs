@@ -260,6 +260,11 @@ fn a_torus_cut_by_a_rod() {
 /// no bend is asked of it there. The near half less the brick is the near
 /// half, and the far half less it is nothing, with the brick where it was
 /// and moved up to just under the zero band either way across the cut.
+///
+/// The two halves refuse their union, where no ray reads a point in the
+/// glued faces' torus
+/// (`work/splice/a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face.md`):
+/// past every corner, which the record places.
 #[test]
 fn a_torus_cut_by_a_plane_answers_the_brick_again() {
     let tol = Tol::witness();
@@ -288,5 +293,20 @@ fn a_torus_cut_by_a_plane_answers_the_brick_again() {
         assert_eq!(counts(&again), counts(&near), "moved {k}");
         let gone = topo::subtract(&far, &brick, tol);
         assert!(matches!(gone, Ok(BooleanResult::Empty)), "{k}: {gone:?}");
+    }
+    for (first, second) in [(&near, &far), (&far, &near)] {
+        let united = topo::union(first, second, tol);
+        assert!(
+            matches!(
+                united,
+                Err(BooleanError::PointInFaceRefused {
+                    refusal: topo::ContainError::Curved(
+                        topo::PointInSolidError::RegionRayExhausted { .. }
+                    ),
+                    ..
+                })
+            ),
+            "{united:?}"
+        );
     }
 }
