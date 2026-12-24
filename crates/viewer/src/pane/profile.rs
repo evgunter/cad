@@ -2679,7 +2679,7 @@ mod tests {
     use eframe::egui;
     use pncad::document::{Doc, Node, ProfileProgram};
     use pncad::geom_core::{Point2, Tol};
-    use pncad::profile::{PathErrorKind, SketchPlane, Step, Target, TipState, Verb};
+    use pncad::profile::{ArcData, PathErrorKind, SketchPlane, Step, Target, TipState, Verb};
 
     use super::preview_verdict;
     use crate::app::GLYPH_HANDLE;
