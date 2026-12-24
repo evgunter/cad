@@ -6,7 +6,7 @@ status: closed
 opened: 2026-12-24
 closed: 2026-12-24
 priority: P1
-cost: L
+cost: E
 ---
 PR 10385 lost two of sweep's suites from `crates/sweep/tests/all.rs` in a
 merge. A file that no `#[path]` line names is compiled by nobody, so its
