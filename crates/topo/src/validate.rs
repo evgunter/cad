@@ -3898,7 +3898,7 @@ const TWO_SHEETS: &str = "two sheets of its spline face are farther apart than t
 /// (`geom_brep::WallImageStop`): off every sheet of the face is `off`,
 /// the caller's word for a curve its description misplaces; off the
 /// sheet its path followed, with a stretch of the face's search left
-/// unsettled, is undecided; a closed side is the kernel's not-yet.
+/// unsettled, is undecided.
 fn wall_image_reason(stop: &geom_brep::WallImageStop, off: &'static str) -> &'static str {
     match stop {
         geom_brep::WallImageStop::OffWall {
@@ -3908,9 +3908,6 @@ fn wall_image_reason(stop: &geom_brep::WallImageStop, off: &'static str) -> &'st
             every_sheet: false, ..
         } => geom_core::undecided!("whether another sheet of its spline face holds the curve"),
         geom_brep::WallImageStop::AmbiguousBranch { .. } => TWO_SHEETS,
-        geom_brep::WallImageStop::ClosedSide { .. } => {
-            "the kernel cannot yet check an edge of this kind"
-        }
     }
 }
 
