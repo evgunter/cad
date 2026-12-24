@@ -17,3 +17,7 @@ Creo writes an extruded wall this way (`#4616`). Along a line or circle the
 surface is a plane or, square to it, a cylinder; along a spline it is an
 exact ruled spline. Its sibling is
 `a-surface-of-revolution-is-refused-at-import`.
+
+The file is committed as
+`crates/step-import/tests/fixtures/wild/framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp`,
+pinned to this refusal.

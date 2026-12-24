@@ -65,8 +65,8 @@ fn a_line_printed_off_its_planes_is_reported_at_its_stand_off() {
 
 #[test]
 fn a_line_printed_on_its_planes_moves_by_nothing() {
-    // The built line is anchored at its own point nearest the origin, so
-    // it may differ from the printed one as a value; it is the same locus.
+    // The built line is anchored at the printed edge's middle, so it
+    // may differ from the printed one as a value; it is the same locus.
     let text = moved_line(0.0);
     for moved in carrier_moves(&text, 14) {
         assert_eq!(

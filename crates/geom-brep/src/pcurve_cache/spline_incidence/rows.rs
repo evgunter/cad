@@ -16,7 +16,8 @@ test_utils::gated_to!["crates/geom-brep/src/pcurve_cache/spline_incidence.rs"];
 
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3, Tol, Vec3};
 use std::sync::Arc;
 
 use super::{Net, Read};

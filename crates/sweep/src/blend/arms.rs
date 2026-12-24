@@ -302,7 +302,7 @@ pub(crate) fn ball_radius<T: geom_core::Decide>(
     at: topo::EntityId,
     band: geom_core::Band,
 ) -> Result<geom::Radius<T>, super::BlendError> {
-    geom::Radius::of_size(radius, geom::RadiusMint::Convention.site(), band).map_err(|_| {
+    geom::Radius::of_size(radius, geom::RadiusMint::Convention, band).map_err(|_| {
         super::BlendError::SurgeryInvariant {
             at,
             detail: BALL_PAST_THE_BAND,
@@ -332,8 +332,8 @@ pub(crate) fn corner_ring<T: geom_core::Decide>(
     at: topo::EntityId,
     band: geom_core::Band,
 ) -> Result<geom::RingTorus<T>, super::BlendError> {
-    geom::RingTorus::of_halves(tube, tube, geom::RadiusMint::TorusTube.site(), band).map_err(
-        |not| match not {
+    geom::RingTorus::of_halves(tube, tube, geom::RadiusMint::TorusTube, band).map_err(|not| {
+        match not {
             geom::NotARingTorus::Unbounded(refusal) => super::BlendError::ComputedSize {
                 at,
                 size: ArmSize::CornerRing,
@@ -343,8 +343,8 @@ pub(crate) fn corner_ring<T: geom_core::Decide>(
                 at,
                 detail: RING_PAST_THE_BAND,
             },
-        },
-    )
+        }
+    })
 }
 
 /// **The premise a mixed corner's ring's mint stands on**: its tube and
@@ -541,22 +541,17 @@ pub(crate) fn regular_spine<T: geom_core::Decide>(
     band: geom_core::Band,
 ) -> Result<RegularSpine<T>, Unregulated<T>> {
     match spine {
-        Spine::Straight => {
-            geom::Radius::of_size(ball, geom::RadiusMint::BlendCylinder.site(), band)
-                .map(RegularSpine::Straight)
-                .map_err(|not| match not.verdict {
-                    Ok(verdict) => Unregulated::Straight { verdict, ball },
-                    Err(source) => Unregulated::Escalated(source),
-                })
+        Spine::Straight => geom::Radius::of_size(ball, geom::RadiusMint::BlendCylinder, band)
+            .map(RegularSpine::Straight)
+            .map_err(|not| match not.verdict {
+                Ok(verdict) => Unregulated::Straight { verdict, ball },
+                Err(source) => Unregulated::Escalated(source),
+            }),
+        Spine::Circle(s) => {
+            geom::SpineRegular::regular_as(super::BlendDecision::SpineRegularity, s, ball, band)
+                .map(RegularSpine::Circle)
+                .map_err(|miss| Unregulated::Spine { miss, ball })
         }
-        Spine::Circle(s) => geom::SpineRegular::regular_as(
-            super::BlendDecision::SpineRegularity.predicate(),
-            s,
-            ball,
-            band,
-        )
-        .map(RegularSpine::Circle)
-        .map_err(|miss| Unregulated::Spine { miss, ball }),
     }
 }
 
@@ -988,10 +983,10 @@ impl BlendArm {
     ];
 }
 
-/// **The name every band's and patch's frame mint decides under**,
+/// **The decision every band's and patch's frame mint takes**,
 /// [`super::BlendDecision::CarrierFrame`]'s.
-pub(crate) fn carrier_frame() -> &'static str {
-    super::BlendDecision::CarrierFrame.predicate()
+pub(crate) const fn carrier_frame() -> super::BlendDecision {
+    super::BlendDecision::CarrierFrame
 }
 
 /// **A band's or patch's frame about an axis already decided**: `aim`
@@ -1307,7 +1302,7 @@ impl<T: Real> PlaneSphereFold<T> {
     }
 }
 
-/// **`fillet3_ball_room`'s margin on the plane–sphere arm**, in METERS:
+/// **`BlendDecision::BallRoom`'s margin on the plane–sphere arm**, in METERS:
 /// the offset sphere's SIGNED radius less the offset plane's distance
 /// from its centre, `(R ∓ r) − |h|` in [`plane_sphere_blend`]'s terms —
 /// the line × circle margin [`offset_room`] reads in a sheet, here in
@@ -1451,7 +1446,7 @@ pub enum Branch<T: Real> {
 /// **The room the offset traces leave the ball**, in METERS: whether
 /// the `radius`-offsets of two traces in the link's sheet cross, where
 /// the ball's centre lies. It is one margin for both branches —
-/// `fillet3_ball_room` reads it at a rim and `fillet3_knife_room` at a
+/// `BlendDecision::BallRoom` reads it at a rim and `BlendDecision::KnifeRoom` at a
 /// knife — positive exactly where they cross in two points, so where
 /// [`sheet_center`] has a centre to return on either branch.
 ///
@@ -1553,7 +1548,7 @@ pub fn offset_room<T: Real>(
 /// Total arithmetic in, classification at the caller: nothing is gated
 /// here, exactly as [`plane_sphere_blend`] gates nothing. Offset traces
 /// that do not cross have no centre, which the caller decides first from
-/// [`offset_room`] (`fillet3_ball_room` at a rim, `fillet3_knife_room`
+/// [`offset_room`] (`BlendDecision::BallRoom` at a rim, `BlendDecision::KnifeRoom`
 /// at a knife), so no root here is taken of a negative number on a pair
 /// those doors pass.
 ///
@@ -1694,7 +1689,7 @@ pub struct Meridian<T: Real> {
 impl<T: Decide> Meridian<T> {
     /// **The sheet through `rim` about `axis`**: its radial the part of
     /// `rim − axis.origin` off the axis, its length decided under
-    /// `fillet3_carrier_frame` ([`carrier_frame`]).
+    /// `BlendDecision::CarrierFrame` ([`carrier_frame`]).
     ///
     /// # Errors
     ///
@@ -2034,7 +2029,7 @@ impl<T: Real> Ruling<T> {
 /// turn. That length and the seam's (`f_x` off the pole) are each
 /// decided levered at the corner's `arm`
 /// ([`super::battery::corner_arm`], the ball's radius), so the pole's
-/// margin is `|det|·r`, the one `fillet3_corner_independence` decides,
+/// margin is `|det|·r`, the one `BlendDecision::CornerIndependence` decides,
 /// and the arm stays out of the directions minted
 /// ([`UnitVec3::levered`]). It makes `(axis × u_ref)·f_y > 0`, so
 /// the patch spans `u ∈ [0, θ]` with `θ < π`, bounded by the meridians

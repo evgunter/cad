@@ -392,7 +392,7 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 /// shut (`SymRules::without_the_reads`) the same columns move by less
 /// than the takes' spread, so the read is not what it costs. What it
 /// buys is the link's twelve decisions, ten of them exactly the ten
-/// rule G costs the `carrier_on_surface_1`/`_2` pair at one attempt per
+/// rule G costs the `geom_brep::CertifyRead::OnSurface1`/`_2` pair at one attempt per
 /// rung
 /// (`work/decide/rule-g-trades-sixteen-of-the-links-carrier-on-surface-2`)
 /// — so the rule-G attempt pays back what the default rule G takes.
@@ -1472,7 +1472,7 @@ pub(crate) fn first_unusable(
     let node = standing.node();
     let cause = built
         .node_error(node)
-        .map_or_else(|| standing.spoken(doc), |e| e.kind_spoken(doc));
+        .map_or_else(|| standing.spoken(doc), |e| e.kind_spoken(doc, built));
     Some((doc.spoken(node), cause))
 }
 
@@ -2337,7 +2337,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                     node,
                     unsettled: Unsettled::Failed {
                         class: err.kind.class(),
-                        cause: err.kind_spoken(doc),
+                        cause: err.kind_spoken(doc, leaf),
                     },
                 });
             }
@@ -3002,7 +3002,7 @@ mod tests {
 
     /// The control: where the in-band second-order reading IS the
     /// refusal (`sin θ = 0.3`, a defect in band too), the same cylinder
-    /// is a terminal sliver named by `tangent_second_order`.
+    /// is a terminal sliver named by `geom_brep::WedgeRead::SecondOrder`.
     #[test]
     fn an_in_band_second_order_refusal_is_a_second_order_sliver() {
         let r = sliver_radius();
@@ -3010,7 +3010,8 @@ mod tests {
         assert!(
             matches!(
                 log_read(&log),
-                Some(Undecided::Sliver("tangent_second_order"))
+                Some(Undecided::Sliver(name))
+                    if name == geom_brep::WedgeRead::SecondOrder.key()
             ),
             "the in-band second-order refusal is a sliver: {log:?}"
         );
@@ -3974,7 +3975,10 @@ mod tests {
         let last = one.0.last().expect("the extrude decided before failing");
         assert_eq!(
             (last.predicate, last.sign),
-            ("extrusion_normal_component", geom_core::Sign::Zero),
+            (
+                sweep::ExtrusionRead::NormalComponent.key(),
+                geom_core::Sign::Zero
+            ),
             "the record ends at the decision the failure followed: {:?}",
             one.0
         );
@@ -3987,10 +3991,10 @@ mod tests {
     /// rule off so no identity certifies it. Four leaves certify none,
     /// so each refuses on the budget and the mass budget follows, priced
     /// and conservative. The decision count includes the session box's
-    /// ask of each certified edge (`session_box_reach`), 35 of the 517
+    /// ask of each certified edge (`geom_brep::SessionBoxRead::Reach`), 35 of the 517
     /// (447 before certification asked it), and after it the ask of the
     /// length each such edge's line carrier stores against the rounding
-    /// reach (`session_box_stored_reach`), 35 more. Pins the
+    /// reach (`geom_brep::SessionBoxRead::StoredReach`), 35 more. Pins the
     /// report's text ([`ParamBoxVerdict::render`] and the
     /// [`crate::report::MassBudget::render`] under it), so a break or a
     /// word moved is red here.

@@ -27,6 +27,14 @@ use geom::Curve3;
 use geom::Surface;
 use geom_core::{Point3, Real, UnitVec3, Vec3};
 
+geom_core::decisions! {
+    /// What bounds a tangent certificate's drift.
+    pub enum TangentRead {
+        /// The two surfaces are coaxial, so the drift is zero.
+        DriftCoaxial,
+    }
+}
+
 /// The per-sample jet data of a candidate tangency between `s1` and
 /// `s2` at `p`, along locus tangent `tangent`.
 #[derive(Clone, Copy, Debug)]
@@ -141,14 +149,10 @@ pub struct TangentSpanBounds<T: Real> {
     pub off_axis: [Option<(geom::SurfaceKind, T)>; 2],
 }
 
-/// The name the coaxiality defect behind a tangent certificate's drift
-/// is decided under ([`TangentSpanBounds::argued_drift`]).
-pub const TANGENT_DRIFT_COAXIAL: &str = "tangent_drift_coaxial";
-
 impl<T: geom_core::Decide> TangentSpanBounds<T> {
     /// [`Self::kappa_drift`] where it has a soundness argument: every
     /// torus or cone operand coaxial with the carrier, its `dev` decided
-    /// zero at `band` ([`TANGENT_DRIFT_COAXIAL`]). Otherwise the operand
+    /// zero at `band` (`TangentRead::DriftCoaxial`). Otherwise the operand
     /// whose drift is unargued, its defect decided past the band or in
     /// it: neither is a reading of the input, only of where the drift
     /// bound has an argument.
@@ -159,7 +163,7 @@ impl<T: geom_core::Decide> TangentSpanBounds<T> {
     pub fn argued_drift(&self, band: geom_core::Band) -> Result<T, geom::SurfaceKind> {
         for (kind, dev) in self.off_axis.into_iter().flatten() {
             match crate::dihedral::decide_reported(
-                TANGENT_DRIFT_COAXIAL,
+                TangentRead::DriftCoaxial,
                 geom_core::Margin::of(dev),
                 band,
             ) {

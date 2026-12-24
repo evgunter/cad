@@ -4,6 +4,8 @@ kind: issue
 title: An evaluation that refuses every node up front reports EvalOutcome::Completed
 status: open
 opened: 2026-10-26
+priority: P3
+cost: M
 ---
 
 

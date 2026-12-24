@@ -722,7 +722,7 @@ impl crate::spoken::Say for NamingError {
             Self::Duplicate { name } => say!(
                 f,
                 format_args!("{EMISSION_FRAMING}: "),
-                by.name(name),
+                by.here().name(name),
                 format_args!(
                     " (role path {}) was minted twice — names alias silently only over the \
                      kernel's dead body",
@@ -734,7 +734,7 @@ impl crate::spoken::Say for NamingError {
             Self::EntityNamed { name, held } if name == held => say!(
                 f,
                 format_args!("{EMISSION_FRAMING}: "),
-                by.name(name),
+                by.here().name(name),
                 format_args!(
                     " was offered the same {} twice — a name's \
                  candidates are distinct entities",
@@ -744,14 +744,14 @@ impl crate::spoken::Say for NamingError {
             Self::EntityNamed { name, held } => say!(
                 f,
                 format_args!("{EMISSION_FRAMING}: "),
-                by.name(name),
+                by.here().name(name),
                 sentence!(
                     format_args!(
                         " was seated on {} {} that ",
                         name.kind.article(),
                         name.kind.noun()
                     ),
-                    by.name(held),
+                    by.here().name(held),
                     " already names — an \
                  entity holds one name"
                 )
@@ -759,7 +759,7 @@ impl crate::spoken::Say for NamingError {
             Self::KindMismatch { name, found } => say!(
                 f,
                 format_args!("{EMISSION_FRAMING}: "),
-                by.name(name),
+                by.here().name(name),
                 format_args!(
                     " names {} {} and was seated on {} {} — a \
                  name denotes only entities of its own kind",
@@ -772,7 +772,7 @@ impl crate::spoken::Say for NamingError {
             Self::ShortTie { name, candidates } => say!(
                 f,
                 format_args!("{EMISSION_FRAMING}: "),
-                by.name(name),
+                by.here().name(name),
                 format_args!(
                     " was offered as a tie of {} and refused — a tie names \
                  two or more entities",
@@ -827,7 +827,7 @@ impl crate::spoken::Say for NamingError {
                 say!(
                     f,
                     format_args!("{UNRULED_FRAMING}: union name "),
-                    by.name(name),
+                    by.here().name(name),
                     format_args!(" {shape}")
                 )
             }
@@ -880,7 +880,7 @@ impl crate::spoken::Say for NamingError {
                 crate::Sentence::joined(
                     candidates
                         .iter()
-                        .map(|name| crate::sentence!(by.name(name))),
+                        .map(|name| crate::sentence!(by.here().name(name))),
                     "; "
                 ),
                 "), and no rule chooses which one names it"
@@ -918,7 +918,7 @@ impl crate::spoken::Say for NamingError {
                 format_args!("{UNRULED_FRAMING}: member "),
                 by.read(*member),
                 "'s edge (",
-                by.name(edge),
+                by.here().name(edge),
                 ") is read where one edge is needed, \
                  to place a vertex on it or read its faces, but the member ties that name to \
                  several edges"
@@ -1007,6 +1007,11 @@ impl Category {
 }
 
 impl NamingError {
+    /// An undecided read of the naming layer's, as its refusal.
+    pub(crate) fn escalated(e: geom_core::decision::Escalation<crate::names::NameRead>) -> Self {
+        Self::Escalated { source: e.erased() }
+    }
+
     /// **The one place a variant's category is written down**, and it is
     /// a match, so a variant added without choosing one does not
     /// compile. `None` is a variant that speaks its own sentence and
@@ -2198,7 +2203,7 @@ mod display_tests {
             (
                 NamingError::Escalated {
                     source: Indeterminate {
-                        predicate: Some(crate::names::discriminate::ON_MEMBER_EDGE),
+                        predicate: Some(crate::names::NameRead::OnMemberEdge.key()),
                         ..escalation()
                     },
                 },

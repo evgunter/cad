@@ -788,9 +788,10 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
 }
 
 /// **`slots()` is `expr()`'s domain, for every node kind, it lists no
-/// slot twice, and each slot reads an expression of the dimension its
-/// address fixes.** A slot listed twice is two rows that `expr` answers
-/// from the first of.
+/// slot twice, and each slot reads an expression of its own dimension**:
+/// the one its address fixes, or, at a value claim's bound, the one of
+/// the value it bounds. A slot listed twice is two rows that `expr`
+/// answers from the first of.
 ///
 /// `profile_nodes_enumerate_program_slots` pins the same thing for one
 /// kind. This row is the whole vocabulary, welded by `NODE_KIND` so a
@@ -813,10 +814,18 @@ fn every_node_kinds_slots_are_all_readable() {
                     slot.label()
                 )
             };
+            // A bound's address fixes none: its claim does (E10).
+            let expected = match (slot, node) {
+                (
+                    SlotId::Bound,
+                    editor_core::Node::Assertion(editor_core::Claim::Value { value, .. }),
+                ) => Some(value.dim()),
+                _ => slot.dimension(),
+            };
             assert_eq!(
                 Some(expr.dim()),
-                slot.dimension(),
-                "{node:?}'s {} carries another dimension than the address fixes",
+                expected,
+                "{node:?}'s {} carries another dimension than its address or its claim fixes",
                 slot.label()
             );
         }

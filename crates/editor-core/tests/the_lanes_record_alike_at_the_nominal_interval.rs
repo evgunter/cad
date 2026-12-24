@@ -37,9 +37,9 @@ use crate::corpus::{self, CorpusDoc};
 /// alone.
 const CAVITY: &str = "work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md";
 
-/// The row that holds the narrow phase's axis set read by a key that
-/// rounding moves.
-const AXIS_KEY: &str = "work/boxes/the-narrow-phases-axis-key-drops-duplicate-normals-by-exact-bracket-so-the-lanes-read-different-axis-sets.md";
+/// The row that holds the rows a re-chart drops at the symbolic scalar
+/// alone.
+const RECHART_ROWS: &str = "work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them.md";
 
 /// The first difference a witness records, as `(the f64 lane's entry,
 /// the box lane's)`, and the row that holds its cause.
@@ -174,16 +174,16 @@ witnesses! {
     reshaped_rod: corpus::reshaped_rod::document() => None;
     pin_in_bore: corpus::pin_in_bore::document() => None;
     axis_projection: corpus::axis_projection::document() => Some((
-        "bool_pair_axis:Positive:Choice", "bool_pair_gap:Negative:Choice", AXIS_KEY,
+        "geom_brep::ChartIncidence::Cylinder:Zero:Choice", "geom_brep::WedgeRead::Arm:Positive:Choice", RECHART_ROWS,
     ));
     blocks_on_one_floor: corpus::blocks_on_one_floor::document() => None;
     path_sweeps: corpus::path_sweeps::document() => None;
     revolves_on_one_axis: corpus::revolves_on_one_axis::document() => None;
     cup: corpus::cup::document() => Some((
-        "offset_chart_motion:Zero:Choice", "session_box_reach:Positive:Choice", CAVITY,
+        "topo::OffsetRestateRead::ChartMotion:Zero:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
     ));
     vessel: corpus::vessel::document() => Some((
-        "props_sphere_circle_on:Zero:Choice", "session_box_reach:Positive:Choice", CAVITY,
+        "geom_brep::SphereFaceRead::CircleOn:Zero:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
     ));
 }
 

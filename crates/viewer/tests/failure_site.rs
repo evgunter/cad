@@ -86,7 +86,8 @@ fn patches(index: &PickIndex, node: RecipeNodeId) -> BTreeSet<u32> {
 /// `session`'s landed run's site mark, over its index.
 fn site(session: &DocSession, index: &PickIndex) -> viewer::marks::SiteMark {
     let (doc, run) = session.landed_pair().expect("landed");
-    viewer::marks::site(index, doc, run, &session.display_view())
+    let broken = session.broken_sites(&session.requirement_rows());
+    viewer::marks::site(index, doc, run, &broken, &session.display_view())
 }
 
 /// **A pair's site lights its operand's faces on that operand's
@@ -336,10 +337,15 @@ fn a_site_entry_nothing_lights_is_said_with_why() {
         &pncad::document::EvalOptions::default(),
         tol,
     );
-    let lines: Vec<String> = viewer::nodes::site_lines(&doc, &evaluation, &kind)
-        .iter()
-        .map(ToString::to_string)
-        .collect();
+    let lines: Vec<String> = viewer::nodes::site_lines(
+        &doc,
+        &evaluation,
+        pncad::document::RecipeNodeId::new(0, 1),
+        &kind,
+    )
+    .iter()
+    .map(ToString::to_string)
+    .collect();
     assert_eq!(lines.len(), 3, "every entry is said: {lines:?}");
     for (line, words) in lines.iter().zip([
         ["vertex the operation made", ", on "],

@@ -153,7 +153,7 @@ fn mirrored<T: Scalar>(b: &AtRestBody<T>) -> Body<T> {
         tol(),
     )
     .unwrap();
-    topo::test_support::completed(topo::mirror_body(b, &across).unwrap(), tol())
+    topo::test_support::completed(topo::mirror_body(b, &across, tol()).unwrap(), tol())
         .expect("the mirror image's rows complete")
 }
 

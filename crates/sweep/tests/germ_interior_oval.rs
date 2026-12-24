@@ -178,13 +178,8 @@ fn top_box() -> AtRestBody<f64> {
     )
 }
 
-fn volume(b: &Body<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the volume integrates",
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), Tol::witness()),
-        Tol::witness(),
-    )
-    .volume
+fn volume(b: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("the volume integrates", b, Tol::witness()).volume
 }
 
 fn close(got: f64, want: f64, what: &str) {

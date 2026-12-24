@@ -22,7 +22,8 @@
 //! turn may move each stored point by its own rounding.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Affine3, Bounds, Decide, Interval, Point2, Point3, Real, Tol, Vec3, lift::Stated};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Affine3, Decide, Interval, Point2, Point3, Real, Tol, Vec3, lift::Stated};
 use test_utils::vacuity::Exposure;
 use topo::splitting::split;
 
@@ -60,6 +61,11 @@ const POSES: [(f64, f64, f64, [f64; 3], f64); 8] = [
     (1e-3, 0.4, 0.3, [1.0, 0.0, 0.0], 2.2),
 ];
 
+/// The `ψ` of the pose whose turn reads its wall's pcurve in band at the
+/// least ε (`2.87e-12` off its edge), and the margin range that refusal is
+/// pinned in: undecided, so neither a valid body nor a wrong one.
+const TURNED_IN_BAND: (f64, (f64, f64)) = (1e-4, (2.7e-12, 3.0e-12));
+
 #[test]
 fn a_turned_sliver_validates_and_measures_its_own_volume() {
     let tol = Tol::witness();
@@ -93,11 +99,28 @@ fn a_turned_sliver_validates_and_measures_its_own_volume() {
         let axis = Vec3::new(x, y, z);
         let turn =
             Affine3::rotation_about_axis(Point3::new(0.3, -0.2, 0.5), axis / axis.norm(), angle);
-        let turned = topo::test_support::finished(
-            "turned",
-            topo::transform_rigid(&sliver, &geom_core::test_support::rigid(&turn, tol)).unwrap(),
-            tol,
-        );
+        let turned =
+            topo::transform_rigid(&sliver, &geom_core::test_support::rigid(&turn, tol)).unwrap();
+        let turned = match topo::finish(topo::Built::of(turned), tol) {
+            Ok(turned) => turned,
+            Err(refused) => {
+                let undecided = matches!(
+                    refused.as_slice(),
+                    [topo::ValidationError::Pcurve { finding }]
+                        if crate::common::frame_cost::pcurve_escalates(
+                            finding,
+                            geom_brep::EnvelopeRead::Envelope.key(),
+                            TURNED_IN_BAND.1,
+                        )
+                );
+                assert!(
+                    tol.eps() == test_utils::least_eps() && psi == TURNED_IN_BAND.0 && undecided,
+                    "{pose}: the turned sliver is finished: {refused:?}"
+                );
+                seen.note("turned in band at the least ε");
+                continue;
+            }
+        };
         assert_eq!(
             topo::validate_geometric(&turned, tol),
             Ok(()),

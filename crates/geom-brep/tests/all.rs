@@ -80,6 +80,8 @@ mod a_touch_identity_is_zero_only_where_every_member_is_on_both_operands;
 mod an_iso_family_reads_the_edges_span;
 #[path = "an_iso_image_holds_its_line.rs"]
 mod an_iso_image_holds_its_line;
+#[path = "an_r3_edge_ends_at_a_node_only_within_eps.rs"]
+mod an_r3_edge_ends_at_a_node_only_within_eps;
 #[path = "analytic_rung3_certificate.rs"]
 mod analytic_rung3_certificate;
 #[path = "approx_surface.rs"]
@@ -284,8 +286,6 @@ mod periodic_chart_closure;
 mod r1_pxn_probes;
 #[path = "r2_cert3_e2e.rs"]
 mod r2_cert3_e2e;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "review_4553_pxn_probes.rs"]
 mod review_4553_pxn_probes;
 #[path = "review_6092_delta_probes.rs"]
@@ -421,5 +421,7 @@ mod torus_chart_guards;
 mod torus_doors_ssi;
 #[path = "torus_gap.rs"]
 mod torus_gap;
+#[path = "torus_gap_near_tangent.rs"]
+mod torus_gap_near_tangent;
 #[path = "torus_meridian_radial.rs"]
 mod torus_meridian_radial;

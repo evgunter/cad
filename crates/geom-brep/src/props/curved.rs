@@ -42,6 +42,215 @@ use crate::pcurve_cache::{BranchMiss, IsoFamily, Period, Ruling, ruling_miss};
 use geom_core::NonzeroSign;
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 
+geom_core::decisions! {
+    /// What a torus face's closed form reads of its boundary.
+    pub enum TorusFaceRead {
+        /// Two pieces of one split edge abut.
+        PiecesMeet,
+        /// How many turns a rim's tube angle is from the loop's
+        /// running one.
+        LiftTurns,
+        /// A junction is at an apex of a spindle's sheet.
+        SheetApexJunction,
+        /// Which way a loop turns as it passes an apex.
+        SheetApexTurn,
+    }
+}
+
+geom_core::decisions! {
+    /// What a sphere face's closed form reads of its boundary.
+    pub enum SphereFaceRead {
+        /// The outer loop holds an area.
+        LoopArea,
+        /// A hole holds an area.
+        HoleArea,
+        /// A circle's axis passes through the sphere's centre.
+        CircleOn,
+        /// A circle lies at the sphere's radius.
+        CircleFit,
+        /// An arc's span runs forward.
+        ArcSpanForward,
+        /// An arc's span is at most a turn.
+        ArcSpanWinding,
+        /// Two arcs of a loop meet.
+        LoopClosed,
+        /// One of a junction's two arcs reaches past the other's
+        /// ends.
+        LoopCuspReach,
+        /// A junction's two arcs part beyond the vertex they share.
+        LoopCusp,
+        /// A junction does not turn straight back.
+        LoopTurn,
+        /// The side whose area the face claims.
+        FaceArea,
+        /// A region's cover count is one a tiled region can have.
+        RegionCoverUntiled,
+        /// How many times a region's members cover the sphere.
+        RegionCover,
+        /// A point stands off an arc's circle.
+        PoleCircle,
+        /// A point stands off an arc's axis, so its foot on the
+        /// circle is one.
+        PoleOffAxis,
+        /// A point's foot on an arc's circle lies in the arc.
+        PoleOnArc,
+        /// The side of a loop a pole lies on.
+        PoleWinding,
+        /// A pole's turning about a loop is past a half turn.
+        PoleTurning,
+        /// An arc is a whole circle.
+        PoleArcFull,
+    }
+}
+
+geom_core::decisions! {
+    /// What a cone face's closed form reads of its boundary.
+    pub enum ConeFaceRead {
+        /// The apex lies inside a generator's span.
+        Apex,
+        /// A loop through the apex sweeps some azimuth.
+        ApexLoopNet,
+        /// A loop through the apex sweeps at most a turn.
+        ApexLoopSweep,
+        /// The side the loops' area encodes.
+        AreaSide,
+        /// Which nappe the boundary lies on.
+        Nappe,
+        /// A circle's plane is square to the axis.
+        CircleTilt,
+        /// A circle's centre is on the axis.
+        CircleOffAxis,
+        /// An ellipse arc keeps to one nappe.
+        EllipseNappe,
+        /// An ellipse arc lies on the cone over its whole span.
+        EllipseOnCone,
+        /// An ellipse arc's span runs forward.
+        EllipseSpanForward,
+        /// An ellipse arc's span is at most a turn.
+        EllipseSpanWinding,
+        /// An ellipse arc's two bounds decide its turn apart.
+        EllipseSpanWindingStraddle,
+        /// Which way the loops that bound a ringed face wind.
+        OuterSide,
+        /// The apex's vertices of a pinched loop are one point.
+        ApexVertices,
+        /// A vertex of one lobe stands clear of the others'.
+        ApexLobeVertex,
+        /// Two lobes at the apex lie apart.
+        ApexLobes,
+        /// The side a lobe's area encodes.
+        ApexLobeSide,
+        /// A loop passes no vertex twice.
+        LoopVertex,
+        /// Two passes of a vertex are the two sides of a cut.
+        LoopVertexSheet,
+        /// A ring stands clear of the apex.
+        RingOffApex,
+        /// A loop's vertex stands clear of the apex.
+        LoopOffApex,
+        /// An arc runs with or against the azimuth.
+        ArcSense,
+        /// The side of its half turn an arc's azimuth lies on.
+        ArcTurn,
+        /// A boundary of rims alone has an extent, or its apex is its
+        /// other end.
+        RimOnlyExtent,
+        /// A rim closes about the apex.
+        RimOnlyClosed,
+        /// Two pieces of a rim meet.
+        RimOnlyJoin,
+    }
+}
+
+geom_core::decisions! {
+    /// Whether a circle on a cylinder's boundary is a rim of it.
+    pub enum CylinderFaceRead {
+        /// The circle's plane is square to the axis.
+        CircleTilt,
+        /// The circle's centre is on the axis.
+        CircleOffAxis,
+    }
+}
+
+geom_core::decisions! {
+    /// What a closed form reads of a meridian: a ruling, or a circle
+    /// whose plane holds the surface's axis.
+    pub enum MeridianRead {
+        /// A line is a generator of the cone, before its apex is
+        /// looked for.
+        Apex,
+        /// A meridian's span has no pole inside it.
+        Pole,
+        /// A line lies on the surface over its span.
+        OnSurface,
+        /// A line on a cylinder is a ruling.
+        Axial,
+        /// A line on a cone is a generator.
+        Generator,
+        /// The meridian's span runs forward.
+        SpanForward,
+        /// The meridian's span is at most a turn.
+        SpanWinding,
+        /// A circle on a sphere is a great circle.
+        Great,
+        /// A circle on a torus is a circle of its tube.
+        Fit,
+        /// A tube circle's plane holds the torus's axis.
+        Plane,
+        /// Two pieces of one meridian abut.
+        PiecesMeet,
+        /// The rejoined pieces' span runs forward.
+        PiecesForward,
+        /// The rejoined pieces' span is at most a turn.
+        PiecesWinding,
+        /// The torus's axis has a length to be read as a direction.
+        TorusAxis,
+        /// The tube's centre stands off the torus's axis.
+        Radial,
+        /// The meridian runs with or against the tube angle.
+        Orient,
+    }
+}
+
+geom_core::decisions! {
+    /// What a closed form reads of a rim: a circle about the surface's
+    /// axis.
+    pub enum RimRead {
+        /// The circle's axis is parallel to the surface's.
+        AxisParallel,
+        /// The circle's centre is on the surface's axis.
+        CenterOnAxis,
+        /// The rim sits at one of the face's two extreme levels.
+        Level,
+        /// The side of the rim the face lies on.
+        Side,
+        /// A circle square to no ruling lies on the cylinder, at four
+        /// of its points.
+        Fit,
+        /// The rim's span runs forward.
+        SpanForward,
+        /// The rim's span is at most a turn.
+        SpanWinding,
+    }
+}
+
+geom_core::decisions! {
+    /// What every curved face's closed form reads of its boundary.
+    pub enum FaceRead {
+        /// An edge lies on its face's surface, at its farthest over
+        /// nine points.
+        CarrierOnSurface,
+        /// A circle is a rim or a meridian.
+        CircleAxisClass,
+        /// The face has an extent.
+        Extent,
+        /// The side the loops' area on the chart encodes.
+        AreaSide,
+        /// Which way a hole winds.
+        RingWinding,
+    }
+}
+
 /// The flux and area of a curved face from its **outer** loop:
 /// [`curved_face_loops`] over that one loop. `band` is the run's
 /// linear band, built once at operation entry.
@@ -143,10 +352,10 @@ pub fn boundary_material_sign<T: Decide>(
 ///
 /// - **cylinder** and **torus**: the sign of the chart Green form's
 ///   area ([`cylinder_chart`], [`torus_chart`]), every loop included,
-///   metered as a mean width (`props_chart_area_side`);
+///   metered as a mean width (`FaceRead::AreaSide`);
 /// - **cone**: the sign of its area against the chart normal, from the
 ///   axial vector area its flux reads ([`cone_material_sign`],
-///   `props_cone_area_side`);
+///   `ConeFaceRead::AreaSide`);
 /// - **sphere**: [`sphere_loop_side`] — the sign of the Gauss–Bonnet
 ///   area for a face with holes, the pole-free side of the loop for a
 ///   one-loop face.
@@ -261,7 +470,7 @@ pub fn boundary_material_sign_holding<T: Decide>(
 
 /// **The iso-rectangle SHAPE door** — *is this curved face's domain an
 /// iso-parameter rectangle?* — answered by the S58 single-home
-/// predicate (`require_rims_at_extremes`, decided as `props_rim_level`)
+/// predicate (`require_rims_at_extremes`, decided as `RimRead::Level`)
 /// and its sense-free companion (`unanimous_rim_side`: the rims all
 /// encode one material side), on top of the same per-kind boundary
 /// classification the flux lane and [`boundary_material_sign`] parse
@@ -282,8 +491,8 @@ pub fn boundary_material_sign_holding<T: Decide>(
 /// surface) or a meridian carrier (an axial line, a generator through
 /// the apex, a great circle through the poles, a minor circle in an
 /// axial plane) — a carrier that is neither refuses there, on every
-/// kind (an oblique sphere section on `props_rim_axis_parallel`, a
-/// torus Villarceau circle on `props_rim_fit`) — and the predicate
+/// kind (an oblique sphere section on `RimRead::AxisParallel`, a
+/// torus Villarceau circle on `RimRead::Fit`) — and the predicate
 /// then requires
 /// every rim to sit at one of the face's two extreme levels: the
 /// cylinder's, cone's and sphere's from `min_max` over every level the
@@ -291,10 +500,10 @@ pub fn boundary_material_sign_holding<T: Decide>(
 /// pole extremes folded in), the torus's from its anchor meridian's
 /// stored span. One home and one band: the margins are `RimArms`-
 /// levered through the same named decides as the flux lane
-/// (`props_circle_axis_class`, `props_rim_fit`,
+/// (`FaceRead::CircleAxisClass`, `RimRead::Fit`,
 /// `props_cylinder_circle_*` and `props_cone_circle_*`,
-/// `props_rim_axis_parallel`, `props_rim_center_on_axis`, the
-/// `props_meridian_*` decides, `props_rim_level`), so a
+/// `RimRead::AxisParallel`, `RimRead::CenterOnAxis`, the
+/// `props_meridian_*` decides, `RimRead::Level`), so a
 /// `NotIsoRectangle` from here carries the `what` the flux lane would
 /// report for the same face.
 ///
@@ -319,15 +528,15 @@ pub fn boundary_material_sign_holding<T: Decide>(
 /// derives its extremes from spans certification bounded per edge:
 /// the linear kinds' are `min_max` over endpoint levels, the sphere's
 /// fold each arc's pole extremes in (after re-deciding the arc's span
-/// against those bounds, `props_meridian_span_forward` and
-/// `props_meridian_span_winding`, inside the pole helper), and the
+/// against those bounds, `MeridianRead::SpanForward` and
+/// `MeridianRead::SpanWinding`, inside the pole helper), and the
 /// torus's is its anchor meridian's whole stored span — the pieces of a split edge folded
 /// into that meridian first, under the same per-edge invariants
 /// re-decided on the span the fold reconstructs
 /// ([`fold_torus_meridians`]). What no derivation sees is a meridian
 /// an importer states as several edges on one curve entity: those
 /// carry no split lineage, stay several meridians, and the torus
-/// refuses the far rim by `props_rim_level`.
+/// refuses the far rim by `RimRead::Level`.
 ///
 /// **A rimless sphere band is a chart rectangle and PASSES.** A lune
 /// between two meridians is `[u0, u1] × [−π/2, π/2]` whatever
@@ -706,7 +915,7 @@ impl<T: Real> RoundChart<T> {
 
 /// `class` for an edge within band of its surface, by its greatest
 /// distance from it (`distance`) over nine points of its span
-/// (`props_carrier_on_surface`): a decided miss is
+/// (`FaceRead::CarrierOnSurface`): a decided miss is
 /// [`PropsError::OffSurface`]; an edge the band cannot tell from the
 /// surface escalates. Nine points are a lower bound on the distance, so
 /// a miss is sound and a reading of zero is the kind's class. A sample
@@ -730,7 +939,7 @@ fn off_surface_or<T: Decide>(
         t = t + step;
     }
     match require_zero(
-        "props_carrier_on_surface",
+        FaceRead::CarrierOnSurface,
         Margin::of(miss),
         band,
         Premise::OnSurface,
@@ -805,7 +1014,7 @@ fn off_surface_or<T: Decide>(
 ///   circle however far the span runs. There is no branch to leave, so
 ///   this arm decides nothing rather than deciding `Ok` at a band.
 /// * **cone — the apex.** A generator's stored span may contain the
-///   apex; `props_cone_apex` is the signed distance from the apex's
+///   apex; `ConeFaceRead::Apex` is the signed distance from the apex's
 ///   line parameter to the nearer span end, metered at the line's
 ///   speed. Rims are coaxial circles,
 ///   immune as the cylinder's are.
@@ -815,7 +1024,7 @@ fn off_surface_or<T: Decide>(
 ///   and the pole-membership arithmetic is a MERIDIAN's (it reads the
 ///   great circle's own parameterization), so running it on a rim
 ///   would refuse an equatorial full circle for nothing. The
-///   rim/meridian split is `props_circle_axis_class`, the parse's own
+///   rim/meridian split is `FaceRead::CircleAxisClass`, the parse's own
 ///   name and the parse's own margin.
 /// * **torus — immune.** Rims are major circles at constant `v`;
 ///   meridians are minor circles in an axial plane, and on a ring torus
@@ -836,8 +1045,8 @@ fn off_surface_or<T: Decide>(
 /// answer here is not meaningful; a reader asks them in order.
 ///
 /// Each arm nonetheless repeats the one parse classification it
-/// cannot do without — `props_circle_axis_class` on the sphere,
-/// `props_meridian_apex` on the cone — because it must know WHICH
+/// cannot do without — `FaceRead::CircleAxisClass` on the sphere,
+/// `MeridianRead::Apex` on the cone — because it must know WHICH
 /// edges the per-kind question is about, and a public door may not
 /// rest on a caller having run another one. The sphere's span bounds
 /// are not repeated by this door at all: [`sphere_meridian_pole_margins`]
@@ -853,8 +1062,8 @@ fn off_surface_or<T: Decide>(
 /// branch boundary its span crosses (valid input, unbuilt lane — D2
 /// addendum row 2: the recourse is to state the side as two edges
 /// meeting at the singularity, which every consumer reads);
-/// [`PropsError::SpanUncertified`] naming `props_meridian_span_forward`
-/// or `props_meridian_span_winding` for a sphere meridian span outside
+/// [`PropsError::SpanUncertified`] naming `MeridianRead::SpanForward`
+/// or `MeridianRead::SpanWinding` for a sphere meridian span outside
 /// certification's per-edge bounds `0 < Δt ≤ τ` (decided inside the
 /// pole helper, so both doors answer one name);
 /// [`PropsError::NotIsoRectangle`] on a plane; [`PropsError::Escalated`] when the rim/meridian
@@ -895,7 +1104,7 @@ pub fn require_one_chart_branch<T: Decide>(
                 // answered `NotOneChartBranch` on a line the shape
                 // door refuses.
                 if classify_as(
-                    "props_meridian_apex",
+                    MeridianRead::Apex,
                     cone_generator_miss(apex, dir, e),
                     band,
                     PropsCheck::Exact,
@@ -910,7 +1119,7 @@ pub fn require_one_chart_branch<T: Decide>(
                 let t_apex = line.param(apex);
                 let m = (t_apex - e.t0).min(e.t1 - t_apex);
                 match classify_as(
-                    "props_cone_apex",
+                    ConeFaceRead::Apex,
                     Margin::metered(m, InfSpeed::new(dir.get().norm())),
                     band,
                     PropsCheck::Inventory,
@@ -948,7 +1157,7 @@ pub fn require_one_chart_branch<T: Decide>(
                 // Meridians only (see the fn docs): the parse's own
                 // rim/meridian split, on the parse's own margin.
                 if classify_as(
-                    "props_circle_axis_class",
+                    FaceRead::CircleAxisClass,
                     Margin::levered(
                         n_c.dot(axis),
                         crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
@@ -967,7 +1176,7 @@ pub fn require_one_chart_branch<T: Decide>(
                     sphere_meridian_pole_margins(e, center, radius.get(), axis, n_c, band)?
                 {
                     match classify_as(
-                        "props_meridian_pole",
+                        MeridianRead::Pole,
                         Margin::levered(m, crate::uniform_curvature_arm(surface)),
                         band,
                         PropsCheck::Inventory,
@@ -1114,13 +1323,16 @@ fn rim_dir(s: NonzeroSign, forward: bool) -> NonzeroSign {
 /// because it is about the REFUSAL and not the decision — and because
 /// `tools/k-lint`'s `predicate_roster` reads a mint's margin as the
 /// funnel call's second argument, deliberately by spelling.
-fn classify_as<T: Decide>(
-    name: &'static str,
+fn classify_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<T>,
     band: Band,
     check: PropsCheck,
 ) -> Result<Sign, PropsError> {
-    decide(name, margin, band).map_err(|cause| PropsError::Escalated { cause, check })
+    decide(name, margin, band).map_err(|cause| PropsError::Escalated {
+        cause: N::erase(cause),
+        check,
+    })
 }
 
 /// **Which premise a consistency residual checks** — the split
@@ -1158,21 +1370,21 @@ impl Premise {
 
 /// Require a consistency residual of `premise` to be coincident with
 /// zero.
-fn require_zero<T: Decide>(
-    name: &'static str,
+fn require_zero<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<T>,
     band: Band,
     premise: Premise,
 ) -> Result<(), PropsError> {
     match classify_as(name, margin, band, premise.check())? {
         Sign::Zero => Ok(()),
-        Sign::Positive | Sign::Negative => Err(premise.refusal(name)),
+        Sign::Positive | Sign::Negative => Err(premise.refusal(name.predicate())),
     }
 }
 
 /// Require a definitely-positive extent (degenerate ⇒ typed error).
 fn require_extent<T: Decide>(margin: Margin<T>, band: Band) -> Result<(), PropsError> {
-    match classify_as("props_face_extent", margin, band, PropsCheck::Extent)? {
+    match classify_as(FaceRead::Extent, margin, band, PropsCheck::Extent)? {
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(PropsError::DegenerateFace),
     }
@@ -1183,9 +1395,9 @@ fn require_extent<T: Decide>(margin: Margin<T>, band: Band) -> Result<(), PropsE
 /// axis origin:
 ///
 /// - carrier axis **parallel** to the surface axis
-///   (`props_rim_axis_parallel`): `‖n_c × â‖·r_c`, the tilt levered over
+///   (`RimRead::AxisParallel`): `‖n_c × â‖·r_c`, the tilt levered over
 ///   the rim circle (`rim`);
-/// - rim centre **on the axis line** (`props_rim_center_on_axis`):
+/// - rim centre **on the axis line** (`RimRead::CenterOnAxis`):
 ///   its distance across the axis ([`across_axis`]).
 ///
 /// These are the circle's deviation from the iso rim, not its distance
@@ -1201,13 +1413,13 @@ fn require_rim_incidence<T: Decide>(
     band: Band,
 ) -> Result<(), PropsError> {
     require_zero(
-        "props_rim_axis_parallel",
+        RimRead::AxisParallel,
         Margin::levered(n_c.cross(axis).norm(), rim),
         band,
         Premise::Inventory,
     )?;
     require_zero(
-        "props_rim_center_on_axis",
+        RimRead::CenterOnAxis,
         Margin::of(across_axis(w, axis)),
         band,
         Premise::Inventory,
@@ -1446,7 +1658,7 @@ impl<T> RimArms<T, Lever<T>> {
 /// **Whether a rim level is one of the face's two extremes**, for
 /// [`require_rims_at_extremes`]: the gap to the NEARER extreme
 /// ([`RimLevel::gap`]), metered per kind ([`RimLevel::meter`]) and
-/// decided as `props_rim_level`, so a rim sitting exactly on one extreme
+/// decided as `RimRead::Level`, so a rim sitting exactly on one extreme
 /// is not made to escalate by the other. A [`UnitLevel`] gap is the
 /// direction chord at [`RimArms::level`] (the sphere's `R`, the torus's
 /// `minor`), which on both kinds is the distance a point moves.
@@ -1457,7 +1669,7 @@ fn level_coincides_as<T: Decide, L: RimLevel<T>>(
     band: Band,
 ) -> Result<bool, PropsError> {
     let margin = L::meter(level.gap(lo).min(level.gap(hi)), arms);
-    Ok(classify_as("props_rim_level", margin, band, PropsCheck::Inventory)? == Sign::Zero)
+    Ok(classify_as(RimRead::Level, margin, band, PropsCheck::Inventory)? == Sign::Zero)
 }
 
 /// **The iso-rectangle predicate**: every rim sits at one of the
@@ -1524,7 +1736,7 @@ fn level_coincides_as<T: Decide, L: RimLevel<T>>(
 /// disagreement with that endpoint, a real quantity this predicate
 /// decides. That case is subsumed upstream: a rim wobbled a nanometre
 /// off the vertex its meridian starts at is already refused by
-/// `certify`'s `carrier_endpoint_start`, a length residual at the
+/// `certify`'s `CertifyRead::EndpointStart`, a length residual at the
 /// same band.
 fn require_rims_at_extremes<T: Decide, L: RimLevel<T>>(
     rims: &[Rim<T, L>],
@@ -1535,7 +1747,7 @@ fn require_rims_at_extremes<T: Decide, L: RimLevel<T>>(
     for rim in rims {
         if !level_coincides_as(rim.level, ends, arms, band)? {
             return Err(PropsError::NotIsoRectangle {
-                what: "props_rim_level",
+                what: RimRead::Level.key(),
             });
         }
     }
@@ -1576,11 +1788,11 @@ struct LinearBoundary<T: Real, L: RimLevel<T>> {
 /// nothing about which rim a loop walk hands over first reaches it.
 ///
 /// Returns the **discrete** sign, definite by construction: a definite
-/// `props_rim_side` outcome × the rim's definite traversal direction.
+/// `RimRead::Side` outcome × the rim's definite traversal direction.
 ///
 /// **Not a door.** It carries no premise of its own; its one home is
 /// [`unanimous_rim_side`], which reads every rim under
-/// `props_rim_level`.
+/// `RimRead::Level`.
 fn rim_side<T: Decide, L: RimLevel<T>>(
     rim: &Rim<T, L>,
     lo: T,
@@ -1590,7 +1802,7 @@ fn rim_side<T: Decide, L: RimLevel<T>>(
 ) -> Result<Sign, PropsError> {
     let v = rim.level.primary();
     let margin = L::meter(lo + hi - v - v, arms);
-    match classify_as("props_rim_side", margin, band, PropsCheck::Inventory)? {
+    match classify_as(RimRead::Side, margin, band, PropsCheck::Inventory)? {
         Sign::Positive => Ok(rim.d_u_sign.into()),
         Sign::Negative => Ok(rim.d_u_sign.flip().into()),
         Sign::Zero => Err(PropsError::DegenerateFace),
@@ -1637,7 +1849,7 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
         Ok(Climb::Passed) => Ok(None),
         Ok(Climb::Undecided(e)) => Err(e),
         Err(_) => Err(PropsError::NotIsoRectangle {
-            what: "props_rim_side",
+            what: RimRead::Side.key(),
         }),
     }
 }
@@ -1708,7 +1920,7 @@ struct CylinderChart<T> {
 /// band's second rim); a contractible ring left out leaves a closed
 /// boundary of its own and cannot be seen here — the callers hand every
 /// loop. A contractible ring wound the same way as its face refuses
-/// (`props_ring_winding`, [`require_holes_wound_against`]). The zero
+/// (`FaceRead::RingWinding`, [`require_holes_wound_against`]). The zero
 /// total winding is what makes the sum anchor-free, and
 /// the sum is formed against the anchor `v_m` at the middle of the
 /// face's level range — `−Σ (v − v_m)·Δu`, equal to `−Σ v·Δu` in exact
@@ -1767,12 +1979,7 @@ fn cylinder_chart<T: Decide>(
     let (area, length) = loop_chart(&rims, length);
     if spans.len() > 1 {
         let holes = cylinder_holes(&rims, &spans, &windings, loop_chart, radius);
-        require_holes_wound_against(
-            "props_chart_area_side",
-            (radius * area, length),
-            &holes,
-            band,
-        )?;
+        require_holes_wound_against(FaceRead::AreaSide, (radius * area, length), &holes, band)?;
     }
     Ok(CylinderChart { area, length })
 }
@@ -1916,7 +2123,7 @@ fn cylinder_holes<T: Decide>(
 /// the torus's and the cone's ringed faces share. A hole's boundary is
 /// traversed opposite to the region it is cut from, so each hole's
 /// signed area must have the sign opposite to the face's `whole`
-/// (`props_ring_winding`), each read as its mean width `2·A/P`: an
+/// (`FaceRead::RingWinding`), each read as its mean width `2·A/P`: an
 /// `(area, length)` pair in m² and m, the length an upper bound on the
 /// boundary's. A hole wound the same way would be ADDED to the face's
 /// area, silently ([`PropsError::RingWoundWithFace`]); a whole or a
@@ -1933,8 +2140,8 @@ fn cylinder_holes<T: Decide>(
 /// check, and so does the cone, as a band's rim ([`require_cone_holes`]);
 /// the torus's every loop already closes in its lift. The whole is
 /// read under `whole_name`, the predicate its kind meters a side with.
-pub(super) fn require_holes_wound_against<T: Decide>(
-    whole_name: &'static str,
+pub(super) fn require_holes_wound_against<N: geom_core::decision::Names, T: Decide>(
+    whole_name: N,
     whole: (T, T),
     holes: &[(T, T)],
     band: Band,
@@ -1950,7 +2157,7 @@ fn require_holes_against<T: Decide>(
     band: Band,
 ) -> Result<(), PropsError> {
     for &hole in holes {
-        let side = mean_width_side("props_ring_winding", hole, band)?;
+        let side = mean_width_side(FaceRead::RingWinding, hole, band)?;
         if side == Sign::Zero || whole == Sign::Zero {
             return Err(PropsError::DegenerateFace);
         }
@@ -1963,8 +2170,8 @@ fn require_holes_against<T: Decide>(
 
 /// The sign of a region's mean width `2·A/P` under `name`: its signed
 /// `area` (m²) over its boundary `length`.
-pub(super) fn mean_width_side<T: Decide>(
-    name: &'static str,
+pub(super) fn mean_width_side<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     (area, length): (T, T),
     band: Band,
 ) -> Result<Sign, PropsError> {
@@ -1993,7 +2200,7 @@ fn cylinder_material_sign<T: Decide>(
 /// metered as the mean width `2·A/P` of the face's `area` (in m²)
 /// over its boundary `length`. A face of no width encodes no side.
 fn chart_area_side<T: Decide>(area: T, length: T, band: Band) -> Result<MaterialSign, PropsError> {
-    match mean_width_side("props_chart_area_side", (area, length), band)? {
+    match mean_width_side(FaceRead::AreaSide, (area, length), band)? {
         Sign::Zero => Err(PropsError::DegenerateFace),
         side => Ok(MaterialSign::Encoded(side)),
     }
@@ -2286,7 +2493,7 @@ fn cylinder_boundary<T: Decide>(
                 let radial = |p: Point3<T>| geom::Line { origin, dir: axis }.offset(p);
                 let (q0, q1) = (radial(e.p0()), radial(e.p1()));
                 require_zero(
-                    "props_meridian_on_surface",
+                    MeridianRead::OnSurface,
                     Margin::of(segment_off_cylinder(q0, q1, radius)),
                     band,
                     Premise::OnSurface,
@@ -2300,7 +2507,7 @@ fn cylinder_boundary<T: Decide>(
                     dir: line.dir,
                 };
                 require_zero(
-                    "props_meridian_axial",
+                    MeridianRead::Axial,
                     ruling_miss(&start, (T::zero(), e.t1 - e.t0), Ruling::Axis(axis.get())),
                     band,
                     Premise::Inventory,
@@ -2315,7 +2522,7 @@ fn cylinder_boundary<T: Decide>(
                 let r_c = conic_k.radius();
                 let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
                 let s = classify_as(
-                    "props_circle_axis_class",
+                    FaceRead::CircleAxisClass,
                     Margin::levered(n_c.dot(axis.get()), rim),
                     band,
                     PropsCheck::Inventory,
@@ -2336,13 +2543,13 @@ fn cylinder_boundary<T: Decide>(
                         .into_iter()
                         .map(|d| seat.distance(center + d * r_c))
                         .fold(T::zero(), T::max);
-                    require_zero("props_rim_fit", Margin::of(miss), band, Premise::OnSurface)?;
+                    require_zero(RimRead::Fit, Margin::of(miss), band, Premise::OnSurface)?;
                     return Err(PropsError::NotIsoRectangle {
                         what: "cylinder boundary circle is not a rim",
                     });
                 };
                 require_zero(
-                    "props_rim_fit",
+                    RimRead::Fit,
                     Margin::of(r_c - radius),
                     band,
                     Premise::OnSurface,
@@ -2351,7 +2558,7 @@ fn cylinder_boundary<T: Decide>(
                 // circle tilted by `θ` is off it by `r·(1 − cos θ)`, and
                 // one whose centre is `o` off the axis by `o`.
                 require_zero(
-                    "props_cylinder_circle_tilt",
+                    CylinderFaceRead::CircleTilt,
                     Margin::levered(T::one() - n_c.dot(axis.get()).abs(), rim),
                     band,
                     Premise::OnSurface,
@@ -2363,7 +2570,7 @@ fn cylinder_boundary<T: Decide>(
                 // axis lies near a coordinate axis, not along an oblique
                 // one.
                 require_zero(
-                    "props_cylinder_circle_off_axis",
+                    CylinderFaceRead::CircleOffAxis,
                     Margin::of(across_axis(w, axis.get())),
                     band,
                     Premise::OnSurface,
@@ -2436,7 +2643,7 @@ fn empty_boundary() -> PropsError {
 ///   [`require_on_cone`]), each conic's span within a period
 ///   ([`require_cone_conic_spans`]);
 /// - **one nappe** — the boundary does not cross the apex
-///   (`props_cone_nappe`, in [`cone_loops`]);
+///   (`ConeFaceRead::Nappe`, in [`cone_loops`]);
 /// - **closed loops** that bound the region **once**, decided as on the
 ///   periodic charts ([`closure`]): every junction closes, its gap read
 ///   in space (in [`cone_loops`]); each loop off the apex
@@ -2445,17 +2652,17 @@ fn empty_boundary() -> PropsError {
 ///   boundary does, the apex winding back the balance of a face that
 ///   holds it — a cap, a band of two rims, never two turns; a loop
 ///   through the apex sweeps at most a turn
-///   (`props_cone_apex_loop_sweep`) and its rings wind nothing; no loop
+///   (`ConeFaceRead::ApexLoopSweep`) and its rings wind nothing; no loop
 ///   meets itself at a vertex ([`require_cone_loop_vertices_distinct`])
 ///   but at the apex, where a loop that passes it more than once, at
 ///   one vertex, is lobes that cover the face's side there once
 ///   ([`require_apex_lobes`]);
 ///   and every loop that does not bound the face (a cap's rim, a
 ///   band's two, a loop through the apex) is a hole, wound against
-///   those that do (`props_ring_winding`) and, together, inside them
+///   those that do (`FaceRead::RingWinding`) and, together, inside them
 ///   ([`require_cone_holes`]);
 /// - **a side** — the area `A⃗` encodes is not zero
-///   (`props_cone_area_side`, in [`cone_loops`]), the side tier 3's
+///   (`ConeFaceRead::AreaSide`, in [`cone_loops`]), the side tier 3's
 ///   check 6 compares with `Face::sense`.
 ///
 /// **Not decided: a loop that crosses itself between vertices.** Two
@@ -2502,27 +2709,33 @@ pub fn cone_face_closed_form<T: Decide>(
 
 /// **A loop through the apex sweeps at most a turn**: its net azimuth
 /// `total` (signed, in the loop's sense) at the arm `arm`, decided
-/// definitely nonzero (`props_cone_apex_loop_net`; a loop sweeping none
+/// definitely nonzero (`ConeFaceRead::ApexLoopNet`; a loop sweeping none
 /// bounds nothing and refuses) and not over a turn
-/// (`props_cone_apex_loop_sweep`, the turn rule), each refusing as
+/// (`ConeFaceRead::ApexLoopSweep`, the turn rule), each refusing as
 /// [`PropsError::ConeLoop`]. Its answer is the sweep's decided sense.
 fn apex_loop_sweep<T: Decide>(total: T, arm: T, band: Band) -> Result<NonzeroSign, PropsError> {
     let escalated = |cause| PropsError::Escalated {
         cause,
         check: PropsCheck::Inventory,
     };
-    const NET: &str = "props_cone_apex_loop_net";
-    let (sense, extent) = Extent::decide_signed(NET, total, InfSpeed::new(arm), band).map_err(
-        |cause: geom_core::Indeterminate| match cause.margin.rejected_sign() {
-            Some(Sign::Zero) => PropsError::ConeLoop { what: NET },
-            _ => escalated(cause),
-        },
-    )?;
-    let sweep = "props_cone_apex_loop_sweep";
+    let (sense, extent) =
+        Extent::decide_signed(ConeFaceRead::ApexLoopNet, total, InfSpeed::new(arm), band).map_err(
+            |e: geom_core::decision::Escalation<ConeFaceRead>| match e
+                .source()
+                .margin
+                .rejected_sign()
+            {
+                Some(Sign::Zero) => PropsError::ConeLoop {
+                    what: ConeFaceRead::ApexLoopNet.key(),
+                },
+                _ => escalated(e.erased()),
+            },
+        )?;
+    let sweep = ConeFaceRead::ApexLoopSweep;
     match Period::angle().not_over(TurnRows::exact(sweep), extent, Exact::new(arm), band) {
         Ok(true) => Ok(sense),
-        Ok(false) => Err(PropsError::ConeLoop { what: sweep }),
-        Err(undecided) => Err(escalated(undecided.diag)),
+        Ok(false) => Err(PropsError::ConeLoop { what: sweep.key() }),
+        Err(undecided) => Err(escalated(undecided.diag.erased())),
     }
 }
 
@@ -2622,11 +2835,11 @@ struct ConeLoops<T: Real> {
 /// its loops under the chart normal has `axis·A⃗ = ∓sin α·Area`. The
 /// encoded side is therefore the sign of `−ν·axis·A⃗ / sin α`, with `ν`
 /// the nappe's sign, metered as the mean width over an upper bound on
-/// the boundary length (`props_cone_area_side`); a face of no width
+/// the boundary length (`ConeFaceRead::AreaSide`); a face of no width
 /// encodes none and is degenerate.
 ///
 /// The nappe is read off the edges' endpoint slants
-/// (`props_cone_nappe`), which bound each edge for the carriers a cone
+/// (`ConeFaceRead::Nappe`), which bound each edge for the carriers a cone
 /// face carries: a generator runs between its ends, a rim holds one
 /// height, and a plane section that is an ellipse lies on one nappe
 /// whole. A spline or spiric edge could cross the apex between its
@@ -2680,7 +2893,7 @@ fn cone_loops<T: Decide>(
     }
     let nappe = cone_nappe(&ends, band)?;
     let side = match mean_width_side(
-        "props_cone_area_side",
+        ConeFaceRead::AreaSide,
         (-(nappe * axial) / sin_a, length),
         band,
     )? {
@@ -2698,14 +2911,14 @@ fn cone_loops<T: Decide>(
 }
 
 /// **The nappe a cone face's boundary lies on**, `±1`, off the slants
-/// `ends` that bound it (`props_cone_nappe`): slants decided on both
+/// `ends` that bound it (`ConeFaceRead::Nappe`): slants decided on both
 /// sides of the apex cross it ([`PropsError::NappeSpanning`]), and slants
 /// all at the apex bound nothing ([`PropsError::DegenerateFace`]).
 fn cone_nappe<T: Decide>(ends: &[T], band: Band) -> Result<T, PropsError> {
     let (lo, hi) = min_max(ends.iter().copied())?;
     match (
-        classify_as("props_cone_nappe", Margin::of(lo), band, PropsCheck::Exact)?,
-        classify_as("props_cone_nappe", Margin::of(hi), band, PropsCheck::Exact)?,
+        classify_as(ConeFaceRead::Nappe, Margin::of(lo), band, PropsCheck::Exact)?,
+        classify_as(ConeFaceRead::Nappe, Margin::of(hi), band, PropsCheck::Exact)?,
     ) {
         (Sign::Negative, Sign::Positive) => Err(PropsError::NappeSpanning),
         (_, Sign::Positive) => Ok(T::one()),
@@ -2764,11 +2977,11 @@ pub fn require_cone_cap<T: Decide>(
 ///
 /// - a line lies on it, and is a generator as the inventory's question
 ///   ([`require_cone_generator`]), under the iso parse's names;
-/// - a circle is coaxial (`props_circle_axis_class`) at the cone's
-///   radius for its height (`props_rim_fit`, the residual at the radius
+/// - a circle is coaxial (`FaceRead::CircleAxisClass`) at the cone's
+///   radius for its height (`RimRead::Fit`, the residual at the radius
 ///   and the centre's axial height), and neither tilted
-///   (`props_cone_circle_tilt`) nor off the axis
-///   (`props_cone_circle_off_axis`) by more than the band. With the
+///   (`ConeFaceRead::CircleTilt`) nor off the axis
+///   (`ConeFaceRead::CircleOffAxis`) by more than the band. With the
 ///   other two exact, a circle tilted by `θ` is off the cone by at most
 ///   `r·(sin θ·sin α + (1 − cos θ)·cos α)` and one whose centre is `o`
 ///   off the axis by at most `o·cos α`, both attained. The iso parse
@@ -2830,26 +3043,26 @@ fn require_cone_circle<T: Decide>(
     let axis = axis.get();
     let rim = crate::ExtentBall::of_covered(circle.cover().as_ref().ok()).lever();
     let s = classify_as(
-        "props_circle_axis_class",
+        FaceRead::CircleAxisClass,
         Margin::levered(n_c.dot(axis), rim),
         band,
         PropsCheck::Inventory,
     )?;
     let Some(s) = s.nonzero() else {
         return Err(PropsError::OffSurface {
-            what: "props_circle_axis_class",
+            what: FaceRead::CircleAxisClass.key(),
         });
     };
     let w = center - apex;
     require_zero(
-        "props_rim_fit",
+        RimRead::Fit,
         Margin::of(cone_offset(r_c, w.dot(axis).abs(), sin_a, cos_a)),
         band,
         Premise::OnSurface,
     )?;
     let cos_t = n_c.dot(axis).abs();
     require_zero(
-        "props_cone_circle_tilt",
+        ConeFaceRead::CircleTilt,
         Margin::levered(
             n_c.cross(axis).norm() * sin_a + (T::one() - cos_t) * cos_a,
             rim,
@@ -2858,7 +3071,7 @@ fn require_cone_circle<T: Decide>(
         Premise::OnSurface,
     )?;
     require_zero(
-        "props_cone_circle_off_axis",
+        ConeFaceRead::CircleOffAxis,
         // The rim centre's offset from the axis, projected onto the
         // cone's normal: the rim's elevation off the cone.
         Margin::of((w - axis * w.dot(axis)).norm() * cos_a),
@@ -2869,7 +3082,7 @@ fn require_cone_circle<T: Decide>(
 }
 
 /// **An ellipse arc lies on the cone over its whole span**, bounded,
-/// not sampled (`props_cone_ellipse_on_cone`).
+/// not sampled (`ConeFaceRead::EllipseOnCone`).
 ///
 /// With `w` a point's offset from the apex, `h = w·axis` and `ρ` its
 /// distance from the axis, the cone's quadric residual
@@ -2898,7 +3111,7 @@ fn require_cone_circle<T: Decide>(
 /// bound `|Q|`. The piece's `|h|` is bounded below by the larger of
 /// `|h_m| − |A·axis|·X − |B·axis|·Y` and the whole carrier's minimum,
 /// `|h_m − A·axis| − ‖(A·axis, B·axis)‖`; its least over the pieces is
-/// decided positive first (`props_cone_ellipse_nappe`), since an
+/// decided positive first (`ConeFaceRead::EllipseNappe`), since an
 /// ellipse on the cone lies on one nappe clear of the apex.
 ///
 /// The pieces are many because the parameter is slow where a section
@@ -2960,18 +3173,18 @@ fn require_cone_ellipse<T: Decide>(
         middle = middle + T::one();
     }
     if classify_as(
-        "props_cone_ellipse_nappe",
+        ConeFaceRead::EllipseNappe,
         Margin::of(h_low),
         band,
         PropsCheck::Inventory,
     )? != Sign::Positive
     {
         return Err(PropsError::OffSurface {
-            what: "props_cone_ellipse_nappe",
+            what: ConeFaceRead::EllipseNappe.key(),
         });
     }
     require_zero(
-        "props_cone_ellipse_on_cone",
+        ConeFaceRead::EllipseOnCone,
         Margin::of(elevation),
         band,
         Premise::OnSurface,
@@ -2981,7 +3194,7 @@ fn require_cone_ellipse<T: Decide>(
 
 /// **A line segment lies on the cone, and is a generator.**
 ///
-/// Incidence first (`props_meridian_on_surface`), at an upper bound on
+/// Incidence first (`MeridianRead::OnSurface`), at an upper bound on
 /// the segment's distance from the cone, which at a point is `|f|`,
 /// `f = ρ·cos α − |h|·sin α` ([`cone_offset`]), with `ρ` its distance
 /// from the axis and `h` its height above the apex. Along the segment
@@ -2992,7 +3205,7 @@ fn require_cone_ellipse<T: Decide>(
 /// ([`radial_sag`]). The ends and the crossing are exact.
 ///
 /// Then whether the on-surface line is a generator, the inventory's
-/// question (`props_meridian_generator`, [`cone_generator_miss`]): how far
+/// question (`MeridianRead::Generator`, [`cone_generator_miss`]): how far
 /// it leaves the line through the apex and its farther end. A line on the
 /// cone through the apex is a generator, and a line tipped in the tangent
 /// plane misses the apex to first order while it leaves the cone to
@@ -3033,13 +3246,13 @@ fn require_cone_generator<T: Decide>(
     let span = h0.abs() + h1.abs();
     let worst = (h0 * h1).select_le_zero(span.select_le_zero(whole, split), whole);
     require_zero(
-        "props_meridian_on_surface",
+        MeridianRead::OnSurface,
         Margin::of(worst),
         band,
         Premise::OnSurface,
     )?;
     require_zero(
-        "props_meridian_generator",
+        MeridianRead::Generator,
         cone_generator_miss(apex, dir, e),
         band,
         Premise::Inventory,
@@ -3128,7 +3341,7 @@ fn radial_sag<T: Real>(q0: Vec3<T>, q1: Vec3<T>) -> T {
 /// on a cone is a coaxial section, so its span is a rim's and is decided
 /// under the rim's names at its own radius ([`require_rim_span`]). An
 /// ellipse arc is no rim: its span is decided under its own names,
-/// `props_cone_ellipse_span_forward` / `props_cone_ellipse_span_winding`,
+/// `ConeFaceRead::EllipseSpanForward` / `ConeFaceRead::EllipseSpanWinding`,
 /// at certification's ellipse rates (the speed floor forward, and the inf
 /// and sup over the turn's defect for the turn), refusing as
 /// [`PropsError::ConeLoop`].
@@ -3146,7 +3359,7 @@ fn require_cone_conic_spans<T: Decide>(
                 let Some(floor) = geom::carrier_speed::speed_floor(ellipse) else {
                     unreachable!("`speed_floor` answers an ellipse")
                 };
-                let rows = crate::rows::PROPS_CONE_ELLIPSE_SPAN_WINDING.rows();
+                let rows = crate::rows::PROPS_CONE_ELLIPSE_SPAN_WINDING;
                 require_span_within_period(
                     (e.t0, e.t1),
                     floor,
@@ -3154,7 +3367,7 @@ fn require_cone_conic_spans<T: Decide>(
                         let rate = geom::carrier_speed::turn_defect_rate(ellipse, e.t0, extent);
                         (rate, rows)
                     },
-                    "props_cone_ellipse_span_forward",
+                    ConeFaceRead::EllipseSpanForward,
                     band,
                     |what| PropsError::ConeLoop { what },
                 )?;
@@ -3202,9 +3415,9 @@ fn cone_material_sign<T: Decide>(
 /// opposite ways; the one loop that winds the axis about the apex the
 /// face holds; or else the first loop stored — and every other loop is
 /// a hole. Each hole is wound against those loops together
-/// (`props_ring_winding` against their side, `props_cone_outer_side`,
+/// (`FaceRead::RingWinding` against their side, `ConeFaceRead::OuterSide`,
 /// read off their signed areas summed), and the face's side
-/// (`props_cone_area_side`) is theirs: holes that cover more than they
+/// (`ConeFaceRead::AreaSide`) is theirs: holes that cover more than they
 /// do — overlapping one another or leaving the face — turn the whole's
 /// sign, and that is [`PropsError::HolesExceedFace`], not a ring wound
 /// with the face.
@@ -3232,7 +3445,7 @@ fn require_cone_holes<T: Decide>(
         let (ai, li) = read.per_loop[i];
         (a + ai, l + li)
     });
-    let outer = match mean_width_side("props_cone_outer_side", outer, band)? {
+    let outer = match mean_width_side(ConeFaceRead::OuterSide, outer, band)? {
         Sign::Zero => return Err(PropsError::DegenerateFace),
         side => side,
     };
@@ -3250,7 +3463,7 @@ fn require_cone_holes<T: Decide>(
 /// the loop is a lobe, a loop through the apex once. The vector area is
 /// the lobes' sum ([`cone_loops`]), which is the face's when:
 ///
-/// - **every pass is at one vertex** (`props_cone_apex_vertices`): the
+/// - **every pass is at one vertex** (`ConeFaceRead::ApexVertices`): the
 ///   edges that leave the apex start at one vertex tag. Two distinct
 ///   vertices at the apex are two cones of material meeting there, the
 ///   pinch `topo::loop_points` names (two distinct vertices on one point
@@ -3260,12 +3473,12 @@ fn require_cone_holes<T: Decide>(
 /// - **each lobe is a loop through the apex once**, decided as one
 ///   ([`cone_loop_winding`], [`apex_loop_sweep`],
 ///   [`require_cone_loop_vertices_distinct`]);
-/// - **no two lobes meet off the apex** (`props_cone_apex_lobe_vertex`,
+/// - **no two lobes meet off the apex** (`ConeFaceRead::ApexLobeVertex`,
 ///   in space, at every vertex, a passage across a cut included):
 ///   azimuths read lobe by lobe cannot tell a seam's two copies from one
 ///   vertex met twice, so any such meeting refuses;
 /// - **at the apex the lobes cover the face's side once**
-///   (`props_cone_apex_lobes`). Near the apex a lobe holds the wedge its
+///   (`ConeFaceRead::ApexLobes`). Near the apex a lobe holds the wedge its
 ///   sweep turns through from the ruling it leaves along, on the face's
 ///   side for one sense of sweep and off it (a notch) for the other.
 ///   The wedges' sides, read as azimuths and grouped where they are
@@ -3280,7 +3493,7 @@ fn require_cone_holes<T: Decide>(
 /// question's: a lobe's sweep at its own widest radius, and a pair of
 /// wedge sides at the shorter of its two rulings, where both exist.
 /// Sides group into rulings only where the grouping is an equivalence
-/// (`props_cone_apex_lobe_side` otherwise).
+/// (`ConeFaceRead::ApexLobeSide` otherwise).
 fn require_apex_lobes<T: Decide>(
     cone: &Surface<T>,
     apex: Point3<T>,
@@ -3289,14 +3502,10 @@ fn require_apex_lobes<T: Decide>(
     apex_starts: &[usize],
     band: Band,
 ) -> Result<(), PropsError> {
-    const VERTICES: &str = "props_cone_apex_vertices";
-    const LOBE_VERTEX: &str = "props_cone_apex_lobe_vertex";
-    const LOBES: &str = "props_cone_apex_lobes";
-    const SIDE: &str = "props_cone_apex_lobe_side";
     let refuse = |what| PropsError::ConeLoop { what };
     let tag = edges[apex_starts[0]].start;
     if apex_starts.iter().any(|&k| edges[k].start != tag) {
-        return Err(refuse(VERTICES));
+        return Err(refuse(ConeFaceRead::ApexVertices.key()));
     }
     let radial = |p: Point3<T>| {
         geom::Line {
@@ -3336,13 +3545,13 @@ fn require_apex_lobes<T: Decide>(
             for &p in pi {
                 for &q in pj {
                     if classify_as(
-                        LOBE_VERTEX,
+                        ConeFaceRead::ApexLobeVertex,
                         Margin::of((p - q).norm()),
                         band,
                         PropsCheck::Inventory,
                     )? != Sign::Positive
                     {
-                        return Err(refuse(LOBE_VERTEX));
+                        return Err(refuse(ConeFaceRead::ApexLobeVertex.key()));
                     }
                 }
             }
@@ -3354,7 +3563,7 @@ fn require_apex_lobes<T: Decide>(
     // was decided at its own (`apex_loop_sweep`).
     let apart = |x: T, (u, v): (Vec3<T>, Vec3<T>)| {
         classify_as(
-            SIDE,
+            ConeFaceRead::ApexLobeSide,
             Margin::metered(x, InfSpeed::new(u.norm().min(v.norm()))),
             band,
             PropsCheck::Inventory,
@@ -3410,7 +3619,7 @@ fn require_apex_lobes<T: Decide>(
             .iter()
             .any(|&i| component.iter().any(|&j| !one[i][j]))
         {
-            return Err(refuse(SIDE));
+            return Err(refuse(ConeFaceRead::ApexLobeSide.key()));
         }
         reps.push(seed);
     }
@@ -3448,7 +3657,7 @@ fn require_apex_lobes<T: Decide>(
             match apart(azimuths[r] - azimuths[q], (sides[reps[r]], sides[reps[q]]))? {
                 Sign::Positive => rank[r] += 1,
                 Sign::Negative => {}
-                Sign::Zero => return Err(refuse(SIDE)),
+                Sign::Zero => return Err(refuse(ConeFaceRead::ApexLobeSide.key())),
             }
         }
     }
@@ -3470,13 +3679,13 @@ fn require_apex_lobes<T: Decide>(
         };
         let arcs = if start == end {
             if classify_as(
-                LOBES,
+                ConeFaceRead::ApexLobes,
                 Margin::metered(total.abs() - T::pi(), InfSpeed::new(lobe_arm)),
                 band,
                 PropsCheck::Inventory,
             )? != Sign::Positive
             {
-                return Err(refuse(LOBES));
+                return Err(refuse(ConeFaceRead::ApexLobes.key()));
             }
             m
         } else {
@@ -3492,19 +3701,19 @@ fn require_apex_lobes<T: Decide>(
     let held: Vec<i32> = count.into_iter().filter(|&c| c != 0).collect();
     match held.first() {
         Some(&k @ (1 | -1)) if held.iter().all(|&c| c == k) => Ok(()),
-        _ => Err(refuse(LOBES)),
+        _ => Err(refuse(ConeFaceRead::ApexLobes.key())),
     }
 }
 
 /// **A cone loop meets itself at no vertex**
-/// (`props_cone_loop_vertex`). A loop that passes a vertex twice — a
+/// (`ConeFaceRead::LoopVertex`). A loop that passes a vertex twice — a
 /// pinched figure-eight, whose vector area is the difference of its
 /// lobes, or a loop stated twice, whose is double — bounds no region
 /// once. Every two non-adjacent vertices (each edge's traversal start)
 /// are decided apart in space; two that coincide are the same vertex
 /// unless the loop has gone round the axis between them, which is a
 /// seam's two copies of one vertex, a period apart on the chart
-/// (`props_cone_loop_vertex_sheet`: the azimuth the loop turns between
+/// (`ConeFaceRead::LoopVertexSheet`: the azimuth the loop turns between
 /// them, a whole number of turns, against half a turn, metered at the
 /// vertex's radius). A vertex on the apex has no azimuth: a loop that
 /// passes the apex more than once is read lobe by lobe
@@ -3524,7 +3733,7 @@ fn require_cone_loop_vertices_distinct<T: Decide>(
     band: Band,
 ) -> Result<(), PropsError> {
     let refuse = || PropsError::ConeLoop {
-        what: "props_cone_loop_vertex",
+        what: ConeFaceRead::LoopVertex.key(),
     };
     let n = w.vertices.len();
     for i in 0..n {
@@ -3537,7 +3746,7 @@ fn require_cone_loop_vertices_distinct<T: Decide>(
                 continue;
             }
             if classify_as(
-                "props_cone_loop_vertex",
+                ConeFaceRead::LoopVertex,
                 Margin::of((p - q).norm()),
                 band,
                 PropsCheck::Inventory,
@@ -3554,7 +3763,7 @@ fn require_cone_loop_vertices_distinct<T: Decide>(
             }
             .distance(p);
             if classify_as(
-                "props_cone_loop_vertex_sheet",
+                ConeFaceRead::LoopVertexSheet,
                 Margin::metered((a - b).abs() - T::pi(), InfSpeed::new(rho)),
                 band,
                 PropsCheck::Inventory,
@@ -3604,10 +3813,10 @@ fn cone_joints<T: Decide>(
 /// the azimuth is undefined.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AtApex {
-    /// Refuse (`props_cone_ring_off_apex`): a ring is read off the apex.
+    /// Refuse (`ConeFaceRead::RingOffApex`): a ring is read off the apex.
     Refuse,
     /// Read a generator's azimuth at its apex end off its other end
-    /// (`props_cone_loop_off_apex`): an outer loop may reach the apex.
+    /// (`ConeFaceRead::LoopOffApex`): an outer loop may reach the apex.
     AlongGenerator,
 }
 
@@ -3652,7 +3861,7 @@ struct ConeWinding<T: Real> {
 ///   the apex, where the azimuth is undefined, is skipped;
 /// - a circle on a cone is a rim, whose parameter IS the azimuth about
 ///   its own centre, in the sense its axis makes with the cone's
-///   (`props_cone_arc_sense`): it turns through its stored span, a whole
+///   (`ConeFaceRead::ArcSense`): it turns through its stored span, a whole
 ///   turn or more included, carried to the axis at each end
 ///   ([`closure::about_axis`]: its centre is within the band of the axis and its
 ///   ends are decided off it, so the axis passes inside it);
@@ -3662,7 +3871,7 @@ struct ConeWinding<T: Real> {
 ///   thirds of its parameter span, so a whole turn closed by one edge is
 ///   no principal angle of zero; each third turns through the principal
 ///   angle between its ends, taken the long way round when that angle
-///   runs against its sense (`props_cone_arc_turn`). The long way is
+///   runs against its sense (`ConeFaceRead::ArcTurn`). The long way is
 ///   reachable: a third of a tilted section's parameter near the vertex
 ///   the axis pierces closest to subtends more than half a turn.
 ///
@@ -3678,7 +3887,7 @@ struct ConeWinding<T: Real> {
 /// for the slit cap that goes round to its own generator, and more only
 /// for a loop that covers part of the nappe twice. Its caller decides
 /// that sweep against a whole turn, admitting the turn itself
-/// (`props_cone_apex_loop_sweep`).
+/// (`ConeFaceRead::ApexLoopSweep`).
 ///
 /// **Through the apex.** The vertices' azimuths ([`ConeWinding::vertices`],
 /// which [`require_cone_loop_vertices_distinct`] reads) are accumulated
@@ -3735,20 +3944,20 @@ fn cone_loop_winding<T: Decide>(
         let rho = a.norm().min(b.norm());
         match at_apex {
             AtApex::Refuse => {
-                if !off_as("props_cone_ring_off_apex", rho)? {
-                    return refuse("props_cone_ring_off_apex");
+                if !off_as(ConeFaceRead::RingOffApex, rho)? {
+                    return refuse(ConeFaceRead::RingOffApex.key());
                 }
             }
             AtApex::AlongGenerator => {
                 let line = !e.carrier.is_curved();
                 match (
-                    off_as("props_cone_loop_off_apex", a.norm())?,
-                    off_as("props_cone_loop_off_apex", b.norm())?,
+                    off_as(ConeFaceRead::LoopOffApex, a.norm())?,
+                    off_as(ConeFaceRead::LoopOffApex, b.norm())?,
                 ) {
                     (true, true) => {}
                     (false, true) if line => (a, a_apex) = (b, true),
                     (true, false) if line => (b, b_apex) = (a, true),
-                    _ => return refuse("props_cone_loop_off_apex"),
+                    _ => return refuse(ConeFaceRead::LoopOffApex.key()),
                 }
             }
         }
@@ -3759,7 +3968,7 @@ fn cone_loop_winding<T: Decide>(
         let ends_arm = arm_at(e.p0()).min(arm_at(e.p1()));
         let sense = |n: Vec3<T>, rho: Lever<T>| -> Result<T, PropsError> {
             classify_as(
-                "props_cone_arc_sense",
+                ConeFaceRead::ArcSense,
                 Margin::levered(n.dot(axis.get()), rho),
                 band,
                 PropsCheck::Inventory,
@@ -3767,7 +3976,7 @@ fn cone_loop_winding<T: Decide>(
             .nonzero()
             .map(NonzeroSign::unit)
             .ok_or(PropsError::ConeLoop {
-                what: "props_cone_arc_sense",
+                what: ConeFaceRead::ArcSense.key(),
             })
         };
         let mut lever = rho;
@@ -3800,7 +4009,7 @@ fn cone_loop_winding<T: Decide>(
                     let principal = turn_about(axis.get(), x, y);
                     thirds = thirds
                         + match classify_as(
-                            "props_cone_arc_turn",
+                            ConeFaceRead::ArcTurn,
                             Margin::metered(principal * sense, InfSpeed::new(rho)),
                             band,
                             PropsCheck::Inventory,
@@ -3809,7 +4018,7 @@ fn cone_loop_winding<T: Decide>(
                             // A turn about the axis is an angle by
                             // construction: one turn is its period.
                             Sign::Negative => principal + sense * Period::<T>::angle().length(),
-                            Sign::Zero => return refuse("props_cone_arc_turn"),
+                            Sign::Zero => return refuse(ConeFaceRead::ArcTurn.key()),
                         };
                 }
                 Turn::Stored(thirds)
@@ -3978,7 +4187,7 @@ fn cone_boundary<T: Decide>(
 /// no apex — and that face keeps its `DegenerateFace`.
 ///
 /// The extent question is [`require_extent`]'s own comparand asked one
-/// step earlier, under `props_rim_only_extent`: the bare slant
+/// step earlier, under `ConeFaceRead::RimOnlyExtent`: the bare slant
 /// difference, as `require_extent`'s cone call reads it.
 fn cone_apex_level<T: Decide>(
     b: &mut LinearBoundary<T, LengthLevel<T>>,
@@ -3987,7 +4196,7 @@ fn cone_apex_level<T: Decide>(
 ) -> Result<(), PropsError> {
     let (LengthLevel(lo), LengthLevel(hi)) = LengthLevel::extremes(&b.levels)?;
     if classify_as(
-        "props_rim_only_extent",
+        ConeFaceRead::RimOnlyExtent,
         Margin::of(hi - lo),
         band,
         PropsCheck::Extent,
@@ -4007,7 +4216,7 @@ fn cone_apex_level<T: Decide>(
 }
 
 /// **The apex is interior to a rim only if the rim CLOSES around it**
-/// (`props_rim_only_closed`), decided on the `Δu` the rim spans sum to
+/// (`ConeFaceRead::RimOnlyClosed`), decided on the `Δu` the rim spans sum to
 /// — [`cone_apex_level`]'s fold reads a traversal DIRECTION, which
 /// says nothing about how far the rim goes. Without it a lone half rim
 /// answered half the cap's area, and the
@@ -4018,7 +4227,7 @@ fn cone_apex_level<T: Decide>(
 /// ([`RimArms::azimuth`]): the arc the spans fail to total a turn by.
 /// It admits any multiset of same-direction arcs whose spans
 /// total `τ` — the same HALF rim stated twice covers half the circle —
-/// so the arcs must also TILE: `props_rim_only_join` decides, for each
+/// so the arcs must also TILE: `ConeFaceRead::RimOnlyJoin` decides, for each
 /// edge in the loop's own order, that its traversal END is the next
 /// one's traversal START, a point deviation in metres. Every arc runs
 /// the same way and its span is non-negative, so arcs that chain and
@@ -4040,7 +4249,7 @@ fn require_rim_only_closed<T: Decide>(
     arm: T,
     band: Band,
 ) -> Result<(), PropsError> {
-    let name = "props_rim_only_closed";
+    let name = ConeFaceRead::RimOnlyClosed.key();
     match Period::angle().whole_turn(TurnRows::exact(name), du, Exact::new(arm), band) {
         Ok(true) => {}
         Ok(false) => return Err(Premise::Inventory.refusal(name)),
@@ -4057,7 +4266,7 @@ fn require_rim_only_closed<T: Decide>(
     for (i, e) in edges.iter().enumerate() {
         let next = &edges[(i + 1) % edges.len()];
         require_zero(
-            "props_rim_only_join",
+            ConeFaceRead::RimOnlyJoin,
             Margin::norm3(e.traversal_ends().1 - next.traversal_ends().0),
             band,
             Premise::Inventory,
@@ -4124,11 +4333,11 @@ fn cone_arm<T: Real>(rims: &[Rim<T, LengthLevel<T>>], sin_a: T) -> T {
 /// The premises are the formula's own, each a named decide: every edge
 /// is a circle on the sphere, every loop closes and no junction is a
 /// cusp ([`sphere_loop`]); the region left of the outer loop has solid
-/// angle strictly inside `(0, 4π)` (`props_sphere_loop_area`, the
+/// angle strictly inside `(0, 4π)` (`SphereFaceRead::LoopArea`, the
 /// smaller of it and its complement's); each ring's hole has positive
-/// solid angle (`props_sphere_hole_area`); and the face's own solid
+/// solid angle (`SphereFaceRead::HoleArea`); and the face's own solid
 /// angle, the region less its holes, is positive
-/// (`props_sphere_face_area`, decided once, by [`sphere_loop_side`],
+/// (`SphereFaceRead::FaceArea`, decided once, by [`sphere_loop_side`],
 /// for a face with holes — a one-loop face's is its region's). Those
 /// see degeneracy only: a loop read under the wrong bit measures a
 /// complement, which is in range too. What reads the bit against the
@@ -4176,7 +4385,7 @@ fn sphere_face<T: Decide>(
     // is the chart normal's left exactly when the bit is set.
     let region = solid_angle(center, outer, sense.same_sense());
     require_solid_angle_as(
-        "props_sphere_loop_area",
+        SphereFaceRead::LoopArea,
         region.min(solid_angle(center, outer, !sense.same_sense())),
         arm,
         band,
@@ -4184,7 +4393,7 @@ fn sphere_face<T: Decide>(
     let mut solid = region;
     for ring in rings {
         let hole = solid_angle(center, ring, !sense.same_sense());
-        require_solid_angle_as("props_sphere_hole_area", hole, arm, band)?;
+        require_solid_angle_as(SphereFaceRead::HoleArea, hole, arm, band)?;
         solid = solid - hole;
     }
     let area = radius.powi(2) * solid;
@@ -4374,8 +4583,8 @@ fn triangle_solid_angle<T: Real>(q: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
 /// Require a solid angle (sr) to be definitely positive, levered by the
 /// sphere radius; a refusal is [`PropsError::SphereLoop`] named by the
 /// predicate.
-fn require_solid_angle_as<T: Decide>(
-    name: &'static str,
+fn require_solid_angle_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     angle: T,
     arm: Lever<T>,
     band: Band,
@@ -4387,7 +4596,9 @@ fn require_solid_angle_as<T: Decide>(
         PropsCheck::Inventory,
     )? {
         Sign::Positive => Ok(()),
-        Sign::Zero | Sign::Negative => Err(PropsError::SphereLoop { what: name }),
+        Sign::Zero | Sign::Negative => Err(PropsError::SphereLoop {
+            what: name.predicate(),
+        }),
     }
 }
 
@@ -4466,12 +4677,12 @@ fn sphere_loops<T: Decide>(
 /// quantity is stored data: the arcs' certified spans and carriers.
 ///
 /// Verified first: each edge is a circle ON the sphere — its centre
-/// offset parallel to its axis (`props_sphere_circle_on`) and its
-/// radius fitting (`props_sphere_circle_fit`) — whose stored span is
+/// offset parallel to its axis (`SphereFaceRead::CircleOn`) and its
+/// radius fitting (`SphereFaceRead::CircleFit`) — whose stored span is
 /// one certification produces, `0 < Δt ≤ τ`
 /// ([`require_span_within_period`], at the circle's radius);
 /// each arc ends where the next begins
-/// (`props_loop_closed`, refused as [`PropsError::SphereLoop`]:
+/// (`SphereFaceRead::LoopClosed`, refused as [`PropsError::SphereLoop`]:
 /// Gauss–Bonnet reads a closed curve, so closure is checked rather
 /// than trusted from the vertex tags). It is decided in space, not as
 /// the periodic-chart closure ([`closure`]): the sphere has no global
@@ -4535,12 +4746,12 @@ fn sphere_loop_uncusped<T: Decide>(
         let r_c = conic_k.radius();
         let w = c_c - center;
         require_on_loop(
-            "props_sphere_circle_on",
+            SphereFaceRead::CircleOn,
             Margin::of(w.cross(n_c).norm()),
             band,
         )?;
         require_on_loop(
-            "props_sphere_circle_fit",
+            SphereFaceRead::CircleFit,
             Margin::of((w.norm_squared() + r_c.powi(2)).sqrt() - radius),
             band,
         )?;
@@ -4549,8 +4760,8 @@ fn sphere_loop_uncusped<T: Decide>(
             r_c,
             band,
             [
-                "props_sphere_arc_span_forward",
-                "props_sphere_arc_span_winding",
+                SphereFaceRead::ArcSpanForward,
+                SphereFaceRead::ArcSpanWinding,
             ],
             |what| PropsError::SphereLoop { what },
         )?;
@@ -4592,7 +4803,7 @@ fn sphere_loop_uncusped<T: Decide>(
     for (i, arc) in arcs.iter().enumerate() {
         let next = &arcs[(i + 1) % arcs.len()];
         require_on_loop(
-            "props_loop_closed",
+            SphereFaceRead::LoopClosed,
             Margin::of((next.from - arc.at).norm()),
             band,
         )?;
@@ -4612,23 +4823,25 @@ fn sphere_loop_uncusped<T: Decide>(
 
 /// Require a premise of [`sphere_loop`] to read zero, refusing as
 /// [`PropsError::SphereLoop`] named by the predicate.
-fn require_on_loop<T: Decide>(
-    name: &'static str,
+fn require_on_loop<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<T>,
     band: Band,
 ) -> Result<(), PropsError> {
     match classify_as(name, margin, band, PropsCheck::Inventory)? {
         Sign::Zero => Ok(()),
-        Sign::Positive | Sign::Negative => Err(PropsError::SphereLoop { what: name }),
+        Sign::Positive | Sign::Negative => Err(PropsError::SphereLoop {
+            what: name.predicate(),
+        }),
     }
 }
 
 /// Why a junction of a sphere loop refuses its turn ([`require_cusps_free`]),
 /// with the kind of junction its premise reads: its two arcs lie within
-/// the band of each other's ends (`props_sphere_loop_cusp_reach`) or of
-/// each other beyond the vertex they share (`props_sphere_loop_cusp`), a
+/// the band of each other's ends (`SphereFaceRead::LoopCuspReach`) or of
+/// each other beyond the vertex they share (`SphereFaceRead::LoopCusp`), a
 /// sliver; or they leave the vertex along one direction
-/// (`props_sphere_loop_turn`), a tangent junction.
+/// (`SphereFaceRead::LoopTurn`), a tangent junction.
 enum CuspRefused {
     /// A premise of the junction is in band.
     Banded {
@@ -4653,7 +4866,7 @@ enum CuspRefused {
 /// angle decides. Two premises, each at the band, for each junction of
 /// two arcs:
 ///
-/// * **`props_sphere_loop_cusp`**, DESIGN `[topology.census]`'s number for
+/// * **`SphereFaceRead::LoopCusp`**, DESIGN `[topology.census]`'s number for
 ///   two cells that share a vertex: the largest distance from the shorter
 ///   arc to the other beyond what they share, read from below as the
 ///   lesser of the two arcs' readings against each other
@@ -4665,11 +4878,11 @@ enum CuspRefused {
 ///   a lens the census refuses has no side to read: Zero or in band
 ///   refuses. An arc that lies within the band's escalation of the
 ///   other's ends has no sample the census reads, so it gives no reading
-///   (`props_sphere_loop_cusp_reach`, its farthest sample from those
+///   (`SphereFaceRead::LoopCuspReach`, its farthest sample from those
 ///   ends): the number is the other arc's reading alone, and where
 ///   neither arc reaches past the band the two are a sliver the band
 ///   holds, under twice its escalation across, and refuse.
-/// * **`props_sphere_loop_turn`**, the chord between the departing
+/// * **`SphereFaceRead::LoopTurn`**, the chord between the departing
 ///   tangent and the reversed arriving one, levered at the lesser of the
 ///   two arcs' reaches from the junction: a turn whose first-order angle
 ///   the band holds (two arcs leaving the vertex along one ray, apart
@@ -4678,7 +4891,7 @@ enum CuspRefused {
 /// A loop of one arc joins it to itself, a turn of nothing.
 fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), CuspRefused> {
     use crate::chart_singularity::CuspKind;
-    let passes = |kind: CuspKind, what: &'static str, margin: Margin<T>| match decide_reported(
+    let passes = |kind: CuspKind, what: SphereFaceRead, margin: Margin<T>| match decide_reported(
         what, margin, band,
     ) {
         Ok(Decided {
@@ -4686,11 +4899,14 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
             ..
         }) => Ok(()),
         Ok(Decided { margin, .. }) => Err(CuspRefused::Zero {
-            what,
+            what: what.key(),
             kind,
             zero: crate::recourse::Classified { margin, band },
         }),
-        Err(cause) => Err(CuspRefused::Banded { kind, cause }),
+        Err(cause) => Err(CuspRefused::Banded {
+            kind,
+            cause: cause.erased(),
+        }),
     };
     if lp.arcs.len() < 2 {
         return Ok(());
@@ -4711,17 +4927,14 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
         // sliver the band holds.
         passes(
             CuspKind::Sliver,
-            "props_sphere_loop_cusp_reach",
+            SphereFaceRead::LoopCuspReach,
             Margin::of(ab.past_ends.max(ba.past_ends)),
         )?;
         // An arc within the band of the other's ends gives no reading;
         // at least one does, past the check above.
         let reads = |g: &crate::SpanGap<T>| {
-            decide(
-                "props_sphere_loop_cusp_reach",
-                Margin::of(g.past_ends),
-                band,
-            ) == Ok(Sign::Positive)
+            decide(SphereFaceRead::LoopCuspReach, Margin::of(g.past_ends), band)
+                == Ok(Sign::Positive)
         };
         let number = match (reads(&ab), reads(&ba)) {
             (true, true) => ab.gap.min(ba.gap),
@@ -4730,12 +4943,12 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
         };
         passes(
             CuspKind::Sliver,
-            "props_sphere_loop_cusp",
+            SphereFaceRead::LoopCusp,
             Margin::of(number),
         )?;
         passes(
             CuspKind::Tangent,
-            "props_sphere_loop_turn",
+            SphereFaceRead::LoopTurn,
             Margin::levered(
                 (next.depart + arc.arrive).norm(),
                 arc.reach_at.min(next.reach_from),
@@ -4754,14 +4967,14 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
 ///
 /// * **A face with holes** is read by which side of its loops has
 ///   positive area, with no chart pole involved
-///   (`props_sphere_face_area`, the face's solid angle under each
+///   (`SphereFaceRead::FaceArea`, the face's solid angle under each
 ///   reading, [`solid_angle`]). Under the true side that area is the
 ///   face's, positive; under the other it is `4π(1 − r)R² − Area`,
 ///   negative for any `r ≥ 1`, so at most one reading is positive.
 ///   Neither is when the holes overlap or reach past the outer loop's
 ///   region, and the loops then bound no face: that is the one home of
 ///   the premise that the face's area is positive, which a one-loop
-///   face meets through `props_sphere_loop_area` ([`sphere_face`]).
+///   face meets through `SphereFaceRead::LoopArea` ([`sphere_face`]).
 /// * **A one-loop face** has no such asymmetry — a loop bounds the face
 ///   and its complement alike — and is read as the side of its loop
 ///   that holds no chart pole ([`pole_free_side`]).
@@ -4802,7 +5015,7 @@ fn side_of_sphere_loops<T: Decide>(
         [_, _, ..] => {
             for (left, side) in [(true, Sign::Positive), (false, Sign::Negative)] {
                 if classify_as(
-                    "props_sphere_face_area",
+                    SphereFaceRead::FaceArea,
                     Margin::levered(claimed_area(center, gauss, left), arm),
                     band,
                     PropsCheck::Inventory,
@@ -4812,7 +5025,7 @@ fn side_of_sphere_loops<T: Decide>(
                 }
             }
             Err(PropsError::SphereLoop {
-                what: "props_sphere_face_area",
+                what: SphereFaceRead::FaceArea.key(),
             })
         }
     }
@@ -5092,11 +5305,11 @@ pub enum SeamCover {
 /// region's census is `0` or `Σ χ_f − χ_R ≥ 0`.
 ///
 /// **Reading `c`.** `c` is read against the half-sphere thresholds
-/// `(c ± ½)·4π` with the band's decide (`props_sphere_region_cover`),
+/// `(c ± ½)·4π` with the band's decide (`SphereFaceRead::RegionCover`),
 /// each a solid angle levered by the radius `R`, as
 /// [`side_of_sphere_loops`] reads a face's area. A whole census stands
 /// `2πR` metres from both thresholds. Every arc of the region's loops
-/// passed its own span read (`props_sphere_arc_span_forward`), a span
+/// passed its own span read (`SphereFaceRead::ArcSpanForward`), a span
 /// levered by the arc's radius `ρ ≤ R`, so `2πR ≥ span·ρ` exceeds a
 /// band each of them cleared: where the loops read, a whole census is
 /// never in the band, and a sphere too small for it refuses at its
@@ -5115,7 +5328,7 @@ pub enum SeamCover {
 ///
 /// [`PropsError::SphereLoop`] for a region with no member, and for a
 /// census decided below `−½` or past `members + ½`
-/// (`props_sphere_region_cover_untiled`): no seam region's count lies
+/// (`SphereFaceRead::RegionCoverUntiled`): no seam region's count lies
 /// there (the count above), so the loops handed in tile no region, an
 /// internal error rather than a reading of a body.
 pub fn sphere_region_cover<T: Decide>(
@@ -5124,7 +5337,7 @@ pub fn sphere_region_cover<T: Decide>(
     band: Band,
 ) -> Result<SeamCover, PropsError> {
     let untiled = PropsError::SphereLoop {
-        what: "props_sphere_region_cover_untiled",
+        what: SphereFaceRead::RegionCoverUntiled.key(),
     };
     let Some((sense, _)) = claims.first() else {
         return Err(PropsError::SphereLoop {
@@ -5149,7 +5362,7 @@ pub fn sphere_region_cover<T: Decide>(
     // from_computed: owed(constants-spelled-through-from-computed) — sphere_region_cover: a census
     //   threshold (a count and a half), a constant spelled as computed
     let above = |c: f64| match classify_as(
-        "props_sphere_region_cover",
+        SphereFaceRead::RegionCover,
         Margin::levered(census - T::from_computed(c) * sphere, region.arm),
         band,
         PropsCheck::Inventory,
@@ -5191,16 +5404,16 @@ enum AgainstArc {
 
 /// **Where the point `p` on the sphere stands against `arc`**, from its
 /// signed distance to the arc's carrier circle along the sphere
-/// (`props_sphere_pole_circle`, in metres, positive in the cap the
+/// (`SphereFaceRead::PoleCircle`, in metres, positive in the cap the
 /// circle's axis points into):
 ///
 /// * definite: [`AgainstArc::Circulates`], the distance's sign;
 /// * Zero or in band: whether the arc itself holds the point. Whether the
 ///   point is on the circle's axis is decided first, an exact sign
-///   (`props_sphere_pole_off_axis`): a point on the axis is equidistant
+///   (`SphereFaceRead::PoleOffAxis`): a point on the axis is equidistant
 ///   from every point of the circle, its foot anywhere, so the arc stands
 ///   from it as the circle does. Off the axis its foot on the circle is
-///   in the arc's span or clear of it (`props_sphere_pole_on_arc`,
+///   in the arc's span or clear of it (`SphereFaceRead::PoleOnArc`,
 ///   [`arc_point_margin`]). Clear: [`AgainstArc::Clear`]. In the span: on
 ///   the arc for a Zero distance, and the distance's escalation for one
 ///   in band, since the arc stands from the point as its circle does.
@@ -5227,7 +5440,7 @@ fn pole_against_arc<T: Decide>(
         - from_axis(arc.axis.cross(w).norm(), arc.axis.dot(w)))
         * radius;
     let circle = classify_as(
-        "props_sphere_pole_circle",
+        SphereFaceRead::PoleCircle,
         Margin::of(distance),
         band,
         PropsCheck::Inventory,
@@ -5239,14 +5452,14 @@ fn pole_against_arc<T: Decide>(
         // rounding reads a foot of noise, and every point of the circle is
         // then a nearest point, so the foot read is as good as any.
         Ok(Sign::Zero) | Err(_) => match decide(
-            "props_sphere_pole_off_axis",
+            SphereFaceRead::PoleOffAxis,
             Margin::sign_of(arc.axis.cross(p - arc.centre).norm()),
             Band::enclosure_sign(),
         ) {
             Ok(Sign::Zero) | Err(_) => true,
             Ok(Sign::Positive | Sign::Negative) => {
                 classify_as(
-                    "props_sphere_pole_on_arc",
+                    SphereFaceRead::PoleOnArc,
                     arc_point_margin(arc, p),
                     band,
                     PropsCheck::Inventory,
@@ -5267,8 +5480,8 @@ fn pole_against_arc<T: Decide>(
 /// when it is left, `None` when the pole lies on the loop.
 ///
 /// The pole is on the loop when it lies on some arc's carrier circle
-/// (`props_sphere_pole_circle`, in metres) and within that arc's span
-/// (`props_sphere_pole_on_arc`, [`arc_point_margin`]).
+/// (`SphereFaceRead::PoleCircle`, in metres) and within that arc's span
+/// (`SphereFaceRead::PoleOnArc`, [`arc_point_margin`]).
 ///
 /// Otherwise the loop is projected stereographically from the pole onto
 /// the plane through the centre normal to it, oriented by `−pole` so
@@ -5286,12 +5499,12 @@ fn pole_against_arc<T: Decide>(
 ///   when the cap left of the arc's carrier does not hold the pole; it
 ///   is read through a quarter-turn shift so its branch cut sits half a
 ///   turn from both ends of that range. A whole circle
-///   (`props_sphere_pole_arc_full`) sweeps a whole turn along its
+///   (`SphereFaceRead::PoleArcFull`) sweeps a whole turn along its
 ///   circulation. A pole within the band of an arc's circle and clear
 ///   of the arc leaves its circulation unread ([`pole_turning`]).
 ///
 /// The sum is a whole turn up to rounding and is decided by its sign,
-/// levered by `R` (`props_sphere_pole_winding`). It is a winding about a
+/// levered by `R` (`SphereFaceRead::PoleWinding`). It is a winding about a
 /// point, which side of the loop the pole is on, and not a loop's turns
 /// about a periodic direction: [`closure`]'s face-boundary facts have no
 /// sphere analogue to check.
@@ -5341,7 +5554,7 @@ fn pole_side<T: Decide>(
     };
     Ok(
         match classify_as(
-            "props_sphere_pole_winding",
+            SphereFaceRead::PoleWinding,
             Margin::levered(turning, arm),
             band,
             PropsCheck::Inventory,
@@ -5530,12 +5743,12 @@ pub(crate) fn sphere_pole_left<T: Decide>(
         Err(_) => return PoleLeft::NoClosedForm,
     };
     let whole = decide(
-        "chart_singularity_pole_turning",
+        SphereFaceRead::PoleTurning,
         Margin::sign_of(turning.abs() - T::pi()),
         Band::enclosure_sign(),
     );
     let sign = decide(
-        "chart_singularity_pole_turning",
+        SphereFaceRead::PoleTurning,
         Margin::sign_of(turning),
         Band::enclosure_sign(),
     );
@@ -5547,13 +5760,13 @@ pub(crate) fn sphere_pole_left<T: Decide>(
 }
 
 /// Whether a sphere arc of `extent` on a circle of `radius` is a whole
-/// circle (`props_sphere_pole_arc_full`, the turn rule's whole turn).
+/// circle (`SphereFaceRead::PoleArcFull`, the turn rule's whole turn).
 fn pole_arc_full<T: Decide>(extent: Extent<T>, radius: T, band: Band) -> Result<bool, PropsError> {
-    let rows = TurnRows::exact("props_sphere_pole_arc_full");
+    let rows = TurnRows::exact(SphereFaceRead::PoleArcFull);
     Period::angle()
         .whole_turn(rows, extent, Exact::new(radius), band)
         .map_err(|undecided| PropsError::Escalated {
-            cause: undecided.diag,
+            cause: undecided.diag.erased(),
             check: PropsCheck::Inventory,
         })
 }
@@ -5575,8 +5788,8 @@ fn arc_point_margin<T: Decide>(arc: &SphereArc<T>, p: Point3<T>) -> Margin<T> {
 }
 
 /// **The rim span door**: [`require_circle_span`] at a coaxial
-/// circle's own radius `r_c`, as `props_rim_span_forward` /
-/// `props_rim_span_winding`, refusing [`PropsError::SpanUncertified`].
+/// circle's own radius `r_c`, as `RimRead::SpanForward` /
+/// `RimRead::SpanWinding`, refusing [`PropsError::SpanUncertified`].
 /// Asked by [`Rim::decided`] at every rim mint, and by
 /// [`require_cone_conic_spans`] wherever the cone reads a circle's span
 /// without minting a rim.
@@ -5589,15 +5802,15 @@ fn require_rim_span<T: Decide>(
         (e.t0, e.t1),
         r_c,
         band,
-        ["props_rim_span_forward", "props_rim_span_winding"],
+        [RimRead::SpanForward, RimRead::SpanWinding],
         |what| PropsError::SpanUncertified { what },
     )
 }
 
 /// **The meridian span door**: [`require_circle_span`] at the
 /// meridian circle's radius — the sphere's `R`, the torus's minor
-/// radius — as `props_meridian_span_forward` /
-/// `props_meridian_span_winding`, refusing
+/// radius — as `MeridianRead::SpanForward` /
+/// `MeridianRead::SpanWinding`, refusing
 /// [`PropsError::SpanUncertified`]. Asked by
 /// [`sphere_meridian_pole_margins`] and by [`torus_classify`] on every
 /// torus meridian edge.
@@ -5610,7 +5823,7 @@ fn require_meridian_span<T: Decide>(
         (e.t0, e.t1),
         radius,
         band,
-        ["props_meridian_span_forward", "props_meridian_span_winding"],
+        [MeridianRead::SpanForward, MeridianRead::SpanWinding],
         |what| PropsError::SpanUncertified { what },
     )
     .map(|_| ())
@@ -5619,11 +5832,11 @@ fn require_meridian_span<T: Decide>(
 /// [`require_span_within_period`] on a circle of radius `radius`, whose
 /// speed is its radius everywhere: the forward half at it, the turn at
 /// [`Exact`].
-fn require_circle_span<T: Decide>(
+fn require_circle_span<N: geom_core::decision::Names, T: Decide>(
     span: (T, T),
     radius: T,
     band: Band,
-    [forward, winding]: [&'static str; 2],
+    [forward, winding]: [N; 2],
     refuse: fn(&'static str) -> PropsError,
 ) -> Result<Extent<T>, PropsError> {
     require_span_within_period(
@@ -5638,7 +5851,7 @@ fn require_circle_span<T: Decide>(
 
 /// **Certification's per-edge span bounds, re-decided at the parse**:
 /// the stored span is definitely forward and does not definitely
-/// exceed one period, certification's check 2 (`interval_span_forward`,
+/// exceed one period, certification's check 2 (`IntervalSpan::Forward`,
 /// then the turn rule, [`geom_core::period`]) at the linear band. Every
 /// span read here rests on that bound; a loop built without a body
 /// ([`LoopEdge::hand_built`]) can state any span, so both halves are
@@ -5657,23 +5870,23 @@ fn require_circle_span<T: Decide>(
 ///   [`require_rim_span`];
 /// * every ellipse arc the cone reads, forward at certification's speed
 ///   floor and turned between it and the sup over the turn's defect,
-///   `props_cone_ellipse_span_forward` /
-///   `props_cone_ellipse_span_winding` (straddle
-///   `props_cone_ellipse_span_winding_straddle`), refusing as
+///   `ConeFaceRead::EllipseSpanForward` /
+///   `ConeFaceRead::EllipseSpanWinding` (straddle
+///   `ConeFaceRead::EllipseSpanWindingStraddle`), refusing as
 ///   [`PropsError::ConeLoop`] ([`require_cone_conic_spans`]);
 /// * every arc of the sphere's flux lane ([`sphere_loop`]) at the arc's
-///   own radius, `props_sphere_arc_span_forward` /
-///   `props_sphere_arc_span_winding`, refusing as
+///   own radius, `SphereFaceRead::ArcSpanForward` /
+///   `SphereFaceRead::ArcSpanWinding`, refusing as
 ///   [`PropsError::SphereLoop`].
 ///
 /// The torus decides the same pair for a span it reconstructs across
-/// pieces (`props_meridian_pieces_forward`,
-/// `props_meridian_pieces_winding`, [`fold_chain`]).
-fn require_span_within_period<T: Decide, R: TurnRate<T>>(
+/// pieces (`MeridianRead::PiecesForward`,
+/// `MeridianRead::PiecesWinding`, [`fold_chain`]).
+fn require_span_within_period<N: geom_core::decision::Names, T: Decide, R: TurnRate<T>>(
     (t0, t1): (T, T),
     forward_rate: InfSpeed<T>,
-    rate: impl FnOnce(Extent<T>) -> (R, TurnRows<R::Straddle>),
-    forward: &'static str,
+    rate: impl FnOnce(Extent<T>) -> (R, TurnRows<R::Straddle<N>, N>),
+    forward: N,
     band: Band,
     refuse: fn(&'static str) -> PropsError,
 ) -> Result<Extent<T>, PropsError> {
@@ -5682,17 +5895,17 @@ fn require_span_within_period<T: Decide, R: TurnRate<T>>(
         check: PropsCheck::Inventory,
     };
     let extent = Extent::forward(forward, t0, t1, forward_rate, band).map_err(|n| match n {
-        NotForward::Undecided(cause) => escalated(cause),
-        NotForward::Zero(_) | NotForward::Reversed(_) => refuse(forward),
+        NotForward::Undecided(cause) => escalated(N::erase(cause)),
+        NotForward::Zero(_) | NotForward::Reversed(_) => refuse(forward.predicate()),
     })?;
     let (rate, rows) = rate(extent);
     if Period::angle()
         .not_over(rows, extent, rate, band)
-        .map_err(|undecided| escalated(undecided.diag))?
+        .map_err(|undecided| escalated(N::erase(undecided.diag)))?
     {
         Ok(extent)
     } else {
-        Err(refuse(rows.turn()))
+        Err(refuse(rows.turn().predicate()))
     }
 }
 
@@ -5716,11 +5929,11 @@ fn require_span_within_period<T: Decide, R: TurnRate<T>>(
 /// read off stored data (`dP/dt = n_c × (P − center)` for the stored
 /// circle parameterization). Over the full circle the extremes are
 /// `±r0` with `r0 = √(sa² + ca²)` (= 1 up to the certified
-/// `props_meridian_great` / `props_circle_axis_class` residuals),
+/// `MeridianRead::Great` / `FaceRead::CircleAxisClass` residuals),
 /// attained at the two poles; the arc attains one exactly when that
 /// pole's angular offset from `t0` lands inside the span.
 ///
-/// The margin is `props_meridian_pole`: the chord from the pole's
+/// The margin is `MeridianRead::Pole`: the chord from the pole's
 /// span-relative direction to the nearer span endpoint, carrying the
 /// membership sign, levered at the sphere radius — the point
 /// deviation of moving the pole onto the span boundary.
@@ -5849,7 +6062,7 @@ fn sphere_meridian_span_levels<T: Decide>(
         // poison makes the folded `±r0` poison too, which the extent
         // and level decides downstream refuse typed; a poisoned span
         // is refused upstream by certification before this parse.
-        match decide("props_meridian_pole", Margin::levered(m, arm), band) {
+        match decide(MeridianRead::Pole, Margin::levered(m, arm), band) {
             Ok(Sign::Positive | Sign::Zero) | Err(_) => {
                 levels.push(UnitLevel(extreme, T::zero()));
             }
@@ -5894,7 +6107,7 @@ fn sphere_boundary<T: Decide>(
         let r_c = conic_k.radius();
         let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
         let s = classify_as(
-            "props_circle_axis_class",
+            FaceRead::CircleAxisClass,
             Margin::levered(n_c.dot(axis.get()), rim),
             band,
             PropsCheck::Inventory,
@@ -5903,7 +6116,7 @@ fn sphere_boundary<T: Decide>(
             Some(s) => {
                 let w = c_c - center;
                 require_zero(
-                    "props_rim_fit",
+                    RimRead::Fit,
                     Margin::of((w.norm_squared() + r_c.powi(2)).sqrt() - radius),
                     band,
                     Premise::OnSurface,
@@ -5936,7 +6149,7 @@ fn sphere_boundary<T: Decide>(
                 // the incidence is decided on that path only.
                 // reader_door: refusal — any miss ends in a refusal; a decided one is read on only to name the better one
                 if let Err(miss) = require_zero(
-                    "props_meridian_great",
+                    MeridianRead::Great,
                     Margin::of((c_c - center).norm().max((r_c - radius).abs())),
                     band,
                     Premise::Inventory,
@@ -5949,7 +6162,7 @@ fn sphere_boundary<T: Decide>(
                         // normal; `‖w × n‖` is how far off, a length.
                         let w = c_c - center;
                         require_zero(
-                            "props_rim_fit",
+                            RimRead::Fit,
                             Margin::of(
                                 ((w.norm_squared() + r_c.powi(2)).sqrt() - radius)
                                     .abs()
@@ -6129,7 +6342,7 @@ fn fold_torus_pieces<T: Decide>(pieces: Vec<TorusPiece<'_, T>>, minor: T) -> Vec
         };
         same && matches!(
             decide(
-                "props_torus_pieces_meet",
+                TorusFaceRead::PiecesMeet,
                 Margin::metered(gap, InfSpeed::new(minor)),
                 exact_band()
             ),
@@ -6246,7 +6459,7 @@ fn torus_angle<T: Decide>(sin_v: T, cos_v: T) -> T {
 /// and which way round the torus the face runs between two winding
 /// loops is not a fact about either loop, so it refuses as the
 /// inventory's. A ring wound the same way as its face refuses
-/// (`props_ring_winding`).
+/// (`FaceRead::RingWinding`).
 ///
 /// Each loop's sums are formed against the anchor `v_m` at the middle
 /// of its rims' lifted levels, `−Σ (F(v) − F(v_m))·Δu`, equal to the
@@ -6421,7 +6634,7 @@ fn torus_chart<T: Decide>(
     }
     if per_loop.len() > 1 {
         require_holes_wound_against(
-            "props_chart_area_side",
+            FaceRead::AreaSide,
             (total.area, total.length),
             &per_loop[1..],
             band,
@@ -6432,7 +6645,7 @@ fn torus_chart<T: Decide>(
 
 /// **A rim's tube angle lifted onto a torus loop's running one**: the
 /// whole turns `k` the running angle `at` is from the rim's own `angle`
-/// (`props_torus_lift_turns`), decided as structure — the branch of
+/// (`TorusFaceRead::LiftTurns`), decided as structure — the branch of
 /// `at − angle` through the half-turn marks, metered at the minor
 /// radius ([`Period::decide`]), an integer and never a value's floor —
 /// and the lifted level `angle + k·τ`, its shift a literal at every
@@ -6442,7 +6655,7 @@ fn torus_chart<T: Decide>(
 /// to within `≈ Kε/minor`, half a turn clear of either mark, and the
 /// marks decide; a gap on a mark is no rim's.
 fn torus_lift_as<T: Decide>(at: T, angle: T, minor: T, band: Band) -> Result<(i32, T), PropsError> {
-    let name = "props_torus_lift_turns";
+    let name = TorusFaceRead::LiftTurns.key();
     let period = Period::angle();
     period
         .decide(
@@ -6855,7 +7068,7 @@ fn lifted_copy<T: Decide>(v: T, minor: T, band: Band) -> Result<bool, PropsError
     match crate::chart_singularity::sheet_apex_copy(v, geom_core::SupSpeed::new(minor), band) {
         Ok(Some(copy)) => Ok(copy == NonzeroSign::Positive),
         Ok(None) => Err(PropsError::Defect {
-            what: "pcurve_sheet_apex_copy: a stored lift's end at a sheet's apex reads `v = 0`",
+            what: "ChartSingularityRead::SheetApexCopy: a stored lift's end at a sheet's apex reads `v = 0`",
         }),
         Err(cause) => Err(PropsError::Escalated {
             cause,
@@ -6875,7 +7088,7 @@ const UNREAD_LIFT: PropsError = PropsError::Defect {
 
 /// **A loop's passes through a sheet's apexes** ([`ApexJump`]). A
 /// junction between two meridians at a point decided on the axis
-/// (`props_sheet_apex_junction`) is an apex: there the chart image
+/// (`TorusFaceRead::SheetApexJunction`) is an apex: there the chart image
 /// leaves the arriving meridian's azimuth for the departing one's along
 /// the apex's level, `v = ±v*`, which a rim of no length stands for.
 /// Which apex is the copy the stored lift names at the arriving
@@ -6889,7 +7102,7 @@ const UNREAD_LIFT: PropsError = PropsError::Defect {
 /// and so in `(0, 2π)`, on the branch whose cut is the zero turn. The
 /// unsigned turn, in `[0, π]` with no cut, decides that zero: a turn in
 /// its band, two meridians on one half-plane, refuses
-/// (`props_sheet_apex_turn`), the face pinched to nothing there. Half a
+/// (`TorusFaceRead::SheetApexTurn`), the face pinched to nothing there. Half a
 /// turn reads clear of both cuts, however its sine's sign rounds.
 fn sheet_apex_jumps<T: Decide>(
     center: Point3<T>,
@@ -6917,7 +7130,7 @@ fn sheet_apex_jumps<T: Decide>(
         let (into, out) = (pieces[j].edge, pieces[next].edge);
         let at = radial(into.traversal_ends().1).norm();
         if classify_as(
-            "props_sheet_apex_junction",
+            TorusFaceRead::SheetApexJunction,
             Margin::of(at),
             band,
             PropsCheck::Inventory,
@@ -6930,7 +7143,7 @@ fn sheet_apex_jumps<T: Decide>(
         let (dot, cross) = turn_arms(axis.get(), d_in, d_out);
         let apart = geom::Azimuth::of(cross.abs(), dot).about(geom::Quarter(1));
         if classify_as(
-            "props_sheet_apex_turn",
+            TorusFaceRead::SheetApexTurn,
             Margin::metered(apart, InfSpeed::new(lever)),
             band,
             PropsCheck::Inventory,
@@ -7045,7 +7258,7 @@ fn torus_classify<'a, T: Decide>(
         let r_c = conic_k.radius();
         let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
         let s = classify_as(
-            "props_circle_axis_class",
+            FaceRead::CircleAxisClass,
             Margin::levered(n_c.get().dot(axis), rim),
             band,
             PropsCheck::Inventory,
@@ -7060,7 +7273,7 @@ fn torus_classify<'a, T: Decide>(
                 // it and no rim; undecided, the escalation is the answer.
                 // reader_door: refusal — any miss ends in a refusal; a decided one is read on only to name the better one
                 if let Err(miss) = require_zero(
-                    "props_rim_fit",
+                    RimRead::Fit,
                     Margin::levered((sin_v.powi(2) + cos_v.powi(2)).sqrt() - T::one(), tube_arm),
                     band,
                     Premise::Inventory,
@@ -7069,7 +7282,7 @@ fn torus_classify<'a, T: Decide>(
                         match require_rim_incidence(c_c - center, n_c.get(), rim, axis, band) {
                             Ok(()) => {
                                 return Err(PropsError::OffSurface {
-                                    what: "props_rim_fit",
+                                    what: RimRead::Fit.key(),
                                 });
                             }
                             Err(PropsError::NotIsoRectangle { .. }) => {}
@@ -7099,7 +7312,7 @@ fn torus_classify<'a, T: Decide>(
                 let off = w - axis * h;
                 let rho = off.norm();
                 require_zero(
-                    "props_meridian_fit",
+                    MeridianRead::Fit,
                     Margin::of(
                         (rho - major.abs())
                             .abs()
@@ -7116,7 +7329,7 @@ fn torus_classify<'a, T: Decide>(
                 // `n_c·(w − âh) = (n_c·ρ̂)·ρ`: the tilt metered at the
                 // tube-center distance (lever arm ρ ≈ R, meters).
                 require_zero(
-                    "props_meridian_plane",
+                    MeridianRead::Plane,
                     Margin::of(n_c.get().dot(off)),
                     band,
                     Premise::OnSurface,
@@ -7213,7 +7426,7 @@ fn exact_band() -> Band {
 ///
 /// **Spans across edges are decided, never clamped — the class
 /// statement, at its one home.** Certification bounds every EDGE's
-/// stored span (`interval_span_forward`, `interval_span_winding`:
+/// stored span (`IntervalSpan::Forward`, `IntervalSpan::Winding`:
 /// `0 < Δt ≤ τ`), and every per-edge span read in this module rests
 /// on that bound — the sphere arm re-decides both halves per meridian
 /// arc inside its pole helper ([`require_span_within_period`]),
@@ -7229,19 +7442,19 @@ fn exact_band() -> Band {
 /// typed on any of them, naming the decide — the pieces do not
 /// partition one certified interval:
 ///
-/// * `props_meridian_pieces_meet` — adjacent intervals abut exactly
+/// * `MeridianRead::PiecesMeet` — adjacent intervals abut exactly
 ///   (the exact-order band; a sub-ε shift is still not the split's
 ///   own `t`, and is refused, not absorbed);
-/// * `props_meridian_pieces_forward` — the assembled span is definitely
+/// * `MeridianRead::PiecesForward` — the assembled span is definitely
 ///   positive, as certification requires of one edge;
-/// * `props_meridian_pieces_winding` — it does not definitely exceed a
+/// * `MeridianRead::PiecesWinding` — it does not definitely exceed a
 ///   period, certification's winding bound, at the same band and lever.
 ///
 /// A single edge's span — and each piece's — was decided at
 /// [`torus_classify`] against certification's own per-edge bound
 /// ([`require_span_within_period`]), under the sphere doors' names for
-/// that question (`props_meridian_span_forward`,
-/// `props_meridian_span_winding`) at the minor radius, so a chain of
+/// that question (`MeridianRead::SpanForward`,
+/// `MeridianRead::SpanWinding`) at the minor radius, so a chain of
 /// one is already one certified interval.
 fn fold_chain<T: Decide>(
     chain: Vec<TorusArc<'_, T>>,
@@ -7259,14 +7472,14 @@ fn fold_chain<T: Decide>(
             let (a, b) = (pair[0].edge, pair[1].edge);
             let gap = if forward { b.t0 - a.t1 } else { a.t0 - b.t1 };
             if classify_as(
-                "props_meridian_pieces_meet",
+                MeridianRead::PiecesMeet,
                 Margin::metered(gap, InfSpeed::new(minor)),
                 exact,
                 PropsCheck::Inventory,
             )? != Sign::Zero
             {
                 return Err(PropsError::SpanUncertified {
-                    what: "props_meridian_pieces_meet",
+                    what: MeridianRead::PiecesMeet.key(),
                 });
             }
         }
@@ -7283,8 +7496,8 @@ fn fold_chain<T: Decide>(
             minor,
             band,
             [
-                "props_meridian_pieces_forward",
-                "props_meridian_pieces_winding",
+                MeridianRead::PiecesForward.key(),
+                MeridianRead::PiecesWinding.key(),
             ],
             |what| PropsError::SpanUncertified { what },
         )?;
@@ -7304,8 +7517,8 @@ fn fold_chain<T: Decide>(
 /// `τ̂ = â × ρ̂` is the frame [`RigidMotion::from_aim_and_reference`]
 /// mints about the torus axis with the meridian centre's offset as the
 /// reference, so both lengths are decided before the orientation is:
-/// the axis under `props_torus_axis`, the radial under
-/// `props_meridian_radial`. A meridian centred on the axis has no
+/// the axis under `MeridianRead::TorusAxis`, the radial under
+/// `MeridianRead::Radial`. A meridian centred on the axis has no
 /// radial, and refuses as that. On a lemon (`R < 0`) the meridian's
 /// centre lies across the axis from its half-plane, so the reading is
 /// taken against `sgn R·ρ̂`.
@@ -7330,35 +7543,38 @@ fn torus_meridian_orient<T: Decide>(
         .as_ref(),
     );
     let reach = meridian.lever_from(center);
-    let aim = UnitVec3::levered(axis, "props_torus_axis", band, reach).map_err(|e| match e {
-        LeveredUnitError::Direction(e) => {
-            torus_frame_refused(e, "props_torus_axis", "torus axis length not measurable")
-        }
-        LeveredUnitError::Arm(Some(cause)) => PropsError::Escalated {
-            cause,
-            check: PropsCheck::Inventory,
-        },
-        LeveredUnitError::Arm(None) => PropsError::Defect {
-            what: UnitDirection::Arm.key(),
-        },
-    })?;
+    let aim =
+        UnitVec3::levered(axis, MeridianRead::TorusAxis, band, reach).map_err(|e| match e {
+            LeveredUnitError::Direction(e) => torus_frame_refused(
+                e,
+                MeridianRead::TorusAxis.key(),
+                "torus axis length not measurable",
+            ),
+            LeveredUnitError::Arm(Some(cause)) => PropsError::Escalated {
+                cause,
+                check: PropsCheck::Inventory,
+            },
+            LeveredUnitError::Arm(None) => PropsError::Defect {
+                what: UnitDirection::Arm.key(),
+            },
+        })?;
     let frame = RigidMotion::from_aim_and_reference(
         center,
         aim,
         c_c - center,
-        "props_meridian_radial",
+        MeridianRead::Radial.key(),
         band,
     )
     .map_err(|e| {
         torus_frame_refused(
             e.error,
-            "props_meridian_radial",
+            MeridianRead::Radial.key(),
             "torus meridian radial length not measurable",
         )
     })?;
     let tau = frame.v().get();
     let orient = classify_as(
-        "props_meridian_orient",
+        MeridianRead::Orient,
         Margin::levered(
             // Read against `sgn R·ρ̂` (`geom::meridian_side`, decided at
             // rest), the meridian's own out-direction on either kind.
@@ -7710,7 +7926,7 @@ mod sphere_region_cover_rows {
         assert_eq!(
             census(1.0, 1e-9, &c, &[], &[(true, &[UP_HIGH][..])]),
             Err(PropsError::SphereLoop {
-                what: "props_sphere_region_cover_untiled"
+                what: SphereFaceRead::RegionCoverUntiled.key()
             })
         );
     }
@@ -7733,8 +7949,8 @@ mod turn_rows;
 mod ruling_scale_rows {
     //! Props' ruling readings are the line's, not its parametrisation's:
     //! a line read with its `dir` scaled and its span scaled back answers
-    //! alike, on the cone (`props_meridian_generator`) and the cylinder
-    //! (`props_meridian_axial`).
+    //! alike, on the cone (`MeridianRead::Generator`) and the cylinder
+    //! (`MeridianRead::Axial`).
     use super::*;
     use geom_core::Tol;
 
@@ -7746,7 +7962,7 @@ mod ruling_scale_rows {
     /// so it stands `zero/2` off the cone (`s²·cos α/2ρ`) and misses the
     /// apex by about `s/2`, far past the band; each read along `g` and
     /// run back: the generator passes and the shifted line refuses
-    /// `props_meridian_generator`, either way. (The row read `dir` scaled
+    /// `MeridianRead::Generator`, either way. (The row read `dir` scaled
     /// `1e-3` and `1e3` while a line's direction could be; it is a
     /// `UnitVec3` now, and the scaled line that once passed is no line.)
     #[test]
@@ -7772,12 +7988,8 @@ mod ruling_scale_rows {
                 );
                 match (generator, &read) {
                     (true, Ok(())) => {}
-                    (
-                        false,
-                        Err(PropsError::NotIsoRectangle {
-                            what: "props_meridian_generator",
-                        }),
-                    ) => {}
+                    (false, Err(PropsError::NotIsoRectangle { what }))
+                        if *what == MeridianRead::Generator.key() => {}
                     _ => panic!("shift {shift:e}, dir ×{k}: {read:?}"),
                 }
             }
@@ -7933,12 +8145,12 @@ mod pole_climb_rows {
         );
         assert_eq!(
             escalated(read(at(3e-9, 0.5))),
-            Some("props_sphere_pole_circle"),
+            Some(SphereFaceRead::PoleCircle.key()),
             "in band, over the arc"
         );
         assert_eq!(
             escalated(read(at(3e-10, 1.0 + 5e-9 / cap.sin()))),
-            Some("props_sphere_pole_on_arc"),
+            Some(SphereFaceRead::PoleOnArc.key()),
             "Zero, its foot in band of the arc's end"
         );
         // A circle about the pole: the pole on its axis, its foot anywhere.
@@ -7966,21 +8178,21 @@ mod pole_climb_rows {
         );
         assert_eq!(
             escalated(pole(3e-9, 0.0)),
-            Some("props_sphere_pole_circle"),
+            Some(SphereFaceRead::PoleCircle.key()),
             "on the axis of a circle in band"
         );
         assert_eq!(
             escalated(pole(2e-10, 3e-9)),
-            Some("props_sphere_pole_circle"),
+            Some(SphereFaceRead::PoleCircle.key()),
             "a band off the axis of a circle within ε, its foot in the span"
         );
     }
 
     /// **A whole arc's span holds its pole's foot** ([`pole_side`]'s
-    /// `unreachable!`): an arc is whole (`props_sphere_pole_arc_full`)
+    /// `unreachable!`): an arc is whole (`SphereFaceRead::PoleArcFull`)
     /// only where `ρ·gap` reads Zero, and the foot of a pole in band of
     /// its circle is then in its span or in band of it
-    /// (`props_sphere_pole_on_arc`), never clear, so a whole arc never
+    /// (`SphereFaceRead::PoleOnArc`), never clear, so a whole arc never
     /// leaves its circulation unread. Posed at the corner a probe aimed
     /// at it: a small circle notched about the north pole's foot, the
     /// notch's half-width just under `ε/2`, the pole a few `ε` either
@@ -8226,7 +8438,7 @@ mod ruling_on_wall_rows {
 
     /// **A carrier's sample built on a cylinder or a sphere is on it
     /// over a box on the radius** (`IsoChart::distance`, the reading
-    /// behind `props_carrier_on_surface`): `c + r·x` against the radius
+    /// behind `FaceRead::CarrierOnSurface`): `c + r·x` against the radius
     /// `r`, and against `|r|`.
     ///
     /// Red with `IsoChart::distance`'s `wall` spelled

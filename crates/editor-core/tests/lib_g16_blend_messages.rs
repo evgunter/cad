@@ -58,7 +58,7 @@ fn msg_of(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> String {
         Tol::witness(),
     );
     match crate::fixture::own_failure(&ev, node) {
-        Some(e) => e.kind_spoken(doc).to_string(),
+        Some(e) => e.kind_spoken(doc, &ev).to_string(),
         None => panic!("expected a refusal, got {:?}", ev.stand(node)),
     }
 }
@@ -158,13 +158,9 @@ fn the_chamfers_refusal_messages_name_the_chamfer() {
         // No row says "fillet" — the `op` row included: it carries the
         // kernel's message UNALTERED (spec D2 — kernel errors are
         // never stringified over), and the kernel's shared refusal is
-        // verb-neutral, the verb attached once at the door. The one
-        // "fillet" substring a chamfer message may legitimately carry
-        // is a `fillet3_*` predicate NAME (K-corpus roster carriers
-        // both verbs meter under deliberately), stripped before the
-        // check.
+        // verb-neutral, the verb attached once at the door.
         assert!(
-            !msg.replace("fillet3_", "").contains("fillet"),
+            !msg.contains("fillet"),
             "the chamfer's {label} refusal must not say fillet: {msg}"
         );
     }

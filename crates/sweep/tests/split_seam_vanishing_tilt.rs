@@ -10,7 +10,7 @@
 //! `1/sin ψ`. At small `ψ` the material is right, but the ellipse's
 //! chart image at `v` is read through its centre, about `1/sin ψ` away,
 //! so tier 3 cannot close the wall's loop there
-//! (`props_chart_junction_closed`). The split refuses such a side at its
+//! (`geom_brep::ChartLoopRead::JunctionClosed`). The split refuses such a side at its
 //! at-rest gate, `SplitFinishError::ResultNotAtRest`, with the
 //! validator's own finding and no tolerance lever: the input is
 //! `ψ·1 m` off tangency, far outside the band, and the miss is the
