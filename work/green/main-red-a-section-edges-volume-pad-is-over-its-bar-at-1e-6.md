@@ -26,3 +26,12 @@ pad. The pad is what fails: the test asks for at most 1e-6 of the volume
 Not looked into: which merge moved it, or whether the bar was ever met at
 1e-6. If the pad follows ε by design, the bar should follow it too; if it
 grew, the cause is in the volume's reading.
+
+IMPORTGATE's `curved-rings` met it too, on main at `3310c470c41` with the
+same numbers. The edge is marched and fitted within ε there, which is a
+reason for its pad to follow ε. The clause that fails is `imported`'s
+`pad <= 1e-6 * want`.
+
+## Done when
+
+The row passes at all three ε.

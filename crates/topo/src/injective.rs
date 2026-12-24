@@ -437,6 +437,9 @@
 //! wherever a face against that vertex is presented by its collapse.
 
 use geom_core::UnitVec3;
+use geom_core::canonical_form::{
+    Constants, FormTerm, Unweighted, centre_radii, cone, round, torus_by_centre,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom::{Curve3, Surface};
@@ -12344,56 +12347,81 @@ fn square(c: Interval, a: Interval, b: Interval) -> [Interval; 5] {
 }
 
 /// `|w0 + w1·cos t + w2·sin t|²`: [`square`] summed over the axes.
-fn square3(w0: Vec3<Interval>, w1: Vec3<Interval>, w2: Vec3<Interval>) -> [Interval; 5] {
+fn square3(w0: Vec3<Interval>, w1: Vec3<Interval>, w2: Vec3<Interval>) -> Harmonics {
     let [x, y, z] = [
         square(w0.x, w1.x, w2.x),
         square(w0.y, w1.y, w2.y),
         square(w0.z, w1.z, w2.z),
     ];
-    core::array::from_fn(|i| x[i] + y[i] + z[i])
+    Harmonics::of(core::array::from_fn(|i| x[i] + y[i] + z[i]))
 }
 
-/// **The product of two of [`trig`]'s polynomials**, as [`trig4`]'s
-/// coefficients, each formed before any `t` is read. Harmonics `m` and
-/// `n` give `m + n` and `|m − n|`, by `cos a·cos b = ½(cos(a − b) +
-/// cos(a + b))` and its three siblings.
-fn harmonic_product(p: [Interval; 5], q: [Interval; 5]) -> [Interval; 9] {
-    // Each polynomial's (cos, sin) coefficient pair at harmonics 0, 1, 2.
-    let terms = |k: [Interval; 5]| [(k[0], at(0.0)), (k[1], k[2]), (k[3], k[4])];
-    let (mut cos, mut sin) = ([at(0.0); 5], [at(0.0); 5]);
-    let half = at(0.5);
-    for (m, (pc, ps)) in terms(p).into_iter().enumerate() {
-        for (n, (qc, qs)) in terms(q).into_iter().enumerate() {
-            cos[m + n] = cos[m + n] + (pc * qc - ps * qs) * half;
-            sin[m + n] = sin[m + n] + (ps * qc + pc * qs) * half;
-            // sin(−d) = −sin d: the difference's sine term turns with its order.
-            let (d, turned) = (m.abs_diff(n), (ps * qc - pc * qs) * half);
-            cos[d] = cos[d] + (pc * qc + ps * qs) * half;
-            sin[d] = if m >= n {
-                sin[d] + turned
-            } else {
-                sin[d] - turned
-            };
-        }
+/// **A trigonometric polynomial along a [`Trig`]**, by its harmonics'
+/// coefficients `(cos, sin)` from the constant up: what a carrier's form
+/// is written over there ([`geom_core::canonical_form`]), each coefficient
+/// formed before any `t` is read. A sum pads the shorter operand with
+/// zeros.
+#[derive(Clone, Debug)]
+struct Harmonics(Vec<(Interval, Interval)>);
+
+impl Harmonics {
+    /// [`trig`]'s polynomial of these coefficients.
+    fn of([k0, c1, s1, c2, s2]: [Interval; 5]) -> Self {
+        Self(vec![(k0, at(0.0)), (c1, s1), (c2, s2)])
     }
-    // `sin[0]` multiplies `sin 0 = 0`.
-    [
-        cos[0], cos[1], sin[1], cos[2], sin[2], cos[3], sin[3], cos[4], sin[4],
-    ]
+
+    /// Its value over `t`.
+    fn over(&self, t: Interval) -> Interval {
+        let (constant, turning) = self.0.split_at(self.0.len().min(1));
+        let k0 = constant.iter().fold(at(0.0), |sum, k| sum + k.0);
+        let turns = (1_u32..).map(|n| t * at(f64::from(n)));
+        turning.iter().zip(turns).fold(k0, |sum, (k, t)| {
+            let (s, c) = t.sin_cos();
+            sum + k.0 * c + k.1 * s
+        })
+    }
+
+    fn zip(&self, other: &Self, op: impl Fn(Interval, Interval) -> Interval) -> Self {
+        let k = |h: &Self, i: usize| h.0.get(i).copied().unwrap_or((at(0.0), at(0.0)));
+        let n = self.0.len().max(other.0.len());
+        Self(
+            (0..n)
+                .map(|i| (k(self, i), k(other, i)))
+                .map(|(x, y)| (op(x.0, y.0), op(x.1, y.1)))
+                .collect(),
+        )
+    }
 }
 
-/// `k0 + Σ (k(2n−1)·cos nt + k(2n)·sin nt)`, `n = 1..4`, over `t`.
-fn trig4(k: [Interval; 9], t: Interval) -> Interval {
-    let pairs = [
-        (1.0, k[1], k[2]),
-        (2.0, k[3], k[4]),
-        (3.0, k[5], k[6]),
-        (4.0, k[7], k[8]),
-    ];
-    pairs.into_iter().fold(k[0], |sum, (n, kc, ks)| {
-        let (s, c) = (t * at(n)).sin_cos();
-        sum + kc * c + ks * s
-    })
+impl FormTerm<Interval> for Harmonics {
+    fn plus(&self, other: &Self) -> Self {
+        self.zip(other, |x, y| x + y)
+    }
+
+    fn minus(&self, other: &Self) -> Self {
+        self.zip(other, |x, y| x - y)
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        let n = (self.0.len() + other.0.len()).saturating_sub(1);
+        let mut out = vec![(at(0.0), at(0.0)); n];
+        geom::curves::conic::trig_product(&self.0, &other.0, &mut out);
+        Self(out)
+    }
+
+    fn squared(&self) -> Self {
+        self.times(self)
+    }
+
+    fn scaled(&self, c: Interval) -> Self {
+        Self(self.0.iter().map(|k| (c * k.0, c * k.1)).collect())
+    }
+}
+
+impl Constants<Interval> for Harmonics {
+    fn raised(&self, c: Interval) -> Self {
+        self.zip(&Self(vec![(c, at(0.0))]), |x, y| x + y)
+    }
 }
 
 /// `w` less its part along `axis`, a unit vector to its enclosure
@@ -12460,7 +12488,7 @@ impl Trig {
     /// **`ψ` along the curve over `t`**, bounded: for a separator that
     /// is a signed distance, its value is formed as [`trig`]'s
     /// coefficients (a squared distance's where the separator is not
-    /// linear, a torus's quartic as [`trig4`]'s, divided by a lower bound
+    /// linear, a torus's quartic's to the fourth harmonic, divided by a lower bound
     /// of the factor it carries), so a
     /// curve lying on the separator's zero set reads rounding, at any
     /// width of `t`. `None` for the graph separator, which vanishes on
@@ -12486,15 +12514,13 @@ impl Trig {
             Psi::Carrier(Implicit::Plane { o, n }) => Some(linear(n, o)),
             Psi::Carrier(Implicit::Cylinder { o, axis, r }) => {
                 let (w0, w1, w2) = radial(o, axis.get());
-                let mut k = square3(w0, w1, w2);
-                k[0] = k[0] - r.powi(2);
+                let q = round(r.powi(2), &square3(w0, w1, w2), &Unweighted);
                 // Q = ρ² − r² = ψ·(ρ + r), and ρ + r ≥ r.
-                over(trig(k, t), r)
+                over(q.over(t), r)
             }
             Psi::Carrier(Implicit::Sphere { c, r }) => {
-                let mut k = square3(self.c - c, self.a, self.b);
-                k[0] = k[0] - r.powi(2);
-                over(trig(k, t), r)
+                let q = round(r.powi(2), &square3(self.c - c, self.a, self.b), &Unweighted);
+                over(q.over(t), r)
             }
             Psi::Carrier(Implicit::Cone {
                 apex,
@@ -12506,14 +12532,13 @@ impl Trig {
                 let (w0, w1, w2) = radial(apex, axis.get());
                 let h = |w: Vec3<Interval>| w.dot(axis.get());
                 let (h0, h1, h2) = (h(self.c - apex), h(self.a), h(self.b));
-                let (cc, ss) = (cos.powi(2), sin.powi(2));
-                let (rho, height) = (square3(w0, w1, w2), square(h0, h1, h2));
-                let k: [Interval; 5] = core::array::from_fn(|i| rho[i] * cc - height[i] * ss);
+                let height = Harmonics::of(square(h0, h1, h2));
+                let q = cone((cos.powi(2), sin.powi(2)), &square3(w0, w1, w2), &height);
                 // Q = ρ²cos² − h²sin² = ψ·(ρ cos α + ν h sin α), and the
                 // second factor is at least ν h sin α where that is
                 // positive.
                 let lever = trig([h0, h1, h2, zero, zero], t) * nappe * sin;
-                over(trig(k, t), lever)
+                over(q.over(t), lever)
             }
             Psi::Carrier(Implicit::Torus {
                 c,
@@ -12522,19 +12547,17 @@ impl Trig {
                 minor,
             }) => {
                 let (w0, w1, w2) = radial(c, axis.get());
-                let mut whole = square3(self.c - c, self.a, self.b);
-                whole[0] = whole[0] + major.powi(2) - minor.powi(2);
-                let mut k = harmonic_product(whole, whole);
-                let rho = square3(w0, w1, w2);
-                let four = major.powi(2) * at(4.0);
-                for i in 0..5 {
-                    k[i] = k[i] - rho[i] * four;
-                }
+                let q = torus_by_centre(
+                    centre_radii(major, minor),
+                    &square3(self.c - c, self.a, self.b),
+                    &square3(w0, w1, w2),
+                    &Unweighted,
+                );
                 // Q = (|w|² + R² − r²)² − 4R²ρ² = (d² − r²)(d̄² − r²), `d`
                 // the distance to the spine and d̄² = (ρ + R)² + h² ≥ R²,
                 // so Q = ψ·(d + r)(d̄² − r²), the factor at least r(R² − r²)
                 // on a ring.
-                over(trig4(k, t), minor * (major - minor) * (major + minor))
+                over(q.over(t), minor * (major - minor) * (major + minor))
             }
             Psi::Graph { .. } => None,
         }
@@ -81342,19 +81365,16 @@ mod torus_carrier_rows {
         }
     }
 
-    /// **The quartic's three spellings agree**: `Trig::psi`'s (read at a
-    /// point of a curve held at that point, times its divisor),
-    /// `geom_core`'s `ImplicitSurface::Torus` and `CanonicalSurface::Torus`
-    /// (each composed along a degree-1 curve at the point), and the
-    /// closed form `(|w|² + R² − r²)² − 4R²ρ²`, at points on, inside and
+    /// **The quartic's two spellings agree**: `Trig::psi`'s (read at a
+    /// point of a curve held at that point, times its divisor) and
+    /// `geom_core`'s `CanonicalSurface::Torus` (composed along a degree-1
+    /// curve at the point), with the closed form `(|w|² + R² − r²)² − 4R²ρ²`, at points on, inside and
     /// outside the tube, to 1e-9 relative. Red if the certificate's
-    /// coefficients drift from the polynomial both of the others spell.
+    /// coefficients drift from the polynomial.
     #[test]
-    fn the_torus_quartic_reads_alike_in_its_three_spellings() {
+    fn the_torus_quartic_reads_alike_in_its_two_spellings() {
         use geom_core::canonical_form::CanonicalSurface;
-        use geom_core::spline::compose::{
-            CurveCertData, ImplicitSurface, canonical_composite, implicit_composite,
-        };
+        use geom_core::spline::compose::{CurveCertData, canonical_composite};
         let psi = upright();
         let kv = geom_core::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots");
         let weights = [1.0, 1.0];
@@ -81377,17 +81397,6 @@ mod torus_carrier_rows {
             let coords: Vec<Vec<Interval>> =
                 [q.x, q.y, q.z].iter().map(|&x| vec![iv0(x); 2]).collect();
             let data = CurveCertData::new(&kv, &weights, &coords).expect("a curve at the point");
-            let implicit = implicit_composite(
-                &data,
-                &ImplicitSurface::Torus {
-                    center: [0.0; 3],
-                    axis: [0.0, 0.0, 1.0],
-                    major_radius: BIG,
-                    minor_radius: SMALL,
-                },
-            )
-            .expect("composes")
-            .bound();
             let canonical = canonical_composite(
                 &data,
                 &CanonicalSurface::Torus {
@@ -81399,12 +81408,102 @@ mod torus_carrier_rows {
             .bound();
             let near = |x: f64| (x - closed.abs()).abs() <= 1e-9 * closed.abs().max(1.0);
             assert!(
-                near(trig)
-                    && near(implicit.lo().abs().max(implicit.hi().abs()))
-                    && near(canonical.lo().abs().max(canonical.hi().abs())),
-                "at {q:?}: closed {closed}, Trig::psi {trig}, ImplicitSurface {implicit:?}, \
+                near(trig) && near(canonical.lo().abs().max(canonical.hi().abs())),
+                "at {q:?}: closed {closed}, Trig::psi {trig}, \
                  CanonicalSurface {canonical:?}"
             );
+        }
+    }
+
+    /// **Harmonics multiply as functions do, at every length**: the product
+    /// of a polynomial of the second harmonic by itself and by its square,
+    /// read to the sixth harmonic at an angle, is the values' product.
+    #[test]
+    fn harmonics_multiply_as_their_values_do() {
+        use geom_core::canonical_form::FormTerm as _;
+        let f = Harmonics::of([0.3, -0.7, 0.4, 0.9, -0.2].map(iv0));
+        let (square, cube) = (f.squared(), f.squared().times(&f));
+        assert_eq!((square.0.len(), cube.0.len()), (5, 7));
+        for t in [0.0, 0.7, 1.9, 3.3, 5.2] {
+            let v = f.over(iv0(t));
+            for (read, want) in [(square.over(iv0(t)), v * v), (cube.over(iv0(t)), v * v * v)] {
+                let miss = (read - want).abs().hi();
+                assert!(miss < 1e-12, "at {t}: {read:?} against {want:?}");
+            }
+        }
+    }
+
+    /// **A curve's `ψ` on a wall, a ball, a cone and a ring is the form
+    /// over its factor**, at angles round a circle whose centre and both
+    /// directions are off the axis, so that every harmonic is read. The
+    /// closed forms here are of the point's distance from the axis and
+    /// its height, squared by nothing of [`Trig::psi`]'s.
+    #[test]
+    fn a_curves_psi_is_the_form_over_its_factor() {
+        let axis = geom_core::UnitVec3::exact_z();
+        let (c, a, b) = (
+            Vec3::new(0.7, -0.4, 1.1),
+            Vec3::new(0.9, 0.3, -0.2),
+            Vec3::new(-0.1, 0.6, 0.5),
+        );
+        let curve = Trig {
+            c: pt(c),
+            a: a.map(iv0),
+            b: b.map(iv0),
+        };
+        let (sin, cos) = 0.5_f64.sin_cos();
+        let r = 0.8;
+        for t in [0.0, 0.7, 1.9, 3.3, 5.2] {
+            let q = c + a * f64::cos(t) + b * f64::sin(t);
+            let (rho, h) = (q.x.hypot(q.y), q.z);
+            assert!(h > 0.1, "the curve stays on the cone's upper nappe");
+            let kinds = [
+                (
+                    Implicit::Cylinder {
+                        o: pt(zero()),
+                        axis,
+                        r: iv0(r),
+                    },
+                    (rho - r) * (rho + r) / r,
+                ),
+                (
+                    Implicit::Sphere {
+                        c: pt(zero()),
+                        r: iv0(r),
+                    },
+                    (rho.hypot(h) - r) * (rho.hypot(h) + r) / r,
+                ),
+                (
+                    Implicit::Cone {
+                        apex: pt(zero()),
+                        axis,
+                        cos: iv0(cos),
+                        sin: iv0(sin),
+                        nappe: iv0(1.0),
+                    },
+                    (rho * cos - h * sin) * (rho * cos + h * sin) / (h * sin),
+                ),
+                (
+                    Implicit::Torus {
+                        c: pt(zero()),
+                        axis,
+                        major: iv0(BIG),
+                        minor: iv0(SMALL),
+                    },
+                    ((rho - BIG).powi(2) + h * h - SMALL * SMALL)
+                        * ((rho + BIG).powi(2) + h * h - SMALL * SMALL)
+                        / (SMALL * (BIG - SMALL) * (BIG + SMALL)),
+                ),
+            ];
+            for (kind, closed) in kinds {
+                let read = curve
+                    .psi(&Psi::Carrier(kind), iv0(t))
+                    .expect("a carrier reads");
+                assert!(
+                    (read.hi() - closed.abs()).abs() < 1e-12 * closed.abs().max(1.0),
+                    "{kind:?} at {t}: {read:?} against {closed}"
+                );
+            }
         }
     }
 
