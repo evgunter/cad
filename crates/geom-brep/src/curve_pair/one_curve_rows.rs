@@ -6,12 +6,13 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::Curve3;
-use geom_core::{Band, Point3, Size, Tol, Vec3};
+use geom_core::sym::{ParamSymbol, with_session};
+use geom_core::{Band, Interval, Point3, Real as _, Size, Sym, SymBudget, Tol, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 use super::meet_rows::{circle, ellipse};
 use super::pose::{one_curve, one_curve_gap};
-use super::{MeetFault, MeetRefusal, Meetings, Span, meet};
+use super::{Hit, MeetFault, MeetRefusal, Meetings, Sense, Span, SpanEnd, meet};
 use geom::Conic;
 
 fn band() -> Band {
@@ -812,4 +813,71 @@ fn two_spans_of_one_curve_meet_only_where_their_ends_do() {
             all(x, y, 1, "one end shared about a turn");
         }
     }
+}
+
+/// **Two arcs of one circle meet at the ends they share and nowhere else,
+/// over a box of any width**: the two halves of a disc's rim, each from its
+/// own seam, on one centre and one radius of 0.05 ± 1e-6. The radius is
+/// a thousand bands wide, and what says that the two are one curve is that
+/// they are stated by one expression. Two radii over the same box are two
+/// expressions, and that pair stays undecided. Red where the gap is charged
+/// its rounding though it is proved zero.
+#[test]
+fn two_halves_of_one_circle_are_one_curve_over_a_wide_box() {
+    type Boxed = Sym<Interval>;
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let ((), _) = with_session(budget, || {
+        let radius = |id| {
+            Sym::param(
+                ParamSymbol::new(id),
+                Interval::from_bounds(0.049999, 0.050001),
+            )
+        };
+        let at = Boxed::from_f64;
+        let half = |x: f64, r: Boxed| {
+            let u = Vec3::new(at(x), Boxed::zero(), Boxed::zero());
+            let centre = Point3::new(at(0.3), at(0.2), at(1.0));
+            let frame = geom::Frame::new(centre, Vec3::unit_z(), u);
+            Curve3::Circle(geom::Circle::new(frame, Size::fixture(r)))
+        };
+        let met = |r: [Boxed; 2]| {
+            let [a, b] = [half(1.0, r[0]), half(-1.0, r[1])];
+            let turn = (Boxed::zero(), Boxed::pi());
+            // An edge's span ends at its vertices' points, which two edges
+            // of one rim share.
+            let (start, stop) = (a.eval(turn.0), a.eval(turn.1));
+            let a = Span::new(&a, turn)
+                .joined(SpanEnd::Start, start, band())
+                .joined(SpanEnd::Stop, stop, band());
+            let b = Span::new(&b, turn)
+                .joined(SpanEnd::Start, stop, band())
+                .joined(SpanEnd::Stop, start, band());
+            meet(&a, &b, band())
+        };
+        let r = radius(1);
+        let one = met([r, r]).unwrap();
+        assert_eq!(one.shared, Some(Sense::Same));
+        assert_eq!(one.points.len(), 2, "{:?}", one.points);
+        assert!(
+            one.points
+                .iter()
+                .all(|m| matches!((m.on_a, m.on_b), (Hit::End(_), Hit::End(_)))),
+            "{:?}",
+            one.points
+        );
+        let two = met([r, radius(2)]);
+        assert!(
+            matches!(
+                two,
+                Err(MeetRefusal {
+                    fault: MeetFault::Escalated(_),
+                    ..
+                })
+            ),
+            "{two:?}"
+        );
+    });
 }

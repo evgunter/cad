@@ -2473,8 +2473,19 @@ pub(super) fn one_curve<T: Decide>(
 /// own rounding, which the admission rule covers: within
 /// `15.1u·(m_e + m_f) + 5u·g` of a gap the bound holds for, inside
 /// [`geom_core::rounding_charge`]`(m_e + m_f + g)`.
+///
+/// **A gap proved zero as an expression is zero, uncharged**: two carriers
+/// stated by one expression are one curve at every member of a box, however
+/// wide. The charge is for a gap computed, and beside it the proof is lost:
+/// a zero and a positive charge are no longer zero.
 pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T {
     let gap = e.pairing_gap(f);
+    let proof = gap
+        .expression()
+        .and_then(geom_core::Expression::proves_zero);
+    if let Some(proof) = proof {
+        return proof.zero();
+    }
     // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     gap + geom_core::rounding_charge(e.speed_hi() + f.speed_hi() + gap)
 }
