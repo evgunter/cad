@@ -106,6 +106,7 @@ fn an_oversized_fillet_says_its_setback_against_the_face_in_the_radius_unit() {
     let Some(FailureLever::Slot {
         node,
         slot: SlotId::Radius,
+        label,
         builds: Some(builds),
     }) = failure.levers.first()
     else {
@@ -114,6 +115,7 @@ fn an_oversized_fillet_says_its_setback_against_the_face_in_the_radius_unit() {
             failure.levers
         );
     };
+    assert_eq!(label, "radius", "as its field is labelled");
     assert_eq!(*node, fillet, "the lever edits the fillet's own slot");
     // The margin decides positive only past the band's escalation
     // threshold, so the size the door built is a hair under the 50 mm of
