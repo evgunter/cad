@@ -109,9 +109,19 @@ pub trait SolveScalar: Decide {
         false
     }
 
+    /// **`exact`, for this scalar, whose value was read to be that**
+    /// (where [`Self::exactly_zero`] answered): a tightening of the value
+    /// alone. A dual takes the reading's value and keeps its own tangent,
+    /// which no reading of the value says anything of.
+    fn read_exactly(self, exact: Self) -> Self {
+        exact
+    }
+
     /// **Whether this scalar is zero at every point it stands for**: an
     /// `f64` (or `Probe`) of either sign's zero, an interval `[0, 0]`, a
-    /// dual whose value and derivative both are; at `Sym`, its box
+    /// dual whose value is, whatever its tangent (a selection is taken on
+    /// the value alone, DL5.3, and the construction it takes carries the
+    /// tangent); at `Sym`, its box
     /// lane's point zero alone (never at `Sym<f64>`, whose symbols range
     /// over every value). It chooses a branch that changes what is built
     /// (`mate::turn::aligned`), so it answers for the whole of what the
@@ -430,14 +440,25 @@ pub use crate::eval::solve_document_at;
 /// **A direction two of whose coordinates are exactly zero is the
 /// third axis**, its sign the third coordinate's: the unit it is, read
 /// exactly, where a box lane's normalisation of a length it cannot
-/// cancel against itself leaves the third coordinate wider than one.
+/// cancel against itself leaves the third coordinate wider than one. At
+/// a dual it still moves as `d` does.
 pub(crate) fn on_its_axis<T: SolveScalar>(d: geom_core::UnitVec3<T>) -> geom_core::UnitVec3<T> {
-    on_an_axis(d.get()).unwrap_or(d)
+    let Some(axis) = on_an_axis(d.get()) else {
+        return d;
+    };
+    let (d, k) = (d.get(), axis.get());
+    geom_core::UnitVec3::checked(geom_core::linalg::Vec3::new(
+        d.x.read_exactly(k.x),
+        d.y.read_exactly(k.y),
+        d.z.read_exactly(k.z),
+    ))
 }
 
 /// **The axis a direction two of whose coordinates are exactly zero
 /// is**, its sign the third coordinate's where its bounds decide it
-/// with no band, read exactly: `None` for any other direction.
+/// with no band, read exactly: `None` for any other direction. The axis
+/// is a constant, so a dual's tangent is the caller's to carry
+/// ([`on_its_axis`]).
 pub(crate) fn on_an_axis<T: SolveScalar>(
     v: geom_core::linalg::Vec3<T>,
 ) -> Option<geom_core::UnitVec3<T>> {
