@@ -10,8 +10,10 @@
 //! an axis of the face's surface, the normal keeps one angle to that axis
 //! as it goes round, so the end turns about it too: a plane where the
 //! normal points at the axis, a cylinder where it runs along the axis, and
-//! a cone between. Along any other edge the end is a ruled surface that no
-//! [`Surface`] kind states, and the edge is refused by its kind.
+//! a cone between. Along a slanted plane's cut of a cylinder it is a
+//! rational patch ([`patch`]). Along any other edge the end is a ruled
+//! surface that no [`Surface`] kind states, and the edge is refused by its
+//! kind.
 
 use geom::{Circle, Curve3, Frame, HalfAngle, Radius, RadiusMint, Surface};
 use geom_brep::{FaceSense, implicit_outward_normal};
@@ -33,6 +35,8 @@ geom_core::decisions! {
         TorusMeridian,
         /// Which side of the end the wall is not on.
         OutwardSide,
+        /// An arc turns by less than a third of a full turn.
+        ShortArc,
     }
 }
 
@@ -107,7 +111,8 @@ pub(crate) fn square_end<T: Decide>(
     }
     if let (Curve3::Ellipse(ellipse), Surface::Cylinder { frame, radius }) = (edge.carrier, surface)
     {
-        return patch(ellipse, (frame, radius.get()), sense, edge, thickness).ok_or_else(no_kind);
+        return patch(ellipse, (frame, radius.get()), sense, edge, thickness, band)
+            .ok_or_else(no_kind);
     }
     let circle = edge.carrier.as_circle().ok_or_else(no_kind)?;
     let turn = Turn {
@@ -168,6 +173,7 @@ fn patch<T: Decide>(
     sense: FaceSense,
     edge: &EndEdge<'_, T>,
     thickness: T,
+    band: Band,
 ) -> Option<SquareEnd<T>> {
     let (centre, axis) = (ellipse.frame().origin(), frame.axis());
     // How much of a point's distance from the axis is left inside.
@@ -178,13 +184,21 @@ fn patch<T: Decide>(
         frame.origin() + along + (from - along) * kept
     };
     let (from, to) = edge.span;
-    let row = arc_row(
-        centre,
-        edge.carrier.eval(from) - centre,
-        // A quarter turn on, the way the edge runs.
-        edge.carrier.eval(from + T::pi() * T::from_f64(0.5)) - centre,
-        to - from,
+    let turn = to - from;
+    let first = edge.carrier.eval(from) - centre;
+    // A quarter turn on, the way the edge runs.
+    let second = edge.carrier.eval(from + T::pi() * T::from_f64(0.5)) - centre;
+    let third = T::pi() * T::from_f64(2.0 / 3.0);
+    let short = decide(
+        SquareEndRead::ShortArc,
+        Margin::of((third - turn) * radius),
+        band,
     );
+    let row = if matches!(short, Ok(Sign::Positive)) {
+        short_arc_row(centre, first, second, turn)
+    } else {
+        arc_row(centre, first, second, turn)
+    };
     let one = |n: usize| core::num::NonZeroUsize::MIN.saturating_add(n - 1);
     let bezier = |degree: usize| {
         let ends = vec![(T::zero(), one(degree + 1)), (T::one(), one(degree + 1))];
@@ -220,6 +234,29 @@ fn patch<T: Decide>(
         sense: FaceSense::of_same_sense(!edge.along),
         inner: Some(inner),
     })
+}
+
+/// **An arc of an ellipse under a third of a turn, as one rational
+/// quadratic**, as [`arc_row`]: its middle point is where the tangents at
+/// its ends meet, and its weight is the cosine of half the turn, at least a
+/// half here. What reads the patch costs more with each degree.
+fn short_arc_row<T: Real>(
+    centre: Point3<T>,
+    first: Vec3<T>,
+    second: Vec3<T>,
+    turn: T,
+) -> Vec<(Point3<T>, T)> {
+    let at = |angle: T| {
+        let (sin, cos) = angle.sin_cos();
+        first * cos + second * sin
+    };
+    let half = turn * T::from_f64(0.5);
+    let weight = half.cos();
+    vec![
+        (centre + first, T::one()),
+        (centre + at(half) / weight, weight),
+        (centre + at(turn), T::one()),
+    ]
 }
 
 /// **An arc of an ellipse as one rational quintic**, `turn` of it from the
