@@ -59,7 +59,7 @@ use pncad::document::{
     StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceRefusal, TraceSense,
     ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
 };
-use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
+use pncad::geom_core::{Arc2, Ellipse2, Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::prefix::{Drawn, drawable_prefix, leaving_arcs};
 use pncad::profile::path::program::{FilletConstruction, replay_drawn_recording};
 use pncad::profile::{
@@ -2020,8 +2020,8 @@ fn preview_replayed(
         .zip(ends)
         .enumerate()
         .map(|(loop_, (lp, end))| {
-            let (points, vertices) =
-                flatten(&lp.vertices(), lp.arcs(), chord).map_err(|vertex| {
+            let (points, vertices) = flatten(&lp.vertices(), Curved::arcs(lp.arcs()), chord)
+                .map_err(|vertex| {
                     refusals
                         .first()
                         .cloned()
@@ -2793,7 +2793,10 @@ fn drawing(
         .map(|lp| {
             let arcs = lp.segments().iter().map(|s| match s.kind {
                 pncad::profile::SegmentKind::Line { .. } => None,
-                pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc),
+                pncad::profile::SegmentKind::Arc { arc, .. } => Some(Curved::Arc(arc)),
+                pncad::profile::SegmentKind::Ellipse { ellipse, .. } => {
+                    Some(Curved::Ellipse(ellipse))
+                }
             });
             flatten(lp.vertices(), arcs, chord)
                 .map(|(points, vertices)| PreviewLoop::unmapped(points, vertices, LoopEnd::Closed))
@@ -2945,7 +2948,8 @@ fn stand_in_loops(written: &WrittenLoops, chord: f64) -> Result<(Vec<PreviewLoop
             }
         };
         arcs.extend(segments.iter().flatten());
-        let (points, vertices) = flatten(&vertices, segments, chord).map_err(|_| ())?;
+        let (points, vertices) =
+            flatten(&vertices, Curved::arcs(segments), chord).map_err(|_| ())?;
         anchors.push(anchor.filter(|_| points.is_empty()));
         loops.push(PreviewLoop::unmapped(points, vertices, end));
     }
@@ -4350,6 +4354,50 @@ fn drawable(point: [f64; 2]) -> bool {
     point[0].is_finite() && point[1].is_finite()
 }
 
+/// A segment that is no line, as [`flatten`] draws it.
+#[derive(Clone, Copy, Debug)]
+enum Curved {
+    /// A circular arc.
+    Arc(Arc2<f64>),
+    /// An ellipse arc.
+    Ellipse(Ellipse2<f64>),
+}
+
+impl Curved {
+    /// The legs of a loop no ellipse arc is drawn in.
+    fn arcs(legs: Vec<Option<Arc2<f64>>>) -> impl Iterator<Item = Option<Self>> {
+        legs.into_iter().map(|leg| leg.map(Self::Arc))
+    }
+
+    /// The carrier's centre.
+    fn centre(self) -> Point2<f64> {
+        match self {
+            Self::Arc(arc) => arc.centre,
+            Self::Ellipse(ellipse) => ellipse.centre,
+        }
+    }
+
+    /// The chords it takes to sag less than `chord` ([`arc_points`]). An
+    /// ellipse arc is a unit circle's arc stretched, and a stretch
+    /// carries a chord to a chord and lengthens no sagitta past its
+    /// greater factor, so an ellipse arc is asked for at its greater
+    /// semi-axis.
+    fn count(self, chord: f64) -> Option<usize> {
+        match self {
+            Self::Arc(arc) => arc_points(arc.radius, arc.sweep, chord),
+            Self::Ellipse(e) => arc_points(e.semi_max(), e.sweep, chord),
+        }
+    }
+
+    /// The point at fraction `s` of it from its start `from`.
+    fn point_from(self, from: Point2<f64>, s: f64) -> Point2<f64> {
+        match self {
+            Self::Arc(arc) => arc.point_from(from, s),
+            Self::Ellipse(ellipse) => ellipse.point_from(from, s),
+        }
+    }
+}
+
 /// One loop, or an open path, as a polyline: every vertex, with each
 /// arc segment subdivided finely enough that it sags less than `chord`.
 ///
@@ -4357,8 +4405,8 @@ fn drawable(point: [f64; 2]) -> bool {
 /// vertex's the closing one, or none at an open path's tip — `None` for
 /// a line, the stored carrier and sweep for an arc — so this reads the
 /// loop exactly as the kernel stores it, and every point along an arc is
-/// the kernel's own evaluation of it ([`Arc2::point_from`] from the
-/// segment's start vertex).
+/// the kernel's own evaluation of it ([`Arc2::point_from`],
+/// [`Ellipse2::point_from`], from the segment's start vertex).
 ///
 /// # Errors
 ///
@@ -4371,7 +4419,7 @@ fn drawable(point: [f64; 2]) -> bool {
 /// along.
 fn flatten(
     vertices: &[Point2<f64>],
-    arcs: impl IntoIterator<Item = Option<Arc2<f64>>>,
+    arcs: impl IntoIterator<Item = Option<Curved>>,
     chord: f64,
 ) -> Result<(Vec<[f64; 2]>, Vec<usize>), usize> {
     let mut out: Vec<[f64; 2]> = Vec::with_capacity(vertices.len());
@@ -4409,9 +4457,7 @@ fn flatten(
         // orders of magnitude from the origin and a radius to match sum
         // past the top of the range on the far side of the arc, with
         // every value here finite.
-        let Some(count) =
-            arc_points(arc.radius, arc.sweep, chord).filter(|_| drawable(arc.centre.to_array()))
-        else {
+        let Some(count) = (arc.count(chord)).filter(|_| drawable(arc.centre().to_array())) else {
             return Err(index);
         };
         for ordinal in 1..count {

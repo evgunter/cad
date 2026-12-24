@@ -1419,6 +1419,11 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::NearFullArc(_) => "near_full_arc",
         ProfileError::InconsistentArc { .. } => "inconsistent_arc",
         ProfileError::ArcBelowSceneResolution { .. } => "arc_below_scene_resolution",
+        ProfileError::InconsistentEllipse { .. } => "inconsistent_ellipse",
+        ProfileError::EllipseBelowSceneResolution { .. } => "ellipse_below_scene_resolution",
+        ProfileError::EllipseNearCircle { .. } => "ellipse_near_circle",
+        ProfileError::EllipsePairUnbuilt { .. } => "ellipse_pair_unbuilt",
+        ProfileError::EllipseContainmentUnbuilt { .. } => "ellipse_containment_unbuilt",
         ProfileError::NonSimple { .. } => "non_simple",
         ProfileError::TangentialContact { .. } => "tangential_contact",
         ProfileError::TangentJointOutOfRange { .. } => "tangent_joint_out_of_range",
@@ -1468,6 +1473,7 @@ pub fn extrude_error_tag(err: &ExtrudeError) -> &'static str {
     match err {
         ExtrudeError::Band(_) => "band",
         ExtrudeError::EmptyProfile => "empty_profile",
+        ExtrudeError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         ExtrudeError::DegenerateExtrusion => "degenerate_extrusion",
         ExtrudeError::NegativeDepth { .. } => "negative_depth",
         ExtrudeError::ObliqueExtrusion => "oblique_extrusion",
@@ -1489,6 +1495,7 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
     match err {
         RevolveError::Band(_) => "band",
         RevolveError::EmptyProfile => "empty_profile",
+        RevolveError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         RevolveError::NonFiniteAxis => "non_finite_axis",
         RevolveError::UnderflowedAxis => "underflowed_axis",
         RevolveError::DegenerateAxis => "degenerate_axis",
@@ -1820,6 +1827,7 @@ pub fn segment_error_tag(err: &SegmentError) -> &'static str {
     match err {
         SegmentError::Degenerate { .. } => "degenerate_segment",
         SegmentError::ArcSweepUndecided { .. } => "arc_sweep_undecided",
+        SegmentError::EllipseUnbuilt => "ellipse_unbuilt",
         SegmentError::Structure(_) => "segment_structure",
     }
 }

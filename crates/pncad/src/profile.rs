@@ -113,9 +113,9 @@ pub use ::profile::{
 // them back — read-back doors on a type this list carries, whose return
 // types a caller must be able to name.
 pub use ::profile::{
-    ArcCheck, BlendArc, ContactKind, DecidedJoint, EscalationSite, FilletLeg, FilletLegCarrier,
-    JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError, SegmentKind, SegmentRef,
-    ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
+    ArcCheck, BlendArc, ContactKind, DecidedJoint, EllipseCheck, EscalationSite, FilletLeg,
+    FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError,
+    SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
 };
 // A line's director and signed length, which `SegmentKind::Line` and
 // `ConstructedSegment::Line` hold: a caller reading a validated or a

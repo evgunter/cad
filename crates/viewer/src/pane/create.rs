@@ -1612,7 +1612,7 @@ impl NoAxis {
 
 /// **The profile's extent**, `[min, max]` in metres in its own
 /// coordinates, from its value: each loop's vertices and each arc's
-/// whole circle, so the bound is never narrower than the profile.
+/// whole circle or ellipse, so the bound is never narrower than the profile.
 fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 2], NoAxis> {
     let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
         return Err(NoAxis::NoValue);
@@ -1624,6 +1624,12 @@ fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 
             pncad::profile::SegmentKind::Arc { arc, .. } => {
                 let (c, r) = (arc.centre, arc.radius);
                 Some([[c.x - r, c.y - r], [c.x + r, c.y + r]])
+            }
+            pncad::profile::SegmentKind::Ellipse { ellipse: e, .. } => {
+                let (c, u) = (e.centre, e.principal.get());
+                let x = libm::hypot(e.semi_u * u.x, e.semi_v * u.y);
+                let y = libm::hypot(e.semi_u * u.y, e.semi_v * u.x);
+                Some([[c.x - x, c.y - y], [c.x + x, c.y + y]])
             }
         });
         vertices.chain(arcs).collect::<Vec<_>>()

@@ -28,7 +28,7 @@
 
 use crate::Said;
 use crate::say;
-use geom_core::{Band, Decide, Point3};
+use geom_core::{Affine3, Band, Decide, Point3};
 use topo::Body;
 use topo::entity::FaceKey;
 
@@ -224,7 +224,8 @@ pub(crate) fn faces_reach_from<T: geom_brep::ScalarLanes>(
 
 /// **How far a profile's loops stand from `origin`**, in its own
 /// coordinates: each segment as its cover reads it ([`far_from`]), a
-/// chord's, or an arc's over the window it spans. `None` for no loop.
+/// chord's, or a circular or elliptic arc's over the window it spans.
+/// `None` for no loop.
 ///
 /// # Errors
 ///
@@ -275,6 +276,15 @@ pub(crate) fn loops_reach_from<T: Decide>(
                     ParamWindow::new(T::zero(), arc.angle_swept(turn)),
                 )
             }
+            profile::SegmentKind::Ellipse {
+                ellipse,
+                turn,
+                phases: [start, _],
+            } => geom_brep::placed_ellipse(s.start, ellipse, turn, start, Affine3::identity())
+                .ok()
+                .and_then(|(carrier, span)| {
+                    carrier.cover_over(ParamWindow::new(T::zero(), span)).ok()
+                }),
             profile::SegmentKind::Line { .. } => Cover::segment(lift(s.start), lift(s.end)),
         }
         .ok_or(ReachRefusal::NoFiniteBound)?;
