@@ -7290,7 +7290,7 @@ pub(crate) fn curved_overlap<T: geom::StoresFoot>(
 /// The meeting pass 5′ reads of `a` and `b`, its refusals dropped:
 /// [`curved_overlap`]'s reading, and each candidate's of
 /// [`curved_overlaps`].
-fn curved_meeting<T: geom::StoresFoot>(
+pub(crate) fn curved_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     a: EdgeKey,
     b: EdgeKey,
@@ -7301,7 +7301,9 @@ fn curved_meeting<T: geom::StoresFoot>(
 
 /// `met` where it is an overlap along one curve
 /// ([`curved::one_curve_overlap`]).
-fn one_curve<T: Decide>(met: Option<Option<curved::Interior<T>>>) -> Option<curved::Interior<T>> {
+pub(crate) fn one_curve<T: Decide>(
+    met: Option<Option<curved::Interior<T>>>,
+) -> Option<curved::Interior<T>> {
     curved::one_curve_overlap(met.as_ref())
         .then_some(met)
         .flatten()

@@ -10,6 +10,7 @@
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 
 use geom::Curve3;
+use geom_core::k_stats::{Bracket, CandidateRead};
 use geom_core::{Band, Interval, Point3, Size, Tol, Vec3};
 
 use crate::cell::Cell;
@@ -90,9 +91,19 @@ fn sheet_at<T: AtRestPolicy>(
     outline: &[(f64, f64)],
     arcs: &[Arc],
 ) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let f = T::from_f64;
+    let corners: Vec<_> = outline.iter().map(|&(x, y)| (f(x), f(y))).collect();
+    sheet_through(&corners, arcs)
+}
+
+/// [`sheet`] through corners of a scalar.
+fn sheet_through<T: AtRestPolicy>(
+    outline: &[(T, T)],
+    arcs: &[Arc],
+) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
     let tol = tol();
     let f = T::from_f64;
-    let p = |k: usize| Point3::new(f(outline[k].0), f(outline[k].1), f(0.0));
+    let p = |k: usize| Point3::new(outline[k].0, outline[k].1, f(0.0));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(p(0), geom_brep::FaceSense::ALONG).unwrap();
     let r#loop = seed.r#loop;
@@ -266,6 +277,54 @@ fn a_vertex_on_an_edge() {
     let (body, v, e) = sheet(&THROUGH, &[]);
     let among = [Cell::Vertex(v[3]), Cell::Vertex(v[5]), Cell::Edge(e[0])];
     crosses("the notch run through", &body, &among);
+}
+
+/// The candidates of the arm's search named on `body`'s record, each with
+/// what its reading came to, and whether an escalation is on it.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
+fn named<T: geom_core::Bounds + AtRestPolicy>(body: &Body<T>) -> (Vec<CandidateRead>, bool) {
+    let bracket = Bracket::open();
+    let _ = arm(body);
+    let log = bracket.finish();
+    let site = crate::loop_crossing::LOOP_EDGE_PAIRS.site();
+    let reads = log
+        .marks
+        .iter()
+        .filter(|m| m.site == site)
+        .filter_map(|m| m.candidate().map(|(read, _)| read));
+    (reads.collect(), !log.escalations.is_empty())
+}
+
+/// **What the search of a loop's edges leaves of a pair.** A tip on a slab
+/// stands, on the two faces, for each of its two edges. One past the band's
+/// edge leaves nothing, though the boxes hand it on. Over a box that
+/// straddles that edge each leaves its escalation, which is the cue to split
+/// the leaf, and a name that says it was not decided.
+///
+/// Red with the undecided pair read clear and dropped with its escalation, or
+/// named as one that stands.
+#[test]
+fn a_loops_pair_is_clear_or_named_for_what_was_read() {
+    use CandidateRead::{Stands, Undecided};
+    let edge = Band::linear(tol()).unwrap().escalate();
+    let (apart, ..) = sheet(&tip_on_a_slab(1.1 * edge), &[]);
+    assert_eq!(named(&apart), (vec![], false), "apart");
+    let (touching, ..) = sheet(&tip_on_a_slab(0.0), &[]);
+    assert_eq!(named(&touching), (vec![Stands; 4], false), "touching");
+    let mut straddling: Vec<_> = tip_on_a_slab(0.0)
+        .into_iter()
+        .map(|(x, y)| (Interval::from_bounds(x, x), Interval::from_bounds(y, y)))
+        .collect();
+    straddling[4].1 = Interval::from_bounds(2.0 + 0.995 * edge, 2.0 + 1.005 * edge);
+    let (straddling, _, edges) = sheet_through(&straddling, &[]);
+    assert_eq!(named(&straddling), (vec![Undecided; 4], true), "straddling");
+    undecided(
+        "straddling",
+        &straddling,
+        &edges.iter().copied().map(Cell::Edge).collect::<Vec<_>>(),
+        |why| matches!(why, SelfMeetingUnread::Escalated(_)),
+    );
 }
 
 /// **Two vertices at one place on two point keys**: as
