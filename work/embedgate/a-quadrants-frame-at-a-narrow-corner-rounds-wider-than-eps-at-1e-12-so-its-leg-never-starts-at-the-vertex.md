@@ -4,7 +4,7 @@ kind: issue
 title: A quadrant's frame at a narrow corner rounds wider than eps at 1e-12, so its leg never reads as starting at the vertex
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -22,6 +22,8 @@ Measured on `embedgate/merge-main-3` `afca119b75` at `CAD_TOLERANCE_EPS=1e-12`, 
 So the enclosure is as wide as 1e-12 m or wider, and the test cannot hold at any depth. It is the only test in `leaves_line` that reads the band when no second order is asked, and the same cells pass it at 1e-9.
 
 It only refuses. No body is known to need it that is not pinched; a narrow corner passed once has the same frame.
+
+**At the least eps the tests run at, 1.37e-12 (`.config/least-eps`), no body is known to refuse for it.** On main at `416f49cff6` with PR 10411, the notch less the pinch, and each shell of the pinch less the notch, are embedded there: the 0.76 degree corner's start rounds by less than that. The plane's corner above can round by more, and its body refuses for another reason (it touches itself at the vertex).
 
 ## Next
 

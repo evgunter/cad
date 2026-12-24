@@ -25,6 +25,8 @@ Measured on `embedgate/merge-main-3` `afca119b75`, `f64`. `present_plane`'s `sec
 
 **The bodies are valid.** At the vertex the faces' sectors stand 70 to 174 degrees apart, and for each pair of sectors some plane through the vertex leaves both at a sine of 0.56 or more (computed from the stored carriers). Away from it: the cylinder's face has `x >= 1`, and `2v3` and `2v1` reach `x = 1` at the vertex alone; `10v3` meets the cylinder's face only in `z = 1`, where the one has `y <= 1` and the other `y >= 1`; `1v3` and `20v3` meet only on one line, on opposite sides of the vertex.
 
+**Two of the bodies touch themselves at the pinch**, each with two vertices on that point and the contact recorded (measured on main at `416f49cff6` with this PR). The pinch less the notch, `(3, 1, 0)`, touches between its two shells: each shell asked by itself is embedded. The union at `(0, 3, 2)` touches within its one shell, and its face `1v3` holds both vertices, `37v1` and `39v1`. So every pair of `1v3` with a face there is refused as a sliver, rightly, by whichever of its edges ends at the other vertex: no reading of the visits changes that. A plane face with an arc on a visit is pinned in `topo::injective`'s `visit_rows` instead.
+
 ## What reads it
 
 One corner a visit, by the readers there are (`present_vertex_corner`, `present_curves_corner`), the other visits' walls admitted in reach. Tried as a switch before the PR (not reviewed, no must-refuse row run): both tests pass at the default eps and at 1e-6. At 1e-12 a second cause is behind it, `a-quadrants-frame-at-a-narrow-corner-rounds-wider-than-eps-at-1e-12-so-its-leg-never-starts-at-the-vertex`.
