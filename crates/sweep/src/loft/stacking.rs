@@ -117,6 +117,7 @@ fn rim_pinned<T: Decide>(
         band,
     )
     .holds()
+    .map_err(Escalation::erased)
 }
 
 /// **The stacking door**, at the site the skin follows ([`fn@super::build`]):
@@ -539,7 +540,8 @@ fn clearance<T: geom::StoresFoot>(
 /// Whether the curve-pair reader verified a meeting of two segments, one
 /// an arc, that is not a pinned corner they share (`shared`) read at an
 /// end of both. A refusal of the reader verifies only the meetings it
-/// decided before it ([`curve_pair::MeetRefusal::found`]).
+/// decided before it, one whose place it does not hold among them
+/// ([`curve_pair::MeetRefusal::meets`]).
 ///
 /// # Errors
 ///
@@ -567,7 +569,7 @@ fn arc_pair_meets<T: geom::StoresFoot>(
         Err(refusal) => match refusal.fault.kind() {
             MeetKind::Fault { what } => Err(what),
             MeetKind::Escalated(_) | MeetKind::Touch(_) | MeetKind::Unread(_) => {
-                Ok(refusal.found.iter().any(off_shared))
+                Ok(refusal.meets(off_shared))
             }
         },
     }

@@ -10,6 +10,7 @@
 
 use geom_core::{Band, Decide};
 
+use crate::wedge_reach::FacePoints;
 use crate::{Body, EdgeKey};
 
 /// **An edge's wedge walk** ([`geom_brep::WedgeWalk::along_edge`]): the
@@ -156,14 +157,15 @@ fn fold_of<T: Decide>(
 /// An edge's walk and what `compose` reads over it, levered at its
 /// faces' extent ([`crate::edge_wedge_reach`]). `None` as
 /// [`edge_wedge`].
-fn levered<T: crate::props::AtRestPolicy, V>(
-    body: &Body<T>,
+fn levered<'a, T: crate::props::AtRestPolicy, V>(
+    points: &FacePoints<'a, T>,
     edge: EdgeKey,
     band: Band,
-    compose: impl FnOnce(&EdgeRead<'_, T>, geom_brep::ReachBounds<'_, T>) -> V,
-) -> Option<(EdgeRead<'_, T>, V)> {
+    compose: impl FnOnce(&EdgeRead<'a, T>, geom_brep::ReachBounds<'_, T>) -> V,
+) -> Option<(EdgeRead<'a, T>, V)> {
+    let body = points.body();
     let read = walk_of(body, edge, band)?;
-    let reach_read = crate::edge_wedge_reach(body, edge, band)?;
+    let reach_read = points.edge(edge, band)?;
     let read_over = compose(&read, reach_read.bounds());
     Some((read, read_over))
 }
@@ -179,7 +181,7 @@ pub fn edge_wedge<T: crate::props::AtRestPolicy>(
     edge: EdgeKey,
     band: Band,
 ) -> Option<geom_brep::WedgeVerdict> {
-    levered(body, edge, band, |read, reach| {
+    levered(&FacePoints::of(body), edge, band, |read, reach| {
         verdict_of(body, read, reach, band, geom_core::k_stats::Role::Choice)
     })
     .map(|(_, verdict)| verdict)
@@ -213,7 +215,7 @@ pub(crate) fn edge_wedge_fold_class<T: crate::props::AtRestPolicy>(
     edge: EdgeKey,
     band: Band,
 ) -> Option<geom_brep::WedgeClass> {
-    levered(body, edge, band, |read, reach| {
+    levered(&FacePoints::of(body), edge, band, |read, reach| {
         geom_brep::WedgeClass::from(fold_of(read, reach, band, geom_core::k_stats::Role::Check))
     })
     .map(|(_, class)| class)
@@ -230,23 +232,26 @@ pub fn edge_wedge_description<T: crate::props::AtRestPolicy>(
     edge: EdgeKey,
     band: Band,
 ) -> Option<Result<geom_brep::MustCarryDescription<T>, geom_brep::WedgeRefusal>> {
-    edge_wedge_read(body, edge, band).map(|(_, description)| description)
+    edge_wedge_read(&FacePoints::of(body), edge, band).map(|(_, description)| description)
 }
 
 /// [`edge_wedge`] with what it demands the edge store
 /// ([`edge_wedge_description`]), both off one walk. What an edge stores
 /// is its class's, the same for a crease of either turn and an end of
 /// either side, so this reader records its sign and end as checks and
-/// hands back the class alone ([`geom_brep::WedgeClass`]).
+/// hands back the class alone ([`geom_brep::WedgeClass`]). The faces'
+/// extent is read through `points`, which a pass over several edges
+/// shares.
 pub(crate) fn edge_wedge_read<T: crate::props::AtRestPolicy>(
-    body: &Body<T>,
+    points: &FacePoints<'_, T>,
     edge: EdgeKey,
     band: Band,
 ) -> Option<(
     geom_brep::WedgeClass,
     Result<geom_brep::MustCarryDescription<T>, geom_brep::WedgeRefusal>,
 )> {
-    let (read, verdict) = levered(body, edge, band, |read, reach| {
+    let body = points.body();
+    let (read, verdict) = levered(points, edge, band, |read, reach| {
         verdict_of(body, read, reach, band, geom_core::k_stats::Role::Check)
     })?;
     let pair = geom_brep::SurfacePair::new(read.sides.plus.surface, read.sides.minus.surface);

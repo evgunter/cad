@@ -60,3 +60,9 @@
   - **A unit box whose top rim is stored δ high:** the stored surfaces bound 1. The strip reading gives 1, and the plane's ratified reading 1 + 2δ/3.
 
   Their probes are under `/home/user/scratch-design-{A,B}` on the orchestrator's machine and are not kept.
+- 2026-12-24 — **PR 10382 merged** (`nearpoint/cylinder-axis`, `6104e7b6ef`). A cylinder face reads its stored axis origin, never a slid one, and topo slides no record before its closed form. The cylinder now reads through the torus's `curved_face_about`, so there is one door. The PR closed three rows:
+  - `a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12` (P1; the oblique-axis rods measure at the new least ε);
+  - `a-cylinder-face-is-re-anchored-before-its-parse-because-the-parse-reads-its-axis-point`;
+  - `an-interval-cylinder-reads-its-anchors-offset-at-the-axis-origins-distance`.
+
+  It went through a concurrent pair, no MAJOR. One finding was an unsound corner of the narrowed `Interval::axis_foot` below 2^-100, fixed. Then a fix pass and a confirming read, CONFIRMED-WITH-NITS: 49,000 adversarial boxes against exact rationals, all three mutants red, and the 990 m margins reproduced. Its cost is 1.3–1.8× on whole bodies (row P3).

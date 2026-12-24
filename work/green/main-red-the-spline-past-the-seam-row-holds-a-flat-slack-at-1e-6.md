@@ -15,8 +15,10 @@ cost: E
 extent read up to a line moves by under 1e-11 (`now - was < 1e-11`),
 whatever the run's ε. At ε 1e-6, on main `0e1abbc94e` alone, one torus
 face's u starts at -7.735811669631559e-10 and is read from 0, so the row
-is red. It passes at 1e-9, and returns at once at the least ε, where it
-reads nothing.
+is red. It passes at 1e-9. At the least ε it stands down, saying so, since
+the donut ∩ the ball that it builds ran past 20 minutes there
+(`work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md`),
+and so does `the_donut_in_the_moved_ball_is_embedded_whole` beside it.
 
 Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p sweep --test all
 --profile ci --ignore-default-filter -E 'test(/a_spline_ending_past_the_seam/)'`.
