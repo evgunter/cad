@@ -4687,3 +4687,9 @@ review of each of its two parts, and my own read of the fixes).
 - Typing a number into a 40-step outline takes 113 ms to rest in the release
   build, since each of its rows is the document's now.
   `the-profile-editor-slows-with-every-step` comes with PR 10292 and holds it.
+- **Class: a slow row whose hosted job was skipped at its landing.**
+  `narrow_window::no_nodes_form_cuts_a_control` came with PR 10166, never ran on
+  a runner, and could not pass there: it waited for the coincidence proof of
+  `die_composed_tour`, for the sake of one fillet's form. It opens a small
+  rounded box now. A new slow row is run once at CI's own opt levels before its
+  PR lands.
