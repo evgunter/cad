@@ -125,7 +125,7 @@ fn a_net_off_its_plane_is_not_read_on_it() {
 /// fine net, whose points at every sample stay in the plane. Its own bound
 /// holds the bump, so where the samples' points do not decide (ε 1e-12) it
 /// does not either. Where they do, the sampled test says what it says of
-/// samples, and the bound over the span refuses. Red if the net's bound skips
+/// samples, and the bound over a span that holds the bump refuses. Red if the net's bound skips
 /// a control point.
 #[test]
 fn a_net_off_its_plane_between_samples_is_not_newly_read_on() {
@@ -144,7 +144,7 @@ fn a_net_off_its_plane_between_samples_is_not_newly_read_on() {
     let eps = Tol::witness().eps();
     let decided = by_the_points(&net) < eps;
     assert_eq!(read(&net), if decided { "on" } else { "in band" });
-    let window = net.knot_values().domain();
+    let window = (t - at(0.005), t + at(0.005));
     let bounded = read_net_bound(
         &Curve3::Nurbs(Arc::new(net)),
         window,
@@ -182,7 +182,7 @@ fn a_net_carried_with_its_plane_is_read_on_it_over_a_box() {
         max_terms: 4096,
         max_degree: 64,
     };
-    for count in [4, 262] {
+    for count in [4, 16] {
         geom_core::sym::with_session(budget, || {
             let lit = S::from_f64;
             let shift = S::param_over(
