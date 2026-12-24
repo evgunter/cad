@@ -11932,11 +11932,11 @@ fn a_ball_through_a_split_cylinders_wall_and_cut_cap_at_its_section_crosses() {
 /// side kept. Every cut through the wall alone states one closed
 /// ellipse. A cut out through a cap states one arc, or two where the
 /// wall's wrap edge cuts it. A section held on its arc is not re-seamed
-/// ([`geom::Ellipse::seamed_across`]), so two arcs minted from one
-/// statement are that statement (101), never a half or a quarter turn;
-/// the other 10 are two statements of one locus, each arc's section held
-/// at its own anchor, and every point of one lies on the other to a few
-/// `u` of its size (`work/conic/one-plane-and-wall-read-at-two-reaches-store-two-statements-of-one-locus.md`).
+/// ([`geom::Ellipse::seamed_across`]), and the split reads a wall's
+/// section once, before it divides the wall, so the two arcs of each of
+/// the 111 are one statement. Red where a chord reads the section again
+/// over the wall as an earlier chord left it: some pairs are then two
+/// statements of one locus, each held at its own anchor.
 /// No split refuses. The counts are pinned as measured, so the row goes
 /// red when the split's statements move, whichever way.
 #[test]
@@ -12016,7 +12016,7 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
     }
     assert_eq!(
         (one, wall, cap, rest),
-        ([864, 177], 0, [101, 0, 0, 10], 0),
+        ([864, 177], 0, [111, 0, 0, 0], 0),
         "one ellipse [through the wall alone, through a cap]; two arcs through the wall alone; \
          two arcs through a cap [one seam, a half turn, a quarter turn, other]; the rest"
     );
