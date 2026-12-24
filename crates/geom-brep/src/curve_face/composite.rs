@@ -59,7 +59,7 @@ pub enum CompositeRefusal {
     /// leaves the way it came), [`Unsettled::Floor`] (a piece at the floor that its
     /// enclosure does not read past the band), [`Unsettled::Crease`],
     /// [`Unsettled::Meter`] (a located crossing reads definitely off the
-    /// surface) or [`Unsettled::Exhausted`].
+    /// surface) or [`Unsettled::Spent`].
     Unsettled(Unsettled),
     /// The face's surface describes no frame or no positive meter: its
     /// chart frame does not read (a reference direction along its axis, a
@@ -199,6 +199,8 @@ mod review_r2_rows;
 
 #[cfg(test)]
 mod end_window_rows;
+#[cfg(test)]
+mod flat_at_a_knot_rows;
 #[cfg(test)]
 mod flattening_end_rows;
 #[cfg(test)]

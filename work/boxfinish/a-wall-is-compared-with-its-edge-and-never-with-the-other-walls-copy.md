@@ -31,4 +31,4 @@ Prototype, never to merge: `boxfinish/probe-turn-about-the-edge` @ `20b451f1fc`.
 
 ## Built (PR 10661)
 
-As above, on main without PR 10099's meter, with C7's words in `crates/geom-brep/README.md`. An arc rim is not built this way: it keeps the comparison of the walls' copies (`work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`), and `SpanLocate::same_structure` stays for it. What else is left has its rows on EMBEDSMOOTH's and RESTFRONT's slates, named in the PR.
+As above, on main without PR 10099's meter, with C7's words in `crates/geom-brep/README.md`. An arc rim is not built this way: it keeps the comparison of the walls' copies (`work/boxfinish/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`), and `SpanLocate::same_structure` stays for it. What else is left has its rows on EMBEDSMOOTH's and RESTFRONT's slates, named in the PR.
