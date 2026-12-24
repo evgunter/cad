@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: E
-blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing, a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677, the-f64-cavity-gate-refuses-thirty-two-valid-shells]
+blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record, the-f64-cavity-gate-refuses-thirty-two-valid-shells, an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing, a-link-that-tries-its-reference-points-in-turn-leaves-the-ones-that-did-not-answer]
 ---
 
 

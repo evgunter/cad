@@ -862,10 +862,8 @@ tiers".
   crosses itself. It does not ask how thin the loop is: the finished
   body's pairs are asked that ([topology.census]). *Not yet:* the search
   misses such a point in some thin loops, which are then refused
-  (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`);
-  on a curved face's chart the turn is read off the loop's mean width;
-  `certify_section_area` and the sweep's `loop_turn` keep copies of the
-  sum; and check 6 passes a loop whose turn is not read
+  (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`),
+  and on a curved face's chart the turn is read off the loop's mean width
   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
@@ -881,7 +879,9 @@ promises, and holds the tier before it.
      ([tolerance.residuals]), and descriptions are **prefer-intrinsic**
      ([edges]).
    - The **material wedge** at every edge is in (0, 2π), but for an end
-     (below).
+     (below): **an edge's two faces part**, past the band, on the side
+     where the material puts them. Whether their surfaces cross there or
+     touch is another question ([edges]), which no body has to answer.
    - **The side is settled, once for every reader**, on which the faces
      and edges meeting at an edge or vertex lie of one another. First
      order settles it wherever they leave along different directions.
@@ -1077,6 +1077,15 @@ changes their cells, never re-derived at the gate.
   joinable vertices. Merging **never fuses two vertices into one**; the
   record carry rests on it. What member order may decide within one
   n-ary operator is [operations.operators]'s.
+- **An edge ends where the way its two faces meet changes.** Along one
+  edge they meet as a convex crease, a concave crease or a tangency.
+  Where that changes along a curve that they share, and the faces are
+  tangent there and lie flat, the point is a vertex of the body and no
+  join removes it. Where they do not lie flat, no body is built. A
+  change is between two decided readings. A stretch where the reading is
+  undecided ([edges]) gives no place for a vertex, so it ends no edge by
+  itself. *Not yet:* no door places the vertex, and such an edge refuses
+  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
 - **A cut on a face is there because its author wrote it or because a
   reader needs it.** A seam is a property of a face, not a place on its
   surface, and a wall keeps the cuts its author wrote. The kernel adds
@@ -1132,14 +1141,19 @@ The type is `EdgeDescription<T>`
   transversality margin, and a construction never classifies its own
   joins by measurement. A witness requires transversality along the
   locus, or, at a tangency of order k, the k-jet's margin at order k+1,
-  transverse to the locus. A locus certifiable as neither fails loudly,
-  at construction exactly as at import, and so does one that reads
-  definitely transverse at some stations and definitely smooth at
+  transverse to the locus. A witness certifiable as neither fails
+  loudly, at construction exactly as at import. So does any locus that
+  reads definitely transverse at some stations and definitely smooth at
   others, unless the smooth ones lie beside an end toward which its
-  faces close (`crates/geom-brep/README.md`, C7).
+  faces close (`crates/geom-brep/README.md`, C7). A door that makes a
+  locus whose faces change how they meet ends an edge at the change
+  ([topology.conventions]).
 - **Whether the surfaces cross or touch is read, not stored.** The
   certificate reads it (`Intersection`, or `TangentIntersection` to
-  order k), and the description keeps no second record of it. Where a
+  order k), and the description keeps no second record of it. An
+  operation that needs the answer reads it, and refuses where it is
+  undecided. A curve known in advance is certified, and a body is valid
+  ([topology.tiers]), with it undecided. Where a
   face is a fit, it is read from what the face describes
   (`crates/geom-brep/README.md`, C7). *Not yet:* `TangentIntersection`
   and `OnPair` are still variants of their own

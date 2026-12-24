@@ -2,12 +2,13 @@
 id: a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677
 kind: issue
 title: Since PR 9677, the drive over a loft section's width refuses its one leaf with a FlipCrossing on pcurve_iso_boundary (Positive to Zero) where it certified
-status: review
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
-pr: 10036
-branch: boxfinish/a-wall-is-compared-with-its-edge
+closed: 2026-12-24
+pr: 10661
+branch: boxfinish/the-edge-rule-on-main
 ---
 
 Found by GREEN lane B on 2026-12-23, sorting the two `editor-core` rows CIW added to `work/green/main-red-six-sweep-loft-rows-are-red-on-main-at-5d6d276dc2.md`.
@@ -53,3 +54,7 @@ other 22 stop undecided.
 
 On PR 10036's head `cb69f0cc21` those four certify, and none parts. Its changes
 move to a new branch from main, where the four are worth reading again.
+
+## Closed
+
+The loft states the junction of two walls as the row it built, and nothing compares the two copies (`crates/sweep/src/loft.rs`). So the box and its witness take one route, and `m10_4_stackup_interval::a_loft_section_seed_rides_the_section_to_the_measure` certifies its one leaf with its pin off.
