@@ -1875,3 +1875,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 08:10Z **PR 10311 merged into the gate: tip 18e5621ec9d** (two arcs of one curve that a record ties end to end are one shared edge). Delta read, eleven points met; topo's fast set 10, 7 and 11 red at the three ε, none new; tested on exactly the old tip. The drum-rim pin is `Embedded` there. 10376, 10468 and 10363 merge cleanly onto it. **Edge ends** next, H. **PR 10353's delta read and accepted** (e364fe39ea); its row waits for the lane's token figures (`probes/review-briefs/phase_usage.py` on embedgate/review-briefs sums a phase's).
 
 2026-12-24 08:11Z **PR 10243 merged into main** (a cone's corner at a vertex shared alone is read as its quadrant); compiled with today's main first. Cones lane: the closed form for a line under a quadric next; the apex notch (10463) waits for 10452's new head.
+
+2026-12-24 08:11Z **PR 10395: one of its two reviews is in** (APPROVE-WITH-FIXES, no MAJOR; over a million exact-arithmetic queries, no wrong certificate). Held until the other arrives; both are coded blind before the list goes out.
