@@ -37,12 +37,12 @@ use topo::{AtRestBody, BooleanError, BooleanResult};
 #[allow(clippy::approx_constant)]
 const FILED_TURN: f64 = 1.5707963;
 
-/// **The unions' guards**, `(ε, half-width)`: four times the widest
+/// **The unions' guards**, `(ε row, half-width)`: four times the widest
 /// volume half-width either order measured at each ε, at either turn
-/// (`3.2e-7`, `3.5e-10`, and `3.3e-12` at the microradian turn alone).
+/// (`3.2e-7`, `3.5e-10`, and at the least ε `2.8e-12`, at the microradian turn alone).
 /// A regression guard, not a soundness claim: the resolution's ceiling
 /// is hundreds of times wider or more.
-const GUARDS: &[(f64, f64)] = &[(1e-6, 1.3e-6), (1e-9, 1.5e-9), (1e-12, 1.4e-11)];
+const GUARDS: &[(&str, f64)] = &[("1e-6", 1.3e-6), ("1e-9", 1.5e-9), ("least", 1.1e-11)];
 
 /// The two drums, B turned `turn` about `x` and moved, with the closed
 /// form of their union and the drums' surface area.
@@ -106,7 +106,7 @@ fn a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume() {
 #[test]
 fn the_filed_turn_builds_at_its_sliced_volume_at_the_default_band() {
     let eps = Tol::witness().eps();
-    if test_utils::kernel_limit::at_row(eps, &[1e-12]) {
+    if test_utils::kernel_limit::at_row(eps, &[test_utils::least_eps()]) {
         println!(
             "SKIPPED at ε {eps:e} for its cost alone (878 s, probe 48283270613): both orders \
              build SOUND at the closed form there, and no other row stands in for it"
@@ -123,11 +123,11 @@ fn the_filed_turn_builds_at_its_sliced_volume_at_the_default_band() {
 /// and one not, which it reads as one run on through the vertex
 /// (`injective`'s `Reading::Run`). Red, `Uncertified` at the section
 /// edge, where that corner is read by no run: the two faces are then
-/// stuck together there. Not asked at 1e-12, for its cost.
+/// stuck together there. Not asked at the least ε, for its cost.
 #[test]
 fn the_unions_solid_is_embedded_where_a_seam_pierces_its_wall() {
     let tol = Tol::witness();
-    if test_utils::kernel_limit::at_row(tol.eps(), &[1e-12]) {
+    if test_utils::kernel_limit::at_row(tol.eps(), &[test_utils::least_eps()]) {
         println!(
             "SKIPPED at ε {:e} for its cost alone (1,390 s for one order, on a loaded machine): \
              A ∪ B reads embedded there, and no other row stands in for it",
