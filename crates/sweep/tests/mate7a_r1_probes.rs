@@ -419,18 +419,19 @@ fn a_stem_window_reaching_over_a_loop_does_not_glue() {
         ("arch ∪ long", topo::union(&a, &long, Tol::witness())),
     ] {
         // The door's own stop on the pair, its cell budget, as the door
-        // row below pins it.
+        // row below pins it: the kernel's limit to a reader of the section.
         assert!(
             matches!(
                 &r,
-                Err(BooleanError::GermSectionUnbuilt {
+                Err(e @ BooleanError::GermSectionUnbuilt {
                     a_kind: geom::SurfaceKind::Torus,
                     b_kind: geom::SurfaceKind::Torus,
                     why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(
                         geom_brep::SsiError::CellBudget { .. }
                     )),
                     ..
-                })
+                }) if matches!(e.refusal(), Ok(geom_core::ladder::Refusal::Unsettled))
+                    && e.render(geom_brep::recourse::Reading::Build).ends_with(geom_core::KERNEL_LIMIT_RECOURSE)
             ),
             "{what}: the two tube walls refuse at their germs: {:?}",
             r.err()
