@@ -146,3 +146,13 @@ which opens it to every torus pair and chamfer. (2) `SetbackDoesNotFit` is
 given at gentle crests where the growth has not stopped. The first is a
 class: no side is read off a sampled or averaged point. The growth and the
 reach lanes are told of both.
+
+## 2026-12-24 — the contact unit under review, and the carve dispatched
+
+PR 10408 (the contact, stacked on the fit) is with its concurrent pair on
+one frozen head. No cloud start could be had, so both run here.
+
+The carve is dispatched on `canal/carve`, stacked on the contact and
+merging the reach, before its bases are reviewed: every type that it needs
+is pushed, and it begins with a design. Difficulty H, review tier
+**dual**: it is where the parts meet, and its bodies are what users get.
