@@ -28,7 +28,7 @@ fn a_vertex_on_the_axis_records_what_every_member_records() {
     for _ in 0..12_000 {
         let n = draw.pick(&[2usize, 3]);
         let levers: Vec<(f64, f64)> = (0..n)
-            .map(|_| (draw.near(), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
+            .map(|_| (draw.near(Tol::witness()), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
             .collect();
         let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
         trial(
@@ -147,7 +147,7 @@ fn a_slits_sides_record_what_every_member_records() {
                 Side::Strut(draw.pick(&[0, 1, 2, 3]))
             }
         });
-        let lean = draw.pick(&[0.0, 0.5, 1.0, 1.0]) + draw.near();
+        let lean = draw.pick(&[0.0, 0.5, 1.0, 1.0]) + draw.near(Tol::witness());
         let pose = (lean, draw.pick(&[0.0, 1.0, -1.0]));
         let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
         trial(

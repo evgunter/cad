@@ -75,12 +75,12 @@ fn a_corner_overlap_records_what_every_member_records() {
         let pose = [(); 2].map(|()| {
             let first = draw.pick(&[0usize, 1, 2, 3]);
             [first, first + 1].map(|turn| {
-                let off = (draw.near(), draw.pick(&[0.0, 0.0, 1.0, -1.0]));
+                let off = (draw.near(Tol::witness()), draw.pick(&[0.0, 0.0, 1.0, -1.0]));
                 let bend = draw.pick(&[None, None, Some(1.0), Some(-1.0), Some(0.0)]);
                 (
                     turn,
                     off,
-                    bend.map(|b| (b + draw.near(), draw.pick(&[0.0, 1.0]))),
+                    bend.map(|b| (b + draw.near(Tol::witness()), draw.pick(&[0.0, 1.0]))),
                 )
             })
         });

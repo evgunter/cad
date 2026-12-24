@@ -30,10 +30,10 @@ impl Draw {
         };
         of[at]
     }
-    /// An offset about the band: nothing, inside the zero, in band, past
+    /// An offset about `tol`'s band: nothing, inside the zero, in band, past
     /// it, or far, either way.
-    pub fn near(&mut self) -> f64 {
-        let eps = crate::Tol::witness().eps();
+    pub fn near(&mut self, tol: crate::Tol) -> f64 {
+        let eps = tol.eps();
         let sign = self.pick(&[-1.0, 1.0]);
         sign * self.pick(&[0.0, 0.0, 0.3 * eps, 5.0 * eps, 30.0 * eps, 1e-3, 0.7])
     }

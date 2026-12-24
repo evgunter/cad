@@ -714,7 +714,7 @@ mod rim_pinned_rows {
         for _ in 0..12_000 {
             let n = draw.pick(&[2usize, 3]);
             let rows: Vec<(f64, f64)> = (0..n)
-                .map(|_| (draw.near(), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
+                .map(|_| (draw.near(Tol::witness()), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
                 .collect();
             let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
             trial(

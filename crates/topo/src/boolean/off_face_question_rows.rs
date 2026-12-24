@@ -11,7 +11,7 @@ use crate::props::AtRestPolicy;
 use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
 use geom_brep::curve_face::carrier_distance::MedialDistance;
 use geom_core::test_support::members::{Draw, Tally, trial};
-use geom_core::{Band, Bounds, Decide, Interval, Point3, Tol, Vec3};
+use geom_core::{Band, Decide, Interval, Point3, Real as _, Tol, Vec3};
 
 fn wall<T: Decide + AtRestPolicy>() -> (Body<T>, FaceKey) {
     let mut body = Body::<T>::new();
@@ -32,20 +32,19 @@ fn off<T: Decide>(p: T, (at, c, k): Off) -> T {
 }
 
 fn moved(draw: &mut Draw, at: f64) -> Off {
-    (at, draw.near(), draw.pick(&[0.0, 0.0, 1.0, -1.0]))
+    (
+        at,
+        draw.near(Tol::witness()),
+        draw.pick(&[0.0, 0.0, 1.0, -1.0]),
+    )
 }
 
 #[test]
 fn a_ball_clear_of_a_boundary_records_what_every_member_records() {
-    fn read<T: Decide + Bounds>(
-        p: T,
-        (body, face): &(Body<T>, FaceKey),
-        pose: [Off; 3],
-    ) -> Option<bool> {
+    fn ball<T: Decide>(p: T, pose: [Off; 3]) -> (Point3<T>, T, MedialDistance<T>) {
         let [u, z, radius] = pose.map(|c| off(p, c));
         let foot = Point3::new(u.cos(), u.sin(), z);
-        let rho = MedialDistance::Bounded(T::one());
-        ball_clear_of_boundary(body, *face, foot, radius, rho, band()).ok()
+        (foot, radius, MedialDistance::Bounded(T::one()))
     }
     let (f, i) = (wall::<f64>(), wall::<Interval>());
     let mut draw = Draw(0x1050_6001);
@@ -63,11 +62,15 @@ fn a_ball_clear_of_a_boundary_records_what_every_member_records() {
             &mut tally,
             half,
             |p| {
-                let got = read(p, &i, pose);
+                let (foot, radius, rho) = ball(p, pose);
+                let got = ball_clear_of_boundary(&i.0, i.1, foot, radius, rho, band()).ok();
                 *said.entry(got).or_insert(0) += 1;
                 got
             },
-            |p| read(p, &f, pose),
+            |p| {
+                let (foot, radius, rho) = ball(p, pose);
+                ball_clear_of_boundary(&f.0, f.1, foot, radius, rho, band()).ok()
+            },
             || format!("{pose:?} ±{half:e}"),
         );
     }
@@ -77,24 +80,21 @@ fn a_ball_clear_of_a_boundary_records_what_every_member_records() {
 
 #[test]
 fn an_edges_touches_off_a_face_record_what_every_member_records() {
-    fn read<T: geom_brep::ScalarLanes + Bounds>(
-        p: T,
-        (body, face): &(Body<T>, FaceKey),
-        [u, z, out]: [Off; 3],
-    ) -> Option<bool> {
-        let surface = CylFrame::canonical(1.0).surface::<T>(Tol::witness());
+    // A line square to the axis, touching the wall about azimuth `u`.
+    fn line<T: Decide>(p: T, [u, z, out]: [Off; 3]) -> geom::Curve3<T> {
         let (u, z, out) = (off(p, u), off(p, z), off(p, out));
         let (s, c) = (u.sin(), u.cos());
-        // A line square to the axis, touching the wall about azimuth `u`.
         let touch = Point3::new(c * out, s * out, z);
         let along = Vec3::new(-s, c, T::zero()).normalize();
         let reach = T::from_f64(0.3);
-        let line = geom::Curve3::line(touch - along * reach, geom_core::UnitVec3::squared(along));
-        let span = (T::zero(), T::from_f64(0.6));
-        let whole = geom_brep::curve_pair::Span::new(&line, span);
-        super::off_face(body, *face, &surface, &whole, span, band()).ok()
+        geom::Curve3::line(touch - along * reach, geom_core::UnitVec3::squared(along))
     }
     let (f, i) = (wall::<f64>(), wall::<Interval>());
+    let frame = CylFrame::canonical(1.0);
+    let walls = (
+        frame.surface::<f64>(Tol::witness()),
+        frame.surface::<Interval>(Tol::witness()),
+    );
     let mut draw = Draw(0x1050_6002);
     let mut tally = Tally::default();
     let mut said = std::collections::BTreeMap::new();
@@ -115,11 +115,17 @@ fn an_edges_touches_off_a_face_record_what_every_member_records() {
             &mut tally,
             half,
             |p| {
-                let got = read(p, &i, pose);
+                let (line, span) = (line(p, pose), (Interval::zero(), Interval::from_f64(0.6)));
+                let whole = geom_brep::curve_pair::Span::new(&line, span);
+                let got = super::off_face(&i.0, i.1, &walls.1, &whole, span, band()).ok();
                 *said.entry(got).or_insert(0) += 1;
                 got
             },
-            |p| read(p, &f, pose),
+            |p| {
+                let (line, span) = (line(p, pose), (0.0, 0.6));
+                let whole = geom_brep::curve_pair::Span::new(&line, span);
+                super::off_face(&f.0, f.1, &walls.0, &whole, span, band()).ok()
+            },
             || format!("{pose:?} ±{half:e}"),
         );
     }

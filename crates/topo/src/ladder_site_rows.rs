@@ -29,7 +29,11 @@ fn off<T: Decide>(p: T, (at, c, k): Off) -> T {
 
 /// `at`, moved about the band, still or with the parameter.
 fn moved(draw: &mut Draw, at: f64) -> Off {
-    (at, draw.near(), draw.pick(&[0.0, 0.0, 1.0, -1.0]))
+    (
+        at,
+        draw.near(Tol::witness()),
+        draw.pick(&[0.0, 0.0, 1.0, -1.0]),
+    )
 }
 
 /// A box's half width: some of them hold members a reading decides and

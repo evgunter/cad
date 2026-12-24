@@ -23,7 +23,7 @@ fn a_ringed_point_records_what_every_member_records() {
     for _ in 0..12_000 {
         let n = draw.pick(&[1usize, 2, 3]);
         let found: Vec<(f64, f64)> = (0..n)
-            .map(|_| (draw.near(), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
+            .map(|_| (draw.near(Tol::witness()), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
             .collect();
         let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
         trial(

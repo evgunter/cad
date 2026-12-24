@@ -92,7 +92,7 @@ fn rays_within_records_what_every_member_records() {
             .map(|_| {
                 [(); 2].map(|()| {
                     (
-                        draw.near(),
+                        draw.near(Tol::witness()),
                         draw.pick(&[0.0, 0.0, 1.0, -1.0]),
                         draw.pick(&[true, false]),
                     )
@@ -182,7 +182,7 @@ fn partner_side_records_what_every_member_records() {
     for _ in 0..20_000 {
         let n = draw.pick(&[3usize, 4]);
         let lifts: Vec<(f64, f64)> = (0..n)
-            .map(|_| (draw.near(), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
+            .map(|_| (draw.near(Tol::witness()), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
             .collect();
         let datum = (
             draw.pick(&[0.0, 0.0, 1.0, -1.0]),
@@ -258,8 +258,13 @@ fn any_corner_meets_records_what_every_member_records() {
             .map(|_| {
                 let first = draw.pick(&[0usize, 1, 2, 3]);
                 let on = draw.pick(&[1usize, 2]);
-                [first, (first + on) % 4]
-                    .map(|t| (draw.near(), draw.pick(&[0.0, 0.0, 1.0, -1.0]), t))
+                [first, (first + on) % 4].map(|t| {
+                    (
+                        draw.near(Tol::witness()),
+                        draw.pick(&[0.0, 0.0, 1.0, -1.0]),
+                        t,
+                    )
+                })
             })
             .collect();
         let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
