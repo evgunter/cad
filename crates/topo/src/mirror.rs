@@ -161,7 +161,7 @@ fn place_stated_images<T: Decide>(body: &mut Body<T>, band: Band) -> Result<(), 
         if placed.insert(curve, ()).is_some() {
             continue;
         }
-        let Some(CurveGeom::Certified(held)) = body.curves.get(curve) else {
+        let Some(held) = body.proven_edge(edge).certified() else {
             unreachable!("{edge:?}: the map refuses an edge with no certified curve")
         };
         let row = match held.description() {
