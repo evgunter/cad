@@ -11,7 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Arc2, Point2, Point3, Tol, Vec2, Vec3};
-use profile::{Profile, RawLoop, Segment, SketchPlane};
+use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
 use sweep::test_support::brick;
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::AtRestBody;
@@ -135,6 +135,80 @@ fn a_box_cut_a_little_inside_its_end_builds() {
             let what = format!("{what}, {op}");
             let got = got.unwrap_or_else(|e| panic!("{what} refused: {e:?}"));
             assert_near(&what, got.body().map(|b| &b.body), want, 1e-15);
+        }
+    }
+}
+
+/// **Two solids' corners at one point, a few ε apart in turn.** A brick
+/// of the beam's height has its corner on the beam's edge and is turned
+/// about it, into the beam or beside it: their floors lie on one plane,
+/// where the beam's corner is straight and the brick's square, and the
+/// beam's divider stands beside the brick's edge.
+#[test]
+fn a_brick_flush_in_a_box_corner_on_its_edge_builds() {
+    let beam = beam();
+    let eps = tol().eps();
+    for (deg, k, common) in [
+        (0.0_f64, -12.0, 0.0),
+        (0.0, -20.0, 0.0),
+        (270.0, 25.0, 1.1),
+        (270.0, -12.0, 1.1),
+        (270.0, -20.0, 1.1),
+    ] {
+        let map = Affine3::translation(Vec3::new(0.1, 0.5, -0.5))
+            * Affine3::rotation_about_axis(
+                Point3::origin(),
+                Vec3::unit_z(),
+                deg.to_radians() + k * eps,
+            );
+        let body = brick::<f64>((0.0, 1.5), (0.0, 1.1), (0.0, 1.0), tol());
+        let turned = finished(
+            topo::transform_rigid(&body, &geom_core::test_support::rigid(&map, tol())).unwrap(),
+        );
+        for (op, got, want) in every_op_both_orders(&beam, &turned, (4.0, 1.65, common), tol()) {
+            let what = format!("turned {deg}° and {k} ε, {op}");
+            let got = got.unwrap_or_else(|e| panic!("{what} refused: {e:?}"));
+            assert_near(&what, got.body().map(|b| &b.body), want, 100.0 * eps);
+        }
+    }
+}
+
+/// **A brick lofted between two rectangles, cut by a box's face beside
+/// two opposite corners**, the plane `30 ε` off them. The rectangles are
+/// alike about the axis, so the plane through the corners halves it.
+#[test]
+fn a_box_cuts_a_lofted_brick_beside_its_corners() {
+    let rect = |k: f64| -> ProfileLoop<f64> {
+        let p = |x: f64, y: f64| Point2::new(k * x, k * y);
+        RawLoop::polygon([p(-1.0, -0.7), p(1.0, -0.7), p(1.0, 0.7), p(-1.0, 0.7)])
+    };
+    let at = |z| SketchPlane::<f64>::xy_at(Point3::new(0.0, 0.0, z));
+    let sections = [vec![rect(1.0)], vec![rect(0.8)]];
+    let loft = sweep::loft_body(&sections, &[at(0.0), at(1.0)], 1, tol())
+        .expect("the frustum lofts")
+        .body;
+    let volume = 2.8 * (1.0 + 0.8 + 0.64) / 3.0;
+    let eps = tol().eps();
+    let across = Vec3::new(0.7, -1.0, 0.0).normalize();
+    for k in [30.0, -30.0] {
+        let map = Affine3::translation(across * (k * eps))
+            * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), (-1.0_f64).atan2(0.7));
+        let body = brick::<f64>((0.0, 3.0), (-3.0, 3.0), (-1.0, 2.0), tol());
+        let half = finished(
+            topo::transform_rigid(&body, &geom_core::test_support::rigid(&map, tol())).unwrap(),
+        );
+        for (what, got) in [
+            ("loft ∖ box", topo::subtract(&loft, &half, tol())),
+            ("box ∩ loft", topo::intersect(&half, &loft, tol())),
+        ] {
+            let what = format!("{k} ε off, {what}");
+            let got = got.unwrap_or_else(|e| panic!("{what} refused: {e:?}"));
+            assert_near(
+                &what,
+                got.body().map(|b| &b.body),
+                0.5 * volume,
+                200.0 * eps,
+            );
         }
     }
 }

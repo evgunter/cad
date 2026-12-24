@@ -488,7 +488,7 @@ fn entered_faces<T: Decide>(
                     bounds,
                     sectors,
                 };
-                corner.place(&Around::plane(plane.normal.get(), false), band);
+                corner.place(&Around::plane(plane.normal.get()), band);
                 corner
                     // question-mark: not-a-search — every corner is entered or not by its own reading.
                     .refine_first(pieces, &[Datum::Plane(plane.normal.get())], band)

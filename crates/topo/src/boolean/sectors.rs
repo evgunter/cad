@@ -8153,7 +8153,16 @@ mod edge_on_carrier_rows {
                 assert_eq!(edge.unwrap().rides, NOTHING, "asked, and nothing glued");
             }
         }
-        let alone = build_sectors(&lower, Operand::A, corner(&lower), &tips, &[], band()).unwrap();
+        let alone = build_sectors(
+            &lower,
+            Operand::A,
+            corner(&lower),
+            &tips,
+            &Around::default(),
+            &[],
+            band(),
+        )
+        .unwrap();
         for edge in alone.iter().flat_map(bound_curves) {
             assert_eq!(edge.unwrap().rides, Rides::Unasked, "no partner");
         }

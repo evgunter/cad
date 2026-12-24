@@ -900,10 +900,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         piercing,
         vertex,
         tips,
-        &crate::star::Around::plane(
-            n_pierced.vec(),
-            pierced_bend.shape() != super::sectors::FaceShape::Plane,
-        ),
+        &crate::star::Around::plane(n_pierced.vec()),
         &datum,
         band,
     )?;
@@ -6241,7 +6238,7 @@ mod tests {
             Operand::A,
             vertex,
             &crate::sector_shape::SlitTips::default(),
-            &crate::star::Around::plane(Vec3::<f64>::unit_z(), false),
+            &crate::star::Around::plane(Vec3::<f64>::unit_z()),
             &[],
             band,
         )
