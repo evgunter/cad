@@ -1025,6 +1025,19 @@ fn a_member_of_a_groups_family_is_taken_out_alone() {
     let stood = session.committed_doc().clone();
     let _ = session.perform(add(Some(1)));
     assert!(session.committed_doc().bit_eq(&stood), "it is in already");
+
+    // Each taken out, the first asked back is the one that comes: the list
+    // keeps its last entry, which comes with it.
+    for at in 0..4 {
+        assert!(session.perform(op(across, at)).refusal.is_none(), "{at}");
+        session.pump();
+    }
+    assert_eq!(session.committed_doc().product(), None);
+    assert!(session.perform(add(Some(0))).refusal.is_none());
+    session.pump();
+    let doc = session.committed_doc();
+    let shown = [0, 1, 2, 3].map(|at| held(doc, across, at));
+    assert_eq!(shown, [true, false, false, true]);
 }
 
 /// **Members listed one by one come back into the world one by one**, by
