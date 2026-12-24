@@ -199,6 +199,8 @@ for r in rows:
         if k in r[3]:
             r[1]=c; r[8]+=('; ' if r[8] else '')+n
             if x and x['verdict']=='red' and r[0] in 'td': r[0]='b'
+for r in rows:
+    if 'a_kept_rim_leaving_along_the_dropped' in r[3] or 'p10_the_sliver_family' in r[3]: r[0]='c'; r[1]=''; r[8]+=('; ' if r[8] else '')+'rightly refused: a nested kiss whose material crescent the Boolean leaves two seams and a record on, where two cusp edges are owed (TANG); re-pin after PR 10264, its lane; read from the sources, not run'
 if __name__=='__main__':
     print(collections.Counter((r[2],r[0]) for r in rows),len(rows))
     C=collections.Counter(r[1] for r in rows if r[0] in 'bt')
