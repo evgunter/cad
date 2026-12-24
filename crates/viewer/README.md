@@ -1139,8 +1139,7 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   away from each other says so, and that a distance says how far apart
   they are, in the tool and beside the number.
 - **Each choice in a tool says on hover what a person would use it for**,
-  in one sentence. *Not yet* in the profile editor's arc menus
-  ([their row](../../work/ux/the-profile-editors-arc-menus-say-nothing-of-their-choices.md)).
+  in one sentence.
 - **A hollow tube** has buttons of its own, since it is another kind of
   node. So do a ring and an elbow, since no edit changes one into the
   other.
@@ -1487,8 +1486,15 @@ when it goes, nothing is said, unless a person has moved the part since.
 it** (Ev, PRs 6269 and 6600). A tool writes no placement, and changes no
 target, that its button does not say. So where a combine's operands are
 in two spaces, its button says what it will place or move, and is
-offered only where that lands with nothing left broken and nothing drawn
-moves. Otherwise the panel says what is in the way.
+live only where that lands with nothing left broken and nothing drawn
+moves. Otherwise it is greyed, and the panel says what is in the way.
+
+**A tool of the Combine menu greys its commit where the press would be
+refused, and says why under it**, as other controls that cannot be used
+do. The press is tried on a scratch copy of the document at each pick. A
+missing pick, a count not entered and a run not landed yet grey the
+commit in the same way. *Not yet*: the other tools' commits are not tried
+(`work/ux/a-tool-outside-the-combine-menu-offers-a-commit-the-door-refuses.md`).
 
 **A delete splices.** Each reader of the deleted node is handed the body
 that the node continued (a fillet's input), and a node that continued

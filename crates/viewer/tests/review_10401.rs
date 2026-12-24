@@ -9,9 +9,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    BodyRead, Dimension, Doc, DocEdit, Formula, FreeVar, Label, Node, Operand, OperandSlot,
-    ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, SlotValue, Speaker, TargetAxis, VarDecl,
-    VarId, VarName, VarRef, stand,
+    BodyRead, Dimension, Doc, DocEdit, Formula, FreeVar, Label, LineMove, Node, Operand,
+    OperandSlot, Pose2Def, ProfileProgram, RecipeNodeId, Said, Sentence, SketchAxis, SlotId,
+    SlotValue, Speaker, TargetAxis, VarDecl, VarId, VarName, VarRef, stand,
 };
 use pncad::geom_core::Tol;
 use viewer::spaces::Stands;
@@ -82,7 +82,7 @@ fn walked_variable(doc: &D, var: VarId) -> String {
         .iter()
         .find_map(|&node| {
             let held = doc.node(node)?;
-            let mut slots = held.slots().into_iter();
+            let mut slots = doc.slots(node).into_iter();
             let slot = slots.find(|&slot| doc.slot(node, slot) == Some(var))?;
             Some(format!(
                 "the {} of {}",
@@ -320,7 +320,7 @@ fn step(
             let (Some(node), Some(var)) = (dice.of(&ids), dice.of(&vars)) else {
                 return ("read", None);
             };
-            let slots = doc.node(node).map(Node::slots).unwrap_or_default();
+            let slots = doc.slots(node);
             let Some(slot) = dice.of(&slots) else {
                 return ("read", None);
             };
@@ -491,7 +491,7 @@ fn a_label_that_imitates_a_generated_name_is_numbered_with_it() {
 }
 
 /// **`first_reader` answers no operand's slot**, though a body's only
-/// reader is one: `Node::slots`, which it asks, lists none, and
+/// reader is one: `Doc::slots`, where it looks, lists none, and
 /// `Doc::slot` does answer one that is named.
 #[test]
 fn an_operand_is_no_first_reader() {
@@ -513,6 +513,36 @@ fn an_operand_is_no_first_reader() {
     assert_eq!(
         doc.first_reader(distance),
         Some((extrude, SlotId::Distance))
+    );
+}
+
+/// **A variable only an axis line's slide reads is said by its revolve.**
+#[test]
+fn an_axis_slides_variable_is_said_by_its_revolve() {
+    let tol = Tol::witness();
+    let put = |doc: &D, node| try_inserted(doc, node, tol).expect("inserts");
+    let (doc, profile) = put(
+        &Doc::empty_derived("slid", tol),
+        rectangle([0.0, 0.0], 0.01, 0.01),
+    );
+    let line = Pose2Def::moved(
+        SketchAxis::Y,
+        [len(-0.02), len(0.0)],
+        Formula::zero(Dimension::Angle),
+    );
+    let made = Node::Revolve {
+        profile: profile.into(),
+        axis: line.into(),
+        angle: viewer::test_support::ang(core::f64::consts::TAU),
+    };
+    let (doc, revolve) = put(&doc, made);
+    let slot = SlotId::AxisLine(LineMove::SlideX);
+    let slide = doc.slot(revolve, slot).expect("its slide");
+    assert_eq!(doc.first_reader(slide), Some((revolve, slot)));
+    let name = viewer::nodes::name_of(&doc, revolve);
+    assert_eq!(
+        viewer::props::variable_label(&doc, slide),
+        format!("the axis slide x of {name}")
     );
 }
 

@@ -2,8 +2,9 @@
 id: python-sketch-plane-from-frame-decides-exact-axes
 kind: issue
 title: pncad-py SketchPlane.from_frame decides two lengths on every call, exact axes included, with no turned spelling beside it
-status: open
+status: closed
 opened: 2026-10-21
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -16,3 +17,7 @@ cost: M
 This row was parked on the stage-3 placement pivot (`a-placement-pins-by-written-values-without-a-mate`). All three of its PRs are merged: D′1 (PR 5592), D′2 (PR 5613) and D′3 (PR 5636, `29110056e8`). Re-check this row against main, then fix, narrow or close it. That is the owning track's call.
 
 Moved from FRAME to SCALAR on 2026-11-20, by `git mv`, when FRAME merged into SCALAR: FRAME held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one SCALAR carries.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The door is gone. `SketchPlane.from_frame` and the predicate `sketch_plane_frame_norm` have no hit in `crates/`, and `crates/pncad-py/src` binds no `SketchPlane` class.
