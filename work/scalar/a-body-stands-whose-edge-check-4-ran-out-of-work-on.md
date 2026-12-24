@@ -40,6 +40,22 @@ At least three causes, and only the last is a cap's:
   (`work/embedsmooth/a-cone-or-spindle-beside-a-spline-face-earns-no-span-bound.md`);
 - a cover, or the walk's halving, that spent its work.
 
+**Counted** at main `101e25b51` over the fast sets of `geom-brep`, `topo`, `mesh`
+and `sweep` (13115 tests), each reading of check 4's once a test: 40 ended at
+`Span`, against some 62000 that read a class or were refused otherwise.
+
+- 25, in 6 tests, after a cover that stopped at `DEPTH` or `READS`: 21 on the
+  crossing's margin and 4 on the touch's.
+- 15, in 4 tests, for another reason: 10 with no turn bound to carry the crease, 5
+  with a row not read as on its plane.
+
+Among the 6 are lofts whose tests hold that they build
+(`a_corner_pinned_through_three_sections_builds`,
+`a_sweep_turning_about_a_profile_edge_builds_its_wedge`), so a refusal of the
+spent cause refuses bodies that stand today. A piece whose arm is not read is
+halved to the end as well, so not every one of the 25 is a question that more
+work would answer: that is not told apart here. The slow tests were not counted.
+
 ## Where it goes
 
 `work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md` holds
