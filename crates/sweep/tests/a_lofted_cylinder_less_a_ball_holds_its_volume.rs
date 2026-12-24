@@ -8,7 +8,7 @@
 //! the general lane's) on its rational chart and its volume is the trimmed
 //! quadrature lane's rational arm. The closed form is the column under the sphere,
 //! `V = ∫∫_disc (2 − √(R² − |p|²)) dA`, measured at the run's pinned
-//! resolution. At ε 1e-12 the sphere's section on a wall is an image of
+//! resolution. At the least ε the sphere's section on a wall is an image of
 //! some thousands of knots, which the measure's cost does not follow.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
