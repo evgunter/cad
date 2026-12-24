@@ -217,61 +217,65 @@ pub(crate) fn read<T: Decide>(
 }
 
 /// **The farthest `off` puts a point inside a spline face, its edges
-/// aside**, a cell of its chart at a time: in each Bézier cell, cut to the
-/// window the trim lies in, of a grid of one more point a side than the
-/// chart's degree, the farthest that the trim places `In`, so past the band
-/// from every edge. A cell with none so placed gives nothing.
+/// aside.** The points are, in each Bézier cell of its chart, cut to the
+/// window the trim lies in, a grid of one more point a side than the
+/// chart's degree; each counts where the trim places it `In`, so past the
+/// band from every edge. The cells are asked in turn, and no further once a
+/// point stands past `band` on its value: one is enough to say the face
+/// leaves what `off` measures from. `None` where no point is placed so, or
+/// the trim is not read ([`Trim::of`]).
 ///
 /// The degrees set the grid: over one cell, a polynomial of the chart's own
 /// degrees that is zero at every point of it is zero. So a whole cell's
 /// points miss how it parts from another patch on its basis only where the
 /// two agree. That is a reason to look there, and not a claim that a reader
 /// makes: points that all lie on another surface do not show the face to.
-///
-/// Nothing where the trim is not read ([`Trim::of`]).
 pub(crate) fn farthest_inside<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
     off: impl Fn(Point3<T>) -> T,
-) -> impl Iterator<Item = T> {
-    let chart = body.proven_face(face).expect_described().spline_chart();
-    let read = chart.and_then(|chart| {
-        let cells = bezier_cells(&chart.value_view())?;
-        let trim = Trim::of(body, face, chart, &cells, PIECE_VISITS, band)?;
-        Some((chart, cells, trim))
-    });
-    let place =
-        |a: f64, b: f64, i: usize, degree: usize| a + (b - a) * (i as f64 / (degree + 2) as f64);
-    let mut k = 0;
-    core::iter::from_fn(move || {
-        let (chart, cells, trim) = read.as_ref()?;
-        let window = trim.window();
-        while let Some(cell) = cells.get(k) {
-            k += 1;
-            let Some(Rect { u, v }) = cell.rect.overlap(window) else {
-                continue;
-            };
-            let mut grid = Vec::new();
-            for i in 1..cell.pu + 2 {
-                for j in 1..cell.pv + 2 {
-                    let at = (place(u.0, u.1, i, cell.pu), place(v.0, v.1, j, cell.pv));
-                    let p = chart.eval(T::from_place(at.0), T::from_place(at.1));
-                    grid.push((at, off(p)));
-                }
-            }
-            // The farthest first, so the trim is asked of no more points
-            // than it takes to find one inside.
-            grid.sort_by(|(_, a), (_, b)| b.value_channel().total_cmp(&a.value_channel()));
-            let inside = grid.into_iter().find(|&((u, v), _)| {
-                matches!(trim.place(cells, Rect::point(u, v), band), Side::In)
-            });
-            if let Some((_, far)) = inside {
-                return Some(far);
+) -> Option<T> {
+    let chart = body.proven_face(face).expect_described().spline_chart()?;
+    let cells = bezier_cells(&chart.value_view())?;
+    let trim = Trim::of(body, face, chart, &cells, PIECE_VISITS, band)?;
+    let window = trim.window();
+    let mut far: Option<T> = None;
+    for cell in &cells {
+        let Some(Rect { u, v }) = cell.rect.overlap(window) else {
+            continue;
+        };
+        let mut grid = Vec::new();
+        for i in 1..cell.pu + 2 {
+            for j in 1..cell.pv + 2 {
+                let at = (
+                    u.0 + (u.1 - u.0) * (i as f64 / (cell.pu + 2) as f64),
+                    v.0 + (v.1 - v.0) * (j as f64 / (cell.pv + 2) as f64),
+                );
+                let p = chart.eval(grid_place(at.0), grid_place(at.1));
+                grid.push((at, off(p)));
             }
         }
-        None
-    })
+        // The farthest first, so the trim is asked of no more points than
+        // it takes to find one inside.
+        grid.sort_by(|(_, a), (_, b)| b.value_channel().total_cmp(&a.value_channel()));
+        let inside = grid
+            .into_iter()
+            .find(|&((u, v), _)| matches!(trim.place(&cells, Rect::point(u, v), band), Side::In));
+        if let Some((_, here)) = inside {
+            far = Some(far.map_or(here, |far| far.max(here)));
+            if here.value_channel() > band.escalate() {
+                break;
+            }
+        }
+    }
+    far
+}
+
+/// A coordinate of [`farthest_inside`]'s grid, a place it chose, at the
+/// chart's scalar.
+fn grid_place<T: Decide>(x: f64) -> T {
+    T::from_place(x)
 }
 
 /// The first in-band decision a walk stops on is the one it reports.

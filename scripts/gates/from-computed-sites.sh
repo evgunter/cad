@@ -273,6 +273,7 @@ FROM_COMPUTED_DOOR_RE='^crates/geom-core/src/solved([.]rs$|/)'
 FROM_PLACE_STEPS=(
   crates/geom-brep/src/extent.rs:anchor_step
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
+  crates/topo/src/spline_region.rs:grid_place
   crates/topo/src/spline_trim.rs:split
 )
 # The steps that enter a number found by iteration, read at and never

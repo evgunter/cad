@@ -556,50 +556,61 @@ fn spline_pair<T: ScalarLanes>(
         seat.body().proven_face(face).record().sense.same_sense()
     };
     let materials_agree = sense(faces[0]) == sense(faces[1]);
-    // A face's reading off the other's patch, or why it says nothing: its
-    // boundary's farthest point first, then the farthest inside it, a cell
-    // of its chart at a time.
-    let parted = |(seat, face): (Seat<'_, T>, FaceKey), patch: &geom::NurbsSurface<T>| {
-        let off = |p| hull_clearance(patch, seat.point(p));
+    // How far a face's points stand off the other's patch: its boundary's,
+    // and with `inside` those inside it.
+    let off = |(seat, face): (Seat<'_, T>, FaceKey), patch: &geom::NurbsSurface<T>, inside| {
+        let clearance = |p| hull_clearance(patch, seat.point(p));
         let boundary = super::face_witnesses(seat.body(), face)
             .into_iter()
             .flatten()
             .chain(super::edge_midpoints(seat.body(), face))
-            .map(off)
-            .reduce(T::max);
-        let inside = crate::spline_region::farthest_inside(seat.body(), face, band, off);
-        let mut end = AttemptEnd::Unread;
-        for far in boundary.into_iter().chain(inside) {
-            let far = Margin::of(far);
-            match geom_core::k_stats::decide_reported(OneNetRead::OffPatch, far, band) {
-                Ok(read) if read.sign == Sign::Positive => return Ok(read.margin),
-                Ok(_) => {}
-                Err(diag) => end = AttemptEnd::Undecided(OneNetRead::erase(diag)),
-            }
-        }
-        Err(end)
+            .map(clearance);
+        let within = if inside {
+            crate::spline_region::farthest_inside(seat.body(), face, band, clearance)
+        } else {
+            None
+        };
+        let far = boundary.chain(within).reduce(T::max)?;
+        Some(geom_core::k_stats::decide_reported(
+            OneNetRead::OffPatch,
+            Margin::of(far),
+            band,
+        ))
     };
-    // `None` is the report of the points' attempt: the refusal says why the
+    // A face's reading off the other's patch, or why it says nothing.
+    let parted = |read: Option<Result<Decided, _>>| match read {
+        Some(Ok(read)) if read.sign == Sign::Positive => Ok(read.margin),
+        Some(Err(diag)) => Err(AttemptEnd::Undecided(OneNetRead::erase(diag))),
+        Some(Ok(_)) | None => Err(AttemptEnd::Unread),
+    };
+    // `None` is the report of the points' attempts: the refusal says why the
     // nets did not decide.
     let ended = |ending, report| Ended { ending, report };
-    let read = read_in_turn_with(OneNetRead::Pair, [Ask::Nets, Ask::Points], |ask, _| {
-        Ok::<_, core::convert::Infallible>(match ask {
-            Ask::Nets => match one_surface(na, nb, band) {
-                Ok(one) => {
-                    let aligned = materials_agree == one.charts_agree;
-                    Ok(Answered::with(
-                        SplinePair::One { aligned },
-                        (one.margin, one.margin),
-                    ))
+    let read = read_in_turn_with(
+        OneNetRead::Pair,
+        [Ask::Nets, Ask::Boundary, Ask::Inside],
+        |ask, _| {
+            Ok::<_, core::convert::Infallible>(match ask {
+                Ask::Nets => match one_surface(na, nb, band) {
+                    Ok(one) => {
+                        let aligned = materials_agree == one.charts_agree;
+                        Ok(Answered::with(
+                            SplinePair::One { aligned },
+                            (one.margin, one.margin),
+                        ))
+                    }
+                    Err(why) => Err(ended(nets_end(&why), Some(why))),
+                },
+                Ask::Boundary | Ask::Inside => {
+                    let inside = matches!(ask, Ask::Inside);
+                    parted(off(faces[0], nb, inside))
+                        .and_then(|first| Ok((first, parted(off(faces[1], na, inside))?)))
+                        .map(|read| Answered::with(SplinePair::NoOneRecord, read))
+                        .map_err(|ending| ended(ending, None))
                 }
-                Err(why) => Err(ended(nets_end(&why), Some(why))),
-            },
-            Ask::Points => parted(faces[0], nb)
-                .and_then(|first| Ok((first, parted(faces[1], na)?)))
-                .map(|read| Answered::with(SplinePair::NoOneRecord, read))
-                .map_err(|ending| ended(ending, None)),
-        })
-    });
+            })
+        },
+    );
     let read = match read {
         Ok(read) => read,
         Err(never) => match never {},
@@ -634,13 +645,16 @@ fn spline_pair<T: ScalarLanes>(
     }
 }
 
-/// The two readings of [`spline_pair`], in turn.
+/// The readings of [`spline_pair`], in turn.
 #[derive(Clone, Copy)]
 enum Ask {
     /// The two nets, for one surface.
     Nets,
-    /// Each face's points against the other's patch, for no one record.
-    Points,
+    /// Each face's boundary points against the other's patch, for no one
+    /// record.
+    Boundary,
+    /// The same, with points inside each face.
+    Inside,
 }
 
 /// How the nets' attempt ended.
