@@ -3315,7 +3315,6 @@ fn a_plane_beside_the_walls_crossing_is_refused_where_they_never_part() {
 /// arcs so near square to the axes is not decided.
 #[test]
 fn two_walls_a_hundredth_apart_are_read_at_their_nodes() {
-    use topo::FinishedBody as _;
     let tol = Tol::witness();
     let h = 260.0;
     let b = spin(&cyl(1.0, h), Vec3::new(1.0, 0.0, 0.0), 0.01);
