@@ -1,0 +1,5 @@
+# PR 10442 (CANAL, the band's fit and certificate): the draw
+
+- Protocol 1a8bbd36424. Letter H, tier dual, both logged before the draw in work/canal/log.md (every later reader trusts the certificate).
+- 2026-12-24, byte 96, arm OO. Concurrent pair. R1 is Opus, R2 the drawn one.
+- Frozen head 7a58bc61c26fb2764903cad4a501434891aae695, against main.
