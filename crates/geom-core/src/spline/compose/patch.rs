@@ -59,6 +59,7 @@
 //! every coefficient is a [`Interval`]. Nothing here evaluates or
 //! samples anything.
 
+use super::super::KnotVector;
 use super::super::net::TensorCoeffs;
 use super::{
     BernWeights, bern_mul_row_into, bern_mul_row_with, bern_weights, to_bezier_spans_extra,
@@ -327,6 +328,74 @@ impl PatchSpans {
             deg_v,
             breaks_u,
             breaks_v,
+            cells,
+        }
+    }
+
+    /// **A channel that does not vary across `v`**: the curve `coeffs` on
+    /// `ku`, cut at `extra_u`, read over every cell of `breaks_v` at
+    /// `v`-degree 0. It aligns with a [`Self::decompose`] on `ku`'s knots
+    /// at the same extras, so a curve beside a patch (a spine, a boundary
+    /// row) enters the patch's algebra at the curve's own cost.
+    ///
+    /// `coeffs` is read at `ku`'s control count; a missing entry is
+    /// refused.
+    pub fn along_u(
+        ku: &KnotVector,
+        coeffs: &[Interval],
+        extra_u: &[f64],
+        breaks_v: &[f64],
+    ) -> Self {
+        let bs = ku.with_coeffs_from_fn(
+            |i| coeffs.get(i).copied().unwrap_or_else(Interval::refused),
+            |pair| to_bezier_spans_extra(pair, extra_u),
+        );
+        let columns = breaks_v.len().saturating_sub(1);
+        Self {
+            deg_u: bs.degree(),
+            deg_v: 0,
+            breaks_u: bs.breaks().to_vec(),
+            breaks_v: breaks_v.to_vec(),
+            cells: bs
+                .spans()
+                .iter()
+                .map(|row| vec![row.clone(); columns])
+                .collect(),
+        }
+    }
+
+    /// The `u`-derivative, cell by cell: `p·(b_{k+1} − b_k)/h` in the
+    /// Bernstein form over a cell `h` long. Where the channel is only
+    /// continuous at a break, each cell has its own side's derivative.
+    pub fn deriv_u(&self) -> Self {
+        let Some(deg_u) = self.deg_u.checked_sub(1) else {
+            return self.constant(Interval::zero());
+        };
+        let width = self.deg_v + 1;
+        #[allow(clippy::cast_precision_loss)]
+        let degree = Interval::point(self.deg_u as f64);
+        let cells = self
+            .cells
+            .iter()
+            .zip(self.breaks_u.windows(2))
+            .map(|(row, h)| {
+                let per = degree / (Interval::point(h[1]) - Interval::point(h[0]));
+                row.iter()
+                    .map(|block| {
+                        block
+                            .iter()
+                            .zip(&block[width..])
+                            .map(|(a, b)| (*b - *a) * per)
+                            .collect()
+                    })
+                    .collect()
+            })
+            .collect();
+        Self {
+            deg_u,
+            deg_v: self.deg_v,
+            breaks_u: self.breaks_u.clone(),
+            breaks_v: self.breaks_v.clone(),
             cells,
         }
     }
@@ -1428,5 +1497,41 @@ mod tests {
             f.is_certified() && f.hi() < 0.0 && f.lo() <= at_equator && at_equator <= f.hi(),
             "the fat tube's form is negative and holds its value at the equator: {f:?}"
         );
+    }
+
+    /// **A curve's channel beside a patch's, and the `u`-derivative.** A
+    /// net whose columns are one curve is that curve's channel
+    /// everywhere, and its derivative encloses the difference quotient's
+    /// limit, read here on `u²`. *Breaks if* a channel's cells are laid in the wrong
+    /// direction, or the derivative misses the cell's width.
+    #[test]
+    fn a_curves_channel_aligns_with_its_patch_and_differentiates() {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let kv = KnotVector::bezier(2, (0.0, 1.0)).unwrap();
+        // The Bernstein coefficients of `u²`.
+        let coeffs = [0.0, 0.0, 1.0 / 3.0, 1.0].map(Interval::point);
+        let cuts = [0.25, 0.5];
+        let curve = PatchSpans::along_u(&ku, &coeffs, &cuts, &[0.0, 1.0]);
+        let patch = PatchSpans::decompose(
+            &TensorCoeffs::from_fn(&ku, &kv, |i, _| coeffs[i]),
+            &cuts,
+            &[],
+        );
+        assert_eq!((curve.degree(), curve.cell_counts()), ((3, 0), (3, 1)));
+        let gone = patch.sub(&curve);
+        let slope = curve.deriv_u();
+        for (su, h) in [(0.0, 0.25), (0.25, 0.5), (0.5, 1.0)]
+            .into_iter()
+            .enumerate()
+        {
+            assert!(gone.cell_hull(su, 0).mag() <= 1e-15, "cell {su}");
+            let read = slope.cell_hull(su, 0);
+            for (end, want) in [(read.lo(), 2.0 * h.0), (read.hi(), 2.0 * h.1)] {
+                assert!(
+                    (end - want).abs() <= 1e-14,
+                    "cell {su}: {end} against {want}"
+                );
+            }
+        }
     }
 }

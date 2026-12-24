@@ -205,8 +205,9 @@ pub use projection_policy::{Along, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, Pr
 #[doc(hidden)]
 pub use projection_policy::{MUTANT_SITES as PROJECT_MUTANT_SITES, mutant as projection_mutant};
 pub use surfaces::{
-    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, HalfAngle, HalfAngleRefusal,
-    INVERT_FLOOR, INVERT_SAME_FOOT, NotARadius, NotARing, NotARingTorus, NotASheet, NurbsSurface,
+    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, BlendCertificate, BlendDescription,
+    BlendForm, BlendSupport, FitCertificate, HalfAngle, HalfAngleRefusal, INVERT_FLOOR,
+    INVERT_SAME_FOOT, NormalSide, NotARadius, NotARing, NotARingTorus, NotASheet, NurbsSurface,
     OffsetCertificate, OffsetClassification, Radius, RadiusNotPositive, RadiusRefusal, RingTorus,
     RunSide, SheetApex, SheetSide, SpanBeside, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss,
     SpineRegular, Surface, SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceInversion,

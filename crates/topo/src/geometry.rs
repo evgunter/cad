@@ -41,7 +41,7 @@ pub use geom_brep::{CurveKey, PointKey, SurfaceKey, SurfaceMiss};
 use std::sync::Arc;
 
 use geom::{
-    ApproxSurface, ApproxWindow, NurbsSurface, OffsetCertificate, OffsetClassification, Surface,
+    ApproxSurface, ApproxWindow, FitCertificate, NurbsSurface, OffsetClassification, Surface,
     SurfaceDescription, SurfaceSpec,
 };
 use geom_core::Real;
@@ -51,7 +51,7 @@ use geom_core::Real;
 /// certifies, and at a dual nothing, by type (DUAL-DESIGN DL3).
 ///
 /// ```compile_fail,E0308
-/// fn held(c: geom::OffsetCertificate) -> topo::HeldOffset<geom_core::Dual64> {
+/// fn held(c: geom::FitCertificate) -> topo::HeldOffset<geom_core::Dual64> {
 ///     c
 /// }
 /// ```
@@ -59,11 +59,11 @@ use geom_core::Real;
 /// and the same holds one at a certifying scalar:
 ///
 /// ```
-/// fn held(c: geom::OffsetCertificate) -> topo::HeldOffset<f64> {
+/// fn held(c: geom::FitCertificate) -> topo::HeldOffset<f64> {
 ///     c
 /// }
 /// ```
-pub type HeldOffset<T> = <T as Real>::Carries<OffsetCertificate>;
+pub type HeldOffset<T> = <T as Real>::Carries<FitCertificate>;
 
 /// **A body's surface slot**: the surface a face is a region of, or
 /// pending. A pending slot is the state of a face a construction has
@@ -225,7 +225,7 @@ impl<T: Real> Described<T> {
         Ok(Self(match &self.0 {
             Kind::Plain(s) => Kind::Plain(crate::transform::map_surface_under(iso, s)?),
             Kind::Approx(c) => Kind::Approx({
-                let moved = crate::transform::map_approx_under(iso, &c.image);
+                let moved = crate::transform::map_approx_under(iso, &c.image)?;
                 let image = if moved.same_values(&c.image, Real::same_value) {
                     Arc::clone(&c.image)
                 } else {
@@ -384,8 +384,8 @@ impl<T: Real> SurfaceSlot<T> {
     /// slot.
     ///
     /// "The surface it was derived on" is the same allocation, which
-    /// at `f64` and `Interval` is the whole of the compare. The offset
-    /// distance is read again by [`Real::same_value`] so that a scalar
+    /// at `f64` and `Interval` is the whole of the compare. The offset's
+    /// distance or the blend's length is read again by [`Real::same_value`] so that a scalar
     /// answering `false` there (`Sym`, `Probe`, whose derivations are
     /// their record) reads nothing and derives every time.
     pub fn offset(&self) -> Option<ApproxRead<'_, T>> {
@@ -393,6 +393,7 @@ impl<T: Real> SurfaceSlot<T> {
         let now = &c.image;
         let distance = |a: &ApproxSurface<T>| match a.description() {
             SurfaceDescription::Offset { d, .. } => *d,
+            SurfaceDescription::Blend(blend) => blend.length,
         };
         Some(
             if Arc::ptr_eq(now, &c.support) && distance(now).same_value(distance(&c.support)) {

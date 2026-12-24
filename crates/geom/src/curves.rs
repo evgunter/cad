@@ -89,6 +89,7 @@ pub use on_carrier::{
 };
 pub use periodic_nurbs::{
     PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
+    interpolate_periodic_columns,
 };
 pub use projection::{Projection2, Projection3, ProjectionRun2, ProjectionRun3};
 

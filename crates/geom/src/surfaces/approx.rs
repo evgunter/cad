@@ -6,13 +6,13 @@
 //! kernel fits one and carries the *intent* alongside the fit.
 //! [`ApproxSurface`] is geometry, as every other surface is: the
 //! description, the fit and the window. The certificate bounding the
-//! distance between fit and description ([`OffsetCertificate`]) is a
+//! distance between fit and description ([`FitCertificate`]) is a
 //! fact a body holds about a face, on that face's surface slot (`topo`'s
 //! `SurfaceSlot`); only a door that certifies or carries one puts an
 //! approximating surface on a slot (DESIGN `[surfaces]`, OFFSET-DESIGN
 //! O2 and O5). Its derivation lives one crate up, in
-//! `geom_brep::offset_fit`, which needs the ring/interval composite
-//! machinery this crate does not carry.
+//! `geom_brep::offset_fit` and `geom_brep::blend_fit`, which need the
+//! ring/interval composite machinery this crate does not carry.
 //!
 //! # Why the base is owned, not an arena key
 //!
@@ -35,7 +35,7 @@
 //! So the base travels as an `Arc<NurbsSurface<T>>`: shared, immutable,
 //! cheap to clone, and readable wherever the surface is.
 //!
-//! # The base is NURBS, here
+//! # An offset's base is NURBS
 //!
 //! [`SurfaceDescription::Offset`]'s base is a NURBS surface, not a
 //! `Surface`. Analytic kinds are closed under offset — plane, cylinder,
@@ -47,11 +47,23 @@
 //! be built, so there is no apex band to window around. Mixed analytic
 //! surgery is the face-replacement problem, and it lives with the
 //! consumer that performs it.
+//!
+//! # A blend's supports are any surface
+//!
+//! [`SurfaceDescription::Blend`] says what the band of a blend is where
+//! no analytic kind is it: the ball at rest on two supports, or the
+//! ruled face between the two feet of each point of their edge
+//! (`crates/sweep/README.md`, "What a blend means"). The supports stand
+//! in it by value, for the two reasons the base does, and are
+//! [`Surface`](crate::Surface)s of any kind, since a blend is defined by
+//! nothing about their kinds. Which kinds a certifier serves is the
+//! certifier's to say (`geom_brep::blend_fit`).
 
 use std::sync::Arc;
 
-use geom_core::Real;
+use geom_core::{Point3, Real};
 
+use super::Surface;
 use super::nurbs::NurbsSurface;
 
 /// The `(u, v)` rectangle an approximating surface's fit is certified
@@ -112,7 +124,69 @@ pub struct OffsetCertificate {
     pub curvature_reach: f64,
 }
 
-/// **Where an [`OffsetCertificate`]'s verdict was decided**: the target
+/// **The certificate of a fitted blend band** (`geom_brep::blend_fit`,
+/// which has the argument): every bound is a proved upper bound in
+/// metres, over the fit's whole chart.
+#[derive(Clone, Copy, Debug)]
+pub struct BlendCertificate {
+    /// Which band the claim is about.
+    pub form: BlendForm,
+    /// The blend's length, in metres: the ball's radius or the setback.
+    pub length: f64,
+    /// How many cells along the band the bounds were read over.
+    pub cells: u32,
+    /// How far the spine that the certifier found again can stand from
+    /// the described one: a ball's centres, a chamfer's edge.
+    pub spine_sup: f64,
+    /// How far each boundary row can stand from the described foot curve
+    /// on its support, row `i` on support `i`.
+    pub feet_sup: [f64; 2],
+    /// How far the fit can stand from the described band, and the band
+    /// from the fit. This is the number that certifies.
+    pub hull_sup: f64,
+}
+
+/// **The certificate of an approximating surface**, one case for each
+/// [`SurfaceDescription`].
+#[derive(Clone, Copy, Debug)]
+pub enum FitCertificate {
+    /// An [`SurfaceDescription::Offset`]'s.
+    Offset(OffsetCertificate),
+    /// A [`SurfaceDescription::Blend`]'s.
+    Blend(BlendCertificate),
+}
+
+impl FitCertificate {
+    /// The proved bound, in metres, on the distance between the fit and
+    /// what it describes: the number that certifies.
+    #[must_use]
+    pub fn hull_sup(&self) -> f64 {
+        match self {
+            Self::Offset(c) => c.hull_sup,
+            Self::Blend(c) => c.hull_sup,
+        }
+    }
+
+    /// The offset's certificate, where this is one.
+    #[must_use]
+    pub fn offset(&self) -> Option<&OffsetCertificate> {
+        match self {
+            Self::Offset(c) => Some(c),
+            Self::Blend(_) => None,
+        }
+    }
+
+    /// The blend's certificate, where this is one.
+    #[must_use]
+    pub fn blend(&self) -> Option<&BlendCertificate> {
+        match self {
+            Self::Blend(c) => Some(c),
+            Self::Offset(_) => None,
+        }
+    }
+}
+
+/// **Where a [`FitCertificate`]'s verdict was decided**: the target
 /// its limbs were classified against and the band its door meters were
 /// decided at. Part of the certificate's support, held beside it on the
 /// slot as plain data at every scalar, so a reader compares it with its
@@ -129,9 +203,8 @@ pub struct OffsetClassification {
 /// intensional layer, and the authority a re-derivation measures
 /// against.
 ///
-/// One inhabitant today. The canal blend is the next, and the enum is
-/// closed for the same reason `Surface` is (D3): a second inhabitant
-/// must make every consumer say what it does with it.
+/// The enum is closed for the reason `Surface` is (D3): every consumer
+/// says what it does with each inhabitant.
 #[derive(Clone, Debug)]
 pub enum SurfaceDescription<T: Real> {
     /// The normal pushforward `S(u, v) + d·n(u, v)` of a NURBS base at
@@ -146,6 +219,126 @@ pub enum SurfaceDescription<T: Real> {
         /// The signed offset distance in metres.
         d: T,
     },
+    /// The band of a blend along the edge of two supports.
+    Blend(Arc<BlendDescription<T>>),
+}
+
+/// Which band a blend has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BlendForm {
+    /// A fillet's: what a ball sweeps while it rests on both supports,
+    /// between the two curves along which it touches them.
+    Ball,
+    /// A chamfer's: ruled between the two feet of each point of the
+    /// edge.
+    Chamfer,
+}
+
+/// A side of a surface, by its chart normal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NormalSide {
+    /// The side the chart normal points to.
+    Along,
+    /// The side it points away from.
+    Against,
+}
+
+impl NormalSide {
+    /// The other side.
+    #[must_use]
+    pub fn flipped(self) -> Self {
+        match self {
+            Self::Along => Self::Against,
+            Self::Against => Self::Along,
+        }
+    }
+}
+
+/// One of the two surfaces a blend rests on.
+#[derive(Clone, Debug)]
+pub struct BlendSupport<T: Real> {
+    /// The support.
+    pub surface: Surface<T>,
+    /// The side of it the blend stands on: the ball's centre for a
+    /// fillet, the foot on the other support for a chamfer.
+    pub side: NormalSide,
+}
+
+/// **What the band of a blend is**, with no fit read: the supports, the
+/// side of each, one length, the form, and which branch.
+///
+/// The *spine* is the curve the band is drawn from: the ball's centres,
+/// at the length from both supports on their stated sides, or the edge
+/// itself. The supports determine it, so it is not stored. They can meet
+/// or stand at the length from each other along more than one curve, and
+/// `witness` says which.
+///
+/// **The chart's convention**: `u` runs along the spine and `v` across
+/// the band, over `[0, 1]`, with the foot on support `i` at `v = i`. So
+/// an index says both which support and which boundary row.
+///
+/// How much of the band a face wears is its fit's: the description is
+/// the whole branch.
+#[derive(Clone, Debug)]
+pub struct BlendDescription<T: Real> {
+    /// Which band.
+    pub form: BlendForm,
+    /// The supports, in the order of the chart's `v`.
+    pub supports: [BlendSupport<T>; 2],
+    /// The ball's radius, or the setback: the straight-line distance
+    /// from a point of the edge to each of its feet. In metres,
+    /// positive.
+    pub length: T,
+    /// A point of the spine, on the branch that is meant.
+    pub witness: Point3<T>,
+}
+
+impl<T: Real> BlendDescription<T> {
+    fn walk_by<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> BlendDescription<W::To> {
+        let Self {
+            form,
+            supports,
+            length,
+            witness,
+        } = self;
+        BlendDescription {
+            form: *form,
+            supports: supports.each_ref().map(|s| BlendSupport {
+                surface: geom_core::scalar_map::MapScalar::walked(&s.surface, walk),
+                side: s.side,
+            }),
+            length: walk.of(*length),
+            witness: witness.map(|x| walk.of(x)),
+        }
+    }
+
+    /// Whether `other` is this description by value, every value one by
+    /// `same`.
+    pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        let (p, q) = (self.witness, other.witness);
+        self.form == other.form
+            && same(self.length, other.length)
+            && same(p.x, q.x)
+            && same(p.y, q.y)
+            && same(p.z, q.z)
+            && self.supports.iter().zip(&other.supports).all(|(a, b)| {
+                a.side == b.side && surface_same_values(&a.surface, &b.surface, &same)
+            })
+    }
+}
+
+/// Whether two surfaces are one by value: a payload by its values, where
+/// [`Surface::shares_content_by`] asks its address.
+fn surface_same_values<T: Real>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    same: &dyn Fn(T, T) -> bool,
+) -> bool {
+    match (a, b) {
+        (Surface::Nurbs(x), Surface::Nurbs(y)) => x.same_values(y, same),
+        (Surface::Approx(x), Surface::Approx(y)) => x.same_values(y, same),
+        _ => a.shares_content_by(b, same),
+    }
 }
 
 impl<T: Real> SurfaceDescription<T> {
@@ -159,9 +352,10 @@ impl<T: Real> SurfaceDescription<T> {
 
     /// The same description read at another scalar (its surface's walk):
     /// the base through its net's walk (which states why the net's
-    /// invariants survive), the distance through `walk`. A structural
+    /// invariants survive) or each support through its own, every number
+    /// through `walk`. A structural
     /// map, exact whenever the walk is; this enum carries no invariant of
-    /// its own beyond its base's, so there is nothing here for a check to
+    /// its own beyond theirs, so there is nothing here for a check to
     /// re-establish.
     #[must_use]
     pub(crate) fn walk_by<W: geom_core::lift::Walk<T>>(
@@ -173,6 +367,7 @@ impl<T: Real> SurfaceDescription<T> {
                 base: Arc::new(base.walk_by(walk)),
                 d: walk.of(*d),
             },
+            SurfaceDescription::Blend(b) => SurfaceDescription::Blend(Arc::new(b.walk_by(walk))),
         }
     }
 }
@@ -240,19 +435,20 @@ impl<T: Real> ApproxSurface<T> {
         self.window
     }
 
-    /// **Whether `other` is this surface by value**: the description's
-    /// base and distance, the fit and the window, every value one by
-    /// `same` ([`NurbsSurface::same_values`]). (`Surface::shares_content_by`
+    /// **Whether `other` is this surface by value**: the description,
+    /// the fit and the window, every value one by `same`
+    /// ([`NurbsSurface::same_values`]). (`Surface::shares_content_by`
     /// answers an approximating surface by its address instead.)
     pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
-        let (
-            SurfaceDescription::Offset { base: b, d: e },
-            SurfaceDescription::Offset { base: c, d: f },
-        ) = (&self.description, &other.description);
-        self.window == other.window
-            && same(*e, *f)
-            && b.same_values(c, &same)
-            && self.fit.same_values(&other.fit, &same)
+        let described = match (&self.description, &other.description) {
+            (
+                SurfaceDescription::Offset { base: b, d: e },
+                SurfaceDescription::Offset { base: c, d: f },
+            ) => same(*e, *f) && b.same_values(c, &same),
+            (SurfaceDescription::Blend(b), SurfaceDescription::Blend(c)) => b.same_values(c, &same),
+            (SurfaceDescription::Offset { .. } | SurfaceDescription::Blend(_), _) => false,
+        };
+        self.window == other.window && described && self.fit.same_values(&other.fit, &same)
     }
 
     /// The spec this surface is made of.

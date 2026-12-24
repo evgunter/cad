@@ -397,7 +397,7 @@ fn map_surface<T: Real>(
         // certificate to re-derive and no fit door to reach
         // (`NurbsSurface::map_points` states what the caller owes).
         Surface::Nurbs(ref n) => Surface::Nurbs(Arc::new(n.map_points(|p| map.transform_point(p)))),
-        Surface::Approx(ref a) => Surface::Approx(Arc::new(map_approx(map, hand, a))),
+        Surface::Approx(ref a) => Surface::Approx(Arc::new(map_approx(map, hand, motion, a)?)),
     })
 }
 
@@ -415,8 +415,8 @@ pub(crate) fn map_surface_under<T: Real>(
 pub(crate) fn map_approx_under<T: Real>(
     iso: &Isometry<T>,
     a: &geom::ApproxSurface<T>,
-) -> geom::ApproxSurface<T> {
-    map_approx(&iso.to_affine(), iso.hand(), a)
+) -> Result<geom::ApproxSurface<T>, TransformError> {
+    map_approx(&iso.to_affine(), iso.hand(), iso.motion(), a)
 }
 
 /// **The mapped approximating surface**: the offset description's base
@@ -429,23 +429,64 @@ pub(crate) fn map_approx_under<T: Real>(
 /// under a reflection. The slot carries the certificate across with the
 /// support it was derived on, so the finish derives it again on the
 /// image (O5).
+///
+/// A blend's description maps support by support, each as a surface of
+/// its own kind maps, with its witness by the map and its length kept.
+/// The image's supports stand at the length from the image's spine, on
+/// the sides [`mapped_side`] gives.
 fn map_approx<T: Real>(
     map: &Affine3<T>,
     hand: Hand,
+    motion: Option<&RigidMotion<T>>,
     a: &geom::ApproxSurface<T>,
-) -> geom::ApproxSurface<T> {
+) -> Result<geom::ApproxSurface<T>, TransformError> {
     let old = a.spec();
-    let geom::SurfaceDescription::Offset { ref base, d } = old.description;
-    let base = Arc::new(base.map_points(|p| map.transform_point(p)));
-    let d = match hand {
-        Hand::Proper => d,
-        Hand::Improper => -d,
+    let description = match old.description {
+        geom::SurfaceDescription::Offset { ref base, d } => geom::SurfaceDescription::Offset {
+            base: Arc::new(base.map_points(|p| map.transform_point(p))),
+            d: match hand {
+                Hand::Proper => d,
+                Hand::Improper => -d,
+            },
+        },
+        geom::SurfaceDescription::Blend(ref blend) => {
+            let geom::BlendDescription {
+                form,
+                supports: [a, b],
+                length,
+                witness,
+            } = &**blend;
+            let support = |s: &geom::BlendSupport<T>| {
+                Ok(geom::BlendSupport {
+                    surface: map_surface(map, hand, motion, &s.surface)?,
+                    side: mapped_side(hand, s),
+                })
+            };
+            geom::SurfaceDescription::Blend(Arc::new(geom::BlendDescription {
+                form: *form,
+                supports: [support(a)?, support(b)?],
+                length: *length,
+                witness: map.transform_point(*witness),
+            }))
+        }
     };
-    geom::ApproxSurface::new(geom::SurfaceSpec {
-        description: geom::SurfaceDescription::Offset { base, d },
+    Ok(geom::ApproxSurface::new(geom::SurfaceSpec {
+        description,
         fit: old.fit.map_points(|p| map.transform_point(p)),
         window: old.window,
-    })
+    }))
+}
+
+/// Which side of its support's image the image of a blend stands on.
+/// Sides are read by chart normals. Under a reflection `M` a net and a
+/// plane keep their charts ([`map_surface`]), and a chart `M∘S` has the
+/// normal `−M·n`, so the side flips; an analytic kind's image keeps the
+/// image of its normal, its azimuth reversed instead.
+fn mapped_side<T: Real>(hand: Hand, s: &geom::BlendSupport<T>) -> geom::NormalSide {
+    match (hand, OrientationClass::of(&s.surface)) {
+        (Hand::Proper, _) | (Hand::Improper, OrientationClass::Analytic) => s.side,
+        (Hand::Improper, OrientationClass::Plane | OrientationClass::Net) => s.side.flipped(),
+    }
 }
 
 /// The carrier `map ∘ c`, under either hand, its stretch dropped
@@ -1432,6 +1473,7 @@ mod approx_rows {
             "the carried certificate",
             carried
                 .certificate()
+                .and_then(geom::FitCertificate::offset)
                 .expect("an approximating slot holds one"),
             fitted.certificate(),
         );
@@ -1448,6 +1490,77 @@ mod approx_rows {
             );
         }
         geom_brep::recertify_approx(image, tol).expect("the mapped pair certifies at the run's ε");
+    }
+
+    /// **A blend band's slot under a turn and under a reflection**: the
+    /// fit and the description move together, so the image certifies.
+    /// The plane support flips its side across the mirror and the round
+    /// one keeps it, so an image with either rule wrong stands on the
+    /// wrong side of a support. *Breaks if* [`mapped_side`] has a class
+    /// wrong, or the map leaves the witness, a support or the fit behind.
+    #[test]
+    fn a_carried_blend_slot_derives_on_its_image() {
+        use geom::{BlendDescription, BlendForm, BlendSupport, NormalSide, Surface};
+        use geom_brep::{SpineStretch, StretchEnd};
+        use geom_core::Vec3;
+        let tol = Tol::witness();
+        let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+        let frame = geom::Frame::new(Point3::origin(), z, x);
+        let round = Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(0.01, tol),
+        };
+        let mirrored = Isometry::Improper(
+            crate::Reflection::across(
+                Point3::new(0.01, -0.02, 0.03),
+                Vec3::new(1.0, 2.0, 3.0),
+                tol,
+            )
+            .expect("a plane"),
+        );
+        for (form, start) in [
+            (BlendForm::Ball, Point3::new(0.012, 0.0, 0.002)),
+            (BlendForm::Chamfer, Point3::new(0.01, 0.0, 0.0)),
+        ] {
+            let support = |surface: &Surface<f64>| BlendSupport {
+                surface: surface.clone(),
+                side: NormalSide::Along,
+            };
+            let lane = geom_brep::OffsetFitLane::fit();
+            let spec = lane
+                .fit_blend_spec(
+                    std::sync::Arc::new(BlendDescription {
+                        form,
+                        supports: [support(&Surface::Plane { frame }), support(&round)],
+                        length: 0.002,
+                        witness: start,
+                    }),
+                    SpineStretch {
+                        start,
+                        along: Vec3::new(0.0, 1.0, 0.0),
+                        end: StretchEnd::At(Point3::new(-start.x, 0.0, start.z)),
+                    },
+                    tol,
+                )
+                .unwrap_or_else(|e| panic!("{form:?}: {e}"));
+            let slot = SurfaceSlot::certify(spec, lane, tol).expect("the band certifies");
+            assert!(matches!(slot.offset(), Some(ApproxRead::Read(..))));
+            for (iso, sides) in [
+                (turned(), [NormalSide::Along; 2]),
+                (mirrored, [NormalSide::Against, NormalSide::Along]),
+            ] {
+                let carried = slot.carried(&iso).expect("a blend maps");
+                let Some(ApproxRead::Derive(image)) = carried.offset() else {
+                    panic!("the carried slot's support moved: the finish derives")
+                };
+                let geom::SurfaceDescription::Blend(blend) = image.description() else {
+                    panic!("a blend stays one")
+                };
+                assert_eq!(blend.supports.each_ref().map(|s| s.side), sides);
+                geom_brep::recertify_approx(image, tol)
+                    .unwrap_or_else(|e| panic!("{form:?}, {sides:?}: {e:?}"));
+            }
+        }
     }
 
     /// **A carry by the identity is read** (O5: a bit-identical support

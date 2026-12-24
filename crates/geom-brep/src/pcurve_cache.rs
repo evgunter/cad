@@ -5314,6 +5314,46 @@ mod limb2_memo {
         structure(k, n.knot_values_v().structure());
     }
 
+    /// A surface's kind, and what its kind holds that is no number of its
+    /// own walk.
+    fn shape<T: CertifiedBounds>(k: &mut Words, surface: &Surface<T>) {
+        k.word(surface.kind() as u64);
+        match surface {
+            Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Sphere { .. }
+            | Surface::Torus { .. } => {}
+            Surface::Spindle { sheet, .. } => k.word(sheet.side() as u64),
+            Surface::Nurbs(n) => structures(k, n),
+            Surface::Approx(approx) => {
+                structures(k, approx.fit());
+                match approx.description() {
+                    geom::SurfaceDescription::Offset { base, d: _ } => {
+                        k.word(0);
+                        structures(k, base);
+                    }
+                    geom::SurfaceDescription::Blend(blend) => {
+                        let geom::BlendDescription {
+                            form,
+                            supports,
+                            length: _,
+                            witness: _,
+                        } = &**blend;
+                        k.word(1);
+                        k.word(*form as u64);
+                        for geom::BlendSupport { surface, side } in supports {
+                            k.word(*side as u64);
+                            shape(k, surface);
+                        }
+                    }
+                }
+                let geom::ApproxWindow { u, v } = approx.window();
+                k.floats(&[u.0, u.1, v.0, v.1]);
+            }
+        }
+    }
+
     /// **The operands a reading of either kind reads**: the scalar's
     /// witness kind, the carrier, the surface and the locus. A carrier or
     /// a surface is its kind, what its kind holds that is no number, and
@@ -5343,23 +5383,7 @@ mod limb2_memo {
             }
         }
         k.scalars(&numbers(carrier));
-        k.word(surface.kind() as u64);
-        match surface {
-            Surface::Plane { .. }
-            | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
-            | Surface::Sphere { .. }
-            | Surface::Torus { .. } => {}
-            Surface::Spindle { sheet, .. } => k.word(sheet.side() as u64),
-            Surface::Nurbs(n) => structures(&mut k, n),
-            Surface::Approx(approx) => {
-                let geom::SurfaceDescription::Offset { base, d: _ } = approx.description();
-                let geom::ApproxWindow { u, v } = approx.window();
-                structures(&mut k, approx.fit());
-                structures(&mut k, base);
-                k.floats(&[u.0, u.1, v.0, v.1]);
-            }
-        }
+        shape(&mut k, surface);
         k.scalars(&numbers(surface));
         k.word(locus.key());
         k
@@ -20316,7 +20340,7 @@ mod limb2_memo_rows {
 
     /// [`carriers`]' surfaces.
     fn surfaces() -> Vec<(String, Surface<f64>)> {
-        use geom::ApproxWindow;
+        use geom::{ApproxWindow, BlendForm, NormalSide};
         use geom_core::Tol;
         use std::sync::Arc;
         let frame = geom::Frame::new(Point3::new(0.3, -0.2, 0.0), Vec3::unit_z(), Vec3::unit_x());
@@ -20345,6 +20369,28 @@ mod limb2_memo_rows {
         let spindle = |major| Surface::Spindle {
             frame,
             sheet: geom::SpindleSheet::fixture(major, 1.25, Tol::witness()),
+        };
+        let (round, ball) = (
+            Surface::Cylinder { frame, radius },
+            Surface::Sphere { frame, radius },
+        );
+        let blend = |form, side, surface: Surface<f64>| {
+            let floor = Surface::Plane { frame };
+            let supports = [(floor, NormalSide::Along), (surface, side)]
+                .map(|(surface, side)| geom::BlendSupport { surface, side });
+            Surface::Approx(Arc::new(geom::ApproxSurface::new(geom::SurfaceSpec {
+                description: geom::SurfaceDescription::Blend(Arc::new(geom::BlendDescription {
+                    form,
+                    supports,
+                    length: 0.25,
+                    witness: Point3::new(1.0, 0.0, 0.25),
+                })),
+                fit: (*net(LINE, LINE)).clone(),
+                window: ApproxWindow {
+                    u: (0.0, 1.0),
+                    v: (0.0, 1.0),
+                },
+            })))
         };
         [
             ("plane", Surface::Plane { frame }),
@@ -20396,6 +20442,22 @@ mod limb2_memo_rows {
             (
                 "approximation, its window swapped",
                 approx(DOUBLE_KNOT, SIMPLE_KNOT, (short, long)),
+            ),
+            (
+                "blend",
+                blend(BlendForm::Ball, NormalSide::Along, round.clone()),
+            ),
+            (
+                "blend, the chamfer",
+                blend(BlendForm::Chamfer, NormalSide::Along, round.clone()),
+            ),
+            (
+                "blend, the other side",
+                blend(BlendForm::Ball, NormalSide::Against, round),
+            ),
+            (
+                "blend, on a sphere of the cylinder's numbers",
+                blend(BlendForm::Ball, NormalSide::Along, ball),
             ),
         ]
         .into_iter()

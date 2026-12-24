@@ -81,7 +81,10 @@ fn the_door_stores_what_it_was_asked_for() {
         let geom::SurfaceDescription::Offset {
             base: stored,
             d: sd,
-        } = a.description();
+        } = a.description()
+        else {
+            panic!("an offset describes this surface")
+        };
         assert!(
             Arc::ptr_eq(stored, &base),
             "d = {d}: the base travels by Arc"
@@ -113,6 +116,7 @@ fn the_stored_certificate_is_a_certificate_of_the_stored_pair() {
     let s = approx_offset_surface_at(Arc::new(bowed()), 0.05, 1e-6, band()).unwrap();
     let a = approx_of(&s);
     let re = recertify_approx_at(a, 1e-6, band()).expect("the surface re-certifies at rest");
+    let re = re.offset().expect("an offset's certificate");
     assert_eq!(re.hull_sup, a.certificate().hull_sup);
     assert_eq!(re.on_locus_max, a.certificate().on_locus_max);
     assert_eq!(re.cells, a.certificate().cells);

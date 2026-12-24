@@ -53,6 +53,7 @@ use geom::surfaces::NurbsSurface;
 use geom_core::{Real, Tol};
 
 use crate::OffsetFitError;
+use crate::blend_fit::{BlendFitError, SpineStretch};
 
 /// **The offset-fit door**: the offset-fit operations the
 /// certification passes reach, in one value — over two bodies, because
@@ -69,13 +70,19 @@ pub struct OffsetFitLane<T: geom_core::Certifies> {
     /// [`OffsetFitLane::fit_spec`]'s body.
     fitting:
         fn(std::sync::Arc<NurbsSurface<T>>, T, Tol) -> Result<geom::SurfaceSpec<T>, OffsetFitError>,
+    /// [`OffsetFitLane::fit_blend_spec`]'s body.
+    fitting_blend: fn(
+        std::sync::Arc<geom::BlendDescription<T>>,
+        SpineStretch<T>,
+        Tol,
+    ) -> Result<geom::SurfaceSpec<T>, BlendFitError>,
     /// [`OffsetFitLane::minted`]'s body: the certifier on a fresh fit.
     minted: fn(
         &geom::SurfaceDescription<T>,
         &NurbsSurface<T>,
         geom::ApproxWindow,
         Tol,
-    ) -> Result<geom::OffsetCertificate, OffsetFitError>,
+    ) -> Result<geom::FitCertificate, OffsetFitError>,
     /// The certifier over a `(description, fit, window)` triple:
     /// [`OffsetFitLane::remap`]'s body, and [`OffsetFitLane::recertify`]'s
     /// on a surface's own triple.
@@ -84,7 +91,7 @@ pub struct OffsetFitLane<T: geom_core::Certifies> {
         &NurbsSurface<T>,
         geom::ApproxWindow,
         Tol,
-    ) -> Result<geom::OffsetCertificate, OffsetFitError>,
+    ) -> Result<geom::FitCertificate, OffsetFitError>,
 }
 
 /// The scalars that hold an [`OffsetFitLane`], by their
@@ -123,6 +130,7 @@ impl OffsetFitLane<f64> {
     pub const fn fit() -> Self {
         Self {
             fitting: crate::offset_fit::fit_offset_spec,
+            fitting_blend: crate::blend_fit::fit_blend_spec,
             minted: crate::offset_fit::certify_minted,
             certify: crate::offset_fit::certify_offset_over,
         }
@@ -152,7 +160,7 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
         self,
         approx: &geom::ApproxSurface<T>,
         tol: Tol,
-    ) -> Result<geom::OffsetCertificate, OffsetFitError> {
+    ) -> Result<geom::FitCertificate, OffsetFitError> {
         (self.certify)(approx.description(), approx.fit(), approx.window(), tol)
     }
 
@@ -178,26 +186,42 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
     ) -> Result<geom::SurfaceSpec<T>, OffsetFitError> {
         (self.fitting)(base, d, tol)
     }
+
+    /// Fits the band of a blend over a stretch of it
+    /// ([`crate::blend_fit`]) and hands back its spec, on the terms of
+    /// [`OffsetFitLane::fit_spec`].
+    ///
+    /// # Errors
+    ///
+    /// The fit's typed refusal.
+    pub fn fit_blend_spec(
+        self,
+        description: std::sync::Arc<geom::BlendDescription<T>>,
+        stretch: SpineStretch<T>,
+        tol: Tol,
+    ) -> Result<geom::SurfaceSpec<T>, BlendFitError> {
+        (self.fitting_blend)(description, stretch, tol)
+    }
 }
 
 /// **A certificate the lane derived, held as the scalar holds a
 /// record** ([`Real::Carries`]), beside the classification it was
 /// decided at, which is plain data a reader compares with its own run's.
 pub type HeldOffsetCertificate<T> = (
-    <T as Real>::Carries<geom::OffsetCertificate>,
+    <T as Real>::Carries<geom::FitCertificate>,
     geom::OffsetClassification,
 );
 
 /// A derivation that already ran, handed to the scalar to hold
 /// ([`Real::certified`]): its `run` returns it and calls no certifying
 /// routine.
-struct Derived(Result<geom::OffsetCertificate, OffsetFitError>);
+struct Derived(Result<geom::FitCertificate, OffsetFitError>);
 
 impl<T: Real> geom_core::CertifyHalf<T> for Derived {
-    type Record = geom::OffsetCertificate;
+    type Record = geom::FitCertificate;
     type Finding = OffsetFitError;
 
-    fn run(self) -> Result<geom::OffsetCertificate, OffsetFitError> {
+    fn run(self) -> Result<geom::FitCertificate, OffsetFitError> {
         self.0
     }
 }
@@ -205,7 +229,7 @@ impl<T: Real> geom_core::CertifyHalf<T> for Derived {
 /// `derived`, a derivation at `tol`, held as `T` holds a record, with
 /// the classification a derivation at `tol` decides at.
 fn held<T: Real>(
-    derived: Result<geom::OffsetCertificate, OffsetFitError>,
+    derived: Result<geom::FitCertificate, OffsetFitError>,
     tol: Tol,
 ) -> Result<HeldOffsetCertificate<T>, OffsetFitError> {
     let classified = crate::offset_fit::run_classification(tol)?;
@@ -273,13 +297,13 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
 ///
 /// ```compile_fail,E0277
 /// use std::sync::Arc;
-/// use geom::{ApproxSurface, ApproxWindow, NurbsSurface, OffsetCertificate, SurfaceDescription, SurfaceSpec};
+/// use geom::{ApproxSurface, ApproxWindow, NurbsSurface, FitCertificate, SurfaceDescription, SurfaceSpec};
 /// use geom_brep::OffsetFitError;
 /// use geom_core::Tol;
 /// #[derive(Clone, Copy)]
 /// struct Mine;
 /// impl geom_brep::OffsetFitLaneOf<f64> for Mine {
-///     fn recertify(self, _a: &ApproxSurface<f64>, _t: Tol) -> Result<OffsetCertificate, OffsetFitError> {
+///     fn recertify(self, _a: &ApproxSurface<f64>, _t: Tol) -> Result<FitCertificate, OffsetFitError> {
 ///         unimplemented!()
 ///     }
 ///     fn reads(self, _c: geom::OffsetClassification, _t: Tol) -> bool {
@@ -288,13 +312,21 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
 ///     fn fit_spec(self, _b: Arc<NurbsSurface<f64>>, _d: f64, _t: Tol) -> Result<SurfaceSpec<f64>, OffsetFitError> {
 ///         unimplemented!()
 ///     }
+///     fn fit_blend_spec(
+///         self,
+///         _d: Arc<geom::BlendDescription<f64>>,
+///         _s: geom_brep::SpineStretch<f64>,
+///         _t: Tol,
+///     ) -> Result<SurfaceSpec<f64>, geom_brep::BlendFitError> {
+///         unimplemented!()
+///     }
 ///     fn minted(
 ///         self,
 ///         _d: &SurfaceDescription<f64>,
 ///         _f: &NurbsSurface<f64>,
 ///         _w: ApproxWindow,
 ///         _t: Tol,
-///     ) -> Result<(OffsetCertificate, geom::OffsetClassification), OffsetFitError> {
+///     ) -> Result<(FitCertificate, geom::OffsetClassification), OffsetFitError> {
 ///         unimplemented!()
 ///     }
 ///     fn remap(
@@ -303,7 +335,7 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
 ///         _f: &NurbsSurface<f64>,
 ///         _w: ApproxWindow,
 ///         _t: Tol,
-///     ) -> Result<(OffsetCertificate, geom::OffsetClassification), OffsetFitError> {
+///     ) -> Result<(FitCertificate, geom::OffsetClassification), OffsetFitError> {
 ///         unimplemented!()
 ///     }
 /// }
@@ -317,7 +349,7 @@ pub trait OffsetFitLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Syn
         self,
         approx: &geom::ApproxSurface<T>,
         tol: Tol,
-    ) -> Result<geom::OffsetCertificate, OffsetFitError>;
+    ) -> Result<geom::FitCertificate, OffsetFitError>;
 
     /// [`OffsetFitLane::reads`].
     fn reads(self, classified: geom::OffsetClassification, tol: Tol) -> bool;
@@ -332,6 +364,17 @@ pub trait OffsetFitLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Syn
         d: T,
         tol: Tol,
     ) -> Result<geom::SurfaceSpec<T>, OffsetFitError>;
+
+    /// [`OffsetFitLane::fit_blend_spec`].
+    ///
+    /// # Errors
+    /// The lane's own.
+    fn fit_blend_spec(
+        self,
+        description: std::sync::Arc<geom::BlendDescription<T>>,
+        stretch: SpineStretch<T>,
+        tol: Tol,
+    ) -> Result<geom::SurfaceSpec<T>, BlendFitError>;
 
     /// [`OffsetFitLane::minted`].
     ///
@@ -363,7 +406,7 @@ impl<T: geom_core::Certifies> OffsetFitLaneOf<T> for OffsetFitLane<T> {
         self,
         approx: &geom::ApproxSurface<T>,
         tol: Tol,
-    ) -> Result<geom::OffsetCertificate, OffsetFitError> {
+    ) -> Result<geom::FitCertificate, OffsetFitError> {
         OffsetFitLane::recertify(self, approx, tol)
     }
 
@@ -378,6 +421,15 @@ impl<T: geom_core::Certifies> OffsetFitLaneOf<T> for OffsetFitLane<T> {
         tol: Tol,
     ) -> Result<geom::SurfaceSpec<T>, OffsetFitError> {
         OffsetFitLane::fit_spec(self, base, d, tol)
+    }
+
+    fn fit_blend_spec(
+        self,
+        description: std::sync::Arc<geom::BlendDescription<T>>,
+        stretch: SpineStretch<T>,
+        tol: Tol,
+    ) -> Result<geom::SurfaceSpec<T>, BlendFitError> {
+        OffsetFitLane::fit_blend_spec(self, description, stretch, tol)
     }
 
     fn minted(
@@ -406,7 +458,7 @@ impl<T: Real> OffsetFitLaneOf<T> for geom_core::NoLane {
         self,
         _approx: &geom::ApproxSurface<T>,
         _tol: Tol,
-    ) -> Result<geom::OffsetCertificate, OffsetFitError> {
+    ) -> Result<geom::FitCertificate, OffsetFitError> {
         match self {}
     }
 
@@ -420,6 +472,15 @@ impl<T: Real> OffsetFitLaneOf<T> for geom_core::NoLane {
         _d: T,
         _tol: Tol,
     ) -> Result<geom::SurfaceSpec<T>, OffsetFitError> {
+        match self {}
+    }
+
+    fn fit_blend_spec(
+        self,
+        _description: std::sync::Arc<geom::BlendDescription<T>>,
+        _stretch: SpineStretch<T>,
+        _tol: Tol,
+    ) -> Result<geom::SurfaceSpec<T>, BlendFitError> {
         match self {}
     }
 
@@ -470,6 +531,12 @@ mod wiring_rows {
             return Err("fitting is not `offset_fit::fit_offset_spec`");
         }
         if !std::ptr::fn_addr_eq(
+            lane.fitting_blend,
+            crate::blend_fit::fit_blend_spec as fn(_, _, _) -> _,
+        ) {
+            return Err("fitting_blend is not `blend_fit::fit_blend_spec`");
+        }
+        if !std::ptr::fn_addr_eq(
             lane.minted,
             crate::offset_fit::certify_minted as fn(_, _, _, _) -> _,
         ) {
@@ -489,7 +556,7 @@ mod wiring_rows {
         assert_eq!(
             holds_the_offset_fit(),
             Ok(()),
-            "`OffsetFitLane::<f64>::fit()` holds something other than its three routines"
+            "`OffsetFitLane::<f64>::fit()` holds something other than its four routines"
         );
     }
 }
