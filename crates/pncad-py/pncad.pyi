@@ -17,7 +17,8 @@ ATTRIBUTES, never as prose to be parsed.
 Profile authoring is the PATHS lattice (`Open`, `PathOpen`,
 `PathPoint`, `PathDirectedPoint`, `PathAngle`, `PathDirected`,
 the arrival builders, `Start`, `circle`,
-`circle_split`, `rectangle`) plus the straight-segment shortcut `Node.polygon`;
+`circle_split`, `ellipse`, `rectangle`) plus the straight-segment shortcut
+`Node.polygon`;
 one loop or a list of them, drawn on the profile's own xy. Arcs — sharp legs
 and the fillet family alike — are authored by SPEC MODE (`Bulge`,
 `Via`, `Center`, `Radius`, `Sweep`, `ArcLen`); an ellipse's arc is
@@ -1512,7 +1513,8 @@ class ClosedLoop:
     @property
     def step(self) -> AuthoredStep:
         """The handle of the loop's last step — the closing verb's, or
-        the one step of a `circle`, `circle_split` or `rectangle`."""
+        the one step of a `circle`, `circle_split`, `ellipse` or
+        `rectangle`."""
 
 class OpenPath:
     """An ended path: the open chain and the program that produced it."""
@@ -1958,6 +1960,20 @@ def circle_split(
     """The circle as `n` arcs of equal sweep, the first vertex at
     `phase` from x. Its arguments are read as `circle`'s are; `n` is
     structural, a plain integer."""
+def ellipse(
+    centre: tuple[_LengthArg, _LengthArg],
+    along: tuple[_ScalarArg, _ScalarArg],
+    a: _LengthArg,
+    b: _LengthArg,
+) -> ClosedLoop:
+    """The whole ellipse as one step: its semi-axis `a` lies along
+    `along`, and `b` across it, either the longer. Only the ratio of
+    `along` is read, but its length is checked as a length in metres is:
+    one within the tolerance of zero refuses, so write it near 1. It is one turn counterclockwise from the end of `a`, its
+    `Role.piece(0)`. Two semi-axes that the tolerance reads as equal
+    refuse, naming `circle`. Its arguments are read as `circle`'s are.
+    Not yet: a profile of an ellipse and another loop refuses, and so
+    does an `extrude`, a `revolve`, a `loft` or a `sweep` of one."""
 def rectangle(
     centre: tuple[_LengthArg, _LengthArg],
     width: _LengthArg,
@@ -2067,7 +2083,7 @@ class Role:
     @staticmethod
     def piece(k: int) -> Role:
         """Piece `k` of a complete-loop form (`circle`, `circle_split`,
-        `rectangle`)."""
+        `ellipse`, `rectangle`)."""
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
