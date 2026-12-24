@@ -687,14 +687,17 @@ fn a_cut_through_a_touchs_end_keeps_it_or_refuses() {
 /// seam in neither wall and in each, and the boss beside a disc whose seam
 /// is off the ruling and on it, there with its rim's vertices off the
 /// ruling and on it, in each order of the union: each side holds its old
-/// end and the new one.
+/// end and the new one. The plane at 0.8 leaves the side above the boss's
+/// touch its end alone.
 ///
 /// Mutant: an edge's minted vertices read off its pieces' ends on each
 /// side, red: neither side of the discs records the cut. The merge has
 /// taken the seam's two pieces, so there is no end left to read. The
 /// seam's record in the cap left out of the face pairs that the rim is read
 /// beside, red: the boss on the disc's seam refuses `Unread`, since the
-/// seam is a wall by then and no face–face record names the two.
+/// seam is a wall by then and no face–face record names the two. That
+/// record asked of each side for itself, red at 0.8: the side above holds
+/// no stretch of the line, and refuses.
 #[test]
 fn a_split_across_a_seams_touch_records_the_new_end_on_each_side() {
     let (on, off, all) = (0.0, PI / 2.0, (0.0, 1.0));
@@ -731,7 +734,7 @@ fn a_split_across_a_seams_touch_records_the_new_end_on_each_side() {
             &seamed,
             &boss,
             [0.2, 0.8],
-            &[0.5],
+            &[0.5, 0.8],
         ),
         (
             "the boss turned, the disc's seam",
@@ -756,7 +759,8 @@ fn a_split_across_a_seams_touch_records_the_new_end_on_each_side() {
                 let what = format!("{what}, {order}, at {z}");
                 let sides = split(&touching, z).unwrap_or_else(|e| panic!("{what}: {e:?}"));
                 let body = sides.above.body().unwrap();
-                bounded_at(&format!("{what}, above"), body, &[z, hi]);
+                let kept = if z < hi { vec![z, hi] } else { vec![hi] };
+                bounded_at(&format!("{what}, above"), body, &kept);
                 let body = sides.below.body().unwrap();
                 bounded_at(&format!("{what}, below"), body, &[lo, z]);
             }

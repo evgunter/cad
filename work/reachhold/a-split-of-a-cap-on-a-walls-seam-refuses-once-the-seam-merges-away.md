@@ -2,10 +2,11 @@
 id: a-split-of-a-cap-on-a-walls-seam-refuses-once-the-seam-merges-away
 kind: issue
 title: A slanted split of a cap touching a wall along its seam refuses Unread once the seam merges away
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: E
+closed: 2026-12-24
 ---
 
 Found by `reachhold/split-keeps-a-merged-seams-touch`. Loud, and pinned
@@ -45,3 +46,11 @@ by now.
 Hand over the pair of faces that an edge–face row's images have become,
 where the row is a touch along the edge. A row that is a touch at a point
 says nothing of a line, so the two kinds have to be told apart there.
+
+## Closed
+
+The carry reads a rim beside the wall that a merged seam became
+(`boolean/records.rs`, `rows_of_touching_faces`). The two kinds of row are
+not told apart by the row. The carry asks the census whether the wall and
+the cap confirm as a face–face record, which is what the seam's row lands
+as and what the gate reads the rim beside.
