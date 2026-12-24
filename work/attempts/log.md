@@ -112,3 +112,10 @@ PR 10613: APPROVE-WITH-FIXES, nothing unsound. The reviewer found bodies that ce
 ## 2026-12-24 14:15 UTC — the loft's certificate is BOXFINISH's
 
 The four `loft_prism` leaves refused as parted (8, 10, 24, 25) certify on PR 10036's head: a loft's junction compared two walls' stored copies of an edge, which a box can never read as equal. The pair-walk lane's row is a duplicate and closes in PR 10503's fix pass. BOXFINISH cuts that rule onto a new branch from main; asked on PR 10036 to check the four there.
+
+## 2026-12-24 14:28 UTC — the least ε rose today, and one gain of PR 10613 goes with it
+
+Main's floor went from about 2.2e-13 to 1.37e-12 (8a1918aa08). A run at 1e-12 on a tree with that merge decides at 1e-9 and reports green; on the heads frozen this morning it was genuine. Lanes use `.config/least-eps` from here on.
+
+- **Correction to the entry on PR 10613**: the 760 m bar certifies at ε 3e-13, which no run admits now. The brick in the hole stands.
+- PR 10643 (a curved edge read as met on a lower bound, on an ordinary torus cut at f64) read whole and accepted, 880631ee1e. No wrong side found in 38,330 points.
