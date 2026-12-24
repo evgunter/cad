@@ -415,3 +415,10 @@ Nothing dispatched.
   a pick at every step, for every verb, and the re-read weighs that most.
   The delete gesture was found to refuse a chamfer under a draft whose pull
   is a plane's normal, as the guide writes it: a row on DOCTAIL, P1.
+- 2026-12-24 — **The draft kernel is approved with small fixes** (PR 10205
+  at `54fd216b35`). 50,853 served drafts of flat parts and about 3,270 of
+  curved ones held no wrong body, against an oracle and the kernel's own
+  census. One sound pose refuses for a reason that is not true (the wall
+  turns past its neighbour's plane and the edge goes from convex to
+  concave): the words are fixed in the PR, and serving it is a row. The
+  `shell` fault is reproduced and stays P0.
