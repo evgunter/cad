@@ -13363,7 +13363,7 @@ fn probe_three_arc_rows() {
             if kind == "Plane" {
                 continue;
             }
-            let Ok(lift) = topo::pcurves::Lift::read(&body, body.face(fk).unwrap().record().outer) else {
+            let Ok(lift) = topo::pcurves::Lift::read(&body, body.get_face(fk).unwrap().outer) else {
                 println!("{fk:?} no lift");
                 continue;
             };

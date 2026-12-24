@@ -1243,7 +1243,7 @@ pub(crate) mod jp {
                 .map(str::to_owned)
                 .collect()
         });
-        on.iter().any(|x| x == what || (x == "door" && what != "spline"))
+        on.iter().any(|x| x == what || (x == "door" && what != "spline" && what != "onedges" && what != "undergraph"))
     }
     fn log() -> Option<&'static str> {
         static LOG: OnceLock<Option<String>> = OnceLock::new();
@@ -1275,6 +1275,27 @@ pub(crate) mod jp {
                         std::thread::current().name().unwrap_or("?")
                     )
                     .as_bytes(),
+                );
+            }
+        }
+    }
+    /// Appends `what` to the log, the thread's first forty of `kind`.
+    pub(crate) fn say(kind: &'static str, what: impl FnOnce() -> String) {
+        let Some(path) = log() else { return };
+        thread_local!(static SAID: RefCell<BTreeMap<&'static str, u32>> =
+            const { RefCell::new(BTreeMap::new()) });
+        let n = SAID.with(|s| {
+            let mut s = s.borrow_mut();
+            let n = s.entry(kind).or_insert(0);
+            *n += 1;
+            *n
+        });
+        if n <= 40 {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let _ = f.write_all(
+                    format!("{}\tSAY {kind}\t{}\n", std::thread::current().name().unwrap_or("?"), what())
+                        .as_bytes(),
                 );
             }
         }
@@ -5126,7 +5147,16 @@ impl Along {
             Some(_) => self
                 .ending(piece, end)
                 .is_some_and(|(a, b)| piece.0 <= a && b <= piece.1),
-            None => !self.whole && self.on_edges,
+            None => {
+                let read = !self.whole && self.on_edges;
+                if !read {
+                    jp::say("under_graph no", || {
+                        format!("piece {piece:?} whole {} on_edges {} stops {:?} edges {:?}",
+                            self.whole, self.on_edges, self.stops, self.edges)
+                    });
+                }
+                read || jp::on("undergraph")
+            }
         }
     }
 }
@@ -9417,13 +9447,26 @@ fn present_chart_in<'a>(
     let on_edges = |side: Side| {
         let held = side.axis();
         merged.iter().find(|c| c.side == side).is_some_and(|c| {
-            line_ranges(b, lines, &c.edges, held).is_some_and(|ranges| {
+            let read = line_ranges(b, lines, &c.edges, held).is_some_and(|ranges| {
                 covered(
                     held.other().of((x, y)),
                     &ranges,
                     periodic(piece.surface, held.other()),
                 )
-            })
+            });
+            if !read {
+                jp::say("on_edges no", || {
+                    format!(
+                        "{side:?} rect {:?} ranges {:?} edges {:?} cell {:?} clips {:?}",
+                        held.other().of((x, y)),
+                        line_ranges(b, lines, &c.edges, held),
+                        c.edges,
+                        cell,
+                        merged.iter().map(|c| (c.side, c.at)).collect::<Vec<_>>()
+                    )
+                });
+            }
+            read || jp::on("onedges")
         })
     };
     let zero = match zero_of(
