@@ -12218,7 +12218,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
     holds: &[Held],
     band: Band,
 ) -> Result<Vec<crate::link::TangentPiece<T>>, TouchUnread> {
-    use crate::link::{Bound, TangentFan};
+    use crate::link::{Bound, LineEnds, TangentFan};
     let face = body.get_face(f).ok_or(TouchUnread::Corrupt)?;
     let surface = match body.get_surface(face.surface) {
         Ok(surface) => surface.clone(),
@@ -12320,6 +12320,15 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                 continue;
             }
             let (along, line, bend) = half_edge_tangent(body, he, p, band)?;
+            let at = |v| geo.vmap.get(&v).copied().ok_or(TouchUnread::Corrupt);
+            let ends = if line {
+                Some(LineEnds {
+                    ahead: at(end)?,
+                    behind: at(half.start)?,
+                })
+            } else {
+                None
+            };
             let fan = TangentFan::Edge {
                 along: geom_core::UnitVec3::squared(along),
                 reach: reach()?,
@@ -12329,6 +12338,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                     circle: on_circle(body, half.edge),
                     bend,
                 },
+                ends,
             };
             out.push(FaceSector::tangent(
                 surface.clone(),
