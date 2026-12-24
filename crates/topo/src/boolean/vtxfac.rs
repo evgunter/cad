@@ -90,7 +90,7 @@
 //! it classes a vertex that touches what it gathers and writes nothing,
 //! while a crossing of a wall mints a strut run against each face's ring.
 
-use crate::boolean::reduce::ReduceRead;
+use crate::boolean::reduce::VertexFaceRead;
 use crate::contain::ContainRead;
 use geom_brep::{OutwardNormal, SectionPick};
 use geom_core::ladder::{Answering, Differing, Evidence, Rung, climb_differing, climb_evidence};
@@ -127,6 +127,9 @@ geom_core::decisions! {
         NodeRimWedge,
         /// Two faces' planes meet in a line.
         GermLine,
+        /// A piercing edge's sector's plane meets the pierced face's in a
+        /// line.
+        PierceGermLine,
         /// A curved face crosses at the pierce point.
         HeldPierceCurved,
     }
@@ -151,7 +154,11 @@ geom_core::decisions! {
 impl super::refusal_routes::OneQuestion for VertexGlueRead {
     fn question(self) -> super::BooleanDecision {
         match self {
-            Self::NodeCapLine | Self::NodeEdgeSector | Self::NodeRimWedge | Self::GermLine => {
+            Self::NodeCapLine
+            | Self::NodeEdgeSector
+            | Self::NodeRimWedge
+            | Self::GermLine
+            | Self::PierceGermLine => {
                 super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
             }
             Self::HeldPierceCurved => super::BooleanDecision::PierceCurvature,
@@ -1918,6 +1925,7 @@ pub(super) fn ring_vertex_in<T: Decide + crate::props::AtRestPolicy>(
             what: "a face a ring vertex is minted in has no outline",
         })?
         .outer()
+        .cycle_loop()
         .first();
     Ok(body.ring_vertex(anchor, p, tol)?)
 }
@@ -3716,7 +3724,13 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                         Margin::of(geom_brep::implicit_residual(surface, p)),
                         band,
                     )
-                    .map_err(geom_core::Escalation::erased)
+                    .map_err(|undecided| {
+                        BooleanError::coincidence(
+                            Coincide::VertexOnFace,
+                            DeclarationRead::Moot,
+                            undecided.erased(),
+                        )
+                    })
                 });
                 if matches!(side, Some(Ok(ref d)) if d.sign != Sign::Zero) {
                     return Ok(None);
@@ -3788,11 +3802,11 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
             }
             Some(plane) => {
                 let side = geom_core::k_stats::decide_reported(
-                    ReduceRead::VertexFaceSide,
+                    VertexFaceRead::Plane,
                     Margin::of(geom::plane_offset(plane.origin, plane.normal, p)),
                     band,
                 )
-                .map_err(geom_core::Escalation::erased);
+                .map_err(|undecided| BooleanError::with_read(undecided, None));
                 if matches!(side, Ok(ref d) if d.sign != Sign::Zero) {
                     return Ok(None);
                 }
@@ -3816,11 +3830,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         };
         // The point lies in the face: its place on the face's carrier
         // in band is a coincidence, decided nowhere else.
-        let on = on
-            .map_err(|diag| {
-                BooleanError::coincidence(Coincide::VertexOnFace, DeclarationRead::Moot, diag)
-            })?
-            .margin;
+        let on = on?.margin;
         // The bend the run is charged for: the curved face's of the two.
         // Both curved is a pose no row reaches: the Boolean refuses each
         // such pair before any pierce (a rod against a lying cylinder, a
@@ -4317,6 +4327,7 @@ pub(super) fn pierce_germ_dir<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Leaned<T::Value>, BooleanError> {
     let line = crate::star::germ_line(
+        VertexGlueRead::PierceGermLine,
         s.tangent().projected().vec(),
         pierced_normal,
         out,
@@ -4327,9 +4338,7 @@ pub(super) fn pierce_germ_dir<T: geom_brep::ScalarLanes>(
         crate::star::GermLineFault::Coplanar => BooleanError::ClassificationInvariant {
             what: "pierce transition on a coplanar sector",
         },
-        crate::star::GermLineFault::Undecided(diag) => {
-            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-        }
+        crate::star::GermLineFault::Undecided(why) => why.into(),
     })?;
     // The germ is the transition's (`out`), not a membership reading: a
     // bound read by its departure can stand on the side its direction
