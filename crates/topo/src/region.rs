@@ -6,10 +6,10 @@
 //! its surface's legs ([`Legs`], and [`Paths`] for a roster of them) and
 //! its own rows. Where a leg meets an edge is read once for every door
 //! ([`meetings`]): the leg's course is asked first whether the edge stands
-//! clear of it ([`Course::clear_of`], which a straight leg answers of a
-//! line edge from the band's top, and a round one of a circle edge by the
-//! distance between the two circles), and any other pair is read by the
-//! co-surface arm: the edge against the leg's
+//! clear of it ([`Leg::clear_of`]: a straight leg answers of a line edge
+//! from the band's top, a round one of a circle edge by the distance
+//! between the two circles, and either of any edge by the region the edge
+//! can occupy), and any other pair is read by the co-surface arm: the edge against the leg's
 //! plane or the surface square to the face along it, or the leg against
 //! the edge's plane, as the arm's direction table fixes, and the root then
 //! on both section curves. A spline edge is crossed by the curve × face
@@ -34,6 +34,8 @@
 //! query is read onto the surface first ([`QueryFoot`]): every leg and
 //! corner is built from the query's chart coordinates, never from a point
 //! off the surface.
+
+use std::sync::OnceLock;
 
 use geom_brep::curve_pair::on_surface::{
     Charted, FamilyRefusal, MeetRefusal, MeetingReach, Met, OnSurface, Reached, Shape, SurfaceCurve,
@@ -446,8 +448,8 @@ impl<T: Decide> QueryFoot<T> {
 /// both bounds of its reach is unsided, and grazes. No landing is read
 /// off a refusal.
 ///
-/// An edge the leg's course decides clear of it ([`Course::clear_of`]) has
-/// no landing and no unread meeting, and is asked nothing more.
+/// An edge decided clear of the leg ([`Leg::clear_of`]) has no landing and
+/// no unread meeting, and is asked nothing more.
 pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     door: &D,
     edge: &RegionEdge<T>,
@@ -458,8 +460,7 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     use geom_brep::curve_pair::MeetFault;
     use geom_brep::curve_pair::on_surface::{MeetSide, OnEdge};
     use geom_brep::roots::Unsettled;
-    let end = leg.end.map(|end| end.place);
-    if leg.course.clear_of(edge, end, D::COMPONENT, band) {
+    if leg.clear_of(edge, D::COMPONENT, band) {
         return Ok((Vec::new(), Vec::new()));
     }
     let curve = leg.course.curve();
@@ -699,6 +700,26 @@ fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
     clear
 }
 
+/// **Whether an edge `apart` metres or farther from a leg is decided clear of
+/// it**: past twice the band. The distance is the margin, and the band is
+/// padded by its own top ([`Band::padded`]), so the margin scales with the
+/// model.
+///
+/// **Why twice.** An edge stands at most the band off the surface, so its
+/// foot, which bounds the face, may lie that much nearer the leg than the
+/// edge does. And a leg slips through a corner only where the next edge is
+/// decided past it, its end more than the band to the other side. Two ends
+/// at one vertex are at most twice the band apart, so this edge's end would
+/// stand less than the band to its own side, and it is at most the band off
+/// the surface: less than twice the band from the leg, and whatever bounds
+/// its distance from below says so. No such edge is called clear.
+fn past_twice_the_band<N: geom_core::Names, V: Decide>(apart: V, row: N, band: Band) -> bool {
+    let Ok(padded) = band.padded(band.escalate()) else {
+        return false;
+    };
+    decided_clear(|| matches!(decide(row, Margin::of(apart), padded), Ok(Sign::Positive)))
+}
+
 /// **Whether a point, every point within `reach` of it alike, is decided
 /// off the leg** ([`Leg::place`]): behind its start, past its end, or at
 /// an open end. A reading that does not decide it, a straddle included,
@@ -814,6 +835,8 @@ pub(crate) struct RegionEdge<T: geom_core::Real> {
     /// pre-pass, never offered as a crossing. Marked by [`boundary`]; a
     /// region built by hand from edges marks its own.
     pub(crate) slit: bool,
+    /// The region the edge can occupy, read once ([`RegionEdge::cover`]).
+    pub(crate) covered: OnceLock<Option<geom::cover::Cover<T::Value>>>,
 }
 
 impl<T: Decide> RegionEdge<T> {
@@ -825,6 +848,19 @@ impl<T: Decide> RegionEdge<T> {
             edge: self.edge,
             carrier,
         })
+    }
+
+    /// **The region the edge can occupy**, its carrier's cover over its span
+    /// ([`crate::cover::arc_cover`]) on the value channel, where a path is
+    /// read: the carrier is what a crossing reads, so the cover is of it
+    /// and not of the vertices. `None` where the carrier has none.
+    fn cover(&self) -> Option<&geom::cover::Cover<T::Value>> {
+        // cover-reader: prunes — an edge the cover says is clear of a leg is not crossed with it, so a bigger cover leaves more edges to the crossing and moves no answer; one with no cover is crossed
+        let read = || {
+            let span = (self.t0.without_tangent(), self.t1.without_tangent());
+            crate::cover::arc_cover(&*self.carrier.value_view(), span).ok()
+        };
+        self.covered.get_or_init(read).as_ref()
     }
 
     pub(crate) fn at(&self, t: T) -> Point3<T> {
@@ -922,6 +958,7 @@ pub(crate) fn boundary<T: Decide>(
                 turn: curve.turn().copied(),
                 forward: he == edge.record().he_plus,
                 slit: false,
+                covered: OnceLock::new(),
             });
         }
     }
@@ -1005,7 +1042,7 @@ pub(crate) trait Region<T: Decide> {
     /// **The region the surface cycles `keep` bound alone**: the boundary
     /// less every edge of another cycle ([`RegionEdge::cycle`]), the one
     /// cut a reading of a face against some of its cycles takes
-    /// ([`crate::contain::cycle_side`]).
+    /// ([`crate::contain::CycleSides`]).
     #[must_use]
     fn keep_cycles(mut self, keep: &[usize]) -> Self
     where
@@ -1147,6 +1184,26 @@ pub(crate) struct Leg<T: geom_core::Real, C> {
 }
 
 impl<T: Decide, C: Course<T>> Leg<T, C> {
+    /// **Whether `edge` is decided clear of the leg**, on `row`: no point of
+    /// it is on the leg or within the band of it. By its course's own closed
+    /// form ([`Course::clear_of`]), or by the region the edge can occupy
+    /// ([`RegionEdge::cover`]) standing farther from the leg than twice the
+    /// band ([`Places::apart`], [`past_twice_the_band`]). `false` where
+    /// neither decides it: the crossing is then read.
+    pub(crate) fn clear_of<N: geom_core::Names>(
+        &self,
+        edge: &RegionEdge<T>,
+        row: N,
+        band: Band,
+    ) -> bool {
+        let end = self.end.map(|end| end.place);
+        self.course.clear_of(edge, end, row, band)
+            || edge.cover().is_some_and(|cover| {
+                let end = end.map(T::without_tangent);
+                past_twice_the_band(self.course.values().apart(cover, end), row, band)
+            })
+    }
+
     /// The leg on the value channel: its course by [`Course::values`]
     /// (a second type parameter, which the projection's derive refuses),
     /// its end by its projection.
@@ -1734,6 +1791,35 @@ impl<T: Decide> Places<T> {
     }
 }
 
+impl<T: Decide> Places<T> {
+    /// **How far the region `cover` stands from the leg along this course**,
+    /// from below: from the whole circle, whatever `end` the leg has, or
+    /// from the line, from the leg's start on and up to `end`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
+    fn apart(&self, cover: &geom::cover::Cover<T>, end: Option<T>) -> T {
+        use geom::cover::{Around, Core};
+        match self {
+            Self::Round(circle) => {
+                let axis = geom::Line {
+                    origin: circle.frame().origin(),
+                    dir: circle.frame().axis_unit(),
+                };
+                let radius = circle.radius();
+                cover.nearest_about(&Around::Circle(Core { axis, radius }))
+            }
+            Self::Line(line) => {
+                let (from, to) = cover.range_along(line.origin, line.dir.get());
+                let beside = cover.nearest_about(&Around::Line(*line));
+                let past = beside.max(T::zero() - to);
+                end.map_or(past, |end| past.max(from - end))
+            }
+        }
+    }
+}
+
 impl<T: Decide> Placing<T> for Places<T> {
     /// [`Places::spread`]'s place, for `y` alone.
     fn place<N: geom_core::decision::Names>(
@@ -1817,20 +1903,11 @@ impl<T: Decide> Course<T> for Round<T> {
 
     /// A circle edge about the leg's own axis, by the distance between the
     /// two circles ([`circles_apart`]), whatever `end` the leg has: clear past
-    /// twice the band. The distance is the margin, and the band is padded by
-    /// its own top ([`Band::padded`]), as far as the edge may stand off the
-    /// surface, so the margin scales with the model.
+    /// twice the band ([`past_twice_the_band`]).
     ///
     /// A leg's plane cannot say it by a torus's top or bottom circle: there
     /// a parallel well off another lies in its plane to second order, and
     /// would be read as running along it.
-    ///
-    /// **Why twice.** A leg slips through a corner only where the next edge is
-    /// decided past it, its end more than the band to the other side. Two ends
-    /// at one vertex are at most twice the band apart, so this edge's end would
-    /// stand less than the band to its own side, and it is at most the band off
-    /// the surface: less than twice the band from the leg, and what
-    /// [`circles_apart`] says with it. No such edge is called clear.
     fn clear_of<N: geom_core::Names>(
         &self,
         edge: &RegionEdge<T>,
@@ -1844,11 +1921,7 @@ impl<T: Decide> Course<T> for Round<T> {
         let Places::Round(leg) = self.values() else {
             unreachable!("a round leg's places are round")
         };
-        let Ok(padded) = band.padded(band.escalate()) else {
-            return false;
-        };
-        let apart = circles_apart(&leg, edge);
-        decided_clear(|| matches!(decide(row, Margin::of(apart), padded), Ok(Sign::Positive)))
+        past_twice_the_band(circles_apart(&leg, edge), row, band)
     }
 }
 
@@ -2208,6 +2281,7 @@ pub(crate) fn fixture_spline_of_arc(edge: &RegionEdge<f64>) -> RegionEdge<f64> {
         t0: 0.0,
         t1: 1.0,
         turn: None,
+        covered: OnceLock::new(),
         ..edge.clone()
     }
 }
@@ -2416,6 +2490,7 @@ mod tests {
             turn: fixture_turn(t0, t1),
             forward: true,
             slit: false,
+            covered: Default::default(),
         }
     }
 

@@ -39,6 +39,7 @@ fn edge(k: u64, curve: geom::Curve3<f64>, (t0, t1): (f64, f64), forward: bool) -
         turn: crate::region::fixture_turn(t0, t1),
         forward,
         slit: false,
+        covered: Default::default(),
     }
 }
 
@@ -532,7 +533,7 @@ fn a_cone_faces_scale_bounds_its_reach_from_the_apex() {
         geom::cover::ParamWindow::new(t0, t1),
         (arc.at(t0), arc.at(t1)),
     );
-    let scale = reach_bound(&cone_surface(), &[cover]).scale();
+    let scale = reach_bound(&cone_surface(), core::iter::once(cover)).scale();
     assert!(scale >= sampled, "scale {scale} under the reach {sampled}");
 }
 
@@ -2401,7 +2402,7 @@ fn a_spline_ending_at_the_apex_keeps_its_nappe_and_one_through_it_does_not() {
 
 /// **A splined ring read alone bounds the rest of the cone.** Tier 3
 /// reads a face cut to one of its cycles
-/// ([`crate::contain::cycle_side`]), which bounds no part of the surface
+/// ([`crate::contain::CycleSides`]), which bounds no part of the surface
 /// a face could be: a hole's cycle alone has every point of its nappe off
 /// the hole on its side, past its height as well as short of it. An edge
 /// short of the point still bounds it.
@@ -2524,4 +2525,186 @@ fn an_end_on_a_flattening_edge_lands_with_a_reach_that_holds_its_crossing() {
         reach.is_some_and(|reach| reach.in_space() >= apart),
         "the reach {reach:?} is short of the crossing, {apart:e} away"
     );
+}
+
+/// `edge` with no cover to read, which every leg is crossed with.
+fn uncovered(edge: &Edge<f64>) -> Edge<f64> {
+    Edge {
+        covered: Some(None).into(),
+        ..edge.clone()
+    }
+}
+
+/// **A spline edge is called clear of a leg only past twice the band.** A
+/// parallel on a spline `k` tops of the band over a round leg, past the end
+/// of a ruling leg, and behind a ruling leg's start. Within the band the
+/// crossing reading sets each path aside, and an edge between one band and
+/// two is still that reading's.
+///
+/// Mutants: the clearance decided on the band itself (clear at `1.5`), or
+/// by its sign (clear at `0.5`, and the graze lost).
+#[test]
+fn a_spline_edge_is_clear_of_a_leg_only_past_twice_the_band() {
+    for band in bands() {
+        let top = band.escalate();
+        let at = |z: f64, k: f64, side: f64| {
+            let rim = rim(1, z + side * k * top, 1.0, (-0.5, 0.5), true);
+            crate::region::fixture_spline_of_arc(&rim)
+        };
+        let region = cylinder(vec![at(1.0, 0.0, 1.0)]);
+        let start = foot(&region, wall(0.0, 0.0));
+        let round = region.parallel(start, true).unwrap();
+        let up = region.ruling(start, true, true).unwrap();
+        let ended = Leg {
+            end: Some(End {
+                place: 0.7,
+                row: RuledRegionRead::End.erased(),
+                open: false,
+            }),
+            ..up
+        };
+        // The leg, the height the edge stands from, and which way off it.
+        let legs = [
+            ("over a parallel", round, 0.0, 1.0),
+            ("under a parallel", round, 0.0, -1.0),
+            ("behind a ruling's start", up, 0.0, -1.0),
+            ("past a ruling's end", ended, 0.7, 1.0),
+        ];
+        for (what, leg, z, side) in legs {
+            for (k, clear) in [
+                (0.0, false),
+                (0.05, false),
+                (0.5, false),
+                (0.95, false),
+                (1.5, false),
+                (1.95, false),
+                (2.05, true),
+                (4.0, true),
+                (1e4, true),
+            ] {
+                let edge = at(z, k, side);
+                let what = format!("{band:?}: {k} tops {what}");
+                assert_eq!(
+                    leg.clear_of(&edge, RuledRegionRead::Component, band),
+                    clear,
+                    "{what}"
+                );
+                if what.contains("parallel") && k < 1.0 {
+                    let met = crate::region::landings(&region, &edge, &leg, band);
+                    assert!(met.is_err(), "{what} the path is set aside: {met:?}");
+                }
+            }
+        }
+    }
+}
+
+/// **What a cover clears of a leg, the crossing reading meets nothing of,
+/// and the door answers as if every edge were crossed**: a cylinder wall
+/// and a cone face, each with four holes bounded by splines, two of them
+/// across the chart's seam and its antipode. Asked at a lattice, and at `k`
+/// tops of the band from the height where a hole starts.
+///
+/// The legs of one point meet few of the holes, so most edges are cleared.
+#[test]
+fn an_edge_cleared_by_its_cover_is_one_the_leg_does_not_meet() {
+    let band = b();
+    let top = band.escalate();
+    let hole = |k: u64, u: f64, z: f64| {
+        let (us, zs) = ((u - 0.2, u + 0.2), (z, z + 0.3));
+        let arc =
+            |k, z, forward| crate::region::fixture_spline_of_arc(&rim(k, z, 1.0, us, forward));
+        vec![
+            arc(k, zs.0, false),
+            spline_segment(k + 1, wall(us.0, zs.0), wall(us.0, zs.1)),
+            arc(k + 2, zs.1, true),
+            spline_segment(k + 3, wall(us.1, zs.1), wall(us.1, zs.0)),
+        ]
+    };
+    let mut pierced = window(1, (-3.0, 3.0), (0.0, 4.0), false);
+    for (k, u, z) in [
+        (11, 0.0, 0.5),
+        (21, 0.1, 1.5),
+        (31, PI, 2.5),
+        (41, 2.0, 0.5),
+    ] {
+        pierced.extend(hole(k, u, z));
+    }
+    let mut drilled = splined_window((-2.5, 2.5), (0.5, 4.0), false, false);
+    for (u, v) in [(0.0, 1.0), (0.1, 2.0), (2.0, 3.0), (-1.0, 1.0)] {
+        let mut hole = splined_window((u - 0.2, u + 0.2), (v, v + 0.5), false, true);
+        hole.reverse();
+        for e in &mut hole {
+            e.forward = !e.forward;
+        }
+        drilled.extend(hole);
+    }
+    let near = [-40.0, -3.0, -1.5, -0.5, 0.0, 0.5, 1.5, 3.0, 40.0].map(|k| k * top);
+    let across = [-2.9, -0.6, 0.0, 0.1, 0.8, 1.9, 2.7, PI];
+    let ask = |rows: &[f64], at: fn(f64, f64) -> Point3<f64>, starts: [f64; 2]| {
+        let on: Vec<f64> = rows
+            .iter()
+            .copied()
+            .chain(starts.iter().flat_map(|s| near.map(|d| s + d)))
+            .collect();
+        across
+            .iter()
+            .flat_map(|&u| on.iter().map(move |&z| at(u, z)))
+            .collect::<Vec<_>>()
+    };
+    for (what, region, points) in [
+        (
+            "wall",
+            cylinder(pierced),
+            ask(&[0.2, 0.6, 1.1, 1.6, 3.5], wall, [0.5, 1.8]),
+        ),
+        (
+            "cone",
+            cone(drilled, 4.0),
+            ask(&[0.8, 1.2, 1.7, 2.2, 3.8], on_cone, [1.0, 2.5]),
+        ),
+    ] {
+        let every = RuledFaceRegion {
+            edges: region.edges.iter().map(uncovered).collect(),
+            ..region.clone()
+        };
+        let (mut cleared, mut crossed) = (0, 0);
+        for p in points {
+            let here = format!("{what} at {p:?}");
+            assert_eq!(
+                class(region.contains(p, band)),
+                class(every.contains(p, band)),
+                "{here}"
+            );
+            let start = foot(&region, p);
+            let legs = [true, false].into_iter().flat_map(|forward| {
+                [
+                    region.parallel(start, forward),
+                    region.ruling(start, true, forward),
+                ]
+            });
+            for leg in legs.flatten() {
+                for (edge, plain) in region.edges.iter().zip(&every.edges) {
+                    if !leg.clear_of(edge, RuledRegionRead::Component, band) {
+                        crossed += 1;
+                        continue;
+                    }
+                    cleared += 1;
+                    let met = crate::region::landings(&every, plain, &leg, band);
+                    let on = met.map(|met| {
+                        met.into_iter()
+                            .filter(|(at, ..)| {
+                                let (y, reach) = at.into_parts();
+                                !matches!(
+                                    leg.values().place(y, reach, RuledRegionRead::At, band),
+                                    Ok(None)
+                                )
+                            })
+                            .count()
+                    });
+                    assert_eq!(on.ok(), Some(0), "{here}: {:?}", edge.edge);
+                }
+            }
+        }
+        assert!(cleared > 4 * crossed, "{what}: {cleared} of {crossed}");
+    }
 }

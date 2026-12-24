@@ -462,12 +462,10 @@ pub(crate) fn ruled_face_region<T: Decide>(
     let Some(edges) = region::boundary(body, face, &ADMITS)? else {
         return Ok(None);
     };
+    // Read for a cone alone: a wall's reach is its radius.
     // cover-reader: two-sided — each boundary edge's cover bounds a ruled face's scale, the lever of its crossing sines: every Zero abandons the path, and a decided sine places a crossing, so a bigger cover places crossings the true scale reads in band, a smaller one abandons paths it decides
-    let covers: Vec<_> = edges
-        .iter()
-        .map(|e| crate::cover::edge_cover(body, e.edge))
-        .collect();
-    let reach = reach_bound(&surface, &covers);
+    let covers = edges.iter().map(|e| crate::cover::edge_cover(body, e.edge));
+    let reach = reach_bound(&surface, covers);
     Ok(Some(RuledFaceRegion {
         charted: Charted::record(f.record().surface, stored),
         surface,
@@ -487,14 +485,12 @@ pub(crate) fn ruled_face_region<T: Decide>(
 /// edge of it is null scaffolding.
 fn reach_bound<T: Decide>(
     surface: &Ruled<T>,
-    covers: &[Result<geom::cover::Cover<T>, crate::cover::EdgeUncovered>],
+    covers: impl Iterator<Item = Result<geom::cover::Cover<T>, crate::cover::EdgeUncovered>>,
 ) -> RuledReach<T> {
     match *surface {
         Ruled::Cylinder { radius, .. } => RuledReach::Radius(radius),
         Ruled::Cone { apex, .. } => {
             let hull = covers
-                .iter()
-                .cloned()
                 .collect::<Result<Vec<_>, _>>()
                 .ok()
                 .and_then(|covers| covers.into_iter().reduce(geom::cover::Cover::hull));

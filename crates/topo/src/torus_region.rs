@@ -622,6 +622,7 @@ mod tests {
             turn: crate::region::fixture_turn(0.0, TAU),
             forward,
             slit: false,
+            covered: Default::default(),
         }
     }
 
@@ -742,6 +743,7 @@ mod tests {
                 turn: crate::region::fixture_turn(t0, t1),
                 forward,
                 slit: false,
+                covered: Default::default(),
             }
         }
 
@@ -1032,6 +1034,7 @@ mod tests {
             turn: crate::region::fixture_turn(0.0, TAU),
             forward,
             slit: false,
+            covered: Default::default(),
         };
         region(R, MINOR, vec![circle(0.0, true, 1), circle(phi1, false, 2)])
     }
@@ -1165,6 +1168,7 @@ mod tests {
                 turn: crate::region::fixture_turn(0.0, TAU),
                 forward,
                 slit: false,
+                covered: Default::default(),
             };
             let point = |phi: f64, t: f64| {
                 let (s, c) = t.sin_cos();
@@ -1252,6 +1256,7 @@ mod tests {
             turn: crate::region::fixture_turn(t0, t1),
             forward: true,
             slit: false,
+            covered: Default::default(),
         }
     }
 
@@ -1554,6 +1559,7 @@ mod tests {
             turn: crate::region::fixture_turn(-2.5, 2.5),
             forward: true,
             slit: false,
+            covered: Default::default(),
         };
         let region = holding(oval.clone());
         for p in [at(0.2, 0.0), at(2.0, 0.4), at(3.5, -0.3)] {
@@ -2020,6 +2026,7 @@ mod tests {
                 turn: None,
                 forward,
                 slit: false,
+                covered: Default::default(),
             })
         };
         let edges = vec![circle(0.0, 1.0, true, 1), circle(phi1, 2.0, false, 2)];
