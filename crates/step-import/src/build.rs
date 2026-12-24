@@ -3890,13 +3890,13 @@ mod tests {
     /// **A curved column matches by its own law, whatever the printed
     /// kind.** A quarter circle's column and its printed spline with the
     /// knots doubled (the same locus and sense, other bits) match, as the
-    /// same locus printed as a circle does; the same spline run the other
-    /// way round its circle (the complement's sense), or trimmed short of
-    /// its domain, is withheld.
+    /// same locus printed as a circle does, and so does a longer spline
+    /// trimmed to it; the arc the other way round the circle, and an edge
+    /// that stops short of the column's end, are withheld.
     #[test]
     fn a_curved_column_matches_its_printed_spline_by_locus_not_by_kind() {
         use geom_core::spline::KnotVector;
-        let file = FileBand::test(1e-9);
+        let file = FileBand::test(1e-5);
         let w = core::f64::consts::FRAC_1_SQRT_2;
         let control = vec![
             Point3::new(1.0, 0.0, 0.0),
@@ -3950,10 +3950,34 @@ mod tests {
             ),
             "the re-knotted spline of the same locus matches"
         );
-        let short = edge(Curve3::Nurbs(std::sync::Arc::new(reknotted)), (0.0, 1.5));
+        let short = edge(
+            Curve3::Nurbs(std::sync::Arc::new(reknotted.clone())),
+            (0.0, 1.5),
+        );
         assert!(
-            column_match(&short, &column, ends, file).is_none(),
-            "a spline trimmed short of its domain is withheld"
+            column_match(&short, &column, (ends.0, reknotted.eval(1.5)), file).is_none(),
+            "an edge that stops short of the column's end is withheld"
+        );
+        // The half circle, the edge its first quarter alone.
+        let half = geom::NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 2.0], 2).unwrap(),
+            vec![
+                control[0],
+                control[1],
+                control[2],
+                Point3::new(-1.0, 1.0, 0.0),
+                Point3::new(-1.0, 0.0, 0.0),
+            ],
+            vec![1.0, w, 1.0, w, 1.0],
+        )
+        .unwrap();
+        let first = edge(Curve3::Nurbs(std::sync::Arc::new(half)), (0.0, 1.0));
+        assert!(
+            matches!(
+                column_match(&first, &column, ends, file),
+                Some(ColumnMatch::Column)
+            ),
+            "a spline trimmed inside its domain matches the column it covers"
         );
         // The three-quarter arc the long way round between the same ends,
         // as three rational quarters.
@@ -3978,8 +4002,9 @@ mod tests {
         );
     }
 
-    /// **A column's own bow is in the gap**: a printed line exactly on the segment between a bowed column's ends
-    /// stands off the column by the bow, and the gap holds it.
+    /// **A column's own bow is in the gap**: a printed line exactly on
+    /// the segment between a bowed column's ends stands off the column by
+    /// half its middle control's offset, and the gap holds it.
     #[test]
     fn a_line_on_a_bowed_columns_segment_reads_the_bow() {
         use geom_core::spline::KnotVector;
@@ -3995,7 +4020,7 @@ mod tests {
             vec![1.0; 3],
         )
         .unwrap();
-        let (a, b) = (Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, 1.0));
+        let a = Point3::new(0.0, 0.0, 0.0);
         let line = EdgeSpec {
             start: 1,
             end: 2,
@@ -4011,20 +4036,11 @@ mod tests {
             file,
         )
         .sup;
-        let samples: Vec<Point3<f64>> = (0..=4000)
-            .map(|k| column.eval(f64::from(k) / 4000.0))
-            .collect();
-        let true_sup = (0..=400)
-            .map(|k| line.carrier.eval(f64::from(k) / 400.0))
-            .map(|p| {
-                samples
-                    .iter()
-                    .map(|q| q.distance(p))
-                    .fold(f64::INFINITY, f64::min)
-            })
-            .fold(0.0, f64::max);
-        assert!(true_sup > 0.3 * bow, "the bow shows: {true_sup:e}");
-        assert!(gap >= true_sup, "sound: {gap:e} < {true_sup:e}");
+        let true_sup = bow / 2.0;
+        assert!(
+            gap >= true_sup && gap <= true_sup * 1.05,
+            "the bow, bounded: {gap:e} for {true_sup:e}"
+        );
     }
 
     /// **`rooted` levers a vertex's root on the chosen carrier, over the

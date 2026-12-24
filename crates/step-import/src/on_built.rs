@@ -71,7 +71,7 @@
 
 use geom::{Curve3, NurbsCurve3};
 use geom_core::interval::certification::Certification as _;
-use geom_core::interval::{certified_hi, cross, max_bound, middle_of, norm_sup};
+use geom_core::interval::{certified_hi, max_bound, middle_of, norm_sup};
 use geom_core::{Bounds, Ends, Interval, Point3, Vec3};
 
 use crate::entities::EdgeSpec;
@@ -79,27 +79,26 @@ use crate::interpret::FileBand;
 use crate::recognize_curve::circle_locus_within;
 use crate::stand_off::{StandOff, stand_off};
 
-/// The share of the file band's zero a stand-off is settled within.
-const RESOLUTION: f64 = 1.0 / 64.0;
+/// The share of the file band's zero within which a closed form's bound is
+/// the answer with no second reading.
+const CLOSED: f64 = 1.0 / 64.0;
 
 /// **How far the printed carrier stands off `built` over its trim**: the
 /// lesser of its pair's closed form ([`closed_form`]), where one serves
 /// it, and the general certificate ([`crate::stand_off`]), which serves
 /// every pair and is run where the closed form does not settle the reading
 /// alone. Both are bounds over the whole trim, so the lesser is one.
-///
-/// Settled within [`RESOLUTION`] of the file band's zero.
 pub(crate) fn printed_on(spec: &EdgeSpec, built: &Curve3<f64>, file: FileBand) -> StandOff {
-    let resolution = file.band().zero() * RESOLUTION;
+    let zero = file.band().zero();
     let closed = closed_form(spec, built).unwrap_or(f64::INFINITY);
-    if closed <= resolution {
+    if closed <= zero * CLOSED {
         return StandOff {
             sup: closed,
             seen: 0.0,
             settled: true,
         };
     }
-    let general = stand_off((&spec.carrier, (spec.t0, spec.t1)), built, resolution);
+    let general = stand_off((&spec.carrier, (spec.t0, spec.t1)), built, zero);
     if closed < general.sup {
         return StandOff {
             sup: closed,

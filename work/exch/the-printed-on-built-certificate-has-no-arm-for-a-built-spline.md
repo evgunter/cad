@@ -69,3 +69,46 @@ Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, 
 The kernel's ellipse is probably the truer curve. What is wrong is that
 the check passes and the move is under-reported. The file is LGPL, so a
 fixture should be a synthetic equivalent.
+
+## What the fix found (2026-12-24)
+
+The missing pairs were one question and not many. `step_import`'s
+`stand_off` bounds the distance of any carrier over a trim from any other
+carrier's locus: it cuts the trim into pieces, encloses the second
+derivative of the difference on each, and halves the worst piece until
+the bound is within 1/64 of the band's zero (or of the distance itself)
+of a distance seen there. The kernel had no certified distance between
+two curves:
+
+- `geom_core::spline::compose` bounds a spline against an implicit
+  surface, and a spline is none;
+- `geom::cover` bounds a region from a point, a line or a circle's own
+  site, and its hull stands off a curve by the piece's sagitta;
+- `geom_brep::curve_pair` clears two spans apart or finds their meetings,
+  and does not bound how far one runs from the other.
+
+Decided with it:
+
+- **The closed forms stay, as seeds.** Each reads its own pair at
+  rounding, where the general certificate stops at its resolution. The
+  lesser of the two bounds is the answer, so none of them can refuse a
+  file by being loose.
+- **The iso rung's curved columns**: one whose two ends stand apart takes
+  any printed carrier that lies on it. A closed column still takes only a
+  circle or a spline, since lying on it does not say that the edge runs
+  once round.
+- **A distance the budget does not settle** refuses not-yet-supported,
+  unless a point of the printed curve is itself seen off the built one.
+- **`CarrierBuilt.moved_by`** is the certified bound, no longer the
+  farthest of five samples.
+
+The same shape elsewhere in the importer:
+
+- `deferred_carrier`'s segment and generators, and `rebuilt_in_surface`'s
+  chord, decided on five samples. Fixed here.
+- `snap::gap`'s tangency read `||h| - r|` at the two ends of the axis's
+  stretch, so an axis that crossed the plane between two tangent ends read
+  as tangent all along. Fixed here.
+- `ring_samples`, `loop_u_wrap` and `chart_direction` read windings at
+  samples, and `knot_split::feet` reads evidence for a cut whose other
+  side is certified (`clear_of`). None reports a distance. Left.

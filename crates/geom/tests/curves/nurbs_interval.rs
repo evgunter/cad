@@ -169,10 +169,10 @@ fn meets(x: Interval, b: Interval) -> bool {
     b.lo() <= x.hi() && x.lo() <= b.hi()
 }
 
-/// **`span_enclosure` and `span_deriv` enclose the curve and its
-/// derivative over a parameter range**: ranges inside one span, ranges
+/// **`span_enclosure`, `span_deriv` and `span_ders3` enclose the curve and
+/// its derivatives over a parameter range**: ranges inside one span, ranges
 /// straddling the circle's double knots, and the whole domain, each
-/// sampled densely; every `C(t)` and `C′(t)` evaluated at `Interval`
+/// sampled densely; every `C(t)`, `C′(t)` and `C″(t)` evaluated at `Interval`
 /// at a point parameter meets the door's box. A range with no extent,
 /// or one past the domain, is declined.
 #[test]
@@ -193,6 +193,7 @@ fn span_enclosure_and_span_deriv_contain_every_sampled_value() {
             .span_enclosure(lo, hi)
             .expect("a range inside the domain");
         let der = ni.span_deriv(lo, hi).expect("a range inside the domain");
+        let [first, second, _] = ni.span_ders3(lo, hi).expect("a range inside the domain");
         for k in 0..=64 {
             let t = (lo + (hi - lo) * f64::from(k) / 64.0).min(hi);
             let p = ni.eval(Interval::from_f64(t));
@@ -205,11 +206,24 @@ fn span_enclosure_and_span_deriv_contain_every_sampled_value() {
                 meets(d.x, der.x) && meets(d.y, der.y) && meets(d.z, der.z),
                 "C′({t}) = {d:?} misses span_deriv({lo}, {hi}) = {der:?}"
             );
+            assert!(
+                meets(d.x, first.x) && meets(d.y, first.y) && meets(d.z, first.z),
+                "C′({t}) = {d:?} misses span_ders3({lo}, {hi}) = {first:?}"
+            );
+            // At a knot the evaluator reads the span above, which a range
+            // that ends there does not hold.
+            let d2 = ni.deriv2(Interval::from_f64(t));
+            assert!(
+                t == hi || meets(d2.x, second.x) && meets(d2.y, second.y) && meets(d2.z, second.z),
+                "C″({t}) = {d2:?} misses span_ders3({lo}, {hi}) = {second:?}"
+            );
         }
     }
     for (lo, hi) in [(0.4, 0.4), (0.6, 0.5), (-0.1, 0.5), (0.5, 1.1)] {
         assert!(
-            ni.span_enclosure(lo, hi).is_none() && ni.span_deriv(lo, hi).is_none(),
+            ni.span_enclosure(lo, hi).is_none()
+                && ni.span_deriv(lo, hi).is_none()
+                && ni.span_ders3(lo, hi).is_none(),
             "{lo}..{hi} is declined"
         );
     }
@@ -300,6 +314,21 @@ fn span_deriv_narrows_on_a_few_ulp_meet_past_a_knot() {
             "the two-ulp meet widens span_deriv({lo}, {hi}) = {der:?} past the near span's \
              {ranged:?}"
         );
+    }
+    // The second derivative too: a cubic's is affine on each span, so over
+    // the two ulps it is its value at the knot.
+    let [_, bend, turn] = ni.span_ders3(k, hi).expect("the meet alone");
+    let at_end = ni.deriv2(Interval::from_f64(hi));
+    for (c, at) in [(bend.x, at_end.x), (bend.y, at_end.y), (bend.z, at_end.z)] {
+        assert!(meets(c, at), "C″({hi}) = {at_end:?} misses {bend:?}");
+        assert!(c.hi() - c.lo() <= speed / 100.0, "over two ulps: {bend:?}");
+    }
+    // And the third, constant on the span: the second's slope across it.
+    let far = ni.deriv2(Interval::from_f64(0.75));
+    let rise = (far - at_end) * Interval::from_f64(4.0);
+    for (c, at) in [(turn.x, rise.x), (turn.y, rise.y), (turn.z, rise.z)] {
+        assert!(meets(c, at), "C‴ = {rise:?} misses {turn:?}");
+        assert!(c.hi() - c.lo() <= speed / 100.0, "over two ulps: {turn:?}");
     }
 }
 

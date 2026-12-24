@@ -323,28 +323,6 @@ pub(crate) fn rational_slope(h: [Interval; 4], hd: [Interval; 4]) -> Option<Vec3
         .then(|| slope_numerator(h, hd) * (Interval::from_f64(1.0) / h[3].powi(2)))
 }
 
-/// **A rational net's second derivative over a cell by the quotient
-/// rule**: `(B″·w − B·w″)/w² − 2·(B′·w − B·w′)·w′/w³`, from the hulls of
-/// the cell's homogeneous net `h`, its derivative `hd` and its second
-/// derivative `hdd`, all read about one point. `None` as
-/// [`rational_slope`]; the same argument makes the point free.
-pub(crate) fn rational_bend(
-    h: [Interval; 4],
-    hd: [Interval; 4],
-    hdd: [Interval; 4],
-) -> Option<Vec3<Interval>> {
-    if !certainly_positive(&[h[3]]) {
-        return None;
-    }
-    let w = h[3];
-    let one = Interval::from_f64(1.0);
-    let w2 = w.powi(2);
-    Some(
-        slope_numerator(h, hdd) * (one / w2)
-            - slope_numerator(h, hd) * (hd[3] * (one + one) / (w2 * w)),
-    )
-}
-
 /// The home's second order: a surface cell's mixed partial
 /// `S_uv = (B_uv·w + B_u·w_v − B_v·w_u − B·w_uv)/w² − 2·N_u·w_v/w³`,
 /// `N_u = B_u·w − B·w_u` [`rational_slope`]'s numerator, from the hulls

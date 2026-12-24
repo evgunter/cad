@@ -217,7 +217,7 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   precondition read the two walls' angle at the 1.6e-6 m edge's own
 ///   length, where they read as one ("tangent planes coincide"); at the
 ///   walls' extent they cross clearly.
-const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
+const EPS_ROWS: [(&str, f64, &str, Disposition); 39] = [
     // -- tests/fixtures/wild/stepcode/TAIL_TURBINE.stp -----------------
     // Its cylinder × sphere section, at its own ε_in: pinned red at every
     // band on the section edge `#170`'s end foot (see
@@ -806,15 +806,13 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     // -- tests/fixtures/wrap-tip-review/ (PR 7774's review witnesses,
     // `wrap_tip_review_witnesses.rs`): a cap cut from a ball on a tilted
-    // chart, refused on a NaN distance
-    // (`work/importgate/a-nan-distance-reaches-a-band-read-on-a-tilted-axis-sphere.md`);
-    // a cone walking two struts to its apex, refused `internal:`
+    // chart; a cone walking two struts to its apex, refused `internal:`
     // (`work/importgate/a-two-strut-cone-apex-reports-an-internal-message-a-file-reaches.md`);
     // and a hole a micrometre from a pole, each pole a wrap tip, which
     // is ε-sensitive (its cells in [`EPS_ROWS`]).
     (
         "tests/fixtures/wrap-tip-review/hole_on_a_tilted_axis_sphere.step",
-        Refused("(step_import::Reading::BuiltSense) is not a finite number"),
+        Pass(0, 0, 0, 0, 0),
     ),
     (
         "tests/fixtures/wrap-tip-review/cone_with_two_struts_to_its_apex.step",

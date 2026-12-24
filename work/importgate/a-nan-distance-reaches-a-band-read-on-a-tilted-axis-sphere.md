@@ -1,7 +1,7 @@
 ---
 id: a-nan-distance-reaches-a-band-read-on-a-tilted-axis-sphere
 kind: issue
-title: a tilted-axis sphere's import computes a NaN distance, and an overflowing spline section refuses as a missing construction
+title: an overflowing spline section refuses as a missing construction, not as the file's number that overflows
 status: open
 opened: 2026-11-25
 ---
@@ -52,3 +52,11 @@ reads refusing a non-finite input distinctly.
   with the lane that would build it. 20 of some 12,500 mutants, for example
   `m7-8-cube/m7_8_cube.step` with `0.0` to `1.E160` at byte 3419: "the
   domain's half-extent reads inf". The refusal should name the file's number.
+- 2026-12-24 (`exch/printed-on-built`): **the tilted sphere imports**, at its
+  closed form. The build offers the surface's generators through each end of a
+  wrap edge and keeps those that the printed carrier lies on. At a pole that
+  is on the axis only to rounding, a generator had no finite point, and the
+  reading of it folded five sampled distances through `f64::max`, which drops
+  a NaN: the generator read as held, and its sense was then not a number.
+  The reading is now a certified bound, which a NaN never passes. **What is
+  left** is the overflowing spline section above (N4 of PR 10231's review).
