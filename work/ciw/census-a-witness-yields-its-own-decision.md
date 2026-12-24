@@ -130,6 +130,10 @@ one raise each states its question in full until then: `Period::decide`'s
 - `FanRead::ShareApex` (`fan::cones_share_apex`): `Section` in `join.rs`'s
   arm and its straight lane, `Join` in its `two_rulings`. Split: the door
   takes its caller's reading, and the second is `GermJoinRead::ShareApex`.
+- `carrier_distance::departure`'s side: `SectorSide` in `departure_code`,
+  `Sectors` in `wall_side`. Split: the door takes its caller's reading,
+  `SectorPairRead::{FaceDeparture, WallDeparture}`, and `DepartureRefusal`
+  carries it.
 - `star::germ_line`'s reading: `SelfCheck::GermLine` in `insert.rs`,
   `Sectors` in `vtxfac.rs`.
 
@@ -138,7 +142,8 @@ reading does not determine. The family's map names the coincidence
 (`refusal_routes::CoincidenceQuestion`), and the raise takes the typed
 `Option<DeclarationRead>` (`BooleanError::with_read`), never a
 `BooleanDecision`; `None` is a site that takes no declaration. A reading of
-the family with no such question is split off.
+the family with no such question is split off. `WithinSectorRead` is one
+such family: `Sectors`, with the caller's read, or none at the star's cut.
 - `FactoredCrossingRead::{EndOnPartner, PlaneSide}`: `VertexOnCurvedFace`.
   `PlaneSide` has the caller's read in `factored_crossing.rs`, and none at
   the node's landing there and in `node.rs`. `InBisector`:
@@ -183,19 +188,15 @@ with no section is read by the side reading charged for the face's bend.
 escalation of the family that decided it.
 - geom-brep: `SectionError::Escalated`, `TangentLocusError::Escalated`,
   `SiteRefusal::Escalated`, `MeetKind::{Escalated, Touch}`,
-  `PoseRefusal::InBand`, `DepartureRefusal::InBand`,
+  `PoseRefusal::InBand`,
   `Span::place_root`, `directions_parallel`,
   and `ApartAxes::posed`, which takes its caller's name as text.
 - geom: `Curve3::on_carrier`'s refusal and `spiric_regime`.
 - topo's root: `TangentVerdict::InBand`, `RimUnread::InBand` and `rim_wedge`'s readings
   (`rim_exists`, `shared_rim`, `on_rim`, `circle_is_rim`),
   `GermLineFault::Undecided`, `OrderFault`, `same_sense`,
-  `StarFault::Cut`, `BoundSideFault` (and `VertexRefusal::Side`, which
+  `BoundSideFault` (and `VertexRefusal::Side`, which
   carries it) and `ReadFault`,
-  `ApexSectorRead::Within` (decided in `fan.rs` and `sectors.rs`, which
-  erase it and state `Sectors` with the caller's read; its family is the
-  root's, and its other readings are raised under a rung's question, so
-  `Within` needs a family of its own),
   `link::Unread`, `census::WedgeRefusal::Undecided` and
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
   `DescribeRefusal::OffFace`, and `vertex_at` / `one_vertex_at`.
@@ -205,6 +206,25 @@ Two of these sites choose the question by comparing the key today:
 `mod.rs`'s tangent verdict (`WedgeRead::AlignmentLever` raises
 `LeverArm::TangentLocus`). `ops::collinear_escalated` is a third
 (`census::is_span_precision`).
+
+**3a. A door that answers one thing from readings of several families**
+(`RimUnread`, `census::WedgeRefusal`, `SectionError`) fixes
+no question by its family: those families ask other things elsewhere. The
+consumer's map is over the error's variants instead, which is PR 9460's
+"typed fact it branched on" ("A higher crate that asks its own question of
+a lower crate's escalation maps it with a total function from the lower
+typed key, or from the typed fact it branched on, onto its own enum"). For
+that the variant has to be the door's to build: its undecided arm holds a
+struct with a private field, built only in the door's module from the
+`Escalation<D>` of the families the door reads, with no blanket
+`From<Indeterminate>`. The map lives in `boolean/`, total over the variants
+with no `_` arm. Two consumers that ask different questions each have a map;
+one consumer that asks two is a split. In order: `RimUnread` (reviewed, as
+the others copy it), `WedgeRefusal`, whose inputs arrive erased
+(`NormalAtError::Escalated`, `SectorFault::Rung`) and are typed first, and
+`SectionError`. `OrderFault` is not one of them: every reading it holds is
+a `GermOrderRead`, whose side and order ask how the sectors coincide and
+whose sense asks the directions' sense, so it carries that family.
 
 **4. Already typed, with a total map**: `NormalAtError`
 (`BooleanDecision::of_normal`), `LeverEscalation` (`of_lever`),
@@ -240,11 +260,14 @@ Under way: steps 1 to 3.
    `VertexFaceSide` split with `reduce.rs`; `Parallel` and `ShareApex`
    with `fan.rs`; `star::germ_line` with `insert.rs` and `vtxfac.rs`.
 4. *Group 3, one error type a PR*, producer and its readers together. The
-   narrow ones first: `DepartureRefusal`, `RimUnread` with `rim_wedge`'s
-   readings, `StarFault`, `BoundSideFault`, `VertexRefusal` (done but for its `Side`),
-   `link::Unread`, `WedgeRefusal`, `DescribeRefusal`. Then the ones read
+   narrow ones first: `RimUnread` with `rim_wedge`'s
+   readings, `VertexRefusal` (done but for its `Side`),
+   `link::Unread`, `WedgeRefusal`, `DescribeRefusal`. `BoundSideFault` and
+   `ReadFault` are done but for what they hold of geom-brep's: `Bend`
+   (`conic_bend_side`) is still bare, and `Departure` and `Parting` carry a
+   `LeverEscalation`, which has its map. Then the ones read
    in ten files or more: `TangentLocusError`, `JoinError`, `OrderFault`,
-   `MeetKind`, `PoseRefusal`, `ReadFault`, and `SectionError` last (40
+   `MeetKind`, `PoseRefusal`, and `SectionError` last (40
    files name it, tests included, so its tests move in a PR before it).
    With them go the three sites that choose a question by comparing a key.
 5. *`DeclarationRead`* (item 4 of the design), in `recl.rs`, `vtxfac.rs`,
