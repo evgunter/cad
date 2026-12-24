@@ -5,7 +5,7 @@ title: At a band of 1e-6 a tangent corner within a third of a degree of half a t
 status: open
 opened: 2026-12-24
 priority: P3
-cost: S
+cost: E
 ---
 
 ## Finding
