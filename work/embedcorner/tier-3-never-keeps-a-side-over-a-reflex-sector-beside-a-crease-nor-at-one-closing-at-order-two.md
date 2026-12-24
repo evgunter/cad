@@ -23,7 +23,7 @@ kinds of sector beside a shared crease never keep one, whatever the body:
   zero there to first order along the edge as well, so its class gives no
   side beside it at the order this reads.
 
-Such a pair is left `topo::NoSide::Unread`, and the embedding question
+Such a pair is left `topo::NoSide::SideUndecided`, and the embedding question
 refuses it at the vertex. No body that reaches either is known.
 
 ## Why P1

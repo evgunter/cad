@@ -21,7 +21,7 @@ two cases, and the pair then keeps no side, whatever its other rim reads:
 - a whole reading whose cover does not say which way it runs against the edge
   (`geom_brep::contact`, `Crossed::closes`).
 
-The pair is left `topo::NoSide::Unread`. No body that reaches either beside
+The pair is left `topo::NoSide::SideUndecided`. No body that reaches either beside
 two tangent analytic faces is known.
 
 ## Why P1

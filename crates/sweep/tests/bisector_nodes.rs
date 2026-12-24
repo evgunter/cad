@@ -3254,3 +3254,84 @@ fn a_cut_micrometres_off_a_node_keeps_no_side_and_refuses_nothing() {
         );
     }
 }
+
+/// **A plane beside the walls' crossing is refused where they never part
+/// along the edge it cuts, and builds farther off.** A block about a node of
+/// two unit walls, less one of them as a bore, kept on one side of a plane
+/// through the node, joined to the other as a rod. The plane holds the
+/// tangent direction `off` from the curve the walls cross in, so along the
+/// edge it leaves the gap opens as `off·s²`, and the edge, about `21·off`
+/// long, ends within ε. Tier 3 refuses the two walls there (`Narrow`),
+/// though main built the body before it read them
+/// (`work/embedcorner/a-valid-body-whose-edge-ends-within-the-touch-ball-of-a-tangent-corner-is-refused.md`).
+/// The gap at the edge's end goes as `off³`, so `off` goes as the cube root
+/// of ε. Red if a crease at the other rim is let stand for the open one, or
+/// the farther plane is refused.
+#[test]
+fn a_plane_beside_the_walls_crossing_is_refused_where_they_never_part() {
+    use sweep::test_support::brick;
+    let tol = Tol::witness();
+    let scale = (tol.eps() / 1e-9).cbrt();
+    let across = Vec3::new(1.0, 0.0, 0.0);
+    let block = brick::<f64>((0.8, 1.2), (-0.14, 0.16), (-0.15, 0.17), tol);
+    let bore = finished("the bore", rod(-2.0, 2.0), tol);
+    let rod = finished("the rod", spin(&rod(-2.0, 2.0), across, -PI / 2.0), tol);
+    let bored = match topo::subtract(&finished("the block", block, tol), &bore, tol) {
+        Ok(BooleanResult::Body(out)) => out.body,
+        other => panic!("the bored block builds: {other:?}"),
+    };
+    let (tau, side) = (0.1_f64, 1.0);
+    for (off, refused) in [(-6e-5 * scale, true), (-2e-3 * scale, false)] {
+        let a = 3.0 * PI / 4.0 + off;
+        let normal = Vec3::new(tau.sin(), -a.sin() * tau.cos(), a.cos() * tau.cos()) * side;
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let half = brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0), tol);
+        let half = spin(&half, up.cross(normal).normalize(), up.dot(normal).acos());
+        let to_node = geom_core::Affine3::from_parts(geom_core::Mat3::identity(), across);
+        let to_node = geom_core::test_support::rigid(&to_node, tol);
+        let half = topo::transform_rigid(&half, &to_node).unwrap();
+        let kept = match topo::intersect(&bored, &finished("a half space", half, tol), tol) {
+            Ok(BooleanResult::Body(out)) => out.body,
+            other => panic!("{off:e}: the trimmed block builds: {other:?}"),
+        };
+        for (op, r) in [
+            ("block ∪ rod", topo::union(&kept, &rod, tol)),
+            ("rod ∪ block", topo::union(&rod, &kept, tol)),
+        ] {
+            let narrow = r.as_ref().is_err_and(|e| {
+                let said = format!("{e:?}");
+                said.contains("TiedFacesUnparted") && said.contains("cause: Narrow")
+            });
+            assert_eq!(narrow, refused, "{off:e} off, {op}: {r:?}");
+            assert_eq!(r.is_err(), refused, "{off:e} off, {op}: {r:?}");
+        }
+    }
+}
+
+/// **Two unit walls a hundredth of a radian apart are read at their nodes as
+/// any are**: the lens they bound is four pieces of wall, and at each node
+/// the four pairs beside each other are tangent and share no sector. Every
+/// pair is parted. Red if walls so near are read as one, or a corner between
+/// arcs so near square to the axes is not decided.
+#[test]
+fn two_walls_a_hundredth_apart_are_read_at_their_nodes() {
+    use topo::FinishedBody as _;
+    let tol = Tol::witness();
+    let h = 260.0;
+    let b = spin(&cyl(1.0, h), Vec3::new(1.0, 0.0, 0.0), 0.01);
+    let (a, b) = (finished("A", cyl(1.0, h), tol), finished("B", b, tol));
+    let out = match topo::intersect(&a, &b, tol) {
+        Ok(BooleanResult::Body(out)) => out.body,
+        other => panic!("the lens builds: {other:?}"),
+    };
+    let of = out.geometric();
+    for (v, _) in out.vertices() {
+        let read = of.facts().tied_faces(v);
+        assert_eq!(read.len(), 4, "{v:?}: {read:?}");
+        for pair in read {
+            let why = pair.side().err();
+            assert_eq!(why, Some(topo::NoSide::NoSharedSector), "{v:?}: {pair:?}");
+        }
+    }
+    each_solid_is_embedded("0.01 apart", &out);
+}

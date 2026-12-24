@@ -117,7 +117,7 @@ which is not this contact.
 building, by the program's orchestrator under the ruling above:
 
 - **Tier 3 refuses only what it read and found wrong**: a relative curvature
-  of two signs in the sector, or one decided Zero along an open rim or inside
+  decided of two signs in the sector, or one decided Zero along an open rim or inside
   a sector no crease bounds. A reading that does not answer (in band, a crease
   that closes at order two or whose ends check 4 did not read, a spline face)
   keeps no fact, and the question refuses, naming the vertex. Ev accepted that
@@ -128,8 +128,8 @@ building, by the program's orchestrator under the ruling above:
   its own length and over the least of the four edges at the corner. Where
   those differ the pair keeps no fact, as at the poses 3 and 30 µm off a node
   in `bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order`,
-  whose open rims are 2 m long beside an edge of micrometres. No valid body is
-  known to be refused by it
+  whose open rims are 2 m long beside an edge of micrometres. It does refuse a
+  body main builds, trimmed by a plane 6e-5 rad off the walls' crossing
   (`a-valid-body-whose-edge-ends-within-the-touch-ball-of-a-tangent-corner-is-refused`).
 - **Two corners that share no sector have no side to keep**
   (`topo::NoSide::NoSharedSector`). A tee's union has the quarter turn and the three

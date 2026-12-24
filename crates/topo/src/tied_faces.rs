@@ -976,9 +976,8 @@ mod rows {
 
     /// **A sign that changes inside the sector is a crossing**: a rim of
     /// each sign; both rims positive and the middle negative, cut to one
-    /// wedge or several; and beside a crease whose side the open rim
-    /// contradicts. Red if the middle is not read, or a ray inside the
-    /// sector.
+    /// wedge or several. An open rim against a crease's class is none. Red
+    /// if the middle is not read, or a ray inside the sector.
     #[test]
     fn a_sign_that_changes_inside_the_sector_is_refused_as_a_crossing() {
         let cross = Err(TiedFacesRefused::Cross);
@@ -987,15 +986,11 @@ mod rows {
         assert_eq!(read([1.0, -2.0, 1.0], (0.0, PI / 2.0), 1.0, None), cross);
         // `x² − y²`, negative about `π/2` alone.
         assert_eq!(read([1.0, 0.0, -1.0], (0.0, PI), 1.0, None), cross);
+        // Against a crease's class alone, no curvature changes sign.
+        let concave = Some((Convexity::Concave, CLOSED));
         assert_eq!(
-            read(
-                [0.0, -1.0, 0.0],
-                (0.0, 0.7),
-                1.0,
-                Some((Convexity::Concave, CLOSED))
-            ),
-            cross,
-            "against the crease"
+            read([0.0, -1.0, 0.0], (0.0, 0.7), 1.0, concave),
+            Ok(Err(NoSide::CreaseDisagrees))
         );
     }
 
@@ -1145,7 +1140,7 @@ mod rows {
     /// **An open rim beside a crease that closes, read Zero over its edge, is
     /// refused**: the crease gives the side beside itself and does not answer
     /// for the rim. Decided on the crease's side, the pair is kept; in band,
-    /// nothing is kept; decided the other way, a crossing. Red if the crease
+    /// nothing is kept, nor decided the other way. Red if the crease
     /// stands in for a rim that reads Zero, or an in-band rim is refused.
     #[test]
     fn an_open_rim_that_reads_zero_beside_a_crease_is_refused() {
@@ -1173,7 +1168,11 @@ mod rows {
         for sign in [1.0, -1.0] {
             assert_eq!(over(sign * 0.5 * (zero + escalate)), UNREAD, "{sign}");
         }
-        assert_eq!(over(-2.0 * escalate), Err(TiedFacesRefused::Cross));
+        assert_eq!(
+            over(-2.0 * escalate),
+            Ok(Err(NoSide::CreaseDisagrees)),
+            "decided the other way"
+        );
     }
 
     /// **A pair that shares two sectors is tied over both or keeps nothing**,

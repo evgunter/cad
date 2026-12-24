@@ -15,7 +15,7 @@ their relative curvature makes over two lengths: the least of the four edges
 at the corner, and the rim's own (`tied_faces::Sector::sagitta`). One sign at
 both is an answer. Where the least edge is micrometres long and the rim is
 not, the first reads Zero and the second is decided, and the pair keeps no
-side (`topo::NoSide::Unread`).
+side (`topo::NoSide::SideUndecided`).
 
 Measured at ε = 1e-9 on the poses of
 `bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order`,
