@@ -616,3 +616,10 @@ them from its notes. The fix pass runs off the union.
 both lanes mid-pass. Both resumed from their own transcripts with their
 worktrees intact; no work was lost. Neither is a review, so no row is
 affected beyond the fix pass's elapsed time.
+
+**The spline half is split with SECTARMS (2026-12-24).** PR 10215 is on
+main. SECTARMS builds the reader that shows two spans in one plane apart
+(from PR 10291's search over Bézier pieces) and the ring half on it.
+RESTFRONT's spline unit is one loop against itself: that reader for pairs
+that share no vertex, plus shared ends and an edge against itself.
+`curve_pair::meet`'s budget is no longer ours to work round.

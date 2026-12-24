@@ -59,3 +59,11 @@ took 32 ms at opt 1. None held two splines.
 Rows it needs: the bodies above refuse; the thinnest skin that has to
 finish does; a body that check 9 refuses `RingContactUnread`, if any still
 reaches it.
+
+## Who builds it (2026-12-24)
+
+SECTARMS builds this row: a reader that shows two spans in one plane
+apart, in `geom_brep::curve_pair`, and the ring arm that asks it.
+RESTFRONT takes one loop against itself
+(`the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges`) on the
+same reader. (RESTFRONT orchestrator)
