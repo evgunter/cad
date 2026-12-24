@@ -8,7 +8,7 @@
 //! circle, centred where the spines touch and square to them, and are
 //! tangent all along it, whatever planes the spines lie in and whichever
 //! way each bends ([`shared_section_circle`], and
-//! [`section_circle_near`] where a place is stated). A cone whose axis touches a
+//! [`section_circle_at`] where a place is stated). A cone whose axis touches a
 //! bend's spine where it is as wide as the tube shares the circle too, and
 //! crosses the bend along it; so does a ball whose centre a tangent of the
 //! spine passes ([`crossing_section_circles`]).
@@ -230,7 +230,7 @@ fn pick<T: Real>(d: T, a: Vec3<T>, b: Vec3<T>) -> Vec3<T> {
 /// rings that are nearly one the circle may stand elsewhere along the walls
 /// than the joint that states it; and an axis that leans within ε moves the
 /// place by that lean at its ring, which may leave the reading there
-/// undecided. [`section_circle_near`] reads it where the joint is stated.
+/// undecided. [`section_circle_at`] reads it where the joint is stated.
 ///
 /// Two tori about one axis, or about none that names a plane, share no
 /// circle of this kind: where they touch it is along a parallel, which
@@ -290,7 +290,7 @@ pub fn shared_section_circle<T: Decide>(
 /// # Errors
 ///
 /// A reading in the band.
-pub fn section_circle_near<T: Decide>(
+pub fn section_circle_at<T: Decide>(
     a: &Surface<T>,
     b: &Surface<T>,
     p: Point3<T>,
@@ -301,12 +301,10 @@ pub fn section_circle_near<T: Decide>(
         (None, Some(bend)) => (bend, a),
         (None, None) => return Ok(None),
     };
-    match other {
-        Surface::Cylinder { .. } | Surface::Torus { .. } => {
-            bend.shared(other, [bend.section(p)], band)
-        }
-        _ => Ok(None),
+    if !matches!(other, Surface::Cylinder { .. }) && Bend::of(other).is_none() {
+        return Ok(None);
     }
+    bend.shared(other, [bend.section(p)], band)
 }
 
 /// **The section circles a ring torus and a cone or a sphere cross
@@ -745,7 +743,7 @@ mod tests {
             for (a, b) in [(&first, &next), (&next, &first)] {
                 let mut stated = Point3::origin() + at + v(0.1, 0.2, 0.0);
                 for _ in 0..3 {
-                    let circle = section_circle_near(a, b, stated, band());
+                    let circle = section_circle_at(a, b, stated, band());
                     let Ok(Some(Curve3::Circle(circle))) = circle else {
                         panic!("{wider:e}: {circle:?}");
                     };
@@ -770,7 +768,7 @@ mod tests {
                 let small = torus(v(0.3, 0.0, 0.0), v(0.0, 1.0, 3.0 * e), 0.3, 0.25);
                 let big = bend(at, ring, toward);
                 for (a, b) in [(&small, &big), (&big, &small)] {
-                    let circle = section_circle_near(a, b, Point3::origin(), band());
+                    let circle = section_circle_at(a, b, Point3::origin(), band());
                     assert!(
                         matches!(circle, Ok(Some(_))),
                         "ring {ring} toward {toward}: {circle:?}"

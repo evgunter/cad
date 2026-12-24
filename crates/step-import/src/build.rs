@@ -19,7 +19,7 @@
 //!    [`geom_brep::crossing_section_circles`] first), the tangent locus
 //!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`],
 //!    [`geom_brep::shared_section_circle`] or, where the surfaces do not
-//!    place that, [`geom_brep::section_circle_near`]),
+//!    place that, [`geom_brep::section_circle_at`]),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
 //!    seam generator. The printed carrier is then read on the built one
 //!    over its trim ([`description_gap`]): certified by locus where an arm
@@ -1237,7 +1237,7 @@ fn tangent(
 /// states**: the one the surfaces alone place
 /// ([`geom_brep::shared_section_circle`]) where the printed edge lies on
 /// it, so that a joint they place does not follow the printed one; else
-/// the one nearest the printed middle ([`geom_brep::section_circle_near`]),
+/// the one nearest the printed middle ([`geom_brep::section_circle_at`]),
 /// where rings too nearly equal to place it, or a lean that moves the
 /// place, hold one there. An edge whose gap from the first is undecided is
 /// asked there too, and whichever circle answers, its consumer reads the
@@ -1255,7 +1255,7 @@ fn pipe_joint(
         return own;
     }
     let mid = spec.carrier.mid_point(spec.t0, spec.t1);
-    match geom_brep::section_circle_near(sa, sb, mid, band)? {
+    match geom_brep::section_circle_at(sa, sb, mid, band)? {
         Some(circle) => Ok(Some(circle)),
         None => own,
     }
