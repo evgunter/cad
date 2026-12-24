@@ -958,7 +958,7 @@ impl SectionError {
             }
             // An arm not built, or not built that far (row 2). `Limit`
             // until row 2 is typed (`Refusal::Unbuilt`,
-            // `work/onecopy/row-2-is-a-typed-standing-in-code.md`).
+            // `work/standing/row-2-is-a-typed-standing-in-code.md`).
             Self::RoutesToGeneralRung { .. } | Self::NoMarch { .. } => Ok(Refusal::Limit),
             // A section curve past what the representation carries (row
             // 1(b), no margin): unbounded, or a quotient of two overflows.
