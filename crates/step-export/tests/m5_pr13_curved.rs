@@ -641,6 +641,9 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                 Surface::Approx(_) => {
                     panic!("FRAME: {name}: an approximating surface reached the writer")
                 }
+                Surface::Spheroid { .. } => {
+                    panic!("FRAME: {name}: export refuses a spheroid face")
+                }
                 Surface::Spindle { .. } => panic!("FRAME: {name}: export refuses a spindle face"),
             }
 
@@ -681,6 +684,9 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     panic!("CHART-AXIS: an approximating face reached pin B — extend it")
                 }
                 // Export refuses the kind outright.
+                Surface::Spheroid { .. } => {
+                    panic!("CHART-AXIS: a spheroid face reached pin B — extend it")
+                }
                 Surface::Spindle { .. } => {
                     panic!("CHART-AXIS: a spindle face reached pin B — extend it")
                 }

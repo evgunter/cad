@@ -876,6 +876,14 @@ impl<'a> Writer<'a> {
                     kind: surface.kind().name(),
                 });
             }
+            // AP214 has no spheroid; its twin is a `SURFACE_OF_REVOLUTION`
+            // of an ellipse arc, whose printer is not written yet.
+            Surface::Spheroid { .. } => {
+                return Err(StepExportError::UnsupportedSurface {
+                    face: face_key,
+                    kind: surface.kind().name(),
+                });
+            }
             // AP214's twin is `DEGENERATE_TOROIDAL_SURFACE`, whose
             // printer is not written yet.
             Surface::Spindle { .. } => {

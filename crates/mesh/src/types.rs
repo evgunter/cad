@@ -128,6 +128,14 @@ pub enum TessellateError {
         /// WHICH class refused and the real blocker.
         note: &'static str,
     },
+    /// A face on a surface kind no lane meshes yet: a spheroid. The face
+    /// is valid; its lattice and its certificate are not built.
+    UnsupportedSurface {
+        /// The face.
+        face: FaceKey,
+        /// Its surface's kind.
+        kind: geom::SurfaceKind,
+    },
     /// An edge/carrier configuration outside the certified inventory:
     /// an illegal-rational (non-positive weight) or C⁰-kinked
     /// B-spline carrier (legal rational carriers meter through the
@@ -518,6 +526,12 @@ impl TessellateError {
                 f,
                 "tessellate: a NURBS face is outside the trimmed-NURBS lane's \
                  certified inventory — {note}",
+            ),
+            Self::UnsupportedSurface { kind, .. } => write!(
+                f,
+                "tessellate: a {} face has no mesh yet. {}",
+                kind.name(),
+                geom_core::NOT_YET_ENDING,
             ),
             Self::UnsupportedCurve { note, .. } => write!(
                 f,

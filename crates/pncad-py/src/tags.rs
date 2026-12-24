@@ -2767,6 +2767,7 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
     match err {
         TessellateError::InvalidChordalTolerance { .. } => "invalid_chordal_tolerance",
         TessellateError::UnsupportedNurbsFace { .. } => "unsupported_nurbs_face",
+        TessellateError::UnsupportedSurface { .. } => "unsupported_surface",
         TessellateError::UnsupportedCurve { .. } => "unsupported_curve",
         TessellateError::DomainUnread { .. } => "domain_unread",
         TessellateError::MissingEntity { .. } => "missing_entity",

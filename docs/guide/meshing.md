@@ -220,6 +220,6 @@ present, and `None` where the refusal has none:
 | `invalid_chordal_tolerance` | `value`, the budget refused |
 | `resolution_overflow` | `value`, the count that passed the cap. δ was probably a mistake |
 | `certificate_exceeded` | `bound`, the worst triangle's deviation, and `requested` |
-| `unsupported_nurbs_face`, `unsupported_curve` | a face or edge that the mesher cannot do yet. `note` says why |
+| `unsupported_nurbs_face`, `unsupported_surface`, `unsupported_curve` | a face or edge that the mesher cannot do yet. `note` says why |
 
 There are others, so keep a branch for a `variant` that you do not know.

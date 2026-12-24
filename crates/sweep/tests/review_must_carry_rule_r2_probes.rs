@@ -201,7 +201,10 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
         match kind {
             SurfaceKind::Plane | SurfaceKind::Cylinder | SurfaceKind::Sphere => (true, true),
             SurfaceKind::Cone | SurfaceKind::Torus => (false, true),
-            SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => (false, false),
+            SurfaceKind::Spheroid
+            | SurfaceKind::Spindle
+            | SurfaceKind::Nurbs
+            | SurfaceKind::Approx => (false, false),
         }
     }
     let p = Point3::new(0.0, 0.0, 0.0);
@@ -227,6 +230,10 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
         Surface::Sphere {
             frame: geom::Frame::new(p, axis, u_ref),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        },
+        Surface::Spheroid {
+            frame: geom::Frame::new(p, axis, u_ref),
+            radii: geom::SpheroidRadii::fixture(1.0, 1.5, geom_core::Tol::witness()),
         },
         Surface::Torus {
             frame: geom::Frame::new(p, axis, u_ref),
