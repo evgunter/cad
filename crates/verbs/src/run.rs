@@ -245,10 +245,12 @@ impl<T: DoorScalar> Blend<T> {
     /// **What builds in this blend's place**, on `refused`, the refusal
     /// [`Self::run`] gave it over `operand`: the op door's own search
     /// (`sweep::blend::build::what_builds`), its own question because it
-    /// builds blends to answer it. `stop` is read before each.
+    /// builds blends to answer it. A size stated is a short number of
+    /// `unit`. `stop` is read before each build.
     pub fn what_builds(
         &self,
         operand: &T::Finished,
+        unit: geom_core::quantity::LengthUnit,
         refused: BlendRefusal,
         tol: Tol,
         stop: impl Fn() -> bool,
@@ -261,7 +263,7 @@ impl<T: DoorScalar> Blend<T> {
             edges,
             distance: size,
         }) = self;
-        sweep::blend::build::what_builds(operand, edges, *size, refused, tol, stop)
+        sweep::blend::build::what_builds(operand, edges, (*size, unit), refused, tol, stop)
     }
 }
 

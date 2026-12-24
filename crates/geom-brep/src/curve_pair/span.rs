@@ -990,7 +990,8 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// The carrier's least speed, read when asked: few readers of a span
-    /// ask it, and on a spline it is a pass over the net of its own.
+    /// ask it. On a spline it is read off the cuts that [`Self::speed_sup`]
+    /// took ([`geom::carrier_speed::speed_range`]).
     pub fn speed_inf(&self) -> InfSpeed<T> {
         geom::carrier_speed::speed_inf(self.carrier)
     }
@@ -1016,13 +1017,12 @@ impl<'a, T: Decide> Span<'a, T> {
         let Curve3::Line(geom::Line { origin, dir }) = self.carrier else {
             return self.pieces_near(cover, self.rising(), band);
         };
-        let (near, far) = cover.range_along(dir.get());
-        let base = (*origin - Point3::origin()).dot(dir.get());
+        let (near, far) = cover.range_along(*origin, dir.get());
         let reach = band.escalate_width().at::<T>() * dir.get().norm();
         let per = dir.get().norm_squared();
         (
-            self.hold((near - base - reach) / per),
-            self.hold((far - base + reach) / per),
+            self.hold((near - reach) / per),
+            self.hold((far + reach) / per),
         )
     }
 
@@ -1203,7 +1203,7 @@ impl<'a, T: Decide> Span<'a, T> {
         let ends = (self.t0, self.t1);
         let within = |distance: T, why| {
             let spare = band.escalate_width().at::<T>() - distance;
-            k_stats::proved(SpanRead::Near, Margin::of(spare), why)
+            k_stats::prove_one_sided(SpanRead::Near, Margin::of(spare), why).shows_positive()
         };
         if let Some(distance) = self.carrier.distance_within(q, ends) {
             if within(distance, "a span not proved near is read past the band") {
@@ -1875,27 +1875,23 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// **Whether the ball of `radius` metres about `q` is clear of the
     /// span**, in metres: the span's own piece walk
-    /// ([`Curve3::clear_by`]), its record spliced where it clears and
-    /// superseded where it does not, since no answer then rests on it. An
+    /// ([`Curve3::clear_by`]), its record kept where it clears, and nothing
+    /// of it where it does not: `false` is "not shown", and what the caller
+    /// reads then holds of a ball that is clear too. An
     /// endless span is its whole carrier, which no ball about a point of
     /// it is clear of, and is not walked.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a carrier cleared by a radius: spliced where it clears, superseded where the span's next reading answers instead"
-    )]
     pub fn clear_by(&self, q: Point3<T>, radius: T, band: Band) -> bool {
         if !self.ended {
             return false;
         }
-        let (got, record) =
-            k_stats::detached(|| self.carrier.clear_by(q, (self.t0, self.t1), radius, band));
-        let clear = matches!(got, Ok(Clearance::Clear));
-        if clear {
-            k_stats::splice(record);
-        } else {
-            k_stats::supersede(record, "a ball not cleared is no answer");
-        }
-        clear
+        k_stats::step(
+            "a ball not shown clear is read as one that is not, which holds either way",
+            || {
+                let read = self.carrier.clear_by(q, (self.t0, self.t1), radius, band);
+                matches!(read, Ok(Clearance::Clear))
+            },
+            |clear| !clear,
+        )
     }
 
     /// **Whether the window's run lies past the span**

@@ -406,8 +406,8 @@ fn each_question_has_the_words_its_readings_had() {
     use crate::boolean::decision_words;
     let pairs = [
         (
-            crate::ApexSectorRead::RayWithin.erased(),
-            crate::ApexSectorRead::Within.erased(),
+            crate::WithinSectorRead::RayWithin.erased(),
+            crate::WithinSectorRead::Within.erased(),
         ),
         (
             super::OverlapRead::CornerMeets.erased(),

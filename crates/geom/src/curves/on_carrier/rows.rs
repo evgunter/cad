@@ -317,8 +317,8 @@ fn boxed(p: Point3<f64>, r: f64) -> Point3<geom_core::Interval> {
 /// it never says `On` at the far branch:
 ///
 /// - ±0.05 and ±1e-3: an escalation, the walk stopping at the first
-///   piece about the point that does not clear: one descent, a reading a
-///   level, where walking every such piece to the budget refused;
+///   piece about the point that does not clear, where walking every such
+///   piece to the budget refused;
 /// - ±1e-6: an escalation in the band (`Escalated(InBand)`), the
 ///   driver's cue to refine;
 /// - ±1e-11: `On` at the near branch, `t ≈ 0.08`.
@@ -344,20 +344,16 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     );
     for r in [0.05, 1e-3] {
         let (read, rec) = detached(|| ci.on_carrier(boxed(p, r), seed, band()));
-        let walk = rec
-            .recorded()
-            .escalations
-            .iter()
-            .filter(|e| e.predicate() == CarrierRead::Piece.erased())
-            .count();
         assert_eq!(
             name(read),
             "escalated",
-            "±{r}: the near piece escalates: {read:?} walk {walk}"
+            "±{r}: the near piece escalates: {read:?}"
         );
-        assert!(
-            walk <= 64,
-            "±{r}: the walk stops at its first near piece, one escalation a level: {walk}"
+        let left = &rec.recorded().escalations;
+        assert_eq!(
+            left.len(),
+            1,
+            "±{r}: the question's, and no level's: {left:?}"
         );
     }
     assert!(
@@ -2036,4 +2032,147 @@ fn a_loops_restart_that_leaves_its_piece_is_no_answer() {
         }
     }
     assert!(taken.is_empty(), "{taken:#?}");
+}
+
+/// **A walk's record is its answer, whatever pieces it took**: a point and
+/// a box about it, cleared over a span through pieces their own (the box's
+/// reach is wider), leave one verdict each, the same one; and a walk that
+/// stops leaves the reading of the piece it stopped at and no other's.
+#[test]
+fn a_walks_record_is_its_answer_and_none_of_its_pieces() {
+    use geom_core::{Interval, Real, Sign, k_stats::detached};
+    let c = ellipse(2.0, 1.0);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let out = |by: f64| c.eval(0.7) + normal(&c, 0.7) * by;
+    let span = (0.0, 1.5);
+    let boxed_span = (Interval::from_f64(span.0), Interval::from_f64(span.1));
+    let clear = out(0.01);
+    let mut answers = Vec::new();
+    for (row, radius) in [
+        (CarrierRead::PieceClear, None),
+        (CarrierRead::PieceClearBy, Some(1e-3)),
+    ] {
+        let (at, point) = detached(|| match radius {
+            None => c.clear_of(clear, span, band()),
+            Some(r) => c.clear_by(clear, span, r, band()),
+        });
+        let (over, wide) = detached(|| match radius {
+            None => ci.clear_of(boxed(clear, 2e-3), boxed_span, band()),
+            Some(r) => ci.clear_by(
+                boxed(clear, 2e-3),
+                boxed_span,
+                Interval::from_f64(r),
+                band(),
+            ),
+        });
+        assert!(matches!(at, Ok(super::Clearance::Clear)), "{at:?}");
+        assert!(matches!(over, Ok(super::Clearance::Clear)), "{over:?}");
+        assert_eq!(point.recorded(), wide.recorded(), "one answer, one record");
+        answers.extend(
+            point
+                .recorded()
+                .verdicts
+                .iter()
+                .map(|v| (v.predicate, v.sign)),
+        );
+        assert_eq!(answers.last(), Some(&(row.erased(), Sign::Positive)));
+    }
+    assert_eq!(answers.len(), 2);
+
+    let (near, rec) = detached(|| ci.clear_of(boxed(out(0.0), 1e-3), boxed_span, band()));
+    let Ok(super::Clearance::Near(Err(stopped))) = near else {
+        panic!("a box about a point of the span is not placed: {near:?}");
+    };
+    assert_eq!(rec.recorded().verdicts, []);
+    let kept: Vec<_> = rec
+        .recorded()
+        .escalations
+        .iter()
+        .map(|e| e.source)
+        .collect();
+    assert_eq!(
+        kept,
+        [stopped],
+        "the piece the walk stopped at, and no other"
+    );
+}
+
+/// **A walk that runs out over a span known only to a width leaves what it
+/// ran out on**: its pieces' reach never narrows below the ends' width, so
+/// no piece is shown clear or within the band, and a narrower box reads it.
+#[test]
+fn a_walk_that_ran_out_on_undecided_pieces_leaves_one() {
+    use geom_core::{Interval, k_stats::detached};
+    let c = ellipse(2.0, 1.0);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let q = c.eval(0.7);
+    for w in [1e-9, 1e-8, 1e-7, 1e-6, 1e-3] {
+        let end = |t: f64| Interval::from_bounds(t - w, t + w);
+        let (got, rec) = detached(|| ci.clear_of(boxed(q, 0.0), (end(0.1), end(1.5)), band()));
+        let r = rec.recorded();
+        assert!(
+            got.is_ok() || !r.escalations.is_empty(),
+            "±{w}: {got:?}, and nothing undecided on the record"
+        );
+    }
+}
+
+/// Fuzz: a box's `Clear` is every member's, with one record.
+#[test]
+fn a_boxs_clearance_is_every_members() {
+    use geom_core::{Interval, k_stats::detached};
+    let mut s = 0x1234_5678_9abc_def1u64;
+    let mut unit = || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let on = |x: f64| Interval::from_bounds(x, x);
+    let mut clear = 0;
+    for c in [ellipse(2.0, 1.0), spline(), spiric()] {
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        for _ in 0..150 {
+            let (a, b) = (unit() * 0.5, 0.5 + unit() * 0.5);
+            let t = unit();
+            let by = [2e-9, 9e-9, 1.2e-8, 5e-8, 1e-3][(unit() * 5.0) as usize] * (0.5 + unit());
+            let q = c.eval(t) + normal(&c, t) * by;
+            let r = by * [0.01, 0.3, 1.0][(unit() * 3.0) as usize];
+            let radius = by * unit() * 0.9;
+            let ball = unit() < 0.5;
+            let (over, rec) = detached(|| {
+                let span = (on(a), on(b));
+                if ball {
+                    ci.clear_by(boxed(q, r), span, on(radius), band())
+                } else {
+                    ci.clear_of(boxed(q, r), span, band())
+                }
+            });
+            for _ in 0..4 {
+                let mut d = || (2.0 * unit() - 1.0) * r;
+                let p = q + Vec3::new(d(), d(), d());
+                let (own, at) = detached(|| {
+                    if ball {
+                        c.clear_by(p, (a, b), radius, band())
+                    } else {
+                        c.clear_of(p, (a, b), band())
+                    }
+                });
+                if rec.recorded() == at.recorded() {
+                    let same = matches!(
+                        (&over, &own),
+                        (Ok(super::Clearance::Clear), Ok(super::Clearance::Clear))
+                            | (Ok(super::Clearance::Near(_)), Ok(super::Clearance::Near(_)))
+                    );
+                    assert!(same, "{over:?} against {own:?}");
+                }
+                if matches!(over, Ok(super::Clearance::Clear)) {
+                    clear += 1;
+                    assert!(matches!(own, Ok(super::Clearance::Clear)), "{own:?}");
+                    assert_eq!(rec.recorded(), at.recorded());
+                }
+            }
+        }
+    }
+    assert!(clear > 100, "{clear}");
 }

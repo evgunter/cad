@@ -3238,7 +3238,6 @@ pub fn require_cone_cap<T: Decide>(
     band: Band,
 ) -> Result<(), PropsError> {
     let (sin_a, cos_a) = half_angle.sin_cos();
-    let at_apex = (apex - Point3::origin()).dot(axis.get());
     let mut ends = Vec::new();
     for &edges in loops {
         for e in edges {
@@ -3251,8 +3250,8 @@ pub fn require_cone_cap<T: Decide>(
                 .map_err(|_| PropsError::QuadratureUnsupported {
                     what: "a cone cap edge with no cover over its span",
                 })?
-                .range_along(axis.get());
-            ends.extend([(lo - at_apex) / cos_a, (hi - at_apex) / cos_a]);
+                .range_along(apex, axis.get());
+            ends.extend([lo / cos_a, hi / cos_a]);
         }
         require_cone_conic_spans(edges, band)?;
     }
@@ -5720,10 +5719,13 @@ enum AgainstArc {
 ///   in band, since the arc stands from the point as its circle does.
 ///   Each escalation reported is the decision that was in band.
 ///
-/// [`AgainstArc::Clear`] supersedes a distance in band: the arc is a part of
+/// [`AgainstArc::Clear`] leaves nothing on the record: the arc is a part of
 /// its circle, and where it does not hold the circle's nearest point to `p`,
 /// decided, it is clear of `p` however near the circle runs. What the
-/// distance would have added, the circulation, `Clear` says is unread.
+/// distance would have added, the circulation, `Clear` says is unread. No
+/// other answer looks the same there: an arc that holds `p` leaves its
+/// span's reading or its refusal, and one that circulates its distance's
+/// sign.
 ///
 /// The distance is `R·(∠(ρ, h) − ∠(|â × w|, â·w))`, the cap's angular
 /// radius less the point's angle from the axis (`w = p − c`,
