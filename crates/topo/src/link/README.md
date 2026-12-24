@@ -63,6 +63,11 @@ So any slope up to `2.7·ε/h` off is certified with it: over a stretch of
 So the direction is read off the faces. The edge is where they meet, and
 its direction is the line that their tangent planes share.
 
+**That the faces cross is decided first.** `n₁ × n₂` vanishes where the two
+planes are one, and everything below divides by its length. So the planes are
+read apart at the edge's own extent, against the band, and a pair that is not
+decided apart gives no direction.
+
 **The error.** Let `n₁`, `n₂` be the two unit normals at the vertex `p`,
 `c = n₁ × n₂` with `|c| = sin θ`, and `r = r₁ + r₂` the measured distances
 of `p` off the two faces. Let `κ` be the sum of the most that the two

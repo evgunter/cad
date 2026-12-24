@@ -17,6 +17,21 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
+/// [`super::along_faces`] of an edge a metre long, at the run's band.
+fn along_faces(
+    faces: [&Surface<f64>; 2],
+    edge: &Curve3<f64>,
+    p: P,
+    toward: (f64, f64),
+) -> Option<Grounded<f64>> {
+    let metre = geom_core::test_support::fixture_lever(1.0);
+    let band = Band::linear(tol()).unwrap();
+    super::along_faces(faces, edge, p, toward, (metre, band))
+}
+
+/// Past the direction's error, what the row's own arithmetic rounds by.
+const ROUNDS: f64 = 1e-15;
+
 fn plane(n: V, through: P) -> Surface<f64> {
     let n = n.normalize();
     let side = if n.x.abs() < 0.9 {
@@ -99,7 +114,7 @@ fn the_error_holds_the_edge_at_a_small_angle_between_its_faces() {
                 .unwrap_or_else(|| panic!("θ {theta}, off ({a:e}, {b:e}): not read"));
             let off = (got.dir.get() - t).norm();
             assert!(
-                off <= got.error,
+                off <= got.error + ROUNDS,
                 "θ {theta}, off ({a:e}, {b:e}): {off:e} from the edge, error {:e}",
                 got.error
             );
@@ -124,7 +139,7 @@ fn an_edge_runs_the_way_its_spline_goes() {
     for (toward, way) in [((0.0, 1.0), 1.0), ((1.0, 0.0), -1.0)] {
         let got = along_faces([&wall, &floor], &round(), start, toward).expect("a closed edge");
         assert!(
-            (got.dir.get() - V::unit_y() * way).norm() <= got.error,
+            (got.dir.get() - V::unit_y() * way).norm() <= got.error + ROUNDS,
             "{toward:?}: {got:?}"
         );
     }
@@ -146,7 +161,7 @@ fn an_edge_runs_the_way_its_spline_goes() {
     for (t, far, way) in [(0.0, 1.0, 1.0), (0.5, 1.0, 1.0), (0.5, 0.0, -1.0)] {
         let got = along_faces([&a, &b], &back, back.eval(t), (t, far)).expect("read");
         assert!(
-            (got.dir.get() - V::unit_x() * way).norm() <= got.error,
+            (got.dir.get() - V::unit_x() * way).norm() <= got.error + ROUNDS,
             "from {t} toward {far}: {got:?}"
         );
     }

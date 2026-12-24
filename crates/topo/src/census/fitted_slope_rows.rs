@@ -20,7 +20,7 @@
 use super::*;
 use crate::euler::FaceSurface;
 use crate::test_support_fixtures::{FaceGeometry, brick, describe_as_intersections, prism_ops};
-use crate::{ContactRecords, validate_pseudomanifold};
+use crate::validate_pseudomanifold;
 use geom::{Curve3, NurbsCurve3};
 use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, SurfacePair};
 use geom_core::spline::KnotVector;
@@ -243,7 +243,12 @@ fn keeled(k: Keel, down: bool, slope: f64, over: bool) -> Body<f64> {
 
 /// The block with the pocket cut from its top, the keel's two ends tied to
 /// the block's bottom, moved by `motion`.
-fn block(k: Keel, down: bool, slope: f64, motion: &Affine3<f64>) -> (Body<f64>, ContactRecords) {
+fn block(
+    k: Keel,
+    down: bool,
+    slope: f64,
+    motion: &Affine3<f64>,
+) -> (Body<f64>, Vec<(crate::Cell, crate::Cell)>) {
     let mut body = brick::<f64>((-1.0, 1.0), (-1.0, 1.0), (0.0, 1.0), tol());
     let own: Vec<VertexKey> = body.vertices.keys().collect();
     let facing = |body: &Body<f64>, z: f64| {
@@ -254,13 +259,7 @@ fn block(k: Keel, down: bool, slope: f64, motion: &Affine3<f64>) -> (Body<f64>, 
     };
     let (top, bottom) = (facing(&body, 1.0), facing(&body, -1.0));
     let own_faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
-    let (solid, _) = body.solids().next().unwrap();
-    crate::boolean::combine::graft_solids_disjoint(
-        &mut body,
-        &[solid],
-        &pocket(k, down, slope).reverted(),
-    )
-    .unwrap();
+    super::self_touch_curved::graft_in(&mut body, &pocket(k, down, slope).reverted());
     // The pocket's lid, on the block's top, becomes the pocket's mouth.
     let lid = body
         .faces()
@@ -276,17 +275,12 @@ fn block(k: Keel, down: bool, slope: f64, motion: &Affine3<f64>) -> (Body<f64>, 
         .filter(|&v| !own.contains(&v) && at(&body, v).z.abs() < 1e-9)
         .collect();
     assert_eq!((ends.len(), body.shells().count()), (2, 1));
-    let records = ends
+    let ties = ends
         .into_iter()
-        .map(|v| {
-            crate::Cited::new(
-                crate::Contact::of(crate::Cell::Vertex(v), crate::Cell::Face(bottom)).unwrap(),
-                crate::Cites::decided(0),
-            )
-        })
+        .map(|v| (crate::Cell::Vertex(v), crate::Cell::Face(bottom)))
         .collect();
     let motion = geom_core::test_support::rigid(motion, tol());
-    (crate::transform_rigid(&body, &motion).unwrap(), records)
+    (crate::transform_rigid(&body, &motion).unwrap(), ties)
 }
 
 /// The poses: at rest, and turned off every axis and moved.
@@ -315,7 +309,8 @@ fn a_pocket_that_sags_through_its_block_crosses_itself() {
     let mut wrong = Vec::new();
     for (pose, motion) in poses() {
         for slope in [0.0, k.slope, -k.slope] {
-            let (body, records) = block(k, true, slope, &motion);
+            let (body, ties) = block(k, true, slope, &motion);
+            let records = crate::test_support::records(&body, ties);
             let read = validate_pseudomanifold(&body, &records, tol());
             let crosses = |found: &Vec<ValidationError>| {
                 found
@@ -343,7 +338,8 @@ fn a_pocket_that_arches_inside_its_block_passes() {
     let mut wrong = Vec::new();
     for (pose, motion) in poses() {
         for slope in [0.0, k.slope, -k.slope] {
-            let (body, records) = block(k, false, slope, &motion);
+            let (body, ties) = block(k, false, slope, &motion);
+            let records = crate::test_support::records(&body, ties);
             if let Err(found) = validate_pseudomanifold(&body, &records, tol()) {
                 wrong.push((pose, slope, found));
             }
@@ -385,7 +381,7 @@ fn two_solids_that_meet_along_a_spline_edge_are_read_there() {
             let first = edge(&body, ends[0], ends[1]).0;
             let other = solid(b, !rests);
             let before: Vec<EdgeKey> = body.edges().map(|(e, _)| e).collect();
-            crate::boolean::combine::graft_solids_minted(&mut body, &other).unwrap();
+            crate::instance::graft_disjoint(&mut body, &other).unwrap();
             let second = body
                 .edges()
                 .map(|(e, _)| e)
@@ -403,11 +399,8 @@ fn two_solids_that_meet_along_a_spline_edge_are_read_there() {
                 matches!(meet, Ok(crate::census::EdgesMeeting::Along { .. })),
                 "slopes {a:e}, {b:e}: the two keels run together"
             );
-            let pair = crate::Contact::of(crate::Cell::Edge(first), crate::Cell::Edge(second));
-            let record: ContactRecords =
-                [crate::Cited::new(pair.unwrap(), crate::Cites::decided(0))]
-                    .into_iter()
-                    .collect();
+            let pair = (crate::Cell::Edge(first), crate::Cell::Edge(second));
+            let record = crate::test_support::records(&body, [pair]);
             let said = confirm_only(&body, &record, band, f64::region_lane()).refused;
             let right = match said[..] {
                 [] => rests,

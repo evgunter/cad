@@ -15,11 +15,12 @@
 //! argument, with what the error returned here bounds, is
 //! `crates/topo/src/link/README.md`'s ("A spline edge's direction").
 
-use geom_core::{Decide, Point3, Real, UnitVec3, Vec3, structure_ascends};
+use geom_core::{Band, Decide, Lever, Point3, Real, Sign, UnitVec3, Vec3, structure_ascends};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey};
-use crate::link::{CurvedUnread, TouchUnread};
+use crate::link::metric::{self, Reading};
+use crate::link::{CurvedUnread, LinkRead, TouchUnread};
 
 /// A spline edge's direction at a point of it.
 #[derive(Clone, Copy, Debug)]
@@ -37,11 +38,6 @@ struct Sheet<'a, T: Real> {
     /// Its unit normal at the point's foot, either way.
     normal: Vec3<T>,
 }
-
-/// A bound on what rounding moves a coordinate, a residual or a unit
-/// normal's component by, relative to its size: a few units in the last
-/// place. An enclosure scalar carries its own, and this is added to it.
-const ROUNDING: f64 = 8.0 * f64::EPSILON;
 
 /// How often the stretch the sense is read over is halved before the edge
 /// is left undecided.
@@ -61,9 +57,7 @@ impl<'a, T: Decide> Sheet<'a, T> {
     /// residual is the distance `δ` to first order, and no less than half
     /// of it wherever `q` is no farther inside than the radius.
     fn off(&self, q: Point3<T>) -> T {
-        let size = (q - Point3::origin()).norm();
         geom_brep::implicit_residual(self.surface, q).abs() * T::from_f64(2.0)
-            + size * T::from_f64(ROUNDING)
     }
 
     /// An upper bound on how fast the normal turns per metre anywhere in
@@ -90,7 +84,7 @@ impl<'a, T: Decide> Sheet<'a, T> {
 /// # Errors
 ///
 /// [`CurvedUnread::Unreadable`] where the faces do not say: their
-/// tangent planes are one, to rounding, one of them is a spline or has no
+/// tangent planes are not decided apart at the edge's extent, one of them is a spline or has no
 /// normal at the point, or no stretch of the spline tells which way it runs
 /// (it leaves the ball its faces are read over, or it is no longer than the
 /// point is off them).
@@ -99,6 +93,7 @@ pub(super) fn spline_direction<T: Decide>(
     e: EdgeKey,
     p: Point3<T>,
     (t, far): (T, T),
+    band: Band,
 ) -> Result<Option<Grounded<T>>, TouchUnread> {
     let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
     let edge = body.edge(e).ok_or(TouchUnread::Corrupt)?;
@@ -112,7 +107,9 @@ pub(super) fn spline_direction<T: Decide>(
         .faces();
     let surface = |f: FaceKey| body.face(f).and_then(|f| f.surface().ok());
     let faces = [surface(f).ok_or(unread)?, surface(g).ok_or(unread)?];
-    along_faces(faces, carrier, p, (t, far))
+    let (t0, t1) = curve.params();
+    let extent = geom_brep::edge_extent_inf(carrier, t0, t1);
+    along_faces(faces, carrier, p, (t, far), (extent, band))
         .map(Some)
         .ok_or(unread)
 }
@@ -129,15 +126,18 @@ pub(super) fn spline_direction_inside<T: Decide>(
     e: EdgeKey,
     p: Point3<T>,
     t: T,
+    band: Band,
 ) -> Result<Option<Grounded<T>>, TouchUnread> {
     let edge = body.edge(e).ok_or(TouchUnread::Corrupt)?;
     let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
     let (t0, t1) = edge.certified().ok_or(unread)?.params();
-    match spline_direction(body, e, p, (t, t1)) {
-        Err(_) => Ok(spline_direction(body, e, p, (t, t0))?.map(|back| Grounded {
-            dir: back.dir.reversed(),
-            error: back.error,
-        })),
+    match spline_direction(body, e, p, (t, t1), band) {
+        Err(_) => Ok(
+            spline_direction(body, e, p, (t, t0), band)?.map(|back| Grounded {
+                dir: back.dir.reversed(),
+                error: back.error,
+            }),
+        ),
         ahead => ahead,
     }
 }
@@ -149,13 +149,26 @@ fn along_faces<T: Decide>(
     carrier: &geom::Curve3<T>,
     p: Point3<T>,
     (t, far): (T, T),
+    (extent, band): (Lever<T>, Band),
 ) -> Option<Grounded<T>> {
     let sheets = faces.map(|surface| Sheet::at(surface, p));
     let cross = sheets[0].normal.cross(sheets[1].normal);
     let sin = cross.norm();
     let line = UnitVec3::squared(cross);
-    let near =
-        |q: Point3<T>| (sheets[0].off(q) + sheets[1].off(q)) * T::from_f64(8.0_f64.sqrt()) / sin;
+    // The two tangent planes cross, decided before anything divides by the
+    // sine they cross at: the point the edge's extent along the second face,
+    // square to the line, against the first face's plane.
+    let into = sheets[1].normal.cross(line.get());
+    let apart = metric::rise_sign(
+        (LinkRead::Plane, LinkRead::PlaneStraddle),
+        geom_brep::LeverBounds::Exact(extent),
+        (into, sheets[0].normal),
+        Reading::plain(band),
+    );
+    if !matches!(apart, Some(Sign::Positive | Sign::Negative)) {
+        return None;
+    }
+    let near = |q: Point3<T>| (sheets[0].off(q) + sheets[1].off(q)) * T::from_f64(8.0).sqrt() / sin;
     let here = near(p);
     let start = (carrier.eval(t) - p).norm();
     let mut to = far;
@@ -164,14 +177,14 @@ fn along_faces<T: Decide>(
         let there = near(q);
         let stretch = geom::carrier_speed::length_hi(carrier, t, to) + start;
         let ball = stretch * T::from_f64(2.0);
-        to = t + (to - t) * T::from_f64(0.5);
+        to = geom_core::bracket_mid((t, to));
         let [Some(a), Some(b)] = [0, 1].map(|i| sheets[i].turning(p, ball)) else {
             continue;
         };
         // Everywhere in the ball the two normals stand near enough to
         // these for the faces to meet there in one strand, whose direction
         // stays within a half of `line`.
-        let turned = (a + b) * ball + T::from_f64(ROUNDING);
+        let turned = (a + b) * ball;
         if !structure_ascends(turned * T::from_f64(4.0), sin)
             || !structure_ascends((here + there) * T::from_f64(4.0), stretch)
         {
@@ -187,7 +200,7 @@ fn along_faces<T: Decide>(
         } else {
             continue;
         };
-        let error = ((a + b) * here + T::from_f64(ROUNDING)) * T::from_f64(2.0) / sin;
+        let error = (a + b) * here * T::from_f64(2.0) / sin;
         return Some(Grounded { dir, error });
     }
     None

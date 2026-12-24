@@ -3360,7 +3360,7 @@ fn turned_band<T: Decide>(
         return Some(band);
     };
     let far = length.outside_the_arm().above().length();
-    let moved = (e * e * T::from_f64(8.0) * far).structure_ends()?.hi();
+    let moved = (e.powi(2) * T::from_f64(8.0) * far).structure_ends()?.hi();
     Band::new(band.zero() - moved, band.escalate() + moved).ok()
 }
 
@@ -8818,7 +8818,7 @@ fn curved_overlap_sides<T: geom::StoresFoot>(
     let read = wedges_overlap_at(body, &points, band, |point, side| {
         let &(q, (ta, tb)) = point.as_ref().map_err(|refused| *refused)?;
         let (edge, t) = if side == 0 { (a, ta) } else { (b, tb) };
-        Ok((curved_edge_at(body, edge, (q, t))?, q))
+        Ok((curved_edge_at(body, edge, (q, t), band)?, q))
     });
     sides_finding(ordered(a, b), met.point, read)
 }
@@ -8854,6 +8854,7 @@ fn curved_edge_at<T: Decide>(
     body: &Body<T>,
     edge: EdgeKey,
     (q, t): (Point3<T>, T),
+    band: Band,
 ) -> Result<EdgeAt<T>, WedgeRefusal> {
     let unread = WedgeRefusal::Unread(edge, TouchUnread::Curved(CurvedUnread::Unreadable));
     let (Ok(sides), Some(curve)) = (
@@ -8867,7 +8868,7 @@ fn curved_edge_at<T: Decide>(
     };
     let (f_plus, f_minus) = sides.faces();
     let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(body, edge, curve);
-    let own = ground::spline_direction_inside(body, edge, q, t)
+    let own = ground::spline_direction_inside(body, edge, q, t, band)
         .map_err(|why| WedgeRefusal::Unread(edge, why))?;
     let (dir, error) = match own {
         Some(own) => (own.dir.get(), Some(own.error)),
@@ -12968,8 +12969,8 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             // A cone face's corner at its apex has no tangent plane: its
             // rulings are its own there, read as the nappe they make.
             if let crate::sector_face::VertexFace::Apex(cone) = at {
-                let (d0, ..) = departure(body, half.start, he)?;
-                let (d1, ..) = departure(body, half.start, back)?;
+                let (d0, ..) = departure(body, half.start, he, band)?;
+                let (d1, ..) = departure(body, half.start, back, band)?;
                 let e_in = body.get_half_edge(into).ok_or(TouchUnread::Corrupt)?.edge;
                 out.push(crate::link::TangentPiece::Apex(crate::link::ApexLobe {
                     cone,
@@ -12981,8 +12982,8 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                 continue;
             }
             let normal = vertex_normal(at)?;
-            let (d0, line0, bend0) = departure(body, half.start, he)?;
-            let (d1, line1, bend1) = departure(body, half.start, back)?;
+            let (d0, line0, bend0) = departure(body, half.start, he, band)?;
+            let (d1, line1, bend1) = departure(body, half.start, back, band)?;
             let e_in = body.get_half_edge(into).ok_or(TouchUnread::Corrupt)?.edge;
             let apex = *geo.vmap.get(&half.start).ok_or(TouchUnread::Corrupt)?;
             let fan = TangentFan::Corner {
@@ -13234,6 +13235,7 @@ fn departure<T: Decide>(
     body: &Body<T>,
     v: VertexKey,
     he: HalfEdgeKey,
+    band: Band,
 ) -> Result<(crate::link::Dir<T>, bool, Vec3<T>), TouchUnread> {
     let departure = crate::star::Departure::of(body, v, he)
         .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))?;
@@ -13248,7 +13250,7 @@ fn departure<T: Decide>(
             .get_vertex(v)
             .and_then(|v| body.get_point(v.point))
             .ok_or(TouchUnread::Corrupt)?;
-        if let Some(own) = ground::spline_direction(body, half.edge, p, toward)? {
+        if let Some(own) = ground::spline_direction(body, half.edge, p, toward, band)? {
             let dir = crate::link::Dir::at(own.dir, dir.arm()).astray(Some(own.error));
             return Ok((dir, false, no_bend()));
         }
@@ -13315,7 +13317,7 @@ fn half_edge_tangent<T: geom::StoresFoot>(
         curved::EdgeTangent::Curved { t, .. } => Some(t),
     };
     let own = t
-        .map(|t| ground::spline_direction_inside(body, half.edge, p, t))
+        .map(|t| ground::spline_direction_inside(body, half.edge, p, t, band))
         .transpose()?
         .flatten();
     let (d, error, bend) = match own {
@@ -26425,6 +26427,7 @@ mod curved_edge_edge {
             &body,
             arc,
             (Point3::new(0.0, 1.0, 0.0), std::f64::consts::FRAC_PI_2),
+            band(),
         )
         .expect("the arc reads");
         assert!(
@@ -29726,8 +29729,9 @@ mod departure_feed_rows {
         );
         let far = (101.0 + 1.0 / 99.0_f64).sqrt();
         let mut read = 0;
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         for he in body.vertex_orbit_linked(vertex) {
-            let (d, line, _) = departure(&body, vertex, he).unwrap();
+            let (d, line, _) = departure(&body, vertex, he, band).unwrap();
             assert!(!line, "the rim is an ellipse");
             let arm = d.arm();
             let (below, above) = (arm.below().length(), arm.above().length());
