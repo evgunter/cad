@@ -91,3 +91,5 @@ The seg differential: session_01EdpJs73TCf1pw2kUdmH4WY, `ovoid/seg-differential`
 PR 10340: fix pass at f345bb974e, 13:27Z; no answer changed, so no second review. Its row goes on the branch now, excluded by rule 6(e).
 
 PR 10480: d5's last check 13:29Z (4f338b4178): APPROVE-WITH-FIXES 0/1/1. Closing asked; the saved step announced on the PR.
+
+PR 10332: MERGED 13:59Z, f268050575.
