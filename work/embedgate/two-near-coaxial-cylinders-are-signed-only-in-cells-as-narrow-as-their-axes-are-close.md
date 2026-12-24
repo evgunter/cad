@@ -42,7 +42,6 @@ Both cusps and both joints are embedded, each asked in about 0.1 s.
 
 ## Not read
 
-- A pose's map, which is not the chart: such a pair reads the box as before.
-- Two near-concentric spheres, near-coaxial cones, or tori about nearly one
-  axis lose the same term. No body here meets one.
-- `cornered` reads a corner's three second derivatives off the box.
+The same term in spheres, cones and tori, in a pose, and in a corner's
+second derivatives:
+`work/embedgate/near-concentric-spheres-cones-and-tori-are-signed-only-in-cells-as-narrow-as-their-axes-are-close.md`.
