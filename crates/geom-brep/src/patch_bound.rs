@@ -875,7 +875,7 @@ fn centre(vectors: &[[Interval; 3]]) -> [Interval; 3] {
 /// spatial nets — no quotient rule intervenes, so the enclosure IS the
 /// coefficient hull.
 fn integral_cells(n: &NurbsSurface<Interval>) -> Result<Vec<PatchCell>, PatchBoundError> {
-    integral_cells_on(&comp_nets(n))
+    integral_cells_on(&comp_nets(n), &|_, _| true)
 }
 
 /// [`integral_cells`] after refining every nonempty span into `splits`
@@ -893,7 +893,19 @@ fn integral_cells_refined(
     n: &NurbsSurface<Interval>,
     splits: usize,
 ) -> Result<Vec<PatchCell>, PatchBoundError> {
-    integral_cells_on(&refine_split(&comp_nets(n), splits)?)
+    integral_cells_on(&refine_split(&comp_nets(n), splits)?, &|_, _| true)
+}
+
+/// PROBE: [`cells_refined`]'s own cells of an integral net, those alone
+/// whose span extents `want` takes.
+pub(crate) fn integral_cells_refined_where(
+    n: &NurbsSurface<Interval>,
+    splits: usize,
+    want: &dyn Fn((f64, f64), (f64, f64)) -> bool,
+) -> Result<Vec<PatchCell>, PatchBoundError> {
+    check_direction(n.knots_u_f64_interim())?;
+    check_direction(n.knots_v_f64_interim())?;
+    integral_cells_on(&refine_split(&comp_nets(n), splits)?, want)
 }
 
 /// The integral arm's per-cell assembly over ALREADY-BUILT spatial nets
@@ -904,7 +916,10 @@ fn integral_cells_refined(
 /// # Errors
 ///
 /// [`PatchBoundError::DerivedKnots`] ([`Second::of`]).
-fn integral_cells_on(base_nets: &TensorChannels<'_, 3>) -> Result<Vec<PatchCell>, PatchBoundError> {
+fn integral_cells_on(
+    base_nets: &TensorChannels<'_, 3>,
+    want: &dyn Fn((f64, f64), (f64, f64)) -> bool,
+) -> Result<Vec<PatchCell>, PatchBoundError> {
     let (kv_u, kv_v) = (base_nets.knots_u(), base_nets.knots_v());
     let nets = base_nets
         .channels()
@@ -922,6 +937,9 @@ fn integral_cells_on(base_nets: &TensorChannels<'_, 3>) -> Result<Vec<PatchCell>
             let Some(span_v) = kv_v.span(sv) else {
                 continue;
             };
+            if !want(span_extent(kv_u, su), span_extent(kv_v, sv)) {
+                continue;
+            }
             let w = CellWindows {
                 u_val: span_u.window(),
                 v_val: span_v.window(),
