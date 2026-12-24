@@ -23390,6 +23390,22 @@ fn first_order(
         if let Some(corner) = seamed() {
             return Outcome::Certified { corner };
         }
+        // The pencil at a node of one shared arc, which asks nothing of the
+        // presentations that failed ([`arc_pencil`], "Beside a face not
+        // presented"). What it proves is taken, a side or a contradiction.
+        // What it could not read is not: its refusal at once is argued from
+        // both faces presented, so the pair splits as it would.
+        if two
+            && creased
+            && let Some((v, read)) = arc_pencil(x, y, near, band, &classes, (&sx, &sy))
+            && matches!(
+                read,
+                Pencil::Parted { .. } | Pencil::Contradicted(_) | Pencil::Crossed
+            )
+            && let Some(outcome) = node_outcome(x, y, v, read)
+        {
+            return outcome;
+        }
         return Outcome::Split {
             arm: CertificateArm::Departure,
             shared,
@@ -24944,6 +24960,28 @@ fn quadrant_is_signed(m: Vec3<Interval>, edges: [Vec3<Interval>; 2], straight: b
 /// presentation reads, a `P₂` with no one sign on the narrowest quadrant
 /// ([`quadrant_is_signed`]), a turn unread), or the cell lies inside the
 /// ball the reading concedes, `√(2ε/κ)` ([`past_the_ball`]).
+///
+/// **Beside a face not presented.** [`first_order`] asks this also where
+/// the pair's own presentation of a face failed: that face against every
+/// edge and vertex the two share near the cell. No premise above is that
+/// presentation.
+/// - **`sep` is read as its whole carrier**, in implicit form, which holds
+///   its face wherever the face lies and however wide its corner is. No chart
+///   of it is read, so a face past a straight angle at `e` is not folded: it
+///   is on the carrier `other` is proved off.
+/// - **`other` is presented here**, twice, and each time every point of its
+///   face in the cell is in the rectangle signed, `e` or `v` the zero and any
+///   other boundary in reach read or the presentation refused
+///   ([`present_corner`], steps 1 to 3). So a point near neither `e` nor `v`
+///   is signed by both planes as one beside them is: off `e` it is strictly
+///   on one side of `P_e`, off `v` on one side of `P₂`, and so in the one
+///   wedge of the two planes where their product has the side proved. `R` is
+///   enclosed once over the same part, `e` and `v` in it, so one concession
+///   covers the pair.
+/// - **What refuses at once here does need both presented**: that no
+///   first-order arm parts the pair at any depth, and that the corners of an
+///   untied pair are under a straight angle. The caller takes no such answer
+///   there.
 fn arc_pencil<'p>(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -51004,6 +51042,8 @@ mod presentation_rows {
         /// node, on the other side: between edges of their own, or, `true`,
         /// this pair again over a second sector.
         besides: Option<bool>,
+        /// The two faces' own edges are one edge they share too, edge 11.
+        both_shared: bool,
         h: f64,
     }
 
@@ -51027,6 +51067,7 @@ mod presentation_rows {
                 alone: None,
                 apart: false,
                 besides: None,
+                both_shared: false,
                 h,
             }
         }
@@ -51095,6 +51136,9 @@ mod presentation_rows {
             if self.alone.is_some() {
                 fb.edges[0].key = edge(13);
             }
+            if self.both_shared {
+                fb.edges[1].key = edge(11);
+            }
             if self.reflex {
                 fb.sense = geom_brep::FaceSense::of_same_sense(self.outside_b);
             }
@@ -51103,17 +51147,22 @@ mod presentation_rows {
                 facts(fb),
             );
             let (sa, sb) = (self.a.surface(), self.b.surface());
+            // The arcs run `1/2` along the chart, the shared one to vertex 2.
+            let mut vertices = vec![vertex(1)];
+            if self.h > 0.5 {
+                vertices.push(vertex(2));
+            }
             let local = Local {
                 edges: vec![0, 1],
-                vertices: vec![vertex(1)],
+                vertices: vertices.clone(),
             };
             let near = Near {
-                edges: if self.alone.is_some() {
-                    vec![]
-                } else {
-                    vec![(0, 0)]
+                edges: match (self.alone, self.both_shared) {
+                    (Some(_), _) => vec![],
+                    (None, true) => vec![(0, 0), (1, 1)],
+                    (None, false) => vec![(0, 0)],
                 },
-                vertices: vec![vertex(1)],
+                vertices,
             };
             let (u, v) = ((1.0 - self.h, 1.0 + self.h), (0.5 - self.h, 0.5 + self.h));
             let piece = |s, b, n| {
@@ -51449,6 +51498,134 @@ mod presentation_rows {
         }
         .ask();
         assert!(!certifies(&hugging), "hugging: {hugging:?}");
+    }
+
+    /// `b`'s face the rest of its wall about the node but the corner from
+    /// `from` up to the shared arc, so past a straight angle, and `a`'s corner
+    /// from that arc up to an edge of its own at `to`, over `b`'s. `b` is
+    /// presented against nothing the pair shares there. The walls meet again
+    /// along the second ellipse, at `3π/4`.
+    fn over_a_reflex(from: f64, to: f64, h: f64) -> NodeWalls {
+        NodeWalls {
+            own: [to, from],
+            side: Some(Sign::Positive),
+            reflex: true,
+            ..NodeWalls::tied(0.0, h)
+        }
+    }
+
+    /// **The pencil parts a pair one face of which is not presented**
+    /// ([`first_order`], [`arc_pencil`]'s "Beside a face not presented"): the
+    /// wall past a straight angle is read as its carrier, and the corner over
+    /// it is presented by the pencil. At every reach, whichever of the two is
+    /// asked first, and with a wall of another radius. Red (the pair splits) if the call
+    /// beside the unpresented face is withdrawn.
+    #[test]
+    fn the_pencil_parts_a_corner_from_a_wall_past_a_straight_angle() {
+        for h in REACHES {
+            for (from, to) in [(0.0, 1.0), (0.0, 1.4), (-0.6, 1.9), (0.6, 2.2)] {
+                let got = over_a_reflex(from, to, h).ask();
+                assert!(certifies(&got), "{from} to {to}, reach {h}: {got:?}");
+            }
+        }
+    }
+
+    /// **Beside a face not presented the pencil certifies no pair that
+    /// meets, nor one it does not read**: a corner that comes back to the
+    /// other wall's carrier inside the cell, its own edge past the second
+    /// ellipse, over a wall that folds under it, at every reach; a corner
+    /// whose shared arc ends inside the cell, past which it goes on across
+    /// the carrier; and walls a few of the band's zeros off one pencil. Red
+    /// if the corner's quadrant, the arc's end or the pencil's residual is not
+    /// asked.
+    #[test]
+    fn the_pencil_beside_a_face_not_presented_certifies_no_pair_that_meets() {
+        let second = 3.0 * core::f64::consts::FRAC_PI_4;
+        for h in REACHES {
+            for to in [second, 2.5, 3.0] {
+                for from in [-0.6, 0.0, 0.6] {
+                    let got = over_a_reflex(from, to, h).ask();
+                    assert!(!certifies(&got), "{from} to {to}, reach {h}: {got:?}");
+                }
+            }
+        }
+        let past_the_end = over_a_reflex(0.0, 1.4, 0.58).ask();
+        assert!(!certifies(&past_the_end), "the arc's end: {past_the_end:?}");
+        let off = 20.0 * band().zero();
+        for moved in [[off, 0.0, 0.0], [-off, 0.0, 0.0]] {
+            let got = NodeWalls {
+                b: NodeWall {
+                    moved,
+                    ..NodeWall::unit(0.0)
+                },
+                ..over_a_reflex(0.0, 1.4, 0.02)
+            }
+            .ask();
+            assert!(!certifies(&got), "off the pencil by {moved:?}: {got:?}");
+        }
+    }
+
+    /// **Two shared arcs near the node are not this pencil's, whatever the
+    /// facts say** ([`one_arc_node`]): the corner between the two ellipses,
+    /// both arcs shared with a wall that is the rest of its cylinder. Tier 3's
+    /// facts are turned over, so an answer read off one of the arcs would name
+    /// a contradiction. Red if one of two shared arcs is taken for the node's
+    /// one.
+    #[test]
+    fn two_shared_arcs_beside_a_face_not_presented_are_not_read_by_one() {
+        let second = 3.0 * core::f64::consts::FRAC_PI_4;
+        let got = NodeWalls {
+            both_shared: true,
+            side: Some(Sign::Negative),
+            ..over_a_reflex(second, second, 0.02)
+        }
+        .ask();
+        assert!(
+            !certifies(&got)
+                && !matches!(got, Outcome::Refuse(EngineRefusal::TurnContradicted { .. })),
+            "{got:?}"
+        );
+    }
+
+    /// **Beside a face not presented, a contradiction is named and anything
+    /// not read is left to the walk**: the shared arc's class turned over is
+    /// named at the arc, tier 3's side turned over at the node, and with no
+    /// fact kept the pair splits, for a smaller cell or another arm may read
+    /// it. Red if a contradiction is split, which would spend the budget on a
+    /// wrong body, or if the refusal at once of two presented faces is taken
+    /// here.
+    #[test]
+    fn the_pencil_beside_a_face_not_presented_names_what_contradicts_it() {
+        let posed = over_a_reflex(0.0, 1.4, 0.02);
+        let named = |walls: NodeWalls| match walls.ask() {
+            Outcome::Refuse(EngineRefusal::TurnContradicted { shared, .. }) => Ok(shared),
+            got => Err(got),
+        };
+        let turn = named(NodeWalls {
+            class: Some(geom_brep::Convexity::Concave),
+            ..posed
+        });
+        assert!(
+            matches!(turn, Ok(SharedCell::Edge(e)) if e == edge(10)),
+            "the arc's turn: {turn:?}"
+        );
+        let side = named(NodeWalls {
+            side: Some(Sign::Negative),
+            ..posed
+        });
+        assert!(
+            matches!(side, Ok(SharedCell::Vertex(v)) if v == vertex(1)),
+            "the node's side: {side:?}"
+        );
+        let unkept = NodeWalls {
+            tied: false,
+            ..posed
+        }
+        .ask();
+        assert!(
+            matches!(unkept, Outcome::Split { .. }),
+            "no fact: {unkept:?}"
+        );
     }
 
     /// **An untied pair at a vertex like it, whose corners do not overlap
