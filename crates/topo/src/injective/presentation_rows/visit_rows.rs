@@ -2,13 +2,13 @@
 //! there** ([`read_visits`]): vertex 1, at the origin, with the partner a
 //! face that passes it once. A plane face passed twice is several faces of
 //! [`cut_corner_rows`] in one plane under one loop, so every certificate is
-//! held, visit by visit, to that module's closed-form common points: none
-//! where nothing is moved, and else none outside what a face passing the
-//! vertex once is granted.
+//! held to that module's closed-form common points, found visit by visit:
+//! none where nothing is moved, and else none outside what one of the
+//! pieces the certificate was read on grants ([`held`]).
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
-use super::cut_corner_rows::{Arm, Drawn, Face, Pair, V};
+use super::cut_corner_rows::{Arm, Drawn, Face, Pair, V, held};
 use super::*;
 
 const X: V = [1.0, 0.0, 0.0];
@@ -133,21 +133,24 @@ fn meet(visits: &[Face], g: &Face) -> bool {
 
 const HALF: f64 = 0.01;
 
-/// Whether the pair is certified in cells `±HALF`. A certificate is held,
-/// visit by visit, to what one visit is granted
-/// ([`Pair::held_to_the_grant`]).
+/// Whether the pair is certified in cells `±HALF`. The points a certificate
+/// leaves common, found visit by visit, are held to the pieces it was read
+/// on ([`held`]).
 fn certified_as(visits: &[Face], g: &Face, loops: Loops) -> bool {
     let about = (-HALF, HALF);
-    let got = told(
-        &passed(visits, loops, 10),
-        &g.built((500, 501)),
-        (about, about),
-        HALF,
-    );
-    if got {
-        for f in visits {
-            Pair { f, g, half: HALF }.held_to_the_grant();
-        }
+    let (f, h) = (passed(visits, loops, 10), g.built((500, 501)));
+    let got = told(&f, &h, (about, about), HALF);
+    let common: Vec<_> = visits
+        .iter()
+        .flat_map(|f| Pair { f, g, half: HALF }.common())
+        .collect();
+    if got && !common.is_empty() {
+        let (lf, lg) = (walls_and_vertex_1(f.1.edges.len()), walls_and_vertex_1(2));
+        let (x, y) = (
+            cell_keyed(1, &f, &lf, about, about),
+            cell_keyed(2, &h, &lg, about, about),
+        );
+        held(&(visits, g), &common, &x, &y, &alone());
     }
     got
 }
@@ -163,11 +166,21 @@ fn certified(visits: &[Face], g: &Face) -> bool {
 
 /// What the floor's cell `±half` is presented as.
 fn presented(f: &(Surface<Interval>, Boundary), local: &Local, half: f64) -> Result<usize, Read> {
+    presented_near(f, local, half, &[])
+}
+
+/// [`presented`], the walls `edges` shared.
+fn presented_near(
+    f: &(Surface<Interval>, Boundary),
+    local: &Local,
+    half: f64,
+    edges: &[usize],
+) -> Result<usize, Read> {
     let about = (-half, half);
     let piece = cell_keyed(1, f, local, about, about);
     match present(
         &piece,
-        &[],
+        edges,
         &[vertex(1)],
         band(),
         &Poses::of(&FacePoses::default()),
@@ -236,21 +249,129 @@ fn a_partner_between_two_visits_that_a_wall_bends_onto_is_refused() {
 }
 
 /// **A visit whose corner is reflex or undecided refuses the face**, and is
-/// not left out: beside one that reads, a visit of 200° and one of 180° each
-/// leave the cell as its walls together are read, not presented, in the
-/// centimetre cell and in a ten micrometre one.
+/// not left out. Beside a visit of two arcs, a line running on into a tangent
+/// arc, or past it, is refused for good at every width: no cell reads that
+/// corner. Beside a visit with a line the refusal is the walls' own together,
+/// which a line beside an arc leaves to a smaller cell. Red at the straight
+/// angle if a visit's own `Local` is taken for the cell's.
 #[test]
 fn a_visit_that_is_no_convex_corner_refuses_the_face() {
     let local = walls_and_vertex_1(4);
-    let small = visit((250.0, 0.0), (300.0, 0.5));
-    for half in [HALF, 1e-3 * HALF] {
-        let beside = |into: f64| {
-            let f = passed(&[visit((0.0, 0.0), (into, 0.5)), small], Loops::One, 10);
+    let arcs = visit((250.0, 0.4), (300.0, 0.5));
+    let lined = visit((250.0, 0.0), (300.0, 0.5));
+    for half in [HALF, 1e-3 * HALF, 1e-6 * HALF] {
+        let beside = |into: f64, other: Face| {
+            let f = passed(&[visit((0.0, 0.0), (into, 0.5)), other], Loops::One, 10);
             presented(&f, &local, half)
         };
-        assert_eq!(beside(150.0), Ok(2), "both convex");
-        assert!(beside(200.0).is_err(), "reflex");
-        assert!(beside(180.0).is_err(), "a straight angle");
+        for (other, refused) in [(arcs, Read::Structural), (lined, Read::Local)] {
+            assert_eq!(beside(150.0, other), Ok(2), "both convex");
+            for into in [180.0, 200.0] {
+                assert_eq!(beside(into, other).as_ref(), Err(&refused), "{into}°");
+            }
+        }
+    }
+}
+
+/// **Two lines at any angle are a visit read**, one past a straight angle
+/// included, beside a visit with an arc: a partner in the reflex sector is
+/// refused and one outside both is parted.
+#[test]
+fn a_reflex_visit_of_two_lines_is_read() {
+    let visits = [
+        visit((0.0, 0.0), (200.0, 0.0)),
+        visit((250.0, 0.4), (300.0, 0.5)),
+    ];
+    for heading in [225.0, 330.0] {
+        assert!(certified(&visits, &wall(heading)), "{heading}°");
+    }
+    for heading in [100.0, 190.0, 275.0] {
+        assert!(!certified(&visits, &wall(heading)), "{heading}°");
+    }
+}
+
+/// The cell `±half` as the walk makes it: its local boundary what its ball
+/// reaches.
+fn walked(f: &(Surface<Interval>, Boundary), half: f64) -> (Local, Ball) {
+    let about = (-half, half);
+    let ball = chart_ball(&f.0, about, about);
+    (Local::of(&f.1, ball, band()), ball)
+}
+
+/// What a pair of cells `±half` is told, each as the walk makes it.
+fn asked(
+    f: &(Surface<Interval>, Boundary),
+    g: &(Surface<Interval>, Boundary),
+    half: f64,
+) -> Outcome {
+    let about = (-half, half);
+    let ((lf, bf), (lg, bg)) = (walked(f, half), walked(g, half));
+    let x = Piece {
+        ball: bf,
+        ..cell_keyed(1, f, &lf, about, about)
+    };
+    let y = Piece {
+        ball: bg,
+        ..cell_keyed(2, g, &lg, about, about)
+    };
+    certify_pair(&x, &y, &alone(), band())
+}
+
+/// **Two faces that both pass the vertex twice are split where a cell holds
+/// their walls' far ends too, or a wall elsewhere, and certified in a smaller
+/// one.** Where a visit of each is a straight angle no cell reads the vertex,
+/// and the wide cell refuses for good. Red, with the wall elsewhere, if
+/// [`unread_corners`] does not credit the visits; and red if it credits one no
+/// cell reads.
+#[test]
+fn a_wide_cell_waits_for_the_visits_a_small_one_reads() {
+    let upright = |visits: [Face; 2]| visits.map(|f| Face { u: Y, w: Z, ..f });
+    // A rim of the face 0.35 m from the vertex, off both visits.
+    let walled = |(surface, mut b): (Surface<Interval>, Boundary), key: u64| {
+        let Surface::Plane { frame } = surface else {
+            panic!("a plane");
+        };
+        let p = |u: f64, v: f64| {
+            frame.origin() + frame.u_ref() * iv0(0.35 * u) + frame.v_ref() * iv0(0.35 * v)
+        };
+        let mut rim = b.edges[0].clone();
+        rim.key = edge(key);
+        rim.arc = Some(run_edge(chord_segment(p(-0.1, -1.0), p(0.1, -1.0))));
+        rim.ends = [vertex(key), vertex(key + 1)];
+        b.edges.push(rim);
+        (surface, with_facts(b))
+    };
+    let floor = passed(&two(), Loops::One, 10);
+    let across = passed(
+        &upright([
+            visit((60.0, 0.4), (120.0, 0.6)),
+            visit((240.0, 0.5), (300.0, -0.4)),
+        ]),
+        Loops::One,
+        500,
+    );
+    let walled_too = (walled(floor.clone(), 90), walled(across.clone(), 590));
+    for (floor, across) in [&(floor, across), &walled_too] {
+        for half in [0.6, 0.5, 0.4] {
+            let got = asked(floor, across, half);
+            assert!(matches!(got, Outcome::Split { .. }), "±{half}: {got:?}");
+        }
+        for half in [0.1, HALF] {
+            let got = asked(floor, across, half);
+            assert!(matches!(got, Outcome::Certified { .. }), "±{half}: {got:?}");
+        }
+    }
+    let straight = |out: f64| {
+        [
+            visit((out, 0.4), (out + 180.0, 0.4)),
+            visit((out + 220.0, 0.5), (out + 260.0, -0.4)),
+        ]
+    };
+    let floor = walled(passed(&straight(0.0), Loops::One, 10), 90);
+    let across = walled(passed(&upright(straight(10.0)), Loops::One, 500), 590);
+    for half in [0.6, HALF] {
+        let got = asked(&floor, &across, half);
+        assert!(matches!(got, Outcome::Refuse(_)), "±{half}: {got:?}");
     }
 }
 
@@ -286,12 +407,20 @@ fn a_wall_on_no_visit_or_a_second_vertex_in_reach_refuses() {
 
     let mut unlooped = f();
     unlooped.1.walk = None;
-    assert!(presented(&unlooped, &four, HALF).is_err(), "no loops");
+    assert_eq!(
+        presented(&unlooped, &four, HALF),
+        Err(Read::Structural),
+        "no loops"
+    );
 
     let mut stray = f();
     let one = visit((270.0, 0.0), (300.0, 0.0)).built((90, 91));
     stray.1.edges.push(one.1.edges[0].clone());
-    assert!(presented(&stray, &five, HALF).is_err(), "at the vertex");
+    assert_eq!(
+        presented(&stray, &five, HALF),
+        Err(Read::Structural),
+        "at the vertex"
+    );
 
     // Upright, 2% of the cell past its side.
     let beside = |x: f64| {
@@ -303,7 +432,11 @@ fn a_wall_on_no_visit_or_a_second_vertex_in_reach_refuses() {
         f.1.edges.push(rim);
         f
     };
-    assert!(presented(&beside(0.0), &five, HALF).is_err(), "listed");
+    assert_eq!(
+        presented(&beside(0.0), &five, HALF),
+        Err(Read::Local),
+        "listed"
+    );
     assert_eq!(
         presented(&beside(1.02 * HALF), &four, HALF),
         Err(Read::Local),
@@ -323,6 +456,17 @@ fn a_wall_on_no_visit_or_a_second_vertex_in_reach_refuses() {
         "a vertex reached"
     );
     assert_eq!(presented(&pricked(0.5), &four, HALF), Ok(2), "far off");
+}
+
+/// **A wall the pair shares is no visit's**: the vertex is not shared alone,
+/// whichever of the four it is.
+#[test]
+fn a_shared_wall_at_the_vertex_is_not_read_by_visits() {
+    let (f, four) = (passed(&two(), Loops::One, 10), walls_and_vertex_1(4));
+    for shared in 0..4 {
+        let got = presented_near(&f, &four, HALF, &[shared]);
+        assert_eq!(got, Err(Read::Structural), "wall {shared}");
+    }
 }
 
 /// **The visits are told only where each use of each wall is made by one of
@@ -426,6 +570,40 @@ fn each_visits_corner_is_held_within_eps_and_they_do_not_add() {
     }
 }
 
+/// **Each visit's quadrant is read over the other visits' corners too**,
+/// which stand apart by their slides: in a cell a thousandth of ε wide, each
+/// visit's quadrant has a side running toward the other's corner, `1.8ε` off,
+/// and reaches it. Red if the cell the quadrants are asked over does not hold
+/// every corner.
+#[test]
+fn a_visits_quadrant_is_read_over_the_other_visits_corners() {
+    let eps = Tol::witness().eps();
+    let [f, g] = [
+        visit((0.0, 0.4), (60.0, 0.6)),
+        visit((120.0, -0.8), (180.0, 0.5)),
+    ];
+    let slid = [
+        f.posed([-0.9 * eps, 0.0], 0.0),
+        g.posed([0.9 * eps, 0.0], 0.0),
+    ];
+    let f = passed(&slid, Loops::One, 10);
+    let (four, about) = (walls_and_vertex_1(4), (-1e-3 * eps, 1e-3 * eps));
+    let x = cell_keyed(1, &f, &four, about, about);
+    let none = FacePoses::default();
+    let poses = Poses::of(&none);
+    let got = present(&x, &[], &[vertex(1)], band(), &poses).unwrap();
+    let pieces = got.pieces();
+    assert_eq!(pieces.len(), 2);
+    for q in pieces {
+        let Map::Affine { a, b, .. } = q.map else {
+            panic!("a quadrant");
+        };
+        let long = |w: [Interval; 2]| mid((w[0].powi(2) + w[1].powi(2)).sqrt());
+        let widest = (q.x.1 * long(a)).max(q.y.1 * long(b));
+        assert!(widest > 1.7 * eps, "{widest:e} m along an axis");
+    }
+}
+
 /// **No certificate over drawn visits lets a common point past one visit's
 /// grant**: two or three visits in sectors of their own, bends to 1/m, each
 /// slid up to 1.3ε by itself, against a drawn convex face lifted and slid
@@ -482,6 +660,12 @@ fn drawn_visits_moved_within_eps_meet_only_inside_one_visits_grant() {
 /// The cylinder's face passed twice at `(1, ½)`: up and left of it, and
 /// down and right, each between the ruling and the parallel there.
 fn passed_on_the_cylinder(visits: &[(bool, bool)]) -> (Surface<Interval>, Boundary) {
+    passed_with_rows_turned(visits, 0.0)
+}
+
+/// [`passed_on_the_cylinder`], each parallel's row after the first visit's
+/// stored `turns` whole turns further round.
+fn passed_with_rows_turned(visits: &[(bool, bool)], turns: f64) -> (Surface<Interval>, Boundary) {
     let mut whole = Boundary {
         sense: geom_brep::FaceSense::ALONG,
         extent: Some([(0.0, 2.0), (0.0, 1.0)]),
@@ -500,6 +684,11 @@ fn passed_on_the_cylinder(visits: &[(bool, bool)]) -> (Surface<Interval>, Bounda
         let first = whole.edges.len();
         for (i, mut rim) in b.edges.into_iter().enumerate() {
             rim.ends = rim.ends.map(keyed);
+            if k > 0 && i == 1 {
+                let (_, (t0, t1)) = rim.over().unwrap();
+                let row = harmonic([turns * TURN, 0.5], 1.0, (0.0, 0.0, 0.0));
+                rim.uses = harmonic_rim(0, [1, 3], row, (mid(*t0), mid(*t1))).uses;
+            }
             // The parallel is run toward the vertex.
             rim.uses[0].plus = i == 0 || left;
             whole.edges.push(rim);
@@ -537,12 +726,16 @@ fn fin(deg: f64) -> (Surface<Interval>, Boundary) {
 fn a_cylinders_two_visits_part_a_fin_between_them_and_none_along_either() {
     let cell = ((0.98, 1.02), (0.48, 0.52));
     // `u` falls to the left: 135° is up and left, 315° down and right.
-    let two = passed_on_the_cylinder(&[(true, true), (false, false)]);
-    for deg in [45.0, 225.0] {
-        assert!(told(&two, &fin(deg), cell, HALF), "{deg}°");
-    }
-    for deg in [120.0, 135.0, 300.0, 315.0] {
-        assert!(!told(&two, &fin(deg), cell, HALF), "{deg}°");
+    // Red with a row stored a turn away if the visits' corners are not taken
+    // on one copy.
+    for turns in [0.0, 1.0, -1.0] {
+        let two = passed_with_rows_turned(&[(true, true), (false, false)], turns);
+        for deg in [45.0, 225.0] {
+            assert!(told(&two, &fin(deg), cell, HALF), "{turns}: {deg}°");
+        }
+        for deg in [120.0, 135.0, 300.0, 315.0] {
+            assert!(!told(&two, &fin(deg), cell, HALF), "{turns}: {deg}°");
+        }
     }
     let one = passed_on_the_cylinder(&[(true, true)]);
     assert!(told(&one, &fin(315.0), cell, HALF), "the first visit alone");

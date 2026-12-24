@@ -10,7 +10,7 @@ cost: M
 
 ## Finding
 
-Measured on `embedgate/merge-main-3` `afca119b75` at `CAD_TOLERANCE_EPS=1e-12`, with `PROTO=visits` of `probes/small-balls-and-pinched-walls/trace-and-switches.patch`. It stands behind `a-vertex-shared-alone-that-a-face-passes-twice-is-read-only-where-its-walls-there-are-a-planes-lines`, in both tests of `crates/sweep/tests/curved_notch_pinch.rs`.
+Measured on `embedgate/merge-main-3` `afca119b75` at `CAD_TOLERANCE_EPS=1e-12`, with the vertex read one corner a visit. It stands behind `a-vertex-shared-alone-that-a-face-passes-twice-is-read-only-where-its-walls-there-are-a-planes-lines`, in both tests of `crates/sweep/tests/curved_notch_pinch.rs`.
 
 `injective::quadrant` reads each leg in the affine frame of its two axes, each leaned a sixteenth or a quarter off a leg. `leaves_line` then asks, through `on_vertex`, that the leg start within eps of the vertex, in that frame. At a narrow corner the two axes are near one line, and the frame's coordinates round by more:
 
@@ -25,4 +25,4 @@ It only refuses. No body is known to need it that is not pinched; a narrow corne
 
 ## Next
 
-The start is the vertex's own chart point less the leg's, and `present_curves_corner` has already decided that distance in the chart (`slides_within`). Read it there, or take the difference before the frame's map. Same quantity, same eps.
+The start is the vertex's own chart point less the leg's, a distance the chart gives before the frame. Read it there, or take the difference before the frame's map. Same quantity, same eps.

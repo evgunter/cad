@@ -817,6 +817,12 @@ it.
 - A face that passes a vertex more than once is read one corner each
   time, off the order of its own loops. The two faces meet in one of
   those corners at a time, so what is conceded is still one corner's.
+  *Not yet*: a corner with a curved edge that is straight or past it
+  (`work/embedgate/a-reflex-visit-with-a-curve-is-read-at-no-depth.md`);
+  four coordinate lines at a vertex on a cylinder
+  (`work/embedcorner/a-chart-face-pinched-at-a-vertex-by-four-coordinate-line-edges-is-untraced.md`);
+  and a vertex where one of the curved edges is shared
+  (`work/embedgate/a-point-a-face-passes-twice-with-one-pass-along-the-shared-edge-is-read-at-no-depth.md`).
 - Orders one and two are read. *Not yet*: a contact of order three
   (`work/embedcorner/a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair.md`).
 
