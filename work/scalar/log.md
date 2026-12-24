@@ -2687,3 +2687,13 @@ Filed by the lane: `doors-that-keep-only-a-wedge-escalations-margin-tell-an-unca
 Seven doors; one of them needs a design, since `BlendDecision` cannot hold a token.
 
 PR 10817's first review reported at 20:52Z. It is held until the second is in.
+
+## 2026-12-24 20:56Z: PR 10835 (a stop says which it was, sweep and editor-core) is frozen for its review
+
+At `07e343eb46d`, on main at `0f6203ce1e4`. Letter M, tier SINGLE, full, by the same
+brief. One question goes before the others: a walk that is out of cells runs a second,
+bounded search for a floor below what it has left, which nobody asked for. Its author's
+runs are in (`sweep` 3,101 of 3,101; `editor-core`, `pncad` and `viewer` 5,302 of
+5,304, the two being GREEN's row), and the doc gate and two slow rows go on.
+
+Part T (`topo`) starts once PR 10765 and PR 10817 are merged, as they move the same files.
