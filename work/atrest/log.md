@@ -436,3 +436,4 @@ The slate's P0 and P1 rows, with each unit's branch, letter and review tier:
 - `a-parts-loose-spaces-and-member-reads-drop-its-census-rows` (P1, M): `atrest/every-space-is-checked`. Single, full. ASSEMBLY.md marks it *Not yet*, so what to build is ratified.
 - `a-product-whose-copies-overlap-may-double-count-its-mass` (P1): a design fork, what a measurement of such a body answers. With the designers.
 - `the-in-arrival-census-check-retires` stays parked.
+- 2026-12-24 (`atrest/seams-crossing-on-an-overlap`) `a-press-fit-of-two-revolves-with-aligned-seams-is-never-quietable` closed: `localize`'s `covered` places each touch between two copies against their intersection, through the new `topo::census_contact_points`, and one that an overlap holds is that overlap's. A curved conformal patch between two interfering copies now keeps their finding loud, as a planar one does: it used to pass because it has no row.

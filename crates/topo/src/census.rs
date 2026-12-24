@@ -17254,6 +17254,85 @@ pub fn census_contact_row(finding: &ValidationError) -> Option<crate::OwnRow> {
     })
 }
 
+/// **The points that place a touch against a closed set of material**:
+/// the touch a contact finding of the census over `body` reports lies in
+/// the closure of an overlap of its two solids (D10 `[assertions]`)
+/// exactly where each of these points does.
+///
+/// - A vertex's touch is at the vertex.
+/// - Two edges that cross meet at every point the two share, which can be
+///   more than the one the finding is witnessed at.
+/// - A run along a line is placed by the middle of each piece of it. An
+///   edge's faces that are planes, cylinders or cones keep one tangent
+///   plane along a ruling, and bend one way all along it, so the material
+///   about the line is alike at every point inside a piece, and one
+///   answers for all.
+///
+/// `None` where no points place it so: two faces lying against each other,
+/// whose materials stand on opposite sides of the area they share, so it
+/// is in no overlap's closure; a run along a curve, or along a line of a
+/// face of another kind; a meeting that did not read whole; and a finding
+/// that is no contact.
+#[must_use]
+pub fn census_contact_points<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    finding: &ValidationError,
+    band: Band,
+) -> Option<Vec<Point3<T>>> {
+    let ValidationError::UnrecordedContact { contact, .. } = finding else {
+        return None;
+    };
+    let at = |v: VertexKey| crate::link::position(body, v).ok();
+    let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
+    let ruled = |e: &EdgeGeo<T>| {
+        [e.f_plus, e.f_minus].into_iter().all(|f| {
+            let surface = body.face(f).and_then(|face| face.surface().ok());
+            matches!(
+                surface,
+                Some(
+                    geom::Surface::Plane { .. }
+                        | geom::Surface::Cylinder { .. }
+                        | geom::Surface::Cone { .. }
+                )
+            )
+        })
+    };
+    let mut refused = Vec::new();
+    match *contact {
+        CensusContact::VertexVertex { a, b } => Some(vec![at(a)?, at(b)?]),
+        CensusContact::VertexOnEdge { vertex, .. } | CensusContact::VertexOnFace { vertex, .. } => {
+            Some(vec![at(vertex)?])
+        }
+        CensusContact::EdgeEdgeCross { a, b, .. } => {
+            let [a, b] = ordered(a, b);
+            if let (Some(ea), Some(eb)) = (line(a), line(b)) {
+                return match lines_meeting(body, &ea, &eb, band, &mut refused)?? {
+                    Meeting::Cross(q, _) => Some(vec![q]),
+                    Meeting::Overlap(..) => None,
+                };
+            }
+            let whole = MeetingAsked::Whole;
+            let (met, settled) =
+                curved::interior_meetings(body, (a, b), whole, band, &mut refused)?;
+            (settled && !met.is_empty() && met.iter().all(|m| !m.overlap))
+                .then(|| met.iter().map(|m| m.point).collect())
+        }
+        CensusContact::EdgeEdgeOverlap { a, b } => {
+            let (ea, eb) = (line(a)?, line(b)?);
+            (ruled(&ea) && ruled(&eb)).then(|| vec![span_mid(&ea, ee_overlap_span(&ea, &eb))])
+        }
+        CensusContact::EdgeFaceOverlap { edge, face } => {
+            let geo = snapshot(body);
+            let (e, f) = (geo.line_edge(edge)?, planar_face(&geo, face)?);
+            let cells = ef_cells_or_refusal(body, e, f, &geo, band).ok()?;
+            (ruled(e) && !cells.is_empty()).then(|| cells.iter().map(|c| c.mid).collect())
+        }
+        CensusContact::EdgeFacePierce { .. }
+        | CensusContact::FaceFaceTangent { .. }
+        | CensusContact::ConformalPatch { .. } => None,
+    }
+}
+
 /// The at-rest confirmation of a face–face record, as a patch (C3):
 /// through the two doors its certification obligation names — the
 /// `Rest` carrier/sense door (`rest_pair_verdict`: carrier identity

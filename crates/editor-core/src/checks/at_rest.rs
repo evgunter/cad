@@ -1414,7 +1414,8 @@ pub struct InterferenceFinding {
     pub quiet_at: crate::names::MemberAt,
     /// The two faces a `Gap` that would quiet it is written over
     /// ([`OpposedPair`]), asked of the rule itself ([`localize`]): the
-    /// overlap is bounded; every verdict it carries lies on it
+    /// overlap is bounded; every verdict it carries lies on it, a touch
+    /// on it or on another overlap of the two copies
     /// (`covered`, which no assertion changes); and the pair is the
     /// quieting assertion's own, or the first two of its bounding
     /// faces, one of each copy, in some role order, that are faces a
@@ -1810,7 +1811,8 @@ pub(crate) fn partition<T: LocalizeLane>(
     // slipped into another), so a quiet finding requires each such
     // verdict to lie on its own overlap (`covered`). So does a touch
     // between them, which the census records for no interfering pair
-    // (`topo::record_at_rest`), and which keeps the finding loud. A pair
+    // (`topo::record_at_rest`), and which keeps the finding loud where it
+    // lies on none of the pair's overlaps. A pair
     // the census decided nothing about is a could-not-look finding.
     // A pair read in band hides no overlap thicker than the band
     // (`topo::Undecidable::ThinInBand`): it is no evidence of one, and
@@ -2114,24 +2116,54 @@ fn localize(
     let Some(components) = components(product, a, b, &result) else {
         return unlocalized(Unlocalized::Unnamed);
     };
+    // **A touch between the two copies is part of their overlap where it
+    // lies in the overlap's closure** (D10 `[assertions]`), whatever cells
+    // name it: which cells meet there turns on where a chart is cut, and
+    // whether the fit can be quieted does not. It is part of the component
+    // it lies on, whose own finding is quiet or loud for it. Any other
+    // touch, and one the kernel cannot place, no assertion over an overlap
+    // speaks for.
+    let on_overlap = |touch: &ValidationError| {
+        let Ok(band) = Band::linear(tol) else {
+            return false;
+        };
+        topo::census_contact_points(&product.body, touch, band).is_some_and(|points| {
+            points.into_iter().all(|q| {
+                components.iter().any(|c| {
+                    matches!(
+                        topo::point_in_solid_of(&result.body, c.solid, q, band, tol),
+                        Ok(topo::SolidContainment::OnBoundary | topo::SolidContainment::In)
+                    )
+                })
+            })
+        })
+    };
+    // A touch is of the pair and not of one component, so each is placed once.
+    let touches_on_overlap = evidence.iter().all(|error| match error {
+        // An edge through a face is the overlap, decided at that point.
+        ValidationError::UnrecordedContact {
+            contact: topo::CensusContact::EdgeFacePierce { .. },
+            ..
+        } => true,
+        ValidationError::UnrecordedContact { .. } => on_overlap(error),
+        _ => true,
+    });
     // A quiet finding must not carry a verdict nothing checked: every
     // undecided verdict on the pair names faces of the component it
     // rides, which its containment check covered.
     let covered = |component: &Component| {
-        evidence.iter().all(|error| match error {
-            ValidationError::CensusUndecidable {
-                a: topo::EntityId::Face(x),
-                b: topo::EntityId::Face(y),
-                ..
-            } => [x, y]
-                .into_iter()
-                .all(|f| component.sources.iter().any(|(_, s)| s == f)),
-            ValidationError::CensusUndecidable { .. } => false,
-            // A touch between the two copies is no part of the overlap
-            // an assertion bounds, and no assertion speaks for it here.
-            ValidationError::UnrecordedContact { .. } => topo::census_contact_row(error).is_none(),
-            _ => true,
-        })
+        touches_on_overlap
+            && evidence.iter().all(|error| match error {
+                ValidationError::CensusUndecidable {
+                    a: topo::EntityId::Face(x),
+                    b: topo::EntityId::Face(y),
+                    ..
+                } => [x, y]
+                    .into_iter()
+                    .all(|f| component.sources.iter().any(|(_, s)| s == f)),
+                ValidationError::CensusUndecidable { .. } => false,
+                _ => true,
+            })
     };
     // The faces' crossings, each built once however many candidate pairs
     // a face is in (`could_quiet`).
