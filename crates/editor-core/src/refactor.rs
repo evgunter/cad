@@ -4533,12 +4533,15 @@ pub fn split(
         )?;
     }
     let mut moved = MovedNames::default();
+    let mut as_it_was: BTreeSet<StableName> = BTreeSet::new();
     for &carrier in &rebinds {
         let to = in_part(carrier.name(), None)?;
         // A copy carries its source's names, so a name the instance's
         // copy carries as the cut did needs no repair.
         if &to != carrier.name() {
             moved.insert(doc, carrier, to);
+        } else {
+            as_it_was.insert(to);
         }
     }
     moved.apply(remainder.doc().clone(), &mut |edit| {
@@ -4564,9 +4567,20 @@ pub fn split(
     let Recorded {
         doc: remainder,
         edits: remainder_edits,
-        maintenance: remainder_maintenance,
+        maintenance: mut remainder_maintenance,
         ..
     } = remainder.finish().map_err(rem_refused)?;
+    // The copy carries these as the cut did, the one thing the notice
+    // leaves open.
+    remainder_maintenance.retain(|row| {
+        !matches!(
+            row,
+            Maintenance::Strand { took: crate::edit::Took::IntoPart, name, .. }
+                | Maintenance::StrandedSelection { took: crate::edit::Took::IntoPart, name, .. }
+                | Maintenance::StrandedAppearance { took: crate::edit::Took::IntoPart, name, .. }
+                if as_it_was.contains(name.name())
+        )
+    });
     let Recorded {
         doc: part,
         edits: part_edits,

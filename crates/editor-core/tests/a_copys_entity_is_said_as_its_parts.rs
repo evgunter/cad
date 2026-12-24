@@ -903,6 +903,132 @@ fn reshaped(doc: ProfileDoc) -> ProfileDoc {
     edited(doc, [edit]).0
 }
 
+/// `doc` with `node`'s body for its product.
+fn delivering(doc: ProfileDoc, node: RecipeNodeId) -> ProfileDoc {
+    let product = Some(Operand::Node(node));
+    edited(doc, [DocEdit::SetProduct { product }]).0
+}
+
+/// The plan the viewer's Delete of `node` applies, and `doc` after it.
+fn spliced(doc: &ProfileDoc, node: RecipeNodeId) -> ProfileDoc {
+    let plan = editor_core::continuation::splice(doc, node)
+        .unwrap()
+        .unwrap();
+    let mut run = editor_core::Recording::start(doc, Tol::witness());
+    plan.apply(&mut run).unwrap();
+    run.finish().unwrap().doc
+}
+
+/// **A delete hands a copy's name over as the copy spells it**: the part
+/// and the host each cut a tool from a block, and the host unites the tool
+/// with the copy and rounds an edge the union carried. The tool goes, the
+/// cut continues as the block and the union as the copy. Red if the edge
+/// is carried back past the copy, through the host's own cut, whose id and
+/// read the part's name has too.
+#[test]
+fn a_name_handed_over_stops_at_the_part() {
+    let cut = |id: &str| {
+        let (doc, body) = block(id, "the block");
+        let (doc, profile) = on_frame(
+            doc,
+            [0.0, 0.0, -1.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            vec![square(4.0, 0.0, 0.25)],
+        );
+        let (doc, tool) = insert(
+            doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(3.0),
+            },
+        );
+        let (doc, stood) = fixture::stood_in(doc, tool, body);
+        let (doc, cut) = insert(
+            doc,
+            Node::Subtract {
+                from: body.into(),
+                tool: stood.into(),
+            },
+        );
+        (doc, tool, cut)
+    };
+    let (part, _, out) = cut("handed-part");
+    let mut store = PartStore::new();
+    let (part, whole) = insert(part, fixture::stood(out));
+    let part = store.insert(delivering(part, whole), Tol::witness());
+    let (host, tool, its_cut) = cut("handed-host");
+    let (host, copy) = with_copy(host, part, "pin 1");
+    let (host, stood) = insert(host, fixture::stood(tool));
+    let (host, union) = fixture::union_over(host, &[stood, copy]);
+    let opts = with_resolver(store);
+    let of_the_copy = host.output(copy, 0).unwrap();
+    let edge = fixture::run(&host, &opts)
+        .table_at(union)
+        .unwrap()
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| {
+            matches!(name.path.as_slice(), [RoleSeg::From { read, of }]
+                if *read == of_the_copy && of.kind == EntityKind::Edge && of.node == its_cut)
+        })
+        .expect("the premise: the ids collide");
+    let (host, fillet) = rounded(host, union, vec![edge]);
+    assert_eq!(failure(&host, &opts, fillet), None, "the premise");
+    let done = spliced(&host, tool);
+    assert_eq!(failure(&done, &opts, fillet), None);
+}
+
+/// **A feature deleted in place moves none of what a copy's name carries
+/// in turn**: the part and the host each round a corner of a block and
+/// place it, and the part rounds the placed one again. The host rounds the
+/// copy, and an edge where the copy meets its own placed block. Red if
+/// either name's part is carried back through the host's first fillet, by
+/// the placement whose read has one id in both.
+#[test]
+fn a_feature_deleted_in_place_leaves_what_a_copys_name_carries() {
+    let rounds = |id: &str| {
+        let (doc, body) = block(id, "the block");
+        let edge = upright(&doc, &EvalOptions::default(), body);
+        let (doc, fillet) = rounded(doc, body, vec![edge]);
+        let (doc, stood) = insert(doc, fixture::stood(fillet));
+        (doc, fillet, stood)
+    };
+    let (part, _, theirs) = rounds("in-turn-part");
+    let edge = fixture::run(&part, &EvalOptions::default())
+        .table_at(theirs)
+        .unwrap()
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| {
+            matches!(name.path.as_slice(), [RoleSeg::From { of, .. }]
+                if matches!(of.path.as_slice(), [RoleSeg::LateralEdge(_)]))
+        })
+        .unwrap();
+    let (part, again) = rounded(part, theirs, vec![edge]);
+    let mut store = PartStore::new();
+    let part = store.insert(delivering(part, again), Tol::witness());
+    let (host, fillet, stood) = rounds("in-turn-host");
+    let (host, copy) = with_copy(host, part, "pin 1");
+    let opts = with_resolver(store);
+    let placed = host.output(stood, 0).unwrap();
+    let carried = fixture::run(&host, &opts)
+        .table_at(copy)
+        .unwrap()
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| {
+            name.kind == EntityKind::Edge
+                && matches!(name.path.as_slice(), [RoleSeg::From { read, of }]
+                    if *read == placed && of.node == fillet)
+        })
+        .expect("the premise: the part's placement has the host's id");
+    let (doc, on_copy) = rounded(host, copy, vec![carried]);
+    assert_eq!(failure(&doc, &opts, on_copy), None, "the premise");
+    let done = spliced(&doc, fillet);
+    assert_eq!(failure(&done, &opts, on_copy), None);
+}
+
 /// **An inline keeps what is on a pick of the copy**: a fillet on its
 /// edge, one over that, and paint on what the fillet carried. Red if a
 /// name's read of the pick stays.
