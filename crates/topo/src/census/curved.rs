@@ -705,7 +705,7 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum OffJoints {
     /// They meet at no point but a stored one both end on.
-    Apart,
+    OnlyJoined,
     /// They meet at another point, or run together.
     Meet,
     /// A decision of the reading fell in the band.
@@ -737,7 +737,7 @@ pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
                 ValidationError::CensusEscalated { cause } => Some(OffJoints::Undecided(cause)),
                 _ => None,
             })
-            .unwrap_or(OffJoints::Apart);
+            .unwrap_or(OffJoints::OnlyJoined);
     };
     let end = |r: &Read<T>, which: SpanEnd| {
         r.ends.map(|[start, stop]| match which {
@@ -755,7 +755,7 @@ pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
     };
     match meet_unlogged(&sa, &sb, MeetingAsked::Whether, band) {
         Ok(met) if off(&met.points, &met.beside) => OffJoints::Meet,
-        Ok(_) => OffJoints::Apart,
+        Ok(_) => OffJoints::OnlyJoined,
         Err(refusal) if off(&refusal.found, &refusal.beside) => OffJoints::Meet,
         Err(refusal) => {
             match meeting_unread(refusal.fault, format_args!("edges {a:?} and {b:?}")) {

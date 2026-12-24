@@ -3437,6 +3437,8 @@ failure-output = "immediate-final"
 #    0.60 s  sweep::all a_split_corner_off_a_merged_faces_plane::a_corner_beside_a_tilted_cut_face_is_outside_it
 #    0.61 s  sweep::all a_split_corner_off_a_merged_faces_plane::a_void_corner_is_read_against_the_plane_its_merged_face_wears
 #    0.83 s  sweep::all crossing_equal_rods::a_pair_equal_to_within_the_band_escalates_on_the_partner_wall
+#    0.504 s sweep::all crossing_equal_rods::offsetting_the_mitred_wall_alone_parts_its_corner (PR 10381's gate, run 51640832171, alone at 0.770x)
+#    0.316 s topo census::shallow_runs::an_end_in_the_gap_off_the_other_line_leaves_the_body_undecided (the same run, fastest alone)
 # A body whose rim's ends stand either side of ε of a crossing, two built
 # and finished, four refused (local, opt-level 1):
 #   6.5 s    sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings
@@ -4414,6 +4416,8 @@ not (
   (binary_id(topo) & (test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::review_a_box_answering_on_another_aim_holds_its_witness_record) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_tilted_moving_caps_turn_holds_its_members))) |
   (binary_id(geom-brep) & test(=curve_pair::found_meeting_rows::an_ellipse_come_round_to_a_boxed_gap_is_not_one_meeting)) |
   (binary_id(sweep::all) & test(=a_boxed_fillets_joints_are_read_by_the_census::a_boxed_fillets_joints_are_read_by_the_census)) |
+  (binary_id(sweep::all) & test(=crossing_equal_rods::offsetting_the_mitred_wall_alone_parts_its_corner)) |
+  (binary_id(topo) & test(=census::shallow_runs::an_end_in_the_gap_off_the_other_line_leaves_the_body_undecided)) |
   (binary_id(sweep::all) & test(=a_boxed_filleted_rectangle_keeps_its_fillet_axes::a_boxed_filleted_rectangle_keeps_its_fillet_axes)) |
   (binary_id(sweep::all) & test(=a_boxed_lofts_finish_reads_every_crease::a_boxed_lofts_finish_reads_every_crease)) |
   (binary_id(geom-brep::all) & test(=a_touch_identity_is_zero_only_where_every_member_is_on_both_operands::a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius)) |

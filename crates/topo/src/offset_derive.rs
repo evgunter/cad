@@ -1514,16 +1514,12 @@ pub(crate) fn passes_nearest<T: geom::StoresFoot>(
     p: Point3<T>,
     band: Band,
 ) -> (T, T) {
-    let breaks: Vec<T> = match c {
-        Curve3::Nurbs(net) => net.knot_values().breakpoints().collect(),
-        Curve3::Periodic(turn) => turn.turn_breaks_in(),
-        closed_form => {
-            let near = closed_form
-                .param_near(p, geom::mid_param(lo, hi))
-                .unwrap_or_else(|| unreachable!("a closed form has a closed-form parameter"));
-            let foot = closed_form.foot(p, near, band);
-            return (foot.seed(), foot.gap());
-        }
+    let Some(breaks) = c.knot_breaks() else {
+        let near = c
+            .param_near(p, geom::mid_param(lo, hi))
+            .unwrap_or_else(|| unreachable!("a closed form has a closed-form parameter"));
+        let foot = c.foot(p, near, band);
+        return (foot.seed(), foot.gap());
     };
     breaks
         .windows(2)

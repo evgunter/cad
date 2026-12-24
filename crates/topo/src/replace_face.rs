@@ -2637,7 +2637,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         let rooted = |v| corners.rooted.contains(&v);
         if plan.ends.is_none() {
             end_derived(plan, &moved, band, tol, T::spline_foot())?;
-            if turned_over(plan, band) {
+            if turned_over(plan, band)? {
                 return Err(ReplaceFaceError::MovedCornersPass { edge: plan.edge });
             }
         } else if rooted(plan.start) || rooted(plan.end) {
@@ -5816,13 +5816,10 @@ fn net_about<T: Decide>(
     carrier: &Curve3<T>,
     near: T,
 ) -> Result<Option<Arc<NurbsCurve3<T>>>, ReplaceFaceError<T>> {
-    let over = match carrier {
-        Curve3::Periodic(turn) => {
-            let lo = near - geom_core::period::Period::new(turn.period()).half();
-            (lo, lo + turn.period())
-        }
-        _ => (near, near),
-    };
+    let over = carrier.period().map_or((near, near), |turn| {
+        let lo = near - turn.half();
+        (lo, lo + turn.length())
+    });
     carrier
         .clamped_net(over)
         .transpose()
@@ -6066,19 +6063,24 @@ fn moved_region<T: Decide>(
 /// along a spline section**, which no turn choice explains: each end's
 /// foot is read by the edge's own old one, so the move carried one corner
 /// past the other, two seams of the walls sliding past each other along
-/// their section, say. A reading in the band is the attach door's to
-/// refuse.
-fn turned_over<T: Decide>(plan: &EdgePlan<T>, band: Band) -> bool {
+/// their section, say.
+///
+/// # Errors
+///
+/// [`ReplaceFaceError::Escalated`] for a run in the band: the edge is as
+/// long as the band, and which way it runs is not known.
+fn turned_over<T: Decide>(plan: &EdgePlan<T>, band: Band) -> Result<bool, ReplaceFaceError<T>> {
     let spec = &plan.spec;
     if !matches!(spec.carrier, Curve3::Nurbs(_) | Curve3::Periodic(_)) {
-        return false;
+        return Ok(false);
     }
     let speed = spec.carrier.ders1(spec.param_start).1.norm();
     let run = Margin::of((spec.param_end - spec.param_start) * speed);
-    matches!(
-        decide(ReplaceFaceRead::MovedEdgeRun, run, band),
-        Ok(Sign::Zero | Sign::Negative)
-    )
+    decide(ReplaceFaceRead::MovedEdgeRun, run, band)
+        .map(|sign| sign != Sign::Positive)
+        .map_err(|source| ReplaceFaceError::Escalated {
+            source: source.erased(),
+        })
 }
 
 /// **A derived edge's ends, and what is read again over the edge it
@@ -6186,7 +6188,7 @@ fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
                 continue;
             }
             let kept = match meet_off_joints(staged, edge, other, band) {
-                OffJoints::Apart => continue,
+                OffJoints::OnlyJoined => continue,
                 OffJoints::Meet => return Err(ReplaceFaceError::MovedEdgesMeet { edge, other }),
                 OffJoints::Undecided(source) => ReplaceFaceError::Escalated { source },
                 OffJoints::Unread(why) => ReplaceFaceError::MovedEdgesUnread { edge, other, why },
