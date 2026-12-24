@@ -113,8 +113,8 @@ fn off_the_wall(row: &KnownRow, wall: &NurbsSurface<f64>) -> Option<f64> {
 /// stretches along `v`: the bounds of its derivative net's.
 fn climb(wall: &NurbsSurface<f64>, n: Vec3<Interval>) -> (f64, f64) {
     let (nu, nv) = wall.control_counts();
-    let knots = wall.knots_v_f64_interim();
-    let (p, t) = (knots.degree(), knots.knots());
+    let knots = wall.knot_values_v();
+    let (p, t) = (knots.degree(), knots.values());
     let degree = Interval::integer(u32::try_from(p).unwrap_or(u32::MAX));
     let rate: Vec<Interval> = (0..nv - 1)
         .map(|j| degree / (Interval::point(t[j + p + 1]) - Interval::point(t[j + 1])))
@@ -150,8 +150,7 @@ pub(crate) fn limbs(
     if row.row.constant_weight().is_none() || wall.constant_weight().is_none() {
         return Err(unsupported("a known row of a wall of several weights"));
     }
-    let normal = plane.axis().map(Interval::point);
-    let n = normal * (Interval::one() / normal.norm());
+    let n = plane.axis().map(Interval::point).normalize();
     let off_plane = (row.row.control().iter())
         .map(|&c| certified_hi((held(c) - held(plane.origin())).dot(n).abs()))
         .fold(0.0, max_bound);
@@ -204,7 +203,7 @@ mod tests {
     use geom::{Frame, NurbsSurface};
     use geom_core::lift::InclusionTarget;
     use geom_core::spline::KnotVector;
-    use geom_core::{Band, Interval, Lever, Point3, Vec3};
+    use geom_core::{Band, Interval, Point3, Vec3};
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()
@@ -238,7 +237,7 @@ mod tests {
         end: Option<ChartEnd>,
     ) -> Result<(crate::ssi::certify::SsiCertificate, f64), SsiError> {
         let row = KnownRow::of(wall, v, end).unwrap();
-        let extent = Lever::of_consumed_extent(Interval::point(1.0));
+        let extent = geom_core::test_support::fixture_lever(Interval::point(1.0));
         limbs(&row, (wall, plane), extent, band())
     }
 

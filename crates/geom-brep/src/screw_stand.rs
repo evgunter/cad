@@ -20,7 +20,7 @@ use geom::surfaces::screw_fit::ScrewNet;
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
 use geom_core::lift::InclusionTarget;
-use geom_core::{Band, Decide, Indeterminate, Interval, Lever, Margin, Point3, Real, Sign};
+use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign};
 
 use crate::ssi::ChartEnd;
 
@@ -163,10 +163,9 @@ impl<T: Decide> Standing<'_, T> {
         if self.keeps_off(least - lean * Self::bound(self.far) - slack)? {
             return Ok(ScrewStand::Clear);
         }
-        let arm = Lever::<f64>::of_consumed_extent(self.far);
         match decide_magnitude(
             ScrewStandRead::Square,
-            Margin::levered_at(lean, arm),
+            Margin::of(lean * Self::bound(self.far)),
             self.band,
         )
         .map_err(|e| e.erased())?

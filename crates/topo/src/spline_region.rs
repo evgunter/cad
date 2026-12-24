@@ -292,8 +292,8 @@ fn nearest_on_row<T: Decide<Value = T>>(
 ) -> (f64, f64) {
     const SAMPLES: u32 = 8;
     const STEPS: u32 = 48;
-    let (v0, v1) = chart.knots_v_f64_interim().domain();
-    let v = v.clamp(v0, v1);
+    let (v0, v1) = chart.knot_values_v().domain();
+    let v = v.clamp(v0.value_channel(), v1.value_channel());
     let off = |u: f64| (chart.eval_at(u, v) - q).norm_squared().value_channel();
     let (mut lo, mut hi, mut least) = (0.0, 0.0, f64::INFINITY);
     for cell in cells {

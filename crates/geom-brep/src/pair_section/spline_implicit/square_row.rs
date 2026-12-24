@@ -4,7 +4,7 @@
 //! and the net's own control points (`ssi::square_row`). Nothing is
 //! searched and no cell of the wall is walked.
 
-use geom::{NurbsCurve3, Surface};
+use geom::NurbsCurve3;
 use geom_core::interval::{add_up, max_bound, min_bound};
 use geom_core::{Band, Point3};
 
@@ -22,8 +22,8 @@ use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
 /// points hold the piece, and a point of the component stands within `pad`
 /// of it.
 fn runs(row: &NurbsCurve3<f64>, pad: f64) -> Vec<TubeRun> {
-    let knots = row.knots_f64_interim();
-    let (degree, t) = (knots.degree(), knots.knots());
+    let knots = row.knot_values();
+    let (degree, t) = (knots.degree(), knots.values());
     (degree..row.control().len())
         .filter(|&k| t[k] < t[k + 1])
         .map(|k| {
@@ -52,22 +52,17 @@ fn runs(row: &NurbsCurve3<f64>, pad: f64) -> Vec<TubeRun> {
 ///
 /// # Errors
 ///
-/// The row's certificate's refusal, mapped, and [`SectionError::Unaccounted`]
-/// for a partner that is no plane.
+/// The row's certificate's refusal, mapped.
 pub(super) fn section(
     pose: SplineImplicitPose<f64>,
     (v, end): (f64, Option<ChartEnd>),
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
-    let Surface::Plane { frame } = &pose.partner else {
-        return Err(SectionError::Unaccounted {
-            cause: "a screw's wall was handed a row of a surface that is no plane".to_owned(),
-        });
-    };
     let row = KnownRow::of(pose.net(), v, end).map_err(whole_reading_refused)?;
     let extent = pose.ball().certified_diameter();
-    let (certificate, pad) = LocusCertificate::of_row(&row, (pose.net(), frame), extent, band)
-        .map_err(whole_reading_refused)?;
+    let (certificate, pad) =
+        LocusCertificate::of_row(&row, (pose.net(), pose.plane()), extent, band)
+            .map_err(whole_reading_refused)?;
     let runs = runs(row.curve(), pad);
     // A row inside the chart ends on the two sides across it; one along an
     // end lies on that side.

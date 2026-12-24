@@ -3010,6 +3010,62 @@ mod refine_rows {
         }
         assert!(answered > 0, "the search refined no row");
     }
+
+    /// **The cells near a run of `v` are the whole cut's own there**, and
+    /// no other: in seeded rational nets, whose inner knots repeat up to
+    /// the degree, over runs inside the domain, across an end and past it.
+    #[test]
+    fn the_cells_near_a_run_are_the_whole_cuts_own() {
+        let mut rng = test_utils::fuzz::start("spline-trim-cells-near");
+        let replay = test_utils::fuzz::replay();
+        let (mut some, mut none) = (0, 0);
+        for case in 0..test_utils::fuzz::scaled(40) {
+            let mut knots = || {
+                let p = 1 + rng.below(5);
+                let mut breaks: Vec<f64> =
+                    (0..rng.below(9)).map(|_| rng.range(0.01, 0.99)).collect();
+                breaks.sort_by(f64::total_cmp);
+                breaks.dedup();
+                let mut held = vec![0.0; p + 1];
+                for b in breaks {
+                    held.extend(core::iter::repeat_n(b, 1 + rng.below(p)));
+                }
+                held.extend(core::iter::repeat_n(1.0, p + 1));
+                geom_core::spline::KnotVector::clamped(held, p).unwrap()
+            };
+            let (ku, kv) = (knots(), knots());
+            let count = |k: &geom_core::spline::KnotVector| k.knots().len() - k.degree() - 1;
+            let n = count(&ku) * count(&kv);
+            let mut at = || rng.range(-2.0, 2.0);
+            let net = (0..n)
+                .map(|_| geom_core::Point3::new(at(), at(), at()))
+                .collect();
+            let weights = (0..n).map(|_| rng.range(0.3, 3.0)).collect();
+            let chart = geom::NurbsSurface::new(ku, kv, net, weights).unwrap();
+            let whole = super::bezier_cells(&chart).unwrap();
+            let lo = rng.range(-0.3, 1.2);
+            let near = (lo, lo + rng.range(0.0, 0.3));
+            let cut = super::bezier_cells_near(&chart, near).unwrap();
+            let want: Vec<_> = (whole.iter())
+                .filter(|c| c.rect.v.0 <= near.1 && near.0 <= c.rect.v.1)
+                .collect();
+            let label = format!("case {case}, {near:?}, {replay}");
+            assert_eq!(cut.len(), want.len(), "{label}");
+            for (c, w) in cut.iter().zip(want) {
+                assert_eq!((c.rect.u, c.rect.v), (w.rect.u, w.rect.v), "{label}");
+                for (a, b) in c.net.iter().zip(&w.net) {
+                    let off = a.iter().zip(b).map(|(x, y)| (x - y).abs());
+                    assert!(off.fold(0.0, f64::max) <= 1e-12, "{label}: {a:?}, {b:?}");
+                }
+            }
+            if cut.is_empty() {
+                none += 1;
+            } else {
+                some += 1;
+            }
+        }
+        assert!(some > 0 && none > 0, "{some} near, {none} past");
+    }
 }
 
 #[cfg(test)]

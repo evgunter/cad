@@ -343,6 +343,28 @@ fn either_operand_comes_first() {
     }
 }
 
+/// **A face beside the thread whose plane goes through it is no crossing**:
+/// a step in the plate, along the ray from the axis, whose top edge is in a
+/// plane that meets every wall in a row.
+#[test]
+fn a_step_beside_the_thread_is_not_met() {
+    let (pose, thick) = (Pose::upright(), 3.0 * P);
+    let (a, near, far) = (5.0e-3, 3.2e-3, 9.0e-3);
+    let mut outline = Open.at(p2(-a, -a)).line_to(p2(near, -a), tol()).unwrap();
+    for (x, y) in [(near, 0.0), (far, 0.0), (far, a), (-a, a)] {
+        outline = outline.line_to(p2(x, y), tol()).unwrap();
+    }
+    let outline = outline.line_to(Start, tol()).unwrap();
+    let plate = pose.lifted(
+        ConstructedProfile::new(pose.square(0.0), vec![outline.into()]),
+        thick,
+    );
+    let tap = pose.thread((0.1 * P, 1.0), (-0.6 * P, thick + 0.6 * P));
+    let cut = made("step", || topo::subtract(&plate, &tap, tol()));
+    let area = (near + a) * a + (far + a) * a;
+    stands("step", &cut, area * thick - 3.0 * m6_climb());
+}
+
 /// What a square cut does not serve is refused by name before a wall is
 /// read along its turns: a plane that leans, a bore inside the thread or as
 /// wide as its crest, and a plane in the band of the thread's own end.
@@ -351,8 +373,8 @@ fn what_is_not_cut_square_is_refused() {
     let pose = Pose::upright();
     let thread = pose.thread((0.1 * P, 1.0), (0.0, 2.0 * P));
     let leaning = Pose {
-        w: Vec3::new(0.0, -0.1, 1.0).normalized(),
-        v: Vec3::new(0.0, 1.0, 0.1).normalized(),
+        w: Vec3::new(0.0, -0.1, 1.0).normalize(),
+        v: Vec3::new(0.0, 1.0, 0.1).normalize(),
         ..Pose::upright()
     };
     let crosses = [
@@ -408,7 +430,7 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
     };
     let bar = |radius: f64, off: f64| Surface::Cylinder {
         frame: Frame::new(pose.o + pose.u * off, pose.w, pose.v),
-        radius: geom_core::Size::fixture(radius),
+        radius: geom::Radius::fixture(radius, tol()),
     };
     let walls: Vec<_> = (body.faces())
         .map(|(f, _)| body.face_surface(f).unwrap())
@@ -447,7 +469,7 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
         let beside = |off: f64| Surface::Plane {
             frame: Frame::new(pose.o + pose.u * off, pose.u, pose.w),
         };
-        let lean = plane(P, (pose.w + pose.u * 0.01).normalized(), pose.v);
+        let lean = plane(P, (pose.w + pose.u * 0.01).normalize(), pose.v);
         for clear in [
             beside(R + 1e-5),
             bar(R + 1e-5, 0.0),
