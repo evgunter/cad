@@ -1518,3 +1518,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 01:27Z Reviews of PRs 10269 and 10278 started here, one build at a time between them. PR 10294's review is drawn and waits for a place; its base branch has no PR, the sides lane is asked to open one. PR 10274 (local, main in): the die passes with the floor at 1e-9 and 1e-12; the hardest certificate takes 720 splits past it, so 2,048 stays at 2.8 times.
 
 2026-12-24 01:38Z **PR 10218 frozen at 4748971355** (the gate at ac6cd8c0a6 in; topo fast set: the same 12 reds as before). Letter H, tier dual: a new tie kind, read by the gate and granted to the question. Two full reviews at once, one brief; started as places free.
+
+2026-12-24 01:38Z Strip rule form 3 loses no verdict on its full guard (at 2232473b09; one slow row not finished); rerunning on main with 10100 in, then its PR. PR 10218 has two review sessions made, both refused a start for the limit: message each once places free (ids in the scratchpad facts file).
