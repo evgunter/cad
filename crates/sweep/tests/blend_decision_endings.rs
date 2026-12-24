@@ -255,7 +255,7 @@ const TWO_SIDED: &[BlendDecision] = &[
 fn a_decision_no_tolerance_decides_passing_is_offered_none() {
     for decision in NO_TOLERANCE {
         for (m, _) in in_band_readings() {
-            for name in [decision.predicate(), "dihedral_wedge"] {
+            for name in [decision.predicate(), geom_brep::WedgeRead::Wedge.key()] {
                 let text = BlendError::Escalated {
                     site: BlendSite::Chain,
                     decision: *decision,
@@ -386,7 +386,7 @@ fn the_convexity_sign_offer_names_the_wedge_opening() {
 /// **The material side's offer names the margin it carries**: the
 /// pairing's own, over the folded arm, is a length; the wedge the
 /// pairing re-quotes where its offer would leave the smooth verdict in
-/// band (`material_pairing_wedge`) is a wedge opening, which a smaller
+/// band (`geom_brep::WedgeRead::PairingWedge`) is a wedge opening, which a smaller
 /// tolerance decides positive.
 #[test]
 fn the_material_side_offer_names_the_margin_it_carries() {
@@ -395,7 +395,7 @@ fn the_material_side_offer_names_the_margin_it_carries() {
     let below = mid / b.k();
     for (name, size) in [
         (BlendDecision::MaterialSide.predicate(), "length"),
-        ("material_pairing_wedge", "wedge opening"),
+        (geom_brep::WedgeRead::PairingWedge.key(), "wedge opening"),
     ] {
         let text = rendered(BlendDecision::MaterialSide, Some(name));
         assert!(
@@ -422,7 +422,7 @@ fn the_split_param_escalation_reads_whole_through_the_blend_door() {
         site: "meridian split",
         source: Box::new(topo::EulerOpError::SplitParamEscalated {
             edge: topo::EdgeKey::default(),
-            diag: escalation(Some("curve_pair_span_end_chord")),
+            diag: escalation(Some(geom_brep::SpanRead::EndChord.key())),
         }),
     }
     .render(geom_brep::recourse::Reading::Build);

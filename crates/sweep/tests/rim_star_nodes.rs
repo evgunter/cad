@@ -1050,7 +1050,7 @@ fn x_is(cell: &str) -> topo::Operand {
 /// 9336 built C5's end rule (agree or escalate, `[ev]` PR 9359), at
 /// 1e-12 with the seams off the nodes the three cells as built with the
 /// rod first escalate `Crossing(OnEdge)` on the end's chord in the band
-/// instead (`curve_pair_span_end_chord`, margin `1.0002e-12` against the
+/// instead (`geom_brep::SpanRead::EndChord`, margin `1.0002e-12` against the
 /// `1e-12` zero). Never a margin read from a line that is not there.
 #[test]
 fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
@@ -1094,7 +1094,7 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
                         && ["as built, y ∪ x", "as built, y ∩ x", "as built, y ∖ x"]
                             .contains(&cell.as_str())
                         && *decision == on_edge
-                        && said.contains("curve_pair_span_end_chord");
+                        && said.contains(geom_brep::SpanRead::EndChord.key());
                     (*decision == want || end_chord) && !said.contains("Invalid")
                 }
                 Err(topo::BooleanError::NodeUnbuilt {
