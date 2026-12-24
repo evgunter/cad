@@ -202,6 +202,9 @@ The door is `screw_sweep`, and its steps, stances and refusals are
   (`work/newverbs/a-thread-is-written-by-its-standard-size.md`);
 - a screw at a dual scalar
   (`work/newverbs/a-screw-sweep-refuses-a-dual.md`);
+- a line, and so a ray, meeting the wall in its section: it still visits
+  every turn, which is most of a long rod's time at a coarse tolerance
+  (`work/newverbs/a-line-meets-a-screw-wall-in-its-flat-section.md`);
 - the self-crossing check reading the section
   (`work/newverbs/the-self-crossing-check-reads-a-screw-wall-turn-by-turn.md`).
 

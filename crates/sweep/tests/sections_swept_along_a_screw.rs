@@ -211,27 +211,50 @@ fn a_rod_and_a_spring_of_a_turn_stand_through_every_stage() {
 }
 
 #[test]
-fn long_rods_and_springs_stand_through_every_stage() {
+fn a_long_rod_stands_through_every_stage() {
     for turns in [3.0, 20.0, 40.0] {
-        let (built, general) =
-            general_routes_of(|| (rod::<f64>(0.0, P, turns), spring::<f64>(turns)));
+        let (built, general) = general_routes_of(|| rod::<f64>(0.0, P, turns));
         assert!(general.is_empty(), "{turns}: {general:?}");
-        stages("rod", &built.0.unwrap(), turns * m6_climb());
-        stages("spring", &built.1.unwrap(), turns * SPRING_TURN);
+        stages("rod", &built.unwrap(), turns * m6_climb());
     }
 }
 
-/// The start angle is where the section stands along the axis: each of 24
-/// about the turn builds, and the bodies are one body turned.
+/// The same of a spring.
 #[test]
-fn a_rod_of_twenty_turns_starts_at_any_angle() {
-    for k in 0..24 {
+fn a_long_spring_stands_through_every_stage() {
+    for turns in [3.0, 20.0, 40.0] {
+        let (built, general) = general_routes_of(|| spring::<f64>(turns));
+        assert!(general.is_empty(), "{turns}: {general:?}");
+        stages("spring", &built.unwrap(), turns * SPRING_TURN);
+    }
+}
+
+/// The start angle is where the section stands along the axis: at each of
+/// 24 about the turn, eight to a test, a rod of twenty turns builds and
+/// measures as the body turned.
+fn starts_at(angles: core::ops::Range<u8>) {
+    for k in angles {
         let slide = P * f64::from(k) / 24.0;
         let (rod, general) = general_routes_of(|| rod::<f64>(slide, P, 20.0));
         let rod = rod.unwrap_or_else(|e| panic!("{k} of 24: {e}"));
         assert!(general.is_empty(), "{k}: {general:?}");
         measures(&format!("{k} of 24"), &rod, 20.0 * m6_climb());
     }
+}
+
+#[test]
+fn a_rod_of_twenty_turns_starts_at_any_angle_of_the_first_third() {
+    starts_at(0..8);
+}
+
+#[test]
+fn a_rod_of_twenty_turns_starts_at_any_angle_of_the_second_third() {
+    starts_at(8..16);
+}
+
+#[test]
+fn a_rod_of_twenty_turns_starts_at_any_angle_of_the_last_third() {
+    starts_at(16..24);
 }
 
 /// **A longer screw asks no more questions**: the verdicts of a finish are
@@ -329,8 +352,7 @@ fn a_section_of_arcs_is_swept() {
         vec![
             profile::circle(p2(5.0e-3, 0.0), 0.5e-3, tol())
                 .unwrap()
-                .loop_
-                .into(),
+                .loop_,
         ],
     )
     .validate(tol())
