@@ -90,8 +90,8 @@
 //!   short of the oval's side of the plane's trace;
 //! - a spline: the certified piece walk ([`geom_core::bisect`]) over the
 //!   whole domain. A piece is cleared when its middle point's distance
-//!   less its reach (its half-span times the carrier's greatest speed,
-//!   [`crate::carrier_speed`]) decides positive (`CarrierRead::PieceClear`).
+//!   less its reach (its half-span times the greatest speed over the
+//!   knot spans it meets, [`crate::carrier_speed`]) decides positive (`CarrierRead::PieceClear`).
 //!   The point is off only where every piece clears, so the walk stops
 //!   at the first piece that does not clear with its reach within the
 //!   band (`CarrierRead::Piece`): no later piece can make it off. A
@@ -759,7 +759,9 @@ pub struct PieceRead<T> {
 impl<T: Decide> Curve3<T> {
     /// **The point-against-span piece walk**: `(t0, t1)` halved depth
     /// first ([`geom_core::bisect`]), each piece read against `q` as
-    /// [`PieceRead`], with `hi` a bound on the carrier's speed. A point's
+    /// [`PieceRead`], with `hi` a bound on the carrier's speed; on a
+    /// clamped spline a piece's reach is read at the lesser of `hi` and
+    /// the bound over the knot spans it meets. A point's
     /// distance from an interval of a line or a circle is closed-form
     /// ([`Self::distance_within`]); the walk is for what that does not
     /// answer, a kind with no closed form or a question other than the
@@ -776,8 +778,15 @@ impl<T: Decide> Curve3<T> {
         hi: SupSpeed<T>,
         mut visit: impl FnMut(PieceRead<T>) -> PieceStep<R>,
     ) -> Result<Option<R>, geom_core::bisect::Exhausted> {
+        let spans = match self {
+            Curve3::Nurbs(n) => Some(n.speed_spans()),
+            _ => None,
+        };
         bisect([(t0, t1)], |(a, b)| {
             let mid = crate::mid_param(a, b);
+            let hi = spans.as_ref().map_or(hi, |spans| {
+                SupSpeed::new(hi.get().min(spans.over((a, b)).1))
+            });
             let read = PieceRead {
                 span: (a, b),
                 mid,

@@ -195,6 +195,44 @@ struct AccelSpans<T> {
     creases: Vec<T>,
 }
 
+/// **A spline's speed bounds by span** ([`NurbsCurve3::speed_spans`]):
+/// each nonempty span's parameters and its bounds on `‖C′‖`, ascending,
+/// beside the whole curve's.
+#[derive(Debug)]
+pub(crate) struct SpeedSpans<T> {
+    spans: Vec<(T, T, T, T)>,
+    whole: (T, T),
+}
+
+impl<T: SpanLocate> SpeedSpans<T> {
+    /// Bounds on `‖C′‖` over the parameters between `a` and `b`,
+    /// ascending: the least and the greatest of the bounds of the spans
+    /// the run is not proved clear of, where it is proved inside the
+    /// domain, and the whole curve's elsewhere.
+    pub(crate) fn over(&self, (a, b): (T, T)) -> (T, T) {
+        let (Some(first), Some(last)) = (self.spans.first(), self.spans.last()) else {
+            return self.whole;
+        };
+        if !(proved_at_or_below(first.0, a) && proved_at_or_below(b, last.1)) {
+            return self.whole;
+        }
+        self.spans
+            .iter()
+            .filter(|(lo, hi, ..)| !(proved_at_or_below(*hi, a) || proved_at_or_below(b, *lo)))
+            .map(|&(.., inf, sup)| (inf, sup))
+            .reduce(|(i, s), (j, t)| (i.min(j), s.max(t)))
+            .unwrap_or(self.whole)
+    }
+}
+
+/// Whether every reading of `x` is at or below every reading of `y`
+/// ([`SpanLocate::structure_ends`]); one that does not certify proves
+/// nothing.
+fn proved_at_or_below<T: SpanLocate>(x: T, y: T) -> bool {
+    let ends = |v: T| v.structure_ends().map(geom_core::Ends::pair);
+    matches!((ends(x), ends(y)), (Some((_, hi)), Some((lo, _))) if hi <= lo)
+}
+
 /// The speed meter's piece schedule (D9: structure, never a decision):
 /// both of `speed_lower_bound`'s piece readings and `speed_upper_bound`
 /// read each nonempty span as this many equal pieces, at every degree,
@@ -214,6 +252,8 @@ struct Memo<T: Real> {
     speed: OnceLock<geom_core::InfSpeed<T>>,
     /// `speed_upper_bound`.
     speed_sup: OnceLock<geom_core::SupSpeed<T>>,
+    /// [`NurbsCurve3::speed_spans`]; a 2-D curve's is never read.
+    speed_spans: OnceLock<Arc<SpeedSpans<T>>>,
     /// `accel_upper_bound`.
     accel: OnceLock<T>,
     /// `accel_upper_bound_over`'s table.
@@ -229,6 +269,7 @@ impl<T: Real> Default for Memo<T> {
         Self {
             speed: OnceLock::new(),
             speed_sup: OnceLock::new(),
+            speed_spans: OnceLock::new(),
             accel: OnceLock::new(),
             accel_spans: OnceLock::new(),
             scale: OnceLock::new(),
@@ -1534,10 +1575,7 @@ macro_rules! nurbs_curve {
             /// bound alone.
             pub fn accel_upper_bound_over(&self, (t0, t1): (T, T)) -> T {
                 let table = self.accel_spans();
-                let clear = |x: T, y: T| match (x.structure_ends().map(geom_core::Ends::pair), y.structure_ends().map(geom_core::Ends::pair)) {
-                    (Some((_, x_hi)), Some((y_lo, _))) => x_hi <= y_lo,
-                    _ => false,
-                };
+                let clear = proved_at_or_below::<T>;
                 if table.creases.iter().any(|&c| !(clear(c, t0) || clear(t1, c))) {
                     return T::from_f64(f64::INFINITY);
                 }
@@ -2236,6 +2274,47 @@ impl<T: Real> NurbsCurve3<T> {
 }
 
 impl<T: SpanLocate> NurbsCurve3<T> {
+    /// **The speed's bounds span by span**
+    /// ([`crate::carrier_speed::window_speed`]'s on a spline): over each
+    /// nonempty span the greatest of its pieces'
+    /// [`spline::QuotientPiece::sup_norm`]
+    /// ([`Self::span_speed_upper_bounds`]'s) and the least of their
+    /// [`spline::QuotientPiece::inf_norm`], or the whole curve's floor
+    /// where that is higher. No spans where the whole curve's floor or
+    /// the statement refuses. Memoised on the same terms as
+    /// [`Self::speed_lower_bound`].
+    pub(crate) fn speed_spans(&self) -> Arc<SpeedSpans<T>> {
+        session_memo(&self.memo.speed_spans, || {
+            let whole = (
+                self.speed_lower_bound().get(),
+                self.speed_upper_bound().get(),
+            );
+            let by_span = if whole.0.is_poison() {
+                None
+            } else {
+                self.speed_pieces_by_span(self.is_rational())
+            };
+            let held = self.knots.values();
+            let spans = by_span
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|(i, pieces)| {
+                    let norms =
+                        |norm: fn(&spline::QuotientPiece<T, 3>) -> T| pieces.iter().map(norm);
+                    let inf = norms(spline::QuotientPiece::inf_norm).reduce(Real::min)?;
+                    let sup = norms(spline::QuotientPiece::sup_norm).reduce(Real::max)?;
+                    let inf = if inf.is_poison() {
+                        whole.0
+                    } else {
+                        inf.max(whole.0)
+                    };
+                    Some((held[*i], held[*i + 1], inf, sup))
+                })
+                .collect();
+            Arc::new(SpeedSpans { spans, whole })
+        })
+    }
+
     /// **The curve's rounding scale, held with it**: `read`'s answer,
     /// asked once per curve value outside a symbolic session. The caller
     /// owes a `read` that is a function of this curve alone: the one
@@ -2758,11 +2837,12 @@ mod tests {
         let c = swaying();
         let early = c.clone();
         let _ = (early.speed_lower_bound(), early.accel_upper_bound());
-        let _ = (c.speed_upper_bound(), c.accel_spans());
+        let _ = (c.speed_upper_bound(), c.accel_spans(), c.speed_spans());
         let _ = (c.held_projection(), early.held_scale(|| 2.0));
         for of in [&c, &early] {
             assert!(of.memo.speed.get().is_some(), "the speed's lower bound");
             assert!(of.memo.speed_sup.get().is_some(), "the speed's upper bound");
+            assert!(of.memo.speed_spans.get().is_some(), "the speed's spans");
             assert!(of.memo.accel.get().is_some(), "the acceleration bound");
             assert!(of.memo.accel_spans.get().is_some(), "its spans");
             assert!(of.memo.projection.get().is_some(), "the projection");

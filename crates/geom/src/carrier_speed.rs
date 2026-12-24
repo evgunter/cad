@@ -118,8 +118,11 @@ const DEFECT_ROUNDING: f64 = 1.0 / (1u64 << 46) as f64;
 /// anywhere in the window below, never less above, at `f64` as at
 /// `Interval`, and tight as the window shrinks. On a spiric the sup is
 /// [`crate::spiric_window_rate_bounds`] over the reach, and the inf the
-/// whole period's (its minor radius). On a line or a spline, the whole
-/// carrier's ([`speed_range`]).
+/// whole period's (its minor radius). On a clamped spline they are the
+/// bounds over the knot spans the window meets, so a stretch is not
+/// charged for a slower or a faster one elsewhere: a long rational arc's
+/// speed over its spans can range over many orders. On a line or a closed
+/// spline, the whole carrier's ([`speed_range`]).
 ///
 /// `reach` is the caller's, rounding included: a reader whose `m` is
 /// itself rounded widens it, as [`turn_defect`] does.
@@ -142,7 +145,11 @@ pub fn window_speed<T: SpanLocate>(
             InfSpeed::new(minor),
             SupSpeed::new(crate::spiric_window_rate_bounds((major, minor, offset), m, reach).0),
         ),
-        kind => kind.range(),
+        Kind::Nurbs(n) => {
+            let (inf, sup) = n.speed_spans().over((m - reach, m + reach));
+            (InfSpeed::new(inf), SupSpeed::new(sup))
+        }
+        kind @ (Kind::Line(_) | Kind::Loop(_)) => kind.range(),
     }
 }
 
@@ -272,9 +279,10 @@ pub fn curvature_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
 }
 
 /// A bound on the carrier's curvature over the parameters `[t0, t1]`:
-/// [`curvature_hi`]'s, except on a spline, whose `|C″|` is read over the
-/// run alone ([`crate::NurbsCurve3::accel_upper_bound_over`]) against
-/// [`speed_range`]'s floor, and on a spiric, whose `|C″|` is read over the
+/// [`curvature_hi`]'s, except on a spline, whose `|C″|` and floor are
+/// each read over the run alone
+/// ([`crate::NurbsCurve3::accel_upper_bound_over`], [`speed_between`]),
+/// and on a spiric, whose `|C″|` is read over the
 /// run's window ([`crate::spiric_window_rate_bounds`], never more than the
 /// period's) against its minor radius. A crease costs only the runs not
 /// proved clear of it, so a spline with a crease bounds a finite
@@ -284,7 +292,8 @@ pub fn curvature_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
 pub fn curvature_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> T {
     match Kind::of(carrier) {
         Kind::Nurbs(n) => {
-            n.accel_upper_bound_over(run) / n.speed_lower_bound().get().max(T::zero()).powi(2)
+            let floor = speed_between(carrier, run.0, run.1).0;
+            n.accel_upper_bound_over(run) / floor.get().max(T::zero()).powi(2)
         }
         Kind::Spiric {
             major,

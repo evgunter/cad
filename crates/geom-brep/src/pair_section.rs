@@ -4322,7 +4322,7 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
-        use geom::carrier_speed::{curvature_hi_over, speed_range};
+        use geom::carrier_speed::{curvature_hi_over, speed_between, speed_range};
         let (t, reach) = self.polished(p, witness, band)?;
         use geom_core::SizedPass;
         use geom_core::k_stats::{
@@ -4334,7 +4334,10 @@ impl<T: Decide> CarriedComponent<T> {
         let arc = band.escalate_width().at::<T>();
         // The parameter run the arc spans at most: over the speed's inf,
         // which over-states it, the side a curvature bound over it needs.
-        let w = arc / speed_range(&self.carrier).0.get();
+        // The arc stays inside the run the whole carrier's inf gives it,
+        // so the inf over that run alone bounds it too.
+        let run = arc / speed_range(&self.carrier).0.get();
+        let w = arc / speed_between(&self.carrier, t - run, t + run).0.get();
         // Raised to the least positive normal it is still a bound on the
         // curvature, and its reciprocal a finite radius at every scalar: a
         // straight carrier's `κ = 0` is a radius past any reach, where

@@ -1849,34 +1849,31 @@ Flagged, NOT fixed here (dispositions):
   no longer carries it. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
 
-- **F36** (added by ONECOPY's choose-door unit) `pn_conic_span_weight`
-  — `geom-brep/src/intersect/conic_arc.rs` `halvings_to_settle`: whether
-  a hyperbola's span, halved `k` times, weighs at most
-  `SPAN_WEIGHT_MAX`, the least `k` whose `2^k` equal spans each weigh at most that (`cosh(h/2) =
-  √((cosh h + 1)/2)`). What keeps it off the logged doors is that **no
-  outcome is a reading, only a span count**:
-  - The spans are each read exactly at any count, so a halving more
-    doubles the span count and never costs exactness. The curve the
-    arc builds is the same branch between the same ends either way.
+- **F36** (added by ONECOPY's choose-door unit) `pn_conic_span_ratio`
+  — `geom-brep/src/intersect/conic_arc.rs` `spans_to_settle`: whether
+  the ends of a hyperbola's window stand under `4ⁿ` apart in `s = e^t`,
+  the least `n` of them the arc's span count, which keeps each span's
+  weight at or under `SPAN_WEIGHT_MAX`. What keeps it off the logged
+  doors is that **no outcome is a reading, only a span count**:
+  - The arc is one quadratic at any count, and a knot put into it moves
+    no point of it. The curve the arc builds is the same branch between
+    the same ends either way.
   - So the logged tie was never the driver's only cue: an undecided
-    weight at `Interval` handed it an escalation that the next halving
-    already answered, and no box narrower than the scalar's own reading
-    changes which count is sound.
-  - Measured as F35's was: no weight tied in the `geom-brep`, `topo` or
+    ratio at `Interval` is answered by one span more, and no box
+    narrower than the scalar's own reading changes which count is
+    sound.
+  - Measured as F35's was: no window tied in the `geom-brep`, `topo` or
     `editor-core` suites at either scalar.
-    `intersect::conic_arc::tests::a_span_weighing_the_maximum_or_astride_it_halves_once_more`
-    pins the tie: a weight of exactly the maximum at `f64` and an
-    enclosure astride it each halve once, the float below it settles at
-    none,
-    and none of it reaches the verdict log.
+    `intersect::conic_arc::tests::a_window_at_the_span_ratio_or_astride_it_takes_one_more_span`
+    pins the tie: a ratio of exactly 4 at `f64` and an enclosure astride
+    it each take two spans, the float below it one, and none of it
+    reaches the verdict log.
 
   **Carried as `k_stats::choose(.., "F36")`**, its tie (a decided zero
-  or an undecided weight) halving once more. That includes an exact
-  zero, which the logged door read as settled: the one outcome this
-  move changes, and it doubles the span count, never exactness. Its K
-  samples still reach the sink under `pn_conic_span_weight`; the verdict
-  log no longer carries it. Not a `decide_flagged` site;
-  `LEDGER_FLAGGED_SITES` does not move.
+  or an undecided ratio) taking one span more, never at a cost in
+  exactness. Its K samples still reach the sink under
+  `pn_conic_span_ratio`; the verdict log no longer carries it. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 - **F37** (added by ONECOPY's carrier-standing unit)
   `curve_pair_window_halve` — `geom-brep/src/curve_pair/span.rs`
