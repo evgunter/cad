@@ -22,17 +22,19 @@
 //!    parallel then a meridian (or the mirror) through a corner, aimed
 //!    at a point of the boundary. Each leg is a circle in a plane: a
 //!    parallel's is normal to the axis, a meridian's holds it.
-//! 2. Every edge meets a leg at a root of one across the other's plane
-//!    ([`region::meetings`], through the plane door): every circle edge
+//! 2. Every edge meets a leg at a root of one across a surface through the
+//!    other ([`region::meetings`]): every circle edge
 //!    across a meridian leg's plane, which is normal to the torus
 //!    everywhere (a parallel by the top or bottom circle among them, whose
 //!    own plane is tangent to the tube there); a parallel leg across every
-//!    edge's plane, since its own is tangent to the torus by its top and
-//!    bottom circles; an oval's plane, which has no closed form
-//!    across a leg's, by every leg; and a spline across every leg's
-//!    plane, by the door's spline reader ([`region::meetings`]). A
-//!    plane meets the torus in two curves, so each root is then asked
-//!    which one it lies on: a leg's through the chart's channels (its
+//!    circle's or oval's plane, since its own is tangent to the torus by
+//!    its top and bottom circles; an oval's plane, which has no closed form
+//!    across a leg's, by every leg; and a spline across a meridian leg's
+//!    plane, and along a parallel leg across the sphere square to the torus
+//!    there, or by an equator, where that sphere grows without bound, the
+//!    leg's own plane, by the door's spline reader.
+//!    Each meets the torus in more than one curve, so each root is then
+//!    asked which one it lies on: a leg's through the chart's channels (its
 //!    half-plane, its tube side), an edge's against its mirror or its
 //!    oval's side. A root within the band of an edge's end reads no side
 //!    there. The legs start at `p`'s foot ([`region::QueryFoot`]).
@@ -101,8 +103,10 @@
 //! - `TorusRegionRead::Order`: two crossings' places along the path.
 //! - `TorusRegionRead::Cross`: the sine between the leg and the edge's
 //!   face side at the closest crossing, at the tube's radius.
-//! - `TorusRegionRead::Component`: which of a plane's two curves a root
-//!   lies on, and an edge's offset from a leg's plane it is parallel to.
+//! - `TorusRegionRead::Component`: which of the two curves that a plane,
+//!   or the sphere square to the torus along a parallel leg, cuts from the
+//!   torus a root lies on, and an edge's offset from a leg's plane it is
+//!   parallel to.
 //! - `geom_brep::OnSurfaceRead::LegClear`: how far a leg's nearer extreme
 //!   stands from an edge's plane past what the edge stands off the
 //!   torus. `geom_brep::OnSurfaceRead::EndClear`: a crossing's distance from
@@ -113,8 +117,8 @@
 //! - `bool_torus_region_arc_*`, `bool_torus_region_spiric_*` and
 //!   `bool_torus_region_spline_{end,clear,on,leaf}`: the boundary
 //!   readings' rows.
-//! - Where a spline edge crosses a leg's plane, and where its ends lie
-//!   against it, is the ring composite's (`spline_composite_*`,
+//! - Where a spline edge crosses what it is read across along a leg, and
+//!   where its ends lie against it, is the ring composite's (`spline_composite_*`,
 //!   [`region::meetings`]).
 //!
 //! # Which bound makes each verdict sound
@@ -122,8 +126,8 @@
 //! A verdict is read only off a path whose every decision is definite;
 //! every `Zero` below abandons the path and is never read as an answer,
 //! and so does an edge on a leg's own circle. Where a leg meets an edge
-//! is the plane door's root, sound under its own rows, on the curve the
-//! component reads.
+//! is the crossing reading's root, sound under its own rows, on the curve
+//! the component reads.
 //!
 //! - **an edge off the torus**: a leg read across an edge's plane crosses
 //!   the torus's section by it, as far from the edge as the edge stands
@@ -131,7 +135,13 @@
 //!   both, and is read against the leg's start, its corner, the edge's
 //!   ends and the other crossings, so a point between the section and the
 //!   edge is on no path that decides
-//!   ([`geom_brep::curve_pair::on_surface::OnSurface::meet`]).
+//!   ([`geom_brep::curve_pair::on_surface::OnSurface::meet`]). An edge read
+//!   across a surface that holds the torus's normals along the leg (a
+//!   meridian's plane, the sphere square to the torus along a parallel) is
+//!   crossed where its foot crosses the leg, however far off it stands. By
+//!   an equator the parallel's own plane holds them within one in 8, and
+//!   the root's reach holds what it leaves
+//!   ([`geom_brep::curve_pair::on_surface::Square::reach`]).
 //! - **at, corner, order**: positions on circles, each an angle times the
 //!   leg's radius — arc length, the metre a root's slack is bounded in.
 //! - **cross**: a sine times the tube's radius, the displacement the
@@ -155,7 +165,7 @@ use crate::containment::ConicRows;
 use crate::entity::FaceKey;
 use crate::pieced_arc::ArcRows;
 use crate::region::{
-    self, End, Fault, Legs, Paths, QueryFoot, Region, RegionEdge, RegionRefusal, Round,
+    self, End, Fault, LegFamily, Legs, Paths, QueryFoot, Region, RegionEdge, RegionRefusal, Round,
     circle_edge_hit, pieced_edge_hit, spline_edge_hit,
 };
 use crate::solid_contain::PointInSolidError;
@@ -244,9 +254,8 @@ type Leg<T> = region::Leg<T, Round<T>>;
 /// a curve on it, unchecked: every such edge of a torus face is one at
 /// rest (tier 3 places each edge on both its faces' carriers (at a dual,
 /// [`crate::OverBase`]'s "A tier-3 premise at a dual")). A spline is read on
-/// its certified carrier, and crossed with a leg's plane by the curve ×
-/// face table's ring composite at the region's scalar
-/// ([`region::meetings`]).
+/// its certified carrier, and crossed by the curve × face table's ring
+/// composite at the region's scalar ([`region::meetings`]).
 ///
 /// Null scaffolding, a zero-length copy of a vertex (its two ends on one
 /// point), bounds nothing and is left out; an uncertified edge between
@@ -454,19 +463,18 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
     fn single(
         &self,
         p: QueryFoot<T>,
-        parallel: bool,
+        family: LegFamily,
         forward: bool,
         _: Band,
     ) -> Result<Leg<T>, Fault> {
-        if parallel {
-            self.parallel(p, forward)
-        } else {
-            self.meridian(p, forward)
+        match family {
+            LegFamily::Parallels => self.parallel(p, forward),
+            LegFamily::Crossing => self.meridian(p, forward),
         }
     }
 
     /// A first leg from `p` to the corner at `target`'s major angle
-    /// (`parallel_first`) or minor angle, then the other family's leg
+    /// (`first` the parallels) or minor angle, then the other family's leg
     /// through the corner. On a sheet a first meridian that reaches its
     /// apex before the corner leaves the sheet, and a corner on the axis
     /// has no parallel: either sets the path aside.
@@ -474,7 +482,7 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
         &self,
         p: QueryFoot<T>,
         target: Point3<T>,
-        parallel_first: bool,
+        first: LegFamily,
         first_forward: bool,
         then_forward: bool,
         band: Band,
@@ -482,26 +490,25 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
         let surface = self.charted.surface();
         let target = QueryFoot::read(surface, target, band);
         let ((up, vp), (ut, vt)) = ((p.uv().x, p.uv().y), (target.uv().x, target.uv().y));
-        let (first, corner) = if parallel_first {
-            (
+        let (leg, corner) = match first {
+            LegFamily::Parallels => (
                 self.parallel(p, first_forward)?,
                 QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp)),
-            )
-        } else {
-            (
+            ),
+            LegFamily::Crossing => (
                 self.meridian(p, first_forward)?,
                 QueryFoot::of_chart(surface, geom_core::Point2::new(up, vt)),
-            )
+            ),
         };
         let end = End {
-            place: first.course.arc(corner.at()),
+            place: leg.course.arc(corner.at()),
             row: TorusRegionRead::Corner.key(),
             open: false,
         };
-        if let Some(apex) = first.end {
+        if let Some(apex) = leg.end {
             on_the_sheet(apex.place - end.place, apex.row, band)?;
         }
-        if self.apex.is_some() && !parallel_first {
+        if self.apex.is_some() && first == LegFamily::Crossing {
             let (x, y, _) = self.frame().local(corner.at());
             on_the_sheet(
                 (x.powi(2) + y.powi(2)).sqrt(),
@@ -509,14 +516,11 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
                 band,
             )?;
         }
-        let then = move || {
-            if parallel_first {
-                self.meridian(corner, then_forward)
-            } else {
-                self.parallel(corner, then_forward)
-            }
+        let then = move || match first {
+            LegFamily::Parallels => self.meridian(corner, then_forward),
+            LegFamily::Crossing => self.parallel(corner, then_forward),
         };
-        Ok((first.course, end, then))
+        Ok((leg.course, end, then))
     }
 }
 
@@ -572,6 +576,11 @@ impl<T: geom::StoresFoot> Legs<T> for TorusFaceRegion<T> {
 #[allow(clippy::unwrap_used, clippy::panic)]
 #[path = "leg_over_edge_rows.rs"]
 mod leg_over_edge_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+#[path = "crest_leg_rows.rs"]
+mod crest_leg_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
@@ -785,7 +794,12 @@ mod tests {
         let apex = lemon.apex();
         for u in [0.3, 2.0, 4.5] {
             let leg = cap
-                .single(foot(&cap, lemon.at(u, 0.6)), false, true, band)
+                .single(
+                    foot(&cap, lemon.at(u, 0.6)),
+                    LegFamily::Crossing,
+                    true,
+                    band,
+                )
                 .unwrap();
             assert!(
                 region::read_leg(&cap, &leg, band).is_err(),
@@ -1484,7 +1498,7 @@ mod tests {
                 &region,
                 foot(&region, at(0.0, 1.4)),
                 region::Path::Single {
-                    parallel: false,
+                    family: LegFamily::Crossing,
                     forward: false
                 },
                 b
@@ -1738,8 +1752,8 @@ mod tests {
     /// lattice over the whole chart and a 4 × 3 one over the patch, none
     /// within 0.05 rad of an edge's circle, answers definitely, and as its
     /// chart coordinates say. The meridian legs cross the parallels and
-    /// the parallel legs the meridians, each a spline across a leg's
-    /// plane, so both families read a spline. A point on a spline edge, or
+    /// the parallel legs the meridians, so both families read a spline. A
+    /// point on a spline edge, or
     /// half the band's zero off it, at 60 stations along each edge, is on
     /// the boundary: the pre-pass reads the spline piece by piece.
     #[test]
