@@ -7566,9 +7566,10 @@ fn vacuous(
 /// a cell's far edges are ([`Local::of`]), or it lies on a coordinate line
 /// decided off the rectangle by more than the touch ([`off_the_touch`], on
 /// either hand), or stops short of it along that line by as much, or it is
-/// on the touched line with the face on the same side. An edge on no
-/// coordinate line, one the face uses twice, one not placed and one not
-/// decided leaves the cell unread, as it is without this. The widened
+/// on the touched line with the face on the same side. An edge the face uses
+/// twice, a wrap seam up to the apex, is asked so at each use, and is never
+/// the touched line. An edge on no coordinate line, one not placed and one
+/// not decided leaves the cell unread, as it is without this. The widened
 /// rectangle is then wholly in the face or wholly out, as a cell is, and is
 /// out beside the touched line along an edge that covers its whole side. The
 /// cell is part of it. It stops at the line, so it drops no strip of the
@@ -7629,51 +7630,53 @@ fn lines_beside(
 ) -> Option<Vec<(Side, Interval, usize)>> {
     let b = piece.boundary;
     let ball = chart_ball(piece.surface, rect.0, rect.1);
+    let clear = |axis: Axis, r: Interval| {
+        [true, false]
+            .into_iter()
+            .any(|low| off_the_touch((Side::of(axis, low), r), rect))
+    };
     let mut on = Vec::new();
     for ei in Local::of(b, ball, band).edges {
         let e = b.edges.get(ei)?;
         if e.arc.is_none() {
             continue;
         }
-        let [u] = e.uses.as_slice() else {
-            return None;
-        };
-        let iso = u.iso?;
-        let span = iso.held.of(rect);
-        let (sigma, line) =
-            placed_line(piece.surface, u, iso, b.orientation(), sheet, span).ok()?;
-        let clear = |axis: Axis, r: Interval| {
-            [true, false]
-                .into_iter()
-                .any(|low| off_the_touch((Side::of(axis, low), r), rect))
-        };
-        if clear(iso.held, line) {
-            continue;
-        }
-        let faces = Side::of(iso.held, sigma > 0.0);
-        let (at, out) = if side.low() {
-            (span.1, 1.0)
-        } else {
-            (span.0, -1.0)
-        };
-        if faces == side && within_touch(line, at, out, (few_ulps(at), few_ulps(at))) {
-            on.push((side, line, ei));
-            continue;
-        }
-        // It meets the rectangle's span, so its edge must stop short.
-        let along = iso.held.other();
-        let near = {
-            let (lo, hi) = along.of(rect);
-            geom::mid_param(lo, hi)
-        };
-        let short = !iso.full
-            && edge_ranges(b, &[ei], iso.held)?.into_iter().all(|r| {
-                r.is_certified()
-                    && turned_copies(r, near, periodic(piece.surface, along))
-                        .all(|r| clear(along, r))
-            });
-        if !short {
-            return None;
+        for u in &e.uses {
+            let iso = u.iso?;
+            let span = iso.held.of(rect);
+            let (sigma, line) =
+                placed_line(piece.surface, u, iso, b.orientation(), sheet, span).ok()?;
+            if clear(iso.held, line) {
+                continue;
+            }
+            let faces = Side::of(iso.held, sigma > 0.0);
+            let (at, out) = if side.low() {
+                (span.1, 1.0)
+            } else {
+                (span.0, -1.0)
+            };
+            if !seam(e)
+                && faces == side
+                && within_touch(line, at, out, (few_ulps(at), few_ulps(at)))
+            {
+                on.push((side, line, ei));
+                continue;
+            }
+            // It meets the rectangle's span, so its edge must stop short.
+            let along = iso.held.other();
+            let near = {
+                let (lo, hi) = along.of(rect);
+                geom::mid_param(lo, hi)
+            };
+            let short = !iso.full
+                && edge_ranges(b, &[ei], iso.held)?.into_iter().all(|r| {
+                    r.is_certified()
+                        && turned_copies(r, near, periodic(piece.surface, along))
+                            .all(|r| clear(along, r))
+                });
+            if !short {
+                return None;
+            }
         }
     }
     Some(on)
@@ -71889,6 +71892,15 @@ mod focal_rows {
         let mut back = seam.edges[6].uses[0].clone();
         back.plus = !back.plus;
         seam.edges[6].uses.push(back);
+        // A wrap seam up to the apex half a turn round, as a wall has it.
+        let mut wrapped = open.clone();
+        for (r, u) in wrapped.edges[3..].iter_mut().zip([2.0, 0.0, -2.0]) {
+            if u != 0.0 {
+                let mut back = r.uses[0].clone();
+                back.plus = !back.plus;
+                r.uses.push(back);
+            }
+        }
         let (mid, up) = ((-0.6, -0.5), (0.0, 0.1));
         for turn in [0.0, TURN, -TURN] {
             for (b, u, v, empty, what) in [
@@ -71897,6 +71909,7 @@ mod focal_rows {
                 (&open, (-0.9, 0.9), up, true, "most of the notch"),
                 (&open, (-0.1, 0.1), (0.0, 1e-7), true, "small"),
                 (&one, mid, up, true, "one ruling covers it"),
+                (&wrapped, mid, up, true, "with seams clear of it"),
                 (&open, mid, (0.4, 0.5), false, "clear of the apex"),
                 (&open, (-1.4, -1.3), up, false, "the face's own"),
                 (&none, mid, up, false, "both rulings end short"),
