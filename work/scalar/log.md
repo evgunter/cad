@@ -2463,3 +2463,13 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Checked** on the merged head: `geom-brep`'s fast set, the image rows and the two `rest_rows` rows at three ε, gates, clippy, doc gate. Main has moved since the head's last merge (`cc5e9e85325`) and nothing of it touches these bounds.
 - The review was a single one, so no row is recorded. It did not raise what the author found; the defect never reached main, so it is no later escape.
 - Unit 4's lane is told. Units 5 to 8 follow.
+
+## 2026-12-24 14:05Z: PR 10435 merged, which way a planar loop turns; units 3 and 4 start
+
+- **PR 10435** is on main as `da6668763a8` (14:04Z), unit 2 of `a-mean-width-or-thickness-is-not-a-distance-margin`: a planar loop's turn is read wherever no movement of its points by less than ε could reverse it, off its area or a point that stands clear of every edge, and elsewhere the reading refuses and says why. Its record is the PR's last commit.
+- **Checked:** `topo`'s fast set (6,241) on the last head but one; that head compiles whole. `sweep`, `editor-core` and the dependents run on the merged main since 14:05Z. A red there is ours first.
+- **Dispatched at 14:05Z, side by side:**
+  - unit 3, the copies of the sum go: the split's section and the sweep's contact cap. Brief `the-sections-area-is-the-readers.md`. Letter M, single review: a sum goes for a reader that is on main already, and what is owed is that nothing leaned on its refusals.
+  - unit 3, check 6 refuses a turn that it cannot read. Brief `check-6-refuses-a-turn-it-cannot-read.md`. Letter M, single review, full: every finished body goes through that arm. It lists the bodies that would newly refuse before it builds.
+  - unit 4, the cylinder's chart. Brief `a-cylinder-loops-turn-is-read-unrolled.md`. **Letter H, dual**, no draw yet: a turn read the wrong way builds a face inside out.
+- **The row's order says "the cylinder's and the cone's"**: a cone's island winds without a chart (`path_island_winding`), so there is no cone's half. The spline face's reader (`chart_side`) follows the cylinder's.
