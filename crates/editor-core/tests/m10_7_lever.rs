@@ -391,7 +391,7 @@ fn an_undecided_parallelism_keeps_the_measure_doors_sentence() {
     };
     assert_eq!(
         source.predicate,
-        Some(geom_brep::PoseRead::PlanesParallel.key())
+        Some(geom_brep::PoseRead::PlanesParallel.erased())
     );
     let shown = kind.to_string();
     assert_eq!(

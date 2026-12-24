@@ -2,10 +2,11 @@
 id: an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root
 kind: issue
 title: An edge–face record where a rim ends a glued line touch is confirmed by root-finding the rim's double root, which escalates at tier 3′
-status: open
+status: dispatched
 opened: 2026-11-30
-priority: P2
+priority: P1
 cost: M
+branch: reachhold/line-touch-end-confirm
 ---
 
 
@@ -47,3 +48,10 @@ decision along a line from that decision (the edge meets the line at
 the record's point), as the boolean's crossing layer now places it
 (`boolean/reduce.rs` `touch_on_glued_locus`), and drop the pin's
 admission of the escalation.
+
+- 2026-12-24 — claimed from CENSUSREAD by REACHHOLD, P1 from P2, and
+  dispatched. The boolean's own door asks this confirm of the records it
+  writes, so a right union refuses on it (`Census(Touch)`): a rod on part of
+  a puck does today, and PR 10293 records the inner touch of more such
+  poses. Tier single, FULL, since a confirm that accepts a wrong record is
+  silent.

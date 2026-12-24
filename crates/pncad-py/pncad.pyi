@@ -180,8 +180,8 @@ class EditError(PncadError):
     already knows, and `inner_variant` is that fault's word
     (`mate_kinds_differ`, `mate_overconstrained`, …). The other is a
     program that is no path's: `inner_variant` is `not_a_path`, and
-    `path_fault` says why (`loop_count`, `complete_loop`, `closes`,
-    `lattice`, `drawn_on`, `block`).
+    `path_fault` says why (`loop_count`, `complete_loop`, `drawn_on`,
+    `block`).
     """
 
     variant: str
@@ -1202,7 +1202,9 @@ class RangeRefusal(PncadError):
     Decided before any geometry runs: the seed does not bracket the
     field's current value (`seed_not_a_bracket`, the offsets asked for
     as `lo` and `hi`, in the kernel's units); the document declares no
-    such continuous parameter (`not_a_continuous_param`, `param`); it
+    such continuous parameter (`not_a_continuous_param`, `param`), or
+    defines it by a formula, so it has no interval of its own
+    (`param_is_defined`, `param`); it
     has no such node (`unknown_node`, `node`), or the node carries no
     such slot (`unknown_slot`, `node` and `slot`); the slot holds a
     count, which has no interval (`count_slot`); or the slot reads a
@@ -1921,8 +1923,10 @@ _ChainTarget: TypeAlias = TraceTarget | StartToken | tuple[_LengthArg, _LengthAr
 
 class Chain:
     """A chain written step by step: start it with `Chain.at`; each
-    method answers the chain with one more step. The document checks it
-    at `evaluate`."""
+    method answers the chain with one more step. The document holds the
+    steps as they are written, and checks them at `evaluate`: a step
+    that cannot follow the one before it refuses there, and a chain
+    that has not closed yet is unfinished (`Evaluation.unfinished`)."""
 
     @staticmethod
     def at(x: _LengthArg, y: _LengthArg) -> Chain:
@@ -4219,8 +4223,8 @@ class DocEdit:
         keep: list[dict[AuthoredStep, StepId]],
     ) -> DocEdit:
         """Replace a live profile's PROGRAM whole — its loops, their
-        verbs, order and count, arc modes and targets — validated
-        once, as one edit. The plane is not carried and does not move.
+        verbs, order and count, arc modes and targets — as one
+        edit. The plane is not carried and does not move.
 
         `outline` is the description `Node.profile` takes — one closed
         loop, or `[outer, hole, hole]` — read through the same door.
@@ -4252,10 +4256,12 @@ class DocEdit:
         door's word for the same family),
         `set_program_on_non_profile`, and then everything an insert
         refuses of a profile: `slot_unknown_var_name` and its
-        siblings over every argument, `profile_program_refused` for a
-        step order the lattice refuses (a program that does not close).
-        A program whose values do not replay or validate is admitted and
-        refused when it evaluates."""
+        siblings over every argument, `profile_program_refused` for a program
+        that is no path's on a path node, a `circle_split` of fewer than
+        two arcs, and a trace the profile does not hold. The order of a
+        chain's steps is not judged here: a program that does not
+        follow, close, replay or validate is held, and refuses at
+        `evaluate`."""
 
     @staticmethod
     def rebind(from_name: str, to_name: str, body: Var | None = None) -> DocEdit:
@@ -6601,6 +6607,15 @@ class Evaluation:
         `run_checks` does."""
 
     def succeeded(self, node: NodeId) -> bool: ...
+    def unfinished(self, node: NodeId) -> bool:
+        """Whether `node` is an outline that is only unfinished and that
+        nothing reads: a profile or a path whose steps all follow one
+        another, can each be drawn, and have not made a loop, or a path,
+        yet. It has no value (`value` raises, and `succeeded` answers
+        `False`). Whether its sides cross is asked once it closes. A
+        profile with no loops is one as well,
+        though it has a value, the empty region. Once a node reads it,
+        it answers `False`, and the reader refuses."""
     def order(self) -> list[NodeId]:
         """The evaluation order: every node the evaluation ran or would
         run, the world (`Doc.world`) among them."""
@@ -6608,6 +6623,10 @@ class Evaluation:
         """Every edge name of `node`'s output, as of THIS evaluation —
         the strings `Node.fillet` selects with. A MATERIALIZER: store
         what it answers, because a recipe holds no live selection.
+
+        A node with no value (one that failed, say) answers an empty
+        list and raises nothing, as every materializer does. `value`
+        raises that node's refusal.
 
         Each string is an OPAQUE identifier. Its internal structure is
         not API — it may change without notice — so the supported
@@ -6617,9 +6636,18 @@ class Evaluation:
         alphabet.
         """
 
-    def all_faces(self, node: NodeId | Var) -> list[str]: ...
-    def all_vertices(self, node: NodeId | Var) -> list[str]: ...
-    def all_bodies(self, node: NodeId | Var) -> list[str]: ...
+    def all_faces(self, node: NodeId | Var) -> list[str]:
+        """Every face name of `node`'s output, on `all_edges`' contract:
+        empty, and nothing raised, for a node with no value."""
+
+    def all_vertices(self, node: NodeId | Var) -> list[str]:
+        """Every vertex name of `node`'s output, on `all_edges`'
+        contract: empty, and nothing raised, for a node with no value."""
+
+    def all_bodies(self, node: NodeId | Var) -> list[str]:
+        """Every body name `node`'s evaluation carries, on `all_edges`'
+        contract: empty, and nothing raised, for a node with no value."""
+
     def select(self, node: NodeId | Var | IndexedRead, selector: Selector) -> list[str]:
         """Every name of `node`'s output matching `selector`'s
         role-path shape, as of THIS evaluation — a materializer with

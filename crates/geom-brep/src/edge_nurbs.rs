@@ -243,7 +243,8 @@ pub enum PlaneNurbsRefusal {
     /// else: the declared carrier may join two arcs of the intersection,
     /// or overrun its arc's end.
     TubeNotOneArc {
-        /// How many rungs were graphs but not proved one arc.
+        /// How many rungs were read whole, as graphs, and not proved one
+        /// arc; one passed by is not counted ([`SsiError::TubeNotOneArc`]).
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -849,10 +850,10 @@ impl core::fmt::Display for PlaneNurbsRefusal {
                 "the image stated for an arc rim on its spline wall did not certify: {}",
                 exact_arc_rim_words(*iso)
             ),
-            Self::TubeNotOneArc { rungs, cause } => write!(
+            Self::TubeNotOneArc { cause, .. } => write!(
                 f,
-                "the tube was not proved to hold one arc spanning the carrier at {rungs} rungs; \
-                 at the narrowest, {cause}"
+                "the tube was not proved to hold one arc spanning the carrier at any rung; at the \
+                 narrowest, {cause}"
             ),
             Self::ReportedTransversalityPoisoned(cause) => write!(
                 f,
@@ -3216,7 +3217,8 @@ pub enum AnalyticRung3Refusal {
     /// The tube was a graph at some rung, but at none was its chain
     /// proved to hold one arc spanning the carrier and nothing else.
     TubeNotOneArc {
-        /// How many rungs were graphs but not proved one arc.
+        /// How many rungs were read whole, as graphs, and not proved one
+        /// arc; one passed by is not counted ([`SsiError::TubeNotOneArc`]).
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -3483,10 +3485,10 @@ impl core::fmt::Display for AnalyticRung3Refusal {
                 verdict.margin(),
                 crate::ssi::certify::HalvedUntil(*stop)
             ),
-            Self::TubeNotOneArc { rungs, cause } => write!(
+            Self::TubeNotOneArc { cause, .. } => write!(
                 f,
-                "the tube was not proved to hold one arc spanning the carrier at {rungs} rungs; \
-                 at the narrowest, {cause}"
+                "the tube was not proved to hold one arc spanning the carrier at any rung; at the \
+                 narrowest, {cause}"
             ),
             Self::Unsupported { what } => {
                 write!(f, "outside the analytic rung-3 certificate: {what}")

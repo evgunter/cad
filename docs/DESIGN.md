@@ -1297,9 +1297,7 @@ at every binding it runs (each member, each analysis sample, the
 nominal). Evaluation reports either as that node's typed error. So the
 edit door and the load door admit the same documents, a value edit owes
 either door nothing, and no edit is refused for a fault it did not
-write. *Not yet*: both doors still refuse a chain of steps for their
-order, one that has not closed among them
-(`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
+write.
 
 **The recipe keeps the form that was written.** `[recipe.forms]` Where
 people state the same thing in more than one natural way, the recipe may

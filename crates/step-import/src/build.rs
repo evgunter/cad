@@ -246,7 +246,7 @@ enum Running {
         len: f64,
     },
     /// The carrier is the iso run back, reflected through 0
-    /// (`geom_brep::reversed_column`): `−t`, exactly.
+    /// (`geom::NurbsCurve3::reversed`): `−t`, exactly.
     Mirror,
 }
 
@@ -1451,10 +1451,7 @@ fn running_with(
     let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
     match decide(Reading::BuiltSense, Margin::of(cosine), file.band()) {
         Ok(Sign::Positive) => Ok(built),
-        Ok(Sign::Negative) => built.reversed().ok_or(StepImportError::Topology {
-            id,
-            what: "internal: a built carrier that does not reverse",
-        }),
+        Ok(Sign::Negative) => Ok(built.reversed()),
         Ok(Sign::Zero) | Err(_) => {
             Err(file.refused(id, file.ambiguous(Reading::BuiltSense, cosine)))
         }
@@ -1853,7 +1850,7 @@ fn runs_along(iso: &geom::NurbsCurve3<f64>, spec: &EdgeSpec, file: FileBand) -> 
 
 /// **A wall's boundary column or row as the edge's carrier**, on the
 /// column's own parameter where the edge runs with it, or on the column
-/// run back (`geom_brep::reversed_column`), whose parameter `t` is the
+/// run back (`geom::NurbsCurve3::reversed`), whose parameter `t` is the
 /// wall's running coordinate `−t` ([`Running::Mirror`]), where the edge
 /// runs against it. The one home of that choice for every rung that
 /// carries an edge on a column (the iso rung, a cap's rim). `None` where
@@ -1866,7 +1863,7 @@ fn column_carrier(
     if runs_along(&iso, spec, file) {
         return Some((iso, Running::Own));
     }
-    let back = geom_brep::reversed_column(&iso);
+    let back = iso.reversed();
     runs_along(&back, spec, file).then_some((back, Running::Mirror))
 }
 
