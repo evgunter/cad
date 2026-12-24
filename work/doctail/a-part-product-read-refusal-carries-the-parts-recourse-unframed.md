@@ -4,6 +4,8 @@ kind: issue
 title: A part whose product read refuses is said in the host with the part's own recourse, not 'open the part and …'
 status: open
 opened: 2026-12-14
+priority: P4
+cost: M
 ---
 
 

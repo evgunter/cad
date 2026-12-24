@@ -5,6 +5,7 @@ title: The fit's enclosure solve reaches only narrow parameters: plain interval 
 status: open
 opened: 2026-10-19
 priority: P2
+cost: H
 ---
 
 

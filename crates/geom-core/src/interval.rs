@@ -139,7 +139,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use interval_transcendentals::{DInterval, Decoration};
 
 use crate::dual::{Kink, KinkJacobian, Scale};
-use crate::predicate::{Band, Decide, Decided, Indeterminate, MarginDiag, Sign};
+use crate::predicate::{Against, Decide, Decided, Indeterminate, MarginDiag, Sign};
 use crate::real::{Bounds, CertifiedBounds, Real};
 use crate::tolerance::Tol;
 
@@ -600,6 +600,10 @@ impl Real for Interval {
     /// geometry's exact value at that point.
     fn from_place(x: f64) -> Self {
         Self(DInterval::point(x))
+    }
+
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        Self(DInterval::point(b.get()))
     }
 
     /// The enclosure's ends; an empty or ill-formed one does not read.
@@ -1534,7 +1538,7 @@ impl crate::spline::SpanLocate for Interval {
 }
 
 /// Certified sign classification of an enclosure `[lo, hi]` against a
-/// [`Band`] — the interval instantiation of the single door from numbers
+/// [`Band`](crate::Band) — the interval instantiation of the single door from numbers
 /// to decisions.
 ///
 /// **Poison first**: a decoration below [`Decoration::Def`] refuses to
@@ -1554,6 +1558,8 @@ impl crate::spline::SpanLocate for Interval {
 ///   [`Sign::Zero`];
 /// - `lo ≥ escalate` — every enclosed value has full clearance —
 ///   [`Sign::Positive`]; mirrored for [`Sign::Negative`];
+/// - of what is left, against a claim's band ([`Against`]),
+///   `lo ≥ −zero` — no enclosed value is past the bound — [`Sign::Zero`];
 /// - anything else is [`Indeterminate`] with
 ///   [`MarginKind::Enclosure`](crate::MarginKind::Enclosure) carrying the exact bounds.
 ///
@@ -1565,13 +1571,19 @@ impl crate::spline::SpanLocate for Interval {
 /// reading in `crate::predicate`'s module docs), so certifying the point
 /// changes nothing.
 ///
-/// **Driver termination rule.** The second consequence generalizes: an
-/// [`MarginKind::Enclosure`](crate::MarginKind::Enclosure) lying **wholly inside one open sliver band**
-/// `(zero, escalate)` — or its mirror `(-escalate, -zero)` — is
-/// **terminal**. No subdivision refines it: the band is semantically
-/// indeterminate at *any* width, down to a point, so the driver escalates
-/// it as a genuine D4 ¶3 sliver, never retries it as a resolution
-/// failure. [`MarginKind::Invalid`](crate::MarginKind::Invalid) outcomes split for the driver too: a
+/// **Driver termination rule.** The second consequence generalizes: a
+/// refusal is **terminal** where no smaller box could decide it, and the
+/// driver then escalates it as a genuine D4 ¶3 sliver, never retries it as
+/// a resolution failure. A plain reading's
+/// [`MarginKind::Enclosure`](crate::MarginKind::Enclosure) lying **wholly
+/// inside one open sliver band** `(zero, escalate)`, or its mirror
+/// `(-escalate, -zero)`, is one: a smaller box's lies inside it, and the
+/// band is semantically indeterminate at *any* width, down to a point.
+/// That is what this impl classifies. A margin less a bound can still
+/// leave the band as the bound shrinks, so its decision asks more
+/// ([`Indeterminate::terminal_sliver`],
+/// [no smaller bound decides it](crate::Allowance::no_smaller_bound_decides)).
+/// [`MarginKind::Invalid`](crate::MarginKind::Invalid) outcomes split for the driver too: a
 /// domain-clamp `Invalid` (`Trv` from partial clamping) may cure under
 /// subdivision — the violating sub-box shrinks away — while a NaI
 /// `Invalid` never cures.
@@ -1581,7 +1593,9 @@ impl Decide for Interval {
         self.certified_bracket().map(crate::Ends::pair)
     }
 
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        let against = against.into();
+        let band = against.band();
         if !self.is_certified() {
             return Err(Indeterminate {
                 margin: MarginDiag::INVALID,
@@ -1598,9 +1612,11 @@ impl Decide for Interval {
             Sign::Positive
         } else if hi <= -band.escalate() {
             Sign::Negative
+        } else if against.holds_from(lo) {
+            Sign::Zero
         } else {
             // The curability verdict: wholly inside one open sliver
-            // band, no subdivision decides it.
+            // band, no subdivision decides a plain reading.
             let (zero, escalate) = (band.zero(), band.escalate());
             let terminal_sliver = (zero < lo && hi < escalate) || (-escalate < lo && hi < -zero);
             return Err(Indeterminate {
@@ -1921,6 +1937,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::predicate::Band;
     use crate::real::powi_by_squaring;
 
     // Global-state discipline (see `crate::tolerance`'s test module): all
