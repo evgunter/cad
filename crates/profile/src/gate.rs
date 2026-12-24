@@ -120,7 +120,7 @@ gates! {
     /// How far a table ellipse arc's vertices lie off its carrier ellipse, the farther of the two.
     EllipseEndsOnCarrier => Sized(COINCIDENCE_RECOURSE), "whether an ellipse arc's vertices lie on its carrier ellipse";
     /// That distance, nothing read from below and something from above.
-    EllipseEndsStraddle => Sized(COINCIDENCE_RECOURSE), "whether an ellipse arc's vertices lie on its carrier ellipse";
+    EllipseEndsStraddle => Lever(COINCIDENCE_RECOURSE), "whether an ellipse arc's vertices lie on its carrier ellipse";
     /// How far a table ellipse arc's vertex, carried through its sweep, lands from the other.
     EllipseLanding => Sized(COINCIDENCE_RECOURSE), "whether an ellipse arc's sweep carries one vertex onto the other";
     /// A table ellipse arc's two semi-axes told apart by their difference.
