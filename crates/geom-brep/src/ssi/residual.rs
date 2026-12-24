@@ -26,7 +26,7 @@
 //!   only where `R > r`, which [`ImplicitForm::of`] decides of the operand
 //!   before anything reads it. On the cone it is `ρ cos α + |z| sin α`,
 //!   zero at the apex alone, so the ceiling there is the lesser of that
-//!   quotient and `√|f|` ([`Meters::apex_root`]).
+//!   quotient and `√|f|` ([`Meters::certified`]).
 //!
 //! **The cone's zero set is the double cone**, both nappes through the
 //! apex, as every section of carriers reads it (C5). Its form is a

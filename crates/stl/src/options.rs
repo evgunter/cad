@@ -150,8 +150,8 @@ impl SolidName {
         // above 0x7F are DEL and everything non-ASCII, which no STL
         // reader agrees on the encoding of.
         //
-        // This band equals Part 21's basic alphabet, which the two
-        // STEP crates spell for themselves, and the equality is a
+        // This band equals Part 21's basic alphabet, which the STEP
+        // writer spells for itself, and the equality is a
         // COINCIDENCE of two independent rules — this one is what an
         // ASCII-STL line can carry, that one is what a STEP exchange
         // file can carry. They are deliberately not shared: one
