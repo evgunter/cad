@@ -40,3 +40,7 @@ Two helpers named `asked` now exist, one here in `k_stats` and one private in th
 ## 2026-12-24 11:54 UTC — one-sided's review: two lost readings
 
 NOT-MERGEABLE-AS-IS, two MAJORs, both demonstrated and both taken. (1) A walk that spends its budget on undecided pieces leaves none of them, and one box records as its witness does while a member answers otherwise. (2) A ray that stops at a mark leaves only the last cluster's missing orders. The class is a budget exit that drops what it halved on: the lane sweeps the files it touched, and the fix is asked for in `bisect`, so that an exit cannot drop it. The door is renamed, since `geom_core::sym` has an `aside` already. I read the fix pass myself. On-demand sums clusters too, and is told.
+
+## 2026-12-24 12:00 UTC — the pose router's review: approve with fixes
+
+No MAJOR, all findings taken. The one of substance: "does the pair run level" stays open over a box whose members all answer no, because the reading asks whether the enclosure lies in the gap and not whether it reaches the zero edge. The class is a one-sided question written with a two-sided test; `curve_pair.rs` and `pose.rs` each have a hand-written far-edge reading, and the fix pass makes them one. No document yet shows a boxed shallow corner certifying because of the router. I read the fix pass myself and merge.
