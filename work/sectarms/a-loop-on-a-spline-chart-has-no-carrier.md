@@ -2,10 +2,11 @@
 id: a-loop-on-a-spline-chart-has-no-carrier
 kind: issue
 title: A partner driven through the middle of a lofted wall refuses every boolean: the loop on the wall's chart has no carrier
-status: open
+status: closed
 opened: 2026-12-23
 priority: P0
 cost: M
+closed: 2026-12-24
 ---
 
 ## What
@@ -34,3 +35,11 @@ three.
 
 A loop with no crossing on the pair at all, which the boundary pass cannot
 start from an edge, is GERM's `interior-loop-cut-in` and not this row.
+
+## Closed (2026-12-24, PR 10281)
+
+The chart lanes fit a closed branch periodic, and the listing carries it on
+its cells, its winding about the partner read over them. Rows:
+`crates/sweep/tests/a_rod_through_a_lofted_wall.rs`, and geom-brep's
+`a_loop_on_the_wall_is_carried_on_a_periodic_carrier`. At ε 1e-12 a result
+stops at the trimmed lane's limit on an image's knot spans, by name.
