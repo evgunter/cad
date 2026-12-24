@@ -121,8 +121,8 @@ fn an_unread_tangency_names_its_vertex_and_edge() {
         unread.to_string(),
         "face FaceKey(null) of the first side and face FaceKey(null) of the second side share \
          VertexKey(null) alone, where edge EdgeKey(null) of face FaceKey(null) leaves along face \
-         FaceKey(null), tangent to it inside its corner, and the validity check does not read how \
-         an edge parts from a face there"
+         FaceKey(null), tangent to it inside its corner, and the validity check did not decide \
+         which side of that face the edge bends to"
     );
     assert_eq!(
         unread.payload(),
@@ -134,7 +134,7 @@ fn an_unread_tangency_names_its_vertex_and_edge() {
         format!(
             "whether the thin solid's inner walls stay clear of each other could not be \
              certified: an edge of one wall leaves a corner tangent to another wall, and the \
-             validity check does not read how the two part there. {}",
+             validity check did not decide which side of that wall it bends to. {}",
             geom_core::NOT_YET_ENDING
         )
     );

@@ -15,7 +15,8 @@
 //! at the sampled schedule, its critical points unread), the apex probe
 //! refuses.
 
-use geom_core::{Bounds, Interval};
+use geom_core::Interval;
+use geom_core::test_support::RawEnds as _;
 
 use super::harmonic_sup_rows::{band, zero};
 use super::*;

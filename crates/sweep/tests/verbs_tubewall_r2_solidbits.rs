@@ -48,11 +48,7 @@ fn r2_solid_door_bits_dump() {
         );
         let t = got.unwrap_or_else(|e| panic!("the solid tube: {e:?}"));
         let props = topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&t.body),
-                Tol::witness(),
-            ),
+            &t.body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )

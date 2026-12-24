@@ -540,8 +540,7 @@ fn witness(class: C, tol: Tol) -> K {
             b: "torus",
         }),
         C::PayloadExpr => K::PayloadExpr {
-            what: "placement",
-            index: 2,
+            what: "the assertion's value",
             source: EvalError::NonFiniteResult,
         },
         C::AssertionDimension => K::AssertionDimension {
