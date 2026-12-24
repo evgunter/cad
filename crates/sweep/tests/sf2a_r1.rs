@@ -459,7 +459,7 @@ fn r1e_conditioning_verdict_moves_with_the_offset_alone() {
                     );
                 };
                 assert_eq!(site, near_straight_site());
-                assert_eq!(source.predicate, Some(profile::Gate::ChordSide.key()));
+                assert_eq!(source.predicate, Some(profile::Gate::ChordSide.erased()));
                 assert_eq!(source.band, b);
                 // `==`, not a ceiling: the replica above and the
                 // kernel's own arithmetic must agree bit for bit.

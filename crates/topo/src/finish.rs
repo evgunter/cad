@@ -3157,6 +3157,10 @@ pub(crate) mod standing_tests {
         ("Budget", "a measurement given less than one reading"),
         ("EmptyContains", "a measurement asked of an empty range"),
         (
+            "NegativeTolerance",
+            "a claim on a volume given a negative tolerance",
+        ),
+        (
             "CarrierTilt",
             "a declaration whose carriers are decided apart",
         ),
