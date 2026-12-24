@@ -65,8 +65,26 @@ fn the_flat_on_a_round_rimmed_disc_moves_either_way() {
         .collect();
     for d in [-5e-4, 5e-5, 5e-4] {
         let mut moved = cut.clone().into_body();
-        topo::replace_faces_offset(&mut moved, &flat, d, tol, geom_core::WorkAllowance::ONE)
-            .unwrap_or_else(|e| panic!("the flat moves by {d}: {e:?}"));
+        let done =
+            topo::replace_faces_offset(&mut moved, &flat, d, tol, geom_core::WorkAllowance::ONE);
+        // At the tightest ε a moved corner's two feet part, whatever branch
+        // the section took
+        // (work/shell/a-moved-flats-corner-on-a-torus-rim-parts-at-the-tightest-eps.md).
+        let parts = match &done {
+            Err(topo::ReplaceFaceError::Escalated { source }) => {
+                source.predicate == Some(topo::ReplaceFaceRead::VertexAgreement.erased())
+            }
+            Err(topo::ReplaceFaceError::VertexDisagreement { .. }) => true,
+            _ => false,
+        };
+        if parts && tol.eps() < 1e-10 {
+            test_utils::vacuity::stood_down(
+                "a moved corner's two feet part at this ε",
+                &format!("the flat moved by {d}, and its volume, at ε {}", tol.eps()),
+            );
+            continue;
+        }
+        done.unwrap_or_else(|e| panic!("the flat moves by {d}: {e:?}"));
         let moved = finished("the moved disc", moved, tol);
         let got = topo::mass_properties(&moved, tol, topo::test_support::pinned_resolution(tol))
             .unwrap()

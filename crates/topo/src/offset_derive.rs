@@ -3046,7 +3046,7 @@ mod crossings {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used)]
+#[allow(clippy::expect_used, clippy::panic)]
 mod branches {
     use super::{Branch, SectionVerdict, nearest};
     use core::f64::consts::{FRAC_PI_2, PI};
@@ -3104,7 +3104,7 @@ mod branches {
     /// Red where a branch with no foot found refuses the pick.
     #[test]
     fn a_far_oval_is_ranked_without_its_foot() {
-        use geom_core::{Interval, Real};
+        use geom_core::Interval;
         fn at<T: geom::StoresFoot>(name: &str) {
             let f = T::from_f64;
             let band = Band::linear(Tol::witness()).expect("the witness band");
@@ -3156,7 +3156,7 @@ mod branches {
     /// pick escalates.
     #[test]
     fn a_branch_is_ranked_over_a_box_that_finds_no_foot() {
-        use geom_core::{Interval, Real};
+        use geom_core::Interval;
         fn at<T: geom::StoresFoot>(wide: T, z: f64) -> (Option<bool>, usize) {
             let f = T::from_f64;
             let band = Band::linear(Tol::witness()).expect("the witness band");
