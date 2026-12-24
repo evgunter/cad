@@ -388,7 +388,7 @@ fn a_fault_beside_a_light_end_is_the_whole_spans_why() {
         let (refusal, sources) = crate::curve_face::cross::finish_tracked(
             &span,
             Pose::Apart,
-            read.meetings.iter().map(|m| (m.clone(), 0.5)).collect(),
+            read.meetings.iter().map(|&m| (m, 0.5)).collect(),
             windows.collect(),
             band(1e-9),
         )
