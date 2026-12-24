@@ -125,8 +125,8 @@ use crate::curves::one_foot::FootRead;
 use geom_core::bisect::{Step, bisect};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, answered, aside, choose,
-    decide_reported, prove_aside, read_in_turn_with, straddle,
+    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered, choose,
+    decide_reported, one_sided, prove_one_sided, read_in_turn_with, straddle,
 };
 use geom_core::solved::decide_lengthened;
 use geom_core::spline::SpanLocate as _;
@@ -737,6 +737,9 @@ pub enum PieceStep<R> {
     Settled,
     /// Read its two halves, the earlier first.
     Halve,
+    /// [`Self::Halve`], for want of these one-sided tests: they are on the
+    /// record where the walk runs out ([`geom_core::bisect::Step`]).
+    HalveWanting(Wanting),
     /// The walk's question is answered, by `R`: stop.
     Stop(R),
 }
@@ -788,6 +791,7 @@ impl<T: Decide> Curve3<T> {
             match visit(read) {
                 PieceStep::Settled => Step::Settled,
                 PieceStep::Halve => Step::Halve([(a, mid), (mid, b)]),
+                PieceStep::HalveWanting(want) => Step::HalveWanting([(a, mid), (mid, b)], want),
                 PieceStep::Stop(answer) => Step::Stop(answer),
             }
         })
@@ -1225,12 +1229,12 @@ impl<T: Decide> Curve3<T> {
     fn one_way(&self, a: T, m: T, b: T) -> bool {
         let speed = crate::carrier_speed::speed_at_any(self, m);
         let moves = crate::carrier_speed::accel_hi_over(self, (a, b)) * (b - a);
-        let one_way = prove_aside(
+        let one_way = prove_one_sided(
             CarrierRead::OneWay,
             Margin::sign_of(speed * T::from_f64(0.25) - moves),
             "a stretch not proved one way takes no foot",
         );
-        one_way.shows() == Some(Sign::Positive)
+        one_way.shows_positive()
     }
 
     /// **Whether `q` lies on the carrier**, read at its foot seeded at
@@ -1457,7 +1461,10 @@ impl<T: Decide> Curve3<T> {
     /// clearing test's name decided positive where every piece clears, and
     /// where the walk stops the reading of the piece that it stops at,
     /// undecided or not. A piece that is not shown clear, or whose reach is
-    /// not shown within the band, is halved, and its halves cover it.
+    /// not shown within the band, is halved, and its halves cover it. A
+    /// walk that runs out leaves what it halved for want of: over a span
+    /// whose ends are known to a width, no piece's reach narrows below that
+    /// width, and a narrower box may read it.
     ///
     /// # Errors
     ///
@@ -1474,12 +1481,12 @@ impl<T: Decide> Curve3<T> {
         if !geom_core::is_finite_length(hi.get()) {
             return Err(PieceWalkRefusal::Unbounded.into());
         }
-        let moves = prove_aside(
+        let moves = prove_one_sided(
             CarrierRead::Speed,
             Margin::of(hi.get()),
-            "the walk refuses, on this reading",
+            "the walk needs a bound shown positive, and refuses on this reading where it has none",
         );
-        if moves.shows() != Some(Sign::Positive) {
+        if !moves.shows_positive() {
             // A bound that an enclosure leaves undecided is no limit at
             // every member, which the refusal alone would say.
             let _ = moves.rests();
@@ -1492,16 +1499,16 @@ impl<T: Decide> Curve3<T> {
         let near = self
             .point_walk(q, (t0, t1), hi, |p| {
                 let floor = p.gap - p.reach;
-                let clear = aside(
+                let clear = one_sided(
                     row,
                     Margin::of(radius.map_or(floor, |radius| floor - radius)),
                     band,
                     "a piece not shown clear is halved, or is where the walk stops",
                 );
-                if clear.shows() == Some(Sign::Positive) {
+                if clear.shows_positive() {
                     return PieceStep::Settled;
                 }
-                let reach = aside(
+                let reach = one_sided(
                     CarrierRead::Piece,
                     Margin::of(p.reach),
                     band,
@@ -1510,7 +1517,10 @@ impl<T: Decide> Curve3<T> {
                 if matches!(reach.shows(), Some(Sign::Negative | Sign::Zero)) {
                     return PieceStep::Stop((p, clear));
                 }
-                PieceStep::Halve
+                let mut want = Wanting::default();
+                want.note(&clear);
+                want.note(&reach);
+                PieceStep::HalveWanting(want)
             })
             .map_err(|_| CarrierRefusal::from(PieceWalkRefusal::Exhausted))?;
         Ok(match near {

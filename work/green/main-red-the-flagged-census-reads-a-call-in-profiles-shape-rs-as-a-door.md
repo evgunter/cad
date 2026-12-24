@@ -28,8 +28,8 @@ closed).
 
 ## Closed
 
-`k_stats::supersede`, `step` and `proved` took a site's reason as
-`why: &'static str`, which the census's `row_like` reads as a ledger row.
+`k_stats::supersede`, `step` and the one-sided doors take a site's reason as
+`why: &'static str`, which the census's `row_like` read as a ledger row.
 `curve_pair::span`'s `Walked::done(why)` forwards to `supersede`, so it read
 as a wrapper named `done`, and every `done(` call in the tree as a site.
 `NON_ROW_DOORS` now names the doors whose text is a reason. Behind it stood a

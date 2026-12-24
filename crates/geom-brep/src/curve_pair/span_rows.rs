@@ -2608,3 +2608,84 @@ fn a_foot_a_hair_before_the_start_refuses_on_the_starts_chord() {
         );
     }
 }
+
+/// **A walk that spends its budget over a box on readings it did not decide
+/// leaves an undecided reading**, and not the record of a witness whose
+/// walk spent it on decided ones. The loose spline of
+/// `a_window_the_walk_cannot_place_is_the_whole_span`: a point a metre off
+/// runs the walk past its budget, one far off is placed past the span, and
+/// a box holds both.
+#[test]
+fn a_box_whose_walk_ran_out_on_undecided_pieces_does_not_record_as_its_witness() {
+    use geom_core::Interval;
+    use geom_core::k_stats::detached;
+    let c = Curve3::Nurbs(std::sync::Arc::new(
+        geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(1.0, 1.0, 0.0),
+                Point3::new(2.0, 0.0, 0.0),
+            ],
+            vec![1.0, 1e6, 1.0],
+        )
+        .unwrap(),
+    ));
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let far = 1e6;
+    let at = |z: f64| Point3::new(1.0, 1.0, z);
+    let point = |z: f64| detached(|| Span::new(&c, (0.0, 1.0)).place(at(z), 0.5, band()));
+    let (witness, w) = point(1.0);
+    let (member, _) = point(far);
+    let on = |x: f64| Interval::from_bounds(x, x);
+    let (over, b) = detached(|| {
+        let q = Point3::new(on(1.0), on(1.0), Interval::from_bounds(1.0, far));
+        Span::new(&ci, (on(0.0), on(1.0))).place(q, on(0.5), band())
+    });
+    assert!(witness.is_err() && over.is_err(), "{witness:?}, {over:?}");
+    assert_eq!(member, Ok(Place::Past));
+    assert_ne!(
+        w.recorded(),
+        b.recorded(),
+        "the box records as its witness, and holds a member that answers otherwise"
+    );
+}
+
+/// **A point placed past a span at every member is not left on the record
+/// as a walk that cannot run**: over an ellipse's arc whose ends are known
+/// to a width, a point a few of those widths off the arc runs the walk past
+/// its budget. A narrower box places it, so the record holds an undecided
+/// reading, the driver's cue to bisect, and not a verdict that no member's
+/// record holds, which parts the leaf for good.
+#[test]
+fn a_place_over_a_span_known_to_a_width_is_refused_on_a_reading() {
+    use geom_core::Interval;
+    use geom_core::k_stats::detached;
+    let c = Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom_core::Size::fixture(2.0),
+        geom_core::Size::fixture(1.0),
+    ));
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let on = |x: f64| Interval::from_bounds(x, x);
+    let (t0, t1) = (0.5, 2.0);
+    let mut hidden = Vec::new();
+    for w in [1e-8, 1e-6, 1e-4] {
+        for off in [0.5, 1.0, 3.0, 10.0] {
+            let q = c.eval(1.2) + Vec3::unit_z() * (off * w + 12.0 * ZERO);
+            let own = Span::new(&c, (t0, t1)).place(q, 1.0, band());
+            assert_eq!(own, Ok(Place::Past), "±{w:e}, {off}w off");
+            let wide = |x: f64| Interval::from_bounds(x - w, x + w);
+            let (over, rec) =
+                detached(|| Span::new(&ci, (wide(t0), wide(t1))).place(q.map(on), on(1.0), band()));
+            let r = rec.recorded();
+            if over.is_err() && r.escalations.is_empty() {
+                hidden.push((w, off));
+            }
+        }
+    }
+    assert!(
+        hidden.is_empty(),
+        "refused with nothing undecided on the record: {hidden:?}"
+    );
+}

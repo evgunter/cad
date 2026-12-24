@@ -208,7 +208,7 @@
 
 pub(crate) use crate::rows::RayRows;
 use geom_core::UnitVec3;
-use geom_core::k_stats::aside;
+use geom_core::k_stats::{Wanting, one_sided};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real as _, Sign, Vec3};
 
@@ -2674,7 +2674,7 @@ pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>, Waiting<
 /// ([`Crossings::first_count_as`]). Nothing else of the ray rests on it:
 /// one that the count turns before is never asked, so an undecided
 /// reading of it is on no record.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(crate) struct Waiting<T> {
     /// The faces of the edge it belongs to.
     faces: [FaceKey; 2],
@@ -2686,7 +2686,7 @@ pub(crate) struct Waiting<T> {
 }
 
 /// What a [`Waiting`] place is.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 enum Place<T> {
     /// A vertex, `distance` from the ray.
     Vertex { distance: T },
@@ -2694,7 +2694,7 @@ enum Place<T> {
     /// one of its ends.
     End {
         /// That test's reading ([`edge_meets`]).
-        inside: geom_core::k_stats::Aside,
+        inside: geom_core::k_stats::OneSided,
         /// The bound that is negative where the place lies past that end.
         past: T,
         /// The two lines' gap.
@@ -2724,7 +2724,7 @@ impl<T: Decide> Waiting<T> {
         band: Band,
     ) -> Result<Option<RayHit<T>>, RayFault<PointInSolidError>> {
         use geom_core::k_stats::{Magnitude, decide_magnitude};
-        let start = aside(
+        let start = one_sided(
             rows.advance(),
             Margin::of(self.past_start),
             band,
@@ -2742,7 +2742,7 @@ impl<T: Decide> Waiting<T> {
                 }
             }
             Place::End { inside, past, gap } => {
-                let past = aside(
+                let past = one_sided(
                     rows.edge_span(),
                     Margin::of(*past),
                     band,
@@ -2755,9 +2755,10 @@ impl<T: Decide> Waiting<T> {
                 if matches!(gap, Ok(Magnitude::Positive)) {
                     return Ok(None);
                 }
-                for rested in [inside.clone(), past] {
-                    let _ = rested.rests();
-                }
+                let mut wanting = Wanting::default();
+                wanting.note(inside);
+                wanting.note(&past);
+                let _ = wanting.rests();
                 Mark::Graze
             }
         };
@@ -2959,13 +2960,13 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         // Where the lines come closest, against each end of the edge: the
         // edge is met only where that is inside both.
         let short = pass.reach.into_iter().find_map(|[lo, hi]| {
-            let inside = aside(
+            let inside = one_sided(
                 rows.edge_span(),
                 Margin::of(lo),
                 band,
                 "an edge not shown inside its end is not met, and waits there",
             );
-            (inside.shows() != Some(Sign::Positive)).then_some((inside, hi))
+            (!inside.shows_positive()).then_some((inside, hi))
         });
         if let Some((inside, past)) = short {
             let (past, gap) = (past.without_tangent(), pass.gap[0].without_tangent());
@@ -2974,7 +2975,7 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         }
         // Passed behind the ray's start, the edge reads nothing, whatever
         // its gap ([`edge_gap::Start::Behind`]).
-        let start = aside(
+        let start = one_sided(
             rows.advance(),
             Margin::of(past_start(ray, at.without_tangent())),
             band,
@@ -3516,6 +3517,7 @@ impl RayFault<PointInSolidError> {
     /// settle**: a sliver no box moves is not the end of the question then,
     /// since a narrower box may settle the other, so it is terminal no
     /// more. A refusal whose sliver this cannot say it of keeps no margin.
+    /// A graze beside one says no more than that the ray did not settle.
     /// A limit stays one
     /// (`work/boxfinish/a-limit-beside-an-unsettled-ray-still-reads-nothing-at-every-member.md`).
     fn beside_unsettled(self) -> Self {
@@ -3531,6 +3533,7 @@ impl RayFault<PointInSolidError> {
             Self::InBand(e) if matches!(e.ending(), AttemptEnd::Undecided(diag) if diag.encloses_in_band()) => {
                 Self::Unsettled
             }
+            Self::Graze | Self::Unread => Self::Unsettled,
             fault => fault,
         }
     }
@@ -3602,6 +3605,7 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
     // Each face's fault, the highest kept: the ray's, whatever order its
     // faces are read in.
     let mut worst: Option<(FaceKey, RayFault<PointInSolidError>)> = None;
+    let mut unsettled = false;
     for &(face, ref geo) in geos {
         let read = (|| {
             let escalate = |diag| RayFault::InBand(PointInSolidError::Escalated { face, diag });
@@ -3734,11 +3738,16 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
             Ok(())
         })();
         if let Err(fault) = read {
+            unsettled |= matches!(fault, RayFault::Unsettled);
             worst = worse(worst, face, fault);
         }
     }
     if let Some((_, fault)) = worst {
-        return Err(fault);
+        return Err(if unsettled {
+            fault.beside_unsettled()
+        } else {
+            fault
+        });
     }
     Ok((roots, missed))
 }
@@ -3754,10 +3763,20 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// A stretch the door did not read: escalated where a decision fell in
-/// the band's gap, unsettled where the door's search stopped short on no
-/// margin (a narrower box may read it, so it is no claim that the ray reads
-/// nothing here), a graze otherwise (a crossing within the band of the ray's
-/// start), so the walk casts its next ray.
+/// the band's gap; unsettled where the door's search stopped short on no
+/// margin (its budget, its floor, a crossing whose place its bracket does
+/// not settle), since a narrower box may read it; and a graze otherwise, so
+/// the walk casts its next ray. A graze is one at every member, or left on
+/// the record what it lacked:
+/// - a touch (`Unsettled::Tangency`): two crossings the band reads as one,
+///   or a stretch the patch walk refused as within the band
+///   (`geom_brep::curve_face::line_patch`, which leaves what sent it there
+///   where a narrower box may decide it);
+/// - a crossing within the band of the ray's start, or of its reach's end;
+/// - a chart the patch walk does not read: one that does not cut to Bézier
+///   cells, or a cell whose weights are not shown positive. *Not told
+///   apart:* weights over a box that a narrower one shows positive, a test
+///   that leaves no reading.
 fn spline_crossings<T: geom_brep::ScalarLanes>(
     ray: &geom::Ray<T>,
     surface: &Surface<T>,
@@ -3767,6 +3786,7 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
 ) -> Result<Vec<SplineRoot<T>>, RayFault<PointInSolidError>> {
     use geom_brep::curve_face::{CrossWhy, OnSpan, Place, cross};
     use geom_brep::curve_pair::{MeetFault, Span};
+    use geom_brep::roots::Unsettled;
     let carrier = geom::Curve3::Line(ray.line());
     let span = Span::new(&carrier, (ray.start(), reach));
     let crossings = cross(&span, surface, band).map_err(|refusal| {
@@ -3784,9 +3804,9 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
             matches!(
                 w.why,
                 CrossWhy::Method {
-                    fault: MeetFault::Unsettled(_),
+                    fault: MeetFault::Unsettled(why),
                     ..
-                }
+                } if why != Unsettled::Tangency
             )
         });
         if unsettled {
@@ -5551,7 +5571,9 @@ mod infinity_rows {
     fn a_reading_taken_outside_an_attempt_is_read_again_inside_one() {
         let band = Band::new(1e-9, 1e-6).unwrap();
         let read = || {
-            let _ = geom_core::k_stats::check_unlogged(RowRead::Side, 1e-7, band, "F23");
+            // The winding's own check, as `turned_inside` takes it.
+            let winding = SolidPointRead::Winding;
+            let _ = geom_core::k_stats::check_unlogged(winding, 1e-7, band, "F23");
             Ok(Ok(Strict::Out))
         };
         let inside = |r: &SelectionInfinity| recorded(|| in_attempt(|| r.get(band, read))).1;
@@ -7007,6 +7029,106 @@ mod spline_crossing_rows {
         assert!(
             matches!(read(false, false), Err(RayFault::Unsettled)),
             "no face holds it"
+        );
+    }
+}
+
+/// **A box of query points that records as its middle does answers as each
+/// of its points does** ([`point_in_solid`]), over solids whose rays pass
+/// edges, corners, thin wedges and a wall's rims, the box wide enough that
+/// its rays' crossings are not in order and its passes not placed. The
+/// counts are the same with every one-sided test logged, so this holds the
+/// answers and does not tell the two doors apart.
+#[cfg(test)]
+mod boxed_query_rows {
+    use super::{SolidContainment, point_in_solid};
+    use crate::Body;
+    use geom_core::k_stats::{Bracket, Recorded};
+    use geom_core::{Band, Interval, Point3, Tol};
+
+    fn ask<T: geom_core::Decide + crate::props::AtRestPolicy>(
+        body: &Body<T>,
+        q: Point3<T>,
+    ) -> (Option<SolidContainment>, Recorded) {
+        let tol = Tol::witness();
+        let frame = Bracket::open();
+        let got = point_in_solid(body, q, Band::linear(tol).unwrap(), tol).ok();
+        (got, frame.finish())
+    }
+
+    fn row(name: &str, real: &Body<f64>, boxed: &Body<Interval>, size: [f64; 3], seed: u64) {
+        let mut s = seed;
+        let mut unit = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let (mut certified, mut wrong) = (0, 0);
+        for _ in 0..60 {
+            let c = size.map(|w| w * (1.4 * unit() - 0.2));
+            let r = [1e-8, 1e-6, 1e-4, 1e-2, 5e-2][(unit() * 5.0) as usize];
+            let [x, y, z] = c.map(|x| Interval::from_bounds(x - r, x + r));
+            let (over, rec) = ask(boxed, Point3::new(x, y, z));
+            let (own, at) = ask(real, Point3::new(c[0], c[1], c[2]));
+            if over.is_none() || rec != at {
+                continue;
+            }
+            certified += 1;
+            wrong += usize::from(own != over);
+            for _ in 0..4 {
+                let m = c.map(|x| x + (2.0 * unit() - 1.0) * r);
+                let got = ask(real, Point3::new(m[0], m[1], m[2])).0;
+                wrong += usize::from(got.is_some() && got != over);
+            }
+        }
+        assert_eq!(wrong, 0, "{name}");
+        assert!(certified > 0, "{name}");
+    }
+
+    fn prisms(name: &str, profile: &[(f64, f64)], h: f64, size: [f64; 3], seed: u64) {
+        let tol = Tol::witness();
+        let real = crate::test_support::prism::<f64>(profile, h, tol).body;
+        let boxed = crate::test_support::prism::<Interval>(profile, h, tol).body;
+        row(name, &real, &boxed, size, seed);
+    }
+
+    #[test]
+    fn a_boxed_query_of_a_notched_prism_answers_as_its_points() {
+        let l = [
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (2.0, 1.0),
+            (1.0, 1.0),
+            (1.0, 2.0),
+            (0.0, 2.0),
+        ];
+        prisms("notched", &l, 1.0, [2.0, 2.0, 1.0], 0x1111_2222_3333_4444);
+    }
+
+    #[test]
+    fn a_boxed_query_of_a_thin_wedge_answers_as_its_points() {
+        let w = [(0.0, 0.0), (1.0, 0.0), (1.0, 1e-3)];
+        prisms("wedge", &w, 1.0, [1.0, 1e-3, 1.0], 0x5555_6666_7777_8888);
+    }
+
+    #[test]
+    fn a_boxed_query_of_a_thin_slab_answers_as_its_points() {
+        let w = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        prisms("slab", &w, 1e-6, [1.0, 1.0, 1e-6], 0x9999_aaaa_bbbb_cccc);
+    }
+
+    #[test]
+    fn a_boxed_query_of_a_drum_answers_as_its_points() {
+        let tol = Tol::witness();
+        let real = crate::test_support::seamless_drum::<f64>(1.0, 1.0, tol);
+        let boxed = crate::test_support::seamless_drum::<Interval>(1.0, 1.0, tol);
+        row(
+            "drum",
+            &real,
+            &boxed,
+            [1.0, 1.0, 1.0],
+            0xdddd_eeee_ffff_1111,
         );
     }
 }
