@@ -186,7 +186,7 @@ pub use certify::{
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
-pub use chart_cover::{eval_in_cover, placed_on_net};
+pub use chart_cover::{eval_at_in_cover, eval_in_cover, placed_on_net};
 pub use chart_singularity::ChartSingularityRead;
 pub use conic_bend::ConicBendRead;
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};

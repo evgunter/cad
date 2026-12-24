@@ -229,7 +229,8 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 }
 
 /// **Step 2, the witness**: the station at `(u, v)` of the face's stored
-/// chart, placed by its point door ([`place`]) at the band its trim's
+/// chart (of its cover, where a spline chart closes:
+/// [`geom_brep::eval_at_in_cover`]), placed by its point door ([`place`]) at the band its trim's
 /// certified error sets ([`placement_band`]), names the side of a set
 /// step 1 decided clear of every stop. The station lies in that set, so
 /// it lies past each stop's own error. The door reads it at the worst of
@@ -258,7 +259,7 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
         body,
         face,
         stored,
-        station_at(stored, (u, v), band),
+        geom_brep::eval_at_in_cover(stored, (u, v), band),
         (band, at),
     ) {
         Some(FaceContainment::In) => CellRegion::Inside,
@@ -353,16 +354,8 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     band: Band,
 ) -> Option<FaceContainment> {
     let surface = body.face(face)?.surface().ok()?;
-    let station = station_at(surface, (u, v), band);
+    let station = geom_brep::eval_at_in_cover(surface, (u, v), band);
     place(body, face, surface, station, (band, band))
-}
-
-/// The point `(u, v)` of a face's stored chart: a coordinate in the chart's
-/// cover ([`geom_brep::eval_in_cover`]), as a closed spline wall's window
-/// runs past its knot domain.
-fn station_at<T: Decide>(surface: &Surface<T>, (u, v): (f64, f64), band: Band) -> Point3<T> {
-    let at = geom_core::Point2::new(T::from_f64(u), T::from_f64(v));
-    geom_brep::eval_in_cover(surface, at, band)
 }
 
 /// `held` is the band the station's premise (it lies on the face's own

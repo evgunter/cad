@@ -45,8 +45,13 @@ fn walls<T: Real>(body: &Body<T>) -> Vec<FaceKey> {
 fn injective<T: Scalar>(body: &Body<T>, faces: Vec<FaceKey>, budget: usize) -> BoundReport<()> {
     let geometric = pncad::topo::geometric(body, Tol::witness())
         .expect("tier 3's local battery passes the body the question is asked of");
-    let windows =
-        Side::windows_of(&geometric, faces, Which::First, pncad::geom_core::Band::linear(pncad::geom_core::Tol::witness()).unwrap()).expect("every face has a window");
+    let windows = Side::windows_of(
+        &geometric,
+        faces,
+        Which::First,
+        pncad::geom_core::Band::linear(pncad::geom_core::Tol::witness()).unwrap(),
+    )
+    .expect("every face has a window");
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band: Band::linear(tol()).expect("the run's tolerance forms a band"),

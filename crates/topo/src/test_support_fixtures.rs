@@ -1165,8 +1165,6 @@ pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPoli
 }
 
 /// [`describe_as_intersections`] of `edges` alone.
-// pcurve-posture: Completes — `set_edge_curve` per transverse edge, on that entry's terms
-// tier1: survives — as `describe_as_intersections`
 pub(crate) fn describe_these_as_intersections<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     edges: Vec<EdgeKey>,

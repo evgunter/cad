@@ -16,7 +16,8 @@
 //!
 //! The readers:
 //!
-//! - [`eval_in_cover`]: the chart's point at a coordinate in the cover.
+//! - [`eval_in_cover`]: the chart's point at a coordinate in the cover, and
+//!   [`eval_at_in_cover`] at a place.
 //! - [`named_in_domain`]: a coordinate by its copy in the knot domain, for
 //!   a reader of the chart's partials or lines there.
 //! - [`windows_in_domain`]: a window in the cover as windows of the
@@ -44,7 +45,7 @@ pub(crate) mod repeated;
 
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_core::period::{BranchMiss, Period, WalkStop};
-use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Point3, SupSpeed, is_exact_zero};
+use geom_core::{Band, Bounds, Decide, InfSpeed, Margin, Point2, Point3, SupSpeed, is_exact_zero};
 
 use crate::pcurve_cache::{
     ChartWindow, Pcurve, PcurveCertifyError, PcurveCheck, spline_net_closes,
@@ -392,6 +393,23 @@ pub fn eval_in_cover<T: Decide>(surface: &Surface<T>, at: Point2<T>, band: Band)
         across(us[1], vs[1]);
     }
     point
+}
+
+/// **[`eval_in_cover`] at a place**, a number chosen to be read at: a
+/// station past the domain of a closed channel is moved back whole laps as
+/// the number it is, and the chart is read at the place it comes to. One on a
+/// seam is read on the side of the lap above it.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's stations
+// past a closed chart's seam, named in its domain as structure; the closure is the one rule's
+pub fn eval_at_in_cover<T: Decide + Bounds>(
+    surface: &Surface<T>,
+    (u, v): (f64, f64),
+    band: Band,
+) -> Point3<T> {
+    let named = surface
+        .spline_chart()
+        .and_then(|chart| laps::named(chart, vec![Point2::new(u, v)], band).pop());
+    named.map_or_else(|| surface.eval_at(u, v), |p| surface.eval_at(p.x, p.y))
 }
 
 /// The channel of a net `image` over `span` whose midpoint is past the

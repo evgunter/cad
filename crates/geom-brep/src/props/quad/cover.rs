@@ -725,6 +725,8 @@ mod tests {
                                 geom_core::Point2::new(u, v),
                                 band(),
                             );
+                            let at = crate::eval_at_in_cover(&surface, (u, v), band());
+                            assert!(own.distance(at) < 1.5 * gap + 1e-14, "at {u}, {v}: {at:?}");
                             let read = lap.net.eval(Interval::point(u), Interval::point(v));
                             for (own, read) in [(own.x, read.x), (own.y, read.y), (own.z, read.z)] {
                                 assert!(
