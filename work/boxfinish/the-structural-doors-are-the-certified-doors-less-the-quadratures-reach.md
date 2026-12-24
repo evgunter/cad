@@ -2,8 +2,9 @@
 id: the-structural-doors-are-the-certified-doors-less-the-quadratures-reach
 kind: issue
 title: At a certifying scalar the _structural doors are now the certified doors less the quadrature's reach: whether they earn their place
-status: open
+status: closed
 opened: 2026-12-11
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -40,3 +41,7 @@ certified quadrature. A row on a body with a quadrature face (a
 cylinder cut by a plane at an angle, so no closed form reads it), held
 `VolumeUncomputable` at the structural door and validated at the
 certified one, would pin it, if the doors stay.
+
+## Closed (2026-12-24, tracker clean-up): merged into `check-7-at-a-dual-hands-on-its-own-round-zero-beside-roles-read-at-the-base`
+
+Both rows ask what the four `_structural` doors of `crates/topo/src/validate.rs` are for. The survivor would bar them at a dual by their bound; this row adds that at every other scalar they are the certified doors with less reach, and that production does not call them.

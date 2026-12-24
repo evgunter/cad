@@ -2,8 +2,9 @@
 id: ball-lever-reads-the-3d-distance-not-the-axial-travel
 kind: issue
 title: a section row's ball lever is the 3-D distance from the pivot, not the consumed region's axial travel
-status: open
+status: closed
 opened: 2026-10-07
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -32,3 +33,7 @@ along the axis), keeping the 3-D distance only where a row's
 displacement really is radial.
 
 Moved from LEVER to HONE on 2026-11-20, by `git mv`, when LEVER merged into HONE: LEVER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `pc-face-lever-sums-two-maxima-not-the-support-from-the-hinge`
+
+One lane would do both in one change. What this row asks is carried there.

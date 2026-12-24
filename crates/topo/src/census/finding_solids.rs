@@ -96,6 +96,7 @@ pub fn census_finding_solids<T: Real>(
         // geometry, never a pair of solids. Listed rather than a
         // wildcard, so a finding topo adds is placed here by hand.
         E::OutsideSessionBox { .. }
+        | E::PastRoundingReach { .. }
         | E::SessionBoxUnshown { .. }
         | E::SessionBoxUncovered { .. }
         | E::Band { .. }
@@ -156,6 +157,8 @@ pub fn census_finding_solids<T: Real>(
         | E::RingPairNestingUndecided { .. }
         | E::PinchCornerCrossed { .. }
         | E::PinchCornerEscalated { .. }
+        | E::LoopCrossesItself { .. }
+        | E::LoopSelfMeetingUndecided { .. }
         | E::TiedVertexUnread { .. }
         | E::ShellWinding { .. }
         | E::SolidOuterShells { .. }

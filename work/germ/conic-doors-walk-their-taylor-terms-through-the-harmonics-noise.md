@@ -2,8 +2,9 @@
 id: conic-doors-walk-their-taylor-terms-through-the-harmonics-noise
 kind: issue
 title: The ellipse x torus and conic x quadric doors walk their Taylor terms through the harmonics' noise, which grows like the carrier's size to the residual's degree
-status: open
+status: closed
 opened: 2026-10-14
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [circle-torus-roots-refuse-large-circles-for-want-of-recentering]
@@ -41,3 +42,7 @@ doors would take.
 Moved from GERMCERT to GERM on 2026-11-02, by `git mv`, when GERMCERT merged into GERM: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so GERM, GERMCERT, ROOTS and APEX came in under one budget.
 
 - 2026-11-24 (sectcone, PR 7637): the table's `topo::boolean::section_cert::ruling` (`roots`) row is retired with that module; the cone pairs read on the section value, whose rounding charges are scheduled by `work/oneround/site-rounding-charges-owed-a-re-posing.md`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+No walk in the table reads its terms through the harmonics' noise any more. The torus was fixed by PR 9167, and the wall and sphere walks step a distance on their own local terms (`conic_distance::walk`, `Terms::Local`, PR 9591). The coplanar pair (`curve_pair::pose::coplanar_ellipses`) hands `subdivided` a `Terms::Local` too, and `section_cert::ruling` is retired. `HalfAngleFrame { jet: None }` is built only by the cone's ladder in `conic_quadric.rs`, whose re-posing is held by `work/oneround/site-rounding-charges-owed-a-re-posing.md`.

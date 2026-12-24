@@ -10,8 +10,6 @@ Stage 4 I and stage 5 C are built (`mates-declare-no-contact`, `the-at-rest-cens
      PR #5494's door rule (a meeting inside an operand is carried; cells
      of one construction read twice are proven by the first rung) looks
      like its final state.
-   - `a-boolean-result-reused-without-its-records-passes-at-rest-on-its-shared-keys`:
-     records ride a body's value.
    - `a-boolean-value-glue-into-one-vertex-records-no-coincidence`.
    - `carried-census-rows-left-unshared`.
    - `a-product-whose-copies-overlap-may-double-count-its-mass`.

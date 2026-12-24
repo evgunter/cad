@@ -76,7 +76,7 @@ pub use ::profile::{
     PointLeg, Radius, Recourse, Refused, ReplayError, ReplayErrorKind, Schedule, Scheduled,
     Settles, ShapeFault, ShapeFaultKind, SpecForms, Start, Step, StepForm, Sweep, Takes,
     TangentArcTarget, Target, TargetKind, TipState, TurnLever, Verb, Via, Vocabulary, arc_specs_at,
-    chain_shape, chain_states, circle, circle_split, path_shape, rectangle, replay,
+    chain_shape, chain_so_far, chain_states, circle, circle_split, path_shape, rectangle, replay,
 };
 // The §2c family's traits and arrival builders: the admissibility
 // matrix (one impl per admissible (state, mode) pair) and the states a
@@ -113,9 +113,9 @@ pub use ::profile::{
 // them back — read-back doors on a type this list carries, whose return
 // types a caller must be able to name.
 pub use ::profile::{
-    ArcCheck, BlendArc, ContactKind, DecidedJoint, EscalationSite, FilletLeg, FilletLegCarrier,
-    JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError, SegmentKind, SegmentRef,
-    ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
+    ArcCheck, BlendArc, ContactKind, DecidedJoint, EllipseCheck, EscalationSite, FilletLeg,
+    FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError,
+    SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
 };
 // A line's director and signed length, which `SegmentKind::Line` and
 // `ConstructedSegment::Line` hold: a caller reading a validated or a

@@ -64,7 +64,7 @@ fn probe_arc_loft() -> Body<Probe> {
 fn population(
     threads: usize,
     walk: impl Fn() + Send + Sync,
-) -> Vec<(&'static str, u64, &'static str)> {
+) -> Vec<(geom_core::Predicate, u64, &'static str)> {
     on_pool(threads, || {
         start_recording();
         walk();

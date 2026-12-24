@@ -2,10 +2,11 @@
 id: an-assemblys-peak-memory-grows-with-the-square-of-its-instances
 kind: issue
 title: An assembly's peak memory grows with about the square of its instances: 5.9 GB at 3,000 plain bolts
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: perf/one-table-of-facts
 ---
 
 Measured on `newverbs/thread-scale-probe` (`probes/thread-scale`, 2026-12-24;

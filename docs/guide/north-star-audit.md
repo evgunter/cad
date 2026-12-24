@@ -94,7 +94,7 @@ a new leg, fails nothing, so its rows are changed by hand.
 ```python
 import math
 
-from pncad import Doc, Formula, Node, deg, evaluate, m, Settle
+from pncad import Doc, Formula, Node, Pose2Def, deg, evaluate, m, Settle
 
 poly = [
     (1.0, 0.0), (1.75, 0.0), (1.75, 0.625), (1.5625, 0.625),
@@ -105,11 +105,8 @@ doc = Doc()
 profile = doc.insert(Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in poly]))
 # The axis in the sketch's own coordinates: the frame's v is world
 # +y, so the world y axis IS its own +y through (0, 0).
-axis = (
-    (Formula.length_in(0, m), Formula.length_in(0, m)),
-    Formula.turn_over(4),
-)
-chute = doc.insert(Node.revolve(profile, *axis, Formula.angle_in(270, deg)))
+axis = Pose2Def.moved("y")
+chute = doc.insert(Node.revolve(profile, axis, Formula.angle_in(270, deg)))
 
 body = evaluate(doc).value(chute).body()
 body.validate()

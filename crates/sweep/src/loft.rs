@@ -153,8 +153,8 @@ use crate::skin::{
     validate_at_t, validate_guided, validate_loft,
 };
 use crate::swept::{
-    CapEnd, SweptSeg, cap_plane, describe_face_rim_at_rest, face_surface_key, placed_segment_spec,
-    swept_segments,
+    CapEnd, SweptKind, SweptSeg, cap_plane, describe_face_rim_at_rest, face_surface_key,
+    placed_segment_spec, swept_segments,
 };
 
 /// Everything [`loft_body`]/[`sweep_body`] built, keyed — the
@@ -639,7 +639,11 @@ impl LoftError {
         match self {
             Self::Band(e) => write!(f, "{e}"),
             Self::NotFinished { findings } => {
-                write!(f, "the lofted body is not a finished body: {findings}")
+                write!(
+                    f,
+                    "the lofted body is not a finished body: {}",
+                    geom_brep::recourse::read_at(findings, at)
+                )
             }
             Self::Skin(e) => write!(f, "{e}"),
             Self::Euler(e) => write!(
@@ -1238,7 +1242,7 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
     }
     let piece = |a: Point2<T>, b: Point2<T>, kind| SweptSeg { a, b, kind, ..seg };
     match seg.kind.get() {
-        profile::SegmentKind::Line { stride } => {
+        SweptKind::Line { stride } => {
             // A crease value is structure: the strip's `u` knots are the
             // sections' sub-arc breaks `k/m`, unioned, so a constant.
             // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
@@ -1260,7 +1264,7 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
                 })
                 .collect())
         }
-        profile::SegmentKind::Arc {
+        SweptKind::Arc {
             arc,
             turn,
             radials: [start_radial, end_radial],
@@ -1619,12 +1623,15 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // piece ([`segment_pieces`]). ----
     let loops_at: Vec<Vec<Vec<SweptSeg<T>>>> = canonical
         .iter()
-        .map(|c| {
+        .enumerate()
+        .map(|(section, c)| {
             c.loops()
                 .iter()
                 .zip(&cuts)
                 .map(|(lp, cuts)| {
                     swept_segments(lp, false)
+                        .map_err(|unbuilt| crate::skin::section_ellipse(section, unbuilt))
+                        .map_err(LoftError::Skin)?
                         .into_iter()
                         .zip(cuts)
                         .map(|(seg, c)| segment_pieces(seg, c))
@@ -2065,6 +2072,7 @@ fn loop_all<T: Decide, L: SectionLoop<T>>(lp: &L, holds: impl Fn(T) -> bool + Co
         && lp.stored_segments().all(|s| match s {
             profile::Segment::Line => true,
             profile::Segment::Arc(arc) => arc_all(&arc, holds),
+            profile::Segment::Ellipse(ellipse) => ellipse_all(&ellipse, holds),
         })
 }
 
@@ -2078,6 +2086,9 @@ fn profile_all<T: Real>(profile: &ValidatedProfile<T>, holds: impl Fn(T) -> bool
                     && match &s.kind {
                         profile::SegmentKind::Line { .. } => true,
                         profile::SegmentKind::Arc { arc, .. } => arc_all(arc, holds),
+                        profile::SegmentKind::Ellipse { ellipse, .. } => {
+                            ellipse_all(ellipse, holds)
+                        }
                     }
             })
     })
@@ -2089,6 +2100,14 @@ fn point_all<T: Real>(p: &Point2<T>, holds: impl Fn(T) -> bool) -> bool {
 
 fn arc_all<T: Real>(arc: &geom_core::Arc2<T>, holds: impl Fn(T) -> bool + Copy) -> bool {
     point_all(&arc.centre, holds) && holds(arc.radius) && holds(arc.sweep)
+}
+
+fn ellipse_all<T: Real>(e: &geom_core::Ellipse2<T>, holds: impl Fn(T) -> bool + Copy) -> bool {
+    let u = e.principal.get();
+    point_all(&e.centre, holds)
+        && [u.x, u.y, e.semi_u, e.semi_v, e.sweep]
+            .into_iter()
+            .all(holds)
 }
 
 /// **The path-swept body** (§10.4 as a solid): places rigid copies of
@@ -2245,7 +2264,7 @@ mod undecided_tests {
             "whether loft section 3's plane faces along the stack from section 2",
             SIZED,
         );
-        for ((source, near), far) in readings(LoftRead::Stacking.key())
+        for ((source, near), far) in readings(LoftRead::Stacking.erased())
             .into_iter()
             .zip(near)
             .zip(far)
@@ -2282,7 +2301,7 @@ mod undecided_tests {
             loop_index,
             segment,
         };
-        for ((source, corner), apart) in readings(LoftRead::CornerPinned.key())
+        for ((source, corner), apart) in readings(LoftRead::CornerPinned.erased())
             .into_iter()
             .zip(corner)
             .zip(apart)

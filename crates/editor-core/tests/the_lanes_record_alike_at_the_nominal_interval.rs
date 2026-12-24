@@ -183,7 +183,7 @@ witnesses! {
         "topo::AtRestRead::RingVertexGap:Positive:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
     ));
     vessel: corpus::vessel::document() => Some((
-        "topo::OffsetAxialRead::Alignment:Zero:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
+        "topo::AtRestRead::RingVertexGap:Positive:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
     ));
 }
 

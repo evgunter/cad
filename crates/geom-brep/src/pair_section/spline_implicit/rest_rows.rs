@@ -569,7 +569,7 @@ fn the_stand_off_is_decided_on_the_runs_band() {
                 // at the landing and holds the path, and limb 3 does not
                 // link its tube along the side
                 // (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`).
-                let corner = eps <= 1e-12
+                let corner = eps <= test_utils::least_eps()
                     && *s < 1.0
                     && k < 1.0
                     && dy != 0.0

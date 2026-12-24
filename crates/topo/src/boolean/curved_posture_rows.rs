@@ -44,7 +44,7 @@ fn posture_over(
     surface: &geom::Surface<f64>,
 ) -> CoveredPosture {
     let span = Span::new(carrier, span);
-    covered_posture(cross(&span, surface, band()), !carrier.is_curved())
+    covered_posture(&cross(&span, surface, band()), !carrier.is_curved())
 }
 
 /// The covered posture of `carrier`'s whole turn against `surface`.
@@ -205,7 +205,7 @@ fn a_method_sign_in_band_is_the_zero_posture() {
 /// The covered posture of a refusal with the one window `why`.
 fn refused(why: geom_brep::curve_face::CrossWhy) -> CoveredPosture {
     covered_posture::<f64>(
-        Err(geom_brep::curve_face::CrossRefusal {
+        &Err(geom_brep::curve_face::CrossRefusal {
             beside_ends: Vec::new(),
             found: Vec::new(),
             windows: vec![geom_brep::curve_face::Undecided {
@@ -240,7 +240,7 @@ fn a_methods_unsettled_tangency_is_the_zero_posture_and_its_meter_the_frontier()
     ));
     assert!(matches!(
         refused(method(MeetFault::Unsettled(Unsettled::Meter {
-            row: "a row"
+            row: geom_core::test_support::StandIn::Reading.erased()
         }))),
         CoveredPosture::Frontier
     ));
@@ -254,17 +254,19 @@ fn a_pose_rung_in_its_zero_band_is_the_zero_posture() {
     use geom_brep::curve_face::{CrossWhy, PoseRefusal, PoseRung};
     let b = band();
     let zero = geom_core::k_stats::decide_nonzero(
-        "test_curve_posture_zero",
+        geom_core::test_support::StandIn::Reading,
         geom_core::Margin::of(0.0_f64),
         b,
     )
+    .map_err(geom_core::Escalation::erased)
     .err()
     .unwrap_or_else(|| panic!("a zero reading is rejected"));
     let gap = geom_core::k_stats::decide_nonzero(
-        "test_curve_posture_gap",
+        geom_core::test_support::StandIn::Reading,
         geom_core::Margin::of((b.zero() + b.escalate()) / 2.0),
         b,
     )
+    .map_err(geom_core::Escalation::erased)
     .err()
     .unwrap_or_else(|| panic!("a reading in the gap is undecided"));
     let rung = |diag| {
@@ -367,7 +369,7 @@ fn a_refusal_is_read_by_every_window_and_its_found_crossing() {
     let limit = method(MeetFault::Unsettled(Unsettled::Exhausted));
     let read = |whys: &[geom_brep::curve_face::CrossWhy], found: Vec<Meeting<f64>>| {
         covered_posture::<f64>(
-            Err(CrossRefusal {
+            &Err(CrossRefusal {
                 beside_ends: Vec::new(),
                 found,
                 windows: whys
@@ -546,10 +548,11 @@ fn a_refused_window_is_read_alike_by_both_maps() {
     use geom_brep::curve_pair::MeetFault;
     let b = band();
     let zero = geom_core::k_stats::decide_nonzero(
-        "test_curve_posture_zero",
+        geom_core::test_support::StandIn::Reading,
         geom_core::Margin::of(0.0_f64),
         b,
     )
+    .map_err(geom_core::Escalation::erased)
     .err()
     .unwrap_or_else(|| panic!("a zero reading is rejected"));
     let cone = geom::Surface::Cone {

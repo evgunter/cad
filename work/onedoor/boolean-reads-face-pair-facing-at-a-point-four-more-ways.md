@@ -1,7 +1,7 @@
 ---
 id: boolean-reads-face-pair-facing-at-a-point-four-more-ways
 kind: issue
-title: The boolean reads two faces' facing at a point four more ways, each its own cosine sign beside a reading that already decided the pair
+title: Four readers of two faces' facing at a point decide their own cosine sign beside a reading that already decided the pair
 status: open
 opened: 2026-11-12
 priority: P2
@@ -20,3 +20,8 @@ Wanted: for each, find the reading that already decided the pair parallel or one
 Found by the fix pass's wider sweep, outside the boolean (same question, its own spelling):
 
 - `topo/src/shell.rs` (the walls-facing scan before `moved_walls_cross`): `shell_walls_antiparallel_cosine` decides `−(n_a·n_b) − 1` zero, a cosine against the length band with no lever, beside `shell_walls_antiparallel`, which levers the chord `|n_a + n_b|` by the pair's extent. Whether two parallel planes face each other is the face-pair door's question (`geom_brep::carrier_pose`'s `PlanePair::facing`, its parallelism `directions_parallel`), there decided over the faces' arm.
+
+- 2026-12-24 (tracker clean-up): four sites remain, `stands_on` being
+  deleted: `overlap.rs` `one_sense`, `node.rs` `wall_sense`, `sectors.rs`
+  (`SectorPairRead::LumpSenses`), and `shell.rs`
+  (`ShellRead::WallsAntiparallelCosine`).

@@ -1212,7 +1212,7 @@ fn a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends() {
 /// budget itself.
 fn ellipse_pad_ceiling() -> f64 {
     match tol().eps() {
-        eps if eps <= 1e-12 => VOLUME_PAD_BUDGET,
+        eps if eps <= test_utils::least_eps() => VOLUME_PAD_BUDGET,
         eps if eps <= 1e-9 => 1e-6,
         _ => 5e-5,
     }
@@ -1517,6 +1517,9 @@ enum Tip {
     /// `CurvedPierceEscalated { decision: BoundaryMeeting }`: the rim's
     /// meeting with the other rim, read in band, off the other's wall.
     Meeting,
+    /// `ResultInvalid` on `TiedVertexUnread` alone: the result's two rims stay
+    /// within the zero of each other from the short arcs' far ends.
+    Tied,
     /// `Escalated { decision: Coincidence(Sectors, _) }`.
     Sectors,
     /// `CurvedPierceUnsupported`.
@@ -1526,19 +1529,27 @@ enum Tip {
 /// What `r` reads as a [`Tip`] other than [`Tip::Built`].
 fn refused_as(r: &Result<BooleanResult<f64>, BooleanError>) -> Option<Tip> {
     use topo::BooleanDecision::{Coincidence, Crossing};
-    Some(match r.as_ref().err()? {
-        BooleanError::Escalated {
-            decision: Crossing(topo::CrossingDecision::OnEdge),
-            ..
-        } => Tip::OnEdge,
+    let refused = r.as_ref().err()?;
+    if let Some((decision, _)) = refused.escalated() {
+        return match decision {
+            Crossing(topo::CrossingDecision::OnEdge) => Some(Tip::OnEdge),
+            Coincidence(topo::Coincide::Sectors, _) => Some(Tip::Sectors),
+            _ => None,
+        };
+    }
+    Some(match refused {
         BooleanError::CurvedPierceEscalated {
             decision: topo::BooleanDecision::BoundaryMeeting,
             ..
         } => Tip::Meeting,
-        BooleanError::Escalated {
-            decision: Coincidence(topo::Coincide::Sectors, _),
-            ..
-        } => Tip::Sectors,
+        BooleanError::ResultInvalid { findings }
+            if findings
+                .as_slice()
+                .iter()
+                .all(|e| matches!(e, ValidationError::TiedVertexUnread { .. })) =>
+        {
+            Tip::Tied
+        }
         BooleanError::CurvedPierceUnsupported { .. } => Tip::Pierce,
         _ => return None,
     })
@@ -1578,20 +1589,22 @@ fn united_at_the_run(row: &str, r: Result<BooleanResult<f64>, BooleanError>, wan
 /// can. The union is one shell (`boolean::sectors` `coincident_run`).
 /// Where only one side of the tip is cut, the other side is a true
 /// crescent at the tip, which the union glues over, one shell; where
-/// only one rim is cut, the cut rim
-/// meets the other rim in band, off that rim's wall, and the crossing
-/// layer escalates that meeting at the cut rim and the wall
-/// (`BoundaryMeeting`, [`Tip::Meeting`]).
+/// only one rim is cut, the union refuses. With the solid of the cut rim
+/// first, at the result's tied vertices, where the two rims leave each other
+/// too thinly to tell ([`Tip::Tied`]); with it second, where a short arc of the
+/// cut rim meets the other rim in band, off that rim's wall, its two ends read
+/// as two meetings of one stretch (`BoundaryMeeting`, [`Tip::Meeting`];
+/// `work/cpair/a-short-arc-in-the-others-zero-refuses-on-its-own-two-ends.md`).
 ///
 /// Each rim cut at `±s` alone has a reflex long arc between its two
 /// cuts; its profile escalates at every ε, so a reflex arc never reaches
 /// the reading as a run here (`coincident_run` admits arcs of at most a
 /// half-turn).
 ///
-/// The unions by ε (default, 1e-6, 1e-12), `A ∪ B` then `B ∪ A`.
+/// The unions by ε (default, 1e-6, the least), `A ∪ B` then `B ∪ A`.
 #[test]
 fn short_arcs_at_a_crescents_tip() {
-    use Tip::{Built, Meeting, Pierce, Sectors, Unprofiled};
+    use Tip::{Built, Meeting, Pierce, Sectors, Tied, Unprofiled};
     let p = PI;
     type Row = (&'static str, [f64; 4], [f64; 4], [[Tip; 2]; 3]);
     let tip = |s: f64| [-s, 0.0, s, PI];
@@ -1613,7 +1626,7 @@ fn short_arcs_at_a_crescents_tip() {
             "both, s = 1e-4",
             tip(1e-4),
             tip(3e-4),
-            [[Unprofiled; 2], [Built; 2], [Pierce; 2]],
+            [[Unprofiled; 2], [Built; 2], [Built; 2]],
         ),
         (
             "no vertex at the tip",
@@ -1625,13 +1638,13 @@ fn short_arcs_at_a_crescents_tip() {
             "no vertex at the tip, s = 1e-4",
             span(1e-4),
             span(3e-4),
-            [[Unprofiled; 2], [Built; 2], [Pierce; 2]],
+            [[Unprofiled; 2], [Built; 2], [Built; 2]],
         ),
         (
             "the boss's spans the tip",
             span(1e-5),
             tip(3e-5),
-            [[Built; 2], [Unprofiled; 2], [Pierce; 2]],
+            [[Built; 2], [Unprofiled; 2], [Unprofiled; 2]],
         ),
         (
             "the hole's spans the tip",
@@ -1655,18 +1668,18 @@ fn short_arcs_at_a_crescents_tip() {
             "the boss's only",
             tip(1e-5),
             [0.0, p, f64::NAN, f64::NAN],
-            [[Meeting; 2], [Unprofiled; 2], [Unprofiled; 2]],
+            [[Tied, Meeting], [Unprofiled; 2], [Unprofiled; 2]],
         ),
         (
             "the hole's only",
             [0.0, p, f64::NAN, f64::NAN],
             tip(3e-5),
-            [[Meeting; 2], [Unprofiled; 2], [Pierce; 2]],
+            [[Meeting, Tied], [Unprofiled; 2], [Unprofiled; 2]],
         ),
     ];
-    let row_at = match tol().eps() {
-        1e-6 => 1,
-        1e-12 => 2,
+    let row_at = match test_utils::eps_row(tol().eps()).as_str() {
+        "1e-6" => 1,
+        "least" => 2,
         _ => 0,
     };
     let (vb, vh) = (0.09 * PI, 2.0 - 0.005 * PI);
@@ -2416,8 +2429,8 @@ fn a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip() {
 
 /// **Review 3 (PR 5993): the meeting's text does not put the edge on
 /// the face's carrier when it is not.** [`short_arcs_at_a_crescents_tip`]'s
-/// "the boss's only" pose at the default ε escalates
-/// `CurvedPierceEscalated { CurveMeeting }` at the boss's `r = 0.3` rim
+/// "the boss's only" pose at the default ε, with the plate first, escalates
+/// `CurvedPierceEscalated { BoundaryMeeting }` at the boss's `r = 0.3` rim
 /// against the hole's `r = 0.1` wall about `(0.2, 0)`: the rim touches
 /// that cylinder at one point and does not lie on it, yet the text's
 /// subject reads "where an edge on a curved face's carrier meets a
@@ -2436,7 +2449,7 @@ fn review3_a_meeting_off_the_carrier_says_so() {
         "the holed plate",
         extruded(vec![square(), hole_rim], -0.5, 0.5),
     );
-    let got = topo::union(&boss, &holed, tol());
+    let got = topo::union(&holed, &boss, tol());
     let Err(e @ BooleanError::CurvedPierceEscalated { .. }) = &got else {
         panic!(
             "the meeting escalates, located: {:?}",

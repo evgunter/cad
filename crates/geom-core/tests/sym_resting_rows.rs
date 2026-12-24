@@ -26,8 +26,12 @@ fn p(name: &str, v: f64) -> Sym<f64> {
 /// `margin`'s reading, decided Zero.
 fn zero<T: Decide>(margin: T) -> MarginDiag {
     let band = Band::new(1.0e-9, 1.0e-8).unwrap();
-    let d =
-        geom_core::k_stats::decide_reported("sym_resting_row", Margin::of(margin), band).unwrap();
+    let d = geom_core::k_stats::decide_reported(
+        geom_core::test_support::StandIn::Reading,
+        Margin::of(margin),
+        band,
+    )
+    .unwrap();
     assert_eq!(d.sign, Sign::Zero);
     d.margin
 }

@@ -1,11 +1,11 @@
 ---
 id: apply-cut-ins-walks-its-loops-twice-and-overloads-its-predicate-names
 kind: issue
-title: apply_cut_ins walks the face's loops twice, orders two ends on one arc by hand, and names different questions with one predicate
+title: apply_cut_ins orders two ends on one arc by hand, with a boolean and a mutable closure
 status: open
 opened: 2026-10-06
+cost: E
 priority: P4
-cost: M
 ---
 
 Found by the dual review of PR 4044 (`analysis/reach-dual/4044-r1`,
@@ -40,3 +40,5 @@ function):
 One loop-walk helper both passes use; a type for the two-ends-on-one-arc
 order; a distinct predicate name per question, with the meter registry
 updated.
+
+- 2026-12-24 — what is left is the second bullet, the `below_first` boolean, the `end` closure and the local `Hit` in `crates/topo/src/boolean/ops.rs`. Both loop passes read through the body's cycle views, and the predicate is split into a name per question (`BooleanOpsRead::SphereCutHitPole`, `SphereCutOrder`, `SphereCutSpan` and others). (Tracker clean-up)

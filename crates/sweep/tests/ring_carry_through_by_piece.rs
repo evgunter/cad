@@ -150,7 +150,7 @@ fn escalates(body: &Body<f64>, edges: &[EdgeKey], r: f64, what: &str) {
     };
     assert_eq!(
         source.predicate,
-        Some(sweep::blend::BlendDecision::RingClearance.key()),
+        Some(sweep::blend::BlendDecision::RingClearance.erased()),
         "{what}: r = {r} is the ring meter's band"
     );
 }
@@ -366,7 +366,7 @@ fn a_curved_mates_ring_refuses_at_the_ladder_gate() {
 /// **An elliptical ring beside a hole's rim refuses unmetered.** The
 /// support-boundary walk meters an outer-boundary ellipse by its
 /// certified box, but `ring_pieces` refuses a ring edge that is not a
-/// line or circle (`work/band/a-ring-of-ellipse-edges-refuses-the-ring-meter.md`).
+/// line or circle (`work/band/the-support-meter-reads-an-ellipse-spiric-or-spline-piece-across-and-along-a-window-separately.md`).
 #[test]
 fn an_elliptical_ring_beside_a_hole_rim_refuses_unmetered() {
     let holed = sub(&cube(1.0, tol()), &bore(0.3, 0.5, 0.15, -0.2, 1.4));
@@ -520,7 +520,7 @@ mod interval_lane {
                 .error;
             assert!(
                 matches!(&err, BlendError::Escalated { source, .. }
-                    if source.predicate == Some(sweep::blend::BlendDecision::RingClearance.key())
+                    if source.predicate == Some(sweep::blend::BlendDecision::RingClearance.erased())
                         && source.terminal_sliver),
                 "r = {r}: a terminal sliver of the ring meter, got {err:?}"
             );

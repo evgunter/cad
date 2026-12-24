@@ -957,9 +957,14 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
         ("washer", &w, &wp[..], &inset_w[..]),
         ("flange", &fl, &fp[..], &inset_f[..]),
     ] {
-        let s = topo::shell(&finished(what, body.clone(), tol()), t, tol())
-            .expect("sealed shell")
-            .body;
+        let s = topo::shell(
+            &finished(what, body.clone(), tol()),
+            t,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect("sealed shell")
+        .body;
         assert_eq!(validate_geometric(&s, tol()), Ok(()), "{what} sealed");
         let got = volume(&s);
         let want = pappus(outer) - pappus(inner);
@@ -968,9 +973,15 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
     // Open the washer's top annulus: a cup whose cavity is the inset
     // washer extended through the top.
     let top = plane_chart_at_y(&w, 1.0);
-    let cup = topo::shell_open(&finished("the washer", w.clone(), tol()), t, &top, tol())
-        .expect("open")
-        .body;
+    let cup = topo::shell_open(
+        &finished("the washer", w.clone(), tol()),
+        t,
+        &top,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("open")
+    .body;
     assert_eq!(validate_geometric(&cup, tol()), Ok(()), "washer cup");
     let want = pappus(&wp) - pappus(&[(1. + t, t), (2. - t, t), (2. - t, 1.), (1. + t, 1.)]);
     let got = volume(&cup);
@@ -979,9 +990,15 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
     let step = plane_chart_at_y(&fl, 0.5);
     // Its outer end is flat and its inner one is on the hub's own cylinder,
     // so the hub's wall stands on the flange's floor.
-    let ring = topo::shell_open(&finished("the flange", fl.clone(), tol()), t, &step, tol())
-        .expect("the step opens")
-        .body;
+    let ring = topo::shell_open(
+        &finished("the flange", fl.clone(), tol()),
+        t,
+        &step,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the step opens")
+    .body;
     assert_eq!(validate_geometric(&ring, tol()), Ok(()), "flange step");
     let trough = pappus(&[(1. + t, t), (3. - t, t), (3. - t, 0.5), (1. + t, 0.5)]);
     let hub = pappus(&[
@@ -998,6 +1015,7 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
         t,
         &bottom,
         tol(),
+        geom_core::WorkAllowance::ONE,
     ) {
         Ok(cup) => {
             let cup = cup.body;
@@ -1028,7 +1046,7 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
         let f = plane_chart_at_y(&b, y);
         assert_eq!(f.len(), 1);
         let v0 = volume(&b);
-        topo::replace_face_offset(&mut b, f[0], d, tol())
+        topo::replace_face_offset(&mut b, f[0], d, tol(), geom_core::WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("{what}: {e:?}"));
         assert_eq!(
             topo::test_support::validate_completed(&b, tol()),

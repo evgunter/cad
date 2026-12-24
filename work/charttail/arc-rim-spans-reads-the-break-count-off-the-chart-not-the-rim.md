@@ -20,3 +20,9 @@ A foreign wall whose rim arcs do not coincide with C⁰ knots (a rim broken at C
 ## Owed
 
 Read the breaks off the rim's own knot structure, or reconcile the chart's stated spans against it, with a witness wall built to have rim arcs that differ from its chart spans.
+
+## Merged from `arc-rim-span-count-hand-spells-interior`
+
+`arc_rim_spans` counts the knots strictly inside the domain by a filter of
+its own, where `KnotVector::interior` gives that slice. If the count stays
+on the chart's knots, read it through `interior`.

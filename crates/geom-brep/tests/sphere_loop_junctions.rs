@@ -132,7 +132,7 @@ fn located(edges: &[LoopEdge<f64>]) -> Vec<Located<f64>> {
 /// The predicate props refuses the loop on, in band or Zero.
 fn props_refusal(edges: &[LoopEdge<f64>]) -> Option<&'static str> {
     match boundary_material_sign(&unit_sphere(), edges, band()) {
-        Err(PropsError::Escalated { cause, .. }) => cause.predicate,
+        Err(PropsError::Escalated { cause, .. }) => cause.predicate.map(|p| p.name()),
         Err(PropsError::SphereLoop { what }) => Some(what),
         _ => None,
     }
@@ -397,7 +397,7 @@ fn a_horn_whose_closing_edge_the_band_holds_is_refused_not_walked() {
                 matches!(
                     &l.lies,
                     Err(Unread::Side { why: SideUnread::InBand(InBand::Loop, cause), .. })
-                        if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.key())
+                        if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.erased())
                 ),
                 "{name}: {:?} reads {:?}",
                 l.singularity,

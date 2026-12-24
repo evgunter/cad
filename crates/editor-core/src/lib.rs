@@ -58,6 +58,7 @@ pub mod part;
 pub mod persist;
 pub mod placement;
 pub mod pose;
+pub mod pose2;
 pub mod product;
 pub mod program;
 /// The certified locally-valid range of ONE field: a resumable search
@@ -66,6 +67,8 @@ pub mod program;
 /// build. A query that fell back to `f64` would be a sampler.
 pub mod range;
 mod ratio;
+mod space_index;
+pub use space_index::{SpaceIndex, SpaceOf};
 pub mod refactor;
 pub mod refusal;
 pub mod repetition;
@@ -125,7 +128,7 @@ pub use copies::{Copied, CopyIndex, CopyOf};
 pub use distribution::{Distribution, DistributionFault, DistributionField};
 pub use doc::{
     DisplayUnitRefusal, DistributionRefusal, Doc, DocParamField, FreeValue, FreeVar, NameCarrier,
-    OperandRead, PassedOn, ReadIndex, Unused, VarName,
+    OperandRead, PassedOn, ReadIn, ReadIndex, Unused, VarName,
 };
 pub use drive::{
     BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, Deciding, DriveConfig,
@@ -199,12 +202,12 @@ pub use names::{
     BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
     CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
     EntityKind, EntityNamed, FaceName, GeomPred, InterrogateError, JoinShape, KindMismatch,
-    LeafRole, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NameTextError,
+    LeafRole, Level, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NameTextError,
     NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef,
     RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape, SeamVertexShape,
     SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense,
     ShortTie, Side, Spelled, SplitHalf, StableName, SurfaceKindSet, TagPat, UnionNameShape,
-    WayShape, all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim,
+    WayShape, Whose, all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim,
     boundary_corners, carried, denotation, edge_carrier_kind, edge_frame, entity_measure,
     entity_pose, face_carrier_kind, face_frame, family_entity, leaf_role, member_entity,
     member_table, meridian_vertex, one_body, role_leaf, select, select_member, select_where,
@@ -213,7 +216,7 @@ pub use names::{
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
     LoftSection, Node, OutputPort, PortKind, RecipeNodeId, SectionId, SectionIdFault, SitedFace,
-    SitedRef, SlotDimension, SlotId, StationMove, StepArg, StepId, TubeWindow, VectorSlot,
+    SitedRef, SlotDimension, SlotId, StationMove, StepArg, StepId, TubeWindow,
 };
 pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell};
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
@@ -224,6 +227,7 @@ pub use persist::{
     load_refusal_said, save,
 };
 pub use placement::{AxisRefusal, Frame, FrameFault};
+pub use pose2::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
 #[cfg(debug_assertions)]
 pub use product::gathers_on_this_thread;
 pub use product::{
@@ -260,7 +264,7 @@ pub use step_handle::{
     pen_run, shape_of_recorded, step_kernel,
 };
 pub use take_over::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_over};
-pub use trace::{TraceMark, TraceMarks, TraceRefusal, TraceStepFault, pen_fault};
+pub use trace::{TraceMark, TraceMarks, TraceRefusal, TraceStepFault};
 pub use var::{
     FreshEntry, Index, IndexSeat, Pick, Select, SelectionCount, SelectionFault, Var, VarDecl,
     VarDef, VarId, VarKind, VarRef, WrittenDef,

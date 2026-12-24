@@ -179,7 +179,7 @@ fn a_void_wholly_inside_a_convex_bands_material_refuses_wholly_inside_under_both
         assert_eq!(chain, Convexity::Convex, "{what}: the convex band");
         assert_eq!(
             margin.predicate,
-            sweep::blend::BlendDecision::FaceClearance.key(),
+            sweep::blend::BlendDecision::FaceClearance.erased(),
             "{what}"
         );
         assert_eq!(margin.sign, Sign::Negative, "{what}: definite, {margin}");

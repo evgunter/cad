@@ -177,7 +177,7 @@ fn a_positive_size_under_the_bands_zero_refuses_at_both_doors() {
         };
         assert_eq!(
             margin.predicate,
-            sweep::blend::BlendDecision::Size.key(),
+            sweep::blend::BlendDecision::Size.erased(),
             "{door}: {margin:?}"
         );
         assert_eq!(margin.sign, Sign::Zero, "{door}: {margin:?}");
@@ -234,7 +234,7 @@ fn a_size_in_band_escalates_at_both_doors() {
                     site: BlendSite::Chain,
                     decision: BlendDecision::Size,
                     source,
-                } if source.predicate == Some(sweep::blend::BlendDecision::Size.key())
+                } if source.predicate == Some(sweep::blend::BlendDecision::Size.erased())
                     && source.margin == MarginDiag::value(size)
             ),
             "{door}: the size escalates at the door: {:?}",
@@ -449,7 +449,7 @@ mod certified {
                             decision: BlendDecision::Size,
                             source,
                             ..
-                        } if source.predicate == Some(sweep::blend::BlendDecision::Size.key())
+                        } if source.predicate == Some(sweep::blend::BlendDecision::Size.erased())
                             && source.margin == MarginDiag::enclosure(-1e-3, 1e-3)
                     ),
                     "{door} on {what}, a wide straddle escalates as the size: {:?}",
@@ -642,7 +642,7 @@ mod recorded {
             );
             assert_eq!(
                 samples.iter().map(|s| s.predicate).collect::<Vec<_>>(),
-                [sweep::blend::BlendDecision::Size.key()],
+                [sweep::blend::BlendDecision::Size.erased()],
                 "{door} at {size}: the size alone is metered"
             );
         }

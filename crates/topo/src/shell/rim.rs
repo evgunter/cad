@@ -99,6 +99,11 @@ enum Barred {
     WallRises,
 }
 
+/// The refusal of a finished rim whose ends turned out to cross.
+pub(super) fn ends_meet<T: Real>(face: FaceKey) -> ShellError<T> {
+    Barred::EndsMeet.at(face)
+}
+
 impl Barred {
     fn at<T: Real>(self, face: FaceKey) -> ShellError<T> {
         let (what, recourse) = match self {
@@ -521,8 +526,18 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
             return Err(Barred::WallRises.at(site.named));
         }
     }
+    // A corner that both walls' ends reach at one point needs no root: the
+    // point is on both inner walls, so on the edge between them.
+    let agree = matches!(
+        decide(
+            ShellRead::EndsMeet,
+            Margin::of((starts - reached).norm()),
+            site.band
+        ),
+        Ok(Sign::Zero)
+    );
     let patches = [before, after].map(|rim| rim.end.inner.is_some());
-    let (p, q) = if patches.contains(&true) {
+    let (p, q) = if agree || patches.contains(&true) {
         (reached, starts)
     } else {
         (root(&before.end)?, root(&after.end)?)

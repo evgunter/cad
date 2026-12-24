@@ -5,6 +5,7 @@ title: A trim's certified error, as placement reads it, is the locus band's zero
 status: open
 opened: 2026-12-20
 priority: P2
+cost: E
 ---
 
 Found by the placement unit (`placement-decides-at-the-trims-certified-error-in-both-steps`, PR 9642), from its loose-trim row.

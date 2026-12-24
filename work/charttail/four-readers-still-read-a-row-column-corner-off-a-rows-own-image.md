@@ -59,3 +59,11 @@ Each of the four reads its corner from the lift where it holds one
 the loop's lift for its face, or takes the joint from its caller), and
 keeps its own image's end only where the lift has no meet.
 
+## Merged from `two-readers-of-a-loops-corners-read-a-harmonic-lines-joint-through-its-map`
+
+Its `chart_region` half is done (`pcurve_entry` reads the joint that it is
+passed), and what is left is `Outer::of`, listed above. A harmonic image
+with a constant channel is a coordinate line to the lift as well, so the
+corner is wrong at an analytic chart's rim-and-ruling joints and not on a
+spline chart alone. Owed with the fix: a row at `Interval` that a vertex
+read through the map turns red.

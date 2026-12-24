@@ -665,7 +665,7 @@ fn a_shared_row_between_tangent_walls_holding_one_net_certifies_as_a_touch() {
         got.is_ok(),
         "tangent walls holding one net touch along the whole row: {got:?}"
     );
-    let decided = |name: &str| {
+    let decided = |name: geom_core::Predicate| {
         let verdicts = read.recorded().verdicts.iter();
         verdicts
             .filter(|v| v.predicate == name)
@@ -673,8 +673,8 @@ fn a_shared_row_between_tangent_walls_holding_one_net_certifies_as_a_touch() {
             .collect::<Vec<_>>()
     };
     let (touch, crossing) = (
-        decided(geom_brep::ContactRead::Touch.key()),
-        decided(geom_brep::ContactRead::Crossing.key()),
+        decided(geom_brep::ContactRead::Touch.erased()),
+        decided(geom_brep::ContactRead::Crossing.erased()),
     );
     assert!(
         !touch.is_empty() && touch.iter().all(|&sign| sign == geom_core::Sign::Zero),

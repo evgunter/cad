@@ -2,8 +2,9 @@
 id: three-values-read-wide-over-a-box-make-half-the-tour-drives-undecided-asks
 kind: issue
 title: Three values read wide over a box make half the tour drive's undecided asks: a root's subtrahend that is zero at every member, a winding's vector of rounding size, and a period tie joined as a hull
-status: open
+status: closed
 opened: 2026-11-28
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice, a-holes-finish-climbs-the-ladder-on-eight-pose-disc-decisions-that-end-indeterminate, the-box-lane-escalates-at-the-nominal-point-where-f64-decides, tier-3-at-every-box-replay-leaf-multiplies-the-decisions]
@@ -124,3 +125,7 @@ So the three asks this row names are undecided there, though on no leaf
 of the tour's first drive. None of the three is left undecided at
 `h = 0.45`, where the walk stops earlier. Not shown: that the wide
 values this row found are what widens them on this body.
+
+## Closed (2026-12-24, tracker clean-up): merged into `an-offset-read-twice-through-its-own-foot-or-axial-part-widens-over-a-box-in-twenty-five-generic-readings`
+
+The three values are gone from the tour's first drive (PR 7724 and the read door). What the 2026-12-23 re-judging left is the read door declining an opaque value on the leaning-rod body, which the survivor holds.

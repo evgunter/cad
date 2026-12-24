@@ -620,7 +620,7 @@ pub(crate) struct Tie<T: geom_core::Real> {
     /// What made the tie.
     pub by: TiedBy,
     /// The predicate that decided the tie.
-    pub predicate: &'static str,
+    pub predicate: geom_core::Predicate,
     /// The Zero, with the margin it was decided on (the charge's, for a
     /// tie the charge made); or, for a tie the slack made, the sign the
     /// band decided.
@@ -750,7 +750,7 @@ impl<T: geom_core::Real> ReadFault<T> {
             Self::Charge(Classified { margin, band }) => Indeterminate {
                 margin,
                 band,
-                predicate: Some(BoundSideRead::SectorSideCurved.key()),
+                predicate: Some(BoundSideRead::SectorSideCurved.erased()),
                 terminal_sliver: false,
             },
         }
@@ -776,7 +776,7 @@ pub(crate) enum BoundSideFault<T: geom_core::Real> {
 /// [`first_order_as`]'s reading: a side with the bound's displacement off
 /// the face's tangent plane, in metres, and the predicate and decision
 /// it was read on; or a tie.
-type Settled<T> = Result<(Side, T, &'static str, Decided), Tie<T>>;
+type Settled<T> = Result<(Side, T, geom_core::Predicate, Decided), Tie<T>>;
 
 /// The first order of [`read`] before its charge: a side with the
 /// bound's displacement off the face's tangent plane in metres, or a tie.
@@ -792,11 +792,12 @@ fn first_order_as<T: Decide>(
     let lever = reach.lever();
     // The two rows the support picks between, spelled where the census
     // reads them.
-    const BOOL_ENTERS_MATERIAL: &str = geom_brep::EntersRead::Enters.key();
+    const BOOL_ENTERS_MATERIAL: geom_core::Predicate = geom_brep::EntersRead::Enters.erased();
     let (predicate, d) = match reach {
-        BoundSupport::Chord { base, far } => {
-            (BoundSideRead::ChordSide.key(), Distance::of(far, base, n))
-        }
+        BoundSupport::Chord { base, far } => (
+            BoundSideRead::ChordSide.erased(),
+            Distance::of(far, base, n),
+        ),
         BoundSupport::Extent(_) | BoundSupport::Conic { .. } | BoundSupport::Bisector { .. } => {
             geom_brep::departure_arm(lever, rd.band).map_err(|escalation| {
                 ReadFault::Departure {
@@ -822,7 +823,7 @@ fn first_order_as<T: Decide>(
             decided,
         }))
     };
-    match metric::settle_reported(predicate, d, rd) {
+    match metric::settle_reported(geom_core::Handed(predicate), d, rd) {
         Ok(Decided {
             sign: Sign::Zero,
             margin,
@@ -974,7 +975,7 @@ pub(crate) fn read<T: Decide>(
                 face,
                 rd,
                 by: TiedBy::Charge,
-                predicate: BoundSideRead::SectorSideCurved.key(),
+                predicate: BoundSideRead::SectorSideCurved.erased(),
                 decided: cleared,
             })),
             Some(refused) => Err(BoundSideFault::Charge(refused)),
@@ -1075,7 +1076,7 @@ impl<T: Decide> Tie<T> {
                     face,
                     rd,
                     by: TiedBy::Band,
-                    predicate: geom_brep::EntersRead::EntersArm.key(),
+                    predicate: geom_brep::EntersRead::EntersArm.erased(),
                     decided: Decided {
                         sign: Sign::Zero,
                         margin: escalation.diag().margin,
@@ -1264,7 +1265,7 @@ impl<T: Decide> Tie<T> {
             Ok(Sign::Negative) => Some(Side::Below),
             Ok(Sign::Positive) => Some(Side::Above),
             Err(Refusal::Slack { .. } | Refusal::Moved { .. }) => return Ok(slack),
-            Err(Refusal::InBand(diag)) if in_one_gap(diag) => None,
+            Err(Refusal::InBand(diag)) if diag.in_band() => None,
             Err(Refusal::InBand(diag)) => {
                 return Err(ReadFault::Parting(geom_brep::LeverEscalation::reading(
                     diag,
@@ -1316,7 +1317,7 @@ impl<T: Decide> Tie<T> {
             return Err(ReadFault::Unwitnessed(Indeterminate {
                 margin: geom_core::MarginDiag::INVALID,
                 band: rd.band,
-                predicate: Some(BoundSideRead::Unwitnessed.key()),
+                predicate: Some(BoundSideRead::Unwitnessed.erased()),
                 terminal_sliver: false,
             }));
         };
@@ -1325,7 +1326,7 @@ impl<T: Decide> Tie<T> {
             Err(Refusal::Slack { .. } | Refusal::Moved { .. }) => {
                 return Ok(Descent::Unresolved(Unresolved::Slack));
             }
-            Err(Refusal::InBand(diag)) if in_one_gap(diag) => {
+            Err(Refusal::InBand(diag)) if diag.in_band() => {
                 return Ok(Descent::Unresolved(Unresolved::Gap));
             }
             Err(Refusal::InBand(diag)) => return Err(ReadFault::Witness(diag)),
@@ -1354,21 +1355,7 @@ impl<T: Decide> Tie<T> {
 }
 
 /// The parting's reading, and a charge tie's jet ([`Tie::descend`]).
-const TANGENT_SECTOR_ORDER2: &str = geom_brep::EntersRead::SectorOrder2.key();
-
-/// Whether the classifier's escalation is the gap: a point margin it
-/// read between the zero band and the escalation band, or an enclosure
-/// it found wholly inside one of those slivers
-/// ([`Indeterminate::terminal_sliver`]), which no smaller reading of the
-/// same term decides either. A poisoned margin, and an enclosure that
-/// straddles the zero band, are not the gap.
-fn in_one_gap(diag: Indeterminate) -> bool {
-    match diag.margin.kind() {
-        geom_core::MarginKind::Value => true,
-        geom_core::MarginKind::Enclosure => diag.terminal_sliver,
-        geom_core::MarginKind::Invalid => false,
-    }
-}
+const TANGENT_SECTOR_ORDER2: geom_brep::EntersRead = geom_brep::EntersRead::SectorOrder2;
 
 /// **A sector's bounds' curves and its face's carrier**
 /// (`boolean::sectors::BoolSector::carried`).
@@ -1376,16 +1363,18 @@ fn in_one_gap(diag: Indeterminate) -> bool {
 pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
     /// The start bound's curve out of the base vertex: its edge, or a
     /// divider's section of its face; `None` where it has neither.
-    pub start: Option<BoundCurve<T>>,
+    pub start: Option<BoundCurve<T, W>>,
     /// The end bound's curve.
-    pub end: Option<BoundCurve<T>>,
+    pub end: Option<BoundCurve<T, W>>,
     /// The face's carrier, where the face has a tangent plane at the
     /// vertex.
     pub face: Option<geom::Surface<T>>,
     /// A spline carrier's certified arm, which a bound's side of it is
-    /// charged at; `None` for any other carrier. `W` names the face to a
-    /// refusal.
+    /// charged at; `None` for any other carrier.
     pub arm: Option<ChartLever<T, W>>,
+    /// The face, by the name `W` that its arm refuses under and the
+    /// partner's edges hold it by ([`Rides`]).
+    pub who: W,
     /// The base vertex's point.
     pub at: Point3<T>,
 }
@@ -1488,9 +1477,9 @@ impl<T: geom_core::Real, W> ChartLever<T, W> {
 }
 
 /// **A curve out of a vertex, as its departure is read**: its carrier,
-/// its parameters, and the end at the vertex.
+/// its parameters, and the end at the vertex. `W` names a face.
 #[derive(Clone, Debug)]
-pub(crate) struct BoundCurve<T: geom_core::Real> {
+pub(crate) struct BoundCurve<T: geom_core::Real, W> {
     /// The carrier.
     pub carrier: geom::Curve3<T>,
     /// Its parameters.
@@ -1498,6 +1487,30 @@ pub(crate) struct BoundCurve<T: geom_core::Real> {
     /// The end at the vertex: `Start` where the bound's half-edge walks
     /// `t₀ → t₁`.
     pub from: geom_brep::curve_pair::SpanEnd,
+    /// The partner vertex's faces it is on by the glue's record.
+    pub rides: Rides<W>,
+}
+
+/// **The partner vertex's faces that a bound's edge is on by the glue's
+/// record** ([`BoundCurve::rides`]): those the glue door decided one
+/// carrier with a face the edge bounds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Rides<W> {
+    /// No record was asked: the sectors were built against no partner
+    /// vertex, or the bound is a divider and no edge.
+    Unasked,
+    /// The faces the record holds, none where nothing is glued.
+    On(Vec<W>),
+}
+
+impl<W: PartialEq> Rides<W> {
+    /// Whether the record puts the edge on `face`.
+    pub(crate) fn holds(&self, face: &W) -> bool {
+        match self {
+            Self::Unasked => false,
+            Self::On(faces) => faces.contains(face),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1581,7 +1594,7 @@ mod tests {
             };
             assert_eq!(
                 tie.predicate,
-                BoundSideRead::ChordSide.key(),
+                BoundSideRead::ChordSide.erased(),
                 "the chord's tie"
             );
             assert_eq!(tie.descend().unwrap(), want, "{bend:?}");
@@ -2493,7 +2506,7 @@ mod tests {
                         Err(ReadFault::Witness(Indeterminate {
                             predicate: Some(read),
                             ..
-                        })) if read == BoundSideRead::WitnessSide.key()),
+                        })) if read == BoundSideRead::WitnessSide.erased()),
                     "{what}: a witness against its parting refuses"
                 );
                 let (cylinder, p, arc) = arc_into_a_cylinder(shift, 0.9);

@@ -4,6 +4,8 @@ kind: issue
 title: main red (fuzz): a_segment_clears_a_far_centred_conic_only_where_it_is_clear finds one wrong clear at 1e6 m, seed 0xd193f95fb126ce25
 status: open
 opened: 2026-12-23
+priority: P2
+cost: E
 ---
 
 

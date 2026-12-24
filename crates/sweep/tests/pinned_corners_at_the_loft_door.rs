@@ -258,7 +258,10 @@ fn a_corner_in_band_escalates_naming_it() {
                 source,
             },
         ) => {
-            assert_eq!(source.predicate, Some(sweep::LoftRead::CornerPinned.key()));
+            assert_eq!(
+                source.predicate,
+                Some(sweep::LoftRead::CornerPinned.erased())
+            );
             let msg = e.render(geom_brep::recourse::Reading::Build);
             assert!(
                 msg.contains("whether loft sections 1 and 2 hold corner 0 of loop 0 at one point"),
@@ -620,7 +623,7 @@ fn a_step_in_band_escalates_on_the_base_normal() {
     );
     match loft_body::<f64>(&vec![square(); 2], &ps, 1, tol) {
         Err(LoftError::StackingEscalated { slab: 0, source }) => {
-            assert_eq!(source.predicate, Some(sweep::LoftRead::Stacking.key()));
+            assert_eq!(source.predicate, Some(sweep::LoftRead::Stacking.erased()));
         }
         other => panic!("expected StackingEscalated on slab 0, got {other:?}"),
     }
@@ -884,13 +887,13 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
 /// a cap along its rim (probed at 1.001: `(n_cap × n_wall)·τ̂` from +0.41
 /// through −0.26), and every spelling refuses it `MixedDihedral`. Turned
 /// 0.4 about the axis at 1.001 the crease turns too, to −0.048 between
-/// 0.02 and 0.1 rad from the point nearest the axis: a band of 1e-12
+/// 0.02 and 0.1 rad from the point nearest the axis: the least band
 /// decides that turn and every spelling refuses, and at a wider band it
 /// stays undecided and every spelling builds, its edge unmarked.
 #[test]
 fn an_elbow_reads_alike_from_every_spelling() {
     let tol = Tol::witness();
-    let fine = tol.eps() <= 1e-12;
+    let fine = tol.eps() <= test_utils::least_eps();
     for tilt in [0.0f64, 0.3] {
         for off in [1.001, 1.02, 1.05, 1.2] {
             for angle in [0.1, 0.4, 1.2] {

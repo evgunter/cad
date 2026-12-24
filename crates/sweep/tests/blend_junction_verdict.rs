@@ -255,7 +255,7 @@ fn predicate_four_reads_no_bands_across_a_period_cut() {
         let verdict = run_battery_for(&req, band, kind).expect("the battery passes");
         let samples = k_stats::take_samples()
             .iter()
-            .filter(|s| s.predicate == sweep::blend::BlendDecision::ChainG1.key())
+            .filter(|s| s.predicate == sweep::blend::BlendDecision::ChainG1.erased())
             .count();
         let junctions: usize = verdict.chains.iter().map(|c| c.junctions.len()).sum();
         assert_eq!(junctions, 3, "{kind:?}: the rim crosses three cuts");

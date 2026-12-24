@@ -87,7 +87,7 @@ fn a_carved_balls_meridian_fragments_record_no_clearance_charge() {
             );
             for s in samples
                 .iter()
-                .filter(|s| s.predicate == geom_brep::EdgeFacePose::Clearance.key())
+                .filter(|s| s.predicate == geom_brep::EdgeFacePose::Clearance.erased())
             {
                 asked += 1;
                 assert!(

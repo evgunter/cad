@@ -15,4 +15,4 @@ Found by PR 8777's implementer and named again by its confirm review (S8). Off t
 
 It is a demo's check, not the kernel's, so nothing downstream reads it. The fix is to read `PolygonOrientation::of_polygon(&rings[0])` against `PolygonOrientation::of_face(sense)`.
 
-The same defect in `geom-brep`'s trimmed quadrature is `work/quad/the-trimmed-quadrature-takes-its-sign-from-a-float-shoelace-about-the-chart-origin.md`, and in STEP import `work/importgate/step-import-reads-area-signs-raw-outside-decide.md`.
+The same defect in `geom-brep`'s trimmed quadrature is `work/quad/the-trimmed-quadrature-takes-its-sign-from-a-float-shoelace-about-the-chart-origin.md`, and in STEP import `work/importgate/import-infers-the-outer-loop-from-a-sampled-polygon.md`.

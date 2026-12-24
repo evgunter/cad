@@ -122,7 +122,7 @@ use pncad::document::{
 };
 use pncad::prelude::StableName;
 use pncad::select::{
-    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, Spelled, SplitHalf, leaf_role,
+    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, SplitHalf, Whose, leaf_role,
     resolve,
 };
 
@@ -176,6 +176,13 @@ pub enum RowStatus {
         /// entity.
         site: Vec<SiteSaid>,
     },
+    /// **An outline that is only unfinished, and that nothing reads**
+    /// (`Evaluation::unfinished`): `line` says what it still needs.
+    Unfinished {
+        /// What it still needs, in the profile editor's words
+        /// ([`crate::sketch::replay_refusal`]).
+        line: Sentence,
+    },
     /// The failure this row shows is not its own: it is downstream of
     /// a failure at `through`.
     ///
@@ -199,7 +206,7 @@ pub enum RowStatus {
     /// completed prefix, or not in the document the run evaluated.
     Unevaluated,
     /// **The node has no result to wear**: a `new_space()`
-    /// ([`crate::graph::is_new_space`]), which defines a space, holds
+    /// ([`Node::is_new_space`]), which defines a space, holds
     /// nothing and is never evaluated, under a run or before one.
     NoResult,
 }
@@ -211,6 +218,7 @@ impl RowStatus {
         match self {
             Self::Ok => "ok",
             Self::Failed { .. } => "FAILED",
+            Self::Unfinished { .. } => "unfinished",
             Self::Poisoned { .. } => "POISONED",
             Self::Unevaluated => "—",
             Self::NoResult => "no result",
@@ -223,7 +231,7 @@ impl RowStatus {
     ///
     /// Only a node whose OWN operation refused is
     /// [`Tone::Actionable`]. A row that was never run has nothing to
-    /// act on yet, and a poisoned row shows someone else's failure and
+    /// act on yet, an unfinished outline is no fault, and a poisoned row shows someone else's failure and
     /// points at the row that owns it, so both stay
     /// [`Tone::Advisory`] and the eye goes to the one row a reader can
     /// do something about — a document with six rows downstream of one
@@ -237,7 +245,11 @@ impl RowStatus {
     /// every row's badge including `ok`.
     pub fn tone(&self) -> Tone {
         match self {
-            Self::Ok | Self::Unevaluated | Self::NoResult | Self::Poisoned { .. } => Tone::Advisory,
+            Self::Ok
+            | Self::Unfinished { .. }
+            | Self::Unevaluated
+            | Self::NoResult
+            | Self::Poisoned { .. } => Tone::Advisory,
             Self::Failed { .. } => Tone::Actionable,
         }
     }
@@ -632,26 +644,6 @@ impl std::fmt::Display for Emptiness {
                 write!(f, "{}: {why}", self.short())
             }
         }
-    }
-}
-
-/// The word for a half of the KERNEL's [`SplitHalf`]: a body seat
-/// holding a split draws one button per entry of `SplitHalf::ALL` with
-/// it, and an empty half's readout ([`Emptiness`]) names the half with
-/// it.
-///
-/// **A match, not a table**, for the reason `forms::boolean_op_label`
-/// is: the enum is declared in `topo`, so no list written here can be
-/// projected from its declaration. A third half would arrive with no
-/// membership edit here and could not arrive silently, because it has
-/// no word until this match gives it one.
-///
-/// The words are the kernel's own sides — the plane's normal decides
-/// which is which, and neither surface paraphrases that.
-pub(crate) fn split_half_label(half: SplitHalf) -> &'static str {
-    match half {
-        SplitHalf::Above => "above",
-        SplitHalf::Below => "below",
     }
 }
 
@@ -1244,9 +1236,9 @@ fn the_copy(
 }
 
 /// `half` of the split named `split`, in the Place tool's own words for
-/// the two ([`split_half_label`]).
+/// the two ([`SplitHalf::name`]).
 fn half_of(half: SplitHalf, split: &str) -> String {
-    format!("the {} half of {split}", split_half_label(half))
+    format!("the {} half of {split}", half.name())
 }
 
 /// **Several things said as one list**: "a, b and c".
@@ -1912,7 +1904,10 @@ pub(crate) fn row(
             None,
             evaluation.and_then(|ev| readout_of(doc, id, node, ev)),
         ),
-        RowStatus::Poisoned { .. } | RowStatus::Unevaluated | RowStatus::NoResult => (None, None),
+        RowStatus::Poisoned { .. }
+        | RowStatus::Unfinished { .. }
+        | RowStatus::Unevaluated
+        | RowStatus::NoResult => (None, None),
     };
     NodeRow {
         id,
@@ -2351,13 +2346,12 @@ pub fn site_lines(
             // output is said again only where it is another node's.
             let said_by_its_name = match (&entry.on, &entry.cited) {
                 (pncad::document::SiteOn::Operand(at), pncad::document::SiteName::Named(name)) => {
-                    doc.operation_of(at.read).is_some_and(|on| {
-                        match doc.spelled_at(on, name.node) {
-                            Some(Spelled::Part(instance)) => instance == on,
-                            Some(Spelled::Here) => name.node == on,
-                            None => false,
-                        }
-                    })
+                    doc.operation_of(at.read)
+                        .is_some_and(|on| match doc.read_at(on).whose(name) {
+                            Whose::Part(instance) => instance == Some(on),
+                            Whose::Here => name.node == on,
+                            Whose::Unknown => false,
+                        })
                 }
                 _ => false,
             };
@@ -2456,6 +2450,10 @@ enum Standing<'e> {
     Unevaluated,
     /// A usable value.
     Ok,
+    /// An outline that is only unfinished, and that nothing reads: why
+    /// it has no value, or `None` for a profile with no loops, whose
+    /// value is the empty region.
+    Unfinished(Option<&'e NodeError>),
     /// The row's own failure, and the evaluation that raised it.
     Failed(&'e NodeError, &'e Evaluation<f64>),
     /// Drawn downstream of `through`; `cause_known` is whether the
@@ -2471,6 +2469,11 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
     let Some(ev) = evaluation else {
         return Standing::Unevaluated;
     };
+    if ev.unfinished(id) {
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
+        return Standing::Unfinished(ev.node_error(id));
+    }
     // standing-read: admitted — the reading itself: the row's status is drawn from the standing
     // this reads, which every row of the tree wears
     match ev.usable(id) {
@@ -2498,12 +2501,21 @@ fn status_of(
     evaluation: Option<&Evaluation<f64>>,
     files: &PartFiles,
 ) -> RowStatus {
-    if doc.node(id).is_some_and(crate::graph::is_new_space) {
+    if doc
+        .node(id)
+        .is_some_and(pncad::document::Node::is_new_space)
+    {
         return RowStatus::NoResult;
     }
     match standing(id, evaluation) {
         Standing::Unevaluated => RowStatus::Unevaluated,
         Standing::Ok => RowStatus::Ok,
+        Standing::Unfinished(None) => RowStatus::Unfinished {
+            line: Sentence::from(crate::sketch::NO_LOOPS.to_owned()),
+        },
+        Standing::Unfinished(Some(error)) => RowStatus::Unfinished {
+            line: error.failure(doc, Speaker::of(doc)).headline,
+        },
         Standing::Downstream {
             through,
             cause_known,
@@ -2601,6 +2613,7 @@ pub fn cause_row(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<Recip
             cause_known: false, ..
         }
         | Standing::Ok
+        | Standing::Unfinished(_)
         | Standing::Unevaluated => None,
     }
 }
@@ -2614,7 +2627,10 @@ pub fn cause_row(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<Recip
 pub fn own_error(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<&NodeError> {
     match standing(id, Some(evaluation)) {
         Standing::Failed(error, _) => Some(error),
-        Standing::Ok | Standing::Unevaluated | Standing::Downstream { .. } => None,
+        Standing::Ok
+        | Standing::Unfinished(_)
+        | Standing::Unevaluated
+        | Standing::Downstream { .. } => None,
     }
 }
 
@@ -2771,13 +2787,17 @@ fn repair_of(id: RecipeNodeId, ev: &Evaluation<f64>) -> Option<RecipeNodeId> {
 /// **Which node an evaluation error names whose own slot refused**,
 /// as against a node the words mention as evidence or as the input
 /// the failing node chose. No kind names one: each arm says why.
+///
+/// Read off the refusal itself ([`NodeErrorKind::raised`]): a member's
+/// names what that member's own refusal names, and a fold step's what
+/// the step's does.
 fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
-    match kind {
+    match kind.raised() {
         // A mate refusal is the placement's: the pose that did not
         // evaluate is carried in its own node's words (module header).
         NodeErrorKind::Mate(_) => None,
-        // A member's refusal names what that member's own refusal names.
-        NodeErrorKind::MemberRefused { source, .. } => repair_named(source),
+        // Never raised: each quotes the refusal read here.
+        NodeErrorKind::MemberRefused { .. } | NodeErrorKind::FoldStep { .. } => None,
         // The named input evaluated to a legal value that the failing
         // node's own choice does not fit — a family the operand does
         // not take, an empty body or split side, an index outside the
@@ -2786,6 +2806,9 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         // An operand reads an output its operation no longer defines:
         // the repair is a re-point at the reading node itself.
         | NodeErrorKind::UnresolvedRead { .. }
+        // The revolve's axis names a piece no profile draws: the repair
+        // is another line at the revolve itself.
+        | NodeErrorKind::AxisPiece { .. }
         | NodeErrorKind::EmptyOperand { .. }
         | NodeErrorKind::MemberOutOfRange { .. } => None,
         // Names an id no live node holds, so there is no row to go to.
@@ -2817,9 +2840,6 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::SelectResolve { .. }
         | NodeErrorKind::MeasureRefUnreadable { .. }
         | NodeErrorKind::Naming(_) => None,
-        // The member names the step that refused, not the node to
-        // repair: the refusal is the union's.
-        NodeErrorKind::FoldStep { .. } => None,
         // Name no node beside the failing one.
         NodeErrorKind::Expr { .. }
         | NodeErrorKind::PoseRead { .. }
@@ -2991,6 +3011,8 @@ fn downstream_of_mate(id: RecipeNodeId, error: &NodeError) -> Option<Standing<'s
 ///   is as old as the crate and its history settles nothing;
 ///   `review_gui3_r2::a_document_with_no_result_yet_reads_unevaluated_and_reports_no_faults`
 ///   is the reading held executably.
+/// - [`RowStatus::Unfinished`] is not a fault: nothing is wrong with an
+///   outline still being written.
 /// - [`RowStatus::NoResult`] is not a fault: a `new_space()` has no
 ///   result to be bad.
 /// - [`RowStatus::Ok`] is not a fault, and needs no reason beyond
@@ -3009,7 +3031,7 @@ pub fn has_faults(rows: &[NodeRow]) -> bool {
         // asks which node a failure is
         RowStatus::Failed { .. } | RowStatus::Poisoned { .. } => true,
         RowStatus::Unevaluated | RowStatus::NoResult => false,
-        RowStatus::Ok => false,
+        RowStatus::Ok | RowStatus::Unfinished { .. } => false,
     })
 }
 

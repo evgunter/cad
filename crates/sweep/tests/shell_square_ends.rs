@@ -49,7 +49,13 @@ fn open(
     faces: &[FaceKey],
     t: f64,
 ) -> Result<topo::Shelled<f64>, ShellError<f64>> {
-    topo::shell_open(body, t, faces, Tol::witness())
+    topo::shell_open(
+        body,
+        t,
+        faces,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
 }
 
 /// `body` opens at `faces`: one valid shell of volume `want`, which meshes.

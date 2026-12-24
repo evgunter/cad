@@ -3476,9 +3476,13 @@ now serves (`pcurves::loop_windings`). Five arrive from
 `cell_region_singular_gap`, a cell's clearance of one kind of boundary
 feature of its face, or of its carrier's singular set. Their dimensions
 are `docs/predicate-dimension-audit.md`'s rows of the same names. They
-are asked by the clearance sweep per (window, cell), so their
-populations are the sweep's cells times each face's features; they
-pool with nothing, and with each other not at all.
+are asked by the clearance sweep per (window, cell). The first four
+hold a second population: the stops at the band of a face's trim that a
+set of its carrier read about a piece is asked of
+(`cell_region::NearPiece::ball`), one ball a set. So their populations
+are the sweep's cells and those sets, times each face's features, and
+the singular row's is the cells' alone; they pool with nothing else, and
+with each other not at all.
 
 ## CARVE addendum (2026-10-31): the sweep frame is carried station to station
 

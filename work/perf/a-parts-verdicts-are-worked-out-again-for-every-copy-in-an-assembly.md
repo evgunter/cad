@@ -2,11 +2,12 @@
 id: a-parts-verdicts-are-worked-out-again-for-every-copy-in-an-assembly
 kind: issue
 title: An assembly works out a part's own verdicts again for every copy of it, and again when one copy moves
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: H
 design: true
+branch: perf/census-once-per-part
 ---
 
 Measured on `newverbs/thread-scale-probe` (`probes/thread-scale`, 2026-12-24;

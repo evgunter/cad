@@ -1,10 +1,11 @@
 ---
 id: conic-census-reads-a-test-macros-double-expansion-as-production
 kind: issue
-title: conic_centre_census reds locally on a test-only macro's frame mint (topo region.rs fixture_turns!) and passes on the hosted lint job, same tree and scope
+title: conic_centre_census.py reads production off how many times a diagnostic is reported, so test code compiled twice reds it and cfg(not(test)) code passes it
 status: open
 opened: 2026-12-04
 priority: P3
+cost: E
 ---
 
 
@@ -79,3 +80,12 @@ span twice, which the census's rule reads as production.
 `embed/wedge-clears` merged with that main reads the same three.
 
 - 2026-12-15 (CIW, branch `census/conic-centre-counts`): `conic_centre_census.py` no longer counts the frame mints or the centre-door reads. Their pins are deleted, and each use's `#[expect(reason)]` is its marker. So the frame-mint instance above can no longer red this census. The "reported twice" proxy still decides production for the `Centre` datum doors it does count, and for `system_libm_census.py`.
+
+## Merged from `the-conic-centre-census-reads-a-test-file-mounted-twice-as-production` (2026-12-24, tracker clean-up)
+
+The file mounted twice is the second section above (`revolved_notch_bodies/rows.rs`). This row adds the mechanism and a fix:
+
+- The extra report comes from incremental compilation, where rustc does not dedupe the span. With `CARGO_INCREMENTAL=0`, as hosted CI runs, the same tree passes.
+- Key a span by its target's `test` profile (a production read is reported by a target whose `profile.test` is false), or count distinct targets, and not reports.
+
+**What is left (2026-12-24, tracker clean-up).** The census no longer counts frame mints, so the reds above cannot recur as written. `census()` still takes `times >= 2` as production for the `Centre` datum doors, and that rule errs both ways. `scripts/system_libm_census.py` already reads production off a `--lib --bins` pass, which is the shape to copy.

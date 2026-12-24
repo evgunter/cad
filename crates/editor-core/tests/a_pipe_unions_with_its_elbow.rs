@@ -170,8 +170,12 @@ fn join_drawn(
             angle,
         } => Node::Revolve {
             profile: drawn.profile.into(),
-            axis_through: [len(axis_x), len(axis_y)],
-            axis_heading: ang(heading),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [len(axis_x), len(axis_y)],
+                ang(heading),
+            )
+            .into(),
             angle: ang(angle),
         },
         OffCap::Extrude(d) => Node::Extrude {
@@ -761,13 +765,7 @@ fn an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction() {
     glues_its_walls_a_junction(&j, 8, "turned 20ε");
     let e = refusal(&j, "turned 20ε");
     assert!(
-        matches!(
-            e,
-            topo::BooleanError::Escalated {
-                decision: topo::BooleanDecision::SeamJet,
-                ..
-            }
-        ),
+        matches!(e.escalated(), Some((topo::BooleanDecision::SeamJet, _))),
         "turned 20ε: the seam's description, on its bend in band: {e:?}"
     );
 }

@@ -127,10 +127,15 @@ fn axis_y() -> RevolveAxis<f64> {
 
 /// `body` hollowed by the shell verb at `thickness`.
 fn shelled(body: Body<f64>, thickness: f64, tol: Tol) -> Body<f64> {
-    topo::shell(&finished("the operand", body, tol), thickness, tol)
-        .expect("the body shells")
-        .body
-        .into_body()
+    topo::shell(
+        &finished("the operand", body, tol),
+        thickness,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the body shells")
+    .body
+    .into_body()
 }
 
 #[test]
@@ -294,10 +299,23 @@ fn spliced(outer: &str, cavity: &str, orientation: &str) -> String {
         .join("\n")
 }
 
-/// The import's tier refusals.
+/// The import's tier refusals, whose text names the file as the damaged
+/// one and never the kernel (D4 ¶1 (iv)).
 fn refusals(text: &str, tol: Tol) -> Vec<topo::ValidationError> {
     match import_step(text, &common::own_import_options(), tol) {
-        Err(step_import::StepImportError::TierInvalid { errors, .. }) => errors,
+        Err(e @ step_import::StepImportError::TierInvalid { .. }) => {
+            let said = e.render();
+            let step_import::StepImportError::TierInvalid { errors, .. } = e else {
+                unreachable!("matched above")
+            };
+            assert_eq!(
+                said.matches(geom_core::DAMAGED_FILE_ENDING).count(),
+                errors.len(),
+                "each verdict ends in the file's defect: {said}"
+            );
+            assert!(!said.contains("kernel defect"), "{said}");
+            errors
+        }
         Err(e) => panic!("refused, but not at the gate: {e_at}", e_at = e.render()),
         Ok(_) => panic!("the import shipped a body"),
     }

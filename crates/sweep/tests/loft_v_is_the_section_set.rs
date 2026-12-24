@@ -2,7 +2,7 @@
 //! spelling of the same sections — which vertex each loop is written
 //! from, which sense it runs, which way its placement is rolled by one
 //! of its own symmetries — builds bit-identical parameters and walls.
-//! (The cap planes are fitted in the authored vertex order, so they
+//! (The cap planes are summed in the authored vertex order, so they
 //! can differ by ulps:
 //! `work/lathe/a-loft-caps-plane-is-summed-in-the-authored-vertex-order.md`.)
 //!
@@ -334,8 +334,9 @@ fn an_arc_walled_loft_is_the_same_under_every_spelling() {
             .collect();
         vec![bulge_loop(chain)]
     };
-    // The geometry only: this body refuses at assembly under any
-    // parameterization (`work/isotail/a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim.md`).
+    // The geometry only: the parameters and the walls are the claim.
+    // Lofts whose arc bulge varies per section are built whole in
+    // `degree1_loft_slabs`.
     let spelled = |start, reversed| {
         let sections = bulges.map(|b| section(b, start, reversed));
         let params = loft_parameters(&sections, &places, 2, Tol::witness())

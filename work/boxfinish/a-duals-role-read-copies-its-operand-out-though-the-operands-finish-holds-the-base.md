@@ -2,8 +2,9 @@
 id: a-duals-role-read-copies-its-operand-out-though-the-operands-finish-holds-the-base
 kind: issue
 title: A dual's role read copies its operand out per read, though the operand's finish already holds its base body
-status: open
+status: closed
 opened: 2026-12-19
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -42,3 +43,7 @@ at `Dual64`, both operands finished first, copies out 3 times inside
 once more at each operand's own finish. The row's figure of 6 per
 Boolean, 5 of the same operand, was not reproduced; whether it is stale
 or was counted over a different path is for whoever takes this row.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-finished-body-hands-its-dual-body-to-every-reader-through-deref`
+
+The survivor says that its change closes this one: once each reader names `dual()` or `base()`, the role readers take the base and copy nothing.

@@ -99,14 +99,20 @@ fn r2b_squared_stepped_vase_mints_one_annular_rim() {
     ])]);
     let chart = plane_chart_at_y(&body, h);
     println!("[r2b] vase mouth chart: {} face(s)", chart.len());
-    let cup = topo::shell_open(&finished("the operand", body.clone(), tol), t, &chart, tol)
-        .unwrap_or_else(|e| {
-            panic!(
-                "the squared vase must open: {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        })
-        .body;
+    let cup = topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        t,
+        &chart,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "the squared vase must open: {e_at}",
+            e_at = e.render(geom_brep::recourse::Reading::Build)
+        )
+    })
+    .body;
     assert_eq!(topo::validate_geometric(&cup, tol), Ok(()), "tier 3");
     assert_eq!(cup.shells().count(), 1);
     let rim = plane_chart_at_y(&cup, h);
@@ -168,8 +174,14 @@ fn r2b_two_holed_designation_opens_to_three_rims() {
     let h2 = poly(&[(1.30, 0.30), (1.30, 0.70), (1.70, 0.70), (1.70, 0.30)]);
     let body = extruded(vec![outer, h1, h2], 0.6);
     let top = plane_chart_at_z(&body, 0.6);
-    let shelled = topo::shell_open(&finished("the operand", body.clone(), tol), 0.05, &top, tol)
-        .expect("the two-holed top opens");
+    let shelled = topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        0.05,
+        &top,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the two-holed top opens");
     let cup = &shelled.body;
     assert_eq!(shelled.naming.rims[0].ends.len(), 3);
     assert_eq!(
@@ -198,8 +210,14 @@ fn r2b_one_holed_extrusion() {
     let hole = poly(&[(0.35, 0.35), (0.35, 0.65), (0.65, 0.65), (0.65, 0.35)]);
     let body = extruded(vec![outer, hole], 0.6);
     let top = plane_chart_at_z(&body, 0.6);
-    let opened = topo::shell_open(&finished("the operand", body.clone(), tol), 0.05, &top, tol)
-        .map(|shelled| shelled.body);
+    let opened = topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        0.05,
+        &top,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .map(|shelled| shelled.body);
     match &opened {
         Ok(cup) => {
             println!(
@@ -272,8 +290,14 @@ fn r2b_partial_revolve_reaches_the_rim() {
         };
         let body = swept.body;
         let chart = plane_chart_at_y(&body, h);
-        let opened = topo::shell_open(&finished("the operand", body.clone(), tol), t, &chart, tol)
-            .map(|shelled| shelled.body);
+        let opened = topo::shell_open(
+            &finished("the operand", body.clone(), tol),
+            t,
+            &chart,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .map(|shelled| shelled.body);
         match &opened {
             Ok(cup) => {
                 println!(

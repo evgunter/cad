@@ -2,8 +2,9 @@
 id: cutaway-carries-no-round-feature-and-tiltedcut-is-not-folded
 kind: issue
 title: The tour's cutaway still sections an all-planar box and tiltedcut keeps its own cell, though the split now takes a round feature
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2026-12-24
 ---
 
 
@@ -46,3 +47,7 @@ keeps its own cell: folding it into `cutaway` would drop the
 engraving. `cutaway`'s round feature is still open.
 
 Moved from `work/issues/` to `work/splitdoor/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`demos/tour/src/cutaway.rs` now sections two bored bosses and asserts the ring faces the plane leaves. `tiltedcut` keeps its own cell for its engraving, which `cutaway` does not show.

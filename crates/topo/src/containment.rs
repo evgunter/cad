@@ -1460,7 +1460,7 @@ pub(crate) fn carrier_loop<N: geom_core::decision::Names, T: Decide>(
 
 /// **A lower bound on the distance from `q` to the arc `span` of
 /// `carrier`**, read on the carrier with no decision: its cover's nearest
-/// distance over the span ([`geom::cover::Cover::distance_range`]: a
+/// distance over the span ([`geom::cover::Cover::nearest_from`]: a
 /// line's segment, a conic's own arc and its annulus), and, where that is
 /// a bound and not the arc's own distance
 /// ([`geom_brep::extent::cover_is_exact`]: on an ellipse, a spiric and a
@@ -1482,8 +1482,7 @@ pub(crate) fn arc_distance_floor<T: Decide>(
     // cover-reader: refuses — the arc's cover's nearest distance is the floor the touch gate clears on: a looser cover lowers the floor and clears less, never a wrong clear
     let near = crate::cover::arc_cover(carrier, (t0, t1))
         .ok()?
-        .distance_range(&Site::Point(q))
-        .0;
+        .nearest_from(&Site::Point(q));
     Some(arc_floor(carrier, (t0, t1), q, near))
 }
 
@@ -1497,6 +1496,24 @@ pub(crate) fn held_arc_floor(
     // cover-reader: refuses — the arc's cover's nearest distance is the floor the cell door clears on: a looser cover lowers the floor and clears less, never a wrong clear
     let near = crate::cover::run_edge_nearest(edge, q)?;
     Some(arc_floor(carrier, span, q, near))
+}
+
+/// **How near a conic edge comes to `q`, from below, read as one piece**
+/// ([`ArcPieces`]): its middle point's distance, less the most that any point
+/// of the arc lies from there. `None` off a conic.
+///
+/// It is loose by about the arc's length, and saves time alone: a conic's
+/// cover's distance ([`held_arc_floor`]) costs many times as much,
+/// more than a near run from a straight piece does.
+pub(crate) fn conic_floor(
+    edge: &geom_brep::RunEdge<Interval>,
+    q: Point3<Interval>,
+) -> Option<Interval> {
+    let (carrier, &span) = edge.parts();
+    carrier.conic()?;
+    let hi = geom::carrier_speed::speed_sup(carrier);
+    let whole = carrier.point_walk(q, span, hi, |p| geom::PieceStep::Stop(p.gap - p.reach));
+    whole.ok().flatten()
 }
 
 /// The floor whose cover's nearest distance is `near`.
@@ -1604,7 +1621,7 @@ impl<T: Decide> ArcPieces<'_, T> {
     /// settled, `Ok(Some(()))` at a middle point `clear` does not clear,
     /// `Err` where the budget ran out.
     fn walk(self, clear: impl Fn(T) -> bool) -> Result<Option<()>, geom_core::bisect::Exhausted> {
-        let hi = geom::carrier_speed::speed_range(self.carrier).1;
+        let hi = geom::carrier_speed::speed_sup(self.carrier);
         self.carrier.point_walk(self.q, self.span, hi, |p| {
             if !clear(p.gap) {
                 return geom::PieceStep::Stop(());
@@ -1866,13 +1883,9 @@ fn certify_plane<T: Decide>(
             margins.extend([Margin::of(lo - base), Margin::of(hi - base)]);
         }
         let cause = OffPlaneCause::Loop { edge: step.edge };
-        data.extend(
-            margins
-                .into_iter()
-                .map(|m| (LoopRead::Plane.key(), m, cause)),
-        );
+        data.extend(margins.into_iter().map(|m| (LoopRead::Plane, m, cause)));
     }
-    data.push((LoopRead::Query.key(), off(q), OffPlaneCause::Query));
+    data.push((LoopRead::Query, off(q), OffPlaneCause::Query));
     match read_identity(data.iter().map(|&(name, m, _)| (name, m)), band) {
         IdentityLadder::Zero(_) => Ok(()),
         IdentityLadder::Apart { at, .. } => Err(off_plane(data[at].2)),
@@ -2341,7 +2354,11 @@ mod tests {
         );
         let lever = |gap: f64| {
             matches!(
-                decide("containment_test_gap", Margin::of(gap - r), band),
+                decide(
+                    geom_core::test_support::StandIn::Reading,
+                    Margin::of(gap - r),
+                    band
+                ),
                 Ok(Sign::Positive)
             )
         };
@@ -2365,6 +2382,7 @@ mod tests {
                     ei,
                     (Interval::from_f64(span.0), Interval::from_f64(span.1)),
                 ),
+                crate::cell_region::StopError::Band,
                 band
             ),
             "the cell's ball is cleared of an arc that enters it"
@@ -2380,7 +2398,7 @@ mod tests {
         band: Band,
     ) -> Result<Option<ConicArc<T>>, ConicArcError> {
         let extent = Extent::forward(
-            "test_conic_extent",
+            geom_core::test_support::StandIn::Reading,
             t0,
             t1,
             geom_core::InfSpeed::new(T::one()),
@@ -2398,7 +2416,7 @@ mod tests {
         band: Band,
     ) -> Result<Option<TurnedArc<T>>, ConicArcError> {
         let extent = Extent::forward(
-            "test_conic_extent",
+            geom_core::test_support::StandIn::Reading,
             t0,
             t1,
             geom_core::InfSpeed::new(T::one()),
@@ -2476,7 +2494,9 @@ mod tests {
     #[test]
     fn a_point_off_an_arc_is_recorded_once_and_alike_over_a_box() {
         use geom_core::Interval;
-        fn hit<T: geom_brep::ScalarLanes>(q: Point3<T>) -> (ConicHit, Vec<(&'static str, Sign)>) {
+        fn hit<T: geom_brep::ScalarLanes>(
+            q: Point3<T>,
+        ) -> (ConicHit, Vec<(geom_core::Predicate, Sign)>) {
             let band = Band::linear(Tol::witness()).unwrap();
             let (o, x) = (T::zero(), T::one());
             let carrier = geom::Curve3::Circle(geom::Circle::new(
@@ -2497,7 +2517,7 @@ mod tests {
         }
         let off = (
             ConicHit::Off,
-            vec![(geom_brep::SpanRead::On.key(), Sign::Positive)],
+            vec![(geom_brep::SpanRead::On.erased(), Sign::Positive)],
         );
         let over = 1.1 * Band::linear(Tol::witness()).unwrap().zero();
         for (x, y) in [(0.2, 0.1), (1.5, 0.3), (-1.0, 0.0)] {
@@ -2953,8 +2973,8 @@ mod tests {
                 &recorded,
                 (
                     LoopDecision::ArcSpan,
-                    WALK_ROWS.conic().rows().straddle().key(),
-                    WALK_ROWS.conic().rows().straddle().key(),
+                    WALK_ROWS.conic().rows().straddle().erased(),
+                    WALK_ROWS.conic().rows().straddle().erased(),
                 ),
                 (gap * sup, gap * inf),
                 &format!("overlap √({k}ε)"),
@@ -2974,7 +2994,7 @@ mod tests {
     fn assert_straddle(
         got: ReadEscalation,
         recorded: &geom_core::k_stats::Recorded,
-        (decision, row, on_frame): (LoopDecision, &str, &'static str),
+        (decision, row, on_frame): (LoopDecision, geom_core::Predicate, geom_core::Predicate),
         bounds: (f64, f64),
         label: &str,
     ) {
@@ -3092,8 +3112,8 @@ mod tests {
                 recorded,
                 (
                     LoopDecision::Boundary,
-                    geom::CarrierRead::Straddle.key(),
-                    geom_brep::SpanRead::On.key(),
+                    geom::CarrierRead::Straddle.erased(),
+                    geom_brep::SpanRead::On.erased(),
                 ),
                 bounds,
                 label,
@@ -3469,7 +3489,7 @@ mod tests {
         assert!(
             matches!(
                 Extent::forward(
-                    "t_reversed",
+                    geom_core::test_support::StandIn::Reading,
                     reversed.0,
                     reversed.1,
                     geom_core::InfSpeed::new(1.0),

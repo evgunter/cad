@@ -5,6 +5,7 @@ title: pncad-py raises PoseRefusal::OtherSpace (a copy placed into another space
 status: open
 opened: 2026-10-22
 priority: P3
+cost: E
 refs: [5613]
 ---
 

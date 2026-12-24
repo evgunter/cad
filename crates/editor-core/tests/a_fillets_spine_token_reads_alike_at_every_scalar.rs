@@ -177,14 +177,14 @@ fn a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal
 /// `boxfinish/plain-box-lane`; it no longer binds a span of width
 /// (ERROR-DESIGN E1), so the row reads the pair alone.
 ///
-/// Pinned red at 1e-12, where the contact edge escalates on
+/// Pinned red at the least ε, where the contact edge escalates on
 /// `geom_brep::CertifyRead::TangentGapHullSup` instead:
 /// `work/boxfinish/a-fillet-over-a-box-on-its-radius-escalates-its-contact-edge-on-the-touch-hull-at-1e-12.md`.
 #[test]
 fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair() {
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the lantern's fillet over a box on its radius",
         &[
             "left: Some(\"geom_brep::CertifyRead::TangentGapHullSup\")",
@@ -220,13 +220,13 @@ fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair_row() {
             };
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::EnvelopeRead::MapResidual.key()),
+                Some(geom_brep::EnvelopeRead::MapResidual.erased()),
                 "{cause:?}"
             );
             assert!(
                 e.escalations
                     .iter()
-                    .any(|x| x.predicate() == geom_brep::EnvelopeRead::MapResidual.key()),
+                    .any(|x| x.predicate() == geom_brep::EnvelopeRead::MapResidual.erased()),
                 "and it is logged"
             );
         }

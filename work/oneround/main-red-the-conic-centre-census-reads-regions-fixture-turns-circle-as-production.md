@@ -2,8 +2,9 @@
 id: main-red-the-conic-centre-census-reads-regions-fixture-turns-circle-as-production
 kind: issue
 title: The conic-centre census counts region.rs's fixture_turns circle as production under -p topo alone and not on hosted lint: it tells production from test by how many times a diagnostic arrives
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [conic-census-reads-a-test-macros-double-expansion-as-production]
@@ -40,3 +41,7 @@ The cause of the difference is not measured. What is read: `census()` counts a s
 So the row is re-banded from P0 to P3 (a gate that prevents a silent defect, answering by a count that is not the property) and re-priced E. The repair is the shape `oneround/system-libm`'s review asked of its own census (PR 8258, S1, where the same rule erred the other way and passed a production call): production is what a production build compiles, not how many times a diagnostic is seen.
 
 - 2026-12-15 (CIW, branch `census/conic-centre-counts`): `conic_centre_census.py` no longer counts the frame mints or the centre-door reads. Their pins are deleted, and each use's `#[expect(reason)]` is its marker. So the frame-mint instance above can no longer red this census. The "reported twice" proxy still decides production for the `Centre` datum doors it does count, and for `system_libm_census.py`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`scripts/conic_centre_census.py` no longer counts frame mints, so the `Curve3::circle` in `region.rs`'s `fixture_turns!` cannot red it. The "reported twice" proxy that misread it is on `work/green/conic-census-reads-a-test-macros-double-expansion-as-production.md`.

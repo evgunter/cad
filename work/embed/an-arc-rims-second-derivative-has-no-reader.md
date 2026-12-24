@@ -2,8 +2,9 @@
 id: an-arc-rims-second-derivative-has-no-reader
 kind: issue
 title: An arc rim's chart second derivative has no reader: its closed form (and its far end past the arc) waits for one
-status: open
+status: closed
 opened: 2026-12-07
+closed: 2026-12-24
 priority: P4
 cost: C
 ---
@@ -65,3 +66,7 @@ inherits the far end:
 
 P4 (re-banded from P3 at the unit's review, 2026-12-13): no reader asks
 for it, and no body reaches the far end it would have to settle.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+Nothing reads an arc rim's second derivative, and this row has named no reader since 2026-12-06. The closed form is in the commits named above, for whoever needs it.

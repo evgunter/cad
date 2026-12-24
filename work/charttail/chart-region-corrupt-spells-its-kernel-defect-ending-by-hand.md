@@ -2,8 +2,9 @@
 id: chart-region-corrupt-spells-its-kernel-defect-ending-by-hand
 kind: issue
 title: topo: ChartRegionError::Corrupt spells its kernel-defect ending by hand, without the marker
-status: open
+status: closed
 opened: 2026-09-28
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -28,3 +29,7 @@ been read (`KERNEL_DEFECT_ENDING` otherwise).
 
 End the sentence in the shared constant; the prefix and the rest of
 the prose are `chart-refusal-prose-outgrows-the-viewer`'s.
+
+## Closed (2026-12-24, tracker clean-up): merged into `chart-refusal-prose-outgrows-the-viewer`
+
+Still true of `Corrupt`; one rewrite of `ChartRegionError`'s text does both.
