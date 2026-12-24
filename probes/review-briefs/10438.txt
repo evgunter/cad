@@ -1,0 +1,23 @@
+You are one of two independent full reviewers of evgunter/cad PR 10438 (a Rust B-rep CAD kernel), frozen head 8bcd6333d9c8ca44ef5cb33728c8345927248330 (`git fetch origin refs/pull/10438/head`), base `main`. Check out that exact commit. This is a FULL review: the claims below to falsify, and the style lane. Don't read the commit log, and don't look for the other reviewer's work. Take the diff with `git fetch origin main && git diff origin/main...8bcd6333d9c8ca44ef5cb33728c8345927248330`.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (from origin/main; it is the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/10438 --jq .body`); `crates/topo/README.md` ("The embedding question"); then in `crates/topo/src/injective.rs`: `along_the_next_edge` with its docs, `reading_in`, `shared_run`, `graph_read`, `stays_behind`, `unsigned_by_row`, `signing_carrier`, `edges_on_its_surface`; `Tier3Facts::on_surface` (`rest_facts.rs`) and where `validate.rs` writes it; and the new rows.
+
+Background. The embedding question asks whether any two faces of a solid meet off what they share. A cell of a face is *presented* as a region that must hold all of the face's part of that cell; a pair is certified when a separator is signed one way on one face's region and the other way on the other's, and is zero only on what they share. A region that leaves out part of the face, or a zero that isn't one, can certify faces that cross: the worst fault here. Refusing a good body is the second.
+
+Falsify:
+1. **The region holds the face's part of the cell** (`along_the_next_edge`): columns along a next edge that is curved, on either axis or neither; an angle near 0 and near a straight angle; a next edge that turns back within the cell, crosses a column twice or leaves the cell and returns; a third edge or another loop in reach; a periodic chart, near the seam and a turn on; a shared row too coarse for the surface (the PR says split, not refuse).
+2. **The fact** (`on_surface`): that check 2 really decides, over the whole span and at the one band, that the edge lies on both faces' surfaces, for each kind of edge that keeps it; that no other kind can get it; that it is keyed right and survives a graft, a gathering, a turn, a mirror and an edge split without going stale or landing on another edge or face.
+3. **Where the fact is used**: only for the shared edge itself, never for a curve read past its end or on along the next edge.
+4. **What is conceded.** The PR says a strip no deeper than the face's image off the carrier plus the carrier off the surface, *each within epsilon on its own*. The contract allows one epsilon for the pair. Decide whether the sum can pass it, against what the graph separator already concedes, and look for two faces that cross deeper than one epsilon and certify.
+5. **`unsigned_by_row` no longer refuses at the first cell**: a pair the arm can't sign after all, and whether that costs the whole pair budget where it refused at once before.
+6. **No crossing pair is certified.** Write an oracle of your own by direct geometry (plane, cylinder, sphere, cone and torus carriers, section splines on both sides, partners that cross just past the corner, under the row, or beyond the next edge).
+7. **Cells read before are read the same.** It replaces `across_the_line` and is now a fallback; look for a body that main embeds and this refuses, or one much dearer.
+8. **The table**: rerun a few of its cells, some of each group.
+9. **The rows** go red without what they guard: rerun some of the body's mutants and add your own.
+10. Docs, comments, the README phrase, tracker rows and PR body say what is true.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the base before you count it; main has a few known ones.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r10438-*` in your own directory. Don't run whole suites beyond topo's fast set; build `sweep` only for the PR's own rows. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is one message under 1,300 words, headed "Review report, PR 10438". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
