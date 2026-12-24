@@ -221,7 +221,7 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
     };
     let carried = match section.carry(T::ssi_lane(), band) {
         Ok(carried) => carried,
-        Err(geom_brep::CarryError::Escalated(diag)) => return Err(esc(diag)),
+        Err(geom_brep::CarryError::Escalated(margin)) => return Err(esc(margin.reading())),
         Err(geom_brep::CarryError::Desync(what)) => {
             return Err(BooleanError::ClassificationInvariant { what });
         }

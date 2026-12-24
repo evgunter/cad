@@ -912,7 +912,7 @@ fn a_meeting_fault_names_what_faulted() {
 }
 
 /// **A point-on-span refusal stands as its carrier refusal does**, through
-/// the meeting's fault: an escalation (either kind) ranked by its margin,
+/// the meeting's fault: an escalation (any kind) ranked by its margin,
 /// a walk past its budget unsettled, and a spline with no speed bound a
 /// limit. Each groups as unread or escalated ([`super::MeetFault::kind`]),
 /// and a boundary pass reads the same standing. Red where a walk refusal
@@ -931,6 +931,10 @@ fn a_point_on_span_refusal_stands_as_its_carrier_refusal() {
     .unwrap_err()
     .erased();
     for (refused, standing) in [
+        (
+            CarrierRefusal::Escalated(CarrierEscalation::Gap(diag)),
+            Refusal::Margin(diag),
+        ),
         (
             CarrierRefusal::Escalated(CarrierEscalation::InBand(diag)),
             Refusal::Margin(diag),
