@@ -103,6 +103,7 @@ macro_rules! implicit_partners {
 }
 pub(crate) use implicit_partners;
 
+mod apart;
 pub mod boundary;
 pub mod certify;
 pub(crate) mod compensated;
@@ -325,11 +326,11 @@ pub enum PairBoundaryCause {
     Unresolved,
     /// The walk passed its piece budget.
     Budget,
-    /// A handed-in row's cover read no sign over some piece at every
-    /// width.
+    /// Over some piece of a handed-in row the walls read neither crossing
+    /// nor apart at any width.
     CoverUnread,
-    /// A handed-in corner's direction was not one-signed over its cell at
-    /// any width.
+    /// Over a handed-in corner's cell the walls read neither crossing in a
+    /// one-signed direction nor apart at any width.
     CornerUnsigned,
 }
 
@@ -379,7 +380,7 @@ pub enum SsiError {
     /// Two tori decided one surface (`TorusCoincidenceRead::Coincident` decided `Zero`): a
     /// coincidence (D10), which no march traces, refused at the door.
     CoincidentTori,
-    /// A cone operand's half-angle is decided at or past an end of its
+    /// A cone operand's half-angle is decided at an end of its
     /// convention `0 < α < π/2`: refused by the pair's pose before any
     /// rung, as the section value refuses it
     /// ([`crate::ConeTorusPose`]).
@@ -1396,13 +1397,13 @@ impl core::fmt::Display for SsiError {
                 ),
                 PairBoundaryCause::CoverUnread => write!(
                     f,
-                    "ssi: the cover of a row the two charts share read no sign over some piece at \
-                     every width"
+                    "ssi: over some piece of a row the two charts share, the walls read neither \
+                     crossing nor apart at any width"
                 ),
                 PairBoundaryCause::CornerUnsigned => write!(
                     f,
-                    "ssi: at a corner the two charts share, the section's direction was not \
-                     one-signed over the corner's cell at any width"
+                    "ssi: at a corner the two charts share, the walls read neither crossing one \
+                     way nor apart over the corner's cell at any width"
                 ),
             },
             Self::PairRowTangent => write!(
@@ -1535,14 +1536,14 @@ impl SsiError {
     }
 
     /// The march's refusal of a cone × torus pose that was not decided
-    /// ([`crate::ConeTorusRefusal`]): a cone outside its convention, a
+    /// ([`crate::ConeTorusRefusal`]): a cone at an end of its convention, a
     /// ruling in the torus's tangent plane at the apex, or a pose question
     /// in the band.
     #[must_use]
     pub fn of_cone_torus_pose(refusal: crate::ConeTorusRefusal) -> Self {
         use crate::{ConeTorusRefusal, KtQuestion};
         match refusal {
-            ConeTorusRefusal::Aperture { what, .. } => Self::DegenerateCone { what },
+            ConeTorusRefusal::Aperture { what } => Self::DegenerateCone { what },
             ConeTorusRefusal::ApexRuling { .. } => Self::UnsupportedCertificate {
                 what: crate::pair_section::cone_torus::APEX_RULING,
             },
@@ -1558,7 +1559,7 @@ impl SsiError {
 
     /// The march's refusal of a cone pair's pose or section
     /// ([`crate::pair_section::ConeRuledPose`]) that was not built: a question in the
-    /// band, an operand outside its convention, a pose pinched at the apex
+    /// band, a cone at an end of its convention, a pose pinched at the apex
     /// or along a generator, a sweep out of the cells it may read, or
     /// readings of the sweep that disagree.
     #[must_use]
@@ -1575,9 +1576,7 @@ impl SsiError {
                 TraceDecision::ConeRuledTangency.escalated(diag.reading())
             }
             E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag.reading()),
-            E::ConeAtTheBand { what } | E::DegenerateOperand { what } => {
-                Self::DegenerateCone { what }
-            }
+            E::ConeAtTheBand { what } => Self::DegenerateCone { what },
             E::Pinched { .. } => Self::UnsupportedCertificate {
                 what: "the cone pair's pose is pinched: a generator along the cylinder's axis, \
                        both apexes on the other cone, a degenerate form at the apex, or a \
@@ -1593,6 +1592,7 @@ impl SsiError {
                        carries",
             },
             E::WrongLane { .. }
+            | E::DegenerateOperand { .. }
             | E::ApexStandOff(_)
             | E::RoutesToGeneralRung { .. }
             | E::NoRegion { .. }
@@ -3996,7 +3996,7 @@ pub fn march_torus_torus(
 /// # Errors
 ///
 /// As [`sphere_torus_ssi`], the pair's tangency being
-/// [`TangentPair::ConeTorus`]'s; a cone outside its convention refuses
+/// [`TangentPair::ConeTorus`]'s; a cone at an end of its convention refuses
 /// [`SsiError::DegenerateCone`]; [`march_cone_torus`]'s for the poses it
 /// does not march.
 pub fn cone_torus_ssi(
@@ -4080,8 +4080,8 @@ fn march_decided_cone_torus(
 /// [`TangentPair::ConeRuled`]'s; a coaxial or common-apex pose, the
 /// closed forms', is [`SsiError::WrongLane`]; an apex on the partner (a
 /// node or a touch) or a pose pinched there or along a generator,
-/// [`SsiError::UnsupportedCertificate`]; an operand outside its
-/// convention, [`SsiError::DegenerateCone`].
+/// [`SsiError::UnsupportedCertificate`]; a cone at an end
+/// of its convention, [`SsiError::DegenerateCone`].
 pub fn cone_ruled_ssi(
     a: &Surface<f64>,
     b: &Surface<f64>,
@@ -6153,8 +6153,7 @@ mod ending_tests {
             (
                 "cone",
                 SsiError::DegenerateCone {
-                    what: "the cone's half-angle is past a right angle, outside its convention \
-                           0 < α < π/2",
+                    what: "the cone's half-angle is a right angle within the tolerance",
                 },
             ),
             (
