@@ -244,13 +244,13 @@ fn a_ring_on_a_closed_wall_is_shown_apart_or_refused() {
         let loops = [record.outer, record.rings[0]];
         let mut found = validate_geometric(&body, tol()).err().unwrap_or_default();
         // The window's own face is on its host's wall, which tier 3 leaves undecided.
-        found.retain(|e| !matches!(e, ValidationError::JoinUndecidedAtRest { .. }));
+        found.retain(|e| !matches!(e, topo::ValidationError::JoinUndecidedAtRest { .. }));
         (found, face, loops)
     };
     assert_eq!(region((0.98, 1.03)).0, []);
     let (found, face, loops) = region((1.2, 1.4));
     assert!(
-        found.contains(&ValidationError::LoopsNotShownApart { face, loops }),
+        found.contains(&topo::ValidationError::LoopsNotShownApart { face, loops }),
         "{found:?}"
     );
 }

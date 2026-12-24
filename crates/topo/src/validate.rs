@@ -6056,7 +6056,7 @@ impl ValidationError {
             Self::RingWoundWithFace { .. } => write!(
                 f,
                 "a hole in a face on a spline surface runs the same way round as the face's \
-                 outline, so it bounds no hole. {DEFECT}"
+                 outline, so it bounds no hole{defect}"
             ),
             Self::LoopsNotShownApart { .. } => write!(
                 f,
