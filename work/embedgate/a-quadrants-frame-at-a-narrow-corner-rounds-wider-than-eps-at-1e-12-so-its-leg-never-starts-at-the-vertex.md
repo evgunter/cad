@@ -2,7 +2,10 @@
 id: a-quadrants-frame-at-a-narrow-corner-rounds-wider-than-eps-at-1e-12-so-its-leg-never-starts-at-the-vertex
 kind: issue
 title: A quadrant's frame at a narrow corner rounds wider than eps at 1e-12, so its leg never reads as starting at the vertex
-status: open
+status: closed
+closed: 2026-12-24
+pr: 10584
+branch: embedgate/leg-start-in-the-chart
 opened: 2026-12-24
 priority: P2
 cost: M
