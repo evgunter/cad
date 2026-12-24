@@ -2091,3 +2091,6 @@ Order: plane against cylinder at a node, traced; the two-curve corner; walls tan
 Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both known.
 
 2026-12-24 11:13Z **Merge 5 (PR 10524) goes to its two reviewers at e3995c3746, first in the host's queue** (H, dual; brief 14b61552f0d: the hand-resolved hunks and nine rulings, not main's reviewed work). Default ε: 20,645 run, 25 red, 22 known and three re-read rows that pass as changed; seven of 10498's reds pass now. Two bodies main finishes are refused. The three re-valuation reds are main's, count for count. Rerun on the final head and 1e-12 to come.
+
+2026-12-24 11:13Z **The strip between two shared arcs frees the re-posed cap (7.7 s) without the slab;** the slab alone frees nothing, so it's a P3 row, unless the one slow row that drops from 131,034 splits to none was refusing on the budget. The pencil's first build refused a valid cap, holding a cell to an arc's turn past the arc's cut end; fixed, rerunning.
+**PR 10363:** the cap is out; a burner is one pair, 65,535 splits, 155 to 175 s in an unoptimised build. Three kinds of real body are being timed.
