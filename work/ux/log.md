@@ -4776,3 +4776,18 @@ run. The lanes' local gate (`ux/briefs`) lists the first two now.
   one copy of the rule).
 - **Friction:** a test of this branch took 40 s because it waited out a seam that
   it held shut itself; it takes 0.4 s now.
+
+**2026-12-24 09:25Z. A blend too big for its face says a size that builds** (PR 10309; one
+full review, and my own read of the fixes).
+
+- **Class: a remedy that nobody tried.** The refusal offered "split the request"
+  for every collision of two chains, and over 184 of them it worked in none. A
+  remedy with a number, or one that is an act, is built before it is offered.
+- **Class: a search inside a door that refuses.** It cost every caller, a drive's
+  leaves among them. It is its own question now, asked by a run whose refusals a
+  person reads (`EvalOptions::remedies`), and bounded by a count of edges.
+- It gives up something: more than 24 edges in one request state no size.
+- Two findings that are not this unit's ride along:
+  `opening-a-document-slows-faster-than-it-grows` (from PR 10401's review) and
+  `green/main-red-the-nightlys-wasm32-check-stops-at-dev-externals` (from nightly
+  51517239357).
