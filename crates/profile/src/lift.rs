@@ -89,7 +89,10 @@ pub enum Fidelity {
     BitIdentical,
     /// The shape agrees but some DERIVED value differs in its last
     /// bits — the F10/W1 classes of PROFILES-V2 §V5. The lifted program
-    /// changes what is SAID, not what is drawn.
+    /// changes what is SAID, not what is drawn. An ellipse arc's
+    /// semi-axes may be off by more: by what a vertex may be, over the
+    /// ratio of the lesser to the greater, since the arc is compared by
+    /// its points.
     ValueEqual,
 }
 

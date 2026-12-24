@@ -73,3 +73,14 @@ A repair can be tried on these three:
 | `A ∪ B` | `Uncertified { 3v3, 5v1, Edge 16v1, Departure }` | 321 | 2.4 s |
 | `A ∩ B` | `Uncertified { 3v1, 7v1, Edge 15v1, Departure }` | 253 | 4.9 s |
 | `A ∖ B` | `Uncertified { 5v1, 8v1, Edge 16v1, Departure }` | 305 | 2.4 s |
+
+## Two small bodies end at a corner, not along the section (2026-12-24)
+
+A donut and a box, in common or the box less the donut (20 mm, refused in 4 s),
+have this row's refusal: the torus `Local` in the last cells, the plane
+presented, the section edge shared. Those cells close on one vertex, where the
+box's edge leaves the tube and the section meets the other plane's spiric. The
+bodies are on
+`a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart`.
+A square rod through a donut has four such edges, so its pairs may be the same;
+they were not asked again.
