@@ -8,6 +8,7 @@
 
 use geom_core::predicate::{Band, Margin, MarginDiag, Sign};
 use geom_core::sym::deferred::{Undischarged, discharge, discharge_or_why, with_deferred_session};
+use geom_core::sym::resting::Rests;
 use geom_core::{ParamSymbol, Sym, SymBudget, SymRetry, SymRules};
 
 geom_core::decisions! {
@@ -310,7 +311,7 @@ fn a_difference_of_two_symbols_names_both() {
             ),
             ("x − x, an identity", zero(x - x), None),
         ]
-        .map(|(case, margin, want)| (case, difference_of_two_symbols(margin), want))
+        .map(|(case, margin, want)| (case, difference_of_two_symbols(Rests::on(margin)), want))
     });
     for (case, got, want) in got {
         assert_eq!(got, want, "{case}");
