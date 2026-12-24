@@ -28,7 +28,7 @@ second block's corner `(0.5, 0, 0)` on the first's edge.
 **What it costs today.** The one caller that passes `Opposite` to planar
 faces is `one_record_overlap`, which on `Ok(true)` keeps the region
 door's refusal. So a pair that could be certified apart stays refused, and
-nothing passes that should not. `face_interiors_meet`'s other callers pass
+nothing passes that should not: a user sees a refusal that is not owed. `face_interiors_meet`'s other callers pass
 `Facing::Same`, where the two normals agree.
 
 **Done when** the axis is the normal of the face read first, in either

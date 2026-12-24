@@ -2,11 +2,12 @@
 id: census-pass-5-reads-two-lines-through-its-own-reader-beside-the-tables-line-line-arm
 kind: issue
 title: census pass 5 reads two line edges through its own reader beside the curve-pair table's LineLine arm
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
 branch: onecopy/census-line-pairs
+closed: 2026-12-24
 ---
 
 
@@ -83,3 +84,10 @@ its point, and neither reading takes them.
 and the siblings that read the same chain (`line_overlap`,
 `collinear_overlaps`, `line_holds_another_edge`, `line_segments_overlap`,
 `span_clear_as`, `line_segments_meet`) call every part of it.
+
+## Closed
+
+Pass 5, a record's confirm and the planar interiors' reading ask the table
+for two line edges on different plane records (`lines_meeting`). Nothing of
+the chain could be deleted; its readers and what follows them are in
+`the-line-pair-chain-goes-once-one-record-pairs-read-the-plane-instance`.
