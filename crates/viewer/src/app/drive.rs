@@ -2489,7 +2489,7 @@ mod axis_pick_review {
         fn cancel(&mut self) {
             self.inner.cancel();
         }
-        fn poll(&mut self) -> Option<crate::evalseam::EvalDone> {
+        fn poll(&mut self) -> Option<crate::evalseam::EvalSeen> {
             self.open
                 .load(Ordering::SeqCst)
                 .then(|| self.inner.poll())
