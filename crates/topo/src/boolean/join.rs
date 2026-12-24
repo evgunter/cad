@@ -5111,7 +5111,7 @@ fn ccw_by_tie<T: crate::props::AtRestPolicy>(
 }
 
 /// A ring run's reading, undecided: the kernel's own check, whichever of
-/// its two numbers it is ([`ring_run_sign`], [`corners_on_chord`]).
+/// its two numbers it is ([`ring_run_turn`], [`corners_on_chord`]).
 fn winding_undecided(diag: geom_core::Indeterminate) -> BooleanError {
     BooleanError::Escalated {
         decision: BooleanDecision::SelfCheck(SelfCheck::RingWinding),

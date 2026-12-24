@@ -608,13 +608,13 @@ fn holds_until_parting(
 /// with PR 9136's axial gate,
 /// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
 ///
-/// Among the checks are 132 of the reader of a loop's turn, for the
+/// Among the checks are 160 of the reader of a loop's turn, for the
 /// sixteen loops tier 3 asks it of (`topo`'s `loop_winding::turn`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (4415, 4177),
+        (4415, 4205),
         PerRow {
             at_1e6: 3008,
             at_1e9: 3034,
@@ -662,7 +662,7 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// opposite each edge lies on it, for an arc its circle's side and its
 /// span (`profile::Gate::CircleSide` and `ArcSpan`, three each).
 ///
-/// Among the checks are 69 of the reader of a loop's turn, for the
+/// Among the checks are 84 of the reader of a loop's turn, for the
 /// eight loops tier 3 asks it of (`topo`'s `loop_winding::turn`).
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
@@ -682,7 +682,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // reading.
     holds_until_parting(
         "boss_union",
-        (2955, 2601),
+        (2955, 2616),
         PerRow {
             at_1e6: 1972,
             at_1e9: 1878,
