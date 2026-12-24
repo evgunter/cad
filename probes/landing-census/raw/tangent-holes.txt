@@ -1,0 +1,31 @@
+CENSUS Ok(
+CENSUS line edge EdgeKey(13v7) VertexKey(14v1)Point3 { x: 1.25, y: 0.5, z: 0.0 } VertexKey(10v1)Point3 { x: 1.25, y: 0.5, z: 0.19999999999999996 } faces [Some(FaceKey(9v3)), Some(FaceKey(11v3))]
+CENSUS line edge EdgeKey(16v13) VertexKey(14v1)Point3 { x: 1.25, y: 0.5, z: 0.0 } VertexKey(10v1)Point3 { x: 1.25, y: 0.5, z: 0.19999999999999996 } faces [Some(FaceKey(7v11)), Some(FaceKey(10v9))]
+CENSUS face FaceKey(1v1) Ok(Plane)
+CENSUS face FaceKey(2v1) Ok(Plane)
+CENSUS face FaceKey(3v1) Ok(Plane)
+CENSUS face FaceKey(4v1) Ok(Plane)
+CENSUS face FaceKey(5v1) Ok(Plane)
+CENSUS face FaceKey(6v1) Ok(Plane)
+CENSUS face FaceKey(7v11) Ok(Cylinder)
+CENSUS face FaceKey(9v3) Ok(Cylinder)
+CENSUS face FaceKey(10v9) Ok(Cylinder)
+CENSUS face FaceKey(11v3) Ok(Cylinder)
+CENSUS arc EdgeKey(14v5) on face Some(FaceKey(2v1)) middle Point3 { x: 1.0, y: 0.75, z: 0.0 }
+CENSUS arc EdgeKey(14v5) on face Some(FaceKey(9v3)) middle Point3 { x: 1.0, y: 0.75, z: 0.0 }
+CENSUS arc EdgeKey(20v7) on face Some(FaceKey(7v11)) middle Point3 { x: 1.5, y: 0.75, z: 0.0 }
+CENSUS arc EdgeKey(18v1) on face Some(FaceKey(1v1)) middle Point3 { x: 1.0, y: 0.25, z: 0.19999999999999996 }
+CENSUS arc EdgeKey(18v1) on face Some(FaceKey(11v3)) middle Point3 { x: 1.0, y: 0.25, z: 0.19999999999999996 }
+CENSUS arc EdgeKey(19v1) on face Some(FaceKey(1v1)) middle Point3 { x: 1.0, y: 0.75, z: 0.19999999999999996 }
+CENSUS arc EdgeKey(19v1) on face Some(FaceKey(9v3)) middle Point3 { x: 1.0, y: 0.75, z: 0.19999999999999996 }
+CENSUS arc EdgeKey(20v7) on face Some(FaceKey(2v1)) middle Point3 { x: 1.5, y: 0.75, z: 0.0 }
+CENSUS arc EdgeKey(21v1) on face Some(FaceKey(2v1)) middle Point3 { x: 1.0, y: 0.25, z: 0.0 }
+CENSUS arc EdgeKey(21v1) on face Some(FaceKey(11v3)) middle Point3 { x: 1.0, y: 0.25, z: 0.0 }
+CENSUS arc EdgeKey(24v1) on face Some(FaceKey(1v1)) middle Point3 { x: 1.5, y: 0.25, z: 0.19999999999999996 }
+CENSUS arc EdgeKey(24v1) on face Some(FaceKey(10v9)) middle Point3 { x: 1.5, y: 0.25, z: 0.19999999999999996 }
+CENSUS arc EdgeKey(25v1) on face Some(FaceKey(1v1)) middle Point3 { x: 1.5, y: 0.75, z: 0.19999999999999996 }
+CENSUS arc EdgeKey(25v1) on face Some(FaceKey(7v11)) middle Point3 { x: 1.5, y: 0.75, z: 0.19999999999999996 }
+CENSUS arc EdgeKey(27v1) on face Some(FaceKey(2v1)) middle Point3 { x: 1.5, y: 0.25, z: 0.0 }
+CENSUS arc EdgeKey(27v1) on face Some(FaceKey(10v9)) middle Point3 { x: 1.5, y: 0.25, z: 0.0 }
+CENSUS tier 3 Ok(())
+CENSUS records [(Edge(EdgeKey(13v7)), Edge(EdgeKey(16v13)))]
