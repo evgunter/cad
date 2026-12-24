@@ -358,6 +358,21 @@ impl<T: Real> MapScalar<T> for crate::curves::Ellipse<T> {
     }
 }
 
+/// A surface's decided datum in a record map: each by its own sealed
+/// lift, which keeps what its mint decided.
+macro_rules! walked_by_lifted {
+    ($($datum:ident),* $(,)?) => {$(
+        impl<T: Real> MapScalar<T> for crate::$datum<T> {
+            type At<U: Real> = crate::$datum<U>;
+            fn walked<W: Walk<T>>(&self, walk: &W) -> crate::$datum<W::To> {
+                self.lifted(walk)
+            }
+        }
+    )*};
+}
+
+walked_by_lifted!(Radius, HalfAngle, RingTorus, SpindleSheet);
+
 /// A frame in a record map: its motion's walk ([`Frame::walk`]).
 impl<T: Real> MapScalar<T> for Frame<T> {
     type At<U: Real> = Frame<U>;

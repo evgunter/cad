@@ -119,13 +119,13 @@ fn held<T: geom_core::Real>(got: &Result<Meetings<T>, MeetFault>, expect: Expect
     match (got, expect) {
         (Ok(m), Expect::One) => m.points.len() == 1,
         (Err(MeetFault::Escalated(gap)), Expect::Spread) => {
-            gap.predicate == Some(EdgePairPose::TouchSpread.key())
+            gap.predicate == Some(EdgePairPose::TouchSpread.erased())
         }
         (Err(MeetFault::Unsettled(Unsettled::Meter { row })), Expect::Past) => {
-            *row == EdgePairPose::TouchSpread.key()
+            *row == EdgePairPose::TouchSpread.erased()
         }
         (Err(MeetFault::Escalated(gap)), Expect::Extreme) => {
-            gap.predicate == Some(EdgePairPose::Extreme.key())
+            gap.predicate == Some(EdgePairPose::Extreme.erased())
         }
         _ => false,
     }

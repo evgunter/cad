@@ -234,7 +234,7 @@ fn probe<T: AtRestPolicy>(
         .face_surface(body.face_of_half_edge(h).unwrap())
         .unwrap();
     geom_brep::probe_pick(
-        "pcurve_iso_probe_row",
+        geom_core::test_support::StandIn::Reading,
         curve.carrier(),
         (t0, t1 - t0),
         surface,

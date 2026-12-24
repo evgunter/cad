@@ -343,7 +343,7 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
     match &err {
         profile::ProfileError::Escalated { source, .. } => assert_eq!(
             source.predicate,
-            Some(profile::Gate::CarrierLineCircle.key()),
+            Some(profile::Gate::CarrierLineCircle.erased()),
             "the wide box is expected to stall the line/circle clearance"
         ),
         other => panic!(

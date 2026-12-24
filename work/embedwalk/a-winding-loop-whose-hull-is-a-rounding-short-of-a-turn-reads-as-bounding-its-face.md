@@ -16,7 +16,7 @@ it. It was there before that branch.
 Part of it is closed there. A loop whose rows span the turn, and whose hull
 stops short of one only because its corners were met, bounds no periodic axis:
 `face_extent` asks the winding wherever the hull of the rows
-(`Boundary::unmet`) wraps
+(`Hulls::own`) wraps
 (`a_winding_loops_hull_trimmed_short_of_a_turn_bounds_no_periodic_axis`). What
 is left is a loop whose rows' own hull is short.
 
