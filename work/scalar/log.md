@@ -2774,3 +2774,8 @@ orientation known by construction. The fix brief is one list off both
   certificate, and the first hides what the second gets wrong: no row held the certificate's. **For
   briefs: where a scratch reading picks what a certified one then reads, one function spells the
   rule, and the certified reading has rows of its own, at places handed to it.**
+
+## 2026-12-24 21:43Z: part T (`topo`) of "a stop says which it was" is dispatched
+
+Letter M, tier SINGLE. Its sites share no file with PRs 10675 and 10817, so it does not wait for
+them. The brief carries the rule as put right and what parts G and S met (`8b10c7bb5a7`).
