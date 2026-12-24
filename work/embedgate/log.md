@@ -1866,3 +1866,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 08:05Z **Slow set, half 1, default ε: 325 of 1,247 in**: 274 pass, 49 red, 2 at the 900 s cap (a ball in a cylinder wall). Nine reds are on no list: four pass on main, five not yet compared (`probes/landing-census/slow-set-tip-1of2.tsv`). Two rods across a cone's side also report `BoundaryCrossesItself`; to be compared with main. New class FAMILY-BUDGET (bodies over a box of parameters).
 
 2026-12-24 08:06Z **PR 10243's hosted run (8e3e9eccaf): red on two slow rows only, both main's and filed**: `an_hourglass_touches_at_the_apex_alone` (ClassUnheld, NoBound(Cone)) and `a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge` (`MovedEdgeInRegion` in the band, 1.8e-9). The kernel job and every other passed. Merging after the compile check.
+
+2026-12-24 08:07Z **PR 10444 merged into main** (a tracker row and a slow-set entry for the editor test over the fast bar).
