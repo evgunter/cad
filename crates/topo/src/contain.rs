@@ -23,7 +23,8 @@ use crate::containment::placement_sized;
 use crate::containment::{BoundaryRows, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side};
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
 use crate::live::{AreaCycle, AreaLoops, CycleLoop, PointRing, proven};
-use crate::region::RegionRefusal;
+use crate::region::{Placed, RegionRefusal};
+use crate::stands::Strict;
 use crate::validate::decide;
 use crate::{Escalation, LoopDecision, Uncrossable};
 
@@ -1469,10 +1470,22 @@ fn ruled_face_containment<T: geom_brep::ScalarLanes>(
 /// the region its door reads, by the face's kind, built once and cut to each
 /// set of cycles that is asked ([`crate::region::Region::keep_cycles`]), so a
 /// cycle is read alone or against a torus's essential pair.
+///
+/// It keeps the last few points it placed, so a point joined to one of them
+/// by a path clear of every edge kept is placed with no edge crossed
+/// ([`crate::region::Path::Joined`]).
 pub(crate) struct CycleSides<T: geom_core::Real> {
     face: FaceKey,
     region: FaceRegion<T>,
+    /// The points placed last, the latest at the end.
+    placed: Vec<Placed<T>>,
 }
+
+/// How many points [`CycleSides`] keeps. The vertices of a face's cycles
+/// come cycle by cycle, one feature's beside the next, so the latest are
+/// near; each kept costs a point that none of them joins one more path of
+/// clearances.
+const PLACED: usize = 4;
 
 /// The region of a face on each kind of surface that has one.
 #[derive(Clone)]
@@ -1509,12 +1522,14 @@ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
                 Ok(None)
             }
         };
-        Ok(region
-            .map_err(solid_err)?
-            .map(|region| Self { face, region }))
+        Ok(region.map_err(solid_err)?.map(|region| Self {
+            face,
+            region,
+            placed: Vec::new(),
+        }))
     }
 
-    /// The region the surface cycles `keep` bound alone.
+    /// The region the surface cycles `keep` bound alone, no point placed.
     pub(crate) fn cut(&self, keep: &[usize]) -> Self {
         use crate::region::Region as _;
         let region = match self.region.clone() {
@@ -1522,7 +1537,11 @@ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
             FaceRegion::Torus(region) => FaceRegion::Torus(region.keep_cycles(keep)),
             FaceRegion::Ruled(region) => FaceRegion::Ruled(region.keep_cycles(keep)),
         };
-        Self { region, ..*self }
+        Self {
+            face: self.face,
+            region,
+            placed: Vec::new(),
+        }
     }
 
     /// **Where `q` lies against the cycles kept.** `q` is a vertex of the body, which
@@ -1536,12 +1555,24 @@ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
     ///
     /// As [`curved_face_containment`]'s doors': `q` in the band of an edge
     /// kept, no path decided, or an arc wound past a turn.
-    pub(crate) fn side(&self, q: Point3<T>, band: Band) -> Result<CurvedPlacement, ContainError> {
+    pub(crate) fn side(
+        &mut self,
+        q: Point3<T>,
+        band: Band,
+    ) -> Result<CurvedPlacement, ContainError> {
+        let placed = &self.placed;
         let reading = match &self.region {
-            FaceRegion::Sphere(region) => region.contains(q, band),
-            FaceRegion::Torus(region) => region.contains(q, band),
-            FaceRegion::Ruled(region) => region.contains(q, band),
+            FaceRegion::Sphere(region) => region.contains_beside(q, placed, band),
+            FaceRegion::Torus(region) => region.contains_beside(q, placed, band),
+            FaceRegion::Ruled(region) => region.contains_beside(q, placed, band),
         };
+        if let Ok(Some(inside)) = reading {
+            if self.placed.len() == PLACED {
+                self.placed.remove(0);
+            }
+            let side = Strict::of_inside(inside);
+            self.placed.push(Placed { at: q, side });
+        }
         region_placement(self.face, reading)
     }
 }

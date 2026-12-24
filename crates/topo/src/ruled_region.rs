@@ -512,6 +512,24 @@ impl<T: Decide> RuledFaceRegion<T> {
     where
         T: geom_brep::ScalarLanes,
     {
+        self.contains_beside(p, &[], band)
+    }
+
+    /// [`Self::contains`], beside points of the surface that this region
+    /// has `placed` ([`region::Path::Joined`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::contains`].
+    pub(crate) fn contains_beside(
+        &self,
+        p: Point3<T>,
+        placed: &[region::Placed<T>],
+        band: Band,
+    ) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let esc = RegionRefusal::Escalated;
         // A point on a cylinder's axis has no foot of its own: every
         // azimuth names one, so it is refused before any foot is read.
@@ -555,7 +573,7 @@ impl<T: Decide> RuledFaceRegion<T> {
         {
             return Ok(Some(false));
         }
-        region::walk(self, foot, band).map(Some)
+        region::walk(self, foot, placed, band).map(Some)
     }
 
     /// A cone face's ball about the apex, which holds the face; `None`

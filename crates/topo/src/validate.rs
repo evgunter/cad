@@ -10219,8 +10219,8 @@ pub(crate) fn tier3_local_checks_marked<
                 }
                 Ok(Some(_)) => {}
                 Ok(None) => match crate::one_region::door_region(body, face)
-                    .map_or(Ok(None), |door| {
-                        crate::one_region::door_side(&door, x, band)
+                    .map_or(Ok(None), |mut door| {
+                        crate::one_region::door_side(&mut door, x, band)
                     }) {
                     Ok(Some(true)) => {
                         errors.push(ValidationError::ChartSingularityNotAVertex {

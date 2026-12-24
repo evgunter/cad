@@ -347,6 +347,24 @@ impl<T: Decide> TorusFaceRegion<T> {
     where
         T: geom_brep::ScalarLanes,
     {
+        self.contains_beside(p, &[], band)
+    }
+
+    /// [`Self::contains`], beside points of the surface that this region
+    /// has `placed` ([`region::Path::Joined`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::contains`].
+    pub(crate) fn contains_beside(
+        &self,
+        p: Point3<T>,
+        placed: &[region::Placed<T>],
+        band: Band,
+    ) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         if self.edges.is_empty() {
             return Ok(Some(true));
         }
@@ -375,7 +393,7 @@ impl<T: Decide> TorusFaceRegion<T> {
         if region::slits_only(&self.edges) {
             return Ok(Some(true));
         }
-        region::walk(self, foot, band).map(Some)
+        region::walk(self, foot, placed, band).map(Some)
     }
 
     fn frame(&self) -> geom::Frame<T> {

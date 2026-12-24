@@ -1386,9 +1386,24 @@ pub(crate) enum LegFamily {
     Crossing,
 }
 
+/// **A point whose side of a region's boundary an earlier reading of the
+/// same region answered**: a point off the boundary, and its side.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Placed<T: geom_core::Real> {
+    pub(crate) at: Point3<T>,
+    pub(crate) side: Strict,
+}
+
 /// A path to read: a leg from `p`, or two through a corner.
 #[derive(Clone, Copy)]
 pub(crate) enum Path<T: geom_core::Real> {
+    /// To a point already placed, by the crossing family's leg to a corner
+    /// and the parallel through both: `p` is on that point's side where
+    /// the parallel passes the point ([`Places::passes`]: a cone's corner is
+    /// on `p`'s nappe, wherever the point is) and every edge is decided clear
+    /// of both legs ([`Leg::clear_of`]), and the path reads nothing
+    /// otherwise. No edge is crossed for it.
+    Joined(Placed<T>),
     /// `p`'s leg of the `family`, run `forward` or back.
     Single { family: LegFamily, forward: bool },
     /// A first leg from `p`, of the family `first`, to a corner, then the
@@ -1450,7 +1465,8 @@ pub(crate) trait Paths<T: Decide>: Legs<T> {
     >;
 }
 
-/// **The path walk** ([`ray_walk::walk`]): `p`'s own legs, a family at a
+/// **The path walk** ([`ray_walk::walk`]): the paths to the points already
+/// `placed` ([`Path::Joined`]), then `p`'s own legs, a family at a
 /// time ([`Paths::families`]), each forward and back, then, at every target
 /// ([`targets`]), the aimed paths turning at a corner on either family
 /// first, each with its legs run each way. Whether `p` is in the face.
@@ -1462,18 +1478,24 @@ pub(crate) trait Paths<T: Decide>: Legs<T> {
 pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
     door: &D,
     p: QueryFoot<T>,
+    placed: &[Placed<T>],
     band: Band,
 ) -> Result<bool, RegionRefusal> {
     ray_walk::walk(
         D::READ,
-        schedule(door),
+        joined(placed).chain(schedule(door)),
         |path| read_path(door, p, path, band).map(Strict::of_inside),
         || RegionRefusal::RayExhausted,
     )
     .map(|side| side == Strict::In)
 }
 
-/// The paths [`walk`] tries, in order.
+/// The paths to the points already `placed`, the latest first.
+pub(crate) fn joined<T: Decide>(placed: &[Placed<T>]) -> impl Iterator<Item = Path<T>> + '_ {
+    placed.iter().rev().copied().map(Path::Joined)
+}
+
+/// The paths [`walk`] tries past those, in order.
 pub(crate) fn schedule<T: geom_brep::ScalarLanes, D: Paths<T>>(
     door: &D,
 ) -> impl Iterator<Item = Path<T>> + '_ {
@@ -1505,6 +1527,27 @@ pub(crate) fn read_path<T: geom_brep::ScalarLanes, D: Paths<T>>(
     band: Band,
 ) -> Result<bool, Fault> {
     match path {
+        Path::Joined(Placed { at, side }) => {
+            // The parallel runs its whole circle, so it passes the point
+            // whichever way it runs.
+            let (course, corner, then) =
+                door.aimed(p, at, LegFamily::Crossing, true, true, band)?;
+            let clear = |leg: &Leg<T, D::Course>| {
+                let mut edges = door.edges().iter().filter(|edge| !edge.slit);
+                edges.all(|edge| leg.clear_of(edge, D::COMPONENT, band))
+            };
+            let first = Leg {
+                course,
+                end: Some(corner),
+            };
+            let then = then()?;
+            let there = at.map(T::without_tangent);
+            if then.course.values().passes(there, D::AT, band) && clear(&first) && clear(&then) {
+                Ok(side == Strict::In)
+            } else {
+                Err(RayFault::Unread)
+            }
+        }
         Path::Single { family, forward } => {
             read_leg(door, &door.single(p, family, forward, band)?, band)
         }
@@ -1792,6 +1835,28 @@ impl<T: Decide> Places<T> {
 }
 
 impl<T: Decide> Places<T> {
+    /// **Whether the whole circle or line is decided to pass `y`**, on the
+    /// row `at`: `y` is within the band's zero of it. `false` where that is
+    /// not decided.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
+    fn passes<N: geom_core::Names>(&self, y: Point3<T>, at: N, band: Band) -> bool {
+        let off = match self {
+            Self::Round(circle) => {
+                let axis = geom::Line {
+                    origin: circle.frame().origin(),
+                    dir: circle.frame().axis_unit(),
+                };
+                let (height, from_axis) = axis.height_and_distance(y);
+                ((from_axis - circle.radius()).powi(2) + height.powi(2)).sqrt()
+            }
+            Self::Line(line) => line.distance(y),
+        };
+        decided_clear(|| matches!(decide(at, Margin::of(off), band), Ok(Sign::Zero)))
+    }
+
     /// **How far the region `cover` stands from the leg along this course**,
     /// from below: from the whole circle, whatever `end` the leg has, or
     /// from the line, from the leg's start on and up to `end`.

@@ -401,7 +401,7 @@ pub(crate) fn door_region<T: geom_brep::ScalarLanes>(
 /// reads the region alone, whose boundary reading answers `None`), a
 /// carrier, or a door refusal other than those above.
 pub(crate) fn door_side<T: geom_brep::ScalarLanes>(
-    region: &CycleSides<T>,
+    region: &mut CycleSides<T>,
     q: geom_core::Point3<T>,
     band: Band,
 ) -> Result<Option<bool>, geom_core::Indeterminate> {
@@ -473,7 +473,7 @@ pub(crate) fn sheet_apex_side<T: geom_core::Decide>(
 fn read_cycle<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     cycle: &[HalfEdgeKey],
-    cut: &CycleSides<T>,
+    cut: &mut CycleSides<T>,
     band: Band,
 ) -> Read {
     let vertices: Vec<VertexKey> = cycle
@@ -750,13 +750,13 @@ mod tests {
         let mut out = Vec::new();
         for i in 0..cycles.len() {
             for k in (0..cycles.len()).filter(|&k| k != i) {
-                let cut = door_region(body, face).expect("a door").cut(&[k]);
+                let mut cut = door_region(body, face).expect("a door").cut(&[k]);
                 let cycle = &cycles[i].0;
                 let verdicts = (0..cycle.len())
                     .map(|r| {
                         let rotated: Vec<_> =
                             cycle[r..].iter().chain(&cycle[..r]).copied().collect();
-                        match read_cycle(body, &rotated, &cut, band) {
+                        match read_cycle(body, &rotated, &mut cut, band) {
                             Read::Face => "Face",
                             Read::Off(_) => "Off",
                             Read::InBand(..) => "InBand",

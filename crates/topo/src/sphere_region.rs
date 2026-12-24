@@ -326,6 +326,24 @@ impl<T: Decide> SphereFaceRegion<T> {
     where
         T: geom_brep::ScalarLanes,
     {
+        self.contains_beside(p, &[], band)
+    }
+
+    /// [`Self::contains`], beside points of the surface that this region
+    /// has `placed` ([`region::Path::Joined`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::contains`].
+    pub(crate) fn contains_beside(
+        &self,
+        p: Point3<T>,
+        placed: &[region::Placed<T>],
+        band: Band,
+    ) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let foot = QueryFoot::read(self.charted.surface(), p, band);
         if self.on_boundary(foot.at(), band)? {
             return Ok(None);
@@ -357,7 +375,10 @@ impl<T: Decide> SphereFaceRegion<T> {
         });
         ray_walk::walk(
             <Self as region::Legs<T>>::READ,
-            rays.chain(paths),
+            region::joined(placed)
+                .map(Probe::Path)
+                .chain(rays)
+                .chain(paths),
             |probe| {
                 match probe {
                     Probe::Ray(toward) => {
@@ -1500,7 +1521,7 @@ mod tests {
             .expect("the lower rim is a ring")
             .0;
         let band = Band::linear(tol).unwrap();
-        let door = crate::contain::CycleSides::of(&body, zone)
+        let mut door = crate::contain::CycleSides::of(&body, zone)
             .unwrap()
             .expect("the zone's region");
         for (pole, z) in [("north", 1.0), ("south", -1.0)] {

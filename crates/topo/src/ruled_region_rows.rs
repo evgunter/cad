@@ -2530,7 +2530,7 @@ fn an_end_on_a_flattening_edge_lands_with_a_reach_that_holds_its_crossing() {
 /// `edge` with no cover to read, which every leg is crossed with.
 fn uncovered(edge: &Edge<f64>) -> Edge<f64> {
     Edge {
-        covered: Some(None).into(),
+        covered: None.into(),
         ..edge.clone()
     }
 }
@@ -2706,5 +2706,69 @@ fn an_edge_cleared_by_its_cover_is_one_the_leg_does_not_meet() {
             }
         }
         assert!(cleared > 4 * crossed, "{what}: {cleared} of {crossed}");
+    }
+}
+
+/// **A point joined to one already placed reads its own side**
+/// ([`crate::region::Path::Joined`]): a wall's splined hole read alone, one
+/// on a cone's nappe, and that nappe's points placed beside a point of the
+/// other nappe, where the face of the hole alone has none. Each point is
+/// asked beside each other, and answers as it does alone.
+///
+/// Mutants: the legs' clearance not asked (a point in the hole takes a side
+/// from past it), and the point not asked for on the parallel (a point of
+/// the opening nappe takes the mirror's side).
+#[test]
+fn a_point_joined_to_a_placed_one_reads_its_own_side() {
+    use crate::region::{Path, Placed, read_path};
+    let mut hole = splined_window((0.3, 1.1), (1.0, 1.5), false, true);
+    hole.reverse();
+    for e in &mut hole {
+        e.forward = !e.forward;
+    }
+    let (us, zs) = ((0.3, 1.1), (1.0, 1.5));
+    let arc = |k, z, forward| crate::region::fixture_spline_of_arc(&rim(k, z, 1.0, us, forward));
+    let pierced = vec![
+        arc(1, zs.0, false),
+        spline_segment(2, wall(us.0, zs.0), wall(us.0, zs.1)),
+        arc(3, zs.1, true),
+        spline_segment(4, wall(us.1, zs.1), wall(us.1, zs.0)),
+    ];
+    let around = [-2.0, 0.31, 0.7, 1.09, 2.5];
+    let points = |heights: &[f64], at: fn(f64, f64) -> Point3<f64>| {
+        let row = |&z: &f64| around.map(|u| at(u, z));
+        heights.iter().flat_map(row).collect::<Vec<_>>()
+    };
+    let past = [0.4, 1.01, 1.2, 1.49, 1.9];
+    let mirrored = [past.as_slice(), &[-0.4, -1.2, -1.9]].concat();
+    for band in bands() {
+        for (what, region, points) in [
+            ("wall", cylinder(pierced.clone()), points(&past, wall)),
+            ("cone", cone(hole.clone(), 1.5), points(&mirrored, on_cone)),
+        ] {
+            let alone: Vec<_> = points.iter().map(|&p| region.contains(p, band)).collect();
+            let mut joined = 0;
+            for (&p, own) in points.iter().zip(&alone) {
+                for (&at, side) in points.iter().zip(&alone) {
+                    let Ok(Some(side)) = *side else {
+                        panic!("{band:?}, {what}: {at:?} is placed alone")
+                    };
+                    let placed = Placed {
+                        at,
+                        side: Strict::of_inside(side),
+                    };
+                    let beside = region.contains_beside(p, &[placed], band);
+                    assert_eq!(beside, *own, "{band:?}, {what}: {p:?} beside {at:?}");
+                    let path = Path::Joined(placed);
+                    let read = read_path(&region, foot(&region, p), path, band);
+                    joined += usize::from(read.is_ok());
+                }
+            }
+            assert!(
+                joined > points.len(),
+                "{band:?}, {what}: {joined} joined of {} points",
+                points.len()
+            );
+        }
     }
 }
