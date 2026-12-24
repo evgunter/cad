@@ -10,9 +10,9 @@
 //! `ψ = 0` alone. Where `h` rises with `ψ` at each of its zeros the foot
 //! goes on; it runs out where it does not.
 
-use geom_core::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::middle_of;
+use geom_core::{Interval, bracket_mid};
 
 use super::read::{bends_along, larger, least_over};
 use super::support::{Support, length};
@@ -333,7 +333,7 @@ impl Run {
                 feet => {
                     // One station alone: a foot that runs out there runs
                     // out.
-                    let mid = a + 0.5 * (b - a);
+                    let mid = bracket_mid((a, b));
                     let e = on(Interval::point(mid));
                     for (i, lost) in feet.iter().enumerate() {
                         if lost.is_err()

@@ -34,6 +34,7 @@
 //! path in `G`, inside those sizes, joins to a centre the growth reached
 //! refutes it.
 
+mod ask;
 mod flat;
 mod read;
 mod stop;
@@ -46,6 +47,7 @@ use geom_core::interval::middle_of;
 use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point3, Vec3};
 
 use crate::SurfaceSide;
+pub use ask::{Grown, Stretch};
 use support::Support;
 use tube::{Pair, Track};
 
@@ -63,27 +65,6 @@ const THINNEST: f64 = 1.0 / (1u64 << 18) as f64;
 /// a nearer stop is looked for only until the layers are this share of the
 /// size.
 const NEAR_THE_BORE: f64 = 1.0 / 1024.0;
-
-/// What is grown.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Grown {
-    /// A ball, by its radius: a fillet.
-    Ball,
-    /// A flat, by its setback, the straight distance from the edge to each
-    /// foot in the plane square to it: a chamfer.
-    Flat,
-}
-
-/// **The stretch of the supports' crossing that the edge is.**
-#[derive(Clone, Copy, Debug)]
-pub struct Stretch<T: geom_core::Real> {
-    /// Where it starts: an open edge's vertex, any point of a closed one.
-    pub from: Point3<T>,
-    /// The way along it there.
-    pub toward: Vec3<T>,
-    /// Where it ends, `None` for a closed edge, which goes once round.
-    pub to: Option<Point3<T>>,
-}
 
 /// Which end of the growth a [`Stop`] is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -430,6 +411,8 @@ impl Run {
                     track = layer.top.clone();
                     thick *= THICKER;
                     if reached >= asked && last.is_none() {
+                        // question-mark: not-a-search — the layer that reaches the size asked
+                        // for is the one read there, and no later one answers in its place.
                         last = Some(
                             self.chain_at(&track, asked, work)
                                 .map_err(|at| undecided(reached, at))?,

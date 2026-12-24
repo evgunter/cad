@@ -4,7 +4,7 @@
 
 use geom_core::interval::certification::Certification;
 use geom_core::interval::middle_of;
-use geom_core::{Bounds, Interval, Vec3};
+use geom_core::{Bounds, Interval, Vec3, bracket_mid};
 
 use super::support::{Jet, Support};
 use super::{V3, Work, greatest, least, lift, middle, spread, within};
@@ -16,9 +16,12 @@ const OVERLAP: f64 = 0.9;
 const LONGER: f64 = 1.6;
 /// An open edge's end is carried through a layer in this many steps.
 const STEPS: f64 = 8.0;
-/// How far past its radii a cell reaches, as a share of them, so that a
-/// radius computed twice falls in every cell it should.
-const ROUNDING: f64 = 64.0 * f64::EPSILON;
+/// How far past its radii a cell reaches, as a share of them: a cell and
+/// the ones above and below it overlap in radius, and do not only touch.
+const LAP: f64 = 1.0 / (1u64 << 46) as f64;
+/// A step this small a share of the place it is taken at ends a search for
+/// a centre: a proposal's, proved afterwards.
+const SETTLED: f64 = 1.0 / (1u64 << 50) as f64;
 /// A cell shorter than this share of the length asked for is not tried.
 const SHORTEST: f64 = 1.0 / (1u64 << 30) as f64;
 
@@ -98,14 +101,14 @@ pub(super) fn settled(pair: &Pair, mut x: Vec3<f64>, rho: f64) -> Option<Vec3<f6
         let m = [0, 1].map(|i| middle(pair[i].jet(at).m));
         let miss = [0, 1].map(|i| rho - middle_of(pair[i].value(at)));
         let d = m[0].dot(m[1]);
-        let det = 1.0 - d * d;
+        let det = (1.0 - d) * (1.0 + d);
         let step = (m[0] * (miss[0] - d * miss[1]) + m[1] * (miss[1] - d * miss[0])) / det;
         let size = step.norm();
         if !size.is_finite() {
             return None;
         }
         x = x + step;
-        if size <= 4.0 * f64::EPSILON * x.norm() {
+        if size <= SETTLED * x.norm() {
             break;
         }
     }
@@ -162,7 +165,7 @@ impl Cell {
                 return (pair[0].holds_the_contact(x) && pair[1].holds_the_contact(x))
                     .then_some(cell);
             }
-            cell.reach = 1.5 * need + 8.0 * f64::EPSILON * c.norm();
+            cell.reach = 1.5 * need + SETTLED * c.norm();
             if !(cell.reach < h + q_half * v.norm() + 1e-3 * h) {
                 return None;
             }
@@ -664,15 +667,15 @@ pub(super) fn carry(
 }
 
 /// The middle of the radii `from` to `to`, and a half-width that holds
-/// both with their rounding, so that layers leave no radius between them.
+/// both and a little past them, so that layers overlap.
 fn middle_and_half(from: f64, to: f64) -> (f64, f64) {
-    let rho = from + (to - from) * 0.5;
+    let rho = bracket_mid((from, to));
     let half = if to > from {
         (to - rho).max(rho - from)
     } else {
         0.0
     };
-    let half = half + ROUNDING * to.abs();
+    let half = half + LAP * to.abs();
     (rho, half)
 }
 

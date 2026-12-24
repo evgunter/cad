@@ -402,6 +402,8 @@ fn run<T: topo::AtRestPolicy + Bounds>(
                 } else {
                     return None;
                 };
+                // question-mark: which — the one other edge of the pair at this vertex
+                // (`ends_on_the_pair`), and what it reads is that it does not go on.
                 let (footing, faces) = footing(body, e, Some(shared.supports), band)?;
                 (footing == shared).then_some((
                     i,
