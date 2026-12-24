@@ -205,3 +205,11 @@ Nothing dispatched.
   needs a spline segment and its extruded wall. I split those two out of
   SPLINEWALL's rows at P0, without the drawing verbs and the ellipse, so
   that they wait on PLANAR's pair reader alone.
+- 2026-12-24 — **The font reader's two checks pass**, by its lane's
+  report. x86-64 and ARM gave the same answer on 341 fonts, and so did
+  `wasmi` in a Chromium page on 159, for both reader versions. A rebuild
+  gave the same hash under another directory and home, once the build
+  script maps the machine's paths out. **The build's host is part of the
+  pin**: the same toolchain on ARM Linux makes another file, so a reader
+  is rebuilt on x86-64 Linux, as CI is. I accept that. Not tried: Firefox,
+  Safari, a phone.
