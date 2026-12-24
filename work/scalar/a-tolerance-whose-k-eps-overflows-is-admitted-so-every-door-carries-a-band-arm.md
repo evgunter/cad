@@ -47,3 +47,9 @@ finite? A new `ToleranceError` arm would do it, beside `BelowFloor`.
 - The cost is one more admission rule. The physical session box
   (D4 ¶4, ε ≈ 1e-9 at 1 km) is nowhere near the ceiling, so no
   realistic run is refused.
+
+- 2026-12-24 — (ONECOPY) `admissible` now asks K strictly above 2
+  (`ks-admitted-floor-rises-above-2`), not K > 1. It still sets no ceiling
+  on ε·K, so the question stands. It is the one arm left: at an admitted K
+  no scale collapses a band, so `Band::linear`, `linear_at` and
+  `angular_at` no longer list `BandError::Empty`.
