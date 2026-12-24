@@ -2249,3 +2249,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 13:48Z **PR 10464: one of its two reviews is in**, with points about how much is conceded and what the body rows guard; held until the other is in and both are coded.
 
 2026-12-24 13:52Z **PR 10410's fixes read and accepted** (fdf72b80b5), waiting on its hosted run to merge into main. `meet` now keeps whichever reading certifies. With PR 10600 in, `d2_no_input_reaches_a_panic` passes and `d2_reached_variants` ends with 1,528 built and 36 not finished; the lane groups those 36 and says which are valid.
+
+2026-12-24 13:53Z **PR 10438 frozen at 1374f1ebfd** (main, H, dual; its draw stands, no reviewer saw the older head). The fact behind it is now one distance: the image's from the carrier plus the carrier's from the surface, summed and compared once, each a bound over the whole span. 33 bodies freed, none lost. Brief rewritten; its pair goes on the host after 10210's reviewer. Main's change to an `OnPair` edge's reading (b4d42a0f562) touches one witness row there, to be run again.
