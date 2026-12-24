@@ -414,7 +414,7 @@ which is what actually moves the number.
 | certify.rs:1164 | nurbs_span_meter | knot-domain length × speed_lower_bound() — the net's arc-length lower bound, reparametrization-invariant | m | OK (metered door; the collapsed-arm gate on the meter) |
 | certify.rs:1175 | interval_span_forward (Nurbs) | span × (m/param) | m | OK |
 | certify.rs:917/925 | carrier_endpoint_start/end | point distance | m | OK |
-| `within_band.rs` `line_ends_lie` | `WithinBandRead::LineEnd` | a line's height over a plane at each end of its span: a length. At a point scalar it is certified in intervals and divided by the length of the plane's normal, which is 1 to rounding: a length over a number | m | OK |
+| `within_band.rs` `line_on_plane` | `WithinBandRead::LineEnd` | a line's distance from a plane at each end of its span, a length: its height read two ways and met, at a point scalar on its data lifted to intervals. The plane's normal is a frame's axis, unit to rounding | m | OK |
 | certify.rs:950/958/992/1000 | carrier/tangent_on_surface_1/2 | implicit_residual (/2r-normalized) | m | OK |
 | certify.rs:1015 | tangent_second_order | κ_rel·arm²/2 | m | OK |
 | certify.rs:1982/1954 | tangent_normal_parallel | sinθ / κ_rel (arm = 1/κ_rel, the D4 ¶1 tangency lever) on a Positive second-order margin; sinθ × the folded lever arm (`dihedral::folded_lever_arm`) at a second-order refusal, where a definite reading only renames the refusal | m | OK (note N4) |
@@ -457,8 +457,11 @@ which is what actually moves the number.
 | dihedral_side.rs (`chart_station_jets`, an edge running along a line: which side its loop's material lies on; through `dihedral::decide_nonzero`) | wedge_chart_loop_side | `±b · ‖S_y‖ · reach/‖τ‖`, the loop's left across the line (the tangent's along-line component rotated, signed by the half-edge's walk), metered and levered as the crossing | m | OK (a signed length on the nonzero door: its sign and the face's sense pick the span the face lies in; zero, in band, or a walk whose half-edge is unknown escalates at `WedgeRung::Normal`) |
 | edge_wedge.rs (`StationStop::escalation`, a spline face given no image of a station on its chart) | wedge_chart_image | none: the kernel holds no value, so an unreadable margin goes through `dihedral::decide_positive` (`dihedral_side::unread`), which logs it and never classifies it positive | — | OK (nothing is decided: the fold escalates at `WedgeRung::Image`, which check 4 reports as a limit of the kernel) |
 | edge_wedge.rs (`WedgeWalk::covers`, a crease every station beside a spline face agrees on, its sign carried across each span) | wedge_chart_span | `Margin::levered(max over the span's stations s of (x_s·(1 − Θ²/2) − w⊥_s·Θ) − (Δn₊ + Δn₋), arm)`: one station at an edge's end span, two between stations; `x_s` the station's `|(n̂₊ × n̂₋)·τ̂|` and `w⊥_s` the part of `n̂₊ × n̂₋` square to `τ̂`, the least and greatest over its reads, dimensionless; `Θ = κ·L` the carrier's curvature bound (1/m) times its length bound over the span (m), the angle its tangent turns, dimensionless; `Δn` how far each face's unit normal turns over the span in radians (a spline chart's shape-operator norm in 1/m times the path its image's boxes carry in m; an analytic face's `L/(ρ − ε)`), dimensionless; levered at the stations' least folded arm, metres. Unreadable where a face has no bound over the span (`dihedral_side::unread`), and for a seam or a wedge end beside a spline face, which no span carries | m | OK (decided positive through `dihedral::decide_positive`: the crease's sign carries over the span; otherwise the fold escalates at `WedgeRung::Span` with this margin, which check 4 reads as an unmarked edge with no class and no finding) |
-| contact.rs (`net_pieces`, which way an edge runs along the row of a spline wall it shares; through `dihedral::decide_nonzero`) | contact_row_way | `Σⱼ (clampⱼ(u₁) − clampⱼ(u₀)) · sⱼ` over the row's knot spans `j`: `u₀`, `u₁` the row's parameters at the edge's two ends, `clampⱼ` to the span, `sⱼ` the row's greatest speed over it (`span_speed_upper_bounds`, metres a parameter) | m | OK (a signed length, a bound from above on the length the edge runs: its sign is the way along the row; zero or in band escalates) |
+| contact.rs (`PosedRow::of` and, for an arc rim, `rim_pieces`, which way an edge runs along the row of a spline wall it shares; through `dihedral::decide_nonzero`) | contact_row_way | `Σⱼ (clampⱼ(u₁) − clampⱼ(u₀)) · sⱼ` over the row's knot spans `j`: `u₀`, `u₁` the row's parameters at the edge's two ends, `clampⱼ` to the span, `sⱼ` the row's greatest speed over it (`span_speed_upper_bounds`, metres a parameter) | m | OK (a signed length, a bound from above on the length the edge runs: its sign is the way along the row; zero or in band escalates) |
+| contact.rs (`EdgeSpans::place`, two breakpoints' places on an edge, of the edge's curve, of either wall's row, or an end of the edge; through `dihedral::decide`) | contact_row_span | `Σⱼ (clampⱼ(b) − clampⱼ(a)) · sⱼ` over the edge's knot spans `j`, `a` and `b` the two parameters, `sⱼ` the edge's greatest speed over the span (metres a parameter) | m | OK (a signed length, bounded from above: positive puts them apart, zero makes them one place, and in band the cut between them is open and is read in every order) |
 | contact.rs (`spans_within`, that the edge runs past the band along the row; through `dihedral::decide`) | contact_row_span | the same stretches summed over every span; which of the stretches at its ends are read is a choice, flag F68 | m | OK (a length no less than zero, bounded from above: positive reads the row; zero or in band escalates) |
+| contact.rs (`settle_open`, a pairing over an open cut that reads otherwise than the pieces beside it) | contact_row_order | none: the kernel holds no value (`dihedral_side::unread`) | — | OK (nothing is decided: the edge has no class) |
+| contact.rs (`stretches`, an open cut with more pairings than are read) | contact_row_pairings | none: a bound on the work, no value (`dihedral_side::unread`) | — | OK (nothing is decided: the edge has no class) |
 | edge_nurbs.rs (`probe_pick` through `first_within`; the label is `pick_arc_rim`'s) | pcurve_iso_arc_row_direction | the largest of the carrier's three 3-D distances from the chart's point at a candidate image's own parameter — at the edge's two ends and a quarter span in — over the four closed-form arc-rim images (two rows × two `u` directions), then the measured ones | m | OK (`Margin::of` a distance; as `pcurve_iso_line_rim`: only a decided `Zero` selects, an escalation is deferred, and the arc-rim certification follows the selection) |
 | pcurve_cache.rs (`Placement::turns`) | pcurve_chart_placement | (angle − mark)×the angle's lever through `Margin::metered` (the lever an `InfSpeed`: for the azimuth, the farthest of three sampled reaches, a floor on the span's largest azimuth rate and not on the rate everywhere, which the placement needs since every outcome of its marks is a placement of the same curve (`Levers`); the tube angle's minor radius and the latitude's sphere radius, each the exact rate), the half-period marks about the window's centre (`Period::decide`); one expression, the read's one cut being the window's (`pcurve_chart_cut_side`) | m | OK (metric door, clause (iii)) |
 | pcurve_cache.rs:1268 | pcurve_map_residual | mapped point distance | m | OK |
@@ -811,7 +814,7 @@ which is what actually moves the number.
 | pcurves/decision.rs (`half_turn_off`) | pcurve_singular_sheet | (the unit direction an edge's carrier leaves the singular point along, its chord over an eighth of the span taken across the chart's axis) · (the unit direction of its image's azimuth there) × the faces' extent (`JointSides::lever`) | m | OK |
 | pcurves/decision.rs (`apex_nappe`) | pcurve_singular_nappe | an edge's height off the apex's normal plane, at its far end or mid-span | m | OK |
 | geom-brep chart_singularity.rs (`sheet_apex_copy`, read by `pcurves/decision.rs`'s `apex_side` and by props' sheet arm) | pcurve_sheet_apex_copy | a chart end's `v` at a spindle sheet's apex (a joint's, or a stored lift's end) × the polar radius (`v_meter`; props: the sheet's minor radius) | m | OK |
-| splitting/join.rs:377 | split_section_area | 2·\|A\|/P mean width | m | FIXED (factor-2 doc/code mismatch; dimension was already m) |
+| splitting/join.rs (`certify_section_area`, retired) | split_section_area (retired: the join asks topology alone what a section bounds, `section_kind` and `loops_have_extent`, and which way its loops turn is read by `splitting/section_loops.rs`'s `loop_sense`, the `LoopTurnRead` rows) | — | — | retired |
 | splitting/join.rs (`spur_tips`, retired) | split_section_spur (retired: a slit is read from topology, by its halves' point keys, `Tree::slit`) | — | — | retired |
 | splitting/finish.rs:414 | classify_dihedral arm | edge extents (m) | m | OK |
 
@@ -822,8 +825,7 @@ which is what actually moves the number.
 > per rung became ONE each — the boolean planar-side chord was a
 > hand-copy of the split lane's S9 block and now calls it. The
 > dimensions and the verdicts are unchanged; only the address and the
-> site count are. `split_section_area` stayed in `splitting/join.rs`,
-> which is now the split sweep alone.
+> site count are. `splitting/join.rs` is now the split sweep alone.
 
 | ray_walk.rs (via `chart_region.rs`'s `ROWS`) | chart_region_segment | a closed segment's own length — the degeneracy gate, through the `Margin::norm2` door | m | OK (split off `chart_region_boundary` by #712, with the door corrected from `Margin::of` in the same pass) |
 | ray_walk.rs (via `chart_region.rs`'s `ROWS`) | chart_region_boundary/side/advance | the point_in_loop rows on METRED chart coordinates (plane 1 and cylinder r exactly; every other kind's certified INF arm, `chart_region_arm_inf`): distances; m²/m advance. Since #712 these decide in the SAME shared walk as the 3-D rows, under their own names. The 3-D `point_in_loop_arm` row is derived away — a fixed 2-D schedule member is in-plane by construction, so no projected-length predicate exists | m | OK (new in M9-2) |
@@ -831,7 +833,7 @@ which is what actually moves the number.
 | chart_region.rs (M9-2) | chart_region_cross_span | crossing fraction (dimensionless) × its own segment's length — the crossing point's clearance from a segment endpoint | m | OK (new in M9-2) |
 | chart_region.rs (M9-2) | chart_region_collinear_overlap | shared-span length of collinear segments (difference of metre projections) | m | OK (new in M9-2) |
 | chart_region.rs (M9-2) | chart_region_cross_order | same-edge crossing-pair advance-fraction difference (dimensionless) × the edge's own length — the crossing points' separation along the boundary (the clip walk's order certificate, union fix U2) | m | OK (new in M9-2 fix pass) |
-| chart_region.rs (M9-2) | chart_region_orientation / chart_region_area | signed loop shoelace 2A (m²) / perimeter — the loop's (resp. intersection region's) mean width, through the same `Margin::over_lever` door as `split_section_area` two dimensions up (separate accumulators — the reasons are at `chart_region.rs`'s area margin) | m | OK (new in M9-2) |
+| chart_region.rs (M9-2) | chart_region_orientation / chart_region_area | signed loop shoelace 2A (m²) / perimeter — the loop's (resp. intersection region's) mean width, through the `Margin::over_lever` door | m | OK (new in M9-2) |
 | outline_apart.rs (geom-brep; via `chart_region.rs`'s `outlines_area`) | outline_side | the signed distance of one edge's end from the other edge's line, by the line's own home (`Line2::side`) | m | OK |
 | outline_apart.rs (geom-brep; via `chart_region.rs`'s `outlines_area`) | outline_along | a distance along an edge: a point from either end, the length two edges run together, a shared run's length signed by whether they walk it one way, or two cuts apart | m | OK |
 | chart_region.rs (`matched_area`) | chart_region_match | the distance between one pair of matched vertices of two metred polygons: decided apart, their rotation is left unread; undecided, its attempt is. A rotation whose vertices are each one point is read by `chart_region_area` on the two regions' mean width, less their rings, less the greatest such distance | m | OK |
@@ -1017,8 +1019,7 @@ Fixed in this unit. Live-pin coverage, honestly (review MINOR-2):
 - `bool_join_facing` (×2 files), `pm_census_ee_parallel`,
   `point_in_loop_arm` — live in the boolean scale-twin pin
   (`crates/topo/tests/rim_dim_boolean_twins.rs`).
-- `plane_eq_orient` (×2 rungs), `split_join_frame_arm`,
-  `split_section_area` (factor-2 aligned to its documented spec) —
+- `plane_eq_orient` (×2 rungs), `split_join_frame_arm` —
   live in the adopted review probes' flush-subtract + oblique-split
   linearity test (`crates/topo/tests/rim_dim_review_probes.rs`).
 - `germ_order` (then `bool_strut_order`) — CODE-READ + suites-green only; the rare
@@ -1089,11 +1090,12 @@ speculative — each row below states what it measured):
   area B), so it flags the plate's 3 mm cube at 1e-9 and 1e-12 and not
   at 1e-6 (`test_support_volume`'s module docs; its
   `the_slack_is_eps_over_the_operands_boundary` pins the slack).
-- **F4** `LoopTurnRead::Turn` (one reading, six readers: the boolean join's ring
+- **F4** `LoopTurnRead::Turn` (one reading, seven readers: the boolean join's ring
   lane `ring_run_turn`, the fate cut's ring (`boolean/fate.rs`, `chord`
   and `circular`), the merge's role assigner `merged_outline_ring`, tier
-  3's check 6 planar arm, the splitter's `section_loops::loop_sense` and
-  the chord joiner's `loop_holds_outer`; one home,
+  3's check 6 planar arm, the splitter's `section_loops::loop_sense`,
+  the chord joiner's `loop_holds_outer` and, from `sweep`, the contact
+  cap's `which_is_the_ring`; one home,
   `crate::loop_winding::turn`, whose module docs hold the proofs). The
   sites decided first on a bare Newell AREA, and then on that area over
   the loop's perimeter, `2A/P`, a mean width that is no distance
@@ -2445,7 +2447,8 @@ Flagged, NOT fixed here (dispositions):
   `geom_brep::curve_pair::meet` takes where the census reads two
   spans' meetings: `topo/src/census/curved.rs` `meet_unlogged_past`,
   topo's one door to `meet` off the log. Tier 3's self-meeting arm
-  (`topo/src/loop_crossing.rs`, check 9) calls it directly; every other
+  (`topo/src/loop_crossing.rs`, check 9) and the shared rim's crossings
+  (`topo/src/rim_wedge.rs`) call it directly; every other
   caller goes through `meet_unlogged`: check 9's reading of two loops of
   one planar face (`topo/src/validate.rs` `spans_meet`, arm 6), and the
   census's, which are the curved edge–edge
@@ -2540,7 +2543,17 @@ Flagged, NOT fixed here (dispositions):
   (`curve_pair::apart_past_ends`, whose own verdicts are off the log
   with the meeting's), or everywhere where they share no point, the
   refusal is no finding, and no answer rests on it. Anywhere else it is
-  the finding `LoopSelfMeetingUndecided`, and its escalations stay.
+  the finding `LoopSelfMeetingUndecided`, and its escalations stay. A fault of
+  the kernel's own is never settled by where the two stand.
+
+  **A face's edge against a shared rim** (`topo/src/rim_wedge.rs`
+  `crossings`) reads the same way, and declares no end the two share: a
+  refusal of two that stand apart everywhere is no finding, and one about
+  an end of the edge that lies on the rim is never passed over. What the
+  meetings steer is on the
+  log: each is a cut of the rim, and every piece between two cuts is read by
+  its order, its length and what each face holds of it, under names of their
+  own. So a leaf with a cut its witness lacks parts from it there.
 
   The margins and their dimensions are `curve_pair`'s own rows.
   **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** where
@@ -2642,7 +2655,9 @@ Flagged, NOT fixed here (dispositions):
   `geom-brep/src/ssi/certify.rs` `image_miss`, under
   `ssi_wall_image_miss`: a wall image's largest miss of its foot path,
   sampled midway between its feet, in metres, where the image has
-  already refused past its cap (`carrier_image`'s `ImageRefusal::Miss`).
+  already refused as one no knot refines (`carrier_image`'s
+  `ImageRefusal::Miss`). One that ran out of rounds or knots is refused by
+  that cap, and its miss is not read.
   A length, so `Margin::of` would fit it dimensionally. What keeps it
   off the logged doors is WHAT it decides, F21's shape:
   - It states nothing. The image is refused whatever the reading says.
@@ -2867,21 +2882,26 @@ Flagged, NOT fixed here (dispositions):
   site; `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
   `one_net::rows::a_points_clearance_is_under_its_distance`.
 - **F65** (added by SCALAR's planar loop reader)
-  `topo/src/loop_winding/turn.rs`, four choices of the reader of a
+  `topo/src/loop_winding/turn.rs`, five choices of the reader of a
   loop's turn, each for its sign alone: where the search for a point goes,
   and which of the points found are held to the reading
   (`LoopTurnRead::Search`, the difference of two distances, or an angle
   less half a turn), whether a piece of a curved edge
   is cut again (`LoopTurnRead::Piece`, a clearance less ε or a length less a
   share of it), which pair of edges a refusal names (`LoopTurnRead::Nearer`,
-  the difference of two distances), and which piece count an area is
-  read at (`LoopTurnRead::EnclosureRefine`, an area less an area). What
+  the difference of two distances), which piece count an area is
+  read at (`LoopTurnRead::EnclosureRefine`, an area less an area), and in
+  `census/curved.rs` `runs_along_whole`, which of two places comes first
+  along a slit's edge (`LoopTurnRead::Along`, their parameters' difference
+  metered at the edge's least speed). What
   keeps them off the logged doors is that no answer rests on one. A
   point found is read by `LoopTurnRead::Clearance` and
   `LoopTurnRead::Winding`, however it was found. The pieces kept are held
   to ε together by `LoopTurnRead::Clearance`; every count's enclosure
   holds the one area, which `LoopTurnRead::Area` decides; and any pair is
-  a true pair, whose distance `LoopTurnRead::Gap` reads.
+  a true pair, whose distance `LoopTurnRead::Gap` reads. Two places whose
+  order is not told stand within a rounding of each other, and so does all
+  of the stretch between them.
   Logged, a wide piece would leave an escalation beside a turn that its
   halves read. **Carried as `k_stats::choose(.., "F65")`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
@@ -2915,6 +2935,10 @@ Flagged, NOT fixed here (dispositions):
   - Undecided, it adds none, and **its escalation is handed on**: another
     member may add two, so the record rests on it. The answer does not,
     since an overlap no point is found in refuses by its ends.
+  - Every foot is placed before a point is read, though the points are read
+    only up to the first inside both spans. So a foot whose points come after
+    that one leaves its escalation where the record no longer rests on it: a
+    leaf refused that need not be, never one taken.
   - Logged, a chord that is an identity at the pair's own reading of an end
     and none at the foot would be a verdict at `f64` and nothing over a box.
 
