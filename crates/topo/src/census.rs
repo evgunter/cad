@@ -123,8 +123,9 @@
 //! runs: the conformal face-pair arm ([`sweep_conformal_patches`]) and
 //! the face–face record confirm arm ([`confirm_patch`], its Door 2) each push [`ValidationError::CensusLaneUnsupported`]
 //! naming the pair instead of examining it, and the region-confined
-//! rungs' backing consult ([`pair_region_verified`], for a crossing and
-//! for an edge-on-face bound) answers `false`, so an event the pair
+//! rungs' backing consult ([`pair_verified`], for a crossing and
+//! for an edge-on-face bound) does not verify the pair, whose question is
+//! then left unanswered with neither door asked, so an event the pair
 //! would have backed stays an [`ValidationError::UnrecordedContact`].
 //! `validate_pseudomanifold` hands `Some(RegionLane::certified())`; its
 //! `_structural` twin hands `None` at every scalar it is called at — a
@@ -324,6 +325,7 @@ pub use point::PointTouchRead;
 use std::collections::BTreeSet;
 
 use crate::live::NAMES_ONLY_LIVE;
+use crate::ray_walk::AttemptRefusal as _;
 use bvh::{Aabb, Bvh};
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span as CarrierSpan};
 use geom_core::k_stats::{
@@ -2002,61 +2004,67 @@ fn pair_holds_edges<T: Decide>(
 }
 
 /// The VERIFIED-INTERFACE half of the confinement: the declared pair
-/// itself answers through the SAME two doors the confirm pass runs —
-/// Door 1 (`rest_pair_verdict`: carrier identity
-/// through the kind ladder, senses opposed) and Door 2 (the
-/// chart-region overlap through the [`crate::RegionLane`] the pass holds, the
-/// verdict carried between them, `interior_witness`'s rescue included) — and
-/// the overlap region is definitely positive. Anything else is a
-/// non-answer HERE, deliberately unreported — a door ERROR included,
-/// and that asymmetry (loud doors at the confirm pass, a silent
-/// `false` here) is argued rather than accidental: every pair this
-/// rung consults comes out of `Declared::faces`, which is built from
-/// exactly the records [`confirm_records`] walks, so the same
-/// doors run on the same pair once per validation with full typed
-/// reporting there; a second report from inside a backing consult
-/// would duplicate every refusal once per crossing the pair is asked
-/// about. What the swallow costs is the association between THIS
-/// crossing and THAT pair's refusal, which the finding's own hardness
-/// preserves (an unverified pair backs nothing, so the crossing stays
-/// loud). The doors are also RE-RUN per consult, unmemoised: a
+/// itself answers through the SAME two doors the confirm pass runs.
+/// The region door's presence is read before either: a pass that holds
+/// none (`None` — the `_structural` twin's value at every scalar, a dual's
+/// only one) has no Door 2, and the pair is not verified, whatever Door 1
+/// would have said. Then Door 1 (`rest_pair_verdict`: carrier identity
+/// through the kind ladder, senses opposed), whose decided "does not rest"
+/// answers Zero, and Door 2 (the chart-region overlap through the
+/// [`crate::RegionLane`] the pass holds, the verdict carried between them,
+/// `interior_witness`'s rescue included), Positive over a definitely
+/// positive area.
+///
+/// A door that refuses answers nothing here, and is deliberately
+/// unreported: every pair this rung consults comes out of
+/// `Declared::faces`, built from exactly the records [`confirm_records`]
+/// walks, so the same doors run on the same pair once per validation with
+/// full typed reporting there; a second report from inside a backing
+/// consult would duplicate every refusal once per crossing the pair is
+/// asked about. What that costs is the association between THIS crossing
+/// and THAT pair's refusal, which the finding's own hardness preserves (an
+/// unverified pair backs nothing, so the crossing stays loud). A pass that
+/// holds no region door is reported there too, as
+/// [`ValidationError::CensusLaneUnsupported`], distinct from the geometry
+/// refusals, so a reader of the vector can tell *this pass held no region
+/// door; replay through the certified door* from *this pair's geometry is
+/// outside the lane*. The doors are RE-RUN per consult, unmemoised: a
 /// crossing-heavy seat pays the two doors once per (crossing ×
 /// opposite-sided candidate pair) — correctness first, the cache is
-/// PERF-PLAN's if it ever shows up in a profile. A pass holding no
-/// region door (`None` — the `_structural` twin's value at every
-/// scalar, a dual's only one) has no Door 2 to ask and lands in the
-/// same non-answer — and that half of the swallow is the one with a
-/// loud twin of its own: the confirm pass reports it as
-/// [`ValidationError::CensusLaneUnsupported`], distinct from the
-/// geometry refusals, so a reader of the vector can tell *this pass
-/// held no region door; replay through the certified door* from *this
-/// pair's geometry is outside the lane* without knowing which arm
-/// swallowed what.
+/// PERF-PLAN's if it ever shows up in a profile.
+///
+/// # Errors
+///
+/// The region door's refusal where it ends the question
+/// ([`ends_the_question`]); any other is the attempt's ending.
 fn pair_region_verified<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     (fa, fb): (FaceKey, FaceKey),
     band: Band,
     region: Option<T::RegionLane>,
-) -> Result<Sign, AttemptEnd> {
+) -> Result<Result<Sign, AttemptEnd>, ChartRegionError> {
     let Some(lane) = region else {
-        return Err(AttemptEnd::Unread);
+        return Ok(Err(AttemptEnd::Unread));
     };
     match crate::boolean::rest_pair_verdict(body, fa, body, fb, band) {
         Ok(crate::contact::RestVerdict::Rest(_)) => {}
-        Ok(_) => return Ok(Sign::Zero),
+        Ok(_) => return Ok(Ok(Sign::Zero)),
         // A refusal in band is on the attempt's frame, which the door reads.
-        Err(_) => return Err(AttemptEnd::Unsettled),
+        Err(_) => return Ok(Err(AttemptEnd::Unsettled)),
     }
-    lane.declared_overlap(
-        body,
-        fa,
-        body,
-        fb,
-        crate::chart_region::CarrierPremise::Decided,
-        band,
-    )
-    .map(area_sign)
-    .map_err(|refusal| region_ending(&refusal))
+    let premise = crate::chart_region::CarrierPremise::Decided;
+    match lane.declared_overlap(body, fa, body, fb, premise, band) {
+        Ok(overlap) => Ok(Ok(area_sign(overlap))),
+        Err(refusal) if ends_the_question(&refusal) => Err(refusal),
+        Err(refusal) => Ok(Err(refusal.ending())),
+    }
+}
+
+/// Whether the region door's refusal is of the whole question, so that no
+/// reading after it is asked: one that aborts a ladder
+/// ([`ChartRegionError::refusal`]).
+const fn ends_the_question(refusal: &ChartRegionError) -> bool {
+    refusal.refusal().is_err()
 }
 
 /// The region door's answer as a question of the reader door says it.
@@ -2067,25 +2075,9 @@ fn area_sign(overlap: crate::chart_region::ChartOverlap) -> Sign {
     }
 }
 
-/// How an attempt that asked the region door ends where it refused: on its
-/// margin, on a trim no box makes planar, or on a limit of the work or a
-/// shared boundary, which a smaller box may settle.
-fn region_ending(refusal: &ChartRegionError) -> AttemptEnd {
-    match refusal {
-        ChartRegionError::Escalated(diag) => AttemptEnd::Undecided(*diag),
-        ChartRegionError::NonPlanarTrim { .. } => AttemptEnd::Unread,
-        _ => AttemptEnd::Unsettled,
-    }
-}
-
 /// [`pair_region_verified`] in either frame order: the certified
 /// answers are frame-invariant (`world_carrier`'s lemma), and trying
 /// both keeps a rung total over how the record spells the pair.
-///
-/// **One question of the reader door** (`CensusRead::RestsOverArea`), the
-/// second order read where the first does not answer, so which order
-/// answered is on no record. A pair no order answers is not verified, with
-/// the question's escalation left where one was in band.
 fn pair_verified<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     fa: FaceKey,
@@ -2093,13 +2085,26 @@ fn pair_verified<T: crate::props::AtRestPolicy>(
     band: Band,
     region: Option<T::RegionLane>,
 ) -> bool {
-    let read = k_stats::read_in_turn(CensusRead::RestsOverArea, [(fa, fb), (fb, fa)], |pair| {
-        Ok::<_, core::convert::Infallible>(
-            pair_region_verified(body, pair, band, region)
-                .map_err(|ending| Ended { ending, report: () }),
-        )
+    verified_in_either_order((fa, fb), |pair| {
+        pair_region_verified(body, pair, band, region)
+    })
+}
+
+/// **Whether a pair rests over an area, by `read` in its frame order or the
+/// other: one question of the reader door** (`CensusRead::RestsOverArea`),
+/// the second order read where the first does not answer, so which order
+/// answered is on no record. A pair no order answers is not verified, with
+/// the question's escalation left where one was in band; nor is one whose
+/// reading refused the question (`read`'s error), which no order is asked
+/// past.
+fn verified_in_either_order(
+    (fa, fb): (FaceKey, FaceKey),
+    mut read: impl FnMut((FaceKey, FaceKey)) -> Result<Result<Sign, AttemptEnd>, ChartRegionError>,
+) -> bool {
+    let rests = k_stats::read_in_turn(CensusRead::RestsOverArea, [(fa, fb), (fb, fa)], |pair| {
+        read(pair).map(|said| said.map_err(|ending| Ended { ending, report: () }))
     });
-    matches!(read, Ok(Ok(Sign::Positive)))
+    matches!(rests, Ok(Ok(Sign::Positive)))
 }
 
 /// One corner of a face at a point of its boundary, in the plane tangent
@@ -8103,7 +8108,9 @@ impl Answer for SharedRun {
 /// recorded as its answer ([`SharedRun`]). The spans' comparisons and the
 /// gap leave nothing, nor does how precisely they were read
 /// ([`span_charge`]): each way of reading is sound wherever it decides, so
-/// what one decides the other does not contradict.
+/// what one decides the other does not contradict. Only the answer "no
+/// length" stands over a reading left undecided; a run found over one
+/// keeps its escalation, by the door.
 fn collinear_overlap<T: Decide>(
     ea: &impl Spans<T>,
     eb: &impl Spans<T>,
@@ -8116,7 +8123,15 @@ fn collinear_overlap<T: Decide>(
             k_stats::step(
                 "the span's or the gap's definite no settles the pair whatever the other reads",
                 || collinear_run(&ea.span(), &eb.span(), band),
-                Result::is_ok,
+                |run| {
+                    matches!(
+                        run,
+                        Ok(Answered {
+                            answer: SharedRun::Nowhere,
+                            ..
+                        })
+                    )
+                },
             )
         },
         |held| match held.first() {
@@ -9448,8 +9463,11 @@ fn aligned_area<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, AreaUnread> {
     let premise = crate::chart_region::CarrierPremise::Decided;
-    shared_interior(body, geo, read, (fa, fb), premise, OrApart::Reads, band)
-        .map_err(AreaUnread::of)
+    let also = AlsoReads {
+        deduced: true,
+        separation: true,
+    };
+    shared_interior(body, geo, read, (fa, fb), premise, also, band).map_err(AreaUnread::of)
 }
 
 /// Why [`same_side_overlap`] read no verdict.
@@ -9486,18 +9504,23 @@ fn same_side_overlap<T: geom_brep::ScalarLanes>(
     premise: crate::chart_region::CarrierPremise,
     band: Band,
 ) -> Result<bool, SameSideUnread> {
-    shared_interior(body, geo, read, (fa, fb), premise, OrApart::Not, band)
+    let also = AlsoReads {
+        deduced: false,
+        separation: false,
+    };
+    shared_interior(body, geo, read, (fa, fb), premise, also, band)
 }
 
-/// Whether [`shared_interior`] reads the two faces apart where nothing else
-/// answers.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum OrApart {
-    /// [`aligned_area`]'s: the separation reading comes last, and the faces'
-    /// own reading decides an area the region door's gate rejected.
-    Reads,
-    /// [`same_side_overlap`]'s: neither.
-    Not,
+/// What [`shared_interior`] reads beside the region door and the faces' own
+/// reading of a shared boundary or an arc: the two readings its callers
+/// differ in.
+#[derive(Clone, Copy)]
+struct AlsoReads {
+    /// The faces' own reading, of an area the region door's gate rejected
+    /// ([`area_deduced`]).
+    deduced: bool,
+    /// The separation reading ([`faces_apart`]), last.
+    separation: bool,
 }
 
 /// One reading of [`shared_interior`]'s question.
@@ -9518,16 +9541,18 @@ enum InteriorReport {
     Region(ChartRegionError),
     /// The faces' own reading's.
     Faces(InteriorsUnread),
-    /// Not asked, or it says nothing.
-    Silent,
+    /// The faces' own reading, not asked.
+    NotAsked,
+    /// The separation reading, which proved nothing apart.
+    NotApart,
 }
 
 /// **Whether two faces on one carrier share interior**
 /// (`CensusRead::SharesInterior`, Positive where they do): the question
 /// [`same_side_overlap`] and [`aligned_area`] put, read in turn through the
 /// reader door. The region door's two frame orders, the faces' own reading
-/// where the region door refused in a way that reading decides, and the
-/// separation reading where the caller has one (`or_apart`). The first that
+/// where either order refused in a way that reading decides, and the
+/// separation reading where the caller has one (`also`). The first that
 /// answers is the record, and which it was is on none.
 ///
 /// **An answer is one fact whichever reading gives it.** The region door's
@@ -9536,6 +9561,17 @@ enum InteriorReport {
 /// positive area that they do. The faces' `true` can stand for a lens within
 /// the band's zero ([`face_interiors_meet`]), which no other reading here
 /// calls apart by the band.
+///
+/// **A refusal of the question ends it** ([`ends_the_question`], or a
+/// kernel fault the faces' own reading met): no reading after it is asked,
+/// and it is the refusal reported, over any before it.
+///
+/// **Why the readings are attempts here, in [`pair_verified`] and in
+/// [`one_record_overlap`], and not steps of one [`k_stats::ask`].** The door
+/// reads each attempt's own frame. An attempt that answers over a reading
+/// it left undecided keeps that escalation beside its answer, and one that
+/// did not answer drops its own: as steps they would share one frame, and
+/// what may be dropped would be each reader's to say.
 fn shared_interior<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -9546,21 +9582,19 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
     ) -> Result<crate::chart_region::ChartOverlap, ChartRegionError>,
     (fa, fb): (&FaceGeo<T>, &FaceGeo<T>),
     premise: crate::chart_region::CarrierPremise,
-    or_apart: OrApart,
+    also: AlsoReads,
     band: Band,
 ) -> Result<bool, SameSideUnread> {
     use InteriorReport as Report;
     let exact = premise == crate::chart_region::CarrierPremise::Decided;
-    let silent = || Ended {
-        ending: AttemptEnd::Unread,
-        report: Report::Silent,
-    };
     let readings = [
         InteriorReading::Region { swapped: false },
         InteriorReading::Region { swapped: true },
         InteriorReading::Faces,
-        InteriorReading::Separation,
     ];
+    let readings = readings
+        .into_iter()
+        .chain(also.separation.then_some(InteriorReading::Separation));
     let shared = k_stats::read_in_turn_after(
         CensusRead::SharesInterior,
         readings,
@@ -9568,46 +9602,54 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
             let refused = |yes: fn(&ChartRegionError) -> bool| {
                 earlier.any(|_, report| matches!(report, Report::Region(why) if yes(why)))
             };
-            let touching = refused(|why| matches!(why, ChartRegionError::TouchingBoundary));
-            Ok::<_, core::convert::Infallible>(match reading {
+            let ended = |ending, report| Ok(Err(Ended { ending, report }));
+            match reading {
                 InteriorReading::Region { swapped } => {
                     let (x, y) = if swapped { (fb, fa) } else { (fa, fb) };
-                    read(x, y, premise).map(area_sign).map_err(|refusal| Ended {
-                        ending: region_ending(&refusal),
-                        report: Report::Region(refusal),
-                    })
+                    match read(x, y, premise) {
+                        Ok(overlap) => Ok(Ok(area_sign(overlap))),
+                        Err(why) if ends_the_question(&why) => Err(SameSideUnread::Region(why)),
+                        Err(why) => ended(why.ending(), Report::Region(why)),
+                    }
                 }
                 InteriorReading::Faces => {
+                    let touching = refused(|why| matches!(why, ChartRegionError::TouchingBoundary));
                     let arcs = refused(|why| matches!(why, ChartRegionError::NonPlanarTrim { .. }));
-                    let deduced = or_apart == OrApart::Reads && refused(area_deduced);
+                    let deduced = also.deduced && refused(area_deduced);
                     if touching && !(exact || fa.polygon && fb.polygon) {
-                        Err(Ended {
-                            ending: AttemptEnd::Unread,
-                            report: Report::Faces(InteriorsUnread::Unbuilt),
-                        })
-                    } else if touching || exact && (arcs || deduced) {
-                        face_interiors_meet(body, geo, fa.key, fb.key, Facing::Same, band)
-                            .map(meets_sign)
-                            .map_err(|unread| Ended {
-                                ending: interiors_ending(unread),
-                                report: Report::Faces(unread),
-                            })
-                    } else {
-                        Err(silent())
+                        let unbuilt = InteriorsUnread::Unbuilt;
+                        return ended(unbuilt.ending(), Report::Faces(unbuilt));
+                    }
+                    if !(touching || exact && (arcs || deduced)) {
+                        // Not asked for what the region door refused on, which
+                        // is on the frame with its own ending: where that
+                        // claims every member of the box, no member asks here
+                        // either, and where it does not, neither does the
+                        // question.
+                        return ended(AttemptEnd::Unread, Report::NotAsked);
+                    }
+                    match face_interiors_meet(body, geo, fa.key, fb.key, Facing::Same, band) {
+                        Ok(meet) => Ok(Ok(meets_sign(meet))),
+                        Err(why @ InteriorsUnread::NormalFault) => {
+                            Err(SameSideUnread::Interiors(why))
+                        }
+                        Err(why) => ended(why.ending(), Report::Faces(why)),
                     }
                 }
                 InteriorReading::Separation => {
-                    let apart = or_apart == OrApart::Reads
-                        && faces_apart((body, fa.key), (body, fb.key), &[], sweep_pad(band), band);
-                    if apart { Ok(Sign::Zero) } else { Err(silent()) }
+                    if faces_apart((body, fa.key), (body, fb.key), &[], sweep_pad(band), band) {
+                        Ok(Ok(Sign::Zero))
+                    } else {
+                        // A smaller box's covers are smaller, and may stand apart.
+                        ended(AttemptEnd::Unsettled, Report::NotApart)
+                    }
                 }
-            })
+            }
         },
     );
-    let unanswered = match shared {
-        Ok(Ok(sign)) => return Ok(sign == Sign::Positive),
-        Ok(Err(unanswered)) => unanswered,
-        Err(never) => match never {},
+    let unanswered = match shared? {
+        Ok(sign) => return Ok(sign == Sign::Positive),
+        Err(unanswered) => unanswered,
     };
     // reader_door: refusal — no reading answered: the reports choose the refusal's words
     let mut reports = unanswered.into_attempts().into_iter().map(|(_, r)| r);
@@ -9621,7 +9663,7 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
         match report {
             Report::Region(why) => touching |= matches!(why, ChartRegionError::TouchingBoundary),
             Report::Faces(unread) if touching => return Err(SameSideUnread::Interiors(unread)),
-            Report::Faces(_) | Report::Silent => {}
+            Report::Faces(_) | Report::NotAsked | Report::NotApart => {}
         }
     }
     Err(SameSideUnread::Region(first))
@@ -9631,15 +9673,6 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
 /// it.
 const fn meets_sign(meet: bool) -> Sign {
     if meet { Sign::Positive } else { Sign::Zero }
-}
-
-/// How an attempt that asked the faces' own reading ends where it read
-/// nothing.
-const fn interiors_ending(unread: InteriorsUnread) -> AttemptEnd {
-    match unread {
-        InteriorsUnread::Undecided => AttemptEnd::Unsettled,
-        InteriorsUnread::Unbuilt | InteriorsUnread::NormalFault => AttemptEnd::Unread,
-    }
 }
 
 /// Whether the region door's area gate rejected the sign it decided
@@ -9694,50 +9727,51 @@ fn one_record_overlap<T: geom_brep::ScalarLanes>(
     let facing = Facing::of_senses(sense(fa), sense(fb));
     let shared = k_stats::read_in_turn_after(
         CensusRead::SharesInterior,
-        [
-            InteriorReading::Region { swapped: false },
-            InteriorReading::Faces,
-        ],
+        [RecordReading::Region, RecordReading::Faces],
         |reading, earlier: k_stats::Earlier<'_, Option<ChartRegionError>>| {
-            let stands = earlier.any(|_, refusal| {
-                matches!(
-                    refusal,
-                    Some(ChartRegionError::Escalated(_) | ChartRegionError::Corrupt)
-                )
-            });
-            Ok::<_, core::convert::Infallible>(match reading {
-                InteriorReading::Region { .. } => read().map(area_sign).map_err(|refusal| Ended {
-                    ending: region_ending(&refusal),
-                    report: Some(refusal),
-                }),
-                InteriorReading::Faces | InteriorReading::Separation => {
-                    let ending = if stands {
-                        AttemptEnd::Unread
-                    } else {
-                        match face_interiors_meet(body, geo, fa, fb, facing, band) {
-                            Ok(false) => return Ok(Ok(Sign::Zero)),
-                            Ok(true) => AttemptEnd::Unread,
-                            Err(unread) => interiors_ending(unread),
-                        }
-                    };
-                    Err(Ended {
-                        ending,
-                        report: None,
-                    })
+            let ended = |ending, report| Ok(Err(Ended { ending, report }));
+            match reading {
+                RecordReading::Region => match read() {
+                    Ok(overlap) => Ok(Ok(area_sign(overlap))),
+                    Err(why) if ends_the_question(&why) => Err(why),
+                    Err(why) => ended(why.ending(), Some(why)),
+                },
+                // Not asked past a margin, whose ending is on the frame.
+                RecordReading::Faces
+                    if earlier
+                        .any(|_, why| matches!(why, Some(ChartRegionError::Escalated(_)))) =>
+                {
+                    ended(AttemptEnd::Unread, None)
                 }
-            })
+                RecordReading::Faces => {
+                    match face_interiors_meet(body, geo, fa, fb, facing, band) {
+                        Ok(false) => Ok(Ok(Sign::Zero)),
+                        // No answer, at any member: each reads the meeting the box does.
+                        Ok(true) => ended(AttemptEnd::Unread, None),
+                        Err(why) => ended(why.ending(), None),
+                    }
+                }
+            }
         },
     );
-    match shared {
-        Ok(Ok(Sign::Positive)) => Ok(ChartOverlap::PositiveArea),
-        Ok(Ok(Sign::Zero | Sign::Negative)) => Ok(ChartOverlap::Empty),
+    match shared? {
+        Ok(Sign::Positive) => Ok(ChartOverlap::PositiveArea),
+        Ok(Sign::Zero | Sign::Negative) => Ok(ChartOverlap::Empty),
         // reader_door: refusal — neither reading answered: the region door's refusal stands
-        Ok(Err(unanswered)) => match unanswered.into_attempts().swap_remove(0).1 {
+        Err(unanswered) => match unanswered.into_attempts().swap_remove(0).1 {
             Some(refusal) => Err(refusal),
             None => unreachable!("the region door is asked first, and refused"),
         },
-        Err(never) => match never {},
     }
+}
+
+/// One reading of [`one_record_overlap`]'s question.
+#[derive(Clone, Copy)]
+enum RecordReading {
+    /// The region door, in the shared chart.
+    Region,
+    /// The faces' own ([`face_interiors_meet`]).
+    Faces,
 }
 
 /// **The conformal face-pair arm** (M9-2, C2's structural rung run as
@@ -10762,6 +10796,8 @@ mod held_tangent_touch_rows;
 #[cfg(test)]
 mod opposed_box_review_rows;
 pub(crate) mod point;
+#[cfg(test)]
+mod readers_in_turn_review_rows;
 #[cfg(test)]
 mod same_side_review_rows;
 #[cfg(test)]
@@ -15985,6 +16021,12 @@ enum InteriorsUnread {
     /// A face's normal at a point it was read to hold refuses the whole
     /// reading at rest ([`at_rest_fault`]): the kernel's fault.
     NormalFault,
+}
+
+impl crate::ray_walk::AttemptRefusal for InteriorsUnread {
+    fn ending(&self) -> AttemptEnd {
+        crate::ray_walk::ending_of(self.refusal())
+    }
 }
 
 impl InteriorsUnread {
@@ -26070,63 +26112,6 @@ mod edge_pairs_as_segments {
             charged > 100 && read_pairs - charged > 100,
             "{charged} of {read_pairs} pairs read charged: both readings must be drawn"
         );
-    }
-
-    /// **How precisely two collinear edges were read is on no record.** Two
-    /// edges on `x̂` sharing half their length at `ε = 10⁻¹²`, a kilometre or two
-    /// long, either side of where [`span_charge`] turns from the uncharged
-    /// names to the charged ones, and a box of lengths across it: the record
-    /// is the answer, and whose ends the shared length runs between. A pair
-    /// that shares no length is told from it by the same name. Red where the
-    /// comparisons stay on the record, which then holds other names on each
-    /// side.
-    #[test]
-    fn a_shared_run_is_recorded_alike_charged_or_not() {
-        use geom_core::Interval;
-        fn read<T: Decide>(half: T, from: T) -> (bool, Vec<(geom_core::Predicate, Sign)>) {
-            let at = |x: T| Point3::new(x, T::zero(), T::zero());
-            let (a, b) = ((at(-half), at(half)), (at(from), at(from + half + half)));
-            let along = |(p, q): (Point3<T>, Point3<T>)| Span {
-                p0: p,
-                dir: geom_core::UnitVec3::exact_x(),
-                along: Along {
-                    from: T::zero(),
-                    length: (q - p).norm(),
-                },
-                ends: [p, q],
-                points: [None, None],
-                produced: T::zero(),
-                stored: true,
-            };
-            let (sa, sb) = (along(a), along(b));
-            let noise = on_one_line(sa.dir.get(), a, b, T::zero()).noise;
-            let bracket = geom_core::k_stats::Bracket::open();
-            let mut errors = Vec::new();
-            let got = collinear_overlap(&sa, &sb, band(AT_1E12), &mut errors);
-            let log = bracket.finish();
-            assert!(got.is_some() && errors.is_empty(), "{errors:?}");
-            assert!(log.escalations.is_empty(), "{log:?}");
-            let said = log.verdicts.iter().map(|v| (v.predicate, v.sign));
-            (span_charge(noise, band(AT_1E12)).is_some(), said.collect())
-        }
-        let along = [
-            (CensusRead::EdgesShareRun.erased(), Sign::Positive),
-            (CensusRead::RunStart.erased(), Sign::Negative),
-            (CensusRead::RunStop.erased(), Sign::Zero),
-        ];
-        let (short, long) = (750.0, 900.0);
-        assert_eq!(read(short, 0.0), (false, along.to_vec()));
-        assert_eq!(read(long, 0.0), (true, along.to_vec()));
-        let boxed = Interval::from_bounds(short, long);
-        assert_eq!(
-            read(boxed, Interval::from_f64(0.0)),
-            (true, along.to_vec()),
-            "over the box"
-        );
-        let apart = vec![(CensusRead::EdgesShareRun.erased(), Sign::Zero)];
-        for half in [short, long] {
-            assert_eq!(read(half, 3.0 * half).1, apart);
-        }
     }
 
     /// Whether the two edges' interiors meet, as the confirm pass reads

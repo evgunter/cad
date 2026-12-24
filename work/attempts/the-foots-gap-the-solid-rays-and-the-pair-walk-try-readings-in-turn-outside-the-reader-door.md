@@ -488,6 +488,9 @@ To check before it is built:
     `CensusRead::RestsOverArea`; `same_side_overlap` and `aligned_area` ask
     `CensusRead::SharesInterior` in one body, and so does `one_record_overlap`,
     which the note of 2026-12-22 does not name.
+  - **A refusal of the whole question ends a region caller's**, in either
+    frame order: no reading is asked past a torn arena or any other refusal
+    that aborts a ladder, and it is what is reported.
   - **`first_road`** is
     `a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record`.
   - **Still marked with this row's id**, and other units' to cure: the

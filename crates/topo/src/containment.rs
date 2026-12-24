@@ -1015,22 +1015,22 @@ impl<T: Decide> ConicArc<T> {
         if carrier.conic().is_none() || carrier.period().is_none() {
             return Ok(None);
         }
-        let readings = || match Self::turn(carrier, span.0, extent, rows, band) {
-            Ok(Turn::Over(_)) => Ok(Sign::Positive),
-            Ok(Turn::Short(_) | Turn::Whole(_)) => Ok(Sign::Zero),
-            Err(undecided) if undecided.not_over_at_sup() => Ok(Sign::Zero),
-            Err(undecided) => Err(undecided),
+        let readings = || {
+            let turn = k_stats::step(
+                "the sup rate's reading answers, whatever the inf rate's left undecided",
+                || Self::turn(carrier, span.0, extent, rows, band),
+                |turn| matches!(turn, Err(undecided) if undecided.not_over_at_sup()),
+            );
+            match turn {
+                Ok(Turn::Over(_)) => Ok(Sign::Positive),
+                Ok(Turn::Short(_) | Turn::Whole(_)) => Ok(Sign::Zero),
+                Err(undecided) if undecided.not_over_at_sup() => Ok(Sign::Zero),
+                Err(undecided) => Err(undecided),
+            }
         };
         let read = k_stats::ask(
             rows.wound(),
-            || {
-                k_stats::step(
-                    "the sup rate's reading answers, whatever the inf rate's left undecided",
-                    readings,
-                    Result::is_ok,
-                )
-                .map(Answered::<Sign, ()>::bare)
-            },
+            || readings().map(Answered::<Sign, ()>::bare),
             |undecided| AttemptEnd::Undecided(N::erase(undecided.diag)),
         );
         match read {
