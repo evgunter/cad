@@ -393,8 +393,8 @@ fn a_depth_in_band_of_a_tangency_escalates() {
         let out = topo::union(&unit(), &ball(0.3, Vec3::new(0.0, 0.0, d)), Tol::witness());
         assert!(
             matches!(
-                out,
-                Err(BooleanError::Escalated { decision: BooleanDecision::Sphere(q), .. })
+                out.as_ref().err().and_then(BooleanError::escalated),
+                Some((BooleanDecision::Sphere(q), _))
                     if q == question
             ),
             "d {d}: wanted {question:?} escalated, got {:?}",

@@ -450,14 +450,11 @@ fn subtract_and_intersect_on_the_torus_rest_fixtures() {
                         }
                 ) || (Tol::witness().eps() <= test_utils::least_eps()
                     && matches!(
-                        &err,
-                        BooleanError::Escalated {
-                            decision: topo::BooleanDecision::Coincidence(
-                                topo::Coincide::Contact,
-                                _
-                            ),
+                        err.escalated(),
+                        Some((
+                            topo::BooleanDecision::Coincidence(topo::Coincide::Contact, _),
                             diag,
-                        } if contact_touch_in_band(diag)
+                        )) if contact_touch_in_band(&diag)
                     )),
                 "{name}, {op}: the crossing layer's refusal: {err:?}"
             );

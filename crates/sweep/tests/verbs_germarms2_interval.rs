@@ -179,10 +179,8 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     // refuses one decision on: whether a sector enters material, its
     // enclosure measured at `[−4.03e-12, 4.02e-12]`, inside the band's
     // escalation, the rounding fringe again.
-    if let BooleanError::Escalated {
-        decision: topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _),
-        diag,
-    } = reposed
+    if let Some((topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _), diag)) =
+        reposed.escalated()
     {
         assert_eq!(
             diag.predicate,

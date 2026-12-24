@@ -2317,42 +2317,14 @@ fn face_cone<T: geom::StoresFoot>(
     }
 }
 
-/// **Where `q` lies against `f`, of any kind, with nothing said of its
-/// carrier**: a planar face by its plane ([`contain`]), which decides no
-/// on-plane margin; a curved one by its region
-/// ([`crate::contain::curved_face_placement`]), whose `OffCarrier` is a
-/// reading. `Trim(None)` where no door reads it; `None` where the door
-/// refused (pushed).
-fn placement<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    f: FaceKey,
-    q: Point3<T>,
-    band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<crate::contain::CurvedPlacement> {
-    use crate::contain::CurvedPlacement;
-    let plane = body.face(f).and_then(|view| match *view.surface().ok()? {
-        geom::Surface::Plane { frame, .. } => Some(frame.axis()),
-        _ => None,
-    });
-    match plane {
-        Some(normal) => {
-            contain(body, (f, normal), q, band, errors).map(|at| CurvedPlacement::Trim(Some(at)))
-        }
-        None => read_containment(
-            f,
-            crate::contain::curved_face_placement(body, f, q, band),
-            errors,
-        ),
-    }
-}
-
-/// [`placement`] of a point on `f`'s carrier: every caller's `q` is one a
+/// Where `q`, a point on `f`'s carrier, lies against `f`, of any kind
+/// ([`crate::contain::placement_on_carrier`]): every caller's `q` is one a
 /// reading decided there within the zero band (an edge's or a pair's
 /// carrier, a touch's gap), so it is held in band
 /// ([`crate::held::Held::in_band`]), and a point read definitely off is
 /// the kernel's fault ([`census_fault`]). A touch only read in band has no
-/// such premise, and goes through [`placement`]. `Some(None)` where no
+/// such premise, and goes through
+/// [`crate::contain::placement_unheld`]. `Some(None)` where no
 /// door reads it; `None` where the door refused (pushed).
 fn placed<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -2361,10 +2333,9 @@ fn placed<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Option<FaceContainment>> {
-    if let Some(Ok(surface)) = body.face(f).map(|view| view.surface()) {
-        crate::held::Held::in_band(q).check(surface, band);
-    }
-    match placement(body, f, q, band, errors)? {
+    let held = crate::held::Held::in_band(q);
+    let read = crate::contain::placement_on_carrier(body, f, held, band);
+    match read_containment(f, read, errors)?.0 {
         crate::contain::CurvedPlacement::Trim(at) => Some(at),
         crate::contain::CurvedPlacement::OffCarrier => census_fault(
             format_args!("face {f:?}"),
@@ -2436,9 +2407,8 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
     // escalate edge by the latter, so off the plane is no defect to check.
     let mut places = [FaceContainment::Out; 2];
     for (place, f) in places.iter_mut().zip([fx, fy]) {
-        // question-mark: not-a-search — both faces' placements are needed, and a refusal is
-        // pushed.
-        *place = match placement(body, f, q, band, errors)? {
+        let read = crate::contain::placement_unheld(body, f, q, band);
+        *place = match read_containment(f, read, errors)?.0 {
             CurvedPlacement::OffCarrier | CurvedPlacement::Trim(Some(FaceContainment::Out)) => {
                 return Some(false);
             }
@@ -6768,9 +6738,9 @@ struct BoundarySide<T: Real> {
 /// any other its certified carrier's — each meeting on both interiors a
 /// cut there. A meeting at a boundary edge's end is a boundary vertex,
 /// which the vertex cuts take; one at an end of `e` is that end's own
-/// cut; a shared run is a collinear boundary rest, the edge-edge overlap
-/// pass's finding. `None` where the reading refused (pushed, about
-/// `face`).
+/// cut; a shared run, over which the two stand within the zero of each
+/// other, is a rest on the boundary, the edge-edge pass's finding. `None`
+/// where the reading refused (pushed, about `face`).
 fn edge_crossings<T: geom::StoresFoot>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
@@ -7317,7 +7287,8 @@ fn settle_in_band<T: Decide>(
 /// extent is its chord, both bounds one value). On a short partial
 /// overlap of two near-collinear spans, the definite sign sends to the
 /// crossing reading a pair that stands within the band over that
-/// overlap; that reading then meets them at a point
+/// overlap; that reading then meets them at a point, where the curve-pair
+/// table reads the run they share ([`geom_brep::curve_pair::Pose::Run`])
 /// (`parallel_reading_rows`).
 fn parallel_reading<T: Decide>(
     a: &impl Spans<T>,
@@ -16194,7 +16165,7 @@ fn run_ends<T: Decide>(on: &CarrierSpan<'_, T>, from: &CarrierSpan<'_, T>) -> Ve
 /// (`CensusRead::ArcCutOrder`): two cuts the band reads as one point
 /// keep either order, and `false` where a step escalated.
 fn along<T: Decide>(curve: &geom::Curve3<T>, cuts: &mut [T], band: Band) -> bool {
-    let (_, sup) = geom::carrier_speed::speed_range(curve);
+    let sup = geom::carrier_speed::speed_sup(curve);
     for i in 1..cuts.len() {
         let mut j = i;
         while j > 0 {

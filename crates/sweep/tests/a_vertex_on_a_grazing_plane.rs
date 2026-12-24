@@ -391,10 +391,8 @@ fn the_boolean_reads_a_grazing_vertex() {
                 Reading::Band {
                     offset_in_band: false,
                 } => {
-                    let Err(BooleanError::Escalated {
-                        decision: BooleanDecision::Coincidence(Coincide::VertexOnSection, _),
-                        diag,
-                    }) = cut(d)
+                    let Some((BooleanDecision::Coincidence(Coincide::VertexOnSection, _), diag)) =
+                        cut(d).as_ref().err().and_then(BooleanError::escalated)
                     else {
                         panic!("{label}: the vertex refuses typed on its section");
                     };
