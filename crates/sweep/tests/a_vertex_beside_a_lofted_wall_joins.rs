@@ -6,7 +6,7 @@
 //! the top's rim in three, and the shave must hand the plain barrel back.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Bounds, Decide, Interval, Point2, Point3, Tol};
+use geom_core::{Band, Point2, Point3, Tol};
 use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::test_support::{brick, finished, loft_body_construction};
 use topo::construction::Construct;
@@ -15,17 +15,20 @@ use topo::{AtRestBody, Body};
 use crate::common::oracles::volume_slack;
 
 /// The square loft of degree 2 through half-widths `w` at `z = -1, 0, 1`.
-fn barrel<T: Decide + Bounds + topo::AtRestPolicy>(w: [f64; 3], tol: Tol) -> Body<T> {
+fn barrel(w: [f64; 3], tol: Tol) -> Body<f64> {
+    loft(w, 2, tol)
+}
+
+/// The square loft of `degree` through half-widths `w` at `z = -1, 0, 1`.
+fn loft(w: [f64; 3], degree: usize, tol: Tol) -> Body<f64> {
     let square = |s: f64| {
         vec![ProfileLoop::polygon(
-            [(-s, -s), (s, -s), (s, s), (-s, s)]
-                .map(|(x, y)| Point2::new(T::from_f64(x), T::from_f64(y))),
+            [(-s, -s), (s, -s), (s, s), (-s, s)].map(|(x, y)| Point2::new(x, y)),
         )]
     };
-    let places = [-1.0, 0.0, 1.0]
-        .map(|z| SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::from_f64(z))));
-    loft_body_construction::<T>(&w.map(square), &places, 2, tol)
-        .expect("the barrel lofts")
+    let places = [-1.0, 0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
+    loft_body_construction::<f64>(&w.map(square), &places, degree, tol)
+        .expect("the loft builds")
         .body
 }
 
@@ -33,7 +36,7 @@ fn block(x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: Tol) -> AtRestBody<f6
     finished("block", brick::<f64>(x, y, z, tol), tol)
 }
 
-fn cells<T: Decide>(body: &Body<T>) -> (usize, usize, usize) {
+fn cells(body: &Body<f64>) -> (usize, usize, usize) {
     (
         body.faces().count(),
         body.edges().count(),
@@ -51,7 +54,7 @@ fn volume(body: &AtRestBody<f64>, want: f64, tol: Tol) -> (f64, f64) {
 
 /// `w`'s barrel, bossed along `x` on its `+y` rim and shaved at the top.
 fn bossed_and_shaved(w: [f64; 3], x: (f64, f64), tol: Tol) -> (AtRestBody<f64>, AtRestBody<f64>) {
-    let plain = finished("barrel", barrel::<f64>(w, tol), tol);
+    let plain = finished("barrel", barrel(w, tol), tol);
     let boss = block(x, (0.5, w[2]), (1.0, 1.5), tol);
     let bossed = topo::union(&plain, &boss, tol).expect("the boss joins the barrel");
     let bossed = finished("bossed", (*bossed.body().unwrap().body).clone(), tol);
@@ -90,28 +93,36 @@ fn a_barrel_bossed_at_its_rim_and_shaved_is_the_barrel_again() {
     }
 }
 
-/// Every strut of the barrel split at a quarter: each lies between two
-/// walls, both read on their charts, and joins back.
-fn every_split_strut_joins_back<T: Decide + Bounds + topo::AtRestPolicy>() {
+/// Every strut of the loft of `degree`, `count` in all, split at a quarter:
+/// each lies between two walls, both read on their charts, and joins back.
+fn every_split_strut_joins_back(degree: usize, count: usize) {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    let mut body = barrel::<T>([1.0, 1.2, 1.0], tol);
+    let mut body = loft([1.0, 1.2, 1.0], degree, tol);
     let whole = cells(&body);
-    let on_spline = |body: &Body<T>, he| {
+    let lofted = |he| {
         let face = body.face_of_half_edge(he).unwrap();
         body.face_surface(face).unwrap().spline_chart().is_some()
     };
+    let height = |v| {
+        let p = body.get_point(body.get_vertex(v).unwrap().point);
+        p.unwrap().z
+    };
     let struts: Vec<_> = body
         .edges()
-        .filter(|(_, e)| on_spline(&body, e.he_plus) && on_spline(&body, e.he_minus))
+        .filter(|&(k, e)| {
+            let (a, b) = body.edge_vertices(k).unwrap();
+            // Two slabs' walls meet along a level edge, no strut.
+            lofted(e.he_plus) && lofted(e.he_minus) && height(a) != height(b)
+        })
         .map(|(k, _)| k)
         .collect();
-    assert_eq!(struts.len(), 4);
+    assert_eq!(struts.len(), count);
     let mut split = Vec::new();
     for e in struts {
         let curve = body.get_curve_geom(body.get_edge(e).unwrap().curve);
         let (t0, t1) = curve.and_then(topo::CurveGeom::certified).unwrap().params();
-        let at = t0 + (t1 - t0) * T::from_f64(0.25);
+        let at = t0 + (t1 - t0) * 0.25;
         split.push(
             body.split_edge(e, at, tol)
                 .expect("the strut splits")
@@ -127,11 +138,26 @@ fn every_split_strut_joins_back<T: Decide + Bounds + topo::AtRestPolicy>() {
 }
 
 #[test]
-fn every_split_strut_of_a_barrel_joins_back_at_f64() {
-    every_split_strut_joins_back::<f64>();
+fn every_split_strut_of_a_barrel_joins_back() {
+    every_split_strut_joins_back(2, 4);
 }
 
+/// Of degree 1 the loft bends at its middle section, and it is cut there
+/// into one wall per slab, so no wall's chart holds a crease and each
+/// slab's struts join back.
 #[test]
-fn every_split_strut_of_a_barrel_joins_back_at_interval() {
-    every_split_strut_joins_back::<Interval>();
+fn every_split_strut_of_a_loft_bent_at_a_section_joins_back() {
+    let body = loft([1.0, 1.2, 1.0], 1, Tol::witness());
+    let nets = body
+        .faces()
+        .filter_map(|(f, _)| body.face_surface(f).unwrap().spline_chart());
+    let mut walls = 0;
+    for net in nets {
+        walls += 1;
+        for knots in [net.knot_values_u(), net.knot_values_v()] {
+            assert!(knots.crease_values().is_empty(), "a wall keeps a crease");
+        }
+    }
+    assert_eq!(walls, 8);
+    every_split_strut_joins_back(1, 8);
 }

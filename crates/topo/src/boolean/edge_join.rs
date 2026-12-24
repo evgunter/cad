@@ -4017,11 +4017,12 @@ mod spline_face {
     use geom::{NurbsSurface, Surface};
     use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
     use geom_core::spline::KnotVector;
-    use geom_core::{Band, Point3, Tol, Vec3};
+    use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
     use super::{JoinReading, JoinUndecided, Pass, SplineFaceUnread, joinable, joinable_at_rest};
     use crate::body::Body;
     use crate::entity::VertexKey;
+    use crate::props::AtRestPolicy;
     use crate::test_support_fixtures::{describe_as_intersections, geometric_cube};
 
     /// One knot at the vertex's parameter would be `[0, 0, 0, 1, 1, 1]`'s
@@ -4064,9 +4065,9 @@ mod spline_face {
     }
 
     /// The unit cube, each edge the intersection of its two planes.
-    fn cube() -> Body<f64> {
+    fn cube<T: AtRestPolicy>() -> Body<T> {
         let tol = Tol::witness();
-        let mut body = geometric_cube::<f64>(tol).body;
+        let mut body = geometric_cube::<T>(tol).body;
         describe_as_intersections(&mut body, tol);
         body
     }
@@ -4079,15 +4080,15 @@ mod spline_face {
     /// `body`, a [`cube`], with its front face's upper edge split and the
     /// surfaces of that edge's two faces replaced, where given; and the
     /// split vertex.
-    fn split_in(
-        mut body: Body<f64>,
+    fn split_in<T: AtRestPolicy>(
+        mut body: Body<T>,
         front: Option<Surface<f64>>,
         top: Option<Surface<f64>>,
-    ) -> (Body<f64>, VertexKey) {
+    ) -> (Body<T>, VertexKey) {
         let tol = Tol::witness();
         let on_edge = |v| {
             let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-            p.y == 0.0 && p.z == 1.0
+            p.y.value_channel() == 0.0 && p.z.value_channel() == 1.0
         };
         let edge = body
             .edges()
@@ -4098,7 +4099,7 @@ mod spline_face {
             })
             .unwrap();
         let (s1, s2) = crate::readback::edge_sides(&body, edge).unwrap().surfaces();
-        let flat_z = |s: &Surface<f64>| matches!(s, Surface::Plane { frame, .. } if frame.axis().z.abs() > 0.5);
+        let flat_z = |s: &Surface<T>| matches!(s, Surface::Plane { frame, .. } if frame.axis().z.value_channel().abs() > 0.5);
         let (front_key, top_key) = if flat_z(body.get_surface(s1).unwrap()) {
             (s2, s1)
         } else {
@@ -4109,12 +4110,15 @@ mod spline_face {
             .and_then(crate::CurveGeom::certified)
             .unwrap()
             .params();
-        let w = body.split_edge(edge, 0.5 * (t0 + t1), tol).unwrap().vertex;
+        let w = body
+            .split_edge(edge, T::from_f64(0.5) * (t0 + t1), tol)
+            .unwrap()
+            .vertex;
         let p = body.get_point(body.get_vertex(w).unwrap().point).unwrap();
-        assert_eq!((p.x, p.y, p.z), (0.5, 0.0, 1.0));
+        assert_eq!([p.x, p.y, p.z].map(|c| c.value_channel()), [0.5, 0.0, 1.0]);
         for (key, surface) in [(front_key, front), (top_key, top)] {
             if let Some(surface) = surface {
-                *body.surface_mut(key).unwrap() = surface;
+                *body.surface_mut(key).unwrap() = surface.fixture_at(geom_core::lift::Embed);
             }
         }
         (body, w)
@@ -4130,7 +4134,7 @@ mod spline_face {
 
     /// The join's answer at the vertex, which check 11's reading agrees
     /// with.
-    fn says((body, w): &(Body<f64>, VertexKey)) -> Says {
+    fn says<T: AtRestPolicy>((body, w): &(Body<T>, VertexKey)) -> Says {
         let band = Band::linear(Tol::witness()).unwrap();
         let none = BTreeSet::new();
         let says = match joinable(body, *w, &Pass::of(body, &none), band) {
@@ -4171,6 +4175,18 @@ mod spline_face {
             ),
         ] {
             assert_eq!(says(&split_beside(wall, None)), Says::Joins, "{what}");
+        }
+    }
+
+    /// The pair is read at `Interval` as at `f64`: the square corner joins
+    /// and the crease's vertex stays.
+    #[test]
+    fn a_vertex_beside_a_spline_wall_reads_at_interval() {
+        for (knots, want) in [(SIMPLE, Says::Joins), (CREASE, Says::Stays)] {
+            let count = knots.len() - 3;
+            let front = wall(knots, &vec![square(); count], &vec![1.0; count]);
+            let split = split_in(cube::<Interval>(), Some(front), None);
+            assert_eq!(says(&split), want);
         }
     }
 
@@ -4242,7 +4258,7 @@ mod spline_face {
             let front = folded(square(), Vec3::new(0.0, sin, -cos));
             let top = folded(Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, cos, sin));
             for (front, top) in [(Some(front), None), (None, Some(top))] {
-                let split = split_in(cube(), front, top);
+                let split = split_in(cube::<f64>(), front, top);
                 let (body, w) = &split;
                 let (e, d) = body
                     .edges()
@@ -4279,6 +4295,33 @@ mod spline_face {
                 Says::Refuses(JoinReading::SplineFace(SplineFaceUnread::Unplaced)),
                 "{ys:?}"
             );
+        }
+    }
+
+    /// A flat wall whose net holds a crease run beside the vertex, on either
+    /// side: the wall's arm is bounded over its whole net, and no bound is
+    /// read across a crease, so the vertex refuses though the wall is smooth
+    /// at it. No finished body holds such a wall: check 1 refuses a face
+    /// chart with an interior crease, wherever on the chart it runs.
+    #[test]
+    fn a_wall_creased_away_from_the_vertex_refuses_and_finishes_no_body() {
+        for k in [0.3, 0.7] {
+            let front = wall(
+                &[0.0, 0.0, 0.0, k, k, 1.0, 1.0, 1.0],
+                &[square(); 5],
+                &[1.0; 5],
+            );
+            let split = split_beside(front, None);
+            assert!(
+                matches!(says(&split), Says::Refuses(JoinReading::Regularity(_))),
+                "{k}: {:?}",
+                says(&split)
+            );
+            let creased = split.0.faces().any(|(f, _)| {
+                let chart = split.0.face_surface(f).unwrap().spline_chart();
+                chart.is_some_and(|net| !crate::validate::surface_crease_errors(f, net).is_empty())
+            });
+            assert!(creased, "{k}: check 1 names the crease");
         }
     }
 
@@ -4408,7 +4451,7 @@ mod spline_face {
     fn a_join_refused_in_the_band_leaves_the_body_as_found() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let mut body = cube();
+        let mut body = cube::<f64>();
         let at_back = |body: &Body<f64>, v| {
             let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
             p.y == 1.0
