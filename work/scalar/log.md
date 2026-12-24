@@ -2455,3 +2455,11 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **PR 10241** on merged main (`197e982e43b`): `sweep`'s and `viewer`'s fast sets, 4,627 of 4,627, and the doctests of the ten crates that its cancelled run would have covered. Nothing to mend.
 - **Unit 4 of `a-reached-cap-has-no-typed-refusal-of-its-own`** is dispatched: a search that can cut no finer says so, and one whose work ran out says that. Brief `briefs/a-floor-is-not-a-cap.md`, branch `scalar/a-floor-is-not-a-cap`, letter M, single review. It meets PR 10551 in `carrier_image.rs` alone, and leaves that site until 10551 is on main.
 - **Looked at and left:** the list's "a spent ladder exempts the face" (`validate.rs` check 6 with `spline_trim`) is that check's stated posture towards any side it cannot read, and the fold that the tiles do not resolve is BOXFINISH's `a-fold-the-tiles-do-not-resolve-reads-a-side`.
+
+## 2026-12-24 13:12Z: PR 10551 merged, no spent cap picks an answer
+
+- **PR 10551** is on main as `a2fae8619e1` (13:12Z), units 2 and 3 of `a-reached-cap-has-no-typed-refusal-of-its-own`. No answer moves: the bounds that pick what is built say in their docs that they are part of the construction, three of them have constants of their own at the values they shared, and the list of 418 bounds and the runs are on the row. The image keeps its two builds.
+- **It differs from what PR 10010's body said** in one means: breaks "whenever the curve runs onto that edge" make edges refuse that certify, until limb 3 links a tube along a side. The spent bound is called construction instead, which the clause allows. It is under Deviations in the PR.
+- **Checked** on the merged head: `geom-brep`'s fast set, the image rows and the two `rest_rows` rows at three ε, gates, clippy, doc gate. Main has moved since the head's last merge (`cc5e9e85325`) and nothing of it touches these bounds.
+- The review was a single one, so no row is recorded. It did not raise what the author found; the defect never reached main, so it is no later escape.
+- Unit 4's lane is told. Units 5 to 8 follow.
