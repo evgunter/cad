@@ -5660,9 +5660,11 @@ struct ArcPlan<T: Real> {
 /// `kemr`s the slit, and the inner of the two trim circles becomes the
 /// annulus's ring ([`unslit_annulus`]). Only this phase meets one: the
 /// two feet of a chamfer with a plane support stand at two heights and
-/// two radii, so its band is a cone. A rim of ONE closed edge has one crossing, so steps 5–6 are
-/// its whole closure and step 7 does not run; a rim a chart seam split
-/// walks THROUGH its other crossings, which is sound because the
+/// two radii, so its band is a cone.
+///
+/// A rim of ONE closed edge has one crossing, so steps 5–6 are its whole
+/// closure and step 7 does not run; a rim a chart seam split walks
+/// THROUGH its other crossings, which is sound because the
 /// surface is smooth there — the seam is a chart artifact and the
 /// meridians crossing it are co-surface, dihedral zero by construction.
 /// A HOSTLESS crossing is walked through on the same ground: its host
