@@ -2715,10 +2715,9 @@ enum Place<T> {
     /// Where a line edge's line comes closest to the ray, not shown inside
     /// one of its ends nor past it.
     End {
-        /// That test's reading ([`edge_meets`]).
-        inside: geom_core::k_stats::OneSided,
-        /// The reading that does not show it past that end.
-        past: geom_core::k_stats::OneSided,
+        /// The readings that do not show it inside that end, nor past it
+        /// ([`edge_meets`]).
+        short: Box<[geom_core::k_stats::OneSided; 2]>,
         /// The two lines' gap.
         gap: T,
     },
@@ -2754,14 +2753,15 @@ impl<T: Decide> Waiting<T> {
                     Err(gap) => Mark::SetAside(crate::side_reader::MarkKind::Corner, N::erase(gap)),
                 }
             }
-            Place::End { inside, past, gap } => {
+            Place::End { short, gap } => {
                 let gap = decide_magnitude(rows.edge(), Margin::of(gap), band);
                 if matches!(gap, Ok(Magnitude::Positive)) {
                     return Ok(None);
                 }
                 let mut wanting = Wanting::default();
-                wanting.note(&inside);
-                wanting.note(&past);
+                for reading in short.iter() {
+                    wanting.note(reading);
+                }
                 let _ = wanting.rests();
                 Mark::Graze
             }
@@ -2984,21 +2984,20 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
             if inside.shows_positive() {
                 return None;
             }
-            Some((
-                inside,
-                read(hi, "an edge not shown past its end waits there"),
-            ))
+            let past = read(hi, "an edge not shown past its end waits there");
+            Some([inside, past])
         });
         if short
             .as_ref()
-            .is_some_and(|(_, past)| past.shows() == Some(Sign::Negative))
+            .is_some_and(|[_, past]| past.shows() == Some(Sign::Negative))
         {
             continue;
         }
         let start = match (short, start) {
-            (Some((inside, past)), Some(near)) => {
+            (Some(short), Some(near)) => {
                 let gap = pass.gap[0].without_tangent();
-                meets.wait((faces, lo), near, Place::End { inside, past, gap });
+                let short = Box::new(short);
+                meets.wait((faces, lo), near, Place::End { short, gap });
                 continue;
             }
             (_, start) => start,

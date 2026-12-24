@@ -666,9 +666,8 @@ fn first_cluster(
     let Some(&first) = left.first() else {
         return (Vec::new(), Vec::new());
     };
-    // argmin-fold: cluster — not the decided argmin: the least of the spans names a cluster's
-    // seed, and every span not decided after the cluster joins it below, so a tie joins rather
-    // than contests.
+    // Not the decided argmin: the least of the spans names a cluster's seed, and every span not
+    // decided after the cluster joins it below, so a tie joins rather than contests.
     let mut least = first;
     for &k in &left[1..] {
         if before(k, least) {
