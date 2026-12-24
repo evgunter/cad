@@ -5206,7 +5206,7 @@ pub(crate) fn line_on_quadric_carrier<N: geom_core::decision::Names, T: Decide>(
     p1: Point3<T>,
     name: N,
     band: Band,
-) -> Option<Result<bool, Indeterminate>> {
+) -> Option<Result<bool, N::Escalation>> {
     use geom_brep::variety::{Piece, Variety};
     let variety = Variety::ruled(surface)?;
     Some(
@@ -5375,7 +5375,9 @@ fn sweep_edge_in_curved_face<T: crate::props::AtRestPolicy>(
                 Some(Ok(true)) => {}
                 None | Some(Ok(false)) => continue,
                 Some(Err(cause)) => {
-                    errors.push(ValidationError::CensusEscalated { cause });
+                    errors.push(ValidationError::CensusEscalated {
+                        cause: cause.erased(),
+                    });
                     continue;
                 }
             }

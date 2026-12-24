@@ -38,7 +38,7 @@
 //! and how many.
 
 use geom::Surface;
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3};
+use geom_core::{Band, Decide, Margin, Point3};
 
 use geom_core::ladder::read_identity;
 
@@ -119,7 +119,7 @@ impl<'s, T: Decide> Variety<'s, T> {
         points: &[Point3<T>],
         site: N,
         band: Band,
-    ) -> Result<Piece, Indeterminate> {
+    ) -> Result<Piece, N::Escalation> {
         let residuals = points.iter().map(|&q| {
             (
                 site,
@@ -128,7 +128,6 @@ impl<'s, T: Decide> Variety<'s, T> {
         });
         read_identity(residuals, band)
             .holds()
-            .map_err(N::erase)
             .map(|on| if on { Piece::Sampled } else { Piece::Off })
     }
 }
