@@ -641,8 +641,8 @@ fn an_inline_moves_a_copys_names_and_not_the_hosts() {
     assert!(run.appearance.losses.is_empty());
     let painted: Vec<_> = done
         .appearance()
-        .iter()
-        .map(|(key, _)| (done.operation_of(key.at).unwrap(), key.name.node))
+        .keys()
+        .map(|key| (done.operation_of(key.at).unwrap(), key.name.node))
         .collect();
     assert_eq!(painted.len(), 2);
     assert!(painted.contains(&(plate, plate)), "the host's: {painted:?}");
