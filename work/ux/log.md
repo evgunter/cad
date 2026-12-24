@@ -4670,3 +4670,20 @@ behind a box).
 - What still grows with the document is a chain of poses, held by doctail's
   `a-pose-chain-written-deeper-than-the-load-doors-envelope-does-not-load`.
 - 2026-12-24 — **From LATHE (PR 10342):** `lathe/document-slides` adds `slide x` and `slide y` to an extrude's properties, and a line drawn along its direction while a slanted one is selected. The Extrude button does not change. (LATHE orchestrator)
+
+**2026-12-24 03:53Z. An outline is in the document from its first step** (PR 10160, a dual
+review of each of its two parts, and my own read of the fixes).
+
+- **Class: "wrong, or only unfinished" judged in four places.** The profile, a
+  path, a family's members and the viewer's preview each decided it, and two of
+  them differed. `profile::path::prefix::Short` is the one judgement now.
+- **Class: an analysis stopped by a node that nobody asked about.** An open
+  outline stopped every drive and Monte Carlo run of a document. The outline's
+  case is fixed; the rest is certread's
+  `a-broken-node-nothing-asks-about-stops-an-analysis`.
+- **Class: refused text of one field put in the place of another's.** Values and
+  variables held one text between them. All fields are in the one store now
+  (`Refused`), a profile's by its step.
+- Typing a number into a 40-step outline takes 113 ms to rest in the release
+  build, since each of its rows is the document's now.
+  `the-profile-editor-slows-with-every-step` comes with PR 10292 and holds it.
