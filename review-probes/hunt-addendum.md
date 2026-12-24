@@ -32,6 +32,8 @@ The splines' mend, PR 10430's budget, PR 10484 and the torus side's cure (at the
 | donut 2 m | `iodonutz-shadow-wide&` | 2 | Uncertified | 0 | 69.4 / 86.5 | 35.5 / 54.3 |
 | donut 2 m | `iodonutz-shadow-wide+` | 2 | Embedded | 0 | 64.5 / 50.5 | 24.3 / 23.9 |
 | donut 2 m | `iodonutz-shadow-wide-` | 2 | Embedded | 0 | 47.9 / 51.0 | 31.4 / 26.8 |
+| donut 2 m | `iodonuty-equator&` | 1 | CAPPED (200 s) | 0 | 200.0 | 200.0 |
+| donut 2 m | `iodonutz-outer&` | 1 | CAPPED (200 s) | 0 | 200.0 | 200.0 |
 | donut 20 mm | `iodonuty-equator&` | 2 | CAPPED | 0 | 180.0 / 180.0 | 180.0 / 180.0 |
 | donut 20 mm | `iodonuty-equator+` | 2 | CAPPED, Embedded | 0 | 180.0 / 8.0 | 180.0 / 11.0 |
 | donut 20 mm | `iodonuty-equator-` | 2 | CAPPED, Embedded | 0 | 180.0 / 8.1 | 180.0 / 5.2 |
