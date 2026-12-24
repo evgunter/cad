@@ -4015,6 +4015,7 @@ mod spline_face {
     use std::sync::Arc;
 
     use geom::{NurbsSurface, Surface};
+    use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -4029,19 +4030,30 @@ mod spline_face {
     const SIMPLE: &[f64] = &[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0];
     const CREASE: &[f64] = &[0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0];
 
-    /// The chart `(u, v)`, degree 2 in `u` over `knots` and 1 in `v`, whose
-    /// row `v = 1` is the unit segment of `x` at `y = 0`, `z = 1`, and
-    /// whose row `v = 0` lies `down` from it, one vector per control point.
+    /// [`wall_from`] the unit segment of `x` at `y = 0`, `z = 1`.
     fn wall(knots: &[f64], down: &[Vec3<f64>], weights: &[f64]) -> Surface<f64> {
+        // The Greville abscissas, so the row runs at unit speed in `u`.
+        let row: Vec<_> = (0..down.len())
+            .map(|i| Point3::new(0.5 * (knots[i + 1] + knots[i + 2]), 0.0, 1.0))
+            .collect();
+        wall_from(knots, &row, down, weights)
+    }
+
+    /// The chart `(u, v)`, degree 2 in `u` over `knots` and 1 in `v`, whose
+    /// row `v = 1` is `row` and whose row `v = 0` lies `down` from it, one
+    /// vector per control point.
+    fn wall_from(
+        knots: &[f64],
+        row: &[Point3<f64>],
+        down: &[Vec3<f64>],
+        weights: &[f64],
+    ) -> Surface<f64> {
         let ku = KnotVector::clamped(knots.to_vec(), 2).unwrap();
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let (mut control, mut w) = (Vec::new(), Vec::new());
-        for (i, &d) in down.iter().enumerate() {
-            // The Greville abscissa, so the row runs at unit speed in `u`.
-            let x = 0.5 * (knots[i + 1] + knots[i + 2]);
-            let top = Point3::new(x, 0.0, 1.0);
+        for ((&top, &d), &weight) in row.iter().zip(down).zip(weights) {
             control.extend([top + d, top]);
-            w.extend([weights[i]; 2]);
+            w.extend([weight; 2]);
         }
         Surface::Nurbs(Arc::new(NurbsSurface::new(ku, kv, control, w).unwrap()))
     }
@@ -4210,6 +4222,64 @@ mod spline_face {
                 Says::Stays,
                 "angle {angle:e}"
             );
+        }
+    }
+
+    /// The two edges meet at the vertex a height `h` off the straight, so at
+    /// an angle of about `4 h`, on a wall creased where they meet: they are
+    /// two edges, and stay two below, in and above the band. On a wall with
+    /// no crease there the bend is no curve of the pair: past the band the
+    /// edges are not described on it, and below the two are one edge, which
+    /// the join certifies whole.
+    #[test]
+    fn two_edges_at_an_angle_join_only_where_one_smooth_wall_holds_both() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let up = |x: f64, y: f64| Point3::new(x, y, 1.0);
+        // The split cube bent to `h`, or `None` where an edge refuses.
+        let bent = |h: f64, front: Surface<f64>| {
+            let (mut body, w) = split_beside(front, None);
+            let at = body.get_vertex(w).unwrap().point;
+            *body.points.get_mut(at).unwrap() = up(0.5, -h);
+            let halves: Vec<_> = body
+                .edges()
+                .map(|(e, _)| (e, body.edge_vertices(e).unwrap()))
+                .filter(|&(_, (a, b))| a == w || b == w)
+                .collect();
+            assert_eq!(halves.len(), 2);
+            for (e, (a, b)) in halves {
+                let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                let (p, q) = (p(a), p(b));
+                let (s1, s2) = crate::readback::edge_sides(&body, e).unwrap().surfaces();
+                let mut spec = EdgeCurveSpec::line_between(p, q);
+                spec.description = EdgeDescriptionSpec::Intersection {
+                    pair: SurfacePair::new(s1, s2),
+                    selector: CurveSelector::Witness(p.lerp(q, 0.5)),
+                };
+                body.set_edge_curve(e, spec, tol).ok()?;
+            }
+            Some((body, w))
+        };
+        let below = 0.3 * band.zero();
+        let inside = 0.5 * (band.zero() + band.escalate());
+        for h in [below, inside, 30.0 * band.escalate(), 0.05] {
+            let row = [
+                up(0.0, 0.0),
+                up(0.25, -0.5 * h),
+                up(0.5, -h),
+                up(0.75, -0.5 * h),
+                up(1.0, 0.0),
+            ];
+            let creased = bent(h, wall_from(CREASE, &row, &[square(); 5], &[1.0; 5]))
+                .unwrap_or_else(|| panic!("{h:e}: each edge lies on its own piece"));
+            assert_eq!(says(&creased), Says::Stays, "creased, {h:e}");
+
+            let plain = bent(h, wall(PLAIN, &[square(); 3], &[1.0; 3]));
+            assert_eq!(plain.is_some(), h == below, "plain, {h:e}");
+            if let Some((mut body, w)) = plain {
+                let joins = body.join_edges(band, tol).expect("the two are one edge");
+                assert_eq!(joins.iter().map(|j| j.vertex).collect::<Vec<_>>(), [w]);
+            }
         }
     }
 
