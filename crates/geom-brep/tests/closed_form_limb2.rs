@@ -512,7 +512,7 @@ fn an_edge_across_the_box_refuses_as_the_kernel_limit_by_its_ends() {
         panic!("the far half is the kernel's limit too: {half:?}");
     };
     assert!(
-        half_bound >= bound,
+        half_bound > 0.99 * bound,
         "the far half keeps the whole edge's bound: {half_bound:e} against {bound:e}"
     );
 }

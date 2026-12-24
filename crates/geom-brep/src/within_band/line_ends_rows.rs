@@ -112,16 +112,16 @@ fn slivers(log: &Recorded) -> Vec<bool> {
         .collect()
 }
 
-/// The two ends of a metre of line in either order, one held to
+/// The two ends of ten metres of line in either order, one held to
 /// `[-1.5ε, 1.5ε]`, which decides nothing, and the other `rise` times `ε`
 /// further up.
 fn either_way(rise: f64) -> [(Result<BandReading, BandRefusal>, Recorded); 2] {
     let eps = band().zero();
     let point = |x: f64| Interval::from_bounds(x, x);
     let open = Interval::from_bounds(-1.5 * eps, 1.5 * eps);
-    let (near, far) = (point(0.0), point(1.0));
+    let (near, far) = (point(0.0), point(10.0));
     [(near, far), (far, near)]
-        .map(|params| over_the_floor((open, point(rise * eps), point(0.0)), params))
+        .map(|params| over_the_floor((open, point(0.1 * rise * eps), point(0.0)), params))
 }
 
 /// **An end past the band decides alone**: the other end, which decides
@@ -129,7 +129,7 @@ fn either_way(rise: f64) -> [(Result<BandReading, BandRefusal>, Recorded); 2] {
 /// an undecided end is asked before one that is off.
 #[test]
 fn an_end_past_the_band_decides_whatever_the_other_reads() {
-    for (read, log) in either_way(100.0) {
+    for (read, log) in either_way(20.0) {
         assert!(matches!(read, Ok(BandReading::Off { .. })), "{read:?}");
         assert_eq!(slivers(&log), [], "{log:?}");
         let answer = log.verdicts.iter().map(|v| (v.predicate, v.sign));
