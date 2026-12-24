@@ -37,3 +37,22 @@ No run separates that PR from the others of its range.
 
 **Why no check showed it.** The row is in the slow set, which a pull request's
 checks do not run.
+
+**It is eight rows, and `Crossing` in all of them (SCALAR, 2026-12-24 06:49Z).** On main at
+`94615570618`, all sixteen slow `revalue` rows of `editor-core` at the
+default ε:
+
+| Row | What does not re-value |
+|---|---|
+| `revalue_declared_tangency` | `Crossing` and `Touch` |
+| `revalue_a_chart_on_a_cap_tilted_at_zero` | `Crossing` |
+| `revalue_measured_web` | `Crossing` |
+| `revalue_cut_cylinder` | `Crossing` |
+| `revalue_boss_union`, and its `_apart_to_its_parting` | `Crossing` |
+| `revalue_plate_param`, and its `_apart_to_its_parting` | `Crossing` |
+
+The other eight pass. The same eight fail on PR 10173's merge with main, with
+the same decisions, so they are not that PR's. To run them, in a minute or
+three once built:
+
+`RUST_MIN_STACK=8388608 cargo nextest run --profile ci -p editor-core --no-fail-fast --ignore-default-filter -E 'test(revalue)'`
