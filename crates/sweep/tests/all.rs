@@ -192,6 +192,8 @@ mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
 mod a_one_band_face_covers_its_face;
 #[path = "a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs"]
 mod a_part_turn_of_a_spindle_capped_frustum_finishes_at_home;
+#[path = "a_parted_edge_keeps_its_tangent.rs"]
+mod a_parted_edge_keeps_its_tangent;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
 mod a_pierce_held_in_a_curved_face;
 #[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
@@ -226,6 +228,8 @@ mod a_profile_swept_along_a_chain_is_one_body;
 mod a_profile_touching_its_axis_twice_revolves;
 #[path = "a_pyramid_apex_touching_a_spline_wall.rs"]
 mod a_pyramid_apex_touching_a_spline_wall;
+#[path = "a_questions_refinement_is_the_same_on_a_large_body.rs"]
+mod a_questions_refinement_is_the_same_on_a_large_body;
 #[path = "a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk.rs"]
 mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 #[path = "a_ray_meets_a_curved_edge_once_for_both_faces.rs"]
@@ -304,6 +308,8 @@ mod a_tangent_arc_at_other_boolean_vertices;
 mod a_tangent_joint_on_near_concentric_carriers;
 #[path = "a_thin_cap_keeps_its_digits.rs"]
 mod a_thin_cap_keeps_its_digits;
+#[path = "a_thin_plate_off_a_lofted_wall_settles_its_questions.rs"]
+mod a_thin_plate_off_a_lofted_wall_settles_its_questions;
 #[path = "a_tied_vertex_is_kept_as_a_fact.rs"]
 mod a_tied_vertex_is_kept_as_a_fact;
 #[path = "a_torus_class_is_read_over_both_tori.rs"]
@@ -312,6 +318,8 @@ mod a_torus_class_is_read_over_both_tori;
 mod a_torus_wall_corner_against_its_cutting_plane;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
+#[path = "a_touching_pair_is_asked_no_gap_over_a_box.rs"]
+mod a_touching_pair_is_asked_no_gap_over_a_box;
 #[path = "a_tube_ending_on_a_ball.rs"]
 mod a_tube_ending_on_a_ball;
 #[path = "a_turned_spindle_body_stays_finished.rs"]
@@ -1714,3 +1722,5 @@ mod separation_reads_turned_directions;
 mod the_walk_cuts_where_its_cells_read;
 #[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
 mod two_curved_rims_tangent_at_a_vertex_alone;
+#[path = "walls_of_one_solid_that_cross.rs"]
+mod walls_of_one_solid_that_cross;

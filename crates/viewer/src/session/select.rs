@@ -393,6 +393,11 @@ pub enum Selection {
     /// A recipe node, selected in the recipe graph — or a profile,
     /// picked in the viewport by its drawn outline.
     Node(RecipeNodeId),
+    /// One of the bodies a node draws, a pattern's member or a split's
+    /// half: what is selected where a tool's set lets go of an entity on
+    /// it. No click makes one. A node that draws one body is
+    /// [`Self::Node`].
+    Body(crate::nodes::DrawnBody),
     /// A document variable, selected in the property panel — where
     /// the expression-driven refusal's affordance navigates to. Keyed
     /// by the variable's id, so a rename keeps it selected.
@@ -419,6 +424,7 @@ impl Selection {
     pub fn node(&self) -> Option<RecipeNodeId> {
         match self {
             Self::Node(id) => Some(*id),
+            Self::Body(body) => Some(body.node()),
             Self::Face(face) => Some(face.feature()),
             Self::Edge(edge) => Some(edge.feature()),
             Self::Vertex(vertex) => Some(vertex.feature()),
@@ -447,6 +453,7 @@ impl Selection {
     pub fn seat_node(&self) -> Option<RecipeNodeId> {
         match self {
             Self::Node(id) => Some(*id),
+            Self::Body(body) => Some(body.node()),
             Self::Face(face) => Some(face.node),
             Self::Edge(edge) => Some(edge.node),
             Self::Vertex(vertex) => Some(vertex.node),
@@ -458,6 +465,7 @@ impl Selection {
     /// beside [`Selection::seat_node`]; a graph click names none.
     pub fn seat_body(&self) -> Option<u32> {
         match self {
+            Self::Body(body) => Some(body.body()),
             Self::Face(face) => Some(face.body),
             Self::Edge(edge) => Some(edge.body),
             Self::Vertex(vertex) => Some(vertex.body),
@@ -469,9 +477,12 @@ impl Selection {
     pub fn face(&self) -> Option<&FaceSelection> {
         match self {
             Self::Face(face) => Some(face),
-            Self::None | Self::Node(_) | Self::Variable(_) | Self::Edge(_) | Self::Vertex(_) => {
-                None
-            }
+            Self::None
+            | Self::Node(_)
+            | Self::Body(_)
+            | Self::Variable(_)
+            | Self::Edge(_)
+            | Self::Vertex(_) => None,
         }
     }
 
@@ -479,9 +490,12 @@ impl Selection {
     pub fn edge(&self) -> Option<&EdgeSelection> {
         match self {
             Self::Edge(edge) => Some(edge),
-            Self::None | Self::Node(_) | Self::Variable(_) | Self::Face(_) | Self::Vertex(_) => {
-                None
-            }
+            Self::None
+            | Self::Node(_)
+            | Self::Body(_)
+            | Self::Variable(_)
+            | Self::Face(_)
+            | Self::Vertex(_) => None,
         }
     }
 
@@ -489,7 +503,12 @@ impl Selection {
     pub fn vertex(&self) -> Option<&VertexSelection> {
         match self {
             Self::Vertex(vertex) => Some(vertex),
-            Self::None | Self::Node(_) | Self::Variable(_) | Self::Face(_) | Self::Edge(_) => None,
+            Self::None
+            | Self::Node(_)
+            | Self::Body(_)
+            | Self::Variable(_)
+            | Self::Face(_)
+            | Self::Edge(_) => None,
         }
     }
 
@@ -503,6 +522,7 @@ impl Selection {
     pub fn nodes(&self) -> Vec<RecipeNodeId> {
         match self {
             Self::Node(id) => vec![*id],
+            Self::Body(body) => vec![body.node()],
             Self::Face(face) => vec![face.name.node, face.feature(), face.node],
             Self::Edge(edge) => vec![edge.name.node, edge.feature(), edge.node],
             Self::Vertex(vertex) => vec![vertex.name.node, vertex.feature(), vertex.node],
@@ -528,7 +548,7 @@ impl Selection {
             Self::Face(face) => Some(&face.name),
             Self::Edge(edge) => Some(&edge.name),
             Self::Vertex(vertex) => Some(&vertex.name),
-            Self::None | Self::Node(_) | Self::Variable(_) => None,
+            Self::None | Self::Node(_) | Self::Body(_) | Self::Variable(_) => None,
         }
     }
 }
@@ -790,7 +810,7 @@ impl Holds for Selection {
             Self::Face(face) => vec![Held::One(face)],
             Self::Edge(edge) => vec![Held::One(edge)],
             Self::Vertex(vertex) => vec![Held::One(vertex)],
-            Self::None | Self::Node(_) | Self::Variable(_) => Vec::new(),
+            Self::None | Self::Node(_) | Self::Body(_) | Self::Variable(_) => Vec::new(),
         }
     }
 }
