@@ -55,5 +55,4 @@ each remainder, a crossing.
 `second_order::overlap` finds the wedge from an end of each fan and cuts both
 sheets, so the lune leaves two remainders. The argument is in
 `crates/topo/src/link/README.md`, "A mouth on each sheet". The foot less the
-rod passes tier 3′ with the seams at the nodes. Fans that share two such
-wedges, one at each end, still refuse.
+rod passes tier 3′ with the seams at the nodes.

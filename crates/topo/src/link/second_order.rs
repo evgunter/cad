@@ -942,8 +942,9 @@ type Parted<T> = (Dir<T>, Vec<(Dir<T>, Dir<T>)>, Vec<(Dir<T>, Dir<T>)>);
 /// each sheet runs on past the other's edge and `W` is a mouth at both ends,
 /// one on each. Each is cut at the other's edge ([`parted`]) and leaves its
 /// remainder, bounded there by that edge. `W` is the last part of both fans
-/// or the first of both. `None` where it is neither, or is both (two
-/// wedges); and where a cut is in band, which finds no pair, so the link
+/// or the first of both. Where it is each, two wedges, this is the last, and
+/// the first is found where the remainder is read. `None` where it is
+/// neither; and where a cut is in band, which finds no pair, so the link
 /// refuses as it does without one. The argument:
 /// `crates/topo/src/link/README.md`, "A mouth on each sheet".
 fn overlap<T: Decide>(
@@ -979,16 +980,13 @@ fn overlap<T: Decide>(
             .then(|| Some((inside(i, j_first)?, inside(j, i_first)?)))
             .flatten()
     };
-    let (on_i, on_j, wedge, rest) = match (last(), first()) {
-        (Some(((q, i_rest, _), (r, j_rest, _))), None) => {
-            let rest = [(i_rest, [i0, j1]), (j_rest, [j0, i1])];
-            (q, r, (r, j_last), rest)
-        }
-        (None, Some(((q, _, i_rest), (r, _, j_rest)))) => {
-            let rest = [(i_rest, [j0, i1]), (j_rest, [i0, j1])];
-            (q, r, (j_first, r), rest)
-        }
-        _ => return None,
+    let (on_i, on_j, wedge, rest) = if let Some(((q, i_rest, _), (r, j_rest, _))) = last() {
+        let rest = [(i_rest, [i0, j1]), (j_rest, [j0, i1])];
+        (q, r, (r, j_last), rest)
+    } else {
+        let ((q, _, i_rest), (r, _, j_rest)) = first()?;
+        let rest = [(i_rest, [j0, i1]), (j_rest, [i0, j1])];
+        (q, r, (j_first, r), rest)
     };
     let [(iw, ib), (jw, jb)] = rest;
     let rest = vec![

@@ -169,8 +169,9 @@ reading in the link stands as it is for one mouth. It rests on two things:
   `W`, and `W` lies outside material: the wrong region for a void, which
   refuses. A sliver is the same with material and space exchanged.
 
-So a face that crosses the running sheet at the mouth never rests. Fans that
-share two such wedges, one at each end, are not read.
+So a face that crosses the running sheet at the mouth never rests. Two fans
+that share two such wedges, one at each end, are read one wedge at a time:
+the second is found in the remainder of the first.
 
 **A sheet on a planar face along a line**
 (`second_order::along_a_line`). A ridge of a cylinder that is tangent to
