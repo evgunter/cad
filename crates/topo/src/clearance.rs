@@ -261,7 +261,7 @@ pub(crate) mod ask_stand_in {
                 predicate: super::ClearanceRead::SelfGap.erased(),
                 a,
                 b,
-                stop: BracketBudget::Pairs {
+                stop: super::BracketBudget::Pairs {
                     max_bracket_pairs: crate::injective::near_run::RUN_CUTS as usize,
                 },
                 separation,
@@ -4019,7 +4019,7 @@ impl<W, F> Bound<'_, W, F> {
 
     /// **What a split of the walk's refuses**, spelled by `refusal`: a pair
     /// the walk stopped, and none for one it cut. One cut on past the depth
-    /// floor keeps what the floor would have refused it as, where it is the
+    /// budget keeps what the floor would have refused it as, where it is the
     /// first ([`Self::keep_below`]).
     fn stopped(
         &mut self,
@@ -5896,7 +5896,7 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
             return ControlFlow::Continue(());
         }
         // A pair the walk cannot split — on the `f64` grid, at the depth
-        // floor, or past the pair budget — is REFUSED: it was
+        // budget, or past the pair budget — is REFUSED: it was
         // examined, and its own lower bound floors the bracket.
         match walk.split(task, |floor| {
             split(pair, x, y, floor).map(|(lo, hi)| [lo, hi])
@@ -8464,7 +8464,7 @@ fn separated_by_support<T: Real>(
 
 /// [`separated_by_support`] over the hulls `ha` and `hb` of what is
 /// read of each cell. With `search`, which the walk sets at the depth
-/// floor, where a pair not decided is refused, a gap the five do not
+/// budget, where a pair not decided is refused, a gap the five do not
 /// decide is searched for along a better direction
 /// ([`searched_separation`]); above the floor the pair is split instead,
 /// which is the cheaper of the two there.
@@ -9816,7 +9816,7 @@ fn share((lo, hi): (f64, f64), (rlo, rhi): (f64, f64)) -> Option<f64> {
 }
 
 /// **Whether the cell `u × v` of a window `ru × rv` is at the depth
-/// floor `floor`** ([`Budgets::max_cell_depth`]): whether a halving
+/// budget `floor`** ([`Budgets::max_cell_depth`]): whether a halving
 /// would take it below `2^-floor` of the window's area, read to the
 /// nearest halving — its area share under `2^-floor·√2`.
 ///

@@ -617,7 +617,7 @@ mod tests {
     }
 
     /// **A walk says its floor before a bound that ran out.** At an arm of
-    /// one, a query within ε of a piece's middle and not touching it is
+    /// one, a query within ε of a piece's end and not touching it is
     /// within the band of it however often it is halved, so the halvings end
     /// at the floor; so does a query whose loop is all within the band of it,
     /// with no piece left to visit. Where the arm is so long that the last
@@ -648,11 +648,8 @@ mod tests {
                 other => panic!("the walk stops: {other:?}"),
             }
         };
-        let beside = [
-            [-1.0, 0.5 * band.zero()],
-            [2.0, 0.5 * band.zero()],
-            [0.0, 9.0],
-        ];
+        let h = 0.5 * band.zero();
+        let beside = [[0.0, h], [2.0, h], [1.0, 9.0]];
         assert_eq!(read(beside, 1.0, 1 << 10), ChainSideStop::Within);
         let small = [[1.0, 0.0], [0.0, 1.0], [-1.0, -1.0]].map(|p| p.map(|x| x * band.zero()));
         assert_eq!(read(small, 1.0, 0), ChainSideStop::Within);
@@ -661,9 +658,10 @@ mod tests {
             ChainSideStop::Work(ran_out) => (ran_out.cap().name(), ran_out.allowed()),
             other => panic!("a bound ran out: {other:?}"),
         };
-        let through = [[-1.0, 0.0], [2.0, 0.0], [0.0, 9.0]];
+        let through = [[0.0, 0.0], [2.0, 0.0], [1.0, 9.0]];
+        let long = 1e17 * band.zero();
         assert_eq!(
-            spent(read(through, 1e9, 1 << 10)),
+            spent(read(through, long, 1 << 10)),
             (HALVED.name, PIECE_DEPTH)
         );
         assert_eq!(spent(read(beside, 1.0, 3)), (VISITED.name, 3));

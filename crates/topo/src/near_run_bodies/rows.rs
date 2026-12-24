@@ -456,7 +456,7 @@ fn a_corner_with_a_short_edge_is_read_past_the_depth_floor() {
 }
 
 /// The corner of 300ε as built, asked within `budgets`, where the depth
-/// floor stops above its edge: at an ε of `1e-9`. `None` where `row` stands
+/// budget stops above its edge: at an ε of `1e-9`. `None` where `row` stands
 /// down.
 fn the_corner_past_the_floor(row: &str) -> Option<impl Fn(Budgets) -> Embedding> {
     if SCALAR != "f64" || (tol().eps() - 1e-9).abs() > 1e-12 {
