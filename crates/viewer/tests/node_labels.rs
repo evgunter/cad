@@ -291,8 +291,8 @@ fn labelled_as_one_undo(session: &mut DocSession, op: SessionOp, text: &str) -> 
 
 /// **A refused creation applies no label**, whether the door refuses
 /// before its run (an extrude of a node that is no profile) or the run
-/// refuses inside it (a profile of a zero-radius circle, which the edit
-/// door refuses): nothing is committed, the label included, no history state
+/// refuses inside it (a profile of a circle split into one arc, which the
+/// edit door refuses): nothing is committed, the label included, no history state
 /// is recorded and no evaluation is requested.
 #[test]
 fn a_refused_creation_applies_no_label() {
@@ -307,7 +307,7 @@ fn a_refused_creation_applies_no_label() {
             distance: common::len(0.01),
         },
         SessionOp::AddProfile {
-            loops: vec![common::unclosed_loop()],
+            loops: vec![common::one_arc_circle()],
         },
     ];
     for op in refused {
@@ -1243,7 +1243,11 @@ fn the_checks_window_speaks_from_the_landed_document() {
         (Some("big block"), Some("renamed")),
         "the rename has not landed: the two documents say two labels"
     );
-    let rows = viewer::frame::check_rows(report, landed, session.current());
+    let rows = viewer::frame::check_rows(
+        report,
+        session.landed_pair().expect("landed"),
+        session.current(),
+    );
     let row = rows
         .iter()
         .find(|row| row.select == viewer::Selection::Node(big))
@@ -1301,7 +1305,7 @@ fn an_unused_variables_row_selects_the_variable() {
         tol,
     )
     .expect("the checks run");
-    let rows = viewer::frame::check_rows(&report, &doc, None);
+    let rows = viewer::frame::check_rows(&report, (&doc, &ev), None);
     let selects: Vec<_> = rows.iter().map(|row| row.select.clone()).collect();
     assert_eq!(
         selects,

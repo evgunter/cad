@@ -1,0 +1,32 @@
+---
+id: a-parts-verdicts-are-worked-out-again-for-every-copy-in-an-assembly
+kind: issue
+title: An assembly works out a part's own verdicts again for every copy of it, and again when one copy moves
+status: open
+opened: 2026-12-24
+priority: P1
+cost: H
+design: true
+---
+
+Measured on `newverbs/thread-scale-probe` (`probes/thread-scale`, 2026-12-24;
+4 cores, release, debug assertions off). The spring is a square wire lofted
+through 193 stations, with 1,544 control points, standing in for a bolt.
+
+| for each copy of one spring | seconds |
+|---|---|
+| the connectedness check (`editor-core`'s `checks/pieces.rs` `uncountable`, into `topo::classify_shells` and the volume integral) | 8 to 9 |
+| the census in the assemble node (`sweep_edge_edge`) | 0.25 |
+
+Both follow the number of copies and the number of control points, with
+the copies far apart: 252 s for the assemble node at 1,000. A lone spring
+pays 0.15 s of census, so the lane reads that as each copy's own edges met
+against each other again. Moving one copy pays for all of them again
+(63.8 s at 300).
+
+What a part's own cells say of each other is the same wherever the part
+stands, so it can be asked once and carried to its copies. The carry of a
+finished operand's facts is EMBEDGATE's
+(`a-finish-carries-the-embedding-facts-of-unchanged-face-pairs`) and is
+the nearest thing to copy. The connectedness half may simply go:
+`connectedness-counts-outer-shells-where-it-could-count-solids`.

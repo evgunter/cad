@@ -188,7 +188,7 @@ fn coaxial<T: Decide>(
                     crossing,
                     tangent,
                     rows,
-                    SectionPoseRead::ConeSphereReach.key(),
+                    SectionPoseRead::ConeSphereReach.erased(),
                 )
             }
             Partner::Torus => {
@@ -197,7 +197,7 @@ fn coaxial<T: Decide>(
                     section.crossing,
                     section.tangent,
                     rows,
-                    SectionPoseRead::ConeTorusReach.key(),
+                    SectionPoseRead::ConeTorusReach.erased(),
                 )
             }
         };
@@ -258,7 +258,7 @@ fn parallel<T: Decide>(
     let plane = super::cones::parallel_plane(a, b, region, band)?;
     if plane.apex_gap.sign == Sign::Zero {
         return Err(SectionError::Pinched {
-            predicate: super::ConeDecision::ParallelApexGap.key(),
+            predicate: super::ConeDecision::ParallelApexGap.erased(),
         });
     }
     let (section, _) = plane_cone_section_read(&plane.site, a, &Reach::Ball(region), band)?;
@@ -282,7 +282,7 @@ fn parallel<T: Decide>(
         }
     };
     let mistyped = || SectionError::Pinched {
-        predicate: super::ConeDecision::ParallelConicType.key(),
+        predicate: super::ConeDecision::ParallelConicType.erased(),
     };
     let components: Vec<SectionComponent<T>> = match (&section, plane.conic.sign) {
         (

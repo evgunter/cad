@@ -125,7 +125,7 @@ pub use copies::{Copied, CopyIndex, CopyOf};
 pub use distribution::{Distribution, DistributionFault, DistributionField};
 pub use doc::{
     DisplayUnitRefusal, DistributionRefusal, Doc, DocParamField, FreeValue, FreeVar, NameCarrier,
-    OperandRead, ReadIndex, Unused, VarName,
+    OperandRead, PassedOn, ReadIndex, Unused, VarName,
 };
 pub use drive::{
     BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, Deciding, DriveConfig,
@@ -162,8 +162,9 @@ pub use sentence::{
 };
 pub use spoken::{
     ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
-    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar,
-    ToldText, display_said, held_by, node_kind_noun, node_text, spoken_by, spoken_within, var_text,
+    SaidNode, SaidVar, Say, Sentence, SiteSpeaker, Speaker, SpokenName, SpokenNode, SpokenSpace,
+    SpokenVar, ToldText, display_said, held_by, held_within, node_kind_noun, node_text, spoken_by,
+    spoken_within, var_text,
 };
 
 pub use expr::{
@@ -202,12 +203,12 @@ pub use names::{
     NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef,
     RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape, SeamVertexShape,
     SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense,
-    ShortTie, Side, SplitHalf, StableName, SurfaceKindSet, TagPat, UnionNameShape, WayShape,
-    all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim, boundary_corners,
-    carried, denotation, edge_carrier_kind, edge_frame, entity_measure, entity_pose,
-    face_carrier_kind, face_frame, family_entity, leaf_role, member_entity, member_table,
-    meridian_vertex, one_body, role_leaf, select, select_member, select_where, select_where_member,
-    vertex_position,
+    ShortTie, Side, Spelled, SplitHalf, StableName, SurfaceKindSet, TagPat, UnionNameShape,
+    WayShape, all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim,
+    boundary_corners, carried, denotation, edge_carrier_kind, edge_frame, entity_measure,
+    entity_pose, face_carrier_kind, face_frame, family_entity, leaf_role, member_entity,
+    member_table, meridian_vertex, one_body, role_leaf, select, select_member, select_where,
+    select_where_member, vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
@@ -259,7 +260,7 @@ pub use step_handle::{
     pen_run, shape_of_recorded, step_kernel,
 };
 pub use take_over::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_over};
-pub use trace::{TraceMark, TraceMarks, TraceRefusal, TraceStepFault, pen_fault};
+pub use trace::{TraceMark, TraceMarks, TraceRefusal, TraceStepFault};
 pub use var::{
     FreshEntry, Index, IndexSeat, Pick, Select, SelectionCount, SelectionFault, Var, VarDecl,
     VarDef, VarId, VarKind, VarRef, WrittenDef,

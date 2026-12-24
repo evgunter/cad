@@ -414,19 +414,19 @@ fn every_coaxial_pose_lists_its_circles() {
                     .iter()
                     .any(|c| c.carrier.unminted() == Some(NoCarrier::ApexTouch));
                 assert_eq!(touch, want.apex, "{what}: the apex touch listed");
-                let rows: Vec<&str> = section
+                let rows: Vec<geom_core::Predicate> = section
                     .decided()
                     .iter()
                     .map(|z| z.decision.name())
                     .collect();
-                let mut expected: Vec<&str> = want
+                let mut expected: Vec<geom_core::Predicate> = want
                     .tangent
                     .iter()
                     .map(|_| {
                         if *is_torus {
-                            geom_brep::SectionPoseRead::ConeTorusReach.key()
+                            geom_brep::SectionPoseRead::ConeTorusReach.erased()
                         } else {
-                            geom_brep::SectionPoseRead::ConeSphereReach.key()
+                            geom_brep::SectionPoseRead::ConeSphereReach.erased()
                         }
                     })
                     .collect();
@@ -434,9 +434,9 @@ fn every_coaxial_pose_lists_its_circles() {
                     // Named by the row it was decided on, the root station
                     // at the apex.
                     expected.push(if *is_torus {
-                        geom_brep::SectionPoseRead::ConeTorusStation.key()
+                        geom_brep::SectionPoseRead::ConeTorusStation.erased()
                     } else {
-                        geom_brep::SectionPoseRead::ConeSphereStation.key()
+                        geom_brep::SectionPoseRead::ConeSphereStation.erased()
                     });
                 }
                 assert_eq!(rows, expected, "{what}: the rows its section stands on");
@@ -582,7 +582,7 @@ fn two_cones_of_one_aperture_on_parallel_axes_list_their_plane_conic() {
                         matches!(
                             read,
                             Err(SectionError::Pinched { predicate })
-                                if predicate == geom_brep::ConeDecision::ParallelApexGap.key()
+                                if predicate == geom_brep::ConeDecision::ParallelApexGap.erased()
                         ),
                         "{what}: refused typed, got {read:?}"
                     );
@@ -750,7 +750,7 @@ fn the_planes_rounding_is_charged_at_the_apexs_gap() {
     let region = ExtentBall::fixture(Point3::new(0.0, 0.0, 1.0), 3.0);
     let got = parallel_pair(b, a, region);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some(geom_brep::ConeDecision::ParallelApexGap.key())),
+        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some(geom_brep::ConeDecision::ParallelApexGap.erased())),
         "the gap escalates across the charge, got {got:?}"
     );
 }
@@ -785,7 +785,7 @@ fn a_gap_four_ulps_inside_the_zero_band_escalates_whatever_the_charges_formula()
     let region = ExtentBall::fixture(Point3::new(0.0, 0.0, 1.0), 3.0);
     let got = parallel_pair(b, a, region);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some(geom_brep::ConeDecision::ParallelApexGap.key())),
+        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some(geom_brep::ConeDecision::ParallelApexGap.erased())),
         "the gap escalates across its rounding, got {got:?}"
     );
 }
@@ -823,7 +823,7 @@ fn the_planes_rounding_is_charged_at_its_conic_type() {
     );
     let got = parallel_pair(b, a, region);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some(geom_brep::ConeDecision::ParallelConicType.key())),
+        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some(geom_brep::ConeDecision::ParallelConicType.erased())),
         "the conic type escalates across the charge, got {got:?}"
     );
 }
