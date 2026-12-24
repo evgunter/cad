@@ -5138,7 +5138,7 @@ mod far {
     }
 
     /// **Short of a turn by an arc in metres**: on a circle a kilometre
-    /// round the same angle is a long arc and on a small one a point.
+    /// in radius the same angle is a long arc and on a small one a point.
     #[test]
     fn short_of_a_turn_is_an_arc_in_metres() {
         let far = |radius: f64, arc: f64| {
@@ -5147,16 +5147,17 @@ mod far {
             let (body, w, join) = wire(&leg(&on, (0.0, 3.0)), &leg(&twin(&on), (3.0, t1)), false);
             joined_spec(&body, w, &join, band()).map(|spec| spec.param_end - t1)
         };
-        // Five micrometres short, 5e-9 of a radian.
-        let long = far(1000.0, 5e-6);
+        let zero = band().zero();
+        // Five thousand zeros of arc short, five of a radian.
+        let long = far(1000.0, 5e3 * zero);
         assert!(matches!(long, Ok(off) if off.abs() < 1e-10), "{long:?}");
-        // Ten nanometres short of half a millimetre's loop is in the band.
-        let short = far(1e-3, 5e-9);
+        // Five zeros short of a millimetre's loop is in the band.
+        let short = far(1e-3, 5.0 * zero);
         assert!(short.is_err(), "{short:?}");
     }
 
     /// **An arc the certificate reads forward and short of a turn is short of
-    /// one here**: a thin ellipse run on to a tenth of a micrometre short of
+    /// one here**: a thin ellipse run on to a hundred zeros short of
     /// a turn at its minor vertex, where it runs at its greatest speed. One
     /// edge over the whole interval certifies, so the joined one would. Red
     /// where the arc left is metered at the least speed of the whole ellipse.
@@ -5164,7 +5165,7 @@ mod far {
     fn a_far_parameter_short_at_the_fast_vertex_is_short() {
         let on = oval(1.0, 0.01);
         let t0 = core::f64::consts::FRAC_PI_2;
-        let t1 = t0 + TAU - 1e-7;
+        let t1 = t0 + TAU - 100.0 * band().zero();
         // Certified as one edge, which `wire` unwraps.
         let _whole = wire(&leg(&on, (t0, t1)), &leg(&on, (t1, t1 + 1.0)), false);
         let (body, w, join) = wire(&leg(&on, (t0, 4.0)), &leg(&twin(&on), (4.0, t1)), false);
