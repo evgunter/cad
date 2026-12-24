@@ -451,3 +451,67 @@ fn a_stretch_off_the_face_is_no_touch() {
         "the edge meets the sphere beyond the face: {beyond:?}"
     );
 }
+
+/// Review probe: a plate whose bottom edge runs along `y = 1.2` from
+/// `x = from` to `to`.
+fn r1_plate(from: f64, to: f64) -> (Body<f64>, FaceKey, EdgeKey) {
+    let prism = prism_z::<f64>(
+        &[(from, 1.2), (to, 1.2), (to, -3.0), (from, -3.0)],
+        0.5,
+        1.5,
+        Tol::witness(),
+    );
+    let bottom = prism.bottom_face;
+    let edge = prism
+        .body
+        .edges()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            let (u, v) = crate::query::edge_ends(&prism.body, k);
+            let (p, q) = (point(&prism.body, u), point(&prism.body, v));
+            [p, q]
+                .iter()
+                .all(|p| (p.y - 1.2).abs() < 1e-12 && (p.z - 0.5).abs() < 1e-12)
+        })
+        .unwrap();
+    (prism.body, bottom, edge)
+}
+
+/// Review probe: the line of `a_line_touches_a_torus_inside_itself`, its
+/// start moved along it by `0.1·√ε` either way.
+#[test]
+fn r1_a_line_starting_beside_its_touch() {
+    let (y, face) = torus((-0.5, 3.6));
+    let locus = Some(about_z(2.0, 0.5));
+    let s = band().zero().sqrt();
+    for k in [
+        0.0,
+        1.0,
+        10.0 * band().zero() / s,
+        0.1,
+        0.3,
+        -0.1,
+        -0.3,
+        0.5,
+        -0.5,
+    ] {
+        for (from, to) in [
+            (1.6 - k * s, -3.0),
+            (3.0, -1.6 - k * s),
+            (1.6 - k * s, -1.6),
+            (1.6, -1.6 - k * s),
+        ] {
+            let (x, parent, edge) = r1_plate(from, to);
+            let got = arm(
+                (&x, parent, edge),
+                (&y, face),
+                Sign::Positive,
+                locus.clone(),
+            );
+            println!(
+                "k={k:e} x {from:?}..{to:?}: {}",
+                format!("{got:?}").chars().take(130).collect::<String>()
+            );
+        }
+    }
+}
