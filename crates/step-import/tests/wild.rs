@@ -154,7 +154,7 @@ const WILD_REFUSALS: [(&str, Class); 12] = [
     ),
     // `an-imported-tangency-with-no-closed-form-locus-refuses`; at a coarse ε
     // the march of a section edge stops short of it
-    // (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-a-coarse-band`).
+    // (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`).
     ("low_cost_robot/gripper_trigger.step", ByEps),
     // `an-untyped-uncertainty-value-refuses`.
     (
@@ -705,7 +705,10 @@ fn an_export_that_never_settles_stays_within_its_band() {
 }
 
 /// How many round trips a file that never settles is held to its band over:
-/// a trip past the twelve its samples' drift repeats in at ε 1e-9.
+/// one past the twelve that the shaft's drift repeats in at ε 1e-9 (79 trips
+/// repeat the same twelve bit for bit), so these cover the whole cycle. The
+/// band `[tolerance.boundary]` promises is the body's; that the drift of a
+/// printed sample stays in it is measured here and promised nowhere.
 const DRIFT_TRIPS: usize = 13;
 
 /// The points of a Part 21 text's `CARTESIAN_POINT` records, in order.

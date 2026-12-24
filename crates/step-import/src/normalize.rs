@@ -741,7 +741,7 @@ fn wall_inversion(
         };
         let axis = frame.axis();
         // A ring says nothing of which way the wall between the rims faces.
-        let Some(lp) = face.loops.first() else {
+        let Some(lp) = face.outer() else {
             continue;
         };
         // The rims: circle uses whose carrier axis is the surface axis

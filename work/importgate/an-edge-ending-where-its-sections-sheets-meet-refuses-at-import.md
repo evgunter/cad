@@ -32,7 +32,7 @@ cone, at ε 1e-9.
 The kernel's own boolean builds the same section, in the bodies' region.
 
 It is kin to
-`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-a-coarse-band`,
+`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`,
 whose readings settle at a small band and these do not. A sweep domain that
 stands off the edge's ends would answer both.
 

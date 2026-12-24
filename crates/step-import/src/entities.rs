@@ -244,6 +244,13 @@ pub(crate) struct FaceSpec {
     pub(crate) loops: Vec<LoopSpec>,
 }
 
+impl FaceSpec {
+    /// The outer bound; `None` for a seamless band, which has none.
+    pub(crate) fn outer(&self) -> Option<&LoopSpec> {
+        self.loops.iter().find(|l| l.role == BoundRole::Outer)
+    }
+}
+
 /// One `FACE_BOUND` / `FACE_OUTER_BOUND` as read: what the file said
 /// about outerness (before the inference decides), the loop's uses
 /// with the bound's own orientation already composed in, and — for a
@@ -1617,6 +1624,17 @@ impl<'a> Resolver<'a> {
         } else {
             CurvedBounds::Nested
         };
+        if let [only] = bound_specs.as_slice()
+            && curved
+            && chart::outside_the_ring(
+                &surface,
+                sense,
+                &ring_samples(&only.uses, edges)?,
+                self.budget(),
+            )
+        {
+            return Err(chart::OuternessRefusal::RoundTheTorus.refused(id, self.budget()));
+        }
         let outer = match bounds {
             CurvedBounds::Nested => {
                 CurvedBounds::Outer(self.outer_bound_index(id, &surface, &bound_specs, edges)?)
@@ -1629,8 +1647,12 @@ impl<'a> Resolver<'a> {
             _ => BoundRole::Ring,
         };
         // A bound the file states outer is no ring where the bounds' winding
-        // says which is.
-        if !matches!(bounds, CurvedBounds::Nested) {
+        // says which is. On a sphere it says no such thing: any bound of a
+        // face there may be stated outer, and which winds is the placement's.
+        if !matches!(
+            (bounds, &surface),
+            (CurvedBounds::Nested, _) | (_, Surface::Sphere { .. })
+        ) {
             let stated = |ring: bool| {
                 bound_specs
                     .iter()
@@ -1652,9 +1674,7 @@ impl<'a> Resolver<'a> {
                 return Err(StepImportError::Topology { id, what });
             }
         }
-        // The outer bound, or a band's rims, lead (assembly reads
-        // `loops[0]` as the face's outer cycle and the rest as its rings, in
-        // order).
+        // The outer bound, or a band's rims, lead.
         let mut loops: Vec<LoopSpec> = bound_specs
             .into_iter()
             .enumerate()
@@ -1702,6 +1722,19 @@ impl<'a> Resolver<'a> {
             .map(|b| ring_samples(&b.uses, edges))
             .collect::<Result<_, _>>()?;
         let inferred = chart::infer_outer(surface, &rings, self.budget());
+        // **On a sphere no bound is outer by the geometry**: each has a disc
+        // on either side, so a file may state any, or none, and which one
+        // the kernel's face leads with is the import's to choose. The one
+        // that holds the rest in the chart leads where one does.
+        if matches!(surface, Surface::Sphere { .. }) {
+            return match inferred {
+                Ok(i) => Ok(i),
+                Err(refusal @ chart::OuternessRefusal::OrientationContradicts) => {
+                    Err(refusal.refused(id, self.budget()))
+                }
+                Err(_) => Ok(stated.first().copied().unwrap_or(0)),
+            };
+        }
         // **Several stated outer bounds** are no statement of which is
         // outer (some writers mark every bound so): the geometry says,
         // and where it cannot, taking one of them would be a guess. A
@@ -1734,7 +1767,7 @@ impl<'a> Resolver<'a> {
             // answer: the file said it, and refusing there would narrow the
             // subset the kernel's own writer emits. One the geometry
             // decides against is a contradiction as above.
-            (Some(s), Err(refusal)) if !refusal.decided(surface) => Ok(s),
+            (Some(s), Err(refusal)) if !refusal.decided() => Ok(s),
             (_, Err(refusal)) => Err(refusal.refused(id, self.budget())),
         }
     }

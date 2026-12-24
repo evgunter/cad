@@ -237,8 +237,9 @@
 //! seamless band, re-minted with a seam
 //! ([`NormalizationKind::SeamlessPeriodicBand`]); one that winds a cone or
 //! a sphere alone is the rim of a cap. Any of the three may hold interior
-//! rings. Bounds that name no one region refuse typed, as does a spline
-//! face with more than one bound.
+//! rings. On a sphere no bound is outer by the geometry, so a file may state
+//! any of them outer, or none. Bounds that name no one region refuse typed,
+//! as does a spline face with more than one bound.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 mod adopt;

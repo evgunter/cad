@@ -35,7 +35,7 @@ The import marches each edge's section in the edge's own ball, whose
 boundary passes through the edge's ends, and where the march meets it
 follows the rounding of the digits read. With the ball widened by an eighth
 the export settled at the second trip, but that made a caller's number a
-lever (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-a-coarse-band`).
+lever (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`).
 
 ## Done when
 

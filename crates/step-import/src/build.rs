@@ -1069,7 +1069,7 @@ fn served_pair(
                     .components()
                     .iter()
                     .map(|c| gap_to(c.carrier(), mid))
-                    .fold(f64::INFINITY, f64::min);
+                    .fold(f64::INFINITY, geom_core::interval::min_bound);
                 file.agree_at(id, Reading::EdgeOnDescription, nearest)?;
                 unbuilt(
                     file,

@@ -63,16 +63,14 @@ pub(crate) const SECTION_EXIT_SUBJECT: &str = "whether the march of the section 
      edge's own end";
 
 /// **Whether a section's march has left the edge's own ball, read at the
-/// run's band**. Where a march lands is its own, no size of the geometry, so
-/// it offers no value: a tolerance small beside the edge decides it, since
-/// the march then steps clear of the end.
-const SECTION_EXIT_READING: SizedDecision = SizedDecision {
-    lever: "import at a tolerance smaller beside the edge \
-            (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-a-coarse-band.md`)",
-    size: "distance",
-    passes: geom_brep::recourse::SizedPass::AnySign,
-    side: geom_brep::recourse::RefusedSide::Lever,
-    no_size: None,
+/// run's band**. Where a step of the march lands is the march's own, no size
+/// of the geometry, and it moves with the band: another tolerance usually
+/// decides it, and no tolerance is known to, a smaller one included. So it
+/// ends in that and in no value.
+const SECTION_EXIT_READING: LeverOnly = LeverOnly {
+    lever: "import at another tolerance: where the march's steps land beside the edge's end \
+            moves with it, so most decide this and neither a smaller nor a larger one is sure \
+            to (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`)",
 };
 
 /// **Where an edge's surfaces meet, read at the run's band**, the build's
@@ -122,27 +120,27 @@ pub enum BuildQuestion {
     /// touch along it: only their touching answers it.
     Tangency,
     /// Whether the march of the section of the edge's surfaces has left the
-    /// ball it is marched in, which ends at the edge's own ends: only a
-    /// smaller tolerance answers it.
+    /// ball it is marched in, which ends at the edge's own ends: another
+    /// tolerance may answer it, and none is sure to.
     SectionExit,
 }
 
 impl BuildQuestion {
-    /// What it asks, and the decision it ends as.
-    const fn told(self) -> (&'static str, SizedDecision) {
+    /// What it asks.
+    const fn subject(self) -> &'static str {
         match self {
-            Self::Meeting => (BUILD_SUBJECT, BUILD_READING),
-            Self::Tangency => (TANGENCY_SUBJECT, TANGENCY_READING),
-            Self::SectionExit => (SECTION_EXIT_SUBJECT, SECTION_EXIT_READING),
+            Self::Meeting => BUILD_SUBJECT,
+            Self::Tangency => TANGENCY_SUBJECT,
+            Self::SectionExit => SECTION_EXIT_SUBJECT,
         }
     }
 
-    /// The arm its undecided reading ends as: a section's exit reads no
-    /// size, so it offers no value.
-    const fn arm(self, source: &Indeterminate) -> RefusedArm<'_> {
+    /// How its undecided reading `arm` ends, read at the door `at`.
+    fn recourse(self, arm: RefusedArm<'_>, at: geom_brep::recourse::ReadAt) -> String {
         match self {
-            Self::Meeting | Self::Tangency => RefusedArm::Undecided(source),
-            Self::SectionExit => RefusedArm::SignCertain(None),
+            Self::Meeting => BUILD_READING.recourse(arm, at),
+            Self::Tangency => TANGENCY_READING.recourse(arm, at),
+            Self::SectionExit => SECTION_EXIT_READING.recourse(arm, at),
         }
     }
 }
@@ -813,12 +811,12 @@ impl StepImportError {
                 source,
                 file,
             } => {
-                let (subject, decision) = question.told();
-                let ending = door(file).map(|at| decision.recourse(question.arm(source), at));
+                let ending =
+                    door(file).map(|at| question.recourse(RefusedArm::Undecided(source), at));
                 write!(
                     f,
                     "step import: {entity} #{id}: {}",
-                    geom_brep::recourse::undecided_at(source, subject, ending)
+                    geom_brep::recourse::undecided_at(source, question.subject(), ending)
                 )
             }
             Self::TierInvalid {

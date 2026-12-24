@@ -98,4 +98,4 @@ spline is reported by its distance from it.
 At a band wide beside the edge the march can still refuse at the edge's own
 end, and a loop running along the ball's boundary still reports the band's
 edge as its length:
-`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-a-coarse-band`.
+`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`.

@@ -623,8 +623,8 @@ type Landing = (f64, Hit, Point3<f64>);
 /// The distinct edges of face `fi`'s outer loop, the boundary a wrap
 /// edge runs to.
 fn outer_edges(solid: &SolidSpec, fi: usize) -> Vec<u64> {
-    let outer = solid.faces[fi].loops.first();
-    let mut edges: Vec<u64> = outer
+    let mut edges: Vec<u64> = solid.faces[fi]
+        .outer()
         .into_iter()
         .flat_map(|lp| lp.uses.iter().map(|u| u.edge))
         .collect();
@@ -964,7 +964,8 @@ fn spoke_azimuth(
     if clear == Ok(preferred) {
         return Ok(nearest);
     }
-    let outer = crate::entities::ring_samples(&face.loops[0].uses, &solid.edges)?;
+    let outer = face.outer().map_or(&[][..], |lp| &lp.uses);
+    let outer = crate::entities::ring_samples(outer, &solid.edges)?;
     let winds = crate::chart::image(&surface, &outer, read.band())
         .is_ok_and(|image| image.winding != (0, 0));
     match clear {
@@ -1070,7 +1071,7 @@ fn wrap_azimuth(
     let nearest = offered
         .iter()
         .map(|p| (*p - x).norm())
-        .fold(f64::INFINITY, f64::min);
+        .fold(f64::INFINITY, geom_core::interval::min_bound);
     let chosen = offered
         .into_iter()
         .filter(|p| read.not_apart(Reading::SingularityPoint, (*p - x).norm() - nearest))
@@ -1091,7 +1092,14 @@ fn wrap_azimuth(
 fn splice(solid: &mut SolidSpec, fi: usize, spoke: (u64, bool)) -> Result<(), StepImportError> {
     let face_id = solid.faces[fi].id;
     let internal = |what| StepImportError::Topology { id: face_id, what };
-    let loops = vec![solid.faces[fi].loops[0].uses.clone()];
+    let outer = solid.faces[fi]
+        .loops
+        .iter()
+        .position(|lp| lp.role == crate::entities::BoundRole::Outer)
+        .ok_or(internal(
+            "internal: a wrap edge spliced into a face with no outer bound",
+        ))?;
+    let loops = vec![solid.faces[fi].loops[outer].uses.clone()];
     let (edge, from_pole) = spoke;
     let first = EdgeUse {
         edge,
@@ -1129,10 +1137,7 @@ fn splice(solid: &mut SolidSpec, fi: usize, spoke: (u64, bool)) -> Result<(), St
     })?;
     let [uses] = <[Vec<EdgeUse>; 1]>::try_from(cycles)
         .map_err(|_| internal("internal: a wrap edge's splice is not one cycle"))?;
-    solid.faces[fi].loops[0] = LoopSpec {
-        role: crate::entities::BoundRole::Outer,
-        uses,
-    };
+    solid.faces[fi].loops[outer].uses = uses;
     Ok(())
 }
 
@@ -1312,11 +1317,12 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
                 forward: true,
             }],
         };
-        let loops = if rim_first {
+        let mut loops = if rim_first {
             vec![lp(11), lp(12)]
         } else {
             vec![lp(12), lp(11)]
         };
+        loops[0].role = crate::entities::BoundRole::Outer;
         SolidSpec {
             id: 100,
             faces: vec![FaceSpec {

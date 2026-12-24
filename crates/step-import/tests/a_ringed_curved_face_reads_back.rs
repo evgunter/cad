@@ -4,9 +4,11 @@
 //! restated in the ways a file may state the same face: which bound is
 //! outer left unsaid, the bounds in the other order, the chart's `u_ref`
 //! turned under the ring, and the wall's seam left out (a seamless band,
-//! or a cap with no edge to its apex). Every statement imports to the
-//! native body's counts and volume, and a statement that contradicts
-//! itself refuses typed.
+//! or a cap with no edge to its apex). Each statement a row makes imports
+//! to the native body's volume, and to its counts where the seam the import
+//! adds is the native one. A statement that contradicts itself refuses
+//! typed, and so does a sound one whose seam the import does not place
+//! (`step-import-refuses-curved-faces-whose-bounds-leave-no-seam`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::{arena_census, at_rest};
@@ -459,11 +461,22 @@ fn a_ringed_wall_misstated_refuses_typed() {
     let on_corner = File::of(&exported(&cap))
         .seamless()
         .placed_on(Some(corner), corner.orthonormal_basis().0);
+    // The same beside a rim, nearer it than the rim is sampled, the outer
+    // bound stated: what the samples do not say is not asked.
+    let beside = cut(&pipe(), &sector((0.8, 1.2), (0.05, 0.35)));
+    let mut same_way_beside = File::of(&exported(&beside));
+    let (_, bounds, _) = same_way_beside.ringed();
+    same_way_beside.rewrite(*bounds.last().unwrap(), ".T.", ".F.");
     for (what, text, says) in [
         (
             "the ring turning as the outer bound does",
             same_way.text(),
-            "a contained ring turning the same way as its container",
+            "a ring that turns the same way as the bound that would hold it",
+        ),
+        (
+            "the ring turning as the outer bound does, beside a rim",
+            same_way_beside.text(),
+            "a ring that turns the same way as the bound that would hold it",
         ),
         (
             "a rim beside a ring through a pole",
@@ -623,4 +636,136 @@ fn holds_the_volume(what: &str, read: &Body<f64>, native: &Body<f64>) {
         (got - want).abs() <= a + b,
         "{what}: volume {got} ± {a} against the native {want} ± {b}"
     );
+}
+
+/// **A pipe pocketed at its bend**: a ring in a torus wall whose ends are
+/// the circles it shares with the straight legs' walls, tangent along them
+/// ([`geom_brep::shared_section_circle`]). The tool turns about the bend's
+/// own axis, so the ring is circles.
+#[test]
+fn a_pocketed_bend_of_a_pipe_reads_back() {
+    let (ring, start) = (0.75, 0.5);
+    let straight = sweep::PathLeg::Line { length: start };
+    let bend = sweep::PathLeg::Turn {
+        axis: sweep::RevolveAxis {
+            origin: Point2::new(ring, 0.0),
+            dir: geom_core::Vec2::new(0.0, 1.0),
+        },
+        angle: core::f64::consts::FRAC_PI_2,
+    };
+    // Split across the bend's plane, so one half wall holds the pocket.
+    let section = profile::test_support::bulge_loop(vec![
+        (Point2::new(0.0, 0.25), 1.0),
+        (Point2::new(0.0, -0.25), 1.0),
+    ]);
+    let section = Profile::new(SketchPlane::xy(), vec![section])
+        .validate(tol())
+        .unwrap();
+    let pipe = sweep::path_sweep(&section, &[straight, bend, straight], tol())
+        .unwrap()
+        .body;
+    // The tool's middle at the bend's own, on its outer side.
+    let tool = rotated(
+        &sector((0.9, 1.1), (-0.05, 0.1)),
+        Vec3::new(0.0, 1.0, 0.0),
+        1.25 * core::f64::consts::PI - AT,
+    );
+    let to_bend = Affine3::translation(Vec3::new(ring, 0.0, start));
+    let to_bend = geom_core::test_support::rigid(&to_bend, tol());
+    let tool = at_rest(&topo::transform_rigid(&tool, &to_bend).unwrap());
+    let native = cut(&pipe, &tool);
+    assert!(volume(&native) < volume(&pipe) - 1e-3, "cuts the pipe");
+    let text = exported(&native);
+    reads_back("as exported", &native, &text);
+    let unsaid = File::of(&text).unstated();
+    reads_back("outer unsaid", &native, &unsaid.text());
+}
+
+/// **On a sphere the outer bound is no statement about the face**: a cap
+/// with a pocket and a bored ball read back whichever bound is stated
+/// outer, or none, on each axis the file places the sphere on. The cap's
+/// two bounds nest in some of those charts and one winds in others; neither
+/// of the ball's holds the other. Red if a stated ring contradicts there,
+/// or an unstated face refuses for want of an outer bound.
+#[test]
+fn a_sphere_reads_back_whichever_bound_is_stated_outer() {
+    let ball = at_rest(&ts::ball_poled_z(1.0, Vec3::new(0.0, 0.0, 0.0), tol()));
+    let below = at_rest(&ts::brick((-2.0, 2.0), (-2.0, 2.0), (-2.0, 0.7), tol()));
+    let post = at_rest(&ts::brick((0.1, 0.3), (0.1, 0.3), (0.8, 2.0), tol()));
+    let bar = at_rest(&ts::brick((-2.0, 2.0), (0.1, 0.4), (0.1, 0.4), tol()));
+    let pocketed = cut(&at_rest(&cut(&ball, &below)), &post);
+    let axes = [
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(0.0, 0.6, 0.8),
+        Vec3::new(-0.6, 0.0, 0.8),
+        Vec3::new(2.0, 1.0, 2.0) / 3.0,
+    ];
+    let square = [Vec3::new(1.0, 0.0, 0.0)];
+    for (name, native, axes) in [
+        ("a pocketed cap", &pocketed, &axes[..]),
+        ("a pocketed cap", &pocketed, &square),
+        ("a bored ball", &cut(&ball, &bar), &axes),
+    ] {
+        let (text, want) = (exported(native), volume(native));
+        for (&axis, stated) in axes
+            .iter()
+            .flat_map(|axis| [None, Some(0), Some(1)].map(|stated| (axis, stated)))
+        {
+            let toward = axis.orthonormal_basis().0;
+            let mut file = File::of(&text).seamless().placed_on(Some(axis), toward);
+            if let Some(k) = stated {
+                let bound = file.ringed().1[k];
+                file.rewrite(bound, "FACE_BOUND", "FACE_OUTER_BOUND");
+            }
+            let what = format!("{name} on {axis:?}, bound {stated:?} stated outer");
+            let body = read(&file.text()).unwrap_or_else(|e| panic!("{what}: imports: {e}"));
+            let got = volume(&body);
+            assert!((got - want).abs() < 1e-9 * want, "{what}: {got} for {want}");
+        }
+    }
+}
+
+/// **A torus bounded by rings alone refuses as that**, whichever is stated
+/// outer: the face goes round it both ways and the import adds it no seam.
+#[test]
+fn a_torus_bounded_by_rings_alone_refuses_for_its_seams() {
+    let circle = RawLoop::new([(
+        Point2::new(2.4, 0.0),
+        Segment::Arc(Arc2 {
+            centre: Point2::new(2.0, 0.0),
+            radius: 0.4,
+            sweep: core::f64::consts::TAU,
+        }),
+    )]);
+    let section = Profile::new(SketchPlane::xy(), vec![circle])
+        .validate(tol())
+        .unwrap();
+    let axis = sweep::RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: geom_core::Vec2::new(0.0, 1.0),
+    };
+    let whole = sweep::revolve(&section, axis, Revolution::Full, tol()).unwrap();
+    let pocket = sector((2.2, 2.6), (0.05, 0.2));
+    let other = rotated(&pocket, Vec3::new(0.0, 1.0, 0.0), 2.0);
+    let one = cut(&at_rest(&whole.body), &pocket);
+    let two = cut(&at_rest(&one), &other);
+    for (native, stated) in [
+        (&one, None),
+        (&one, Some(0)),
+        (&two, None),
+        (&two, Some(0)),
+        (&two, Some(1)),
+    ] {
+        let mut file = File::of(&exported(native)).unstated();
+        let (face, bounds, _) = file.ringed();
+        file.set_bounds(face, &bounds[1..]);
+        if let Some(k) = stated {
+            file.rewrite(bounds[1 + k], "FACE_BOUND", "FACE_OUTER_BOUND");
+        }
+        let refused = read(&file.text()).expect_err("no seam is added");
+        assert!(
+            refused.contains("goes round the torus both ways"),
+            "ring {stated:?} stated outer: {refused}"
+        );
+    }
 }

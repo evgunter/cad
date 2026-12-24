@@ -1,7 +1,7 @@
 ---
 id: a-nan-distance-reaches-a-band-read-on-a-tilted-axis-sphere
 kind: issue
-title: an overflowing spline section refuses at import as a missing construction
+title: "import: a sphere's meridian through a pole a rounding off its axis is made with a NaN frame, and an overflowing spline section refuses as a missing construction"
 status: open
 opened: 2026-11-25
 ---
@@ -53,10 +53,12 @@ reads refusing a non-finite input distinctly.
   `m7-8-cube/m7_8_cube.step` with `0.0` to `1.E160` at byte 3419: "the
   domain's half-extent reads inf". The refusal should name the file's number.
 - 2026-12-24 (PR 10265): **the tilted sphere imports**, and what is left here
-  is the overflowing spline section. The producer was `build.rs`'s
+  is the producer and the overflowing spline section. The producer was `build.rs`'s
   `generators_through` at a pole a rounding off its axis, which offers a
   candidate meridian whose frame is NaN. `held_gap` folded each candidate's
   distances from the printed edge with `f64::max`, which drops a NaN, so that
   candidate read as holding the edge at distance zero and was chosen. The fold
   keeps a NaN now, so it is not. The witness imports at its closed form at
-  every ε.
+  every ε. **`generators_through` still returns that circle.** It should offer
+  no meridian it cannot frame, as it already offers no parallel of no radius,
+  and a row should ask it at a point a rounding off the pole.

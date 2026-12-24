@@ -363,7 +363,7 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 45] = [
     // At ambient 1e-6 the hole is a hundred bands across, and its loop
     // runs within the band along the boundary of the ball its section is
     // swept in
-    // (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-a-coarse-band`).
+    // (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`).
     (CUSTOM_SHAFT, 1e-9, "file", Pass(1, 1, 15, 33, 22)),
     (CUSTOM_SHAFT, 1e-6, "file", Refused(SECTION_IN_BAND)),
     (CUSTOM_SHAFT, 1e-12, "file", Pass(1, 1, 15, 33, 22)),

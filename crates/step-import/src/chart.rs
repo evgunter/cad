@@ -81,9 +81,14 @@ pub(crate) enum OuternessRefusal {
     /// Whether one ring holds another turns on what a boundary does between
     /// two samples of it, the ring's probe being as near.
     BetweenSamples,
-    /// Containment and orientation disagree: a ring contained in
-    /// another turns the same way it does.
+    /// A ring turns the same way as the bound that holds it, or no bound
+    /// turns against all the rest on a surface where one must: a hole
+    /// reverses.
     OrientationContradicts,
+    /// No bound of a torus face is its outer one by the way they turn: every
+    /// one turns one way, or the only one turns as a hole does. The face
+    /// outside them all goes round the torus both ways.
+    RoundTheTorus,
     /// The chart is one the closed-form inverse does not cover: a
     /// spline face's. `entities::curved_bounds` refuses such a face with
     /// several bounds before it asks here.
@@ -91,18 +96,14 @@ pub(crate) enum OuternessRefusal {
 }
 
 impl OuternessRefusal {
-    /// Whether the geometry decided against every bound as the outer one on
-    /// `surface`, so that a bound the file states outer is contradicted.
-    /// Every other refusal is a reading not taken, which a statement
-    /// answers. On a sphere or a torus, closed surfaces, bounds none of
-    /// which holds another may bound the one region outside them all, and
-    /// any of them is its outer bound.
-    pub(crate) fn decided(self, surface: &Surface<f64>) -> bool {
+    /// Whether the geometry decided against every bound as the outer one,
+    /// so that no statement of the file makes one of them outer. Every
+    /// other refusal is a reading not taken, which a statement answers. A
+    /// sphere's bounds are not asked this: any of them may be outer
+    /// ([`infer_outer`]).
+    pub(crate) fn decided(self) -> bool {
         match self {
-            Self::NoUniqueOuter => {
-                !matches!(surface, Surface::Sphere { .. } | Surface::Torus { .. })
-            }
-            Self::OrientationContradicts => true,
+            Self::NoUniqueOuter | Self::OrientationContradicts | Self::RoundTheTorus => true,
             Self::NotOnChart
             | Self::SeamDependent
             | Self::UndecidableAtEps(_)
@@ -145,9 +146,16 @@ impl OuternessRefusal {
                  as the FACE_OUTER_BOUND"
             }
             Self::OrientationContradicts => {
-                "a face whose bound containment and bound orientation disagree (a \
-                 contained ring turning the same way as its container): the two \
-                 independent signals for outerness contradict"
+                "a face with a ring that turns the same way as the bound that would hold \
+                 it, where a hole turns the other way: the file contradicts itself"
+            }
+            Self::RoundTheTorus => {
+                "a torus face none of whose bounds is an outer one by the way they turn: a \
+                 wall outside them all goes round the torus both ways, and the import adds \
+                 it no seams \
+                 (`work/importgate/step-import-refuses-curved-faces-whose-bounds-leave-no-seam.md`). \
+                 Recourse: state the wall with its seam edges, in one bound that holds the \
+                 rest"
             }
             Self::UnsupportedChart => {
                 "a face on a surface whose chart has no closed-form inverse, so \
@@ -411,6 +419,16 @@ pub(crate) fn clear_azimuth(
 /// holds each bound's 3-D samples in traversal order, read into the
 /// chart at the file's band, where each containment is decided.
 ///
+/// **How the bounds turn is read first**: it is the whole polygon's, so it
+/// stands where a containment is read between samples. Off a sphere only a
+/// bound that turns against every other can hold them, and only such a one
+/// is asked. Where there is none the bounds contradict, but for a torus's
+/// that all turn one way: they may bound the one region outside them all.
+///
+/// On a sphere the answer is a choice and not a finding: every bound there
+/// has a disc on each side, so any may be the outer one, and which holds
+/// which in the chart follows the axis the sphere is placed on.
+///
 /// # Errors
 ///
 /// [`OuternessRefusal`] — every ambiguity D7 forbids guessing through.
@@ -432,12 +450,29 @@ pub(crate) fn infer_outer(
         if winding != (0, 0) {
             return Err(OuternessRefusal::SeamDependent);
         }
-        floor = floor.min(metric_floor(surface, &poly));
+        floor = min_bound(floor, metric_floor(surface, &poly));
         let area = signed_area(&poly);
         charted.push((poly, area));
     }
     if !(floor.is_finite() && floor > 0.0) {
         return Err(OuternessRefusal::NotOnChart);
+    }
+
+    // The bounds that could hold the rest by how they turn. A sphere's own
+    // may bound the region outside them all, turning alike.
+    let sphere = matches!(surface, Surface::Sphere { .. });
+    let opposed = |a: f64, b: f64| (a > 0.0 && b < 0.0) || (a < 0.0 && b > 0.0);
+    let holders: Vec<usize> = (0..charted.len())
+        .filter(|&i| {
+            sphere || (0..charted.len()).all(|j| i == j || opposed(charted[i].1, charted[j].1))
+        })
+        .collect();
+    if holders.is_empty() {
+        let alike = charted.windows(2).all(|w| !opposed(w[0].1, w[1].1));
+        return Err(match surface {
+            Surface::Torus { .. } if alike => OuternessRefusal::RoundTheTorus,
+            _ => OuternessRefusal::OrientationContradicts,
+        });
     }
 
     // Whether some containment is read nearer a boundary than it was
@@ -452,7 +487,8 @@ pub(crate) fn infer_outer(
         }
     };
     let mut outer = None;
-    for (i, (candidate, area)) in charted.iter().enumerate() {
+    for i in holders {
+        let (candidate, area) = &charted[i];
         let mut contains_all = true;
         for (j, (other, other_area)) in charted.iter().enumerate() {
             if i == j {
@@ -467,7 +503,7 @@ pub(crate) fn infer_outer(
             let gap = probes
                 .iter()
                 .map(|&p| boundary_distance(candidate, p))
-                .fold(f64::INFINITY, f64::min)
+                .fold(f64::INFINITY, min_bound)
                 * floor;
             match file.read(Reading::RingContainment, gap) {
                 Read::Apart => {}
@@ -480,10 +516,7 @@ pub(crate) fn infer_outer(
                 break;
             }
             // The independent orientation signal: a hole reverses.
-            if *area == 0.0
-                || *other_area == 0.0
-                || area.is_sign_positive() == other_area.is_sign_positive()
-            {
+            if !opposed(*area, *other_area) {
                 return Err(against(OuternessRefusal::OrientationContradicts, near));
             }
         }
@@ -495,6 +528,23 @@ pub(crate) fn infer_outer(
         }
     }
     outer.ok_or(against(OuternessRefusal::NoUniqueOuter, near))
+}
+
+/// Whether the only bound `ring` of a torus face of `same_sense` `sense`
+/// turns as a hole in it does, so that the face is what lies outside the
+/// ring ([`OuternessRefusal::RoundTheTorus`]). A ring that winds, or whose
+/// chart image does not read, is not said to.
+pub(crate) fn outside_the_ring(
+    surface: &Surface<f64>,
+    sense: bool,
+    ring: &[Point3<f64>],
+    file: FileBand,
+) -> bool {
+    matches!(surface, Surface::Torus { .. })
+        && image(surface, ring, file.band()).is_ok_and(|Image { poly, winding }| {
+            let area = signed_area(&poly);
+            winding == (0, 0) && if sense { area < 0.0 } else { area > 0.0 }
+        })
 }
 
 /// The copies of the chart point `p`, whole periods apart, that lie
@@ -566,7 +616,11 @@ fn contains(poly: &[Point2<f64>], p: Point2<f64>) -> bool {
 /// Whether `p` stands within half the length of a side of `poly` from that
 /// side, in the surface's metric at `p`: where the boundary the side stands
 /// for may pass on `p`'s other side. A boundary arc no longer than √2 times
-/// its side stays within that of it.
+/// its side stays within that of it. That an arc between two samples is no
+/// longer is assumed and not read: sixteen to an edge, a conic's is, and a
+/// spline that doubles back between two is not. Where it fails, a refusal
+/// here reads as decided that is not, and what it would let pass the
+/// at-rest gate reads whole.
 fn beside_a_side(surface: &Surface<f64>, poly: &[Point2<f64>], p: Point2<f64>) -> bool {
     let jet = surface.jet(p.x, p.y);
     let metres = |q: Point2<f64>| Point2::new(q.x * jet.du.norm(), q.y * jet.dv.norm());
@@ -592,7 +646,7 @@ fn boundary_distance(poly: &[Point2<f64>], p: Point2<f64>) -> f64 {
         } else {
             (p - a).norm()
         };
-        best = best.min(gap);
+        best = min_bound(best, gap);
     }
     best
 }
@@ -807,7 +861,12 @@ mod tests {
             .iter()
             .map(|&(x, y)| Point3::new(x, y, 0.0))
             .collect();
-        let b: Vec<Point3<f64>> = a.iter().map(|p| Point3::new(p.x + 5.0, p.y, 0.0)).collect();
+        // The other way round: two that turn alike contradict, wherever they lie.
+        let b: Vec<Point3<f64>> = a
+            .iter()
+            .rev()
+            .map(|p| Point3::new(p.x + 5.0, p.y, 0.0))
+            .collect();
         assert_eq!(
             infer_outer(
                 &plane(),
@@ -974,7 +1033,8 @@ mod review_outerness {
         );
         // 5. NoUniqueOuter: disjoint rings.
         let a = ring_on_cyl(0.0, 0.5, 0.0, 0.5, 8);
-        let b = ring_on_cyl(1.0, 1.5, 0.0, 0.5, 8);
+        let mut b = ring_on_cyl(1.0, 1.5, 0.0, 0.5, 8);
+        b.reverse();
         assert_eq!(
             infer_outer(
                 &cyl(),

@@ -27,6 +27,16 @@ is a face a sound file may state, and each refuses typed. No file of the
   read.
 - **A torus band between two circles of the tube**, stated without its seam.
   The re-mint reads rims about the torus's axis only.
+- **A torus bounded by rings alone**, its seams left out: the face goes round
+  it both ways, and takes two seams that clear every ring
+  (`OuternessRefusal::RoundTheTorus`).
+- **A sphere bounded by rings alone, on some axes.** Any bound may be the
+  outer one there, and the import takes the one that holds the rest in the
+  chart, or else the one stated, or else the first. The wrap edges run to
+  that one, so whether they clear the others follows the choice: of 20 tilted
+  axes for a pocketed zone, 4 refuse with one bound stated outer and 1 with
+  any other or none. Trying each bound in turn would leave no refusal to the
+  choice.
 - **A face with more than one bound on a spline surface** that recognition
   makes no analytic kind: which bound is outer is not read on a spline's
   chart.
