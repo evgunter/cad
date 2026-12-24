@@ -885,7 +885,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         for &u in &boxes[0] {
             for &v in &boxes[1] {
                 for cell in cells {
-                    if let Some(part) = cell.rect.overlap(Rect { u, v }) {
+                    if let Some(part) = cell.rect.shared(Rect { u, v }) {
                         let cut = cell.restricted(part);
                         points.extend(cut.points().map(|p| p + cut.centre));
                     }

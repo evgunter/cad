@@ -144,9 +144,15 @@ impl Rect {
 
     /// The overlap with `other`, where it has area.
     fn overlap(self, other: Self) -> Option<Self> {
+        self.shared(other)
+            .filter(|s| s.u.0 < s.u.1 && s.v.0 < s.v.1)
+    }
+
+    /// What it shares with `other`, a stretch of a side or a corner too.
+    fn shared(self, other: Self) -> Option<Self> {
         let u = (self.u.0.max(other.u.0), self.u.1.min(other.u.1));
         let v = (self.v.0.max(other.v.0), self.v.1.min(other.v.1));
-        (u.0 < u.1 && v.0 < v.1).then_some(Self { u, v })
+        (u.0 <= u.1 && v.0 <= v.1).then_some(Self { u, v })
     }
 
     fn shifted(self, du: f64, dv: f64) -> Self {
@@ -241,7 +247,7 @@ impl<T: Decide<Value = T>> Patch<T> {
 
     /// The cell split at `cut` of its `u` range (`along_u`) or its `v`
     /// range, by de Casteljau on each row: a halving's `½`, or a ratio
-    /// of the cell's own differences in `(0, 1)` ([`Patch::restricted`]),
+    /// of the cell's own differences in `[0, 1]` ([`Patch::restricted`]),
     /// so every step is a convex blend.
     pub(crate) fn split(&self, along_u: bool, cut: Cut) -> (Self, Self) {
         let (n, m) = if along_u {
@@ -350,13 +356,18 @@ impl<T: Decide<Value = T>> Patch<T> {
 /// **The cut of `(r0, r1)` at `w`, or the first past it toward an end**
 /// whose place, as [`Patch::split`] computes it, does not round to the
 /// near side of `w`. `None` where that is the end itself: nothing to cut.
+/// A `w` at the other end cuts there, and leaves that side of the cell.
 /// The ratio steps by the least that moves the place, doubling, so it is
 /// there in a few.
 fn cut_past((r0, r1): (f64, f64), w: f64, toward: Past) -> Option<Cut> {
     let width = r1 - r0;
     let mut s = (w - r0) / width;
     let mut step = ((w.next_up() - w) / width).max(s.next_up() - s);
-    while s > 0.0 && s < 1.0 {
+    let cuts = |s: f64| match toward {
+        Past::Low => s > 0.0 && s <= 1.0,
+        Past::High => (0.0..1.0).contains(&s),
+    };
+    while cuts(s) {
         let place = place_of((r0, r1), s);
         match toward {
             Past::Low if place > w => s -= step,
