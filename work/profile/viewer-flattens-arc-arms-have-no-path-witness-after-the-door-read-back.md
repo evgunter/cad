@@ -2,8 +2,9 @@
 id: viewer-flattens-arc-arms-have-no-path-witness-after-the-door-read-back
 kind: issue
 title: viewer: sketch::flatten's arc-frame refusals (a centre or far side that is not a point) are no longer reachable from a path, since the path door refuses those arcs first at f64; their rows now pin the door's refusal
-status: open
+status: closed
 opened: 2026-10-20
+closed: 2026-12-24
 priority: P3
 cost: C
 ---
@@ -36,3 +37,7 @@ door makes them defensive.
 Moved from `work/issues/` to `work/profiletail/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
 
 Moved from PROFILETAIL to PROFILE on 2026-11-20, by `git mv`, when PROFILETAIL merged into PROFILE: PROFILETAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-flatteners-drawable-centre-check-has-no-witness`
+
+The same unwitnessed check in `sketch::flatten`. This row adds one more arm, carried there.

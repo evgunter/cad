@@ -2,8 +2,9 @@
 id: a-circle-between-two-cornered-sections-takes-cuts-from-both
 kind: issue
 title: A loft refuses a whole circle between two cornered sections; relaying both neighbours' facing points onto it needs a coincidence decision under the band
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -60,3 +61,7 @@ sections on both sides refuses. A circle at either end of the stack,
 or a run of circles with cornered sections on one side only, takes
 its facing points from that one neighbour and builds. Widening is
 additive: no body that builds today moves.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The design this row extends was rejected. The one Ev approved (PR 9154, 2026-12-22; `crates/sweep/README.md`, "A loft's correspondence is written on the loft") cuts a circle at no neighbour's facing points: the loft states its match, and a `struts` match runs through every section. No cut is relayed, so there is no coincidence of relayed cuts to decide. Whether two sides are parallel under the band is `wrap`'s, in `a-wrapped-loft-needs-walls-whose-rim-is-one-point`.

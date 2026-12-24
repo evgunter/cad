@@ -5,7 +5,8 @@ title: The loft door builds bodies with a mixed dihedral along a ruled seam, whi
 status: open
 opened: 2026-12-14
 priority: P1
-cost: M
+cost: H
+design: true
 ---
 
 
@@ -68,3 +69,57 @@ is built:
 
 Either way the carvetail keeps its fixture-facts route, because it is a
 deliberately folded construction.
+
+## Merged from `a-loft-whose-wall-seam-turns-from-convex-to-concave-refuses`
+
+The same refusal, met by a person twice.
+
+- **Three sections** (PR 9820's lane): a circle of radius 1 in 6 arcs, a regular hexagon of circumradius 1, and a square of side 2 drawn with 2 added points, all started at -3π/4. The counts agree, the skin builds, and the body is refused at rest with `MixedStations::Sign { convex: 7, concave: 6 }`, four times. To reproduce, set the hexagon's radius to 1.0 in `three_sections_of_different_counts_come_to_one` (`crates/editor-core/tests/a_loft_refusal_asks_for_what_the_loop_can_take.rs`), whose 0.7 avoids it. A probe over radii 0.7 to 2.0, four start angles and four orders built all 16 at 0.7, and at every other radius some order was refused (perhaps not all by this arm).
+- **Two sections, by following the loft's own advice** (drive, 2026-12-23, main `0561d22df`): a 40 × 30 mm rectangle and a circle of radius 8 mm, 10 mm apart, the circle written as a split circle of 4 arcs. At phase 0 it is refused; at -135° it builds. The advice could give the phase that meets the other section's first corner.
+
+The message names no edge, no phase and no twist, and "clearly creased or clearly smooth" is nothing a person can aim for by moving a section. A circle to a hexagon to a square is an ordinary duct, which weighs against the remedy that only refuses.
+
+Not checked, in either case: that the refused edge is the seam between two neighbouring walls. The refusal does not say which edge it is, and the seam is an inference. The two-section case prints the sentence four times too, at samples 5 and 6, 6 and 7, 5 and 6, 6 and 7. Its drive script:
+
+```
+window 1280 800
+settle
+click "Add"
+click "New profile"
+settle
+click "m"
+click "mm"
+click "Add rectangle loop"
+settle
+click "width = "
+type "40"
+key Enter
+click "height = "
+type "30"
+key Enter
+settle
+click "Add"
+click "New profile"
+settle
+click "Add circle loop"
+settle
+click "Add"
+click "Loft tool…"
+settle
+clickat 325 416
+settle
+clickat 422 456
+settle
+click "Commit loft"
+settle
+clickat 300 142
+settle
+click "circle"
+click "split circle"
+settle
+click "radius = "
+type "8"
+key Enter
+settle
+dump
+```

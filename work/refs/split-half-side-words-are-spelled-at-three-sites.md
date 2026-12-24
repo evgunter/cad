@@ -2,7 +2,8 @@
 id: split-half-side-words-are-spelled-at-three-sites
 kind: issue
 title: SplitHalf/PlaneSide side words are spelled at three sites (topo, editor-core eval, viewer tree)
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-10-02
 priority: P4
 cost: E
@@ -28,3 +29,9 @@ WIRE's priority-seam cut moved this row, keeping its id and body: WIRE keeps its
 Signed (WIRE orchestrator).
 
 Moved from WIRETAIL to REFS on 2026-11-20, by `git mv`, when WIRETAIL merged into REFS: WIRETAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one REFS carries.
+
+## Closed
+
+editor-core's `SplitHalf::name` is the home, and the viewer's copy is
+gone. topo's `PlaneSide::word` stays: it has a third side, `On`, and
+topo does not see editor-core.

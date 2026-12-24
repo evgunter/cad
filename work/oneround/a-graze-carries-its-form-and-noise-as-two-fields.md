@@ -2,8 +2,9 @@
 id: a-graze-carries-its-form-and-noise-as-two-fields
 kind: issue
 title: curve_face::pose's Graze carries its form and noise as two fields, its magnitude spelled by hand
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -35,3 +36,7 @@ gate's six reasons is true of an exact read: it charges nothing, so it is
 not `re-pose`, and it is not an oracle. So the change reaches the gate's
 reason set, either a reason for "read exact under the admission rule" or
 an uncounted door for it, and that is beyond the one file.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`curve_face::pose::Graze` holds `form: Rounded<T>` and its reader takes `g.form.magnitude()`. The row it asked for is `an_extremes_graze_reads_its_arc_past_its_bound`.

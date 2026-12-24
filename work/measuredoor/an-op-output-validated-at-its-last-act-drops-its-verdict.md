@@ -2,8 +2,9 @@
 id: an-op-output-validated-at-its-last-act-drops-its-verdict
 kind: issue
 title: topo::shell and the STEP reader validate the body they hand out, then hand it out as a plain Body, so every reader pays the gate again
-status: open
+status: closed
 opened: 2026-10-23
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -77,3 +78,7 @@ non-certifying scalar keeps its nominal verdict. `StepImport::Solid.body`
 becomes `AtRestBody<f64>` the same way. Readers that mutate the output
 take `into_body()`. The editor's value can then hold the verdict, which
 the WIRE row above covers.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Both ops now hand out the finished type. `topo::Shelled.body` is `T::Finished` (`crates/topo/src/shell.rs`), and `StepImport::Solid.body` is `topo::AtRestBody<f64>` (`crates/step-import/src/lib.rs`), so no reader pays the gate again.

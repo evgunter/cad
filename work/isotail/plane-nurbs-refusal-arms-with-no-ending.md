@@ -2,8 +2,9 @@
 id: plane-nurbs-refusal-arms-with-no-ending
 kind: issue
 title: geom-brep: PlaneNurbsRefusal's FootPointInconclusive and Unsupported end in no recourse, and its SSI mapping folds every other SsiError arm into Unsupported
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -48,3 +49,7 @@ where the lane has no arm of its own.
 ## Evidence, 2026-10-20 (ENCL, `encl/one-culprit-chooser`)
 
 `PlaneNurbsRefusal::PcurveFit`'s `Display` ends in `KERNEL_OR_FILE_DEFECT_ENDING` (`crates/geom-brep/src/edge_nurbs.rs`, `impl Display for PlaneNurbsRefusal`) at every door, a build included. The one culprit chooser `geom_brep::recourse::culprit` names the kernel alone at a build: the interpolation is the kernel's own, over parameters the schedule fixes. When this arm gets a decision, its ending should read the chooser at the door (`Provenance::Derived`), not a constant in `Display`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`PlaneNurbsRefusal::decided` (`crates/geom-brep/src/edge_nurbs.rs`) is an exhaustive match that gives every arm a decision, so `ending` is total: an unsettled foot ends as `FittedEnding::FootUnsettled`, and an unsupported pair ends as the SSI door does. `refusal` carries the tube arms through as themselves instead of folding them.

@@ -44,3 +44,7 @@ rotation (PR 5058, moved into geom-brep with stage (c) of
 `the-curve-pair-reader` (closed, PRs 5154, 5162 and 5227)). It decides one curve for every
 conic pair in one plane, circles included. `same_circle` is a second
 spelling of that question and can read the same reading.
+
+## Merged from `rim-identity-decides-centre-radius-and-axis-one-at-a-time` (2026-12-24, tracker clean-up)
+
+`same_circle` is mirrored by the test helper `rim_identity` in the same file, which moves with it. The other shape a fix could take is one margin carrying both terms, as `decide_across` (`crates/geom-brep/src/intersect.rs`) and `carrier_cyl_reach` (`crates/topo/src/boolean/carrier_eq.rs`) do.

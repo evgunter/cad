@@ -4,7 +4,7 @@ kind: issue
 title: rule_a_off's decision costs five times main's in lowest terms, and the root substitution is not why
 status: open
 opened: 2026-12-11
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -31,3 +31,5 @@ Its cost lies elsewhere and is not measured.
 Done when the cause is named, and the test is either back under the
 per-test bar or stays in the slow set with that cause given as the
 reason.
+
+**2026-12-24 (tracker clean-up):** P4: the cost of one slow-set test row, which is suite cost by the README's bands.

@@ -2,8 +2,9 @@
 id: the-python-job-is-not-seeded-by-the-facade-files-its-census-reads
 kind: issue
 title: The python job is not seeded by an edit to the pncad facade files the binding census reads as text, and ci-filter's comment says the suite runs on every code-tier run
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 ---
 
 
@@ -36,3 +37,7 @@ What it wants: seed the python job from the files the suite reads as
 text, the reader-shaped rule ci-filter already holds for markdown
 (`_markdown_python_readers`). Then make the comment say what the job
 does. (BOXFINISH parted-at lane)
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-pncad-surface-change-skips-the-python-census`
+
+The same work: one lane would do both in one change. Its text is carried there.

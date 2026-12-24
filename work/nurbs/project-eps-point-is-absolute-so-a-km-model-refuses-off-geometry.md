@@ -2,8 +2,9 @@
 id: project-eps-point-is-absolute-so-a-km-model-refuses-off-geometry
 kind: issue
 title: PROJECT_EPS_POINT = 1e-13 m is absolute and below ulp(2048), so NurbsSurface::project refuses inconclusive on a km-scale model for a reason that is not geometric
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -94,3 +95,7 @@ and the frontier row
 (`plane_nurbs_readings::the_plane_reads_the_kilometre_poses_through_its_foots_own_stop`,
 1000 to 4000 m) pass, and the sphere-and-strip seed a micron off the
 strip reads a branch at 300 and 1000 m. Left open for its program.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`PROJECT_EPS_POINT` is gone from the tree. `crates/geom/src/projection_policy.rs` holds no absolute tolerance: the foot search stops on its own progress and the residual is read at the caller's band (`geom_brep::stopped_foot`, PR 9446). The section above records the km rows passing; what it left open went to the programs it names.

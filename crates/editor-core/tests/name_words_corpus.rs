@@ -449,7 +449,7 @@ fn refusals(
     let band = || geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(3e-11),
         band: geom_core::Band::new(1e-12, 1e-9).expect("zero < escalate"),
-        predicate: Some(geom_brep::PlaneEqRead::Offset.key()),
+        predicate: Some(geom_brep::PlaneEqRead::Offset.erased()),
         terminal_sliver: false,
     };
     let hit = |name: &StableName| PickHit {

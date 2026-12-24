@@ -2,8 +2,9 @@
 id: the-containment-move-leaves-two-names-in-boolean
 kind: issue
 title: After the containment component left boolean/ for the crate root, boolean still hosts a structural reading the component reads (edge_join::is_conventional_vertex) and a namesake of one of its items (records::landings beside region::landings)
-status: open
+status: closed
 opened: 2026-11-10
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -46,3 +47,7 @@ boolean engine (`pub(in crate::boolean)`): its callers are `records.rs`
 and `ops.rs` alone. `engine-leaves` no longer reads it as a namesake of
 `region::landings`, and the `ambiguous landings` line is gone from the
 counts file. `is_conventional_vertex` remains.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes`
+
+One of its two names is left, and it is one more reading of a body on the survivor's list.

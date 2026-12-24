@@ -5,8 +5,8 @@ title: The E12 symbolic tier is 95% of the M10-3 interval drive: 20.8x measured,
 status: open
 opened: 2026-09-11
 parent: SYM-1
-priority: P1
-cost: H
+priority: P3
+cost: M
 ---
 
 
@@ -788,3 +788,5 @@ Signed: (BOXFINISH orchestrator)
   `editor-core`'s `tests/m10_8_harness.rs` `rules_off`), which decides
   every decision numerically; a re-measurement of this row's table is
   taken there.
+
+**2026-12-24 (tracker clean-up):** All three asks are done (the profile, the freeze counters, and the changes: SYM-4's storage, SYM-7's drive memo). What is owed is one thing: `sym.rs`'s `# Cost` section says this row owes the re-take of its counts, which include a walk of every definite margin that no build pays any more, and which predate lowest terms. Re-take them at `rules_off` against shipped, on the slab and the plate, then close. P3 and M, from P1 and H: a measurement of a cost that has already been cut, with the open cost questions in their own rows.

@@ -268,6 +268,15 @@ class TestTheTypedRefusal(unittest.TestCase):
             param="nope",
         )
 
+    def test_a_variable_defined_by_a_formula(self):
+        self.doc.apply(DocEdit.declare_var(VarName("twice"), self.doc.parse_formula("2 * depth")))
+        error = self.refused(
+            lambda: admit_range(self.doc, RangeField.param(VarName("twice"))),
+            "param_is_defined",
+            param="twice",
+        )
+        self.assertIn("certify the variables that formula reads", str(error))
+
     def test_a_slot_the_node_does_not_carry(self):
         error = self.refused(
             lambda: certified_range(

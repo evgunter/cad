@@ -6,7 +6,7 @@ status: open
 opened: 2026-09-29
 priority: P3
 cost: M
-refs: [3387, validate-own-close-levers-follow-the-d4-recourse-ruling, chart-region-corrupt-spells-its-kernel-defect-ending-by-hand]
+refs: [3387, validate-own-close-levers-follow-the-d4-recourse-ruling, chart-refusal-prose-outgrows-the-viewer]
 ---
 
 **Where this comes from.** S-DUP's design fork on
@@ -52,7 +52,7 @@ Ev, not a guess.
 
 **Already filed, fold if they are still open:** the `own_close(…, "lower
 the tolerance")` arms (`work/encl/validate-own-close-levers-follow-the-d4-recourse-ruling.md`),
-`work/charttail/chart-region-corrupt-spells-its-kernel-defect-ending-by-hand.md`,
+`work/charttail/chart-refusal-prose-outgrows-the-viewer.md`,
 and `work/props/nappe-spanning-spells-its-kernel-defect-ending-by-hand.md`.
 
 **Fixed already, not members:** `ArcLoopUnsupported` (#3388) and

@@ -1,7 +1,7 @@
 ---
 id: main-red-eight-slow-rows-red-at-1e-6-on-main-c9cc651d9c
 kind: issue
-title: main red: nine slow-set rows red at eps 1e-6 on main c9cc651d9c, four of them fuzz fixtures whose witness the 1e-6 band cannot decide
+title: Two geom-brep slow rows are red at 1e-6: the loop order near a node, and the arc dipping past the rim
 status: open
 opened: 2026-12-03
 priority: P2
@@ -50,8 +50,8 @@ One more, red on that main at the default ε too:
   (`tests/pi_seam_and_kiss_through_the_boolean.rs:892`): "k = 0.9, order
   0: refuses". Its `±0.9` arm is the one
   `work/germ/boolean-in-span-readings-of-grazing-roots-are-levered-by-arc-length.md`
-  pins (now escalating on `curve_pair_span_end_chord`); that row names
-  the pin, not this red.
+  pins (then escalating on `curve_pair_span_end_chord`); that row named
+  the pin, not this red, and is closed as moot.
 
 Also red on that main, each with an open row already: `topo`
 `boolean::section_cert::square_search::the_square_wall_arm_agrees_with_the_traced_section`
@@ -69,3 +69,5 @@ the chord escalation to a build. The row now pins that build and is green
 at the default ε, 1e-6 and 1e-12
 (`work/green/main-red-two-pi-seam-slow-rows-at-the-default-eps.md`).
 The other eight rows here are untouched.
+
+2026-12-24 (tracker clean-up): two rows are left, `one_loop_keeps_its_order_near_the_node` and `an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2`; neither was re-run here. The four fuzz draws are carried to `main-red-the-near-locus-patch-fuzz-draws-a-fixture-torus-whose-ring-is-negative`. The far origin and the Morse count are pinned (PR 9523) on ORBIT's rows, and the `sweep` row is green.

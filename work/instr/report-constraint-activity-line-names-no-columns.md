@@ -2,8 +2,9 @@
 id: report-constraint-activity-line-names-no-columns
 kind: issue
 title: tess-lint's constraint-activity line prints four indicator columns under prose names
-status: open
+status: closed
 opened: 2026-09-08
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -55,3 +56,7 @@ walk opened the successor (`docs/METER-EXIT-WALK.md` §4, ratified by Ev on
 the claim. This row is one of the twenty on INSTR's opening slate.
 
 - 2026-12-23 — moved from BUDGET to INSTR by `git mv` when BUDGET merged into INSTR (`docs/doc-ledger/budget-merges-into-instr.md`), id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `gate-findings-name-no-columns-and-recoverable-has-two-aggregations`
+
+The same fault in the neighbouring line of the same file.

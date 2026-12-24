@@ -1,11 +1,12 @@
 ---
 id: hit-test-unnamed-entity-ends-in-a-kernel-bug-tag
 kind: issue
-title: "resolve/hit.rs: HitTestError::UnnamedEntity ends in 'this is a kernel bug', not the shared kernel-defect ending"
-status: open
+title: resolve/hit.rs: HitTestError::UnnamedEntity ends in 'this is a kernel bug', not the shared kernel-defect ending
+status: closed
 opened: 2026-10-17
 priority: P4
 cost: E
+closed: 2026-12-24
 ---
 
 Found by the `wire-endings` lane's sweep for refusals that end in a
@@ -46,3 +47,7 @@ its two tests moved to `#[should_panic]`. If it does not, the refusal
 names its lever. Either way it does not take the constant.
 `part-and-refactor-kernel-defect-endings-split-by-class`, on this
 slate, carries the document model's sites that already append it.
+
+## Closed (2026-12-24, tracker clean-up): merged into `part-and-refactor-kernel-defect-endings-split-by-class`
+
+One lane does both in one change, and `part-and-refactor-kernel-defect-endings-split-by-class` now carries what is left of this row.

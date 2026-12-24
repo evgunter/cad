@@ -2,8 +2,9 @@
 id: topo-tests-self-declared-fixture-copies-census
 kind: issue
 title: A prose census of self-declared fixture copies in crates/topo/tests
-status: open
+status: closed
 opened: 2026-09-16
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -50,3 +51,7 @@ duplication, then route what is left.
 construction shares neither a name nor a builder with what it copied.
 Prose is the only channel that catches it, and nothing in this tree
 sweeps prose.
+
+## Closed (2026-12-24, tracker clean-up): merged into `topo-tests-straddle-seat-hand-copies`
+
+`topo-tests-straddle-seat-hand-copies` carries this row's sites and its fix.

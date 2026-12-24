@@ -2,8 +2,9 @@
 id: ssi-a-near-side-locus-could-take-the-walls-own-iso-curve
 kind: issue
 title: A locus the boundary pass certified within Kε of a side could take the wall's own boundary iso-curve as its carrier, instead of a fitted curve the certificate refuses on rational walls
-status: open
+status: closed
 opened: 2026-10-03
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -72,3 +73,7 @@ the candidate covers only that stretch.
   between-samples bound does not refine with ε, the refusal at 1e-9.
 - `plane-nurbs-ssi-does-not-certify-a-curved-dome`: the same certificate
   limit on curved walls mid-wall.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The 2026-10-04 re-measurement above found every wall in the table certifying at every epsilon, so no refusal is left for this to fix. What remained was a cost idea that nothing measured.

@@ -4,6 +4,8 @@ kind: issue
 title: The census's edge-face pair leaves the attempts it makes under each sign of an undecided residual on the node's record, at plain Interval
 status: open
 opened: 2026-12-13
+priority: P2
+cost: M
 ---
 
 
@@ -20,3 +22,5 @@ Found by BOXFINISH's gather-taker-census lane (`boxfinish/gather-taker-census`),
 **Why no drive sees it today.** A drive's leaves run at `Sym<Interval>`, which decides the residual. A plain-`Interval` drive, or a residual the symbolic tier cannot decide, would part there.
 
 **Owed.** The reader records its answer once (the sign it settled on, or the reading under every sign agreeing), and the attempts stay off the record. A row: the document above at plain `Interval` holding the witness's census entries.
+
+- 2026-12-24 — P2, cost M, where it had no band: it breaks a rule of `docs/ERROR-DESIGN.md` (E6) on the record that error propagation reads. No drive meets it today.

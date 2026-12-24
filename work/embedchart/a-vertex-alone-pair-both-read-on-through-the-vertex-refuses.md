@@ -51,3 +51,13 @@ under the graph separator built over that conic at the vertex
 ## 2026-12-23: two plane faces are parted in pieces
 
 Two plane faces each running on through the vertex are parted where they leave it along no common ray, each in two pieces (`cut_apart`). Refused still: a pair with a common ray, and a cylinder's face read on through the vertex.
+
+## Merged from `exits-behind-the-lens-once-its-pencil-reads-it` (2026-12-24)
+
+That row's cause B is a measured instance of this one:
+`bisector_nodes::an_arc_beside_a_far_node_refuses_as_itself`, `f64`, one
+`Departure` at vertex `26v1`. `3v1` is B's wall (a rod about `y`) and
+`15v3` is A's cap at `z = 0`; the cap's rim touches B's ruling `x = 1` at
+`26v1`, which is all that the two faces share. Both are stuck there, so
+`stuck_together` refuses at once, at depth 12. It needs a reading that
+parts the two runs off the vertex.

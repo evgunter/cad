@@ -1,7 +1,7 @@
 ---
 id: an-undecided-reading-at-rest-ends-as-a-defect
 kind: issue
-title: An undecided chart reading at rest ends in the defect ending (ChartWinding, ImageIdentity, Sector), against DESIGN's at-rest sentence
+title: The ChartWinding, ImageIdentity and Sector checks end in the defect ending whatever they read: undecided at rest, and at a build over a carrier the caller may supply
 status: open
 opened: 2026-10-27
 priority: P2
@@ -29,3 +29,19 @@ For an exact check of a stored copy, what does an undecided reading at rest end 
 - the decision's lever, as DESIGN's sentence reads;
 - the last resort;
 - or the defect ending stands, because the kernel wrote the copy exactly and an undecided re-read of its own exact write is the kernel's. In that case DESIGN's sentence needs its exception stated.
+
+## Merged from `pcurve-winding-incidence-and-sector-refusals-end-as-a-kernel-defect`
+
+The same arm of `PcurveCheck::routing`, read at a build. These checks read
+a carrier that the caller may have supplied, and nothing excludes it, so
+"this is a kernel defect" may be false there
+(`work/encl/a-typed-kernel-defect-ending-may-launder-a-bug-d2-forbids.md`
+is the census).
+
+One refusal is plainly in question. `PlacementTurnsExceeded` is raised
+where an edge's span sits more than 2³¹ whole turns from its chart's
+window, a carrier parameterized far from zero. It decides `ChartWinding`,
+so it ends as a defect, although restating the parameter repairs it. Decide
+whether it takes the carrier-domain lever (`Lever::CarrierDomain` in
+`PcurveCertifyError::decided`), and say why the arm's other refusals stay
+a defect.

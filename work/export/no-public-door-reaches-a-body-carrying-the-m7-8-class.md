@@ -83,3 +83,5 @@ ahead of the general lane in `topo::pcurves`' NURBS derivation. A Python
 row on such a body would pin the same split.
 
 - 2026-11-02 — moved from REIMPORT to EXPORT by `git mv` when REIMPORT merged into EXPORT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and REIMPORT had fallen far under it).
+
+2026-12-24, tracker clean-up: the 2026-10-01 evidence no longer holds. The import now states that cube's four rims as the wall's isos, none as an `Intersection` (`crates/step-import/tests/placed_m7_8_instance.rs`, `Rims { isos: 4, sections: 0 }`), so it is again no witness of the class.

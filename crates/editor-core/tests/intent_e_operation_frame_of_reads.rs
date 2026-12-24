@@ -999,7 +999,7 @@ fn a_mirror_past_the_box_refuses_at_the_mirror() {
 /// The `⊔`'s own ask is not this row's lever: a gather asks of each
 /// image read into its computing frame (`Framed::read_in`), a frame
 /// artefact that refuses two copies at +900 m and −900 m, a valid
-/// document (`work/onehome/a-gathers-box-ask-reads-each-image-in-its-computing-frame.md`).
+/// document (`work/onehome/an-operation-over-far-apart-copies-has-no-conditioned-computing-frame.md`).
 ///
 /// *Breaks if* the placement asks relative to an operand's frame, or no
 /// placement asks (then no node refuses, as on main before the door).

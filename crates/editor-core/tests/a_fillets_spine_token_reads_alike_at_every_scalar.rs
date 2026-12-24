@@ -220,13 +220,13 @@ fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair_row() {
             };
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::EnvelopeRead::MapResidual.key()),
+                Some(geom_brep::EnvelopeRead::MapResidual.erased()),
                 "{cause:?}"
             );
             assert!(
                 e.escalations
                     .iter()
-                    .any(|x| x.predicate() == geom_brep::EnvelopeRead::MapResidual.key()),
+                    .any(|x| x.predicate() == geom_brep::EnvelopeRead::MapResidual.erased()),
                 "and it is logged"
             );
         }

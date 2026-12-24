@@ -2,8 +2,9 @@
 id: a-closed-foots-zero-reach-enters-its-gap-as-an-unknown
 kind: unit
 title: A closed foot's reach of zero enters its gap as an unknown number, so over a box a point on its line or circle is undecided
-status: dispatched
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
 priority: P1
 cost: M
 branch: boxfinish/an-on-carrier-gap-over-a-box
@@ -56,6 +57,14 @@ reading (PR 9853) on too; without it they are refused as `Parted`. Ordinals 1 an
 ## Two PRs
 
 1. A closed foot's gap is read alone (`Foot::gap_reading`).
-2. A bound is read over a box at its number (`Allowance::apply`): every
+2. A foot with no other candidate has no reach, by type (`None`, never a
+   zero), and each reader reads it alone. A bound is read over a box at its number (`Allowance::apply`): every
    margin that carries one, `section_site_foot_along` and `clear_of`
    among them. The row closes with it.
+
+## Closed
+
+A closed foot has no reach, which is not a reach of zero: its gap is read
+alone and proved zero where the symbols say so. A margin that does carry
+a bound is read over a box at its number. Both rows this unit names read
+zero; the die's pip subtracts over a box on its slide.

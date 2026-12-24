@@ -2281,8 +2281,9 @@ fn a_horn_whose_arcs_curve_alike_within_the_band_refuses_typed() {
 /// The cusp prism with its outer circle leaning `1e-2` toward the inner
 /// one: it leaves the kiss inside the inner circle and crosses it again
 /// `4e-2` on, `1e-4` deep, so each cap's boundary crosses itself and the
-/// two walls run through each other. Its finish refuses at every ε; the
-/// same prism with no lean finishes.
+/// two walls run through each other. Tier 3 refuses it at every ε, each
+/// cap's boundary crossing itself, before the embedding question reads the
+/// walls; the same prism with no lean finishes.
 ///
 /// A control on the body, not the guard of the horn's reading: this lean is
 /// decided at first order, so tier 3 keeps no tie and the prism refuses
@@ -2302,9 +2303,11 @@ fn a_horn_whose_arcs_cross_again_beside_its_vertex_refuses() {
     assert_eq!(finish(0.0), Ok(()), "tangent at the kiss");
     let errs = finish(1e-2).expect_err("the caps' arcs cross again");
     assert!(
-        errs.iter()
-            .any(|e| matches!(e, ValidationError::EmbeddingUncertified { .. })),
-        "the embedding question refuses it: {errs:?}"
+        errs.len() == 2
+            && errs
+                .iter()
+                .all(|e| matches!(e, ValidationError::LoopCrossesItself { .. })),
+        "each cap's boundary crosses itself: {errs:?}"
     );
 }
 
@@ -2456,7 +2459,7 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
                     ..
                 },
                 ..
-            } if *read == geom_brep::WedgeRead::SecondOrder.key())),
+            } if *read == geom_brep::WedgeRead::SecondOrder.erased())),
         "{in_band:?}"
     );
 }
@@ -2655,7 +2658,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         matches!(
             rule(r2),
             MustCarryVerdict::InBand(e) if e.rung() == MustCarryRung::Bend
-                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.key())
+                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.erased())
         ),
         "in band: the rule escalates second-order: {:?}",
         rule(r2)
@@ -2671,7 +2674,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
                         ..
                     },
                     ..
-                } if *read == geom_brep::WedgeRead::SecondOrder.key())),
+                } if *read == geom_brep::WedgeRead::SecondOrder.erased())),
         "in band: tier 3 escalates second-order: {tier3:?}"
     );
 }
@@ -3527,7 +3530,7 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
     let band = geom_core::Band::linear(tol).expect("a band");
     let probe = |shell, p: Point3<f64>| {
         let sel = SolidFaces::of_shell(&body, shell);
-        point_in_solid_faces(&body, &sel, p, band, tol).expect("the walk answers")
+        point_in_solid_faces(&sel, p, band, tol).expect("the walk answers")
     };
     let in_cavity = Point3::new(0.43, 0.41, 0.47);
     let in_wall = Point3::new(0.1, 0.13, 0.11);
@@ -3577,15 +3580,15 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
             .collect::<Vec<_>>()
     };
     assert!(
-        matches!(at(crate::side_reader::SideAtInfinityRead::Side.key())[..], [aim] if aim < 6)
-            && at(SolidPointRead::Read.key()) == [0],
+        matches!(at(crate::side_reader::SideAtInfinityRead::Side.erased())[..], [aim] if aim < 6)
+            && at(SolidPointRead::Read.erased()) == [0],
         "the far probe must be answered at infinity by an aimed ray, got {answered:?}"
     );
     assert_eq!(
         read.iter()
-            .filter(|&&p| p != SolidPointRead::OnPlane.key())
+            .filter(|&&p| p != SolidPointRead::OnPlane.erased())
             .collect::<Vec<_>>(),
-        [&SolidPointRead::Read.key()],
+        [&SolidPointRead::Read.erased()],
         "the log holds the point's side and nothing of a ray"
     );
     assert_eq!(validate_geometric(&body, tol), Ok(()));
@@ -3627,7 +3630,7 @@ fn check_10_reads_past_a_witness_where_two_shells_touch() {
         })
         .expect("the cube has vertices");
     assert_eq!(
-        point_in_solid_faces(&body, &sel, first, band, tol).expect("the walk answers"),
+        point_in_solid_faces(&sel, first, band, tol).expect("the walk answers"),
         SolidContainment::OnBoundary,
         "the premise: the first witness {first:?} touches the larger cavity"
     );

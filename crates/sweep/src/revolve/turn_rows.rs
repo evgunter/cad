@@ -30,7 +30,7 @@ enum Outcome {
     /// The angle or window is a full turn, or past one.
     FullRange,
     /// Escalated under a name, with the point margin.
-    Escalated(Option<&'static str>, Option<f64>),
+    Escalated(Option<geom_core::Predicate>, Option<f64>),
 }
 
 fn escalated(cause: Indeterminate) -> Outcome {

@@ -2,10 +2,11 @@
 id: the-canonical-composite-is-spelled-five-times
 kind: issue
 title: A surface's canonical form composed along a curve is spelled five times, each with its own polynomial kit
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P1
 cost: M
+branch: onecopy/one-composite
 ---
 
 

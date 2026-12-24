@@ -23,10 +23,15 @@
 //!   along; keyed by the germ's operand, its half-edge and the pair it
 //!   was read on, and held with the lane that read it ([`FootLane`]).
 //!
-//! A pair the value reads elsewhere in its pose (a closed form, or
-//! none) is held among neither its sections nor its refusals, and only
-//! its key is kept ([`SectionTable::read_elsewhere`]), so a reader can
-//! tell it from a pair no door read.
+//! A pair the value reads elsewhere in its pose is held as the value's
+//! own where its door lists the components on the value
+//! ([`geom_brep::ClosedDoor::on_the_value`]: a cone with a sphere or a
+//! torus on its axis, two cones of one aperture on parallel axes), its
+//! section or its refusal. Any other (two planes, two cones through one
+//! apex, a pair no reading classifies) is held among neither its
+//! sections nor its refusals, and only its key is kept
+//! ([`SectionTable::read_elsewhere`]), so a reader can tell it from a
+//! pair no door read.
 //!
 //! A pair the value classifies without a march is classified when the
 //! table is built; a spline wall against an implicit partner is held
@@ -196,8 +201,9 @@ pub(crate) struct SectionTable<T: crate::props::AtRestPolicy> {
     /// sweep-only door's empty one (`Default`).
     at_a_door: bool,
     /// The pairs the reader asked whose section the value reads
-    /// elsewhere ([`geom_brep::SectionRead::Elsewhere`]): held nowhere
-    /// above, and no desync ([`Self::read_elsewhere`]).
+    /// elsewhere ([`geom_brep::SectionRead::Elsewhere`]) and whose door
+    /// lists no components on the value: held nowhere above, and no
+    /// desync ([`Self::read_elsewhere`]).
     elsewhere: BTreeSet<PairKey>,
 }
 
@@ -247,9 +253,18 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
             Entry::Occupied(held) => Some(held.into_mut().read(lane)),
             Entry::Vacant(slot) => {
                 let read = match geom_brep::pair_section(sa, sb, region, lane, band) {
-                    Ok(geom_brep::SectionRead::Elsewhere(_)) => {
-                        self.table.elsewhere.insert(key);
-                        return None;
+                    // A door that lists the pair's components on the value
+                    // (a cone with a coaxial sphere or torus, two cones of
+                    // one aperture on parallel axes) is held as the value's
+                    // own: its pose read once, where the value decided it.
+                    Ok(geom_brep::SectionRead::Elsewhere(door)) => {
+                        match door.on_the_value(sa, sb, region, band) {
+                            Some(read) => read,
+                            None => {
+                                self.table.elsewhere.insert(key);
+                                return None;
+                            }
+                        }
                     }
                     Ok(geom_brep::SectionRead::Built(section)) => Ok(section),
                     Err(e) => Err(e),

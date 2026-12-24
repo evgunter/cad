@@ -321,7 +321,7 @@ fn check(session: &mut DocSession, at: &str, label: &str, op: SessionOp, bad: &m
     }
     assert!(session.perform(SessionOp::Undo).refusal.is_none());
     session.pump();
-    if !common::same_document(session.committed_doc(), &before) {
+    if !session.committed_doc().bit_eq(&before) {
         bad.push(format!("{at}: {label:?} one undo does not restore"));
     }
 }
@@ -616,7 +616,7 @@ fn a_worker_never_answers_for_another_document() {
                 let doc = session.committed_doc().clone();
                 let known = truth
                     .iter()
-                    .find(|(at, node, _)| *node == asked && common::same_document(at, &doc))
+                    .find(|(at, node, _)| *node == asked && at.bit_eq(&doc))
                     .map(|(.., act)| act.clone());
                 let want = known.unwrap_or_else(|| {
                     let mut fresh = common::inline_without_door(doc.clone(), tol);
@@ -723,10 +723,7 @@ fn one_press_brings(
         let again = act_on(session, node, None).expect("a body");
         assert!(!again.joins, "nothing is left to join: {again:?}");
         did(session, SessionOp::Undo);
-        assert!(
-            common::same_document(session.committed_doc(), &made),
-            "one undo"
-        );
+        assert!(session.committed_doc().bit_eq(&made), "one undo");
     }
 }
 
