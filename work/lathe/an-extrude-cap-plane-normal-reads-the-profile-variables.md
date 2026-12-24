@@ -8,8 +8,6 @@ priority: P2
 cost: M
 refs: [5587]
 closed: 2026-12-24
-branch: lathe/extrude-cap-is-the-frames-plane
-pr: 10334
 ---
 
 ## What
@@ -86,12 +84,5 @@ profile symbol in them.
 
 - 2026-11-15 — **Done in fact by BOXFINISH's `boxfinish/sweep-frames` (PR 6972).** `crates/sweep/src/swept.rs` `cap_plane` no longer calls `newell_plane`: a cap is its station's frame, the sketch plane's normal signed by the validated winding and the traversal, its `u_ref` the frame's first axis and its origin the frame's origin carried by the sweep, so no profile variable enters it at `Sym` and the `cap_plane_orientation` decision is gone. Evidence on that branch: `a_sweep_keeps_the_frame_it_is_handed::a_slab_over_a_depth_box_stores_exact_caps_and_walls` (the caps' normals exact over a depth box at `Sym<Interval>`), and the two rows this row names: `glue_on_zero_rows::a_flush_rest_glues_and_records_its_unproven_rows` now reads recourse `OneConstruction` where it read `Budget`, and `coincidence_door::a_filleted_box_records_one_unproven_turn_per_corner` holds. Left for whoever closes it.
 
-## Closed
-
-Closed with `an-extrudes-cap-carrier-is-minted-by-newell-not-by-its-frame`,
-on the evidence of the 2026-11-15 note above (PR 6972) and that row's
-`## Closed`. What this row owed, an extrude's two cap normals with no
-profile symbol in them at `Sym`, is pinned by
-`a_sweep_keeps_the_frame_it_is_handed::a_slab_over_a_width_box_stores_its_fixed_faces_exact_and_holds_the_moving_walls`
-(caps exact unit vectors over a box on a profile vertex) and, on a turned
-plane, by `a_turned_slabs_planes_keep_their_unit_relations_as_identities`.
+- 2026-12-24 — Closed on the evidence above, read again on main `eac34807b4`.
+- 2026-12-24 — Pinned on a turned sketch plane too, by `a_sweep_keeps_the_frame_it_is_handed::a_turned_slabs_planes_keep_their_unit_relations_as_identities` (PR 10334): the caps stay exact unit vectors over a ±1e-4 box on a profile corner, and every plane's unit relations discharge at 256 terms. The measurement is in `an-extrudes-cap-carrier-is-minted-by-newell-not-by-its-frame`.
