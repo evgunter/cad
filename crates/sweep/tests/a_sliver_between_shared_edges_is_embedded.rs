@@ -11,7 +11,8 @@
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 use topo::Body;
 use topo::clearance::{
-    Budgets, DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_DECISIONS, Embedding, EmbeddingReport,
+    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_DECISIONS, Embedding,
+    EmbeddingReport, EngineRefusal,
 };
 
 fn tol() -> Tol {
@@ -178,6 +179,11 @@ fn what_a_cut_a_hair_off_a_drums_wall_takes_off_is_embedded() {
 /// each end. Red without the reading past
 /// one arc: the pair is refused at the tip, at most places round the rim.
 ///
+/// **At ε 1e-12 the longest cut's turned body refuses at its tip**, and only
+/// there: a cut `1e-3` off the wall is an ellipse a thousand long, and once it
+/// is turned its height off the cut is enclosed to 1.5e-12 and no closer, so
+/// the arc is not known to lie on the cut within ε.
+///
 /// The whole body also asks the drum's flat end against the cut at the tip,
 /// a pair of planes this reading is not for. Each cut's arcs stop short of the
 /// drum's seams, which it is not read across
@@ -212,7 +218,8 @@ fn what_a_tilted_cut_leaves_of_a_drums_wall_is_signed_off_the_cut() {
                 .unwrap_or_else(|e| panic!("{what}, {pose}: tier 3 passes it: {e:?}"));
             let kind = |k| body.face_surface(k).unwrap().kind();
             let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
-            let mut asked = 0;
+            let too_long = tol().eps() == 1e-12 && psi == 1e-3 && pose == "turned";
+            let (mut asked, mut refused) = (0, 0);
             for &wall in faces
                 .iter()
                 .filter(|&&k| kind(k) == geom::SurfaceKind::Cylinder)
@@ -232,6 +239,18 @@ fn what_a_tilted_cut_leaves_of_a_drums_wall_is_signed_off_the_cut() {
                         },
                     );
                     asked += 1;
+                    if too_long
+                        && matches!(
+                            report.verdict,
+                            Embedding::Refused(EngineRefusal::Uncertified {
+                                arm: CertificateArm::Departure,
+                                ..
+                            })
+                        )
+                    {
+                        refused += 1;
+                        continue;
+                    }
                     assert!(
                         matches!(report.verdict, Embedding::Embedded),
                         "{what}, {pose}: {wall:?} and {flat:?}: {:?} {:?}",
@@ -241,6 +260,11 @@ fn what_a_tilted_cut_leaves_of_a_drums_wall_is_signed_off_the_cut() {
                 }
             }
             assert!(asked >= 3, "{what}, {pose}: the wall and three flats");
+            assert_eq!(
+                refused,
+                usize::from(too_long),
+                "{what}, {pose}: the wall and the cut alone"
+            );
         }
     }
 }

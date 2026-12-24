@@ -2,8 +2,9 @@
 id: the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver
 kind: issue
 title: The at-rest gate's memory grows without bound on a turned near-tangent sliver (about 1.3 GB a minute), where it should refuse as Budget
-status: open
+status: closed
 opened: 2026-12-16
+closed: 2026-12-24
 priority: P1
 cost: M
 ---
@@ -164,3 +165,15 @@ busy with other tests and builds, so the times are upper ones:
   skipped pose to it, and three of the eight poses still refuse, so it reads
   the runs of the other five and falls short of its floor. What it owes is
   those three splits' verdicts.
+
+## Closed (2026-12-24)
+
+Both parts are in: an unlogged scope keeps no verdicts, and the question has a
+decision budget. The sliver no longer reaches either, since the wall and the
+cut a hair off it are signed by the wall's bend (`injective::bows_off`). At the
+default ε, one container:
+
+- `a_turned_sliver_validates_and_measures_its_own_volume` builds and turns all
+  eight poses, in 2.3 s, and now asks for all eight;
+- `the_faces_beside_a_slivers_ellipse_run_its_width` passes, in 1.5 s, where
+  it was red at 213 s on `be8ea023f5`.

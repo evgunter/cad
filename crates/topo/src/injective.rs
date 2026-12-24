@@ -26017,7 +26017,9 @@ enum Ways {
 ///
 /// **A cone read about its apex.** A plane's `(ψ∘Φ)_uu` on a cone is the
 /// height `v` times a function of `u`, so over a range that ends at the apex
-/// its sign is read at the range's far end. The apex is one point, and has to
+/// its sign is read at the range's far end. The face lies on one nappe
+/// ([`face_nappe`]), so the range ends at `v = 0` even where the extent's
+/// rounding runs past it. The apex is one point, and has to
 /// be a vertex the two share, as any singular point of the face has.
 ///
 /// The side is held to tier 3's turn at every shared crease, as the carrier
@@ -26050,6 +26052,14 @@ fn bows_off(
         Some((lo, hi)) => (cell.0.max(lo), cell.1.min(hi)),
         None => cell,
     };
+    let nappe = (across == Axis::U)
+        .then(|| face_nappe(face.surface, b, band))
+        .flatten();
+    let run = match nappe {
+        Some((true, _)) => (run.0.max(0.0), run.1),
+        Some((false, _)) => (run.0, run.1.min(0.0)),
+        None => run,
+    };
     if !(run.0 <= run.1 && width.0 <= width.1) {
         return false;
     }
@@ -26078,13 +26088,8 @@ fn bows_off(
     let Some((slope, second)) = slope_and_bend(psi, &whole, across, run) else {
         return false;
     };
-    // A cone about its apex, its cell on one nappe: the sign at the far end.
-    let one_side = run.0 >= 0.0 || run.1 <= 0.0;
-    let about_apex = across == Axis::U
-        && one_side
-        && psi.linear().is_some()
-        && face_nappe(face.surface, b, band).is_some();
-    let far = if about_apex {
+    // A cone about its apex, on one nappe: the sign at the far end.
+    let far = if nappe.is_some() && psi.linear().is_some() {
         let far = if run.0.abs() < run.1.abs() {
             run.1
         } else {
@@ -55924,6 +55929,84 @@ mod presentation_rows {
         assert!(
             read((-a, a), across(), whole, a, &[1, 2]),
             "the same edge clear of them"
+        );
+    }
+
+    /// **A cone's slice between two shared rulings is signed down to its
+    /// apex, on either nappe, and not where it is on both** ([`bows_off`]).
+    /// The cone is 45° about `z`, the cut the plane through its rulings at
+    /// `±a`, which meet at the apex. The slice's extent runs a rounding past
+    /// the apex, as a body's does: red there if the bend is read past
+    /// `v = 0`. One whose vertices stand on both nappes is not read about the
+    /// apex, since the bend turns over with the height; nor is one that runs
+    /// on past a ruling through the cut.
+    #[test]
+    fn a_cones_slice_is_signed_between_two_rulings_down_to_the_apex_they_meet_at() {
+        let p3 = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let a = 1e-3_f64;
+        let half = geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4));
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            half_angle: half,
+        };
+        let norm = (1.0 + a.cos().powi(2)).sqrt();
+        let cut = Surface::Plane {
+            frame: geom::Frame::new(
+                p3(0.0, 0.0, 0.0),
+                v3(1.0 / norm, 0.0, -a.cos() / norm),
+                v3(0.0, 1.0, 0.0),
+            ),
+        };
+        let read = |to: f64, feet: &[f64], (lo, hi): (f64, f64), v: (f64, f64)| {
+            let mut slice = wall_slice((-a, to), vec![]);
+            slice.edges[1].ends = [1, 3].map(vertex);
+            slice.edges.remove(2);
+            let base = if hi > 0.5 { hi } else { lo };
+            if let Some(iso) = &mut slice.edges[2].uses[0].iso {
+                iso.at = iv0(base);
+            }
+            for edge in &mut slice.edges {
+                // Turned over, the loop runs the other way in the chart.
+                edge.uses[0].plus ^= base < 0.0;
+                if let Some([p, q]) = &mut edge.uses[0].image {
+                    p.y = iv0(base) * p.y;
+                    q.y = iv0(base) * q.y;
+                }
+            }
+            slice.extent = Some([(-a, to), (lo, hi)]);
+            slice.unmet = slice.extent;
+            slice.vertices = feet
+                .iter()
+                .enumerate()
+                .map(|(k, &z)| (vertex(3 + k as u64), p3(z.abs(), 0.0, z)))
+                .chain([(vertex(1), p3(0.0, 0.0, 0.0))])
+                .collect();
+            let both = [1, 2].map(|n| ruling_at(n, [1, 4], 0.0, (0.0, 1.0)));
+            let held = Boundary {
+                edges: both[..if to == a { 2 } else { 1 }].to_vec(),
+                vertices: slice.vertices.clone(),
+                ..Boundary::default()
+            };
+            let local = Local::default();
+            let face = quadrant_piece(&cone, &slice, &local, 1, ((-0.1 * a, 0.1 * a), v));
+            let sep = quadrant_piece(&cut, &held, &local, 2, ((-0.1, 0.1), (0.0, 1.0)));
+            let psi = Psi::Carrier(implicit_of(&sep, band()).expect("a plane"));
+            bows_off(&psi, &sep, &face, Axis::U, Ways::Both, (-a, to), band())
+        };
+        let past = 2.0 * f64::EPSILON;
+        for (what, v) in [("at the apex", (-past, 0.1)), ("clear of it", (0.4, 0.5))] {
+            assert!(read(a, &[0.7, 0.7], (-past, 1.0), v), "{what}");
+            let down = (-v.1, -v.0);
+            assert!(read(a, &[-0.7, -0.7], (-1.0, past), down), "{what}, down");
+            assert!(
+                !read(1.5 * a, &[0.7, 0.7], (-past, 1.0), v),
+                "{what}, on through the cut"
+            );
+        }
+        assert!(
+            !read(a, &[0.7, -0.7], (-past, 1.0), (-past, 0.1)),
+            "on both nappes"
         );
     }
 
