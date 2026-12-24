@@ -2074,3 +2074,5 @@ Order: plane against cylinder at a node, traced; the two-curve corner; walls tan
 2026-12-24 10:41Z **PR 10294 merged into main (0b969fc281e)**, hosted kernel tests green at three ε on cb3815e224 and the merge compiled with main as of 10:40Z. PR 10384 now takes main in (a conflict in census.rs) and pushes once more.
 
 2026-12-24 10:41Z **PR 10466: one of its two reviews is in** (no false certificate in 16,000 random cases); held for the other, then coded.
+
+2026-12-24 10:41Z **Thin tori (part C), narrower than approved:** the graph is offered only where both faces' sides run along the same shared edge; a face with no zero is never signed under a graph, so that case is dropped. The table is measured again on the real code.
