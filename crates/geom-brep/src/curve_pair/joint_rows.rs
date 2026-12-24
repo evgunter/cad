@@ -90,9 +90,8 @@ fn hits(met: &Meetings<f64>) -> Vec<(Hit<f64>, Hit<f64>)> {
 }
 
 /// **A joint is one meeting, at the vertex, whatever the angle there**: in
-/// either order, and with either curve run the other way. Red at every
-/// angle a rounding opens where the search ends at a refused Gauss–Newton
-/// step: only the exactly parallel joint takes the least-norm one.
+/// either order, and with either curve run the other way. Red where the
+/// search ends at a refused Gauss–Newton step.
 #[test]
 fn two_curves_running_on_into_each_other_meet_once_at_the_joint() {
     use SpanEnd::{Start, Stop};
