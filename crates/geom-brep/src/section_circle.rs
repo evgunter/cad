@@ -293,6 +293,14 @@ mod tests {
             }
         }
         pairs.push((
+            "a ball at its end".to_owned(),
+            Surface::Sphere {
+                frame: frame(at, Vec3::unit_x()),
+                radius: Radius::fixture(0.25, Tol::witness()),
+            },
+            bend(at, 1.0, 0.4),
+        ));
+        pairs.push((
             "a wider bend in one plane".to_owned(),
             bend(at, 1.0, 0.4),
             bend(at, 2.0, 0.4),
@@ -320,7 +328,7 @@ mod tests {
         let ring = torus(o, z, 1.0, 0.25);
         let ball = Surface::Sphere {
             frame: frame(v(1.0, 0.0, 0.0), z),
-            radius: Radius::fixture(0.25, Tol::witness()),
+            radius: Radius::fixture(0.2, Tol::witness()),
         };
         for (name, a, b, coaxial_too) in [
             ("a rod in the hole", rod(o, z, 0.75), &ring, true),
@@ -332,7 +340,7 @@ mod tests {
             ),
             ("a ring of its spine", torus(o, z, 1.0, 0.2), &ring, false),
             ("the ring itself", ring.clone(), &ring, false),
-            ("a ball in the tube", ball, &ring, false),
+            ("a ball inside the tube", ball, &ring, false),
             (
                 "a rod across the tube",
                 rod(v(1.0, 0.0, 0.0), Vec3::unit_x(), 0.25),

@@ -198,3 +198,213 @@ fn longest<T: Real>(of: [Vec3<T>; 3]) -> Vec3<T> {
     let ab = pick(b.norm() - a.norm(), a, b);
     pick(c.norm() - ab.norm(), ab, c)
 }
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use core::f64::consts::{FRAC_PI_2, FRAC_PI_4};
+    use geom::{Frame, HalfAngle, Radius};
+    use geom_core::{RigidMotion, Tol};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).expect("the witness band")
+    }
+
+    fn v(x: f64, y: f64, z: f64) -> Vec3<f64> {
+        Vec3::new(x, y, z)
+    }
+
+    fn frame(at: Vec3<f64>, axis: Vec3<f64>) -> Frame<f64> {
+        let (seam, _) = UnitVec3::squared(axis).orthonormal_basis();
+        Frame::of_motion(&RigidMotion::squared_about_stated(
+            Point3::origin() + at,
+            UnitVec3::squared(axis),
+            seam,
+        ))
+    }
+
+    /// The wall the ruling through the origin along `z` sweeps about the
+    /// line through `at` along `axis`, both in the `x`–`z` plane: its
+    /// normal at the ruling is `x`.
+    fn wall(at: Vec3<f64>, axis: Vec3<f64>) -> Surface<f64> {
+        let axis = axis.normalize();
+        if axis.x == 0.0 {
+            return Surface::Cylinder {
+                frame: frame(at, axis),
+                radius: Radius::fixture(at.x.abs(), Tol::witness()),
+            };
+        }
+        Surface::Cone {
+            frame: frame(at - axis * (at.x / axis.x), axis),
+            half_angle: HalfAngle::fixture(axis.x.abs().atan2(axis.z.abs())),
+        }
+    }
+
+    fn flat(at: f64, lean: f64) -> Surface<f64> {
+        Surface::Plane {
+            frame: frame(v(at, 0.0, 0.0), v(lean.cos(), lean.sin(), 0.0)),
+        }
+    }
+
+    fn reach() -> ExtentBall<f64> {
+        ExtentBall::unsourced(Point3::origin(), 0.5)
+    }
+
+    fn both_ways(
+        a: &Surface<f64>,
+        b: &Surface<f64>,
+    ) -> [Result<Option<Line<f64>>, Indeterminate>; 2] {
+        // Beside the ruling, as an edge printed a little off it.
+        let at = Point3::new(1e-7, -1e-7, 0.1);
+        [
+            shared_ruling(a, b, at, reach(), band()),
+            shared_ruling(b, a, at, reach(), band()),
+        ]
+    }
+
+    fn first() -> Surface<f64> {
+        wall(v(1.0, 0.0, 0.0), v(0.4, 0.0, 1.0))
+    }
+
+    /// The ruling is found in either order: on parallel axes to either
+    /// side, across planes, through one apex, on two shared rulings, and
+    /// beside a cylinder and a plane.
+    #[test]
+    fn walls_one_line_sweeps_share_it() {
+        for (name, b) in [
+            ("an s-bend", wall(v(-1.0, 0.0, 0.0), v(0.4, 0.0, 1.0))),
+            ("to one side", wall(v(3.0, 0.0, 0.0), v(-0.4, 0.0, -1.0))),
+            ("another slope", wall(v(-2.0, 0.0, 0.0), v(1.0, 0.0, 0.3))),
+            // Both axes run through (0, 0, −2.5).
+            ("one apex", wall(v(0.5, 0.0, 0.0), v(0.2, 0.0, 1.0))),
+            ("a cylinder", wall(v(-1.0, 0.0, 0.0), Vec3::unit_z())),
+            ("a plane", flat(0.0, 0.0)),
+        ] {
+            for line in both_ways(&first(), &b) {
+                let Ok(Some(line)) = line else {
+                    panic!("{name}: {line:?}");
+                };
+                assert!(
+                    line.dir.get().cross(Vec3::unit_z()).norm() < 1e-13,
+                    "{name}"
+                );
+                assert!(line.distance(Point3::origin()) < 1e-13, "{name}");
+            }
+        }
+    }
+
+    /// Two cones of 45° through one apex on square axes touch along two
+    /// rulings, and the point says which.
+    #[test]
+    fn the_point_chooses_between_two_shared_rulings() {
+        let cone = |axis| Surface::Cone {
+            frame: frame(v(0.0, 0.0, 0.0), axis),
+            half_angle: HalfAngle::fixture(FRAC_PI_4),
+        };
+        let (a, b) = (cone(Vec3::unit_x()), cone(Vec3::unit_z()));
+        for side in [1.0, -1.0] {
+            let want = v(1.0, 0.0, side).normalize();
+            let at = Point3::origin() + want * 0.3;
+            let line = shared_ruling(&a, &b, at, ExtentBall::unsourced(at, 0.2), band());
+            let Ok(Some(line)) = line else {
+                panic!("{side}: {line:?}");
+            };
+            assert!(
+                line.dir.get().cross(want).norm() < 1e-13,
+                "{side}: {line:?}"
+            );
+        }
+    }
+
+    /// Pairs tangent along no ruling, those that hold one line and cross
+    /// on it among them, and pairs that are [`crate::tangent_locus`]'s.
+    #[test]
+    fn walls_that_share_no_tangent_ruling_have_none() {
+        // `s` turned about the line, which it still holds.
+        let tilted = |s: Surface<f64>, by: f64| {
+            let turned = |x: Vec3<f64>| {
+                let (sin, cos) = by.sin_cos();
+                v(x.x * cos - x.y * sin, x.x * sin + x.y * cos, x.z)
+            };
+            let placed =
+                |f: Frame<f64>| frame(turned(f.origin() - Point3::origin()), turned(f.axis()));
+            match s {
+                Surface::Cone { frame, half_angle } => Surface::Cone {
+                    frame: placed(frame),
+                    half_angle,
+                },
+                Surface::Cylinder { frame, radius } => Surface::Cylinder {
+                    frame: placed(frame),
+                    radius,
+                },
+                other => panic!("{other:?} is not turned"),
+            }
+        };
+        let next = || wall(v(-1.0, 0.0, 0.0), v(0.4, 0.0, 1.0));
+        let rod = || wall(v(-1.0, 0.0, 0.0), Vec3::unit_z());
+        for (name, a, b) in [
+            (
+                "cones that cross on the line",
+                first(),
+                tilted(next(), 0.01),
+            ),
+            (
+                "a cylinder that crosses on it",
+                first(),
+                tilted(rod(), 0.01),
+            ),
+            ("a plane that crosses on it", first(), flat(0.0, 0.01)),
+            ("a plane beside it", first(), flat(1e3 * band().zero(), 0.0)),
+            ("a plane through the axis", first(), flat(0.0, FRAC_PI_2)),
+            (
+                "cones on one axis",
+                first(),
+                wall(v(1.0, 0.0, 0.5), v(0.4, 0.0, 1.0)),
+            ),
+            ("a cylinder and a plane", rod(), flat(0.0, 0.0)),
+            (
+                "two cylinders",
+                rod(),
+                wall(v(2.0, 0.0, 0.0), Vec3::unit_z()),
+            ),
+        ] {
+            for line in both_ways(&a, &b) {
+                assert!(matches!(line, Ok(None)), "{name}: {line:?}");
+            }
+        }
+    }
+
+    /// Three ε apart, or turned three ε across the edge, the rulings are
+    /// undecided.
+    #[test]
+    fn a_near_miss_escalates_the_rulings_reading() {
+        let e = 3.0 * band().zero();
+        for (name, b) in [
+            ("a plane beside it", flat(e, 0.0)),
+            ("a plane turned about it", flat(0.0, 2.0 * e)),
+            ("a cone moved", {
+                let Surface::Cone { frame, half_angle } = wall(v(-1.0, 0.0, 0.0), v(0.4, 0.0, 1.0))
+                else {
+                    panic!("a cone")
+                };
+                let origin = frame.origin() + Vec3::unit_x() * e;
+                Surface::Cone {
+                    frame: frame.with_origin(origin),
+                    half_angle,
+                }
+            }),
+        ] {
+            for line in both_ways(&first(), &b) {
+                let Err(undecided) = line else {
+                    panic!("{name}: {line:?}");
+                };
+                assert_eq!(
+                    undecided.predicate,
+                    Some(SharedRulingRead::Rulings.erased()),
+                    "{name}"
+                );
+            }
+        }
+    }
+}

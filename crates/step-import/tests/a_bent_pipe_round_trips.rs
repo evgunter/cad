@@ -19,12 +19,12 @@ use crate::common;
 use crate::common::step_text::Text;
 
 /// A path's legs, as a table names them.
-type Path<'a> = &'a [PathLeg<f64>];
+pub(super) type Path<'a> = &'a [PathLeg<f64>];
 
 /// The pipe's radius.
 const TUBE: f64 = 0.25;
 
-fn tol() -> Tol {
+pub(super) fn tol() -> Tol {
     Tol::witness()
 }
 
@@ -35,13 +35,13 @@ fn circle(radius: f64, split: f64) -> profile::ProfileLoop<f64> {
     bulge_loop(vec![(at(split), 1.0), (at(split + PI), 1.0)])
 }
 
-fn line(length: f64) -> PathLeg<f64> {
+pub(super) fn line(length: f64) -> PathLeg<f64> {
     PathLeg::Line { length }
 }
 
 /// A bend about the section line `x = c`, away from the section's normal
 /// toward it.
-fn bend(c: f64, angle: f64) -> PathLeg<f64> {
+pub(super) fn bend(c: f64, angle: f64) -> PathLeg<f64> {
     PathLeg::Turn {
         axis: RevolveAxis {
             origin: Point2::new(c, 0.0),
@@ -92,7 +92,7 @@ fn made_of(body: &Body<f64>) -> BTreeMap<String, usize> {
 }
 
 /// `made_of`'s faces alone.
-fn faces_of(body: &Body<f64>) -> BTreeMap<String, usize> {
+pub(super) fn faces_of(body: &Body<f64>) -> BTreeMap<String, usize> {
     let mut census = made_of(body);
     census.retain(|name, _| name.starts_with("face"));
     census
@@ -109,7 +109,7 @@ fn length(legs: &[PathLeg<f64>]) -> f64 {
 }
 
 /// `body` exported and imported again, its volume `want` (m³) both times.
-fn round_trip(name: &str, body: &AtRestBody<f64>, want: f64) -> AtRestBody<f64> {
+pub(super) fn round_trip(name: &str, body: &AtRestBody<f64>, want: f64) -> AtRestBody<f64> {
     let text = step_export::step_string(body, &step_export::StepOptions::default(), tol())
         .unwrap_or_else(|e| panic!("{name}: export: {e:?}"));
     let back = read(&text).unwrap_or_else(|e| panic!("{name}: {}", e.render()));
@@ -120,7 +120,7 @@ fn round_trip(name: &str, body: &AtRestBody<f64>, want: f64) -> AtRestBody<f64> 
 }
 
 /// `body` holds `want` (m³), within its measure's own pad and rounding.
-fn holds(name: &str, body: &AtRestBody<f64>, want: f64) {
+pub(super) fn holds(name: &str, body: &AtRestBody<f64>, want: f64) {
     let e = body
         .measure(topo::test_support::pinned_resolution::<f64>(tol()))
         .unwrap_or_else(|e| panic!("{name}: measure: {e:?}"))
@@ -161,7 +161,7 @@ struct Off {
 /// The pipe's radius in a written file, mm.
 const R: f64 = 250.0;
 
-fn p3(v: Vec3<f64>) -> [f64; 3] {
+pub(super) fn p3(v: Vec3<f64>) -> [f64; 3] {
     [v.x, v.y, v.z]
 }
 
@@ -259,7 +259,7 @@ fn written(start: RigidMotion<f64>, legs: &[Leg], off: Off) -> (String, f64) {
 }
 
 /// A placement no axis of which lies along the world's.
-fn askew() -> RigidMotion<f64> {
+pub(super) fn askew() -> RigidMotion<f64> {
     RigidMotion::rotation_about_axis(
         Point3::new(100.0, -200.0, 50.0),
         UnitVec3::squared(Vec3::new(1.0, 2.0, 3.0)),
@@ -268,7 +268,7 @@ fn askew() -> RigidMotion<f64> {
     .unwrap()
 }
 
-fn read(text: &str) -> Result<AtRestBody<f64>, StepImportError> {
+pub(super) fn read(text: &str) -> Result<AtRestBody<f64>, StepImportError> {
     import_step(text, &common::own_import_options(), tol()).map(|import| match import {
         StepImport::Solid { body, .. } => body,
         other => panic!("no solid: {other:?}"),

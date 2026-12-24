@@ -32,8 +32,9 @@
 //!   under-determined smooth join's lane;
 //! - `SharedRow` as the row of both charts that it is
 //!   ([`geom_brep::analytic_shared_row`]), as a path sweep states its
-//!   joints, and as `Tangent` where one chart holds it as no row (a
-//!   plane's axes askew to it, a sphere's poles off it);
+//!   joints. Where one chart holds it as no row (a plane's axes askew to
+//!   it, a sphere's poles off it), as the must-carry rule describes it,
+//!   the pair among its answers, since the locus was built from both;
 //! - `Wrap` where one face of a periodic surface bounds both uses;
 //! - `Chart` as the image in one surface's chart, declared by its mapped
 //!   self-description (an arc rim beside a cap plane, or a curve in one
@@ -369,7 +370,8 @@ fn adopt_edges(
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
             ),
-            // A plane's or a sphere's chart may hold the locus as no row.
+            // A plane's or a sphere's chart may hold the shared locus as no
+            // row.
             Description::Tangent | Description::SharedRow => {
                 let reach_read = topo::wedge_reach(
                     body,
@@ -379,7 +381,7 @@ fn adopt_edges(
                     band,
                 );
                 let reach = reach_read.bounds();
-                match must_carry_rung(
+                let description = match must_carry_rung(
                     [(fs_plus, surface(fs_plus)), (fs_minus, surface(fs_minus))],
                     &edge.carrier,
                     interval,
@@ -388,6 +390,8 @@ fn adopt_edges(
                     band,
                     edge_key,
                 ) {
+                    // The locus two walls share was built from both.
+                    Some(Ok(pair)) if matches!(edge.description, Description::SharedRow) => pair,
                     Some(Ok(_)) => {
                         return Err(StepImportError::NotYetSupported {
                             entity: crate::BuiltEntity::Edge,
@@ -413,12 +417,9 @@ fn adopt_edges(
                             file,
                         });
                     }
-                    None => {}
-                }
-                (
-                    AdoptionCandidate::TangentIntersection,
-                    EdgeDescriptionSpec::TangentIntersection { pair, witness },
-                )
+                    None => EdgeDescriptionSpec::TangentIntersection { pair, witness },
+                };
+                (AdoptionCandidate::TangentIntersection, description)
             }
             Description::Iso { wall, image } => (
                 AdoptionCandidate::IsoCurve,

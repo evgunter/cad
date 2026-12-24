@@ -648,7 +648,7 @@ fn off_its_description(refused: &StepImportError) -> bool {
 
 /// [`topo::section_near`] of the pair at `band`, through the printed
 /// carrier: the section's component nearest it, or the verdict that
-/// builds none.
+/// builds none. The circle of two cones on one axis runs either way.
 fn read_section(
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
@@ -872,12 +872,11 @@ fn analytic_pair(
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Chosen, StepImportError> {
     use topo::SectionVerdict as V;
-    // A straight edge between two cones, or a cone and a cylinder, may be
-    // the ruling they are tangent along. The pair's section pinches on that
-    // pose and does not say that it is tangent, so the ruling is asked first.
+    // A cone's straight edge may be the ruling it and its partner are
+    // tangent along. The section of two cones, or of a cone and a cylinder,
+    // pinches on that pose and does not say that it is tangent, so the
+    // ruling is asked first.
     if matches!(spec.carrier, Curve3::Line(_))
-        && !matches!(sa, Surface::Plane { .. })
-        && !matches!(sb, Surface::Plane { .. })
         && ruling_at(spec, (sa, sb), region, file.band())
             .map_err(|source| ambiguous(id, &source, file))?
             .is_some()
@@ -896,6 +895,7 @@ fn analytic_pair(
         // (`crate::snap`), run before this, did not make exact.
         Ok(_) => match read(eps_band) {
             Ok(Ok(carrier)) => {
+                let carrier = running_with(id, carrier, spec, file)?;
                 on_description(id, spec, &carrier, file)?;
                 Ok(Chosen::built(Description::Intersection, carrier))
             }
