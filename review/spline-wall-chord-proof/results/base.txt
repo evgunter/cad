@@ -1,0 +1,190 @@
+10.cubic.Subtract.cone | ok F8 E20 V14 | 9.359081227128e0 9.053e-6 2.927697826e1 4.853e0 Met | 16.43 53.92
+10.cubic.Subtract.cone>Union.cone | ok F10 E23 V16 | 9.555822961336e0 4.880e-5 3.091893412e1 5.171e0 Wall | 12.10 43.39
+10.cubic.Union.cone | ok F10 E24 V16 | 1.004478552061e1 9.053e-6 3.064947523e1 4.853e0 Met | 17.41 47.92
+10.cubic.Union.cone>Union.cone | ok F12 E27 V18 | 1.024152725482e1 4.880e-5 3.229143109e1 5.171e0 Wall | 11.24 33.64
+10.cubic.Intersect.cone | ok F4 E8 V6 | 2.975174589667e-1 2.173e-5 3.359416542e0 2.317e-1 Wall | 21.63 47.18
+10.cubic.Intersect.cone>Union.cone | ok F7 E11 V8 | 1.091230676187e0 2.173e-5 9.216548786e0 2.317e-1 Wall | 6.59 33.19
+17.cubic.Subtract.ball | ok F7 E14 V10 | 9.392878215149e0 1.062e-5 2.914061851e1 5.841e0 Met | 9.86 41.31
+17.cubic.Subtract.ball>Intersect.box | ok F10 E24 V16 | 1.974270446577e-1 8.356e-6 2.333229578e0 8.917e-2 Wall | 15.09 31.22
+17.cubic.Union.ball | ok F7 E14 V10 | 1.008813960737e1 1.062e-5 2.969127298e1 5.841e0 Met | 10.01 42.39
+17.cubic.Union.ball>Intersect.box | ok F12 E32 V22 | 3.997644044301e-1 4.114e-6 3.931086250e0 8.065e-2 Wall | 15.31 36.50
+17.cubic.Intersect.ball | ok F2 E2 V2 | 2.637219591345e-1 5.051e-6 2.616789895e0 4.702e-1 Wall | 8.03 36.89
+17.cubic.Intersect.ball>Intersect.box | ok F6 E12 V8 | 4.044386382400e-2 7.240e-6 1.101151895e0 7.399e-2 Wall | 10.47 25.78
+3.cubic.Subtract.cone | ok F8 E20 V14 | 9.214639209173e0 1.351e-5 2.955548124e1 4.569e0 Met | 23.01 60.74
+3.cubic.Subtract.cone>Subtract.rod | ok F10 E29 V20 | 8.957279873946e0 1.256e-4 3.056691068e1 5.052e0 Wall | 29.97 65.61
+3.cubic.Union.cone | ok F10 E24 V16 | 1.046411809172e1 1.351e-5 3.148726272e1 4.569e0 Met | 17.12 60.83
+3.cubic.Union.cone>Subtract.rod | ok F12 E33 V22 | 1.010586454637e1 1.256e-4 3.356875595e1 5.052e0 Wall | 29.90 65.25
+3.cubic.Intersect.cone | ok F4 E8 V6 | 4.419601289891e-1 1.407e-5 4.621303512e0 4.150e-1 Wall | 18.60 58.31
+3.cubic.Intersect.cone>Subtract.rod | ok F5 E11 V8 | 3.611440383447e-1 3.396e-5 4.457110346e0 4.302e-1 Wall | 26.24 66.38
+0.cyl.Subtract.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(8v5), kind: Nurbs })) | - | 3.09 0
+0.cyl.Union.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(8v5), kind: Nurbs })) | - | 2.93 0
+0.cyl.Intersect.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(8v5), kind: Nurbs })) | - | 3.14 0
+1.prism.Subtract.rod | ok F8 E21 V14 | 8.586713219328e0 6.427e-6 2.695420142e1 2.917e-1 Met | 4.13 6.33
+1.prism.Subtract.rod>Subtract.torus | ok F10 E30 V20 | 8.460498049336e0 2.110e-5 2.828805838e1 2.931e-1 Met | 6.71 10.60
+1.prism.Union.rod | ok F12 E27 V18 | 1.006293847171e1 2.455e-5 3.209842353e1 2.917e-1 Met | 3.84 4.91
+1.prism.Union.rod>Subtract.torus | ok F17 E47 V31 | 9.884623921014e0 2.110e-5 3.402174952e1 2.931e-1 Met | 7.50 11.37
+1.prism.Intersect.rod | ok F5 E9 V6 | 4.132871378849e-1 1.514e-6 3.467140432e0 3.550e-2 Met | 4.20 11.18
+1.prism.Intersect.rod>Subtract.torus | ok F6 E12 V8 | 4.055777723809e-1 1.336e-6 3.400193027e0 2.977e-2 Met | 6.69 16.92
+2.twist.Subtract.rod | ok F8 E21 V14 | 7.783195508201e0 1.484e-5 2.604184061e1 2.823e-1 Met | 2.36 3.02
+2.twist.Subtract.rod>Subtract.rod | ok F12 E32 V22 | 7.264376305199e0 7.821e-6 2.570872873e1 2.663e-1 Met | 7.70 11.26
+2.twist.Union.rod | ok F12 E27 V18 | 8.333106436818e0 1.484e-5 2.771275327e1 2.823e-1 Met | 2.62 3.21
+2.twist.Union.rod>Subtract.rod | ok F15 E42 V28 | 7.641914501503e0 7.873e-6 2.908398865e1 2.663e-1 Met | 7.59 10.24
+2.twist.Intersect.rod | ok F5 E9 V6 | 2.157772453973e-1 6.412e-7 2.549255995e0 9.926e-3 Met | 2.67 5.09
+2.twist.Intersect.rod>Subtract.rod | ok F12 E18 V12 | 6.278157209152e-2 5.207e-7 1.089321649e0 1.654e-4 Met | 6.80 7.99
+3.cubic.Subtract.cone | ok F8 E20 V14 | 9.214639239856e0 1.771e-5 2.955548197e1 4.569e0 Met | 13.53 34.83
+3.cubic.Subtract.cone>Subtract.rod | ok F10 E29 V20 | 8.957279873232e0 1.413e-4 3.056692801e1 5.052e0 Wall | 13.10 31.68
+3.cubic.Union.cone | ok F10 E24 V16 | 1.046411812240e1 1.771e-5 3.148726345e1 4.569e0 Met | 12.51 30.04
+3.cubic.Union.cone>Subtract.rod | ok F12 E33 V22 | 1.010586454563e1 1.412e-4 3.356877328e1 5.052e0 Wall | 15.27 30.65
+3.cubic.Intersect.cone | ok F4 E8 V6 | 4.419601292433e-1 1.471e-5 4.621302832e0 4.153e-1 Wall | 12.80 28.11
+3.cubic.Intersect.cone>Subtract.rod | ok F5 E11 V8 | 3.611440388011e-1 3.725e-5 4.457112022e0 4.305e-1 Wall | 11.47 36.01
+4.quad5.Subtract.ball | refused FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" } | - | 0.95 0
+4.quad5.Union.ball | refused FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" } | - | 0.94 0
+4.quad5.Intersect.ball | refused FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" } | - | 0.91 0
+5.crease.Subtract.ball | ok F11 E21 V14 | 1.034014252030e1 1.693e-14 2.937667406e1 7.830e-2 Met | 0.06 0.08
+5.crease.Subtract.ball>Subtract.ball | refused CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(11v1), kind: Sphere, other_face: FaceKey(2v1), other_kind: Sphere } | - | 2.37 0
+5.crease.Union.ball | ok F10 E20 V12 | 1.064000000000e1 1.693e-14 2.721016398e1 7.830e-2 Met | 0.06 0.07
+5.crease.Union.ball>Subtract.ball | ok F11 E25 V16 | 9.494372360125e0 2.063e-5 3.022700397e1 1.385e-1 Met | 2.42 3.00
+5.crease.Intersect.ball | ok F1 E1 V2 | 2.998574797021e-1 0.000e0 2.166510087e0 0.000e0 Met | 0.03 0.03
+5.crease.Intersect.ball>Subtract.ball | ok F2 E1 V1 | 8.190817839620e-3 0.000e0 5.942456629e-1 0.000e0 Met | 0.02 0.02
+6.round.Subtract.torus | ok F8 E18 V12 | 7.450307840907e0 1.403e-5 2.251253117e1 9.322e-1 Met | 25.86 31.44
+6.round.Subtract.torus>Subtract.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(13v3), kind: Nurbs })) | - | 15.31 0
+6.round.Union.torus | ok F10 E22 V14 | 7.586046275621e0 1.403e-5 2.293209349e1 9.322e-1 Met | 23.32 27.73
+6.round.Union.torus>Subtract.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(12v7), kind: Nurbs })) | - | 13.82 0
+6.round.Intersect.torus | ok F4 E6 V4 | 5.668326077523e-2 3.837e-7 1.130266248e0 3.529e-3 Met | 27.91 32.14
+6.round.Intersect.torus>Subtract.torus | refused CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(6v3), kind: Torus, other_face: FaceKey(4v1), other_kind: Torus } | - | 9.54 0
+0.cyl.Subtract.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(8v5), kind: Nurbs })) | - | 13.45 0
+0.cyl.Union.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(8v5), kind: Nurbs })) | - | 15.93 0
+0.cyl.Intersect.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(8v5), kind: Nurbs })) | - | 15.54 0
+1.prism.Subtract.rod | ok F8 E21 V14 | 8.586713219333e0 5.916e-6 2.695420175e1 2.916e-1 Met | 22.84 38.37
+1.prism.Subtract.rod>Subtract.torus | ok F10 E30 V20 | 8.460496781083e0 5.078e-6 2.828805866e1 2.930e-1 Met | 35.37 61.66
+1.prism.Union.rod | ok F12 E27 V18 | 1.006293717677e1 5.916e-6 3.209842386e1 2.916e-1 Met | 17.61 24.68
+1.prism.Union.rod>Subtract.torus | ok F17 E47 V31 | 9.884622652720e0 5.078e-6 3.402174979e1 2.930e-1 Met | 42.84 64.14
+1.prism.Intersect.rod | ok F5 E9 V6 | 4.132871379227e-1 1.126e-6 3.467140120e0 3.544e-2 Met | 10.83 24.43
+1.prism.Intersect.rod>Subtract.torus | ok F6 E12 V8 | 4.055775945461e-1 3.676e-6 3.400193295e0 2.970e-2 Wall | 20.00 36.06
+10.cubic.Subtract.cone | ok F8 E20 V14 | 9.359081227128e0 9.053e-6 2.927697826e1 4.853e0 Met | 39.70 98.57
+10.cubic.Subtract.cone>Union.cone | ok F10 E23 V16 | 9.555822961336e0 4.880e-5 3.091893412e1 5.171e0 Wall | 21.84 71.39
+10.cubic.Union.cone | ok F10 E24 V16 | 1.004478552061e1 9.053e-6 3.064947523e1 4.853e0 Met | 30.30 79.09
+10.cubic.Union.cone>Union.cone | ok F12 E27 V18 | 1.024152725482e1 4.880e-5 3.229143109e1 5.171e0 Wall | 27.62 66.87
+10.cubic.Intersect.cone | ok F4 E8 V6 | 2.975174589667e-1 2.173e-5 3.359416542e0 2.317e-1 Wall | 36.64 77.81
+11.quad5.Subtract.cone | ok F8 E20 V14 | 9.641748921587e0 6.844e-6 2.958680737e1 1.453e0 Met | 32.11 44.56
+11.quad5.Subtract.cone>Union.torus | ok F10 E26 V18 | 9.771663264042e0 7.854e-6 3.107435870e1 1.466e0 Met | 27.52 46.58
+11.quad5.Union.cone | ok F10 E24 V16 | 1.115023829582e1 6.844e-6 3.121902284e1 1.453e0 Met | 21.54 30.08
+11.quad5.Union.cone>Union.torus | ok F12 E30 V20 | 1.121177702996e1 7.854e-6 3.178408221e1 1.466e0 Met | 24.41 44.49
+11.quad5.Intersect.cone | ok F4 E8 V6 | 7.115473964642e-1 9.870e-7 5.770377675e0 1.393e-1 Met | 22.29 37.09
+11.quad5.Intersect.cone>Union.torus | ok F8 E18 V12 | 8.912516522531e-1 3.557e-6 7.860934439e0 1.604e-1 Met | 19.64 31.15
+12.crease.Subtract.ball | refused FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" } | - | 0.19 0
+12.crease.Union.ball | refused FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" } | - | 0.18 0
+12.crease.Intersect.ball | refused FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" } | - | 0.17 0
+13.round.Subtract.cone | ok F8 E21 V14 | 7.144454257764e0 2.778e-6 2.383902479e1 9.814e-1 Met | 18.93 33.42
+13.round.Subtract.cone>Union.box | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(14v3), kind: Nurbs })) | - | 5.27 0
+13.round.Union.cone | ok F10 E21 V14 | 7.741522502478e0 2.778e-6 2.352986752e1 9.814e-1 Met | 18.87 30.77
+13.round.Union.cone>Union.box | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(16v3), kind: Nurbs })) | - | 5.35 0
+13.round.Intersect.cone | ok F5 E9 V6 | 3.625361837008e-1 1.515e-6 3.102034079e0 2.266e-2 Met | 20.75 24.81
+13.round.Intersect.cone>Union.box | ok F9 E21 V14 | 1.114768742885e0 0.000e0 7.558429701e0 0.000e0 Met | 1.64 1.64
+14.cyl.Subtract.box | ok F12 E30 V20 | 5.859468045284e0 6.539e-6 2.110122098e1 2.141e-1 Met | 12.11 16.31
+14.cyl.Subtract.box>Intersect.torus | ok F9 E15 V10 | 1.168068200379e-2 1.343e-7 5.126936259e-1 9.080e-3 Met | 86.97 93.78
+14.cyl.Union.box | ok F12 E30 V20 | 6.493970161329e0 6.539e-6 1.999923209e1 2.141e-1 Met | 6.01 8.33
+14.cyl.Union.box>Intersect.torus | ok F11 E26 V17 | 5.419647632041e-2 5.016e-7 1.337485567e0 9.080e-3 Met | 68.11 73.64
+14.cyl.Intersect.box | ok F8 E18 V12 | 4.237168290315e-1 1.208e-6 3.614779885e0 6.211e-3 Met | 9.53 10.58
+14.cyl.Intersect.box>Intersect.torus | ok F7 E9 V6 | 1.123007511816e-3 3.156e-8 1.381690828e-1 2.254e-3 Met | 46.48 47.99
+15.prism.Subtract.cone | ok F8 E18 V12 | 7.890746303551e0 6.739e-6 3.090178791e1 3.617e-1 Met | 6.85 10.89
+15.prism.Subtract.cone>Intersect.box | ok F9 E21 V14 | 1.698979952796e-1 3.794e-7 1.996225517e0 7.091e-3 Met | 6.91 10.64
+15.prism.Union.cone | ok F10 E18 V12 | 9.184223501104e0 6.739e-6 2.678260476e1 3.617e-1 Met | 6.73 12.13
+15.prism.Union.cone>Intersect.box | ok F8 E18 V12 | 2.101684121202e-1 3.794e-7 2.224635954e0 7.091e-3 Met | 6.98 11.93
+15.prism.Intersect.cone | ok F4 E6 V4 | 1.109255347843e0 2.269e-6 6.239761413e0 6.490e-2 Met | 11.74 18.88
+15.prism.Intersect.cone>Intersect.box | ok F6 E12 V8 | 4.027041684066e-2 0.000e0 8.016000889e-1 0.000e0 Met | 3.89 3.90
+16.twist.Subtract.box | ok F12 E30 V20 | 7.681175790520e0 9.206e-6 2.591052479e1 2.896e-1 Met | 3.78 5.13
+16.twist.Subtract.box>Intersect.torus | ok F7 E13 V8 | 1.070819667432e-1 2.256e-7 1.546556266e0 6.408e-3 Met | 27.68 50.49
+16.twist.Union.box | ok F12 E30 V20 | 8.105758147675e0 9.206e-6 2.470497947e1 2.896e-1 Met | 5.48 7.78
+16.twist.Union.box>Intersect.torus | ok F9 E19 V12 | 1.341754537190e-1 9.017e-7 2.048167191e0 6.408e-3 Met | 45.46 58.72
+16.twist.Intersect.box | ok F8 E18 V12 | 3.177940363056e-1 9.610e-7 3.072311282e0 7.323e-3 Met | 4.79 7.80
+16.twist.Intersect.box>Intersect.torus | ok F3 E3 V2 | 2.682878370337e-3 2.106e-8 1.498323890e-1 2.437e-3 Met | 20.91 44.17
+17.cubic.Subtract.ball | ok F7 E14 V10 | 9.392878215149e0 1.062e-5 2.914061851e1 5.841e0 Met | 27.95 114.16
+17.cubic.Subtract.ball>Intersect.box | ok F10 E24 V16 | 1.974270446577e-1 8.356e-6 2.333229578e0 8.917e-2 Wall | 29.30 74.04
+17.cubic.Union.ball | ok F7 E14 V10 | 1.008813960737e1 1.062e-5 2.969127298e1 5.841e0 Met | 25.50 110.11
+17.cubic.Union.ball>Intersect.box | ok F12 E32 V22 | 3.997644044301e-1 4.114e-6 3.931086250e0 8.065e-2 Wall | 29.11 66.94
+18.quad5.Subtract.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(12v3), kind: Nurbs })) | - | 39.74 0
+18.quad5.Union.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(12v3), kind: Nurbs })) | - | 28.65 0
+18.quad5.Intersect.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(12v3), kind: Nurbs })) | - | 29.29 0
+19.crease.Subtract.cone | ok F12 E26 V16 | 9.737464661253e0 5.592e-6 3.213590243e1 1.426e-1 Met | 13.74 19.25
+19.crease.Subtract.cone>Intersect.box | refused Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(1.8489394465284668e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::BoundSideRead::SectorSideCurved") } } | - | 5.02 0
+19.crease.Union.cone | ok F14 E26 V16 | 1.078275966529e1 5.592e-6 2.834256832e1 1.426e-1 Met | 9.42 12.29
+19.crease.Union.cone>Intersect.box | ok F10 E24 V16 | 4.862418407892e-1 9.213e-7 4.029746419e0 1.002e-3 Met | 8.55 9.15
+19.crease.Intersect.cone | ok F4 E6 V4 | 9.025375460711e-1 2.353e-6 5.708755152e0 7.252e-2 Met | 12.77 16.32
+19.crease.Intersect.cone>Intersect.box | refused Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(1.8489394465284668e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::BoundSideRead::SectorSideCurved") } } | - | 4.75 0
+2.twist.Subtract.rod | ok F8 E21 V14 | 7.783192790426e0 3.465e-6 2.604183138e1 2.823e-1 Met | 7.12 18.47
+2.twist.Subtract.rod>Subtract.rod | ok F12 E32 V22 | 7.264376304858e0 7.320e-6 2.570872738e1 2.662e-1 Met | 28.46 56.96
+2.twist.Union.rod | ok F12 E27 V18 | 8.333106436559e0 1.313e-5 2.771274404e1 2.823e-1 Met | 9.93 13.42
+2.twist.Union.rod>Subtract.rod | ok F15 E42 V28 | 7.641914501634e0 7.318e-6 2.908398730e1 2.662e-1 Met | 34.43 54.92
+2.twist.Intersect.rod | ok F5 E9 V6 | 2.157772455500e-1 4.815e-7 2.549265219e0 9.890e-3 Met | 7.86 23.47
+2.twist.Intersect.rod>Subtract.rod | ok F12 E18 V12 | 6.278157284472e-2 3.645e-7 1.089321626e0 1.598e-4 Met | 31.25 38.96
+3.cubic.Subtract.cone | ok F8 E20 V14 | 9.214639209173e0 1.351e-5 2.955548124e1 4.569e0 Met | 50.70 99.81
+3.cubic.Subtract.cone>Subtract.rod | ok F10 E29 V20 | 8.957279873946e0 1.256e-4 3.056691068e1 5.052e0 Wall | 63.17 113.51
+3.cubic.Union.cone | ok F10 E24 V16 | 1.046411809172e1 1.351e-5 3.148726272e1 4.569e0 Met | 39.37 77.45
+4.quad5.Subtract.ball | refused FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" } | - | 4.53 0
+4.quad5.Union.ball | refused FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" } | - | 3.54 0
+4.quad5.Intersect.ball | refused FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" } | - | 2.48 0
+5.crease.Subtract.ball | ok F11 E21 V14 | 1.034014252030e1 1.693e-14 2.937667406e1 7.830e-2 Met | 0.19 0.25
+5.crease.Subtract.ball>Subtract.ball | refused CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(11v1), kind: Sphere, other_face: FaceKey(2v1), other_kind: Sphere } | - | 11.49 0
+5.crease.Union.ball | ok F10 E20 V12 | 1.064000000000e1 1.693e-14 2.721016398e1 7.830e-2 Met | 0.18 0.25
+5.crease.Union.ball>Subtract.ball | ok F11 E25 V16 | 9.494366231842e0 5.144e-6 3.022699965e1 1.383e-1 Met | 11.04 13.14
+5.crease.Intersect.ball | ok F1 E1 V2 | 2.998574797021e-1 0.000e0 2.166510087e0 0.000e0 Met | 0.04 0.04
+5.crease.Intersect.ball>Subtract.ball | ok F2 E1 V1 | 8.190817839620e-3 0.000e0 5.942456629e-1 0.000e0 Met | 0.04 0.05
+6.round.Subtract.torus | ok F8 E18 V12 | 7.450306819603e0 3.131e-6 2.251253104e1 9.322e-1 Met | 51.59 70.00
+6.round.Subtract.torus>Subtract.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(13v3), kind: Nurbs })) | - | 42.63 0
+6.round.Union.torus | ok F10 E22 V14 | 7.586045254318e0 3.131e-6 2.293209336e1 9.322e-1 Met | 43.69 61.72
+6.round.Union.torus>Subtract.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(12v7), kind: Nurbs })) | - | 29.96 0
+6.round.Intersect.torus | ok F4 E6 V4 | 5.668326077981e-2 3.683e-7 1.130266296e0 3.516e-3 Met | 44.37 53.60
+6.round.Intersect.torus>Subtract.torus | refused CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(6v3), kind: Torus, other_face: FaceKey(4v1), other_kind: Torus } | - | 24.67 0
+7.cyl.Subtract.box | ok F11 E27 V18 | 6.014934236765e0 8.174e-6 2.031297362e1 2.527e-1 Met | 16.55 20.14
+7.cyl.Subtract.box>Union.rod | ok F16 E42 V28 | 8.082663086481e0 8.853e-6 3.006217195e1 2.433e-1 Met | 33.91 41.56
+7.cyl.Union.box | ok F11 E27 V18 | 6.551676276975e0 8.174e-6 2.049552141e1 2.527e-1 Met | 9.73 12.07
+7.cyl.Union.box>Union.rod | ok F16 E42 V28 | 8.461223114540e0 8.853e-6 2.965462520e1 2.433e-1 Met | 16.52 25.24
+7.cyl.Intersect.box | ok F7 E15 V10 | 2.682513357242e-1 6.406e-7 2.578785787e0 6.378e-3 Met | 9.74 10.98
+7.cyl.Intersect.box>Union.rod | ok F10 E24 V16 | 2.449701007700e0 1.176e-6 1.411273581e1 3.103e-3 Met | 4.42 4.93
+8.prism.Subtract.cone | ok F8 E15 V10 | 8.584511994331e0 6.975e-6 2.828609904e1 3.654e-1 Met | 12.20 20.60
+8.prism.Subtract.cone>Union.cone | ok F13 E27 V18 | 9.001362919380e0 1.258e-5 3.029279281e1 3.386e-1 Met | 31.66 41.45
+8.prism.Union.cone | ok F8 E15 V10 | 9.420382126489e0 6.975e-6 2.793366784e1 3.654e-1 Met | 9.32 16.89
+8.prism.Union.cone>Union.cone | ok F12 E24 V16 | 9.690524517093e0 1.258e-5 2.948603683e1 3.386e-1 Met | 36.19 45.60
+8.prism.Intersect.cone | ok F3 E3 V2 | 4.154896974860e-1 7.382e-7 3.550733878e0 6.719e-2 Met | 5.57 12.90
+8.prism.Intersect.cone>Union.cone | ok F7 E15 V10 | 1.661613254761e0 4.176e-6 1.014725182e1 9.641e-3 Met | 16.75 22.10
+9.twist.Subtract.torus | ok F9 E28 V18 | 7.794403520064e0 9.648e-6 2.603396457e1 2.817e-1 Met | 32.45 43.79
+9.twist.Subtract.torus>Union.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(17v1), kind: Nurbs })) | - | 26.92 0
+9.twist.Union.torus | ok F8 E20 V15 | 8.101988469811e0 9.648e-6 2.500372616e1 2.817e-1 Met | 51.27 65.53
+9.twist.Union.torus>Union.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(11v5), kind: Nurbs })) | - | 38.05 0
+9.twist.Intersect.torus | ok F6 E16 V10 | 2.045672741760e-1 1.152e-6 2.890267911e0 3.203e-2 Met | 42.84 74.50
+9.twist.Intersect.torus>Union.torus | ok F12 E39 V25 | 5.438025243188e-1 1.567e-6 5.777046943e0 2.568e-2 Met | 63.16 83.44
+0.cyl.Subtract.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(8v5), kind: Nurbs })) | - | 4.73 0
+0.cyl.Union.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(8v5), kind: Nurbs })) | - | 4.24 0
+0.cyl.Intersect.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(8v5), kind: Nurbs })) | - | 4.36 0
+1.prism.Subtract.rod | ok F8 E21 V14 | 8.586713219332e0 4.976e-6 2.695421440e1 2.916e-1 Met | 15.39 25.80
+1.prism.Subtract.rod>Subtract.torus | ok F10 E30 V20 | 8.460498049393e0 1.612e-5 2.828807004e1 2.930e-1 Wall | 29.55 48.73
+1.prism.Union.rod | ok F12 E27 V18 | 1.006293717677e1 4.976e-6 3.209843651e1 2.916e-1 Met | 16.91 28.14
+1.prism.Union.rod>Subtract.torus | ok F17 E47 V31 | 9.884623921029e0 1.611e-5 3.402176117e1 2.930e-1 Met | 37.34 46.08
+1.prism.Intersect.rod | ok F5 E9 V6 | 4.132869147185e-1 3.683e-6 3.467127485e0 3.545e-2 Wall | 14.49 38.34
+1.prism.Intersect.rod>Subtract.torus | ok F6 E12 V8 | 4.055768834044e-1 1.168e-5 3.400181506e0 2.971e-2 Wall | 29.30 45.86
+2.twist.Subtract.rod | ok F8 E21 V14 | 7.783195507801e0 1.231e-5 2.604181965e1 2.823e-1 Met | 6.40 13.54
+2.twist.Subtract.rod>Subtract.rod | ok F12 E32 V22 | 7.264376304852e0 6.503e-6 2.570872999e1 2.662e-1 Met | 56.93 94.42
+2.twist.Union.rod | ok F12 E27 V18 | 8.333106436418e0 1.231e-5 2.771273231e1 2.823e-1 Met | 11.07 26.26
+2.twist.Union.rod>Subtract.rod | ok F15 E42 V28 | 7.641914501636e0 6.492e-6 2.908398990e1 2.662e-1 Met | 49.19 68.39
+2.twist.Intersect.rod | ok F5 E9 V6 | 2.157772455524e-1 4.330e-7 2.549276954e0 9.867e-3 Met | 6.32 25.23
+2.twist.Intersect.rod>Subtract.rod | ok F12 E18 V12 | 6.278157285238e-2 3.129e-7 1.089321666e0 1.585e-4 Met | 30.50 45.23
+3.cubic.Subtract.cone | ok F8 E20 V14 | 9.214639209176e0 1.154e-5 2.955548396e1 4.570e0 Met | 46.78 90.49
+3.cubic.Subtract.cone>Subtract.rod | ok F10 E29 V20 | 8.957279874037e0 1.117e-4 3.056691500e1 5.053e0 Wall | 73.36 111.40
+3.cubic.Union.cone | ok F10 E24 V16 | 1.046411809172e1 1.154e-5 3.148726544e1 4.570e0 Met | 42.25 72.57
+3.cubic.Union.cone>Subtract.rod | ok F12 E33 V22 | 1.010586454646e1 1.117e-4 3.356876028e1 5.053e0 Wall | 66.66 93.30
+4.quad5.Subtract.ball | refused FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" } | - | 3.16 0
+4.quad5.Union.ball | refused FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" } | - | 3.04 0
+4.quad5.Intersect.ball | refused FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" } | - | 2.54 0
+5.crease.Subtract.ball | ok F11 E21 V14 | 1.034014252030e1 1.693e-14 2.937667406e1 7.830e-2 Met | 0.13 0.18
+5.crease.Subtract.ball>Subtract.ball | refused CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(11v1), kind: Sphere, other_face: FaceKey(2v1), other_kind: Sphere } | - | 10.84 0
+5.crease.Union.ball | ok F10 E20 V12 | 1.064000000000e1 1.693e-14 2.721016398e1 7.830e-2 Met | 0.08 0.10
+5.crease.Union.ball>Subtract.ball | ok F11 E25 V16 | 9.494366231843e0 4.615e-6 3.022700333e1 1.384e-1 Met | 11.79 13.60
+5.crease.Intersect.ball | ok F1 E1 V2 | 2.998574797021e-1 0.000e0 2.166510087e0 0.000e0 Met | 0.04 0.04
+5.crease.Intersect.ball>Subtract.ball | ok F2 E1 V1 | 8.190817839620e-3 0.000e0 5.942456629e-1 0.000e0 Met | 0.03 0.04
+6.round.Subtract.torus | ok F8 E18 V12 | 7.450306819604e0 2.991e-6 2.251253119e1 9.322e-1 Met | 45.24 59.18
+6.round.Subtract.torus>Subtract.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(13v3), kind: Nurbs })) | - | 43.38 0
+6.round.Union.torus | ok F10 E22 V14 | 7.586045254318e0 2.991e-6 2.293209351e1 9.322e-1 Met | 44.02 63.06
+6.round.Union.torus>Subtract.torus | refused Join(BooleanJoin(RingIslandUnread { face: FaceKey(12v7), kind: Nurbs })) | - | 43.09 0
+6.round.Intersect.torus | ok F4 E6 V4 | 5.668326077965e-2 2.990e-7 1.130266227e0 3.515e-3 Met | 68.12 84.28
+6.round.Intersect.torus>Subtract.torus | refused CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(7v7), kind: Torus, other_face: FaceKey(4v1), other_kind: Torus } | - | 86.76 0
