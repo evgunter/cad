@@ -23155,7 +23155,8 @@ fn departure(
             return certified;
         }
         // A pair stuck together ([`stuck_together`]) that shares no edge.
-        if matches!(got, Outcome::Refuse(_)) && parted_in_a_smaller(x, y, near, node, band, faces) {
+        if matches!(got, Outcome::Refuse(_)) && parted_in_a_smaller(x, y, near, node.0, band, faces)
+        {
             return Outcome::Split {
                 arm: CertificateArm::Departure,
                 shared: SharedCell::Vertex(node.0),
@@ -23299,20 +23300,21 @@ fn parted_in_a_smaller(
     x: &Piece<'_>,
     y: &Piece<'_>,
     near: &Near,
-    (v, _): (VertexKey, Point3<Interval>),
+    v: VertexKey,
     band: Band,
     faces: (&FacePoses, &FacePoses),
 ) -> bool {
     let about = |p: &Piece<'_>| {
         let e = band.escalate();
-        Some(chart_point_at(p, v, band)?.map(|c| (c - e, c + e)))
+        let [u, w] = chart_point_at(p, v, band)?.map(|c| (c - e, c + e));
+        Some((u, w))
     };
     let (Some(rx), Some(ry)) = (about(x), about(y)) else {
         return false;
     };
     let (bx, by) = (
-        chart_ball(x.surface, rx[0], rx[1]),
-        chart_ball(y.surface, ry[0], ry[1]),
+        chart_ball(x.surface, rx.0, rx.1),
+        chart_ball(y.surface, ry.0, ry.1),
     );
     let (lx, ly) = (
         Local::of(x.boundary, bx, band),
@@ -23320,8 +23322,8 @@ fn parted_in_a_smaller(
     );
     matches!(
         first_order(
-            &x.grown((rx[0], rx[1]), &lx, bx),
-            &y.grown((ry[0], ry[1]), &ly, by),
+            &x.grown(rx, &lx, bx),
+            &y.grown(ry, &ly, by),
             near,
             band,
             true,

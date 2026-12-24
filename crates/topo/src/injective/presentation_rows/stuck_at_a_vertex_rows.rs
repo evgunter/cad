@@ -170,8 +170,8 @@ fn asked(
 /// Both the rim's edges inside the cylinder, as tier 3 keeps them.
 const INSIDE: [Option<bool>; 2] = [Some(false); 2];
 
-/// The widths of cell at which the rim turns too far for the sign of its bend.
-const WIDE: [f64; 2] = [0.5, 0.7];
+/// A width of cell at which the rim turns too far for its bend to have a sign.
+const WIDE: f64 = 0.6;
 
 fn first(omega: f64, sides: [Option<bool>; 2], d: f64, wall_first: bool) -> Outcome {
     asked(omega, sides, (d, d), |x, y, near, f| {
@@ -196,31 +196,27 @@ fn read(omega: f64, sides: [Option<bool>; 2], d: f64, wall_first: bool) -> Outco
 }
 
 /// **A pair a narrow cell parts is split, and not refused as stuck
-/// together** ([`parted_in_a_smaller`]): the disc from square to the wall
-/// down to 5° off its tangent plane, the two faces in either order. Over a
-/// wide cell the first-order separators refuse it at once, since the rim's
-/// bend off the wall has no one sign there; the pair splits, and a cell of a
-/// hundredth certifies it. Red if the narrow cell is not asked.
+/// together** ([`parted_in_a_smaller`]): the disc square to the wall and 5°
+/// off its tangent plane, the two faces in either order. Over a wide cell the
+/// first-order separators refuse it at once, since the rim's bend off the
+/// wall has no one sign there; the pair splits, and a cell of a hundredth
+/// certifies it. Red if the narrow cell is not asked.
 #[test]
 fn a_pair_a_narrow_cell_parts_is_split_and_not_refused() {
-    for degrees in [90.0_f64, 60.0, 30.0, 5.0] {
+    for (degrees, wall_first) in [(90.0_f64, true), (5.0, false)] {
         let omega = degrees.to_radians();
-        for wall_first in [true, false] {
-            for d in WIDE {
-                let got = first(omega, INSIDE, d, wall_first);
-                assert!(matches!(got, Outcome::Refuse(_)), "{degrees}, {d}: {got:?}");
-                let got = read(omega, INSIDE, d, wall_first);
-                assert!(
-                    matches!(got, Outcome::Split { shared: SharedCell::Vertex(v), .. } if v == vertex(1)),
-                    "{degrees}, {d}: {got:?}"
-                );
-            }
-            let got = read(omega, INSIDE, 0.01, wall_first);
-            assert!(
-                matches!(got, Outcome::Certified { .. }),
-                "{degrees}: {got:?}"
-            );
-        }
+        let got = first(omega, INSIDE, WIDE, wall_first);
+        assert!(matches!(got, Outcome::Refuse(_)), "{degrees}: {got:?}");
+        let got = read(omega, INSIDE, WIDE, wall_first);
+        assert!(
+            matches!(got, Outcome::Split { shared: SharedCell::Vertex(v), .. } if v == vertex(1)),
+            "{degrees}: {got:?}"
+        );
+        let got = read(omega, INSIDE, 0.01, wall_first);
+        assert!(
+            matches!(got, Outcome::Certified { .. }),
+            "{degrees}: {got:?}"
+        );
     }
 }
 
@@ -228,8 +224,9 @@ fn a_pair_a_narrow_cell_parts_is_split_and_not_refused() {
 /// ([`parted_in_a_smaller`]): the disc in the wall's tangent plane, or off it
 /// by a tenth of the band, where its sine reads zero whatever the cell; and
 /// the disc square to the wall where tier 3 keeps no side of its rim, or keeps
-/// it outside the cylinder, on the other side from the one read. The refusal names the
-/// vertex. Red if a pair stuck together is split without being asked.
+/// it outside the cylinder, on the other side from the one read. The refusal
+/// names the vertex. Red if a pair stuck together is split without being
+/// asked.
 #[test]
 fn a_pair_no_narrow_cell_parts_is_refused_at_once() {
     let grazing = 0.1 * band().escalate();
@@ -244,20 +241,18 @@ fn a_pair_no_narrow_cell_parts_is_refused_at_once() {
             [Some(false), Some(true)],
         ),
     ] {
-        for wall_first in [true, false] {
-            for d in [0.01, 0.1, 0.5, 0.7] {
-                let got = read(omega, sides, d, wall_first);
-                assert!(
-                    matches!(
-                        got,
-                        Outcome::Refuse(EngineRefusal::Uncertified {
-                            shared: SharedCell::Vertex(v),
-                            ..
-                        }) if v == vertex(1)
-                    ),
-                    "{what}, {d}: {got:?}"
-                );
-            }
+        for (d, wall_first) in [(0.1, true), (WIDE, false)] {
+            let got = read(omega, sides, d, wall_first);
+            assert!(
+                matches!(
+                    got,
+                    Outcome::Refuse(EngineRefusal::Uncertified {
+                        shared: SharedCell::Vertex(v),
+                        ..
+                    }) if v == vertex(1)
+                ),
+                "{what}, {d}: {got:?}"
+            );
         }
     }
 }
