@@ -272,8 +272,8 @@ impl<'s, T: geom_core::Real> Fan<'s, T> {
 ///
 /// - Two faces' tangent planes: definitely tilted at the shorter arm
 ///   (`FanRead::Parallel` of two plane faces no glue backs,
-///   `FanRead::SheetsParallel` of any other pair), their line, both rays. Parallel there, a
-///   coincidence where the glue door glued the pair one carrier (`glued`,
+///   `FanRead::SheetsParallel` of any other pair), their line, both
+///   rays. Parallel there, a coincidence where the glue door glued the pair one carrier (`glued`,
 ///   the verdict it recorded) or a face is curved (whose unglued
 ///   coincidence is the frontier's, C8); two plane faces the door did
 ///   not glue are [`Meeting::Parallel`] on that reading, which refuses
@@ -848,6 +848,26 @@ mod rows {
         let in_band = crossing(&meet(1.2 * b.zero(), plane, None));
         assert_eq!(in_band.margin.rejected_sign(), None, "read in band");
         assert!(in_band.offers_tolerance(), "a smaller tolerance decides it");
+        // In band, a glued pair and a curved face ask whether the sectors
+        // overlap, under their own reading.
+        for (bend, glued) in [(plane, rest), (fitted, None), (fitted, rest)] {
+            let got = meet(1.2 * b.zero(), bend, glued);
+            let Err(refused) = &got else {
+                panic!("{bend:?}, glued {glued:?}, read in band: {got:?}")
+            };
+            let (decision, diag) = refused.escalated().expect("an escalation");
+            assert_eq!(
+                (decision, diag.predicate),
+                (
+                    super::super::BooleanDecision::Coincidence(
+                        Coincide::Sectors,
+                        DeclarationRead::Moot
+                    ),
+                    Some(FanRead::SheetsParallel.erased())
+                ),
+                "{bend:?}, glued {glued:?}"
+            );
+        }
         for (bend, glued) in [(plane, rest), (plane, None), (fitted, None)] {
             assert!(
                 matches!(meet(20.0 * b.zero(), bend, glued), Ok(Meeting::Rays(_))),
