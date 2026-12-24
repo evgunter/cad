@@ -31,6 +31,9 @@
 //!   later step, the schedule's window for that step holds the owner
 //!   ([`window_holds`]).
 //!
+//! Whatever becomes of the chain, [`chain_so_far`] walks the same chain as
+//! far as it goes ([`so_far_agrees`]).
+//!
 //! Any other geometry refusal ends the comparison for that chain: it
 //! says nothing about the shape past it. The run asserts it compared
 //! enough closed chains and order refusals that a generator change
@@ -48,8 +51,8 @@ use geom_core::{Point2, Sign, Tol};
 use profile::{
     ArcData, ArcForm, ArcMode, ArcSide, ArcSweep, PathErrorKind, ReplayErrorKind, Segment,
     ShapeFault, ShapeFaultKind, SpecForms, Step, StepForm, Target, TargetKind, TipState, Verb,
-    arc_specs_at, chain_shape, path_shape, replay, replay_open, replay_open_recording,
-    replay_recording,
+    arc_specs_at, chain_shape, chain_so_far, path_shape, replay, replay_open,
+    replay_open_recording, replay_recording,
 };
 use test_utils::fuzz::Rng;
 
@@ -832,6 +835,41 @@ fn compare(r: &mut Rng, steps: &[Step<f64>], end: End) -> Result<Compared, Strin
     }
 }
 
+/// **The walk of a chain as far as it goes is the whole walk's**: where
+/// the chain closes, its shape, and nothing stops it; where it does not,
+/// what [`chain_shape`] refuses it with, over the shape of the steps
+/// before that one. Every piece that a leg end before the stop has drawn
+/// by the replay is in it, since those are the pieces a name is told
+/// against.
+fn so_far_agrees(steps: &[Step<f64>]) -> Result<(), String> {
+    let forms: Vec<StepForm> = steps.iter().map(Step::form).collect();
+    let (shape, stopped) = chain_so_far(&forms);
+    let whole = match (chain_shape(&forms), stopped) {
+        (Ok(whole), None) => whole == shape,
+        (Err(fault), Some(stopped)) => {
+            fault == stopped && chain_so_far(&forms[..fault.step]).0 == shape
+        }
+        _ => false,
+    };
+    if !whole {
+        return Err(format!(
+            "the walk so far is another walk: {steps:?}\n{shape:?}"
+        ));
+    }
+    let reached = stopped.map_or(steps.len(), |fault| fault.step);
+    for end in 1..=reached {
+        if let Ok((_, record)) = replay_open_recording(&steps[..end], Tol::witness())
+            && let Some(lost) = (record.pieces.iter()).find(|p| !shape.pieces().contains(p))
+        {
+            return Err(format!(
+                "the steps before {end} draw {lost}, which the walk so far does not hold: \
+                 {steps:?}\n{shape:?}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The next step of a chain grown at `state` after `steps`: a verb
 /// the table admits there, steered toward a continuation half the time
 /// ([`continuing`]).
@@ -880,6 +918,14 @@ fn a_chains_shape_walks_what_its_replay_walks() {
         let mut state = TipState::Entry;
         for _ in 0..9 {
             steps.push(grown(&mut r, state, &steps));
+            // A step after one that stops the walk changes nothing.
+            let mut after = steps.clone();
+            after.push(steps[r.below(steps.len())]);
+            for steps in [&steps, &after] {
+                if let Err(what) = so_far_agrees(steps) {
+                    panic!("{what}\n{}", test_utils::fuzz::replay());
+                }
+            }
             match compare(&mut r, &steps, End::Path) {
                 Ok(Compared::Drawn(_, left)) => {
                     open += 1;
@@ -924,6 +970,53 @@ fn a_chains_shape_walks_what_its_replay_walks() {
         "[chain-shape-random] continuing joints held, by construction: {continuing_joints:?}; \
          scheduled pieces a fit left undrawn: {undrawn}; order refusals of a path: {open_orders}; \
          fillet refusals filed in their window: {windows}"
+    );
+}
+
+/// **A chain is wrong only where nothing written next makes it right**
+/// ([`profile::path::prefix::Short`]): of a chain that replays, as a
+/// loop or as a path, no prefix is wrong read as the same. Red if a
+/// prefix's own end, or the anchor its last side is drawn to, refuses
+/// what a later step settles.
+#[test]
+fn no_prefix_of_a_chain_that_replays_is_wrong() {
+    use profile::path::prefix::{read_loop, read_path};
+    let tol = Tol::witness();
+    let mut r = test_utils::fuzz::start("chain-prefix-verdict");
+    let chains = test_utils::fuzz::scaled(4_000);
+    let mut held = [0, 0];
+    for _ in 0..chains {
+        let mut steps: Vec<Step<f64>> = Vec::new();
+        let mut state = TipState::Entry;
+        for _ in 0..9 {
+            steps.push(grown(&mut r, state, &steps));
+            let short = |end: usize, whole: usize| match whole {
+                0 => read_loop(&steps[..end], tol).err(),
+                _ => read_path(&steps[..end], tol).err(),
+            };
+            for (whole, held) in held.iter_mut().enumerate() {
+                if short(steps.len(), whole).is_some() {
+                    continue;
+                }
+                *held += steps.len() - 1;
+                for end in 1..steps.len() {
+                    if let Some(short) = short(end, whole).filter(|short| !short.is_unfinished()) {
+                        panic!(
+                            "{steps:?} replays, and its first {end} steps are wrong: {}\n{}",
+                            short.refused,
+                            test_utils::fuzz::replay()
+                        );
+                    }
+                }
+            }
+            let Some(next) = grows(&steps) else { break };
+            state = next;
+        }
+    }
+    assert!(
+        held.iter().all(|&held| held >= chains / 20),
+        "{held:?} prefixes of loops and of paths over {chains} chains: the generator no longer \
+         reaches them"
     );
 }
 
