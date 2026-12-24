@@ -195,20 +195,13 @@ macro_rules! continuous_quantity {
                 let rhs = other
                     .extract::<PyRef<'_, Self>>()
                     .map_err(|_| mismatch(py, "<=>", $dim, other))?;
-                // The canonical floats, compared exactly as the
-                // newtype's derived `PartialEq` and `PartialOrd`
-                // compare it: IEEE. A pair that does not order — a NaN
-                // operand — answers `false` to every relation except
-                // `!=`, and `-0.0` equals `0.0`. The newtypes refuse no
-                // float, and the funnel refuses non-finite at the doors
-                // where a value enters recipe data, so the boundary type
-                // does not re-decide it.
-                Ok(
-                    match self.0.$canonical().partial_cmp(&rhs.0.$canonical()) {
-                        Some(ordering) => op.matches(ordering),
-                        None => matches!(op, CompareOp::Ne),
-                    },
-                )
+                // The newtype's own comparison. A pair that does not
+                // order (a NaN operand) answers `false` to every
+                // relation except `!=`.
+                Ok(match self.0.partial_cmp(&rhs.0) {
+                    Some(ordering) => op.matches(ordering),
+                    None => matches!(op, CompareOp::Ne),
+                })
             }
 
             // NO `__hash__`, mirroring the newtype, which derives no
