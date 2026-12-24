@@ -4,6 +4,8 @@ kind: issue
 title: A union fold step reads an accumulation vertex against the joining member's carrier, a pair the pass never judged, so the union refuses in some member orders
 status: open
 opened: 2026-10-26
+priority: P2
+cost: M
 ---
 
 Found by FLUSH's glue-verdict designer lane (round 3, probes on

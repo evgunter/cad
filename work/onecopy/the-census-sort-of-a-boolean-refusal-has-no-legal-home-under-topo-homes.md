@@ -1,7 +1,7 @@
 ---
 id: the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes
 kind: issue
-title: The census's sort of a boolean FaceUnread waits on onedoor unit 5's placement move (contain and its cyclic cluster leave boolean/ for the root)
+title: The boolean's readings at rest (the tangent-line reading, the face-pair reading, the conventional vertex) are read by the census and the merge, and still live in boolean/
 status: open
 opened: 2026-11-03
 priority: P2
@@ -145,3 +145,37 @@ pins only falling:
 3. `carrier_cross::face_boundary` to the root, refusing in its own type.
 4. The reading itself, `FaceUnread` reshaped by verdict kind;
    `contact_verify::tangent_locus_relation` to `geom-brep`.
+
+## Merged from `the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict` (2026-12-24)
+
+`crates/topo/src/boolean/carrier_pair.rs` and `carrier_pair/verdict.rs`
+declare the one face-pair reading: `carrier_pair_decided`,
+`seated_pair_decided`, `PairVerdict`, `SameCarrier`, `PairUnread`,
+`pair_extent`. The coplanar merge (`merge_faces.rs`) and the census
+(`carrier_pair_relation`) read it at the root through the engine. The
+census also takes the pair's `Tangent` table there
+(`tangent_table_at_rest`, `tangent_table_along`), over
+`contact_verify.rs`'s table and `touch_reach_of`, which the glue door
+reads too, so table and pair reading move together. Not a pure move:
+`carrier_pair` takes the boolean's `Operand` (`Over::Moved`), so its
+signature loses the operand or `Operand` moves to the root.
+
+## Merged from `the-containment-move-leaves-two-names-in-boolean` (2026-12-24)
+
+`edge_join::is_conventional_vertex`
+(`crates/topo/src/boolean/edge_join.rs`: a vertex whose only edge is one
+closed edge, at both its ends) names no boolean state, and
+`solid_contain/curved_edges.rs` reads it at the root. It moves to the
+crate root beside the vertex readings that take a body.
+
+## Where it stands (2026-12-24, tracker clean-up)
+
+Steps 1 to 3 of the order are done: the boxes, the containment
+component, `face_boundary` and `FaceUnread` (`line_runs.rs`) are at the
+crate root. What remains is the reading itself: `RestTangent`,
+`tangent_pair_at_rest`, `rest_line_in_both_faces`,
+`tangent_table_at_rest` and `tangent_table_along` (`boolean/mod.rs`),
+and the two readings merged above. This is cluster 2 of
+`work/ciw/census-engine-items-are-private-to-their-engine.md`.
+
+**2026-12-24 (tracker clean-up):** this move is cluster 2 of `work/ciw/census-engine-items-are-private-to-their-engine.md`, whose sort of 2026-12-15 names the same items and adds `carrier_pair`, which must lose its `Operand` first. Whoever takes one takes the other.

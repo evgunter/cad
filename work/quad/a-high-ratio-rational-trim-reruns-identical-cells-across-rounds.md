@@ -4,7 +4,7 @@ kind: issue
 title: At a 1:40:1 weight ratio the trimmed lane's rounds 0–4 re-run identical cells: trim_cells already cuts 128 pieces at round 0
 status: open
 opened: 2026-11-30
-priority: P2
+priority: P3
 cost: E
 ---
 
@@ -26,3 +26,5 @@ not move across those rounds.
 Start the round schedule at the piece count the bisection reached, or
 count the bisected pieces into `OuterRule::round_cost`, so a round
 narrows or the lane stops.
+
+(2026-12-24) Re-banded P2 to P3: the answer is right, and what is lost is the work of a few repeated rounds on an extreme weight ratio.

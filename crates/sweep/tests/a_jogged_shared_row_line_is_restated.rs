@@ -91,7 +91,12 @@ fn a_jogged_shared_row_line_is_restated() {
         "the L has a line joint stated as a shared row"
     );
     let band = Band::linear(tol).unwrap();
-    let axis = UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the jog's axis", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(1.0, 2.0, 3.0),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let motion = RigidMotion::rotation(axis, 7f64.to_radians()).unwrap();
     let linear = motion.to_affine().linear;
     let mut body = start;
@@ -205,7 +210,12 @@ fn a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
     .unwrap_or_else(|e| panic!("the L builds: {e}"));
     let mut body = (*swept.body).clone();
     let band = Band::linear(tol).unwrap();
-    let axis = UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the jog's axis", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(1.0, 2.0, 3.0),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let motion = RigidMotion::rotation(axis, 7f64.to_radians()).unwrap();
     let linear = motion.to_affine().linear;
     let net = |row: &geom_brep::PcurveCache<f64>| {
