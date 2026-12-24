@@ -30,3 +30,9 @@ PR 10499, frozen at a8d7c3704e, single full review. I read the kernel half of th
 PR 10567, frozen at 74ed40fc95, single full review (session_01FZy7wm5Xsry3XhTqZQQtgA; one-sided's reviewer is session_01FZy7wnf5GWv3uUso83cvtn). The row had proposed that margin, gap and tilt be tried in turn and the first answer recorded. The lane kept the tilt from answering, since a pair can stand apart and have a definite tilt too, and I agreed. The rest of the row is its second PR, on attempts/readers-in-turn.
 
 The tilted cut with a pocket pins 18/33/13 (certified, parted, out of budget) and reads 18/31/15 on d29b9aae7 by the pose-router lane's run, so that red is main's. The note is on the pair walk's row in PR 10567.
+
+## 2026-12-24 11:51 UTC — ladders part 1 is in review
+
+PR 10501, frozen at 01346653df, dual, a concurrent pair (sessions session_01FZy7wpwL8kR4j2Xzq75Tsh and session_01FZy7wojQW4wwJKYp41VZzN). The draw is on `analysis/opus-first/attempts-1224`. The reason for the tier: it sets the shape that about 70 more sites follow, and it changes when the reader door calls a refusal final. Six sites moved; the lane goes on with part 2.
+
+Two helpers named `asked` now exist, one here in `k_stats` and one private in the pose router (PR 10567). One goes when both have landed.
