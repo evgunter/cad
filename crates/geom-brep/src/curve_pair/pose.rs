@@ -2060,7 +2060,7 @@ fn screened<T: Decide, const N: usize>(rate: T, along: [Along<T>; N], band: Band
     };
     put(
         EdgePairPose::StandsApart,
-        "a parallel margin or a gap holds the pair apart alone, and none does where all are short of the far edge",
+        "a parallel margin or a gap holds the pair apart alone, and none does where all are short of the far edge; one gap off zero is no end to end",
         readings,
         |&(why, _)| why,
     )
@@ -2399,21 +2399,13 @@ fn projected<T: Decide>(
         T::meet_readings(mid.y, || from_b().1.y),
         T::meet_readings(mid.z, || from_b().1.z),
     );
-    let length = T::meet_readings(at.extent(), || from_b().0.extent());
-    let gap = T::meet_readings(at.apart(), || from_b().0.apart());
-    (
-        at,
-        {
-            let offset = of_b.distance(mid);
-            Along {
-                offset,
-                length,
-                gap,
-                noise,
-            }
-        },
-        mid,
-    )
+    let on = Along {
+        offset: of_b.distance(mid),
+        length: T::meet_readings(at.extent(), || from_b().0.extent()),
+        gap: T::meet_readings(at.apart(), || from_b().0.apart()),
+        noise,
+    };
+    (at, on, mid)
 }
 
 /// Two lines (module docs).

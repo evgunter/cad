@@ -2,8 +2,9 @@
 id: a-flush-unions-record-parts-where-an-edges-end-moves-along-its-own-line
 kind: issue
 title: A flush union is not certified over a real range where a dimension slides a corner, or a whole side, of one block along an edge that both lie on
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P1
 cost: M
 ---
@@ -48,3 +49,11 @@ A corner of a profile is as ordinary a dimension as a slide.
 **Done** when
 `a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval` holds
 all four corners and the far side.
+
+## Closed (2026-12-24)
+
+Two lines are asked whether they stand apart along each of the two, and what
+is read of their overlap on one line is read from both spans
+(`geom_brep::curve_pair`, the router). All five certify in one leaf at each of
+the three widths, and the row above holds the four corners and the far side.
+Turned blocks do not: `a-flush-union-turned-off-the-axes-certifies-over-no-box`.

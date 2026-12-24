@@ -1,5 +1,5 @@
 //! **A union certifies over a corner that slides along its own edge.** Two
-//! blocks a metre high, through extrusions, one corner of the first one's
+//! blocks a metre high, through extrusions, one dimension of the first one's
 //! profile boxed. The union takes the `f64` build's record whole over the box
 //! and leaves nothing open.
 //!
@@ -7,16 +7,19 @@
 //! over the box is wide. The two cases need the two readings of that
 //! direction, one each:
 //!
-//! - **A corner on an edge that both blocks lie on.** The edge's two planes do
-//!   not move, and the chord does. Red with the bare chord read.
+//! - **A corner, or a whole side, sliding along an edge that both blocks lie
+//!   on.** The edge's two planes do not move, and the chord does. Red with the
+//!   bare chord read. Two corners at `x = 2` are red with two edges' gap read
+//!   along the first alone, where the nominal reads a pair half a metre apart
+//!   as not apart and no other member does. Three of the five are red with an
+//!   edge that stands on the sliding one read from the sliding end alone.
 //! - **A corner sliding along a slanted side.** The slanted wall takes its
 //!   normal from its own profile edge, so the planes' cross product holds the
 //!   box, and the chord is an identity where a point's distance from it is
 //!   asked. Red with the edge's line drawn along the planes' direction.
 //!
-//! *Not yet*: at the other three corners of the first case a leaf stays
-//! undecided
-//! (`work/boxfinish/a-flush-unions-record-parts-where-an-edges-end-moves-along-its-own-line.md`).
+//! *Not yet*: with both blocks turned off the axes no box certifies
+//! (`work/boxfinish/a-flush-union-turned-off-the-axes-certifies-over-no-box.md`).
 //!
 //! The blocks are off centre: centred, the middles of their long edges meet
 //! at the nominal alone, and the record parts on whether they are one point.
@@ -121,15 +124,30 @@ fn certifies(
     );
 }
 
+/// The first block's profile, `corners`, the x of those `moved` the boxed
+/// dimension.
+fn rectangle(corners: [(f64, f64); 4], moved: &[usize]) -> Vec<[Formula; 2]> {
+    let x = |i, x| {
+        if moved.contains(&i) { moving() } else { len(x) }
+    };
+    let corners = corners.into_iter().enumerate();
+    corners.map(|(i, (at, y))| [x(i, at), len(y)]).collect()
+}
+
 #[test]
 fn a_flush_union_certifies_over_a_corner_moving_along_its_edge() {
-    let profile = vec![
-        [len(0.0), len(0.0)],
-        [len(2.0), len(0.0)],
-        [len(2.0), len(1.0)],
-        [moving(), len(1.0)],
-    ];
-    certifies(profile, (0.0, 1e-2), ((0.375, 1.5), (0.0, 1.0)));
+    let corners = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)];
+    for (moved, (x, _)) in corners.into_iter().enumerate() {
+        let profile = rectangle(corners, &[moved]);
+        certifies(profile, (x, 1e-3), ((0.375, 1.5), (0.0, 1.0)));
+    }
+}
+
+#[test]
+fn a_flush_union_certifies_over_a_side_moving_along_both_its_edges() {
+    let corners = [(0.3, 0.7), (2.3, 0.7), (2.3, 1.7), (0.3, 1.7)];
+    let profile = rectangle(corners, &[1, 2]);
+    certifies(profile, (2.3, 1e-3), ((0.675, 1.8), (0.7, 1.7)));
 }
 
 #[test]
