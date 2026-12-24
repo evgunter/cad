@@ -49,7 +49,7 @@ use super::knots::Span;
 use crate::real::Real;
 
 /// Where a basis reads its knots: at `f64` the bare vector's own
-/// ([`Span`]), and at any scalar the values a [`super::Knots`] holds in the scalar
+/// ([`Span`]), and at any scalar the values a [`super::Knots`] holds in it
 /// ([`KnotSpan`]). The structure (`kv`) is the same `f64` vector either
 /// way, and every decision below reads it alone.
 trait KnotRead<T> {

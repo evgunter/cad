@@ -1420,19 +1420,23 @@ fn harmonic_span_box<T: SpanLocate>(
 /// One channel's `(lo, hi)` over `[t0, t1]` from its four coefficients
 /// ([`harmonic_span_box`]).
 ///
-/// A straight channel, both of whose `cos t` and `sin t` coefficients are
-/// the constant zero ([`SpanLocate::plain_constant`]), is its linear part
-/// and takes no root: at a dual its ends' tangents are the linear part's.
-/// A channel that is straight here and swings as a parameter moves is not
-/// one: its amplitude has a corner here, and no tangent.
+/// **A straight channel takes no root**: where the values of `a` and `b`
+/// are both zero (an iso line's, a rim's) the swing is `|a| + |b|`, the
+/// same zero, which bounds `√(a² + b²)` and carries a tangent where the
+/// root at zero has none. A dual reads the values alone (DL5.3), and each
+/// of its parameters that leaves the channel straight reads the linear
+/// part's tangent; one that swings it reads the corner as [`Real::abs`]
+/// does.
 fn coefficient_span<T: SpanLocate>([c, a, b, l]: [T; 4], t0: T, t1: T) -> (T, T) {
-    let (l0, l1) = (c + l * t0, c + l * t1);
-    if a.plain_constant() == Some(0.0) && b.plain_constant() == Some(0.0) {
-        return (l0.min(l1), l0.max(l1));
-    }
     let (s0, c0) = t0.sin_cos();
     let (s1, c1) = t1.sin_cos();
-    let amp = (a.powi(2) + b.powi(2)).sqrt();
+    let (l0, l1) = (c + l * t0, c + l * t1);
+    let straight = a.point_value() == Some(0.0) && b.point_value() == Some(0.0);
+    let amp = if straight {
+        a.abs() + b.abs()
+    } else {
+        (a.powi(2) + b.powi(2)).sqrt()
+    };
     let (e0, e1) = (a * c0 + b * s0, a * c1 + b * s1);
     let dip = crate::implicit::chord_dip_charge(amp, t1 - t0);
     let lo = (e0.min(e1) - dip).max(T::zero() - amp);

@@ -1410,3 +1410,31 @@ fn a_held_row_reads_as_its_row_does_and_takes_each_piece_once() {
         assert_eq!(second, 0, "{what}: a piece read again restricts nothing");
     }
 }
+
+/// **A straight channel's box reads each parameter's own tangent.** The
+/// channel `0.3 + 2·t` over `[0.1, 0.9]`: a parameter that moves its
+/// constant, its rate or an end moves the box's ends as the linear part
+/// moves, whatever another parameter does to its swing.
+#[test]
+fn a_straight_channels_box_reads_each_slot_as_its_linear_part() {
+    use geom_core::{Dual, Dual64x4, TangentSlot};
+    let seeded = |x: f64, slot: usize| -> Dual64x4 {
+        Dual::seeded(x, TangentSlot(slot)).expect("a compiled slot")
+    };
+    let still = Dual64x4::still(0.0);
+    let (c, l) = (seeded(0.3, 0), seeded(2.0, 1));
+    let (t0, t1) = (Dual64x4::still(0.1), seeded(0.9, 2));
+    for a in [still, seeded(0.0, 3)] {
+        let (lo, hi) = coefficient_span([c, a, still, l], t0, t1);
+        let base = coefficient_span([0.3, 0.0, 0.0, 2.0], 0.1, 0.9);
+        assert_eq!((lo.value, hi.value), base, "the value is the base's");
+        for (slot, dlo, dhi) in [(0, 1.0, 1.0), (1, 0.1, 0.9), (2, 0.0, 2.0)] {
+            let at = |x: Dual64x4| x.slot(TangentSlot(slot)).expect("a compiled slot");
+            assert_eq!((at(lo), at(hi)), (dlo, dhi), "slot {slot}");
+        }
+        for end in [lo, hi] {
+            let swung = end.slot(TangentSlot(3)).expect("a compiled slot");
+            assert!(swung.is_finite(), "the swing's own slot is {swung}");
+        }
+    }
+}

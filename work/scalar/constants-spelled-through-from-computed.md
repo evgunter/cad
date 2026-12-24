@@ -19,3 +19,11 @@ A constant of the model enters by where it comes from (DL5.2's fourth row), thro
 - `geom::azimuth` `Azimuth::about_middle`'s `theta`: a reference angle chosen at `f64` at the concrete `Interval` (the angle of the components' middles), about which the enclosed angle is read; any choice reads an enclosure of the same angle, so it is a choice, not a computed value (landed on main beside this unit).
 
 Cost: E. Each enters by its door (`Real::lit`, `Real::count`), or at a concrete `Interval` stays a point marked `// from_f64: concrete — <why the f64 is exact>`; the list's `constant` class went with `from-f64-is-split-by-where-the-number-comes-from`.
+
+## Three of four are done (2026-12-24, `scalar/the-easy-owed-re-entries`)
+
+`winds.rs` `lift` and `azimuth.rs` `about_middle` are points of the concrete
+`Interval`, each marked `concrete` with why its `f64` is exact.
+`sphere_region_cover`'s threshold is an odd count of half spheres, by
+`Real::integer`. No value moves. Still owed: `ruling.rs` `coverage`, which
+waits for PR 10672's rebuild of that file.

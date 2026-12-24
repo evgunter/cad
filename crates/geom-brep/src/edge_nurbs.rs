@@ -3716,9 +3716,9 @@ fn normal_angle_sine<T: Real>(plane_normal: Vec3<T>, wall_normal: Vec3<T>) -> T 
 /// and control net through the entry's lift (they are a fit to measured
 /// feet, so at `Sym` each is its own unknown, never a constant). A weight
 /// of one is the constant one, as a polynomial net's all are by its form;
-/// any other is the fit's number as its control points are. The lift is a [`NetLift`], which only the entry
-/// constructs, so the image is built at `T` nowhere else. The image is
-/// already on the carrier's own parameter domain ([`chart_image`]). The
+/// any other is the fit's number as its control points are. The lift is a
+/// [`NetLift`], which only the entry constructs, so the image is built at
+/// `T` nowhere else. The image is already on the carrier's own parameter domain ([`chart_image`]). The
 /// image's end knots are the carrier's `f64` domain ends and enter with
 /// the rest of the knots as unknowns: sound, but not the carrier's held
 /// ends, so an identity between the image's end and the carrier's does not

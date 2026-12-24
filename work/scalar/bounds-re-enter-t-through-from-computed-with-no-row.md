@@ -56,3 +56,18 @@ no entry in the gate.
 
 Still owed here: `form_ceiling`, the two `from_f64` sites, and
 `PeriodicChartWindow::finish`.
+
+## Three more are done (2026-12-24, `scalar/the-easy-owed-re-entries`)
+
+- `closed_bound::centre`'s half-width is the wider half of the span's own
+  `T` ends about the middle, so it is a length of the span and no bound: at
+  `f64` it moves by an ulp (it was rounded outward), and an enclosure holds
+  it.
+- `chart_singularity::sum_walk`'s factor is `Real::integer(2·(m + 8))` times
+  the literal unit roundoff. Same value.
+- `cover.rs` `TurnWindow::whole`'s ends (listed above as
+  `PeriodicChartWindow::finish`) are places by its own argument, a start
+  chosen freely: they enter by `Real::from_place`, and `whole` is on the
+  gate's list of place steps. Same value.
+
+Still owed: `form_ceiling`, which waits for PR 10672's rebuild of `ruling.rs`.

@@ -49,3 +49,17 @@ zero with no root taken (the channel's own form says which it is:
 bracket, as `cover::bounded_side_loops` reads straightness), and a row
 at `Dual64` on a real torus wall asserting every end's tangent is the
 linear part's.
+
+## Built (2026-12-24, `scalar/the-easy-owed-re-entries`)
+
+`pcurve_cache::coefficient_span` reads the swing of a channel whose `a` and
+`b` are both zero in value as `|a| + |b|`: the same zero, with no root taken.
+The choice is on the value alone (DL5.3), so a parameter that moves another
+slot changes nothing. No `f64` or `Interval` value moves.
+
+`crates/sweep/tests/a_torus_walls_boxes_move_with_the_model.rs` differences
+every side's box on an elbow whose ends and radii move, and
+`rate_rows::a_straight_channels_box_reads_each_slot_as_its_linear_part` reads
+a four-slot dual. `cover.rs`'s `wall` fixture is straight again. Nothing is
+left here; the covers' own root at zero is
+`a-support-across-a-circles-zero-swing-has-no-tangent-at-a-dual`.
