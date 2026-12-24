@@ -2,8 +2,9 @@
 id: the-census-between-carried-members-at-plain-interval-reads-undecided-for-copies-apart
 kind: issue
 title: The census between carried members at plain Interval reads undecided for copies that stand apart
-status: open
+status: closed
 opened: 2026-11-28
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
@@ -64,3 +65,7 @@ Not measured: `Sym<Interval>`'s census on the same document.
   length off its own line and not between two placed ends. In one place
   the shut door still reads only undecided findings. The test's
   shut-and-apart arm is re-pinned to an empty census.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The title's case is decided: with the read door open (the shipped session) the copies 6 cm apart give an empty census, and since PR 9898 with the door shut too. In one place the census names the overlap that `f64` finds. `crates/editor-core/tests/a_gather_carries_its_finished_members.rs` `at_the_pair_the_census_between_carried_members_finds_the_overlap_in_one_place_and_none_apart` pins it. The six undecided findings beside a named overlap change no outcome, since the overlap already refuses the product.

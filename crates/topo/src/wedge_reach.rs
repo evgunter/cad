@@ -800,27 +800,23 @@ impl<'e, T: Decide> RimPieces<'e, T> {
         let normal = dir.cross(off);
         let toward = normal.cross(dir);
         let height = |n: Vec3<T>, p: Point3<T>| n.dot(p - line.origin);
-        let floor = |n: Vec3<T>| n.dot(line.origin - Point3::origin());
-        let side_of = |n: Vec3<T>, (lo, hi): (T, T)| match (
-            enclosure_side(lo - floor(n)),
-            enclosure_side(hi - floor(n)),
-        ) {
+        let side_of = |(lo, hi): (T, T)| match (enclosure_side(lo), enclosure_side(hi)) {
             (Some(Sign::Positive), _) => Some(Sign::Positive),
             (_, Some(Sign::Negative)) => Some(Sign::Negative),
             _ => None,
         };
         let mut odd = false;
         for (carrier, spans, pieces) in self.pieces() {
-            let across = pieces.range_along(normal);
+            let across = pieces.range_along(line.origin, normal);
             // Read only for an edge with a piece the plane's side does
             // not decide.
             let ahead = std::cell::OnceCell::new();
             for (k, (&(t0, t1), across)) in spans.iter().zip(across).enumerate() {
-                if side_of(normal, across?).is_some() {
+                if side_of(across?).is_some() {
                     continue;
                 }
-                let ahead = ahead.get_or_init(|| pieces.range_along(toward));
-                if side_of(toward, ahead[k]?)? == Sign::Positive {
+                let ahead = ahead.get_or_init(|| pieces.range_along(line.origin, toward));
+                if side_of(ahead[k]?)? == Sign::Positive {
                     let a = enclosure_side(height(normal, carrier.eval(t0)))?;
                     let b = enclosure_side(height(normal, carrier.eval(t1)))?;
                     odd ^= a != b;
@@ -1206,29 +1202,6 @@ mod wedge_reach_rows {
         assert!(super::held(face, Some(&sphere), cover, &off, band()).is_none());
     }
 
-    /// The body of `function` in `code`, from its opening brace to the
-    /// brace that closes it.
-    fn body_of<'c>(code: &'c str, function: &str) -> &'c str {
-        let start = code
-            .find(function)
-            .unwrap_or_else(|| panic!("{function} is gone"));
-        let open = start + code[start..].find('{').expect("a body");
-        let mut depth = 0usize;
-        for (k, c) in code[open..].char_indices() {
-            match c {
-                '{' => depth += 1,
-                '}' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return &code[open..=open + k];
-                    }
-                }
-                _ => {}
-            }
-        }
-        panic!("{function}'s body does not close")
-    }
-
     /// **The doors whose faces are not on their own surface or boundary
     /// read their reaches unfinished** (module docs): a rebased run, a
     /// surface set before its boundary moves, and the graft's working
@@ -1242,27 +1215,37 @@ mod wedge_reach_rows {
             (
                 "euler.rs",
                 include_str!("euler.rs"),
-                "fn certify_rebased_run",
+                "fn certify_rebased_run(",
                 "wedge_reach_unfinished(",
                 "crate::wedge_reach(",
             ),
             (
                 "attach.rs",
                 include_str!("attach.rs"),
-                "fn set_face_surfaces_certifying",
+                "fn set_face_surfaces_certifying(",
                 "WedgeReach::unfinished(",
                 "WedgeReach::new(",
             ),
             (
                 "boolean/combine.rs",
                 include_str!("boolean/combine.rs"),
-                "fn graft_solids_impl",
+                "fn graft_solids_impl<",
                 "wedge_reach_unfinished(",
                 "crate::wedge_reach(",
             ),
         ] {
             let code = test_utils::source::code_only(src);
-            let body = body_of(&code, function);
+            // Red where the name is gone, or names more than one item.
+            let mut heads = code.match_indices(function);
+            let (Some((at, _)), None) = (heads.next(), heads.next()) else {
+                panic!("{file}: {function} is defined once")
+            };
+            let test_utils::source::ItemBody::Body(range) =
+                test_utils::source::item_body(&code, at)
+            else {
+                panic!("{file}: {function} has a body")
+            };
+            let body = &code[range];
             assert!(
                 body.contains(unfinished) && !body.contains(finished),
                 "{file}: {function} reads its reach as a finished face's"

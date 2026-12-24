@@ -197,6 +197,24 @@ impl<T: topo::AtRestPolicy> Held<T> {
         }
     }
 
+    /// **Why it holds no finished body**: `None` for a finished one, whose
+    /// solids a reader may count as its pieces ([`crate::checks`]'s
+    /// `pieces` says why). A box scalar's leaf holds no verdict, so its
+    /// finish is asked here.
+    ///
+    /// Not [`Held::finished`]`(tol).err()`, which answers the same: that
+    /// door takes an `f64` or `Probe` leaf, and a take relogs the leaf's
+    /// finish record. This one asks only whether the body is finished, so
+    /// where the leaf is it returns before the take and logs nothing.
+    pub(crate) fn unfinished(&self, tol: Tol) -> Option<topo::NotFinished> {
+        match self {
+            Self::Leaf(leaf) if T::leaf_as_finished(leaf).is_none() => {
+                topo::take::<T>(leaf, tol).err()
+            }
+            Self::Finished(_) | Self::Leaf(_) => None,
+        }
+    }
+
     /// **What it holds under an isometry**, of the same kind
     /// ([`topo::FinishedBody::moved_by`], [`topo::LeafBody::moved_by`]):
     /// the verdict carried and the session box asked again.
@@ -335,17 +353,6 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     #[must_use]
     pub fn holding(&self) -> &Held<T> {
         &self.body
-    }
-
-    /// **Another body in this one's frame** (`test-support`): for rows
-    /// that write a value by hand where an evaluation put one.
-    #[cfg(any(test, feature = "test-support"))]
-    #[must_use]
-    pub fn with_body(&self, body: Arc<T::Finished>) -> Self {
-        Self {
-            body: Held::Finished(body),
-            frame: self.frame.clone(),
-        }
     }
 
     /// The frame it is in.

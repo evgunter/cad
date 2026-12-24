@@ -65,6 +65,10 @@ const D: f64 = 5.5e-9;
 /// A margin in the zero band at [`DESIGN_EPS`].
 const Z: f64 = 5e-10;
 
+/// The unit circle's stop at `θ = 1` off the plane through its point at
+/// `1 ∓ D` ([`circle_roots`]): `sin(1)·D`, in the band's gap.
+const STOP_OFF: f64 = D * 0.841_470_984_807_896_5;
+
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
@@ -400,9 +404,14 @@ cases! {
     transverse_frame_reach_short_of_tangency: "Coincidence(Section)", -D,
         TRANSVERSE_FRAME_SITE, Withdrawn(Because::Refuses("Coincidence(Section)")) =>
         transverse_frame(-D);
-    arc_root_just_inside_its_span: "Crossing(OnEdge)", D, ROOT_SITE, Valued =>
+    // The root `D` from the arc's stop, whose end stands `sin(1)·D` off
+    // the plane, in the gap too: the root's place turns on its run to the
+    // stop as well as on its chord, and the refusal quotes the end's
+    // reading, which binds first (C5: an end in the band's gap owns no
+    // meeting).
+    arc_root_just_inside_its_span: "Crossing(OnEdge)", -STOP_OFF, ROOT_SITE, Valued =>
         circle_roots(1.0 - D);
-    arc_root_just_outside_its_span: "Crossing(OnEdge)", -D, ROOT_SITE, Valued =>
+    arc_root_just_outside_its_span: "Crossing(OnEdge)", STOP_OFF, ROOT_SITE, Valued =>
         circle_roots(1.0 + D);
     vertex_near_a_vertex_of_a_curved_face: "VertexOnVertex", D, CURVED_ARM_SITE, Valued =>
         vertex_near_a_sheet_corner();
@@ -955,7 +964,7 @@ fn the_in_band_wedge_is_in_band_at_the_glue_door() {
     assert!(
         matches!(
             read(D, design_band()),
-            Ok(Ok(geom_brep::CarrierRelation::Distinct))
+            Ok(Ok(Some(geom_brep::CarrierRelation::Distinct)))
         ),
         "apart at D: {:?}",
         read(D, design_band())
@@ -965,7 +974,7 @@ fn the_in_band_wedge_is_in_band_at_the_glue_door() {
     assert!(
         matches!(
             read(2e-9, tighter),
-            Ok(Ok(geom_brep::CarrierRelation::Distinct))
+            Ok(Ok(Some(geom_brep::CarrierRelation::Distinct)))
         ),
         "apart below the glue door's offer {below:e}: {:?}",
         read(2e-9, tighter)
@@ -2184,6 +2193,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::SlitLineCrossed
         | BooleanErrorKind::SlitFaceGlued
         | BooleanErrorKind::CurvedFaceClosesAcrossSlit
+        | BooleanErrorKind::RecordedEdgeUngluedFace
         | BooleanErrorKind::CutOutlineUndecided
         | BooleanErrorKind::SlitFaceClosesMidSlit
         | BooleanErrorKind::LineWedges
@@ -2204,8 +2214,7 @@ fn offering_arms() -> std::collections::BTreeSet<(String, bool)> {
             let diag = Indeterminate {
                 margin: MarginDiag::value(m),
                 band,
-                // UNDECIDED-NAME: the cause every BooleanErrorKind is quoted on to read its offers
-                predicate: Some("census"),
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             };
             for err in quoting(kind, diag) {

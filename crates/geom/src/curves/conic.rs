@@ -1271,6 +1271,17 @@ fn over_anchor<T: Real>(amp: T, k: T, cross: T) -> T {
 }
 
 impl<T: Real> Circle<T> {
+    /// **The extent this circle stores** ([`crate::StoredExtent`]): its
+    /// centre, with its radius.
+    #[must_use]
+    pub fn stored_extent(&self) -> crate::StoredExtent<T> {
+        crate::StoredExtent::one(
+            crate::StoredPoint::Centre,
+            self.at.origin(),
+            self.radius.get(),
+        )
+    }
+
     /// The circle of `radius` placed by `frame`.
     #[must_use]
     pub fn new(frame: Frame<T>, radius: Size<T>) -> Self {
@@ -1955,6 +1966,22 @@ impl<T: Real> Ellipse<T> {
     #[must_use]
     pub fn frame(&self) -> Frame<T> {
         Conic::frame(self)
+    }
+
+    /// **The extent this ellipse stores** ([`crate::StoredExtent`]): held
+    /// at its centre, the centre with its larger semi-axis; held on its
+    /// arc, its anchor alone, its semi-axes read about the anchor.
+    #[must_use]
+    pub fn stored_extent(&self) -> crate::StoredExtent<T> {
+        use crate::StoredPoint::{Anchor, Centre};
+        match self.held {
+            Held::Centre => crate::StoredExtent::one(
+                Centre,
+                self.at.origin(),
+                self.semi_u.get().max(self.semi_v.get()),
+            ),
+            Held::Arc { .. } => crate::StoredExtent::one(Anchor, self.at.origin(), T::zero()),
+        }
     }
 
     /// The centre as a datum ([`Conic::centre`]).
@@ -3218,7 +3245,7 @@ mod tests {
                         "{carrier:?}: {t} reads back as {back}"
                     );
                     // Run back, the point at `−t` is this one's at `t`.
-                    let reversed = carrier.reversed().unwrap();
+                    let reversed = carrier.reversed();
                     assert_eq!(
                         bits(reversed.eval(-t) - o),
                         bits(carrier.eval(t) - o),
@@ -3592,7 +3619,7 @@ mod tests {
                         gap <= slack,
                         "({a}, {b}) at {phase:?}, turned: {gap:e} off the original at {t}"
                     );
-                    let back = Curve3::Ellipse(r).reversed().unwrap();
+                    let back = Curve3::Ellipse(r).reversed();
                     assert_eq!(
                         bits(back.eval(-t) - o),
                         bits(r.point_at(t) - o),

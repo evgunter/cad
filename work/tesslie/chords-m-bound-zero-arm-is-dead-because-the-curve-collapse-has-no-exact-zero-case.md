@@ -2,8 +2,9 @@
 id: chords-m-bound-zero-arm-is-dead-because-the-curve-collapse-has-no-exact-zero-case
 kind: issue
 title: chords' m_bound == 0.0 fast path is dead: the curve sup collapse has no exact-zero case, so next_up turns the exact zero into 5e-324
-status: open
+status: closed
 opened: 2026-09-22
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -72,3 +73,7 @@ asserted `== 0.0`, with the count pinned at `1`.
 Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when TESS measured 146 budget points against 30. Moved by `git mv`; the id and body are unchanged.
 
 Moved from TESSWALK to TESSLIE on 2026-11-20, by `git mv`, when TESSWALK merged into TESSLIE: TESSWALK held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TESSLIE carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `sqrt-up-respelled-where-a-zero-sup-moves-bits`
+
+What is left of it is that row's one site. The rational collapse in `chords.rs` goes through the certified root now, which keeps the exact zero, and the integral one reads `geom::nonrational_second_derivative_sup`.

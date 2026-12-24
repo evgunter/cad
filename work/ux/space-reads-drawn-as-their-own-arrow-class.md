@@ -2,12 +2,11 @@
 id: space-reads-drawn-as-their-own-arrow-class
 kind: unit
 title: Draw every space read as an arrow of its own class, which evaluation does not schedule by (Ev's C on PR 8567)
-status: parked
+status: open
 opened: 2026-12-06
 priority: P2
 cost: M
 refs: [8567]
-blocked_on: [space-reads-escape-the-edit-doors-cycle-check]
 ---
 
 

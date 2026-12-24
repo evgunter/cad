@@ -2,11 +2,11 @@
 id: a-seam-on-a-creased-spline-chart-reads-no-arm
 kind: issue
 title: A seam on an integral spline chart with a C0 crease anywhere reads no arm: the patch bound refuses the whole integral chart, where a rational one is read up to its crease
-status: parked
+status: closed
 opened: 2026-10-27
+closed: 2026-12-24
 priority: P3
 cost: M
-blocked_on: [the-crease-arms-retire-once-no-carrier-carries-a-c0-knot]
 ---
 
 
@@ -47,3 +47,7 @@ Moved from SPLICESEAM to SPLICE on 2026-11-02, by `git mv`, when SPLICESEAM merg
 ## Parked on the crease arms' retirement (SPLICE, 2026-11-03)
 
 `tesssize/the-crease-arms-retire-once-no-carrier-carries-a-c0-knot` names this row as one that becomes unreachable under DESIGN [topology] (Ev, `[ev]` PR 5913: every carrier C¹ strictly inside its cell; no reader carries a crease arm), and closes it. Parked on it rather than built, as `a-creased-spline-gets-no-second-order-clearing` was.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-patch-bound-refuses-an-integral-chart-with-a-crease-anywhere`
+
+One function, `offset_meters::chart_arm`, and one fix. The seam is one of the two readers that row lists.

@@ -125,9 +125,10 @@ use crate::curves::one_foot::FootRead;
 use geom_core::bisect::{Step, bisect};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, choose, decide, decide_reported,
-    read_in_turn_with, straddle,
+    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered, choose,
+    decide_reported, one_sided, prove_one_sided, read_in_turn_with, straddle,
 };
+use geom_core::solved::decide_lengthened;
 use geom_core::spline::SpanLocate as _;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed,
@@ -323,7 +324,7 @@ impl<'c, T: Decide> Foot<'c, T> {
             Ok(Ok(Answered { answer, value })) => {
                 return Ok(match value {
                     None => OnCarrier::Off,
-                    Some((t, margin, reach)) => OnCarrier::On {
+                    Some((t, margin, FootReach(reach))) => OnCarrier::On {
                         t: match answer {
                             At::On { restarted: true } => FootParam::Restarted(t),
                             At::On { restarted: false } | At::Off => FootParam::Own(t),
@@ -366,19 +367,15 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// The gap's attempt: on where it decides zero at an admitted foot. A
     /// gap past the band says nothing of the rest of the carrier.
     fn read_gap(&self, band: Band) -> Attempt<T> {
-        let gap = self.gap_reading(band);
-        match (gap, self.held.reach()) {
-            (
-                Ok(Decided {
-                    sign: Sign::Zero,
-                    margin,
-                }),
-                Some(reach),
-            ) => Ok(Answered::with(
+        match self.gap_reading(band) {
+            Ok(Decided {
+                sign: Sign::Zero,
+                margin,
+            }) => Ok(Answered::with(
                 At::On { restarted: false },
-                (self.t, margin, reach),
+                (self.t, margin, FootReach(self.held.reach())),
             )),
-            _ => Err(Unread::Reading(gap)),
+            gap => Err(Unread::Reading(gap)),
         }
     }
 }
@@ -457,67 +454,69 @@ impl Unread {
 }
 
 /// One reading's end: the place it answers with the foot's parameter, the
-/// gap's margin and the foot's reach, or why it does not answer.
-type Attempt<T> = Result<Answered<At, (T, MarginDiag, f64)>, Unread>;
+/// gap's margin and the foot's reach where it has one, or why it does not
+/// answer.
+type Attempt<T> = Result<Answered<At, (T, MarginDiag, FootReach)>, Unread>;
+
+/// How far along the carrier a foot's other candidates could lie, `None`
+/// where it has none ([`Held::reach`]). Its absence hides no choice: every
+/// use of the reach is a decided margin, on the record where it is taken.
+#[derive(Clone, Copy)]
+struct FootReach(Option<f64>);
+
+impl Value for FootReach {}
 
 impl Held {
-    /// How far along another candidate's point could lie, `None` where
-    /// nothing admitted the parameter. It guards which parameter is handed
-    /// on, not whether the foot is nearest: the model's is one stated
-    /// number, a closed form's, one chosen on a circle's axis, or a held
-    /// end, which need not be the nearest point.
+    /// How far along another candidate's point could lie: an admitted
+    /// foot's reach. `None` where there is no other candidate: the model's
+    /// parameter is one stated number, a closed form's, one chosen on a
+    /// circle's axis, or a held end, which need not be the nearest point.
+    /// The reach guards which parameter is handed on, not whether the foot
+    /// is nearest.
     fn reach(self) -> Option<f64> {
         match self {
-            Self::Model => Some(0.0),
             Self::Admitted(reach) => Some(reach),
-            Self::Seed(_) if super::one_foot::mutant("seed-admitted") => Some(0.0),
-            Self::Seed(_) => None,
+            Self::Model | Self::Seed(_) => None,
+        }
+    }
+
+    /// Whether a gap read in the zero certifies the parameter: it is the
+    /// model's, or a check admitted it.
+    fn certifies(self) -> bool {
+        match self {
+            Self::Model | Self::Admitted(_) => true,
+            Self::Seed(_) => super::one_foot::mutant("seed-admitted"),
         }
     }
 }
 
 impl<T: Decide> Foot<'_, T> {
     /// The gap read for every candidate the foot's check admits
-    /// (`CarrierRead::Gap`). An admitted foot's is lengthened by its
-    /// reach, for the other parameters its check would have handed on. The
-    /// model's parameter is one stated number ([`Held::reach`]), so there
-    /// is nothing to lengthen by, and its gap is read alone: a reach of
-    /// zero carried as a bound is an unknown to the symbolic tier
-    /// ([`Margin::less`]), over which no gap is proved zero.
+    /// (`CarrierRead::Gap`, [`geom_core::solved::decide_lengthened`]): an
+    /// admitted foot's is lengthened by its reach, and the model's, which
+    /// has no other candidate, is read alone ([`Held::reach`]).
     ///
     /// At a foot nothing admitted, a gap read in the zero certifies no
     /// parameter: it is refused under `CarrierRead::Unadmitted`, so the
     /// point's reading escalates where nothing else decides it.
     fn gap_reading(&self, band: Band) -> Result<Decided, Indeterminate> {
-        let alone = || {
-            decide_reported(CarrierRead::Gap, Margin::of(self.gap), band)
-                .map_err(Escalation::erased)
+        let reach = if super::one_foot::mutant("on-without-reach") {
+            None
+        } else {
+            self.held.reach()
         };
-        match self.held {
-            Held::Model => alone(),
-            Held::Admitted(reach) => {
-                let reach = if super::one_foot::mutant("on-without-reach") {
-                    0.0
-                } else {
-                    reach
-                };
-                decide_reported(CarrierRead::Gap, Margin::of(self.gap).less(-reach), band)
-                    .map_err(Escalation::erased)
-            }
-            Held::Seed(_) => {
-                let gap = alone()?;
-                if gap.sign != Sign::Zero || super::one_foot::mutant("seed-admitted") {
-                    return Ok(gap);
-                }
-                Err(geom_core::k_stats::gate_rejection(
-                    CarrierRead::Unadmitted,
-                    gap,
-                    band,
-                    geom_core::SizedPass::NonZero,
-                )
-                .erased())
-            }
+        let gap = decide_lengthened(CarrierRead::Gap, Margin::of(self.gap), reach, band)
+            .map_err(Escalation::erased)?;
+        if gap.sign != Sign::Zero || self.held.certifies() {
+            return Ok(gap);
         }
+        Err(geom_core::k_stats::gate_rejection(
+            CarrierRead::Unadmitted,
+            gap,
+            band,
+            geom_core::SizedPass::NonZero,
+        )
+        .erased())
     }
 }
 
@@ -595,11 +594,13 @@ pub enum OnCarrier<T> {
         /// The gap reading's margin.
         margin: MarginDiag,
         /// How far along the carrier, in metres, another candidate the
-        /// foot's check admits could lie from `t`'s point: zero where
-        /// the foot is a closed form or a held end, the enclosure's
-        /// length where it was searched ([`super::one_foot`]). A reader
-        /// that decides where `t` stands along decides for every one.
-        reach: f64,
+        /// foot's check admits could lie from `t`'s point: the
+        /// enclosure's length where it was searched
+        /// ([`super::one_foot`]). `None` where the foot is a closed form
+        /// or a held end, one stated number with no other candidate. A
+        /// reader that decides where `t` stands along decides for every
+        /// one ([`geom_core::solved::decide_lengthened`]).
+        reach: Option<f64>,
     },
     /// Definitely past the band from the whole carrier.
     Off,
@@ -736,6 +737,9 @@ pub enum PieceStep<R> {
     Settled,
     /// Read its two halves, the earlier first.
     Halve,
+    /// [`Self::Halve`], for want of these one-sided tests: they are on the
+    /// record where the walk runs out ([`geom_core::bisect::Step`]).
+    HalveWanting(Wanting),
     /// The walk's question is answered, by `R`: stop.
     Stop(R),
 }
@@ -787,6 +791,7 @@ impl<T: Decide> Curve3<T> {
             match visit(read) {
                 PieceStep::Settled => Step::Settled,
                 PieceStep::Halve => Step::Halve([(a, mid), (mid, b)]),
+                PieceStep::HalveWanting(want) => Step::HalveWanting([(a, mid), (mid, b)], want),
                 PieceStep::Stop(answer) => Step::Stop(answer),
             }
         })
@@ -1187,7 +1192,12 @@ impl<T: Decide> Curve3<T> {
     /// foot would stand on the turn's last pieces, which neither walk had
     /// reached. A point just before the seam is so read on from its own
     /// side alone, on a periodic carrier as on a clamped one that closes.
-    fn restart(&self, q: Point3<T>, piece: PieceRead<T>, band: Band) -> Option<(T, MarginDiag, f64)>
+    fn restart(
+        &self,
+        q: Point3<T>,
+        piece: PieceRead<T>,
+        band: Band,
+    ) -> Option<(T, MarginDiag, FootReach)>
     where
         T: StoresFoot,
     {
@@ -1198,9 +1208,11 @@ impl<T: Decide> Curve3<T> {
                 let hold = Some((start, self.domain().1));
                 let foot = self.settle(q, self.foot_at(q, mid), hold, band);
                 let gap = foot.gap_reading(band).ok()?;
-                let reach = foot.held.reach()?;
-                (gap.sign == Sign::Zero && self.one_way(start, mid, foot.t.max(mid)))
-                    .then_some((foot.t, gap.margin, reach))
+                (gap.sign == Sign::Zero && self.one_way(start, mid, foot.t.max(mid))).then_some((
+                    foot.t,
+                    gap.margin,
+                    FootReach(foot.held.reach()),
+                ))
             },
             Option::is_none,
         )
@@ -1217,11 +1229,12 @@ impl<T: Decide> Curve3<T> {
     fn one_way(&self, a: T, m: T, b: T) -> bool {
         let speed = crate::carrier_speed::speed_at_any(self, m);
         let moves = crate::carrier_speed::accel_hi_over(self, (a, b)) * (b - a);
-        geom_core::k_stats::proved(
+        let one_way = prove_one_sided(
             CarrierRead::OneWay,
             Margin::sign_of(speed * T::from_f64(0.25) - moves),
             "a stretch not proved one way takes no foot",
-        )
+        );
+        one_way.shows_positive()
     }
 
     /// **Whether `q` lies on the carrier**, read at its foot seeded at
@@ -1444,6 +1457,15 @@ impl<T: Decide> Curve3<T> {
     /// interval the carrier can come within the band of `q` (module docs,
     /// "Where the walk keeps a piece"); `None` where every piece clears.
     ///
+    /// **The record holds the walk's answer and none of its pieces**: the
+    /// clearing test's name decided positive where every piece clears, and
+    /// where the walk stops the reading of the piece that it stops at,
+    /// undecided or not. A piece that is not shown clear, or whose reach is
+    /// not shown within the band, is halved, and its halves cover it. A
+    /// walk that runs out leaves what it halved for want of: over a span
+    /// whose ends are known to a width, no piece's reach narrows below that
+    /// width, and a narrower box may read it.
+    ///
     /// # Errors
     ///
     /// As [`Self::clear_of`].
@@ -1455,51 +1477,58 @@ impl<T: Decide> Curve3<T> {
         band: Band,
         kept: impl FnOnce(PieceRead<T>) -> R,
     ) -> Result<(Clearance, Option<R>), CarrierRefusal> {
-        let hi = crate::carrier_speed::speed_range(self).1;
-        if !geom_core::is_finite_length(hi.get())
-            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-            || geom_core::k_stats::prove(CarrierRead::Speed, Margin::of(hi.get()))
-                != Ok(Sign::Positive)
-        {
+        let hi = crate::carrier_speed::speed_sup(self);
+        if !geom_core::is_finite_length(hi.get()) {
             return Err(PieceWalkRefusal::Unbounded.into());
         }
+        let moves = prove_one_sided(
+            CarrierRead::Speed,
+            Margin::of(hi.get()),
+            "the walk needs a bound shown positive, and refuses on this reading where it has none",
+        );
+        if !moves.shows_positive() {
+            // A bound that an enclosure leaves undecided is no limit at
+            // every member, which the refusal alone would say.
+            let _ = moves.rests();
+            return Err(PieceWalkRefusal::Unbounded.into());
+        }
+        let (row, radius) = match clear {
+            Clear::Point => (CarrierRead::PieceClear, None),
+            Clear::Ball(radius) => (CarrierRead::PieceClearBy, Some(radius)),
+        };
         let near = self
             .point_walk(q, (t0, t1), hi, |p| {
-                let clear = match clear {
-                    Clear::Point => {
-                        decide_reported(CarrierRead::PieceClear, Margin::of(p.gap - p.reach), band)
-                    }
-                    Clear::Ball(radius) => decide_reported(
-                        CarrierRead::PieceClearBy,
-                        Margin::of(p.gap - p.reach - radius),
-                        band,
-                    ),
-                };
-                if matches!(
-                    clear,
-                    Ok(Decided {
-                        sign: Sign::Positive,
-                        ..
-                    })
-                ) {
+                let floor = p.gap - p.reach;
+                let clear = one_sided(
+                    row,
+                    Margin::of(radius.map_or(floor, |radius| floor - radius)),
+                    band,
+                    "a piece not shown clear is halved, or is where the walk stops",
+                );
+                if clear.shows_positive() {
                     return PieceStep::Settled;
                 }
-                if matches!(
-                    // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-                    decide(CarrierRead::Piece, Margin::of(p.reach), band),
-                    Ok(Sign::Negative | Sign::Zero)
-                ) {
+                let reach = one_sided(
+                    CarrierRead::Piece,
+                    Margin::of(p.reach),
+                    band,
+                    "a piece whose reach is not shown within the band is halved",
+                );
+                if matches!(reach.shows(), Some(Sign::Negative | Sign::Zero)) {
                     return PieceStep::Stop((p, clear));
                 }
-                PieceStep::Halve
+                let mut want = Wanting::default();
+                want.note(&clear);
+                want.note(&reach);
+                PieceStep::HalveWanting(want)
             })
             .map_err(|_| CarrierRefusal::from(PieceWalkRefusal::Exhausted))?;
         Ok(match near {
-            Some((piece, clear)) => (
-                Clearance::Near(clear.map_err(Escalation::erased)),
-                Some(kept(piece)),
-            ),
-            None => (Clearance::Clear, None),
+            Some((piece, clear)) => (Clearance::Near(clear.rests()), Some(kept(piece))),
+            None => {
+                answered(row, Sign::Positive);
+                (Clearance::Clear, None)
+            }
         })
     }
 }

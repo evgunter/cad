@@ -1,7 +1,7 @@
 ---
 id: hand-rolled-scope-readers-predate-source-scope
 kind: issue
-title: Five hand-rolled scope readers predate source-scope
+title: Three hand-rolled scope readers predate source-scope
 status: open
 opened: 2026-11-09
 priority: P4
@@ -43,3 +43,10 @@ or the `Bound` an event resolves to. Then change its ledger line to
 so `hand_written_impl_census.rs` needs a dev-dependency on source-scope
 from test-utils' test graph. Check first that this adds no cycle, since
 source-scope dev-depends on test-utils.
+
+## Narrowed (2026-12-24, tracker clean-up)
+
+Two of the five are gone: `prose_census.rs`'s `use_bindings` and
+`normalize`, and `bounds_census.rs`'s `is_sole_bracket`. Three remain,
+and `HAND_ROLLED_AT_THE_HOMES_ARRIVAL` lists exactly them:
+`parse_tag_body`, `use_statement_roots`, `self_aliases`.

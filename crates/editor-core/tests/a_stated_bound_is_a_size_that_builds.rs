@@ -5,10 +5,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, FailureLever, Formula,
     LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
-    RecipeNodeId, Speaker, StableName, apply, evaluate,
+    RecipeNodeId, Speaker, StableName, apply,
 };
 use geom_core::{Notation, Tol};
 
@@ -523,7 +524,7 @@ fn a_refused_blends_verdicts_are_the_ones_its_own_size_took() {
     let sized = |record: &[geom_core::k_stats::Verdict]| {
         record
             .iter()
-            .filter(|v| v.predicate == sweep::blend::BlendDecision::Size.key())
+            .filter(|v| v.predicate == sweep::blend::BlendDecision::Size.erased())
             .count()
     };
     assert_eq!(

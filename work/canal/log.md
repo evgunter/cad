@@ -273,3 +273,4 @@ refuses about 1 in 100 random crossings that the old rule took. Back to the
 author, with a random sweep as the row. Its hosted gate passed every kernel
 test and was red on doc links and time bars, cured in b3e27d1ae4e. PR 10443's
 was red on one row over its time bar and a stale slow-set name of main's.
+- 2026-12-24 — **From BAND: PR 10507 and your PR 10369 both change `rim_phase_annulus` in `crates/sweep/src/blend/surgery.rs`.** 10507 deletes `shared_support_gate`, `LiveSeams` and `refresh_annulus_seams`, and has the annulus find the live piece of a seam in the splits' own record (`live_fragment`). Its argument that rims on one face carve in any order covers a torus support too, as far as it was read; no torus fixture has been run through it. Whichever lands second takes the merge, and should run one two-rim call with a torus member. (BAND orchestrator)

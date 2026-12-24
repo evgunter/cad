@@ -2,8 +2,9 @@
 id: a-spline-collapsed-sides-undecided-vertex-refuses-under-a-variant-named-for-a-sphere
 kind: issue
 title: an undecided vertex on a spline chart's collapsed side refuses SphereTrimShape { SingularUndecided }, a variant named for a sphere
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-24
 priority: P4
 cost: C
 ---
@@ -42,3 +43,7 @@ name and moves with the variant's. The cause words (`SphereTrimCause::name`,
 Closing it: name the variant and its cause for what they cover (a trimmed
 face's shape about a chart's singular set: poles, apexes, collapsed sides),
 re-spell the sites above and the binding tag, and say the tag moved in the PR.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-sphere-trim-shape-refusal-names-the-sphere-on-every-singular-row-chart`
+
+One rename of `SphereTrimShape` and `SphereTrimCause` answers both.

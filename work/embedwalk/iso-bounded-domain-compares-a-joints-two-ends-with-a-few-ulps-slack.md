@@ -2,8 +2,9 @@
 id: iso-bounded-domain-compares-a-joints-two-ends-with-a-few-ulps-slack
 kind: issue
 title: clearance::iso_bounded_domain compares the two row ends at every joint with a few-ulps slack and joins nothing by key: a third reading of a joint outside the lift and the certificate
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -34,3 +35,9 @@ After EMBED's unit
 lands, read the joint from the lift's whole-joint accessor here and
 drop the slack; measure what moves. It is not part of that unit or of
 the certificate's half that follows it.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`clearance::iso_bounded_domain` compares no two row ends and has no slack. It reads every
+joint once from the lift (`Lift::joint_point`), and each image runs from its joint to the
+next one's.

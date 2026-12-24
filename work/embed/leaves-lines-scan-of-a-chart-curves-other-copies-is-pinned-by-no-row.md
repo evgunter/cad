@@ -2,8 +2,9 @@
 id: leaves-lines-scan-of-a-chart-curves-other-copies-is-pinned-by-no-row
 kind: issue
 title: leaves_line's scan of a chart curve's other copies by whole turns is pinned by no row: sheets refuses first
-status: open
+status: closed
 opened: 2026-12-01
+closed: 2026-12-24
 priority: P3
 cost: C
 ---
@@ -70,3 +71,7 @@ PR 8159's row
 `presentation_rows::a_long_other_line_whose_copy_meets_the_cell_is_not_read`
 is red when both are asked over `R` alone. So the scan is pinned in
 combination, not alone.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The scan is pinned now. `walk_from_vertex` (`crates/topo/src/injective.rs`) is one walk for `leaves_line` and `leaves_curve`; skipping its other copies turns `a_rulings_corner_is_read_by_the_line_only_where_the_curve_leaves_into_the_face` red, and `a_long_other_line_whose_copy_meets_the_cell_is_not_read` holds the straight case together with the wall test. Both rows are on main. The focal arc no longer than a turn is reached by no row, and none was found for it.

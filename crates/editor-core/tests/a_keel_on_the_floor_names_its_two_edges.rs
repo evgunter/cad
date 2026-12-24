@@ -8,9 +8,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{against, axes_at, desc, insert, len, table};
+use editor_core::test_support::evaluate;
 use editor_core::{
-    BooleanValue, CancelToken, EvalOptions, Node, ProfileDoc, ValuePayload, evaluate,
-    names::EntityKey, names::Entry,
+    BooleanValue, CancelToken, EvalOptions, Node, ProfileDoc, ValuePayload, names::EntityKey,
+    names::Entry,
 };
 use geom_core::Tol;
 

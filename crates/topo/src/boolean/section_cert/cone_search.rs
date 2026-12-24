@@ -521,7 +521,7 @@ fn check(k: &Frame, pose: &Pose) -> Vec<String> {
         return match &sec {
             Section::Tangent(_) if !matches!(pose.partner, Surface::Plane { .. }) => Vec::new(),
             // Coaxial apexes in the band: R-tan as a touch at the apex.
-            Section::Touch(t) if t.name == SectionCertRead::ConeApexes.key() => Vec::new(),
+            Section::Touch(t) if t.name == SectionCertRead::ConeApexes.erased() => Vec::new(),
             _ if parabola => Vec::new(),
             other => vec![format!("margin {m} in the band, answered {other:?}")],
         };
@@ -535,7 +535,7 @@ fn check(k: &Frame, pose: &Pose) -> Vec<String> {
             return Vec::new();
         }
         Section::Touch(t)
-            if t.name == SectionCertRead::ConeApexes.key() && m < 4.0 * b.escalate() =>
+            if t.name == SectionCertRead::ConeApexes.erased() && m < 4.0 * b.escalate() =>
         {
             return Vec::new();
         }

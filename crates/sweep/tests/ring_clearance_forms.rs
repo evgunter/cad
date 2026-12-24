@@ -264,7 +264,7 @@ fn domed(a: f64) -> RevolvedBody<f64> {
 
 /// The definite reading of whichever clearance predicate refuses a
 /// request, with its predicate name.
-fn refusal_reading(err: BlendError) -> (String, f64) {
+fn refusal_reading(err: BlendError) -> (geom_core::Predicate, f64) {
     let margin = match err {
         BlendError::RingClearance { margin, .. }
         | BlendError::FaceClearanceUncertified { margin, .. } => margin,
@@ -272,7 +272,7 @@ fn refusal_reading(err: BlendError) -> (String, f64) {
     };
     assert_eq!(margin.sign, Sign::Negative, "a definite refusal");
     (
-        margin.predicate.to_string(),
+        margin.predicate,
         margin
             .reading
             .diagnostic_f64_for_error_text()
@@ -330,7 +330,7 @@ fn a_ladder_boundary_nested_inside_its_trim_circle_refuses() {
     );
     assert_eq!(
         predicate,
-        sweep::blend::BlendDecision::FaceClearance.key(),
+        sweep::blend::BlendDecision::FaceClearance.erased(),
         "the sampled screen answers first on this coaxial pair"
     );
     assert_eq!(
@@ -398,7 +398,7 @@ fn a_hostless_annulus_ring_in_the_excised_strip_refuses() {
     );
     assert_eq!(
         predicate,
-        sweep::blend::BlendDecision::FaceClearance.key(),
+        sweep::blend::BlendDecision::FaceClearance.erased(),
         "the sampled screen answers first on this coaxial pair"
     );
     // `0.9 - 0.92` as a literal is five ulps from the screen's own

@@ -586,21 +586,21 @@ fn a_blends_bands_and_corners_mint_their_radii_under_their_producers_rows() {
         stated(true) > 0 && stated(false) > 0,
         "the blend states corner spheres and band cylinders at the request's radius"
     );
-    let radius_rows: Vec<&str> = recorded
+    let radius_rows: Vec<geom_core::Predicate> = recorded
         .verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|p| geom::RadiusMint::ALL.iter().any(|m| m.key() == *p))
+        .filter(|p| geom::RadiusMint::ALL.iter().any(|m| m.erased() == *p))
         .collect();
     let rows = [
-        geom::RadiusMint::BlendCylinder.key(),
-        geom::RadiusMint::Convention.key(),
+        geom::RadiusMint::BlendCylinder.erased(),
+        geom::RadiusMint::Convention.erased(),
     ];
     assert!(
         rows.iter().all(|row| radius_rows.contains(row))
             && radius_rows
                 .iter()
-                .all(|p| rows.contains(p) || *p == geom::RadiusMint::TorusTube.key()),
+                .all(|p| rows.contains(p) || *p == geom::RadiusMint::TorusTube.erased()),
         "the band cylinders' radii are predicate 3's, the corner spheres' stated \
          ones, and every mixed corner's tube under the convention's own tube row: \
          {radius_rows:?}"
@@ -775,7 +775,7 @@ fn a_mixed_corner_the_carve_does_not_build_refuses_typed() {
         // lever, or reads another link's, shows.
         assert_eq!(
             margin.predicate,
-            sweep::blend::BlendDecision::CapTransverse.key(),
+            sweep::blend::BlendDecision::CapTransverse.erased(),
             "{verb:?}"
         );
         assert_eq!(margin.sign, Sign::Positive, "{verb:?}: decided off square");

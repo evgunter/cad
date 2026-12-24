@@ -1290,7 +1290,7 @@ fn two_dangling_null_edges_meeting_on_the_pinch_line_build_in_every_op() {
 /// prism holds, which runs along the notch's reflex edge: four sheets
 /// meet there, and the prism's 240° less the brick's 90° is two wedges
 /// of 40° and 110°, which the result's edges do not pair as
-/// (`work/cleavetail/lumps-meeting-four-sheets-on-a-line-refuse-line-wedges.md`).
+/// (`work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`).
 /// What it pins is the direction of the tie's reading: red if
 /// `insert::beside_order` reads the two sides the other way round where
 /// a run's held cuts and a held strut are read (`pinch ∪ prism`

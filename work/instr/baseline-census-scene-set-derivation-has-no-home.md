@@ -2,7 +2,8 @@
 id: baseline-census-scene-set-derivation-has-no-home
 kind: issue
 title: Four spellings of the scene set in the one file that gives every other derivation one home
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-09-16
 priority: P3
 cost: E
@@ -49,3 +50,7 @@ second copy of a derivation is the defect.
 ## Was
 
 Disclosed by INSTR unit 4's style review (`instr/u4-census-partition-assert`).
+
+## Closed
+
+`sized_scenes` is the one derivation of the scene set in that file.

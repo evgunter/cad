@@ -547,7 +547,7 @@ fn a_construction_reading_the_index_is_built_per_member() {
     assert_eq!(
         last,
         Some((
-            sweep::ExtrusionRead::NormalComponent.key(),
+            sweep::ExtrusionRead::NormalComponent.erased(),
             geom_core::Sign::Zero
         )),
         "the family's refusal holds the member's record: {record:?}"
@@ -742,19 +742,22 @@ fn a_ring_canceled_mid_family_returns_the_completed_prefix() {
             member_budget: u64::from(N),
             ..Default::default()
         };
-        let ev = editor_core::evaluate::<f64>(&doc, None, &cancel, &opts, Tol::witness());
+        let run = editor_core::test_support::evaluate_to_a_stop::<f64>(
+            &doc,
+            None,
+            &cancel,
+            &opts,
+            Tol::witness(),
+        );
         canceler.join().unwrap();
         assert_eq!(
-            ev.outcome,
-            editor_core::EvalOutcome::Canceled,
+            run.halted(),
+            Some(editor_core::Halted::Canceled),
             "parallel {parallel}: the run is canceled"
         );
-        assert!(
-            matches!(
-                ev.stand(ring),
-                Err(editor_core::NodeStanding::NotEvaluated { .. }
-                    | editor_core::NodeStanding::NotInDocument { .. })
-            ),
+        assert_eq!(
+            run.owed(ring),
+            Some(editor_core::Owed::Stopped),
             "parallel {parallel}: the ring, canceled part-way, holds no result"
         );
     }

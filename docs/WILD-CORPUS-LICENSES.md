@@ -32,7 +32,7 @@ the M7-4 record. Findings where the two disagree are in **Deltas**, at the end.
 | `occ-oss/b123d_nema17_bracket.step` | occ-oss | `gumyr/build123d` → `docs/topology_selection/examples/nema-17-bracket.step` | Apache-2.0 | **yes, incl. upstream NOTICE** | **YES** | imports since the reader takes `SURFACE_CURVE` edges; **see D1** |
 | `stepcode/sg1-c5-214.stp` | stepcode | `stepcode/stepcode` → `data/ap214e3/sg1-c5-214.stp` | BSD-3-Clause *as redistributed* — origin unclear | **yes** | **EXCLUDED — UNCLEAR (D2)** | imports; the one import-class exclusion |
 | `stepcode/dm1-id-214.stp` | stepcode | ↑ `data/ap214e3/dm1-id-214.stp` | ↑ same | **yes** | **EXCLUDED — UNCLEAR (D2)** | refuses (`B_SPLINE_SURFACE`) |
-| `stepcode/io1-cm-214.stp` | stepcode | ↑ `data/ap214e3/io1-cm-214.stp` | ↑ same | **yes** | **EXCLUDED — UNCLEAR (D2)** | refuses (`\X2\`) |
+| `stepcode/io1-cm-214.stp` | stepcode | ↑ `data/ap214e3/io1-cm-214.stp` | ↑ same | **yes** | **EXCLUDED — UNCLEAR (D2)** | refuses (a representation that holds an `ADVANCED_FACE`) |
 | `stepcode/TAIL_TURBINE.stp` | stepcode | ↑ `data/ap214e3/`**`s1-c5-214/`**`TAIL_TURBINE.stp` | ↑ same | **yes** | **EXCLUDED — UNCLEAR (D2)** | refuses; path misrecorded (D5) |
 
 Source URLs: `github.com/adafruit/Adafruit_CAD_Parts` · `github.com/CadQuery/cadquery`
@@ -185,7 +185,7 @@ question above asked of it first.
 | `openbot/Name_Back.step` | `isl-org/OpenBot` | MIT | imports; Siemens NX |
 | `openbot/glue_connector_bottom.step` | ↑ | MIT | refuses (a cone tangent to a plane) |
 | `openbot/glue_connector_top_A.step` | ↑ | MIT | refuses (`DEGENERATE_TOROIDAL_SURFACE`) |
-| `low_cost_robot/gripper_trigger.step` | `AlexanderKoch-Koch/low_cost_robot` | MIT | refuses (an importer bug); Autodesk |
+| `low_cost_robot/gripper_trigger.step` | `AlexanderKoch-Koch/low_cost_robot` | MIT | refuses (an edge's section at its own end); Autodesk |
 | `zoo/cube.step` | `KittyCAD/modeling-app` | MIT | refuses (an untyped uncertainty) |
 | `zoo/helix_defaults_negative_extrude_output.step` | ↑ | MIT | imports; AP242 |
 | `odri/motor_antigravity_4004_custom_shaft.step` | `open-dynamic-robot-initiative/open_robot_actuator_hardware` | BSD-3-Clause | refuses (a ring on a curved face); SolidWorks 2017 |

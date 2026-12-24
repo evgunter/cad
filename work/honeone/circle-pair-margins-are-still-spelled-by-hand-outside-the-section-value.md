@@ -92,3 +92,7 @@ first check. PLANAR's plane instance
 (`work/ovoid/two-curves-in-one-plane-meet-by-the-in-plane-arms.md`)
 reads this arm for every circle pair in a plane; a lane touching it there
 should read this row.
+
+## What remains (2026-12-24, tracker clean-up)
+
+Read on 2026-12-24, the hand spelling of `|r1 - r2|` stands in `crates/geom-brep/src/pair_section/cylinders.rs` (`CcDecision::ParallelNest`, `CrossingNest`, with their gap siblings). The torus arms read `Circles`. The names cited above are old.

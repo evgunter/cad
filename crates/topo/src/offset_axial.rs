@@ -330,7 +330,7 @@ use geom_core::{
     SpanLocate, SupSpeed, Tol, Vec3,
 };
 
-use crate::attach::Rechart;
+use crate::attach::{Rechart, Redescription};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 use crate::geometry::SurfaceKey;
@@ -897,7 +897,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     let asked_at: SecondaryMap<VertexKey, ()> = asked.iter().map(|&v| (v, ())).collect();
 
     // ---- Decide: every edge's carrier and description. ----
-    let mut specs: Vec<(EdgeKey, EdgeCurveSpec<T>)> = Vec::new();
+    let mut specs: Vec<(EdgeKey, Redescription<T>)> = Vec::new();
     let mut conic_arcs: Vec<(EdgeKey, geom_brep::OpenConic)> = Vec::new();
     for view in body.edge_views() {
         let (edge, edge_data) = (view.key(), view.record());
@@ -959,9 +959,10 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
             (Curve3::Nurbs(net), Some(_)) if !held => Some(net.knot_values().domain()),
             _ => None,
         };
+        // Nothing moved under this end: its parameter stands.
+        let end_stands = |v: VertexKey| held && !asked_at.contains_key(v);
         let read = |t_old: T, v: VertexKey, q: Point3<T>, p: Point3<T>| {
-            if held && !asked_at.contains_key(v) {
-                // Nothing moved under this end: its parameter stands.
+            if end_stands(v) {
                 Ok(t_old)
             } else {
                 param_on(&carrier, t_old, q, p, edge, band)
@@ -1001,71 +1002,76 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
             }
         }
 
-        specs.push((
-            edge,
-            EdgeCurveSpec {
-                // Every image this door does not restate on a held
-                // neighbour SLIDES within its own chart: the door
-                // re-solves both endpoints against every surface meeting
-                // them, so an edge shortens and moves along its chart,
-                // and a constant shift of the old image describes none of
-                // that (measured: it refuses `ChartResidual` on the cone
-                // frustum's anti-seam). A declaration is RE-AUTHORED in
-                // its own sketch plane ([`reauthor`]): the offset moves
-                // the profile within the meridian plane and leaves the
-                // placement alone, which covers a translated chart and a
-                // reshaped one alike.
-                description: crate::offset_restate::restate(
-                    description,
-                    authority,
-                    [
-                        (ca.old_key, chart_moves(ca.distance, band)?),
-                        (cb.old_key, chart_moves(cb.distance, band)?),
-                    ],
-                    true,
-                    (&carrier, t0, t1),
-                    |mc| reauthor(mc, &carrier, (p_start, p_end), edge, band),
-                    |declared| {
-                        crate::offset_restate::re_ask_on_pair(
-                            edge,
-                            [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
-                            &carrier,
-                            (t0, t1),
-                            crate::wedge_reach(
-                                body,
-                                crate::edge_faces(body, edge),
-                                &carrier,
-                                (t0, t1),
-                                band,
-                            )
-                            .bounds(),
-                            declared,
-                            band,
-                        )
-                    },
-                    || {
-                        crate::offset_restate::re_ask_chart(
-                            edge,
-                            [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
-                            &carrier,
-                            (t0, t1),
-                            crate::wedge_reach(
-                                body,
-                                crate::edge_faces(body, edge),
-                                &carrier,
-                                (t0, t1),
-                                band,
-                            )
-                            .bounds(),
-                            band,
-                        )
-                    },
-                )?,
+        // Every image this door does not restate on a held
+        // neighbour SLIDES within its own chart: the door
+        // re-solves both endpoints against every surface meeting
+        // them, so an edge shortens and moves along its chart,
+        // and a constant shift of the old image describes none of
+        // that (measured: it refuses `ChartResidual` on the cone
+        // frustum's anti-seam). A declaration is RE-AUTHORED in
+        // its own sketch plane ([`reauthor`]): the offset moves
+        // the profile within the meridian plane and leaves the
+        // placement alone, which covers a translated chart and a
+        // reshaped one alike.
+        let description = crate::offset_restate::restate(
+            description,
+            authority,
+            [
+                (ca.old_key, chart_moves(ca.distance, band)?),
+                (cb.old_key, chart_moves(cb.distance, band)?),
+            ],
+            true,
+            (&carrier, t0, t1),
+            |mc| reauthor(mc, &carrier, (p_start, p_end), edge, band),
+            |declared| {
+                crate::offset_restate::re_ask_on_pair(
+                    edge,
+                    [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
+                    &carrier,
+                    (t0, t1),
+                    crate::wedge_reach(
+                        body,
+                        crate::edge_faces(body, edge),
+                        &carrier,
+                        (t0, t1),
+                        band,
+                    )
+                    .bounds(),
+                    declared,
+                    band,
+                )
+            },
+            || {
+                crate::offset_restate::re_ask_chart(
+                    edge,
+                    [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
+                    &carrier,
+                    (t0, t1),
+                    crate::wedge_reach(
+                        body,
+                        crate::edge_faces(body, edge),
+                        &carrier,
+                        (t0, t1),
+                        band,
+                    )
+                    .bounds(),
+                    band,
+                )
+            },
+        )?;
+        // Both ends standing, the edge is where it was, on the
+        // parameters it had.
+        let listed = if end_stands(start) && end_stands(end) {
+            Redescription::KeepsCurve(description)
+        } else {
+            Redescription::TakesCurve(EdgeCurveSpec {
+                description,
                 carrier,
                 param_start: t0,
                 param_end: t1,
-            },
-        ));
+            })
+        };
+        specs.push((edge, listed));
     }
 
     // ---- Mutation, on a clone (every decision is done). ----
@@ -1280,7 +1286,11 @@ fn meeting_pairs<T: geom_brep::ScalarLanes>(
             ) {
                 Ok(Sign::Positive) => {}
                 Ok(_) => continue,
-                Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+                Err(source) => {
+                    return Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    });
+                }
             }
             let foot_old = pair.foot((old_a.1, old_b.1), frame);
             let foot_new = pair.foot((new_a.1, new_b.1), frame);
@@ -1547,7 +1557,8 @@ fn supports_scope<T: geom_brep::ScalarLanes>(
     // cover-reader: refuses — each scope face's support along a third plane's outward normal, from its boundary's edge covers and its carrier's critical points not placed Out, is an upper bound the plane's offset must meet at Zero or Negative to prove it supports the scope: a looser bound proves fewer planes, so the meeting line is read and the door refuses typed, never cuts away a line it should read
     let read: Option<Vec<T>> = faces
         .into_iter()
-        .map(|face| crate::cover::face_support_along(body, face, n, band))
+        // From the world's origin, which `c` is stated from.
+        .map(|face| crate::cover::face_support_along(body, face, Point3::origin(), n, band))
         .collect();
     let Some(greatest) = read.and_then(|supports| supports.into_iter().reduce(T::max)) else {
         return false;
@@ -1704,7 +1715,9 @@ fn classify<T: Decide>(
      -> Result<bool, ReplaceFaceError<T>> {
         crate::validate::decide_levered(names, x, frame.region.reach_from(at), band)
             .map(|sign| sign == Sign::Zero)
-            .map_err(|source| ReplaceFaceError::Escalated { source })
+            .map_err(|source| ReplaceFaceError::Escalated {
+                source: source.erased(),
+            })
     };
     let on_axis = |p: Point3<T>| {
         centre_on_axis(frame, p, band).map_err(|source| ReplaceFaceError::Escalated { source })
@@ -1913,7 +1926,8 @@ fn solve_corner<T: Decide>(
         // The planar solve claims a corner only on a definite
         // transversality and refuses where none is: each reach from below.
         let arms: Vec<Lever<T>> = arms.iter().map(|arm| arm.below()).collect();
-        return crate::offset_together::solve_planar_corner(vertex, here, &planes, &arms, band);
+        return crate::offset_together::solve_planar_corner(here, &planes, &arms, band)
+            .map_err(|miss| miss.at_an_offset(vertex, planes.len()));
     }
 
     let h_old = frame.station(here);
@@ -2416,7 +2430,11 @@ fn cap_pair_corner<T: Decide>(
                      resolve — their planes are parallel or nearly so",
                 ));
             }
-            Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+            Err(source) => {
+                return Err(ReplaceFaceError::Escalated {
+                    source: source.erased(),
+                });
+            }
         }
     }
     let (alpha, beta) = pair.foot((c0, c1), frame);
@@ -2460,7 +2478,11 @@ fn cap_pair_corner<T: Decide>(
                 resolvable = false;
                 break;
             }
-            Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+            Err(source) => {
+                return Err(ReplaceFaceError::Escalated {
+                    source: source.erased(),
+                });
+            }
         }
     }
     let nearest_root = if resolvable {
@@ -2712,7 +2734,7 @@ fn solve_pairs<T: Decide>(
                     resolvable = false;
                     break;
                 }
-                Err(source) => return Rung::kept(source),
+                Err(source) => return Rung::kept(source.erased()),
             }
         }
         if resolvable {
@@ -3260,9 +3282,7 @@ fn mint_carrier<T: Decide>(
             band,
         ) {
             Ok(Sign::Positive) => Ok(chosen),
-            Ok(Sign::Negative) => Ok(chosen
-                .reversed()
-                .unwrap_or_else(|| unreachable!("{edge:?}: a closed-form carrier reverses"))),
+            Ok(Sign::Negative) => Ok(chosen.reversed()),
             Ok(Sign::Zero) => Err(refuse(
                 "a rim whose old curve's plane is not parallel to its cap's, so its direction \
                  does not carry over",
@@ -3540,7 +3560,7 @@ fn latitude_posture<T: Decide>(
         Ok(_) => Ok(Some(
             "a circle centred on the axis whose plane is not normal to it",
         )),
-        Err(source) => Err(escalated(source)),
+        Err(source) => Err(escalated(source.erased())),
     }
 }
 
@@ -3948,7 +3968,8 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
 /// the angle, the placement staying as built. A start turned onto its
 /// own azimuth and still out of the plane — a sketch plane that does
 /// not contain the axis — refuses typed. Refuses also an arc
-/// whose moved carrier is no circle to subtend at.
+/// whose moved carrier is no circle to subtend at, and an ellipse arc,
+/// whose offset is no ellipse.
 fn reauthor<T: Decide>(
     mapped: geom_brep::MappedCurve<T>,
     carrier: &Curve3<T>,
@@ -3973,6 +3994,11 @@ fn reauthor<T: Decide>(
                         geom_brep::SketchLine::through(a, b)
                             .map_err(|r| ReplaceFaceError::declared_line(r, edge))?,
                     ),
+                    // The curve a fixed distance from an ellipse is no
+                    // ellipse, so no moved carrier can be one.
+                    geom_brep::SketchSegment::Ellipse { .. } => {
+                        return Err(refuse("a sketch ellipse arc, whose offset is no ellipse"));
+                    }
                     geom_brep::SketchSegment::Arc { arc: was, .. } => {
                         let Curve3::Circle(circle) = carrier else {
                             return Err(refuse(

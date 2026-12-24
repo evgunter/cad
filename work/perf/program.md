@@ -2,7 +2,7 @@
 id: perf
 kind: program
 title: PERF — the performance work still owed
-status: ready
+status: active
 opened: 2026-07-21
 group: infra/measure
 prefix: perf/

@@ -70,7 +70,7 @@ page.
   `crates/topo/src/cell_region.rs`), and not by a foot in space, which can
   lie on another sheet of the chart. Step 1 has cleared the cell of every
   point of the trim as read, so what the station must keep off the trim is
-  the door's rounding alone, the `ADMISSION_FLOOR` (1.8e-12 m). The chart
+  the door's rounding alone, the `CHART_ROUNDING` (1.8e-12 m). The chart
   itself, its closures and its rings, is read at the body's band.
 - **A face that uses an edge twice** (a seam, a strut) is placed at the whole
   band, as on main: its trim holds two rows of the edge, and nothing says

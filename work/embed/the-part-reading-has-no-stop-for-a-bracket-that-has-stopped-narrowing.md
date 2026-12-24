@@ -2,8 +2,9 @@
 id: the-part-reading-has-no-stop-for-a-bracket-that-has-stopped-narrowing
 kind: issue
 title: the part reading has no stop for a bracket that has stopped narrowing: an edge at the band's edge runs its cells to RUN_CUTS
-status: open
+status: closed
 opened: 2026-12-17
+closed: 2026-12-24
 priority: P3
 ---
 
@@ -21,3 +22,7 @@ Main's share-nothing bracket has one: `least_distance` reads a bracket whose low
 - read as a refusal at the band, the way `Least::AtBand` reads it, rather than at the budget.
 
 After that, re-time the row and move it back to the fast set if it fits.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The part reading has the stop: `read_to_face` (`crates/topo/src/clearance/part_distance.rs`) answers `Read::AtBand` when the low end is in the band and `STALL_CUTS` cuts in a row have narrowed nothing. The slit ring row that this row named is what its doc cites. That row is still in the slow set, listed at 18 s in `.config/nextest.toml`.

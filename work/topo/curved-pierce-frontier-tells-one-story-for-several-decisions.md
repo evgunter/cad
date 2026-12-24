@@ -2,8 +2,9 @@
 id: curved-pierce-frontier-tells-one-story-for-several-decisions
 kind: issue
 title: topo: CurvedPierceUnsupported offers the declaration from every arm of curved_face_arm, including arms that read none, and the radius guards' decided arm renders as a join desync
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -129,3 +130,7 @@ and a sphere. Such a radius is decided once, where its surface is
 minted (`geom::Radius`, under a row of `geom::rows::RadiusMint`), and
 no section arm reads its sign. What this file says of those names is
 the state before that; what it says of a torus's tube or ring stands.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Both halves are gone. No arm offers a declaration: the ending is `COINCIDENCE_RECOURSE`, which is "move the geometry" alone since stage 4 F. `FrameError` and `JoinDesync` are gone from the join, so no radius arm can render as a kernel bug.

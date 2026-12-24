@@ -16,7 +16,7 @@ use profile::SketchPlane;
 use sweep::{TubeWindow, tube_along_arc, tube_along_arc_hollow};
 use topo::Surface;
 
-const SITE: &str = "scalar_frame_r1_probe";
+const SITE: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()

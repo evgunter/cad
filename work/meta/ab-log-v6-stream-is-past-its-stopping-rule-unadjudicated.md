@@ -2,8 +2,9 @@
 id: ab-log-v6-stream-is-past-its-stopping-rule-unadjudicated
 kind: issue
 title: The v6 dual-review stream passed its twelve-pair stopping rule around 2026-08-29 and its unilateral-MAJOR tally has never been reconciled
-status: open
+status: closed
 opened: 2026-09-04
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -92,3 +93,11 @@ candidates — the readout the stopping rule existed to produce — and the
 suspension entry says any readout spanning it reports the eras either
 side separately. Whether that readout is still wanted is Ev's to say;
 nothing here asks it on a PR yet.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`docs/MODEL-AB-LOG.md` is deleted. Ev concluded the experiment on
+2026-11-10 (`docs/doc-ledger/model-ab-experiment-concludes.md`): its
+rows are not pooled and no further ones are written, and the log is
+recoverable at `b5075b345e`. No tally is owed over a stream that is not
+read.

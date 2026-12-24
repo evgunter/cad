@@ -2,8 +2,9 @@
 id: the-c0-knot-split-reads-points-on-its-lines-by-hand
 kind: issue
 title: the C0-knot split reads whether a point lies on its iso line, its seam column or a crease by hand, beside the kernel's point-on-span reading
-status: open
+status: closed
 opened: 2026-11-18
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -54,3 +55,7 @@ distance the file's band cannot call, whose recourse is an ε_in), a
 reading that did not run to an answer, and a kernel fault all end the
 same way. The singularity pass's `meet_refused` reads them arm by arm
 (`MeetFault::kind`); the split should too. (From the review of PR 7117.)
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-c0-knot-split-reads-eps-in-raw-not-at-the-file-band`
+
+Both rows route `knot_split.rs`'s raw distance comparisons through a named reading at the file's band, in the same functions.

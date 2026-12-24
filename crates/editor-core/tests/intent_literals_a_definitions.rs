@@ -21,12 +21,13 @@ use crate::fixture::{Recorder, insert, len, on_frame, prism_edges, square};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box, seed_env};
 use editor_core::persist::SnapshotError;
 use editor_core::stackup::{SensitivityOutcome, sensitivities};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CarryForwardDoor, Dimension, Distribution, DocEdit, DocumentId, EditError,
     EvalError, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, InlineError, Maintenance,
     Node, NodeErrorKind, ParamBox, PersistError, ProfileDoc, ProfileProgram, RecipeNodeId,
-    SeedError, UnitSym, VarDecl, VarId, VarName, analysis::var_env_over, apply, evaluate,
-    expr::ParamValue, inline, load, save,
+    SeedError, UnitSym, VarDecl, VarId, VarName, analysis::var_env_over, apply, expr::ParamValue,
+    inline, load, save,
 };
 use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::test_support::RawEnds as _;
@@ -1226,7 +1227,7 @@ fn the_symbolic_tier_reads_a_definition_through_its_inputs_symbols() {
                 };
                 decide_it.then(|| {
                     geom_core::k_stats::decide(
-                        "intent_literals_a",
+                        geom_core::test_support::StandIn::Reading,
                         Margin::of(bound(h) - Sym::<f64>::from_f64(2.0) * bound(w)),
                         Band::new(1.0e-9, 1.0e-8).unwrap(),
                     )

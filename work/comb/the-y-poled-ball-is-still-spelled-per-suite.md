@@ -5,7 +5,7 @@ title: The y-poled ball is still spelled per suite at about fifty sites beside s
 status: open
 opened: 2026-09-26
 priority: P4
-cost: D
+cost: M
 ---
 
 
