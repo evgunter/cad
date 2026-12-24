@@ -3867,6 +3867,11 @@ mod tests {
     crate::decisions! {
         /// What this file's rows decide.
         enum StatsAsked {
+            CandidateAfter,
+            CandidateBefore,
+            CandidateFirst,
+            CandidateSecond,
+            CandidateThird,
             Claim,
             LaneGate,
             LaneStraddle,
@@ -4315,32 +4320,35 @@ mod tests {
             (CandidateRead::Clear, mid, true),
         ] {
             let bracket = Bracket::open();
-            decide("candidate_before", Margin::of(1.0f64), b).unwrap();
+            decide(StatsAsked::CandidateBefore, Margin::of(1.0f64), b).unwrap();
             mark_search(SEARCH);
             let out = read_candidate(SEARCH, [4, 7], || {
-                decide("candidate_first", Margin::of(-1.0f64), b).unwrap();
+                decide(StatsAsked::CandidateFirst, Margin::of(-1.0f64), b).unwrap();
                 mark_candidates(SITE, [3]);
-                let undecided = decide("candidate_second", Margin::of(margin), b).is_err();
-                decide("candidate_third", Margin::of(1.0f64), b).unwrap();
+                let undecided = decide(StatsAsked::CandidateSecond, Margin::of(margin), b).is_err();
+                decide(StatsAsked::CandidateThird, Margin::of(1.0f64), b).unwrap();
                 (read, (open_frames(), undecided))
             });
-            decide("candidate_after", Margin::of(1.0f64), b).unwrap();
+            decide(StatsAsked::CandidateAfter, Margin::of(1.0f64), b).unwrap();
             let log = bracket.finish();
             assert_eq!(out, (1, margin == mid), "read in the caller's own frame");
-            let want: &[&str] = match (kept, margin == mid) {
-                (false, _) => &["candidate_before", "candidate_after"],
+            let want: &[crate::decision::Predicate] = match (kept, margin == mid) {
+                (false, _) => &[
+                    StatsAsked::CandidateBefore.erased(),
+                    StatsAsked::CandidateAfter.erased(),
+                ],
                 (true, false) => &[
-                    "candidate_before",
-                    "candidate_first",
-                    "candidate_second",
-                    "candidate_third",
-                    "candidate_after",
+                    StatsAsked::CandidateBefore.erased(),
+                    StatsAsked::CandidateFirst.erased(),
+                    StatsAsked::CandidateSecond.erased(),
+                    StatsAsked::CandidateThird.erased(),
+                    StatsAsked::CandidateAfter.erased(),
                 ],
                 (true, true) => &[
-                    "candidate_before",
-                    "candidate_first",
-                    "candidate_third",
-                    "candidate_after",
+                    StatsAsked::CandidateBefore.erased(),
+                    StatsAsked::CandidateFirst.erased(),
+                    StatsAsked::CandidateThird.erased(),
+                    StatsAsked::CandidateAfter.erased(),
                 ],
             };
             assert_eq!(names(&log), want, "{read:?} at {margin}");
@@ -4370,7 +4378,7 @@ mod tests {
         let bracket = Bracket::open();
         const SEARCH: SearchSite = SearchSite::new("candidate_search", "the test's search");
         read_candidate(SEARCH, [0, 1], || {
-            let _ = decide("candidate_sample", Margin::of(Probe(1.0)), b);
+            let _ = decide(StatsAsked::CandidateFirst, Margin::of(Probe(1.0)), b);
             (CandidateRead::Clear, ())
         });
         assert!(bracket.finish().verdicts.is_empty(), "its verdict is gone");
@@ -4378,7 +4386,7 @@ mod tests {
             .iter()
             .map(|s| (s.predicate, s.margin))
             .collect();
-        assert_eq!(got, [("candidate_sample", 1.0)]);
+        assert_eq!(got, [(StatsAsked::CandidateFirst.erased(), 1.0)]);
     }
 
     crate::decisions! {
