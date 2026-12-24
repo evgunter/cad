@@ -2523,3 +2523,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 18:49Z **Main's libm count was off again from 18:44Z to 18:47Z** (PR 10267 added a scope; mended at 15b7019c9d). PR 10438 takes that main and freezes; its brief gains main's `LocusCertificate::chart_proof_moved`.
 
 2026-12-24 18:50Z **PR 10751 merged.** PR 10603's hosted slow job drew main's filed fuzz red (`a_cone_sections_form_stays_within_its_bound`, a wide cone's level section; `work/green/`), so its `gate ok` will be red for that alone: merged by hand when the kernel job is green.
+
+2026-12-24 18:51Z **The verdict lost at `Interval` (`a_node_of_one_shared_arc_is_parted_by_its_pencil`) was lost by EMBED's PR 10538** (c48ad44fc1): it passes at 5ff96f7bb7, just before. One turned pose; every `f64` body holds. PRs 10398, 10569 and 10650 are cleared. The speed lane adds the pose to its row (`work/embedcorner/`) and to the test's list, and tells EMBED. Its half of the slow set on 139efb1dead is building.
