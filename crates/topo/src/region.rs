@@ -1766,6 +1766,18 @@ fn ahead<T: Decide>(circle: &geom::Circle<T>, y: Point3<T>) -> T {
     (y - circle.frame().origin()).dot(circle.v_ref())
 }
 
+/// The line through `circle`'s centre, square to its plane.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
+fn axis_of<T: Decide>(circle: &geom::Circle<T>) -> geom::Line<T> {
+    geom::Line {
+        origin: circle.frame().origin(),
+        dir: circle.frame().axis_unit(),
+    }
+}
+
 /// **A course's places at any scalar** ([`Placing`]): round a circle
 /// ([`Round`]) or along a line ([`Line`]), each read as its course reads
 /// it. [`Course::values`] gives a course's on the value channel.
@@ -1882,17 +1894,10 @@ impl<T: Decide> Places<T> {
     /// **Whether the whole circle or line is decided to pass `y`**, on the
     /// row `at`: `y` is within the band's zero of it. `false` where that is
     /// not decided.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     fn passes<N: geom_core::Names>(&self, y: Point3<T>, at: N, band: Band) -> bool {
         let off = match self {
             Self::Round(circle) => {
-                let axis = geom::Line {
-                    origin: circle.frame().origin(),
-                    dir: circle.frame().axis_unit(),
-                };
+                let axis = axis_of(circle);
                 let (height, from_axis) = axis.height_and_distance(y);
                 ((from_axis - circle.radius()).powi(2) + height.powi(2)).sqrt()
             }
@@ -1904,18 +1909,11 @@ impl<T: Decide> Places<T> {
     /// **How far the region `cover` stands from the leg along this course**,
     /// from below: from the whole circle, whatever `end` the leg has, or
     /// from the line, from the leg's start on and up to `end`.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     fn apart(&self, cover: &geom::cover::Cover<T>, end: Option<T>) -> T {
         use geom::cover::{Around, Core};
         match self {
             Self::Round(circle) => {
-                let axis = geom::Line {
-                    origin: circle.frame().origin(),
-                    dir: circle.frame().axis_unit(),
-                };
+                let axis = axis_of(circle);
                 let radius = circle.radius();
                 cover.nearest_about(&Around::Circle(Core { axis, radius }))
             }
@@ -2044,16 +2042,13 @@ impl<T: Decide> Course<T> for Round<T> {
 /// and then by how far its centre stood off the axis. Two circles about one
 /// axis are as far apart as their radii and their heights together say. For
 /// `√2` the reading has 3/2, over it and exact.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn circles_apart<V: Decide>(a: &geom::Circle<V>, b: &geom::Circle<V>) -> V {
-    let axis = a.axis();
-    let between = b.frame().origin() - a.frame().origin();
+    let (about, other) = (axis_of(a), axis_of(b));
+    let axis = about.dir.get();
+    let between = other.origin - about.origin;
     let height = between.dot(axis);
     let aside = (between - axis * height).norm();
-    let tilt = axis.cross(b.axis()).norm();
+    let tilt = axis.cross(other.dir.get()).norm();
     let wider = b.radius() - a.radius();
     (wider.powi(2) + height.powi(2)).sqrt()
         - aside

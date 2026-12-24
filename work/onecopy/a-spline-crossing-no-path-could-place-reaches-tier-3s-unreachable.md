@@ -5,7 +5,7 @@ title: A spline crossing that blocks every path reaches door_side's unreachable!
 status: open
 opened: 2026-12-24
 priority: P2
-cost: S
+cost: E
 ---
 
 Found on 2026-12-24 beside `sect/clear-loops-skipped`, by reading, and
