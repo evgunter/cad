@@ -428,13 +428,28 @@ fn splined_chord(body: &mut Body<f64>, edge: EdgeKey, chart: crate::SurfaceKey) 
     let (from, to) = crate::query::edge_ends(body, edge);
     let [p, q] =
         [from, to].map(|v| body.linked_vertex_point(v, crate::EntityId::Edge(edge), "end"));
-    let knots = geom_core::spline::KnotVector::bezier(2, (0.0, 1.0)).unwrap();
-    let poles = vec![p, p + (q - p) * 0.5, q];
-    let carrier = geom::NurbsCurve3::new(knots, poles, vec![1.0; 3]).unwrap();
+    let geom::Surface::Plane { frame } = body.get_surface(chart).unwrap() else {
+        unreachable!("a planar chart")
+    };
+    let knots = || geom_core::spline::KnotVector::bezier(2, (0.0, 1.0)).unwrap();
+    let poles = [p, p + (q - p) * 0.5, q];
+    let images = poles.map(|p| {
+        let (u, v) = frame.in_plane(p);
+        geom_core::Point2::new(u, v)
+    });
+    let carrier = geom::NurbsCurve3::new(knots(), poles.to_vec(), vec![1.0; 3]).unwrap();
+    let image = geom::NurbsCurve2::new(knots(), images.to_vec(), vec![1.0; 3]).unwrap();
     body.set_edge_curve(
         edge,
         geom_brep::EdgeCurveSpec {
-            description: geom_brep::EdgeDescriptionSpec::chart(chart),
+            description: geom_brep::EdgeDescriptionSpec::Chart {
+                surface: chart,
+                image: Some(Box::new(geom_brep::Pcurve::General(std::sync::Arc::new(
+                    image,
+                )))),
+                wrap: false,
+                declared: None,
+            },
             carrier: Curve3::Nurbs(std::sync::Arc::new(carrier)),
             param_start: 0.0,
             param_end: 1.0,
@@ -449,8 +464,8 @@ fn splined_chord(body: &mut Body<f64>, edge: EdgeKey, chart: crate::SurfaceKey) 
 /// turn to `3`, touch along `(3, 4)` and at the circle's start. With the
 /// second starting five zeros short of there, whether they touch there is
 /// undecided. The run does not answer it: another member may cross there.
-/// The two edges beside that place lie on splines, which the arm does not
-/// read, so no other pair says so. Red where the end beside a run is
+/// The two edges beside that place then lie on splines, which the arm does
+/// not read, so no other pair says so. Red where the end beside a run is
 /// passed over.
 #[test]
 fn a_run_beside_an_end_in_band() {
@@ -472,7 +487,7 @@ fn a_run_beside_an_end_in_band() {
             (2, circle(0.0, 1.0, false, 1.0), (-far, -3.0)),
         ];
         let (mut body, _, e) = sheet(&outline, &arcs);
-        for edge in [e[1], e[7]] {
+        for edge in [e[1], e[7]].into_iter().filter(|_| open) {
             let he = body.get_edge(edge).unwrap().he_plus;
             let face = body.face_of_half_edge(he).unwrap();
             let chart = body.get_face(face).unwrap().surface;
