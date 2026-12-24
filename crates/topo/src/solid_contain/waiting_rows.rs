@@ -201,7 +201,3 @@ fn a_vertex_undecided_past_the_counts_turn_leaves_the_witness_record() {
 
 #[path = "waiting_rows/on_demand_against_first.rs"]
 mod on_demand_against_first;
-
-#[allow(warnings)]
-#[path = "waiting_rows/dump.rs"]
-mod dump;
