@@ -99,6 +99,8 @@ interval-transcendentals = { path = "interval-transcendentals" }
 # 2.0.5 released 2026-12-02. `portable-dispatch` keeps the interpreter's loop
 # from overflowing the stack where it is itself WebAssembly (the viewer in a
 # browser), and `deterministic` gives a NaN one bit pattern everywhere.
+# It does not compile with `wasmi_ir` 2.0.6, so the lockfile holds
+# `wasmi_ir`, `wasmi_core` and `wasmi_collections` at 2.0.5 with it.
 wasmi = { version = "2.0.5", default-features = false, features = ["std", "validate", "portable-dispatch", "deterministic"] }
 # DEV-ONLY: the text form of WebAssembly, for the tests of `text-outlines`.
 # MIT OR Apache-2.0; 1.264.0 released 2026-12-02.
