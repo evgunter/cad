@@ -13,7 +13,7 @@ use crate::common::enclosure::{assert_encloses, box_about};
 
 use geom::Surface;
 use geom_core::Point3;
-use geom_core::{Decide, Dual64, Interval, Point2, Real, Tol};
+use geom_core::{Dual64, Interval, Point2, Real, Tol};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane, ValidatedProfile};
 use sweep::{LoftError, Lofted, loft_body, loft_profiles};

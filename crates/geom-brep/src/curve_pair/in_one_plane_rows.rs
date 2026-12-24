@@ -1,7 +1,7 @@
 //! **Two spans in one plane, through both doors** ([`InOnePlane`]): each
 //! pair in a sketch plane, on a plane record at the origin, and on one off
-//! it and tilted; at `f64` and at `Interval`; in both orders. An ellipse has
-//! no sketch segment, so its pairs are read on the two records.
+//! it and tilted; at `f64` and at `Interval`; in both orders. A span that a sketch
+//! cannot hold is read on the two records alone.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -18,7 +18,10 @@ use geom::{CarrierRead, Curve3, Frame, NurbsCurve3, Radius, StoresFoot, Surface}
 use geom_core::k_stats;
 use geom_core::lift::Stated;
 use geom_core::spline::KnotVector;
-use geom_core::{Arc2, Band, Decide, Interval, Point2, Point3, Predicate, Real, Size, Tol, Vec3};
+use geom_core::{
+    Arc2, Band, Decide, Ellipse2, Interval, Point2, Point3, Predicate, Real, Size, Tol, UnitVec2,
+    Vec2, Vec3,
+};
 
 use super::on_surface::Charted;
 use super::pose::{Candidate, Coplanarity, EdgePairPose, Pose, Root};
@@ -118,10 +121,20 @@ impl Flat {
             SketchSpan::arc(a, b, arc).unwrap()
         };
         Some(match self {
+            Self::Ellipse([x, y], (p, q), tilt, (t0, t1)) => {
+                let ellipse = Ellipse2 {
+                    centre: Point2::new(f(x), f(y)),
+                    principal: UnitVec2::normalized(Vec2::new(f(tilt.cos()), f(tilt.sin()))),
+                    semi_u: f(p),
+                    semi_v: f(q),
+                    sweep: f(t1 - t0),
+                };
+                SketchSpan::ellipse(a, b, ellipse).unwrap()
+            }
             Self::Line(..) => SketchSpan::line(&SketchLine::through(a, b).unwrap(), b),
             Self::Arc(c, r, _, sweep) => arc(c, r, sweep),
             Self::Turn(c, r) => arc(c, r, TAU).endless(),
-            Self::Ellipse(..) | Self::Back(..) | Self::Late(..) => return None,
+            Self::Back(..) | Self::Late(..) => return None,
         })
     }
 
@@ -236,7 +249,9 @@ fn read<T: Decide>(got: Result<Meetings<T>, MeetRefusal<T>>, swapped: bool) -> R
         Ok(m) => m,
         Err(r) => {
             let said = Err(match r.fault {
-                MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate.unwrap_or("unnamed"),
+                MeetFault::Escalated(i) | MeetFault::Touch(i) => {
+                    i.predicate.map_or("unnamed", |p| p.name())
+                }
                 MeetFault::Unsettled(_) => "unsettled",
                 other => panic!("{other:?}"),
             });
@@ -271,10 +286,16 @@ fn read<T: Decide>(got: Result<Meetings<T>, MeetRefusal<T>>, swapped: bool) -> R
 }
 
 /// The distance from `q` to `s`'s own point `at` its place, `s` drawn on
-/// `frame`'s plane; `None` where the parameter is off its span.
-fn off(s: Flat, frame: &Frame<f64>, q: Point3<f64>, at: At) -> Option<f64> {
-    let (carrier, (t0, t1)) = s.placed(frame);
-    let t = at.unwrap_or_else(|end| if end == SpanEnd::Start { t0 } else { t1 });
+/// `place`'s plane; `None` where the parameter is off its span. A sketch's
+/// ellipse counts its parameter from its start.
+fn off(s: Flat, place: Place, q: Point3<f64>, at: At) -> Option<f64> {
+    let (carrier, (t0, t1)) = s.placed(&place.frame());
+    let from = match (place, s) {
+        (Place::Sketch, Flat::Ellipse(..)) => t0,
+        _ => 0.0,
+    };
+    let t = at.map(|t| from + t);
+    let t = t.unwrap_or_else(|end| if end == SpanEnd::Start { t0 } else { t1 });
     // A seam's parameter rounds to either side of it.
     let on = (t0 - Z..=t1 + Z).contains(&t);
     on.then(|| (carrier.eval(t) - q).norm())
@@ -314,7 +335,7 @@ fn all_read(label: &str, pair: [Flat; 2], want: &Said) -> Vec<(String, Place, Re
         assert_eq!(&got.said, want, "{how}");
         for &(q, hits) in &got.points {
             for (s, hit) in pair.into_iter().zip(hits) {
-                let off = off(s, &place.frame(), q, hit);
+                let off = off(s, *place, q, hit);
                 let near = off.is_some_and(|off| off <= 2.0 * Z);
                 assert!(near, "{how}: a meeting {off:?} off {s:?} at {hit:?}");
             }
@@ -757,6 +778,39 @@ fn an_arc_of_no_turn_or_no_radius_is_no_span() {
         Some(SketchSpanRefusal::Radius(_))
     ));
     assert_eq!(refused(1.0, FRAC_PI_2), None);
+}
+
+/// **An ellipse arc that names no way round, or no ellipse, is no span**:
+/// either semi-axis no length, or a principal direction that is none.
+#[test]
+fn an_ellipse_arc_of_no_turn_or_no_ellipse_is_no_span() {
+    let at = |x, y| Point2::new(x, y);
+    let refused = |principal, (semi_u, semi_v), sweep: f64| {
+        let ellipse = Ellipse2 {
+            centre: at(0.0, 0.0),
+            principal: UnitVec2::normalized(principal),
+            semi_u,
+            semi_v,
+            sweep,
+        };
+        SketchSpan::ellipse(at(2.0, 0.0), at(0.0, 1.0), ellipse).err()
+    };
+    let along = Vec2::new(1.0, 0.0);
+    assert_eq!(
+        refused(along, (2.0, 1.0), 0.0),
+        Some(SketchSpanRefusal::NoTurn)
+    );
+    for semis in [(-2.0, 1.0), (2.0, 0.0)] {
+        assert!(matches!(
+            refused(along, semis, FRAC_PI_2),
+            Some(SketchSpanRefusal::SemiAxis(_))
+        ));
+    }
+    assert!(matches!(
+        refused(Vec2::new(0.0, 0.0), (2.0, 1.0), FRAC_PI_2),
+        Some(SketchSpanRefusal::Ellipse(_))
+    ));
+    assert_eq!(refused(along, (2.0, 1.0), FRAC_PI_2), None);
 }
 
 /// **Coplanarity is never read**: no tilt of a line on a conic's plane,

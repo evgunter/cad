@@ -693,8 +693,11 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
 /// which puts each vertex within the band of the arc's own end. An arc's
 /// sagitta is read off the stored chord, which a far end lengthens.
 ///
-/// No `Gate::ArcDiameterClearance`: it keeps a circle's span reading
-/// honest, and nothing reads an ellipse arc's span yet.
+/// No `Gate::ArcDiameterClearance`: that keeps honest a reading of a
+/// circle's span off its chord. The planar reader places a point on an
+/// ellipse arc by its own parameter and against the arc's two ends, so an
+/// arc a sliver short of a turn needs no refusal of its own: its closing
+/// segment is read against it like any other.
 fn classify_ellipse<T: Decide>(
     a: Point2<T>,
     ellipse: Ellipse2<T>,
