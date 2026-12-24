@@ -255,6 +255,7 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             face: FaceKey::default(),
             r#loop: crate::entity::LoopKey::default(),
             vertex: crate::entity::VertexKey::default(),
+            undescribed: None,
         }),
     ];
     v.push(ChartRegionError::ChartDivergence {
@@ -1262,6 +1263,7 @@ fn mass_props_errors() -> Vec<MassPropsError> {
             face,
             r#loop: crate::entity::LoopKey::default(),
             vertex: crate::entity::VertexKey::default(),
+            undescribed: None,
         }),
         MassPropsError::ResolutionFinerThanEps {
             resolution: 1e-10,

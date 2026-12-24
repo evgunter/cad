@@ -4574,7 +4574,7 @@ fn ring_run_sign<T: crate::props::AtRestPolicy>(
     let wound = body
         .planar_run_winding_decided((h1, h2), RunClosing::of(closing.as_ref()), normal, band)
         .map_err(|RunMissesEnd| desync("ring-run arc did not close"))?
-        .map_err(|Unwound::Uncertified| {
+        .map_err(|(Unwound::Uncertified | Unwound::Undescribed)| {
             BooleanError::from(JoinError::RingIslandUnread {
                 face,
                 kind: geom::SurfaceKind::Plane,

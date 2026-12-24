@@ -2,12 +2,14 @@
 id: a-placeholder-bounds-nothing-is-spelled-in-five-region-readers
 kind: issue
 title: \"A placeholder bounds nothing\" is spelled in five region readers, which disagree on an outer loop that lifts to nothing
-status: dispatched
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: M
 refs: [lily-wall-8s-leaf-wall-lifts-no-closed-trim-at-the-pierce-pass]
 branch: onecopy/point-loops
+closed: 2026-12-24
+pr: 10446
 ---
 
 Filed by SPLICE's `splice/leaf-wall-closed-lift` (PR 7872), from its

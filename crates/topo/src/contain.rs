@@ -581,7 +581,9 @@ pub(crate) fn loop_placement<T: geom_brep::ScalarLanes>(
 ) -> Result<FaceContainment, ContainError> {
     let cycle = body.area_cycle(r#loop).map_err(|miss| match miss {
         crate::live::NoArea::Torn => ContainError::LoopUnreadable(r#loop),
-        crate::live::NoArea::NoExtent => ContainError::EmptyLoop(r#loop),
+        crate::live::NoArea::Point | crate::live::NoArea::Undescribed => {
+            ContainError::EmptyLoop(r#loop)
+        }
     })?;
     let read = match cycles_pre_pass(&[cycle], &[], q, band)? {
         PrePass::On(on, _) => return Ok(on),

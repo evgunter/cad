@@ -1321,13 +1321,14 @@ pub enum OutlineVerdict {
     },
     /// No loop winds positively or zero, and this one has no winding
     /// (`crate::loop_winding`'s `Unwound`: a spiric or spline edge whose
-    /// area has no certified enclosure): it may be the outline, and
+    /// area has no certified enclosure, or a self-loop whose curve has
+    /// not arrived): it may be the outline, and
     /// which loop is cannot be read.
     UnsupportedWinding {
         /// The first such loop, outline slot first.
         r#loop: LoopKey,
     },
-    /// Every loop winds negatively or is a lone vertex (which bounds
+    /// Every loop winds negatively or is one point (which bounds
     /// no area): none bounds the face, so the face's sense disagrees
     /// with its boundary.
     AllNegative,
@@ -1533,7 +1534,7 @@ impl MergeCoplanarError {
                 OutlineVerdict::AllNegative => write!(
                     f,
                     "every loop of the merged face {face} winds clockwise about its outward \
-                     normal or is a lone vertex, so none bounds the face; its sense disagrees \
+                     normal or is a single point, so none bounds the face; its sense disagrees \
                      with its boundary. Recourse: orient the faces being merged so each outline \
                      winds counterclockwise about its outward normal, as tier 3 requires at rest"
                 ),
@@ -3599,7 +3600,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///   wind, which counts as not positive;
     /// - no positive or zero winding and a loop the kernel does not
     ///   wind: [`OutlineVerdict::UnsupportedWinding`];
-    /// - otherwise every loop is negative or a lone vertex:
+    /// - otherwise every loop is negative or one point:
     ///   [`OutlineVerdict::AllNegative`].
     ///
     /// # Panics

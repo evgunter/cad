@@ -4560,6 +4560,7 @@ mod tests {
                 face: FaceKey::default(),
                 r#loop: LoopKey::default(),
                 vertex: crate::entity::VertexKey::default(),
+                undescribed: None,
             }),
             ChartRegionErrorKind::Escalated => ChartRegionError::Escalated(diag),
             ChartRegionErrorKind::RayExhausted => ChartRegionError::RayExhausted,

@@ -178,8 +178,10 @@ pub enum RingPlacementError {
         /// How far it winds.
         winding: Winding,
     },
-    /// The outer loop is one vertex: the face has no outline
-    /// ([`crate::NoOutline`]), so no region to lift.
+    /// The outer loop is one point: the face has no outline
+    /// ([`crate::NoOutline`]), so no region to lift. A loop that holds a
+    /// self-loop whose curve has not arrived leaves it none either, and
+    /// is a [`Self::Gap`] naming that half-edge.
     OuterEmpty,
     /// A ring is one vertex (`LoopBoundary::Empty`): it has no edge, so
     /// no lift and no place in the chart, and it bounds no region of the
@@ -441,7 +443,10 @@ pub(crate) fn face_lift<T: Decide>(
     let area = body
         .proven_face(face)
         .area_loops()
-        .map_err(|_| RingPlacementError::OuterEmpty)?;
+        .map_err(|no| match no.undescribed {
+            Some(half_edge) => RingPlacementError::Gap(LiftGap { half_edge }),
+            None => RingPlacementError::OuterEmpty,
+        })?;
     let outer_loop = area.outer().key();
     let rings: Vec<LoopKey> = area.rings().map(|(_, ring)| ring.key()).collect();
     face_lift_as(body, face, outer_loop, rings, band)

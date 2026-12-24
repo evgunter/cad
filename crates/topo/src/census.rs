@@ -10227,8 +10227,8 @@ impl Undecided {
             }
             Self::CorruptInstance => "one part's topology could not be walked",
             Self::LoneLoop => {
-                "one part has a face with a loop that is a lone vertex, which the check does \
-                 not read"
+                "one part has a face with a loop that is a single point or not drawn yet, \
+                 which the check does not read"
             }
             Self::OffPlane => {
                 "the check could not read a flat face of one in that face's own plane"

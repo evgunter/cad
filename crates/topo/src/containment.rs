@@ -1822,7 +1822,7 @@ pub fn point_in_loop<T: geom_brep::ScalarLanes>(
     let normal = plane.axis();
     let lp = body.area_cycle(r#loop).map_err(|miss| match miss {
         NoArea::Torn => PointInLoopError::CorruptLoop { r#loop },
-        NoArea::NoExtent => PointInLoopError::LoneLoop { r#loop },
+        NoArea::Point | NoArea::Undescribed => PointInLoopError::LoneLoop { r#loop },
     })?;
     certify_plane(lp, normal, q, band)?;
     point_in_loop_projected(lp, normal, q, band)

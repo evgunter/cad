@@ -133,7 +133,7 @@ use crate::entity::{
 };
 use crate::euler::{BadArgument, EulerOpError};
 use crate::geometry::{Pending, PointKey, SurfaceMiss, SurfaceSlot};
-use crate::null::{CurveGeom, NoCarrier};
+use crate::null::{CurveGeom, EdgeExtent};
 use geom::Surface;
 use geom_brep::EdgeCurve;
 use geom_core::{Point3, Real};
@@ -575,9 +575,9 @@ enum LoopReading<'a, T: Real> {
     Area(AreaCycle<'a, T>),
     /// One point: a lone vertex, or placeholders alone.
     Point(PointRing<T>),
-    /// A cycle holding a self-loop whose curve has not arrived, which
-    /// starts at this vertex.
-    Undescribed(VertexKey),
+    /// A cycle holding a self-loop whose curve has not arrived: its half
+    /// in the loop, and the vertex that starts at.
+    Undescribed(HalfEdgeKey, VertexKey),
 }
 
 /// Loop `key` (its record `record`) read ([`LoopReading`]): `None` where
@@ -601,28 +601,30 @@ fn read_loop<'a, T: Real>(
         LoopBoundary::Empty { vertex } => return point_loop(vec![vertex]),
     };
     let (cycle, members) = prove_members(body, key, record, first)?;
-    let mut starts = Vec::with_capacity(members.len());
-    let mut extent = false;
-    let mut at = None;
+    // Each member's half-edge, start vertex, the point that sits on, and
+    // curve.
+    let mut read = Vec::with_capacity(members.len());
     for he in members {
         let half = body.half_edges.get(he)?;
-        starts.push(half.start);
         let point = body.vertices.get(half.start)?.point;
-        // Two starts on two points are joined by an edge that is no
-        // placeholder, a carrier or a gap.
-        extent |= *at.get_or_insert(point) != point;
-        match body.curves.get(body.edges.get(half.edge)?.curve) {
-            Some(CurveGeom::NoCarrier(NoCarrier::SelfLoop)) => {
-                return Some(LoopReading::Undescribed(half.start));
-            }
-            Some(CurveGeom::NoCarrier(NoCarrier::Null(_) | NoCarrier::Joint)) => {}
-            Some(CurveGeom::Certified(_)) | None => extent = true,
-        }
+        read.push((he, half.start, point, body.edges.get(half.edge)?.curve));
+    }
+    let mut extent = false;
+    for (i, &(he, start, from, curve)) in read.iter().enumerate() {
+        // An edge ends where the next member of the walk starts.
+        let (_, _, to, _) = read[(i + 1) % read.len()];
+        // A curve that does not resolve is the reader of it's to panic on
+        // or report: the loop is handed over for it to be read.
+        extent |= match body.curves.get(curve).map(|c| c.extent(|| from == to)) {
+            Some(EdgeExtent::Undescribed) => return Some(LoopReading::Undescribed(he, start)),
+            Some(EdgeExtent::Placeholder) => false,
+            Some(EdgeExtent::Extent) | None => true,
+        };
     }
     if extent {
         return Some(LoopReading::Area(AreaCycle(cycle)));
     }
-    point_loop(starts)
+    point_loop(read.into_iter().map(|(_, start, _, _)| start).collect())
 }
 
 /// One member of a [`CycleLoop`] ([`CycleLoop::edges`]): a half-edge
@@ -739,7 +741,9 @@ pub struct PointRing<T: Real> {
     pub r#loop: LoopKey,
     /// Its one point.
     pub point: Point3<T>,
-    /// Its vertices, each on that point: a cycle's in walk order.
+    /// The vertex each step of its walk starts at, in walk order, each on
+    /// that point: a lone vertex once, and a cycle's vertex once for each
+    /// half-edge of the ring leaving it.
     pub vertices: Vec<VertexKey>,
 }
 
@@ -782,6 +786,9 @@ pub struct NoOutline {
     pub r#loop: LoopKey,
     /// The loop's first vertex, or the undescribed self-loop's.
     pub vertex: VertexKey,
+    /// The self-loop whose curve has not arrived, as its half in the
+    /// loop; `None` where the outer loop is one point.
+    pub undescribed: Option<HalfEdgeKey>,
 }
 
 /// What [`Body::area_cycle`] found for a loop key that has no area to
@@ -790,9 +797,10 @@ pub struct NoOutline {
 pub(crate) enum NoArea {
     /// The key does not resolve, or the loop does not walk.
     Torn,
-    /// The loop is one point, or holds a self-loop whose curve has not
-    /// arrived.
-    NoExtent,
+    /// The loop is one point.
+    Point,
+    /// The loop holds a self-loop whose curve has not arrived.
+    Undescribed,
 }
 
 /// What [`Body::cycle_loop`] found for a loop key that is no cycle.
@@ -1062,11 +1070,12 @@ impl<'a, T: Real> FaceView<'a, T> {
         let mut points = Vec::new();
         for (role, lk) in self.record.loop_roles() {
             let l = body.loops.get(lk).ok_or(AreaMiss::Torn(lk))?;
-            let no_outline = |vertex| {
+            let no_outline = |vertex, undescribed| {
                 AreaMiss::NoOutline(NoOutline {
                     face: self.key,
                     r#loop: lk,
                     vertex,
+                    undescribed,
                 })
             };
             match (read_loop(body, lk, l).ok_or(AreaMiss::Torn(lk))?, role) {
@@ -1074,9 +1083,11 @@ impl<'a, T: Real> FaceView<'a, T> {
                 (LoopReading::Area(cycle), LoopRole::Ring(i)) => rings.push((i, cycle)),
                 (LoopReading::Point(ring), LoopRole::Ring(_)) => points.push(ring),
                 (LoopReading::Point(PointRing { vertices, .. }), LoopRole::Outer) => {
-                    return Err(no_outline(vertices[0]));
+                    return Err(no_outline(vertices[0], None));
                 }
-                (LoopReading::Undescribed(vertex), _) => return Err(no_outline(vertex)),
+                (LoopReading::Undescribed(he, vertex), _) => {
+                    return Err(no_outline(vertex, Some(he)));
+                }
             }
         }
         let Some(outer) = outer else {
@@ -1418,7 +1429,8 @@ impl<T: Real> Body<T> {
         let record = self.loops.get(lk).ok_or(NoArea::Torn)?;
         match read_loop(self, lk, record).ok_or(NoArea::Torn)? {
             LoopReading::Area(cycle) => Ok(cycle),
-            LoopReading::Point(_) | LoopReading::Undescribed(_) => Err(NoArea::NoExtent),
+            LoopReading::Point(_) => Err(NoArea::Point),
+            LoopReading::Undescribed(..) => Err(NoArea::Undescribed),
         }
     }
 
@@ -1669,7 +1681,7 @@ mod area_loops_rows;
 
 #[cfg(test)]
 #[path = "point_loop_rows.rs"]
-mod point_loop_rows;
+pub(crate) mod point_loop_rows;
 
 #[cfg(test)]
 // Test-support code: panicking is a test's failure mechanism (L5).

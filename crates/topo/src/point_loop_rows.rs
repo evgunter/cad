@@ -11,8 +11,11 @@ use crate::contain::{
     ContainError, CurvedPlacement, FaceContainment, contfp, loop_placement, placement_unheld,
 };
 use crate::entity::LoopBoundary;
+use crate::loop_winding::{LoopWinding, Unwound};
+use crate::null::{CurveGeom, NoCarrier};
+use crate::pcurves::{LiftGap, RingPlacementError};
 use crate::spline_region::rows::{rect, sheet, twisted};
-use crate::{Body, FaceKey, LoopKey, NoOutline, PointInLoopError};
+use crate::{Body, FaceKey, HalfEdgeKey, LoopKey, NoOutline, PointInLoopError};
 use geom::Surface;
 use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -26,17 +29,24 @@ fn frame() -> geom::Frame<f64> {
 
 /// The shapes of a loop that is one point.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Shape {
+pub(crate) enum Shape {
     LoneVertex,
     NullEdge,
     /// Two null edges fanned at one vertex.
     NullStar,
+    /// One null joint.
+    Joint,
 }
 
-const SHAPES: [Shape; 3] = [Shape::LoneVertex, Shape::NullEdge, Shape::NullStar];
+pub(crate) const SHAPES: [Shape; 4] = [
+    Shape::LoneVertex,
+    Shape::NullEdge,
+    Shape::NullStar,
+    Shape::Joint,
+];
 
 /// The lone-vertex loop `lp` grown into `shape`.
-fn grow(body: &mut Body<f64>, lp: LoopKey, shape: Shape) {
+pub(crate) fn grow(body: &mut Body<f64>, lp: LoopKey, shape: Shape) {
     if shape == Shape::LoneVertex {
         return;
     }
@@ -49,6 +59,10 @@ fn grow(body: &mut Body<f64>, lp: LoopKey, shape: Shape) {
             he2: first.he_plus,
         };
         body.mev_null(site, NewVertexSide::Above).unwrap();
+    }
+    if shape == Shape::Joint {
+        let curve = body.edges[first.edge].curve;
+        body.curves[curve] = CurveGeom::NoCarrier(NoCarrier::Joint);
     }
 }
 
@@ -129,18 +143,28 @@ fn seeded(surface: &Surface<f64>, at: Point3<f64>) -> (Body<f64>, FaceKey, LoopK
     (body, seed.face, seed.r#loop)
 }
 
+/// The one half-edge of loop `lp`, a self-loop's.
+fn only_half(body: &Body<f64>, lp: LoopKey) -> HalfEdgeKey {
+    match body.loop_halves(lp).unwrap()[..] {
+        [he] => he,
+        ref many => panic!("a self-loop's loop holds one half, got {many:?}"),
+    }
+}
+
 /// Every area reader refuses `face`, which loop `lp` leaves with no
-/// outline: at its vertex's own point `at` and at `far` alike.
+/// outline (`undescribed` its half of a self-loop with no curve, if that
+/// is why): at its vertex's own point `at` and at `far` alike.
 fn refused_by_every_area_reader(
     what: &str,
     body: &Body<f64>,
-    (face, lp): (FaceKey, LoopKey),
+    (face, lp, undescribed): (FaceKey, LoopKey, Option<HalfEdgeKey>),
     [at, far]: [Point3<f64>; 2],
 ) {
     let no = NoOutline {
         face,
         r#loop: lp,
         vertex: first_vertex(body, lp),
+        undescribed,
     };
     let view = body.proven_face(face);
     assert_eq!(view.area_loops().err(), Some(no), "{what}: the facet");
@@ -156,6 +180,20 @@ fn refused_by_every_area_reader(
             Err(crate::MassPropsError::NoOutline(n)) if n == no
         ),
         "{what}: the measure"
+    );
+    assert!(
+        matches!(crate::props::seam_region(body, face), Ok(None)),
+        "{what}: the seam region is unread"
+    );
+    // The loop's half that has no curve is what a lift lacks.
+    assert_eq!(
+        body.face_lift(face, band()).err(),
+        Some(
+            undescribed.map_or(RingPlacementError::OuterEmpty, |half_edge| {
+                RingPlacementError::Gap(LiftGap { half_edge })
+            })
+        ),
+        "{what}: the lift"
     );
     for q in [at, far] {
         assert_eq!(
@@ -184,12 +222,26 @@ fn refused_by_every_area_reader(
                     "{what}: the loop's own placement at {q:?}"
                 );
             }
+            let unwound = match undescribed {
+                Some(_) => LoopWinding::Unsupported(Unwound::Undescribed),
+                None => LoopWinding::Empty,
+            };
+            assert_eq!(
+                body.planar_loop_winding_decided(lp, frame.axis(), band()),
+                unwound,
+                "{what}: the winding"
+            );
         }
         Surface::Nurbs(chart) => {
             let cells = crate::spline_trim::bezier_cells(chart).unwrap();
             assert!(
                 crate::spline_trim::Trim::of(body, face, chart, &cells, 1000, band()).is_none(),
                 "{what}: the spline trim"
+            );
+            assert_eq!(
+                crate::spline_trim::chart_side(body, face, band()),
+                Err(crate::spline_trim::ChartSideUnread::NoOutline),
+                "{what}: the spline chart's side"
             );
         }
         _ => {}
@@ -230,7 +282,7 @@ fn an_outer_point_loop_is_refused_by_every_area_reader_on_every_surface() {
             let (mut body, face, lp) = seeded(&surface, points[0]);
             grow(&mut body, lp, shape);
             let what = format!("{kind}, {shape:?}");
-            refused_by_every_area_reader(&what, &body, (face, lp), points);
+            refused_by_every_area_reader(&what, &body, (face, lp, None), points);
         }
     }
 }
@@ -248,13 +300,18 @@ fn an_undescribed_outer_self_loop_is_refused_by_every_area_reader() {
         for face in [face, made.face] {
             let outer = body.faces[face].outer;
             let what = format!("{kind}, a side of a self-loop");
-            refused_by_every_area_reader(&what, &body, (face, outer), points);
+            refused_by_every_area_reader(
+                &what,
+                &body,
+                (face, outer, Some(only_half(&body, outer))),
+                points,
+            );
         }
     }
 }
 
 /// `face` of `body` with a lone-vertex ring at `at`, a point of it.
-fn ringed(body: &mut Body<f64>, face: FaceKey, at: Point3<f64>) -> LoopKey {
+pub(crate) fn ringed(body: &mut Body<f64>, face: FaceKey, at: Point3<f64>) -> LoopKey {
     let he = body.proven_face(face).half_edges()[0];
     let strut = body
         .mev_null(MevSite::Fan { he1: he, he2: he }, NewVertexSide::Above)
@@ -337,31 +394,22 @@ fn outlined() -> Vec<Outlined> {
     let on = |u: f64, z: f64| p(z * 0.5_f64.tan() * u.cos(), z * 0.5_f64.tan() * u.sin(), z);
     faces.push(("cone", body, face, [on(0.9, 0.3), on(1.2, 0.7)]));
 
-    let (body, face) = fixtures::sphere_cap(0.5, tol);
+    // A cap off its chart's poles, whose rim closes in the chart.
+    let across = geom::Frame::new(Point3::origin(), Vec3::unit_x(), -Vec3::unit_z());
+    let (body, face) = fixtures::sphere_cap_framed(-0.5, across, tol);
     faces.push(("sphere", body, face, [p(0.6, 0.0, -0.8), p(0.0, 0.8, -0.6)]));
 
-    // The torus less a slit along its outer equator, which the face lies
-    // on both sides of.
-    let torus = Surface::Torus {
-        frame: frame(),
-        ring: geom::RingTorus::fixture(2.0, 0.5, tol),
+    // A quarter of the torus's outer side, a rectangle in its chart, whose
+    // cover is short of its carrier's through its chart window.
+    let quarter = [(0.0, -0.8), (1.5, -0.8), (1.5, 0.8), (0.0, 0.8)];
+    let (mut body, face) =
+        crate::boolean::section_cert::section_cert_rows::torus_sheet((2.0, 0.5), &quarter);
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    let on = |u: f64, t: f64| {
+        let rho = 2.0 + 0.5 * t.cos();
+        p(rho * u.cos(), rho * u.sin(), 0.5 * t.sin())
     };
-    let (mut body, face, lp) = seeded(&torus, p(2.5, 0.0, 0.0));
-    let equator = geom::Curve3::circle(
-        Point3::origin(),
-        Vec3::unit_z(),
-        geom_core::Size::fixture(2.5),
-        Vec3::unit_x(),
-    );
-    let quarter = core::f64::consts::FRAC_PI_2;
-    body.mev(
-        MevSite::Lone { r#loop: lp },
-        p(0.0, 2.5, 0.0),
-        geom_brep::EdgeCurveSpec::arc_of_circle(equator, 0.0, quarter).unwrap(),
-        tol,
-    )
-    .unwrap();
-    faces.push(("torus", body, face, [p(-2.5, 0.0, 0.0), p(0.0, -2.0, 0.5)]));
+    faces.push(("torus", body, face, [on(0.6, 0.2), on(1.0, -0.3)]));
 
     let chart = twisted(0.6);
     let (body, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
@@ -395,7 +443,7 @@ fn a_point_ring_is_a_boundary_point_that_bounds_no_area_on_every_surface() {
             };
             let vertices = match shape {
                 Shape::LoneVertex => 1,
-                Shape::NullEdge => 2,
+                Shape::NullEdge | Shape::Joint => 2,
                 Shape::NullStar => 4,
             };
             assert_eq!(
@@ -405,6 +453,11 @@ fn a_point_ring_is_a_boundary_point_that_bounds_no_area_on_every_surface() {
             );
             assert!(held.point.equals_exactly(at), "{what}: its point");
 
+            assert_eq!(
+                body.face_lift(face, band()).map(|lift| lift.rings().len()),
+                bare.face_lift(face, band()).map(|lift| lift.rings().len()),
+                "{what}: the ring has no lift to place"
+            );
             let place = |q| placement_unheld(&body, face, q, band()).unwrap().0;
             assert_eq!(
                 place(at),
@@ -426,22 +479,28 @@ fn a_point_ring_is_a_boundary_point_that_bounds_no_area_on_every_surface() {
                     Ok(FaceContainment::Out),
                     "{what}: a point off the face"
                 );
+                assert_eq!(
+                    body.planar_loop_winding_decided(ring, up, band()),
+                    LoopWinding::Empty,
+                    "{what}: the ring winds nothing"
+                );
+            }
+            if kind == "spline" {
+                let side = |body| crate::spline_trim::chart_side(body, face, band());
+                assert_eq!(side(&body), side(&bare), "{what}: the chart's side");
+                assert!(side(&bare).is_ok(), "the premise: the bare face's is read");
             }
             let covered = |body: &Body<f64>| {
                 let cover = crate::cover::face_cover(body, face, band()).unwrap();
                 [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(|d| cover.range_along(d))
             };
-            // Where the boundary's hull is the cover, the ring's point is
-            // in it already. A sphere's window is read off its loops'
-            // lifts, which a point ring lacks, so there the cover may
-            // only loosen.
-            let hulled = matches!(kind, "plane" | "cylinder" | "cone");
+            if kind == "torus" {
+                let [(lo, _), ..] = covered(&bare);
+                assert!(lo > -0.1, "the premise: the window bounds the cover, {lo}");
+            }
             for ((lo, hi), (bare_lo, bare_hi)) in covered(&body).into_iter().zip(covered(&bare)) {
-                let (below, above) = (bare_lo - lo, hi - bare_hi);
                 assert!(
-                    [below, above]
-                        .iter()
-                        .all(|past| { *past >= -1e-9 && (!hulled || *past <= 1e-9) }),
+                    (bare_lo - lo).abs() <= 1e-9 && (hi - bare_hi).abs() <= 1e-9,
                     "{what}: the cover runs [{lo}, {hi}], the bare face's [{bare_lo}, {bare_hi}]"
                 );
             }
@@ -459,11 +518,25 @@ fn an_undescribed_ring_is_refused_by_every_area_reader() {
         let ring = ringed(&mut body, face, points[0]);
         body.mef_chord(MefSite::Lone { r#loop: ring }, Tol::witness())
             .unwrap();
+        let half_edge = only_half(&body, ring);
         let no = body.proven_face(face).area_loops().err();
         assert_eq!(
-            no.map(|no| (no.face, no.r#loop)),
-            Some((face, ring)),
+            no.map(|no| (no.face, no.r#loop, no.undescribed)),
+            Some((face, ring, Some(half_edge))),
             "{kind}: the facet"
+        );
+        assert_eq!(
+            body.face_lift(face, band()).err(),
+            Some(RingPlacementError::Gap(LiftGap { half_edge })),
+            "{kind}: the lift names the half-edge, not the outer loop"
+        );
+        assert!(
+            !crate::null::is_placeholder(&body, body.half_edges[half_edge].edge),
+            "{kind}: a self-loop not drawn yet is no copy of a vertex"
+        );
+        assert!(
+            matches!(crate::props::seam_region(&body, face), Ok(None)),
+            "{kind}: the seam region is unread"
         );
         for q in points {
             assert_eq!(
@@ -477,4 +550,86 @@ fn an_undescribed_ring_is_refused_by_every_area_reader() {
             "{kind}: the region gather"
         );
     }
+}
+
+/// **A ring whose null edge has parted is a gap, not a point**, on every
+/// surface kind: its two ends sit on two points, so the ring has extent
+/// that no carrier states, and a reader refuses it. Red where parted ends
+/// are read as one point, which drops the gap with no word of it.
+#[test]
+fn a_ring_of_a_parted_null_edge_is_a_gap_and_no_point_ring() {
+    for (kind, bare, face, [at, far]) in outlined() {
+        for shape in [Shape::NullEdge, Shape::Joint] {
+            let what = format!("{kind}, {shape:?}");
+            let mut body = bare.clone();
+            let ring = ringed(&mut body, face, at);
+            grow(&mut body, ring, shape);
+            let away = body.add_point(far);
+            let moved = first_vertex(&body, ring);
+            body.get_vertex_mut(moved).unwrap().point = away;
+
+            let area = body.proven_face(face).area_loops().unwrap();
+            assert!(area.point_rings().is_empty(), "{what}: no point ring");
+            assert_eq!(
+                area.rings().map(|(_, lp)| lp.key()).collect::<Vec<_>>(),
+                [ring],
+                "{what}: a ring with extent"
+            );
+            assert!(
+                body.face_lift(face, band()).is_err(),
+                "{what}: the lift refuses the gap"
+            );
+            assert!(
+                !matches!(crate::region::boundary(&body, face, &[]), Ok(Some(_))),
+                "{what}: the region gather reads no boundary past the gap"
+            );
+        }
+    }
+}
+
+/// **A loop with extent is wound past its placeholders, and not past a
+/// self-loop with no curve**: a square's outline keeps its winding with a
+/// null strut on it, and has none that can be read with a self-loop on it
+/// whose curve has not arrived. Red where the self-loop is wound as its
+/// zero-length chord.
+#[test]
+fn an_outline_is_wound_past_a_null_strut_and_not_past_an_undescribed_self_loop() {
+    let (_, bare, face, _) = outlined().swap_remove(0);
+    let up = Vec3::unit_z();
+    let outer = bare.faces[face].outer;
+    let wound = |body: &Body<f64>| body.planar_loop_winding(outer, up, band());
+    let sign = wound(&bare);
+    assert!(matches!(sign, Some(Ok(_))), "the premise: {sign:?}");
+    let he = bare.proven_face(face).half_edges()[0];
+
+    let mut strut = bare.clone();
+    strut
+        .mev_null(MevSite::Fan { he1: he, he2: he }, NewVertexSide::Above)
+        .unwrap();
+    assert_eq!(wound(&strut), sign, "a null strut");
+
+    let mut looped = bare;
+    looped
+        .mef_chord(MefSite::Chords { he1: he, he2: he }, Tol::witness())
+        .unwrap();
+    // The self-loop's one half on each side: the new face's loop is it
+    // alone, and the other loop the square, so splice is not asked of `mef`
+    // but read back off whichever loop holds four edges and it.
+    let held: Vec<_> = looped
+        .loops()
+        .filter(|&(lp, _)| {
+            looped
+                .loop_halves(lp)
+                .is_some_and(|halves| halves.len() > 4)
+        })
+        .map(|(lp, _)| lp)
+        .collect();
+    let [with] = held[..] else {
+        panic!("one loop holds the square and the self-loop, got {held:?}")
+    };
+    assert_eq!(
+        looped.planar_loop_winding_decided(with, up, band()),
+        LoopWinding::Unsupported(Unwound::Undescribed),
+        "an undescribed self-loop"
+    );
 }

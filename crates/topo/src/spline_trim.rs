@@ -938,7 +938,7 @@ impl<T: Decide> TrimChart<T> {
 /// The door's lifts are [`Lift::read`]'s, the trim's own
 /// [`Lift::read_past_placeholders`]'s. At rest the two are one lift, so
 /// a ring with rows gets the deck here that [`Trim::with_rings`] moves it by. A ring
-/// with no row (a lone vertex) bounds no area: the trim leaves it out,
+/// that is one point bounds no area: the trim leaves it out,
 /// and the door answers [`RingPlacementError::RingEmpty`] for it before
 /// this arm is reached, a point having no deck to be moved by. A loop
 /// through a placeholder has no `Lift::read`, so on such a face the door
@@ -995,6 +995,8 @@ pub(crate) fn ring_decks<T: Decide>(
 pub(crate) enum ChartSideUnread {
     /// The face is not on a spline chart.
     NotSpline,
+    /// The face has no outline ([`crate::NoOutline`]).
+    NoOutline,
     /// A loop's stored rows do not lift ([`Lift::read`]): a row unstored,
     /// or a joint element missing.
     Unlifted,
@@ -1135,13 +1137,10 @@ pub(crate) fn chart_side<T: Decide>(
         .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::Pending))?;
     let chart = surface.spline_chart().ok_or(ChartSideUnread::NotSpline)?;
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::Chain)?;
+    let area = view.area_loops().map_err(|_| ChartSideUnread::NoOutline)?;
     let (mut pieces, mut decks) = (Vec::new(), Vec::new());
-    for (lk, _, role) in view.loops() {
-        let lift = Lift::read(body, lk).map_err(|_| ChartSideUnread::Unlifted)?;
-        // A ring with no row is a point and bounds no area.
-        if lift.is_empty() && !role.is_outer() {
-            continue;
-        }
+    for (lp, _) in area.cycles() {
+        let lift = Lift::read(body, lp.key()).map_err(|_| ChartSideUnread::Unlifted)?;
         let (chain, deck) = sheet
             .chain_wound(body, &lift)
             .map_err(ChartSideUnread::Chain)?;
