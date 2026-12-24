@@ -2205,17 +2205,14 @@ mod tests {
                 log.escalations.iter().all(|k| k.source.terminal_sliver),
             )
         };
-        for wait in [false, true] {
-            assert!(
-                read((20.0 * e, 40.0 * e), wait).0,
-                "the narrower box answers"
-            );
-            assert_eq!(
-                read((6.0 * e, 40.0 * e), wait),
-                (false, false),
-                "waits: {wait}"
-            );
-        }
+        let narrow = [false, true].map(|wait| read((20.0 * e, 40.0 * e), wait).0);
+        assert_eq!(narrow, [true; 2], "the narrower box answers");
+        let wide = [false, true].map(|wait| read((6.0 * e, 40.0 * e), wait));
+        assert_eq!(
+            wide,
+            [(false, false); 2],
+            "answered, final: at once, on demand"
+        );
     }
 
     /// The walk's escalation: a sliver on one ray beside a ray set aside
