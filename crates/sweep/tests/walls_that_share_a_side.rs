@@ -72,6 +72,20 @@ fn halves(of: &AtRestBody<f64>, across: bool) -> [AtRestBody<f64>; 2] {
     ]
 }
 
+/// The parts `of`, which stands over `z` from 0 to 1, is cut into by the
+/// planes at these heights.
+fn slabs(of: &AtRestBody<f64>, cuts: &[f64]) -> Vec<AtRestBody<f64>> {
+    const FAR: (f64, f64) = (-5.0, 5.0);
+    let ends = [&[-5.0], cuts, &[5.0]].concat();
+    ends.windows(2)
+        .map(|z| {
+            let slab = brick::<f64>(FAR, FAR, (z[0], z[1]), tol());
+            let slab = finished("the slab", slab, tol());
+            body("a slab of the loft", topo::intersect(of, &slab, tol()))
+        })
+        .collect()
+}
+
 /// `b`'s spline walls.
 fn walls(b: &AtRestBody<f64>) -> Vec<(FaceKey, Arc<NurbsSurface<f64>>)> {
     b.faces()
@@ -91,7 +105,13 @@ fn walls(b: &AtRestBody<f64>) -> Vec<(FaceKey, Arc<NurbsSurface<f64>>)> {
 /// as one carrier and glued, whichever half is asked first.
 fn parts_share_their_seams_alone(sections: [Square; 3], across: bool) {
     let [x, y] = halves(&loft(sections, [0.0, 0.5, 1.0]), across);
-    for (order, a, b) in [("ab", &x, &y), ("ba", &y, &x)] {
+    neighbours_read_clear(&x, &y);
+}
+
+/// The wall against wall of [`parts_share_their_seams_alone`], for two
+/// parts of one loft.
+fn neighbours_read_clear(x: &AtRestBody<f64>, y: &AtRestBody<f64>) {
+    for (order, a, b) in [("ab", x, y), ("ba", y, x)] {
         let (wa, wb) = (walls(a), walls(b));
         let mut one = Vec::new();
         for (f, net) in &wa {
@@ -158,6 +178,45 @@ fn a_twist_cut_across_shares_its_seams_alone() {
 fn a_round_loft_turning_square_shares_its_seams_alone() {
     let sections = [(1.0, QUARTER), (1.2, 0.2), (1.0, 0.01)].map(|(h, b)| square(h, 0.0, b));
     parts_share_their_seams_alone(sections, false);
+}
+
+/// **So do the parts of a loft cut more than once**: past the second cut a
+/// seam is an edge of neither of two parts, and what their walls share is
+/// the whole of it. Every part against every other, those that do not
+/// touch included.
+fn slabs_share_their_seams_alone(sections: [Square; 3], cuts: &[f64]) {
+    let parts = slabs(&loft(sections, [0.0, 0.5, 1.0]), cuts);
+    assert_eq!(parts.len(), cuts.len() + 1);
+    for (i, x) in parts.iter().enumerate() {
+        for y in &parts[i + 1..] {
+            neighbours_read_clear(x, y);
+        }
+    }
+}
+
+/// Three parts of the barrel.
+#[test]
+fn a_barrel_cut_twice_shares_its_seams_alone() {
+    slabs_share_their_seams_alone(barrel(0.0), &[0.3, 0.6]);
+}
+
+/// Four parts of the barrel.
+#[test]
+fn a_barrel_cut_three_times_shares_its_seams_alone() {
+    slabs_share_their_seams_alone(barrel(0.0), &[0.2, 0.45, 0.8]);
+}
+
+/// Three parts of a barrel whose sides bulge along the rim too.
+#[test]
+fn a_bulged_barrel_cut_twice_shares_its_seams_alone() {
+    slabs_share_their_seams_alone(barrel(0.2), &[0.3, 0.6]);
+}
+
+/// Three parts of the twist, whose seams turn as they rise.
+#[test]
+fn a_twist_cut_twice_shares_its_seams_alone() {
+    let turned = [0.0, 0.2, 0.4].map(|t| square(1.0, t, 0.0));
+    slabs_share_their_seams_alone(turned, &[0.3, 0.6]);
 }
 
 /// `low` and `high` stacked, united in both orders: ten faces, eight walls
