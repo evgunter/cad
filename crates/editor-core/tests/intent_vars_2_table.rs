@@ -186,6 +186,7 @@ fn decide(m: Sym<f64>) -> Result<Sign, geom_core::predicate::Indeterminate> {
         Margin::of(m),
         Band::new(1.0e-9, 1.0e-8).unwrap(),
     )
+    .map_err(geom_core::Escalation::erased)
 }
 
 /// The value `env` binds `var` to.

@@ -30,9 +30,9 @@ use geom_core::{Decide, Interval, ParamSymbol, Real, Sym, SymBudget, SymCounts, 
 geom_core::decisions! {
     /// What this file's rows decide.
     enum Asked {
-        SymRootRows,
-        SymRootRowsFirst,
-        SymRootRowsSecond,
+        Row,
+        First,
+        Second,
     }
 }
 
@@ -77,7 +77,7 @@ fn how(rules: SymRules, build: impl FnOnce() -> Sym<Interval>) -> (String, Optio
     let ((out, value), counts) = with_session_rules(budget(), rules, || {
         let m = build();
         (
-            geom_core::k_stats::decide(Asked::SymRootRows, Margin::of(m), band()),
+            geom_core::k_stats::decide(Asked::Row, Margin::of(m), band()),
             m.value(),
         )
     });
@@ -176,16 +176,10 @@ fn an_earlier_decisions_root_licenses_no_split() {
             let x = over("x", -1.5, -1.1);
             // Refused by clause 1 — `sqrt(x)` has no real value here —
             // exactly as a document that goes on to be Invalid would.
-            let first = geom_core::k_stats::decide(
-                Asked::SymRootRowsFirst,
-                Margin::of(x.sqrt() - x.sqrt()),
-                band(),
-            );
-            let second = geom_core::k_stats::decide(
-                Asked::SymRootRowsSecond,
-                Margin::of(adversary(x)),
-                band(),
-            );
+            let first =
+                geom_core::k_stats::decide(Asked::First, Margin::of(x.sqrt() - x.sqrt()), band());
+            let second =
+                geom_core::k_stats::decide(Asked::Second, Margin::of(adversary(x)), band());
             (format!("{first:?}"), format!("{second:?}"))
         })
     });
@@ -336,7 +330,7 @@ fn the_registrys_forms_and_the_walks_are_one_atom() {
         let _ = left.register_equal(right, Tol::witness());
         let m = left - right;
         (
-            geom_core::k_stats::decide(Asked::SymRootRows, Margin::of(m), band()),
+            geom_core::k_stats::decide(Asked::Row, Margin::of(m), band()),
             m.value(),
         )
     });
@@ -596,7 +590,7 @@ fn the_order_read_signs_a_minus_b_and_a_refused_difference_picks_no_arm() {
         let ((out, value), counts) = with_session_rules(tiny, s, || {
             let m = build();
             (
-                geom_core::k_stats::decide(Asked::SymRootRows, Margin::of(m), band()),
+                geom_core::k_stats::decide(Asked::Row, Margin::of(m), band()),
                 m.value(),
             )
         });
@@ -949,7 +943,7 @@ fn a_cancellation_above_a_frozen_read_is_refused_with_the_read_on() {
             let q = over("u", 1.0, 2.0) + over("v", 1.0, 2.0);
             let m = (x + z(x)).max(p) * q - x.max(p) * q;
             (
-                geom_core::k_stats::decide(Asked::SymRootRows, Margin::of(m), band()),
+                geom_core::k_stats::decide(Asked::Row, Margin::of(m), band()),
                 m.value(),
             )
         });
@@ -1000,7 +994,7 @@ fn the_doors_zero_beside_the_read_is_proven() {
                 );
                 let m = build(sq, x);
                 (
-                    geom_core::k_stats::decide(Asked::SymRootRows, Margin::of(m), band()),
+                    geom_core::k_stats::decide(Asked::Row, Margin::of(m), band()),
                     m.value(),
                 )
             });

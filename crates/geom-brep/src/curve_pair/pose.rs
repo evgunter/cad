@@ -123,12 +123,13 @@
 //!   - **two circles**: their centres' distance `d`
 //!     (`EdgePairPose::Centres`). Zero is one centre, and the radii's gap
 //!     with `d` and the slant as its spread (`EdgePairPose::Radii`)
-//!     decides [`Pose::Concentric`]; read zero all round, it contradicts
-//!     the one-curve reading, which is at most `d + |Δr|` plus the slant
-//!     ([`MeetFault::Contradiction`]). Definite, the first circle's distance from
-//!     the second's centre runs between `|r₁ − d|` and `r₁ + d`, so its
-//!     distance from the second circle has those extremes less `r₂`,
-//!     exactly; and its square is a first harmonic in the first circle's
+//!     decides [`Pose::Concentric`]. Read zero all round, it disagrees with
+//!     the one-curve reading, which is at most `d + |Δr|` plus the slant and
+//!     its rounding: only that rounding can part the two, under an escalation
+//!     hardly past the zero, and it refuses ([`Unsettled::Meter`]). Definite,
+//!     the first circle's distance from the second's centre runs between
+//!     `|r₁ − d|` and `r₁ + d`, so its distance from the second circle has
+//!     those extremes less `r₂`, exactly; and its square is a first harmonic in the first circle's
 //!     angle, whose roots are read from the extremes (below);
 //!   - **two ellipses, or an ellipse and a circle**: the first's level on
 //!     the second, of degree two in the first's angle, goes to the
@@ -2433,13 +2434,13 @@ fn coplanar_circles<T: Decide>(
     if !definite_as(EdgePairPose::Centres, Margin::norm3(w), band)? {
         // The one-curve gap is at most `d + |r₁ − r₂|` plus the slant, so
         // radii whose gap reads zero all round with the centres' are one
-        // curve, which the one-curve reading has just denied.
+        // curve but for the one-curve reading's own rounding charge.
         return if constant_as(EdgePairPose::Radii, ra - rb, d + slant, band)? {
             Ok(Pose::Concentric)
         } else {
-            Err(MeetFault::Contradiction {
-                readings: "two circles read not one curve, on one centre, with radii one",
-            })
+            Err(MeetFault::Unsettled(Unsettled::Meter {
+                row: EdgePairPose::Radii.key(),
+            }))
         };
     }
     // `|C₁(θ) − c₂|` runs between `|r₁ − d|` and `r₁ + d`; its square
@@ -2981,7 +2982,7 @@ fn reflected<T: Decide>(
     match (open, angle.is_ok()) {
         (Some(open), true) => open.passed(),
         (Some(open), false) => {
-            let _ = open.stands();
+            open.stands();
         }
         (None, _) => {}
     }

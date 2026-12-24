@@ -690,11 +690,12 @@ pub enum UpstreamCause {
 /// reads as the margin's, not as the decision's. The predicate's name
 /// is routing and rides `Debug`; a predicate with no words reads as
 /// `geom_core::UNNAMED_DECISION`.
-struct FlipSubject(geom_core::Predicate);
+struct FlipSubject<'a>(&'a geom_core::Predicate);
 
-impl core::fmt::Display for FlipSubject {
+impl core::fmt::Display for FlipSubject<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match crate::decision::words(self.0) {
+        let &Self(&predicate) = self;
+        match crate::decision::words(predicate) {
             Some(words) => write!(f, "the margin deciding {words}"),
             None => write!(f, "the margin of {}", geom_core::UNNAMED_DECISION),
         }
@@ -713,10 +714,7 @@ impl crate::spoken::Say for UpstreamCause {
                 to,
             } => say!(
                 f,
-                format_args!(
-                    "{} flipped from {from} to {to} at ",
-                    FlipSubject(*predicate)
-                ),
+                format_args!("{} flipped from {from} to {to} at ", FlipSubject(predicate)),
                 by.node(*at)
             ),
             Self::StructuralParam { node, param } => say!(
@@ -781,7 +779,7 @@ impl crate::spoken::Say for Diagnosis {
             } => write!(
                 f,
                 "{} flipped from {from} to {to} on the name's derivation path",
-                FlipSubject(*predicate)
+                FlipSubject(predicate)
             ),
             Self::BorderDelta { node, gone, new } => say!(
                 f,

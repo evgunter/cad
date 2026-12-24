@@ -5,9 +5,9 @@
 //!   declared through [`decisions!`](crate::decisions), one enum per door
 //!   family. Its one text key, `<crate>::<Enum>::<Variant>`, is derived
 //!   from the type, so no row carries a hand-written name.
-//! - [`Predicate`] is the erased, `Copy` token: what an escalation holds
-//!   once it leaves its family. It compares by key and gives
-//!   [`Predicate::name`].
+//! - [`Predicate`] is the erased decision: what an escalation holds once
+//!   it leaves its family. [`Decision::erased`] gives it and
+//!   [`Decision::of`] reads it back.
 //! - [`Escalation<D>`] is what a decide door returns when it is handed a
 //!   `D: Decision`: the [`Indeterminate`] and the decision it was decided
 //!   under. Its fields are private and only the decide funnel mints one,

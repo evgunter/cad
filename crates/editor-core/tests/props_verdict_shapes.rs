@@ -78,7 +78,7 @@ fn run() -> (Evaluation<f64>, RecipeNodeId) {
 }
 
 /// A choice.
-fn v(predicate: Asked, sign: Sign) -> Verdict {
+fn v(predicate: impl geom_core::Decision, sign: Sign) -> Verdict {
     Verdict {
         predicate: predicate.erased(),
         sign,
@@ -87,7 +87,7 @@ fn v(predicate: Asked, sign: Sign) -> Verdict {
 }
 
 /// A check.
-fn c(predicate: Asked, sign: Sign) -> Verdict {
+fn c(predicate: impl geom_core::Decision, sign: Sign) -> Verdict {
     Verdict {
         predicate: predicate.erased(),
         sign,
@@ -170,15 +170,15 @@ fn checks_trading_signs_name_no_flip_and_move_the_vector_key() {
     let (a, b) = pair(
         vec![
             v(Asked::SideOf, Sign::Negative),
-            c(geom_brep::WedgeRead::Sign.erased(), Sign::Positive),
-            c(geom_brep::WedgeRead::Sign.erased(), Sign::Positive),
+            c(geom_brep::WedgeRead::Sign, Sign::Positive),
+            c(geom_brep::WedgeRead::Sign, Sign::Positive),
             v(Asked::Orientation, Sign::Positive),
         ],
         vec![
             v(Asked::SideOf, Sign::Negative),
-            c(geom_brep::WedgeRead::Sign.erased(), Sign::Negative),
+            c(geom_brep::WedgeRead::Sign, Sign::Negative),
             v(Asked::Orientation, Sign::Positive),
-            c(geom_brep::WedgeRead::Sign.erased(), Sign::Negative),
+            c(geom_brep::WedgeRead::Sign, Sign::Negative),
         ],
     );
     assert_silent_engine_moved_key(&a, &b);
@@ -282,7 +282,7 @@ fn marked(
 /// only after the same candidates.
 #[test]
 fn a_turn_after_other_candidates_is_no_flip() {
-    let log = |sign| vec![v(geom_brep::PlaneEqRead::Parallel.erased(), sign)];
+    let log = |sign| vec![v(geom_brep::PlaneEqRead::Parallel, sign)];
     let (a, b) = marked(
         (log(Sign::Zero), vec![mark(0, Some(0)), mark(0, None)]),
         (log(Sign::Positive), vec![mark(0, None)]),
@@ -308,7 +308,7 @@ fn a_turn_after_other_candidates_is_no_flip() {
 /// differ only among checks: the turn is still named.
 #[test]
 fn a_check_scoped_query_parts_nothing() {
-    let log = |sign| vec![v(geom_brep::PlaneEqRead::Parallel.erased(), sign)];
+    let log = |sign| vec![v(geom_brep::PlaneEqRead::Parallel, sign)];
     let check_mark = |item| geom_core::k_stats::Mark {
         role: Role::Check,
         ..mark(0, item)

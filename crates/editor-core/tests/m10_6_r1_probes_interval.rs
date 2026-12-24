@@ -238,7 +238,7 @@ fn the_notch_clearance_records_none_of_the_engines_region_readings() {
     let Ok(v) = ev.usable(n.assertion) else {
         panic!("the clearance node evaluated");
     };
-    let region = |name: &str| {
+    let region = |name: geom_core::Predicate| {
         use geom_core::Decision as _;
         topo::CellRegionRead::of(name).is_some()
             || topo::ContainRead::of(name).is_some()

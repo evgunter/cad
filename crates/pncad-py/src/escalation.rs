@@ -49,7 +49,7 @@ pub struct Escalation {
     pub escalate: f64,
     /// The predicate that was being decided, where the kernel
     /// attached a name.
-    pub predicate: Option<geom_core::Predicate>,
+    pub predicate: Option<&'static str>,
 }
 
 /// Project one escalation.

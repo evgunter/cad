@@ -27,12 +27,13 @@
 //!    across a meridian leg's plane, which is normal to the torus
 //!    everywhere (a parallel by the top or bottom circle among them, whose
 //!    own plane is tangent to the tube there); a parallel leg across every
-//!    edge's plane, since its own is tangent to the torus by its top and
-//!    bottom circles; an oval's plane, which has no closed form
-//!    across a leg's, by every leg; and a spline across every leg's
-//!    plane, by the door's spline reader ([`region::meetings`]). A
-//!    plane meets the torus in two curves, so each root is then asked
-//!    which one it lies on: a leg's through the chart's channels (its
+//!    circle's or oval's plane, since its own is tangent to the torus by
+//!    its top and bottom circles; an oval's plane, which has no closed form
+//!    across a leg's, by every leg; and a spline across a meridian leg's
+//!    plane, and across the sphere or cone square to the torus along a
+//!    parallel leg, by the door's spline reader ([`region::meetings`]).
+//!    Each meets the torus in more than one curve, so each root is then
+//!    asked which one it lies on: a leg's through the chart's channels (its
 //!    half-plane, its tube side), an edge's against its mirror or its
 //!    oval's side. A root within the band of an edge's end reads no side
 //!    there. The legs start at `p`'s foot ([`region::QueryFoot`]).
@@ -131,7 +132,10 @@
 //!   both, and is read against the leg's start, its corner, the edge's
 //!   ends and the other crossings, so a point between the section and the
 //!   edge is on no path that decides
-//!   ([`geom_brep::curve_pair::on_surface::OnSurface::meet`]).
+//!   ([`geom_brep::curve_pair::on_surface::OnSurface::meet`]). An edge read
+//!   across a leg's plane, or the surface square to the torus along the
+//!   leg, is crossed where its foot crosses the leg, however far off it
+//!   stands: both hold the torus's normals along the leg.
 //! - **at, corner, order**: positions on circles, each an angle times the
 //!   leg's radius — arc length, the metre a root's slack is bounded in.
 //! - **cross**: a sine times the tube's radius, the displacement the
@@ -572,6 +576,11 @@ impl<T: geom::StoresFoot> Legs<T> for TorusFaceRegion<T> {
 #[allow(clippy::unwrap_used, clippy::panic)]
 #[path = "leg_over_edge_rows.rs"]
 mod leg_over_edge_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+#[path = "crest_leg_rows.rs"]
+mod crest_leg_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]

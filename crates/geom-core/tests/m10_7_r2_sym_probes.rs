@@ -20,10 +20,10 @@ use geom_core::{Decide, ParamSymbol, Sym, SymBudget, Tol};
 geom_core::decisions! {
     /// What this file's rows decide.
     enum Asked {
-        R2Identity,
-        R2InBand,
-        R2Real,
-        R2SymIdentity,
+        Identity,
+        InBand,
+        Real,
+        SymIdentity,
     }
 }
 
@@ -526,8 +526,8 @@ fn r2_a_symbolic_zero_retags_rather_than_double_counting() {
     start_recording();
     let (_, counts) = with_session(budget(), || {
         let x = Sym::param(ParamSymbol::new(test_utils::symbol_id("x")), Probe(1.5));
-        let _ = decide(Asked::R2Identity, Margin::of(x - x), band());
-        let _ = decide(Asked::R2Real, Margin::of(x), band());
+        let _ = decide(Asked::Identity, Margin::of(x - x), band());
+        let _ = decide(Asked::Real, Margin::of(x), band());
     });
     let s = take_samples();
     assert_eq!(s.len(), 2, "expected exactly two samples, got {s:?}");
@@ -560,7 +560,7 @@ fn r2_the_retag_rewrites_a_foreign_sample_from_another_scalar() {
     start_recording();
     // An in-band Probe decision: the rule-1 population.
     let tiny = Tol::witness().eps() * 2.0;
-    let _ = decide(Asked::R2InBand, Margin::of(Probe(tiny)), band());
+    let _ = decide(Asked::InBand, Margin::of(Probe(tiny)), band());
     {
         let s = geom_core::k_stats::take_samples();
         assert_eq!(s.len(), 1);
@@ -573,16 +573,16 @@ fn r2_the_retag_rewrites_a_foreign_sample_from_another_scalar() {
     // Now the same sequence, but with a `Sym<Interval>` identity decided
     // afterwards — the driver's own lane, which records nothing.
     start_recording();
-    let _ = decide(Asked::R2InBand, Margin::of(Probe(tiny)), band());
+    let _ = decide(Asked::InBand, Margin::of(Probe(tiny)), band());
     let _ = with_session(budget(), || {
         let x = p("x", 1.0, 2.0);
-        let _ = decide(Asked::R2SymIdentity, Margin::of(x - x), band());
+        let _ = decide(Asked::SymIdentity, Margin::of(x - x), band());
     });
     let s = take_samples();
     assert_eq!(s.len(), 1, "the interval lane recorded a sample of its own");
     assert_eq!(
         s[0].predicate,
-        Asked::R2InBand.erased(),
+        Asked::InBand.erased(),
         "the surviving sample is the Probe one"
     );
     assert_eq!(
