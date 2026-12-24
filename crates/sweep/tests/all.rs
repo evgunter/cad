@@ -238,6 +238,8 @@ mod a_plane_holding_a_conic_tangent_at_a_vertex;
 mod a_plane_moved_to_a_cone_apex;
 #[path = "a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size.rs"]
 mod a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size;
+#[path = "a_plane_splits_a_loft.rs"]
+mod a_plane_splits_a_loft;
 #[path = "a_plane_through_a_cones_apex.rs"]
 mod a_plane_through_a_cones_apex;
 #[path = "a_plane_through_a_pole_cuts_a_cap.rs"]
@@ -312,6 +314,8 @@ mod a_short_shallow_strut_between_wide_walls_is_a_corner;
 mod a_slender_cone_halved_through_its_axis;
 #[path = "a_slit_tip_on_a_curved_face_reads_its_full_turn.rs"]
 mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
+#[path = "a_sliver_is_halved_across_before_its_length.rs"]
+mod a_sliver_is_halved_across_before_its_length;
 #[path = "a_sphere_moved_across_a_sphere_and_its_bore.rs"]
 mod a_sphere_moved_across_a_sphere_and_its_bore;
 #[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
@@ -350,6 +354,8 @@ mod a_torus_class_is_read_over_both_tori;
 mod a_torus_wall_corner_against_its_cutting_plane;
 #[path = "a_torus_walls_boxes_move_with_the_model.rs"]
 mod a_torus_walls_boxes_move_with_the_model;
+#[path = "a_touch_beside_its_face_record_is_confirmed_on_the_line.rs"]
+mod a_touch_beside_its_face_record_is_confirmed_on_the_line;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 #[path = "a_touching_pair_is_asked_no_gap_over_a_box.rs"]
@@ -1293,6 +1299,8 @@ mod germ_torus_components;
 mod germ_torus_doors;
 #[path = "germ_torus_rods.rs"]
 mod germ_torus_rods;
+#[path = "germs_along_a_spline_edge.rs"]
+mod germs_along_a_spline_edge;
 #[path = "join1_delta_probes.rs"]
 mod join1_delta_probes;
 #[path = "join1_mechanisms.rs"]
@@ -1646,6 +1654,8 @@ mod session_box_reach;
 
 #[path = "a_grazed_rim_never_pinches.rs"]
 mod a_grazed_rim_never_pinches;
+#[path = "an_opened_face_is_no_wall.rs"]
+mod an_opened_face_is_no_wall;
 #[path = "letterform_intersects_in_every_order.rs"]
 mod letterform_intersects_in_every_order;
 #[path = "pole_ball_shells.rs"]
@@ -1657,6 +1667,8 @@ mod shell_curved_mouth;
 #[path = "sphere_face_flips_are_refused.rs"]
 mod sphere_face_flips_are_refused;
 
+#[path = "a_block_edge_ending_at_a_cones_wall_beside_its_rim.rs"]
+mod a_block_edge_ending_at_a_cones_wall_beside_its_rim;
 #[path = "a_body_built_turned_is_the_body_turned.rs"]
 mod a_body_built_turned_is_the_body_turned;
 #[path = "a_boxed_motion_moves_a_finished_body.rs"]
