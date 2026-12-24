@@ -2,9 +2,11 @@
 id: a-spline-faces-trim-gives-no-error-so-its-stops-are-read-at-the-whole-band
 kind: issue
 title: A spline face's trim gives no error, so its stops are read at the whole band, though the face's pcurve rows bound the edge's distance from it
-status: dispatched
+status: closed
 branch: embed/spline-trim-error
 opened: 2026-12-23
+closed: 2026-12-24
+pr: 10153
 priority: P1
 cost: M
 ---
