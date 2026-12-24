@@ -14,6 +14,7 @@ test_utils::gated_to![
     "crates/editor-core/src/eval/",
     "crates/editor-core/src/names/",
     "crates/editor-core/src/persist/",
+    "crates/editor-core/tests/corpus/",
     "crates/editor-core/tests/fixture/",
     "crates/profile/src/validate.rs",
     "crates/sweep/src/extrude.rs",

@@ -127,10 +127,8 @@ fn canonical_loops_are_counted_region_by_region() {
     assert_eq!(moved.canonical_order(), Ok(vec![0, 2, 3, 1, 4, 5]));
     for (canonical, written) in moved.canonical_order().unwrap().into_iter().enumerate() {
         assert_eq!(moved.canonical_loop(written), Some(canonical));
-        assert_eq!(
-            vp.loops().nth(canonical).unwrap().vertices()[0].to_array(),
-            loops[written].vertices()[0].to_array()
-        );
+        let (read, drawn) = (vp.loops().nth(canonical).unwrap(), &loops[written]);
+        assert!(read.vertices()[0].equals_exactly(drawn.vertices()[0]));
     }
     assert_eq!(moved.canonical_loop(6), None);
 }
