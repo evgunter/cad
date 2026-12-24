@@ -1464,6 +1464,25 @@ pub(super) const ARM_ROSTER: &str = "non-(plane–plane / plane–sphere / coaxi
 /// are plane–plane and a coaxial pair.
 const CHAMFER_SUPPORTS: &str = "non-(plane–plane / coaxial surfaces of revolution)";
 
+/// What either verb's refusal names where a support is one sheet of a
+/// spindle torus: a surface of revolution, about the pair's own axis even,
+/// that no arm traces ([`super::arms::Meridian::trace`]), so the table's
+/// own words would not say what is wrong.
+const SPINDLE_SUPPORT: &str =
+    "a support is a sheet of a spindle torus, whose tube reaches its axis";
+
+/// What a refusal on kind names: `table`, the verb's arms, unless a
+/// spindle sheet is the reason.
+fn missed_on_kind<T: Real>(
+    (sa, sb): (&Surface<T>, &Surface<T>),
+    table: &'static str,
+) -> &'static str {
+    match (sa, sb) {
+        (Surface::Spindle { .. }, _) | (_, Surface::Spindle { .. }) => SPINDLE_SUPPORT,
+        _ => table,
+    }
+}
+
 /// The roster as data, for the arm-coverage row that keeps it honest.
 #[must_use]
 pub fn arm_roster() -> &'static str {
@@ -1587,7 +1606,7 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
     if matches!(kind, BlendKind::Chamfer) {
         let refuse = |miss| BlendError::ChamferArmUnsupported {
             meet: at.meet,
-            supports: CHAMFER_SUPPORTS,
+            supports: missed_on_kind((sa, sb), CHAMFER_SUPPORTS),
             miss,
         };
         return match (sa, sb, carrier.as_circle()) {
@@ -1758,8 +1777,10 @@ fn chamfer_arm<T: Decide + Bounds>(
         return Err(refuse(PairMiss::Kinds));
     };
     let margin = support_coaxiality(da.max(db), band, refuse)?;
-    let feet = coaxial_chamfer_feet(&sheet, tau.normalize(), (ta, n_a), (tb, n_b), setback);
-    let room = setback_room(ta, tb, feet, setback);
+    let tau = tau.normalize();
+    let supports = [(ta, inward_unit(n_a, tau)), (tb, -inward_unit(n_b, tau))];
+    let feet = coaxial_chamfer_feet(p, supports, setback);
+    let room = setback_room(p, supports, setback);
     match classify(
         at.site(),
         BlendDecision::SetbackRoom,
@@ -1904,9 +1925,9 @@ fn curved_arm<T: Decide + Bounds>(
     // arm table is asked: a knife on a pair the table does not cover
     // (two planes) has no room, and says so there.
     let room = |ta, tb| room_at(at, &branch, offset_room(p, ta, tb, radius), radius, band);
-    let unsupported = |supports| BlendError::SpineUnsupported {
+    let unsupported = || BlendError::SpineUnsupported {
         meet: at.meet,
-        supports,
+        supports: missed_on_kind((sa, sb), ARM_ROSTER),
         miss: PairMiss::Kinds,
     };
     let not_coaxial = |miss| BlendError::SpineUnsupported {
@@ -1923,7 +1944,7 @@ fn curved_arm<T: Decide + Bounds>(
                 sheet.trace(sa, ball_side(convexity, senses.0)),
                 sheet.trace(sb, ball_side(convexity, senses.1)),
             ) else {
-                return Err(unsupported(ARM_ROSTER));
+                return Err(unsupported());
             };
             let margin = support_coaxiality(da.max(db), band, not_coaxial)?;
             let axis = (topo::Relation::Coaxial, margin);
@@ -1934,7 +1955,7 @@ fn curved_arm<T: Decide + Bounds>(
         Curve3::Line(geom::Line { dir, .. }) => {
             let arm = ruling_arm(sa, sb);
             if arm.is_none() && matches!(branch, Branch::Rim) {
-                return Err(unsupported(ARM_ROSTER));
+                return Err(unsupported());
             }
             let sheet = Ruling {
                 tau: dir,
@@ -1945,18 +1966,18 @@ fn curved_arm<T: Decide + Bounds>(
                 sheet.trace(sa, ball_side(convexity, senses.0)),
                 sheet.trace(sb, ball_side(convexity, senses.1)),
             ) else {
-                return Err(unsupported(ARM_ROSTER));
+                return Err(unsupported());
             };
             let margin = support_coaxiality(da.max(db), band, not_coaxial)?;
             let axis = (topo::Relation::CoRuled, margin);
             let room = room(ta, tb)?;
-            let arm = arm.ok_or_else(|| unsupported(ARM_ROSTER))?;
+            let arm = arm.ok_or_else(unsupported)?;
             let record = room
                 .ruling(&sheet, (ta, tb), size, branch, band)
                 .map_err(arm_missed(at))?;
             Ok((arm, record, axis))
         }
-        _ => Err(unsupported(ARM_ROSTER)),
+        _ => Err(unsupported()),
     }
 }
 

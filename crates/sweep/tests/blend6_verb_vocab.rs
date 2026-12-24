@@ -383,6 +383,30 @@ fn a_chamfer_on_a_whole_plane_sphere_rim_builds() {
     topo::validate_geometric(&out.body, Tol::witness()).expect("tier-3 valid");
 }
 
+/// **A whole rim against a spindle sheet refuses at the arm table**: the
+/// crowned post's shoulder is about the post's own axis, and no arm traces
+/// it. Each verb's refusal speaks as that verb.
+#[test]
+fn a_rim_on_a_spindle_sheet_refuses_at_the_arm_table() {
+    let post = sweep::test_support::crowned_post(Tol::witness());
+    let rim = [post.one_edge_rim(0, 3)];
+    let body = sweep::test_support::at_rest(&post.body, Tol::witness());
+    let err = chamfer_edges(&body, &rim, 0.02, Tol::witness())
+        .expect_err("a spindle sheet has no chamfer band");
+    assert!(
+        matches!(err.error, BlendError::ChamferArmUnsupported { .. }),
+        "the arm table refuses the pair: {err:?}"
+    );
+    assert_speaks_as_the_chamfer(&err, "spindle rim");
+    let err = fillet_edges(&body, &rim, 0.02, Tol::witness())
+        .expect_err("a spindle sheet has no fillet band");
+    assert!(
+        matches!(err.error, BlendError::SpineUnsupported { .. }),
+        "the arm table refuses the pair: {err:?}"
+    );
+    assert_speaks_once_as_the_fillet(&err, "spindle rim");
+}
+
 /// Both of `edge`'s supports are spheres (a co-surface seam meridian
 /// candidate), and the edge is open.
 fn both_sides_spheres(body: &Body<f64>, edge: EdgeKey) -> bool {

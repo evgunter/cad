@@ -1402,10 +1402,13 @@ pub const FILLET3_KNIFE_RECOURSE: &str = "reduce the fillet radius until the bal
 pub const FILLET3_BALL_ROOM_RECOURSE: &str = "reduce the fillet radius until a ball of it rolls along the edge \
      touching both faces, or leave that edge out of the request";
 /// The recourse for a rim whose supports leave a chamfer's band no room
-/// ([`BlendDecision::SetbackRoom`]). A smaller setback always has some,
-/// since near the rim both faces are nearly flat and meet at an angle.
-pub const CHAMFER_ROOM_RECOURSE: &str = "reduce the chamfer's setback until both faces run that \
-     far from the edge with the chamfer between them, or leave that edge out of the request";
+/// ([`BlendDecision::SetbackRoom`]). Where the faces meet at an angle a
+/// smaller setback always has some, since near the rim both are nearly
+/// flat. At a cusp they leave the rim together, and it is a larger one
+/// that parts the two feet.
+pub const CHAMFER_ROOM_RECOURSE: &str = "change the chamfer's setback until both faces run that \
+     far from the edge with the chamfer between them: a smaller one, or at a cusp a larger one; \
+     or leave that edge out of the request";
 /// The recourse for a chamfer round an axis too nearly flat, or too
 /// nearly a cylinder, to say which it is ([`BlendDecision::ChamferForm`]).
 pub const CHAMFER_FORM_RECOURSE: &str = "change the chamfer's setback so its two edges stand \
@@ -1657,7 +1660,7 @@ pub const FILLET3_INSIDE_RECOURSE: &str = "delete the feature, which the band's 
 /// blocker.
 /// `verbs_arms2_arms::the_spine_kind_recourse_names_a_family_for_every_arm`
 /// ties the sentence to every fillet arm in [`arms::BlendArm::ALL`].
-pub const FILLET3_SPINE_KIND_RECOURSE: &str = "use plane, sphere, cylinder, cone or torus supports; they must be coaxial surfaces of \
+pub const FILLET3_SPINE_KIND_RECOURSE: &str = "use plane, sphere, cylinder, cone or ring torus supports; they must be coaxial surfaces of \
      revolution sharing a rim, or planes or cylinders sharing a ruling; other pairs \
      need the canal-surface approximating blend (not implemented)";
 /// The recourse for a CHAMFER over a support pair its arms do not
@@ -1666,7 +1669,7 @@ pub const FILLET3_SPINE_KIND_RECOURSE: &str = "use plane, sphere, cylinder, cone
 /// surface, and the plane–sphere pair the fillet offers is not an
 /// alternative here.
 pub const CHAMFER_ARM_RECOURSE: &str = "chamfer edges whose two supports are both planes, or are planes, \
-     spheres, cylinders, cones or tori about one axis that the edge runs round; the chamfer over \
+     spheres, cylinders, cones or ring tori about one axis that the edge runs round; the chamfer over \
      other curved supports is not implemented";
 
 /// **The recourse a line contact's unbuilt band names**

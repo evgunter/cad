@@ -25,7 +25,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | The lowering every profile sweep shares: traversal order, carriers, cosurface decisions, the start lamina, the wall builder, the strut, joint and cap-rim descriptions | `crates/sweep/src/swept.rs` |
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
 | Shared blend vocabulary: `BlendKind`, `BlendRefusal`, `BlendError`, `UnbuiltEnd`, `OddEdge`, recourse sentences | `crates/sweep/src/blend/mod.rs` |
-| Validity battery, per-verb predicate gating, arm dispatch (`coaxial_arm`), `is_seam_vertex`, the verdict (`BatteryVerdict`) | `crates/sweep/src/blend/battery.rs` |
+| Validity battery, per-verb predicate gating, arm dispatch (`classify_arm`), `is_seam_vertex`, the verdict (`BatteryVerdict`) | `crates/sweep/src/blend/battery.rs` |
 | The chain model: `Link`, `Chain`, `Junction`, `ChainClosure`; the walk into chains (`walk_chains`) and the break at turns | `crates/sweep/src/blend/chain.rs` |
 | The trihedron two edges make at a vertex (`Trihedron`), read seeded by two links or about its third edge, and why a reading fails (`Misread`) | `crates/sweep/src/blend/trihedron.rs` |
 | The band-end model predicate 6 hands the plans: the per-end verdict (`BandEnd`), `EndSection`, `Turn`, `TurnMeet`, `TurnRunOut`, `Overrun`, the mixed corner (`MixedVertex`) | `crates/sweep/src/blend/band_end.rs` |
@@ -266,7 +266,8 @@ meets another edge. From the ball that defines a fillet:
   reason. A foot on a circle in the section stands no further from the
   edge than the circle's diameter, and the band between the feet stays
   between the supports. Where either fails the growth has stopped, and
-  that refuses `SetbackDoesNotFit`.
+  it does not resume at a larger setback (`arms::setback_room` proves
+  it): that refuses `SetbackDoesNotFit`.
 - **A site is an edge, or a recorded line contact.** A contact has a
   crescent of void on each side, each blended as a slit's. What it does
   not yet take refuses `ContactUnbuilt` (`blend/contact.rs`).

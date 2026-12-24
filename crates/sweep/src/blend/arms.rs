@@ -836,6 +836,14 @@ pub enum BlendArm {
     /// Plane–plane edge → cylinder patch, straight spine.
     PlanePlaneCylinder,
     /// Plane–sphere circular rim → torus patch, circular spine.
+    ///
+    /// Apart from [`Self::CoaxialTorus`], whose sheet would trace the pair
+    /// too, because this pair decides less: a sphere is about every line
+    /// through its centre, so it shares the plane's normal without a
+    /// coaxiality to classify or to record, and the band's axis is that
+    /// normal bit for bit rather than the rim circle's.
+    /// `verbs_arms2_arms::the_shared_reduction_agrees_with_the_plane_sphere_arm`
+    /// holds the two to one answer.
     PlaneSphereTorus,
     /// Plane–plane edge → flat strip at equal setback, no spine. The
     /// chamfer's open-chain arm ([`chamfer_strip`]).
@@ -1390,42 +1398,54 @@ impl<T: Real> SupportTrace<T> {
 
     /// **The chamfer's foot on this support**: the point of the trace at
     /// straight-line distance `setback` from its own point `p`, on the
-    /// side the unit tangent `inward` leaves `p` by. On a circle of
-    /// radius `R` that is the chord of length `d`, which drops
-    /// `d²/2R` toward the centre and runs `d√(1 − (d/2R)²)` along the
-    /// tangent; it exists while `d ≤ 2R`, which the caller decides
-    /// ([`setback_room`]).
+    /// side the unit tangent `inward` leaves `p` by.
     #[must_use]
     pub fn setback_foot(self, p: Point3<T>, inward: Vec3<T>, setback: T) -> Point3<T> {
+        p + self.toward_foot(p, inward, setback) * setback
+    }
+
+    /// The unit direction from `p` to the foot at `setback`. On a circle
+    /// of radius `R` the foot is the end of a chord of length `d`, which
+    /// drops `d²/2R` toward the centre and runs `d√(1 − (d/2R)²)` along
+    /// the tangent; it exists while `d ≤ 2R`, which the caller decides
+    /// ([`setback_room`]).
+    fn toward_foot(self, p: Point3<T>, inward: Vec3<T>, setback: T) -> Vec3<T> {
         match self {
-            Self::Straight { .. } => p + inward * setback,
+            Self::Straight { .. } => inward,
             Self::Round { center, radius, .. } => {
-                let half = setback / (T::from_f64(2.0) * radius);
-                let run = (T::one() - half.powi(2)).max(T::zero()).sqrt();
-                p + (inward * run - (p - center).normalize() * half) * setback
+                let (run, drop) = chord_turn(setback, radius);
+                inward * run - (p - center).normalize() * drop
             }
         }
     }
 
-    /// How far the segment from the foot `from` on this support to
-    /// `other`, the other support's foot, leaves the support on the
-    /// ball's side of it: positive exactly where the open segment lies
-    /// wholly on that side. Against a line, `other`'s distance off it;
-    /// inside a circle, `other`'s depth in it (a chord stays inside);
-    /// outside one, `other`'s height over the tangent at `from`.
-    fn clears(self, from: Point3<T>, other: Point3<T>) -> T {
+    /// What the generator between the feet at `setback` clears this trace
+    /// by, as a share of the setback ([`setback_room`]): `other` is the
+    /// unit direction from `p` to the other trace's foot.
+    ///
+    /// - With the band outside a circle, `other`'s foot over the tangent
+    ///   at this one's.
+    /// - Otherwise `other`'s foot over the line from `p` through this
+    ///   one's.
+    fn clears(self, p: Point3<T>, inward: Vec3<T>, setback: T, other: Vec3<T>) -> T {
         match self {
-            Self::Straight { normal, side } => sided(side, normal).dot(from - other),
+            Self::Straight { normal, side } => -sided(side, normal).dot(other),
+            Self::Round {
+                center,
+                radius,
+                side: SurfaceSide::Outer,
+            } => {
+                let foot = self.toward_foot(p, inward, setback);
+                ((p - center).normalize() + foot * (setback / radius)).dot(other - foot)
+            }
             Self::Round {
                 center,
                 radius,
                 side: SurfaceSide::Inner,
-            } => radius - other.distance(center),
-            Self::Round {
-                center,
-                side: SurfaceSide::Outer,
-                ..
-            } => (from - center).normalize().dot(other - from),
+            } => {
+                let (run, drop) = chord_turn(setback, radius);
+                ((center - p).normalize() * run - inward * drop).dot(other)
+            }
         }
     }
 
@@ -1547,18 +1567,6 @@ pub fn offset_room<T: Real>(
 ///   for `d = n̂_a·n̂_b` — [`plane_plane_blend`]'s own centre formula with
 ///   the two material sides folded in, and poison exactly where the two
 ///   traces are parallel (`d = ±1`), which is a tangential pair.
-/// **The crossing it selects is the one the edge is carried to as the
-/// radius grows from zero.** An offset line and an offset circle, or two
-/// offset circles, cross twice, on either side of the foot of the
-/// circle's centre on the line, or of the line of centres. The rim's
-/// crossing moves continuously with the radius, so it can only change
-/// sides where the two crossings meet, which is [`offset_room`] reading
-/// zero. That margin is concave in the radius (each offset is linear in
-/// it, and a distance to a moving line or centre is convex) and positive
-/// at zero, where the supports cross at the rim; so where it is positive
-/// at the asked radius it was positive at every smaller one, the
-/// crossings never met, and the ball is on the rim's own side.
-///
 /// - **line × circle**: along the line's own direction `t̂`, the offset
 ///   parameter solves `λ² + 2λb + D = 0` with `b = R(t̂·û)` and
 ///   `D = 2Rr(σ_circle − σ_line(n̂·û))` for the circle's outward unit `û`
@@ -1571,6 +1579,18 @@ pub fn offset_room<T: Real>(
 ///   magnitude apart), with the transverse half-chord carried by
 ///   `μ·√(h²/μ²)` for `μ` the rim's own transverse coordinate — again
 ///   the rim branch, branch-free, poisoned at a tangential pair.
+///
+/// **The crossing it selects is the one the edge is carried to as the
+/// radius grows from zero.** An offset line and an offset circle, or two
+/// offset circles, cross twice, on either side of the foot of the
+/// circle's centre on the line, or of the line of centres. The rim's
+/// crossing moves continuously with the radius, so it can only change
+/// sides where the two crossings meet, which is [`offset_room`] reading
+/// zero. That margin is concave in the radius (each offset is linear in
+/// it, and a distance to a moving line or centre is convex) and positive
+/// at zero, where the supports cross at the rim; so where it is positive
+/// at the asked radius it was positive at every smaller one, the
+/// crossings never met, and the ball is on the rim's own side.
 ///
 /// Total arithmetic in, classification at the caller: nothing is gated
 /// here, exactly as [`plane_sphere_blend`] gates nothing. Offset traces
@@ -2284,23 +2304,28 @@ pub fn chamfer_strip<T: Decide>(
     })
 }
 
-/// **The feet of a chamfer between two coaxial supports**: the point of
-/// each trace at straight-line distance `setback` from the sheet's rim
-/// point, on the side its face leaves the rim by
-/// ([`SupportTrace::setback_foot`] along [`inward_unit`]).
+/// The cosine and the sine of the angle a chord of length `d` turns off
+/// the tangent at its end, in a circle of the given radius.
+fn chord_turn<T: Real>(d: T, radius: T) -> (T, T) {
+    let sine = d / (T::from_f64(2.0) * radius);
+    ((T::one() - sine.powi(2)).max(T::zero()).sqrt(), sine)
+}
+
+/// A coaxial support as a chamfer reads it: its trace, and the unit
+/// tangent its face leaves the rim by in the sheet ([`inward_unit`]).
+pub type LeavingTrace<T> = (SupportTrace<T>, Vec3<T>);
+
+/// **The feet of a chamfer between two coaxial supports** that meet at
+/// the rim point `p`: the point of each trace at straight-line distance
+/// `setback` from it, on the side its face leaves by
+/// ([`SupportTrace::setback_foot`]).
 #[must_use]
 pub fn coaxial_chamfer_feet<T: Real>(
-    sheet: &Meridian<T>,
-    tau: Vec3<T>,
-    (a, n_a): (SupportTrace<T>, Vec3<T>),
-    (b, n_b): (SupportTrace<T>, Vec3<T>),
+    p: Point3<T>,
+    supports: [LeavingTrace<T>; 2],
     setback: T,
 ) -> [Point3<T>; 2] {
-    let p = sheet.rim();
-    [
-        a.setback_foot(p, inward_unit(n_a, tau), setback),
-        b.setback_foot(p, -inward_unit(n_b, tau), setback),
-    ]
+    supports.map(|(trace, inward)| trace.setback_foot(p, inward, setback))
 }
 
 /// **The room two coaxial supports leave a chamfer's band**, in METERS:
@@ -2308,28 +2333,74 @@ pub fn coaxial_chamfer_feet<T: Real>(
 ///
 /// - `2R − d` on each circular trace, past which no point of the circle
 ///   stands `d` from the rim, and
-/// - what the generator between the two feet clears each trace by, on
-///   the wedge's side of it.
+/// - what the generator between the two feet clears each trace by
+///   ([`SupportTrace::clears`]), at `d` and at every smaller setback.
 ///
-/// **Positive at the asked setback, it was positive at every smaller
-/// one**, so the band is the one the edge grows into. A foot walks its
-/// trace one way, and the region it is measured against is convex or
-/// the outside of a tangent: once the growing generator meets a support
-/// it does not come clear of it again before a foot reaches its
-/// circle's far end (`coaxial_torus_blends` samples the claim over the
-/// trace pairs).
+/// **Positive, the growth has not stopped**: at this setback and every
+/// smaller one the generator meets neither trace between the rim and its
+/// foot, so the band is the one the edge grows into. In polar form about
+/// the rim point, let `θ ∈ [0, π]` be the angle between the traces'
+/// tangents on the band's side, and `ψ = asin(d/2R)` the angle a circle's
+/// foot has turned off its tangent (`0` on a line): toward the other
+/// trace where the band is inside the circle (`σ = 1`), away from it
+/// where outside (`σ = −1`). Both feet stand `d` from the rim, so they
+/// subtend `Δ = θ − σ_a·ψ_a − σ_b·ψ_b`, and the generator lies in the
+/// wedge exactly where `0 < Δ < π` and, for a trace the band is outside
+/// of, `Δ + 2ψ < π`:
+///
+/// - Outside a circle the generator leaves its foot off the circle
+///   exactly where it rises over the tangent there, by
+///   `2d·sin(Δ/2)·cos(Δ/2 + ψ)`, and a chord that does not leaves
+///   through the stretch between the rim and the foot.
+/// - A line or a circle the band is inside of asks `d·sin Δ`, the other
+///   foot's height over the chord from the rim to this one's. The
+///   generator may leave such a circle, at `(π + Δ)/2 > π/2 ≥ ψ` about
+///   the rim: behind the edge, where the circle goes on and the support
+///   does not.
+///
+/// `Δ` moves one way with `d`: a sum of the `ψ` grows, and `ψ_a − ψ_b`
+/// has the derivative `1/√(4R_a² − d²) − 1/√(4R_b² − d²)`, of one sign.
+/// So `0 < Δ < π` is not regained once lost. `Δ + 2ψ_b` is
+/// `θ − σ_a·ψ_a + 3ψ_b`, which grows too unless the band is inside `a`.
+/// There it grows while `2d² < 9R_a² − R_b²` and falls after, so it is
+/// greatest at the lesser of `d` and that setback, and the clearance is
+/// read there as well.
 #[must_use]
-pub fn setback_room<T: Real>(
-    a: SupportTrace<T>,
-    b: SupportTrace<T>,
-    [foot_a, foot_b]: [Point3<T>; 2],
+pub fn setback_room<T: Real>(p: Point3<T>, [a, b]: [LeavingTrace<T>; 2], setback: T) -> T {
+    trace_room(p, a, b, setback).min(trace_room(p, b, a, setback))
+}
+
+/// One trace's share of [`setback_room`], against the `other`'s foot.
+fn trace_room<T: Real>(
+    p: Point3<T>,
+    (this, inward): LeavingTrace<T>,
+    (other, leaving): LeavingTrace<T>,
     setback: T,
 ) -> T {
-    let clear = a.clears(foot_a, foot_b).min(b.clears(foot_b, foot_a));
-    [a, b].into_iter().fold(clear, |room, t| match t {
-        SupportTrace::Straight { .. } => room,
-        SupportTrace::Round { radius, .. } => room.min(T::from_f64(2.0) * radius - setback),
-    })
+    let two = T::from_f64(2.0);
+    let clear = |d: T| this.clears(p, inward, d, other.toward_foot(p, leaving, d)) * setback;
+    let room = match this {
+        SupportTrace::Straight { .. } => return clear(setback),
+        SupportTrace::Round { radius, .. } => clear(setback).min(two * radius - setback),
+    };
+    match (this, other) {
+        (
+            SupportTrace::Round {
+                radius,
+                side: SurfaceSide::Outer,
+                ..
+            },
+            SupportTrace::Round {
+                radius: hollow,
+                side: SurfaceSide::Inner,
+                ..
+            },
+        ) => {
+            let turn = (hollow.powi(2) * T::from_f64(9.0) - radius.powi(2)) / two;
+            room.min(clear(turn.max(T::zero()).sqrt().min(setback)))
+        }
+        _ => room,
+    }
 }
 
 /// **Which surface of revolution runs through a chamfer's two foot

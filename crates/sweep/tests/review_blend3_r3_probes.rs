@@ -11,7 +11,7 @@
 use geom::Surface;
 use sweep::blend::{
     BlendError, FILLET3_ASSEMBLY_RECOURSE, FILLET3_GEOMETRY_RECOURSE, FILLET3_SPINE_KIND_RECOURSE,
-    PairMiss, arm_roster, fillet_edges,
+    PairMiss, fillet_edges,
 };
 use sweep::test_support::{ROD_FILLET, crowned_post, rod_creases, rod_with_flat};
 use topo::{Body, EdgeKey, validate_geometric};
@@ -35,8 +35,7 @@ fn surfaces_of(body: &Body<f64>, e: EdgeKey) -> (Surface<f64>, Surface<f64>) {
 /// sheet of a spindle torus, which meets the cone below it and the flat
 /// above it in latitude circles about their one axis. So the symmetry
 /// hypothesis holds and the door still refuses, on kind, because
-/// `Meridian::trace` has no row for the sheet, with the arm roster as
-/// payload.
+/// `Meridian::trace` has no row for the sheet, which the payload names.
 ///
 /// That is why the sentence leads with its KINDS and only then names the
 /// two families: a wording that led with "a rim between two coaxial
@@ -72,10 +71,9 @@ fn the_spine_kind_sentence_refuses_a_coaxial_spindle_rim_on_kind() {
             panic!("refused as spine-unsupported, got {:?}", err.error)
         };
         assert_eq!(miss, PairMiss::Kinds, "refused on KIND, nothing measured");
-        assert_eq!(
-            supports,
-            arm_roster(),
-            "refused on KIND — the pair roster, not the coaxiality hypothesis"
+        assert!(
+            supports.contains("spindle"),
+            "the pair IS coaxial surfaces of revolution, so the refusal names the sheet: {supports}"
         );
         let text = err.render(geom_brep::recourse::Reading::Build);
         assert!(text.contains(FILLET3_SPINE_KIND_RECOURSE));
