@@ -2049,6 +2049,90 @@ fn a_kept_step_whose_piece_a_reshaping_undraws_is_said_at_its_new_row() {
     shell_refuses_vanished(&applied.doc, shell, &piece);
 }
 
+/// **A step put into the middle of an outline strands what is after it
+/// where the rest cannot follow, and its repair brings it back.** A
+/// fillet written after the square's first side opens an arrival that the
+/// next side's step cannot take, so the outline draws that first side
+/// alone: a shell on the third side strands, and one on the first does
+/// not, though the reshaping keeps every step. The rounded corner written
+/// whole draws the third side again under its name, and is the edit that
+/// takes the first side, for its fillet's run. Red if a
+/// program whose steps stop is asked for nothing it draws, or for all of
+/// it.
+#[test]
+fn a_step_that_stops_an_outline_strands_the_pieces_after_it() {
+    let (doc, profile, ext) = extruded(
+        "strand-mid-outline",
+        vec![LoopProgram::Chain(square_steps())],
+    );
+    let ids = ids_of(&doc, profile)[0].clone();
+    let (first, third) = (
+        wall_by(ext, ids[1], PieceRole::Leg),
+        wall_by(ext, ids[3], PieceRole::Leg),
+    );
+    let (doc, on_first) = shell_on(doc, ext, first.clone());
+    let (doc, on_third) = shell_on(doc, ext, third.clone());
+
+    let mut steps = square_steps();
+    steps[1] = ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0])));
+    steps.insert(2, ProgramStep::Fillet(len(0.25)));
+    let mut keep = keep_all(&doc, profile);
+    keep[0].insert(2, None);
+    let stopped = accepted(&doc, profile, vec![LoopProgram::Chain(steps)], keep);
+    assert_eq!(
+        crate::fixture::without_anonymous(&stopped.maintenance),
+        vec![fixture::selection_strand(
+            &doc,
+            on_third,
+            doc.spoken_name(&third).steps_respoken(&stopped.doc),
+            editor_core::Took::Piece,
+        )],
+        "the side after the stop strands, and the one before it does not"
+    );
+
+    let fillet = ids_of(&stopped.doc, profile)[0][2];
+    let rounded = accepted(
+        &stopped.doc,
+        profile,
+        vec![LoopProgram::Chain(vec![
+            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
+            ProgramStep::Fillet(len(0.25)),
+            ProgramStep::Toward {
+                dx: scl(0.0),
+                dy: scl(1.0),
+            },
+            ProgramStep::FarEndTo(len2([2.0, 2.0])),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])],
+        vec![vec![
+            Some(ids[0]),
+            Some(ids[1]),
+            Some(fillet),
+            None,
+            Some(ids[2]),
+            Some(ids[3]),
+            Some(ids[4]),
+        ]],
+    );
+    assert_eq!(
+        crate::fixture::without_anonymous(&rounded.maintenance),
+        vec![fixture::selection_strand(
+            &doc,
+            on_first,
+            doc.spoken_name(&first).steps_respoken(&rounded.doc),
+            editor_core::Took::Run,
+        )],
+        "the corner made takes the first side for the fillet's run, and nothing else"
+    );
+    let corners = corners_of(&rounded.doc, ext, &third);
+    assert!(
+        has_corner3(&corners, (2.0, 2.0, 0.0)) && has_corner3(&corners, (0.0, 2.0, 0.0)),
+        "the third side's name is on the wall it drew: {corners:?}"
+    );
+}
+
 /// **A reshaping from a parked program strands a piece a kept step
 /// stops drawing.** The sharp square carries a `circle_split` hole
 /// whose radius is the document parameter `hole_r`, and a shell on the
