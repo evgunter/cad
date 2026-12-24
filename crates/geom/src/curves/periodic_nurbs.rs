@@ -1366,7 +1366,7 @@ mod tests {
         let params = NurbsCurve3::<f64>::chord_parameters(&closed).unwrap();
         let rows: Vec<Vec<f64>> = points.iter().map(|p| p.to_array().to_vec()).collect();
         let (knots, net) = interpolate_periodic_columns(&params, &rows).unwrap();
-        assert_eq!(knots.knots(), base.knots_f64_interim().knots());
+        assert_eq!(knots.knots(), base.knot_values().values());
         let last = net.len() - 1;
         for (i, (row, p)) in net.iter().zip(base.control()).enumerate() {
             let want = if i == 0 || i == last { points[0] } else { *p };

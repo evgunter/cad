@@ -1496,8 +1496,9 @@ mod approx_rows {
     /// wrong, or the map leaves the witness, a support or the fit behind.
     #[test]
     fn a_carried_blend_slot_derives_on_its_image() {
-        use geom::{BlendDescription, BlendForm, BlendSupport, NormalSide};
+        use geom::{BlendDescription, BlendForm, BlendSupport, NormalSide, Surface};
         use geom_brep::{SpineStretch, StretchEnd};
+        use geom_core::Vec3;
         let tol = Tol::witness();
         let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let frame = geom::Frame::new(Point3::origin(), z, x);

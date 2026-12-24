@@ -216,7 +216,10 @@ fn contraction(
 
 /// The shape a fitted band has: the degrees, the unit chart, the unit
 /// end weights, and the middle ones that its form has.
-fn rows_of<'a>(band: &Band, fit: &'a NurbsSurface<f64>) -> Option<(&'a KnotVector, usize)> {
+fn rows_of<'a>(
+    band: &Band,
+    fit: &'a NurbsSurface<f64>,
+) -> Option<(&'a KnotVector, &'a KnotVector)> {
     let (ku, kv) = (fit.knots_u_f64_interim(), fit.knots_v_f64_interim());
     let across = match band.form {
         BlendForm::Ball => 3,
@@ -229,7 +232,7 @@ fn rows_of<'a>(band: &Band, fit: &'a NurbsSurface<f64>) -> Option<(&'a KnotVecto
         .weights()
         .chunks(across)
         .all(|w| w[0] == 1.0 && w[across - 1] == 1.0);
-    (ku.degree() == 3 && joined && one_segment && unit && ends).then_some((ku, across))
+    (ku.degree() == 3 && joined && one_segment && unit && ends).then_some((ku, kv))
 }
 
 /// The curve `c`, on the fit's own knots.
@@ -324,16 +327,13 @@ impl Spine {
 /// The derivation (module docs). The error is a refusal to read the fit
 /// at all; a limb not proved is the report's.
 pub(super) fn measure(band: &Band, fit: &NurbsSurface<f64>) -> Result<Report, BlendFitError> {
-    let (ku, across) = rows_of(band, fit).ok_or(BlendFitError::NotABand)?;
-    let count = ku.control_count();
+    let (ku, kv) = rows_of(band, fit).ok_or(BlendFitError::NotABand)?;
+    let (count, across) = (ku.control_count(), kv.control_count());
     let row = |j: usize| (0..count).map(move |i| fit.control()[i * across + j]);
     let weight = |j: usize| (0..count).map(move |i| fit.weights()[i * across + j]);
     let first = &fit.control()[..across];
     let last = &fit.control()[(count - 1) * across..];
-    let closes = first
-        .iter()
-        .zip(last)
-        .all(|(a, b)| a.to_array() == b.to_array())
+    let closes = first.iter().zip(last).all(|(a, b)| a.equals_exactly(*b))
         && (0..across).all(|j| weight(j).next() == weight(j).next_back());
 
     // Every channel is read from one exact point near the band.
@@ -372,6 +372,7 @@ pub(super) fn measure(band: &Band, fit: &NurbsSurface<f64>) -> Result<Report, Bl
             Section::Ball(Box::new(ball_section(
                 band,
                 fit,
+                (ku, kv),
                 &spine,
                 &centre,
                 &ends,
@@ -476,6 +477,7 @@ struct BallSection {
 fn ball_section(
     band: &Band,
     fit: &NurbsSurface<f64>,
+    (ku, kv): (&KnotVector, &KnotVector),
     spine: &Spine,
     centre: &Channels,
     ends: &[Channels; 2],
@@ -483,7 +485,6 @@ fn ball_section(
     middle_weight: &PatchSpans,
     from: Point3<f64>,
 ) -> BallSection {
-    let (ku, kv) = (fit.knots_u_f64_interim(), fit.knots_v_f64_interim());
     let nv = kv.control_count();
     let net = |f: &dyn Fn(usize) -> Interval| {
         PatchSpans::decompose(

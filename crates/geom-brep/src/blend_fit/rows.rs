@@ -258,7 +258,7 @@ fn the_witnesses_fit_and_certify_at_the_runs_eps() {
         let chart = Surface::Nurbs(Arc::new(fit.clone()));
         for v in [0.0, 0.3, 1.0] {
             let (a, b) = (fit.eval(0.0, v), fit.eval(1.0, v));
-            assert_eq!(a.to_array(), b.to_array(), "{name}: the seam's section");
+            assert!(a.same_bits(b), "{name}: the seam's section");
             let size = held.length;
             let (p, q) = (chart.jet(0.0, v), chart.jet(1.0, v));
             assert!((p.du - q.du).norm() <= 1e-6 * size, "{name}: a kink");
@@ -304,7 +304,7 @@ fn restated(
     fit: &NurbsSurface<f64>,
     section: impl Fn(&[(Vec3<f64>, f64)]) -> Vec<(Vec3<f64>, f64)>,
 ) -> NurbsSurface<f64> {
-    let across = fit.knots_v_f64_interim().control_count();
+    let across = fit.knot_values_v().structure().control_count();
     let held: Vec<(Vec3<f64>, f64)> = fit
         .control()
         .iter()
@@ -319,8 +319,8 @@ fn restated(
         }
     }
     NurbsSurface::new(
-        fit.knots_u_f64_interim().clone(),
-        fit.knots_v_f64_interim().clone(),
+        fit.knot_values_u().clone(),
+        fit.knot_values_v().clone(),
         control,
         weights,
     )
@@ -350,8 +350,8 @@ fn a_fit_moved_past_eps_does_not_certify() {
             let mut control = fit.control().to_vec();
             control[7] = control[7] + (control[7] - d.witness).normalize() * (4.0 * EPS);
             NurbsSurface::new(
-                fit.knots_u_f64_interim().clone(),
-                fit.knots_v_f64_interim().clone(),
+                fit.knot_values_u().clone(),
+                fit.knot_values_v().clone(),
                 control,
                 fit.weights().to_vec(),
             )
