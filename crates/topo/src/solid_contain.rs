@@ -2452,6 +2452,7 @@ fn cast_ray<T: geom_brep::ScalarLanes>(
             SCHEDULE_ROWS.order(),
             band,
             RayHit::count,
+            |place| place.read(SCHEDULE_ROWS, band),
             |a, b| {
                 a.pair_as(body, b, SCHEDULE_ROWS.order(), band)
                     .map_err(|f| {
@@ -2665,7 +2666,109 @@ impl<T: Copy> RayHit<T> {
 /// value channel ([`geom_core::Real::Value`]): every reading the walk takes of
 /// them is a selection (an order, a pair, a count), and a spline face's
 /// crossing is a proposal, whose place has no `T` (DUAL-DESIGN DL5.3).
-pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>>;
+pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>, Waiting<Value<T>>>;
+
+/// **A place where the ray may meet what it reads nothing at**, on the
+/// value channel, read only where the count reaches it
+/// ([`Crossings::first_count_as`]). Nothing else of the ray rests on it:
+/// one that the count turns before is never asked, so an undecided
+/// reading of it is on no record.
+#[derive(Clone, Debug)]
+pub(crate) struct Waiting<T> {
+    /// The faces of the edge it belongs to.
+    faces: [FaceKey; 2],
+    /// Its advance along the ray.
+    at: T,
+    /// Its advance past the ray's start.
+    past_start: T,
+    what: Place<T>,
+}
+
+/// What a [`Waiting`] place is.
+#[derive(Clone, Debug)]
+enum Place<T> {
+    /// A vertex, `distance` from the ray.
+    Vertex { distance: T },
+    /// Where a line edge's line comes closest to the ray, not shown inside
+    /// one of its ends.
+    End {
+        /// That test's reading ([`edge_meets`]).
+        inside: geom_core::k_stats::Aside,
+        /// The bound that is negative where the place lies past that end.
+        past: T,
+        /// The two lines' gap.
+        gap: T,
+    },
+}
+
+impl<T: Decide> Waiting<T> {
+    /// **The mark the ray meets here**, `None` where it is clear of it.
+    /// - Behind the ray's start there is nothing.
+    /// - A vertex within the band of the ray is a corner, and one on it a
+    ///   graze. Its distance, a short chain on in-box coordinates, is
+    ///   decided as read: its rounding is the run's
+    ///   (`geom_core::tolerance::admissible`), not charged here.
+    /// - Definitely past an edge's end the edge is nearest the ray at that
+    ///   end, which waits as its vertex; definitely past the band of the
+    ///   edge's line the ray is clear of the edge. Else the place is in
+    ///   band of the end, a graze, and the ray ends on the readings that
+    ///   left it there.
+    ///
+    /// # Errors
+    ///
+    /// The fault of a mark in band of the ray's start ([`ray_walk::crossing_side`]).
+    pub(crate) fn read<N: geom_core::decision::Names>(
+        &self,
+        rows: RayRows<N>,
+        band: Band,
+    ) -> Result<Option<RayHit<T>>, RayFault<PointInSolidError>> {
+        use geom_core::k_stats::{Magnitude, aside, decide_magnitude};
+        let start = aside(
+            rows.advance(),
+            Margin::of(self.past_start),
+            band,
+            "a place not shown behind the start is read",
+        );
+        if start.shows() == Some(Sign::Negative) {
+            return Ok(None);
+        }
+        let mark = match &self.what {
+            &Place::Vertex { distance } => {
+                match decide_magnitude(rows.vertex(), Margin::of(distance), band) {
+                    Ok(Magnitude::Positive) => return Ok(None),
+                    Ok(Magnitude::Zero) => Mark::Graze,
+                    Err(gap) => Mark::SetAside(crate::side_reader::MarkKind::Corner, N::erase(gap)),
+                }
+            }
+            Place::End { inside, past, gap } => {
+                let past = aside(
+                    rows.edge_span(),
+                    Margin::of(*past),
+                    band,
+                    "a place not shown past the end is in band of it, a graze",
+                );
+                if past.shows() == Some(Sign::Negative) {
+                    return Ok(None);
+                }
+                let gap = decide_magnitude(rows.edge(), Margin::of(*gap), band);
+                if matches!(gap, Ok(Magnitude::Positive)) {
+                    return Ok(None);
+                }
+                for rested in [inside.clone(), past] {
+                    let _ = rested.rests();
+                }
+                Mark::Graze
+            }
+        };
+        ray_walk::crossing_side(start.rests().map(|decided| decided.sign)).map_err(|fault| {
+            fault.map(|diag| PointInSolidError::Escalated {
+                face: self.faces[0],
+                diag,
+            })
+        })?;
+        Ok(Some(RayHit::marked(self.faces, self.at, mark)))
+    }
+}
 
 /// A scalar's value channel ([`geom_core::Real::Value`]).
 type Value<T> = <T as geom_core::Real>::Value;
@@ -2682,12 +2785,16 @@ fn ahead_of<N: geom_core::decision::Names, T: Decide>(
     site: N,
     band: Band,
 ) -> Result<Sign, N::Escalation> {
-    let past = if geom_core::is_exact_zero(ray.start()) {
+    decide(site, Margin::of(past_start(ray, at)), band)
+}
+
+/// Advance `at` past `ray`'s start, on the value channel.
+fn past_start<T: Decide>(ray: &geom::Ray<T>, at: Value<T>) -> Value<T> {
+    if geom_core::is_exact_zero(ray.start()) {
         at
     } else {
         at - ray.start().without_tangent()
-    };
-    decide(site, Margin::of(past), band)
+    }
 }
 
 /// A planar face's plane as one ray crosses it: the advance, the
@@ -2707,7 +2814,7 @@ struct PlaneCross<T: geom_core::Real> {
 /// of; `lines` and `read` the edges decided, met or not; `clear` those a
 /// face's crossing may be read past by the turn of its loops; `marks`
 /// where along the ray it meets what it reads nothing at
-/// ([`RayHit::mark`]). A seam inside a face bounds nothing and is none of
+/// ([`RayHit::mark`]), and `waiting` where it may ([`Waiting`]). A seam inside a face bounds nothing and is none of
 /// these.
 struct EdgeMeets<T: geom_core::Real> {
     met: Vec<Met<T>>,
@@ -2726,7 +2833,9 @@ struct EdgeMeets<T: geom_core::Real> {
     /// at, so a face with a met line never takes it.
     clear: std::collections::BTreeSet<crate::entity::EdgeKey>,
     marks: Vec<RayHit<Value<T>>>,
-    /// The vertices read so far, each once.
+    /// The places the count reads where it reaches them.
+    waiting: Vec<Waiting<Value<T>>>,
+    /// The vertices waiting so far, each once.
     vertices: Vec<crate::entity::VertexKey>,
 }
 
@@ -2793,19 +2902,14 @@ enum RootSide {
 
 /// The edges and vertices the ray `q + s·d` passes ([`EdgeMeets`]).
 ///
-/// - **A vertex** of a decided edge within the band of the ray is a
-///   corner, and one on it a graze, marked where the ray comes closest
-///   to it. Its distance from the ray is enclosed by its rounding
-///   charge ([`geom_core::rounding_charge`] over the lengths it is read
-///   from), and the enclosure's lower end is decided, as an edge's gap
-///   is.
+/// - **A vertex** of a decided edge waits where the ray comes closest to
+///   it ([`Waiting`]), and is read where the count reaches it.
 /// - **An edge** whose lines' gap is within the band ([`edge_gap`]) and
 ///   whose closest point lies definitely inside it is met; one whose
 ///   gap nothing read sets the ray aside there. One whose
-///   closest point lies definitely past an end is nearest the ray at
-///   that end, which is read as its vertex. One whose closest point is
-///   in band of an end is marked a graze there, which no reading here
-///   places.
+///   closest point is not shown inside an end is not met, and waits
+///   there: past the end it is nearest the ray at its vertex, and in band
+///   of it the ray grazes, which no reading here places.
 /// - **A wedge** is a face two met edges bound: it is narrower than the
 ///   band where the ray passes it, and both marks stand. The half rule
 ///   would count that face once at each edge, half a crossing each,
@@ -2835,24 +2939,37 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         read: std::collections::BTreeSet::new(),
         clear: std::collections::BTreeSet::new(),
         marks: Vec::new(),
+        waiting: Vec::new(),
         vertices: Vec::new(),
     };
     for pass in &passes {
         for v in pass.ends {
-            meets.vertex(
-                body,
-                v,
-                [pass.faces.0, pass.faces.1],
-                (ray, top),
-                band,
-                rows,
-            )?;
+            meets.vertex(body, v, [pass.faces.0, pass.faces.1], (ray, top))?;
         }
     }
     for pass in passes {
         meets.lines.insert(pass.edge);
         meets.read.insert(pass.edge);
         meets.clear.insert(pass.edge);
+        let faces = [pass.faces.0, pass.faces.1];
+        let [lo, hi] = pass.along;
+        let at = geom::mid_param(lo, hi);
+        // Where the lines come closest, against each end of the edge: the
+        // edge is met only where that is inside both.
+        let short = pass.reach.into_iter().find_map(|[lo, hi]| {
+            let inside = geom_core::k_stats::aside(
+                rows.edge_span(),
+                Margin::of(lo),
+                band,
+                "an edge not shown inside its end is not met, and waits there",
+            );
+            (inside.shows() != Some(Sign::Positive)).then_some((inside, hi))
+        });
+        if let Some((inside, past)) = short {
+            let (past, gap) = (past.without_tangent(), pass.gap[0].without_tangent());
+            meets.wait(faces, at, ray, Place::End { inside, past, gap });
+            continue;
+        }
         let Some(gap) = Reach::of(
             geom_core::k_stats::decide_magnitude(rows.edge(), Margin::of(pass.gap[0]), band)
                 .map_err(N::erase),
@@ -2860,29 +2977,7 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         .met() else {
             continue;
         };
-        let faces = [pass.faces.0, pass.faces.1];
-        let [lo, hi] = pass.along;
-        let at = geom::mid_param(lo, hi);
         if edge_gap::start(ray, (at, at), rows, band) == edge_gap::Start::Behind {
-            continue;
-        }
-        // Where the lines come closest, against each end of the edge:
-        // inside it, past it (the edge's nearest point to the ray is that
-        // end, its vertex read above), or in band of it.
-        let mut inside = true;
-        for [lo, hi] in pass.reach {
-            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-            if decide(rows.edge_span(), Margin::of(lo), band).is_ok_and(|s| s == Sign::Positive) {
-                continue;
-            }
-            inside = false;
-            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-            if !decide(rows.edge_span(), Margin::of(hi), band).is_ok_and(|s| s == Sign::Negative) {
-                meets.mark(faces, at, Mark::Graze);
-            }
-            break;
-        }
-        if !inside {
             continue;
         }
         let gap = gap.map_err(|diag| edge_gap::set_aside(pass.faces.0, diag))?;
@@ -2906,20 +3001,26 @@ impl<T: Decide> EdgeMeets<T> {
             .push(RayHit::marked(faces, at.without_tangent(), mark));
     }
 
-    /// **Reads vertex `v`** of an edge between `faces` against `ray` from
-    /// its start to advance `top`, once per vertex: within the band of the
-    /// ray it is a corner, on it a graze, marked where the ray comes
-    /// closest to it. Its distance from the ray, a short chain on in-box
-    /// coordinates, is decided as read: its rounding is the run's
-    /// (`geom_core::tolerance::admissible`), not charged here.
-    fn vertex<N: geom_core::Names>(
+    /// **`what` waits at advance `at`** of `ray` ([`Waiting`]).
+    fn wait(&mut self, faces: [FaceKey; 2], at: T, ray: &geom::Ray<T>, what: Place<Value<T>>) {
+        let at = at.without_tangent();
+        self.waiting.push(Waiting {
+            faces,
+            at,
+            past_start: past_start(ray, at),
+            what,
+        });
+    }
+
+    /// **Vertex `v`** of an edge between `faces` waits where `ray` comes
+    /// closest to it, once per vertex, by its distance from the ray
+    /// between its start and advance `top`.
+    fn vertex(
         &mut self,
         body: &Body<T>,
         v: crate::entity::VertexKey,
         faces: [FaceKey; 2],
         (ray, top): (&geom::Ray<T>, T),
-        band: Band,
-        rows: RayRows<N>,
     ) -> Result<(), RayFault<PointInSolidError>> {
         if self.vertices.contains(&v) {
             return Ok(());
@@ -2932,24 +3033,12 @@ impl<T: Decide> EdgeMeets<T> {
             .ok_or(RayFault::Fatal(PointInSolidError::CorruptFace {
                 face: faces[0],
             }))?;
-        let along = ray.line().param(at);
-        let distance = ray.line().distance_within(at, (ray.start(), top));
-        // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-        match geom_core::k_stats::decide_magnitude(
-            rows.vertex(),
-            Margin::of(distance.max(T::zero())),
-            band,
-        ) {
-            Ok(geom_core::k_stats::Magnitude::Positive) => {}
-            Ok(geom_core::k_stats::Magnitude::Zero) => {
-                self.mark(faces, along, Mark::Graze);
-            }
-            Err(gap) => self.mark(
-                faces,
-                along,
-                Mark::SetAside(crate::side_reader::MarkKind::Corner, N::erase(gap)),
-            ),
-        }
+        let distance = ray
+            .line()
+            .distance_within(at, (ray.start(), top))
+            .max(T::zero())
+            .without_tangent();
+        self.wait(faces, ray.line().param(at), ray, Place::Vertex { distance });
         Ok(())
     }
 
@@ -4313,6 +4402,7 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
     for m in meets.marks {
         offer(m, (m.at, m.at), true)?;
     }
+    let waiting = meets.waiting;
     // A curved face's crossing at `t`, `outward` its sign there, or what
     // the ray reads nothing at there.
     let mut offer_root =
@@ -4589,6 +4679,9 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
                 }
             }
         }
+    }
+    for place in waiting {
+        crossings.push_waiting(place.at, place);
     }
     Ok(crossings)
 }
@@ -6871,6 +6964,7 @@ mod spline_crossing_rows {
                 SCHEDULE_ROWS.order(),
                 band,
                 RayHit::count,
+                |place| place.read(SCHEDULE_ROWS, band).map_err(|f| f.map(|_| ())),
                 |_, _| Ok(()),
                 |hits| RayHit::unread(hits, |_, _, _| ()),
             )

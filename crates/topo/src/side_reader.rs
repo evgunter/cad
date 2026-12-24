@@ -943,6 +943,11 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
             AIMED_ROWS.order(),
             band,
             RayHit::count,
+            |place| {
+                place
+                    .read(AIMED_ROWS, band)
+                    .map_err(|f| f.map(|e| Unread::Mark(SetAsideWhy::Crossing(e))))
+            },
             |a, b| {
                 a.pair_as(body, b, AIMED_ROWS.order(), band).map_err(|f| {
                     f.map(|(near, gap, far)| {
@@ -1238,7 +1243,7 @@ pub(crate) fn ray_counts(
     geos.rotate_left(turn % n);
     let ball =
         selection_ball(body, sel.faces(), ray.line().origin, band).map_err(|e| format!("{e:?}"))?;
-    let crossings = ray_crossings(
+    let mut crossings = ray_crossings(
         body,
         &geos,
         (ball, ray.line().dir, ray.start()),
@@ -1246,6 +1251,9 @@ pub(crate) fn ray_counts(
         AIMED_ROWS,
     )
     .map_err(|e| format!("{e:?}"))?;
+    crossings
+        .read_waiting(|place| place.read(AIMED_ROWS, band))
+        .map_err(|e| format!("{e:?}"))?;
     Ok(crossings
         .all()
         .into_iter()
