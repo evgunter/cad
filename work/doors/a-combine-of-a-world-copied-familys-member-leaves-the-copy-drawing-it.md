@@ -76,13 +76,33 @@ kind. What is left is a dead arm in the port's kind, on a row of its own:
   none out, which is also the first way to write a family beside a body.
 - **Files**: `{"All": …, "less": [[…]]}`. A splice that leaves none out is
   written as before, so no file changes.
-- **Slots**: `SlotId::LeftOut { seat, key, k }`, a structural count like a
+- **Slots**: `SlotId::LeftOut { entry, key, k }`, a structural count like a
   member read's index.
 
 **A key named twice** is refused at the doors by what is written: one
 variable twice, or two equal literals. Two variables that only come to one
 value are refused at evaluation (`MemberLeftOutTwice`), since no door
 reads a value.
+
+## What the viewer does
+
+- `lists::left` answers a family less the members an operation read, so
+  `lists::Plan` puts the result beside it, in a `⊔` and in the slot alike.
+- The picture reads an entry's left-out members too: a member that a list
+  leaves out and nothing else reads is drawn, outside the product.
+- An operation on *each* member of a family keeps out of a list the
+  results of the members that list leaves out.
+- At a union, an intersect and a subtract's tool a click still seats every
+  member, and the row under the pick chooses one. At the body a subtract
+  keeps, the click seats the member. This is as it was; what changed is
+  that nothing that shows the family turns it off.
+
+**A combine that is deleted does not give its member back.** `REFERENCES.md`
+DM6 says that a union, an intersect and a cut continue nothing, for a whole
+body too: its operands stand outside the product. So a delete restores the
+document for a fillet, a chamfer and a shell, and for a combine only an
+undo does. Putting the member back by the product's door is on
+`the-product-door-and-pane-do-not-tell-a-familys-members-apart`.
 
 **Done when** one member of a pattern in the product is combined, filleted
 or shelled from the window; the picture draws the result once and every
