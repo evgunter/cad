@@ -143,6 +143,24 @@ fn a_sign_left_undecided_keeps_the_refusal_open() {
     assert_eq!(speaks(&[gap, gap], &[gap]), gap);
 }
 
+/// **A run along the top's rim in the gap is not clear of the top**: the
+/// edge stands off the rim by its height at least, so where the height is
+/// undecided, whether the edge lies along the rim is too. Red where a pair
+/// whose attempt refused reads clear.
+#[test]
+fn a_run_along_the_rim_in_the_gap_is_undecided() {
+    let prism = prism_z::<f64>(&SQUARE, 0.0, 1.0, Tol::witness());
+    let geo = snapshot(&prism.body);
+    let top = geo.faces.iter().find(|f| f.key == prism.top_face).unwrap();
+    let end = |x: f64| Point3::new(x, 0.0, 1.0 + 5.0 * EPS);
+    let e = segment((end(0.2), end(0.8)));
+    let declared = Declared::index(&geo, &ContactRecords::default());
+    let mut errors = Vec::new();
+    let read = pair_edge_face(&prism.body, &geo, &declared, band(), &e, top, &mut errors);
+    assert_eq!(read, CandidateRead::Unread);
+    assert!(!errors.is_empty(), "a refusal is found");
+}
+
 /// **A contact that is on record is not a clear pair**: it pushes no
 /// finding, and whether the edge lies on the top is still undecided, so the
 /// pair is too. Red where a pair with no finding reads clear.
@@ -209,4 +227,36 @@ fn a_block_clear_of_a_cube_leaves_nothing_undecided() {
         assert!(!errors.is_empty(), "the premise, some members undecided");
         assert_eq!(finals(&log)[0], false, "{log:?}");
     }
+}
+
+/// **A touch that a clear pair leaves to another pass is that pass's to
+/// refuse**: a wedge standing on a corner in the gap over the inside of the
+/// cube's top. Each of its edges is clear of the top, whichever way the
+/// corner's height reads, and the vertex-face pass refuses the corner. Red
+/// where that pass takes the edges' word.
+#[test]
+fn a_corner_that_the_edges_leave_to_the_vertex_pass_is_refused_there() {
+    let tol = Tol::witness();
+    let corner = |x: f64, y: f64, z: f64| {
+        let up = 1.0 + 5.0 * EPS + y + 0.5 * z;
+        Point3::new(0.5 + x + 0.3 * z, 0.5 + z, up)
+    };
+    let mut body = prism_z::<f64>(&SQUARE, 0.0, 1.0, tol).body;
+    let wedge = [(0.0, 0.0), (0.3, 1.0), (-0.3, 1.0)];
+    let faces = FaceGeometry::Certified;
+    let _ = prism_ops(&mut body, &wedge, (0.0, 1.0), corner, faces, tol);
+    describe_as_intersections(&mut body, tol);
+    let none = ContactRecords::default();
+    let (errors, log) = k_stats::detached(|| census_and_certify(&body, &none, band(), tol, None));
+    let read = escalated(&errors);
+    assert!(read.contains(&CensusRead::VertexFace.erased()), "{read:?}");
+    assert!(!read.contains(&CensusRead::EdgeFace.erased()), "{read:?}");
+    let left = |of: CensusRead| {
+        let named = |e: &&geom_core::k_stats::Escalation| e.source.predicate == Some(of.erased());
+        log.recorded().escalations.iter().filter(named).count()
+    };
+    assert_eq!(
+        [left(CensusRead::VertexFace), left(CensusRead::EdgeFace)],
+        [1, 0]
+    );
 }

@@ -4535,7 +4535,8 @@ fn pair_vertex_face<T: geom_brep::ScalarLanes>(
             // escalations (pushed) need nothing more here.
             let on_plane = |margin, errors: &mut Vec<ValidationError>| {
                 let at = contain(body, f.plane(), q, band, errors);
-                if at == Some(FaceContainment::In) && !declared.vf.contains(&(vk, f.key)) {
+                let recorded = declared.vf.contains(&(vk, f.key));
+                if at == Some(FaceContainment::In) && !recorded {
                     errors.push(ValidationError::UnrecordedContact {
                         contact: CensusContact::VertexOnFace {
                             vertex: vk,
@@ -4546,15 +4547,16 @@ fn pair_vertex_face<T: geom_brep::ScalarLanes>(
                     });
                 }
                 match at {
-                    Some(Out | OnEdge(_) | OnVertex(_)) => CandidateRead::Clear,
-                    Some(FaceContainment::In) => CandidateRead::Stands,
-                    None => CandidateRead::Unread,
+                    Some(Out | OnEdge(_) | OnVertex(_)) => Came::Clear,
+                    Some(FaceContainment::In) if recorded => Came::OnRecord,
+                    Some(FaceContainment::In) => Came::Found,
+                    None => Came::Refused,
                 }
             };
             let residual = geom::plane_offset(f.origin, f.normal, q);
             let [read] = heights(CensusRead::VertexFace, [residual], band);
             match read {
-                Ok(d) if d.sign == Sign::Zero => on_plane(Some(d.margin), errors),
+                Ok(d) if d.sign == Sign::Zero => on_plane(Some(d.margin), errors).read(),
                 Ok(_) => CandidateRead::Clear,
                 Err(height) => pair_under_signs(
                     CensusRead::VertexFace,
@@ -4818,11 +4820,13 @@ fn pair_edge_face<T: crate::props::AtRestPolicy>(
         r,
     };
     if let [Ok(d0), Ok(d1)] = &read {
-        return pair.on_signs(
-            [d0.sign, d1.sign],
-            Some(d0.margin.jointly(d1.margin)),
-            errors,
-        );
+        return pair
+            .on_signs(
+                [d0.sign, d1.sign],
+                Some(d0.margin.jointly(d1.margin)),
+                errors,
+            )
+            .read();
     }
     let readings = [0, 1].map(|i| match &read[i] {
         Ok(d) => vec![d.sign],
@@ -4861,23 +4865,51 @@ fn heights<T: Decide, const N: usize>(
     .map(|read| read.map_err(Escalation::erased))
 }
 
+/// **What a pair comes to with its heights read one way**, each way of
+/// finding nothing told apart from the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Came {
+    /// Decided, and the pair holds nothing: what may still touch is another
+    /// pass's, which reads its own cells whatever this pair says
+    /// ([`EfPair::on_signs`]).
+    Clear,
+    /// A contact, pushed.
+    Found,
+    /// A contact that is on record, so that nothing is pushed.
+    OnRecord,
+    /// A reading refused, pushed.
+    Refused,
+}
+
+impl Came {
+    /// The pair's answer where its heights decided.
+    const fn read(self) -> CandidateRead {
+        match self {
+            Self::Clear => CandidateRead::Clear,
+            Self::Found | Self::OnRecord => CandidateRead::Stands,
+            Self::Refused => CandidateRead::Unread,
+        }
+    }
+}
+
 /// **A pair of which a height is undecided, read under each of the `signs`
 /// its heights can take**, as one question of the reader door under `name`:
 /// what each sign's reading decided is route, and leaves nothing.
 ///
-/// - **Clear, where every sign reads clear.** The signs are all that a
-///   member can read, and each is read over the whole box, so every member
-///   is clear however its heights fall.
-/// - **Not decided otherwise**, and the record holds one escalation for it
-///   ([`speaks`]). Where a sign finds something, `errors` holds the heights'
-///   refusals and what the signs carry beside them ([`Branch::carries`]).
-///   A sign can leave the pair open and find nothing: a contact that is on
-///   record already.
+/// - **Clear, where every sign reads clear** ([`Came::Clear`]). The signs
+///   are all that a member can read, and each is read over the whole box, so
+///   every member is clear however its heights fall.
+/// - **Not decided otherwise**, and the record holds one escalation for it.
+///   **The refusal is final only where one height is in the gap at every
+///   member, the other is too or is nowhere past the band, and all that the
+///   signs left undecided is final** ([`speaks`]). Where a sign finds
+///   something, `errors` holds the heights' refusals and what the signs
+///   carry beside them ([`Branch::carries`]).
 fn pair_under_signs<R>(
     name: CensusRead,
     undecided: &[Indeterminate],
     signs: impl IntoIterator<Item = R>,
-    mut under: impl FnMut(R, &mut Vec<ValidationError>) -> CandidateRead,
+    mut under: impl FnMut(R, &mut Vec<ValidationError>) -> Came,
     errors: &mut Vec<ValidationError>,
 ) -> CandidateRead {
     let read = k_stats::ask(
@@ -4894,7 +4926,10 @@ fn pair_under_signs<R>(
                         let frame = k_stats::Bracket::open();
                         let came = under(signs, &mut finds);
                         let caught = frame.finish().escalations;
-                        open |= came != CandidateRead::Clear || !caught.is_empty();
+                        open |= match came {
+                            Came::Clear => !caught.is_empty(),
+                            Came::Found | Came::OnRecord | Came::Refused => true,
+                        };
                         left.extend(caught.into_iter().map(|e| e.source));
                         found.push(finds);
                     }
@@ -5042,14 +5077,31 @@ impl<T: Decide> EfPair<'_, T> {
     /// What the pair finds with its ends read `signs` off the plane,
     /// `margin` the two readings' joint margin where both were decided;
     /// under signs an undecided residual can take ([`undecided_signs`]),
-    /// `None`. Clear where the edge's interior is decided off the face's:
-    /// an end on the plane is the vertex passes' touch, on their record.
+    /// `None`.
+    ///
+    /// **Clear** under each pair of signs, and who reads the touch that the
+    /// pair may still hold:
+    ///
+    /// - both ends on one side: the edge is off the plane, and holds none;
+    /// - one end on the plane: that end alone may touch the face, and the
+    ///   vertex passes read it;
+    /// - opposite sides, the crossing placed off the face's inside: on its
+    ///   boundary it is the edge-edge pass's, or the vertex-edge pass's;
+    /// - opposite sides, and no crossing placed, the lever within ε. No
+    ///   member has these signs: an end is past `Kε` where its side is
+    ///   decided, so the lever would be past `2Kε`. The members that have this
+    ///   lever read another pair of signs, which is read beside this one;
+    /// - both ends on the plane: no part of the edge is inside the face. A run
+    ///   along the face's boundary is the edge-edge pass's. Under an undecided
+    ///   height such a run is not clear here either: the edge stands off the
+    ///   boundary by that height at least, so whether it runs along it is
+    ///   undecided too.
     fn on_signs(
         &self,
         signs: [Sign; 2],
         margin: Option<MarginDiag>,
         errors: &mut Vec<ValidationError>,
-    ) -> CandidateRead
+    ) -> Came
     where
         T: crate::props::AtRestPolicy,
     {
@@ -5070,8 +5122,8 @@ impl<T: Decide> EfPair<'_, T> {
                 // case and does not reach here.
                 let t = match pierce_span(e, f, self.r, self.band, errors) {
                     Some(Some(t)) => t,
-                    Some(None) => return CandidateRead::Clear,
-                    None => return CandidateRead::Unread,
+                    Some(None) => return Came::Clear,
+                    None => return Came::Refused,
                 };
                 match pierce_inside(body, e, f, t, self.band, errors) {
                     Some(Some(q)) => errors.push(ValidationError::UnrecordedContact {
@@ -5082,10 +5134,10 @@ impl<T: Decide> EfPair<'_, T> {
                         witness: witness(q),
                         margin: None,
                     }),
-                    Some(None) => return CandidateRead::Clear,
-                    None => return CandidateRead::Unread,
+                    Some(None) => return Came::Clear,
+                    None => return Came::Refused,
                 }
-                CandidateRead::Stands
+                Came::Found
             }
             [Sign::Zero, Sign::Zero] => ef_overlap_lane(
                 body,
@@ -5096,7 +5148,7 @@ impl<T: Decide> EfPair<'_, T> {
                 errors,
             ),
             // One endpoint on the plane: pass-1/2/3 territory.
-            _ => CandidateRead::Clear,
+            _ => Came::Clear,
         }
     }
 }
@@ -5203,13 +5255,9 @@ fn ef_overlap_lane<T: crate::props::AtRestPolicy>(
     declared: &Declared,
     band: Band,
     errors: &mut Vec<ValidationError>,
-) -> CandidateRead {
+) -> Came {
     let Overlap { cells, unread } = ef_overlap_cells(body, e, f, geo, band, errors);
-    let read = match (unread, cells.is_empty()) {
-        (true, _) => CandidateRead::Unread,
-        (false, true) => CandidateRead::Clear,
-        (false, false) => CandidateRead::Stands,
-    };
+    let (none, before) = (cells.is_empty(), errors.len());
     for cell in cells {
         let bound = |cut, errors: &mut Vec<ValidationError>| {
             ef_bound_backed(
@@ -5243,7 +5291,12 @@ fn ef_overlap_lane<T: crate::props::AtRestPolicy>(
             ));
         }
     }
-    read
+    match (unread, none) {
+        (true, _) => Came::Refused,
+        (false, true) => Came::Clear,
+        (false, false) if errors.len() == before => Came::OnRecord,
+        (false, false) => Came::Found,
+    }
 }
 
 /// **Whether the line through `p0` and `p1` lies on `surface`**, a
