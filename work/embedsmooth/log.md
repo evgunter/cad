@@ -740,3 +740,10 @@ so it gets claims to falsify; no decision in it is hard to change later.
 Its first row holds at `f64` only: at `Interval` the struts' rows wait
 on PR 10036, so whoever merges second runs
 `a_twisted_loft_holds_along_its_seams_at_both_scalars`.
+
+## 2026-12-24 — wide-touch is in review (PR 10606)
+
+Tier: single, full. It changes what proves a touch, which would certify
+silently if wrong; the both-ways reading moved no verdict. It and
+crease-ends (PR 10403) both work in the contact reader's end logic, so
+whoever merges second re-reads that seam.
