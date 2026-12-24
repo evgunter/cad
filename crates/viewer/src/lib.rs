@@ -94,6 +94,7 @@ pub mod history;
 pub mod idpass;
 pub mod input;
 pub mod layout;
+pub mod lists;
 pub mod marks;
 pub mod narrowing;
 pub mod nodes;

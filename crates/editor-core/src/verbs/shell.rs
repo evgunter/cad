@@ -155,10 +155,6 @@ pub(crate) fn fold_shell_error<T: Real>(
             E::OpenFacesDisconnect { shell, components }
         }
         E::OpenFaceChartPartial { face, other } => E::OpenFaceChartPartial { face, other },
-        E::Lift { face, error } => E::Lift {
-            face,
-            error: Box::new(fold_replace_face_error(*error, end)),
-        },
         E::Insert { error } => E::Insert { error },
         E::OpenFaceRimNotExpressible { face, what } => E::OpenFaceRimNotExpressible { face, what },
         E::Rim { face, error } => E::Rim { face, error },
@@ -171,7 +167,7 @@ pub(crate) fn fold_shell_error<T: Real>(
 }
 
 /// The face-replacement door's refusal, folded arm by arm.
-fn fold_replace_face_error<T: Real>(
+pub(super) fn fold_replace_face_error<T: Real>(
     error: ReplaceFaceError<T>,
     end: fn(T, BracketEnd) -> f64,
 ) -> ReplaceFaceError<f64> {
@@ -258,6 +254,9 @@ fn fold_replace_face_error<T: Real>(
             other_kind,
             why,
         },
+        R::MovedEdgesMeet { edge, other } => R::MovedEdgesMeet { edge, other },
+        R::MovedEdgesUnread { edge, other, why } => R::MovedEdgesUnread { edge, other, why },
+        R::MovedCornersPass { edge } => R::MovedCornersPass { edge },
         R::MovedEdgeOffRegion { edge, cause } => R::MovedEdgeOffRegion { edge, cause },
         R::EdgeUncovered { edge, source } => R::EdgeUncovered { edge, source },
         R::FittedBoundaryUnsupported { edge, what } => R::FittedBoundaryUnsupported { edge, what },

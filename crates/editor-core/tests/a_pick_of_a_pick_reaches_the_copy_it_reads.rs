@@ -22,7 +22,7 @@ pub(crate) fn evaluate(
     prior: Option<&Evaluation<f64>>,
     parallel: bool,
 ) -> Evaluation<f64> {
-    editor_core::evaluate(
+    editor_core::test_support::evaluate(
         doc,
         prior,
         &CancelToken::new(),

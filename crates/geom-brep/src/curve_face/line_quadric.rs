@@ -19,7 +19,7 @@ use super::circle_roots::{CircleRoots, DoorRefusal};
 use crate::curve_pair::MeetFault;
 use crate::quartic::{QuarticRoots, depressed_quartic_roots, quadratic_roots};
 use crate::roots::{RootRefusal, Roots, Unsettled};
-use geom_core::canonical_form::{FormTerm as _, Powers, torus_by_centre};
+use geom_core::canonical_form::{FormTerm as _, Powers, Unweighted, centre_radii, torus_by_centre};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
@@ -137,7 +137,7 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
                 ..
             },
         ) => return Ok(Some(Err(Unsettled::AtApex))),
-        Err(PoseRefusal::InBand { rung, diag }) => return Err(arm(diag, rung)),
+        Err(PoseRefusal::InBand { rung, diag }) => return Err(arm(diag.reading(), rung)),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Some(Err(Unsettled::Meter { row }))),
         // The reader's kernel limit: nothing decides whether the span
         // lies on the surface.
@@ -856,11 +856,15 @@ impl<T: Decide> LineTorusQuartic<T> {
         let norm2 = Powers(vec![perp.norm_squared(), T::zero(), T::one()]);
         let height = Powers(vec![perp.dot(axis.get()), e]);
         let radial = norm2.minus(&height.squared());
-        let one = Powers(vec![T::one()]);
         // By the centre: the line's closest approach is anywhere, so its
         // terms are not the tube's size, and by the axis the tube's
         // `(R² + r²)²` is the larger of the two associations' terms.
-        let quartic = torus_by_centre((major_radius, minor_radius), &norm2, &radial, &one);
+        let quartic = torus_by_centre(
+            centre_radii(major_radius, minor_radius),
+            &norm2,
+            &radial,
+            &Unweighted,
+        );
         Self {
             p: quartic.at(2),
             q_hat: quartic.at(1),
@@ -1027,7 +1031,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
         Ok(ConeRead::ApexUndecided {
             why: PoseRefusal::InBand { diag, .. },
             ..
-        }) => Err(diag),
+        }) => Err(diag.reading()),
         Ok(ConeRead::ApexUndecided { .. }) => Ok(Err(Unsettled::AtApex)),
         Ok(ConeRead::Apart) => Ok(Ok(ConeRoots::Miss)),
         Ok(ConeRead::Graze { .. }) => Ok(Err(Unsettled::Tangency)),
@@ -1048,7 +1052,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
             },
         ) => Ok(Err(Unsettled::AtApex)),
         Err(refusal) if let Some(why) = refusal.unsettled() => Ok(Err(why)),
-        Err(PoseRefusal::InBand { diag, .. }) => Err(diag),
+        Err(PoseRefusal::InBand { diag, .. }) => Err(diag.reading()),
         // The reader's kernel limit: nothing decides whether the run lies
         // on the cone.
         Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::KernelLimit)),

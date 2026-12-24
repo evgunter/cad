@@ -55,8 +55,9 @@
 //! sphere, a cone or a torus. Anything else is [`EndRootRefusal::NoLane`].
 
 use geom::{Curve3, Surface};
-use geom_core::canonical_form::{CanonicalSurface, FormTerm, Powers};
+use geom_core::canonical_form::{FormTerm, Over, Powers};
 use geom_core::k_stats::decide;
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::pcurve_cache::projected::{Locus, Meters};
@@ -127,11 +128,25 @@ pub enum EndRootRefusal {
     Window(Option<Indeterminate>),
 }
 
-/// The halvings each of the door's three searches takes at most (the
-/// window against its tail, the window's far end, the spread's
-/// bisection): a double's mantissa, past which a halving moves the
-/// window's length by less than the start's own rounding.
+/// The halvings each of a window's two searches takes at most (against its
+/// tail, and for a clear far end): a double's mantissa, past which a
+/// halving moves the window's length by less than the start's own rounding.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a pivot that spends them gives way to the next, which reads another
+/// window.
 const HALVINGS: u32 = 52;
+
+/// The halvings that close on a window's spread, as many as [`HALVINGS`].
+/// A cap: the spread stands at the bracket's upper end, so a search cut
+/// short leaves it wider and moves neither window nor pivot.
+const SPREAD_HALVINGS: Cap = Cap::new(
+    &Counted {
+        name: "end_root_spread",
+        unit: "halvings of an end root's spread",
+    },
+    52,
+);
 
 /// `Σ |c_j| s^j` over `js`.
 fn abs_terms<T: Real>(a: &[T], js: impl Iterator<Item = usize>, s: T) -> T {
@@ -251,8 +266,8 @@ pub(super) fn local<T: Decide>(
 
 /// The surface's canonical form composed along `local`, and its
 /// gradient's norm at the end. A torus is posed at the end itself
-/// ([`CanonicalSurface::pose`]): the coefficients are read there, and the
-/// end lies by the tube.
+/// ([`geom_core::canonical_form::CanonicalSurface::pose`]): the
+/// coefficients are read there, and the end lies by the tube.
 pub(super) fn composite<T: Decide>(
     surface: &Surface<T>,
     local: &Local<T>,
@@ -276,26 +291,8 @@ pub(super) fn composite<T: Decide>(
     let (a, b, c) = (x.at(0), y.at(0), z.at(0));
     let middle = geom_core::interval::middle_of::<T>;
     let pose = form.pose([&[middle(a)], &[middle(b)], &[middle(c)]], &[1.0], middle);
-    let (n, _) = form.along([&x, &y, &z], &local.w, pose);
-    let two = T::from_f64(2.0);
-    let gradient = match form {
-        CanonicalSurface::Plane => T::one(),
-        CanonicalSurface::Cylinder { .. } => two * (a.powi(2) + b.powi(2)).sqrt(),
-        CanonicalSurface::Sphere { .. } => two * (a.powi(2) + b.powi(2) + c.powi(2)).sqrt(),
-        CanonicalSurface::Cone { cos2, sin2 } => {
-            two * (cos2.powi(2) * (a.powi(2) + b.powi(2)) + sin2.powi(2) * c.powi(2)).sqrt()
-        }
-        CanonicalSurface::Torus { major, minor } => {
-            let rr = major.powi(2);
-            let big_a = a.powi(2) + b.powi(2) + c.powi(2) + rr - minor.powi(2);
-            let four = T::from_f64(4.0);
-            let eight = T::from_f64(8.0);
-            let g0 = four * big_a * a - eight * rr * a;
-            let g1 = four * big_a * b - eight * rr * b;
-            let g2 = four * big_a * c;
-            (g0.powi(2) + g1.powi(2) + g2.powi(2)).sqrt()
-        }
-    };
+    let (n, _) = form.along([&x, &y, &z], &Over(local.w.clone()), pose);
+    let gradient = form.gradient(Vec3::new(a, b, c)).norm();
     Some((n, gradient))
 }
 
@@ -436,7 +433,7 @@ impl<T: Decide> Pivot<'_, T> {
                     // The spread, bracketed from above: the least `s` the
                     // excess is proven positive at.
                     let (mut lo, mut hi) = (T::zero(), s_w);
-                    for _ in 0..HALVINGS {
+                    for _ in 0..Allowed::fixed(SPREAD_HALVINGS).limit() {
                         let mid = geom_core::mid_param(lo, hi);
                         if geom_core::k_stats::prove(
                             EndRootRead::Spread,

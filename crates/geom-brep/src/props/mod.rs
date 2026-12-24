@@ -158,7 +158,7 @@ pub use curved::SphereFaceRead;
 pub use curved::TorusFaceRead;
 use geom::Curve3;
 use geom_core::spline::SpanLocate;
-use geom_core::{Band, Decide, Indeterminate, Point3, Real, Sign, SizedPass, Vec3};
+use geom_core::{Decide, Indeterminate, Margin, Point3, Real, Sign, SizedPass, Vec3, k_stats};
 pub use quad::QuadRead;
 
 use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, Unsized};
@@ -301,7 +301,7 @@ impl<T: Real> VertexPoints<T> {
     /// The same table with every point moved by `f`, at this scalar: a
     /// carry, not a crossing. It takes any map of a point to a point at
     /// the same scalar; its one caller moves the table by a translation
-    /// (`topo`'s quadrature lane, `moved_point`).
+    /// ([`LoopEdge::carried`]).
     #[must_use]
     pub fn moved(&self, f: impl Fn(Point3<T>) -> Point3<T>) -> Self {
         VertexPoints(self.0.iter().map(|&p| f(p)).collect())
@@ -378,6 +378,40 @@ impl<T: Real> LoopEdge<T> {
         Self {
             lifted: Some(lifted),
             ..self
+        }
+    }
+}
+
+impl<T: Real> LoopEdge<T> {
+    /// **The edge carried by `−by`**, so a closed form read on it is read
+    /// about `by`: its carrier's centre or origin moved, a spline's
+    /// control net moved point for point (its net is stored Euclidean, so
+    /// a translation is the curve's image), and its loop's vertex points
+    /// with it.
+    #[must_use]
+    pub fn carried(&self, by: Point3<T>) -> Self {
+        let shift = |p: Point3<T>| Point3::origin() + (p - by);
+        let back = -(by - Point3::origin());
+        let carrier = match self.carrier.clone() {
+            Curve3::Line(geom::Line { origin, dir }) => Curve3::line(shift(origin), dir),
+            Curve3::Circle(c) => Curve3::Circle(c.placed(|f| f.translated(back))),
+            Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(back)),
+            Curve3::Spiric {
+                frame,
+                ring,
+                offset,
+            } => Curve3::Spiric {
+                frame: frame.with_origin(shift(frame.origin())),
+                ring,
+                offset,
+            },
+            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_points(shift))),
+            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_points(shift))),
+        };
+        Self {
+            carrier,
+            vertices: self.vertices.as_ref().map(|v| v.moved(shift)),
+            ..self.clone()
         }
     }
 }
@@ -1184,24 +1218,40 @@ pub fn anchor_points<T: SpanLocate>(edges: &[LoopEdge<T>]) -> Vec<Point3<T>> {
         .collect()
 }
 
+geom_core::decisions! {
+    /// How two stored points are put in order.
+    pub enum PointOrder {
+        /// By their coordinates in turn ([`first_by_coordinates`]).
+        Coordinate,
+    }
+}
+
 /// **Whether `p` comes before `q` by its coordinates in turn**: the
 /// lesser x, or, at equal x, the lesser y, or, at equal y, the lesser z;
 /// `false` where the two are one point, and `None` where an enclosure
 /// leaves a coordinate's order open. Decided on the least band
-/// ([`Band::least`]), the home of an exact order, so at `f64` it is the
+/// ([`geom_core::Band::least`]), the home of an exact order, so at `f64` it is the
 /// exact order and answers for every pair; it asks the same question of
-/// `q` and `p` whichever is passed first.
+/// `q` and `p` whichever is passed first. It picks which of two stored
+/// points to read about, each as sound, so it is read off the log (ledger
+/// row F73 in `docs/predicate-dimension-audit.md`).
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F73): which of two stored points to read about, each as sound, and an open order is handed back as `None`"
+)]
 pub fn first_by_coordinates<T: Decide>(p: Point3<T>, q: Point3<T>) -> Option<bool> {
-    for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
-        // NO-DECISION: which of two stored points to read about, each as sound.
-        match d.sign_within(Band::least()).ok()?.sign {
-            Sign::Negative => return Some(true),
-            Sign::Positive => return Some(false),
-            Sign::Zero => {}
+    k_stats::unlogged("F73", || {
+        for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
+            match k_stats::prove(PointOrder::Coordinate, Margin::sign_of(d))? {
+                Sign::Negative => return Ok(true),
+                Sign::Positive => return Ok(false),
+                Sign::Zero => {}
+            }
         }
-    }
-    Some(false)
+        Ok::<_, geom_core::Escalation<PointOrder>>(false)
+    })
+    .ok()
 }
 
 /// The flux and area of a **planar** face from its loops (outer +

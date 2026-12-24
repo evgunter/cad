@@ -27,15 +27,16 @@
 //!   along the carrier as its reach: every candidate the bracket holds
 //!   lies within that length of the admitted one, and the root does.
 //!
-//! **What reaches a node's verdict log** is the admission alone. The
-//! search's decisions are its scalar's route, a proof at one scalar and a
-//! pose at the other, so the two lanes would log rows the other cannot
-//! have; they are held off the log (ledger row F55 in
-//! `docs/predicate-dimension-audit.md`). A search that shows no foot
-//! would forward an escalation it left live; none does today, since each
-//! refused attempt's record is superseded inside it, and a refused search
-//! costs the driver no cue because its callers escalate or decide on
-//! their own.
+//! **What reaches a node's verdict log** depends on what the caller asks
+//! for, and the door it asks through says which (ledger row F55 in
+//! `docs/predicate-dimension-audit.md`). Which decisions a search and its
+//! admission take is the scalar's route: a proof at one scalar and a pose
+//! at the other, and a point can admit a foot where a box holds an end.
+//! - **A place to read on from** ([`crate::Foot`],
+//!   [`crate::Curve3::seek_foot`]) leaves nothing: what is read there
+//!   decides, on its own rows.
+//! - **The foot as the answer** ([`crate::Curve3::settle_foot`]) is one
+//!   question, `FootRead::Found`, whose record is that a foot was found.
 //!
 //! The bracket proves a root, not that it is the only one: a bracket
 //! about a hairpin's two feet holds both, and a reader decides for every
@@ -64,6 +65,9 @@ geom_core::decisions! {
         BandEnd,
         /// Whether every candidate the enclosure holds is a foot.
         On,
+        /// Whether a foot is found, the one question of
+        /// [`crate::Curve3::settle_foot`].
+        Found,
         /// Whether the residual's slope at an admitted foot is off zero, for
         /// a dual's tangent.
         LiftSlope,
@@ -804,9 +808,27 @@ pub enum FootUnsettled {
     Refused(FootRefusal),
 }
 
-/// **What [`crate::Curve3::settle_foot`] finds**: the admitted foot with
-/// how far along another candidate could lie, the held end the residual
-/// does not point into, or why neither was found.
+impl FootUnsettled {
+    /// The reading the band left undecided, where the foot was refused on
+    /// one: a narrower box may decide it.
+    #[must_use]
+    pub const fn undecided(self) -> Option<Indeterminate> {
+        match self {
+            Self::Refused(
+                FootRefusal::Unadmitted(Unadmitted::Undecided(why))
+                | FootRefusal::FlatSlope(Some(why)),
+            ) => Some(why),
+            Self::Unproved { .. }
+            | Self::Farthest { .. }
+            | Self::Refused(FootRefusal::Unadmitted(_) | FootRefusal::FlatSlope(None)) => None,
+        }
+    }
+}
+
+/// **A foot found** ([`crate::Curve3::settle_foot`],
+/// [`crate::Curve3::seek_foot`]): the admitted foot with how far along
+/// another candidate could lie, or the held end the residual does not
+/// point into.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Settled<T> {
     /// The admitted parameter and its reach along the carrier, metres.
@@ -818,9 +840,34 @@ pub enum Settled<T> {
     },
     /// The held interval's end.
     End(HeldEnd),
-    /// No foot: the search's or the door's refusal.
-    Unsettled(FootUnsettled),
 }
+
+/// [`crate::Curve3::settle_foot`]'s answer: a foot is found.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Found;
+
+impl geom_core::k_stats::Answer for Found {
+    fn says(self) -> geom_core::k_stats::Says {
+        geom_core::k_stats::Says {
+            sign: Sign::Zero,
+            beside: [None, None],
+        }
+    }
+
+    fn carries(self) -> bool {
+        true
+    }
+}
+
+/// The foot beside [`Found`]. **An end held and a foot admitted by it are
+/// one place, read two ways**: a point scalar can admit where a box holds
+/// the end, so which it was is the route and no choice the record owes. A
+/// reader decides on the parameter for every candidate within its reach,
+/// on its own rows, and one that reads which it was may do so only to word
+/// a refusal.
+pub(super) struct FoundAt<T>(pub(super) Settled<T>);
+
+impl<T> geom_core::k_stats::Value for FoundAt<T> {}
 
 impl core::fmt::Display for FootUnsettled {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
