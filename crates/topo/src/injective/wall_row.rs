@@ -24,7 +24,8 @@
 //! ([`Psi::rate`]) over the wall's box there. A reading at points alone would
 //! pass a carrier that the edge touches there and leaves between them. Where
 //! the box reaches a point at which `ψ` has no rate (a sphere's centre, an
-//! axis, a torus's spine), the rate is unbounded and nothing is read.
+//! axis, a torus's spine), the rate is unbounded and nothing is read, nor past a
+//! cone's apex, where `ψ` is less than the distance ([`reads_distance`]).
 //!
 //! **The bound closes with the cell.** The wall leaves the carrier, and `S∘c`
 //! leaves `C`, by nothing along the edge, so each derivative encloses zero to
@@ -44,12 +45,12 @@
 //! as for any curve ([`super::leaves_by`]), is one sign: so the wall stands
 //! on that side but for the strip that ε leaves beside the edge.
 
-use geom_core::{Band, Bounds as _, Interval, Margin, Real as _, Sign};
+use geom_core::{Band, Bounds as _, Interval, Margin, Point3, Real as _, Sign};
 
 use super::{
-    Axis, Boundary, CarrierLaps, ChartCurve, Departs, EdgeKey, Form, InjectiveRead, Map, Presented,
-    Psi, Rim, STRIPS, Side, Surface, VertexKey, Zero, at, certified_lo, cuts_of, decide, is_zero,
-    iv, leaves_by,
+    Axis, Boundary, CarrierLaps, ChartCurve, Departs, EdgeKey, Form, Implicit, InjectiveRead, Map,
+    Presented, Psi, Rim, STRIPS, Side, Surface, VertexKey, Zero, at, certified_lo, cuts_of, decide,
+    enclosure_sign_as, is_zero, iv, leaves_by,
 };
 
 /// **A spline wall's side along an edge, as this reads it**: what
@@ -151,6 +152,26 @@ fn off_at(psi: &Psi, row: &WallRow<'_>, b: &Boundary, v: VertexKey, band: Band) 
     Some(true)
 }
 
+/// **Whether `|ψ| / |∇ψ|` is no less than the distance to the carrier over the
+/// box `p`.** A plane's, a sphere's, a cylinder's and a torus's `ψ` is that
+/// distance. A cone's is the distance to its ruling's whole line, which past the
+/// apex reads low: a point there may stand on that line and far from the nappe.
+/// So the box has to lie on the nappe's side of the apex.
+fn reads_distance(psi: &Psi, p: Point3<Interval>) -> bool {
+    let Psi::Carrier(Implicit::Cone {
+        apex, axis, nappe, ..
+    }) = *psi
+    else {
+        return true;
+    };
+    let line = geom::Line {
+        origin: apex,
+        dir: axis,
+    };
+    let height = line.height_and_distance(p).0 * nappe;
+    enclosure_sign_as(height, InjectiveRead::OnShared) == Some(Sign::Positive)
+}
+
 /// **Whether the most the carrier stands off the wall's image of `rim`, and
 /// the most the image stands off the stored curve, are within ε summed**,
 /// over the parameters of `row`'s curve. Read a stretch at a time, and no
@@ -171,6 +192,9 @@ fn held(psi: &Psi, row: &WallRow<'_>, rim: &Rim, band: Band) -> Option<bool> {
         let mid = geom_brep::spline_jet(row.net, &world, here, here)?;
         let all = geom_brep::spline_jet(row.net, &world, over, over)?;
         let [cu, cv] = [Axis::U, Axis::V].map(|axis| row.chart.rate(axis, iv(piece)));
+        if !reads_distance(psi, all.point) {
+            return Some(false);
+        }
         let along = all.du * cu + all.dv * cv;
         let off = (psi.value(mid.point)? + psi.rate(all.point, along) * step) / psi.gradient_norm();
         let gap = (mid.point - laps.enclosure((m, m))?) + (along - laps.deriv(piece)?) * step;

@@ -729,3 +729,28 @@ fn a_wall_off_the_carrier_at_the_vertex_is_not_exempt() {
         "ruling"
     );
 }
+
+/// **A cone's row is read on its nappe's side of the apex alone**
+/// ([`super::reads_distance`]): a needle, its half angle of 0.3 ε, its axis
+/// 0.3 ε under the edge and its apex one behind the edge's start. Opening along
+/// the edge it holds it, and the wall leaves it. Opening the other way its `ψ`
+/// along the edge is 0.6 ε, and the edge stands one off it. Red if the side of
+/// the apex is not asked.
+#[test]
+fn a_wall_past_a_cones_apex_is_not_read() {
+    let small = 0.3 * band().zero();
+    let asked = Asked::of(0.0);
+    for (nappe, want) in [(1.0, Some(Sign::Positive)), (-1.0, None)] {
+        let (surface, boundary, _) = asked.built(&Affine3::identity());
+        let p = asked.presented(&surface);
+        let needle = Psi::Carrier(Implicit::Cone {
+            apex: Point3::new(at(-1.0), at(0.5), at(-small)),
+            axis: geom_core::UnitVec3::checked(Vec3::new(at(1.0), at(0.0), at(0.0))),
+            cos: at(1.0),
+            sin: at(small),
+            nappe: at(nappe),
+        });
+        let read = side(departs(&needle, &p, &boundary, band()));
+        assert_eq!(read, want, "nappe {nappe}");
+    }
+}
