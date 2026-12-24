@@ -2389,3 +2389,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 16:21Z **PR 10500 (ties at one point key without a record) reviewed: APPROVE-WITH-FIXES**, no wrong certificate. It frees a body today: a block with two drum cavities touching at a rim point finishes where it refused. Fixes: that body as the positive row, a must-refuse row that sees the tie's side, false texts. PR 10333 waits for its hosted tests.
 
 2026-12-24 16:23Z **PR 10410 is in main** (by hand; its reds are main's own): a joint of two near-concentric carriers. The cusp stays refused at 1e-9 and tighter, with a row on EMBED. GitHub refused it first over two lines at one place in EMBED's log: git unions `log.md` here, GitHub doesn't.
+
+2026-12-24 16:23Z **The spline walls' rectangle that stops at the vertex** (branch, no PR yet) frees the four wall pairs of the lofted cylinder less a ball (refused at 490 splits, `Embedded` at 53). The body still refuses on its four wall/ball pairs, which PR 10438's body says it frees and its head doesn't: with its owner. PR 10586's review started.
