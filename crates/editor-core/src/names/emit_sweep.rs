@@ -553,8 +553,9 @@ pub(crate) fn name_path_sweep<T: topo::AtRestPolicy + Decide>(
 /// rims, seams, cap vertices, interior sections' rings and vertices,
 /// output body, by the combinatorial zip below — per segment one wall
 /// per sub-arc per slab, the first slab meeting the start cap and the
-/// last the end cap along one rim each, and adjacent slabs' walls along
-/// one rim of the section between them — with a wall and a seam named
+/// last the end cap, and adjacent slabs' walls each other, along the side
+/// that section gives them, and at a vertex alone where it gives them a
+/// corner — with a wall and a seam named
 /// by the pieces its match pairs, one per section it spans (`sections`
 /// and their `ids`, first to last), and by the strut where one of the
 /// `listed` ids tells it apart ([`Sections`]). A segment the loft cuts at its
@@ -621,8 +622,9 @@ fn sub_arc(q: usize) -> u32 {
 /// The loft's zip: two caps, per-(loop, segment, sub-arc, slab) walls,
 /// per-(loop, vertex, slab) seam edges and per-(loop, segment, joint,
 /// slab) joint seams, each sub-arc's first and last walls meeting the
-/// caps along one rim, adjacent slabs' walls along one interior rim,
-/// adjacent slabs' seams at one interior vertex.
+/// caps, and adjacent slabs' walls each other, along the one rim they
+/// have there (a wall that comes to a corner has none), adjacent slabs'
+/// seams at one interior vertex.
 fn name_loft_topology<T: Decide>(
     node: RecipeNodeId,
     swept: &Sections<'_, T>,
