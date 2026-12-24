@@ -2,10 +2,12 @@
 id: a-window-on-a-span-with-no-least-speed-is-dropped
 kind: issue
 title: geom-brep: a curve meeting a surface at a light end reads as missing it: a window on a span whose least speed is not positive is dropped
-status: open
+status: review
 opened: 2026-12-24
 priority: P1
 cost: M
+pr: 10377
+branch: sectarms/a-spline-end-on-a-plane-is-met
 ---
 
 Found by the reviewer of PR 10300, on a clamped cubic lying in a plane;
