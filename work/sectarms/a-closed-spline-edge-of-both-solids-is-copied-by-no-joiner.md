@@ -19,8 +19,9 @@ edge. `join::site_cell` asks `chord_join::copies_closed_edge` whether the
 joiner can copy it, which takes a circle or an ellipse, and the join
 refuses `JoinError::SingleSiteSectionLoop`.
 
-No operand reaches this yet: `sectors::one_segment` refuses a spline
-edge of both solids first (`GermEdgeCarrierUnsupported`). It is pinned
+No operand is known to reach this: with an open spline edge the sectors
+refuse first, at the edge's bend in the face glued under it
+(`geom_brep::ConicBendRead::Bend`), and a closed one was not tried. It is pinned
 on restated edges by
 `join_ends_rows::a_closed_spline_edge_is_a_one_site_loop`.
 

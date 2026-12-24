@@ -62,9 +62,9 @@ poses. Other tolerances and halves that don't match were not run:
 5. **The same edge as a cut sector's ray**, in `sectors::cut_ray`, which
    asks that tangent again (`SectorPairRead::CutOnRay`).
 6. **The two copies of the cut edge as one segment**, in
-   `sectors::one_segment`, which pairs lines, circles and one plane's
+   `sectors::one_segment`, which paired lines, circles and one plane's
    sections of a cylinder or cone (`GermEdgeCarrierUnsupported`).
-7. **A germ along a spline edge**, in `join::germ_locus`, which orders
+7. **A germ along a spline edge**, in `join::germ_locus`, which ordered
    germs along a line, a circle or an ellipse
    (`EdgeCarrierUnsupported`, site `GermFrame`).
 8. **The class a glue leaves on one record**, in `one_record::worst_cell`
@@ -73,10 +73,10 @@ poses. Other tolerances and halves that don't match were not run:
    record, and a spline has neither reading.
 9. **Which loop of a cut face is inside**, in `join::loop_roles`
    (`SectionLoopUndecided`): the barrel and the round barrel cut in z. One
-   loop's witnesses read nothing and the other's is in band. It may be
-   the prototype's step past 7, or a chord whose region lies on a spline
-   face and reads no normal
-   (`work/cleavetail/a-section-chord-on-a-spline-region-reads-no-region-normal.md`).
+   loop's region is the cut face, which lies on the other half and reads
+   neither side. The other's are the walls, whose far corners are well
+   outside the other half and on its walls' carriers, off their trims,
+   and `point_in_solid` read each such corner in band.
 10. **An edge left between two faces of one spline record**, in
     `Body::recharted_onto` (`crates/topo/src/attach.rs`,
     `OneRecordUncertified`). It is restated in the kept chart, whose image
@@ -100,11 +100,14 @@ poses. Other tolerances and halves that don't match were not run:
     along a side unless that row is handed to it (`ssi_pair_boundary`).
     The guard speaks after the body is built and gated.
 
-2 and 3 are answered, and 4 and 5 from the glue's record. 1 waits on
-whether the ladder may decide two spline surfaces one: the row in `refs`.
-6 looks answerable by the reading that answers 2, and 11 by the chart
-reading that edge descriptions use (`pcurves::seam_reading`), which reads
-all the seams' vertices as crossings. The rest have no answer yet, and all of 4 and on are met only once 1 is answered.
+2 and 3 are answered, 4 and 5 from the glue's record, and 6, 7 and 9:
+`sectors::one_run`, `join::ends_facing`, and `spline_region::none_within`,
+by which a spline face with no point near a point says nothing about it. 1
+waits on whether the ladder may decide two spline surfaces one: the row in
+`refs`. 11 looks answerable by the chart reading that edge descriptions use
+(`pcurves::seam_reading`), which reads all the seams' vertices as crossings.
+The rest have no answer yet, and all of 4 and on are met only once 1 is
+answered.
 
 ## Done when
 
