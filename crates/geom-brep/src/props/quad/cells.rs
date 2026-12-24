@@ -89,6 +89,9 @@ impl RefinedNet {
 /// A cut per axis, `None` along an axis kept whole.
 type CellCuts = (Option<AxisCut>, Option<AxisCut>);
 
+/// A span cell's quotients, formed at the first read.
+type LazyQuotients = OnceCell<Option<CellMeasureQuotients<Interval>>>;
+
 /// **The rational lane's measure quotients**
 /// ([`cell_measure_quotients`]): one per span cell of the ORIGINAL net
 /// that the trim rectangle meets, formed in the frame of the cell
@@ -105,10 +108,7 @@ pub(super) struct MeasureCells<'n> {
     held: (Vec<Interval>, Vec<Interval>),
     /// Each span cell met, by its spans, ascending; `None` past the
     /// statement's degree ceiling.
-    cells: Vec<(
-        (usize, usize),
-        OnceCell<Option<CellMeasureQuotients<Interval>>>,
-    )>,
+    cells: Vec<((usize, usize), LazyQuotients)>,
 }
 
 impl<'n> MeasureCells<'n> {

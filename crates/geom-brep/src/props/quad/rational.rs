@@ -526,6 +526,9 @@ pub(super) fn grid_patch<T: Decide, R>(
     })
 }
 
+/// A knot span's two ends.
+type Span = (f64, f64);
+
 /// One hull block's `(f_uu, f_vv)`, read when a cell in it first is.
 type BlockHull = OnceCell<Result<(Interval, Interval), PropsError>>;
 
@@ -548,7 +551,7 @@ struct Grid<'n> {
     /// consumed).
     position_bound: f64,
     /// The knot spans that the rectangle meets.
-    spans: (Vec<(f64, f64)>, Vec<(f64, f64)>),
+    spans: (Vec<Span>, Vec<Span>),
     measure: MeasureCells<'n>,
     /// The hull blocks' edges and the blocks as span cells.
     ///
