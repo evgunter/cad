@@ -625,18 +625,20 @@ fn a_face_entered_for_its_side_reads_its_volume_wherever_it_is_placed() {
         let b = run.unwrap().bounds;
         [b.flux, b.area].map(|x| [certified_lo(x), certified_hi(x)].map(f64::to_bits))
     };
-    for (label, poles, loops, round) in [
+    for (label, poles, loops, round, other) in [
         (
             "less a disc",
             [true; 2],
             vec![vec![tilted(ball, (1.0, 0.2), 0.5, false)]],
             1,
+            false,
         ),
         (
             "a north cap",
             [true, false],
             north_cap(ball, 0.4, true, true),
             0,
+            false,
         ),
         (
             "a zone",
@@ -646,6 +648,9 @@ fn a_face_entered_for_its_side_reads_its_volume_wherever_it_is_placed() {
                 vec![rim(ball, 0.5, (0.0, TAU), false, false)],
             ],
             0,
+            // Read against the normal a zone's second rim is a ring wound
+            // with its face, which the lane refuses.
+            true,
         ),
     ] {
         let face = sphere_face(ball, true, &loops, ball.c, Name::Own).unwrap();
@@ -653,7 +658,7 @@ fn a_face_entered_for_its_side_reads_its_volume_wherever_it_is_placed() {
         let entered = entered.unwrap();
         for (outward, about, rounds) in [
             (true, ball.c, 0..=0),
-            (false, Point3::new(0.1, 0.5, -0.2), 0..=round),
+            (other, Point3::new(0.1, 0.5, -0.2), 0..=round),
         ] {
             let built = sphere_face(ball, outward, &loops, about, Name::Own).unwrap();
             let at = ChartPlaceQ {

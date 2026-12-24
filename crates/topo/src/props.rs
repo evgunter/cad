@@ -3461,26 +3461,18 @@ impl<'b, T: Decide> EnteredFaces<'b, T> {
         self.body
     }
 
-    /// The side `face`'s loops encode, read through `lane`
-    /// ([`QuadLaneOf::material_sign`]), and the face kept as it was
-    /// entered.
+    /// The side of `face` that `read` gives off this body
+    /// ([`QuadLaneOf::material_sign`]), the face kept as it was entered.
     ///
     /// # Errors
     ///
-    /// The lane's own.
+    /// The reading's own.
     pub(crate) fn side(
         &mut self,
-        lane: T::QuadLane,
         face: FaceKey,
-        surface: &Surface<T>,
-        loops: &[FlatLoop<T>],
-        held: &[Point3<T>],
-        band: Band,
-    ) -> Result<geom_brep::props::MaterialSign, PropsError>
-    where
-        T: AtRestPolicy,
-    {
-        let (side, entered) = lane.material_sign(self.body, surface, loops, held, band);
+        read: impl FnOnce(&'b Body<T>) -> SideRead<T>,
+    ) -> Result<geom_brep::props::MaterialSign, PropsError> {
+        let (side, entered) = read(self.body);
         if let Some(entered) = entered {
             self.faces.insert(face, entered);
         }

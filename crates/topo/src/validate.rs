@@ -9944,7 +9944,10 @@ pub(crate) fn tier3_local_checks_marked<
                 return None;
             }
             let lane = <T as crate::props::AtRestPolicy>::quad_lane()?;
-            match entered.side(lane, face_key, surface, &flat, &held, band) {
+            let side = entered.side(face_key, |body| {
+                crate::props::QuadLaneOf::material_sign(lane, body, surface, &flat, &held, band)
+            });
+            match side {
                 Ok(geom_brep::props::MaterialSign::Encoded(side)) => Some(side),
                 Ok(geom_brep::props::MaterialSign::Unencoded) => None,
                 Err(_) => None,
