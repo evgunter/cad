@@ -878,6 +878,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::NewDocument { .. }
         | SessionOp::AddProfile { .. }
+        | SessionOp::AddPath { .. }
         | SessionOp::AddDatum { .. }
         | SessionOp::DrawOnFace { .. }
         | SessionOp::DrawOnDatum { .. }
@@ -887,6 +888,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddTube { .. }
         | SessionOp::AddHollowTube { .. }
         | SessionOp::AddLoft { .. }
+        | SessionOp::AddSweep { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }

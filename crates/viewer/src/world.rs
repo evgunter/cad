@@ -245,26 +245,27 @@ pub fn builds_a_body(node: &Node<ProfileProgram>) -> bool {
 pub fn outline_kind(node: &Node<ProfileProgram>) -> Option<OutlineKind> {
     if node.is_datum() {
         Some(OutlineKind::Datum)
-    } else if crate::session::refuse::seat_kind(node)
-        == Some(crate::session::refuse::NodeKindWanted::Profile)
-    {
-        Some(OutlineKind::Profile)
     } else {
-        None
+        use crate::session::refuse::NodeKindWanted as Wanted;
+        match crate::session::refuse::seat_kind(node)? {
+            Wanted::Profile | Wanted::Path => Some(OutlineKind::Steps),
+            Wanted::Body | Wanted::Instances => None,
+        }
     }
 }
 
 /// **A kind of committed outline** ([`outline_kind`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutlineKind {
-    /// A profile's loops.
-    Profile,
+    /// The outline written in steps: a profile's loops, or a path's legs.
+    Steps,
     /// A datum's square ([`crate::sketch::ShownDatum`]).
     Datum,
 }
 
 /// **Whether `node` is drawn as a committed outline**
-/// ([`outline_kind`]): a profile's loops, or a datum's square.
+/// ([`outline_kind`]): a profile's loops, a path's legs, or a datum's
+/// square.
 pub fn draws_an_outline(node: &Node<ProfileProgram>) -> bool {
     outline_kind(node).is_some()
 }
@@ -277,9 +278,10 @@ pub fn draws_an_outline(node: &Node<ProfileProgram>) -> bool {
 /// own: DI5 keys a free-move frame by it
 /// ([`crate::display::FrameKey::Profile`]). A profile drawn on a frame is
 /// not one, even where its frame reaches no space (its read stranded):
-/// that profile is in no picture a free-move moves.
+/// that profile is in no picture a free-move moves. A path is drawn on
+/// no frame ever, and is one.
 pub fn is_free_profile(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
-    matches!(doc.node(node), Some(Node::Profile(program)) if program.on.is_none())
+    crate::sketch::steps_of(doc, node).is_some_and(|(_, program)| program.on.is_none())
 }
 
 /// **Whether the picture draws anything of `node`**: a body
@@ -1073,7 +1075,7 @@ pub fn built_on_copy(
 ) -> Option<(RecipeNodeId, RecipeNodeId)> {
     match doc.node(node)? {
         placement if placement.bundle().is_some() => return None,
-        Node::Profile(_) => return copy_downstream_of(doc, node),
+        Node::Profile(_) | Node::Path(_) => return copy_downstream_of(doc, node),
         _ => {}
     }
     copy_of_walk(doc, &built_on(doc, node))
@@ -1118,9 +1120,11 @@ pub fn placement_reading(
     }
     match doc.node(node)? {
         placement if placement.bundle().is_some() => None,
-        Node::Profile(_) => copy_downstream_of(doc, node).map(on_copy).or_else(|| {
-            repoint_offer_on(doc, standing, node, None, tol).map(PlacementReading::Offer)
-        }),
+        Node::Profile(_) | Node::Path(_) => {
+            copy_downstream_of(doc, node).map(on_copy).or_else(|| {
+                repoint_offer_on(doc, standing, node, None, tol).map(PlacementReading::Offer)
+            })
+        }
         _ => {
             let built = built_on(doc, node);
             match copy_of_walk(doc, &built) {

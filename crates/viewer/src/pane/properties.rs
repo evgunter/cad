@@ -23,8 +23,7 @@ use crate::generation::{Settled, Waits};
 use crate::nodes::PickedName;
 use crate::props::{self, Notation, SlotDriver, SlotRow, SlotValue, VariableRow};
 use crate::session::{
-    NamingEntry, NodeKindWanted, RangeTarget, Refusal, Selection, SessionOp, Standing,
-    ValueGestureName, admits,
+    NamingEntry, RangeTarget, Refusal, Selection, SessionOp, Standing, ValueGestureName,
 };
 use crate::theme::Theme;
 use crate::tools::{Edited, ToolKind};
@@ -338,7 +337,7 @@ impl ViewerBehavior<'_> {
     }
 
     /// **What edits `node`**, as one value ([`EditSurface`]): the
-    /// profile editor where it can hold the profile — a profile it
+    /// profile editor where it can hold the profile, or the path — one it
     /// cannot hold is edited by its slot rows, under why — else its slot
     /// rows, a placement's, or nothing. A query: it asks whether the
     /// editor could hold the profile ([`crate::sketch::held_written`])
@@ -346,13 +345,14 @@ impl ViewerBehavior<'_> {
     fn edit_surface(&self, node: RecipeNodeId) -> EditSurface {
         let doc = self.session.committed_doc();
         let rows = props::slot_rows(self.session.doc(), node);
-        if admits(doc, node, NodeKindWanted::Profile) {
+        if let Some((read, _)) = crate::sketch::steps_of(doc, node) {
             return match crate::sketch::held_written(doc, node) {
                 Ok(_) => EditSurface::Profile,
                 Err(refusal) => EditSurface::Slots {
                     rows,
                     unheld: Some(format!(
-                        "the profile editor cannot hold this profile: {refusal}"
+                        "the {noun} editor cannot hold this {noun}: {refusal}",
+                        noun = read.noun()
                     )),
                 },
             };

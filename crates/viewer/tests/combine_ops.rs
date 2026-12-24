@@ -3131,6 +3131,7 @@ fn open_flags(tools: &Tools) -> [bool; ToolKind::ALL.len()] {
         ToolKind::Mirror => tools.mirror().is_some(),
         ToolKind::Assertion => tools.assertion().is_some(),
         ToolKind::Loft => tools.loft().is_some(),
+        ToolKind::Sweep => tools.sweep().is_some(),
         ToolKind::Shell => tools.shell().is_some(),
         ToolKind::Repick => tools.repick().is_some(),
         ToolKind::ProfileOnFace => tools.on_face().is_some(),
@@ -4203,6 +4204,8 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
             ToolKind::Boolean | ToolKind::Pattern | ToolKind::Part => PickKinds::FacesAndEdges,
             // Its sections are profiles, picked by their outlines.
             ToolKind::Loft => PickKinds::Any,
+            // Its profile and its path, each by its outline.
+            ToolKind::Sweep => PickKinds::OutlinesOnly,
             // It opens faces, and its body is theirs or a graph pick.
             ToolKind::Shell => PickKinds::FacesOnly,
             // Its slot's: a split's plane is a face, a datum's frame
@@ -4800,8 +4803,8 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
             ToolKind::Blend | ToolKind::Shell => continue,
             // A face pick seats the face itself, not its body.
             ToolKind::Assertion => continue,
-            // Its sections are profiles, which a face pick never is.
-            ToolKind::Loft => continue,
+            // They read profiles and a path, which a face pick never is.
+            ToolKind::Loft | ToolKind::Sweep => continue,
             // Opened on a live node's slot, never by kind: this document
             // holds no node with a body seat to open it on. Its body
             // seat is a `Seats`, the one this row reads for the split's.

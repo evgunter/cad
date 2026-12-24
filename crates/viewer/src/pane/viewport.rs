@@ -389,7 +389,9 @@ fn push_step_marks(
         let points = &polyline.points;
         let refused_tip = match &polyline.end {
             sketch::LoopEnd::Refused(cut) => polyline.cut_tip(cut.closes),
-            sketch::LoopEnd::Closed | sketch::LoopEnd::Unfinished(_) => None,
+            sketch::LoopEnd::Closed | sketch::LoopEnd::Open | sketch::LoopEnd::Unfinished(_) => {
+                None
+            }
         };
         for &at in &polyline.vertices {
             let here = points[at];
@@ -475,7 +477,7 @@ pub(crate) fn push_committed(
                 }
                 continue;
             }
-            sketch::OutlineDrawing::Profile => None,
+            sketch::OutlineDrawing::Profile | sketch::OutlineDrawing::Path => None,
             sketch::OutlineDrawing::StandIn(mark) | sketch::OutlineDrawing::Unfinished(mark) => {
                 Some(mark)
             }
@@ -5390,7 +5392,7 @@ mod tests {
     /// frame takes them.
     fn door(loops: &[Vec<pncad::profile::Step<f64>>]) -> (super::Previews, super::Constructions) {
         let (preview, built) = sketch::drawn(
-            pncad::profile::SketchPlane::xy(),
+            (pncad::profile::SketchPlane::xy(), sketch::ReadAs::Loops),
             loops,
             Tol::witness(),
             1.0e-4,

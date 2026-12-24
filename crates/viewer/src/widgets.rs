@@ -2626,6 +2626,11 @@ pub(crate) trait ArgDoors {
     fn doors(&mut self, _ui: &mut egui::Ui, _row: usize) -> bool {
         false
     }
+    /// What the steps are read as: a path takes no step that closes it
+    /// ([`closes_a_path`]).
+    fn read_as(&self) -> sketch::ReadAs {
+        sketch::ReadAs::Loops
+    }
     /// **The arguments of row `row` that an expression drives.** A
     /// choice whose step would not have one is greyed
     /// ([`drops_driven`]). None where no row is held to a document.
@@ -2640,6 +2645,15 @@ pub(crate) trait ArgDoors {
     /// What row `row`'s arguments say under the row once it is drawn:
     /// a door opened from its menu, and its notes.
     fn under(&mut self, ui: &mut egui::Ui, row: usize);
+}
+
+/// **Why a path does not take what closes a loop**, where `read` is one:
+/// what a verb or an end that closes is greyed with.
+pub(crate) fn closes_a_path(read: sketch::ReadAs) -> Option<String> {
+    match read {
+        sketch::ReadAs::Loops => None,
+        sketch::ReadAs::Path => Some("a path ends open, and this closes it".to_owned()),
+    }
 }
 
 /// **Why a step's change from the arguments `was` to `now` is refused**,
@@ -2862,12 +2876,11 @@ pub(crate) fn target_fields(
         twin(second, StepArg::TargetX, StepArg::Target2X),
         twin(second, StepArg::TargetY, StepArg::Target2Y),
     ];
-    let driven = args.driven(row);
+    let (driven, read) = (args.driven(row), args.read_as());
     let drops = |option: TargetKind| match option {
         TargetKind::Point => None,
-        TargetKind::Start | TargetKind::StartArriving => {
-            drops_driven(&driven, &coordinates, &[], option.phrase())
-        }
+        TargetKind::Start | TargetKind::StartArriving => closes_a_path(read)
+            .or_else(|| drops_driven(&driven, &coordinates, &[], option.phrase())),
     };
     let least = widest(ui, TargetKind::ALL.iter().map(|kind| kind.phrase()));
     combo(ui, ("path_target", salt), kind.phrase(), least).show_ui(ui, |ui| {
@@ -3106,6 +3119,10 @@ impl ArgDoors for FirstField<'_> {
 
     fn doors(&mut self, ui: &mut egui::Ui, row: usize) -> bool {
         self.doors.doors(ui, row)
+    }
+
+    fn read_as(&self) -> sketch::ReadAs {
+        self.doors.read_as()
     }
 
     fn driven(&self, row: usize) -> Vec<StepArg> {

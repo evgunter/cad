@@ -18,12 +18,12 @@ use crate::frame;
 use crate::pane::properties::slot_showing;
 use crate::props::{self, Notation, SlotRow, SlotValue};
 use crate::session::{DocSession, SessionOp};
-use crate::sketch::{self, PreviewError, ProfilePreview};
+use crate::sketch::{self, PreviewError, ProfilePreview, ReadAs};
 use crate::theme::Theme;
 use crate::tools::FormKind;
 use crate::widgets::{
     ArgDoors, FieldRoom, FieldShowing, FieldVocabulary, GestureVocabulary, WrittenIn, angle_picker,
-    length_picker, path_step_fields_first, value_field_ops,
+    closes_a_path, length_picker, path_step_fields_first, value_field_ops,
 };
 
 impl ViewerBehavior<'_> {
@@ -327,6 +327,8 @@ struct HeldArgs<'d, 'o> {
     node: RecipeNodeId,
     /// The loop's index in the draft.
     index: usize,
+    /// What the steps are read as.
+    read: ReadAs,
     notation: Notation,
     /// The units a row added after the last is written in.
     next_notation: Notation,
@@ -371,6 +373,10 @@ impl ArgDoors for HeldArgs<'_, '_> {
 
     fn next_notation(&self) -> Notation {
         self.next_notation
+    }
+
+    fn read_as(&self) -> ReadAs {
+        self.read
     }
 
     fn field(
@@ -623,10 +629,18 @@ pub(crate) fn edit_door_ui(
                 .push(frame::tool_news(&FormKind::EditProfile.refuses(&fault))),
         }
     }
-    ui.label(format!("profile {}", crate::nodes::name_of(landed, node)));
+    let read = edit.read;
+    ui.label(format!(
+        "{} {}",
+        read.noun(),
+        crate::nodes::name_of(landed, node)
+    ));
     // Above the loops, which are added at the list's end: pressed again on
-    // the same spot, it adds another.
-    let added = add_loop_row(ui);
+    // the same spot, it adds another. A path is its one chain.
+    let added = match read {
+        ReadAs::Loops => add_loop_row(ui),
+        ReadAs::Path => None,
+    };
     let loops = edit.loops().len();
     // Whether the draft is ahead of the landed run: it holds what the
     // document does not, or the run that answers the document is owed.
@@ -690,6 +704,9 @@ pub(crate) fn edit_door_ui(
         // its number in the draft.
         let own = (node, loop_keys[index].ok_or(edit.loop_number(index)));
         super::hold::block(ui, ("loop", node, index), |ui| {
+            if read == ReadAs::Path {
+                return;
+            }
             crate::widgets::row(ui, |ui| {
                 if loops > 1 {
                     ui.label(loop_name(index));
@@ -748,6 +765,7 @@ pub(crate) fn edit_door_ui(
             node,
             index,
             notation,
+            read: edit.read,
             next_notation: edit.authored_notation(notation),
             theme,
             rows: held_rows,
@@ -824,7 +842,7 @@ pub(crate) fn edit_door_ui(
             news.lit = Some((index, step));
         }
         let close = super::hold::block(ui, ("close", node, index), |ui| {
-            unclosed(preview, index)
+            (read == ReadAs::Loops && unclosed(preview, index))
                 .then(|| closing_row(&shown))
                 .flatten()
                 .filter(|&(row, closed)| {
@@ -857,7 +875,7 @@ pub(crate) fn edit_door_ui(
             if place == Place::Loop(index) {
                 said.ui(ui, &theme, args.slots.as_deref_mut(), news.show_said);
                 let adds = adds_step(edit.rows(index));
-                way_on_ui(ui, &theme, preview, adds);
+                way_on_ui(ui, &theme, preview, (read, adds));
             }
         });
         typed.extend(
@@ -1034,12 +1052,18 @@ impl Place {
     }
 
     /// The words for the way here, after the node's state: "failed at
-    /// step 5 of loop 0".
-    pub(crate) fn said(self) -> String {
-        match self {
-            Self::Step(at, step) => format!("at step {step} of {}", loop_name(at)),
-            Self::Loop(at) => format!("at the end of {}", loop_name(at)),
-            Self::Loops => "in its loops".to_owned(),
+    /// step 5 of loop 0". A path, being one chain, is not said to have
+    /// loops.
+    pub(crate) fn said(self, read: ReadAs) -> String {
+        match (self, read) {
+            (Self::Step(at, step), ReadAs::Loops) => {
+                format!("at step {step} of {}", loop_name(at))
+            }
+            (Self::Loop(at), ReadAs::Loops) => format!("at the end of {}", loop_name(at)),
+            (Self::Loops, ReadAs::Loops) => "in its loops".to_owned(),
+            (Self::Step(_, step), ReadAs::Path) => format!("at step {step}"),
+            (Self::Loop(_), ReadAs::Path) => "at its end".to_owned(),
+            (Self::Loops, ReadAs::Path) => "in its steps".to_owned(),
         }
     }
 
@@ -1136,9 +1160,13 @@ impl StepsSaid {
             None => Self::Quiet,
             Some(Ok(drawn)) => match drawn.hold() {
                 Some(hold) => Self::ByThePreview(hold.told_in(notation).to_string(), hold.tone()),
-                None => Self::Drawn(match drawn.loops.len() {
-                    0 => sketch::NO_LOOPS.to_owned(),
-                    n => format!("{n} loop(s), drawn in the viewport"),
+                None => Self::Drawn(match &drawn.loops[..] {
+                    [] => sketch::NO_LOOPS.to_owned(),
+                    [path] if matches!(path.end, sketch::LoopEnd::Open) => format!(
+                        "{} leg(s), drawn in the viewport",
+                        path.vertices.len().saturating_sub(1)
+                    ),
+                    loops => format!("{} loop(s), drawn in the viewport", loops.len()),
                 }),
             },
             Some(Err(error)) => {
@@ -1182,11 +1210,14 @@ fn way_on_ui(
     ui: &mut egui::Ui,
     theme: &Theme,
     preview: Option<&Result<ProfilePreview, PreviewError>>,
-    adds: bool,
+    (read, adds): (ReadAs, bool),
 ) {
     let adds = adds.then(|| format!("{ADD_STEP:?} writes the next one"));
-    let undrawn = matches!(preview, Some(Err(error)) if error.is_unfinished())
-        .then(|| NOTHING_DRAWN_YET.to_owned());
+    let undrawn =
+        matches!(preview, Some(Err(error)) if error.is_unfinished()).then(|| match read {
+            ReadAs::Loops => NOTHING_DRAWN_YET.to_owned(),
+            ReadAs::Path => NO_LEG_DRAWN_YET.to_owned(),
+        });
     let rest: Vec<String> = adds.into_iter().chain(undrawn).collect();
     if !rest.is_empty() {
         crate::widgets::message_toned(ui, rest.join("; "), theme, frame::Tone::Advisory);
@@ -1462,7 +1493,7 @@ pub(crate) fn preview_verdict(
 ) {
     StepsSaid::of(Some(preview), notation).ui(ui, &theme, None, false);
     if matches!(preview_place(preview), Place::Loop(_)) {
-        way_on_ui(ui, &theme, Some(preview), false);
+        way_on_ui(ui, &theme, Some(preview), (ReadAs::Loops, false));
     }
 }
 
@@ -1471,6 +1502,10 @@ pub(crate) fn preview_verdict(
 /// [`sketch::preview`] then draws none.
 pub(crate) const NOTHING_DRAWN_YET: &str =
     "nothing is drawn until every loop has a side with both its ends written";
+
+/// [`NOTHING_DRAWN_YET`], of a path.
+pub(crate) const NO_LEG_DRAWN_YET: &str =
+    "nothing is drawn until the path has a leg with both its ends written";
 
 /// **The notation row**: the two pickers every length and angle field
 /// of a path editor is written in.
@@ -1685,11 +1720,12 @@ pub(crate) fn step_rows_ui(
     // Whether row `index` closes the loop, so nothing follows it. What a
     // step shown as written does is the evaluation's to say: a path that
     // built whole, one such row in it, closed.
+    let read = args.read_as();
     let closes = |index: usize| {
         let ends = (places[index] + 1).min(viewed.len());
         !listed_blank[index]
             && (tips.get(ends).copied().flatten() == Some(TipState::Closed)
-                || index == last && whole == Some(WholeBuilds::All))
+                || index == last && whole == Some(WholeBuilds::All) && read == ReadAs::Loops)
     };
     let list = egui::Id::new((salt, "step_rows"));
     // The held widget, and whether it has been drawn yet this pass:
@@ -1796,6 +1832,10 @@ pub(crate) fn step_rows_ui(
                                 None
                             } else if let Err(state) = sketch::admits_at(state, option) {
                                 Some(sketch::refused_verb_hover(option, state))
+                            } else if let Some(why) =
+                                closes_a_path(read).filter(|_| closes_a_loop(option))
+                            {
+                                Some(why)
                             } else if let Some(why) = whole_loop_refusal(&verbs, index, option) {
                                 Some(why.to_owned())
                             } else if driven.is_empty() || blank {
@@ -1958,6 +1998,12 @@ fn whole_loop_refusal(verbs: &[Option<Verb>], index: usize, option: Verb) -> Opt
         return Some(VERB_IS_A_LOOP);
     }
     (others.any(Verb::is_loop_form)).then_some(ANOTHER_ROW_IS_THE_LOOP)
+}
+
+/// Whether a step of `verb` closes the loop it is in, whatever its
+/// numbers: a whole loop, or the closing arc.
+fn closes_a_loop(verb: Verb) -> bool {
+    verb.is_loop_form() || verb == Verb::CloseTo
 }
 
 /// **Whether [`ADD_STEP`] can be pressed under an open chain of `rows`**:
@@ -3323,6 +3369,7 @@ mod tests {
             loop_: 0,
             step: 1,
             kind: PathErrorKind::JunctionTurnWithinTolerance,
+            read: super::ReadAs::Loops,
             rendered: "the leg has no answer".into(),
         });
         for refused in [ill_typed, geometry] {
@@ -3420,6 +3467,7 @@ mod tests {
                 state,
                 verb: None,
                 after: steps.last().map(Step::verb),
+                read: super::ReadAs::Loops,
             };
             let preview = path(steps);
             let Ok(prefix) = &preview else {
@@ -5627,7 +5675,7 @@ mod tests {
         match sketch::preview(SketchPlane::xy(), &[steps.to_vec()], tol, 1.0e-4) {
             Err(error) => at(&error),
             Ok(drawn) => match &drawn.loops[0].end {
-                LoopEnd::Closed | LoopEnd::Unfinished(None) => Some(len),
+                LoopEnd::Closed | LoopEnd::Open | LoopEnd::Unfinished(None) => Some(len),
                 LoopEnd::Unfinished(Some(cut)) | LoopEnd::Refused(cut) => at(&cut.refusal),
             },
         }

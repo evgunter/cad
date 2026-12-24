@@ -86,7 +86,7 @@ mod driven {
     /// What a person opens to reach `kind`'s door.
     fn menu(kind: ToolKind) -> &'static str {
         match kind {
-            ToolKind::ProfileOnFace | ToolKind::Loft => "Add",
+            ToolKind::ProfileOnFace | ToolKind::Loft | ToolKind::Sweep => "Add",
             ToolKind::Boolean
             | ToolKind::Split
             | ToolKind::Pattern

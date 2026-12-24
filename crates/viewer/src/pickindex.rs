@@ -196,6 +196,10 @@ crate::vocab::vocabulary! {
         /// Edges only: the edge test runs, and a cursor that no edge wins
         /// answers NOTHING rather than the face the ray met.
         EdgesOnly,
+        /// Profiles' and paths' outlines only: what a tool whose every
+        /// seat is filled by one picks with, so a body beside the outline
+        /// is not taken for it.
+        OutlinesOnly,
         /// Faces and edges with vertices beating edges: the edge that
         /// wins answers its end within [`VERTEX_PICK_RADIUS_PX`] where
         /// there is one — what a tool reading a point off a vertex picks
@@ -220,7 +224,7 @@ crate::vocab::vocabulary! {
         Edge,
         /// A vertex of a drawn body.
         Vertex,
-        /// A committed profile, by its outline.
+        /// A committed profile or path, by its outline.
         Profile,
         /// A datum, by its drawn square (D10 `[placement.datums]`): a
         /// mate's far side of any kind but a direction, and a mirror's or
@@ -260,12 +264,14 @@ impl PickKinds {
             | (Self::FacesOnly, K::Face)
             | (Self::FacesAndDatums, K::Face | K::Datum)
             | (Self::EdgesOnly, K::Edge)
+            | (Self::OutlinesOnly, K::Profile)
             | (Self::WithVertices, K::Face | K::Edge | K::Vertex | K::Datum) => true,
             (Self::Any, K::Vertex)
             | (Self::FacesAndEdges, K::Vertex | K::Profile)
             | (Self::FacesOnly, K::Edge | K::Vertex | K::Profile | K::Datum)
             | (Self::FacesAndDatums, K::Edge | K::Vertex | K::Profile)
             | (Self::EdgesOnly, K::Face | K::Vertex | K::Profile | K::Datum)
+            | (Self::OutlinesOnly, K::Face | K::Edge | K::Vertex | K::Datum)
             | (Self::WithVertices, K::Profile) => false,
         }
     }
@@ -280,6 +286,7 @@ impl PickKinds {
             Self::FacesOnly => "no face",
             Self::FacesAndDatums => "no face or datum",
             Self::EdgesOnly => "no edge",
+            Self::OutlinesOnly => "no profile or path",
         }
     }
 }
@@ -1233,7 +1240,7 @@ impl Outline {
                 .collect()
         };
         let (loops, site) = match &profile.kind {
-            OutlineDrawing::Profile => (drawn(&profile), None),
+            OutlineDrawing::Profile | OutlineDrawing::Path => (drawn(&profile), None),
             // A stand-in is picked where it is drawn, and its failure's
             // callout stands on the place its refusal names.
             // A lit point is picked as a segment of no length, which

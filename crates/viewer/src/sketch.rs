@@ -61,18 +61,68 @@ use pncad::document::{
 };
 use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::prefix::{Drawn, Short, leaving_arcs};
-use pncad::profile::path::program::{FilletConstruction, replay_drawn_recording};
+use pncad::profile::path::program::{
+    FilletConstruction, replay_drawn_recording, replay_open_drawn_recording,
+};
 use pncad::profile::path::words::Order;
 use pncad::profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, ConstructedLoop, ConstructedProfile, PathErrorKind,
-    PathNoCornerReason, ProfileError, ReplayError, ReplayErrorKind, ReplayStructure, SketchPlane,
-    SpecForms, Step, Target, TargetKind, TipState, Verb, arc_specs_at, replay, replay_open,
+    ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, PathErrorKind, PathNoCornerReason,
+    ProfileError, ReplayError, ReplayErrorKind, ReplayStructure, SketchPlane, SpecForms, Step,
+    Target, TargetKind, TipState, Verb, Vocabulary, arc_specs_at, replay, replay_open,
     replay_recording,
 };
 use pncad::quantity::UnitDef;
 
 use crate::frame::Tone;
 use crate::props::{Notation, WorkingNotation as _};
+
+/// **What a node's steps are read as**: a profile's closed loops, or a
+/// path's one open chain. The two are written in the same steps, held by
+/// the same editor and drawn by the same preview; what differs is where
+/// a chain may end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ReadAs {
+    /// A profile's loops ([`Node::Profile`]), any number, each closed.
+    #[default]
+    Loops,
+    /// A path's chain ([`Node::Path`]): one, ending open.
+    Path,
+}
+
+impl ReadAs {
+    /// What the node is called: a profile, or a path.
+    #[must_use]
+    pub fn noun(self) -> &'static str {
+        match self {
+            Self::Loops => "profile",
+            Self::Path => "path",
+        }
+    }
+}
+
+/// **The steps `node` is written in**, and what they are read as; `None`
+/// for a node that is written in none. The one place that says which
+/// nodes the step editor holds.
+#[must_use]
+pub fn steps_of(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+) -> Option<(ReadAs, &ProfileProgram)> {
+    match doc.node(node)? {
+        Node::Profile(program) => Some((ReadAs::Loops, program)),
+        Node::Path(program) => Some((ReadAs::Path, program)),
+        _ => None,
+    }
+}
+
+/// **[`steps_of`] as they were written** ([`written_program`]).
+#[must_use]
+pub fn written_steps_of(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+) -> Option<ProfileProgram<Formula>> {
+    steps_of(doc, node).map(|(_, program)| written_program(doc, program))
+}
 
 /// **A step of `verb` with the editor's starting numbers** — what
 /// a row becomes when its verb is picked.
@@ -793,19 +843,19 @@ pub fn held_loops(
 }
 
 /// **A committed profile's program as the editor loads it** — as
-/// written ([`written_program`]), once it is known to be a profile
-/// whose every argument is written.
+/// written ([`written_program`]), once it is known to be a profile or
+/// a path whose every argument is written.
 ///
 /// # Errors
 ///
-/// [`HeldRefusal`]: the node is not a profile, or lists an argument it
+/// [`HeldRefusal`]: the node is no profile or path, or lists an argument it
 /// carries no expression for.
 pub fn held_written(
     doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
 ) -> Result<ProfileProgram<Formula>, HeldRefusal> {
-    let Some(Node::Profile(program)) = doc.node(node) else {
-        return Err(HeldRefusal::NotAProfile {
+    let Some((_, program)) = steps_of(doc, node) else {
+        return Err(HeldRefusal::NoSteps {
             node: crate::nodes::Named::of(doc, node),
         });
     };
@@ -868,22 +918,19 @@ pub fn written_program(
     written
 }
 
-/// **The edit that declares a cusp at a profile loop's junction**
-/// ([`pncad::document::FailureLever::DeclareCusp`]): the committed
+/// **The edit that declares a cusp at a profile loop's junction, or a
+/// path's** ([`pncad::document::FailureLever::DeclareCusp`]): the committed
 /// program with `.cusp()` written before step `step` of loop `loop_`, or
 /// in its place where that step is the turn that reverses the path,
-/// every other step kept in place. `None` where `profile` is no profile
-/// node, the loop is no chain, or `step` opens no interior junction.
+/// every other step kept in place. `None` where `profile` is written in no
+/// steps, the loop is no chain, or `step` opens no interior junction.
 pub fn declare_cusp(
     doc: &Doc<ProfileProgram>,
     profile: RecipeNodeId,
     loop_: u32,
     step: usize,
 ) -> Option<crate::session::SessionOp> {
-    let Some(Node::Profile(program)) = doc.node(profile) else {
-        return None;
-    };
-    let base = written_program(doc, program);
+    let base = written_steps_of(doc, profile)?;
     let mut loops = base.loops.clone();
     let mut ids = base.kept_in_place();
     let LoopProgram::Chain(steps) = loops.get_mut(loop_ as usize)? else {
@@ -1028,15 +1075,15 @@ pub fn traced_loop(
 /// Why a committed node cannot be held by the path editor.
 #[derive(Clone, Debug, PartialEq)]
 pub enum HeldRefusal {
-    /// The node is not a profile.
-    NotAProfile {
+    /// The node is neither a profile nor a path.
+    NoSteps {
         /// The node named, as the document held it.
         node: crate::nodes::Named,
     },
     /// The node lists arguments it carries no expression for, so
     /// there is no number to hold for them.
     Unwritten {
-        /// The profile node, as the document held it.
+        /// The node, as the document held it.
         node: crate::nodes::Named,
         /// Every such argument, in slot order.
         slots: Vec<SlotId>,
@@ -1046,7 +1093,7 @@ pub enum HeldRefusal {
 impl core::fmt::Display for HeldRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::NotAProfile { node } => write!(f, "{node} is not a profile"),
+            Self::NoSteps { node } => write!(f, "{node} is not a profile or a path"),
             Self::Unwritten { node, slots } => {
                 let labels: Vec<String> = slots.iter().map(|slot| slot.label()).collect();
                 write!(
@@ -1222,13 +1269,16 @@ impl PreviewLoop {
 /// What the preview of a profile with no loops says: it draws nothing.
 pub(crate) const NO_LOOPS: &str = "no loops yet, so nothing is drawn";
 
-/// **How a drawn loop ends.** Only a chain produces an end
-/// other than [`Self::Closed`]: every template shape closes by
+/// **How a drawn loop, or a drawn path, ends.** Only a chain produces
+/// an end other than [`Self::Closed`]: every template shape closes by
 /// construction.
 #[derive(Clone, Debug)]
 pub enum LoopEnd {
     /// The authored chain closes on its own.
     Closed,
+    /// **A whole path** ([`ReadAs::Path`]): the chain ends open at a leg
+    /// end, as a path does.
+    Open,
     /// **Not finished**: the chain replayed to its last step and has
     /// no closing verb yet. What is missing is a step nobody has
     /// written.
@@ -1269,6 +1319,7 @@ impl LoopEnd {
     pub fn closes(&self) -> bool {
         match self {
             Self::Closed => true,
+            Self::Open => false,
             Self::Unfinished(cut) => cut.as_ref().is_some_and(|cut| cut.closes),
             Self::Refused(cut) => cut.closes,
         }
@@ -1280,7 +1331,7 @@ impl LoopEnd {
     pub fn refusal(&self) -> Option<&PreviewError> {
         match self {
             Self::Refused(cut) => Some(&cut.refusal),
-            Self::Closed | Self::Unfinished(_) => None,
+            Self::Closed | Self::Open | Self::Unfinished(_) => None,
         }
     }
 
@@ -1289,25 +1340,27 @@ impl LoopEnd {
     pub fn unfinished_refusal(&self) -> Option<&PreviewError> {
         match self {
             Self::Unfinished(cut) => cut.as_ref().map(|cut| &cut.refusal),
-            Self::Closed | Self::Refused(_) => None,
+            Self::Closed | Self::Open | Self::Refused(_) => None,
         }
     }
 
-    /// Whether the chain has no closing verb yet.
+    /// Whether the chain has not come to its end yet: a loop with no
+    /// closing verb, or a path that stops short of a leg's end.
     #[must_use]
     pub fn is_unfinished(&self) -> bool {
         match self {
             Self::Unfinished(_) => true,
-            Self::Closed | Self::Refused(_) => false,
+            Self::Closed | Self::Open | Self::Refused(_) => false,
         }
     }
 
-    /// Whether the loop is the whole of a chain that closes, which is
-    /// what validation has a verdict on.
+    /// Whether what is drawn is the whole of what its steps are read as:
+    /// a loop that closes, which is what validation has a verdict on, or a
+    /// path.
     #[must_use]
     pub fn is_whole(&self) -> bool {
         match self {
-            Self::Closed => true,
+            Self::Closed | Self::Open => true,
             Self::Unfinished(_) | Self::Refused(_) => false,
         }
     }
@@ -1462,11 +1515,16 @@ impl Tell for PreviewHold<'_> {
 }
 
 /// **A step order loop `loop_` does not have**, in the words evaluation
-/// says it in ([`Order`]): a loop that does not close, whether the
-/// preview drew the chain or could not, and a step that cannot follow.
+/// says it in ([`Order`]): a loop that does not close, or a path that
+/// does not end, whether the preview drew the chain or could not, and a
+/// step that cannot follow.
 fn step_order(f: &mut core::fmt::Formatter<'_>, loop_: usize, order: Order) -> core::fmt::Result {
     let recourse = pncad::geom_core::Recourse(order.recourse());
-    write!(f, "loop {loop_}{order}. {recourse}")
+    if order.path {
+        write!(f, "the path{order}. {recourse}")
+    } else {
+        write!(f, "loop {loop_}{order}. {recourse}")
+    }
 }
 
 /// Why a preview, or one loop of it, could not be drawn in full.
@@ -1505,6 +1563,8 @@ pub enum PreviewError {
         verb: Option<Verb>,
         /// The verb of the step before it, `None` at the first.
         after: Option<Verb>,
+        /// What the steps are read as.
+        read: ReadAs,
     },
     /// A loop replayed and one of the points it would be drawn
     /// through is not a place: a vertex whose own position is not a
@@ -1536,6 +1596,8 @@ pub enum PreviewError {
         step: usize,
         /// Which refusal it is.
         kind: PathErrorKind,
+        /// What the steps are read as.
+        read: ReadAs,
         /// The driver's refusal, in its own words, kept to be told in
         /// the reader's notation.
         rendered: pncad::geom_core::Sentence,
@@ -1571,6 +1633,7 @@ impl Tell for PreviewError {
                 state,
                 verb,
                 after,
+                read,
             } => step_order(
                 f,
                 *loop_,
@@ -1579,7 +1642,7 @@ impl Tell for PreviewError {
                     state: *state,
                     verb: *verb,
                     after: *after,
-                    path: false,
+                    path: *read == ReadAs::Path,
                 },
             ),
             Self::Unflattenable { loop_, vertex } => write!(
@@ -1591,9 +1654,14 @@ impl Tell for PreviewError {
             Self::Geometry {
                 loop_,
                 step,
+                read,
                 rendered,
                 ..
             } => {
+                let of = match read {
+                    ReadAs::Loops => format!("loop {loop_}"),
+                    ReadAs::Path => "the path".to_owned(),
+                };
                 // A refusal about an earlier step than the one raising
                 // it opens on the step it names, so it is not named twice.
                 let names_its_step = rendered
@@ -1601,13 +1669,9 @@ impl Tell for PreviewError {
                     .to_string()
                     .starts_with(&format!("step {step}'s "));
                 if names_its_step {
-                    write!(f, "loop {loop_}: {}", rendered.told_in(notation))
+                    write!(f, "{of}: {}", rendered.told_in(notation))
                 } else {
-                    write!(
-                        f,
-                        "loop {loop_} step {step}: {}",
-                        rendered.told_in(notation)
-                    )
+                    write!(f, "{of} step {step}: {}", rendered.told_in(notation))
                 }
             }
         }
@@ -1731,7 +1795,7 @@ pub fn preview(
     tol: Tol,
     chord: f64,
 ) -> Result<ProfilePreview, PreviewError> {
-    drawn(plane, loops, tol, chord).0
+    drawn((plane, ReadAs::Loops), loops, tol, chord).0
 }
 
 /// **[`preview`], and what the loops' fillet steps construct**, both
@@ -1742,8 +1806,13 @@ pub fn preview(
 /// The construction is drawn whether or not the preview is: a fillet
 /// step whose fit refuses leaves what it was handed, and a chain
 /// refused at its first leg has no prefix to draw but still has it.
+///
+/// Read as a path ([`ReadAs::Path`]), the one chain replays by the
+/// path's own door: whole where it ends open at a leg end
+/// ([`LoopEnd::Open`]), and refused where it closes. A path has no
+/// validation to fail.
 pub fn drawn(
-    plane: SketchPlane<f64>,
+    (plane, read): (SketchPlane<f64>, ReadAs),
     loops: &[Vec<Step<f64>>],
     tol: Tol,
     chord: f64,
@@ -1754,7 +1823,16 @@ pub fn drawn(
     };
     let (replays, built): (Vec<_>, Vec<_>) = resolved
         .iter()
-        .map(|steps| replay_drawn_recording(steps, tol))
+        .map(|steps| match read {
+            ReadAs::Loops => {
+                let (replayed, built) = replay_drawn_recording(steps, tol);
+                (replayed.map(|(lp, by)| (Drawn::Loop(lp), by)), built)
+            }
+            ReadAs::Path => {
+                let (replayed, built) = replay_open_drawn_recording(steps, tol);
+                (replayed.map(|(path, by)| (Drawn::Path(path), by)), built)
+            }
+        })
         .unzip();
     let refused_corners = replays
         .iter()
@@ -1779,7 +1857,7 @@ pub fn drawn(
         })
         .collect();
     (
-        preview_replayed(plane, &resolved, replays, tol, chord),
+        preview_replayed((plane, read), &resolved, replays, tol, chord),
         Construction {
             plane,
             steps: built.concat(),
@@ -1843,12 +1921,12 @@ fn written_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Result<Vec<Vec<Step<f64>
 }
 
 /// A replay of a whole chain with its record.
-type Recorded = Result<(ConstructedLoop<f64>, ReplayStructure), ReplayError<f64>>;
+type Recorded = Result<(Drawn, ReplayStructure), ReplayError<f64>>;
 
 /// [`preview`]'s drawing of loops already resolved, each beside its
 /// replay.
 fn preview_replayed(
-    plane: SketchPlane<f64>,
+    (plane, read): (SketchPlane<f64>, ReadAs),
     resolved: &[Vec<Step<f64>>],
     replays: Vec<Recorded>,
     tol: Tol,
@@ -1866,8 +1944,11 @@ fn preview_replayed(
     for (index, (steps, replayed)) in resolved.iter().zip(replays).enumerate() {
         let error = match replayed {
             Ok((replayed, structure)) => {
-                loops.push(Drawn::Loop(replayed));
-                ends.push(LoopEnd::Closed);
+                ends.push(match &replayed {
+                    Drawn::Loop(_) => LoopEnd::Closed,
+                    Drawn::Path(_) => LoopEnd::Open,
+                });
+                loops.push(replayed);
                 owners.push(leg_owners(&structure));
                 continue;
             }
@@ -1946,7 +2027,7 @@ fn preview_replayed(
     // Validation is a verdict on a profile the author has finished
     // writing: beside a loop only unfinished, the closed ones are held
     // to what stands whatever it becomes, as evaluation holds them.
-    let invalid = if refused {
+    let invalid = if refused || read == ReadAs::Path {
         None
     } else {
         let (at, loops): (Vec<_>, Vec<_>) = (loops.into_iter().zip(&closed).enumerate())
@@ -2094,7 +2175,9 @@ pub struct CommittedProfile {
 pub enum OutlineDrawing {
     /// A profile's validated loops.
     Profile,
-    /// A failed profile, standing in as the loops it wrote ([`StandIn`]).
+    /// A path's legs, from its value.
+    Path,
+    /// A failed profile or path, standing in as the loops it wrote ([`StandIn`]).
     StandIn(StandIn),
     /// A profile only unfinished (`Evaluation::unfinished`), drawn as
     /// far as its loops go: its mark's places are where they stop, and
@@ -2165,8 +2248,7 @@ pub fn committed(
                 Some(drawn) => drawn,
                 None => continue,
             },
-            Some(crate::world::OutlineKind::Profile) => match drawing(doc, evaluation, chord, node)
-            {
+            Some(crate::world::OutlineKind::Steps) => match drawing(doc, evaluation, chord, node) {
                 Some(Ok(drawn)) => drawn,
                 Some(Err(())) => {
                     out.undrawn.push(node);
@@ -2702,8 +2784,24 @@ fn drawing(
             })
         });
     };
-    let ValuePayload::Profile(profile) = &value.payload else {
-        return None;
+    let profile = match &value.payload {
+        ValuePayload::Profile(profile) => profile,
+        ValuePayload::Path(chain) => {
+            let path = Drawn::Path((**chain).clone());
+            let flat = flatten(&path.vertices(), path.arcs(), chord);
+            return Some(match flat {
+                Ok((points, vertices)) => Ok(CommittedProfile {
+                    node,
+                    plane: profile_plane(),
+                    loops: vec![PreviewLoop::unmapped(points, vertices, LoopEnd::Open)],
+                    kind: OutlineDrawing::Path,
+                    frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
+                    copy: None,
+                }),
+                Err(_) => Err(()),
+            });
+        }
+        _ => return None,
     };
     let Ok(plane) = on_its_frame(profile) else {
         return Some(Err(()));
@@ -4173,6 +4271,10 @@ pub fn fresh_arc_in(mode: ArcMode, forms: &SpecForms) -> ArcData<f64> {
 /// One replay refusal as this module's own, naming the loop it came
 /// from.
 pub(crate) fn replay_refusal(loop_: usize, error: &ReplayError<f64>) -> PreviewError {
+    let read = match error.vocabulary() {
+        Vocabulary::Path => ReadAs::Path,
+        Vocabulary::Program | Vocabulary::Chain => ReadAs::Loops,
+    };
     match error.kind {
         ReplayErrorKind::Transition { state, verb } => PreviewError::Transition {
             loop_,
@@ -4180,11 +4282,13 @@ pub(crate) fn replay_refusal(loop_: usize, error: &ReplayError<f64>) -> PreviewE
             state,
             verb,
             after: error.after(),
+            read,
         },
         ReplayErrorKind::Path(ref source) => PreviewError::Geometry {
             loop_,
             step: error.step(),
             kind: source.kind(),
+            read,
             rendered: pncad::geom_core::Sentence::new(source.clone()),
         },
     }
@@ -5422,6 +5526,7 @@ mod tests {
                         state: TipState::DirectedPoint,
                         verb: None,
                         after: Some(Verb::LineTo),
+                        read: super::ReadAs::Loops,
                     },
                     closes: false,
                 }))
@@ -5467,6 +5572,7 @@ mod tests {
             state: TipState::PlainPoint,
             verb,
             after: Some(Verb::At),
+            read: super::ReadAs::Loops,
         };
         for (error, tone) in [
             (transition(None), Tone::Advisory),
@@ -5494,6 +5600,7 @@ mod tests {
                     loop_: 0,
                     step: 1,
                     kind: PathErrorKind::JunctionTurnWithinTolerance,
+                    read: super::ReadAs::Loops,
                     rendered: String::new().into(),
                 },
                 Tone::Actionable,
@@ -5925,6 +6032,7 @@ mod tests {
             .iter()
             .map(|drawn| match drawn.end {
                 LoopEnd::Closed => "closed",
+                LoopEnd::Open => "open",
                 LoopEnd::Unfinished(_) => "unfinished",
                 LoopEnd::Refused(_) => "refused",
             })
@@ -5983,6 +6091,7 @@ mod tests {
                 state,
                 verb: None,
                 after: first.last().map(Step::verb),
+                read: super::ReadAs::Loops,
             };
             assert_eq!(said(vec![first, second]), Some(named.to_string()));
         }
@@ -6090,6 +6199,7 @@ mod tests {
                 state,
                 verb: None,
                 after: steps.last().map(Step::verb),
+                read: super::ReadAs::Loops,
             };
             let said = said.to_string();
             assert!(said.starts_with("loop 0 is not closed yet: "), "{said}");

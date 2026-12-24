@@ -2113,7 +2113,8 @@ pub(crate) fn prepare_profile(
     })
 }
 
-/// **A profile's program refused by its f64 pass** ([`prepare_profile`]).
+/// **A profile's or a path's program refused by its f64 pass**
+/// ([`prepare_profile`], [`prepare_path`]).
 pub(crate) struct ProfileRefused {
     /// The refusal.
     pub kind: NodeErrorKind,
@@ -2310,16 +2311,23 @@ fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded 
 pub(crate) fn prepare_path(
     resolved: &crate::ResolvedProgram<f64>,
     tol: Tol,
-) -> Result<PathPre, NodeErrorKind> {
+) -> Result<PathPre, ProfileRefused> {
     let steps = one_chain(&resolved.loops);
     let [written] = resolved.written.loops() else {
         unreachable!("a path's one chain lowers to one kernel loop")
     };
     let (replayed, recording) = geom_core::k_stats::detached(|| {
-        read_path(steps, tol).map_err(|short| NodeErrorKind::ProfileReplay {
-            loop_: 0,
-            member: Box::default(),
-            error: short.refused,
+        read_path(steps, tol).map_err(|short| ProfileRefused {
+            kind: NodeErrorKind::ProfileReplay {
+                loop_: 0,
+                member: Box::default(),
+                error: short.refused,
+            },
+            stop: Some(0),
+            loops: vec![super::WrittenLoop::Cut {
+                drawn: short.prefix,
+                anchor: profile::path::prefix::loop_anchor(steps),
+            }],
         })
     });
     let decided = unpinned(recording.recorded());

@@ -1299,6 +1299,19 @@ fn outline_reach_points(
             return Ok(vec![map.transform_point(drawing.plane.frame().origin())]);
         }
         OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => mark.arcs.clone(),
+        OutlineDrawing::Path => {
+            let Some(pncad::document::ValuePayload::Path(chain)) =
+                eval.value(drawing.node).map(|value| &value.payload)
+            else {
+                return Err(BoxRefusal::OutlineUnread);
+            };
+            (chain.legs())
+                .filter_map(|leg| match leg.segment {
+                    pncad::profile::ConstructedSegment::Arc { arc, .. } => Some(arc),
+                    pncad::profile::ConstructedSegment::Line { .. } => None,
+                })
+                .collect()
+        }
         OutlineDrawing::Profile => {
             let Some(pncad::document::ValuePayload::Profile(profile)) =
                 eval.value(drawing.node).map(|value| &value.payload)
@@ -1316,7 +1329,7 @@ fn outline_reach_points(
     };
     let lit = match &drawing.kind {
         OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => mark.points().collect(),
-        OutlineDrawing::Profile | OutlineDrawing::Datum => Vec::new(),
+        OutlineDrawing::Profile | OutlineDrawing::Path | OutlineDrawing::Datum => Vec::new(),
     };
     let mut points: Vec<Point3<f64>> = (drawing.loops.iter())
         .flat_map(|lp| lp.drawn_on(&drawing.plane))
@@ -2284,7 +2297,7 @@ impl DisplayState {
             let key = saved.key.frame_key();
             let is_profile = |node: RecipeNodeId| {
                 doc.node(node).is_none_or(|built| {
-                    crate::world::outline_kind(built) == Some(crate::world::OutlineKind::Profile)
+                    crate::world::outline_kind(built) == Some(crate::world::OutlineKind::Steps)
                 })
             };
             let held = match &saved.key {

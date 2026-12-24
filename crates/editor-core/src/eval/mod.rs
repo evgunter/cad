@@ -690,9 +690,9 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         self.nodes.get(&id)
     }
 
-    /// **What the failed profile `id` wrote** ([`WrittenLoops`]), kept
-    /// beside its refusal so a surface draws it in the profile's place
-    /// rather than replaying the program itself. `Some` for a profile
+    /// **What the failed profile or path `id` wrote** ([`WrittenLoops`]),
+    /// kept beside its refusal so a surface draws it in the node's place
+    /// rather than replaying the program itself. `Some` for one
     /// refused by resolving its program at the nominal, or by its
     /// replay or validation, on the `f64` lane that is the first pass
     /// ([`ProfileLane::is_first_pass`]); `None` for everything else,
@@ -2232,7 +2232,8 @@ pub struct NodeError {
     pub keys: Option<(ContentKey, NamingKey)>,
 }
 
-/// **What a failed profile wrote, as far as it got**: each kernel loop
+/// **What a failed profile, or a failed path, wrote, as far as it got**
+/// (a path's one chain is its one loop): each kernel loop
 /// replayed at the nominal, on the plane the profile is drawn on, and
 /// the places its refusal names on them ([`Evaluation::written`]).
 #[derive(Debug, Clone)]
@@ -7735,6 +7736,26 @@ where
     };
     let reads = wire::seen_reads(id, node, doc, &stands, &beneath, &slot_values, env);
 
+    // A program that does not resolve, each of its loops read on its own.
+    // Made aside, as the replays of them are: a trace step's pen walk
+    // decides, and the refusal decided none of these.
+    let unresolved = |program: &crate::ProfileProgram,
+                      traces: Option<&crate::trace::Traces<'_, f64>>,
+                      kind: &NodeErrorKind| {
+        let (loops, _aside) = geom_core::k_stats::detached(|| {
+            program.resolve_each_loop_with(op_env.lane.nominal, traces, doc)
+        });
+        wire::ProfileRefused::unresolved(kind.clone(), loops, tol)
+    };
+    // What a refused path wrote, drawn in its place: it stands on no
+    // frame.
+    let path_written = |refused: wire::ProfileRefused| {
+        T::is_first_pass(op_env.lane.params, op_env.lane.nominal)
+            .then(|| refused.written(None, tol, T::motion_f64).1)
+            .flatten()
+            .map(Arc::new)
+    };
+
     // What the op reads beyond its inputs and slots, by the node's
     // kind ([`wire::OpInput`]), built here because each part of it
     // feeds the content key or decides ahead of it.
@@ -7804,18 +7825,8 @@ where
                         // drawn in its place.
                         let written = first_pass
                             .then(|| {
-                                // Made aside, as the replays of them are: a
-                                // trace step's pen walk decides, and the
-                                // refusal decided none of these.
-                                let (loops, _aside) = geom_core::k_stats::detached(|| {
-                                    program.resolve_each_loop_with(
-                                        op_env.lane.nominal,
-                                        nominal_traces.as_ref(),
-                                        doc,
-                                    )
-                                });
                                 let on = drawn.as_ref().map(|d| d.on.clone());
-                                wire::ProfileRefused::unresolved(kind.clone(), loops, tol)
+                                unresolved(program, nominal_traces.as_ref(), &kind)
                                     .written(on, tol, T::motion_f64)
                                     .1
                             })
@@ -7884,11 +7895,17 @@ where
             let resolved =
                 match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc) {
                     Ok(r) => r,
-                    Err(fault) => return fail(bracket, resolve_refusal(fault)),
+                    Err(fault) => {
+                        let kind = resolve_refusal(fault);
+                        let refused = unresolved(program, nominal_traces.as_ref(), &kind);
+                        return failed(bracket, kind, path_written(refused));
+                    }
                 };
             let pre = match wire::prepare_path(&resolved, tol) {
                 Ok(pre) => pre,
-                Err(kind) => return fail(bracket, kind),
+                Err(refused) => {
+                    return failed(bracket, refused.kind.clone(), path_written(refused));
+                }
             };
             let form = match op_env.lane.path_pass_one(&pre) {
                 Some(first) => wire::PathForm::FirstPass(first.clone()),

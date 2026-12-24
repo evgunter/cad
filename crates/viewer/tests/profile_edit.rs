@@ -642,7 +642,7 @@ fn a_driven_argument_loads_as_its_expression() {
     assert!(driven(&back), "written back, still driven");
     assert!(matches!(
         sketch::held_loops(session.committed_doc(), RecipeNodeId::new(0, 0)),
-        Err(HeldRefusal::NotAProfile { .. })
+        Err(HeldRefusal::NoSteps { .. })
     ));
 }
 

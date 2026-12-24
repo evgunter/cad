@@ -3361,6 +3361,10 @@ type Replaying<T> = Result<ConstructedLoop<T>, ReplayError<T>>;
 /// What a recording replay answers: the loop and its structure record.
 type Recorded<T> = Result<(ConstructedLoop<T>, ReplayStructure), ReplayError<T>>;
 
+/// What an open recording replay answers: the path and its structure
+/// record.
+type OpenRecorded<T> = Result<(PlanarChain<T>, ReplayStructure), ReplayError<T>>;
+
 /// **[`replay`], drawing its construction**: the replay's own result,
 /// and each fillet step's construction as far as the replay reached it
 /// ([`FilletConstruction`]) — a refused step's included, carrying what
@@ -3542,11 +3546,21 @@ pub fn replay_open<T: ArcCarrierScalar>(
 /// # Errors
 ///
 /// [`ReplayError`], as [`replay_open`].
-pub fn replay_open_recording<T: ArcCarrierScalar>(
+pub fn replay_open_recording<T: ArcCarrierScalar>(steps: &[Step<T>], tol: Tol) -> OpenRecorded<T> {
+    drive::<T, OpenPath<T>>(steps, tol, Guide::recording()).map(|open| (open.chain, open.structure))
+}
+
+/// **[`replay_open_recording`], drawing its construction**, as
+/// [`replay_drawn_recording`] does for a loop: each fillet step's
+/// construction as far as the replay reached it.
+pub fn replay_open_drawn_recording<T: ArcCarrierScalar>(
     steps: &[Step<T>],
     tol: Tol,
-) -> Result<(PlanarChain<T>, ReplayStructure), ReplayError<T>> {
-    drive::<T, OpenPath<T>>(steps, tol, Guide::recording()).map(|open| (open.chain, open.structure))
+) -> (OpenRecorded<T>, Vec<FilletConstruction<T>>) {
+    let drawing = Drawing::default();
+    let replayed = drive::<T, OpenPath<T>>(steps, tol, Guide::drawing(drawing.clone()))
+        .map(|open| (open.chain, open.structure));
+    (replayed, drawing.take())
 }
 
 /// [`replay_open`] consuming `structure`'s decisions instead of

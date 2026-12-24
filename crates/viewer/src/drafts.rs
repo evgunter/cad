@@ -394,6 +394,8 @@ impl<T> ProfileDoors<T> {
 /// drawn on the profile's own plane ([`sketch::profile_plane`]).
 #[derive(Clone, Debug)]
 pub(crate) struct DoorLoops {
+    /// What they are read as.
+    pub(crate) read: sketch::ReadAs,
     /// The loops, in description order.
     pub(crate) loops: Vec<Vec<Step<f64>>>,
 }
@@ -402,11 +404,12 @@ impl DoorLoops {
     /// Whether `other` previews the same thing — loops that lower
     /// alike ([`sketch::authors_same_loops`]).
     pub(crate) fn previews_as(&self, other: &Self) -> bool {
-        sketch::authors_same_loops(&self.loops, &other.loops)
+        self.read == other.read && sketch::authors_same_loops(&self.loops, &other.loops)
     }
 }
 
-/// **A committed profile's program, held as it is written** — one
+/// **A committed profile's or path's program, held as it is written**
+/// ([`sketch::steps_of`]) — one
 /// [`HeldStep`] per authored step, per loop: each argument the formula
 /// it was written as, a literal or the expression that drives it. The
 /// profile editor's step list edits it through the kernel's [`Step`]
@@ -422,8 +425,10 @@ impl DoorLoops {
 /// follows it through the reshaping or is reported stranded.
 #[derive(Debug)]
 pub(crate) struct ProfileEdit {
-    /// The profile node.
+    /// The profile or path node.
     pub(crate) node: RecipeNodeId,
+    /// What its steps are read as: a profile's loops, or a path.
+    pub(crate) read: sketch::ReadAs,
     /// The committed program the loops were loaded from, as written
     /// ([`sketch::written_program`]).
     base: ProfileProgram<Formula>,
@@ -504,10 +509,15 @@ type Offer = crate::offer::Offer<core::convert::Infallible, Change, ProfileProgr
 impl ProfileEdit {
     /// The draft of `program`, every step held as written
     /// ([`sketch::held_rows`]) and loaded as itself.
-    fn load(node: RecipeNodeId, program: ProfileProgram<Formula>, said: String) -> Self {
+    fn load(
+        (node, read): (RecipeNodeId, sketch::ReadAs),
+        program: ProfileProgram<Formula>,
+        said: String,
+    ) -> Self {
         let loops = sketch::held_rows(&program);
         Self {
             node,
+            read,
             rows: loops
                 .iter()
                 .map(|steps| match steps.len() {
@@ -607,7 +617,7 @@ impl ProfileEdit {
         if written != now {
             return None;
         }
-        let mut loaded = Self::load(self.node, now.clone(), self.said.clone());
+        let mut loaded = Self::load((self.node, self.read), now.clone(), self.said.clone());
         let fits = loaded.loops.len() == self.rows.len()
             && loaded.loops.iter().zip(&self.rows).all(|(steps, rows)| {
                 rows.iter().filter(|row| **row == Row::Step).count() == steps.len()
@@ -1162,7 +1172,7 @@ impl ProfileEdit {
     /// Put the loops back to the program they were loaded from: a change
     /// the document refused is not held.
     fn revert(&mut self) {
-        *self = Self::load(self.node, self.base.clone(), self.said.clone());
+        *self = Self::load((self.node, self.read), self.base.clone(), self.said.clone());
     }
 
     /// **Whether letting go of the draft loses a change**: one not yet
@@ -1313,8 +1323,8 @@ impl ProfileEdit {
 
 /// The step of the profile `node` that `slot` is an argument of.
 fn step_of(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> Option<StepId> {
-    let (Some(Node::Profile(program)), SlotId::Profile { loop_, step, .. }) =
-        (doc.node(node), slot)
+    let (Some((_, program)), SlotId::Profile { loop_, step, .. }) =
+        (sketch::steps_of(doc, node), slot)
     else {
         return None;
     };
@@ -1331,7 +1341,8 @@ fn slot_of_step(
     step: StepId,
     slot: SlotId,
 ) -> Option<SlotId> {
-    let (Some(Node::Profile(program)), SlotId::Profile { arg, .. }) = (doc.node(node), slot) else {
+    let (Some((_, program)), SlotId::Profile { arg, .. }) = (sketch::steps_of(doc, node), slot)
+    else {
         return None;
     };
     let at = (program.ids.iter().enumerate())
@@ -2018,10 +2029,7 @@ impl Drafts {
         doc: &Doc<ProfileProgram>,
         node: RecipeNodeId,
     ) -> Result<&mut ProfileEdit, HeldRefusal> {
-        let current = match doc.node(node) {
-            Some(Node::Profile(program)) => Some(sketch::written_program(doc, program)),
-            _ => None,
-        };
+        let current = sketch::written_steps_of(doc, node);
         let held = self.profile_edit.as_mut().filter(|held| held.node == node);
         match (held, current) {
             // A draft whose op landed is reloaded over what it wrote,
@@ -2069,8 +2077,12 @@ impl Drafts {
                         };
                         let was = self.let_go(why);
                         let base = sketch::held_written(doc, node)?;
+                        let read = sketch::steps_of(doc, node).map_or_else(
+                            || unreachable!("`held_written` answered, so the node has steps"),
+                            |(read, _)| read,
+                        );
                         let mut loaded =
-                            ProfileEdit::load(node, base, crate::nodes::name_of(doc, node));
+                            ProfileEdit::load((node, read), base, crate::nodes::name_of(doc, node));
                         if let Some(was) = was.filter(|was| was.node == node) {
                             loaded.take_blanks(&was);
                         }
@@ -2116,7 +2128,7 @@ impl Drafts {
         if self
             .profile_edit
             .as_ref()
-            .is_some_and(|held| !matches!(doc.node(held.node), Some(Node::Profile(_))))
+            .is_some_and(|held| sketch::steps_of(doc, held.node).is_none())
         {
             self.let_go(DropWhy::NodeGone);
         }
@@ -2133,10 +2145,12 @@ impl Drafts {
     /// reads them (`None` while none is open, or while one of its steps
     /// has no such view: [`ProfileEdit::shapes`]).
     pub(crate) fn door_loops(&self, landed: &Doc<ProfileProgram>, tol: Tol) -> Option<DoorLoops> {
-        self.profile_edit
-            .as_ref()
-            .and_then(|edit| edit.shapes(landed, tol))
-            .map(|loops| DoorLoops { loops })
+        self.profile_edit.as_ref().and_then(|edit| {
+            Some(DoorLoops {
+                read: edit.read,
+                loops: edit.shapes(landed, tol)?,
+            })
+        })
     }
 
     /// **The committed profile the edit door is drawing in place of
@@ -2161,12 +2175,11 @@ impl Drafts {
         committed: &Doc<ProfileProgram>,
         landed: Option<&Doc<ProfileProgram>>,
     ) -> Option<RecipeNodeId> {
-        let written = |doc: &Doc<ProfileProgram>, node| match doc.node(node) {
-            Some(Node::Profile(program)) => Some(sketch::written_program(doc, program)),
-            _ => None,
+        let drawn = |node| {
+            landed.is_some_and(|landed| {
+                sketch::written_steps_of(landed, node) == sketch::written_steps_of(committed, node)
+            })
         };
-        let drawn =
-            |node| landed.is_some_and(|landed| written(landed, node) == written(committed, node));
         self.profile_edit
             .as_ref()
             .filter(|edit| {
@@ -2351,6 +2364,7 @@ impl Drafts {
             ToolKind::Part => "Part",
             ToolKind::Assertion => "Assertion",
             ToolKind::Loft => "Loft",
+            ToolKind::Sweep => "Sweep",
             ToolKind::Shell => "Shell",
             ToolKind::ProfileOnFace => PROFILE_NOUN,
         })
@@ -2393,10 +2407,7 @@ impl Drafts {
         else {
             unreachable!("matched as landing just above")
         };
-        let written = landed.and_then(|doc| match doc.node(edit.node) {
-            Some(Node::Profile(program)) => Some(sketch::written_program(doc, program)),
-            _ => None,
-        });
+        let written = landed.and_then(|doc| sketch::written_steps_of(doc, edit.node));
         match written {
             Some(program) => {
                 edit.offer = Offer::Landed {
@@ -2749,13 +2760,10 @@ impl Drafts {
             // The loop is in the document with the editor closed.
             CountOf::Pieces { profile, loop_ } => match edit.filter(|edit| edit.node == *profile) {
                 Some(edit) => edit.splits(*loop_),
-                None => match doc.node(*profile) {
-                    Some(Node::Profile(program)) => {
-                        let mut loops = program.ids.iter().filter_map(|steps| steps.first());
-                        loops.any(|first| Ok(*first) == *loop_)
-                    }
-                    _ => false,
-                },
+                None => sketch::steps_of(doc, *profile).is_some_and(|(_, program)| {
+                    let mut loops = program.ids.iter().filter_map(|steps| steps.first());
+                    loops.any(|first| Ok(*first) == *loop_)
+                }),
             },
             CountOf::Instance(pattern) => {
                 tools.part().is_some_and(|tool| tool.pattern() == *pattern)
@@ -3511,7 +3519,7 @@ mod tests {
                 read: Err(crate::session::SketchTraceFault::Unevaluated),
             }),
             profile_edit: Some(ProfileEdit::load(
-                node,
+                (node, sketch::ReadAs::Loops),
                 ProfileProgram {
                     loops: Vec::new(),
                     ids: Vec::new(),

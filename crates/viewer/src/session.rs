@@ -3461,6 +3461,7 @@ impl DocSession {
                 ids,
             } => self.edit_profile(node, &base, loops, ids),
             op @ (SessionOp::AddProfile { .. }
+            | SessionOp::AddPath { .. }
             | SessionOp::AddDatum { .. }
             | SessionOp::DrawOnFace { .. }
             | SessionOp::DrawOnDatum { .. }
@@ -3469,6 +3470,7 @@ impl DocSession {
             | SessionOp::AddTube { .. }
             | SessionOp::AddHollowTube { .. }
             | SessionOp::AddLoft { .. }
+            | SessionOp::AddSweep { .. }
             | SessionOp::AddBoolean { .. }
             | SessionOp::AddSplit { .. }
             | SessionOp::AddMirror { .. }
@@ -3550,6 +3552,7 @@ impl DocSession {
     fn creation_door(&self, op: SessionOp) -> Result<Creating, Refusal> {
         match op {
             SessionOp::AddProfile { loops } => self.add_profile(loops),
+            SessionOp::AddPath { chain } => Ok(add_path(chain)),
             SessionOp::AddDatum { space, seat } => Ok(self.add_datum(space, seat.as_deref())),
             SessionOp::DrawOnFace {
                 face,
@@ -3579,6 +3582,11 @@ impl DocSession {
                 then,
                 v_degree,
             } => self.add_loft(first, then, v_degree),
+            SessionOp::AddSweep {
+                profile,
+                path,
+                heading,
+            } => self.add_sweep(profile, path, heading),
             SessionOp::AddBoolean { spec, relates } => self.add_boolean(spec, &relates),
             SessionOp::AddSplit { target, plane } => self.add_split(target, &plane),
             SessionOp::AddMirror { body, plane } => self.add_mirror(body, &plane),
@@ -5342,6 +5350,24 @@ impl DocSession {
                 })
                 .collect(),
             v_degree,
+        };
+        Ok(creating(move |run| run.insert(node)))
+    }
+
+    /// Insert one sweep of an existing profile along an existing path
+    /// ([`SessionOp::AddSweep`]).
+    fn add_sweep(
+        &self,
+        profile: RecipeNodeId,
+        path: RecipeNodeId,
+        heading: Formula,
+    ) -> Result<Creating, Refusal> {
+        self.require_kind(profile, NodeKindWanted::Profile)?;
+        self.require_kind(path, NodeKindWanted::Path)?;
+        let node = Node::Sweep {
+            profile: profile.into(),
+            path: path.into(),
+            heading,
         };
         Ok(creating(move |run| run.insert(node)))
     }
@@ -7980,9 +8006,13 @@ fn set_program_of(
     loops: Vec<LoopProgram<Formula>>,
     ids: Vec<Vec<Option<StepId>>>,
 ) -> Result<Option<DocEdit<ProfileProgram>>, Refusal> {
-    require_kind(doc, node, NodeKindWanted::Profile)?;
-    let Some(Node::Profile(current)) = doc.node(node) else {
-        unreachable!("`require_kind` admitted node {} as a profile", node)
+    // A path is written in the same steps, and by the same door.
+    let Some((_, current)) = sketch::steps_of(doc, node) else {
+        return Err(Refusal::WrongNodeKind {
+            node: doc.spoken(node),
+            wanted: NodeKindWanted::Profile,
+            each: None,
+        });
     };
     // The editor's program is an edit OF the program it loaded;
     // over any other program it would be a guess about what the
@@ -8198,6 +8228,19 @@ fn creating(
 /// A datum at `space`'s origin, every value zero.
 fn datum_in(space: VarId) -> pncad::document::AuthoredNode {
     Node::datum(Operand::Var(space), pncad::document::stand().bundle())
+}
+
+/// Insert one path ([`SessionOp::AddPath`]): it reads no node, so there
+/// is no kind to refuse here, and its program is the insert door's to
+/// judge.
+fn add_path(chain: LoopProgram<Formula>) -> Creating {
+    creating(move |run| {
+        run.insert(Node::Path(ProfileProgram {
+            loops: vec![chain],
+            ids: Vec::new(),
+            on: None,
+        }))
+    })
 }
 
 /// Insert one solid tube ([`SessionOp::AddTube`]): it reads no node, so

@@ -353,6 +353,8 @@ mod story_authoring;
 mod story_parametric;
 #[path = "subtract_tool_seat.rs"]
 mod subtract_tool_seat;
+#[path = "sweep_authoring.rs"]
+mod sweep_authoring;
 #[path = "takeovers.rs"]
 mod takeovers;
 #[path = "theme.rs"]

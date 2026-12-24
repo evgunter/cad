@@ -3835,7 +3835,7 @@ impl eframe::App for ViewerApp {
                     .as_ref()
                     .and_then(|edit| self.edited_plane(edit.node, &display)),
             )
-            .map(|(held, plane)| sketch::drawn(plane, &held.loops, tol, delta))
+            .map(|(held, plane)| sketch::drawn((plane, held.read), &held.loops, tol, delta))
             .map_or((None, None), |(preview, built)| {
                 (Some(preview), Some(built))
             });
@@ -6698,7 +6698,7 @@ mod properties_pane_tests {
         };
         use crate::tools::ToolKind;
         Host::Section(match kind {
-            ToolKind::Loft | ToolKind::ProfileOnFace => ADD_FEATURE,
+            ToolKind::Loft | ToolKind::Sweep | ToolKind::ProfileOnFace => ADD_FEATURE,
             ToolKind::Place => ASSEMBLE_PARTS,
             ToolKind::Boolean
             | ToolKind::Split
@@ -31982,6 +31982,7 @@ mod properties_pane_tests {
                     ToolKind::Blend => "no edges to blend picked yet",
                     ToolKind::Assertion => "no first seat picked yet",
                     ToolKind::Loft => "no loft section picked yet",
+                    ToolKind::Sweep => "no profile picked yet",
                     ToolKind::Shell => "no shelled body picked yet",
                     // The placement editor has no commit: it lands each
                     // change as it is made. A re-pick is opened on a slot

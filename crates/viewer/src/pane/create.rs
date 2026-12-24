@@ -1290,6 +1290,14 @@ pub(crate) const EXTRUDE: &str = "Extrude";
 /// The button that inserts an empty profile.
 pub(crate) const NEW_PROFILE: &str = "New profile";
 
+/// The button that inserts a path, which the profile editor then fills
+/// ([`ViewerBehavior::new_path_ui`]).
+pub(crate) const NEW_PATH: &str = "New path";
+
+/// What [`NEW_PATH`] says on hover: what a path is for.
+const NEW_PATH_HOVER: &str =
+    "a chain of straight and curved legs, open at its end, that a sweep carries a profile along";
+
 crate::vocab::vocabulary! {
     /// **The buttons that insert a datum** (D10 `[placement.datums]`),
     /// in the row's order, each the kind of the placement editor's first
@@ -1489,6 +1497,11 @@ const LOFT_PICKS: &str = "pick two or more profiles, in the recipe graph or by t
      order the skin runs through them: each later one stands a step further up the first one's z. \
      Only the first may be drawn on a face; the later ones are free profiles";
 
+/// What the sweep panel says of its picks.
+const SWEEP_PICKS: &str = "pick a profile, and the path that carries it, by their outlines or in \
+     the recipe graph, in either order. The path starts at the profile's own origin, square to it, \
+     wherever the path is drawn";
+
 /// What the shell panel says of its picks.
 const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on one body: a picked \
      face picked again closes, and picked once more opens last. Or pick the body alone in the recipe \
@@ -1503,6 +1516,7 @@ const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pi
 /// `creation_nouns` (below) holds the profile's, the extrude's, the
 /// revolve's, the datum's and the part chooser's to the node their op
 /// mints.
+const PATH_NOUN: &str = "Path";
 const EXTRUDE_NOUN: &str = "Extrude";
 const REVOLVE_NOUN: &str = "Revolve";
 const DATUM_NOUN: &str = "Datum";
@@ -1780,12 +1794,14 @@ impl ViewerBehavior<'_> {
             crate::widgets::menu(ui, ADD_FEATURE, |ui| {
                 self.new_profile_ui(ui);
                 self.tool_door(ui, ToolKind::ProfileOnFace);
+                self.new_path_ui(ui);
                 self.sweep_buttons(ui);
                 ui.separator();
                 self.new_datum_ui(ui);
                 self.new_tube_ui(ui);
                 ui.separator();
                 self.tool_door(ui, ToolKind::Loft);
+                self.tool_door(ui, ToolKind::Sweep);
             });
             // Everything above makes a body out of nothing; everything
             // here takes bodies that exist and makes another one.
@@ -1831,6 +1847,7 @@ impl ViewerBehavior<'_> {
             ToolKind::Mirror => self.mirror_tool_ui(ui),
             ToolKind::Assertion => self.assertion_tool_ui(ui),
             ToolKind::Loft => self.loft_tool_ui(ui),
+            ToolKind::Sweep => self.sweep_tool_ui(ui),
             ToolKind::Shell => self.shell_tool_ui(ui),
             ToolKind::Repick => self.repick_tool_ui(ui),
             ToolKind::ProfileOnFace => self.profile_on_face_ui(ui),
@@ -2894,6 +2911,29 @@ impl ViewerBehavior<'_> {
         }
     }
 
+    /// **New path**: one button, which inserts a path whose chain only
+    /// starts ([`SessionOp::AddPath`]). It is selected, so the profile
+    /// editor opens on it ([`Self::edit_profile_ui`]) and each leg is a
+    /// step added there.
+    ///
+    /// It starts at the origin, facing nowhere yet: where a path starts
+    /// and which way are of no account to what reads it
+    /// ([`SessionOp::AddSweep`]), so the start is the one step nobody has
+    /// to choose.
+    pub(crate) fn new_path_ui(&mut self, ui: &mut egui::Ui) {
+        if !ui.button(NEW_PATH).on_hover_text(NEW_PATH_HOVER).clicked() {
+            return;
+        }
+        let start = pncad::profile::Step::At(pncad::geom_core::Point2::origin());
+        match crate::sketch::path_program(&[start], *self.notation, &|_, _| None) {
+            Ok(chain) => self.push_labelled(PATH_NOUN, SessionOp::AddPath { chain }),
+            Err(fault) => {
+                self.notices
+                    .push(frame::tool_news(&FormKind::EditProfile.refuses(&fault)));
+            }
+        }
+    }
+
     /// **New plane, New axis, New frame**: three buttons, each inserting
     /// a datum ([`SessionOp::AddDatum`]), and opening the placement
     /// editor on it with one mate row of its kind (create, then edit; the
@@ -3313,11 +3353,10 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The sweeps of the selected profile**: an extrude button and a
-    /// revolve button, drawn while the selection is a profile, by the
-    /// test the door itself refuses with ([`admits`] for
-    /// [`NodeKindWanted::Profile`], over the committed document as
-    /// `DocSession::require_kind` reads it), beside the selection and
-    /// outside the collapsed creation sections ([`Self::create_bar_ui`]).
+    /// revolve button, drawn while the selection is a profile, and the
+    /// door of the sweep tool, which opens holding the profile or the path
+    /// that is selected ([`crate::sketch::steps_of`], over the committed
+    /// document), beside the selection and outside the collapsed creation sections ([`Self::create_bar_ui`]).
     ///
     /// Each button inserts its node at default values, labelled `Kind N`
     /// ([`nodes::proposed_label`]), as one undo step, and the node is
@@ -3328,17 +3367,18 @@ impl ViewerBehavior<'_> {
     /// until that evaluation lands, or where it holds no extent, the
     /// button is disabled and says why.
     pub(crate) fn sweep_ui(&mut self, ui: &mut egui::Ui) {
-        let selected_profile = self
-            .session
-            .selection()
-            .node(self.session.doc())
-            .is_some_and(|node| {
-                admits(self.session.committed_doc(), node, NodeKindWanted::Profile)
-            });
-        if !selected_profile {
-            return;
+        let doc = self.session.committed_doc();
+        let selected = self.session.selection().node(self.session.doc());
+        match selected.and_then(|node| crate::sketch::steps_of(doc, node)) {
+            Some((crate::sketch::ReadAs::Loops, _)) => {
+                crate::widgets::row(ui, |ui| {
+                    self.sweep_buttons(ui);
+                    self.tool_door(ui, ToolKind::Sweep);
+                });
+            }
+            Some((crate::sketch::ReadAs::Path, _)) => self.tool_door(ui, ToolKind::Sweep),
+            None => {}
         }
-        crate::widgets::row(ui, |ui| self.sweep_buttons(ui));
     }
 
     /// **Whether Extrude and Revolve take the selection**: the selected
@@ -3744,6 +3784,35 @@ impl ViewerBehavior<'_> {
         if self.tool_commit_row(ui, ToolKind::Loft, held, work) {
             self.tools.clear_picks();
         }
+    }
+
+    /// **The sweep tool's panel**: the profile and the path held
+    /// ([`crate::combine::SweepTool`]), and the one committed edit,
+    /// withheld while either seat is open. The sweep is inserted at a
+    /// heading of zero, the path's left along the profile's x, and the
+    /// heading is then its Properties slot row, which takes the keyboard.
+    pub(crate) fn sweep_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.sweep().cloned() else {
+            return;
+        };
+        let work = self
+            .notation
+            .angle_literal(0.0)
+            .map_err(CommitFault::from)
+            .and_then(|heading| self.judged(tool.op(heading)));
+        crate::widgets::message(ui, ToolKind::Sweep.says(&SWEEP_PICKS));
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &crate::seats::seat_line(
+                tool.seats(),
+                frame::landed_speaker(self.session.landed_pair()),
+            ),
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
+        self.tool_commit_row(ui, ToolKind::Sweep, None, work);
     }
 
     /// **The shell tool's panel**: the body held and the faces it opens
