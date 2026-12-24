@@ -464,7 +464,8 @@ mod rows {
             max_degree: 128,
         };
         let one = S::one;
-        let bends: [(&str, fn(S) -> S); 5] = [
+        type Bend = (&'static str, fn(S) -> S);
+        let bends: [Bend; 5] = [
             ("none", |_| S::zero()),
             ("one", |_| S::one()),
             ("a slight one", |_| S::from_f64(1e-20)),
