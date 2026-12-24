@@ -426,7 +426,9 @@ impl MarchTol {
 }
 
 /// Fixed Newton-refinement cap per step (D9 — never data-dependent).
-pub const SSI_NEWTON_ITERS: usize = 8;
+pub static SSI_NEWTON_ITERS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/march::SSI_NEWTON_ITERS", (8) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn SSI_NEWTON_ITERS() -> usize { SSI_NEWTON_ITERS_CAP.get() as usize }
 
 /// Newton's early-exit residual, as a fraction of ε: refinement stops
 /// once the state satisfies both surfaces two orders inside tolerance,
@@ -1347,7 +1349,7 @@ impl<E> NodeExit<'_, E> {
         let centre = node.point.to_array();
         let floor = NODE_SETTLE_FLOOR_R3 * ctx.tol.meters();
         let mut prev = x;
-        for _ in 0..super::ends::NODE_SETTLES {
+        for _ in 0..super::ends::NODE_SETTLES() {
             let d = distance_meters(sys, &prev, &centre);
             if d.partial_cmp(&floor) != Some(core::cmp::Ordering::Greater) {
                 break;
@@ -1946,7 +1948,7 @@ where
     S: LocalSystem<M, N>,
 {
     let tol = step_tol.settling();
-    for _ in 0..SSI_NEWTON_ITERS {
+    for _ in SSI_NEWTON_ITERS_CAP.along(0..SSI_NEWTON_ITERS()) {
         let f = sys.residual(&x);
         let mut worst = 0.0f64;
         for v in f.iter() {

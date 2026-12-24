@@ -65,7 +65,7 @@ fn a_tees_walls_are_parted_at_its_nodes() {
     );
     let band = Band::linear(tol).unwrap();
     let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 65_536,
     };
     let walls: Vec<_> = tee

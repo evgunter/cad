@@ -390,7 +390,7 @@ fn sphere_run(
     met(rotational_cut_face_rounds::<f64>(
         &sphere_face(ball, outward, loops, about, name)?,
         band,
-        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
         &mut to_target(1e-9),
     ))
 }
@@ -453,7 +453,7 @@ fn standing_off_holds(
                 rotational_cut_face_rounds::<f64>(
                     &face,
                     band,
-                    RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+                    RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
                     &mut to_target(1e-9),
                 )
             })
@@ -920,7 +920,7 @@ fn holds_or_refuses(
             rotational_cut_face_rounds::<f64>(
                 &f,
                 band,
-                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
                 &mut to_target(1e-9),
             )
         });

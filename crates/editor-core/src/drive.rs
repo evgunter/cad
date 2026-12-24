@@ -145,7 +145,9 @@ use crate::witness::WitnessBifurcation;
 /// about seven decimal digits, well past where any tolerance study's
 /// input is meaningful, and short of the `f64` grid where bisection
 /// stops being able to split at all.
-pub const DEFAULT_MAX_DEPTH: u32 = 24;
+pub static DEFAULT_MAX_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("editor-core/drive::DEFAULT_MAX_DEPTH", (24) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn DEFAULT_MAX_DEPTH() -> u32 { DEFAULT_MAX_DEPTH_CAP.get() as u32 }
 
 /// The whole-drive leaf budget: how many leaves one drive may produce
 /// before the rest of the frontier refuses [`RefusalReason::Budget`].
@@ -160,7 +162,9 @@ pub const DEFAULT_MAX_DEPTH: u32 = 24;
 /// of frontier — which bounds a drive's cost at the same order as its
 /// per-axis depth bound and keeps the verdict a thing a report can
 /// hold.
-pub const DEFAULT_MAX_LEAVES: usize = 65_536;
+pub static DEFAULT_MAX_LEAVES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("editor-core/drive::DEFAULT_MAX_LEAVES", (65_536) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn DEFAULT_MAX_LEAVES() -> usize { DEFAULT_MAX_LEAVES_CAP.get() as usize }
 
 /// How one drive is run: the two budgets, and the schedule.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -352,10 +356,14 @@ pub struct SymbolicDials {
 }
 
 /// The shipped term budget ([`SymbolicDials`]).
-pub const DEFAULT_SYM_MAX_TERMS: usize = 4096;
+pub static DEFAULT_SYM_MAX_TERMS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("editor-core/drive::DEFAULT_SYM_MAX_TERMS", (4096) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn DEFAULT_SYM_MAX_TERMS() -> usize { DEFAULT_SYM_MAX_TERMS_CAP.get() as usize }
 
 /// The shipped degree budget ([`SymbolicDials`]).
-pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
+pub static DEFAULT_SYM_MAX_DEGREE_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("editor-core/drive::DEFAULT_SYM_MAX_DEGREE", (128) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn DEFAULT_SYM_MAX_DEGREE() -> u32 { DEFAULT_SYM_MAX_DEGREE_CAP.get() as u32 }
 
 /// **The shipped RETRY LADDER** ([`SymbolicDials::retry`]):
 /// [`geom_core::SymRetry::kept_atom`] — two kept-atom attempts, rule G
@@ -474,8 +482,8 @@ impl SymbolicDials {
 impl Default for SymbolicDials {
     fn default() -> Self {
         Self {
-            max_terms: DEFAULT_SYM_MAX_TERMS,
-            max_degree: DEFAULT_SYM_MAX_DEGREE,
+            max_terms: DEFAULT_SYM_MAX_TERMS(),
+            max_degree: DEFAULT_SYM_MAX_DEGREE(),
             // The shipped atom-algebra set ([`geom_core::SymRules::shipped`]).
             rules: geom_core::SymRules::default(),
             // The measured retry ladder ([`DEFAULT_SYM_RETRY`]).
@@ -534,8 +542,8 @@ pub enum KProbe {
 impl Default for DriveConfig {
     fn default() -> Self {
         Self {
-            max_depth: DEFAULT_MAX_DEPTH,
-            max_leaves: DEFAULT_MAX_LEAVES,
+            max_depth: DEFAULT_MAX_DEPTH(),
+            max_leaves: DEFAULT_MAX_LEAVES(),
             parallel: false,
             memo: MemoDial::Nodes,
             #[cfg(feature = "probe")]

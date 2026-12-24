@@ -112,7 +112,7 @@ fn a_pen_drawn_and_a_cornered_rectangle_certify_over_a_boxed_width() {
                 &doc,
                 &analyzed,
                 &DriveConfig {
-                    max_depth: DEFAULT_MAX_DEPTH,
+                    max_depth: DEFAULT_MAX_DEPTH(),
                     max_leaves: 32,
                     ..DriveConfig::default()
                 },

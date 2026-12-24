@@ -195,11 +195,11 @@ fn every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed
     let mut read = 0;
     for p in every_pose::<f64>("f64", tol) {
         let body = sliver(&p, false, above).expect("every f64 pose builds");
-        let got = holds(&p, &body, rest_census(&body, band(), STALL_CUTS));
+        let got = holds(&p, &body, rest_census(&body, band(), STALL_CUTS()));
         assert_eq!(got, clear, "{}", p.what);
         if p.pose == Pose::AsBuilt {
             let spline = on_a_spline(&body);
-            let got = holds(&p, &spline, rest_census(&spline, band(), STALL_CUTS));
+            let got = holds(&p, &spline, rest_census(&spline, band(), STALL_CUTS()));
             assert_eq!(got, clear, "{}, on a spline", p.what);
         }
         read += 1;
@@ -209,7 +209,7 @@ fn every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed
             continue;
         }
         let body = sliver(&p, false, above).expect("this pose builds");
-        let got = holds(&p, &body, rest_census(&body, band(), STALL_CUTS));
+        let got = holds(&p, &body, rest_census(&body, band(), STALL_CUTS()));
         assert_eq!(got, clear, "{}", p.what);
         read += 1;
     }

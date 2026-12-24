@@ -190,8 +190,8 @@ fn theorems(
     use geom_core::{SymBudget, SymRules};
     let band = Band::linear(Tol::witness()).unwrap();
     let budget = SymBudget {
-        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
     };
     let session = |decide: bool| {
         with_session_rules(budget, SymRules::shipped(), || {

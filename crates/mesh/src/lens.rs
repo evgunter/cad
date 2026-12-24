@@ -74,7 +74,9 @@ use crate::types::TessellateError;
 /// (`tests::forty_holes_in_one_lens_clear_in_four_rounds`); no body read
 /// reaches the budget, which its row reaches by passing a smaller one
 /// (`tests::the_lens_budget_refuses_typed_when_it_is_spent`).
-pub(crate) const MAX_LENS_ROUNDS: usize = 16;
+pub(crate) static MAX_LENS_ROUNDS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("mesh/lens::MAX_LENS_ROUNDS", (16) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn MAX_LENS_ROUNDS() -> usize { MAX_LENS_ROUNDS_CAP.get() as usize }
 
 /// **The faces the rule reads**: a plane, a cylinder and a cone, the
 /// surfaces `[mesh.sizing]`'s rim-chord rule names, on its measurement.

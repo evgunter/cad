@@ -641,7 +641,7 @@ pub fn mass_properties<F: crate::FinishedBody>(
 where
     F::Scalar: CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("M_mass", &(body.body(),tol,&question)) } else { None };
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("M_mass", &(&**body,tol,&question)) } else { None };
     #[allow(clippy::redundant_closure_call)]
     let __r: Result<MassMeasurement<F::Scalar>, MassPropsError> = (move || -> Result<MassMeasurement<F::Scalar>, MassPropsError> {
     measure_body(body, tol, question)
@@ -1402,7 +1402,7 @@ where
         tol,
         <T::Value as AtRestPolicy>::quad_lane(),
         FaceWalk::Mapped,
-        Budget::KERNEL,
+        Budget::KERNEL(),
     )?;
     claim_walk(&mut certificate, claim.read_by(T::without_tangent))
 }
@@ -4188,7 +4188,7 @@ mod continuation_refusal_order_tests {
             runs,
         );
         certificate
-            .ask(Budget::KERNEL)
+            .ask(Budget::KERNEL())
             .expect("the kernel's constant is a budget");
         certificate
     }
@@ -4408,7 +4408,7 @@ mod continuation_refusal_order_tests {
             Tol::witness(),
         )));
         for (stop, budget, want) in [
-            (LaneStop::Floor, Budget::KERNEL, Stop::Floor),
+            (LaneStop::Floor, Budget::KERNEL(), Stop::Floor),
             (LaneStop::Refinable, Budget::work(0), Stop::Wall),
         ] {
             let measured = certificate(&body, vec![run_of(skeletal, stop)])
@@ -5067,7 +5067,7 @@ pub fn face_flux_terms(
                 &hook,
                 tol,
                 FaceRead::Window(RoundWindow::schedule(
-                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK(),
                 )),
                 &refs,
                 Some(len),
@@ -5106,7 +5106,7 @@ pub fn mass_properties_one_point(
             &hook,
             tol,
             FaceRead::Window(RoundWindow::schedule(
-                geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                geom_brep::props::quad::KERNEL_QUESTION_WORK(),
             )),
             &refs,
             Some(len),
@@ -5177,7 +5177,7 @@ pub fn every_door(
             tol,
             lane,
             FaceWalk::Mapped,
-            Budget::KERNEL,
+            Budget::KERNEL(),
         )?;
         let _ = walk_set(&mut [&mut walked], |_| Ask::Decided(()));
         certificate = Some(walked);
@@ -5198,7 +5198,7 @@ pub fn every_door(
             tol,
             lane,
             FaceWalk::Mapped,
-            Budget::KERNEL,
+            Budget::KERNEL(),
         )?;
         let _ = walk_set(&mut [&mut walked], |_| Ask::<()>::Refine(vec![true]));
         let props = walked.props();
@@ -5272,7 +5272,7 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         tol,
         Some(lane),
         FaceWalk::Mapped,
-        Budget::KERNEL,
+        Budget::KERNEL(),
     )?;
     let ends =
         |(flux, area): (Interval, Interval)| [(flux.lo(), flux.hi()), (area.lo(), area.hi())];
@@ -5537,7 +5537,7 @@ fn face_reading_with(
         )
     };
     let run = read(RoundWindow::schedule(
-        geom_brep::props::quad::KERNEL_QUESTION_WORK,
+        geom_brep::props::quad::KERNEL_QUESTION_WORK(),
     ))?;
     let mut met_at = None;
     if run.contribution.enclosure.is_some() {
@@ -8335,7 +8335,7 @@ pub(crate) fn classify_shells_through<T: AtRestPolicy>(
             tol,
             quad,
             FaceWalk::Serial,
-            Budget::KERNEL,
+            Budget::KERNEL(),
         )
         .map_err(props)?;
         let role = shell_role_reading(body, shell_key, band, || {
@@ -8457,7 +8457,7 @@ pub(crate) fn shell_volume_role<T: AtRestPolicy>(
         tol,
         quad,
         FaceWalk::Mapped,
-        Budget::KERNEL,
+        Budget::KERNEL(),
     )
     .map_err(|source| ShellClassifyError::Props { shell, source })?;
     shell_volume_role_of(shell, &mut certificate)
@@ -8578,7 +8578,7 @@ pub(crate) fn role_walk<'b, T: AtRestPolicy>(
         tol,
         measure,
         FaceWalk::Mapped,
-        Budget::KERNEL,
+        Budget::KERNEL(),
     )?;
     let Some(role) = role_walk_set(&mut [&mut certificate], name).pop() else {
         unreachable!("a role walk over one member reads one role")
@@ -8725,7 +8725,7 @@ where
                 tol,
                 <T::Value as AtRestPolicy>::quad_lane(),
                 FaceWalk::Mapped,
-                Budget::KERNEL,
+                Budget::KERNEL(),
             )
         })
         .collect();
@@ -11721,7 +11721,7 @@ mod face_list_door_tests {
                 &hook,
                 tol,
                 FaceRead::Window(RoundWindow::schedule(
-                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK(),
                 )),
                 &refs,
                 Some(crate::test_support::pinned_len(tol)),
@@ -11976,7 +11976,7 @@ mod face_list_door_tests {
                         tol,
                         Some(QuadLane::certified()),
                         FaceWalk::Mapped,
-                        Budget::KERNEL,
+                        Budget::KERNEL(),
                     )
                     .unwrap();
                     let positive = matches!(
@@ -12340,7 +12340,7 @@ mod exact_enclosure_rows {
                 &hook,
                 tol,
                 FaceRead::Window(RoundWindow::schedule(
-                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK(),
                 )),
                 &refs,
                 Some(crate::test_support::pinned_len(tol)),
@@ -12483,7 +12483,7 @@ mod exact_enclosure_rows {
                                 &hook,
                                 tol,
                                 FaceRead::Window(RoundWindow::schedule(
-                                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                                    geom_brep::props::quad::KERNEL_QUESTION_WORK(),
                                 )),
                                 &refs,
                                 Some(crate::test_support::pinned_len(tol)),
@@ -12556,7 +12556,7 @@ mod shell_reference_rows {
                 &hook,
                 tol,
                 FaceRead::Window(RoundWindow::schedule(
-                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK(),
                 )),
                 about,
                 Some(crate::test_support::pinned_len(tol)),
@@ -12712,7 +12712,7 @@ mod shell_reference_rows {
                     &hook,
                     tol,
                     FaceRead::Window(RoundWindow::schedule(
-                        geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                        geom_brep::props::quad::KERNEL_QUESTION_WORK(),
                     )),
                     first_start(f),
                     Some(crate::test_support::pinned_len(tol)),
@@ -12840,7 +12840,7 @@ mod shell_reference_rows {
                 &hook,
                 tol,
                 FaceRead::Window(RoundWindow::schedule(
-                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK(),
                 )),
                 &refs,
                 Some(crate::test_support::pinned_len(tol)),
@@ -12945,7 +12945,7 @@ mod lifted_pass_rows {
                 &hook,
                 tol,
                 FaceRead::Window(RoundWindow::schedule(
-                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK(),
                 )),
                 &refs,
                 Some(crate::test_support::pinned_len(tol)),

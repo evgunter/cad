@@ -61,7 +61,7 @@ fn certified(doc: &ProfileDoc) -> usize {
         doc,
         &analyzed,
         &DriveConfig {
-            max_depth: DEFAULT_MAX_DEPTH,
+            max_depth: DEFAULT_MAX_DEPTH(),
             max_leaves: 32,
             ..DriveConfig::default()
         },

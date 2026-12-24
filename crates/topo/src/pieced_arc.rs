@@ -33,7 +33,9 @@ use crate::validate::decide;
 /// a crossing sits within the band of a halving point or the ray grazes
 /// the arc; the boundary reading, whose pieces stop at the band, only on
 /// a carrier whose bounds outrun `2⁶⁰` band widths.
-pub(crate) const MAX_DEPTH: u32 = 60;
+pub(crate) static MAX_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/pieced_arc::MAX_DEPTH", (60) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn MAX_DEPTH() -> u32 { MAX_DEPTH_CAP.get() as u32 }
 
 /// A walk that stopped on a piece past [`MAX_DEPTH`]: no answer.
 struct TooDeep;
@@ -169,7 +171,7 @@ pub(crate) trait PiecedArc<T: Decide> {
                 }
                 return Step::Settled;
             }
-            if Self::depth(&p) >= MAX_DEPTH {
+            if Self::depth(&p) >= MAX_DEPTH() {
                 kept.unsettled(ArcRefusal::Unsettled);
                 return Step::Settled;
             }
@@ -207,7 +209,7 @@ pub(crate) trait PiecedCrossing<T: Decide>: PiecedArc<T> {
                 count += n;
                 return Step::Settled;
             }
-            if Self::depth(&p) >= MAX_DEPTH {
+            if Self::depth(&p) >= MAX_DEPTH() {
                 return Step::Stop(TooDeep);
             }
             Step::Halve(self.halves(p))

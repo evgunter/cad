@@ -39,7 +39,9 @@ pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;
 ///
 /// **Where it sits: calibrated, not derived** (PR body). It is a backstop
 /// against a question that would not end, not a bound on a body.
-pub const KERNEL_QUESTION_WORK: usize = 64_000_000;
+pub static KERNEL_QUESTION_WORK_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/props/quad/run::KERNEL_QUESTION_WORK", (64_000_000) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn KERNEL_QUESTION_WORK() -> usize { KERNEL_QUESTION_WORK_CAP.get() as usize }
 
 /// **The floor's share**, `2⁻¹⁰`: a lane is at its floor once the part
 /// of a round's width a later round removes is at most this share of

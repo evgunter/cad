@@ -56,7 +56,7 @@ fn verdict(lo: f64, hi: f64) -> Embedding {
         let geometric = topo::geometric(&body, tol).expect("tier 3 passes the slab");
         let faces = body.faces().map(|(k, _)| k).collect();
         let budgets = Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 65_536,
         };
         embedded(&geometric, faces, band, budgets).verdict

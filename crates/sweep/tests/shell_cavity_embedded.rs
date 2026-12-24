@@ -406,7 +406,7 @@ fn holds(what: &str, operand: Body<Interval>, t: f64) {
         bound: ClearanceBound::StrictlyPositive,
         band: geom_core::Band::linear(tol()).unwrap(),
         budgets: Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 65_536,
         },
     };

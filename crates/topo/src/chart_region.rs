@@ -700,17 +700,17 @@ impl ChartRegionError {
                 f,
                 "chart-region: the interior-witness schedule did not run on a \
                  {segments}-segment trim pair, over its segment cap of \
-                 {WITNESS_SEGMENT_CAP} — no cell was probed, so the overlap is \
-                 neither certified nor ruled out; simplify the pair's trims"
+                 {} — no cell was probed, so the overlap is \
+                 neither certified nor ruled out; simplify the pair's trims", WITNESS_SEGMENT_CAP()
             ),
             Self::WitnessCellCapExceeded { segments, cells } => write!(
                 f,
                 "chart-region: the interior-witness schedule stopped at its cell \
-                 cap of {WITNESS_CELL_CAP} on a {segments}-segment trim pair, after \
+                 cap of {} on a {segments}-segment trim pair, after \
                  {cells} cell probe(s) certified nothing — the search stopped, so \
                  the overlap is neither certified nor ruled out; simplify the \
                  pair's trims, or read it on a chart whose boundaries meet in fewer \
-                 places"
+                 places", WITNESS_CELL_CAP()
             ),
             Self::EdgeScale => write!(
                 f,
@@ -2396,7 +2396,9 @@ enum WitnessOutcome {
 /// undecidably thin and would be a statement about the geometry that
 /// nothing measured. A fat, decidable overlap over this cap is the
 /// case that separates them: it is refused with zero probes issued.
-pub const WITNESS_SEGMENT_CAP: usize = 128;
+pub static WITNESS_SEGMENT_CAP_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/chart_region::WITNESS_SEGMENT_CAP", (128) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn WITNESS_SEGMENT_CAP() -> usize { WITNESS_SEGMENT_CAP_CAP.get() as usize }
 
 /// The most cell centres [`decomposition_witness`] probes. Within
 /// [`WITNESS_SEGMENT_CAP`] an arrangement can still have more cells
@@ -2405,7 +2407,9 @@ pub const WITNESS_SEGMENT_CAP: usize = 128;
 /// many and meets another cell, and refuses
 /// [`ChartRegionError::WitnessCellCapExceeded`]. It is reachable inside
 /// the segment cap ([`WITNESS_SEGMENT_CAP`]'s doc has the witness).
-pub const WITNESS_CELL_CAP: usize = 4096;
+pub static WITNESS_CELL_CAP_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/chart_region::WITNESS_CELL_CAP", (4096) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn WITNESS_CELL_CAP() -> usize { WITNESS_CELL_CAP_CAP.get() as usize }
 
 /// **The completion of the witness schedule**: the cell centres of the
 /// two trims' vertical decomposition, in fixed order, each offered to
@@ -2484,7 +2488,7 @@ fn decomposition_witness<T: Decide + Bounds>(
     // Cause 3 is the segment cap, and it is an EXHAUSTION rather
     // than a decline: the arrangement is never walked, so nothing was
     // looked at and no probe was issued.
-    if segments.len() > WITNESS_SEGMENT_CAP {
+    if WITNESS_SEGMENT_CAP_CAP.see(segments.len()) > WITNESS_SEGMENT_CAP() {
         return WitnessOutcome::SegmentCapExceeded {
             segments: segments.len(),
         };
@@ -2504,7 +2508,7 @@ fn decomposition_witness<T: Decide + Bounds>(
             if !(y > cell[0] && y < cell[1]) {
                 continue;
             }
-            if spent == WITNESS_CELL_CAP {
+            if WITNESS_CELL_CAP_CAP.see(spent) == WITNESS_CELL_CAP() {
                 return WitnessOutcome::CellCapExceeded {
                     segments: segments.len(),
                     cells: spent,
@@ -4556,13 +4560,13 @@ mod tests {
             ChartRegionErrorKind::RayExhausted => ChartRegionError::RayExhausted,
             ChartRegionErrorKind::WitnessSegmentCapExceeded => {
                 ChartRegionError::WitnessSegmentCapExceeded {
-                    segments: WITNESS_SEGMENT_CAP + 1,
+                    segments: WITNESS_SEGMENT_CAP() + 1,
                 }
             }
             ChartRegionErrorKind::WitnessCellCapExceeded => {
                 ChartRegionError::WitnessCellCapExceeded {
-                    segments: WITNESS_SEGMENT_CAP,
-                    cells: WITNESS_CELL_CAP,
+                    segments: WITNESS_SEGMENT_CAP(),
+                    cells: WITNESS_CELL_CAP(),
                 }
             }
             ChartRegionErrorKind::EdgeScale => ChartRegionError::EdgeScale,
@@ -4812,19 +4816,19 @@ mod tests {
     #[test]
     fn each_witness_cap_refusal_names_its_own_cap() {
         let segment = ChartRegionError::WitnessSegmentCapExceeded {
-            segments: WITNESS_SEGMENT_CAP + 1,
+            segments: WITNESS_SEGMENT_CAP() + 1,
         }
         .render(geom_brep::recourse::Reading::AtRest);
         let cell = ChartRegionError::WitnessCellCapExceeded {
-            segments: WITNESS_SEGMENT_CAP,
-            cells: WITNESS_CELL_CAP,
+            segments: WITNESS_SEGMENT_CAP(),
+            cells: WITNESS_CELL_CAP(),
         }
         .render(geom_brep::recourse::Reading::AtRest);
         let names = |msg: &str, cap: &str, n: usize| msg.contains(&format!("{cap} cap of {n}"));
         assert!(
-            names(&segment, "segment", WITNESS_SEGMENT_CAP)
+            names(&segment, "segment", WITNESS_SEGMENT_CAP())
                 && !segment.contains("cell cap")
-                && names(&cell, "cell", WITNESS_CELL_CAP)
+                && names(&cell, "cell", WITNESS_CELL_CAP())
                 && !cell.contains("segment cap"),
             "segment face: {segment}\ncell face: {cell}"
         );
@@ -7150,7 +7154,7 @@ mod r2_mate8_probes {
             false
         });
         assert_ne!(found, WitnessOutcome::Certified);
-        assert!(calls <= WITNESS_CELL_CAP, "{calls} probes");
+        assert!(WITNESS_CELL_CAP_CAP.see(calls) <= WITNESS_CELL_CAP(), "{calls} probes");
         assert!(calls > 0, "the pair is busy enough to probe at all");
     }
 
@@ -7204,7 +7208,7 @@ mod r2_mate8_probes {
         ];
         let segments = comb.len() + crosser.len();
         assert!(
-            segments <= WITNESS_SEGMENT_CAP,
+            WITNESS_SEGMENT_CAP_CAP.see(segments) <= WITNESS_SEGMENT_CAP(),
             "{segments} segments must be under the segment cap for this row to \
              say anything"
         );
@@ -7219,7 +7223,7 @@ mod r2_mate8_probes {
             found,
             WitnessOutcome::CellCapExceeded {
                 segments,
-                cells: WITNESS_CELL_CAP
+                cells: WITNESS_CELL_CAP()
             },
             "{segments} segments, {calls} probes"
         );

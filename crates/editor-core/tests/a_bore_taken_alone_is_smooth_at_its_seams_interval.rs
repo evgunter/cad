@@ -131,8 +131,8 @@ fn the_pads_bore_finishes_alone_over_the_box_at_sym_interval() {
         ..EvalOptions::default()
     };
     let budget = geom_core::SymBudget {
-        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
     };
     let refused = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
         let ev: Evaluation<Sym<Interval>> = evaluate(&doc, None, &CancelToken::new(), &opts, tol);

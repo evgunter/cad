@@ -331,7 +331,7 @@ fn the_rings_solid_is_embedded_through_its_sections_join() {
     let g = at.geometric();
     let band = geom_core::Band::linear(tol).expect("the run's band");
     let budgets = topo::clearance::Budgets {
-        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 65_536,
     };
     for (solid, _) in at.solids() {
@@ -361,7 +361,7 @@ fn a_loop_cut_in_two_is_embedded(
     let g = at.geometric();
     let band = geom_core::Band::linear(tol).expect("the run's band");
     let budgets = topo::clearance::Budgets {
-        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 65_536,
     };
     let faces: Vec<_> = at.faces().map(|(f, _)| f).collect();
@@ -502,7 +502,7 @@ fn asked(body: &Body<f64>, faces: Vec<topo::FaceKey>) -> (topo::clearance::Embed
     let band = geom_core::Band::linear(tol).expect("a band");
     let budgets = topo::clearance::Budgets {
         max_cell_pairs: 1 << 16,
-        ..topo::clearance::Budgets::MIN_SEPARATION
+        ..topo::clearance::Budgets::MIN_SEPARATION()
     };
     let g = topo::geometric(body, tol).expect("the result's body is geometric");
     let read = topo::clearance::embedded(&g, faces, band, budgets);

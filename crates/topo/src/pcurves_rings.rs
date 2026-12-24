@@ -89,12 +89,18 @@ geom_core::decisions! {
 /// (`crate::spline_trim`'s `Trim::copies`, which reads it as `COPIES`),
 /// where a product past it stops as [`ChainSideStop::Work`]. Raising it
 /// moves both.
-pub(crate) const SHIFTS: usize = 9;
+pub(crate) static SHIFTS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/pcurves_rings::SHIFTS", (9) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn SHIFTS() -> usize { SHIFTS_CAP.get() as usize }
 /// The piece visits one reading may make: a work bound, read as `Near`.
-pub(crate) const PIECE_VISITS: usize = 1 << 14;
+pub(crate) static PIECE_VISITS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/pcurves_rings::PIECE_VISITS", (1 << 14) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn PIECE_VISITS() -> usize { PIECE_VISITS_CAP.get() as usize }
 /// How many times the window round a point is halved for its arms: a
 /// work bound, read as `Near` where no window's arms gate positive.
-pub(crate) const HALVINGS: u32 = 6;
+pub(crate) static HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/pcurves_rings::HALVINGS", (6) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn HALVINGS() -> u32 { HALVINGS_CAP.get() as u32 }
 /// The first window round a point is this share of the reach in each
 /// channel.
 pub(crate) const WINDOW_SHARE: f64 = 16.0;
@@ -389,7 +395,7 @@ pub(crate) fn place_ring(
         let hi = (most / p0).max(most / p1).ceil();
         let p = geom_core::bracket_mid((p0, p1));
         let n = (hi - lo).max(0.0);
-        if n > SHIFTS as f64 {
+        if SHIFTS_CAP.see(n) > SHIFTS() as f64 {
             return Err(RingMiss::Copies);
         }
         (0..=n as usize)
@@ -811,7 +817,7 @@ impl<'a, T: Decide> Outer<'a, T> {
             return Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoBracket));
         };
         let mut pending = Pending::default();
-        for halving in 0..HALVINGS {
+        for halving in HALVINGS_CAP.along(0..HALVINGS()) {
             let scale = WINDOW_SHARE * f64::from(1u32 << halving);
             let room = [size[0] / scale, size[1] / scale];
             // The window's ends are places the arms are read over, not
@@ -842,7 +848,7 @@ impl<'a, T: Decide> Outer<'a, T> {
                 &self.pieces,
                 q,
                 arms,
-                PIECE_VISITS,
+                PIECE_VISITS(),
                 band,
             );
         }

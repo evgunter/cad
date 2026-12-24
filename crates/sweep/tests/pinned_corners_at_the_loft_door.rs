@@ -844,7 +844,7 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
                     faces,
                     band,
                     Budgets {
-                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                         max_cell_pairs: 65_536,
                     },
                 );

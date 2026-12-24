@@ -262,7 +262,7 @@ fn a_knot_vertex_nothing_else_meets_survives_the_closing_join() {
         faces,
         geom_core::Band::linear(tol).expect("a band"),
         topo::clearance::Budgets {
-            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 65_536,
         },
     );
@@ -565,7 +565,7 @@ fn a_trim_crossing_the_knot_line_four_times_imports_in_three_pieces() {
         faces,
         geom_core::Band::linear(tol).expect("a band"),
         topo::clearance::Budgets {
-            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 65_536,
         },
     );

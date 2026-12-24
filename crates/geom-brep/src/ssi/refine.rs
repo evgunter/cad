@@ -574,7 +574,7 @@ mod tests {
     /// The unit context with the kernel's step budget.
     fn kernel_ctx(band: Band) -> MarchContext<3> {
         MarchContext {
-            max_steps: SSI_MAX_STEPS,
+            max_steps: SSI_MAX_STEPS(),
             ..unit_ctx(band)
         }
     }
@@ -1117,7 +1117,7 @@ mod tests {
             domain: [[-1.0, 1.0]; 4],
             extent: 1.0,
             tol: kernel_ctx(band).tol,
-            max_steps: SSI_MAX_STEPS,
+            max_steps: SSI_MAX_STEPS(),
             spent: Default::default(),
         };
         let across = vec![[-0.5, 0.0, 0.0, 0.0], [0.5, 0.0, 0.0, 0.0]];
@@ -1197,7 +1197,7 @@ mod tests {
             domain: [[0.0, 1.0]; 2],
             extent: 1.0,
             tol: kernel_ctx(band).tol,
-            max_steps: SSI_MAX_STEPS,
+            max_steps: SSI_MAX_STEPS(),
             spent: Default::default(),
         };
         let got = fit_minimum(&sys, vec![[0.5, 0.5], [0.5 + 2e-9, 0.5]], &ctx, band);

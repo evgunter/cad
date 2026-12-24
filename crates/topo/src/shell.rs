@@ -1669,7 +1669,7 @@ pub fn shell<F: crate::FinishedBody>(
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("shell", &(body.body(),&thickness,tol)) } else { None };
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("shell", &(&**body,&thickness,tol)) } else { None };
     #[allow(clippy::redundant_closure_call)]
     let __r: Result<Shelled<F::Scalar>, ShellError<F::Scalar>> = (move || -> Result<Shelled<F::Scalar>, ShellError<F::Scalar>> {
     shell_open(body, thickness, &[], tol)
@@ -5007,7 +5007,9 @@ fn wall_clearance<T: Decide>(
 /// whole-body question (`editor_core::clearance::DEFAULT_MAX_CELL_PAIRS`).
 /// It applies per solid, so an `N`-solid operand may spend `N` times it.
 /// A recorded run dial: exhausting it refuses typed and never answers.
-const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
+static CAVITY_MAX_CELL_PAIRS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/shell::CAVITY_MAX_CELL_PAIRS", (65_536) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn CAVITY_MAX_CELL_PAIRS() -> usize { CAVITY_MAX_CELL_PAIRS_CAP.get() as usize }
 
 /// **The cavity is embedded**: the verdict door
 /// ([`crate::clearance::embedded`]) asked of the moved clone once per
@@ -5047,8 +5049,8 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
         findings: crate::NotFinished::new(findings),
     })?;
     let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-        max_cell_pairs: CAVITY_MAX_CELL_PAIRS,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
+        max_cell_pairs: CAVITY_MAX_CELL_PAIRS(),
     };
     for &solid in solids {
         scope.re_scope(cavity, &[solid]);
@@ -5784,7 +5786,7 @@ impl<T: Decide> MovedWall<T> {
                             decide(ShellRead::WallBallRadius, Margin::of(rho), band),
                             Ok(Sign::Positive)
                         );
-                        if wide && splits < ARC_SPLIT_BUDGET {
+                        if wide && ARC_SPLIT_BUDGET_CAP.see(splits) < ARC_SPLIT_BUDGET() {
                             let (left, mid, right) = piece.split();
                             splits += 1;
                             work.push_back((left, a, (None, mid)));
@@ -5973,7 +5975,9 @@ fn moved_walls<T: Decide>(
 /// line. A transversal crossing reaches the band in about fifty
 /// levels of a few pieces each; an arc lying along the line would halve
 /// without end, and its pieces past the budget are read as their balls.
-const ARC_SPLIT_BUDGET: usize = 1024;
+static ARC_SPLIT_BUDGET_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/shell::ARC_SPLIT_BUDGET", (1024) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn ARC_SPLIT_BUDGET() -> usize { ARC_SPLIT_BUDGET_CAP.get() as usize }
 
 /// Are the two walls' boxes definitely apart on some axis? `false` on
 /// any ambiguity, which reads the pair.

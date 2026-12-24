@@ -68,7 +68,7 @@ fn stretches(
 ) -> Result<Vec<Interval>, SsiError> {
     let wall = boxes.surface();
     let (ud, vd) = (wall.knot_values_u().domain(), wall.knot_values_v().domain());
-    let mut budget = Budget::new(SSI_MAX_CELLS);
+    let mut budget = Budget::new(SSI_MAX_CELLS());
     let mut kept = Vec::new();
     for (side, reader) in SIDES.into_iter().zip(side_readers(boxes, form)) {
         let reader = reader.ok_or(SsiError::UnsupportedCertificate {
@@ -112,7 +112,7 @@ fn stretches(
             Ok(Some(near)) => return near.map(|near| vec![near]),
             Err(Exhausted) => {
                 return Err(SsiError::CellBudget {
-                    budget: SSI_MAX_CELLS,
+                    budget: SSI_MAX_CELLS(),
                 });
             }
         }

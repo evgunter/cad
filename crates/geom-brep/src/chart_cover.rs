@@ -216,7 +216,9 @@ pub(crate) fn window_beside<T: Decide>(
 
 /// The copies of a closed channel a window over them may meet, more than
 /// which is no window an edge's span has.
-const WINDOW_COPIES: i32 = 4;
+static WINDOW_COPIES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/chart_cover::WINDOW_COPIES", (4) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn WINDOW_COPIES() -> i32 { WINDOW_COPIES_CAP.get() as i32 }
 
 /// The first and the last copy of the domain of `chart`'s channel `axis`
 /// that `[lo, hi]` meets, an end on or in the band of a seam read as
@@ -272,7 +274,7 @@ fn split<T: Decide>(
         let (from, to) = copies(chart, axis, chain, false, band)?;
         (first, last) = (first.clamp(from, to), last.clamp(from, to));
     }
-    (last - first < WINDOW_COPIES).then(|| {
+    (last - WINDOW_COPIES_CAP.see(first) < WINDOW_COPIES()).then(|| {
         (first..=last)
             .map(|k| {
                 let named = |x: T| period.moved(x, -k).max(d0).min(d1);

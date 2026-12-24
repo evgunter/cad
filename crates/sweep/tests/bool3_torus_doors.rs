@@ -949,7 +949,7 @@ fn spindle_between_discs() -> topo::AtRestBody<f64> {
 fn the_spindle_profiles_two_bands_are_embedded_within_a_small_budget() {
     let body = spindle_between_discs();
     let budgets = topo::clearance::Budgets {
-        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 256,
     };
     let of = topo::geometric(&body, Tol::witness()).unwrap_or_else(|findings| {
@@ -1051,7 +1051,7 @@ fn a_spindle_copy_crossing_beside_the_rim_reads_its_crossing() {
     let mut body: Body<f64> = at(0.0);
     topo::graft_disjoint(&mut body, &at(0.996)).expect("the copy grafts");
     let budgets = topo::clearance::Budgets {
-        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 65_536,
     };
     let of = topo::geometric(&body, Tol::witness()).unwrap_or_else(|findings| {

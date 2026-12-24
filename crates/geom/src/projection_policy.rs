@@ -202,7 +202,9 @@ pub fn mutant(site: &str) -> bool {
 }
 
 /// Fixed Newton iteration cap (D9 — never data-dependent).
-pub const PROJECT_MAX_ITERS: usize = 32;
+pub static PROJECT_MAX_ITERS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom/projection_policy::PROJECT_MAX_ITERS", (32) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn PROJECT_MAX_ITERS() -> usize { PROJECT_MAX_ITERS_CAP.get() as usize }
 
 /// Fixed seed count per span **per parameter direction** (each half's
 /// module docs carry its seeding rule): a curve span gets this many
@@ -299,18 +301,18 @@ impl Along<f64> {
 /// distance is not a number is not held; one whose residual is not (a
 /// vanishing speed) is held and ranks last.
 pub(crate) struct Held<P: Copy + PartialEq> {
-    held: [Option<(P, f64, f64)>; PROJECT_MAX_ITERS],
+    held: [Option<(P, f64, f64)>; 64],
     count: usize,
-    seen: [Option<P>; PROJECT_MAX_ITERS],
+    seen: [Option<P>; 64],
     visited: usize,
 }
 
 impl<P: Copy + PartialEq> Held<P> {
     pub(crate) const fn new() -> Self {
         Self {
-            held: [None; PROJECT_MAX_ITERS],
+            held: [None; 64],
             count: 0,
-            seen: [None; PROJECT_MAX_ITERS],
+            seen: [None; 64],
             visited: 0,
         }
     }

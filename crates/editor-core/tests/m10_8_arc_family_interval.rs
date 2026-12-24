@@ -53,8 +53,8 @@ use crate::m10_8_harness::nominal_box;
 
 fn budget() -> SymBudget {
     SymBudget {
-        max_terms: DEFAULT_SYM_MAX_TERMS,
-        max_degree: DEFAULT_SYM_MAX_DEGREE,
+        max_terms: DEFAULT_SYM_MAX_TERMS(),
+        max_degree: DEFAULT_SYM_MAX_DEGREE(),
     }
 }
 

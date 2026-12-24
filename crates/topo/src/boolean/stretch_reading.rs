@@ -110,7 +110,9 @@ geom_core::decisions! {
 /// The most pieces of one run the reading places before it holds: each
 /// placement that reads the foot on the trim or in band moves to the
 /// next.
-const PLACEMENT_TRIES: usize = 8;
+static PLACEMENT_TRIES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/boolean/stretch_reading::PLACEMENT_TRIES", (8) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn PLACEMENT_TRIES() -> usize { PLACEMENT_TRIES_CAP.get() as usize }
 
 /// The surface has no nearest point to a point of the run (a surface with no
 /// closed-form distance, or a point on its medial axis).
@@ -479,7 +481,7 @@ fn run_side<T: geom_brep::ScalarLanes>(
     // The longest first: ordered by the negated length.
     let run = proved_order(run, |p| -(p.1 - p.0).abs());
     let mut kept = Evidence::default();
-    for (a, b) in run.into_iter().take(PLACEMENT_TRIES) {
+    for (a, b) in run.into_iter().take(PLACEMENT_TRIES()) {
         let Some((_, foot, _)) = distance(surface, carrier.eval(geom::mid_param(a, b))) else {
             kept.keep(Refusal::Limit, NO_NEAREST_POINT);
             continue;

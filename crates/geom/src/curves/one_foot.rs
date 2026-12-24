@@ -118,18 +118,26 @@ pub fn mutant(site: &str) -> bool {
 }
 
 /// The Gauss–Newton steps the search takes at most.
-const SEARCH_STEPS: usize = 32;
+static SEARCH_STEPS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom/curves/one_foot::SEARCH_STEPS", (32) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn SEARCH_STEPS() -> usize { SEARCH_STEPS_CAP.get() as usize }
 
 /// The bisections that move the candidate to the root inside its proved
 /// bracket.
-const REFINE_STEPS: usize = 64;
+static REFINE_STEPS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom/curves/one_foot::REFINE_STEPS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn REFINE_STEPS() -> usize { REFINE_STEPS_CAP.get() as usize }
 
 /// The halvings a Gauss–Newton step is tried at before the search stops.
-const STEP_HALVINGS: usize = 16;
+static STEP_HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom/curves/one_foot::STEP_HALVINGS", (16) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn STEP_HALVINGS() -> usize { STEP_HALVINGS_CAP.get() as usize }
 
 /// The widenings of the bracket the search tries, each twice the last,
 /// from a unit in the last place of `1 + |t|` to about a sixteenth of it.
-const BRACKET_TRIES: usize = 48;
+static BRACKET_TRIES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom/curves/one_foot::BRACKET_TRIES", (48) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn BRACKET_TRIES() -> usize { BRACKET_TRIES_CAP.get() as usize }
 
 /// **A root of the along-residual and the enclosure its search proved**:
 /// only [`search`] makes one, so a candidate stands beside a bracket a
@@ -380,13 +388,13 @@ pub fn search<V: Decide<Value = V>>(
     };
     let mut t = clamp(seed);
     let (mut g, mut speed2, mut gap) = read(t);
-    for _ in 0..SEARCH_STEPS {
+    for _ in SEARCH_STEPS_CAP.along(0..SEARCH_STEPS()) {
         // The Gauss–Newton step, halved until it does not grow the gap: a
         // step that overshoots a far point's foot is shortened, not
         // dropped.
         let mut step = g / speed2;
         let mut taken = None;
-        for _ in 0..STEP_HALVINGS {
+        for _ in STEP_HALVINGS_CAP.along(0..STEP_HALVINGS()) {
             let next = clamp(t + step);
             if !next.is_finite() || next == t {
                 break;
@@ -464,7 +472,7 @@ fn proved<V: Decide<Value = V>>(
     let bracket_about = |t: f64| {
         let unit = 1.0 + t.abs();
         let mut half = unit.next_up() - unit;
-        for _ in 0..BRACKET_TRIES {
+        for _ in BRACKET_TRIES_CAP.along(0..BRACKET_TRIES()) {
             let (a, b) = (clamp(t - half), clamp(t + half));
             if a < b {
                 let (r, record) = detached(|| {
@@ -544,7 +552,7 @@ fn held_end_proved<V: Decide<Value = V>>(
 fn bisected<V: Decide<Value = V>>(reads: &Reads<'_, V>, q: Point3<V>, (a, b): (f64, f64)) -> f64 {
     let sign = |x: f64| mid(residual_at(reads, q, x));
     let (mut lo, mut hi) = (a, b);
-    for _ in 0..REFINE_STEPS {
+    for _ in REFINE_STEPS_CAP.along(0..REFINE_STEPS()) {
         let m = geom_core::bracket_mid((lo, hi));
         if m <= lo || m >= hi {
             break;
@@ -663,7 +671,7 @@ fn posed<V: Decide<Value = V>>(
     let unit = 1.0 + t.abs();
     let mut half = unit.next_up() - unit;
     let mut found = None;
-    for _ in 0..BRACKET_TRIES {
+    for _ in BRACKET_TRIES_CAP.along(0..BRACKET_TRIES()) {
         let (a, b) = (clamp(t - half), clamp(t + half));
         if a < b && g(a) * g(b) <= 0.0 {
             found = Some((a, b));
@@ -679,7 +687,7 @@ fn posed<V: Decide<Value = V>>(
     // a shallow one by the band-decided ends below.
     let falls = g(a) > 0.0 || (g(a) == 0.0 && g(b) < 0.0);
     let (mut lo, mut hi) = (a, b);
-    for _ in 0..REFINE_STEPS {
+    for _ in REFINE_STEPS_CAP.along(0..REFINE_STEPS()) {
         let m = geom_core::bracket_mid((lo, hi));
         if m <= lo || m >= hi {
             break;
@@ -706,7 +714,7 @@ fn posed<V: Decide<Value = V>>(
     // the band, positive below the root and negative above it.
     let outward = |from: f64, sense: f64, want: Sign| {
         let mut step = (1.0 + from.abs()).next_up() - (1.0 + from.abs());
-        for _ in 0..BRACKET_TRIES {
+        for _ in BRACKET_TRIES_CAP.along(0..BRACKET_TRIES()) {
             let x = clamp(from + sense * step);
             let (r, record) = decided(x, FootRead::BandEnd);
             match r {

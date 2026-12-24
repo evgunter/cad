@@ -128,7 +128,9 @@ pub enum EndRootRefusal {
 /// window against its tail, the window's far end, the spread's
 /// bisection): a double's mantissa, past which a halving moves the
 /// window's length by less than the start's own rounding.
-const HALVINGS: u32 = 52;
+static HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/curve_face/end_root::HALVINGS()", (52) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn HALVINGS() -> u32 { HALVINGS_CAP.get() as u32 }
 
 type Poly<T> = Vec<T>;
 
@@ -435,7 +437,7 @@ impl<T: Decide> Pivot<'_, T> {
         let mut s_w = local.run;
         let mut unhalved = true;
         let mut held = false;
-        for _ in 0..HALVINGS {
+        for _ in HALVINGS_CAP.along(0..HALVINGS()) {
             let tail =
                 (p + 1..n.len()).fold(T::zero(), |acc, j| acc + n[j].abs() * pow(s_w, j - p));
             if geom_core::k_stats::prove(EndRootRead::Tail, Margin::sign_of(lead - tail))
@@ -458,7 +460,7 @@ impl<T: Decide> Pivot<'_, T> {
         // end stands off the surface, the spread inside it.
         let excess = |s: T| lead * pow(s, p) - abs_terms(self.charge, 0..p, s);
         let mut in_band = None;
-        for _ in 0..HALVINGS {
+        for _ in HALVINGS_CAP.along(0..HALVINGS()) {
             if geom_core::k_stats::prove(EndRootRead::Spread, Margin::sign_of(excess(s_w)))
                 != Ok(Sign::Positive)
             {
@@ -482,7 +484,7 @@ impl<T: Decide> Pivot<'_, T> {
                     // The spread, bracketed from above: the least `s` the
                     // excess is proven positive at.
                     let (mut lo, mut hi) = (T::zero(), s_w);
-                    for _ in 0..HALVINGS {
+                    for _ in HALVINGS_CAP.along(0..HALVINGS()) {
                         let mid = geom_core::mid_param(lo, hi);
                         if geom_core::k_stats::prove(
                             EndRootRead::Spread,

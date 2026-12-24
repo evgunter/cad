@@ -205,7 +205,9 @@ const GROWTH: [f64; 5] = [4096.0, 512.0, 64.0, 8.0, 1.0];
 /// narrowing at least halves a box the operator contracts, so 64 reach
 /// `f64` resolution from any box; a narrowing that stops sooner leaves a
 /// wider box holding the same one solution.
-const NARROWINGS: u32 = 64;
+static NARROWINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/curve_face/spline_face::NARROWINGS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn NARROWINGS() -> u32 { NARROWINGS_CAP.get() as u32 }
 
 /// How far a box at the floor is grown, in its own sides, for the test
 /// to reach a meeting beside it: the one growth (by its sides) every box
@@ -552,7 +554,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// The meeting in `x`, which the test proved there, narrowed: met with
     /// its image until the meet stops shrinking.
     fn narrow(&self, mut x: Cell) -> Cell {
-        for _ in 0..NARROWINGS {
+        for _ in NARROWINGS_CAP.along(0..NARROWINGS()) {
             let Some(next) =
                 image(x.0, self.at(x.mid()), &self.jacobian(x)).and_then(|k| Cell(k).meet(x))
             else {
@@ -1027,7 +1029,7 @@ pub fn isolate<T: CertifiedBounds>(
     // Every block is a root read once, so the budget walls the
     // refinement past them: the span's knot spans times the chart's
     // cells, thousands on a carrier fitted at a fine band.
-    let mut budget = Budget::new(PIECE_BUDGET.saturating_add(blocks.len()));
+    let mut budget = Budget::new(PIECE_BUDGET().saturating_add(blocks.len()));
     let walked = bisect_within(pieces, &mut budget, |(x, block): (Cell, Cell)| {
         if held(&found, &ends, x) {
             return Step::Settled;

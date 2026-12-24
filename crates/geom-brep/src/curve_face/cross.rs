@@ -829,7 +829,9 @@ pub enum Each<R> {
 /// The most scalars of a bracket [`Place::decide_each`] reads: a
 /// bisected bracket holds two and a line's closed advance a few, and a
 /// bracket of more is a stretch.
-const EACH_SCALARS: usize = 4;
+static EACH_SCALARS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/curve_face/cross::EACH_SCALARS", (4) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn EACH_SCALARS() -> usize { EACH_SCALARS_CAP.get() as usize }
 
 /// **Every scalar of the bracket `(lo, hi)`**, ascending, where a few
 /// readings cover it ([`EACH_SCALARS`]).
@@ -863,7 +865,7 @@ fn every_scalar<T: Decide>((lo, hi): (T, T)) -> Option<Vec<T>> {
             (Ok(Sign::Zero), _) | (_, Ok(Sign::Zero)) => scalars.push(to),
             _ => return None,
         }
-        if scalars.len() + gaps.len() > EACH_SCALARS {
+        if scalars.len() + EACH_SCALARS_CAP.see(gaps.len()) > EACH_SCALARS() {
             return None;
         }
     }

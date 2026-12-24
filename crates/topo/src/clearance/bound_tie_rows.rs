@@ -70,7 +70,7 @@ fn a_wall_at_its_required_clearance_holds() {
                 bound: ClearanceBound::at_least(WALL + k * eps),
                 band,
                 budgets: Budgets {
-                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                     max_cell_pairs: 65_536,
                 },
             };

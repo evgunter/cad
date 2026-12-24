@@ -337,7 +337,9 @@ const POLE_CONDITIONING: f64 = 1.0 / 16.0;
 /// How many evenly spaced poles round the carrier the anchor search may
 /// try (module docs: 32 is what makes some candidate always pass
 /// [`POLE_CONDITIONING`]).
-const POLE_CANDIDATES: u32 = 32;
+static POLE_CANDIDATES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/half_angle::POLE_CANDIDATES", (32) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn POLE_CANDIDATES() -> u32 { POLE_CANDIDATES_CAP.get() as u32 }
 
 /// [`half_angle_roots_past`]'s ladder: the quartic in the tangent half-angle
 /// (module docs). It answers nothing but an escalation (the `Err`): its
@@ -388,8 +390,8 @@ fn ladder_roots<N: geom_core::decision::Names, T: Decide>(
     // none off it is well conditioned. Thirty-two steps are what make
     // the list complete: some candidate always passes the conditioning
     // floor unless `F` is identically zero (module docs).
-    let step = T::tau() / T::integer(POLE_CANDIDATES);
-    let shifts = (0..=POLE_CANDIDATES / 2).flat_map(|k| {
+    let step = T::tau() / T::integer(POLE_CANDIDATES());
+    let shifts = (0..=POLE_CANDIDATES() / 2).flat_map(|k| {
         let k = T::integer(k);
         [step * k, T::zero() - step * k]
     });

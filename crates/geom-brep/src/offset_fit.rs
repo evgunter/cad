@@ -283,7 +283,9 @@ pub const OFFSET_FIT_SEED_PER_SPAN: usize = 3;
 /// non-finite bound on the grid it stopped on is
 /// [`OffsetFitError::BoundNotFinite`] instead. Never an uncertified
 /// return.
-pub const OFFSET_FIT_SAMPLE_CAP: usize = 48 * 48;
+pub static OFFSET_FIT_SAMPLE_CAP_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/offset_fit::OFFSET_FIT_SAMPLE_CAP", (48 * 48) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn OFFSET_FIT_SAMPLE_CAP() -> usize { OFFSET_FIT_SAMPLE_CAP_CAP.get() as usize }
 
 /// The fit's cumulative work budget: the sample counts of every grid
 /// its rounds fit, summed, the seed's included. A round runs only if
@@ -302,7 +304,9 @@ pub const OFFSET_FIT_SAMPLE_CAP: usize = 48 * 48;
 ///
 /// This constant is the lever of [`OffsetFitError::WallReached`] at
 /// [`OffsetFitWall::Work`].
-pub const OFFSET_FIT_WORK: usize = 16_384;
+pub static OFFSET_FIT_WORK_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/offset_fit::OFFSET_FIT_WORK", (16_384) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn OFFSET_FIT_WORK() -> usize { OFFSET_FIT_WORK_CAP.get() as usize }
 
 /// The per-direction on-locus sample count inside each certificate
 /// cell (limb 1's fixed schedule, D9).
@@ -1162,16 +1166,16 @@ fn refine_rounds_at<S>(
     // The lowest bound and the grid it was first reached on, which is
     // the grid `BestBound`'s recourse claim names.
     let mut descent: Option<Descent<(usize, usize)>> = None;
-    let mut work = Work::new(OFFSET_FIT_WORK);
+    let mut work = Work::new(OFFSET_FIT_WORK()).of(&OFFSET_FIT_WORK_CAP);
     // `round` counts the refinement rounds that produced the current
     // grid — the number a certificate and every refusal below carry.
     // The loop has no fall-through: every exit is a certificate or a
     // named refusal.
     let mut round = 0usize;
     // The cap reads every grid the loop fits, the seed's included.
-    if us.len() * vs.len() > OFFSET_FIT_SAMPLE_CAP {
+    if us.len() * OFFSET_FIT_SAMPLE_CAP_CAP.see(vs.len()) > OFFSET_FIT_SAMPLE_CAP() {
         return Err(OffsetFitError::SeedOverCap {
-            cap: OFFSET_FIT_SAMPLE_CAP,
+            cap: OFFSET_FIT_SAMPLE_CAP(),
             grid: (us.len(), vs.len()),
         });
     }
@@ -1218,13 +1222,13 @@ fn refine_rounds_at<S>(
             next = refine_schedule(&us, &vs, &report, speed_u, speed_v, Refine::BothDirections);
         }
         let size = next.us.len() * next.vs.len();
-        let wall = if size > OFFSET_FIT_SAMPLE_CAP {
+        let wall = if OFFSET_FIT_SAMPLE_CAP_CAP.see(size) > OFFSET_FIT_SAMPLE_CAP() {
             Some(OffsetFitWall::SampleCap {
-                cap: OFFSET_FIT_SAMPLE_CAP,
+                cap: OFFSET_FIT_SAMPLE_CAP(),
             })
         } else if !work.admits(size) {
             Some(OffsetFitWall::Work {
-                budget: OFFSET_FIT_WORK,
+                budget: OFFSET_FIT_WORK(),
                 spent: work.spent(),
             })
         } else {
@@ -4003,7 +4007,7 @@ mod scripted_rounds {
     #[test]
     fn a_seed_over_the_cap_refuses_before_round_0() {
         let side: Vec<f64> = (0..49).map(|i| f64::from(i) / 48.0).collect();
-        assert!(side.len() * side.len() > OFFSET_FIT_SAMPLE_CAP);
+        assert!(side.len() * side.len() > OFFSET_FIT_SAMPLE_CAP());
         let mut fitted = 0;
         let r = refine_rounds_at((side.clone(), side), (1.0, 1.0), 0.1, 1.0, |_, _| {
             fitted += 1;
@@ -4021,7 +4025,7 @@ mod scripted_rounds {
             matches!(
                 r,
                 Err(OffsetFitError::SeedOverCap {
-                    cap: OFFSET_FIT_SAMPLE_CAP,
+                    cap: 2304,
                     grid: (49, 49)
                 })
             ),
@@ -4046,7 +4050,7 @@ mod scripted_rounds {
                     ..
                 },
             ) => {
-                assert_eq!(budget, OFFSET_FIT_WORK);
+                assert_eq!(budget, OFFSET_FIT_WORK());
                 assert_eq!(grid.1, 3, "a still v is never refined");
                 assert_eq!(rounds as usize, grid.0 - 3, "one sample a round");
                 let fitted: usize = (3..=grid.0).map(|n| n * 3).sum();
@@ -4059,7 +4063,7 @@ mod scripted_rounds {
                     "the budget stops the first round that would pass it: {spent}"
                 );
                 assert!(
-                    grid.0 * grid.1 < OFFSET_FIT_SAMPLE_CAP,
+                    grid.0 * grid.1 < OFFSET_FIT_SAMPLE_CAP(),
                     "under the cap: {grid:?}"
                 );
                 assert!(
@@ -4087,7 +4091,7 @@ mod scripted_rounds {
                 rounds,
                 ..
             }) => {
-                assert_eq!(cap, OFFSET_FIT_SAMPLE_CAP);
+                assert_eq!(cap, OFFSET_FIT_SAMPLE_CAP());
                 assert_eq!(grid, (513, 3), "u doubles its intervals each round");
                 assert_eq!(rounds, 8);
                 assert!(

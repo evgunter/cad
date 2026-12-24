@@ -108,7 +108,9 @@ use super::{AtomInfo, INDET_PI, Session, SymOp, indet_atom, mint_atom, unary_at_
 
 /// The most pair rewrites one node's form takes before it is left as it
 /// was.
-const STEPS: usize = 4096;
+static STEPS_CAP: crate::capscale::Cap = crate::capscale::Cap::new("geom-core/sym/turn::STEPS", (4096) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn STEPS() -> usize { STEPS_CAP.get() as usize }
 
 /// A rational as the integer fraction `p / s`, `s > 0`, where both fit a
 /// machine word.
@@ -425,7 +427,7 @@ fn linear_poly(
             continue;
         };
         *steps += 1;
-        if *steps > STEPS || work.len() + sum.terms().len() > 4 * budget.max_terms {
+        if STEPS_CAP.see(*steps) > STEPS() || work.len() + sum.terms().len() > 4 * budget.max_terms {
             return None;
         }
         let rest = without(&mono, x, y);

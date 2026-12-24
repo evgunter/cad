@@ -96,7 +96,7 @@ impl Pose {
 /// whatever they are given, so they are asked with fewer.
 fn budgets(pairs: usize) -> Budgets {
     Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: pairs,
     }
 }

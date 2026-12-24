@@ -721,9 +721,9 @@ fn a_cap_stop_with_a_finite_bound_names_the_cap_not_the_rounds() {
                 bound: best_bound,
                 grid: best_grid,
             } = best;
-            assert_eq!(cap, OFFSET_FIT_SAMPLE_CAP);
+            assert_eq!(cap, OFFSET_FIT_SAMPLE_CAP());
             assert_eq!(rounds, 4, "four rounds ran before the cap");
-            assert!(grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP);
+            assert!(grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP());
             assert!(achieved.is_finite() && achieved > tolerance);
             assert!(
                 best_bound > tolerance && best_bound <= achieved,
@@ -822,7 +822,7 @@ fn a_bound_that_never_became_finite_refuses_with_no_number() {
                 best,
             }) => {
                 assert_eq!(rounds, 5, "d = {d}: five rounds ran before the cap");
-                assert!(grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP);
+                assert!(grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP());
                 assert_eq!(dd, d);
                 assert!(
                     best.is_none(),
@@ -1196,7 +1196,7 @@ fn a_patch_with_more_spans_than_the_cap_seeds_refuses_before_round_0() {
     let base = NurbsSurface::new(kv.clone(), kv, control, vec![1.0; n * n]).unwrap();
     match fit_offset_at(&base, 0.05, 1e-6, band()) {
         Err(ref e @ OffsetFitError::SeedOverCap { cap, grid }) => {
-            assert_eq!(cap, OFFSET_FIT_SAMPLE_CAP);
+            assert_eq!(cap, OFFSET_FIT_SAMPLE_CAP());
             assert_eq!(grid, (49, 49));
             assert!(
                 e.render(geom_brep::recourse::Reading::Build)

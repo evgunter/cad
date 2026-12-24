@@ -6542,7 +6542,7 @@ mod wiring {
         let (a, b) = pose.operands();
         let read = coverage(a, b, pose.region(), &tubes(&fitted, (a, b))).expect("covered");
         assert!(
-            read.depth <= COVERAGE_DEPTH / 3 && read.cells <= COVERAGE_CELLS / 64,
+            read.depth <= COVERAGE_DEPTH() / 3 && read.cells <= COVERAGE_CELLS() / 64,
             "headroom: {read:?}"
         );
         assert!(
@@ -6641,7 +6641,7 @@ mod wiring {
                 )
                 .unwrap_or_else(|cell| panic!("{label}: uncovered at {cell:?}"));
                 assert!(
-                    read.depth <= COVERAGE_DEPTH / 3 && read.cells <= COVERAGE_CELLS / 64,
+                    read.depth <= COVERAGE_DEPTH() / 3 && read.cells <= COVERAGE_CELLS() / 64,
                     "{label}: headroom: {read:?}"
                 );
                 (deepest, most) = (deepest.max(read.depth), most.max(read.cells));

@@ -1716,7 +1716,7 @@ fn a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing
                 body.faces().map(|(k, _)| k).collect(),
                 geom_core::Band::linear(tol()).unwrap(),
                 Budgets {
-                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                     max_cell_pairs: 1024,
                 },
             );

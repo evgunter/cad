@@ -327,7 +327,7 @@ pub(crate) fn lay<'a>(
 ) -> Result<(HashMap<EdgeKey, Chain<'a>>, Division), TessellateError> {
     let members = members(run)?;
     let mut cut: Vec<(EdgeKey, f64)> = Vec::new();
-    for _ in 0..=crate::lens::MAX_LENS_ROUNDS {
+    for _ in 0..=crate::lens::MAX_LENS_ROUNDS() {
         let mut chains = base.clone();
         let division = divide(run, &members, &mut chains, floors, declined, &cut)?;
         let before: BTreeMap<EdgeKey, Vec<f64>> = members
@@ -339,7 +339,7 @@ pub(crate) fn lay<'a>(
             run.body,
             run.routes,
             &mut chains,
-            crate::lens::MAX_LENS_ROUNDS,
+            crate::lens::MAX_LENS_ROUNDS(),
         )?;
         let mut added = Vec::new();
         for (&edge, ts) in &before {

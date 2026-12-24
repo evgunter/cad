@@ -414,7 +414,7 @@ impl<T: Decide> Stored<T> {
         let (t0, t1) = super::ascending(span.params());
         let asked = [t0, t1].map(|end| {
             let halves = std::iter::successors(Some(end), |&s| Some(geom::mid_param(self.t, s)));
-            halves.take(PART_HALVINGS).collect::<Vec<T>>()
+            halves.take(PART_HALVINGS()).collect::<Vec<T>>()
         });
         // Only which point is the end leaves the trial, so nothing that its
         // dropped record names does.
@@ -435,7 +435,9 @@ const PART_TRIAL: u64 = 0x5041_5254_4142_4f55;
 
 /// How many points [`Stored::part_about`] asks at most each way: the first
 /// of them on a span a kilometre long is two nanometres from the crossing.
-const PART_HALVINGS: usize = 40;
+static PART_HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/curve_face/store::PART_HALVINGS", (40) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn PART_HALVINGS() -> usize { PART_HALVINGS_CAP.get() as usize }
 
 impl<T: StoresCrossing> Place<T> {
     /// **The place as a body stores it**: a solved root as it is, and a

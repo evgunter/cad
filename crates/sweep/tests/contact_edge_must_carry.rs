@@ -648,7 +648,7 @@ fn a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor() {
     let of = out.body.geometric();
     let faces = of.body().faces().map(|(k, _)| k).collect();
     let budgets = topo::clearance::Budgets {
-        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 65_536,
     };
     let verdict = topo::clearance::embedded(&of, faces, band(), budgets).verdict;

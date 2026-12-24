@@ -511,7 +511,7 @@ fn at_sym(doc: &corpus::CorpusDoc, box_: Option<editor_core::analysis::ParamBox>
     // exists to avoid (`coincide::with_replay_session`).
     let budget = geom_core::SymBudget {
         max_terms: 256,
-        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
     };
     geom_core::sym::deferred::with_deferred_session(
         budget,
@@ -575,7 +575,7 @@ fn at_sym_a_fixed_box_is_the_build() {
     let decisions = geom_core::sym::deferred::with_deferred_session(
         geom_core::SymBudget {
             max_terms: 256,
-            max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+            max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
         },
         geom_core::SymRules::shipped(),
         editor_core::drive::DEFAULT_SYM_RETRY,
@@ -628,7 +628,7 @@ fn under_an_empty_box<T: editor_core::test_support::AnyEvaluate>(
     geom_core::sym::deferred::with_deferred_session(
         geom_core::SymBudget {
             max_terms: 256,
-            max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+            max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
         },
         geom_core::SymRules::shipped(),
         editor_core::drive::DEFAULT_SYM_RETRY,

@@ -278,8 +278,8 @@ fn the_two_fillet_forms() {
     use geom_core::{Real, Sym, SymBudget, SymId};
 
     let budget = SymBudget {
-        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
     };
     for n in ["r", "ax", "ay", "bx", "by"] {
         name_param(geom_core::ParamSymbol::new(test_utils::symbol_id(n)), n);

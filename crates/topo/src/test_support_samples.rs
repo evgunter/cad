@@ -234,11 +234,11 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
         },
         ChartRegionError::RayExhausted,
         ChartRegionError::WitnessSegmentCapExceeded {
-            segments: crate::chart_region::WITNESS_SEGMENT_CAP + 1,
+            segments: crate::chart_region::WITNESS_SEGMENT_CAP() + 1,
         },
         ChartRegionError::WitnessCellCapExceeded {
-            segments: crate::chart_region::WITNESS_SEGMENT_CAP,
-            cells: crate::chart_region::WITNESS_CELL_CAP,
+            segments: crate::chart_region::WITNESS_SEGMENT_CAP(),
+            cells: crate::chart_region::WITNESS_CELL_CAP(),
         },
         ChartRegionError::EdgeScale,
         ChartRegionError::FaceUncovered(crate::cover::FaceUncovered::of_carrier(
@@ -1346,12 +1346,12 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
         },
         OffsetFitError::NonFiniteSample { uv: (0.5, 0.25) },
         OffsetFitError::SeedOverCap {
-            cap: OFFSET_FIT_SAMPLE_CAP,
+            cap: OFFSET_FIT_SAMPLE_CAP(),
             grid: (49, 48),
         },
         OffsetFitError::WallReached {
             wall: geom_brep::OffsetFitWall::SampleCap {
-                cap: OFFSET_FIT_SAMPLE_CAP,
+                cap: OFFSET_FIT_SAMPLE_CAP(),
             },
             rounds: 6,
             grid: (48, 48),
@@ -1364,8 +1364,8 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
         },
         OffsetFitError::WallReached {
             wall: geom_brep::OffsetFitWall::Work {
-                budget: OFFSET_FIT_WORK,
-                spent: OFFSET_FIT_WORK - 1000,
+                budget: OFFSET_FIT_WORK(),
+                spent: OFFSET_FIT_WORK() - 1000,
             },
             rounds: 9,
             grid: (40, 32),

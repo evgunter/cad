@@ -134,7 +134,7 @@ fn verdict<T: AtRestPolicy + CertifiedBounds>(body: &Body<T>, faces: [FaceKey; 2
         Band::linear(tol()).unwrap(),
         Budgets {
             max_cell_pairs: 1 << 16,
-            ..Budgets::MIN_SEPARATION
+            ..Budgets::MIN_SEPARATION()
         },
     )
     .verdict

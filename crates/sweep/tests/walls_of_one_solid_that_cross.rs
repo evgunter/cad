@@ -34,7 +34,7 @@ fn crosses(name: &str, body: &AtRestBody<f64>) -> bool {
         body.faces().map(|(k, _)| k).collect(),
         Band::linear(tol()).unwrap(),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 65_536,
         },
     );

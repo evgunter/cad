@@ -184,7 +184,9 @@ pub(crate) const DEGREE: usize = 6;
 pub(crate) const WIDE_DEGREE: usize = 10;
 
 /// The most pieces an enclosing patch cuts one angle's window into.
-pub(crate) const MAX_PIECES: usize = 256;
+pub(crate) static MAX_PIECES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pcurve_cache/patch::MAX_PIECES", (256) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn MAX_PIECES() -> usize { MAX_PIECES_CAP.get() as usize }
 
 /// One angle's window cut into pieces, with the cosine and sine of the
 /// angle enclosed on each by its Bernstein controls: `cos[i]`, `sin[i]`
@@ -247,13 +249,13 @@ impl Angle {
             .find(|&p| hi - lo <= 2.0 * half_at(p))
             .unwrap_or(DEGREE);
         // A window too wide for [`DEGREE`]'s pieces reads at [`WIDE_DEGREE`].
-        let p = if pieces_at(p) > MAX_PIECES as f64 {
+        let p = if pieces_at(p) > MAX_PIECES() as f64 {
             WIDE_DEGREE
         } else {
             p
         };
         let pieces = pieces_at(p);
-        if !(pieces.is_finite() && pieces <= MAX_PIECES as f64) {
+        if !(pieces.is_finite() && MAX_PIECES_CAP.see(pieces) <= MAX_PIECES() as f64) {
             return Err(PatchRefusal::Pieces);
         }
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

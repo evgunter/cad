@@ -34,7 +34,7 @@ fn a_saddle_wall_certifies_on_a_grid_longer_in_one_direction_than_a_square_cap()
         let grid = fit.control_counts();
         assert_eq!((grid, cert.rounds), ((49, 26), 9), "d = {d}");
         assert!(
-            grid.0 * grid.0 > OFFSET_FIT_SAMPLE_CAP && grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP,
+            grid.0 * grid.0 > OFFSET_FIT_SAMPLE_CAP() && grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP(),
             "d = {d}: the grid {grid:?} no longer outgrows a square of the cap in one direction"
         );
         assert!(

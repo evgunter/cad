@@ -124,7 +124,7 @@ pub fn nurbs_patch_face<T: Decide>(
         perimeter,
         boundary_defect,
         band,
-        RoundWindow::schedule(super::run::KERNEL_QUESTION_WORK),
+        RoundWindow::schedule(super::run::KERNEL_QUESTION_WORK()),
         accept,
     )
 }

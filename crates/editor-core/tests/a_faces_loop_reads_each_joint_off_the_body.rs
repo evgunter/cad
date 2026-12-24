@@ -320,8 +320,8 @@ fn over_the_box(f: &Fixture) -> Result<Loops, Refused> {
         ..EvalOptions::default()
     };
     let budget = geom_core::SymBudget {
-        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
     };
     geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
         let ev: Evaluation<Sym<Interval>> =

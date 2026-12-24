@@ -977,10 +977,14 @@ fn below<T: Decide>(a: T, b: T) -> bool {
 /// The spans a sampled carrier starts from, and the refinement's
 /// budget of bisections.
 const SAMPLED_SPANS: u32 = 64;
-const SAMPLED_BUDGET: usize = 1 << 14;
+static SAMPLED_BUDGET_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/chart_singularity::SAMPLED_BUDGET", (1 << 14) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn SAMPLED_BUDGET() -> usize { SAMPLED_BUDGET_CAP.get() as usize }
 /// The depth past which a span is read at its samples: its parameter
 /// step is then below every carrier's resolution.
-const SAMPLED_DEPTH: u32 = 60;
+static SAMPLED_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/chart_singularity::SAMPLED_DEPTH", (60) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn SAMPLED_DEPTH() -> u32 { SAMPLED_DEPTH_CAP.get() as u32 }
 
 /// **A sampled carrier's point nearest `x`**, certified by the
 /// carrier's speed bound `L` ([`speed_bound`]): every
@@ -1018,13 +1022,13 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T>
     // refusal the walk reports where neither holds (in band, or unsettled), so a nearer sample the
     // walk did not keep could move the refusal's kind, never the answer.
     let mut best: Option<(T, T)> = None;
-    let mut budget = SAMPLED_BUDGET;
+    let mut budget = SAMPLED_BUDGET();
     let mut unclear = false;
     let mut over_budget = false;
     let resolved = band.zero_width().times(geom_core::lit!(0.5)).at::<T>();
     // Past its halvings the walk degrades rather than refusing: each
     // piece it would halve is settled unread, and `over_budget` says so.
-    let mut reads = Budget::implied_by_halvings(SAMPLED_SPANS as usize, SAMPLED_BUDGET);
+    let mut reads = Budget::implied_by_halvings(SAMPLED_SPANS as usize, SAMPLED_BUDGET());
     let walked = bisect_within(
         roots,
         &mut reads,
@@ -1054,7 +1058,7 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T>
             ) {
                 return Step::Settled;
             }
-            if depth >= SAMPLED_DEPTH || below(reach, resolved) {
+            if SAMPLED_DEPTH_CAP.see(depth) >= SAMPLED_DEPTH() || below(reach, resolved) {
                 unclear = true;
                 return Step::Settled;
             }
@@ -1215,8 +1219,12 @@ impl<T: Real> LoopWalk<T> {
 /// The samples one edge starts from, the bound on a refined walk's
 /// samples, and the depth past which a step is not bisected.
 const WALK_SAMPLES: u32 = 16;
-const WALK_BUDGET: usize = 1 << 15;
-const WALK_DEPTH: u32 = 50;
+static WALK_BUDGET_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/chart_singularity::WALK_BUDGET", (1 << 15) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn WALK_BUDGET() -> usize { WALK_BUDGET_CAP.get() as usize }
+static WALK_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/chart_singularity::WALK_DEPTH", (50) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn WALK_DEPTH() -> u32 { WALK_DEPTH_CAP.get() as u32 }
 
 /// One sample of a loop's walk: its carrier parameter, its point, its
 /// chart point (`None` on a singular point, which has none), the edge
@@ -1434,7 +1442,7 @@ fn bisect<T: Decide>(
         let i = i + inserted;
         let (s, q) = (samples[i], samples[(i + 1) % samples.len()]);
         let depth = s.depth.max(q.depth);
-        if depth >= WALK_DEPTH || samples.len() >= WALK_BUDGET {
+        if WALK_DEPTH_CAP.see(depth) >= WALK_DEPTH() || WALK_BUDGET_CAP.see(samples.len()) >= WALK_BUDGET() {
             continue;
         }
         let Some(m) = read(s.edge, geom::mid_param(s.t, q.t), depth + 1, false) else {

@@ -162,7 +162,7 @@ fn embedding<T: Scalar>(body: &topo::AtRestBody<T>) -> (Embedding, topo::clearan
         faces,
         Band::linear(tol()).unwrap(),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 65_536,
         },
     );

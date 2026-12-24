@@ -166,7 +166,7 @@ pub fn fillet_edges<F: topo::FinishedBody, M: Into<Meet> + Copy>(
 where
     F::Scalar: Bounds,
 {
-    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("fillet", &(body.body(),meets.iter().map(|&m|{let m:Meet=m.into();format!("{m:?}")}).collect::<Vec<_>>(),&radius,tol)) } else { None };
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("fillet", &(&**body,meets.iter().map(|&m|{let m:Meet=m.into();format!("{m:?}")}).collect::<Vec<_>>(),&radius,tol)) } else { None };
     #[allow(clippy::redundant_closure_call)]
     let __r: Result<Filleted<F::Scalar>, BlendRefusal> = (move || -> Result<Filleted<F::Scalar>, BlendRefusal> {
     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
@@ -224,11 +224,13 @@ const STEPS_DOWN: [f64; 5] = [1.0, 0.85, 0.7, 0.5, 0.25];
 /// How many halvings close the gap between the last size refused and
 /// the first that built ([`bound_that_holds`]): the widest step, from a
 /// half to a quarter, closes to a sixteenth of it, and the others finer.
-const HALVINGS: usize = 3;
+static HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("sweep/blend/build::HALVINGS", (3) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn HALVINGS() -> usize { HALVINGS_CAP.get() as usize }
 
 /// **The most sizes the door builds for one refusal**: every step and
 /// every halving.
-pub const MOST_TRIES: usize = STEPS_DOWN.len() + HALVINGS;
+pub const MOST_TRIES: usize = STEPS_DOWN.len() + 3;
 
 /// **What the door built, and how it searched** ([`bound_that_holds`]),
 /// on a clearance refusal ([`super::ClearanceFit`]). Its fields are this
@@ -313,7 +315,7 @@ fn bound_that_holds(
         }
     }
     if let (Some(mut lo), Some(mut hi)) = (built, refused) {
-        for _ in 0..HALVINGS {
+        for _ in HALVINGS_CAP.along(0..HALVINGS()) {
             let size = three_figures_down(geom_core::mid_param(lo, hi));
             if size <= lo {
                 break;
@@ -698,7 +700,7 @@ pub fn chamfer_edges<F: topo::FinishedBody, M: Into<Meet> + Copy>(
 where
     F::Scalar: Bounds,
 {
-    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("chamfer", &(body.body(),meets.iter().map(|&m|{let m:Meet=m.into();format!("{m:?}")}).collect::<Vec<_>>(),&distance,tol)) } else { None };
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("chamfer", &(&**body,meets.iter().map(|&m|{let m:Meet=m.into();format!("{m:?}")}).collect::<Vec<_>>(),&distance,tol)) } else { None };
     #[allow(clippy::redundant_closure_call)]
     let __r: Result<Chamfered<F::Scalar>, BlendRefusal> = (move || -> Result<Chamfered<F::Scalar>, BlendRefusal> {
     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();

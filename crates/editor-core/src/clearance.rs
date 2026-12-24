@@ -154,7 +154,9 @@ pub use topo::clearance::{
 /// second copy of it: a leaf-times-pairs run stays a thing a report can
 /// hold only if the two budgets are the same order, and two constants
 /// kept level by hand would not stay that way.
-pub const DEFAULT_MAX_CELL_PAIRS: usize = crate::drive::DEFAULT_MAX_LEAVES;
+pub static DEFAULT_MAX_CELL_PAIRS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("editor-core/clearance::DEFAULT_MAX_CELL_PAIRS", 65_536);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn DEFAULT_MAX_CELL_PAIRS() -> usize { DEFAULT_MAX_CELL_PAIRS_CAP.get() as usize }
 
 /// Whether the monotonicity accelerator may run (E7's "duals
 /// accelerate, never decide").
@@ -189,8 +191,8 @@ impl Default for ClearanceConfig {
     fn default() -> Self {
         Self {
             budgets: Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-                max_cell_pairs: DEFAULT_MAX_CELL_PAIRS,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
+                max_cell_pairs: DEFAULT_MAX_CELL_PAIRS(),
             },
             pruning: Pruning::Off,
         }

@@ -176,7 +176,7 @@ fn every_pose_holds<T: Scalar>(scalar: &str, pinned: &[(&str, &str)]) {
         for (solid, _) in of.body().solids() {
             let faces = of.body().faces_of_solid(solid).unwrap_or_default();
             let budgets = Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 1 << 16,
             };
             let verdict = read(&topo::clearance::embedded(&of, faces, band, budgets).verdict);

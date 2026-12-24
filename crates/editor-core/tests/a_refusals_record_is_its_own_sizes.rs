@@ -31,8 +31,8 @@ fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
 
 fn eval_sym(doc: &ProfileDoc) -> Evaluation<Sym<Interval>> {
     let budget = SymBudget {
-        max_terms: DEFAULT_SYM_MAX_TERMS,
-        max_degree: DEFAULT_SYM_MAX_DEGREE,
+        max_terms: DEFAULT_SYM_MAX_TERMS(),
+        max_degree: DEFAULT_SYM_MAX_DEGREE(),
     };
     let opts = EvalOptions {
         param_box: Some(Arc::new(ParamBox::from_axes(BTreeMap::new()))),

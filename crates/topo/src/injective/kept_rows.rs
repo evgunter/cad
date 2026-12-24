@@ -118,7 +118,7 @@ fn a_question_presents_a_cell_once_for_the_pairs_that_read_it_again() {
     let faces = built.body.faces().map(|(k, _)| k).collect();
     let band = geom_core::Band::linear(tol).expect("the witness band");
     let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 65_536,
     };
     let (report, tally) = taken_by(|| embedded(&of, faces, band, budgets));

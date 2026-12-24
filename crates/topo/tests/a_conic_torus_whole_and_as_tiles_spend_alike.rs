@@ -252,7 +252,7 @@ fn assert_alike(whole: &CellWalk, tiles: &CellWalk, what: &str) {
 #[test]
 fn the_conic_torus_whole_and_as_tiles_meets_its_target_for_the_same_work() {
     let bands = [band(-FRAC_PI_2), band(FRAC_PI_2)];
-    let (whole, tiles) = whole_and_tiles(&bands, 0.0, 1.024e-6, KERNEL_QUESTION_WORK);
+    let (whole, tiles) = whole_and_tiles(&bands, 0.0, 1.024e-6, KERNEL_QUESTION_WORK());
     assert!(whole.met, "the target is met: {whole:?}");
     assert_alike(&whole, &tiles, "at 1.024 µm");
 }
@@ -289,7 +289,7 @@ fn the_conic_torus_whole_and_as_tiles_meets_its_target_alike_under_a_boundary_de
         "a tile's position bound is at most its band's, so its share pads no more: \
          whole {whole_rest:?}, tiles {tile_rest:?}"
     );
-    let (whole, tiles) = whole_and_tiles(&bands, DEFECT, 1.024e-6, KERNEL_QUESTION_WORK);
+    let (whole, tiles) = whole_and_tiles(&bands, DEFECT, 1.024e-6, KERNEL_QUESTION_WORK());
     assert!(
         whole.met && tiles.met,
         "the target is met: {whole:?}, {tiles:?}"

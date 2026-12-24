@@ -2143,7 +2143,9 @@ const SWEEP_GRADE: u8 = 40;
 /// The deepest halving of a top-level piece the derivation tries before
 /// refusing: a piece `2⁻²⁰` of its span long, which a carrier the band
 /// clears of the singular set does not need.
-const MAX_REFINE: u32 = 20;
+static MAX_REFINE_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pcurve_cache/projected::MAX_REFINE", (20) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn MAX_REFINE() -> u32 { MAX_REFINE_CAP.get() as u32 }
 
 /// The chart's frame: origin and `(e₁, e₂, e₃)` (`u_ref`, `axis × u_ref`,
 /// `axis`; a plane's `normal` for the axis). `None` off an analytic chart.
@@ -2795,7 +2797,7 @@ fn refine<T: Decide>(
     azimuth: &mut Vec<i32>,
     tube: &mut Vec<i32>,
 ) -> Result<(), Refine> {
-    let mut reads = Budget::implied_by_depth(1, MAX_REFINE);
+    let mut reads = Budget::implied_by_depth(1, MAX_REFINE());
     let walked = bisect_within([(a, b, 0u32)], &mut reads, |(a, b, depth)| {
         image.breaks = breaks_vector(&[a, b]);
         image.azimuth = vec![Quarter(0)];
@@ -2820,8 +2822,8 @@ fn refine<T: Decide>(
                 }
                 Step::Settled
             }
-            Ok(Some(channel)) if depth >= MAX_REFINE => Step::Stop(Refine::Refused(channel)),
-            Err(cause) if depth >= MAX_REFINE => Step::Stop(Refine::Escalated(cause)),
+            Ok(Some(channel)) if MAX_REFINE_CAP.see(depth) >= MAX_REFINE() => Step::Stop(Refine::Refused(channel)),
+            Err(cause) if MAX_REFINE_CAP.see(depth) >= MAX_REFINE() => Step::Stop(Refine::Escalated(cause)),
             _ => {
                 let m = geom::mid_param(a, b);
                 Step::Halve([(a, m, depth + 1), (m, b, depth + 1)])
@@ -3699,7 +3701,9 @@ pub(crate) fn window_of<T: Decide>(
 }
 
 /// The halvings of an apex end span [`apex_cuts`] spends at most.
-const APEX_GRADE: u32 = 60;
+static APEX_GRADE_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pcurve_cache/projected::APEX_GRADE", (60) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn APEX_GRADE() -> u32 { APEX_GRADE_CAP.get() as u32 }
 
 /// The share of the band's zero an apex part's reach is cut down to by
 /// [`apex_cuts`]' schedule: the part is then bounded whole
@@ -3797,7 +3801,7 @@ fn apex_cuts<T: Decide>(
             })
         };
         let target = band.zero() * APEX_SHARE;
-        for j in 1..=APEX_GRADE {
+        for j in 1..=APEX_GRADE() {
             let share = 0.5_f64.powi(i32::try_from(j).unwrap_or(i32::MAX));
             let cut = if leaves {
                 a + (b - a) * share
@@ -4595,12 +4599,12 @@ fn line_off_cone_sup<T: Decide>(
     let at = |s: T| q0 + (q1 - q0) * s;
     let parts = (0..cuts).map(|k| (cut(k), cut(k + 1), 0u32));
     let mut sup = T::zero();
-    let mut reads = Budget::implied_by_depth(cuts as usize, LEVER_DEPTH);
+    let mut reads = Budget::implied_by_depth(cuts as usize, LEVER_DEPTH());
     let walked = bisect_within(parts, &mut reads, |(sa, sb, depth)| {
         let (qa, qb) = (at(sa), at(sb));
         let (lo, ceiling) = floors(qa, qb);
         if spread(lo, ceiling) {
-            if depth == LEVER_DEPTH {
+            if LEVER_DEPTH_CAP.see(depth) == LEVER_DEPTH() {
                 return Step::Stop(sector_refused(piece_of(sa, sb), SectorChannel::Lever));
             }
             let mid = geom::bracket_mid((sa, sb));
@@ -4634,7 +4638,9 @@ const LEVER_SPREAD: f64 = 1.125;
 
 /// The halvings [`line_off_cone_sup`] spends on a part before the part
 /// is read as reaching the apex: `2⁻²⁴` of an [`INCIDENCE_CUTS`] part.
-const LEVER_DEPTH: u32 = 24;
+static LEVER_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pcurve_cache/projected::LEVER_DEPTH", (24) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn LEVER_DEPTH() -> u32 { LEVER_DEPTH_CAP.get() as u32 }
 
 /// Check 4 of a projected row (module docs): the envelope's terms, with
 /// the sector condition decided first, each over the pieces `[t0, t1]`

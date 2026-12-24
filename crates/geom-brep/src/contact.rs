@@ -115,10 +115,14 @@ const CONTACT_TOUCH_ROWS: crate::ReachRows<ContactRead, crate::EverySign> = crat
 };
 
 /// How many times the cover halves a piece it cannot decide.
-const DEPTH: u8 = 10;
+static DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/contact::DEPTH", (10) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn DEPTH() -> u8 { DEPTH_CAP.get() as u8 }
 
 /// How many pieces the cover reads in all before it stops halving.
-const READS: usize = 512;
+static READS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/contact::READS", (512) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn READS() -> usize { READS_CAP.get() as usize }
 
 /// How many pieces a conic's span is cut into first: a whole turn's
 /// eighths, so each piece's half-angle stays within `tan(π/16)`.
@@ -938,8 +942,8 @@ impl<T: Real> Piece<T> {
     /// Where it ends in the edge's order: the next piece's [`Self::key`]
     /// where the two abut.
     fn end_key(&self) -> (u32, u64) {
-        let end = u64::from(self.num + 1) << (u32::from(DEPTH) - u32::from(self.depth));
-        if end == 1_u64 << DEPTH {
+        let end = u64::from(self.num + 1) << (u32::from(DEPTH()) - u32::from(self.depth));
+        if end == 1_u64 << DEPTH() {
             (self.origin + 1, 0)
         } else {
             (self.origin, end)
@@ -950,7 +954,7 @@ impl<T: Real> Piece<T> {
     fn key(&self) -> (u32, u64) {
         (
             self.origin,
-            u64::from(self.num) << (u32::from(DEPTH) - u32::from(self.depth)),
+            u64::from(self.num) << (u32::from(DEPTH()) - u32::from(self.depth)),
         )
     }
 }
@@ -1664,8 +1668,8 @@ pub(crate) fn decide_cover<T: Decide>(
             // Halving finds no direction where the cut has none.
             PieceRead::Undecided(_)
                 if norm_bounds(&piece).is_ok()
-                    && piece.depth < DEPTH
-                    && spent + queue.len() < READS =>
+                    && DEPTH_CAP.see(piece.depth) < DEPTH()
+                    && spent + READS_CAP.see(queue.len()) < READS() =>
             {
                 queue.extend(piece.halves());
             }

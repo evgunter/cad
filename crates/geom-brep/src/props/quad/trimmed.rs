@@ -3904,7 +3904,7 @@ mod tests {
                 RoundWindow {
                     first: 0,
                     last: 0,
-                    budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                    budget: crate::props::quad::KERNEL_QUESTION_WORK(),
                 },
                 None,
                 &mut |b, _| {
@@ -3992,7 +3992,7 @@ mod tests {
             RoundWindow {
                 first: 0,
                 last: 0,
-                budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                budget: crate::props::quad::KERNEL_QUESTION_WORK(),
             },
             None,
             &mut |_, _| Ok(false),
@@ -4121,7 +4121,7 @@ mod tests {
             4.0,
             0.0,
             Band::linear(Tol::witness()).unwrap(),
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
             &mut to_target(Tol::witness().get().eps),
         )
         .map(|o| bounds_of(&o))
@@ -4169,7 +4169,7 @@ mod tests {
         let out = trimmed(
             &net,
             &chords,
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
         )
         .expect("the diagonal trim certifies");
         let LaneRun {
@@ -4289,7 +4289,7 @@ mod tests {
         let whole = trimmed(
             &net,
             &chords,
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
         )
         .expect("the enveloped arc has an enclosure");
         assert_eq!(
@@ -4380,7 +4380,7 @@ mod tests {
             &trimmed(
                 &net,
                 &chords,
-                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
             )
             .expect("the rectangle loop certifies through the trimmed door"),
         );
@@ -4390,7 +4390,7 @@ mod tests {
             4.0,
             0.0,
             Band::linear(Tol::witness()).unwrap(),
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
             &mut to_target(Tol::witness().get().eps),
         )
         .map(|o| bounds_of(&o))
@@ -4440,7 +4440,7 @@ mod tests {
                 &trimmed(
                     &net,
                     &square(e),
-                    RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+                    RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
                 )
                 .unwrap_or_else(|err| panic!("Q4 env {e:e}: {err:?}")),
             )
@@ -4503,7 +4503,7 @@ mod tests {
         let out = trimmed(
             &net,
             &chords,
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
         )
         .unwrap_or_else(|e| panic!("Q5: a fold is measured, not refused: {e:?}"));
         let b = bounds_of(&out);
@@ -4532,7 +4532,7 @@ mod tests {
         let out = trimmed(
             &net,
             &chords,
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
         )
         .expect("a monotone piece with a backward control step is measured");
         let b = bounds_of(&out);
@@ -4568,7 +4568,7 @@ mod tests {
         let b = met(trimmed(
             &patch(&ku, &kvv, &control, &w),
             &chords,
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
         ))
         .expect("Q6: degree (3, 2) takes the composite arm");
         encloses(b.flux, 0.5, "Q6 (3, 2) flux");
@@ -4588,7 +4588,7 @@ mod tests {
         match trimmed(
             &patch(&ku, &kvv, &control, &w),
             &chords,
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
         ) {
             Err(PropsError::QuadratureUnsupported { what }) => {
                 assert!(
@@ -4656,7 +4656,7 @@ mod tests {
         let out = trimmed(
             &patch(&ku, &kvv, &control, &w),
             &chords,
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
         )
         .expect("the knot-crossing diagonal certifies");
         let b = bounds_of(&out);
@@ -4686,7 +4686,7 @@ mod tests {
             trimmed(
                 &patch(&ku, &kvv, &control, w),
                 &loop_,
-                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
             )
         };
         let rect_unit = bits(rectangle(&patch(&ku, &kvv, &control, &unit)));
@@ -4754,7 +4754,7 @@ mod tests {
                 let out = trimmed(
                     &net,
                     chords,
-                    RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+                    RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
                 )
                 .unwrap_or_else(|e| {
                     panic!(
@@ -4958,7 +4958,7 @@ mod tests {
         let out = trimmed(
             &net,
             &chords,
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
         )
         .unwrap_or_else(|e| panic!("Q10: {e:?}"));
         let b = bounds_of(&out);
@@ -5008,7 +5008,7 @@ mod tests {
         match trimmed(
             &net,
             &open,
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
         ) {
             Err(PropsError::QuadratureUnsupported { what }) => {
                 assert!(
@@ -5040,7 +5040,7 @@ mod tests {
             &trimmed(
                 &net,
                 &closed,
-                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
             )
             .unwrap_or_else(|e| panic!("Q11: an in-bracket gap is paid, not refused: {e:?}")),
         );
@@ -5152,7 +5152,7 @@ mod tests {
         let b = met(trimmed(
             &patch(&ku, &kvv, &control, &w),
             &chords,
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
         ))
         .expect("Q14: the composite arm reaches the target");
         encloses(b.flux, truth, "Q14 converged flux");
@@ -5170,7 +5170,7 @@ mod tests {
             &patch(&ku, &kvv, &control, &w),
             &the_triangle(),
             Band::linear(Tol::witness()).unwrap(),
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
             None,
             &mut |_, _| Ok(false),
         )
@@ -5592,7 +5592,7 @@ mod tests {
                         RoundWindow {
                             first: 0,
                             last: 3,
-                            budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                            budget: crate::props::quad::KERNEL_QUESTION_WORK(),
                         },
                         None,
                         &mut |b, _| {
@@ -5671,7 +5671,7 @@ mod tests {
         let out = trimmed(
             &net,
             &chords,
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
         )
         .unwrap_or_else(|e| panic!("Q13: a backward step is measured, not refused: {e:?}"));
         let b = bounds_of(&out);
@@ -5720,7 +5720,7 @@ mod tests {
             &trimmed(
                 &patch(&ku, &kvv, &control, &w),
                 &chords,
-                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
             )
             .unwrap_or_else(|e| panic!("Q12: {e:?}")),
         );
@@ -5749,7 +5749,7 @@ mod tests {
         let (r, h) = (2.0, 1.5);
         let (ku, kvv, control, w) = rational_quarter_cylinder(r, h);
         let net = patch(&ku, &kvv, &control, &w);
-        let constant = crate::props::quad::KERNEL_QUESTION_WORK;
+        let constant = crate::props::quad::KERNEL_QUESTION_WORK();
         for t in [1e-2, 1e-3, 1e-4] {
             let area = r * h * core::f64::consts::FRAC_PI_2 * t;
             let read = |interior: usize, budget: usize, wide: f64| {
@@ -5835,7 +5835,7 @@ mod tests {
             .flat_map(|x| [0.0, 1.0].map(|v| [pt(x), pt(v), pt(0.5)]))
             .collect();
         let net = patch(&ku, &kvv, &control, &[1.0; 6]);
-        let constant = crate::props::quad::KERNEL_QUESTION_WORK;
+        let constant = crate::props::quad::KERNEL_QUESTION_WORK();
         let c = [0.35, 0.95, 0.5];
         for t in [1e-3, 1e-4] {
             let mean = c.iter().sum::<f64>() / 3.0;
@@ -6095,7 +6095,7 @@ mod tests {
                     RoundWindow {
                         first: 0,
                         last: 2,
-                        budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                        budget: crate::props::quad::KERNEL_QUESTION_WORK(),
                     },
                     None,
                     &mut |b, _| {
@@ -6163,7 +6163,7 @@ mod tests {
                 RoundWindow {
                     first: 0,
                     last: usize::MAX,
-                    budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                    budget: crate::props::quad::KERNEL_QUESTION_WORK(),
                 },
                 None,
                 &mut |b, _| {
@@ -6430,7 +6430,7 @@ mod tests {
                 &net,
                 &chords,
                 band,
-                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
                 None,
                 &mut to_target(1e-6),
             )
@@ -6536,7 +6536,7 @@ mod tests {
                 &net,
                 &chords,
                 band,
-                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
                 None,
                 &mut to_target(eps),
             );
@@ -6649,7 +6649,7 @@ mod tests {
                 RoundWindow {
                     first: 0,
                     last: 0,
-                    budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                    budget: crate::props::quad::KERNEL_QUESTION_WORK(),
                 },
                 None,
             );
@@ -7265,7 +7265,7 @@ mod tests {
             .expect("the face is ordinary")
         };
         let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
-        let budget = crate::props::quad::KERNEL_QUESTION_WORK;
+        let budget = crate::props::quad::KERNEL_QUESTION_WORK();
         let schedule = call(
             RoundWindow {
                 first: 0,
@@ -7503,7 +7503,7 @@ mod tests {
                         RoundWindow {
                             first: 0,
                             last: 0,
-                            budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                            budget: crate::props::quad::KERNEL_QUESTION_WORK(),
                         },
                         None,
                         &mut |_, _| Ok(accepted),
@@ -7572,7 +7572,7 @@ mod tests {
         let got = trimmed(
             &net,
             &chords,
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
         );
         assert!(
             !matches!(
@@ -7660,7 +7660,7 @@ mod tests {
         let out = trimmed(
             &net,
             &chords,
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
         )
         .expect("the rational arm answers the quarter cylinder");
         // The net's `√½` and Greville heights are rounded to `f64`, which
@@ -8132,7 +8132,7 @@ mod tests {
                     RoundWindow {
                         first: 0,
                         last: 4,
-                        budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                        budget: crate::props::quad::KERNEL_QUESTION_WORK(),
                     },
                     None,
                     &mut |b, _| {
@@ -8218,7 +8218,7 @@ mod tests {
             RoundWindow {
                 first: 0,
                 last: 4,
-                budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                budget: crate::props::quad::KERNEL_QUESTION_WORK(),
             },
             None,
             &mut |b, _| {
@@ -8284,7 +8284,7 @@ mod tests {
                 RoundWindow {
                     first: 0,
                     last: 4,
-                    budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                    budget: crate::props::quad::KERNEL_QUESTION_WORK(),
                 },
                 None,
                 &mut |b, _| {
@@ -8370,7 +8370,7 @@ mod tests {
             general(&[(1.0, c[2]), (0.5, c[1]), (0.0, c[0])], 0.0),
             iso((0.0, c[0]), (0.0, 0.0)),
         ];
-        let window = RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK);
+        let window = RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK());
         let wall = trimmed(&patch(&ku, &kvv, &control, &w), &chords, window)
             .expect("the wall with its weights along u");
         let (control_t, w_t) = (transpose_net(&control, nu, nv), transpose_net(&w, nu, nv));
@@ -8570,7 +8570,7 @@ mod tests {
             let out = trimmed(
                 &net,
                 &chords,
-                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK()),
             )
             .unwrap_or_else(|e| panic!("{name}: the composite inner arm answers: {e:?}"));
             // The net's `√½` and its knot insertion are rounded to `f64`,
@@ -8706,7 +8706,7 @@ mod tests {
                     RoundWindow {
                         first: 0,
                         last: 3,
-                        budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                        budget: crate::props::quad::KERNEL_QUESTION_WORK(),
                     },
                     None,
                     &mut |b, _| {
@@ -8849,7 +8849,7 @@ mod tests {
                 RoundWindow {
                     first: 0,
                     last: 4,
-                    budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                    budget: crate::props::quad::KERNEL_QUESTION_WORK(),
                 },
                 None,
                 &mut |b, _| {

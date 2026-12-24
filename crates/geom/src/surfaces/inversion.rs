@@ -79,7 +79,9 @@ pub const INVERT_DEPTH: u32 = 64;
 /// survive the discard. A radius wide enough to hold more of the surface
 /// than this many resolve is refused
 /// ([`SurfaceInversionRefusal::Budget`]).
-pub const INVERT_MAX_CELLS: usize = 1 << 16;
+pub static INVERT_MAX_CELLS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom/surfaces/inversion::INVERT_MAX_CELLS", (1 << 16) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn INVERT_MAX_CELLS() -> usize { INVERT_MAX_CELLS_CAP.get() as usize }
 
 /// The share of a chart direction's width within which two feet are one
 /// answer (D9): Newton reaches one foot from neighbouring cells to a few
@@ -501,7 +503,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                         continue;
                     }
                     cells += 1;
-                    if cells > INVERT_MAX_CELLS {
+                    if INVERT_MAX_CELLS_CAP.see(cells) > INVERT_MAX_CELLS() {
                         return Err(SurfaceInversionRefusal::Budget { cells });
                     }
                     // The far half first, so the near one is read next
@@ -538,7 +540,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                 continue;
             }
             cells += 1;
-            if cells > INVERT_MAX_CELLS {
+            if INVERT_MAX_CELLS_CAP.see(cells) > INVERT_MAX_CELLS() {
                 return Err(SurfaceInversionRefusal::Budget { cells });
             }
             let rectangle = [cu.a, cu.b, cv.a, cv.b];

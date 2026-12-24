@@ -675,7 +675,7 @@ pub mod test_support {
     /// multiple of the reading, states one ([`crate::Budget::readings`]).
     #[must_use]
     pub fn pinned_budget() -> crate::Budget {
-        crate::Budget::work(geom_brep::props::quad::KERNEL_QUESTION_WORK)
+        crate::Budget::work(geom_brep::props::quad::KERNEL_QUESTION_WORK())
     }
 
     /// **`body`'s volume and area as numbers met at

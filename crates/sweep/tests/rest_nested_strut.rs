@@ -298,7 +298,7 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
         geom_core::Band::linear(tol()).unwrap(),
         Budgets {
             max_cell_pairs: 1 << 16,
-            ..Budgets::MIN_SEPARATION
+            ..Budgets::MIN_SEPARATION()
         },
     )
     .verdict

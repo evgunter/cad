@@ -214,7 +214,7 @@ fn embedding<T: Scalar>(body: &topo::AtRestBody<T>, faces: Vec<FaceKey>) -> Embe
         faces,
         band(),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: BUDGET,
         },
     )

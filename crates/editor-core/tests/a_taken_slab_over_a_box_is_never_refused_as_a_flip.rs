@@ -61,7 +61,7 @@ fn a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip() {
                 &doc,
                 &analyzed,
                 &DriveConfig {
-                    max_depth: DEFAULT_MAX_DEPTH,
+                    max_depth: DEFAULT_MAX_DEPTH(),
                     max_leaves: 64,
                     ..DriveConfig::default()
                 },

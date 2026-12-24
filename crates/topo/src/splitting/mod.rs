@@ -1464,7 +1464,7 @@ pub fn split<F: crate::FinishedBody>(
 where
     F::Scalar: geom_core::Decide,
 {
-    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("split", &(operand.body(),plane,tol)) } else { None };
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("split", &(&**operand,plane,tol)) } else { None };
     #[allow(clippy::redundant_closure_call)]
     let __r: Result<SplitResult<F::Scalar>, SplitError> = (move || -> Result<SplitResult<F::Scalar>, SplitError> {
     let band = geom_core::Band::linear(tol).map_err(SplitReduceError::from)?;

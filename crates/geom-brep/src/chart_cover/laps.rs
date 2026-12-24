@@ -169,10 +169,14 @@ fn rectangle<T: Decide + Bounds>(chart: &NurbsSurface<T>, axis: ChartAxis) -> (f
 
 /// How many times an image's spans are halved to bring its control net
 /// within a lap its curve is read to stay in (D9).
-const LAY_ROUNDS: u32 = 6;
+static LAY_ROUNDS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/chart_cover/laps::LAY_ROUNDS", (6) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn LAY_ROUNDS() -> u32 { LAY_ROUNDS_CAP.get() as u32 }
 
 /// The most pieces an image is cut into (D9): more is no edge's image.
-const LAY_PIECES: usize = 64;
+static LAY_PIECES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/chart_cover/laps::LAY_PIECES", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn LAY_PIECES() -> usize { LAY_PIECES_CAP.get() as usize }
 
 /// How finely each span of an image is read for where it leaves a lap.
 const LAY_READS: u32 = 8;
@@ -350,7 +354,7 @@ pub(crate) fn between_seams<T: Decide + CertifiedBounds, const N: usize>(
     let mut left = vec![(whole, 0_u32)];
     let mut out: Vec<Laid<T, N>> = Vec::new();
     while let Some((piece, rounds)) = left.pop() {
-        if out.len() + left.len() >= LAY_PIECES {
+        if out.len() + LAY_PIECES_CAP.see(left.len()) >= LAY_PIECES() {
             return Err(refused());
         }
         let out_of_lap = channels.iter().find_map(|c| {
@@ -373,7 +377,7 @@ pub(crate) fn between_seams<T: Decide + CertifiedBounds, const N: usize>(
             // The later stretch is read last, so `out` is in order.
             left.push((whole(halves.1)?, 0));
             left.push((whole(halves.0)?, 0));
-        } else if rounds < LAY_ROUNDS {
+        } else if LAY_ROUNDS_CAP.see(rounds) < LAY_ROUNDS() {
             let mut finer = piece;
             finer[c.image] = halved(&finer[c.image]).ok_or_else(refused)?;
             left.push((finer, rounds + 1));

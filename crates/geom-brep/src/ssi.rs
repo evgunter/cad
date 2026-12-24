@@ -192,7 +192,9 @@ pub const SSI_FIT_DEGREE: usize = 3;
 /// envelope of largest model, curvature and finest ε. A fitted carrier's
 /// samples go as `L·κ^{3/4}·ε^{−1/4}`, so the wall is where that
 /// envelope ends.
-pub const SSI_MAX_STEPS: usize = 20_000;
+pub static SSI_MAX_STEPS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi::SSI_MAX_STEPS", (20_000) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn SSI_MAX_STEPS() -> usize { SSI_MAX_STEPS_CAP.get() as usize }
 
 /// An operand of a rung-3 intersection, tagged by which certificate
 /// machinery its limbs use.
@@ -2750,7 +2752,7 @@ impl FittedR3 {
                 [(a1 - a0).norm().max(deep), (b1 - b0).norm().max(deep)],
                 length,
             ),
-            ends::NODE_GRADES,
+            ends::NODE_GRADES(),
         );
         if add.is_empty() {
             return Ok(self.clone());
@@ -4331,7 +4333,7 @@ where
         domain: [slab.x, slab.y, slab.z].map(|i| [certified_lo(i), certified_hi(i)]),
         extent: domain.extent,
         tol,
-        max_steps: SSI_MAX_STEPS,
+        max_steps: SSI_MAX_STEPS(),
         spent: Default::default(),
     };
     let mut branches: Vec<SsiBranch> = Vec::new();
@@ -4469,12 +4471,12 @@ fn finish_r3(
                 ) {
                     Ok(cert) => return Ok((carrier, cert)),
                     Err(certify::Located { error, .. }) if noded && grades_on_r3(&error) => {
-                        if level + 1 < ends::NODE_GRADE_LEVELS {
+                        if level + 1 < ends::NODE_GRADE_LEVELS() {
                             level += 1;
                         } else {
                             return Err(certify::Located {
                                 error: SsiError::NodeGradesExhausted {
-                                    levels: ends::NODE_GRADE_LEVELS,
+                                    levels: ends::NODE_GRADE_LEVELS(),
                                     refusal: Box::new(error),
                                 },
                                 at: None,
@@ -4536,7 +4538,7 @@ pub fn plane_nurbs_ssi(
     let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<f64>("plane_nurbs_ssi", &(plane,wall,&domain,band)) } else { None };
     #[allow(clippy::redundant_closure_call)]
     let __r: Result<SsiOutcome, SsiError> = (move || -> Result<SsiOutcome, SsiError> {
-    plane_nurbs_ssi_within(plane, wall, domain, band, SSI_MAX_STEPS)
+    plane_nurbs_ssi_within(plane, wall, domain, band, SSI_MAX_STEPS())
     })();
     if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
     __r
@@ -4653,7 +4655,7 @@ pub fn trace_plane_nurbs_uncertified(
         (seed_uv, domain),
         march_tol,
         band,
-        SSI_MAX_STEPS,
+        SSI_MAX_STEPS(),
     )
 }
 
@@ -4818,7 +4820,7 @@ pub fn idealized_trace_r3(
         domain: [slab.x, slab.y, slab.z].map(|i| [certified_lo(i), certified_hi(i)]),
         extent: domain.extent,
         tol: MarchTol::from_band(band, quadric_readout(a, b, slab))?,
-        max_steps: SSI_MAX_STEPS,
+        max_steps: SSI_MAX_STEPS(),
         spent: Default::default(),
     };
     let trace = march_both(&sys, seed.to_array(), ctx, StepperMode::Idealized, band)?;
@@ -5511,7 +5513,7 @@ mod ending_tests {
         // stopped falling (rose), and where it was still falling.
         let wall = |trend, before: f64, last: f64| SsiError::RefinementExhausted {
             stop: RefineStop::StepBudget {
-                budget: SSI_MAX_STEPS,
+                budget: SSI_MAX_STEPS(),
                 trend,
             },
             samples: 10_221,
@@ -5588,7 +5590,7 @@ mod ending_tests {
         );
         let unrefined = SsiError::RefinementExhausted {
             stop: RefineStop::StepBudget {
-                budget: SSI_MAX_STEPS,
+                budget: SSI_MAX_STEPS(),
                 trend: ResidualTrend::Falling,
             },
             samples: 18_299,
@@ -6043,14 +6045,14 @@ mod ending_tests {
             (
                 "cell budget",
                 SsiError::CellBudget {
-                    budget: SSI_MAX_CELLS,
+                    budget: SSI_MAX_CELLS(),
                 },
             ),
             (
                 "step budget, idealized",
                 SsiError::StepBudget {
                     mode: super::StepperMode::Idealized.name(),
-                    budget: SSI_MAX_STEPS,
+                    budget: SSI_MAX_STEPS(),
                     bound: StepBound::Cap(StepCap::Idealized),
                 },
             ),
@@ -6058,7 +6060,7 @@ mod ending_tests {
                 "step budget, diagonal",
                 SsiError::StepBudget {
                     mode: super::StepperMode::Realized.name(),
-                    budget: SSI_MAX_STEPS,
+                    budget: SSI_MAX_STEPS(),
                     bound: StepBound::Cap(StepCap::Diagonal),
                 },
             ),
@@ -6086,7 +6088,7 @@ mod ending_tests {
                 "refinement exhausted, step budget, size",
                 SsiError::RefinementExhausted {
                     stop: RefineStop::StepBudget {
-                        budget: SSI_MAX_STEPS,
+                        budget: SSI_MAX_STEPS(),
                         trend: ResidualTrend::Falling,
                     },
                     samples: 17_375,
@@ -6107,7 +6109,7 @@ mod ending_tests {
                 "refinement exhausted, step budget, stall",
                 SsiError::RefinementExhausted {
                     stop: RefineStop::StepBudget {
-                        budget: SSI_MAX_STEPS,
+                        budget: SSI_MAX_STEPS(),
                         trend: ResidualTrend::Stalled,
                     },
                     samples: 14_965,
@@ -6128,7 +6130,7 @@ mod ending_tests {
                 "step budget, curvature",
                 SsiError::StepBudget {
                     mode: super::StepperMode::Realized.name(),
-                    budget: SSI_MAX_STEPS,
+                    budget: SSI_MAX_STEPS(),
                     bound: StepBound::Curvature,
                 },
             ),

@@ -26,7 +26,9 @@ use crate::harmonic::harmonic_sup;
 /// a conic's closed-form image turns at most once per period; a stated
 /// winding past this is no closed form's, and its image's structure is
 /// read wrong.
-pub(super) const MAX_WINDING: u32 = 64;
+pub(super) static MAX_WINDING_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pcurve_cache/trig::MAX_WINDING", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(super) fn MAX_WINDING() -> u32 { MAX_WINDING_CAP.get() as u32 }
 
 /// One scalar of the family over `s`, dense in `(k, j)`.
 #[derive(Clone, Debug)]
@@ -90,7 +92,7 @@ impl<T: Real> Trig<T> {
     /// winding past [`MAX_WINDING`], whose frequency the family does not
     /// hold.
     pub(super) fn angle(phase: T, winding: i32, t_m: T) -> Option<(Self, Self)> {
-        if winding.unsigned_abs() > MAX_WINDING {
+        if MAX_WINDING_CAP.see(winding.unsigned_abs()) > MAX_WINDING() {
             return None;
         }
         let w: T = super::angle_rate(winding);

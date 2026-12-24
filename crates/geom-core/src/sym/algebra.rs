@@ -238,7 +238,9 @@ fn apply(f: &Form, sq: &Square, cx: Cx) -> Option<Form> {
 /// reintroduce strictly-older atoms), so a real residual reduces in a
 /// handful; a form that needs more than this is a pathological product
 /// the budget would freeze anyway, and freezing early bounds the cost.
-const REDUCE_STEPS: usize = 256;
+static REDUCE_STEPS_CAP: crate::capscale::Cap = crate::capscale::Cap::new("geom-core/sym/algebra::REDUCE_STEPS", (256) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn REDUCE_STEPS() -> usize { REDUCE_STEPS_CAP.get() as usize }
 
 /// **The atom algebra over one residual** (module docs): apply rules A
 /// and B — as chosen by `rules` — to `f` until no rule reaches an
@@ -251,7 +253,7 @@ pub(super) fn reduce(
     cx: Cx,
     atoms: &IndetMap<AtomInfo>,
 ) -> Option<Form> {
-    reduce_steps(f, rules, cx, atoms, REDUCE_STEPS)
+    reduce_steps(f, rules, cx, atoms, REDUCE_STEPS())
 }
 
 /// R1 PROBE: [`reduce`] with the step cap chosen by the caller.

@@ -44,7 +44,9 @@ const MOST_PIECES: usize = 128;
 
 /// The most halvings one extreme spends past the first cut: a bound on
 /// work. A reading stopped by it is still a bound, only a looser one.
-const MOST_HALVINGS: usize = 192;
+static MOST_HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom/curves/conic/polynomial/norm::MOST_HALVINGS", (192) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn MOST_HALVINGS() -> usize { MOST_HALVINGS_CAP.get() as usize }
 
 /// How finely a located parameter is stated: a station of its piece's
 /// span, one of this many.
@@ -526,7 +528,7 @@ fn refine<T: Bounds>(
     // A bound that does not certify is the least known: halved first.
     let least = |bound: T| bound.ends().map_or(f64::NEG_INFINITY, Ends::lo);
     let mut readings: Vec<Reading<T>> = pieces(window).map(read).collect();
-    for _ in 0..MOST_HALVINGS {
+    for _ in MOST_HALVINGS_CAP.along(0..MOST_HALVINGS()) {
         let Some((at, reading)) = readings
             .iter()
             .enumerate()

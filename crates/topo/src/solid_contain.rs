@@ -1271,7 +1271,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
                 unreachable!("a spline surface has a spline chart")
             };
             let trim = bezier_cells(&chart.value_view()).and_then(|cells| {
-                Trim::of(body, face, chart, &cells, PIECE_VISITS, band).map(|t| (cells, t))
+                Trim::of(body, face, chart, &cells, PIECE_VISITS(), band).map(|t| (cells, t))
             });
             match trim {
                 Some((cells, trim)) => Ok(FaceGeo::Spline {
@@ -6536,7 +6536,7 @@ mod spline_crossing_rows {
             // work before it reads a piece.
             let mut geos = vec![(other, geo(0, sense))];
             if held {
-                geos.push((top, geo(PIECE_VISITS, geom_brep::FaceSense::ALONG)));
+                geos.push((top, geo(PIECE_VISITS(), geom_brep::FaceSense::ALONG)));
             }
             let q = Point3::new(0.45, 0.4, 0.5);
             let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();

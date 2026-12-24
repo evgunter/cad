@@ -67,7 +67,7 @@ fn embedding(of: &topo::Geometric<'_, f64>) -> EmbeddingReport {
         body.faces().map(|(k, _)| k).collect(),
         band(),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 65_536,
         },
     )

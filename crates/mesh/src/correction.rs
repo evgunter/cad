@@ -69,7 +69,9 @@ use crate::cert;
 /// reaches it and passes it.
 ///
 /// The chart lane reads it, through [`budget`].
-pub(crate) const MAX_CORRECTION_ROUNDS: usize = 6;
+pub(crate) static MAX_CORRECTION_ROUNDS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("mesh/correction::MAX_CORRECTION_ROUNDS", (6) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn MAX_CORRECTION_ROUNDS() -> usize { MAX_CORRECTION_ROUNDS_CAP.get() as usize }
 
 /// The correction's budget: [`MAX_CORRECTION_ROUNDS`], or under
 /// `cfg(test)` an override a row sets (`tests::ROUNDS`).
@@ -78,7 +80,7 @@ pub(crate) fn budget() -> usize {
     if let Some(k) = tests::ROUNDS.with(std::cell::Cell::get) {
         return k;
     }
-    MAX_CORRECTION_ROUNDS
+    MAX_CORRECTION_ROUNDS()
 }
 
 /// The target a lane's first guess is sized at: δ, or under `cfg(test)`
@@ -430,12 +432,12 @@ pub(crate) mod tests {
         assert_eq!(queued().round(&over(), 0), Some(vec![(0.25, 0.5)]));
         assert_eq!(
             queued()
-                .round(&over(), MAX_CORRECTION_ROUNDS - 1)
+                .round(&over(), MAX_CORRECTION_ROUNDS() - 1)
                 .map(|p| p.len()),
             Some(1)
         );
         assert_eq!(
-            queued().round(&over(), MAX_CORRECTION_ROUNDS),
+            queued().round(&over(), MAX_CORRECTION_ROUNDS()),
             None,
             "budget run"
         );

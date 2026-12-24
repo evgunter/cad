@@ -390,7 +390,9 @@ use crate::types::{SphereTrimCause, TessellateError};
 /// below its budget, so a face is triangulated at most
 /// `MAX_FOLD_ROUNDS + MAX_CORRECTION_ROUNDS + 1` times before it
 /// is accepted or refuses.
-const MAX_FOLD_ROUNDS: usize = 32;
+static MAX_FOLD_ROUNDS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("mesh/trimmed::MAX_FOLD_ROUNDS", (32) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn MAX_FOLD_ROUNDS() -> usize { MAX_FOLD_ROUNDS_CAP.get() as usize }
 
 /// The fold budget: `rounds`, or under `cfg(test)` an override a row
 /// sets to reach an exhaustion through the real call path
@@ -818,7 +820,7 @@ pub(crate) fn tessellate_trimmed(
     // points, each on a kept triangle's free side.
     let (mut candidates, met) = trimmed.lay(&lattice, division.is_some());
     let mut rounds = Rounds::default();
-    for attempt in 0..=budget(MAX_FOLD_ROUNDS) + crate::correction::budget() {
+    for attempt in 0..=budget(MAX_FOLD_ROUNDS()) + crate::correction::budget() {
         // THIS ATTEMPT's columns, cleared at its FIRST line: a
         // discarded attempt's triangles must not contribute to numbers
         // that describe the mesh the face exits on, and every path out
@@ -1222,7 +1224,7 @@ impl TrimmedFace<'_> {
         // the face rebuilt, which takes the fold apart; one the retry
         // budget does not clear refuses typed.
         if !folds.is_empty() {
-            if rounds.folds == budget(MAX_FOLD_ROUNDS) {
+            if rounds.folds == budget(MAX_FOLD_ROUNDS()) {
                 return Err(TessellateError::FoldedTriangle { face: fk });
             }
             rounds.folds += 1;
@@ -5504,9 +5506,9 @@ pub(super) mod tests {
             "steps doubled, corrected",
         );
         assert!(
-            (1..=crate::correction::MAX_CORRECTION_ROUNDS).contains(&rounds),
+            (1..=crate::correction::MAX_CORRECTION_ROUNDS()).contains(&rounds),
             "steps doubled: the correction ran {rounds} rounds, of a budget of {}",
-            crate::correction::MAX_CORRECTION_ROUNDS
+            crate::correction::MAX_CORRECTION_ROUNDS()
         );
         let (own_budget, rounds) = run(1.25, None, Some(0), 1e-2);
         sound(
@@ -5732,9 +5734,9 @@ pub(super) mod tests {
         });
         crate::validate::check_mesh(&mesh).expect("and the mesh checks");
         assert!(
-            (1..=crate::correction::MAX_CORRECTION_ROUNDS).contains(&rounds),
+            (1..=crate::correction::MAX_CORRECTION_ROUNDS()).contains(&rounds),
             "the correction ran {rounds} rounds, of a budget of {}",
-            crate::correction::MAX_CORRECTION_ROUNDS
+            crate::correction::MAX_CORRECTION_ROUNDS()
         );
     }
 

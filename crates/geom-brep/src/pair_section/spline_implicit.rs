@@ -660,7 +660,9 @@ const BRACKET_DOUBLINGS: u32 = 64;
 
 /// The most halvings [`bracket`] takes to close in on the zero: an
 /// `f64` parameter has no more bits to halve.
-const BRACKET_HALVINGS: u32 = 64;
+static BRACKET_HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pair_section/spline_implicit::BRACKET_HALVINGS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn BRACKET_HALVINGS() -> u32 { BRACKET_HALVINGS_CAP.get() as u32 }
 
 /// The least first step of [`bracket`]'s doubling, as a power of two of
 /// the window's narrower side: where `φ` reads zero (the wall's point on
@@ -731,7 +733,7 @@ fn bracket(
     if low == high {
         return None;
     }
-    for _ in 0..BRACKET_HALVINGS {
+    for _ in BRACKET_HALVINGS_CAP.along(0..BRACKET_HALVINGS()) {
         let middle = geom::mid_param(low, high);
         if middle <= low || middle >= high {
             break;

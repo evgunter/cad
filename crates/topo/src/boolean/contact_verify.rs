@@ -598,7 +598,7 @@ fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
             )
         });
         let refine =
-            matches!(pass, Err(Unsettled::Sag(..))) && halvings < REFINE_HALVINGS && argued.is_ok();
+            matches!(pass, Err(Unsettled::Sag(..))) && REFINE_HALVINGS_CAP.see(halvings) < REFINE_HALVINGS() && argued.is_ok();
         // The drift's own runs: what a drift-only answer rests on, and
         // nothing a refusal or a finer pass does.
         for sag_log in sag_logs {
@@ -707,7 +707,9 @@ fn span_witness<T: Decide + crate::props::AtRestPolicy>(
 /// How many times [`tangent_table`] halves its schedule's step before a
 /// span bound refuses: sixty-four spans to each of the nine-sample
 /// schedule's, the sag down by 4096.
-pub const REFINE_HALVINGS: u32 = 6;
+pub static REFINE_HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/boolean/contact_verify::REFINE_HALVINGS", (6) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn REFINE_HALVINGS() -> u32 { REFINE_HALVINGS_CAP.get() as u32 }
 
 /// Why a pass of the table did not settle.
 enum Unsettled {

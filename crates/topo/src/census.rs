@@ -15136,7 +15136,9 @@ pub struct RecordedAtRest {
 /// How many passes of [`record_at_rest`]'s census may mint records: one
 /// to find the touches, and two more for what a recorded touch exposes.
 /// A touch found after them stays a finding.
-const MINTING_PASSES: usize = 3;
+static MINTING_PASSES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/census::MINTING_PASSES", (3) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn MINTING_PASSES() -> usize { MINTING_PASSES_CAP.get() as usize }
 
 /// Two groups, the lesser first.
 type GroupPair = (u32, u32);
@@ -15192,7 +15194,7 @@ pub fn record_at_rest<T: Real>(
         );
         minted.retain(|(pair, ..)| !overlapping.contains(pair));
         let held = minted.len();
-        if pass <= MINTING_PASSES {
+        if MINTING_PASSES_CAP.see(pass) <= MINTING_PASSES() {
             findings.retain(|finding| {
                 let touch = recordable(body, finding, &groups)
                     .filter(|(pair, ..)| !overlapping.contains(pair));

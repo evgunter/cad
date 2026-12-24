@@ -150,8 +150,8 @@ fn replay_on_a_thread(
             ..EvalOptions::default()
         };
         let budget = geom_core::SymBudget {
-            max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-            max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+            max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
+            max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
         };
         let ((refusal, report), counts) =
             geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {

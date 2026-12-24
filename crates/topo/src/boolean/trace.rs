@@ -445,7 +445,9 @@ pub fn ray_crossings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCr
 /// The halvings of a run a piece's taken crossing is searched past a
 /// refusal over ([`taken_over`]): enough to close a run of the session
 /// box to well under the band.
-const TAKEN_HALVINGS: u32 = 64;
+static TAKEN_HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/boolean/trace::TAKEN_HALVINGS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn TAKEN_HALVINGS() -> u32 { TAKEN_HALVINGS_CAP.get() as u32 }
 
 /// **The crossings a piece reads up to the one it takes, and no
 /// further** (DESIGN `[placement]`: a trace decides nothing past the
@@ -491,7 +493,7 @@ fn taken_over<T: Decide>(
         Ok(all) => (all, run, true),
         Err(fault) => {
             let (mut lo, mut hi, mut best) = (T::zero(), run, None);
-            for _ in 0..TAKEN_HALVINGS {
+            for _ in TAKEN_HALVINGS_CAP.along(0..TAKEN_HALVINGS()) {
                 let mid = (lo + hi) / two;
                 match read(mid, false) {
                     Ok(found) => {

@@ -106,7 +106,9 @@ geom_core::decisions! {
 /// such pair (a line against a torus, any of them against a quadric) is
 /// at most 4. A spiric or spline span meeting the carrier more often
 /// than that is not localized.
-const CLUSTER_BUDGET: usize = 8;
+static CLUSTER_BUDGET_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/boolean/carrier_touch::CLUSTER_BUDGET", (8) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn CLUSTER_BUDGET() -> usize { CLUSTER_BUDGET_CAP.get() as usize }
 
 /// **Whether every meeting of the window `(t0, t1)` of `span` with
 /// `surface` is certified off `face`** (module docs), save one within the
@@ -399,7 +401,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             match out.last_mut() {
                 Some(last) if !broken => last.1 = p.span.1,
                 _ => {
-                    if out.len() == CLUSTER_BUDGET {
+                    if CLUSTER_BUDGET_CAP.see(out.len()) == CLUSTER_BUDGET() {
                         return Visit::Stop(Stopped::Unlocalized);
                     }
                     out.push(p.span);

@@ -752,7 +752,7 @@ fn the_body_two_tipped_cones_share_is_refused_within_a_few_splits() {
         shared.body.faces().map(|(k, _)| k).collect(),
         geom_core::Band::linear(tol()).expect("a band"),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 65_536,
         },
     );

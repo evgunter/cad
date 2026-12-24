@@ -70,8 +70,8 @@ use crate::m10_8_harness::{nominal_box, split};
 
 fn budget() -> SymBudget {
     SymBudget {
-        max_terms: DEFAULT_SYM_MAX_TERMS,
-        max_degree: DEFAULT_SYM_MAX_DEGREE,
+        max_terms: DEFAULT_SYM_MAX_TERMS(),
+        max_degree: DEFAULT_SYM_MAX_DEGREE(),
     }
 }
 
@@ -673,6 +673,6 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// one of its forms freezes on the way (`frozen` 20 -> 21); no verdict
 /// moves.
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
-    (DEFAULT_SYM_MAX_TERMS, [1437, 2166, 0, 4]),
+    (4096, [1437, 2166, 0, 4]),
     (LADDER_TERMS, [1435, 2168, 0, 21]),
 ];

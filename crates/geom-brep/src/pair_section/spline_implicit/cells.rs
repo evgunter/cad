@@ -52,7 +52,9 @@ const FIRST_CELL_RUNGS: f64 = 1.0;
 /// cells no wider than [`FIRST_CELL_RUNGS`] rungs. The cleared halves
 /// are dropped as they are cut, so the cells kept lie along the arc: a
 /// window `2¹²` rungs long is read to the rung.
-const FIRST_CUTS: u32 = 12;
+static FIRST_CUTS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pair_section/spline_implicit/cells::FIRST_CUTS", (12) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn FIRST_CUTS() -> u32 { FIRST_CUTS_CAP.get() as u32 }
 
 /// How many carrier points a rung of the carrier's length is read
 /// against: they stand evenly over the arc's whole span, its ends among
@@ -70,7 +72,9 @@ const SAMPLE_STRIDES: [usize; 4] = [64, 16, 4, 1];
 /// halved along the chart axis it is longer along, so two rounds halve
 /// it along both. The stall is read once a cycle: a round that halves
 /// along the arcs clears nothing, and says nothing.
-const CYCLE: u32 = 2;
+static CYCLE_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pair_section/spline_implicit/cells::CYCLE", (2) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn CYCLE() -> u32 { CYCLE_CAP.get() as u32 }
 
 /// **The work bound of [`apart`]'s refinement, per cell of the section's
 /// first reading** (`crate::descent`'s cumulative budget, in cells
@@ -81,12 +85,16 @@ const CYCLE: u32 = 2;
 /// bound ends only a refinement that is still narrowing, and it grows
 /// with the section: a long arc of many cells is given the rounds a
 /// short one is.
-const REFINE_PER_CELL: usize = 16;
+static REFINE_PER_CELL_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pair_section/spline_implicit/cells::REFINE_PER_CELL", (16) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn REFINE_PER_CELL() -> usize { REFINE_PER_CELL_CAP.get() as usize }
 
 /// The least [`apart`]'s work bound is, in cells halved: a section of a
 /// few cells narrows a round at a time for as long as one of a hundred
 /// and twenty-eight does at [`REFINE_PER_CELL`].
-const REFINE_FLOOR: usize = 1 << 11;
+static REFINE_FLOOR_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pair_section/spline_implicit/cells::REFINE_FLOOR", (1 << 11) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn REFINE_FLOOR() -> usize { REFINE_FLOOR_CAP.get() as usize }
 
 /// One cell of an arc: a chart rectangle inside a cut window of its
 /// tube, an enclosure of its image on the wall, the farthest that stands
@@ -416,7 +424,7 @@ impl<'a> Enclosure<'a> {
                 // cut as often as a window is, is read as it stands.
                 let narrow = cell.1.width().partial_cmp(&(FIRST_CELL_RUNGS * rung))
                     != Some(core::cmp::Ordering::Greater);
-                let halves = if narrow || depth == FIRST_CUTS {
+                let halves = if narrow || FIRST_CUTS_CAP.see(depth) == FIRST_CUTS() {
                     None
                 } else {
                     reader.halves(cell)?
@@ -840,7 +848,7 @@ pub(super) fn apart(arcs: &mut [Listed<'_>], band: Band) -> Vec<Option<CarryRefu
     let count = |a: &Listed<'_>| a.cells().map_or(0, |e| e.cells.len());
     let mut active: Vec<Vec<usize>> = arcs.iter().map(|a| (0..count(a)).collect()).collect();
     let first: usize = arcs.iter().map(count).sum();
-    let mut work = Work::new(REFINE_FLOOR.max(REFINE_PER_CELL.saturating_mul(first)));
+    let mut work = Work::new(REFINE_FLOOR().max(REFINE_PER_CELL().saturating_mul(first)));
     let mut descent: Option<Descent<()>> = None;
     for round in 0u32.. {
         let scan = Scan::of(arcs, &active, by);
@@ -848,7 +856,7 @@ pub(super) fn apart(arcs: &mut [Listed<'_>], band: Band) -> Vec<Option<CarryRefu
             break;
         }
         let cost = scan.halvable(arcs);
-        if round % CYCLE == 0 {
+        if round % CYCLE() == 0 {
             #[allow(clippy::cast_precision_loss)]
             let share = cost as f64 * 0.5f64.powi(i32::try_from(round).unwrap_or(i32::MAX));
             descent = Some(Descent::after(descent.take(), share, ()));

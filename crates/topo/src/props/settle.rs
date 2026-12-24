@@ -133,9 +133,9 @@ impl Budget {
     /// **The fixed constant the kernel's own questions state**
     /// (the validity gate's signs, a boolean's decisions):
     /// `geom_brep::props::quad::KERNEL_QUESTION_WORK`.
-    pub(crate) const KERNEL: Self = Self(Spendable::Work(
-        geom_brep::props::quad::KERNEL_QUESTION_WORK,
-    ));
+    #[allow(non_snake_case)] pub(crate) fn KERNEL() -> Self { Self(Spendable::Work(
+        geom_brep::props::quad::KERNEL_QUESTION_WORK(),
+    )) }
 
     /// A fixed amount of `work` past the reading: the kernel's form, for
     /// the rows that measure as the kernel's own questions do.

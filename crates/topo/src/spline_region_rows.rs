@@ -276,7 +276,7 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
         "a point of an edge is on it"
     );
     let cells = bezier_cells(&chart).unwrap();
-    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ().pieces, b).unwrap();
     // `|S_u| ≥ 1` on this chart, so a chart step of `δ` along `u` is at
     // least `δ` metres along the chart: halfway into the band.
     let step = (b.zero() + b.escalate()) / 2.0;
@@ -307,7 +307,7 @@ fn a_trim_a_fit_bounds_reads_clear_of_its_allowance() {
     let (body, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
     let b = band();
     let cells = bezier_cells(&chart).unwrap();
-    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ().pieces, b).unwrap();
     // Past the band's escalation less the read's own charges, within it
     // once padded by its zero.
     let u = 0.75 - (b.escalate() + 1.8 * b.zero());
@@ -361,7 +361,7 @@ fn a_fits_ring_in_a_fits_trim_carries_both_allowances() {
     let (body, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
     let b = band();
     let cells = bezier_cells(&chart).unwrap();
-    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ().pieces, b).unwrap();
     // One allowance further in than the point a stated trim places and a
     // fit's does not (`a_trim_a_fit_bounds_reads_clear_of_its_allowance`).
     let start = super::Rect::point(0.75 - (b.escalate() + 2.8 * b.zero()), 0.5);
@@ -446,7 +446,7 @@ fn a_hairpin_carriers_upper_foot_is_out_of_a_lower_half_face() {
         "the projection's foot is the upper half's: {foot:?}"
     );
     let cells = bezier_cells(&chart).unwrap();
-    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ().pieces, b).unwrap();
     let placed = trim.place(&cells, super::Rect::point(foot.u, foot.v), b);
     assert!(
         matches!(placed, Side::Out),
@@ -522,7 +522,7 @@ fn r1_a_ray_through_a_trim_vertex_counts_once() {
     );
     let b = band();
     let cells = bezier_cells(&chart).unwrap();
-    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ().pieces, b).unwrap();
     let at = trim.place(&cells, super::Rect::point(0.5, 0.5), b);
     assert!(matches!(at, Side::In), "{at:?}");
 }
@@ -559,7 +559,7 @@ fn r1_a_hole_lifted_a_period_from_its_outer_loop_is_still_a_hole() {
         },
         [0.0, 0.0],
         [Some(1.0), None],
-        Caps::READ.pieces,
+        Caps::READ().pieces,
     )
     .unwrap();
     let trim = outer
@@ -618,7 +618,7 @@ fn review_r2_parity_through_a_vertex_and_along_a_side() {
             (0.25, 0.5),
         ],
     );
-    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ().pieces, b).unwrap();
     for (u, want_in) in [(0.5, true), (0.1, false), (0.9, false)] {
         let p = trim.place(&cells, super::Rect::point(u, 0.5), b);
         assert!(
@@ -642,7 +642,7 @@ fn review_r2_parity_through_a_vertex_and_along_a_side() {
             (0.25, 0.5),
         ],
     );
-    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ().pieces, b).unwrap();
     for (u, want_in) in [(0.3, true), (0.1, false)] {
         let p = trim.place(&cells, super::Rect::point(u, 0.5), b);
         assert!(
@@ -828,7 +828,7 @@ fn a_reading_past_its_work_caps_stands_unsettled() {
     assert!(matches!(read(&body, face, &chart, q, b), Reading::Out));
     let one_cell = Caps {
         cells: 1,
-        ..Caps::READ
+        ..Caps::READ()
     };
     let capped = read_capped(&body, face, &chart, q, b, one_cell);
     assert!(
@@ -837,11 +837,11 @@ fn a_reading_past_its_work_caps_stands_unsettled() {
     );
     let cells = bezier_cells(&chart).unwrap();
     let at = super::Rect::point(0.9, 0.4);
-    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ().pieces, b).unwrap();
     assert!(matches!(trim.place(&cells, at, b), Side::Out));
     let one_piece = Caps {
         pieces: 1,
-        ..Caps::READ
+        ..Caps::READ()
     };
     let trim = Trim::of(&body, face, &chart, &cells, one_piece.pieces, b).unwrap();
     let capped = trim.place(&cells, at, b);
@@ -882,7 +882,7 @@ fn a_way_out_of_the_window_within_the_band_keeps_a_query_near() {
         v: (0.0, 1.0),
     };
     let trim =
-        Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
+        Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ().pieces).unwrap();
     let near = trim.place(&cells, super::Rect::point(0.5, 0.35), b);
     assert!(
         matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.erased())),
@@ -911,7 +911,7 @@ fn a_spline_ring_is_placed_by_its_first_nodes_whole_box() {
         v: (0.0, 1.0),
     };
     let trim =
-        Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
+        Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ().pieces).unwrap();
     let placed = |(lo, hi): (f64, f64)| {
         let node = [
             Interval::from_bounds(lo, hi),
@@ -952,7 +952,7 @@ fn a_trims_query_leaves_its_side_once_on_the_record() {
         v: (0.0, 1.0),
     };
     let trim =
-        Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
+        Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ().pieces).unwrap();
     let read = |u: f64, v: f64| {
         let bracket = geom_core::k_stats::Bracket::open();
         let side = trim.place(&cells, super::Rect::point(u, v), b);
@@ -995,7 +995,7 @@ fn a_trims_step_in_band_is_decided_past() {
         let chain = (0..n)
             .map(|k| super::Piece::segment(p[k], p[(k + 1) % n]))
             .collect();
-        Trim::from_pieces(chain, unit, [0.0; 2], [period, None], Caps::READ.pieces).unwrap()
+        Trim::from_pieces(chain, unit, [0.0; 2], [period, None], Caps::READ().pieces).unwrap()
     };
     let read = |trim: &Trim<f64>, cells: &[super::Patch<f64>], (u, v): (f64, f64)| {
         let bracket = geom_core::k_stats::Bracket::open();
@@ -1073,7 +1073,7 @@ fn a_query_off_the_chart_keeps_the_arm_its_wider_window_met() {
     let square = (0..4)
         .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
         .collect();
-    let trim = Trim::from_pieces(square, unit, [0.0; 2], [None, None], Caps::READ.pieces).unwrap();
+    let trim = Trim::from_pieces(square, unit, [0.0; 2], [None, None], Caps::READ().pieces).unwrap();
     let read = |v: f64| {
         let bracket = geom_core::k_stats::Bracket::open();
         let side = trim.place(&cells, super::Rect::point(0.5, v), b);
@@ -1122,7 +1122,7 @@ fn a_trims_undecided_ring_is_on_the_record() {
             .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
             .collect();
         let trim =
-            Trim::from_pieces(outer, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
+            Trim::from_pieces(outer, unit, [0.0, 0.0], [None, None], Caps::READ().pieces).unwrap();
         let bracket = geom_core::k_stats::Bracket::open();
         let placed = trim
             .with_rings(
@@ -1209,7 +1209,7 @@ fn a_piece_exactly_the_querys_size_that_meets_it_keeps_it_near() {
         u: (0.0, 1.0),
         v: (0.0, 1.0),
     };
-    let trim = Trim::from_pieces(chain, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
+    let trim = Trim::from_pieces(chain, unit, [0.0, 0.0], [None, None], Caps::READ().pieces).unwrap();
     let boxed = arc.bbox().unwrap();
     let size = |(lo, hi): (f64, f64)| hi - lo;
     let query = super::Rect {
@@ -1525,7 +1525,7 @@ fn a_ring_that_lifts_to_no_row_is_left_out_of_a_spline_trim() {
                 .is_empty(),
             "{what} lifts to no row"
         );
-        let Some(trim) = Trim::of(&ringed, face, &chart, &cells, Caps::READ.pieces, b) else {
+        let Some(trim) = Trim::of(&ringed, face, &chart, &cells, Caps::READ().pieces, b) else {
             panic!("the sheet with {what} reads its trim");
         };
         let got = trim.place(&cells, super::Rect::point(at.0, at.1), b);
@@ -1569,7 +1569,7 @@ fn an_outer_loop_that_lifts_to_no_row_is_not_read() {
     record.rings = vec![rectangle];
     let cells = bezier_cells(&chart).unwrap();
     assert!(
-        Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, band()).is_none(),
+        Trim::of(&body, face, &chart, &cells, Caps::READ().pieces, band()).is_none(),
         "an outer loop that lifts to no row refuses the trim"
     );
 }
@@ -1695,13 +1695,13 @@ fn at_a_dual_the_carrier_walk_is_the_f64_one_across_the_band() {
         1e-3,
     ] {
         let q = foot + Vec3::new(0.0, 0.0, lift);
-        let at_f64 = super::carrier_walk(&chart, &plain_cells, q, band, Caps::READ, |_| Side::In);
+        let at_f64 = super::carrier_walk(&chart, &plain_cells, q, band, Caps::READ(), |_| Side::In);
         let at_dual = super::carrier_walk(
             &on_dual,
             &dual_cells,
             q.map(Dual64::variable).map(Real::without_tangent),
             band,
-            Caps::READ,
+            Caps::READ(),
             |_| Side::In,
         );
         let f = format!("{at_f64:?}");
@@ -1815,7 +1815,7 @@ impl FarSheet {
         run.push(Piece::segment(run.last().unwrap().last(), v(0.8, 0.25)));
         run.push(Piece::segment(v(0.8, 0.25), v(0.2, 0.25)));
         run.push(Piece::segment(v(0.2, 0.25), run[0].first()));
-        Trim::from_pieces(run, self.domain(), origin, [None, None], Caps::READ.pieces).unwrap()
+        Trim::from_pieces(run, self.domain(), origin, [None, None], Caps::READ().pieces).unwrap()
     }
 }
 
@@ -1905,7 +1905,7 @@ fn a_point_on_a_rational_sheet_out_in_the_box_is_not_read_off_its_carrier() {
                 let fr = (f64::from(k) + 0.5) / 8.0;
                 let q = Point3::new(o[0] + fr * s, o[1], o[2]);
                 let reading =
-                    super::carrier_walk(&chart, &cells, q, band, Caps::READ, |_| Side::In);
+                    super::carrier_walk(&chart, &cells, q, band, Caps::READ(), |_| Side::In);
                 assert!(
                     !matches!(reading, Reading::OffCarrier),
                     "a sheet {s} m across at {o:?}, ε {:e}: a point on it reads off it",
@@ -2390,7 +2390,7 @@ fn a_rectangle_across_the_trim_keeps_its_cause_through_the_door() {
             u: (0.0, 1.0),
             v: (0.0, 1.0),
         };
-        let trim = Trim::from_pieces(l, unit, [0.0; 2], [None, None], Caps::READ.pieces).unwrap();
+        let trim = Trim::from_pieces(l, unit, [0.0; 2], [None, None], Caps::READ().pieces).unwrap();
         let at = super::Rect {
             u: (0.1 - r, 0.1 + r),
             v: (0.37 - r, 0.37 + r),
@@ -2428,7 +2428,7 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
     };
     let chart = |period: Option<f64>| {
         let chain = Vec::clone(&square);
-        Trim::from_pieces(chain, unit, [0.0; 2], [period, None], Caps::READ.pieces).unwrap()
+        Trim::from_pieces(chain, unit, [0.0; 2], [period, None], Caps::READ().pieces).unwrap()
     };
     let blind = [f64::NAN, 1.0, 1.0];
     let no_box = super::Piece::segment(blind, blind);

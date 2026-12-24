@@ -663,7 +663,7 @@ pub(crate) fn solid_verdicts(body: &AtRestBody<f64>) -> Vec<topo::clearance::Emb
                 body.faces_of_solid(solid).unwrap_or_default(),
                 geom_core::Band::linear(tol).expect("the band"),
                 topo::clearance::Budgets {
-                    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH(),
                     max_cell_pairs: BUDGET,
                 },
             )

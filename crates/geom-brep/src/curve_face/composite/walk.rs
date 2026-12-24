@@ -158,7 +158,9 @@ const FLOOR_SHARE: f64 = 1.0 / 1_099_511_627_776.0;
 /// stretch longer, a window over an end's run, or a lever larger (posed shallow
 /// the sooner). A crossing's own bracket is closed by the residual's
 /// bisection ([`closed`]), which halves to adjacent scalars.
-const BISECTIONS: u32 = 64;
+static BISECTIONS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/curve_face/composite/walk::BISECTIONS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn BISECTIONS() -> u32 { BISECTIONS_CAP.get() as u32 }
 
 /// The most steps a shallow bracket's undecided end takes outward within
 /// its monotone stretch ([`closed`]), each doubling the bracket: from a
@@ -304,7 +306,7 @@ fn read<T: crate::ScalarLanes>(
     // piece is settled on its own closed interval, so the meetings
     // outside the windows are exactly the ones found.
     let mut windows: Vec<((T, T), MeetFault)> = Vec::new();
-    let mut budget = Budget::new(PIECE_BUDGET.saturating_add(pieces.len()));
+    let mut budget = Budget::new(PIECE_BUDGET().saturating_add(pieces.len()));
     let walked = bisect_within(pieces, &mut budget, |piece: Piece<T>| {
         // Whether the piece before is open at this piece's start. One this
         // piece does not read stays open, and is a window where the next
@@ -949,7 +951,7 @@ fn closed<T: Decide>(
                 )
             };
             let (mut kept, mut far) = if at_start { (a, b) } else { (b, a) };
-            for _ in 0..BISECTIONS {
+            for _ in BISECTIONS_CAP.along(0..BISECTIONS()) {
                 let m = geom_core::mid_param(kept, far);
                 if on(m) {
                     kept = m;
@@ -1222,7 +1224,7 @@ enum Keep {
 /// each say what a halving keeps; the loop is theirs alike.
 fn halved<T: Decide>(piece: &Piece<T>, keep: impl Fn(&Piece<T>) -> Keep) -> Piece<T> {
     let mut piece = piece.clone();
-    for _ in 0..BISECTIONS {
+    for _ in BISECTIONS_CAP.along(0..BISECTIONS()) {
         let (a, b) = piece.shadow;
         let m = geom::bracket_mid((a, b));
         if !(a < m && m < b) {
@@ -1408,7 +1410,9 @@ fn near_end<T: Decide>(
 /// The doublings [`outward`] takes to its longest continuation, the
 /// piece's whole width, from its shortest, and the halvings that then
 /// bring its reach in: a bound needs no closer a stop.
-const DOUBLINGS: u32 = 20;
+static DOUBLINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/curve_face/composite/walk::DOUBLINGS", (20) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn DOUBLINGS() -> u32 { DOUBLINGS_CAP.get() as u32 }
 
 /// The halving's share.
 const HALF: geom_core::Lit = geom_core::lit!(0.5);
@@ -1502,7 +1506,7 @@ fn outward<T: Decide>(
         let growth = (T::one() + x + x).powi(piece.num.len().saturating_sub(1) as i32);
         across(past(value(x), beyond, growth))
     };
-    (0..=DOUBLINGS).rev().find_map(|k| {
+    (0..=DOUBLINGS()).rev().find_map(|k| {
         let whole = half.powi(k as i32);
         // The computed side first: no continuation is formed for one that
         // is not across.
@@ -1512,7 +1516,7 @@ fn outward<T: Decide>(
         let beyond = continued(piece, at_start, whole);
         let speed = sup_speed(&beyond).filter(|_| crossed(&beyond, whole))?;
         let (mut near, mut out) = (T::zero(), whole);
-        for _ in 0..DOUBLINGS {
+        for _ in DOUBLINGS_CAP.along(0..DOUBLINGS()) {
             let mid = (near + out) * half;
             if crossed(&beyond, mid) {
                 out = mid;

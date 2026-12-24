@@ -1436,7 +1436,9 @@ pub(super) fn reconcile_shared<T: Decide>(
 
 /// The most pairs one vertex's choice of starts reads
 /// ([`choose_starts`]): `2^CHOICE_PAIRS` choices at most.
-const CHOICE_PAIRS: usize = 12;
+static CHOICE_PAIRS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/boolean/insert::CHOICE_PAIRS", (12) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn CHOICE_PAIRS() -> usize { CHOICE_PAIRS_CAP.get() as usize }
 
 /// **The starts of the pairs at one shared vertex**, chosen together:
 /// the choice with the fewest pairs off the kept side whose runs each
@@ -1500,7 +1502,7 @@ fn choose_starts<T: Decide>(
 /// fewest first, then by the bits. More than [`CHOICE_PAIRS`] pairs is
 /// `Err(pairs)`: no choice is read.
 fn choice_order(pairs: usize) -> Result<Vec<u32>, usize> {
-    if pairs > CHOICE_PAIRS {
+    if CHOICE_PAIRS_CAP.see(pairs) > CHOICE_PAIRS() {
         return Err(pairs);
     }
     let mut choices: Vec<u32> = (0..1u32 << pairs).collect();
@@ -3297,13 +3299,13 @@ mod tests {
         );
         assert_eq!(choice_order(0), Ok(vec![0]), "no pair");
         assert_eq!(
-            choice_order(CHOICE_PAIRS).map(|c| c.len()),
-            Ok(1 << CHOICE_PAIRS),
+            choice_order(CHOICE_PAIRS()).map(|c| c.len()),
+            Ok(1 << CHOICE_PAIRS()),
             "at the cap"
         );
         assert_eq!(
-            choice_order(CHOICE_PAIRS + 1),
-            Err(CHOICE_PAIRS + 1),
+            choice_order(CHOICE_PAIRS() + 1),
+            Err(CHOICE_PAIRS() + 1),
             "past it"
         );
     }

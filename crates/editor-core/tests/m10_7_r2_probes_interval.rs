@@ -491,8 +491,8 @@ fn r2_collinear_walls_should_discharge_side_planes_cosurface() {
         geom_core::k_stats::start_recording();
         let _ = geom_core::sym::with_session(
             geom_core::SymBudget {
-                max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-                max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+                max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
+                max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
             },
             || {
                 let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Probe>> =

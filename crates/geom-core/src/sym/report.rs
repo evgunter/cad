@@ -388,7 +388,9 @@ pub fn render_early_of(node: SymId) -> Option<String> {
 /// `name(…)`. A limit on nesting alone: every atom spells its argument
 /// at every site, so the text of a form this deep is the product of
 /// the fan-out over the levels, and [`render_form`] is what bounds it.
-const DEPTH: usize = 4;
+static DEPTH_CAP: crate::capscale::Cap = crate::capscale::Cap::new("geom-core/sym/report::DEPTH", (4) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn DEPTH() -> usize { 4 }
 
 /// **The most bytes the report writes for one decision**: its plain
 /// form, its early form and its explanation each take at most a third
@@ -674,7 +676,7 @@ impl<S: Sink> Pen<'_, S> {
         });
         let args = atom.args.iter().flatten();
         if depth >= self.spell {
-            if self.spell == DEPTH {
+            if self.spell == DEPTH() {
                 return self.sink.put("(…)");
             }
             let sizes: Vec<String> = args
@@ -716,7 +718,7 @@ impl<S: Sink> Pen<'_, S> {
 /// it fits at none, every atom is named and each polynomial's terms
 /// are written while they fit, the rest counted ([`cut_form`]).
 fn render_form(sess: &Session, f: &Form, limit: usize) -> String {
-    for spell in (0..=DEPTH).rev() {
+    for spell in (0..=DEPTH()).rev() {
         let mut count = Pen {
             sess,
             spell,

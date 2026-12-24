@@ -464,7 +464,7 @@ fn face_walk<T: CertifiedBounds>(
             Some(Krawczyk::None) => return Step::Settled,
             None => {}
         }
-        if depth >= EXIT_DEPTH {
+        if depth >= EXIT_DEPTH() {
             return Step::Stop(x);
         }
         let a = pair.widest(x, &free);
@@ -485,7 +485,9 @@ fn face_walk<T: CertifiedBounds>(
 
 /// The pieces the boundary pass's walk of the domain box may read:
 /// eight faces of the whole product, each read from its full extent.
-pub(crate) const PAIR_BOUNDARY_PIECES: Budget = Budget::new(1 << 18);
+pub(crate) static PAIR_BOUNDARY_PIECES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/four::PAIR_BOUNDARY_PIECES()", (1 << 18) as u64);
+#[allow(non_snake_case, missing_docs)]
+pub(crate) fn PAIR_BOUNDARY_PIECES() -> Budget { Budget::new(PAIR_BOUNDARY_PIECES_CAP.get() as usize).of(&PAIR_BOUNDARY_PIECES_CAP) }
 
 /// The solutions of `F = 0` on the boundary of `r`, each in a box that
 /// holds exactly one ([`face_walk`] on each of its eight faces), with the
@@ -524,7 +526,9 @@ pub(crate) fn face_roots_outside<T: CertifiedBounds>(
 
 /// The most cuts [`covered`] takes in all, over every piece of one
 /// question, before it answers no.
-const COVER_CUTS: u32 = 256;
+static COVER_CUTS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/four::COVER_CUTS", (256) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn COVER_CUTS() -> u32 { COVER_CUTS_CAP.get() as u32 }
 
 /// **Whether the boxes of `cover` together hold `x`**, sides included:
 /// `x` inside one of them, or cut along a side of one that meets it into
@@ -532,7 +536,7 @@ const COVER_CUTS: u32 = 256;
 /// which only ever leaves a piece to be read.
 pub(crate) fn covered(x: Box4, cover: &[Box4]) -> bool {
     let mut cuts = 0u32;
-    let mut reads = Budget::implied_by_halvings(1, COVER_CUTS as usize);
+    let mut reads = Budget::implied_by_halvings(1, COVER_CUTS() as usize);
     let walked = bisect_within([x], &mut reads, |x| {
         if cover.iter().any(|c| x.contained_in(*c)) {
             return Step::Settled;
@@ -554,7 +558,7 @@ pub(crate) fn covered(x: Box4, cover: &[Box4]) -> bool {
             return Step::Stop(());
         };
         cuts += 1;
-        if cuts > COVER_CUTS {
+        if COVER_CUTS_CAP.see(cuts) > COVER_CUTS() {
             return Step::Stop(());
         }
         let (lo, hi) = x.0[k];
@@ -639,14 +643,14 @@ fn reaches_end<T: CertifiedBounds>(
         return Err(Shortfall::Undecided);
     }
     let mut on_slice = Vec::new();
-    let mut pieces = EXIT_PIECES;
+    let mut pieces = EXIT_PIECES();
     let sliced = face_walk(pair, (r.holding(k, c), k), &mut on_slice, &mut pieces, &[]).ok();
     if !on_slice.is_empty() {
         return Ok(());
     }
     let near = match ball.meet(r) {
         None => Near::Far,
-        Some(b) => match face_roots(pair, b, EXIT_PIECES) {
+        Some(b) => match face_roots(pair, b, EXIT_PIECES()) {
             Some(v) if !v.is_empty() => Near::Found,
             Some(_) => Near::Far,
             None => Near::Unknown,
@@ -731,7 +735,7 @@ pub(crate) fn one_arc_pair<T: CertifiedBounds>(
         .ok_or(Shortfall::Undecided)?;
     let mut roots = Vec::with_capacity(cut.len());
     for (i, r) in cut.iter().enumerate() {
-        match walk_faces(pair, *r, EXIT_PIECES, &[]) {
+        match walk_faces(pair, *r, EXIT_PIECES(), &[]) {
             Ok(v) if v.len() == 2 => roots.push(v),
             #[allow(clippy::cast_possible_truncation)]
             Ok(v) => return Err(Shortfall::Count(v.len() as u32)),
@@ -865,7 +869,9 @@ fn margin_of<T: CertifiedBounds>(
 const ROW_PIECES: usize = 8;
 
 /// How many times [`row_crossing`] may halve a piece before it stops.
-const ROW_DEPTH: u32 = 10;
+static ROW_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/four::ROW_DEPTH", (10) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn ROW_DEPTH() -> u32 { ROW_DEPTH_CAP.get() as u32 }
 
 /// The share of a chart's domain a row's box is widened by across the row
 /// ([`row_crossing`]).
@@ -1023,7 +1029,7 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
     // is zero-free (`None` for a piece read at depth with no sign).
     let mut pieces: Vec<(f64, Box4, Option<bool>)> = Vec::new();
     let mut least = f64::INFINITY;
-    let mut reads = Budget::implied_by_depth(ROW_PIECES, ROW_DEPTH);
+    let mut reads = Budget::implied_by_depth(ROW_PIECES, ROW_DEPTH());
     let walked = bisect_within(roots, &mut reads, |(lo, hi, depth)| {
         let (x, chord) = read(lo, hi);
         let x = Box4(core::array::from_fn(|k| {
@@ -1053,7 +1059,7 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
                 pieces.push((lo, x, Some(positive)));
                 Step::Settled
             }
-            None if depth < ROW_DEPTH => {
+            None if ROW_DEPTH_CAP.see(depth) < ROW_DEPTH() => {
                 let half = geom::mid_param(lo, hi);
                 Step::Halve([(lo, half, depth + 1), (half, hi, depth + 1)])
             }
@@ -1400,7 +1406,7 @@ pub(in crate::ssi) mod tests {
             [x, y, 0.04 + 0.05 * y]
         });
         let pair = boxed(&trough, &plane);
-        let roots = face_roots(&pair, Box4::of_charts(&trough, &plane), EXIT_PIECES)
+        let roots = face_roots(&pair, Box4::of_charts(&trough, &plane), EXIT_PIECES())
             .expect("the domain's boundary resolves");
         assert_eq!(roots.len(), 4, "two branches, each crossing two sides");
         let metres = |q: Box4| {

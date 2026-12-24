@@ -1362,7 +1362,7 @@ fn a_wall_to_an_apex_from_a_sharply_turning_rim_reads_its_side() {
 #[test]
 fn the_first_tiling_is_not_charged_against_the_budget() {
     let cells = super::bezier_cells(&dome_on(9, (0.0, 1.0))).unwrap();
-    assert!(cells.len() > super::TILE_READS, "{} cells", cells.len());
+    assert!(cells.len() > super::TILE_READS(), "{} cells", cells.len());
     let unit = super::Rect {
         u: (0.0, 1.0),
         v: (0.0, 1.0),

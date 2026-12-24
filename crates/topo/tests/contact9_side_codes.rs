@@ -394,7 +394,7 @@ fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_re
         meet.faces().map(|(k, _)| k).collect(),
         Band::linear(tol).unwrap(),
         topo::clearance::Budgets {
-            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 65_536,
         },
     );
@@ -510,7 +510,7 @@ where
         meet.faces().map(|(k, _)| k).collect(),
         Band::linear(tol).unwrap(),
         topo::clearance::Budgets {
-            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 65_536,
         },
     ))

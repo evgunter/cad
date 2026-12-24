@@ -7972,7 +7972,7 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
             tol,
             quad,
             crate::props::FaceWalk::Mapped,
-            crate::props::Budget::KERNEL,
+            crate::props::Budget::KERNEL(),
         ) {
             Ok(certificate) => {
                 unmeasured.push(None);
@@ -21424,13 +21424,13 @@ mod tests {
         use crate::chart_region::{WITNESS_CELL_CAP, WITNESS_SEGMENT_CAP};
         let not_run = says(CensusUnsupportedCause::ChartRegion(
             ChartRegionError::WitnessSegmentCapExceeded {
-                segments: WITNESS_SEGMENT_CAP + 1,
+                segments: WITNESS_SEGMENT_CAP() + 1,
             },
         ));
         let stopped = says(CensusUnsupportedCause::ChartRegion(
             ChartRegionError::WitnessCellCapExceeded {
-                segments: WITNESS_SEGMENT_CAP,
-                cells: WITNESS_CELL_CAP,
+                segments: WITNESS_SEGMENT_CAP(),
+                cells: WITNESS_CELL_CAP(),
             },
         ));
         for capped in [&not_run, &stopped] {

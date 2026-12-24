@@ -196,7 +196,7 @@ fn verdict<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) 
     let of = topo::geometric(body, tol())
         .unwrap_or_else(|findings| panic!("{what}: tier 3 passes it: {findings:?}"));
     let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: BUDGET,
     };
     topo::clearance::embedded(

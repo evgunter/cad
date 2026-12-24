@@ -985,7 +985,7 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
-    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<T>("boolean", &(op,a,b,given.map(<[_]>::len),tol)) } else { None };
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<T>("boolean", &(op,&**a,&**b,given.map(<[_]>::len),tol)) } else { None };
     #[allow(clippy::redundant_closure_call)]
     let __r: Result<BooleanResult<T>, BooleanError> = (move || -> Result<BooleanResult<T>, BooleanError> {
     #[cfg(feature = "door-tier3-meter")]

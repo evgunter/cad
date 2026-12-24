@@ -134,7 +134,7 @@ fn a_plate_notched_by_four_holes_at_one_vertex_is_embedded() {
     let built = joined(&posed_box("the plate", PLATE, &rest, t()), &tool);
     let faces = built.faces().map(|(k, _)| k).collect();
     let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 65_536,
     };
     let band = geom_core::Band::linear(t()).unwrap();

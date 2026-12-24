@@ -136,7 +136,7 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
         body.faces().map(|(k, _)| k).collect(),
         geom_core::Band::linear(tol()).unwrap(),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: BUDGET,
         },
     )

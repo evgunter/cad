@@ -374,7 +374,7 @@ fn every_door_s_slit_reads_crossing_its_floor() {
     let tol = t();
     let band = geom_core::Band::linear(tol).expect("a linear band");
     let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 1 << 16,
     };
     for row in &ROWS {
@@ -406,7 +406,7 @@ fn the_slit_reads_crossing_its_floor_at_interval() {
     let tol = t();
     let band = geom_core::Band::linear(tol).expect("a linear band");
     let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 1 << 16,
     };
     let prism = |pose: &Pose,

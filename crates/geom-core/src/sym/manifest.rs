@@ -238,7 +238,9 @@ use super::{AtomInfo, Session, SymOp, indet_atom, signed};
 /// constant per node; what the cap buys is a bound on that sub-tree's
 /// depth, so a pathological chain cannot make one node's test walk the
 /// whole session. Declining past it is the conservative direction.
-const ATOM_DEPTH: usize = 4;
+static ATOM_DEPTH_CAP: crate::capscale::Cap = crate::capscale::Cap::new("geom-core/sym/manifest::ATOM_DEPTH", (4) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn ATOM_DEPTH() -> usize { ATOM_DEPTH_CAP.get() as usize }
 
 /// Every indeterminate of `m` is non-negative wherever it has a value:
 /// an EVEN power of anything, or a `Sqrt`/`Abs` atom to any power.
@@ -373,7 +375,7 @@ fn positive_poly(p: &Poly, sess: &Session, depth: usize) -> bool {
 }
 
 fn positive_at(f: &Form, sess: &Session, depth: usize) -> bool {
-    if f.poisoned || depth > ATOM_DEPTH {
+    if f.poisoned || ATOM_DEPTH_CAP.see(depth) > ATOM_DEPTH() {
         return false;
     }
     positive_poly(&f.num, sess, depth) && nonneg_poly(&f.den, sess)

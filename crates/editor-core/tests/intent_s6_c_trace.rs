@@ -346,8 +346,8 @@ fn the_traced_wall_reads_the_radius_atom_at_sym() {
         ..EvalOptions::default()
     };
     let budget = geom_core::SymBudget {
-        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
     };
     let (forms, _) = geom_core::sym::with_session(budget, || {
         let ev = evaluate::<Sym<Interval>>(

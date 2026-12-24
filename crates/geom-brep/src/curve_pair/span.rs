@@ -271,7 +271,7 @@ pub(super) fn halves<T: Decide>(piece: T, reach: T) -> bool {
 }
 
 /// A carrier and a parameter interval on it (module docs).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Span<'a, T: Real> {
     carrier: &'a Curve3<T>,
     t0: T,

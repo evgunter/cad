@@ -51,7 +51,7 @@ fn exhaustive(value: &impl Fn(Range) -> Interval, s: Range) -> Option<Range> {
 
 /// More pieces than any row's search may read: a search without its bound
 /// fails here rather than running on.
-const MOST: usize = 100 * END_READINGS;
+const MOST: usize = 100 * 1024;
 
 /// What the search answers for `value`, and how many pieces it read.
 fn searched(value: &impl Fn(Range) -> Interval) -> (Option<Range>, usize) {
@@ -159,7 +159,7 @@ fn a_search_out_of_readings_answers_what_it_has_not_passed() {
     };
     assert_eq!(exhaustive(&loose, (0.0, 1.0)), None, "it meets nothing");
     let (met, read) = searched(&loose);
-    assert_eq!(read, 2 * END_READINGS, "each end spends its readings");
+    assert_eq!(read, 2 * END_READINGS(), "each end spends its readings");
     let (low, high) = met.expect("neither end reached the other");
     assert!(
         0.0 < low && low < high && high < 1.0,
@@ -211,7 +211,7 @@ fn a_search_out_of_readings_holds_every_parameter_it_has_not_decided() {
             "leaf {k}, high end: {high} passes the dip at {} ({read} pieces read)",
             1.0 - c
         );
-        if read == 2 * END_READINGS {
+        if read == 2 * END_READINGS() {
             spent += 1;
         } else {
             found += 1;
@@ -238,7 +238,7 @@ fn a_wide_family_clear_of_the_carrier_is_passed() {
     };
     let (met, read) = searched(&clear);
     assert_eq!(met, None, "every parameter is decided");
-    assert!(read < 2 * END_READINGS, "{read} pieces read");
+    assert!(read < 2 * END_READINGS(), "{read} pieces read");
 }
 
 /// The frame at `o` of axis `z` and first leg `x`.
@@ -405,7 +405,7 @@ pub(super) fn notched<R>(
 
 pub(super) fn embedding(of: &crate::Geometric<'_, Boxed>, max_cell_pairs: usize) -> Embedding {
     let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs,
     };
     let faces = of.body().faces().map(|(k, _)| k).collect();

@@ -193,7 +193,7 @@ fn a_rod_across_the_tubes_faces_are_parted_beside_their_corner() {
         })
         .expect("two torus faces and the rod's wall at one vertex");
     let budgets = Budgets {
-        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 65_536,
     };
     let verdict = embedded(&at.geometric(), pair, band, budgets).verdict;

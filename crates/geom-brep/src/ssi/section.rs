@@ -391,7 +391,9 @@ fn ratio_hull<'a>(
 /// How many halvings one read of a side's sign may spend
 /// ([`refined_sign`]): a named resource wall (D9), the size of the cell
 /// budget.
-pub(crate) const SIDE_SIGN_HALVINGS: usize = 200_000;
+pub(crate) static SIDE_SIGN_HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/section::SIDE_SIGN_HALVINGS", (200_000) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn SIDE_SIGN_HALVINGS() -> usize { SIDE_SIGN_HALVINGS_CAP.get() as usize }
 
 /// A side's sign was not resolved within its halvings
 /// ([`SIDE_SIGN_HALVINGS`]).
@@ -625,7 +627,7 @@ pub fn boundary_section(
         (curve, plane),
         speed,
         (floor_meters, arm, band),
-        SIDE_SIGN_HALVINGS,
+        SIDE_SIGN_HALVINGS(),
     )
 }
 
@@ -651,7 +653,7 @@ pub(crate) fn implicit_section(
         &pieces,
         speed,
         (floor_meters, arm, band),
-        SIDE_SIGN_HALVINGS,
+        SIDE_SIGN_HALVINGS(),
     )
 }
 
@@ -889,7 +891,7 @@ fn settle_by(
         }
     }
     let mut t = geom::mid_param(lo, hi);
-    for _ in 0..SECTION_SETTLE_ITERS {
+    for _ in SECTION_SETTLE_ITERS_CAP.along(0..SECTION_SETTLE_ITERS()) {
         let f = phi(t);
         if !f.is_finite() {
             return Some(f64::NAN);
@@ -917,7 +919,9 @@ fn settle_by(
 
 /// The fixed iteration count of [`settle_by`] (D9): enough bisections
 /// to cut any `f64` bracket to adjacent floats.
-const SECTION_SETTLE_ITERS: usize = 128;
+static SECTION_SETTLE_ITERS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/section::SECTION_SETTLE_ITERS", (128) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn SECTION_SETTLE_ITERS() -> usize { SECTION_SETTLE_ITERS_CAP.get() as usize }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
@@ -993,7 +997,7 @@ mod tests {
     }
 
     fn read(pieces: Vec<Vec<Interval>>) -> Result<Option<bool>, SignBudget> {
-        refined_sign(pieces, &mut SIDE_SIGN_HALVINGS.clone())
+        refined_sign(pieces, &mut SIDE_SIGN_HALVINGS().clone())
     }
 
     /// `(P, −N, P)` with `P > N`: its hull holds `−N`, but `φ ≥ (P − N)/2`

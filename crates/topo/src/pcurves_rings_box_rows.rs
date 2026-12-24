@@ -258,7 +258,7 @@ fn no_member_of_a_random_spline_chain_parts_from_its_side() {
             &chain,
             rect,
             (arm, arm),
-            PIECE_VISITS,
+            PIECE_VISITS(),
             band(),
         ) {
             Side::Near(_) => continue,
@@ -681,7 +681,7 @@ fn every_shape_drawn_is_decided_on_both_sides_over_real_width() {
             &chain,
             rect,
             (arm, arm),
-            PIECE_VISITS,
+            PIECE_VISITS(),
             band(),
         );
         assert!(want(&side), "the chain at ({u}, {v}): {side:?}");

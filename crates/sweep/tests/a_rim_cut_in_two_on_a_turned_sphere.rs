@@ -52,7 +52,7 @@ fn a_ball_cut_along_an_equator_in_two_arcs_is_embedded_however_it_is_turned() {
             faces,
             Band::linear(tol).expect("a band"),
             Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 65_536,
             },
         );

@@ -125,8 +125,8 @@ fn standing<T: topo::AtRestPolicy + geom_core::Decide>(
 
 fn at_sym(doc: &ProfileDoc, box_: ParamBox) -> Evaluation<Sym<Interval>> {
     let budget = SymBudget {
-        max_terms: DEFAULT_SYM_MAX_TERMS,
-        max_degree: DEFAULT_SYM_MAX_DEGREE,
+        max_terms: DEFAULT_SYM_MAX_TERMS(),
+        max_degree: DEFAULT_SYM_MAX_DEGREE(),
     };
     let (ev, _) = with_session_rules(budget, SymRules::shipped(), || {
         evaluate::<Sym<Interval>>(

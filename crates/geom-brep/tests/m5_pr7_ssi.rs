@@ -1814,7 +1814,7 @@ fn the_cell_budget_refuses_at_an_unaffordable_seed_floor(
     match run(claim_extent) {
         Err(ref err @ SsiError::CellBudget { budget }) => {
             assert_eq!(
-                budget, SSI_MAX_CELLS,
+                budget, SSI_MAX_CELLS(),
                 "({lane}) the refusal must name the module's own budget"
             );
             let msg = format!("{err}");
@@ -5183,7 +5183,7 @@ fn rounds_at_the_wall(
     else {
         panic!("{at}: expected refinement stopped by the step budget, got {r:?}");
     };
-    assert_eq!(*budget, SSI_MAX_STEPS, "{at}: the branch's step budget");
+    assert_eq!(*budget, SSI_MAX_STEPS(), "{at}: the branch's step budget");
     // A round adds at most one sample per gap, so the round the wall
     // refused would have overrun it only from past half of it.
     assert!(

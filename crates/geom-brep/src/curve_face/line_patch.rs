@@ -164,15 +164,21 @@ geom_core::decisions! {
 /// sample's foot, past the band's zero with headroom; `topo`'s spline
 /// face placement's (48 quarterings, 8192 visits) quarters, each level
 /// two halvings.
-pub const CELL_DEPTH: usize = 64;
+pub static CELL_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/curve_face/line_patch::CELL_DEPTH", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn CELL_DEPTH() -> usize { CELL_DEPTH_CAP.get() as usize }
 /// How many times a found crossing's cell is halved at most, on proved
 /// signs (the walk's `closed`): past an `f64`'s resolution of a cell each
 /// way, so the scalar's own resolution stops it first.
-const CLOSE_DEPTH: usize = 2 * CELL_DEPTH;
+static CLOSE_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/curve_face/line_patch::CLOSE_DEPTH", 128);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn CLOSE_DEPTH() -> usize { CLOSE_DEPTH_CAP.get() as usize }
 /// The cells one reading may visit: a refusal's cost on a grazing line,
 /// which visits the cells along its touch. Measured on the spout's walls
 /// at tilts of 1e-3 rad, a reading that answers visits up to ~12 000.
-pub const CELL_VISITS: usize = 1 << 14;
+pub static CELL_VISITS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/curve_face/line_patch::CELL_VISITS", (1 << 14) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn CELL_VISITS() -> usize { CELL_VISITS_CAP.get() as usize }
 /// The cuts a found crossing's cell is narrowed by, in the order tried:
 /// across its longer way at the middle, across its shorter way, then the
 /// same at three eighths.
@@ -184,7 +190,9 @@ const CUTS: [(Fraction, bool); 4] = [
 ];
 
 /// How many times a boundary row is halved at most.
-const ROW_DEPTH: usize = 48;
+static ROW_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/curve_face/line_patch::ROW_DEPTH", (48) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn ROW_DEPTH() -> usize { ROW_DEPTH_CAP.get() as usize }
 
 /// **One crossing of the line with the chart** ([`read`]).
 #[derive(Clone, Copy, Debug)]
@@ -791,7 +799,7 @@ impl<T: Decide> Walk<T> {
         loop {
             let (lo, hi) = self.advance(&region);
             if decide(LinePatchRead::Narrow, Margin::of(hi - lo), self.band) != Ok(Sign::Positive)
-                || region.depth() >= CELL_DEPTH
+                || CELL_DEPTH_CAP.see(region.depth()) >= CELL_DEPTH()
             {
                 return Ok(region);
             }
@@ -841,7 +849,7 @@ impl<T: Decide> Walk<T> {
             if prove(LinePatchRead::NarrowSpread, Margin::sign_of(hi - lo)) != Ok(Sign::Positive) {
                 return (region, Closing::Spread);
             }
-            if region.depth() >= CLOSE_DEPTH {
+            if CLOSE_DEPTH_CAP.see(region.depth()) >= CLOSE_DEPTH() {
                 return (region, Closing::Depth);
             }
             // The first decision in the gap among the cuts tried.
@@ -1024,7 +1032,7 @@ fn row_parity<T: Decide>(row: &[[T; 3]], read: Read, depth: usize) -> Option<boo
             }
         }
     }
-    if depth >= ROW_DEPTH {
+    if ROW_DEPTH_CAP.see(depth) >= ROW_DEPTH() {
         return None;
     }
     // De Casteljau at the half, in homogeneous form.
@@ -1149,7 +1157,7 @@ pub fn read_measured<T: Decide>(
         visits += 1;
         measure.visits += 1;
         measure.depth = measure.depth.max(cell.depth);
-        if visits > CELL_VISITS {
+        if CELL_VISITS_CAP.see(visits) > CELL_VISITS() {
             return Err(PatchRefusal::Whole(MeetFault::Unsettled(
                 Unsettled::Exhausted,
             )));
@@ -1278,7 +1286,7 @@ fn undecided<T: Decide>(
         floor.partial_cmp(&(0.5 * walk.band.zero())),
         Some(core::cmp::Ordering::Greater | core::cmp::Ordering::Equal)
     );
-    if cell.depth >= CELL_DEPTH || !wide {
+    if CELL_DEPTH_CAP.see(cell.depth) >= CELL_DEPTH() || !wide {
         unread.push(stretch(walk, &Region::of(cell), pending, Unsettled::Floor));
         return;
     }

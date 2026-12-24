@@ -565,7 +565,7 @@ fn the_near_horn_band_pair_is_embedded_within_a_small_budget() {
     let band = geom_core::Band::linear(tol).unwrap();
     let (z, e) = (band.zero(), band.escalate());
     let budgets = topo::clearance::Budgets {
-        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 4096,
     };
     for (what, d, kind) in [
@@ -647,7 +647,7 @@ fn a_torus_band_copy_crossing_beside_its_rim_reads_its_crossing_there() {
         .collect();
     assert_eq!(faces.len(), 2, "one torus band on each body");
     let budgets = topo::clearance::Budgets {
-        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 65_536,
     };
     let of = topo::geometric(&body, tol).unwrap_or_else(|findings| {

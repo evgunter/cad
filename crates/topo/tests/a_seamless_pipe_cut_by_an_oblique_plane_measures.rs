@@ -547,7 +547,7 @@ fn injectivity_on<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
         bound,
         band,
         budgets: Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: budget,
         },
     };

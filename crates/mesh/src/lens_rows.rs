@@ -49,7 +49,7 @@ fn cut_at(
 
 /// What the lens made of `body` at `delta`, at the run's budget.
 fn pass(body: &AtRestBody<f64>, delta: f64) -> Pass {
-    cut_at(body, delta, MAX_LENS_ROUNDS)
+    cut_at(body, delta, MAX_LENS_ROUNDS())
         .0
         .unwrap_or_else(|e| panic!("δ {delta}: the lens refused {e:?}"))
 }
@@ -190,7 +190,7 @@ fn a_shallow_frustum_meshes_once_its_chords_are_cut_at_the_feet() {
     ] {
         let body = frustum(h);
         let what = format!("the frustum of height {h}");
-        let (made, chains) = cut_at(&body, delta, MAX_LENS_ROUNDS);
+        let (made, chains) = cut_at(&body, delta, MAX_LENS_ROUNDS());
         assert_eq!(
             made.expect("the lens").cuts,
             vec![cuts],

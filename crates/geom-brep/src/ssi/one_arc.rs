@@ -102,7 +102,9 @@ use geom_core::bisect::{Budget, Step, bisect_within};
 mod fold;
 
 /// The deepest a walk cuts one edge or face piece.
-pub(crate) const EXIT_DEPTH: u32 = 40;
+pub(crate) static EXIT_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/one_arc::EXIT_DEPTH", (40) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn EXIT_DEPTH() -> u32 { EXIT_DEPTH_CAP.get() as u32 }
 
 /// Where a walk cuts a piece, as a fraction of it from its low end. The
 /// value is a choice, not a derivation: off the middle, where the
@@ -126,7 +128,9 @@ pub(crate) const EXIT_STRIP: f64 = 1.0 / 1_073_741_824.0;
 /// one wall they share. It is not [`geom_core::bisect::PIECE_BUDGET`],
 /// which bounds one walk; the two share a size by choice, not by
 /// derivation.
-pub(crate) const EXIT_PIECES: Budget = Budget::new(4096);
+pub(crate) static EXIT_PIECES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/one_arc::EXIT_PIECES()", (4096) as u64);
+#[allow(non_snake_case, missing_docs)]
+pub(crate) fn EXIT_PIECES() -> Budget { Budget::new(EXIT_PIECES_CAP.get() as usize).of(&EXIT_PIECES_CAP) }
 
 /// Why a chain was not proved one arc.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -292,7 +296,7 @@ fn edge_runs<'p, T: CertifiedBounds>(
             out.push(Run::Monotone(sign_at(s), sign_at(t)));
             return Step::Settled;
         }
-        if depth >= EXIT_DEPTH {
+        if EXIT_DEPTH_CAP.see(depth) >= EXIT_DEPTH() {
             return Step::Stop(());
         }
         let cut = s + EXIT_CUT * (t - s);
@@ -324,7 +328,7 @@ pub(crate) fn boundary_zeros<'p, T: CertifiedBounds>(
 ) -> Option<u32> {
     let partner = partner.into();
     let ((u0, u1), (v0, v1)) = (rect.u, rect.v);
-    let mut pieces = EXIT_PIECES;
+    let mut pieces = EXIT_PIECES();
     // Counter-clockwise: the top and left edges are walked backwards.
     let mut runs = Vec::new();
     for (edge, back) in [
@@ -1048,7 +1052,9 @@ enum Region {
 
 /// The most times [`narrow`] reads an operator again: a cap on a loop
 /// that ends sooner, where the meet stalls. A choice.
-pub(crate) const NARROWINGS: u32 = 64;
+pub(crate) static NARROWINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/one_arc::NARROWINGS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn NARROWINGS() -> u32 { NARROWINGS_CAP.get() as u32 }
 
 /// **An isolated solution's enclosure `q`, narrowed**: met with its
 /// operator's image (`next` returns that meet, `None` where the image is
@@ -1062,7 +1068,7 @@ pub(crate) fn narrow<B: Copy>(
     stalled: impl Fn(B, B) -> bool,
 ) -> B {
     let mut q = q;
-    for _ in 0..NARROWINGS {
+    for _ in NARROWINGS_CAP.along(0..NARROWINGS()) {
         let Some(n) = next(q) else {
             return q;
         };
@@ -1132,7 +1138,7 @@ pub(crate) fn face_roots<T: CertifiedBounds>(
 ) -> Option<Vec<Box3>> {
     let mut found = Vec::new();
     let mut folds = Vec::new();
-    let mut pieces = EXIT_PIECES;
+    let mut pieces = EXIT_PIECES();
     for k in 0..3 {
         for hi in [false, true] {
             let c = end_of(side(r, k), hi);
@@ -1324,7 +1330,7 @@ fn face_walk<T: CertifiedBounds>(
         if fold_piece((s1, s2), (x, k, (i, j)), (grads, image), walk).is_some() {
             return Step::Settled;
         }
-        if depth >= EXIT_DEPTH {
+        if EXIT_DEPTH_CAP.see(depth) >= EXIT_DEPTH() {
             return match grown(s1, s2, (x, whole), (i, j)) {
                 Some(Krawczyk::One(root)) => {
                     walk.found.push(Isolated {
@@ -1529,7 +1535,7 @@ fn r3_reaches_end<T: CertifiedBounds>(
         return Err(Shortfall::Undecided);
     }
     let mut roots = Vec::new();
-    let mut pieces = EXIT_PIECES;
+    let mut pieces = EXIT_PIECES();
     let mut walk = Walk {
         found: &mut roots,
         folds: None,
@@ -1959,7 +1965,7 @@ mod tests {
             None
         );
         // The touched edge itself refuses, rather than walking past it.
-        let mut pieces = super::EXIT_PIECES;
+        let mut pieces = super::EXIT_PIECES();
         assert!(
             edge_runs(&boxes, &ground(), (true, 0.25, (0.0, 1.0)), &mut pieces).is_none(),
             "the touched edge resolved"
@@ -2194,7 +2200,7 @@ mod tests {
         r: Box3,
     ) -> (Vec<(usize, bool)>, Vec<Isolated>) {
         let (mut stalled, mut found, mut folds, mut pieces) =
-            (Vec::new(), Vec::new(), Vec::new(), EXIT_PIECES);
+            (Vec::new(), Vec::new(), Vec::new(), EXIT_PIECES());
         for k in 0..3 {
             for hi in [false, true] {
                 let c = super::end_of(side(r, k), hi);
@@ -2656,7 +2662,7 @@ mod tests {
                         &across,
                         reader,
                         (side, r),
-                        super::super::section::SIDE_SIGN_HALVINGS
+                        super::super::section::SIDE_SIGN_HALVINGS()
                     ),
                     "k {k}, m {m}: the window {r:?} reads clear on the refined hull"
                 );

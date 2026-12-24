@@ -92,7 +92,9 @@ const START: usize = 32;
 /// The most cells one sweep reads before it escalates: the deepest
 /// sweep of the cylinder rows read under a thousand, so the budget is
 /// thirty-fold headroom and bounds an in-band pose's cost.
-const BUDGET: usize = 1 << 15;
+static BUDGET_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pair_section/ruling::BUDGET", (1 << 15) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn BUDGET() -> usize { BUDGET_CAP.get() as usize }
 /// The narrowest cell the sweep splits, in radians: `2π / 2⁴⁰`, where a
 /// cell's ends still differ by thousands of ulps of the angle, so its
 /// cosine and sine are read on two distinct points.
@@ -103,7 +105,9 @@ const FLOOR: f64 = core::f64::consts::TAU / (1u64 << 40) as f64;
 /// The bisections that place a cut end in its isolating cell: 2⁻⁴⁸ of
 /// the cell, below the band at any lever the sweep reads before the
 /// midpoint's side stops deciding, which ends it sooner.
-const SETTLE: u32 = 48;
+static SETTLE_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pair_section/ruling::SETTLE", (48) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn SETTLE() -> u32 { SETTLE_CAP.get() as u32 }
 
 /// **The cuts tried near `at` in a cell of `width`**, in order: `at`, then
 /// an eighth and a quarter of the width either side. A cut whose reading
@@ -1986,7 +1990,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     /// Whether an unsettled `cell` may not be split again: at the floor,
     /// or past the budget.
     fn spent_on(&self, cell: &Cell<T>) -> bool {
-        cell.width() <= FLOOR || self.spent > BUDGET
+        cell.width() <= FLOOR || BUDGET_CAP.see(self.spent) > BUDGET()
     }
 
     /// **Which side of zero `reading` is decided on**: its lower end
@@ -2191,7 +2195,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         // first that reads `right`.
         let (mut l, mut r) = (cell.lo, cell.hi);
         let mut flat = None;
-        for _ in 0..SETTLE {
+        for _ in SETTLE_CAP.along(0..SETTLE()) {
             let mid = geom::mid_param(l, r);
             match slope(mid) {
                 Some(x) if x == left => l = mid,
@@ -2204,7 +2208,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         }
         if let Some(flat) = flat {
             let (mut a, mut b) = (flat, flat);
-            for _ in 0..SETTLE {
+            for _ in SETTLE_CAP.along(0..SETTLE()) {
                 let mid = geom::mid_param(l, a);
                 if slope(mid) == Some(left) {
                     l = mid
@@ -2617,7 +2621,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     ) -> Result<Point3<T>, SweepRefusal> {
         let (mut lo, mut hi) = (cell.lo, cell.hi);
         let at = |phi: f64| self.ruled.meeting(&Cell::at(phi), sheet);
-        for _ in 0..SETTLE {
+        for _ in SETTLE_CAP.along(0..SETTLE()) {
             let mid = geom::mid_param(lo, hi);
             let past = self.side(&Cell::at(mid), sheet);
             match (self.reads(RulingRead::Cut, past), entering) {
@@ -2986,9 +2990,13 @@ pub(crate) struct Coverage {
 const COVERAGE_START: i32 = 64;
 /// The halvings of the first cut's cells [`coverage`] takes before it
 /// gives up on a cell.
-pub(crate) const COVERAGE_DEPTH: u32 = 30;
+pub(crate) static COVERAGE_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pair_section/ruling::COVERAGE_DEPTH", (30) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn COVERAGE_DEPTH() -> u32 { COVERAGE_DEPTH_CAP.get() as u32 }
 /// The cells [`coverage`] reads before it gives up, at the least.
-pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
+pub(crate) static COVERAGE_CELLS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pair_section/ruling::COVERAGE_CELLS", (1 << 18) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn COVERAGE_CELLS() -> usize { COVERAGE_CELLS_CAP.get() as usize }
 /// The cells [`coverage`] reads per tube box before it gives up, where
 /// that is more than [`COVERAGE_CELLS`]: a cell is covered where its
 /// meetings' enclosure fits one box, so a chain of more boxes takes more
@@ -3001,7 +3009,9 @@ pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// past 128 a box beside the crossing and close within 1 024 (hosted
 /// probe, run 50225216657: the first row `728` s in debug, a row that
 /// never ran past 128 no slower than at 128).
-pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
+pub(crate) static COVERAGE_CELLS_PER_BOX_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pair_section/ruling::COVERAGE_CELLS_PER_BOX", (1024) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn COVERAGE_CELLS_PER_BOX() -> usize { COVERAGE_CELLS_PER_BOX_CAP.get() as usize }
 
 /// **The ruling angle's coverage of a pair with a ruled cylinder or cone**, a
 /// second reading of the count the sweep closed exhaustiveness on (C3):
@@ -3169,7 +3179,7 @@ pub(crate) fn coverage(
     // names the cell it stopped in (`[lo, hi]`), which an `Exhausted`
     // cannot. The walk halves only while it has cells left, so the reads
     // that implies never bind first.
-    let most = COVERAGE_CELLS.max(COVERAGE_CELLS_PER_BOX.saturating_mul(tubes.len()));
+    let most = COVERAGE_CELLS().max(COVERAGE_CELLS_PER_BOX().saturating_mul(tubes.len()));
     let mut reads = Budget::implied_by_halvings(COVERAGE_START as usize, most);
     let walked = bisect_within(roots, &mut reads, |(lo, hi, depth)| {
         read.cells += 1;
@@ -3254,7 +3264,7 @@ pub(crate) fn coverage(
         if covered {
             return Step::Settled;
         }
-        if depth >= COVERAGE_DEPTH || read.cells >= most {
+        if COVERAGE_DEPTH_CAP.see(depth) >= COVERAGE_DEPTH() || read.cells >= most {
             return Step::Stop([lo, hi]);
         }
         let mid = geom::mid_param(lo, hi);

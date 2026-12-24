@@ -284,7 +284,7 @@ fn every_rest_of_the_slotted_pyramid_clears_at_every_slot_width() {
         );
         let body: &Body<T> = &finished;
         let (lines, pieces) = crate::clearance::head_pieces_of(|| {
-            crate::clearance::rest_census(body, band(), crate::clearance::STALL_CUTS)
+            crate::clearance::rest_census(body, band(), crate::clearance::STALL_CUTS())
         });
         assert!(
             !lines.is_empty(),
@@ -340,7 +340,7 @@ fn the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears() {
     let k = band().escalate();
     for (what, d, within) in [("pinch", 0.5 * k, 8), ("clear", 100.0 * k, 0)] {
         let lines =
-            crate::clearance::rest_census(&neck::<T>(d).body, band(), crate::clearance::STALL_CUTS);
+            crate::clearance::rest_census(&neck::<T>(d).body, band(), crate::clearance::STALL_CUTS());
         assert_eq!(lines.len(), 48, "{what} at {SCALAR}: the neck's rests");
         let within_band = |l: &&RestLine| match l.rest {
             Some(crate::clearance::Read::InBand(d)) => Some(d.hi()),
@@ -423,13 +423,13 @@ fn report<
     let level = head_level(band());
     let start = std::time::Instant::now();
     let (lines, head_pieces) = crate::clearance::head_pieces_of(|| {
-        crate::clearance::rest_census(body, band(), crate::clearance::STALL_CUTS)
+        crate::clearance::rest_census(body, band(), crate::clearance::STALL_CUTS())
     });
     let census = start.elapsed().as_secs_f64();
     let door = crate::geometric(body, tol()).map(|g| {
         let all: Vec<_> = body.faces().map(|(k, _)| k).collect();
         let budgets = crate::clearance::Budgets {
-            max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 1 << 16,
         };
         let start = std::time::Instant::now();

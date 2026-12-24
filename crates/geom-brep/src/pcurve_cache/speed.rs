@@ -547,7 +547,9 @@ const HALVE_PAST: f64 = 2.0;
 /// stands. A part that reaches the axis at a point costs a few
 /// restrictions a level; one that stays wide however it is halved doubles
 /// a level, which [`PART_RESTRICTIONS`] ends.
-const HALVING_DEPTH: u32 = 20;
+static HALVING_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pcurve_cache/speed::HALVING_DEPTH", (20) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn HALVING_DEPTH() -> u32 { HALVING_DEPTH_CAP.get() as u32 }
 
 /// How many restrictions one part may cost before the rest of it is read
 /// as it stands, as at [`HALVING_DEPTH`]. What is left reads whatever
@@ -558,7 +560,9 @@ const HALVING_DEPTH: u32 = 20;
 /// when the budget ends: its meridian box holds the core point). The
 /// budget guards a part that stays wide however it is halved, whose
 /// count doubles per level.
-const PART_RESTRICTIONS: usize = 512;
+static PART_RESTRICTIONS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pcurve_cache/speed::PART_RESTRICTIONS", (512) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn PART_RESTRICTIONS() -> usize { PART_RESTRICTIONS_CAP.get() as usize }
 
 /// The stretches of one part of a net (inside one knot span, inside one
 /// piece of the image), each with `speed`: the part's levers
@@ -590,7 +594,7 @@ fn part_stretches(
         let (a, b) = (part.start(), part.end());
         let mid = geom::bracket_mid((a, b));
         let wide = arms.iter().flatten().any(|&arm| levers.wide_against(arm));
-        let may_halve = depth < HALVING_DEPTH && read < PART_RESTRICTIONS;
+        let may_halve = HALVING_DEPTH_CAP.see(depth) < HALVING_DEPTH() && PART_RESTRICTIONS_CAP.see(read) < PART_RESTRICTIONS();
         if wide && may_halve && a < mid && mid < b {
             for (lo, hi) in [(mid, b), (a, mid)] {
                 let half = ParamRange::new(lo, hi).ok_or(NoSpeedBound::NotASpan)?;

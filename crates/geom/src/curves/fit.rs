@@ -80,7 +80,9 @@ use crate::curves::{NurbsCurve2, NurbsCurve3};
 /// Fixed cap on `remove_knot` attempts across the whole Type-2 loop
 /// (D9: a named constant, never data-dependent tuning). Generous for
 /// fitting-sized inputs (hundreds of samples); expiry is typed.
-pub const FIT_REMOVAL_BUDGET: usize = 16_384;
+pub static FIT_REMOVAL_BUDGET_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom/curves/fit::FIT_REMOVAL_BUDGET", (16_384) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn FIT_REMOVAL_BUDGET() -> usize { FIT_REMOVAL_BUDGET_CAP.get() as usize }
 
 /// A typed fitting refusal (fail-loud; the kernel never panics).
 #[derive(Clone, Debug, PartialEq)]
@@ -281,7 +283,7 @@ impl core::fmt::Display for FitError {
             ),
             FitError::BudgetExhausted { .. } => write!(
                 f,
-                "{fact}. Recourse: fit the data in pieces, or raise FIT_REMOVAL_BUDGET for a \
+                "{fact}. Recourse: fit the data in pieces, or raise FIT_REMOVAL_BUDGET() for a \
                  genuinely larger fit"
             ),
         }
@@ -1095,7 +1097,7 @@ macro_rules! nurbs_fit {
                 degree: usize,
                 tolerance: f64,
             ) -> Result<FitOutcome<Self>, FitError> {
-                Self::approximate_budgeted(points, degree, tolerance, FIT_REMOVAL_BUDGET)
+                Self::approximate_budgeted(points, degree, tolerance, FIT_REMOVAL_BUDGET())
             }
 
             /// [`Self::approximate`] on **explicit** parameters — the
@@ -1113,7 +1115,7 @@ macro_rules! nurbs_fit {
                 params: &[f64],
             ) -> Result<FitOutcome<Self>, FitError> {
                 Self::check_params(points, params)?;
-                Self::approximate_core(points, degree, tolerance, FIT_REMOVAL_BUDGET, Some(params))
+                Self::approximate_core(points, degree, tolerance, FIT_REMOVAL_BUDGET(), Some(params))
             }
 
             /// [`Self::approximate`] with an explicit attempt budget —
@@ -1748,7 +1750,7 @@ mod tests {
                 found: 2,
             },
             FitError::BudgetExhausted {
-                budget: FIT_REMOVAL_BUDGET,
+                budget: FIT_REMOVAL_BUDGET(),
                 achieved: 2e-3,
             },
         ];

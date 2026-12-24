@@ -123,7 +123,7 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
                 assert_eq!(
                     wall,
                     OffsetFitWall::SampleCap {
-                        cap: OFFSET_FIT_SAMPLE_CAP
+                        cap: OFFSET_FIT_SAMPLE_CAP()
                     },
                     "{name} d={d} t={t}"
                 );
@@ -133,7 +133,7 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
                 );
                 assert!(achieved > tolerance, "{name} d={d} t={t}");
                 assert!(
-                    grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP,
+                    grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP(),
                     "{name} d={d} t={t}: grid {grid:?} past the cap"
                 );
                 ("cap", achieved)
@@ -148,7 +148,7 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
                 assert_eq!(dd, d, "{name} d={d} t={t}");
                 assert_eq!(tolerance, t, "{name} d={d} t={t}");
                 assert!(
-                    grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP,
+                    grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP(),
                     "{name} d={d} t={t}: grid {grid:?} past the cap"
                 );
                 match best.map(|b| b.bound) {
@@ -178,7 +178,7 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
                 let at = format!("{name} d={d} t={t}");
                 got_best = Some(best_is_the_smallest(&at, achieved, grid, tolerance, best));
                 assert!(
-                    grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP,
+                    grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP(),
                     "{name} d={d} t={t}: a stall after {rounds} rounds on {grid:?}, past the cap"
                 );
                 ("stalled", achieved)
@@ -291,7 +291,7 @@ fn each_faces_message_names_its_lever() {
     let recourse = |m: &str| m.split_once("Recourse: ").map(|(_, r)| r.to_owned());
     let c = OffsetFitError::WallReached {
         wall: OffsetFitWall::SampleCap {
-            cap: OFFSET_FIT_SAMPLE_CAP,
+            cap: OFFSET_FIT_SAMPLE_CAP(),
         },
         rounds: 5,
         grid: (41, 40),
@@ -304,7 +304,7 @@ fn each_faces_message_names_its_lever() {
     }
     .render(geom_brep::recourse::Reading::Build);
     assert!(
-        c.contains(&format!("limit of {OFFSET_FIT_SAMPLE_CAP} samples,")),
+        c.contains(&format!("limit of 2304 samples,")),
         "{c}"
     );
     assert!(!c.contains("rounds"), "{c}");

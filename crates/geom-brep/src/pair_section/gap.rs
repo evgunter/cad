@@ -126,9 +126,13 @@ use geom_core::ladder::{Answering, Climb, Rung, climb};
 const GAP_START: u32 = 5;
 /// The halvings of the turn past which a cell's middle is not a place of
 /// its own at `f64`.
-const GAP_FINEST: u32 = 50;
+static GAP_FINEST_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pair_section/gap::GAP_FINEST", (50) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn GAP_FINEST() -> u32 { GAP_FINEST_CAP.get() as u32 }
 /// The most cells one sweep reads before it escalates.
-const GAP_CELLS: usize = 1 << 14;
+static GAP_CELLS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pair_section/gap::GAP_CELLS", (1 << 14) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn GAP_CELLS() -> usize { GAP_CELLS_CAP.get() as usize }
 
 geom_core::decisions! {
     /// What the critical gap's sweep reads of its derivative.
@@ -730,7 +734,7 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
         // carries the cell's own reading (`refusal(..)`), which an
         // `Exhausted` cannot. The walk halves only while it has cells left,
         // so the reads that implies never bind first.
-        let mut reads = Budget::implied_by_halvings(1 << GAP_START, GAP_CELLS);
+        let mut reads = Budget::implied_by_halvings(1 << GAP_START, GAP_CELLS());
         let walked = bisect_breadth_within(Arc::first(), &mut reads, |arc| {
             spent += 1;
             // The cell's branches, a ladder ([`climb`]) whose answer is the
@@ -748,12 +752,12 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
                 Climb::Passed => return Step::Settled,
                 Climb::Undecided(apart) => apart,
             };
-            if spent >= GAP_CELLS {
+            if GAP_CELLS_CAP.see(spent) >= GAP_CELLS() {
                 return Step::Stop(Err(
                     held.unwrap_or_else(|| self.refusal(&apart, Stopped::Budget))
                 ));
             }
-            let floored = arc.depth >= GAP_FINEST
+            let floored = GAP_FINEST_CAP.see(arc.depth) >= GAP_FINEST()
                 || self.reads(
                     self.rows.floor(),
                     self.reach(arc.half_width()) * T::from_f64(4.0),

@@ -882,8 +882,8 @@ fn loose_side_rows(grid: &[((f64, f64), f64, usize)], controls: &[usize]) {
         // ε 1e-6), and at m = 1024 none took fewer than 1.12 cuts per wall
         // span (1148, P 0.6ε, k 100, the default ε).
         let floor = m - ssi::SSI_CERT_SPANS;
-        let fits = 6 * m <= ssi::SSI_HULL_CUTS && 22 * m <= ssi::SSI_HULL_WORK;
-        let spent = floor > ssi::SSI_HULL_CUTS || (m >= 1024 && m * 112 / 100 > ssi::SSI_HULL_CUTS);
+        let fits = 6 * m <= ssi::SSI_HULL_CUTS() && 22 * m <= ssi::SSI_HULL_WORK();
+        let spent = floor > ssi::SSI_HULL_CUTS() || (m >= 1024 && m * 112 / 100 > ssi::SSI_HULL_CUTS());
         if fits {
             assert!(
                 tube,

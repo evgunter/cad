@@ -900,7 +900,7 @@ fn the_slot_is_embedded(pose: usize) -> crate::clearance::Embedding {
         let body = slotted::<Sym<Interval>>(t, pose);
         let g = crate::geometric(&body, Tol::witness()).expect("the slotted plate is valid");
         let budgets = Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 65_536,
         };
         let faces = body.faces().map(|(k, _)| k).collect();

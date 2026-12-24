@@ -351,7 +351,7 @@ fn the_fin_crown_is_a_solid_where_the_old_crown_crossed_itself() {
 /// The at-rest gate's budgets for the embedding question.
 fn gate_budgets() -> Budgets {
     Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 65_536,
     }
 }

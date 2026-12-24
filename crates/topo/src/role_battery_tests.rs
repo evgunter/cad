@@ -546,7 +546,7 @@ fn the_certificate_is_open_where_the_sum_decides() {
         tol,
         None,
         FaceWalk::Mapped,
-        Budget::KERNEL,
+        Budget::KERNEL(),
     )
     .unwrap()
     .props()

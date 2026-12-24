@@ -234,7 +234,9 @@ impl<T: Real> Run<T> {
 /// what it found. No line's run on a plane, a cylinder or a sphere reaches
 /// that walk ([`ConvexLine`]). A conic's or a spline's does, and a line's on
 /// a torus or a cone.
-const RUN_BUDGET: usize = 64;
+static RUN_BUDGET_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/curve_face/carrier_distance::RUN_BUDGET", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn RUN_BUDGET() -> usize { RUN_BUDGET_CAP.get() as usize }
 
 /// **What a run or an end read neither on nor off refuses on**
 /// ([`RunReading::Uncertified`]): `Ok` the band's diagnosis where a point
@@ -847,7 +849,7 @@ fn walk_pieces<T: Decide>(
     // The bound scaled so the band's escalation stands at its zero: a
     // scaled bound within the zero is one within the escalation.
     let to_zero = band.zero_width().at::<T>() / band.escalate_width().at::<T>();
-    let mut budget = Budget::new(RUN_BUDGET);
+    let mut budget = Budget::new(RUN_BUDGET()).of(&RUN_BUDGET_CAP);
     let mut level = vec![run];
     let mut widest_gap = None;
     loop {

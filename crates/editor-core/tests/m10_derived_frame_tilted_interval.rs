@@ -30,8 +30,8 @@ use geom_core::{Interval, SymBudget, SymRules, Tol};
 
 fn budget() -> SymBudget {
     SymBudget {
-        max_terms: DEFAULT_SYM_MAX_TERMS,
-        max_degree: DEFAULT_SYM_MAX_DEGREE,
+        max_terms: DEFAULT_SYM_MAX_TERMS(),
+        max_degree: DEFAULT_SYM_MAX_DEGREE(),
     }
 }
 

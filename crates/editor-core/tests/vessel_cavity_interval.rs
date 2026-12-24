@@ -90,7 +90,7 @@ fn injective<T: Scalar>(body: &Body<T>, faces: Vec<FaceKey>) -> BoundReport<()> 
         bound: ClearanceBound::StrictlyPositive,
         band: Band::linear(tol).unwrap(),
         budgets: Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 65_536,
         },
     };

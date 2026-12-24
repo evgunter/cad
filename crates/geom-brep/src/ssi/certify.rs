@@ -219,7 +219,9 @@ pub const SSI_TUBE_RADIUS_MAX: f64 = 1.0 / 8.0;
 
 /// How many halvings the ladder tries before giving up. The last rung
 /// is `SSI_TUBE_RADIUS_MAX · 2^−(SSI_TUBE_RUNGS−1)` of the extent.
-pub const SSI_TUBE_RUNGS: usize = 20;
+pub static SSI_TUBE_RUNGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/certify::SSI_TUBE_RUNGS", (20) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn SSI_TUBE_RUNGS() -> usize { SSI_TUBE_RUNGS_CAP.get() as usize }
 
 /// The absolute floor on the tube radius, as a multiple of ε: below
 /// this the tube could not contain the carrier's own certified
@@ -247,7 +249,7 @@ pub const SSI_TUBE_RADIUS: f64 = 8.0;
 /// shipping a carrier whose component-selection claim is unproved.
 pub(crate) fn tube_ladder(extent: f64, band: Band) -> impl Iterator<Item = f64> {
     let floor = SSI_TUBE_RADIUS * band.zero();
-    (0..SSI_TUBE_RUNGS).filter_map(move |k| {
+    (SSI_TUBE_RUNGS_CAP.along(0..SSI_TUBE_RUNGS())).filter_map(move |k| {
         #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
         let r = SSI_TUBE_RADIUS_MAX * extent / (2.0f64).powi(k as i32);
         if r >= floor { Some(r) } else { None }
@@ -1173,7 +1175,9 @@ impl Halved {
 /// on 2026-10-11, with a temporary probe in `net_offset_sup` over the
 /// same four ci profiles: 94 calls, all deciding on their first hull (89
 /// cleared, 5 on a break's value), the largest costing 4080 parts.
-pub const SSI_HULL_WORK: usize = 4096;
+pub static SSI_HULL_WORK_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/certify::SSI_HULL_WORK", (4096) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn SSI_HULL_WORK() -> usize { SSI_HULL_WORK_CAP.get() as usize }
 
 /// The most breaks limb 2's rounds add to its composite in all. A
 /// round that would pass it halves its worst spans up to it. Under the
@@ -1184,7 +1188,9 @@ pub const SSI_HULL_WORK: usize = 4096;
 /// (342), 986 (1494) and 4058 (6102) at ε 1e-6 (the same probe as
 /// [`SSI_HULL_WORK`]'s figures): this cap clears every m = 64 row and
 /// spends itself on m = 1024, and on the steepest m = 256 rows at 1e-6.
-pub const SSI_HULL_CUTS: usize = 1024;
+pub static SSI_HULL_CUTS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/certify::SSI_HULL_CUTS", (1024) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn SSI_HULL_CUTS() -> usize { SSI_HULL_CUTS_CAP.get() as usize }
 
 /// Where a hull limb's subdivision stopped.
 pub(crate) enum Subdivided<P = ()> {
@@ -1260,7 +1266,7 @@ pub(crate) fn subdivide<P, E>(
     use crate::HullStop;
     let mut cuts: Vec<f64> = Vec::new();
     let mut descent: Option<Descent<Hull<P>>> = None;
-    let mut work = Work::new(SSI_HULL_WORK);
+    let mut work = Work::new(SSI_HULL_WORK()).of(&SSI_HULL_WORK_CAP);
     loop {
         let h = hull(&cuts)?;
         if clears(h.sup, band) {
@@ -1280,7 +1286,7 @@ pub(crate) fn subdivide<P, E>(
         // lowest bound, so a later round's NaN stops on the earlier
         // certified hull.
         let exhausted = next.is_empty() || h.sup.is_nan();
-        next.truncate(SSI_HULL_CUTS - cuts.len());
+        next.truncate(SSI_HULL_CUTS() - cuts.len());
         // On the first hull nothing is spent, so a composite over the
         // budget stops here unsubdivided.
         let cost = h.work + next.len();
@@ -1670,7 +1676,9 @@ pub(crate) fn chart_domain_limb<T: Decide>(
 
 /// The halvings [`image_escape`] cuts a piece by while its enclosure
 /// leaves the rectangle.
-const ESCAPE_ROUNDS: usize = 16;
+static ESCAPE_ROUNDS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/certify::ESCAPE_ROUNDS", (16) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn ESCAPE_ROUNDS() -> usize { ESCAPE_ROUNDS_CAP.get() as usize }
 
 /// A piece of an image whose enclosure leaves the rectangle: its
 /// parameter interval and its escape past each channel.
@@ -1724,7 +1732,7 @@ fn image_escape(
     let mut over = (0.0_f64, 0.0_f64);
     let mut escaped: Vec<Escaped> = Vec::new();
     let mut parents: Vec<Escaped> = Vec::new();
-    for round in 0..=ESCAPE_ROUNDS {
+    for round in ESCAPE_ROUNDS_CAP.along(0..=ESCAPE_ROUNDS()) {
         let data = CurveCertData::new(knots, weights, coords)
             .ok()?
             .with_breaks(&cuts);
@@ -1754,7 +1762,7 @@ fn image_escape(
                 });
             }
         }
-        if escaped.is_empty() || round == ESCAPE_ROUNDS {
+        if escaped.is_empty() || ESCAPE_ROUNDS_CAP.see(round) == ESCAPE_ROUNDS() {
             break;
         }
         // A piece that clears is cut again only while it shrank. A round's pieces
@@ -1853,11 +1861,15 @@ impl SpanRows {
 /// graph is halved `1 + 2 + 4 + 8 = 15` times before its parts are a
 /// sixteenth of it, so sixteen a box lets every box of a chain be cut
 /// that far, and the bound grows with the chain.
-const COVER_PER_BOX: usize = 16;
+static COVER_PER_BOX_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/certify::COVER_PER_BOX", (16) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn COVER_PER_BOX() -> usize { COVER_PER_BOX_CAP.get() as usize }
 
 /// The least the cover's work bound is, in boxes halved: a short chain
 /// follows one near-tangent box down as far as a long one does.
-const COVER_FLOOR: usize = 1 << 11;
+static COVER_FLOOR_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/certify::COVER_FLOOR", (1 << 11) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn COVER_FLOOR() -> usize { COVER_FLOOR_CAP.get() as usize }
 
 /// **Why limb 3 stopped halving a rung's cover short of a graph**
 /// (`crate::descent`), named by the refusal of a carrier no rung of
@@ -2109,7 +2121,7 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
         };
         let ordinary = cubes.trim(ordinary.to_vec(), |l| l.raw, radius);
         let mut links: Vec<Read<T>> = ordinary.into_iter().map(read).collect();
-        let mut work = Work::new(COVER_FLOOR.max(COVER_PER_BOX.saturating_mul(links.len())));
+        let mut work = Work::new(COVER_FLOOR().max(COVER_PER_BOX().saturating_mul(links.len())));
         let mut descent: Option<Descent<()>> = None;
         let stop = loop {
             let clearance = least_clearance(links.iter().map(|l| l.clearance));
@@ -2843,7 +2855,9 @@ fn span_hulls<T: geom_core::CertifiedBounds>(
 /// The most halvings a chain takes about one node end ([`chain_hulls`]):
 /// a few for each of the twenty or so times an end span is halved to
 /// reach a box at the finest band the kernel runs, with room.
-const NODE_END_HALVINGS: usize = 128;
+static NODE_END_HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/certify::NODE_END_HALVINGS", (128) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn NODE_END_HALVINGS() -> usize { NODE_END_HALVINGS_CAP.get() as usize }
 
 /// `span`'s two halves at its parameter's midpoint, the one nearer the
 /// pcurve's end `end` first: each the control hull of the pcurve over
@@ -2970,7 +2984,7 @@ fn chain_hulls<T: geom_core::CertifiedBounds>(
                 cut.push(span);
                 continue;
             }
-            if halvings == NODE_END_HALVINGS {
+            if NODE_END_HALVINGS_CAP.see(halvings) == NODE_END_HALVINGS() {
                 return None;
             }
             halvings += 1;
@@ -8564,7 +8578,7 @@ mod tests {
                 ),
             };
             let ctx = MarchContext {
-                max_steps: crate::ssi::SSI_MAX_STEPS,
+                max_steps: crate::ssi::SSI_MAX_STEPS(),
                 ..unit_ctx(band)
             };
             let states: Vec<[f64; 3]> = [-0.8, -0.4, 0.0, 0.4, 0.8].map(|x| [x, 0.0, 0.0]).to_vec();

@@ -280,7 +280,9 @@ pub(super) fn decide(
 /// The most times the region's half-width is halved from its cap (D9, a
 /// fixed rule): enough to carry it from the cap to a box a few ulps of a
 /// unit chart wide, the width a point is contracted to at ε 1e-12.
-const REGION_ROUNDS: u32 = 64;
+static REGION_ROUNDS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pair_section/spline_implicit/sweep/critical::REGION_ROUNDS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn REGION_ROUNDS() -> u32 { REGION_ROUNDS_CAP.get() as u32 }
 
 /// The widest a region's half-width is, as a fraction of its piece's
 /// narrower side (so a region is at most a sixteenth of it wide), so the
@@ -305,7 +307,7 @@ fn region(
 ) -> [Interval; 2] {
     let narrowest = 0.5 * max_bound(last[0].width(), last[1].width());
     let mut half = REGION_SHARE * (piece.u.1 - piece.u.0).min(piece.v.1 - piece.v.0);
-    for _ in 0..REGION_ROUNDS {
+    for _ in REGION_ROUNDS_CAP.along(0..REGION_ROUNDS()) {
         // Not below: a box that does not certify has no width to stop at.
         if matches!(
             half.partial_cmp(&narrowest),

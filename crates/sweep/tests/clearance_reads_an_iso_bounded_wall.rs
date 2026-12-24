@@ -144,7 +144,7 @@ fn sweep(c: f64) -> Sweep {
         bound: ClearanceBound::at_least(c),
         band: band(),
         budgets: Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 4096,
         },
     }
@@ -227,7 +227,7 @@ fn the_minimum_separation_of_two_loft_walls_brackets_the_gap() {
         band(),
         Budgets {
             max_cell_pairs: 16,
-            ..Budgets::MIN_SEPARATION
+            ..Budgets::MIN_SEPARATION()
         },
     )
     .expect("two iso-bounded walls have a bracket");
@@ -474,7 +474,7 @@ fn curved_walls_are_violated_just_above_their_separation() {
         &side(&right.body, rw),
         false,
         band(),
-        Budgets::MIN_SEPARATION,
+        Budgets::MIN_SEPARATION(),
     )
     .expect("two iso-bounded walls have a bracket");
     println!(

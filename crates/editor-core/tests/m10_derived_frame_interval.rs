@@ -67,8 +67,8 @@ fn param_doc(name: &'static str, nominal: f64, half: f64, r: &mut Recorder) {
 
 fn budget() -> geom_core::SymBudget {
     geom_core::SymBudget {
-        max_terms: DEFAULT_SYM_MAX_TERMS,
-        max_degree: DEFAULT_SYM_MAX_DEGREE,
+        max_terms: DEFAULT_SYM_MAX_TERMS(),
+        max_degree: DEFAULT_SYM_MAX_DEGREE(),
     }
 }
 

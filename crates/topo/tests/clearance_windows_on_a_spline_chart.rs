@@ -237,7 +237,7 @@ fn band() -> Band {
 
 fn budgets() -> Budgets {
     Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 1 << 16,
     }
 }
@@ -272,7 +272,7 @@ fn the_separation_of_two_trimmed_spline_faces_reads_their_faces_alone() {
         false,
         band(),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 1 << 9,
         },
     )

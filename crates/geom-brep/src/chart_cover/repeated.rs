@@ -17,7 +17,9 @@ use crate::ssi::ChartAxis;
 
 /// The most laps one face is read over (D9): a boundary that touches more is
 /// no face's.
-const COVER_LAPS: i32 = 16;
+static COVER_LAPS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/chart_cover/repeated::COVER_LAPS", (16) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn COVER_LAPS() -> i32 { COVER_LAPS_CAP.get() as i32 }
 
 /// The laps the coordinates `[lo, hi]` touch, first and last, less one they
 /// only graze: they end on that lap's line, or past it by a run `within`
@@ -35,7 +37,7 @@ pub(crate) fn touched(
     if from < to && grazes(hi - laps.line(to)) {
         to -= 1;
     }
-    (to.saturating_sub(from) < COVER_LAPS).then_some((from, to))
+    (to.saturating_sub(from) < COVER_LAPS()).then_some((from, to))
 }
 
 /// The metres a run along `axis` of `chart` covers, at most.

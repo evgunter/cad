@@ -40,7 +40,7 @@ fn verdicts(
 ) -> Vec<(topo::SolidKey, Embedding)> {
     let band = Band::linear(tol).unwrap();
     let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 65_536,
     };
     let built = built.unwrap_or_else(|e| panic!("{what} builds: {e:?}"));

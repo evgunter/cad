@@ -119,13 +119,17 @@ mod rows;
 /// placement walks the same cells with its own pair (`CELL_DEPTH` 48
 /// quarterings, `CELL_VISITS` 8192): one home for both is
 /// `work/splice/the-spline-chart-cell-walk-is-written-twice.md`.
-const CELL_DEPTH: usize = 96;
+static CELL_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pcurve_cache/spline_incidence::CELL_DEPTH()", (96) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn CELL_DEPTH() -> usize { CELL_DEPTH_CAP.get() as usize }
 /// The levels past the one where the chart's own diagonal, halved at
 /// each, is below half the band's zero: a cell's geometric size halves
 /// only on average with its parameters'.
 const DEPTH_HEADROOM: f64 = 8.0;
 /// The kept cells one sample's walk may visit.
-const CELL_VISITS: usize = 1 << 12;
+static CELL_VISITS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pcurve_cache/spline_incidence::CELL_VISITS()", (1 << 12) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn CELL_VISITS() -> usize { CELL_VISITS_CAP.get() as usize }
 
 /// **The spline chart's incidence test of `carrier` over `[t0, t1]`**
 /// (module docs), at [`INCIDENCE_SAMPLES`] + 1 evenly spaced parameters,
@@ -503,7 +507,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                     break;
                 }
             }
-            if visits > CELL_VISITS {
+            if CELL_VISITS_CAP.see(visits) > CELL_VISITS() {
                 unsettled = true;
                 break;
             }
@@ -568,12 +572,14 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
     /// chart, whose distance from the sample bounds the sample's from
     /// above. `None` where the iteration leaves the reals.
     fn foot(&self, q: Point3<T>, start: (f64, f64)) -> Option<(f64, f64)> {
-        const STEPS: usize = 12;
+        static STEPS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pcurve_cache/spline_incidence::STEPS@575", (12) as u64);
+        #[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+        fn STEPS() -> usize { STEPS_CAP.get() as usize }
         let [u0, u1, v0, v1] = self.domain?;
         let q = [middle(q.x), middle(q.y), middle(q.z)];
         let tiny = 1e-12 * (u1 - u0).max(v1 - v0);
         let (mut u, mut v) = (start.0.clamp(u0, u1), start.1.clamp(v0, v1));
-        for _ in 0..STEPS {
+        for _ in STEPS_CAP.along(0..STEPS()) {
             let jet = self.shadow.ders(u, v);
             let (su, sv) = (jet.du.to_array(), jet.dv.to_array());
             let p = jet.point.to_array();
@@ -1151,8 +1157,8 @@ fn depth_cap(lo: [f64; 3], hi: [f64; 3], band: Band) -> usize {
     let diagonal = (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt();
     let levels = libm::log2(2.0 * diagonal / band.zero()) + DEPTH_HEADROOM;
     if levels.is_finite() && levels >= 0.0 {
-        (2 * levels.ceil() as usize).min(CELL_DEPTH)
+        (2 * levels.ceil() as usize).min(CELL_DEPTH())
     } else {
-        CELL_DEPTH
+        CELL_DEPTH()
     }
 }

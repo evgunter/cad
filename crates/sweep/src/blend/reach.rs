@@ -118,7 +118,9 @@ use super::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refus
 /// budget folds the reach's bound alone over cells that did not clear,
 /// which is below `escalate`, so no value of it can pass a face, only
 /// decide how far a clear one is chased before it is refused.
-const CELL_BUDGET: usize = 4096;
+static CELL_BUDGET_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("sweep/blend/reach::CELL_BUDGET", (4096) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn CELL_BUDGET() -> usize { CELL_BUDGET_CAP.get() as usize }
 
 /// How many places along an edge, ends included, a three-way reading
 /// reads for a witness: a point of a face's boundary inside the band's
@@ -2299,7 +2301,7 @@ impl<T: Bounds> Least<T> {
         // A cell neither bound clears may hold a point of the face, so
         // what it gives the face is the reach's bound alone.
         self.spent += 1;
-        if small || self.spent >= CELL_BUDGET {
+        if small || CELL_BUDGET_CAP.see(self.spent) >= CELL_BUDGET() {
             self.fold(inner);
             return false;
         }
@@ -2396,7 +2398,7 @@ fn inside_bound<T: Bounds>(
             continue;
         }
         spent += 1;
-        if spent >= CELL_BUDGET || fine(INSIDE_CELL_FINE, certified_hi(cell.lever), band) {
+        if CELL_BUDGET_CAP.see(spent) >= CELL_BUDGET() || fine(INSIDE_CELL_FINE, certified_hi(cell.lever), band) {
             return None;
         }
         queue.extend(halves(lo, hi));
@@ -2572,7 +2574,9 @@ type CurveDepth<'a, T> = dyn Fn(&Curve3<T>, (T, T)) -> Option<T> + 'a;
 /// How many pieces one edge may be cut into against a core before it is
 /// read uncertified ([`curve_in_core`]): a cost ceiling, as
 /// [`CELL_BUDGET`] is, which decides only how far an edge is chased.
-const EDGE_PIECES: usize = 1024;
+static EDGE_PIECES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("sweep/blend/reach::EDGE_PIECES", (1024) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn EDGE_PIECES() -> usize { EDGE_PIECES_CAP.get() as usize }
 
 /// Certify `k` at `deep`, keeping the deepest of its certifications.
 fn certify<K: Ord, T: Real>(all: &mut BTreeMap<K, T>, k: K, deep: T) {
@@ -2640,13 +2644,13 @@ fn curve_in_core<T: Bounds>(
             continue;
         }
         spent += 1;
-        if spent >= EDGE_PIECES || fine(EDGE_FINE, r, band) {
+        if EDGE_PIECES_CAP.see(spent) >= EDGE_PIECES() || fine(EDGE_FINE, r, band) {
             return None;
         }
         let mid = (a + b) * half;
         queue.extend([(a, mid), (mid, b)]);
     }
-    while spent < EDGE_PIECES {
+    while EDGE_PIECES_CAP.see(spent) < EDGE_PIECES() {
         let Some((i, &(a, b, inner, r))) = pieces
             .iter()
             .enumerate()

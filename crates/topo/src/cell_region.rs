@@ -909,7 +909,9 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
 /// pair whose first low end is loose. No row varies it: 64 is a
 /// sixty-fourth of `RUN_CUTS`, a share a face of a few dozen stops
 /// spends without passing the part's own.
-const NEAR_CUTS: u32 = 64;
+static NEAR_CUTS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/cell_region::NEAR_CUTS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn NEAR_CUTS() -> u32 { NEAR_CUTS_CAP.get() as u32 }
 
 /// **A piece a set of the carrier is read about** ([`Near`]): an edge's
 /// carrier over a span, or a point.
@@ -1221,7 +1223,7 @@ fn run_clears(
             return true;
         }
         let met = run.high().is_some_and(|(found, _)| !clear(found));
-        if met || run.cuts() >= NEAR_CUTS || !run.step() {
+        if met || NEAR_CUTS_CAP.see(run.cuts()) >= NEAR_CUTS() || !run.step() {
             return false;
         }
     }
@@ -1317,7 +1319,9 @@ fn open_range(surface: &Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) ->
 /// that all but collapses beside the trim. A station placed off the trim by
 /// its rounding alone ([`chart_clearance`]) needs none on any row; one at the
 /// band, beside a chart slanted by a thirtieth, takes four.
-const LEADS: i32 = 8;
+static LEADS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/cell_region::LEADS", (8) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn LEADS() -> i32 { LEADS_CAP.get() as i32 }
 
 /// **Whether a path of a face's chart lies in the face** ([`FacePath`]):
 /// the cell reading's two steps with the path in place of a cell's patch.
@@ -1385,7 +1389,7 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let in_domain = |(u, v): (f64, f64)| (us.0..=us.1).contains(&u) && (vs.0..=vs.1).contains(&v);
     let first = (band.escalate() / long).max(1.0);
     [(from, to), (to, from)].into_iter().any(|(from, to)| {
-        (0..LEADS)
+        (LEADS_CAP.along(0..LEADS()))
             .map(|k| {
                 let on = first * 2.0_f64.powi(k);
                 (to.0 + (to.0 - from.0) * on, to.1 + (to.1 - from.1) * on)

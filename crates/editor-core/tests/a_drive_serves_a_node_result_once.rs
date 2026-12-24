@@ -23,8 +23,8 @@ use geom_core::{Interval, Sym, SymBudget, SymCounts, SymRetry, SymRules, Tol};
 
 fn budget() -> SymBudget {
     SymBudget {
-        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
     }
 }
 
@@ -62,7 +62,7 @@ struct Fixture {
 fn at_default(doc: ProfileDoc) -> Fixture {
     Fixture {
         doc,
-        terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
+        terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
     }
 }
 

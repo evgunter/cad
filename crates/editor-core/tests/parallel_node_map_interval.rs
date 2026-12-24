@@ -68,8 +68,8 @@ fn in_a_session(
 ) {
     let (doc, _) = two_blocks_and_their_union("parallel-node-map-session");
     let budget = SymBudget {
-        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
     };
     let (decided, counts) = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
         let ev = evaluate::<Lane>(

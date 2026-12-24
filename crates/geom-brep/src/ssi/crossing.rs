@@ -285,7 +285,7 @@ enum Isolated {
 /// zero proved alone in a cut box is `z`'s only one.
 fn isolate(sys: &System, mut z: [Interval; 4]) -> Isolated {
     let mut proved = false;
-    for _ in 0..KRAWCZYK_ROUNDS {
+    for _ in 0..KRAWCZYK_ROUNDS() {
         let (next, inside) = match krawczyk(sys, z) {
             None => break,
             Some(Step::Empty) => return Isolated::NoZero,

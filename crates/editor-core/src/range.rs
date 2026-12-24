@@ -996,7 +996,9 @@ pub fn certified_range(
 /// How many halvings past the interval that last moved an end of a
 /// side's answer the search spends before it calls that end settled
 /// (module docs, the schedule).
-pub const STALL_LEVELS: u32 = 4;
+pub static STALL_LEVELS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("editor-core/range::STALL_LEVELS", (4) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn STALL_LEVELS() -> u32 { STALL_LEVELS_CAP.get() as u32 }
 
 /// How far below `ε` [`RangeBudget::for_seed`] sizes the depth to
 /// reach: a curved field certifies near `ε/4` (module docs), and this
@@ -1197,11 +1199,11 @@ impl Side {
             let proof = at == frontier
                 && self
                     .proof_moved
-                    .is_none_or(|(moved, _)| depth < moved + STALL_LEVELS);
+                    .is_none_or(|(moved, _)| depth < moved + STALL_LEVELS());
             let difference = Some(at) == approach
                 && self
                     .difference_moved
-                    .is_some_and(|moved| depth < moved + STALL_LEVELS);
+                    .is_some_and(|moved| depth < moved + STALL_LEVELS());
             proof || difference
         };
         // With no difference found and the frontier settled, undecided
@@ -1213,7 +1215,7 @@ impl Side {
                 Ground::Floor(_) => true,
                 Ground::Unreached | Ground::Proven | Ground::Different(_) => false,
             });
-        let scout = |at: usize, depth: u32| scouting && at > frontier && depth < STALL_LEVELS;
+        let scout = |at: usize, depth: u32| scouting && at > frontier && STALL_LEVELS_CAP.see(depth) < STALL_LEVELS();
         let mut best: Option<(Work, &Cell)> = None;
         for (at, cell) in self.cells.iter().enumerate().take(different).skip(frontier) {
             let work = match &cell.ground {
@@ -1838,7 +1840,7 @@ mod tests {
     /// the depth bound.
     #[test]
     fn an_end_stalls_four_halvings_past_its_last_move() {
-        let deep = STALL_LEVELS + 2;
+        let deep = STALL_LEVELS() + 2;
         let mut side = row(vec![
             cell(0.0, 0.5, Ground::Proven),
             undecided(deep, 0.5, 0.75),
@@ -1858,7 +1860,7 @@ mod tests {
         side.proof_moved = Some((3, 0.5));
         assert!(
             side.work().is_some(),
-            "{deep} is short of 3 + {STALL_LEVELS}"
+            "{deep} is short of 3 + "
         );
 
         let mut approach = row(vec![
@@ -1885,7 +1887,7 @@ mod tests {
         let mut side = row(vec![
             cell(0.0, 0.5, Ground::Proven),
             at_depth(9, 0.5, 0.5 + 2f64.powi(-10), depth_floor()),
-            undecided(STALL_LEVELS - 1, 0.5 + 2f64.powi(-10), 0.75),
+            undecided(STALL_LEVELS() - 1, 0.5 + 2f64.powi(-10), 0.75),
             undecided(1, 0.75, 1.0),
         ]);
         side.proof_moved = Some((9, 0.5));
@@ -1894,13 +1896,13 @@ mod tests {
             Some(3),
             "the widest past the frontier"
         );
-        side.cells[3] = undecided(STALL_LEVELS, 0.75, 1.0);
+        side.cells[3] = undecided(STALL_LEVELS(), 0.75, 1.0);
         assert_eq!(
             side.work().map(|w| w.at()),
             Some(2),
-            "{STALL_LEVELS} halvings down is the last"
+            " halvings down is the last"
         );
-        side.cells[2] = undecided(STALL_LEVELS, 0.5 + 2f64.powi(-10), 0.75);
+        side.cells[2] = undecided(STALL_LEVELS(), 0.5 + 2f64.powi(-10), 0.75);
         assert_eq!(side.work(), None, "and no deeper");
         let mut open = side.clone();
         open.cells[1] = undecided(9, 0.5, 0.5 + 2f64.powi(-10));

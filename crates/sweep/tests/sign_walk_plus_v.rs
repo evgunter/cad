@@ -839,7 +839,7 @@ fn a_bowed_strip_thin_beside_its_length_is_embedded() {
         body.faces().map(|(k, _)| k).collect(),
         geom_core::Band::linear(tol).expect("the band"),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 65_536,
         },
     )

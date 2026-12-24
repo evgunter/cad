@@ -1724,7 +1724,7 @@ fn flat_faces_whose_rims_run_on_through_a_shared_node_are_embedded() {
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
     let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 65_536,
     };
     let half = || fin(across(&rod(0.0, 4.0)));

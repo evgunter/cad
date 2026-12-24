@@ -199,8 +199,8 @@ fn replay_counts(
         ..EvalOptions::default()
     };
     let budget = geom_core::SymBudget {
-        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
     };
     geom_core::sym::with_session_rules(budget, rules, || {
         let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =

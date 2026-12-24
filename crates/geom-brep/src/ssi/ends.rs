@@ -54,12 +54,16 @@ use super::system::{ImplicitChartR2, LocalSystem, ParametricPairR4, SectionSyste
 use super::{BranchBound, SsiBranch, SsiError, SsiOperand, certify, fit_branch, seam_tol};
 
 /// The most knots [`Ends::graded`] inserts toward one node end (D9).
-pub(crate) const NODE_GRADES: usize = 512;
+pub(crate) static NODE_GRADES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/ends::NODE_GRADES", (512) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn NODE_GRADES() -> usize { NODE_GRADES_CAP.get() as usize }
 
 /// The most samples [`Ends::enter`] settles inside a node's box, each
 /// half the last one's distance from the node (D9): from a box a
 /// sixteenth of a unit chart wide, past `√(εR)` at ε = 1e-12.
-pub(crate) const NODE_SETTLES: usize = 48;
+pub(crate) static NODE_SETTLES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/ends::NODE_SETTLES", (48) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn NODE_SETTLES() -> usize { NODE_SETTLES_CAP.get() as usize }
 
 /// How many times the march's tolerance the section's reach across a
 /// sample, `|∇φ|` times its distance from the node, stays above for
@@ -88,7 +92,9 @@ pub(crate) const NODE_FINE_CHORDS: f64 =
 /// The grades [`Ends::finish`] climbs at a node end while limb 3's tube
 /// straddles (D9), and the ℝ³ lane's `finish_r3` while its tube refuses:
 /// at the last, a span is about a fiftieth of its distance from the node.
-pub const NODE_GRADE_LEVELS: u32 = 5;
+pub static NODE_GRADE_LEVELS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/ends::NODE_GRADE_LEVELS", (5) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn NODE_GRADE_LEVELS() -> u32 { NODE_GRADE_LEVELS_CAP.get() as u32 }
 
 /// Where a march from a crossing ended ([`Ends::march_from`]).
 #[derive(Clone, Copy, Debug)]
@@ -680,7 +686,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         centre[j] = nv;
         let chart = |x: &[f64; N]| libm::hypot(x[i] - nu, x[j] - nv);
         let mut prev = last;
-        for _ in 0..NODE_SETTLES {
+        for _ in NODE_SETTLES_CAP.along(0..NODE_SETTLES()) {
             let d = chart(&prev);
             let sq: f64 = self
                 .sys
@@ -819,7 +825,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                         Err(certify::Located { error, .. })
                             if grades_on(&error)
                                 && matches!(end, BranchEnd::Node { .. })
-                                && level + 1 < NODE_GRADE_LEVELS =>
+                                && NODE_GRADE_LEVELS_CAP.see(level + 1) < NODE_GRADE_LEVELS() =>
                         {
                             level += 1;
                         }
@@ -877,7 +883,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             level,
             carrier.domain(),
             ([chord(&a0, &a1), chord(&b0, &b1)], length),
-            NODE_GRADES,
+            NODE_GRADES(),
         );
         if add.is_empty() {
             return Ok(carrier);

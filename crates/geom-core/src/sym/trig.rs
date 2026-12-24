@@ -149,7 +149,9 @@ pub(super) const MAX_MULTIPLE: i128 = 32;
 /// spelled with a `sqrt` or a denominator inside `X` mints a different
 /// atom and the residual stays NUMERIC (never false: two atoms that
 /// are not the same node are two indeterminates).
-pub(super) const MAX_HALVINGS: u32 = 2;
+pub(super) static MAX_HALVINGS_CAP: crate::capscale::Cap = crate::capscale::Cap::new("geom-core/sym/trig::MAX_HALVINGS", (2) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(super) fn MAX_HALVINGS() -> u32 { MAX_HALVINGS_CAP.get() as u32 }
 
 /// The argument form read as `(k / 2ᵐ) · atan(X)`: `(k, m, X)`, or
 /// `None` where the form is not of that shape.
@@ -198,7 +200,7 @@ fn read_argument(arg: &Form, sess: &Session) -> Option<(i128, u32, Arc<Form>)> {
     } else {
         (k, q.exp2.unsigned_abs())
     };
-    if k.unsigned_abs() > MAX_MULTIPLE.unsigned_abs() || m > MAX_HALVINGS {
+    if k.unsigned_abs() > MAX_MULTIPLE.unsigned_abs() || MAX_HALVINGS_CAP.see(m) > MAX_HALVINGS() {
         return None;
     }
     Some((k, m, x))
@@ -558,9 +560,9 @@ mod tests {
         );
         let too_many = scaled(
             atan,
-            Rat::new(1, 1, -(i32::try_from(MAX_HALVINGS).unwrap() + 1)).unwrap(),
+            Rat::new(1, 1, -(i32::try_from(MAX_HALVINGS()).unwrap() + 1)).unwrap(),
         );
-        assert!(read(&too_many).is_none(), "past MAX_HALVINGS nothing folds");
+        assert!(read(&too_many).is_none(), "past MAX_HALVINGS() nothing folds");
         let too_big = scaled(atan, q(MAX_MULTIPLE + 1, 1));
         assert!(read(&too_big).is_none(), "past MAX_MULTIPLE nothing folds");
     }

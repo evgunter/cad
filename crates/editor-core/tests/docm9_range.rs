@@ -792,7 +792,7 @@ fn two_sided(height: f64) -> ProfileDoc {
 /// search may have taken: [`editor_core::range::STALL_LEVELS`]
 /// halvings, two replays each, at each of a side's two ends, on both
 /// sides.
-const SETTLE_SLACK: usize = 2 * editor_core::range::STALL_LEVELS as usize * 2 * 2;
+const SETTLE_SLACK: usize = 2 * 4 * 2 * 2;
 
 /// A side's ends: the proof's, and the point proven different.
 type Ends = (f64, Option<f64>);
@@ -842,7 +842,7 @@ fn the_search_finishes_soon_after_its_answer_stops_moving() {
             "two boundaries",
             two_sided(NOMINAL),
             RangeSeed::symmetric(0.5),
-            editor_core::drive::DEFAULT_MAX_DEPTH,
+            editor_core::drive::DEFAULT_MAX_DEPTH(),
         ),
     ] {
         let cap = 1500;

@@ -257,7 +257,7 @@ pub(crate) mod ask_stand_in {
                 predicate: super::ClearanceRead::SelfGap.erased(),
                 a,
                 b,
-                max_bracket_pairs: crate::injective::near_run::RUN_CUTS as usize,
+                max_bracket_pairs: crate::injective::near_run::RUN_CUTS() as usize,
                 separation,
                 near: Some(Box::new(NearPart {
                     shared: SharedCell::Face(a),
@@ -611,7 +611,7 @@ macro_rules! rests_of_at {
             ) -> Result<[Vec<RestLine>; 2], EngineRefusal> {
                 let x = window_of(self, faces[0], Which::First, None)?;
                 let y = window_of(self, faces[1], Which::Second, None)?;
-                Ok(rest_reads(&x, &y, band, part_distance::STALL_CUTS))
+                Ok(rest_reads(&x, &y, band, part_distance::STALL_CUTS()))
             }
         }
     };
@@ -786,7 +786,9 @@ impl<'w, T: Real> Window<'w, T> {
 /// is the old per-pair count kept as the new per-cell one; what it buys
 /// is measured (EMBEDCONE's `a-cells-depth-floor-is-read-off-its-own-area-not-one-count-per-pair`),
 /// not derived.
-pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
+pub static DEFAULT_MAX_CELL_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance::DEFAULT_MAX_CELL_DEPTH", (40) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn DEFAULT_MAX_CELL_DEPTH() -> u32 { DEFAULT_MAX_CELL_DEPTH_CAP.get() as u32 }
 
 /// **How fine the injectivity question reads past the depth floor**, in
 /// ε: a cell at the floor ([`at_floor`]) and still wider than this many ε,
@@ -813,7 +815,9 @@ const FINE_CELL: f64 = 16.0;
 ///
 /// Nearly three times the most a certificate was measured to need, 720
 /// (`work/embedgate/the-injectivity-question-reads-a-short-corner-edge-past-the-depth-floor`).
-const FINE_SPLITS: usize = 2048;
+static FINE_SPLITS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance::FINE_SPLITS", (2048) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn FINE_SPLITS() -> usize { FINE_SPLITS_CAP.get() as usize }
 
 /// **How deep a touching pair whose faces' outward normals read opposed
 /// splits before it refuses**, naming the second-order arm: a pair with
@@ -835,14 +839,18 @@ const FINE_SPLITS: usize = 2048;
 /// (the kiss row's 213) rather than by budget exhaustion. A deeper dial
 /// reaches smaller violations beside a cusp at an exponential cost in
 /// pairs. A recorded run dial.
-pub const CUSP_DEPTH: u32 = 10;
+pub static CUSP_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance::CUSP_DEPTH", (10) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn CUSP_DEPTH() -> u32 { CUSP_DEPTH_CAP.get() as u32 }
 
 /// The whole-query cell-pair budget of ONE [`min_separation`] query.
 ///
 /// A recorded run dial. The bracket a budget buys is honest at any
 /// width ([`MinSeparation`]), so the dial trades tightness for time and
 /// never truth.
-pub const DEFAULT_MAX_MIN_SEP_PAIRS: usize = 512;
+pub static DEFAULT_MAX_MIN_SEP_PAIRS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance::DEFAULT_MAX_MIN_SEP_PAIRS", (512) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn DEFAULT_MAX_MIN_SEP_PAIRS() -> usize { DEFAULT_MAX_MIN_SEP_PAIRS_CAP.get() as usize }
 
 /// **Which question the engine is answering**: a clearance bounded
 /// below, above or both, or E7's self-intersection question.
@@ -2527,10 +2535,10 @@ pub struct Budgets {
 impl Budgets {
     /// [`min_separation`]'s shipped dials: [`DEFAULT_MAX_CELL_DEPTH`] and
     /// [`DEFAULT_MAX_MIN_SEP_PAIRS`].
-    pub const MIN_SEPARATION: Self = Self {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-        max_cell_pairs: DEFAULT_MAX_MIN_SEP_PAIRS,
-    };
+    #[allow(non_snake_case)] pub fn MIN_SEPARATION() -> Self { Self {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
+        max_cell_pairs: DEFAULT_MAX_MIN_SEP_PAIRS(),
+    } }
 }
 
 /// **The bound question's walk**: the question, the band it is decided
@@ -3353,8 +3361,8 @@ impl Fine {
     /// shipped depth floor or a deeper one. A caller that dials a shallower
     /// floor is answered at it.
     fn of(sweep: &Sweep, injective: bool) -> Option<Self> {
-        (injective && sweep.budgets.max_cell_depth >= DEFAULT_MAX_CELL_DEPTH).then(|| Self {
-            left: FINE_SPLITS,
+        (injective && DEFAULT_MAX_CELL_DEPTH_CAP.see(sweep.budgets.max_cell_depth) >= DEFAULT_MAX_CELL_DEPTH()).then(|| Self {
+            left: FINE_SPLITS(),
             wider_than: FINE_CELL * sweep.band.zero(),
         })
     }
@@ -4067,7 +4075,7 @@ where
                 // a cell's area: the dial counts the pair's halvings
                 // whichever cell took them.
                 let outcome = match outcome {
-                    Outcome::Cusp { shared } if pair.depth >= CUSP_DEPTH => {
+                    Outcome::Cusp { shared } if CUSP_DEPTH_CAP.see(pair.depth) >= CUSP_DEPTH() => {
                         Outcome::Refuse(EngineRefusal::Uncertified {
                             a: x.face,
                             b: y.face,
@@ -4331,7 +4339,7 @@ where
                     &mut self.region,
                     (bound, band),
                     Budgets {
-                        max_cell_pairs: DEFAULT_MAX_BRACKET_PAIRS,
+                        max_cell_pairs: DEFAULT_MAX_BRACKET_PAIRS(),
                         ..walk.budgets
                     },
                 ) {
@@ -4347,7 +4355,7 @@ where
                         predicate: bound.predicate().erased(),
                         a: x.face,
                         b: y.face,
-                        max_bracket_pairs: DEFAULT_MAX_BRACKET_PAIRS,
+                        max_bracket_pairs: DEFAULT_MAX_BRACKET_PAIRS(),
                         separation,
                         near: None,
                     }),
@@ -5579,7 +5587,9 @@ fn poisoned(sep: Interval) -> bool {
 /// A constant and not a field of [`Budgets`]: those are the walk's two
 /// dials, which callers set by struct literal at about a hundred sites
 /// across the crates, and the bracket's budget is not the walk's.
-pub const DEFAULT_MAX_BRACKET_PAIRS: usize = 4_096;
+pub static DEFAULT_MAX_BRACKET_PAIRS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance::DEFAULT_MAX_BRACKET_PAIRS", (4_096) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn DEFAULT_MAX_BRACKET_PAIRS() -> usize { DEFAULT_MAX_BRACKET_PAIRS_CAP.get() as usize }
 
 /// What the least distance of two faces that share nothing, refined
 /// against the band, says ([`least_distance`]).
@@ -7546,7 +7556,9 @@ struct Past {
 
 /// How many times [`past_line`] may halve a row's span: to a rounding of a
 /// parameter of the span's size.
-const HALVINGS: i32 = 52;
+static HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance::HALVINGS", (52) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn HALVINGS() -> i32 { HALVINGS_CAP.get() as i32 }
 
 /// **A row that ends past the line `line` on `axis`, read up to it**: `row`
 /// over `span`, its end the high one where `high`, on the edge's `carrier`,
@@ -7605,7 +7617,7 @@ fn past_line(
     };
     // From the shortest up: a row's box is loose by where it is cut, so one
     // clear of the line at a length need not be at every longer one.
-    let (d, kept) = (1..=HALVINGS)
+    let (d, kept) = (1..=HALVINGS())
         .rev()
         .map(|n| (t1 - t0) * 0.5_f64.powi(n))
         .find_map(|d| Some((d, rest(d)?)))?;
@@ -8568,7 +8580,9 @@ fn further(p: (Vec3<f64>, Interval), q: (Vec3<f64>, Interval)) -> (Vec3<f64>, In
 /// a pair at the floor asks up to three times in [`Bound::pair`] (the
 /// lower bound read whole and on its plane parts, and the upper bound),
 /// so at most 288 directions per pair.
-const SEARCH_ROUNDS: usize = 12;
+static SEARCH_ROUNDS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance::SEARCH_ROUNDS", (12) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn SEARCH_ROUNDS() -> usize { SEARCH_ROUNDS_CAP.get() as usize }
 
 /// **[`searched_separation`]'s first step**, in radians: past the
 /// widest miss measured, `0.17` rad.
@@ -8605,7 +8619,7 @@ fn searched_separation(
         .unwrap_or_else(|| unreachable!("three axes"));
     let mut t1 = n.cross(least).normalize();
     let mut step = SEARCH_STEP;
-    for _ in 0..SEARCH_ROUNDS {
+    for _ in SEARCH_ROUNDS_CAP.along(0..SEARCH_ROUNDS()) {
         let t2 = n.cross(t1);
         let r = core::f64::consts::FRAC_1_SQRT_2;
         let axes = [t1, -t1, t2, -t2];
@@ -10609,7 +10623,7 @@ mod wiring_rows {
             bound: super::ClearanceBound::StrictlyPositive,
             band: geom_core::Band::linear(tol).expect("the witness band"),
             budgets: super::Budgets {
-                max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 65_536,
             },
         };
@@ -10786,7 +10800,7 @@ mod wiring_rows {
             cube.faces().map(|(k, _)| k).collect(),
             geom_core::Band::linear(tol).expect("the witness tolerance has a band"),
             super::Budgets {
-                max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 65_536,
             },
         );
@@ -10848,7 +10862,7 @@ mod wiring_rows {
                     faces.to_vec(),
                     geom_core::Band::linear(tol).expect("the witness tolerance has a band"),
                     super::Budgets {
-                        max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH(),
                         max_cell_pairs: 65_536,
                     },
                 )
@@ -12941,7 +12955,7 @@ mod trv_rows {
             },
             false,
             Band::linear(Tol::witness()).unwrap(),
-            Budgets::MIN_SEPARATION,
+            Budgets::MIN_SEPARATION(),
         )
     }
 
@@ -13144,7 +13158,7 @@ mod trv_rows {
             );
             let mut q = start(&wa, &wb);
             let mut walk = Walk {
-                budgets: Budgets::MIN_SEPARATION,
+                budgets: Budgets::MIN_SEPARATION(),
                 receipt: CellReceipt::default(),
                 left: 0,
                 next: Vec::new(),
@@ -13576,7 +13590,7 @@ mod depth_rows {
             bound: ClearanceBound::StrictlyPositive,
             band: band(),
             budgets: Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 128,
             },
         };
@@ -13902,7 +13916,7 @@ mod depth_rows {
                 bound,
                 band: band(),
                 budgets: Budgets {
-                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                     max_cell_pairs: 128,
                 },
             };
@@ -14125,7 +14139,7 @@ mod depth_rows {
                     bound: ClearanceBound::StrictlyPositive,
                     band: band(),
                     budgets: Budgets {
-                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                         max_cell_pairs: 128,
                     },
                 };
@@ -14179,7 +14193,7 @@ mod depth_rows {
             bound: ClearanceBound::StrictlyPositive,
             band,
             budgets: Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 4_096,
             },
         };
@@ -14736,7 +14750,7 @@ mod seated_windows {
             bound: ClearanceBound::at_least(0.2),
             band,
             budgets: Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 64,
             },
         };
@@ -14827,7 +14841,7 @@ mod seated_windows {
             bound: ClearanceBound::at_least(0.3),
             band,
             budgets: Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 200_000,
             },
         };
@@ -15009,7 +15023,7 @@ mod bracket_rows {
         read(
             &wa.of[0],
             &wb.of[0],
-            budgets(DEFAULT_MAX_CELL_DEPTH, max_pairs),
+            budgets(DEFAULT_MAX_CELL_DEPTH(), max_pairs),
         )
     }
 
@@ -15099,7 +15113,7 @@ mod bracket_rows {
     fn facing_faces_read_by_their_bracket_against_the_band() {
         let (zero, k) = (band().zero(), band().escalate());
         let half = 0.5 * k;
-        let got = bracket(half, 0.0, DEFAULT_MAX_BRACKET_PAIRS);
+        let got = bracket(half, 0.0, DEFAULT_MAX_BRACKET_PAIRS());
         assert!(
             matches!(got, Least::AtBand((lo, hi)) if zero < lo && hi <= k),
             "aligned, K·ε/2 apart: wholly in the band: {got:?}"
@@ -15109,13 +15123,13 @@ mod bracket_rows {
             matches!(got, Least::Undecided((lo, hi)) if zero < lo && lo <= k && k < hi),
             "offset, K·ε/2 apart, one pair: undecided at the budget: {got:?}"
         );
-        let got = bracket(half, 0.3, DEFAULT_MAX_BRACKET_PAIRS);
+        let got = bracket(half, 0.3, DEFAULT_MAX_BRACKET_PAIRS());
         assert!(
             matches!(got, Least::AtBand((lo, hi)) if zero < lo && lo <= k && k < hi),
             "offset, K·ε/2 apart: in the band at its edge when it stalls: {got:?}"
         );
         for shift in [0.0, 0.3] {
-            let got = bracket(2.0 * k, shift, DEFAULT_MAX_BRACKET_PAIRS);
+            let got = bracket(2.0 * k, shift, DEFAULT_MAX_BRACKET_PAIRS());
             assert_eq!(got, Least::Parted, "2K·ε apart, shift {shift}");
         }
     }
@@ -15133,7 +15147,7 @@ mod bracket_rows {
             (0, &w.of[0]),
             &mut RegionMemo::at(band()),
             (ClearanceBound::StrictlyPositive, band()),
-            budgets(DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_BRACKET_PAIRS),
+            budgets(DEFAULT_MAX_CELL_DEPTH(), DEFAULT_MAX_BRACKET_PAIRS()),
         );
         assert_eq!(got, Least::Open);
     }
@@ -15150,7 +15164,7 @@ mod bracket_rows {
     /// find a crossing.
     #[test]
     fn faces_that_touch_or_cross_are_open_when_their_bracket_stalls() {
-        let got = bracket(0.0, 0.3, DEFAULT_MAX_BRACKET_PAIRS);
+        let got = bracket(0.0, 0.3, DEFAULT_MAX_BRACKET_PAIRS());
         assert_eq!(got, Least::Open, "touching, set 0.3 along y");
         let (a, [_, _, far]) = brick(0.0, 0.0);
         let wa = window_of_face(&a, far);
@@ -15160,7 +15174,7 @@ mod bracket_rows {
             let got = read(
                 &wa.of[0],
                 &wb.of[0],
-                budgets(DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_BRACKET_PAIRS),
+                budgets(DEFAULT_MAX_CELL_DEPTH(), DEFAULT_MAX_BRACKET_PAIRS()),
             );
             assert_eq!(got, Least::Open, "crossing at y = {y0}");
         }
@@ -15189,7 +15203,7 @@ mod bracket_rows {
             let got = read(
                 &wa,
                 &wb,
-                budgets(DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_BRACKET_PAIRS),
+                budgets(DEFAULT_MAX_CELL_DEPTH(), DEFAULT_MAX_BRACKET_PAIRS()),
             );
             assert_eq!(got, Least::Open, "walls {gap:e} apart");
         }
@@ -15232,7 +15246,7 @@ mod bracket_rows {
                 binding += 1;
                 assert_eq!(got.to_bits(), gap.lo().to_bits(), "level {level}: {gap:?}");
             }
-            pair = split(pair, &x, &y, Floor::at(DEFAULT_MAX_CELL_DEPTH))
+            pair = split(pair, &x, &y, Floor::at(DEFAULT_MAX_CELL_DEPTH()))
                 .expect("the chain stays above the depth floor")
                 .0;
         }
@@ -15318,7 +15332,7 @@ mod bracket_rows {
             let ((cone, fc), (brick, fb)) = cone_and_face(trial);
             let (wc, wb) = (window_of_face(&cone, fc), window_of_face(&brick, fb));
             let (x, y) = (&wc.of[0], &wb.of[0]);
-            let got = read(x, y, budgets(7, DEFAULT_MAX_BRACKET_PAIRS));
+            let got = read(x, y, budgets(7, DEFAULT_MAX_BRACKET_PAIRS()));
             if got == Least::Parted {
                 parted.push(format!("{trial:?}: read directly: {got:?}"));
             }
@@ -15343,7 +15357,7 @@ mod bracket_rows {
         let (a, [_, _, far]) = brick(0.0, 0.0);
         let (b, [_, near, _]) = brick(1.0, 0.0);
         let (wa, wb) = (window_of_face(&a, far), window_of_face(&b, near));
-        let (refusal, r, next) = root_pair(&wa.of[0], &wb.of[0], DEFAULT_MAX_CELL_DEPTH);
+        let (refusal, r, next) = root_pair(&wa.of[0], &wb.of[0], DEFAULT_MAX_CELL_DEPTH());
         assert!(refusal.is_none(), "{refusal:?}");
         assert_eq!(r.discharged, 0, "{r:?}");
         assert!(next > 0, "the pair is split: {r:?}");
@@ -15395,7 +15409,7 @@ mod first_finding_rows {
             bound: ClearanceBound::StrictlyPositive,
             band: band(),
             budgets: Budgets {
-                max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 65_536,
             },
         }
@@ -17153,11 +17167,11 @@ mod floor_rows {
                 max_cell_pairs: 1,
             },
         };
-        for depth in [DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_CELL_DEPTH + 8] {
+        for depth in [DEFAULT_MAX_CELL_DEPTH(), DEFAULT_MAX_CELL_DEPTH() + 8] {
             assert!(Fine::of(&at(depth), true).is_some(), "at {depth}");
             assert!(Fine::of(&at(depth), false).is_none(), "metric, at {depth}");
         }
-        assert!(Fine::of(&at(DEFAULT_MAX_CELL_DEPTH - 1), true).is_none());
+        assert!(Fine::of(&at(DEFAULT_MAX_CELL_DEPTH() - 1), true).is_none());
     }
 
     /// **A sliver is as wide as it is long**: a cell a few ulps across and a
@@ -17554,7 +17568,7 @@ mod pole_part_rows {
             bound: ClearanceBound::StrictlyPositive,
             band: band(),
             budgets: super::Budgets {
-                max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 65_536,
             },
         };
@@ -18928,7 +18942,7 @@ mod self_join_rows {
             vec![top],
             band(),
             Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 65_536,
             },
         );
@@ -19029,7 +19043,7 @@ pub(crate) mod vertex_alone_rows {
             faces,
             Band::linear(tol()).unwrap(),
             Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 1 << 16,
             },
         )
@@ -19121,7 +19135,7 @@ pub(crate) mod vertex_alone_rows {
             bound: ClearanceBound::StrictlyPositive,
             band: Band::linear(tol()).unwrap(),
             budgets: Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 1 << 16,
             },
         };

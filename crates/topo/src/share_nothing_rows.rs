@@ -99,7 +99,7 @@ macro_rules! asked {
             },
             band(),
             Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: PAIRS,
             },
         );
@@ -369,7 +369,7 @@ macro_rules! stacked_at {
                 vec![below.seed.face, above.bottom.face],
                 band(),
                 Budgets {
-                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                     max_cell_pairs: PAIRS,
                 },
             );
@@ -440,7 +440,7 @@ macro_rules! pierced_at {
                 vec![below.seed.face, post.sides[0].face],
                 band(),
                 Budgets {
-                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                     max_cell_pairs: PAIRS,
                 },
             );

@@ -362,7 +362,9 @@ pub(super) struct Rat {
 /// (degree 12 in a 53-bit nominal, ~640 bits) does NOT fit: that is
 /// the measured trade, recorded on M10's closed
 /// `plate-rim-residual-needs-the-wide-coefficient-ring`.
-pub(super) const COEFF_BITS: u64 = 256;
+pub(super) static COEFF_BITS_CAP: crate::capscale::Cap = crate::capscale::Cap::new("geom-core/sym/rational::COEFF_BITS", (256) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(super) fn COEFF_BITS() -> u64 { COEFF_BITS_CAP.get() as u64 }
 
 // **The bound the ring is actually checked against on this thread** —
 // `COEFF_BITS` everywhere except inside a RETRY attempt, which
@@ -377,7 +379,7 @@ pub(super) const COEFF_BITS: u64 = 256;
 // already scoped on a thread local (`sym::SESSION`), and this one is
 // set and restored by the same scope.
 thread_local! {
-    static COEFF_BOUND: core::cell::Cell<u64> = const { core::cell::Cell::new(COEFF_BITS) };
+    static COEFF_BOUND: core::cell::Cell<u64> = core::cell::Cell::new(COEFF_BITS());
 }
 
 /// The bound [`Rat::from_parts`] and [`Rat::add`] refuse past.

@@ -94,7 +94,9 @@ pub const SSI_SEED_FLOOR: f64 = 1.0 / 64.0;
 
 /// The cell budget. Exceeding it is a typed refusal, never a silent
 /// truncation of the search.
-pub const SSI_MAX_CELLS: usize = 200_000;
+pub static SSI_MAX_CELLS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/exhaust::SSI_MAX_CELLS", (200_000) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn SSI_MAX_CELLS() -> usize { SSI_MAX_CELLS_CAP.get() as usize }
 
 /// **Which lane a receipt came from**, and the rate that lane's
 /// lengths were stated in.
@@ -909,7 +911,7 @@ fn sweep<C: SweepCell>(
     let mut out = Vec::new();
     let walked = bisect_within(
         [(floor.root, 0u32)],
-        &mut Budget::new(SSI_MAX_CELLS),
+        &mut Budget::new(SSI_MAX_CELLS()).of(&SSI_MAX_CELLS_CAP),
         |(cell, depth)| -> Step<(C, u32), Result<(), SsiError>> {
             stats.examined += 1;
             stats.max_depth = stats.max_depth.max(depth);
@@ -969,7 +971,7 @@ fn sweep<C: SweepCell>(
     );
     match walked {
         Err(Exhausted) => Err(SsiError::CellBudget {
-            budget: SSI_MAX_CELLS,
+            budget: SSI_MAX_CELLS(),
         }),
         Ok(Some(Err(e))) => Err(e),
         Ok(Some(Ok(())) | None) => Ok((stats, out)),
@@ -1601,7 +1603,7 @@ mod tests {
         holds_corner: impl Fn(C) -> bool,
     ) -> Result<usize, SsiError> {
         sweep(floor, SweepDuty::Seed, |cell| Ok(!holds_corner(cell))).map(|(t, _)| {
-            assert!((t.examined as usize) < SSI_MAX_CELLS);
+            assert!((t.examined as usize) < SSI_MAX_CELLS());
             t.examined as usize
         })
     }

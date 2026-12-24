@@ -6693,10 +6693,14 @@ struct RowPiece {
 /// How many times [`SphereChain::winding`] halves a piece of a row that
 /// holds the station: a work bound, read as undecided. It sets how near a
 /// curved row a station is placed ([`SphereChain::places_off`]).
-const CHAIN_HALVINGS: u32 = 24;
+static CHAIN_HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/injective::CHAIN_HALVINGS", (24) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn CHAIN_HALVINGS() -> u32 { CHAIN_HALVINGS_CAP.get() as u32 }
 /// The links one [`SphereChain::winding`] may read: a work bound, read
 /// as undecided.
-const CHAIN_VISITS: usize = 1 << 13;
+static CHAIN_VISITS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/injective::CHAIN_VISITS", (1 << 13) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn CHAIN_VISITS() -> usize { CHAIN_VISITS_CAP.get() as usize }
 
 /// **A sphere face's outer loop as a [`SphereChain`]**: the uses in the
 /// body's walk of the loop ([`Boundary::walk_alone`]), each the way the loop
@@ -6948,7 +6952,7 @@ impl SphereChain {
             let mut stack = vec![(link, 0u32)];
             while let Some((l, depth)) = stack.pop() {
                 visits += 1;
-                if visits > CHAIN_VISITS {
+                if CHAIN_VISITS_CAP.see(visits) > CHAIN_VISITS() {
                     return None;
                 }
                 let rect = moved(l.rect)?;
@@ -6956,7 +6960,7 @@ impl SphereChain {
                     read.push((at, rect));
                     continue;
                 }
-                let p = l.piece.filter(|_| depth < CHAIN_HALVINGS)?;
+                let p = l.piece.filter(|_| CHAIN_HALVINGS_CAP.see(depth) < CHAIN_HALVINGS())?;
                 let c = self.forms.get(p.curve)?;
                 let m = geom::mid_param(p.t.0, p.t.1);
                 if !(p.t.0 < m && m < p.t.1) {
@@ -9761,7 +9765,9 @@ fn rebind<'a>(read: Presentation<'_>, surface: &'a Surface<Interval>) -> Present
 }
 
 /// How many pieces of a wall [`wall_told`] reads before it gives up.
-const WITHIN: usize = 1 << 12;
+static WITHIN_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/injective::WITHIN", (1 << 12) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn WITHIN() -> usize { WITHIN_CAP.get() as usize }
 
 /// **Every point of the chart curve `h` over `span` in the chart
 /// rectangle `cell` lies in the rectangle `r`**, on every copy of the
@@ -9854,7 +9860,7 @@ fn wall_told(
         .iter()
         .map(|&pq| [Axis::U, Axis::V].map(|axis| h.unmoved(axis, pq)))
         .collect();
-    let mut budget = WITHIN;
+    let mut budget = WITHIN();
     for k in copies {
         let mut todo: Vec<_> = pieces.iter().copied().zip(read.iter().map(Some)).collect();
         while let Some(((p, q), known)) = todo.pop() {
@@ -11316,7 +11322,9 @@ fn present_plane<'a>(
 
 /// How many halvings place a curved presentation's run on its columns'
 /// two ends.
-const NARROW: u32 = 48;
+static NARROW_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/injective::NARROW", (48) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn NARROW() -> u32 { NARROW_CAP.get() as u32 }
 
 /// **A curve `c + a·cos t + b·sin t` in space**: a face's boundary image
 /// over a harmonic chart curve, where the carrier makes it one.
@@ -14755,7 +14763,9 @@ impl OverGraph {
 
 /// How many halvings [`leaves_line`] gives a piece of the other edge it
 /// cannot yet tell.
-const LEAVES: u32 = 24;
+static LEAVES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/injective::LEAVES", (24) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn LEAVES() -> u32 { LEAVES_CAP.get() as u32 }
 
 /// **A corner of a cell's boundary**: its two walls meeting at `vertex`,
 /// `read` the one read through the vertex and `other` the one that
@@ -18766,7 +18776,7 @@ fn copy_misses(
             continue;
         }
         let m = geom::mid_param(p, q);
-        if depth >= LEAVES || !(p < m && m < q) {
+        if LEAVES_CAP.see(depth) >= LEAVES() || !(p < m && m < q) {
             return false;
         }
         todo.extend([((p, m), depth + 1, None), ((m, q), depth + 1, None)]);
@@ -19599,7 +19609,7 @@ fn walk_from_vertex(
             }
             let split = |todo: &mut Vec<((f64, f64), u32)>| {
                 let m = geom::mid_param(a, z);
-                if depth >= LEAVES || !(a < m && m < z) {
+                if LEAVES_CAP.see(depth) >= LEAVES() || !(a < m && m < z) {
                     return false;
                 }
                 // The half nearer the vertex is read first.
@@ -21114,7 +21124,7 @@ fn narrowed(p: &Pieces<'_>, run: &Run, rising: bool, a: (f64, f64)) -> Option<(f
 /// returned `lo` wherever it held at the given one, and fails at the
 /// returned `hi` wherever it failed at the given one.
 fn halved((mut lo, mut hi): (f64, f64), low: impl Fn(f64) -> bool) -> (f64, f64) {
-    for _ in 0..NARROW {
+    for _ in NARROW_CAP.along(0..NARROW()) {
         let m = geom::mid_param(lo, hi);
         if !(lo < m && m < hi) {
             break;
@@ -23189,7 +23199,9 @@ impl PathEnd {
 /// (`[topology.tiers]`, "no length or count decides it"): each can only
 /// stop a search early, which widens the interval. A wider interval can
 /// only withhold the crossing, and the pair is then split.
-const END_READINGS: usize = 1024;
+static END_READINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/injective::END_READINGS", (1024) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn END_READINGS() -> usize { END_READINGS_CAP.get() as usize }
 
 /// **A piece whose value is at most this many times as wide as the
 /// family's at one parameter is not halved for its width** ([`met_from`]):
@@ -23238,7 +23250,7 @@ fn met_from(
     let width = |v: Interval| certified_hi(v) - certified_lo(v);
     // The parts not read, the nearest to `end` last.
     let mut ahead = vec![(0.0, 1.0)];
-    for _ in 0..END_READINGS {
+    for _ in END_READINGS_CAP.along(0..END_READINGS()) {
         let Some(s) = ahead.pop() else {
             return Ok(None);
         };
@@ -26678,7 +26690,9 @@ fn one_line(a: Vec3<Interval>, b: Vec3<Interval>) -> bool {
 /// meets. Each end only moves inward past pieces decided to meet
 /// neither box, so the hull keeps every parameter it must.
 fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64, f64)> {
-    const DEPTH: u32 = 20;
+    static DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/injective::DEPTH@26693", (20) as u64);
+    #[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+    fn DEPTH() -> u32 { DEPTH_CAP.get() as u32 }
     let (t0, t1) = laps.span;
     let span_width = t1 - t0;
     if !(span_width.is_finite() && span_width > 0.0) {
@@ -26731,7 +26745,7 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
         }
     };
     let narrow = |(mut a, mut b): (f64, f64), from_left: bool| -> f64 {
-        for _ in 0..DEPTH {
+        for _ in DEPTH_CAP.along(0..DEPTH()) {
             let m = geom::mid_param(a, b);
             if !(a < m && m < b) {
                 break;

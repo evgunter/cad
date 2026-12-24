@@ -157,7 +157,7 @@ fn a_retrys_wider_ring_does_not_leak_into_the_next_session() {
     assert_eq!(wide.symbolic, 1);
     let (after, c) = through(SymRetry::none(), || two_spellings(11, 5));
     println!("after a 1024 session, with no ladder: {after} {c:?}");
-    assert_eq!(c.numeric, 1, "the session's ring is COEFF_BITS again");
+    assert_eq!(c.numeric, 1, "the session's ring is COEFF_BITS() again");
 }
 
 /// **A retry's form never serves the FIRST attempt** — the separation

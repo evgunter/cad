@@ -410,8 +410,8 @@ fn a_revolves_axis_lies_in_its_profiles_plane_over_a_box() {
     }
 
     let budget = geom_core::SymBudget {
-        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
     };
     let ((m, decided), _) = geom_core::sym::with_session(budget, || {
         let ev = evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts, Tol::witness());

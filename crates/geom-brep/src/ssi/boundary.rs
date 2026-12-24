@@ -69,7 +69,9 @@ use super::{ChartAxis, SsiError, TraceDecision};
 
 /// How finely a side's strip is cut along the side to bound its reach:
 /// at most `2^`this pieces (D9, a fixed rule).
-const STRIP_PIECES_LOG2: u32 = 6;
+static STRIP_PIECES_LOG2_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/boundary::STRIP_PIECES_LOG2", (6) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn STRIP_PIECES_LOG2() -> u32 { STRIP_PIECES_LOG2_CAP.get() as u32 }
 use crate::nurbs_iso::{boundary_iso_u, boundary_iso_v};
 
 /// Which end of a parameter's domain: [`geom_core::period::DomainEnd`],
@@ -1394,7 +1396,7 @@ pub(crate) fn read_stretch_by(
     eps: f64,
 ) -> Reading {
     let (a, b) = along(side, r);
-    let count = 1u32 << STRIP_PIECES_LOG2;
+    let count = 1u32 << STRIP_PIECES_LOG2();
     let mut sup = 0.0_f64;
     for k in 0..count {
         let m = magnitude(reader.stretch(nth_piece((a, b), count, k)).distance());
@@ -1424,7 +1426,7 @@ pub(super) fn stretch_clear(
 ) -> bool {
     let (a, b) = along(side, r);
     let across_u = side.fixed == ChartAxis::U;
-    let count = 1u32 << STRIP_PIECES_LOG2;
+    let count = 1u32 << STRIP_PIECES_LOG2();
     (0..count).all(|k| {
         let piece = nth_piece((a, b), count, k);
         let Ok(side_of_plane) = reader.stretch(piece).sign(&mut halvings) else {
@@ -1530,7 +1532,7 @@ pub(crate) fn side_stretch<T: CertifiedBounds>(
             SideCover::Within { .. }
         )
     };
-    covered() || stretch_clear(across, reader, (side, r), SIDE_SIGN_HALVINGS)
+    covered() || stretch_clear(across, reader, (side, r), SIDE_SIGN_HALVINGS())
 }
 
 /// What a strip beside a side of the wall's domain certifies of the
@@ -1620,7 +1622,7 @@ fn strip_reach<T: CertifiedBounds>(
     let along_u = side.fixed == ChartAxis::U;
     let along = if along_u { strip.v } else { strip.u };
     let mut best = (f64::INFINITY, f64::INFINITY);
-    for j in 0..=STRIP_PIECES_LOG2 {
+    for j in STRIP_PIECES_LOG2_CAP.along(0..=STRIP_PIECES_LOG2()) {
         let count = 1u32 << j;
         let mut bound = (0.0_f64, 0.0_f64);
         for k in 0..count {

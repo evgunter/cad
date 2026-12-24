@@ -779,7 +779,7 @@ fn a_macroscopic_box_certifies_at_the_shipped_depth_budget() {
         Tol::witness(),
     )
     .unwrap();
-    assert_eq!(shipped_depth, DEFAULT_MAX_DEPTH);
+    assert_eq!(shipped_depth, DEFAULT_MAX_DEPTH());
     assert!(v.receipt().holds());
     assert_eq!(
         v.receipt().certified,

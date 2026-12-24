@@ -504,7 +504,7 @@ fn tighten(
     n: usize,
 ) -> Result<Schedule, TessellateError> {
     let (sides, joints, cuts) = rule_sides(body, routes, curve, ek, delta, bounds, lattices)?;
-    let budget = crate::schedule::MAX_PIECE_ASKS;
+    let budget = crate::schedule::MAX_PIECE_ASKS();
     Schedule::searched(curve.params(), n, (joints, &cuts), &sides, budget).map(|(s, _)| s)
 }
 
@@ -722,7 +722,7 @@ impl Schedule {
             n,
             (joints, &[]),
             sides,
-            crate::schedule::MAX_PIECE_ASKS,
+            crate::schedule::MAX_PIECE_ASKS(),
         )
         .map(|(s, _)| s)
     }
@@ -2088,7 +2088,7 @@ pub(crate) mod tests {
                 own,
                 (joints, &[]),
                 &sides,
-                crate::schedule::MAX_PIECE_ASKS,
+                crate::schedule::MAX_PIECE_ASKS(),
             )
             .unwrap();
             let (finished, _) =
@@ -2096,7 +2096,7 @@ pub(crate) mod tests {
             #[allow(clippy::float_cmp)]
             if d == 1e-5 {
                 assert!(
-                    asks + 2 <= crate::schedule::MAX_PIECE_ASKS,
+                    asks + 2 <= crate::schedule::MAX_PIECE_ASKS(),
                     "d {d:e}: the search stops by itself, at {asks} asks"
                 );
             }

@@ -460,7 +460,7 @@ fn a_trim_a_fits_loop_bounds_is_charged_its_allowance() {
     let chart = surface.spline_chart().expect("a spline chart");
     let cells = crate::spline_trim::bezier_cells(chart).expect("the chart's cells");
     let trim =
-        crate::spline_trim::Trim::of(&body, face, chart, &cells, super::PIECE_VISITS, band())
+        crate::spline_trim::Trim::of(&body, face, chart, &cells, super::PIECE_VISITS(), band())
             .expect("the trim is read");
     assert!(
         trim.allowance_for_tests().is_some(),

@@ -551,7 +551,7 @@ fn a_lens_cell_whose_plane_side_is_undecided_is_split_not_refused() {
         for (solid, _) in of.body().solids() {
             let faces = of.body().faces_of_solid(solid).unwrap_or_default();
             let budgets = Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 1 << 16,
             };
             let verdict = embedded(&of, faces, band, budgets).verdict;

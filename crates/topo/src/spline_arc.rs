@@ -120,7 +120,7 @@ impl<T: Decide> SplineArc<T> {
             if ends_short && short(&net) {
                 return Step::Settled;
             }
-            if !ends_short || p.depth >= MAX_DEPTH {
+            if !ends_short || p.depth >= MAX_DEPTH() {
                 return Step::Stop(());
             }
             Step::Halve(self.halves(p))

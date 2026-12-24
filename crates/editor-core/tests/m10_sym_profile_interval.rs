@@ -61,8 +61,8 @@ fn bare_replay(doc: &editor_core::ProfileDoc, box_: &ParamBox, tol: Tol) -> geom
         ..EvalOptions::default()
     };
     let budget = SymBudget {
-        max_terms: DEFAULT_SYM_MAX_TERMS,
-        max_degree: DEFAULT_SYM_MAX_DEGREE,
+        max_terms: DEFAULT_SYM_MAX_TERMS(),
+        max_degree: DEFAULT_SYM_MAX_DEGREE(),
     };
     let (_, counts) = with_session_rules(budget, SymRules::shipped(), || {
         let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
@@ -273,8 +273,8 @@ fn instrumented_ledger(doc: &ProfileDoc, tol: Tol) -> String {
         ..EvalOptions::default()
     };
     let budget = SymBudget {
-        max_terms: DEFAULT_SYM_MAX_TERMS,
-        max_degree: DEFAULT_SYM_MAX_DEGREE,
+        max_terms: DEFAULT_SYM_MAX_TERMS(),
+        max_degree: DEFAULT_SYM_MAX_DEGREE(),
     };
     start_profile();
     let (report, _) = with_session_rules(budget, SymRules::shipped(), || {

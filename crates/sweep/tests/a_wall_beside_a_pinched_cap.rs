@@ -104,7 +104,7 @@ fn the_cap_between_two_tangent_rims_and_its_wall_are_embedded() {
             asked += 1;
             let budgets = Budgets {
                 max_cell_pairs: 1 << 16,
-                ..Budgets::MIN_SEPARATION
+                ..Budgets::MIN_SEPARATION()
             };
             let band = geom_core::Band::linear(tol()).unwrap();
             let verdict = embedded(&of, vec![cap, wall], band, budgets).verdict;

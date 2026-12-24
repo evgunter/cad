@@ -5009,7 +5009,9 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
 
 /// How many rounds the touch's reader halves its uncleared parts before
 /// it answers on the enclosure it has ([`touch_enclosure`]).
-const TOUCH_ROUNDS: u32 = 12;
+static TOUCH_ROUNDS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pcurve_cache::TOUCH_ROUNDS", (12) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn TOUCH_ROUNDS() -> u32 { TOUCH_ROUNDS_CAP.get() as u32 }
 
 /// **The touch between samples: the pair's signed separation along a
 /// tangent carrier** (C7), `s = c₁·d₁ + c₂·d₂` with `dᵢ` the carrier's
@@ -5120,8 +5122,8 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
         // A round that took the bound no lower, or a net past the
         // rounds' work, ends them.
         let stalled = last.is_some_and(|before| sup >= before);
-        let spent = h1.spans.len() + halve.len() > crate::ssi::certify::SSI_HULL_WORK;
-        if halve.is_empty() || measured || round == TOUCH_ROUNDS || stalled || spent {
+        let spent = h1.spans.len() + halve.len() > crate::ssi::certify::SSI_HULL_WORK();
+        if halve.is_empty() || measured || TOUCH_ROUNDS_CAP.see(round) == TOUCH_ROUNDS() || stalled || spent {
             return Ok(hull);
         }
         last = Some(sup);
@@ -5461,13 +5463,17 @@ mod limb2_quick {
     /// rounds' worth of the rounds' own work (a round composes tens of
     /// spans), so a carrier the first reading cannot clear costs about
     /// that before the rounds decide.
-    pub(super) const WORK: usize = 256;
+    pub(super) static WORK_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pcurve_cache::WORK@5466", (256) as u64);
+    #[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+    pub(super) fn WORK() -> usize { WORK_CAP.get() as usize }
 
     /// The deepest level a span is halved to. [`dyadic`]'s step is
     /// `τ/2ᵈ` with `2ᵈ` a `u32`, so a level-30 span's halves are still
     /// representable, and a span at this level (`τ/2³⁰ ≈ 5.9e-9` rad)
     /// that does not clear ends the reading.
-    pub(super) const DEPTH: u32 = 30;
+    pub(super) static DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pcurve_cache::DEPTH@5474", (30) as u64);
+    #[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+    pub(super) fn DEPTH() -> u32 { DEPTH_CAP.get() as u32 }
 
     /// One span's reading: its part, and its net's widths and box.
     #[derive(Clone, Copy)]
@@ -5571,7 +5577,7 @@ mod limb2_quick {
         let h = core::f64::consts::TAU / f64::from(1u32 << d);
         let (first, last) = ((lo / h).floor(), (hi / h).ceil());
         #[allow(clippy::cast_precision_loss)]
-        if !(first.is_finite() && last.is_finite()) || last - first > WORK as f64 {
+        if !(first.is_finite() && last.is_finite()) || last - WORK_CAP.see(first) > WORK() as f64 {
             return None;
         }
         #[allow(clippy::cast_possible_truncation)]
@@ -5593,7 +5599,7 @@ mod limb2_quick {
         let whole = if clipped { clip(d, k, domain) } else { None };
         let (mut d, mut k) = (d, k);
         loop {
-            if d >= DEPTH {
+            if DEPTH_CAP.see(d) >= DEPTH() {
                 return None;
             }
             let kids: Vec<(u32, i64)> = [(d + 1, 2 * k), (d + 1, 2 * k + 1)]
@@ -5678,7 +5684,7 @@ mod limb2_quick {
         let (mut cleared, mut work) = (Vec::new(), 0usize);
         while let Some(((d, k), parent, clipped)) = pending.pop() {
             work += 1;
-            if work > WORK {
+            if WORK_CAP.see(work) > WORK() {
                 return None;
             }
             let range = if clipped {

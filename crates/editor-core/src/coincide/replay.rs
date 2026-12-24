@@ -92,7 +92,7 @@ use crate::program::ProfileProgram;
 /// item's paired census).
 const BUDGET: SymBudget = SymBudget {
     max_terms: 512,
-    max_degree: crate::drive::DEFAULT_SYM_MAX_DEGREE,
+    max_degree: 128,
 };
 
 /// **The replay with every variable a symbol, as one session**: the

@@ -388,7 +388,7 @@ impl<'a> Section<'a> {
             domain: r.0.map(|(lo, hi)| [lo, hi]),
             extent: domain.extent,
             tol,
-            max_steps: SSI_MAX_STEPS,
+            max_steps: SSI_MAX_STEPS(),
             spent: Default::default(),
         };
         let sys = ParametricPairR4 {
@@ -435,7 +435,7 @@ impl<'a> PairLane<'a> {
         let pair = self.boxes();
         let r = Box4::of_charts(self.a.surface(), self.b.surface());
         let unresolved = |cause| SsiError::PairBoundaryUnresolved {
-            pieces: PAIR_BOUNDARY_PIECES.left(),
+            pieces: PAIR_BOUNDARY_PIECES().left(),
             cause,
         };
         let rungs = self.cover_rungs(r)?;
@@ -489,7 +489,7 @@ impl<'a> PairLane<'a> {
             pass.cells.push(cell);
         }
         let roots =
-            face_roots_outside(&pair, r, PAIR_BOUNDARY_PIECES, &pass.cells).map_err(unresolved)?;
+            face_roots_outside(&pair, r, PAIR_BOUNDARY_PIECES(), &pass.cells).map_err(unresolved)?;
         for (q, k, high) in roots {
             pass.crossings.push(self.settle_crossing(q, k, high)?);
         }
@@ -571,7 +571,7 @@ impl<'a> PairLane<'a> {
             }
         }
         Err(SsiError::PairBoundaryUnresolved {
-            pieces: PAIR_BOUNDARY_PIECES.left(),
+            pieces: PAIR_BOUNDARY_PIECES().left(),
             cause: PairBoundaryCause::CoverUnread,
         })
     }
@@ -633,7 +633,7 @@ impl<'a> PairLane<'a> {
             bracket: q.0[along],
         };
         let mut settled = false;
-        for _ in 0..SSI_NEWTON_ITERS {
+        for _ in 0..SSI_NEWTON_ITERS() {
             let f = self.sys.residual(&x);
             if f.iter().any(|v| v.is_nan()) {
                 return Err(refuse());
@@ -855,7 +855,9 @@ impl PairLane<'_> {
 
 /// The most halvings [`branch_witness`] takes of a slice about the
 /// branch's middle before it gives up.
-const WITNESS_HALVINGS: u32 = 48;
+static WITNESS_HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/pair::WITNESS_HALVINGS", (48) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn WITNESS_HALVINGS() -> u32 { WITNESS_HALVINGS_CAP.get() as u32 }
 
 /// **A point of a certified branch, and how far it may stand from it**,
 /// in metres: the centre `q` of the first wall's enclosure over a root
@@ -885,7 +887,7 @@ pub(crate) fn branch_witness(
     let (sa, sb) = (ca.speeds(), cb.speeds());
     let pair = PairBoxes::new(&ca, &cb, [sa.u.get(), sa.v.get(), sb.u.get(), sb.v.get()]);
     let mut half: [f64; 4] = core::array::from_fn(|k| held.0[k].1 - held.0[k].0);
-    for _ in 0..WITNESS_HALVINGS {
+    for _ in WITNESS_HALVINGS_CAP.along(0..WITNESS_HALVINGS()) {
         for k in 0..4 {
             let slice = Box4(core::array::from_fn(|i| {
                 if i == k {

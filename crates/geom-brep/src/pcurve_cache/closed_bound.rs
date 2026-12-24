@@ -85,7 +85,9 @@ geom_core::decisions! {
 const GRID_DENSITY: f64 = 16.0;
 
 /// The most points the search reads.
-const GRID_CAP: usize = 4096;
+static GRID_CAP_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/pcurve_cache/closed_bound::GRID_CAP", (4096) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn GRID_CAP() -> usize { GRID_CAP_CAP.get() as usize }
 
 /// **The residual of a harmonic image `(u, v)` on `surface` against
 /// `carrier`**, in the centred parameter of `span`, with the half-width
@@ -685,7 +687,7 @@ pub(super) fn verdict<T: Decide>(
     )]
     let points = {
         let per_radian = GRID_DENSITY * (frequency.max(1) as f64);
-        (((hi - lo) * per_radian).ceil() as usize).clamp(2, GRID_CAP)
+        (((hi - lo) * per_radian).ceil() as usize).clamp(2, GRID_CAP())
     };
     let misses: Vec<T> = (0..=points)
         .map(|i| {

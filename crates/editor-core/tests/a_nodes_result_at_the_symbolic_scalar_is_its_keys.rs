@@ -24,8 +24,8 @@ use geom_core::{Interval, Sym, SymBudget, SymCounts, SymRetry, SymRules, Tol};
 
 fn budget() -> SymBudget {
     SymBudget {
-        max_terms: DEFAULT_SYM_MAX_TERMS,
-        max_degree: DEFAULT_SYM_MAX_DEGREE,
+        max_terms: DEFAULT_SYM_MAX_TERMS(),
+        max_degree: DEFAULT_SYM_MAX_DEGREE(),
     }
 }
 
@@ -291,7 +291,7 @@ fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without()
             retrying(splitting_scale(tol), tol),
             (3, RETRY_TERMS),
         ),
-        ("registering", registering(tol), (8, DEFAULT_SYM_MAX_TERMS)),
+        ("registering", registering(tol), (8, DEFAULT_SYM_MAX_TERMS())),
     ] {
         let reference = driven(&doc, max_leaves, false, editor_core::MemoDial::Table, tol);
         assert!(

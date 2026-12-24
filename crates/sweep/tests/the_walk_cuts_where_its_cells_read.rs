@@ -36,7 +36,7 @@ fn report(body: &topo::AtRestBody<f64>) -> topo::clearance::EmbeddingReport {
         faces,
         Band::linear(tol()).unwrap(),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 65_536,
         },
     )

@@ -66,7 +66,7 @@ fn an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap() {
             bound: ClearanceBound::at_least(c),
             band,
             budgets: Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 200_000,
             },
         };

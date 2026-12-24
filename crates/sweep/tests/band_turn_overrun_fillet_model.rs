@@ -566,7 +566,7 @@ fn named<K: core::fmt::Debug>(keys: impl Iterator<Item = K>, name: &str) -> Opti
 
 /// The verdict door's budgets every row of this file asks at.
 const BUDGETS: topo::clearance::Budgets = topo::clearance::Budgets {
-    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+    max_cell_depth: 40,
     max_cell_pairs: 65_536,
 };
 

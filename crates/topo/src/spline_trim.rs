@@ -970,7 +970,7 @@ pub(crate) fn ring_decks<T: Decide>(
     let trim = sheet
         .trim(
             sheet.chain(body, outer).map_err(unread(None))?,
-            PIECE_VISITS,
+            PIECE_VISITS(),
         )
         .ok_or_else(|| unread(None)(SplineTrimGap::NoBox))?;
     rings
@@ -1095,7 +1095,9 @@ const CHART_RUNGS: [Rung; 7] = [
 /// that cut's enclosure answers that rung and every finer one: its side
 /// where it decides, `Undecided` (exempt) only where it is still in
 /// band.
-const AREA_PIECES: usize = 1 << 12;
+static AREA_PIECES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/spline_trim::AREA_PIECES", (1 << 12) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn AREA_PIECES() -> usize { AREA_PIECES_CAP.get() as usize }
 
 /// **The side of a spline face its loops' traversal encodes**: the sign
 /// of their signed area in the face's chart, Green's `½∮(u dv − v du)`
@@ -1299,7 +1301,9 @@ fn moved_out(held: Rect, origin: [(f64, f64); 2]) -> Rect {
 /// linear in the cells the window meets. Where a quartering would pass
 /// it, no tile is quartered again; a reading that then has no floor or no
 /// speed bound is `Spent`.
-const TILE_READS: usize = 64;
+static TILE_READS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/spline_trim::TILE_READS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn TILE_READS() -> usize { TILE_READS_CAP.get() as usize }
 
 /// A chart rectangle's area, enclosed.
 fn rect_area(r: Rect) -> Interval {
@@ -1431,7 +1435,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
             };
             // The two spare ones beside the most copies a query is read at.
             periods_onto((d0, d1), (w0, w1), p)
-                .take(COPIES + 3)
+                .take(COPIES() + 3)
                 .map(|n| n * p)
                 .collect()
         };
@@ -1658,7 +1662,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
     /// quarter, within [`TILE_READS`].
     fn unresolved(&self) -> bool {
         let deepest = CHART_RUNGS.last().map_or(0, |r| r.depth);
-        self.spent + 4 <= TILE_READS
+        TILE_READS_CAP.see(self.spent + 4) <= TILE_READS()
             && self
                 .leaves
                 .iter()
@@ -1693,7 +1697,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
         for &i in costly {
             let leaf = &self.leaves[i];
             if leaf.tile.depth < depth && leaf.cell.is_some() && !chosen.contains(&i) {
-                if self.spent + 4 * (chosen.len() + 1) <= TILE_READS {
+                if self.spent + 4 * (chosen.len() + 1) <= TILE_READS() {
                     chosen.push(i);
                 } else {
                     self.exhausted = true;
@@ -1916,7 +1920,7 @@ fn chart_winding_by<S: Decide<Value = S>>(
         let fits = u32::try_from(rung.halvings)
             .ok()
             .and_then(|r| curved.checked_shl(r))
-            .is_some_and(|n| n <= AREA_PIECES);
+            .is_some_and(|n| AREA_PIECES_CAP.see(n) <= AREA_PIECES());
         while fits && cut_at < rung.halvings {
             cut = cut
                 .drain(..)
@@ -2302,7 +2306,7 @@ impl<S: Decide<Value = S>> Trim<S> {
         };
         let reach = (room(su, du), room(sv, dv));
         let mut pending = Pending::default();
-        for halving in 0..HALVINGS {
+        for halving in 0..HALVINGS() {
             let scale = f64::from(1u32 << halving);
             let (ru, rv) = (reach.0 / scale, reach.1 / scale);
             let window = Rect {
@@ -2398,12 +2402,12 @@ impl<S: Decide<Value = S>> Trim<S> {
                 return vec![0.0];
             };
             periods_onto((q0, q1), (r0, r1), p)
-                .take(COPIES + 1)
+                .take(COPIES() + 1)
                 .map(|k| k * p)
                 .collect()
         };
         let (us, vs) = (shifts(0, q.u, self.reach.u), shifts(1, q.v, self.reach.v));
-        if us.len() * vs.len() > COPIES {
+        if us.len() * vs.len() > COPIES() {
             return Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work));
         }
         // A copy in band is decided past where another reads in: one copy in

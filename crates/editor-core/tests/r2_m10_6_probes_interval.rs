@@ -342,7 +342,7 @@ fn min_separation_brackets_a_curved_pair_at_every_budget() {
             band(),
             Budgets {
                 max_cell_pairs: pairs,
-                ..Budgets::MIN_SEPARATION
+                ..Budgets::MIN_SEPARATION()
             },
         )
         .expect("two disjoint pins admit a pair");

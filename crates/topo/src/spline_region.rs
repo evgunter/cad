@@ -67,10 +67,14 @@ geom_core::decisions! {
 
 /// How many times a kept cell is quartered at most, a backstop behind
 /// the band's own floor ([`Patch::extent`]).
-const CELL_DEPTH: usize = 48;
+static CELL_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/spline_region::CELL_DEPTH", (48) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn CELL_DEPTH() -> usize { CELL_DEPTH_CAP.get() as usize }
 
 /// The kept cells one reading may visit ([`Caps`]).
-const CELL_VISITS: usize = 1 << 13;
+static CELL_VISITS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/spline_region::CELL_VISITS", (1 << 13) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn CELL_VISITS() -> usize { CELL_VISITS_CAP.get() as usize }
 
 /// The work one reading may do before it stands unsettled: bounds on
 /// the work, not on the geometry.
@@ -84,10 +88,10 @@ struct Caps {
 
 impl Caps {
     /// The caps every caller reads at.
-    const READ: Self = Self {
-        cells: CELL_VISITS,
-        pieces: PIECE_VISITS,
-    };
+    #[allow(non_snake_case)] fn READ() -> Self { Self {
+        cells: CELL_VISITS(),
+        pieces: PIECE_VISITS(),
+    } }
 }
 
 /// **The spline arm of [`crate::contain::curved_face_placement`]** (module
@@ -164,7 +168,7 @@ pub(super) fn spline_chart_placement<T: Decide>(
     let Some(cells) = bezier_cells(&chart.value_view()) else {
         return Ok(None);
     };
-    let Some(trim) = Trim::of(body, face, chart, &cells, PIECE_VISITS, bands.chart) else {
+    let Some(trim) = Trim::of(body, face, chart, &cells, PIECE_VISITS(), bands.chart) else {
         return Ok(None);
     };
     match trim.place_at(&cells, Rect::point(u, v), bands) {
@@ -213,7 +217,7 @@ pub(crate) fn read<T: Decide>(
     q: Point3<T>,
     band: Band,
 ) -> Reading {
-    read_capped(body, face, chart, q, band, Caps::READ)
+    read_capped(body, face, chart, q, band, Caps::READ())
 }
 
 /// The first in-band decision a walk stops on is the one it reports.
@@ -330,7 +334,7 @@ fn carrier_walk<T: Decide<Value = T>>(
             Ok(_) => {}
             Err(diag) => keep(&mut pending, Some(diag.erased())),
         }
-        if depth == CELL_DEPTH || extent.is_nan() || extent <= band.zero() * 0.5 {
+        if CELL_DEPTH_CAP.see(depth) == CELL_DEPTH() || extent.is_nan() || extent <= band.zero() * 0.5 {
             leaf = true;
             open |= inside != Some(false);
             continue;

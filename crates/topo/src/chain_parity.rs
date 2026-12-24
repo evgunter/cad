@@ -18,7 +18,9 @@ use crate::validate::decide;
 
 /// How many times a piece of a chain is halved before a point it
 /// is not clear of reads near it: a work bound, read as `Near`.
-pub(crate) const PIECE_DEPTH: usize = 52;
+pub(crate) static PIECE_DEPTH_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/chain_parity::PIECE_DEPTH", (52) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn PIECE_DEPTH() -> usize { PIECE_DEPTH_CAP.get() as usize }
 
 /// The query a closed chain is read against ([`ray_parity_as`]): the
 /// point its ray leaves from, and the rectangle it stands for (a point's
@@ -385,7 +387,7 @@ pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPi
             }
         }
         let meets = gap(at.rect[0], extent[0]) == 0.0 && gap(at.rect[1], extent[1]) == 0.0;
-        if depth == PIECE_DEPTH
+        if PIECE_DEPTH_CAP.see(depth) == PIECE_DEPTH()
             || (meets && (su > 0.0 || sv > 0.0) && u1 - u0 <= su && v1 - v0 <= sv)
         {
             let stop = if meets {

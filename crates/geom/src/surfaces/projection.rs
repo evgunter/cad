@@ -258,7 +258,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         let mut iterations = 0usize;
         let mut held = Held::new();
         let stop = loop {
-            if iterations == PROJECT_MAX_ITERS {
+            if iterations == PROJECT_MAX_ITERS() {
                 break ProjectionStop::Budget;
             }
             // A NaN seed has no window.

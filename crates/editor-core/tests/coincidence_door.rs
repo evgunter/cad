@@ -1700,7 +1700,7 @@ fn measure_rows(doc: &ProfileDoc, node: RecipeNodeId) {
                     .ok()
                     .and_then(|t| t.parse().ok())
                     .unwrap_or(256),
-                max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+                max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
             },
             SymRules::shipped(),
             if std::env::var_os("NORETRY").is_some() {
@@ -1804,8 +1804,8 @@ fn two_variables_typed_equal_are_one_constant_to_the_analysis_lane_and_two_symbo
         (decided.sign, decided.margin.proven())
     };
     let budget = SymBudget {
-        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
     };
     let ((analysis, door), _) = geom_core::sym::with_session(budget, || {
         let over = var_env_over::<Sym<f64>, _>(&doc, &ParamBox::from_axes(Default::default()))
@@ -1972,8 +1972,8 @@ fn a_ratio_evaluates_exactly_at_sym() {
     use geom_core::{Band, Decide, Sym, SymBudget};
     let band = Band::linear(Tol::witness()).expect("a band");
     let budget = SymBudget {
-        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
     };
     let (theorems, _) = geom_core::sym::with_session(budget, || {
         [(1, 3), (1, 10), (-7, 6)].map(|(num, den)| {
@@ -2342,8 +2342,8 @@ fn two_documents_variables_are_two_symbols() {
     );
     let band = Band::linear(Tol::witness()).expect("a band");
     let budget = SymBudget {
-        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS(),
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE(),
     };
     let (decided, _) = geom_core::sym::with_session(budget, || {
         let (ea, eb) = (

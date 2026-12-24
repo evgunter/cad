@@ -379,7 +379,7 @@ pub(super) fn sweep(
         );
         let walked = bisect_within(
             roots,
-            &mut Budget::new(crate::ssi::exhaust::SSI_MAX_CELLS),
+            &mut Budget::new(crate::ssi::exhaust::SSI_MAX_CELLS()),
             |piece| {
                 let open = |(a, b): (f64, f64)| {
                     let a = if cuts.contains(&a) { a.next_up() } else { a };

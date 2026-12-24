@@ -47,7 +47,9 @@ pub(crate) struct PieceAsk {
 /// derived number. The cuts go to the pieces of greatest count first, so
 /// what the bound leaves uncut asks no more than the last piece cut
 /// ([module docs](self), "What stops it").
-pub(crate) const MAX_PIECE_ASKS: usize = 1 << 12;
+pub(crate) static MAX_PIECE_ASKS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("mesh/schedule::MAX_PIECE_ASKS", (1 << 12) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn MAX_PIECE_ASKS() -> usize { MAX_PIECE_ASKS_CAP.get() as usize }
 
 /// A search's answer ([`partition`]).
 #[derive(Debug)]
@@ -206,7 +208,7 @@ mod tests {
         let whole = ask(0.0, 1.0).count;
         let halves = ask(0.0, 0.5).count + ask(0.5, 1.0).count;
         assert!(halves >= whole, "the plateau: {halves} against {whole}");
-        let found = search(0.0, 1.0, MAX_PIECE_ASKS, &mut ask);
+        let found = search(0.0, 1.0, MAX_PIECE_ASKS(), &mut ask);
         keeps(&found, &mut ask);
         let Partition { total, pieces, .. } = found;
         assert!(total * 20.0 < whole, "cut through: {total} against {whole}");
@@ -246,7 +248,7 @@ mod tests {
         let totals: Vec<f64> = (0..512)
             .map(|k| {
                 let at = 0.4375 + 0.125 * f64::from(k) / 512.0;
-                let found = search(0.0, 1.0, MAX_PIECE_ASKS, &mut near_pole(at, d, h));
+                let found = search(0.0, 1.0, MAX_PIECE_ASKS(), &mut near_pole(at, d, h));
                 keeps(&found, &mut near_pole(at, d, h));
                 found.total
             })
@@ -282,7 +284,7 @@ mod tests {
             };
             let Partition {
                 total, pieces: cut, ..
-            } = search(0.0, 1.0, MAX_PIECE_ASKS, &mut ask);
+            } = search(0.0, 1.0, MAX_PIECE_ASKS(), &mut ask);
             assert_eq!(
                 (total, cut.len()),
                 (5.0 + right.min(5.0), pieces),
@@ -304,7 +306,7 @@ mod tests {
             total,
             pieces,
             asks,
-        } = search(0.0, 1.0, MAX_PIECE_ASKS, &mut ask);
+        } = search(0.0, 1.0, MAX_PIECE_ASKS(), &mut ask);
         assert_eq!((total, pieces.len()), (37.0, 1));
         assert_eq!(asks, 1, "the root's ask alone");
     }

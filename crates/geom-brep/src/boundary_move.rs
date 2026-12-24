@@ -100,7 +100,9 @@ const POLE_SHARE: f64 = 1.0 / 1024.0;
 /// A chart whose neighbouring weights are ten times apart or more can run
 /// out of them, and its bound is then many times too large
 /// (`work/scalar/a-spline-with-weights-ten-times-apart-has-a-useless-volume-change.md`).
-const MOST_PARTS: usize = 2048;
+static MOST_PARTS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/boundary_move::MOST_PARTS", (2048) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn MOST_PARTS() -> usize { MOST_PARTS_CAP.get() as usize }
 
 /// `x` as an interval.
 fn at(x: f64) -> Interval {
@@ -269,7 +271,7 @@ fn parts_excess(
 ) -> Result<PartsExcess, PatchBoundError> {
     let parts = Parts::of(chart)?;
     let mut open: std::collections::VecDeque<PartAt> = parts.whole().collect();
-    let most = open.len() + MOST_PARTS;
+    let most = open.len() + MOST_PARTS();
     let small = certified_lo((eps * area * at(POLE_SHARE)).max(ball(eps * at(2.0))));
     let (mut read, one, zero) = (0usize, Interval::one(), Interval::zero());
     let (mut tilt, mut rest, mut steepest) = (zero, zero, zero);

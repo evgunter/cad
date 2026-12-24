@@ -135,7 +135,9 @@ geom_core::decisions! {
 }
 
 /// The most turns of a window or a ring a span is read over.
-const MAX_TURNS: usize = 64;
+static MAX_TURNS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/curve_pair/pose/window::MAX_TURNS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn MAX_TURNS() -> usize { MAX_TURNS_CAP.get() as usize }
 
 /// What one window reads: the two conics, `a`'s span, `b`'s span,
 /// and `a`'s height along `b`'s axis ([`Conic::height_along`], read for
@@ -584,7 +586,7 @@ impl<T: Decide> Window<'_, T> {
             let mut at = turn.near(t, t0);
             let mut out = Vec::new();
             while positive(PairWindowRead::Width, t1 - (at - reach)) {
-                if out.len() == MAX_TURNS {
+                if MAX_TURNS_CAP.see(out.len()) == MAX_TURNS() {
                     return None;
                 }
                 out.push(at);

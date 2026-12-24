@@ -1894,9 +1894,9 @@ fn a_periodic_carrier_is_entered_at_the_middle_of_its_period() {
 fn a_miss_at_the_cap_is_refused_inside_the_band() {
     use crate::carrier_image::{IMAGE_KNOTS, IMAGE_ROUNDS, ImageRefusal, at_cap, capped};
     assert!(capped(0, 3, 10), "no span can take a knot");
-    assert!(capped(2, IMAGE_ROUNDS, 10), "the rounds are spent");
-    assert!(capped(2, 3, IMAGE_KNOTS - 1), "the knots are spent");
-    assert!(!capped(2, 3, IMAGE_KNOTS - 2), "a round within every cap");
+    assert!(capped(2, IMAGE_ROUNDS(), 10), "the rounds are spent");
+    assert!(capped(2, 3, IMAGE_KNOTS() - 1), "the knots are spent");
+    assert!(!capped(2, 3, IMAGE_KNOTS() - 2), "a round within every cap");
     let refusal = at_cap(0.5 * band().zero(), band());
     assert!(
         matches!(

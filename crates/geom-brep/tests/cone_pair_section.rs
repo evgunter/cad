@@ -1841,7 +1841,7 @@ fn a_narrow_oblique_cone_against_a_wall_exhausts_its_grades_at_the_widest_band()
         };
         assert_eq!(
             *levels,
-            ssi::NODE_GRADE_LEVELS,
+            ssi::NODE_GRADE_LEVELS(),
             "{what}: every level climbed"
         );
         assert!(

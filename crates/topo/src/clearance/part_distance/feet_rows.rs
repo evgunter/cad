@@ -107,7 +107,7 @@ fn read(body: &Body<f64>, face: FaceKey, part: &Part, pose: &RigidMotion<f64>) -
     on_body(&moved, face, None, band(), |w, keyed, regions| {
         let targets = keyed.all_parts();
         let mut all = NearRun::of(from, &targets).unwrap();
-        while all.cuts() < RUN_CUTS / 4 && !past_the_band(lo(all.low()), band()) && all.step() {}
+        while all.cuts() < RUN_CUTS() / 4 && !past_the_band(lo(all.low()), band()) && all.step() {}
         let trim_low = distance_to_trim(from, keyed, all, band()).unwrap();
         let mut asks = 0u32;
         let mut counted = |of: &super::FaceRead<'_>, ask| {

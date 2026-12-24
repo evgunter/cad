@@ -429,7 +429,7 @@ impl Say for Reason<'_> {
             Unproven::Unfinished { replays } => write!(out, "stopped after {replays} replays"),
             Unproven::Stalled { width } => write!(
                 out,
-                "{STALL_LEVELS} halvings past a width of {} decided nothing",
+                "{STALL_LEVELS()} halvings past a width of {} decided nothing",
                 props::shown_text(self.unit, *width)
             ),
             Unproven::Floor(floor) => match floor {

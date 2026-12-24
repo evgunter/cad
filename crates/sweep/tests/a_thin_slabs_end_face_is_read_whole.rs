@@ -228,7 +228,7 @@ macro_rules! asked {
         let band = Band::linear(Tol::witness()).expect("the witness band");
         let budgets = Budgets {
             max_cell_pairs: MAX_CELL_PAIRS,
-            ..Budgets::MIN_SEPARATION
+            ..Budgets::MIN_SEPARATION()
         };
         embedded(
             &$body.geometric(),

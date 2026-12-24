@@ -47,7 +47,9 @@ use std::collections::VecDeque;
 /// tangency's own half-length both scale with `√(K·ε)`, so the pieces a
 /// touch keeps open per level do not depend on K; the levels down to the
 /// floor grow as `½·log₂(1/(K·ε))`, a few more per decade of either.
-pub const PIECE_BUDGET: usize = 4096;
+pub static PIECE_BUDGET_CAP: crate::capscale::Cap = crate::capscale::Cap::new("geom-core/bisect::PIECE_BUDGET", (4096) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub fn PIECE_BUDGET() -> usize { PIECE_BUDGET_CAP.get() as usize }
 
 /// What a visit makes of a piece.
 pub enum Step<P, R> {
@@ -124,7 +126,7 @@ pub fn bisect<P, R>(
     roots: impl IntoIterator<Item = P>,
     visit: impl FnMut(P) -> Step<P, R>,
 ) -> Result<Option<R>, Exhausted> {
-    bisect_within(roots, &mut Budget::new(PIECE_BUDGET), visit)
+    bisect_within(roots, &mut Budget::new(PIECE_BUDGET()).of(&PIECE_BUDGET_CAP), visit)
 }
 
 /// Walks `roots` in order, each depth first, earlier half first, until

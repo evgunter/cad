@@ -109,6 +109,7 @@ pub trait Count: Copy {
     fn count(self) -> u64;
 }
 macro_rules! counts { ($($t:ty),*) => { $(impl Count for $t { #[allow(clippy::cast_sign_loss, clippy::cast_lossless, trivial_numeric_casts)] fn count(self) -> u64 { self.max(0) as u64 } })* } }
+impl Count for f64 { #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)] fn count(self) -> u64 { self.max(0.0) as u64 } }
 counts!(u8, u16, u32, u64, usize, i32, i64);
 
 fn line(s: &str) {

@@ -373,7 +373,7 @@ fn every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance() {
         ));
     }
     for (name, body, want) in &bodies {
-        let got = planar_oracle(name, body, rest_census(body, band(), STALL_CUTS));
+        let got = planar_oracle(name, body, rest_census(body, band(), STALL_CUTS()));
         assert!(want.contains(&got), "{name}: {got:?}, not one of {want:?}");
     }
 }
@@ -470,7 +470,7 @@ fn no_head_of_a_neck_or_a_tongue_claims_a_point_past_the_level() {
     ];
     let read: usize = bodies
         .iter()
-        .map(|(name, body)| heads_hold(name, body, &rest_census(body, band(), STALL_CUTS)))
+        .map(|(name, body)| heads_hold(name, body, &rest_census(body, band(), STALL_CUTS())))
         .sum();
     assert_eq!(read, (48 + 48 + 84) * 115, "every head's points");
 }

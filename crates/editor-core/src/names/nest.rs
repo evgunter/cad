@@ -164,7 +164,9 @@ impl Drop for Shallow {
 /// 128 KiB, which the smallest stack a door runs on holds with room to
 /// spare (`the_native_levels_fit_the_smallest_stack`). Both routes give
 /// the same answer, and `Hash` feeds the same sequence on both.
-const NATIVE_LEVELS: u32 = 64;
+static NATIVE_LEVELS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("editor-core/names/nest::NATIVE_LEVELS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn NATIVE_LEVELS() -> u32 { NATIVE_LEVELS_CAP.get() as u32 }
 
 thread_local! {
     /// The native levels the walk on this thread is inside.
@@ -176,7 +178,7 @@ fn native_levels() -> u32 {
     if let Some(levels) = tests::native_levels() {
         return levels;
     }
-    NATIVE_LEVELS
+    NATIVE_LEVELS()
 }
 
 /// `f`, one native level deeper, while the budget lasts; `None` past
@@ -2259,7 +2261,7 @@ pub(super) mod tests {
     /// before going on from their own stacks.
     #[test]
     fn the_native_levels_fit_a_quarter_of_the_smallest_stack() {
-        let tower = |bottom| wrapped(leaf(bottom), 3 * NATIVE_LEVELS as usize, 6, from_a);
+        let tower = |bottom| wrapped(leaf(bottom), 3 * NATIVE_LEVELS() as usize, 6, from_a);
         let run = std::thread::Builder::new()
             .stack_size(WASM_STACK / 4)
             .spawn(move || {

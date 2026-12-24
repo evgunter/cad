@@ -64,7 +64,9 @@ use crate::interval::certification::Certification;
 /// The most terms a candidate root may grow to before `poly_sqrt` gives
 /// up: a real residual's root is a handful of terms, and the bound keeps
 /// a non-square polynomial from being chased term by term.
-const ROOT_TERMS: usize = 64;
+static ROOT_TERMS_CAP: crate::capscale::Cap = crate::capscale::Cap::new("geom-core/sym/signed::ROOT_TERMS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn ROOT_TERMS() -> usize { ROOT_TERMS_CAP.get() as usize }
 
 /// Every indeterminate id of `p`, sorted.
 fn ids_of(p: &Poly) -> Vec<u128> {
@@ -129,7 +131,7 @@ pub(super) fn poly_sqrt(x: &Poly, budget: SymBudget) -> Option<Poly> {
             .mul(&mono_poly(&r0m, 2), budget)?
             .neg()?,
     )?;
-    let cap = x.terms().len().min(ROOT_TERMS);
+    let cap = x.terms().len().min(ROOT_TERMS());
     while !rem.is_zero() {
         if root.terms().len() >= cap {
             return None;
@@ -217,7 +219,9 @@ fn pi_bracket() -> Interval {
 /// candidate norms of a tilted frame add two more; past that the cost
 /// of one node's read is the cost of a sub-tree, and declining is the
 /// conservative direction.
-const ENCLOSE_DEPTH: usize = 8;
+static ENCLOSE_DEPTH_CAP: crate::capscale::Cap = crate::capscale::Cap::new("geom-core/sym/signed::ENCLOSE_DEPTH", (8) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn ENCLOSE_DEPTH() -> usize { ENCLOSE_DEPTH_CAP.get() as usize }
 
 fn ring_abs(x: Interval) -> Interval {
     match x.ends() {
@@ -268,7 +272,7 @@ fn enclose_indet(
     {
         return Some(Interval::from_bounds(x, x));
     }
-    if depth >= ENCLOSE_DEPTH {
+    if ENCLOSE_DEPTH_CAP.see(depth) >= ENCLOSE_DEPTH() {
         #[cfg(feature = "sym-profile-testing")]
         super::profile::read_note(|| "depth exhausted".into());
         return None;
@@ -664,8 +668,8 @@ mod instrument {
                     OPAQUE,
                     Err("unbracketed@2 no atom (an opaque value or a place)"),
                 ),
-                (ENCLOSE_DEPTH, PARAM, Ok(ENCLOSE_DEPTH)),
-                (ENCLOSE_DEPTH, OPAQUE, Err("depth exhausted")),
+                (ENCLOSE_DEPTH(), PARAM, Ok(ENCLOSE_DEPTH())),
+                (ENCLOSE_DEPTH(), OPAQUE, Err("depth exhausted")),
             ];
             for (k, leaf, want) in chains {
                 let mut atoms = IndetMap::default();

@@ -215,7 +215,7 @@ impl<'a> ImplicitSection<'a> {
             (wall, ChartedNurbs::mint),
             domain,
             band,
-            SSI_MAX_STEPS,
+            SSI_MAX_STEPS(),
         )
     }
 
@@ -240,7 +240,7 @@ impl<'a> ImplicitSection<'a> {
         domain: SsiDomain,
         band: Band,
     ) -> Result<Self, SsiError> {
-        Self::within(partner, (wall, chart), domain, band, SSI_MAX_STEPS)
+        Self::within(partner, (wall, chart), domain, band, SSI_MAX_STEPS())
     }
 
     /// [`ImplicitSection::of_charted`] under a step budget of `max_steps`

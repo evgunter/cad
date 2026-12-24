@@ -43,7 +43,9 @@ use crate::entity::{EdgeKey, VertexKey};
 /// `(V + E + WITNESS_CELLS) · (1.5 · RUN_CUTS + 2 · (V' + E') · NEAR_CUTS)`,
 /// and
 /// a region ask per cell for its bound by its foot besides.
-pub(crate) const RUN_CUTS: u32 = 4096;
+pub(crate) static RUN_CUTS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/injective/near_run::RUN_CUTS", (4096) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn RUN_CUTS() -> u32 { RUN_CUTS_CAP.get() as u32 }
 
 /// One edge of a face's boundary, by key: its end vertices and its
 /// geometry (`None` for an edge with none: null scaffolding, whose locus

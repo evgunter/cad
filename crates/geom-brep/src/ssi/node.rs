@@ -33,7 +33,9 @@ use super::residual::{ImplicitForm, Turns};
 
 /// The most times a box `K` does not fit is cut to `K ∩ X` and read
 /// again (D9, a fixed rule).
-pub(crate) const KRAWCZYK_ROUNDS: u32 = 12;
+pub(crate) static KRAWCZYK_ROUNDS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/ssi/node::KRAWCZYK_ROUNDS", (12) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn KRAWCZYK_ROUNDS() -> u32 { KRAWCZYK_ROUNDS_CAP.get() as u32 }
 
 /// The wall's chart as the node reading reads it: its jet over a closed
 /// rectangle ([`NurbsBoxes::jet`]), off each span cell's Bernstein nets.
@@ -545,7 +547,7 @@ fn isolate_split(
     };
     let mut b = [bu, bv];
     let (mut proved, mut settled) = (false, false);
-    for _ in 0..KRAWCZYK_ROUNDS {
+    for _ in KRAWCZYK_ROUNDS_CAP.along(0..KRAWCZYK_ROUNDS()) {
         let (next, inside) = match krawczyk_split(jets, phi, b, splits) {
             None => return Isolated::Unproved,
             Some(Krawczyk::Empty) => return Isolated::NoZero,
@@ -877,7 +879,7 @@ fn located(
     }
     let e = [Interval::point(end.0), Interval::point(end.1)];
     let mut held = [range(b.u)?, range(b.v)?];
-    for round in 0..KRAWCZYK_ROUNDS {
+    for round in KRAWCZYK_ROUNDS_CAP.along(0..KRAWCZYK_ROUNDS()) {
         let turn = turn(y, hessian_over(jets, phi, held, 1).hessian);
         let k: [Interval; 2] = core::array::from_fn(|i| {
             e[i] - step[i] + turn[i][0] * (held[0] - e[0]) + turn[i][1] * (held[1] - e[1])

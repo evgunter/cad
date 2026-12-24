@@ -121,7 +121,7 @@ fn read<
                     boundary,
                     regions,
                     band(),
-                    super::STALL_CUTS,
+                    super::STALL_CUTS(),
                 )
             });
             Got { head, pieces, rest }

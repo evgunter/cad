@@ -497,7 +497,7 @@ fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
 pub(crate) fn embedded_at_the_gate(body: &AtRestBody<f64>, what: &str) {
     let band = geom_core::Band::linear(Tol::witness()).expect("the witness band");
     let budgets = topo::clearance::Budgets {
-        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 65_536,
     };
     for (solid, _) in body.solids() {

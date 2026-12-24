@@ -560,7 +560,7 @@ pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Ban
     let first = period.at_or_above(hi, t0) - turn;
     let mut out = Vec::new();
     let mut shift = first - hi;
-    for _ in 0..=MAX_TURNS_READ {
+    for _ in MAX_TURNS_READ_CAP.along(0..=MAX_TURNS_READ()) {
         let copy = (lo + shift, hi + shift);
         shift = shift + turn;
         if window_gap_past(copy.0 - t1, speed, band) {
@@ -575,7 +575,9 @@ pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Ban
 
 /// The most copies of a window [`on_span`] reads along a span of many
 /// turns: a span longer than this many periods is one window whole.
-const MAX_TURNS_READ: u32 = 64;
+static MAX_TURNS_READ_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/curve_face::MAX_TURNS_READ", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn MAX_TURNS_READ() -> u32 { MAX_TURNS_READ_CAP.get() as u32 }
 
 /// A member of the boundary as the pass reads it.
 enum Member<'s, 'a, T: geom_core::Real> {

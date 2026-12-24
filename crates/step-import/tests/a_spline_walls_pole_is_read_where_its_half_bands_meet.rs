@@ -142,7 +142,7 @@ fn quarters_part(path: &str, motion: Option<Isometry<f64>>) {
         bound: ClearanceBound::StrictlyPositive,
         band: Band::linear(tol).expect("a band"),
         budgets: Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 4_096,
         },
     };
@@ -198,7 +198,7 @@ fn a_spline_dome_is_embedded_whole() {
             body.faces().map(|(k, _)| k).collect(),
             Band::linear(tol).expect("a band"),
             Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 65_536,
             },
         )

@@ -425,14 +425,20 @@ const FEET_PIECES: u32 = 256;
 
 /// After how many pieces [`feet_by`] first asks whether those it has left
 /// will be enough ([`will_fit`]); it asks again each time they double.
-const FIRST_LOOK: u32 = 16;
+static FIRST_LOOK_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance/part_distance::FIRST_LOOK", (16) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn FIRST_LOOK() -> u32 { FIRST_LOOK_CAP.get() as u32 }
 
 /// How many stretches of what is left of a part [`will_fit`] looks at.
-const LOOKS: u32 = 8;
+static LOOKS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance/part_distance::LOOKS", (8) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn LOOKS() -> u32 { LOOKS_CAP.get() as u32 }
 
 /// How many of a run's stations [`side_of_run`] places before it leaves the
 /// run unread.
-const RUN_STATIONS: usize = 8;
+static RUN_STATIONS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance/part_distance::RUN_STATIONS", (8) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn RUN_STATIONS() -> usize { RUN_STATIONS_CAP.get() as usize }
 
 /// **The part read by its feet beside a trim it is clear of**
 /// (`docs/DESIGN.md` `[topology.tiers]`): `trim_low` is a distance from the
@@ -540,7 +546,7 @@ fn feet_by(
         if let Some(t) = next {
             read += 1;
             if read > pieces
-                || (read >= FIRST_LOOK
+                || (FIRST_LOOK_CAP.see(read) >= FIRST_LOOK()
                     && read.is_power_of_two()
                     && !will_fit(stops, at, t, w, trim_low, pieces - read, region, band))
             {
@@ -662,11 +668,11 @@ fn will_fit(
     let (Some((from, _)), Some((_, to))) = (t, whole_of(at)) else {
         return true;
     };
-    let each = (to - from) / f64::from(LOOKS);
+    let each = (to - from) / f64::from(LOOKS());
     let mut need = 0;
-    for k in 0..LOOKS {
+    for k in LOOKS_CAP.along(0..LOOKS()) {
         let start = from + each * f64::from(k);
-        let mut pieces = (left / (4 * LOOKS)).max(1);
+        let mut pieces = (left / (4 * LOOKS())).max(1);
         while pieces < left / 2 {
             let half = 0.5 * each / f64::from(pieces);
             let mid = start + 0.5 * each;
@@ -909,7 +915,7 @@ fn side_of_run(run: &[RunFeet], w: &FaceRead<'_>, region: &mut Regions<'_>) -> O
     order.sort_by(|a, b| length(b).total_cmp(&length(a)));
     order
         .into_iter()
-        .take(RUN_STATIONS)
+        .take(RUN_STATIONS())
         .find_map(|p| placed(w, p.uv?, region))
 }
 
@@ -1149,7 +1155,9 @@ fn piece_of<'a>(
 /// search for a point away from the face's boundary, spent one cell's
 /// region at a time ([`a_point_clear_of`]). Spent with no point found,
 /// the ask refuses as [`CellBudget::WitnessCells`].
-pub(crate) const WITNESS_CELLS: u32 = RUN_CUTS;
+pub(crate) static WITNESS_CELLS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance/part_distance::WITNESS_CELLS", 4096);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn WITNESS_CELLS() -> u32 { WITNESS_CELLS_CAP.get() as u32 }
 
 /// **How far the part `at` stands from the face of window `face`**,
 /// bounded from below over the face's kept cells and from above by
@@ -1163,7 +1171,7 @@ pub(super) fn distance_to_face(
     region: &mut Regions<'_>,
     band: Band,
 ) -> Read {
-    read_to_face(at, w, boundary, region, band, STALL_CUTS)
+    read_to_face(at, w, boundary, region, band, STALL_CUTS())
 }
 
 /// **The part's distance to the face's trim, from below**: the low end of
@@ -1189,8 +1197,8 @@ fn distance_to_trim(
     } else {
         whole
     };
-    while run.cuts() < RUN_CUTS / 4 && !past_the_band(lo(run.low()), band) && run.step() {}
-    let (until, twice) = (run.cuts() + CLOSER_CUTS, 2.0 * band.escalate());
+    while run.cuts() < RUN_CUTS() / 4 && !past_the_band(lo(run.low()), band) && run.step() {}
+    let (until, twice) = (run.cuts() + CLOSER_CUTS(), 2.0 * band.escalate());
     if past_the_band(lo(run.low()), band) {
         while run.cuts() < until
             && lo(run.low()) <= twice
@@ -1202,7 +1210,9 @@ fn distance_to_trim(
 }
 
 /// The cuts [`distance_to_trim`] spends past the band.
-const CLOSER_CUTS: u32 = 64;
+static CLOSER_CUTS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance/part_distance::CLOSER_CUTS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn CLOSER_CUTS() -> u32 { CLOSER_CUTS_CAP.get() as u32 }
 
 /// [`distance_to_face`], stopped at the band after `stall` idle cuts in a
 /// row ([`STALL_CUTS`] is the ask's).
@@ -1247,7 +1257,7 @@ pub(super) fn read_to_face<'a>(
         // The face's boundary, read to where its own bracket decides: a
         // point of it within the band of the part, or its low end past
         // the band (the boundary is clear, and the surface decides).
-        while run.cuts() < RUN_CUTS / 4 {
+        while run.cuts() < RUN_CUTS() / 4 {
             let near = run.high().is_some_and(|(h, _)| !past_the_band(hi(h), band));
             if near || past_the_band(lo(run.low()), band) || !run.step() {
                 break;
@@ -1371,7 +1381,7 @@ pub(super) fn read_to_face<'a>(
         if idle >= stall {
             return Read::AtBand((low, high_at));
         }
-        if cuts >= RUN_CUTS {
+        if cuts >= RUN_CUTS() {
             return Read::Undecided(RunStop::Cuts, (low, high_at));
         }
         let pair = live.remove(k);
@@ -1823,7 +1833,7 @@ fn head_to(
         if gives_up(feet, face, region, rest(reached), length, window) {
             break RunStop::Floor;
         }
-        if cuts >= RUN_CUTS {
+        if cuts >= RUN_CUTS() {
             break RunStop::Cuts;
         }
         let Some([next, after]) = piece.halves() else {
@@ -1897,7 +1907,9 @@ fn course(
 }
 
 /// The most steps [`run_off`] takes back to the trim.
-const TRIM_STEPS: u32 = 80;
+static TRIM_STEPS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance/part_distance::TRIM_STEPS", (80) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn TRIM_STEPS() -> u32 { TRIM_STEPS_CAP.get() as u32 }
 
 /// **The leave of an edge that runs off the face over `way`**, looked for
 /// from `goal` back, and before it the place where the edge comes over the
@@ -1916,7 +1928,7 @@ fn run_off(
 ) -> Option<[f64; 2]> {
     let to = way.from;
     let mut t = goal;
-    for _ in 0..TRIM_STEPS {
+    for _ in TRIM_STEPS_CAP.along(0..TRIM_STEPS()) {
         let past = feet.off_boundary(boundary, t, f64::INFINITY);
         if past <= window.high {
             break;
@@ -1962,7 +1974,9 @@ pub(crate) fn head_least(band: Band) -> f64 {
 }
 
 /// The most places [`leave`] reads closing in on one.
-const LEAVE_STEPS: u32 = 80;
+static LEAVE_STEPS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance/part_distance::LEAVE_STEPS", (80) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn LEAVE_STEPS() -> u32 { LEAVE_STEPS_CAP.get() as u32 }
 
 /// **Where an edge first leaves the head's level of something, guessed**: a
 /// place of `way` where `apart`, its plain distance from it, is in the
@@ -1996,7 +2010,7 @@ fn leave(speed: f64, way: Way, window: Window, mut apart: impl FnMut(f64) -> f64
         b = (2.0 * b).min(long);
         off_b = off(b);
     }
-    for step in 0..LEAVE_STEPS {
+    for step in LEAVE_STEPS_CAP.along(0..LEAVE_STEPS()) {
         if off_a >= window.low {
             return Some(way.at(a));
         }
@@ -2450,7 +2464,7 @@ fn chart_place(
     near: Option<(f64, f64)>,
 ) -> Option<(f64, f64)> {
     let at = if let Some([us, vs]) = spline_domain(surface) {
-        settle(surface, (us, vs), near?, p, FOOT_STEPS)
+        settle(surface, (us, vs), near?, p, FOOT_STEPS())
     } else {
         // Each decision picks between names of one place, so it is taken
         // at the least band.
@@ -2709,10 +2723,14 @@ fn inside_span((a, b): (Interval, Interval)) -> Option<(f64, f64)> {
 /// or so of the foot each squares the error, so two or three reach rounding
 /// and the loop stops itself. From farther (an ellipse whose parameter of a
 /// point is not its foot, a chart's seed) the first few close the distance.
-const FOOT_STEPS: u32 = 8;
+static FOOT_STEPS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance/part_distance::FOOT_STEPS", (8) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn FOOT_STEPS() -> u32 { FOOT_STEPS_CAP.get() as u32 }
 
 /// The most pieces [`nearest_foot`]'s walk reads.
-const FOOT_PIECES: u32 = 512;
+static FOOT_PIECES_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance/part_distance::FOOT_PIECES", (512) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn FOOT_PIECES() -> u32 { FOOT_PIECES_CAP.get() as u32 }
 
 /// **The parameter of `edge` the search about `p` settles at from `near`**:
 /// the carrier's nearest point where it has one in closed form
@@ -2742,7 +2760,7 @@ fn foot_near(
     }
     let seed = edge.param_near(*p, about).map_or(near, place_mid);
     let (mut t, mut last) = (seed.clamp(a, b), f64::INFINITY);
-    for _ in 0..FOOT_STEPS {
+    for _ in FOOT_STEPS_CAP.along(0..FOOT_STEPS()) {
         // from_f64: concrete — a parameter place the reading chose, an exact f64
         let (on, along) = edge.ders1(Interval::from_f64(t));
         let next = (t + place_mid((*p - on).dot(along) / along.dot(along))).clamp(a, b);
@@ -2805,7 +2823,7 @@ fn nearest_foot(
     let (mut found, mut least, mut read) = (None, level, 0);
     let walked = edge.point_walk(*p, (place(a), place(b)), speed, |piece| {
         read += 1;
-        if read > FOOT_PIECES {
+        if FOOT_PIECES_CAP.see(read) > FOOT_PIECES() {
             return geom::PieceStep::Stop(());
         }
         if lo_signed(piece.gap - piece.reach) > least {
@@ -3060,7 +3078,9 @@ pub(crate) fn piece_off_plane(
 /// It is not `geom_brep::descent`'s stop rule: that one tracks one
 /// bound over rounds that each rebuild the whole object, at a patience
 /// of two; this reading keeps two ends and cuts one pair a round.
-pub(crate) const STALL_CUTS: u32 = 256;
+pub(crate) static STALL_CUTS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("topo/clearance/part_distance::STALL_CUTS", (256) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn STALL_CUTS() -> u32 { STALL_CUTS_CAP.get() as u32 }
 
 /// **What is left of a low below zero where a cut pays** ([`STALL_CUTS`]):
 /// a cut of a pair whose ranges overlap along the cell's normal
@@ -3137,7 +3157,7 @@ impl Tally {
         Self
     }
     fn budget() -> u32 {
-        WITNESS_CELLS
+        WITNESS_CELLS()
     }
     fn met(&mut self, _: Met) {}
     fn live(&mut self, _: usize) {}
@@ -3471,7 +3491,7 @@ pub(crate) mod witness_stats {
     /// The search's budget on this thread: `WITNESS_CELLS`, or the
     /// count a row set with [`with_budget`].
     pub(crate) fn budget() -> u32 {
-        BUDGET.with(|b| b.get()).unwrap_or(super::WITNESS_CELLS)
+        BUDGET.with(|b| b.get()).unwrap_or(super::WITNESS_CELLS())
     }
 
     /// Runs `f` with the search's budget at `cells`.
@@ -3634,7 +3654,7 @@ pub(super) fn ask(
                 }
                 Whole::Floor => CellBudget::WitnessFloor,
                 Whole::Spent => CellBudget::WitnessCells {
-                    max_witness_cells: WITNESS_CELLS,
+                    max_witness_cells: WITNESS_CELLS(),
                 },
             };
             return Some(EngineRefusal::Budget {
@@ -3666,7 +3686,7 @@ pub(super) fn ask(
                         predicate: ClearanceRead::SelfGap.erased(),
                         a: x.face,
                         b: y.face,
-                        max_bracket_pairs: RUN_CUTS as usize,
+                        max_bracket_pairs: RUN_CUTS() as usize,
                         separation,
                         near: Some(Box::new(NearPart {
                             shared,
@@ -5384,7 +5404,7 @@ pub(super) mod rows {
             &Keyed::of(&boundary),
             &mut Regions { read: &mut region },
             band,
-            super::STALL_CUTS,
+            super::STALL_CUTS(),
         )
     }
 
@@ -5540,7 +5560,7 @@ pub(super) mod rows {
             &Keyed::of(&boundary),
             &mut Regions { read: &mut read },
             band,
-            STALL_CUTS,
+            STALL_CUTS(),
         );
         assert!(
             matches!(got, Read::Clear),
@@ -5548,7 +5568,7 @@ pub(super) mod rows {
         );
         let widest = at_level.iter().copied().max().unwrap_or(0);
         assert!(
-            widest > STALL_CUTS,
+            widest > STALL_CUTS(),
             "the tied frontier reaches {widest} pairs at a level: {at_level:?}"
         );
     }

@@ -1468,7 +1468,9 @@ pub struct SymBudget {
 /// product is 30 810 term pairs for forms held at 395 terms, a ratio of
 /// 78; 128 is that rounded up to a power of two, so the door's 512
 /// terms afford 65 536 pairs.
-const WORK_PER_TERM: usize = 128;
+static WORK_PER_TERM_CAP: crate::capscale::Cap = crate::capscale::Cap::new("geom-core/sym::WORK_PER_TERM", (128) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn WORK_PER_TERM() -> usize { WORK_PER_TERM_CAP.get() as usize }
 
 impl SymBudget {
     /// **The WORK bound**: the most term pairs one product or one root
@@ -1488,8 +1490,8 @@ impl SymBudget {
     /// forms held at 395 terms), so the product is not gated on
     /// the reach; [`WORK_PER_TERM`] sets the ratio.
     #[must_use]
-    pub const fn max_work(&self) -> usize {
-        self.max_terms.saturating_mul(WORK_PER_TERM)
+    pub fn max_work(&self) -> usize {
+        self.max_terms.saturating_mul(WORK_PER_TERM())
     }
 
     /// A budget of zero terms: every form freezes, so every decision
@@ -2307,7 +2309,7 @@ impl SymRetry {
         Self {
             bits: None,
             without: [None; MASKS],
-            max_forms: RETRY_FORMS,
+            max_forms: 200_000,
         }
     }
 
@@ -2341,7 +2343,7 @@ impl SymRetry {
                     ..SymRules::all()
                 }),
             ],
-            max_forms: RETRY_FORMS,
+            max_forms: 200_000,
         }
     }
 
@@ -2358,10 +2360,10 @@ impl SymRetry {
         let candidates = self
             .without
             .into_iter()
-            .map(move |m| m.map(|mask| (first.masked_by(mask), rational::COEFF_BITS)))
+            .map(move |m| m.map(|mask| (first.masked_by(mask), rational::COEFF_BITS())))
             .chain(core::iter::once(self.bits.map(|bits| (first, bits))))
             .flatten();
-        let mut made = [(first, rational::COEFF_BITS); MASKS + 2];
+        let mut made = [(first, rational::COEFF_BITS()); MASKS + 2];
         let mut n = 1;
         let mut out = [None; MASKS + 1];
         for c in candidates {
@@ -3274,7 +3276,9 @@ impl RetryMemo {
 /// just under the cap can add one walk's worth past it: the bound on an
 /// attempt's memos is this plus two forms per node id. The row that
 /// reaches it is `the_growth_guard_withholds_an_attempt_at_its_cap`.
-const RETRY_FORMS: usize = 200_000;
+static RETRY_FORMS_CAP: crate::capscale::Cap = crate::capscale::Cap::new("geom-core/sym::RETRY_FORMS", (200_000) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+#[allow(dead_code)] fn RETRY_FORMS() -> usize { RETRY_FORMS_CAP.get() as usize }
 
 impl Session {
     /// **The one place a session is built** — every field of it, in one
@@ -3344,7 +3348,7 @@ impl Session {
     /// missed cancellation rather than a hang.
     fn alias(&self, id: SymId) -> SymId {
         let mut cur = id;
-        for _ in 0..ALIAS_DEPTH {
+        for _ in ALIAS_DEPTH_CAP.along(0..ALIAS_DEPTH()) {
             match self.node.registry.get(&cur) {
                 Some(next) => cur = *next,
                 None => return cur,
@@ -3432,7 +3436,9 @@ impl Session {
 /// How far [`Session::alias`] follows the registry before it gives up.
 /// A registration chain is at most as long as the registrations one
 /// leaf makes, which is a handful per arc.
-const ALIAS_DEPTH: usize = 64;
+static ALIAS_DEPTH_CAP: crate::capscale::Cap = crate::capscale::Cap::new("geom-core/sym::ALIAS_DEPTH", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn ALIAS_DEPTH() -> usize { ALIAS_DEPTH_CAP.get() as usize }
 
 /// The door's typed answer lives with the trait method that returns it
 /// ([`Real::register_equal`]) rather than here: `real` is `sym`'s
@@ -4582,7 +4588,7 @@ fn form_in(
             let combined = combined.map(Arc::new);
             let combined = if early && sess.rules.early_ab {
                 combined.map(|f| {
-                    if f.num.terms().len() + f.den.terms().len() > EARLY_AB_TERMS {
+                    if f.num.terms().len() + EARLY_AB_TERMS_CAP.see(f.den.terms().len()) > EARLY_AB_TERMS() {
                         return f;
                     }
                     #[cfg(feature = "sym-profile-testing")]
@@ -4760,7 +4766,7 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
         rules,
         sess.cx(true),
         &sess.atoms,
-        EARLY_STEPS,
+        EARLY_STEPS(),
         &mut absent,
         &mut twins,
     )
@@ -4822,7 +4828,7 @@ fn even_powers(f: &Form, atoms: &IndetMap<AtomInfo>) -> &'static str {
 /// The plain quotient form of `root` — every atom opaque, no rule
 /// applied, no value read. Memoized in the session's persistent table.
 fn plain_form(sess: &mut Session, root: SymId) -> Arc<Form> {
-    let first = (sess.rules, rational::COEFF_BITS);
+    let first = (sess.rules, rational::COEFF_BITS());
     walk(sess, root, WalkKind::Plain, 0, first)
 }
 
@@ -4832,14 +4838,18 @@ fn plain_form(sess: &mut Session, root: SymId) -> Arc<Form> {
 /// One step clears every even power of ONE `sin` atom across the whole
 /// form. Rule A is not in this pass: the walk's product applies
 /// `sqrt(X)² = X` as it forms a product ([`form`]).
-const EARLY_STEPS: usize = 64;
+static EARLY_STEPS_CAP: crate::capscale::Cap = crate::capscale::Cap::new("geom-core/sym::EARLY_STEPS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn EARLY_STEPS() -> usize { EARLY_STEPS_CAP.get() as usize }
 
 /// The largest form (numerator terms plus denominator terms) rule B's
 /// per-node reduction is asked over. A form past it is left as it is:
 /// the reduction is linear in the form but a substituted `1 − cos²`
 /// multiplies into every term. A cost wall for rule B alone; rule A's
 /// squares are cleared by the product at any size the budget holds.
-const EARLY_AB_TERMS: usize = 512;
+static EARLY_AB_TERMS_CAP: crate::capscale::Cap = crate::capscale::Cap::new("geom-core/sym::EARLY_AB_TERMS", (512) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn EARLY_AB_TERMS() -> usize { EARLY_AB_TERMS_CAP.get() as usize }
 
 /// The early-reduced form of `root` (`SymRules::early`), memoized in
 /// its own table beside the plain one: the same walk as
@@ -4847,7 +4857,7 @@ const EARLY_AB_TERMS: usize = 512;
 /// [`EARLY_STEPS`], the rest of the shipped algebra, and the decision
 /// read at each `Select`/`min`/`max`.
 fn early_form(sess: &mut Session, root: SymId) -> Arc<Form> {
-    let first = (sess.rules, rational::COEFF_BITS);
+    let first = (sess.rules, rational::COEFF_BITS());
     walk(sess, root, WalkKind::Early, 0, first)
 }
 
@@ -4965,8 +4975,8 @@ fn walk(
     // on every attempt.
     let first = attempt == 0;
     debug_assert!(
-        !first || (rules == sess.rules && bits == rational::COEFF_BITS),
-        "the first attempt is the session's rules at COEFF_BITS"
+        !first || (rules == sess.rules && bits == rational::COEFF_BITS()),
+        "the first attempt is the session's rules at COEFF_BITS()"
     );
     let kept = if first {
         sess.rules
@@ -5306,7 +5316,7 @@ fn ladder(sess: &mut Session, id: SymId, path: Path) -> Option<(Rung, u8)> {
     if plain.is_zero() {
         return Some((Rung::Plain, 0));
     }
-    let first = (sess.rules, rational::COEFF_BITS);
+    let first = (sess.rules, rational::COEFF_BITS());
     if let Some(rung) = rungs(sess, id, &plain, 0, first, path) {
         return Some((rung, 0));
     }
@@ -6228,7 +6238,7 @@ mod tests {
         let (_, first) = with_session(budget(), || decides_zero(two_spellings_past_the_ring()));
         assert_eq!(
             first.numeric, 1,
-            "at COEFF_BITS both spellings freeze into indeterminates of their own, the \
+            "at COEFF_BITS() both spellings freeze into indeterminates of their own, the \
              difference is not the zero form, and the decision falls to the numeric channel"
         );
         assert_eq!(first.symbolic, 0);
@@ -6366,7 +6376,7 @@ mod tests {
         // first. (A NARROWER ring is a different attempt and is kept —
         // `attempts` drops only equal ones.)
         let same = SymRetry {
-            bits: Some(rational::COEFF_BITS),
+            bits: Some(rational::COEFF_BITS()),
             without: [kept_atom().without[0], kept_atom().without[0]],
             ..SymRetry::none()
         };
@@ -6376,7 +6386,7 @@ mod tests {
             .collect();
         assert_eq!(offered, [1], "one distinct attempt, numbered 1");
         let narrower = SymRetry {
-            bits: Some(rational::COEFF_BITS - 1),
+            bits: Some(rational::COEFF_BITS() - 1),
             ..SymRetry::none()
         };
         assert_eq!(
@@ -6629,7 +6639,7 @@ mod tests {
     /// The ring bound is restored after a panic inside a retry attempt.
     #[test]
     fn the_coeff_bound_is_restored_after_a_panic_inside_it() {
-        assert_eq!(rational::coeff_bound(), rational::COEFF_BITS);
+        assert_eq!(rational::coeff_bound(), rational::COEFF_BITS());
         let r = std::panic::catch_unwind(|| {
             rational::with_coeff_bound(1024, || {
                 assert_eq!(rational::coeff_bound(), 1024);
@@ -6637,7 +6647,7 @@ mod tests {
             })
         });
         assert!(r.is_err());
-        assert_eq!(rational::coeff_bound(), rational::COEFF_BITS);
+        assert_eq!(rational::coeff_bound(), rational::COEFF_BITS());
     }
 
     /// **A retry never moves what the first attempt proved.** The
@@ -7600,7 +7610,7 @@ mod tests {
             let answers = with_session(budget(), || {
                 let id = build().node();
                 [SymRetry::kept_atom(), SymRetry::none()]
-                    .map(|retry| question::asked(id, question::BUDGET, retry))
+                    .map(|retry| question::asked(id, question::BUDGET(), retry))
             })
             .0;
             assert_eq!(answers, [true, true]);
@@ -8269,7 +8279,7 @@ mod tests {
             per_node_rules(sess.rules),
             sess.cx(true),
             &sess.atoms,
-            EARLY_STEPS,
+            EARLY_STEPS(),
         )
     }
 

@@ -911,7 +911,7 @@ fn a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt() {
             b.faces().map(|(f, _)| f).collect(),
             geom_core::Band::linear(tol()).expect("a band"),
             Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: 65_536,
             },
         );

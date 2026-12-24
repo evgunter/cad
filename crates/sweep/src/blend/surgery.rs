@@ -3989,7 +3989,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
         }
         let mut width = (self.rim_at - self.at_trim).abs();
         let mut distance = width;
-        for layer in 1..=MISSED_LAYERS {
+        for layer in 1..=MISSED_LAYERS() {
             let widened: Vec<_> = wedge.iter().map(|&(o, u)| (o - u * width, u)).collect();
             let Some(near) = Self::within(clipped, piece, &widened, band)
                 .into_iter()
@@ -3999,7 +3999,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
                 break;
             };
             let half = width / (T::one() + T::one());
-            if layer == MISSED_LAYERS {
+            if MISSED_LAYERS_CAP.see(layer) == MISSED_LAYERS() {
                 distance = distance.min(near);
             } else {
                 distance = distance.min(near.max(half));
@@ -4245,7 +4245,9 @@ impl<'a, T: Real> Clippable<'a, T> {
 /// How many layers about a wedge [`StripLevel::missed`] reads, each
 /// half the width of the last: the last is `2⁻⁷` of the strip's width,
 /// so a piece passing the wedge closer than that reads its level there.
-const MISSED_LAYERS: u32 = 8;
+static MISSED_LAYERS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("sweep/blend/surgery::MISSED_LAYERS", (8) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn MISSED_LAYERS() -> u32 { MISSED_LAYERS_CAP.get() as u32 }
 
 /// The lesser of `a`, where there is one, and `m`.
 fn least<T: Real>(a: Option<T>, m: T) -> Option<T> {

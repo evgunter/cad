@@ -151,7 +151,7 @@ fn read_at_its_horns<T: Scalar>(scalar: &str) {
     let band = geom_core::Band::linear(tol()).unwrap();
     let budgets = || Budgets {
         max_cell_pairs: 1 << 16,
-        ..Budgets::MIN_SEPARATION
+        ..Budgets::MIN_SEPARATION()
     };
     for (pose, body) in poses(&union::<T>()) {
         let what = format!("pipe ∪ bar, {pose}, at {scalar}");

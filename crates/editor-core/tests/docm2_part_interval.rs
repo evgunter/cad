@@ -199,8 +199,8 @@ fn a7_body() {
 fn the_part_select_document_evaluates_at_sym_interval() {
     let cd = corpus::part_select::document();
     let budget = SymBudget {
-        max_terms: DEFAULT_SYM_MAX_TERMS,
-        max_degree: DEFAULT_SYM_MAX_DEGREE,
+        max_terms: DEFAULT_SYM_MAX_TERMS(),
+        max_degree: DEFAULT_SYM_MAX_DEGREE(),
     };
     let (bad, _) = geom_core::sym::with_session(budget, || {
         let ev: Evaluation<geom_core::Sym<Interval>> = evaluate(

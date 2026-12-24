@@ -267,7 +267,7 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
                     faces,
                     band,
                     Budgets {
-                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                         max_cell_pairs: 1 << 16,
                     },
                 )

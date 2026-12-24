@@ -309,7 +309,7 @@ fn members_on_two_bodies_refuse_at_a_dual() {
             tol(),
             None,
             FaceWalk::Mapped,
-            Budget::KERNEL,
+            Budget::KERNEL(),
         )
         .expect("a brick's faces read at round 0")
     };

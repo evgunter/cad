@@ -123,8 +123,8 @@ fn instancing(part: &ProfileDoc, count: usize, tol: Tol) -> ProfileDoc {
 
 pub(crate) fn budget() -> SymBudget {
     SymBudget {
-        max_terms: DEFAULT_SYM_MAX_TERMS,
-        max_degree: DEFAULT_SYM_MAX_DEGREE,
+        max_terms: DEFAULT_SYM_MAX_TERMS(),
+        max_degree: DEFAULT_SYM_MAX_DEGREE(),
     }
 }
 

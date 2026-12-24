@@ -58,8 +58,8 @@ use geom_core::{Interval, Sym, SymBudget, SymRetry, SymRules, Tol, Vec3};
 
 /// The drive's own budget.
 const BUDGET: SymBudget = SymBudget {
-    max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
-    max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+    max_terms: 4096,
+    max_degree: 128,
 };
 
 fn declare(r: &mut Recorder, name: &'static str, half: f64) {

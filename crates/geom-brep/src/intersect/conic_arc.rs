@@ -609,7 +609,9 @@ impl<T: Decide> ConicBranch<T> {
 /// weight `√2` cover `2¹⁶·2·acosh √2 > 10⁵` of `t`. A weight still not
 /// read at or under `√2` past them is not a finite window's
 /// ([`ConicArcError::SpansUnsettled`]).
-const MAX_HALVINGS: u32 = 16;
+static MAX_HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/intersect/conic_arc::MAX_HALVINGS", (16) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn MAX_HALVINGS() -> u32 { MAX_HALVINGS_CAP.get() as u32 }
 
 /// **The least `k` whose `2^k` equal spans each weigh at most `√2`**, for
 /// a whole span of weight `weight`: `cosh(h/2) = √((cosh h + 1)/2)` per
@@ -631,7 +633,7 @@ fn halvings_to_settle<T: Decide>(mut weight: T) -> Result<u32, ConicArcError> {
     };
     let mut halvings = 0_u32;
     while !settled(weight) {
-        if halvings == MAX_HALVINGS {
+        if MAX_HALVINGS_CAP.see(halvings) == MAX_HALVINGS() {
             return Err(ConicArcError::SpansUnsettled);
         }
         weight = ((weight + T::one()) / T::from_f64(2.0)).sqrt();

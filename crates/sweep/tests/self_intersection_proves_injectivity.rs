@@ -269,7 +269,7 @@ fn injective_on<T: Scalar>(
         bound: ClearanceBound::StrictlyPositive,
         band: band(),
         budgets: Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: budget,
         },
     };
@@ -1163,7 +1163,7 @@ fn clearance_between_scopes_sharing_an_edge_is_violated_at_zero() {
             bound,
             band: band(),
             budgets: Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: BUDGET,
             },
         };
@@ -1202,7 +1202,7 @@ fn clearance_between_scopes_sharing_an_edge_is_violated_at_zero() {
         body: &body,
         faces: vec![f],
     };
-    let m = min_separation(&side(fa), &side(fb), true, band(), Budgets::MIN_SEPARATION).unwrap();
+    let m = min_separation(&side(fa), &side(fb), true, band(), Budgets::MIN_SEPARATION()).unwrap();
     assert_eq!((m.lo(), m.hi()), (0.0, Some(0.0)), "{}", m.render());
     let meets = m.meets().expect("the scopes meet");
     assert!(matches!(meets.shared, SharedCell::Edge(_)), "{meets:?}");
@@ -1421,7 +1421,7 @@ fn the_point_door_places_a_sheet_faces_interior_at_both_scalars() {
 /// (`work/embedwalk/the-verdict-door-probes-a-crossing-only-at-a-candidates-root-and-the-depth-floor.md`).
 fn crosses_at_both(what: &str, crosses: bool, float: &Body<f64>, interval: &Body<Interval>) {
     let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: 1024,
     };
     for (scalar, report) in [
@@ -1611,7 +1611,7 @@ fn embedding<T: Scalar + geom_core::Certifies>(body: &Body<T>) -> topo::clearanc
     embedding_within(
         body,
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: BUDGET,
         },
     )
@@ -1744,7 +1744,7 @@ fn embedding_of_finished<T: Scalar + geom_core::Certifies>(
         body.faces().map(|(k, _)| k).collect(),
         band(),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: BUDGET,
         },
     )
@@ -2390,7 +2390,7 @@ fn a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement() {
             ("moved off the dyadic grid", off_grid),
             ("mirrored", mirrored),
         ] {
-            let report = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+            let report = door(&body, DEFAULT_MAX_CELL_DEPTH(), BUDGET);
             assert!(
                 matches!(report.verdict, Embedding::Embedded),
                 "the hollow split at {phi}, {pose}, at {scalar}: embedded: {:?} {:?}",
@@ -2586,7 +2586,7 @@ fn a_sphere_faces_poses_are_built_once_per_ask() {
         bound: ClearanceBound::StrictlyPositive,
         band: band(),
         budgets: Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: BUDGET,
         },
     };
@@ -2661,7 +2661,7 @@ fn a_lens_of_two_spheres_holds_at_both_scalars_read_in_its_poses() {
             bound: ClearanceBound::StrictlyPositive,
             band: band(),
             budgets: Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: BUDGET,
             },
         };
@@ -6407,7 +6407,7 @@ fn embedding_of_split<T: Scalar + geom_core::Certifies>(
         body.faces().map(|(k, _)| k).collect(),
         band(),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: BUDGET,
         },
     )
@@ -7220,7 +7220,7 @@ fn pair_report<T: Scalar>(
         bound: ClearanceBound::StrictlyPositive,
         band: band(),
         budgets: Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: budget,
         },
     };
@@ -7407,7 +7407,7 @@ fn a_twisted_loft_holds_along_its_seams_at_both_scalars() {
                         && r.certified > 0
                         && deepest < 30,
                     "{what}: {a:?} against {b:?} holds, certified, nothing refused, well \
-                     under the depth budget {DEFAULT_MAX_CELL_DEPTH}: {:?} {r:?} deepest {deepest}",
+                     under the depth budget : {:?} {r:?} deepest {deepest}",
                     report.verdict
                 );
                 (r, deepest)
@@ -7544,7 +7544,7 @@ fn wall_against_wall<T: Scalar>(
         bound,
         band: band(),
         budgets: Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: BUDGET,
         },
     };
@@ -7670,7 +7670,7 @@ fn wall_against_wall_unwitnessed<T: Scalar>(
         bound,
         band: band(),
         budgets: Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: budget,
         },
     };
@@ -7796,7 +7796,7 @@ fn the_walk_reads_its_charts_and_edges_through_their_memos() {
         bound: ClearanceBound::StrictlyPositive,
         band: band(),
         budgets: Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: 64,
         },
     };
@@ -7910,7 +7910,7 @@ fn door_on<T: Scalar + geom_core::Certifies>(
         faces,
         band(),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
             max_cell_pairs: BUDGET,
         },
     );
@@ -8140,7 +8140,7 @@ fn a_four_arc_barrel_holds_at_both_scalars_in_every_pose() {
                 }
                 asked += 1;
                 let budgets = Budgets {
-                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                     max_cell_pairs: BUDGET,
                 };
                 let verdict = embedded(&of, vec![a, b], band(), budgets).verdict;
@@ -8365,7 +8365,7 @@ fn a_support_face_c1_through_a_vertex_at_interval() {
                 vec![a, b],
                 band(),
                 Budgets {
-                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                     max_cell_pairs: BUDGET,
                 },
             )
@@ -8659,12 +8659,12 @@ fn a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex() {
                 };
                 let float = built(
                     wedge::<f64>(place, *legs, turn)
-                        .map(|b| door(&b, DEFAULT_MAX_CELL_DEPTH, BUDGET)),
+                        .map(|b| door(&b, DEFAULT_MAX_CELL_DEPTH(), BUDGET)),
                     "f64",
                 );
                 let twin = built(
                     wedge::<Interval>(place, *legs, turn)
-                        .map(|b| door(&b, DEFAULT_MAX_CELL_DEPTH, BUDGET)),
+                        .map(|b| door(&b, DEFAULT_MAX_CELL_DEPTH(), BUDGET)),
                     "Interval",
                 );
                 println!(
@@ -8748,9 +8748,9 @@ fn a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_bo
                         if above { "the sliver's" } else { "the other" }
                     );
                     let float = try_split_cone::<f64>(cut, pose)
-                        .map(|b| door(&b, DEFAULT_MAX_CELL_DEPTH, BUDGET));
+                        .map(|b| door(&b, DEFAULT_MAX_CELL_DEPTH(), BUDGET));
                     let twin = try_split_cone::<Interval>(cut, pose)
-                        .map(|b| door(&b, DEFAULT_MAX_CELL_DEPTH, BUDGET));
+                        .map(|b| door(&b, DEFAULT_MAX_CELL_DEPTH(), BUDGET));
                     println!(
                         "[apex planes] {what}: f64 {:?} | Interval {:?}",
                         float.as_ref().map(|t| (&t.verdict, t.receipt)),
@@ -8792,7 +8792,7 @@ fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
         for pose in SLIVER_POSES {
             let what = format!("the cone {grid} cut a thousandth past a graze, {pose:?}");
             let float = split_cone::<f64>(cut, pose);
-            let verdict = door(&float, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
+            let verdict = door(&float, DEFAULT_MAX_CELL_DEPTH(), BUDGET).verdict;
             println!("[apex planes] {what}: {verdict:?}");
             if verdict != Embedding::Embedded {
                 failed.push(format!("{what}: {verdict:?}"));
@@ -8837,7 +8837,7 @@ fn a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandt
             for pose in SLIVER_POSES {
                 let what = format!("the cone {grid} cut {delta:e} past a graze, {pose:?}");
                 let float = split_cone::<f64>(cut, pose);
-                let report = door(&float, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+                let report = door(&float, DEFAULT_MAX_CELL_DEPTH(), BUDGET);
                 println!(
                     "[apex planes] {what}: {:?} {:?}",
                     report.verdict, report.receipt
@@ -8978,7 +8978,7 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
                     posed.faces().map(|(k, _)| k).collect(),
                     band(),
                     Budgets {
-                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                         max_cell_pairs: BUDGET,
                     },
                 );
@@ -9065,7 +9065,7 @@ fn two_slivers_cut_through_a_cones_apex_through_one_another_cross() {
     let rigid = geom_core::test_support::rigid(&turn, tol());
     let copy = topo::transform_rigid(&folded, &rigid).expect("the copy is turned");
     topo::graft_disjoint(&mut folded, &copy).expect("the copy grafts");
-    let report = door(&folded, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+    let report = door(&folded, DEFAULT_MAX_CELL_DEPTH(), BUDGET);
     println!("[apex planes] two slivers through one another: {report:?}");
     assert!(
         matches!(report.verdict, Embedding::Crosses(_)),
@@ -9175,7 +9175,7 @@ fn a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_t
             faces,
             band(),
             Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: BUDGET,
             },
         );
@@ -9250,7 +9250,7 @@ fn a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_t
 fn the_plate_built_far_off_the_origin_is_told_a_finding_at_interval() {
     use topo::clearance::Embedding;
     let body = void_touching_plate_at::<Interval>([100.0; 3], false, 0).into_body();
-    let report = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+    let report = door(&body, DEFAULT_MAX_CELL_DEPTH(), BUDGET);
     assert_ne!(
         report.verdict,
         Embedding::Embedded,
@@ -9295,7 +9295,7 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
             "{a:?} and {b:?} touch"
         );
 
-        let no_level = door(&plate, DEFAULT_MAX_CELL_DEPTH, 5);
+        let no_level = door(&plate, DEFAULT_MAX_CELL_DEPTH(), 5);
         let Embedding::Refused(EngineRefusal::Budget {
             stop: CellBudget::Pairs { max_cell_pairs: 5 },
             a,
@@ -9323,7 +9323,7 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
             );
         }
 
-        let admission = door(&plate, DEFAULT_MAX_CELL_DEPTH, 200);
+        let admission = door(&plate, DEFAULT_MAX_CELL_DEPTH(), 200);
         let Embedding::Refused(EngineRefusal::Budget {
             stop: CellBudget::Pairs {
                 max_cell_pairs: 200,
@@ -9392,7 +9392,7 @@ fn a_metric_bound_reads_a_violation_past_a_refusal() {
             bound,
             band: band(),
             budgets: Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                 max_cell_pairs: BUDGET,
             },
         };
@@ -9442,7 +9442,7 @@ fn two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask() {
     let first: BTreeSet<FaceKey> = body.faces().map(|(k, _)| k).collect();
     topo::instance::graft_disjoint(&mut body, &tiny(0.5 + s + 3.0 * e, 0.5 + 0.3 * s))
         .expect("the bricks are disjoint");
-    let report = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+    let report = door(&body, DEFAULT_MAX_CELL_DEPTH(), BUDGET);
     let Embedding::Refused(EngineRefusal::BandGap {
         predicate,
         a,
@@ -9519,7 +9519,7 @@ fn notched_rod<T: Scalar>() -> topo::AtRestBody<T> {
 /// The verdict door's answer over every face of `body`.
 fn embedding_of<T: Scalar + geom_core::Certifies>(body: &Body<T>) -> topo::clearance::Embedding {
     let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: BUDGET,
     };
     topo::clearance::embedded(
@@ -10780,11 +10780,11 @@ fn a_deep_keels_joint_is_embedded_in_every_pose() {
         for (scalar, verdict) in [
             (
                 "f64",
-                door(&deep_keel::<f64>(&m), DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict,
+                door(&deep_keel::<f64>(&m), DEFAULT_MAX_CELL_DEPTH(), BUDGET).verdict,
             ),
             (
                 "Interval",
-                door(&deep_keel::<Interval>(&m), DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict,
+                door(&deep_keel::<Interval>(&m), DEFAULT_MAX_CELL_DEPTH(), BUDGET).verdict,
             ),
         ] {
             assert!(
@@ -10819,11 +10819,11 @@ fn a_roof_folded_across_a_blocks_corner_crosses_it() {
     for (scalar, verdict) in [
         (
             "f64",
-            door(&folded::<f64>(), DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict,
+            door(&folded::<f64>(), DEFAULT_MAX_CELL_DEPTH(), BUDGET).verdict,
         ),
         (
             "Interval",
-            door(&folded::<Interval>(), DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict,
+            door(&folded::<Interval>(), DEFAULT_MAX_CELL_DEPTH(), BUDGET).verdict,
         ),
     ] {
         assert!(
@@ -10841,7 +10841,7 @@ fn embedded_verdict<T: Scalar + geom_core::Certifies>(
     body: &Body<T>,
 ) -> topo::clearance::Embedding {
     let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
         max_cell_pairs: BUDGET,
     };
     topo::clearance::embedded(
@@ -11321,7 +11321,7 @@ fn a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_of_one_stateme
 fn a_split_cone_holds_through_its_wall_and_out_through_its_cap() {
     use topo::clearance::Embedding;
     fn verdict<T: Scalar + geom_core::Certifies>(what: String, body: &Body<T>) -> (String, String) {
-        let report = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+        let report = door(body, DEFAULT_MAX_CELL_DEPTH(), BUDGET);
         println!(
             "[split cone] {what}: {:?} {:?}",
             report.verdict, report.receipt
@@ -11539,7 +11539,7 @@ fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
     }
     fn holds<T: Scalar + geom_core::Certifies>(what: &str, body: &Body<T>) {
         assert!(cone_faces(body) >= 1, "{what}: the cut leaves a cone face");
-        let report = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+        let report = door(body, DEFAULT_MAX_CELL_DEPTH(), BUDGET);
         assert!(
             matches!(report.verdict, Embedding::Embedded),
             "{what}: embedded: {:?} {:?}",
@@ -11821,7 +11821,7 @@ fn a_ball_at_the_base_cuts_rim_corner_is_never_read_embedded() {
                         "f64",
                         door(
                             &with_ball::<f64>(cut, sign, rho),
-                            DEFAULT_MAX_CELL_DEPTH,
+                            DEFAULT_MAX_CELL_DEPTH(),
                             BUDGET,
                         )
                         .verdict,
@@ -11830,7 +11830,7 @@ fn a_ball_at_the_base_cuts_rim_corner_is_never_read_embedded() {
                         "Interval",
                         door(
                             &with_ball::<Interval>(cut, sign, rho),
-                            DEFAULT_MAX_CELL_DEPTH,
+                            DEFAULT_MAX_CELL_DEPTH(),
                             BUDGET,
                         )
                         .verdict,
@@ -11889,11 +11889,11 @@ fn a_ball_through_a_split_cylinders_wall_and_cut_cap_at_its_section_crosses() {
     for (scalar, verdict) in [
         (
             "f64",
-            door(&with_ball::<f64>(), DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict,
+            door(&with_ball::<f64>(), DEFAULT_MAX_CELL_DEPTH(), BUDGET).verdict,
         ),
         (
             "Interval",
-            door(&with_ball::<Interval>(), DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict,
+            door(&with_ball::<Interval>(), DEFAULT_MAX_CELL_DEPTH(), BUDGET).verdict,
         ),
     ] {
         assert!(
@@ -12454,7 +12454,7 @@ fn a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded() {
                 "f64",
                 door(
                     &with_ball_at(split_cone::<f64>(cut, SplitPose::AsBuilt), at, rho),
-                    DEFAULT_MAX_CELL_DEPTH,
+                    DEFAULT_MAX_CELL_DEPTH(),
                     BUDGET,
                 )
                 .verdict,
@@ -12462,7 +12462,7 @@ fn a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded() {
             twin(cut, SplitPose::AsBuilt, fine).map(|cone| {
                 (
                     "Interval",
-                    door(&with_ball_at(cone, at, rho), DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict,
+                    door(&with_ball_at(cone, at, rho), DEFAULT_MAX_CELL_DEPTH(), BUDGET).verdict,
                 )
             }),
         ];
@@ -12565,7 +12565,7 @@ fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose() {
     }
     fn holds<T: Scalar + geom_core::Certifies>(what: &str, b: &topo::AtRestBody<T>) {
         for (pose, body) in poses(b) {
-            let report = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+            let report = door(&body, DEFAULT_MAX_CELL_DEPTH(), BUDGET);
             assert!(
                 matches!(report.verdict, Embedding::Embedded),
                 "{what}, {pose}: embedded: {:?} {:?}",

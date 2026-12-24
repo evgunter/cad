@@ -346,7 +346,7 @@ fn a_convex_pair_brackets_the_built_gap_at_every_budget() {
             band(),
             Budgets {
                 max_cell_pairs: pairs,
-                ..Budgets::MIN_SEPARATION
+                ..Budgets::MIN_SEPARATION()
             },
         )
         .expect("admitted");
@@ -407,7 +407,7 @@ fn a_body_against_itself_meets_itself_at_zero_clearance() {
         faces: faces.clone(),
     };
     let m =
-        min_separation(&sel(), &sel(), true, band(), Budgets::MIN_SEPARATION).expect("admitted");
+        min_separation(&sel(), &sel(), true, band(), Budgets::MIN_SEPARATION()).expect("admitted");
     eprintln!(
         "dumbbell self-clearance: {}",
         m.serialize().replace('\n', " | ")

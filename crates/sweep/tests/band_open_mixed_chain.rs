@@ -730,7 +730,7 @@ where
                 body.faces().map(|(f, _)| f).collect(),
                 geom_core::Band::linear(tol()).expect("a band"),
                 Budgets {
-                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH(),
                     max_cell_pairs: 65_536,
                 },
             );

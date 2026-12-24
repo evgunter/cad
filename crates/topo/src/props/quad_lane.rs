@@ -3003,7 +3003,7 @@ mod tests {
                     &hook,
                     tol,
                     crate::props::FaceRead::Window(RoundWindow::schedule(
-                        geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                        geom_brep::props::quad::KERNEL_QUESTION_WORK(),
                     )),
                     &refs,
                     Some(crate::test_support::pinned_len(tol)),
@@ -3781,7 +3781,7 @@ mod tests {
                 Band::linear(tol).unwrap(),
                 tol,
                 geom_brep::props::quad::RoundWindow::schedule(
-                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK(),
                 ),
                 None,
                 None,

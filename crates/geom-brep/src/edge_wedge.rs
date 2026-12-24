@@ -1012,7 +1012,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 .map(|&(_, station, faces)| sine_reading(&station, faces, reach))
                 .reduce(SineReading::least)
         };
-        let mut budget = SPAN_STATIONS;
+        let mut budget = SPAN_STATIONS();
         for span in &self.spans() {
             let reads = span.read.map(|i| i.and_then(at));
             let Some(sample) = span.read.iter().flatten().next().copied() else {
@@ -1090,7 +1090,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             Climb::Undecided(cause) => cause,
             Climb::Passed => unread(),
         };
-        if depth >= SPAN_HALVINGS || *budget == 0 {
+        if SPAN_HALVINGS_CAP.see(depth) >= SPAN_HALVINGS() || *budget == 0 {
             return Err(WedgeEscalation::at(WedgeRung::Span, cause));
         }
         *budget -= 1;
@@ -1131,10 +1131,14 @@ impl<T: Decide> WedgeWalk<'_, T> {
 }
 
 /// How many times [`WedgeWalk::covers`] halves one span it does not carry.
-const SPAN_HALVINGS: u8 = 6;
+static SPAN_HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/edge_wedge::SPAN_HALVINGS", (6) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn SPAN_HALVINGS() -> u8 { SPAN_HALVINGS_CAP.get() as u8 }
 
 /// How many middle stations [`WedgeWalk::covers`] reads over one walk.
-const SPAN_STATIONS: usize = 64;
+static SPAN_STATIONS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/edge_wedge::SPAN_STATIONS", (64) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn SPAN_STATIONS() -> usize { SPAN_STATIONS_CAP.get() as usize }
 
 /// **A station's first-order reading for the turn bound**
 /// ([`WedgeWalk::covers`]): the sine `x = (n₊ × n₋)·τ̂` in the faces' chart

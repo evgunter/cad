@@ -144,10 +144,14 @@ pub(crate) const IMAGE_MISS: f64 = 1.0 / 16.0;
 
 /// The most rounds of knot insertion (D9). Each halves the spans that
 /// miss, so the last round's are `2⁻²⁴` of the chain's.
-pub(crate) const IMAGE_ROUNDS: usize = 24;
+pub(crate) static IMAGE_ROUNDS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/carrier_image::IMAGE_ROUNDS", (24) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn IMAGE_ROUNDS() -> usize { IMAGE_ROUNDS_CAP.get() as usize }
 
 /// The most knots an image holds past its chain's (D9).
-pub(crate) const IMAGE_KNOTS: usize = 4096;
+pub(crate) static IMAGE_KNOTS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/carrier_image::IMAGE_KNOTS", (4096) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+pub(crate) fn IMAGE_KNOTS() -> usize { IMAGE_KNOTS_CAP.get() as usize }
 
 /// The unit fraction of the carrier's own extent the foot path is
 /// entered at (D9), its middle ([`entry_fraction`]): of a spline's knot
@@ -163,11 +167,15 @@ const ENTRY: f64 = 0.5;
 /// the band, which is what keeps the path on its own sheet where a
 /// whole step would land on another, or where the projection does not
 /// settle.
-const FOLLOW_HALVINGS: u32 = 16;
+static FOLLOW_HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/carrier_image::FOLLOW_HALVINGS", (16) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn FOLLOW_HALVINGS() -> u32 { FOLLOW_HALVINGS_CAP.get() as u32 }
 
 /// How many halvings place a path's crossing of a wall's knot line
 /// ([`crossing`]): to `f64`'s resolution of the unit interval (D9).
-const CROSSING_HALVINGS: u32 = 60;
+static CROSSING_HALVINGS_CAP: geom_core::capscale::Cap = geom_core::capscale::Cap::new("geom-brep/carrier_image::CROSSING_HALVINGS", (60) as u64);
+#[allow(non_snake_case, clippy::cast_possible_truncation, missing_docs)]
+fn CROSSING_HALVINGS() -> u32 { CROSSING_HALVINGS_CAP.get() as u32 }
 
 /// How near a chain's knot, on the unit interval, a break of the path
 /// is that knot's ([`crossing`]).
@@ -886,7 +894,7 @@ where
         let mut missed: Option<f64> = None;
         let stalled =
             |missed: Option<f64>| missed.map_or(ImageRefusal::Fit, |worst| at_cap(worst, band));
-        for round in 0..=IMAGE_ROUNDS {
+        for round in IMAGE_ROUNDS_CAP.along(0..=IMAGE_ROUNDS()) {
             let knots = KnotVector::clamped(chain.clone(), degree).map_err(|_| stalled(missed))?;
             // The chain on the carrier's own span, before any foot is read
             // at its parameters: knots that collide there are the span's
@@ -1072,7 +1080,7 @@ fn settled_on_seams<T: Decide + Bounds>(wall: &Wall<'_, T>, feet: &mut [Foot], w
 /// knot, the rounds are spent ([`IMAGE_ROUNDS`]), or the knots the round
 /// asks for would pass [`IMAGE_KNOTS`] with the `held` already added.
 pub(crate) fn capped(asked: usize, round: usize, held: usize) -> bool {
-    asked == 0 || round == IMAGE_ROUNDS || held + asked > IMAGE_KNOTS
+    asked == 0 || IMAGE_ROUNDS_CAP.see(round) == IMAGE_ROUNDS() || IMAGE_KNOTS_CAP.see(held + asked) > IMAGE_KNOTS()
 }
 
 /// **The image's refusal at the cap**, whatever the miss reads: a chain
@@ -1177,14 +1185,14 @@ where
     }
     let start = along(&a, axis) > k;
     let (mut near, mut far) = (a, b);
-    for _ in 0..CROSSING_HALVINGS {
+    for _ in CROSSING_HALVINGS_CAP.along(0..CROSSING_HALVINGS()) {
         let at = 0.5 * (near.at + far.at);
         if !(near.at < at && at < far.at) {
             break;
         }
         // question-mark: not-a-search — the halving follows the path between two feet it already
         //   holds; a foot reached is the next halving's premise.
-        let foot = follow(read, wall, near, at, band, FOLLOW_HALVINGS).ok()?;
+        let foot = follow(read, wall, near, at, band, FOLLOW_HALVINGS()).ok()?;
         if (along(&foot, axis) > k) == start {
             near = foot;
         } else {
@@ -1225,14 +1233,14 @@ where
         (a, b)
     };
     let pressed = on.at;
-    for _ in 0..CROSSING_HALVINGS {
+    for _ in CROSSING_HALVINGS_CAP.along(0..CROSSING_HALVINGS()) {
         let at = 0.5 * (off.at + on.at);
         if !((off.at < at && at < on.at) || (on.at < at && at < off.at)) {
             break;
         }
         // question-mark: not-a-search — the halving follows the path between two feet it already
         //   holds; a foot reached is the next halving's premise.
-        let foot = follow(read, wall, off, at, band, FOLLOW_HALVINGS).ok()?;
+        let foot = follow(read, wall, off, at, band, FOLLOW_HALVINGS()).ok()?;
         if along(&foot, axis) == side {
             on = foot;
         } else {
@@ -1364,7 +1372,7 @@ fn miss<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let foot = follow(read, wall, near, at, band, FOLLOW_HALVINGS)
+    let foot = follow(read, wall, near, at, band, FOLLOW_HALVINGS())
         .map_err(|stop| stopped(read, wall, band, &stop, node))?;
     let here = wall.point(p);
     let d = mid((here - wall.point(foot.uv)).norm());
@@ -1628,7 +1636,7 @@ where
         } else {
             ((start.at + stride).min(0.0), 0)
         };
-        start = follow(read, wall, start, next, band, FOLLOW_HALVINGS)
+        start = follow(read, wall, start, next, band, FOLLOW_HALVINGS())
             .map_err(|stop| stopped(read, wall, band, &stop, node(short)))?;
     }
     let mut feet = vec![start; nodes.len()];
@@ -1641,7 +1649,7 @@ where
         let mut last = Some(start);
         for i in order {
             if let Some(from) = last {
-                match follow(read, wall, from, nodes[i], band, FOLLOW_HALVINGS) {
+                match follow(read, wall, from, nodes[i], band, FOLLOW_HALVINGS()) {
                     Ok(foot) => {
                         feet[i] = foot;
                         last = Some(foot);
