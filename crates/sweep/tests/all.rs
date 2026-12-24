@@ -334,6 +334,8 @@ mod a_turned_prism_with_a_flat_bulge_keeps_its_volume;
 mod a_turned_spindle_body_stays_finished;
 #[path = "a_validated_arcs_turn_is_its_sweeps_sign.rs"]
 mod a_validated_arcs_turn_is_its_sweeps_sign;
+#[path = "a_vertex_beside_a_lofted_wall_joins.rs"]
+mod a_vertex_beside_a_lofted_wall_joins;
 #[path = "a_vertex_on_a_grazing_plane.rs"]
 mod a_vertex_on_a_grazing_plane;
 #[path = "a_vertex_piercing_a_lens_wall.rs"]

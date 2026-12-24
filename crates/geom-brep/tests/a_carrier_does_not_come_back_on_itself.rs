@@ -5,14 +5,14 @@
 //!
 //! The kinds here state no tube, a plane and a flat spline wall holding
 //! the edge between them as an `OnPair`, crossing square or lying in one
-//! plane; a chart image stated as a general curve; and a spline wall's
-//! row, one wall's or two walls' shared. The closed carriers run a
+//! plane; and a chart image stated as a general curve or as a line of the
+//! wall's chart. The closed carriers run a
 //! circle, exactly, on a rational quartic.
 //!
 //! Red under:
 //!
-//! - the reading left out for a pair, for a stated general image, for a
-//!   chart line, or for a shared row;
+//! - the reading left out for a pair, for a stated general image, or
+//!   for a chart line;
 //! - a carrier refused for falling back at all (`0.9 ε`);
 //! - a carrier's ends read as any two stretches (an honest full turn);
 //! - a run past the carrier's start not read (`2 ε` past, and a second
@@ -29,7 +29,7 @@ use geom_brep::pcurve_cache::Pcurve;
 use geom_brep::ssi::OneArcRefusal;
 use geom_brep::{
     CertifyError, CurveSelector, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec, NurbsLane,
-    PlaneNurbsRefusal, ReachBounds, SharedRow, Structural, SurfaceMiss, SurfacePair,
+    PlaneNurbsRefusal, ReachBounds, SurfaceMiss, SurfacePair,
 };
 use geom_core::spline::KnotVector;
 use geom_core::test_support::fixture_lever;
@@ -189,92 +189,62 @@ fn a_loop_on_two_charts_runs_one_turn() {
     }
 }
 
-/// A row's image is held to the carrier parameter by parameter at one
-/// rate, which leaves a carrier room to fall back by 2 ε between two of
-/// them: along a chart line, and along two walls' shared row.
+/// A chart line's image is held to the carrier parameter by parameter at
+/// one rate, which leaves a carrier room to fall back by 2 ε between two of
+/// them. A row that two walls share leaves none here: its certificate
+/// refuses a knot span that the row runs less than the band over
+/// (`ContactRead::RowRegular`).
 #[test]
 fn an_edge_on_a_row_does_not_fall_back_within_its_images_band() {
     let p = |x, y, z| Point3::new(x, y, z);
     let turn = 0.1 * eps();
-    // Both walls' rows run `y` on the carrier's own knots, which a row's
-    // certificate asks of a spline carrier.
+    // The wall `x = 1`, its row along `y` on the carrier's own knots, which
+    // a chart line's certificate asks of a spline carrier.
     let stations = [0.0, 0.5 - turn, 0.5 + turn, 1.0];
     let ends = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let run =
         || KnotVector::clamped(vec![0.0, 0.0, stations[1], stations[2], 1.0, 1.0], 1).unwrap();
-    let patch = |ku, kv, control| {
-        Surface::Nurbs(Arc::new(
-            NurbsSurface::new(ku, kv, control, vec![1.0; 8]).unwrap(),
-        ))
-    };
-    let mut arena: SlotMap<SurfaceKey, Surface<f64>> = SlotMap::with_key();
-    let across = [0.0, 1.0].iter();
-    let flat = across.flat_map(|&x| stations.map(|y| p(x, y, 0.0)));
-    let floor = arena.insert(patch(ends(), run(), flat.collect()));
     let rising = stations
         .iter()
         .flat_map(|&y| [p(1.0, y, 0.0), p(1.0, y, 1.0)]);
-    let upright = arena.insert(patch(run(), ends(), rising.collect()));
-    let image = |line| Pcurve::IsoLine {
-        line,
+    let upright = NurbsSurface::new(run(), ends(), rising.collect(), vec![1.0; 8]).unwrap();
+    let mut arena: SlotMap<SurfaceKey, Surface<f64>> = SlotMap::with_key();
+    let wall = arena.insert(Surface::Nurbs(Arc::new(upright)));
+    let row = Pcurve::IsoLine {
+        line: geom_brep::ChartLine::row(0.0),
         at0: 0.0,
         rate: 1.0,
     };
-    let (column, row) = (
-        image(geom_brep::ChartLine::column(1.0)),
-        image(geom_brep::ChartLine::row(0.0)),
-    );
-    let pair = SurfacePair::new(floor, upright);
-    let shared = SharedRow::new(pair, (floor, column), (upright, row.clone())).unwrap();
-    for (kind, description) in [
-        (
-            "a chart line",
-            EdgeDescriptionSpec::chart_image(upright, row),
-        ),
-        (
-            "a shared row",
-            EdgeDescriptionSpec::Intersection {
-                pair,
-                selector: CurveSelector::Structural(Structural::SharedRow(shared)),
-            },
-        ),
-    ] {
-        for back in [0.0, 0.8, 1.6] {
-            // Along `x = 1`, ahead of its rate and then behind it by half
-            // the fall, within a tenth of ε of parameter.
-            let half = 0.5 * back * eps();
-            let net = NurbsCurve3::new(
-                run(),
-                vec![
-                    p(1.0, 0.0, 0.0),
-                    p(1.0 - 0.2 * eps(), 0.5 + half, 0.0),
-                    p(1.0 + 0.2 * eps(), 0.5 - half, 0.0),
-                    p(1.0, 1.0, 0.0),
-                ],
-                vec![1.0; 4],
-            )
-            .unwrap();
-            let spec = EdgeCurveSpec {
-                description: description.clone(),
+    for back in [0.0, 0.8, 1.6] {
+        // Ahead of its rate and then behind it by half the fall, within a
+        // tenth of ε of parameter.
+        let half = 0.5 * back * eps();
+        let control = vec![
+            p(1.0, 0.0, 0.0),
+            p(1.0 - 0.2 * eps(), 0.5 + half, 0.0),
+            p(1.0 + 0.2 * eps(), 0.5 - half, 0.0),
+            p(1.0, 1.0, 0.0),
+        ];
+        let net = NurbsCurve3::new(run(), control, vec![1.0; 4]).unwrap();
+        let got = EdgeCurve::certify(
+            EdgeCurveSpec {
+                description: EdgeDescriptionSpec::chart_image(wall, row.clone()),
                 carrier: Curve3::Nurbs(Arc::new(net)),
                 param_start: 0.0,
                 param_end: 1.0,
-            };
-            let got = EdgeCurve::certify(
-                spec,
-                p(1.0, 0.0, 0.0),
-                p(1.0, 1.0, 0.0),
-                |k| arena.get(k).cloned().ok_or(SurfaceMiss::Stale),
-                ReachBounds::exact(fixture_lever(1.0)),
-                band(),
-                NurbsLane::certified(),
-            )
-            .map(drop);
-            if back < 1.0 {
-                assert!(got.is_ok(), "{kind}, falling back {back} ε: {got:?}");
-            } else {
-                assert!(comes_back(&got), "{kind}, falling back {back} ε: {got:?}");
-            }
+            },
+            p(1.0, 0.0, 0.0),
+            p(1.0, 1.0, 0.0),
+            |k| arena.get(k).cloned().ok_or(SurfaceMiss::Stale),
+            ReachBounds::exact(fixture_lever(1.0)),
+            band(),
+            NurbsLane::certified(),
+        )
+        .map(drop);
+        if back < 1.0 {
+            assert!(got.is_ok(), "falling back {back} ε: {got:?}");
+        } else {
+            assert!(comes_back(&got), "falling back {back} ε: {got:?}");
         }
     }
 }

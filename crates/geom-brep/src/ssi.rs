@@ -613,8 +613,11 @@ pub enum SsiError {
     /// spanning the carrier and nothing else, and the narrowest such rung
     /// is the narrowest probed. Its `cause` says what that rung found.
     TubeNotOneArc {
-        /// How many rungs were graphs over their chain but not proved
-        /// one arc; none where the carrier alone refuses.
+        /// How many rungs were read whole, as graphs over their chain, and
+        /// not proved one arc: a measure of the work, not of the ladder. A
+        /// rung passed by, for a window over a stretch one of them refused,
+        /// is not counted. None where the
+        /// carrier alone refuses, before any rung.
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -1181,10 +1184,10 @@ impl core::fmt::Display for SsiError {
             Self::TubeNotOneArc { rungs: 0, cause } => {
                 write!(f, "ssi: no uniqueness tube was tried, since {cause}")
             }
-            Self::TubeNotOneArc { rungs, cause } => write!(
+            Self::TubeNotOneArc { cause, .. } => write!(
                 f,
-                "ssi: at {rungs} rungs the uniqueness tube was a graph but not proved one arc; \
-                 at the narrowest, {cause}"
+                "ssi: the uniqueness tube was a graph but at no rung proved one arc; at the \
+                 narrowest, {cause}"
             ),
             Self::FootPointInconclusive { t, last_distance } => write!(
                 f,
