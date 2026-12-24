@@ -137,7 +137,7 @@ pub fn face_lean<T: geom_brep::ScalarLanes>(
     // The readings below take the normal the face's sense is told
     // against, which on a cone points off its axis on either nappe, so the
     // pull is turned where the material is on that normal's side.
-    let with = if view.sense().same_sense() || mutant() == 1 {
+    let with = if view.sense().same_sense() {
         pull.get()
     } else {
         -pull.get()
@@ -153,12 +153,6 @@ pub fn face_lean<T: geom_brep::ScalarLanes>(
             above: above.max(below),
         }
     };
-    if mutant() == 2 {
-        return Ok(FaceLean {
-            with: one_way(-with)?,
-            against: one_way(with)?,
-        });
-    }
     Ok(FaceLean {
         with: one_way(with),
         against: one_way(-with),
@@ -1069,15 +1063,4 @@ mod tests {
             }
         }
     }
-}
-
-/// REVIEW PROBE: the mutant the run asks for (0 is the code as written).
-pub(crate) fn mutant() -> u32 {
-    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *M.get_or_init(|| {
-        std::env::var("LEAN_MUTANT")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(0)
-    })
 }

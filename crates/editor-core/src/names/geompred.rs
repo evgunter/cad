@@ -145,8 +145,6 @@ impl Lean {
         match self {
             Self::With => [true, false],
             Self::Against => [false, true],
-            Self::Parallel if mutant() == 30 => [true, true],
-            Self::Both if mutant() == 30 => [false, false],
             Self::Parallel => [false, false],
             Self::Both => [true, true],
         }
@@ -823,7 +821,6 @@ pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
                     // The pull is read into the candidate's own frame.
                     let pull = match framed.relative(on) {
                         Ok(None) => *pull,
-                        Ok(Some(_)) if mutant() == 28 => *pull,
                         Ok(Some(map)) => map.turn(*pull),
                         Err(error) => {
                             return Err(SelectRefusal::Frame {
@@ -1014,15 +1011,4 @@ mod census {
             panic!("{report}");
         }
     }
-}
-
-/// REVIEW PROBE: the mutant the run asks for (0 is the code as written).
-fn mutant() -> u32 {
-    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *M.get_or_init(|| {
-        std::env::var("LEAN_MUTANT")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(0)
-    })
 }
