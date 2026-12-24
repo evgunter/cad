@@ -256,14 +256,14 @@ fn walls_of_one_curvature_are_read_at_no_depth() {
 }
 
 /// **A relative curvature is read by its sign, and no length is asked of
-/// it**: at half a tolerance per metre and at a hundredth of one, where the
-/// faces' depth past each other is nothing, whatever speed each wall's chart
-/// crosses the edge at. The walls of curvature 10 are read so a tenth of a
+/// it**: at nine tenths and at a tenth of `4·K·ε` per metre, under which
+/// each face's sagitta off `ψ` over a metre is in the band, whatever speed
+/// each wall's chart crosses the edge at. The walls of curvature 10 are read so a tenth of a
 /// metre out too, where their slope takes the relative curvature to under a
 /// half of what it is at the edge. Red if the bend is held against a band.
 #[test]
 fn a_relative_curvature_is_read_by_its_sign_however_small() {
-    let zero = band().zero();
+    let sagitta = 4.0 * band().escalate();
     for pose in poses() {
         let of = |a: &Height, b: &Height, [p, q]: [f64; 2], depth: f64| {
             let (sa, sb) = (
@@ -277,17 +277,17 @@ fn a_relative_curvature_is_read_by_its_sign_however_small() {
             let side = |p| Beside { p, side: Side::XLo };
             parted(side(&pa), side(&pb), band())
         };
-        for share in [0.5, 0.01] {
+        for share in [0.9, 0.1] {
             for speeds in [[1.0, 1.0], [0.5, 0.5], [2.0, 2.0], [0.5, 2.0]] {
-                let b = bent(1.0 + share * zero);
+                let b = bent(1.0 + share * sagitta);
                 assert_eq!(
                     of(&bent(1.0), &b, speeds, 1e-6),
                     EndRead::Parted,
-                    "{share} ε, at speeds {speeds:?}"
+                    "{share} of the band, at speeds {speeds:?}"
                 );
             }
         }
-        let (a, b) = (bent(10.0), bent(10.0 + zero));
+        let (a, b) = (bent(10.0), bent(10.0 + 0.9 * sagitta));
         for depth in [0.1, 1e-3] {
             assert_eq!(of(&a, &b, [1.0; 2], depth), EndRead::Parted, "{depth} out");
         }
