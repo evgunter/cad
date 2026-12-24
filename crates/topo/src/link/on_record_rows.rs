@@ -8,7 +8,7 @@
 use super::{Cone, ConeReading, Dir, Fan, LinkRead, Material};
 use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::{
-    Band, Decide, Interval, ParamSymbol, Point3, Predicate, Sign, Sym, SymBudget, Tol, Vec3,
+    Band, Decide, Interval, ParamSymbol, Point3, Predicate, Sign, Sym, SymBudget, Tol,
 };
 
 type Said = Vec<(Predicate, Sign)>;
@@ -159,23 +159,23 @@ fn a_box_no_reference_reads_over_escalates_and_a_narrower_one_reads() {
         let c = geom_core::test_support::fixture::<T>;
         let leaning = Point3::new(c(0.5) - t, c(1.0), c(0.0));
         let far = [point([1.0, 0.0, 0.0]), leaning, point([0.0, 0.0, 1.0])];
-        let (cone, at) = corner(Point3::origin(), far, point([-0.5, -1.0, -0.5]));
+        let (cone, at) = corner(Point3::origin(), far, point([-1.0, -1.0, 0.0]));
         let (side, log) = logged(|| cone.side_tied(at, &[], band()));
         (side.ok(), log)
     }
     let outside = vec![(LinkRead::Material.erased(), Sign::Positive)];
-    for t in [-0.05, 0.0, 0.05] {
+    for t in [-0.3, 0.0, 0.3] {
         let (side, log) = read(t);
         assert_eq!((side, said(&log)), (Some(Sign::Positive), outside.clone()));
     }
-    let (side, log) = over("on_record_lean", 0.05, read);
+    let (side, log) = over("on_record_lean", 0.3, read);
     assert_eq!((side, said(&log)), (None, Vec::new()));
     let [left] = &log.escalations[..] else {
         panic!("one escalation: {:?}", log.escalations);
     };
     assert_eq!(left.predicate(), LinkRead::Material.erased());
     assert!(!left.source.terminal_sliver, "a split may decide it");
-    let (side, log) = over("on_record_lean", 0.005, read);
+    let (side, log) = over("on_record_lean", 0.05, read);
     assert_eq!((side, said(&log)), (Some(Sign::Positive), outside));
     assert!(log.escalations.is_empty(), "{:?}", log.escalations);
 }
