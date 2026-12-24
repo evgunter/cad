@@ -1,0 +1,114 @@
+diff --git a/crates/geom-brep/tests/all.rs b/crates/geom-brep/tests/all.rs
+index 145dfcaf3..f07db0f5d 100644
+--- a/crates/geom-brep/tests/all.rs
++++ b/crates/geom-brep/tests/all.rs
+@@ -431,3 +431,5 @@ mod torus_gap;
+ mod torus_gap_near_tangent;
+ #[path = "torus_meridian_radial.rs"]
+ mod torus_meridian_radial;
++#[path = "review_10476_crossing.rs"]
++mod review_10476_crossing;
+diff --git a/crates/geom-brep/tests/review_10476_crossing.rs b/crates/geom-brep/tests/review_10476_crossing.rs
+new file mode 100644
+index 000000000..4d705c6a7
+--- /dev/null
++++ b/crates/geom-brep/tests/review_10476_crossing.rs
+@@ -0,0 +1,98 @@
++//! Review probe, PR 10476: `crossing_section_circles` against an independent
++//! minimum over every meridian circle of the torus.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
++use geom::{Curve3, Frame, HalfAngle, Radius, RingTorus, Surface};
++use geom_brep::crossing_section_circles;
++use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
++use std::collections::BTreeMap;
++
++struct Rng(u64);
++impl Rng {
++    fn u(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 }
++    fn s(&mut self) -> f64 { 2.0 * self.u() - 1.0 }
++    fn dir(&mut self) -> Vec3<f64> { loop { let v = Vec3::new(self.s(), self.s(), self.s()); if v.norm() > 0.1 && v.norm() < 1.0 { return v.normalize(); } } }
++    fn log(&mut self, lo: f64, hi: f64) -> f64 { (lo.ln() + self.u() * (hi / lo).ln()).exp() }
++}
++fn band() -> Band { Band::linear(Tol::witness()).unwrap() }
++fn frame(at: Vec3<f64>, axis: Vec3<f64>) -> Frame<f64> {
++    let t = if axis.x.abs() < 0.9 { Vec3::unit_x() } else { Vec3::unit_y() };
++    Frame::of_motion(&RigidMotion::squared_about_stated(Point3::origin() + at, UnitVec3::squared(axis), t))
++}
++#[derive(Clone, Copy)]
++struct T { c: Vec3<f64>, x: Vec3<f64>, y: Vec3<f64>, a: Vec3<f64>, ring: f64, tube: f64 }
++impl T {
++    fn new(g: &mut Rng) -> T {
++        let a = g.dir(); let d = g.dir(); let x = (d - a * d.dot(a)).normalize();
++        let ring = g.log(0.1, 10.0);
++        T { c: g.dir(), x, y: a.cross(x), a, ring, tube: ring * (0.02 + 0.9 * g.u()) }
++    }
++    fn surf(&self) -> Surface<f64> { Surface::Torus { frame: frame(self.c, self.a), ring: RingTorus::fixture(self.ring, self.tube, Tol::witness()) } }
++    fn at(&self, th: f64) -> (Vec3<f64>, Vec3<f64>, Vec3<f64>) { let r = self.x * th.cos() + self.y * th.sin(); (self.c + r * self.ring, r, self.a.cross(r)) }
++    /// The furthest the meridian circle at `th` stands off `wall`.
++    fn dev(&self, th: f64, wall: &dyn Fn(Vec3<f64>) -> f64) -> f64 {
++        let (p, r, _) = self.at(th);
++        (0..12).map(|i| { let q = i as f64 * std::f64::consts::TAU / 12.0; wall(p + (r * q.cos() + self.a * q.sin()) * self.tube).abs() }).fold(0.0, f64::max)
++    }
++    fn best(&self, wall: &dyn Fn(Vec3<f64>) -> f64) -> f64 {
++        let n = 240; let h = std::f64::consts::TAU / n as f64;
++        let v: Vec<f64> = (0..n).map(|i| self.dev(i as f64 * h, wall)).collect();
++        let mut best = f64::MAX;
++        for i in 0..n { if v[i] <= v[(i + 1) % n] && v[i] <= v[(i + n - 1) % n] {
++            let (mut lo, mut hi) = ((i as f64 - 1.0) * h, (i as f64 + 1.0) * h);
++            for _ in 0..90 { let (a, b) = (lo + (hi - lo) * 0.382, lo + (hi - lo) * 0.618); if self.dev(a, wall) < self.dev(b, wall) { hi = b } else { lo = a } }
++            best = best.min(self.dev(0.5 * (lo + hi), wall));
++        } }
++        best
++    }
++}
++fn check(name: &str, t: &T, other: &Surface<f64>, wall: &dyn Fn(Vec3<f64>) -> f64, stats: &mut BTreeMap<String, (usize, f64, f64)>, shown: &mut usize) -> usize {
++    let e = band().zero();
++    let r = crossing_section_circles(&t.surf(), other, band());
++    let q = crossing_section_circles(other, &t.surf(), band());
++    let cls = |r: &Result<Vec<Curve3<f64>>, _>| match r { Ok(v) => v.len(), Err(_) => 9 };
++    if cls(&r) != cls(&q) { println!("ORDER {name}"); }
++    let best = t.best(wall) / e;
++    let class = match &r {
++        Ok(v) if v.is_empty() => "none".to_string(),
++        Ok(v) => {
++            for c in v { for i in 0..8 { let p = c.eval(i as f64) - Point3::origin(); let off = wall(p).abs() / e; if off > 1.05 { println!("OFF {name}: {off} eps"); } } }
++            format!("{} circles", v.len())
++        }
++        Err(_) => "undecided".to_string(),
++    };
++    if class == "undecided" && best > 11.0 { *shown += 1; if *shown < 9 { println!("UNDECIDED BUT CLEAR {name}: nearest meridian circle is {best:e} eps off"); } }
++    if class == "undecided" && best > 11.0 { let s = stats.entry(format!("{name} undecided, clear")).or_insert((0, f64::MAX, 0.0)); s.0 += 1; s.1 = s.1.min(best); s.2 = s.2.max(best); return 9; }
++    let s = stats.entry(format!("{name} {class}")).or_insert((0, f64::MAX, 0.0));
++    s.0 += 1; s.1 = s.1.min(best); s.2 = s.2.max(best);
++    cls(&r)
++}
++#[test]
++fn r76_fuzz() {
++    let e = band().zero(); let mut g = Rng(0x9e3779b97f4a7c15); let mut st = BTreeMap::new(); let mut shown = 0;
++    for i in 0..12000 {
++        let t = T::new(&mut g);
++        let (p, _, w) = t.at(g.u() * 6.28);
++        let k = [0.0, 0.0, 0.3, 1.0, 3.0, 30.0, 1e4][i % 7] * e;
++        let half = g.log(0.003, 1.5); let nappe = if g.u() < 0.5 { 1.0 } else { -1.0 };
++        let axis = (w + g.dir() * (k * g.u() / t.ring)).normalize() * nappe;
++        let apex = p + g.dir() * (k * g.u()) - axis * ((t.tube + k * g.s()) / half.tan()) * (if g.u() < 0.5 { 1.0 } else { -1.0 });
++        let cone = Surface::Cone { frame: frame(apex, axis), half_angle: HalfAngle::fixture(half) };
++        let wall = move |q: Vec3<f64>| { let d = q - apex; let z = d.dot(axis); (d - axis * z).norm() * half.cos() - z.abs() * half.sin() };
++        let n = check(&format!("cone k={}", k / e), &t, &cone, &wall, &mut st, &mut shown);
++        if k == 0.0 && n != 1 { println!("CONE MISSED {n} half {half} ring {}", t.ring); }
++        let s = t.ring * g.log(0.003, 5.0);
++        let c = p + w * s + g.dir() * (k * g.u()); let rad = (t.tube.hypot(s) + k * g.s()).max(1e-3);
++        let ball = Surface::Sphere { frame: frame(c, g.dir()), radius: Radius::fixture(rad, Tol::witness()) };
++        let n = check(&format!("ball k={}", k / e), &t, &ball, &move |q: Vec3<f64>| (q - c).norm() - rad, &mut st, &mut shown);
++        if k == 0.0 && s * s / t.ring > 30.0 * e { assert_eq!(n, 2, "exact ball missed"); } else if k == 0.0 { println!("NEAR {} {}", s / t.ring, n); }
++        // A ball anywhere in the spine's plane, inside the ring, k wider than the tube.
++        let c = p + (t.c - p) * (0.02 + 0.98 * g.u()); let rad = t.tube + k;
++        let ball = Surface::Sphere { frame: frame(c, g.dir()), radius: Radius::fixture(rad, Tol::witness()) };
++        check(&format!("ball inside the ring k={}", k / e), &t, &ball, &move |q: Vec3<f64>| (q - c).norm() - rad, &mut st, &mut shown);
++        // Nothing planted.
++        let (c, rad) = (t.c + g.dir() * t.ring * 2.0 * g.u(), t.ring * g.log(0.05, 3.0));
++        let ball = Surface::Sphere { frame: frame(c, g.dir()), radius: Radius::fixture(rad, Tol::witness()) };
++        check("any ball", &t, &ball, &move |q: Vec3<f64>| (q - c).norm() - rad, &mut st, &mut shown);
++    }
++    for (k, (n, lo, hi)) in &st { println!("{k:44} {n:6}  nearest meridian circle {lo:.3} to {hi:.3e} eps off"); }
++}
