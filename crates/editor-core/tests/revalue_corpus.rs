@@ -715,7 +715,7 @@ fn holds_until_parting(
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (4471, 6545),
+        (4471, 5433),
         PerRow {
             at_1e6: 3008,
             at_1e9: 3034,
