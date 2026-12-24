@@ -2565,3 +2565,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 20:13Z **PR 10399 read and accepted** at `f4b158b641` (its row filled); it waits for its hosted run. **The P0 fix changes once more before its review:** the gates refused a charged rounding term, so the two tangent planes are decided apart before anything divides by their sine; all its sets run again.
 
 2026-12-24 20:15Z **PR 10210's hosted run**: every test passed; red on main's two reds and on one row of its own over the 1 s bar (1.047 s), which goes on the slow list. It still waits for the slow sets at 1.37e-12.
+
+2026-12-24 20:17Z **PR 10411 moved two others.** 10586 met it in one line (two row modules declared side by side); I merged main in (`71451dfce4`), and it waits for its hosted run there. 10399 met it in three files; its lane has merged main locally and pushes when its rows pass.
