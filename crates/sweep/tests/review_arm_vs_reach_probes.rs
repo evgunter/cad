@@ -262,15 +262,6 @@ fn review_curved() {
     // On main too: the two-lump union touching along a line fails tier
     // 3′ on `CensusUndecidable { MayOverlap }` (curved faces of two lumps
     // in reach), as it does at θ = −0.1.
-    // Not on main: the small disc above, its arc crossing the boss's edge
-    // at the shared vertex at θ = ±1e-4 (the boss's long edge run within
-    // the band of the arc from the vertex at −1e-4, its crossing the
-    // vertex's), and below at θ = −1e-4 (there beside main's
-    // `MayOverlap`), fails tier 3′ on the census's
-    // `geom_brep::SpanRead::PastReachStraddle`, its second root past the
-    // edge on one stretch with the vertex
-    // (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
-    let straddle = " census=geom_brep::SpanRead::PastReachStraddle";
     report(bad, |b| {
         let main = b.contains(" c=-")
             && b.contains("∪")
@@ -278,37 +269,7 @@ fn review_curved() {
             && b.ends_with(" census=none")
             && at_volume(b);
         let srec = b.contains("surviving record with an On code after srecledges");
-        let vertex = (b.starts_with("r=0.05 c=0.05 ")
-            && (b.contains(" θ=0.0001: ") || b.contains(" θ=-0.0001: ")))
-            || (b.starts_with("r=0.05 c=-0.05 ") && b.contains(" θ=-0.0001: "));
-        let shared = vertex
-            && (b.contains("∪") || b.contains("B ∖ A"))
-            && b.contains("t3p=false")
-            && b.ends_with(straddle)
-            && at_volume(b);
-        // At 1e-6 the same straddle reaches both discs' crossings within
-        // 1e-3 rad of the edge, where the boss bends into the disc: these
-        // 28 runs, each a body at its volume.
-        let up: &[&str] = &["A ∪ B", "B ∪ A", "B ∖ A"];
-        let down: &[&str] = &["A ∪ B", "B ∪ A"];
-        let coarse = straddles_at_coarse_band(
-            b,
-            &[
-                ("r=0.5 c=0.5 lb=0.4 θ=0.0001", up),
-                ("r=0.5 c=0.5 lb=0.4 θ=0.001", up),
-                ("r=0.5 c=0.5 lb=0.4 θ=-0.0001", down),
-                ("r=0.5 c=0.5 lb=0.4 θ=-0.001", down),
-                ("r=0.5 c=-0.5 lb=0.4 θ=-0.0001", down),
-                ("r=0.5 c=-0.5 lb=0.4 θ=-0.001", down),
-                ("r=0.05 c=0.05 lb=0.04 θ=0.001", up),
-                ("r=0.05 c=0.05 lb=0.04 θ=-0.001", down),
-                ("r=0.05 c=-0.05 lb=0.04 θ=-0.001", down),
-                ("r=0.05 c=0.05 lb=0.4 θ=0.001", up),
-                ("r=0.05 c=0.05 lb=0.4 θ=-0.001", down),
-                ("r=0.05 c=-0.05 lb=0.4 θ=-0.001", down),
-            ],
-        );
-        main || srec || shared || coarse
+        main || srec
     });
 }
 
@@ -374,52 +335,7 @@ fn review_curved_plate() {
             ));
         }
     }
-    // The small disc's hole, its arc crossing the boss's edge at the
-    // shared vertex at θ = 1e-4: the union fails tier 3′ on the census's
-    // `geom_brep::SpanRead::PastReachStraddle`, as `review_curved` does
-    // (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
-    let straddle = " census=geom_brep::SpanRead::PastReachStraddle";
-    report(bad, |b| {
-        let vertex = (b.starts_with("plate r=0.05 lb=0.04 θ=0.0001: ")
-            || b.starts_with("plate r=0.05 lb=0.04 θ=-0.0001: "))
-            && b.contains("∪")
-            && b.contains("t3p=false")
-            && b.ends_with(straddle)
-            && at_volume(b);
-        // At 1e-6, as in `review_curved`: these 12 runs.
-        let union: &[&str] = &["A ∪ B", "B ∪ A"];
-        let coarse = straddles_at_coarse_band(
-            b,
-            &[
-                ("plate r=0.5 lb=0.4 θ=0.0001", union),
-                ("plate r=0.5 lb=0.4 θ=0.001", union),
-                ("plate r=0.05 lb=0.04 θ=0.001", union),
-                ("plate r=0.5 lb=0.4 θ=-0.0001", union),
-                ("plate r=0.5 lb=0.4 θ=-0.001", union),
-                ("plate r=0.05 lb=0.04 θ=-0.001", union),
-            ],
-        );
-        vertex || coarse
-    });
-}
-
-/// Whether a failure line is one of `runs` (a pose's row and its ops) at
-/// the 1e-6 row, where the census's straddle on the disc's arc and the
-/// boss's edge reaches more poses than at the default: a body passing
-/// every check but tier 3′, at its volume, its census escalating on the
-/// straddle
-/// (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
-fn straddles_at_coarse_band(b: &str, runs: &[(&str, &[&str])]) -> bool {
-    test_utils::kernel_limit::at_row(tol().eps(), &[1e-6])
-        && runs.iter().any(|(row, ops)| {
-            ops.iter().any(|op| {
-                b.starts_with(&format!(
-                    "{row}: {op}: OK BAD t2=true t3p=false cert=true operand=true "
-                ))
-            })
-        })
-        && b.ends_with(" census=geom_brep::SpanRead::PastReachStraddle")
-        && at_volume(b)
+    report(bad, |_| false);
 }
 
 /// Whether a failure line's body holds its closed form: its `v=` within

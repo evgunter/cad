@@ -270,12 +270,12 @@
 //!   the plane where `H`'s lean, its swing `√(h_c² + h_s²)`, is proved below the zero
 //!   (`EdgePairPose::LevelFlat`). What a lean below the zero leaves
 //!   of `H`'s turn over the arc is not argued
-//!   (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
+//!   (`work/onehome/a-leaning-pairs-stretch-about-an-extreme-may-hold-a-second-part-no-candidate-reads.md`).
 //! - **Slanted, where `e/z` is at least `2.33`**: a stretch to one side
 //!   of an extreme holds at most one part (below, "No second part on a
 //!   side arc"), and the pair is read. The first tilt branch and the
 //!   stretches about an extreme are read without that argument, and
-//!   `work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`
+//!   `work/onehome/a-leaning-pairs-stretch-about-an-extreme-may-hold-a-second-part-no-candidate-reads.md`
 //!   holds them.
 //! - **Slanted, where `e/z` is below `2.33`**: no argument holds, and
 //!   the pair is not read (`EdgePairPose::SlantTight`, refusing).
@@ -657,31 +657,34 @@
 //! reading answers for. Two circles' candidate carries no window, and one read
 //! off a span is no meeting on the same argument.
 //!
-//! Let `P` be a pair in the zero and on both spans. `R` has one root `ρ` on
-//! `P`'s side of its extremes. Where `ρ` is out of the zero or on the spans, it
-//! is placed and read as any root is. Otherwise walk from `P` to `ρ` along the
+//! Let `P` be a pair in the zero and on both spans, and `ρ` the root of `R`, or
+//! the touch, on `P`'s side of the extremes. Walk from `P` to `ρ` along the
 //! conic, each point with its foot on the line. `ρ` is past an end and `P` is
 //! not, so the walk crosses an end `E`. It remains that `E` does not read clear
 //! of the other span: then it is on the list or held, and nothing goes unsaid
 //! ("On the spans", below).
 //!
-//! - **In the plane.** `R` is monotone between `P` and `ρ`, so `|R| ≤ z` at
-//!   `E`, and `H` is constant. So `E` is in the zero.
-//! - **Leaning, `H` monotone between `P` and `ρ`.** Both are in the zero, so
-//!   `|H| ≤ z` at `E` too, which is within `√2·z`.
-//! - **Leaning, `H` turning between them.** The router read the pair level: the
-//!   lean over the nearer span's reach is within the zero, so on the spans `H`
-//!   moves by at most `2z`, and is at most `3z` at `E`, which is within
-//!   `√10·z`.
+//! - **`R`** is monotone from `P` to `ρ` and within the zero at both, so
+//!   `|R| ≤ z` at `E`, and the walk moves at most `2z` across the line.
+//! - **`H`** is within the zero at `P` and at `ρ`. Where it is monotone between
+//!   them, `|H| ≤ z` at `E` too. In the plane it is constant.
+//! - **`H` turns** at most once between them, where the conic runs square to
+//!   the line's shadow on its plane. From there the conic goes at most `2z`
+//!   across, and with `κ` its tightest bend and `2κz ≤ 1` it goes at most
+//!   `(1 − √(1 − (2κz)²))/κ ≤ 4κz²` along, no farther than the circle of that
+//!   bend. `H` moves by the lean's sine `|d̂·n̂|` times that.
 //!
-//! So `E` reads short of the escalation where `e/z` is past `√10`. A leaning
-//! pair is not read where it is below `2.33` (`EdgePairPose::SlantTight`).
-//! Between the two the last case is not proved. In 240,000 random leaning
-//! pairs it arose 63 times, and `E` was never past `1.58·z`. It needs `H` to
-//! swing farther than `R` does, which beside a circle it cannot.
+//! So `E` is within `√(z² + (z + 4κz²·|d̂·n̂|)²)`, about `√2·z` but at a tip
+//! whose radius is a few `z`. **The root is dropped only where that is proved
+//! short of the escalation, and `2κz ≤ 1`** (`EdgePairPose::PastEnd`).
+//! Otherwise it is read through its window, as one on the spans is. At a
+//! tighter tip `E` can stand tens of `z` off.
 //!
-//! The router's reading is a premise: on a pair not level, `E` can stand
-//! hundreds of `z` off.
+//! **A near miss** at `P`, `c` from the line in the band's gap, comes to `E`
+//! alike: where `|H|` is the greater at `P`, `E` is within `c`, and where it is
+//! the greater at `ρ` it is at most `z`, and `E` is within `√(c² + z²)`, each
+//! but for the turn's part. So only one within `z²/2e` of the escalation, or
+//! the turn's part of it, can leave `E` clear and be read apart.
 //!
 //! # A found meeting is no root
 //!
@@ -876,6 +879,8 @@ geom_core::decisions! {
         ReflectionFar,
         /// A found meeting lies at the other of a pair's two crossings.
         RootSide,
+        /// An edge's end answers for a crossing just past it.
+        PastEnd,
         /// Two coplanar circles' centres stand apart.
         Centres,
         /// Two concentric circles share a radius.
@@ -1913,10 +1918,14 @@ fn line_conic<T: geom::StoresFoot>(
     // holds no pair on the spans.
     // What a root in the zero and past a span's end leaves on the spans, that
     // end answers for (module docs, "A root past a span's end").
+    let end_answers = past_end_answers(&k, den, band);
     let past = |s: &Span<'_, T>, t: T| first_road(super::Place::Past, || s.place_param(t, band));
     let place = |theta: T, root: Root<T>| -> Result<Option<Candidate<T>>, MeetFault> {
         let point = k.point_at(theta);
-        if in_zero(level.gap(theta), band) && (past(a, line.param(point)) || past(b, theta)) {
+        if end_answers
+            && in_zero(level.gap(theta), band)
+            && (past(a, line.param(point)) || past(b, theta))
+        {
             return Ok(None);
         }
         let (floor, run) = level.read(theta)?;
@@ -2016,6 +2025,24 @@ fn first_road<R: PartialEq>(
         geom_core::k_stats::splice(record);
     }
     answers
+}
+
+/// **Whether the end that a root in the zero lies past answers for what the
+/// spans hold of its stretch** (`EdgePairPose::PastEnd`, a proof's inequality;
+/// module docs, "A root past a span's end"): the end is short of the
+/// escalation, and `k`'s tightest radius is past twice the zero. `den` is the
+/// line's cosine with `k`'s axis.
+fn past_end_answers<T: Decide>(k: &dyn Conic<T>, den: T, band: Band) -> bool {
+    let two = T::from_f64(2.0);
+    let (z, e) = (band.zero_width().at::<T>(), band.escalate_width().at::<T>());
+    let bend = k.curvature_hi();
+    let across = z + T::from_f64(4.0) * bend * z.powi(2) * den.abs();
+    let short = e - (z.powi(2) + across.powi(2)).sqrt();
+    let round = T::one() / (two * bend) - z;
+    first_road(Sign::Positive, || {
+        geom_core::k_stats::prove(EdgePairPose::PastEnd, Margin::of(short.min(round)))
+            .map_err(geom_core::Escalation::erased)
+    })
 }
 
 /// Whether a distance `gap` is proved within the band's zero
