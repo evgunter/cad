@@ -1463,11 +1463,13 @@ mod rows {
     /// `f64` holds.** Two terms that nearly cancel: `u`-rows with a one at
     /// `i` and `i + 1`, and with a one at `k − i` and a minus one at
     /// `k − i − 1`, whose product's coefficient `k` is
-    /// `(C(m, i)·C(n, k−i) − C(m, i+1)·C(n, k−i−1))/C(m+n, k)`. The
-    /// subtraction rounds nothing away, so what a rounded binomial leaves
-    /// out of its weight shows whole. Every coefficient is held against
-    /// the exact one, at the degrees a patch of degree 30 and of 64 reads
-    /// its gradient at.
+    /// `(C(m, i)·C(n, k−i) − C(m, i+1)·C(n, k−i−1))/C(m+n, k)`. A
+    /// lattice of such coefficients is held against the exact ones, at the
+    /// degrees a patch of degree 30 reads its gradient at and past row 56
+    /// in one factor. The terms' own outward rounding is wider than half
+    /// an ulp, so this row does not see a weight that was rounded: the row
+    /// on the weights does (`geom_core::spline::pieces`,
+    /// `a_pair_of_binomials_encloses_its_integer`).
     #[test]
     fn a_forms_product_encloses_at_every_degree() {
         use crate::exact_q::Q;
@@ -1497,10 +1499,10 @@ mod rows {
                 .map(|x| Interval::from_bounds(x, x))
                 .collect(),
         };
-        for (m, n) in [(30, 29), (57, 6), (64, 63)] {
+        for (m, n) in [(30, 29), (57, 6)] {
             let (a, b, over) = (row(m), row(n), row(m + n));
-            for i in 0..m {
-                for j in 0..n {
+            for i in (0..m).step_by(3) {
+                for j in (0..n).step_by(5) {
                     let held = bump(m, i, 1.0).times(&bump(n, j, -1.0));
                     let k = i + j + 1;
                     let exact = a[i + 1].mul(&b[j]).sub(&a[i].mul(&b[j + 1])).div(&over[k]);

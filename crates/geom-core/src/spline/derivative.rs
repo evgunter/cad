@@ -2327,7 +2327,7 @@ pub struct CellMeasureQuotients<T> {
 }
 
 /// The area element and its two slopes on one piece
-/// ([`CellMeasureQuotients::area_on`]).
+/// ([`CellMeasureQuotients::area_over`]).
 #[derive(Clone, Debug)]
 pub struct AreaSlopes<T> {
     /// `S_u × S_v = M̃/W³`.
