@@ -28,10 +28,11 @@
 //!   what closes on a crease of `B`, or on the start of a closed one.
 //!
 //! **The refinement.** The piece of greatest bound is halved until that
-//! bound is within a small slack of the greatest distance the same piece
-//! shows at its ends and middle ([`settles`]), or the budget is spent. The bound over the trim
-//! is the greatest piece's at either end: a spent budget leaves a looser
-//! bound, which [`StandOff::settled`] reports, and never a sample.
+//! bound settles on the greatest distance the same piece shows at its ends
+//! and middle ([`settles`]), each read at a foot searched over the whole of
+//! `B`, or the budget is spent. The bound over the trim is the greatest
+//! piece's at either end: a spent budget leaves a looser bound, which
+//! [`StandOff::settled`] reports, and never a sample.
 //!
 //! The feet are searched at `f64` and certify nothing: each only names a
 //! parameter of `B`. Every term of the two bounds is outward at
@@ -120,14 +121,6 @@ pub(crate) fn stand_off(
         built,
         printed_in: printed.included::<Interval>(),
         built_in: built.included::<Interval>(),
-        creases: match built {
-            Curve3::Nurbs(n) => n.knot_values().crease_values(),
-            _ => Vec::new(),
-        },
-        knots: match built {
-            Curve3::Nurbs(n) => n.knot_values().breakpoints().collect(),
-            _ => Vec::new(),
-        },
     };
     let mut cuts = vec![t0];
     if let Curve3::Nurbs(n) = printed {
@@ -212,10 +205,6 @@ struct Pair<'a> {
     built: &'a Curve3<f64>,
     printed_in: Curve3<Interval>,
     built_in: Curve3<Interval>,
-    /// The parameters at which the built carrier's derivative may jump.
-    creases: Vec<f64>,
-    /// The parameters at which any of its derivatives may jump.
-    knots: Vec<f64>,
 }
 
 impl Pair<'_> {
@@ -290,7 +279,13 @@ impl Pair<'_> {
     /// enclosure over it.
     fn bend(&self, run: &Rates, (a, b): (f64, f64), (sa, sb): (f64, f64)) -> Option<f64> {
         let (lo, hi) = (sa.min(sb), sa.max(sb));
-        if !(lo.is_finite() && hi.is_finite()) || self.creases.iter().any(|&c| lo < c && c < hi) {
+        let inside = |k: f64| lo < k && k < hi;
+        let spline = match self.built {
+            Curve3::Nurbs(n) => Some(n.knot_values()),
+            _ => None,
+        };
+        let creased = spline.is_some_and(|k| k.crease_values().into_iter().any(inside));
+        if creased || !(lo.is_finite() && hi.is_finite()) {
             return None;
         }
         if lo == hi {
@@ -300,7 +295,7 @@ impl Pair<'_> {
         let built = rates(&self.built_in, (lo, hi))?;
         let off = run.second - built.second * phi.first.sqr() - built.first * phi.second;
         let direct = norm_sup(&off.to_array());
-        let smooth = !self.knots.iter().any(|&k| lo < k && k < hi);
+        let smooth = !spline.is_some_and(|k| k.breakpoints().any(inside));
         let (Some(p3), Some(b3), true) = (run.third, built.third, smooth) else {
             return Some(direct);
         };

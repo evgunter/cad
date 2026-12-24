@@ -74,10 +74,11 @@ fixture should be a synthetic equivalent.
 
 The missing pairs were one question and not many. `step_import`'s
 `stand_off` bounds the distance of any carrier over a trim from any other
-carrier's locus: it cuts the trim into pieces, encloses the second
-derivative of the difference on each, and halves the worst piece until
-the bound is within 1/64 of the band's zero (or of the distance itself)
-of a distance seen there. The kernel had no certified distance between
+carrier's locus: it cuts the trim into pieces, encloses the second and
+third derivatives of the difference on each, and halves the worst piece
+until the bound settles on a distance seen there: within 1/8 of the band's
+zero where the bound is inside it, and within 1/64 of it, or of the
+distance, where it is past. The kernel had no certified distance between
 two curves:
 
 - `geom_core::spline::compose` bounds a spline against an implicit
@@ -97,6 +98,11 @@ Decided with it:
   any printed carrier that lies on it. A closed column still takes only a
   circle or a spline, since lying on it does not say that the edge runs
   once round.
+- **A bound settles only on a foot searched over the whole built curve.**
+  A foot searched near its neighbour stops at a closed curve's start, and
+  a loose bound then looked settled on it: `TAIL_TURBINE.stp` refused
+  falsely in a draft of this fix, at 8.3e-5 m for a curve inside its
+  5e-6 m.
 - **A distance the budget does not settle** refuses not-yet-supported,
   unless a point of the printed curve is itself seen off the built one.
 - **`CarrierBuilt.moved_by`** is the certified bound, no longer the

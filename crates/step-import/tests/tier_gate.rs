@@ -812,7 +812,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     // is ε-sensitive (its cells in [`EPS_ROWS`]).
     (
         "tests/fixtures/wrap-tip-review/hole_on_a_tilted_axis_sphere.step",
-        Pass(0, 0, 0, 0, 0),
+        Pass(1, 1, 2, 4, 4),
     ),
     (
         "tests/fixtures/wrap-tip-review/cone_with_two_struts_to_its_apex.step",
