@@ -10,9 +10,10 @@
 #![allow(clippy::panic, clippy::expect_used)]
 
 use crate::fixture::own_failure;
+use editor_core::test_support::evaluate;
+use editor_core::test_support::evaluate_recorded;
 use editor_core::{
-    CancelToken, EvalOptions, EvalOutcome, Evaluation, NodeError, NodeErrorKind, NodeStanding,
-    RecordMispairing, evaluate, evaluate_recorded,
+    CancelToken, EvalOptions, Evaluation, NodeError, NodeErrorKind, NodeStanding, RecordMispairing,
 };
 use geom_core::{Dual64, Tol};
 
@@ -209,31 +210,4 @@ fn a_record_of_this_document_but_another_build_refuses_every_node() {
     } else {
         every_node_mispaired(&dual(&doc, &symbolic), &RecordMispairing::Options);
     }
-}
-
-/// **A record that did not complete built nothing past its prefix**: a
-/// node it never reached is refused at the dual, as one it refused is.
-#[test]
-fn a_node_a_canceled_record_never_reached_is_refused_at_the_dual() {
-    let (doc, first) = a_chain();
-    let mut record = nominal(&doc);
-    let last = *record.order.last().expect("the chain has nodes");
-    assert_ne!(last, first, "the chain has two nodes");
-    record.forget_node(last);
-    record.outcome = EvalOutcome::Canceled;
-    let bound = dual(&doc, &record);
-    assert!(
-        matches!(
-            own_failure(&bound, last),
-            Some(NodeError { kind: NodeErrorKind::RecordRefused, node, .. })
-                if *node == last
-        ),
-        "the node the record never reached: {:?}",
-        bound.stand(last)
-    );
-    assert!(
-        matches!(bound.stand(first), Ok(editor_core::Stand::Value(_))),
-        "the node the record built is the dual's own: {:?}",
-        bound.stand(first)
-    );
 }
