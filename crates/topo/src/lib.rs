@@ -1910,8 +1910,8 @@ pub use census::{CensusRead, CensusSpeedRead, DepthGapRead, InPlaneRead, PointTo
 pub use chart_region::ChartRegionRead;
 pub use chord_join::ChordJoinRead;
 pub use chord_join::{
-    ApexSectionReading, ConicCrossingsCase, JoinError, OrderDecision, SectionEndReading,
-    SectionPinMiss, TangentArc,
+    ApexSectionReading, ConicCrossingsCase, JoinError, SectionEndReading, SectionPinMiss,
+    TangentArc,
 };
 pub use clearance::ClearanceRead;
 pub use contain::ContainRead;

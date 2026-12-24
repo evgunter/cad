@@ -17,9 +17,8 @@
 //!
 //! # The sweep (Programs 14.9/14.10, re-derived)
 //!
-//! Null edges are processed in the total lexicographic order of their
-//! (coincident-copy) points ([`super::order`] — the ε-banded book sort
-//! engineered out). Each edge offers its two halves in a fixed data
+//! Null edges are processed in the order the reduction recorded them,
+//! which no result depends on past which cells keep their keys. Each edge offers its two halves in a fixed data
 //! order (**up half first** — the half starting at `below_end`; the
 //! book's "he1 first" as data, not slot). A half either consumes a
 //! **loose end** or becomes one (growable typed collection; the book's
@@ -31,12 +30,8 @@
 //!   before the sweep** ([`fixed_partners`]). A planar face's crossings
 //!   are taken in order along the face's own section line
 //!   ([`super::order::sort_along_line`]), each taking the first
-//!   unpaired one before it of opposite sense: the sweep's global order
-//!   is monotone along that line only for exact points, and computed
-//!   crossings on a line parallel to the order's `v` axis come out in
-//!   rounding order (`super::order`'s module docs). A curved face's
-//!   crossings lie on a conic, which no lexicographic order follows:
-//!   they are paired along the conic, each entry into the face with
+//!   unpaired one before it of opposite sense. A curved face's
+//!   crossings are paired along the conic, each entry into the face with
 //!   the exit that ends the arc inside it ([`conic_pairs`]), or, where
 //!   the conic is a pair of rulings, along each ruling
 //!   ([`ruling_pairs`]). The partner of such a half is consumed only by
@@ -67,7 +62,6 @@ use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Margin, Point3, Sign};
 use slotmap::SecondaryMap;
 
-use super::order;
 use super::{SplitPlane, SplitReduction};
 use crate::body::Body;
 use crate::chord_join::{
@@ -149,29 +143,11 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<(Vec<CompletedSection>, JoinRows), JoinError> {
-    let exact = order::exact_band().map_err(JoinError::Band)?;
-
     // The null edges' above ends (role resolution is key membership).
     let mut above_set: SecondaryMap<VertexKey, ()> = SecondaryMap::new();
     for r in &red.null_edges {
         above_set.insert(r.attr.above_end, ());
     }
-
-    // Sort points: each null edge's coincident-copy position.
-    let mut points = Vec::with_capacity(red.null_edges.len());
-    for r in &red.null_edges {
-        points.push(
-            red.body
-                .resolve_vertex_point(r.attr.below_end, crate::live::Proven),
-        );
-    }
-    let sorted =
-        order::sort_indices_by_point(&points, &red.plane, band, exact).map_err(|diag| {
-            JoinError::OrderEscalated {
-                decision: order::decision_of(&diag),
-                diag,
-            }
-        })?;
 
     let partner = fixed_partners(red, &above_set, band)?;
     let mut st = Sweep {
@@ -189,8 +165,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         },
     };
 
-    for idx in sorted {
-        let record = red.null_edges[idx];
+    for record in red.null_edges.clone() {
         let edge = red
             .body
             .get_edge(record.edge)
@@ -607,9 +582,7 @@ fn pair_along_line<T: Decide>(
 /// **`SplitJoinRead::RulingSide`** (its distance from the other ruling
 /// less its distance from this one, m), and each ruling's crossings
 /// are paired along it ([`pair_along_line`]). An arc of the section
-/// inside the face runs along one ruling, so no pair spans the two; the
-/// sweep's lexicographic order interleaves two rulings' crossings
-/// wherever the rulings are not parallel to its `v` axis. A crossing
+/// inside the face runs along one ruling, so no pair spans the two. A crossing
 /// left unpaired on its ruling refuses rather than falling to the
 /// book's rule, which could pair it across to the other ruling.
 ///
@@ -710,9 +683,8 @@ fn ruling_pairs<T: Decide>(
 /// exactly where the boundary runs down through the plane — at a down
 /// half — and leaves at an up half. So, in walk order, each down
 /// crossing is paired with the next crossing, the end of the arc that
-/// lies in the face. The book's rule, pairing by the sweep's
-/// lexicographic order, can instead pair across an arc OUTSIDE the
-/// face: both ends of an exit-then-entry arc are of opposite sense too.
+/// lies in the face. Opposite sense alone would not do: both ends of an
+/// exit-then-entry arc, OUTSIDE the face, are of opposite sense too.
 ///
 /// **The heading** is read at every crossing, as the sign of
 /// `h·Ĉ′(θ)` against the conic's unit tangent in its eccentric anomaly

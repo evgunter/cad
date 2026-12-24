@@ -296,14 +296,6 @@ const SECTION_WITHIN_CAUSE: &str =
 /// Typed failure of the joining step.
 #[derive(Debug, Clone)]
 pub enum JoinError {
-    /// The join order escalated: building its frame, or comparing two
-    /// section points in it ([`OrderDecision`]).
-    OrderEscalated {
-        /// Which decision of the order escalated.
-        decision: OrderDecision,
-        /// Diagnostics (named predicate inside).
-        diag: Indeterminate,
-    },
     /// The section-area or containment machinery escalated.
     Escalated {
         /// The site face (the null face or the ring's face).
@@ -725,8 +717,7 @@ impl JoinError {
     /// payload's own aborts.
     pub(crate) fn refusal(&self) -> Result<Refusal, Aborts> {
         match self {
-            Self::OrderEscalated { diag, .. }
-            | Self::Escalated { diag, .. }
+            Self::Escalated { diag, .. }
             | Self::SectionEndEscalated { diag, .. }
             | Self::TangentChordEscalated { diag, .. }
             | Self::TangentChordBendEscalated { diag, .. } => Ok(Refusal::Margin(*diag)),
@@ -844,42 +835,6 @@ impl From<PointInLoopError> for JoinError {
 /// Boolean alike: the geometry.
 use geom_core::COINCIDENCE_RECOURSE as JOIN_RECOURSE;
 
-/// Which decision of the join order a [`JoinError::OrderEscalated`]
-/// could not make. The lane that orders the join states it: the
-/// decisions are that lane's, and so are their predicates.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OrderDecision {
-    /// Whether the section plane's normal lies along a coordinate axis.
-    FrameAxis,
-    /// Which direction in the section plane to order points along.
-    FrameArm,
-    /// The order of two section points in the frame.
-    Points,
-}
-
-impl OrderDecision {
-    /// The decision, as the subject of the refusal's sentence.
-    const fn subject(self) -> &'static str {
-        match self {
-            Self::FrameAxis => "whether the section plane's normal lies along a coordinate axis",
-            Self::FrameArm => "which direction in the section plane to order points along",
-            Self::Points => "the order of two section points",
-        }
-    }
-
-    /// The ending of the escalation `diag`. The frame's two decisions
-    /// (an axis component, an arm's length in the plane) are no size the
-    /// user chose, so they end in the join's lever alone (D4 ¶1 (i)); the
-    /// order of two points compares metred coordinates, a size, and takes
-    /// the escalation's whole ending.
-    fn ending(self, diag: &Indeterminate) -> String {
-        match self {
-            Self::FrameAxis | Self::FrameArm => diag.lever_ending(JOIN_RECOURSE),
-            Self::Points => diag.ending(JOIN_RECOURSE),
-        }
-    }
-}
-
 /// **The join's refusal for a site its section could not place** on the
 /// face the division divides: the one sort of a [`geom_brep::SiteRefusal`]
 /// into the join's vocabulary. An escalation is the division's, a site off
@@ -922,11 +877,6 @@ impl JoinError {
             );
         }
         match self {
-            Self::OrderEscalated { decision, diag } => write!(
-                f,
-                "{}",
-                diag.undecided(decision.subject(), decision.ending(diag))
-            ),
             // The section's sized decisions (a pose's gap, an apex's
             // offset, a tangent chord's advance) end as geom-brep ends
             // them: the escalation's whole ending.

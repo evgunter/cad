@@ -2,8 +2,8 @@
 //! our conventions. PR 2 built **reduction + vertex-neighborhood
 //! classification** (`splitgenerate` + `splitclassify`, this module +
 //! `classify`/`neighborhood`/`rules`/`insert`); PR 3 adds **joining**
-//! (`join` — `splitconnect`, with the total in-plane lexicographic
-//! `order` and the `containment` trilean for ring re-homing),
+//! (`join` — `splitconnect`, with each face's crossings in `order`
+//! along its section and the `containment` trilean for ring re-homing),
 //! **finish** (`finish` — `splitfinish`: section-face promotion,
 //! component distribution, the carve into two result bodies), the
 //! public [`split`] op, and **slicing** ([`plane_section`], `section`).
@@ -1404,8 +1404,7 @@ pub(crate) fn through_the_join<T: geom_core::Decide + crate::props::AtRestPolicy
 /// faces beside it are one face, its merge recorded in
 /// [`SplitNaming::merge_groups`].
 ///
-/// Determinism (D9): every stage sweeps in arena/list order; the
-/// joining order is the total lexicographic sort (`order` module) —
+/// Determinism (D9): every stage sweeps in arena/list order —
 /// byte-identical replay is pinned by test.
 ///
 /// # Pinches
