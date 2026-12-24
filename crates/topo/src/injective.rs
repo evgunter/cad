@@ -67129,6 +67129,10 @@ mod presentation_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod crossing_search_rows;
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod touch_rows;
+
 /// **`Psi::rate` against a finite difference of `Psi::value`**, member by
 /// member, and the carrier arm's negative. The points are a fixed sample
 /// (`Lcg`): these rows pin each arm's formula, which any sample of

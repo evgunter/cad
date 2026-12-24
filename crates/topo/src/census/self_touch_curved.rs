@@ -607,7 +607,7 @@ fn a_face_left_of_an_edge_ends_at_the_first_edge_back() {
     let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
     let way = |u: Vec3<f64>| {
         let reach = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0));
-        Dir::along_edge(geom_core::UnitVec3::squared(u), reach, None)
+        Dir::along_curve(geom_core::UnitVec3::squared(u), reach)
     };
     let none = Vec3::zero();
     let read = |back: Vec3<f64>, bend| {

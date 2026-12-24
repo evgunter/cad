@@ -5967,7 +5967,7 @@ pub(crate) mod rest {
         let unread = TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
         let paired = |k: usize| lenses.iter().any(|w| w.pair.contains(&k));
         let capped = |h: usize| lenses.iter().any(|w| w.caps.iter().any(|&(c, _)| c == h));
-        let pieces: Vec<_> = (0..sectors.len())
+        let kept: Vec<_> = (0..sectors.len())
             .filter(|&k| !paired(k))
             .map(|k| super::FaceSector {
                 sector: sectors[k].clone(),
@@ -5979,6 +5979,10 @@ pub(crate) mod rest {
                     face: f.face.clone(),
                 })
             }))
+            .collect();
+        let open = lenses.iter().flat_map(|w| w.open.iter().copied());
+        let pieces: Vec<_> = stitched(p, kept, open, rd)
+            .into_iter()
             .map(super::TangentPiece::Sector)
             .chain(
                 (0..link.horns.len())
@@ -6083,6 +6087,75 @@ pub(crate) mod rest {
         } else {
             TouchVerdict::Rest(Rest { _sealed: () })
         }
+    }
+
+    /// **`sectors` with each two that run on into each other across an open
+    /// end's ray joined** ([`lensed`]): two planar sectors on one plane, one
+    /// ending at the ray and the other starting there. Less the pair that is
+    /// open between their two edges, they are one sheet to first order, and
+    /// the windings in front of its two parts are one. Left apart, no
+    /// reading ties the two: every arc from a point of one to a point of the
+    /// other lies in their plane. Any two that are not so stay as they are,
+    /// for [`one_material`] to read or refuse.
+    fn stitched<T: Decide>(
+        p: Point3<T>,
+        mut sectors: Vec<super::FaceSector<T, Dir<T>>>,
+        open: impl Iterator<Item = Dir<T>>,
+        rd: Reading<T>,
+    ) -> Vec<super::FaceSector<T, Dir<T>>> {
+        let on = |m, r: Dir<T>, x: Dir<T>| super::on_ray(p, m, r, x, rd.into());
+        for r in open {
+            let planar =
+                |s: &super::FaceSector<T, Dir<T>>| s.face.tangent.is_some_and(|t| t.plane_exact);
+            let ends = sectors.iter().position(|s| {
+                planar(s)
+                    && s.sector
+                        .bounds()
+                        .is_some_and(|[_, last]| on(s.sector.outward, r, last))
+            });
+            let Some(a) = ends else { continue };
+            let (m, first) = (sectors[a].sector.outward, sectors[a].sector.bounds());
+            // `b` starts at the ray, on `a`'s plane, and runs on to its left
+            // about `a`'s outward normal: the two normals are one.
+            let b = sectors.iter().position(|s| {
+                planar(s)
+                    && s.sector.bounds().is_some_and(|[b, _]| on(m, r, b))
+                    && s.sector.wedges.iter().all(|&(x, y)| {
+                        [x, y].iter().all(|&q| {
+                            Picture::side(q, p, &sectors[a].sector, rd.into()).ok()
+                                == Some(Sign::Zero)
+                        })
+                    })
+                    && s.sector.wedges.first().is_some_and(|&(x, y)| {
+                        Picture::turn(x, p, m, y, rd.into()).ok() == Some(Sign::Positive)
+                    })
+            });
+            let Some(b) = b else { continue };
+            if a == b {
+                // Round to its own start: the whole plane.
+                if let Some([start, _]) = first
+                    && on(m, r, start)
+                {
+                    let whole = &mut sectors[a];
+                    whole.sector.closed = true;
+                    whole.face.tangent = whole
+                        .face
+                        .tangent
+                        .map(|t| super::Tangent { bounds: None, ..t });
+                }
+                continue;
+            }
+            let next = sectors.remove(b);
+            let to = next.face.tangent.and_then(|t| t.bounds);
+            let sheet = &mut sectors[if b < a { a - 1 } else { a }];
+            sheet.sector.wedges.extend(next.sector.wedges);
+            if let Some(t) = &mut sheet.face.tangent
+                && let (Some([from, _]), Some([_, to])) = (t.bounds, to)
+            {
+                t.bounds = Some([from, to]);
+            }
+        }
+        sectors
     }
 
     /// The reading over two links, `a` and `b`: one link's point read

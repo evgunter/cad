@@ -11912,16 +11912,12 @@ fn held_ways<T: geom::StoresFoot>(
     let ways = match tangent {
         curved::EdgeTangent::Straight(_) => {
             let (start, end) = body.edge_vertices(half.edge).ok_or(TouchUnread::Corrupt)?;
-            let to = |v, u| {
+            // The chord from the point to each end, over its own length.
+            let to = |v| {
                 let far = *geo.vmap.get(&v).ok_or(TouchUnread::Corrupt)?;
-                let reach = geom_core::Lever::of_consumed_extent((far - p).norm());
-                Ok::<_, TouchUnread>(crate::link::Dir::along_edge(
-                    u,
-                    geom_brep::LeverBounds::Exact(reach),
-                    Some(far),
-                ))
+                crate::link::Dir::chord(p, far).ok_or(TouchUnread::Corrupt)
             };
-            [to(end, on)?, to(start, on.reversed())?]
+            [to(end)?, to(start)?]
         }
         curved::EdgeTangent::Curved { t, .. } => {
             let curve = body
@@ -11934,7 +11930,7 @@ fn held_ways<T: geom::StoresFoot>(
                     below: geom_brep::edge_extent_inf(curve.carrier(), a, b),
                     above: geom_brep::edge_extent_sup(curve.carrier(), a, b),
                 };
-                crate::link::Dir::along_edge(u, reach, None)
+                crate::link::Dir::along_curve(u, reach)
             };
             [over(on, (t, t1)), over(on.reversed(), (t0, t))]
         }

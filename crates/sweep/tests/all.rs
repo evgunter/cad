@@ -298,6 +298,8 @@ mod a_tied_vertex_is_kept_as_a_fact;
 mod a_torus_class_is_read_over_both_tori;
 #[path = "a_torus_wall_corner_against_its_cutting_plane.rs"]
 mod a_torus_wall_corner_against_its_cutting_plane;
+#[path = "a_touch_line_ties_two_faces.rs"]
+mod a_touch_line_ties_two_faces;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 #[path = "a_tube_ending_on_a_ball.rs"]

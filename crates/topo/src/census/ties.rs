@@ -804,22 +804,15 @@ fn touch_of<T: crate::props::AtRestPolicy>(
         return Err(UnreadTie::FaceFaceEndUnrecorded);
     };
     let ray = |from, to| {
-        let run: geom_core::Vec3<T> = to - from;
-        let reach = geom_core::Lever::of_consumed_extent(run.norm());
-        crate::link::TouchRay {
-            faces,
-            along: crate::link::Dir::on_face(
-                geom_core::UnitVec3::squared(run),
-                geom_brep::LeverBounds::Exact(reach),
-            ),
-        }
+        let along = crate::link::Dir::chord(from, to).ok_or(UnreadTie::FaceFaceNotOneTouch)?;
+        Ok(crate::link::TouchRay { faces, along })
     };
     let tie = TouchTie {
         faces,
         at: line.carrier.eval(geom::mid_param(t0, t1)),
         ends: [first, last],
     };
-    Ok((tie, [ray(p, q), ray(q, p)]))
+    Ok((tie, [ray(p, q)?, ray(q, p)?]))
 }
 
 /// **Every point the solid's ties name on both of `faces`**
