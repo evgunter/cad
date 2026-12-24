@@ -6,7 +6,6 @@
 //! label or its kind ([`Doc::spoken`]) and asks nothing here.
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
 
 use crate::doc::Doc;
 use crate::node::RecipeNodeId;
@@ -65,7 +64,8 @@ impl CopyIndex {
     }
 
     /// One walk of `doc`'s placements.
-    fn of<P: crate::ProfilePayload>(doc: &Doc<P>) -> Self {
+    fn of<P: crate::program::ProfilePayload>(doc: &Doc<P>) -> Self {
+        crate::kept::derived();
         let mut reach = Reach::new(doc);
         let mut counted: BTreeMap<(Copied, bool), usize> = BTreeMap::new();
         let mut index = BTreeMap::new();
@@ -98,39 +98,11 @@ impl CopyIndex {
     }
 }
 
-/// **A document's [`CopyIndex`], built the first time it is asked for**.
-/// Derived from the document and no part of it: two documents are equal
-/// whatever either has been asked, and a clone starts with none. A
-/// placement comes, goes or copies another thing only on a clone
-/// ([`Doc::apply`]); the doors writing a document in place
-/// ([`crate::edit::source_into`] and its like) only mint variables, which
-/// change nothing here.
-#[derive(Default)]
-pub(crate) struct KeptCopies(OnceLock<CopyIndex>);
-
-impl Clone for KeptCopies {
-    fn clone(&self) -> Self {
-        Self::default()
-    }
-}
-
-impl PartialEq for KeptCopies {
-    fn eq(&self, _: &Self) -> bool {
-        true
-    }
-}
-
-impl core::fmt::Debug for KeptCopies {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str("_")
-    }
-}
-
-impl<P: crate::ProfilePayload> Doc<P> {
+impl<P: crate::program::ProfilePayload> Doc<P> {
     /// **Every placement by what it copies** ([`CopyIndex`]): one walk,
     /// taken once per document however often it is asked.
     pub fn copy_index(&self) -> &CopyIndex {
-        self.kept_copies.0.get_or_init(|| CopyIndex::of(self))
+        self.kept.copies.get_or_init(|| CopyIndex::of(self))
     }
 
     /// What `placement` copies.

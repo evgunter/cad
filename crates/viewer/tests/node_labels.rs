@@ -432,6 +432,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
+        | SessionOp::DeclareInto { .. }
         | SessionOp::RenameVar { .. }
         | SessionOp::DeleteVar { .. }
         | SessionOp::BeginGesture { .. }
@@ -1242,26 +1243,29 @@ fn the_checks_window_speaks_from_the_landed_document() {
         (Some("big block"), Some("renamed")),
         "the rename has not landed: the two documents say two labels"
     );
-    let rows = viewer::frame::check_rows(report, landed, session.current());
+    let rows = viewer::frame::check_rows(
+        report,
+        session.landed_pair().expect("landed"),
+        session.current(),
+    );
     let row = rows
         .iter()
         .find(|row| row.select == viewer::Selection::Node(big))
         .expect("the two overlapping boxes are an interference finding about the big one");
     assert_eq!(row.button, "big block");
-    // The finding is about the two copies, and names them by their
-    // placements (A10).
-    let copy = |body| tag(common::copy_of(landed, body).0.digest());
+    // The finding is about the two copies, neither placement labelled, and
+    // says each by the body it copies.
     assert!(
-        row.sentence.to_string().contains(&format!(
-            "Place {} and Place {} overlap",
-            copy(big),
-            copy(small)
+        row.headline.to_string().contains(&format!(
+            "a copy of \"big block\" ({}) and a copy of Extrude {} overlap",
+            tag(big.0.digest()),
+            tag(small.0.digest())
         )),
         "the finding speaks both copies from the landed document: {}",
-        row.sentence
+        row.headline
     );
     assert!(
-        !row.sentence.to_string().contains("renamed") && !row.button.contains("renamed"),
+        !row.headline.to_string().contains("renamed") && !row.button.contains("renamed"),
         "and never the committed label: {row:?}"
     );
 }
@@ -1301,7 +1305,7 @@ fn an_unused_variables_row_selects_the_variable() {
         tol,
     )
     .expect("the checks run");
-    let rows = viewer::frame::check_rows(&report, &doc, None);
+    let rows = viewer::frame::check_rows(&report, (&doc, &ev), None);
     let selects: Vec<_> = rows.iter().map(|row| row.select.clone()).collect();
     assert_eq!(
         selects,
@@ -1314,11 +1318,11 @@ fn an_unused_variables_row_selects_the_variable() {
     assert_eq!(rows[1].button, "spare");
     assert!(
         rows[1]
-            .sentence
+            .headline
             .to_string()
-            .contains("check unused: spare: used by nothing"),
+            .contains("spare: used by nothing"),
         "{}",
-        rows[1].sentence
+        rows[1].headline
     );
 }
 

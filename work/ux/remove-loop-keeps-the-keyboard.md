@@ -2,11 +2,13 @@
 id: remove-loop-keeps-the-keyboard
 kind: issue
 title: Remove loop keeps keyboard focus after a profile is selected, so Enter or Space deletes a loop
-status: dispatched
+status: closed
 opened: 2026-12-13
 priority: P2
 cost: E
 branch: ux/open-on-the-selection
+closed: 2026-12-23
+pr: 9994
 ---
 
 
@@ -25,3 +27,10 @@ own look.
 
 Wanted: a selection change does not leave focus on a destructive button the
 person did not reach for.
+
+## Closed (2026-12-23)
+
+PRs 9994 and 9997. No button gets the keyboard by coming to stand where
+another was. A button that removes something has an id of its own, made from
+what it removes (`widgets::losing`). The rows around it keep theirs when a
+loop or a step arrives or leaves.

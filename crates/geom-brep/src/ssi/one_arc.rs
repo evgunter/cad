@@ -61,7 +61,7 @@
 //! lands on its stretch at a point the boundary pass reads within ε of
 //! the plane. [`Shortfall::Short`] is read only where that is certified
 //! not so, and a reading that resolves neither is
-//! [`Shortfall::Undecided`]. A side's end whose `|φ|` is not certified
+//! [`Shortfall::EndUndecided`]. A side's end whose `|φ|` is not certified
 //! within ε is such a reading. Where a box resolves no piece but an end
 //! is certified unreached by its own box (by the side's reading where a
 //! side holds that box's piece, by an arc's where none does), no chain
@@ -89,7 +89,8 @@
 //! be the arm's own, which is indeterminate.
 
 use geom::{NurbsCurve2, Surface};
-use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point2};
+use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::{Band, Bounds, CertifiedBounds, Ends, Interval, Point2, SpanLocate as _};
 
 use super::ChartAxis;
 use super::boundary::{
@@ -148,6 +149,11 @@ pub(crate) enum Shortfall {
     Short,
     /// A walk resolved no count, or a linking or end reading no sign.
     Undecided,
+    /// [`Self::Undecided`] from the reading of whether a chart chain's
+    /// piece reaches the carrier's `end` (`0` its start), every box and
+    /// link of the chain proved: no solution is certified on the slice
+    /// through that end or within ε of it, nor certified absent.
+    EndUndecided(u32),
     /// [`Self::Undecided`] from the two-chart tube's walk, renamed where
     /// the carrier's image on chart `k` (`0` the first, `1` the second)
     /// lies along a side of its domain within the end box
@@ -602,27 +608,23 @@ fn norm3(c: [f64; 3]) -> Interval {
 /// How far any point of `a` can lie from any point of `b`, rounded up;
 /// `∞` where a side is not certified.
 fn farthest(a: Box3, b: Box3) -> f64 {
-    if ![a.x, a.y, a.z, b.x, b.y, b.z]
-        .iter()
-        .all(|i| i.is_certified())
-    {
-        return f64::INFINITY;
-    }
-    let d = |x: Interval, y: Interval| (x.hi() - y.lo()).max(y.hi() - x.lo()).next_up();
-    norm3([d(a.x, b.x), d(a.y, b.y), d(a.z, b.z)]).hi()
+    let d = |x: Interval, y: Interval| {
+        let (x, y) = (x.ends()?, y.ends()?);
+        Some((x.hi() - y.lo()).max(y.hi() - x.lo()).next_up())
+    };
+    let reach = || norm3([d(a.x, b.x)?, d(a.y, b.y)?, d(a.z, b.z)?]).ends();
+    reach().map_or(f64::INFINITY, Ends::hi)
 }
 
 /// How near any point of `a` can lie to any point of `b`, rounded down;
 /// `0` where a side is not certified.
 fn nearest(a: Box3, b: Box3) -> f64 {
-    if ![a.x, a.y, a.z, b.x, b.y, b.z]
-        .iter()
-        .all(|i| i.is_certified())
-    {
-        return 0.0;
-    }
-    let g = |x: Interval, y: Interval| (x.lo() - y.hi()).max(y.lo() - x.hi()).next_down().max(0.0);
-    norm3([g(a.x, b.x), g(a.y, b.y), g(a.z, b.z)]).lo()
+    let g = |x: Interval, y: Interval| {
+        let (x, y) = (x.ends()?, y.ends()?);
+        Some((x.lo() - y.hi()).max(y.lo() - x.hi()).next_down().max(0.0))
+    };
+    let gap = || norm3([g(a.x, b.x)?, g(a.y, b.y)?, g(a.z, b.z)?]).ends();
+    gap().map_or(0.0, Ends::lo)
 }
 
 /// What a reading of the solutions near a carrier's end found.
@@ -921,10 +923,8 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
         let Some(p) = pcurve_at(pcurve, t) else {
             return (f64::NAN, f64::NAN);
         };
-        (
-            geom::mid_param(p.x.lo(), p.x.hi()),
-            geom::mid_param(p.y.lo(), p.y.hi()),
-        )
+        let mid = |x: T| x.middle().unwrap_or(f64::NAN);
+        (mid(p.x), mid(p.y))
     };
     let clipped = windows
         .iter()
@@ -1015,7 +1015,7 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
             (at(w.ends.1), e),
         )?;
     }
-    for (k, q, end) in carrier_ends {
+    for ((k, q, end), which) in carrier_ends.into_iter().zip([0, 1]) {
         reaches_end(
             boxes,
             partner,
@@ -1023,7 +1023,11 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
             (pieces[k], clipped[k]),
             q,
             end,
-        )?;
+        )
+        .map_err(|e| match e {
+            Shortfall::Undecided => Shortfall::EndUndecided(which),
+            other => other,
+        })?;
     }
     Ok(())
 }
@@ -1096,10 +1100,17 @@ pub(crate) fn narrow<B: Copy>(
     q
 }
 
+/// The end of a side, the high one where `hi`; `NaN` where it does not
+/// certify.
+fn end_of(i: Interval, hi: bool) -> f64 {
+    if hi { certified_hi(i) } else { certified_lo(i) }
+}
+
 /// The meet of two boxes of a plane, side by side; `None` where a side
-/// shares no point.
+/// shares no point or does not certify.
 fn meet_sides(a: [Interval; 2], b: [Interval; 2]) -> Option<[Interval; 2]> {
     let side = |a: Interval, b: Interval| {
+        let (a, b) = (a.ends()?, b.ends()?);
         let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
         (lo <= hi).then(|| Interval::from_bounds(lo, hi))
     };
@@ -1111,19 +1122,25 @@ fn meet_sides(a: [Interval; 2], b: [Interval; 2]) -> Option<[Interval; 2]> {
 /// quadratically until the arithmetic's width, so past that it has
 /// stalled.
 fn stalled(n: [Interval; 2], q: [Interval; 2]) -> bool {
-    (0..2).all(|k| n[k].hi() - n[k].lo() >= 0.5 * (q[k].hi() - q[k].lo()))
+    (0..2).all(|k| extent(n[k]) >= 0.5 * extent(q[k]))
+}
+
+/// How far apart a side's ends stand, to rounding; `NaN` where it does
+/// not certify.
+fn extent(i: Interval) -> f64 {
+    i.ends().map_or(f64::NAN, |i| i.hi() - i.lo())
 }
 
 /// Whether a Krawczyk image's side `k` lies strictly inside the side `s`
 /// it was read over: one solution there.
 fn inside(k: Interval, s: Interval) -> bool {
-    k.lo() > s.lo() && k.hi() < s.hi()
+    certified_lo(k) > certified_lo(s) && certified_hi(k) < certified_hi(s)
 }
 
 /// Whether a Krawczyk image's side `k` misses the side `s` it was read
 /// over: no solution there.
 fn misses(k: Interval, s: Interval) -> bool {
-    k.hi() < s.lo() || k.lo() > s.hi()
+    certified_hi(k) < certified_lo(s) || certified_lo(k) > certified_hi(s)
 }
 
 /// The solutions of `f₁ = f₂ = 0` on the boundary of `r`, each in a box
@@ -1143,7 +1160,7 @@ pub(crate) fn face_roots<T: CertifiedBounds>(
     let mut pieces = EXIT_PIECES;
     for k in 0..3 {
         for hi in [false, true] {
-            let c = if hi { side(r, k).hi() } else { side(r, k).lo() };
+            let c = end_of(side(r, k), hi);
             let face = (with_side(r, k, pt(c)), k);
             let mut walk = Walk {
                 found: &mut found,
@@ -1171,7 +1188,7 @@ fn distinct(found: &[Isolated], folds: &[fold::Fold], r: Box3) -> Option<Vec<Box
         Region::Face(piece, _) => q.contained_in(piece),
         Region::Fold(f, w) => folds[f].holds(r, w, q),
     };
-    let flat = |k: usize| side(r, k).lo() == side(r, k).hi();
+    let flat = |k: usize| side(r, k).ends().and_then(Ends::point).is_some();
     let apart = |a: Region, b: Region| match (a, b) {
         (Region::Face(_, Some(f)), Region::Face(_, Some(g))) => {
             f != g && !(f.0 == g.0 && flat(f.0))
@@ -1227,7 +1244,7 @@ struct Walk<'w> {
 fn held_at(r: Box3, (x, k, hi): (Box3, usize, bool)) -> Option<Vec<(usize, bool)>> {
     let mut held = vec![(k, hi)];
     for a in [(k + 1) % 3, (k + 2) % 3] {
-        let (s, b) = (side(x, a), side(r, a));
+        let (s, b) = (side(x, a).ends()?, side(r, a).ends()?);
         match (s.lo() == b.lo(), s.hi() == b.hi()) {
             (true, true) => return None,
             (true, false) => held.push((a, false)),
@@ -1259,11 +1276,8 @@ fn fold_piece<T: CertifiedBounds>(
     if let Some((ki, kj)) = image {
         let along = |a: usize| if a == ij.0 { ki } else { kj };
         let reaches = |&(a, hi): &(usize, bool)| {
-            if hi {
-                along(a).hi() >= side(*r, a).hi()
-            } else {
-                along(a).lo() <= side(*r, a).lo()
-            }
+            let (own, edge) = (end_of(along(a), hi), end_of(side(*r, a), hi));
+            if hi { own >= edge } else { own <= edge }
         };
         if !held[1..].iter().any(reaches) {
             return None;
@@ -1348,9 +1362,11 @@ fn face_walk<T: CertifiedBounds>(
                 None => Step::Stop(()),
             };
         }
-        let span = |a: usize| side(x, a).hi() - side(x, a).lo();
+        let span = |a: usize| extent(side(x, a));
         let a = if span(i) >= span(j) { i } else { j };
-        let s = side(x, a);
+        let Some(s) = side(x, a).ends() else {
+            return Step::Stop(());
+        };
         let cut = s.lo() + EXIT_CUT * (s.hi() - s.lo());
         Step::Halve([
             (
@@ -1374,13 +1390,14 @@ fn face_walk<T: CertifiedBounds>(
 /// axes `(i, j)`, cut to its face `whole`.
 fn grow(x: Box3, whole: Box3, (i, j): (usize, usize)) -> Box3 {
     [i, j].into_iter().fold(x, |b, a| {
-        let (s, f) = (side(x, a), side(whole, a));
-        let h = s.hi() - s.lo();
-        with_side(
-            b,
-            a,
-            Interval::from_bounds((s.lo() - h).max(f.lo()), (s.hi() + h).min(f.hi())),
-        )
+        let grown = side(x, a).ends().zip(side(whole, a).ends()).map_or_else(
+            || Interval::from_bounds(f64::NAN, f64::NAN),
+            |(s, f)| {
+                let h = s.hi() - s.lo();
+                Interval::from_bounds((s.lo() - h).max(f.lo()), (s.hi() + h).min(f.hi()))
+            },
+        );
+        with_side(b, a, grown)
     })
 }
 
@@ -1477,17 +1494,14 @@ fn image_with<T: CertifiedBounds>(
     if !(xi.is_certified() && xj.is_certified()) {
         return None;
     }
-    let (mi, mj) = (
-        geom::mid_param(xi.lo(), xi.hi()),
-        geom::mid_param(xj.lo(), xj.hi()),
-    );
+    let (mi, mj) = (xi.middle()?, xj.middle()?);
     let m = with_side(with_side(x, i, pt(mi)), j, pt(mj));
     let (f1, f2) = (implicit_enclosure(s1, m), implicit_enclosure(s2, m));
     let jac = [[g1[i], g1[j]], [g2[i], g2[j]]];
     if !jac.iter().flatten().all(|v| v.is_certified()) {
         return None;
     }
-    let mid = |v: Interval| geom::mid_param(v.lo(), v.hi());
+    let mid = |v: Interval| v.middle().unwrap_or(f64::NAN);
     let (a, b, c, d) = (
         mid(jac[0][0]),
         mid(jac[0][1]),
@@ -1534,9 +1548,9 @@ fn r3_reaches_end<T: CertifiedBounds>(
     {
         return Err(Shortfall::Undecided);
     }
-    let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
+    let mid = |i: Interval| i.middle().unwrap_or(f64::NAN);
     let c = mid(side(at, k));
-    if !(side(r, k).lo() <= c && c <= side(r, k).hi()) {
+    if !(certified_lo(side(r, k)) <= c && c <= certified_hi(side(r, k))) {
         return Err(Shortfall::Undecided);
     }
     let mut roots = Vec::new();
@@ -1554,7 +1568,7 @@ fn r3_reaches_end<T: CertifiedBounds>(
     // and the end inside a ball of diameter eps.
     let h = 0.5 * eps / 3f64.sqrt();
     let about = |i: Interval| {
-        let (m, h) = (mid(i), h - 0.5 * (i.hi() - i.lo()));
+        let (m, h) = (mid(i), h - 0.5 * extent(i));
         (h > 0.0).then(|| Interval::from_bounds(m - h, m + h))
     };
     let ball = (|| {
@@ -1568,7 +1582,7 @@ fn r3_reaches_end<T: CertifiedBounds>(
     let apart = |b: Box3| {
         [(b.x, r.x), (b.y, r.y), (b.z, r.z)]
             .iter()
-            .any(|(p, q)| p.hi() < q.lo() || q.hi() < p.lo())
+            .any(|&(p, q)| misses(p, q))
     };
     let near = match ball {
         None => Near::Unknown,
@@ -1713,7 +1727,8 @@ mod tests {
         distinct, edge_runs, face_roots, face_walk, fold, krawczyk, one_arc_r3, pt, side,
         with_side,
     };
-    use geom_core::Bounds as _;
+
+    use geom_core::test_support::RawEnds as _;
 
     /// [`super::one_arc`]'s shortfall alone.
     fn one_arc<'p>(
@@ -2207,7 +2222,7 @@ mod tests {
             (Vec::new(), Vec::new(), Vec::new(), EXIT_PIECES);
         for k in 0..3 {
             for hi in [false, true] {
-                let c = if hi { side(r, k).hi() } else { side(r, k).lo() };
+                let c = super::end_of(side(r, k), hi);
                 let mut walk = Walk {
                     found: &mut found,
                     folds: Some((r, hi, &mut folds)),

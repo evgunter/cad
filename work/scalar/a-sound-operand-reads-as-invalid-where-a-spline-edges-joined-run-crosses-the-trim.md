@@ -2,10 +2,12 @@
 id: a-sound-operand-reads-as-invalid-where-a-spline-edges-joined-run-crosses-the-trim
 kind: issue
 title: A solid with a straight cubic edge just over a trim edge refuses as InvalidInput, a fault of the operand, where the operand is sound
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
 priority: P2
 cost: E
+pr: 10084
 ---
 
 
@@ -37,10 +39,20 @@ Twelve cases for each entry (two slopes, two sides, three operations).
 So 60 cases main refuses with the margin it read now refuse with a wrong
 cause, all in `RUN_ACROSS_THE_TRIM`'s words. The edge is split at the trim,
 and a fragment that starts there is joined to its root by a run
-`face_reading::walk_joined` does not read. That refusal has two sources: a run
-the walk holds (`RunOutcome::Held`), and a root the stretch reading does not
-prove on a side (`Toward::Unproved`). Which one the 60 take is not traced.
+`face_reading::walk_joined` does not read.
 
-**What would close it.** The words: tell the poses that reach that arm apart
-by type, and say of each whether the operand's own datum does not read, the
-kernel has no reading, or a reading did not settle. Trace the source first.
+**Which reading refused** (traced at ε 1e-9). Both sources, and neither is a
+reading the kernel lacks:
+
+- The 12 at 1e-2 come from `Toward::Unproved`: the run was read, and the
+  placement of its foot against the trim fell in band (9.4e-9 m from a corner).
+  The stretch reading dropped that margin.
+- The 48 at 1e-4 come from `RunOutcome::Held`: the root's bracket runs out to
+  the band's escalation, so part of the run is neither on the face nor clear of
+  it, and the walk ends at its floor.
+
+**Closed by** the stretch reading carrying its own why by type
+(`stretch_reading`, module docs). The 12 are `Escalated` with their margin, the
+48 `SplineCrossingUnsettled` at the walk's floor, and only a face whose own
+frame or meter does not read (`MeetFault::SurfaceUnread`) is an operand's
+`InvalidInput`. The 60 still refuse.

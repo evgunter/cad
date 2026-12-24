@@ -194,11 +194,15 @@ fn a_datum_is_drawn_and_picked_at_a_fixed_size_on_screen() {
             "from {distance} m a cursor well past the drawn square picks nothing"
         );
         let seen = display.clone().seen_through(Some(view));
-        let lit = lit_reach(&index, &seen, datum);
-        assert!(
-            (lit - half).abs() < 1e-6 * half,
-            "from {distance} m the selected datum is lit at the size drawn: {lit} against {half}"
-        );
+        for (what, lit) in ["selected", "hovered"]
+            .into_iter()
+            .zip(lit_reach(&index, &seen, datum))
+        {
+            assert!(
+                (lit - half).abs() < 1e-6 * half,
+                "from {distance} m the {what} datum is lit at the size drawn: {lit} against {half}"
+            );
+        }
     }
     // Seen through no view, it is drawn, picked and lit at a stated size.
     let unseen = viewer::sketch::DATUM_HALF_UNSEEN;
@@ -207,30 +211,39 @@ fn a_datum_is_drawn_and_picked_at_a_fixed_size_on_screen() {
         (corner.x - unseen).abs() < 1e-15 && (corner.y - unseen).abs() < 1e-15,
         "with no view the square's corner is at the stated half side: {corner:?}"
     );
-    let lit = lit_reach(&index, &display, datum);
-    assert!(
-        (lit - unseen).abs() < 1e-6 * unseen,
-        "with no view the selected datum is lit at the stated size: {lit}"
+    for lit in lit_reach(&index, &display, datum) {
+        assert!(
+            (lit - unseen).abs() < 1e-6 * unseen,
+            "with no view the datum is lit at the stated size: {lit}"
+        );
+    }
+    // Selected and hovered at once, it is marked as the selection alone.
+    let both = viewer::marks::edge_overlay(
+        &index,
+        &display,
+        &viewer::session::Selection::Node(datum),
+        Some(&Hovered::Datum(datum)),
     );
+    assert!(!both.selected_outline.is_empty() && both.hovered_outline.is_empty());
 }
 
-/// How far along `x` the marks of `datum` selected reach, under
-/// `display`: half the side its square is lit at.
+/// How far along `x` the marks of `datum` selected, and hovered, reach
+/// under `display`: half the side its square is lit at, zero unlit.
 fn lit_reach(
     index: &viewer::pickindex::PickIndex,
     display: &viewer::display::DisplayView,
     datum: pncad::document::RecipeNodeId,
-) -> f64 {
-    viewer::marks::edge_overlay(
-        index,
-        display,
-        &viewer::session::Selection::Node(datum),
-        None,
-    )
-    .selected
-    .iter()
-    .map(|p| f64::from(p[0].abs()))
-    .fold(0.0, f64::max)
+) -> [f64; 2] {
+    use viewer::session::{Hovered, Selection};
+    let reach =
+        |legs: &[[f32; 3]]| (legs.iter().map(|p| f64::from(p[0].abs()))).fold(0.0, f64::max);
+    let marks = |selection: &Selection, hover: Option<&Hovered>| {
+        viewer::marks::edge_overlay(index, display, selection, hover)
+    };
+    [
+        reach(&marks(&Selection::Node(datum), None).selected_outline),
+        reach(&marks(&Selection::None, Some(&Hovered::Datum(datum))).hovered_outline),
+    ]
 }
 
 /// **A copy rests on a datum picked whole**: the placement editor on the
@@ -386,8 +399,8 @@ fn a_datum_offset_from_a_face_stands_off_it_along_its_normal() {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     let (_, ev) = session.landed_pair().expect("landed");
-    let Some(pncad::document::NodeResult::Ok(value)) = ev.nodes.get(&datum) else {
-        panic!("the datum evaluates: {:?}", ev.nodes.get(&datum))
+    let Ok(value) = ev.usable(datum) else {
+        panic!("the datum evaluates: {:?}", ev.stand(datum))
     };
     let pncad::document::ValuePayload::Datum(held) = &value.payload else {
         panic!("a datum's value is its frame: {:?}", value.payload)

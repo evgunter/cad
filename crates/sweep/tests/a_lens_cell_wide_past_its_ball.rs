@@ -130,8 +130,9 @@ fn posed<T: Scalar>(body: &topo::AtRestBody<T>) -> Vec<(&'static str, topo::AtRe
         tol(),
     )
     .unwrap();
-    let mirrored = topo::test_support::completed(topo::mirror_body(body, &across).unwrap(), tol())
-        .expect("the mirror image's rows complete");
+    let mirrored =
+        topo::test_support::completed(topo::mirror_body(body, &across, tol()).unwrap(), tol())
+            .expect("the mirror image's rows complete");
     vec![
         ("as built", body.clone()),
         ("turned", rigid("turned", [2.0, 3.0, 6.0], 0.9, [0.0; 3])),
@@ -199,7 +200,7 @@ fn a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_interval() {
             "DescriptionUncertified { edge: Minted",
             "Enclosure { lo: 0.0, hi: 1.0085265955705096e-12",
             "band: Band { zero: 1e-12, escalate: 1e-11 }",
-            "predicate: Some(\"pcurve_line_chart_incident\")",
+            "predicate: Some(\"geom_brep::ChartIncidence::Line\")",
         ],
         || every_pose_is_embedded::<Interval>("Interval"),
     );

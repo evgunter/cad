@@ -348,7 +348,7 @@ pub fn lune(tol: Tol) -> ProfileLoop<f64> {
 /// **Whether a blend read a requested edge as tangent**: the edge's
 /// wedge fold read some requested edge's faces meeting smoothly — a
 /// smooth seam the verbs leave silently, a knife (a cusp or slit) whose
-/// link's convexity is the end the fold read (`material_cusp_side`)
+/// link's convexity is the end the fold read (`geom_brep::WedgeRead::CuspSide`)
 /// rather than a corner's sign, or a lamina the blend refuses — or the
 /// request (`outcome`) refused at a knife's room or at a lamina. A row
 /// that guards a transverse corner against a false tangency asks this
@@ -483,7 +483,7 @@ pub fn assert_blends_as_without(
 /// the battery at `size`, which must leave it as a smooth seam, and of
 /// the fillet door, which must return `body` as it is, key for key (a
 /// silent no-op). The margin its class was decided smooth on
-/// (`dihedral_wedge`) is handed back for the row to pin: `None` where the
+/// (`geom_brep::WedgeRead::Wedge`) is handed back for the row to pin: `None` where the
 /// fold read the seam by its faces' identity, as it reads a seam whose
 /// two sides are one surface.
 ///
@@ -982,11 +982,16 @@ pub fn extruded<T: Decide + topo::AtRestPolicy>(
     keyed::extruded(plane, loops, h, tol).body
 }
 
-/// The K funnel name a FIXTURE's computed frame axes are decided
-/// under. One name for both axes of [`sketch_from_axes`]: which axis a
-/// refusal is about is the refusal's own field, and a fixture that
-/// refuses has a bug rather than a story.
-const FIXTURE_FRAME_AXIS: &str = "fixture_frame_axis";
+geom_core::decisions! {
+    /// What a FIXTURE decides.
+    pub enum FixtureRead {
+        /// A computed frame axis has a direction. One decision for both
+        /// axes of [`sketch_from_axes`]: which axis a refusal is about is
+        /// the refusal's own field, and a fixture that refuses has a bug
+        /// rather than a story.
+        FrameAxis,
+    }
+}
 
 /// **A sketch plane from a computed pair**, orthonormalized at the
 /// run's band — the fixtures' one spelling of the frame mint, for a
@@ -1014,7 +1019,7 @@ pub fn sketch_from_axes<T: Decide>(
             o,
             u,
             v,
-            FIXTURE_FRAME_AXIS,
+            FixtureRead::FrameAxis,
             Band::linear(tol).expect("the fixture's tolerance forms a band"),
         )
         .expect("the fixture's two axes span a plane"),
@@ -1043,7 +1048,7 @@ pub fn tube_frame<T: Decide>(
         center,
         axis,
         u_ref,
-        FIXTURE_FRAME_AXIS,
+        FixtureRead::FrameAxis,
         Band::linear(tol).expect("the fixture's tolerance forms a band"),
     )
     .expect("the fixture's spine axis has a direction and its reference radial is off it")

@@ -57,7 +57,7 @@ fn probe_the_tier_on_the_slab() {
 #[ignore = "evidence-only probe: names the surviving indeterminacies"]
 fn probe_which_predicate_still_widens() {
     use editor_core::analysis::ParamBox;
-    use editor_core::{CancelToken, EvalOptions, NodeResult, evaluate};
+    use editor_core::{CancelToken, EvalOptions, evaluate};
     use std::sync::Arc;
 
     let doc = slab(1.0, 0.05);
@@ -79,8 +79,8 @@ fn probe_which_predicate_still_widens() {
         },
     );
     println!("counts {counts:?}");
-    for (id, r) in &ev.nodes {
-        if let NodeResult::Failed(e) = r {
+    for (id, _) in ev.stands() {
+        if let Some(e) = crate::fixture::own_failure(&ev, id) {
             println!("node {id:?} FAILED: {}", e.kind);
         }
     }
@@ -91,7 +91,7 @@ fn probe_which_predicate_still_widens() {
 #[ignore = "evidence-only probe: sweeps the freezing budget"]
 fn probe_the_budget_the_slab_needs() {
     use editor_core::analysis::ParamBox;
-    use editor_core::{CancelToken, EvalOptions, NodeResult, evaluate};
+    use editor_core::{CancelToken, EvalOptions, evaluate};
     use std::sync::Arc;
 
     let doc = slab(1.0, 0.05);
@@ -115,9 +115,8 @@ fn probe_the_budget_the_slab_needs() {
                 },
             );
             let failed = ev
-                .nodes
-                .values()
-                .filter(|r| matches!(r, NodeResult::Failed(_)))
+                .stands()
+                .filter(|(_, r)| matches!(r, Err(editor_core::NodeStanding::Failed { .. })))
                 .count();
             println!(
                 "degree={max_degree:>4} terms={max_terms:>5} failed={failed} sym={} num={} frozen={}",

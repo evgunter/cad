@@ -284,13 +284,18 @@ fn a_rim_on_both_walls_rows_is_a_certified_shared_row() {
                     .unwrap_or_else(|e| panic!("{what}: the shared row certifies: {e}"));
                 let bound = wall_bound(&pair, &carrier, params);
                 assert!(bound > 0.0, "{what}: the walls' rows bound a real residual");
+                let certificate = edge.certificate();
+                let recorded = certificate.max_residual.max(certificate.limb_sup);
                 assert!(
-                    edge.certificate().max_residual >= bound,
-                    "{what}: the edge's residual bound {:e} reads each wall's row certificate \
-                     ({bound:e})",
-                    edge.certificate().max_residual
+                    certificate.limb_sup > 0.0,
+                    "{what}: the walls' envelopes are recorded as the limbs' bound"
                 );
-                assert!(edge.certificate().max_residual <= eps(), "{what}: within ε");
+                assert!(
+                    recorded >= bound,
+                    "{what}: the edge's recorded {recorded:e} reads each wall's row certificate \
+                     ({bound:e})"
+                );
+                assert!(recorded <= eps(), "{what}: within ε");
                 let EdgeDescription::Intersection {
                     selector: CurveSelector::Structural(Structural::SharedRow(row)),
                     ..
@@ -642,20 +647,42 @@ fn a_rim_across_a_closed_charts_closure_is_picked_as_a_shared_row_its_certificat
     );
 }
 
-/// **A shared row still owes transversality.** Two coaxial cylinders
-/// meeting end to end share the unit circle as a row of each, smoothly:
-/// each row certifies, and the edge refuses, the walls not definitely
-/// crossing along it.
+/// **A shared row between tangent walls holding one net along it
+/// certifies as a touch** (C2). Two coaxial cylinders meeting end to end
+/// share the unit circle as a row of each, smoothly, and their charts
+/// hold the same net along it: each row certifies, and the contact
+/// reader reads the walls touching along all of the row, as a blend's
+/// section between two bands reads.
 #[test]
-fn a_shared_row_between_tangent_walls_refuses_as_not_transverse() {
+fn a_shared_row_between_tangent_walls_holding_one_net_certifies_as_a_touch() {
     let (carrier, params) = (rim(1.0), (0.0, TURN));
     let below = ring(1, TURN, [(1.0, 0.0), (1.0, -1.0)]);
     let pair = Pair::of(cylinder(1, TURN), below);
     let images = [0, 1].map(|i| row(&carrier, params, pair.wall(i)));
-    let got = pair.certify(shared(&pair, images), &carrier, params);
+    let (got, read) =
+        geom_core::k_stats::detached(|| pair.certify(shared(&pair, images), &carrier, params));
     assert!(
-        matches!(got, Err(CertifyError::NotTransverse { sample: 1, .. })),
-        "tangent walls are not definitely transverse along the row: {got:?}"
+        got.is_ok(),
+        "tangent walls holding one net touch along the whole row: {got:?}"
+    );
+    let decided = |name: &str| {
+        let verdicts = read.recorded().verdicts.iter();
+        verdicts
+            .filter(|v| v.predicate == name)
+            .map(|v| v.sign)
+            .collect::<Vec<_>>()
+    };
+    let (touch, crossing) = (
+        decided(geom_brep::ContactRead::Touch.key()),
+        decided(geom_brep::ContactRead::Crossing.key()),
+    );
+    assert!(
+        !touch.is_empty() && touch.iter().all(|&sign| sign == geom_core::Sign::Zero),
+        "every piece touches: {touch:?}"
+    );
+    assert!(
+        crossing.iter().all(|&sign| sign == geom_core::Sign::Zero),
+        "no piece crosses: {crossing:?}"
     );
 }
 
@@ -1107,6 +1134,17 @@ fn flange_ring(offset: impl Fn(usize, Vec3<f64>) -> Vec3<f64>) -> Surface<f64> {
     ))
 }
 
+/// [`tangent_along_a_sub_span`]'s flange.
+fn sub_span_flange() -> Surface<f64> {
+    flange_ring(|j, radial| {
+        if (8..=10).contains(&j) {
+            Vec3::new(0.0, 0.0, -1.0)
+        } else {
+            radial
+        }
+    })
+}
+
 /// The cylinder `z ∈ [0, 1]` and a flange running outward in `z = 0`
 /// except on sub-arc 4 (carrier `t ∈ [0.2, 0.25]`), where its columns
 /// 8–10 turn straight down: there `∂S/∂v = −ẑ`, so the flange's normal is
@@ -1114,13 +1152,7 @@ fn flange_ring(offset: impl Fn(usize, Vec3<f64>) -> Vec3<f64>) -> Surface<f64> {
 /// sub-span. The edge over the whole turn, its selector their shared row.
 fn tangent_along_a_sub_span() -> Result<EdgeCurve<f64>, CertifyError> {
     let cylinder = flange_ring(|_, _| Vec3::new(0.0, 0.0, 1.0));
-    let flange = flange_ring(|j, radial| {
-        if (8..=10).contains(&j) {
-            Vec3::new(0.0, 0.0, -1.0)
-        } else {
-            radial
-        }
-    });
+    let flange = sub_span_flange();
     let Surface::Nurbs(f) = &flange else {
         unreachable!("a ring is a spline wall")
     };
@@ -1139,25 +1171,118 @@ fn tangent_along_a_sub_span() -> Result<EdgeCurve<f64>, CertifyError> {
     pair.certify(shared(&pair, images), &carrier, params)
 }
 
-/// **Walls tangent along a whole sub-span refuse.** The cylinder and a
-/// flange that turns straight down on one of its 24 sub-arcs, where the
-/// two walls are tangent along the rim; no certification sample falls on
-/// that sub-arc. The cover of the row cannot read it zero-free, and
-/// escalates.
+/// **Walls tangent along a whole sub-span refuse, their contact
+/// turning.** The cylinder and a flange that turns straight down on one
+/// of its 24 sub-arcs, where the two walls are tangent along the rim; no
+/// certification sample falls on that sub-arc. The contact reader reads
+/// the arc row piece by piece, the walls crossing on the sub-arcs beside
+/// it and touching on it, so the row's contact turns and the edge
+/// refuses as no one class.
 #[test]
-fn a_shared_row_tangent_along_a_sub_span_escalates() {
+fn a_shared_row_tangent_along_a_sub_span_refuses_as_turning() {
     let got = tangent_along_a_sub_span();
     assert!(
-        matches!(
-            got,
-            Err(CertifyError::Escalated {
-                check: geom_brep::CertCheck::Transversality,
-                ..
-            })
-        ),
-        "walls tangent along t ∈ [0.2, 0.25] escalate their crossing: {:?}",
+        matches!(got, Err(CertifyError::ContactTurns { .. })),
+        "walls tangent along t ∈ [0.2, 0.25] turn their contact: {:?}",
         got.map(|e| e.certificate().max_residual)
     );
+}
+
+/// `wall` at `v²` for `v`: a wall linear in `v` restated a degree higher
+/// with its first net row doubled, one surface with `∂S/∂v = 0` along its
+/// `v = 0` row.
+fn doubled(wall: &Surface<f64>) -> Surface<f64> {
+    let Surface::Nurbs(net) = wall else {
+        unreachable!("a ring is a spline wall")
+    };
+    let twice = |i: usize| [2 * i, 2 * i, 2 * i + 1];
+    let columns = net.control().len() / 2;
+    let order = (0..columns).flat_map(twice);
+    Surface::Nurbs(Arc::new(
+        NurbsSurface::new(
+            net.knot_values_u().clone(),
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            order.clone().map(|k| net.control()[k]).collect(),
+            order.map(|k| net.weights()[k]).collect(),
+        )
+        .unwrap(),
+    ))
+}
+
+/// **A row along which a wall has no normal certifies no contact.** The
+/// flange square to the cylinder certifies along their rim; the same
+/// flange at `v²` for `v`, whose chart normal vanishes along all of the
+/// row, does not: nothing compares the walls' normals there. Red where
+/// the sine such a row leaves exactly zero is read as a touch.
+#[test]
+fn a_shared_row_along_a_vanishing_normal_certifies_nothing() {
+    let (carrier, params) = (rim(1.0), (0.0, TURN));
+    for (what, flange, certifies) in [
+        ("at v", annulus(1, TURN), true),
+        ("at v²", doubled(&annulus(1, TURN)), false),
+    ] {
+        let pair = Pair::of(cylinder(1, TURN), flange);
+        let images = [0, 1].map(|i| row(&carrier, params, pair.wall(i)));
+        let got = pair.certify(shared(&pair, images), &carrier, params);
+        assert_eq!(got.is_ok(), certifies, "{what}: {got:?}");
+    }
+    let pair = Pair::of(
+        flange_ring(|_, _| Vec3::new(0.0, 0.0, 1.0)),
+        doubled(&sub_span_flange()),
+    );
+    let images = [0, 1].map(|i| row(&carrier, params, pair.wall(i)));
+    let got = pair.certify(shared(&pair, images), &carrier, params);
+    assert!(
+        got.is_err(),
+        "the flange tangent on one sub-arc, at v²: {got:?}"
+    );
+}
+
+/// **Nor does one a wall leaves only by its rounding.** A straight row in
+/// the floor, a flat wall beside it and an upright one whose first two net
+/// rows are that row under weights `0.1` and `0.3`: across the row its
+/// derivative is zero in exact arithmetic and rounding at `f64`, whose
+/// direction is anything. With the second row parted from the first the
+/// same two walls certify their right angle. Red where that rounding is
+/// read as a normal.
+#[test]
+fn a_shared_row_left_only_by_rounding_certifies_nothing() {
+    let wall = |rows: &[[[f64; 3]; 2]], weights: &[f64]| {
+        let n = rows.len();
+        let clamped = [0.0, 1.0].map(|x| vec![x; n]).concat();
+        Surface::Nurbs(Arc::new(
+            NurbsSurface::new(
+                KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                KnotVector::clamped(clamped, n - 1).unwrap(),
+                (0..2)
+                    .flat_map(|i| {
+                        rows.iter().map(move |r| {
+                            let [x, y, z] = r[i];
+                            Point3::new(x, y, z)
+                        })
+                    })
+                    .collect(),
+                [weights, weights].concat(),
+            )
+            .unwrap(),
+        ))
+    };
+    let at = |z: f64| [[0.0, 0.1, z], [0.6, 0.9, z]];
+    let flat = wall(
+        &[at(0.0), [[-0.8, 0.7, 0.0], [-0.2, 1.5, 0.0]]],
+        &[0.1, 1.0],
+    );
+    let carrier = Curve3::line(
+        Point3::new(0.0, 0.1, 0.0),
+        geom::stated_direction(Vec3::new(0.6, 0.8, 0.0)),
+    );
+    for (parted, certifies) in [(0.1, true), (0.0, false)] {
+        let up = wall(&[at(0.0), at(parted), at(1.0)], &[0.1, 0.3, 1.0]);
+        let pair = Pair::of(up, flat.clone());
+        let image = || Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+        let got = pair.certify(shared(&pair, [image(), image()]), &carrier, (0.0, 1.0));
+        assert_eq!(got.is_ok(), certifies, "parted by {parted}: {got:?}");
+    }
 }
 
 /// A ring of revolution about `z` through `turn` in `m` rational quadratic

@@ -47,10 +47,7 @@ impl Chosen {
     /// The file's name.
     fn name(&self) -> String {
         match self {
-            Self::Path(path) => {
-                let name = path.file_name().unwrap_or(path.as_os_str());
-                name.to_string_lossy().into_owned()
-            }
+            Self::Path(path) => super::dropped::said_name(path),
             Self::Handed(file) => file.name.clone(),
         }
     }
@@ -145,7 +142,7 @@ impl ViewerApp {
     }
 
     /// `ops`, without those that leave the document, and the frame's
-    /// offers without theirs (**Reopen <file>**): the last of them is
+    /// offers without theirs (`Reopen <file>`): the last of them is
     /// settled once the rest have landed ([`Self::settle_leaving`]). A
     /// file is read here, so one that does not open is refused and
     /// nothing is asked.

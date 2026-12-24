@@ -8,22 +8,28 @@
 //! zero exists, and every matrix in `∇²φ(X)` is invertible, so it is the
 //! only one.
 //! `m`, `∇φ(m)`, `∇²φ(X)` and `X − m` are one centred form
-//! ([`AboutMiddle`]), which a chart's slope over a window is also read
-//! through at second order ([`super::enclose::ChartPhi::partial`]).
+//! ([`AboutMiddle`]), which `φ` itself and its slope over a window are
+//! also read through at second order
+//! ([`super::enclose::ChartPhi::clear_of_zero`],
+//! [`super::enclose::ChartPhi::partial`]).
 //!
 //! The regularity sweep decides its critical points by it
 //! (`pair_section::spline_implicit::sweep::critical`), and limb 3 reads a
 //! chain's end box by it ([`node_box`]): a chain ending at a node ends
 //! in a box over which the claim is the node's own reading.
 
+use std::borrow::Cow;
+
+use crate::pair_section::spline_implicit::NurbsSectionRead;
 use geom::SurfaceJet;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
-use geom_core::{Band, Bounds, CertifiedBounds, Indeterminate, Interval, Margin, Vec3};
+use geom_core::{Band, Bounds, CertifiedBounds, Ends, Indeterminate, Interval, Margin, Vec3};
 
-use super::enclose::{JetOrder, NurbsBoxes, UvWindow};
+use super::enclose::{Box3, JetOrder, NurbsBoxes, Seat, UvWindow};
 use super::exhaust::UvRect;
-use super::residual::ImplicitForm;
+use super::residual::{ImplicitForm, Turns};
 
 /// The most times a box `K` does not fit is cut to `K ∩ X` and read
 /// again (D9, a fixed rule).
@@ -35,9 +41,30 @@ pub(crate) trait JetSource {
     /// [`NurbsBoxes::jet`].
     fn jet(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>>;
 
+    /// [`NurbsBoxes::jet_carried`].
+    fn jet_carried(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>>;
+
     /// Whether the wall's first partials are continuous inside `w`
     /// ([`NurbsBoxes::first_order_continuous_in`]).
     fn smooth_in(&self, w: UvWindow) -> bool;
+
+    /// The frame the wall is read in over `w` against a partner that
+    /// `turns`, and [`Self::jet`] of the wall written in it
+    /// ([`NurbsBoxes::seated_at`]).
+    fn seated_jet(
+        &self,
+        turns: Turns,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> (Seat, Option<SurfaceJet<Interval>>);
+
+    /// [`Self::seated_jet`], read as [`Self::jet_carried`] reads.
+    fn seated_jet_carried(
+        &self,
+        turns: Turns,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> (Seat, Option<SurfaceJet<Interval>>);
 }
 
 impl<T: CertifiedBounds> JetSource for NurbsBoxes<'_, T> {
@@ -45,13 +72,74 @@ impl<T: CertifiedBounds> JetSource for NurbsBoxes<'_, T> {
         NurbsBoxes::jet(self, w, order)
     }
 
+    fn jet_carried(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>> {
+        NurbsBoxes::jet_carried(self, w, order)
+    }
+
     fn smooth_in(&self, w: UvWindow) -> bool {
         self.first_order_continuous_in(w)
+    }
+
+    fn seated_jet(
+        &self,
+        turns: Turns,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> (Seat, Option<SurfaceJet<Interval>>) {
+        let (seat, boxes) = self.seated_at(turns, w);
+        (seat, boxes.jet(w, order))
+    }
+
+    fn seated_jet_carried(
+        &self,
+        turns: Turns,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> (Seat, Option<SurfaceJet<Interval>>) {
+        let (seat, boxes) = self.seated_at(turns, w);
+        (seat, boxes.jet_carried(w, order))
     }
 }
 
 /// The wall's chart, read in interval arithmetic ([`JetSource`]).
 pub(crate) type Jets<'a> = dyn JetSource + 'a;
+
+/// **The wall carried past its sides** ([`NurbsBoxes::jet_carried`]):
+/// where a chain's end stands on a side, the node it is at may stand past
+/// it, and its distance is read here ([`located`]).
+struct Carried<'a>(&'a Jets<'a>);
+
+impl JetSource for Carried<'_> {
+    fn jet(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>> {
+        self.0.jet_carried(w, order)
+    }
+
+    fn jet_carried(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>> {
+        self.0.jet_carried(w, order)
+    }
+
+    fn smooth_in(&self, w: UvWindow) -> bool {
+        self.0.smooth_in(w)
+    }
+
+    fn seated_jet(
+        &self,
+        turns: Turns,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> (Seat, Option<SurfaceJet<Interval>>) {
+        self.0.seated_jet_carried(turns, w, order)
+    }
+
+    fn seated_jet_carried(
+        &self,
+        turns: Turns,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> (Seat, Option<SurfaceJet<Interval>>) {
+        self.0.seated_jet_carried(turns, w, order)
+    }
+}
 
 /// The wall's jet over the closed box `(u, v)` to `order`
 /// ([`NurbsBoxes::jet`]); every channel refused where it does not read,
@@ -63,22 +151,51 @@ pub(crate) fn jet(
     v: Interval,
     order: JetOrder,
 ) -> SurfaceJet<Interval> {
-    (u.is_certified() && v.is_certified())
-        .then(|| UvWindow::new(u.lo(), u.hi(), v.lo(), v.hi()))
-        .flatten()
+    window(u, v)
         .and_then(|w| jets.jet(w, order))
-        .unwrap_or_else(|| {
-            let r = Interval::refused();
-            let v = Vec3::new(r, r, r);
-            SurfaceJet {
-                point: geom_core::Point3::new(r, r, r),
-                du: v,
-                dv: v,
-                duu: v,
-                duv: v,
-                dvv: v,
-            }
-        })
+        .unwrap_or_else(refused)
+}
+
+/// **The wall's jet over the closed box `(u, v)` in the frame the partner
+/// `phi` is read in there** ([`NurbsBoxes::seated_at`]), and the partner there:
+/// against a curved partner the wall's coefficients are written in the
+/// frame before they are boxed, so what is read of the two is a function of
+/// their geometry; a plane's readings, and one at a point, take the world's
+/// ([`ImplicitForm::seated_over`]).
+pub(crate) fn seated_jet<'p>(
+    jets: &Jets<'_>,
+    phi: &'p ImplicitForm,
+    (u, v): (Interval, Interval),
+    order: JetOrder,
+) -> (SurfaceJet<Interval>, Cow<'p, ImplicitForm>) {
+    match window(u, v).and_then(|w| Some((phi.seated_over(w)?, w))) {
+        Some((turns, w)) => {
+            let (seat, jet) = jets.seated_jet(turns, w, order);
+            (jet.unwrap_or_else(refused), Cow::Owned(phi.in_seat(&seat)))
+        }
+        None => (jet(jets, u, v, order), Cow::Borrowed(phi)),
+    }
+}
+
+/// The closed box `(u, v)` as a window; `None` where either side is not
+/// certified.
+fn window(u: Interval, v: Interval) -> Option<UvWindow> {
+    let (u, v) = u.ends().zip(v.ends())?;
+    UvWindow::new(u.lo(), u.hi(), v.lo(), v.hi())
+}
+
+/// A jet nothing could be read for.
+fn refused() -> SurfaceJet<Interval> {
+    let r = Interval::refused();
+    let v = Vec3::new(r, r, r);
+    SurfaceJet {
+        point: geom_core::Point3::new(r, r, r),
+        du: v,
+        dv: v,
+        duu: v,
+        duv: v,
+        dvv: v,
+    }
 }
 
 /// `∇φ` and `∇²φ` over the box `(u, v)`, and `φ` there as an enclosure
@@ -99,7 +216,7 @@ pub(crate) fn read(
     (u, v): (Interval, Interval),
     order: JetOrder,
 ) -> Read {
-    let jet = jet(jets, u, v, order);
+    let (jet, phi) = seated_jet(jets, phi, (u, v), order);
     let p = Vec3::new(jet.point.x, jet.point.y, jet.point.z);
     let q = phi.framed(crate::ssi::enclose::Box3 {
         x: p.x,
@@ -107,7 +224,7 @@ pub(crate) fn read(
         z: p.z,
     });
     let value = phi.value(q);
-    let ceiling = phi.ceiling_metres(value.lo().abs().max(value.hi().abs()), q);
+    let ceiling = phi.ceiling_metres(value.ends().map_or(f64::NAN, Ends::mag), q);
     let (g, h) = (phi.frame_gradient(q), phi.frame_hessian(q));
     // Every vector in the frame `g` and `h` are written in.
     let framed = |d: Vec3<Interval>| phi.frame_vector(d);
@@ -157,7 +274,7 @@ pub(crate) fn range((lo, hi): (f64, f64)) -> Option<Interval> {
 
 /// The middle of an interval.
 pub(crate) fn mid(x: Interval) -> f64 {
-    geom::mid_param(x.lo(), x.hi())
+    geom_core::interval::middle_of(x)
 }
 
 /// `φ`'s Hessian over `x`, the hull of its readings over a
@@ -168,7 +285,7 @@ fn hessian_over(jets: &Jets<'_>, phi: &ImplicitForm, x: [Interval; 2], splits: u
         return whole;
     }
     let part = |i: u32, k: usize| {
-        let (lo, hi) = (x[k].lo(), x[k].hi());
+        let (lo, hi) = (certified_lo(x[k]), certified_hi(x[k]));
         let at = |j: u32| lo + (hi - lo) * f64::from(j) / f64::from(splits);
         Interval::from_bounds(at(i), if i + 1 == splits { hi } else { at(i + 1) })
     };
@@ -190,13 +307,17 @@ fn hessian_over(jets: &Jets<'_>, phi: &ImplicitForm, x: [Interval; 2], splits: u
     }
 }
 
-/// **`φ`'s gradient over a box `X` read about its middle `m`**: `∇φ(m)`
-/// at the point, `φ` over `X` with its Hessian ([`hessian_over`]), and
-/// `X − m`. The Krawczyk operator and a chart's second-order slope
-/// ([`super::enclose::ChartPhi::partial`]) read this one centred form.
+/// **`φ` over a box `X` read about its middle `m`**: `φ` and `∇φ` at
+/// `m`, `φ` with its first and second partials over `X`
+/// ([`hessian_over`]), and `X − m`. Whatever reads `φ` or its slope over
+/// a box to second order reads this one centred form: the Krawczyk
+/// operator its gradient's zero, a chart its value ([`Self::taylor`]) and
+/// its slopes ([`Self::mean_value_along`]).
 pub(crate) struct AboutMiddle {
     /// The middle.
     pub(crate) m: [f64; 2],
+    /// `φ(m)`.
+    pub(crate) value: Interval,
     /// `∇φ(m)`.
     pub(crate) at: [Interval; 2],
     /// `φ`, `∇φ` and `∇²φ` over `X`.
@@ -213,21 +334,39 @@ impl AboutMiddle {
         ABOUT_MIDDLE_READS.with(|c| c.set(c.get() + 1));
         let m = [mid(x[0]), mid(x[1])];
         let point = m.map(Interval::point);
+        let about = read(jets, phi, (point[0], point[1]), JetOrder::First);
         Self {
             m,
-            at: read(jets, phi, (point[0], point[1]), JetOrder::First).gradient,
+            value: about.value,
+            at: about.gradient,
             over: hessian_over(jets, phi, x, splits),
             d: [x[0] - point[0], x[1] - point[1]],
         }
     }
 
-    /// `∇φ`'s partial along the `k`th axis over `X` by the mean-value
-    /// form, `∂_kφ(m) + ∇²φ(X)_k·(X − m)`. Sound where `∇φ` is continuous
-    /// over `X`: where a knot inside `X` breaks the second derivatives,
-    /// the Hessian hulls each span's.
-    pub(crate) fn mean_value(&self, k: usize) -> Interval {
-        let h = self.over.hessian[k];
-        self.at[k] + h[0] * self.d[0] + h[1] * self.d[1]
+    /// `φ` over `X` by Taylor's form about the middle,
+    /// `φ(m) + ∇φ(m)·(X − m) + ½(X − m)·∇²φ(X)·(X − m)`, sound as
+    /// [`Self::mean_value_along`] is.
+    pub(crate) fn taylor(&self) -> Interval {
+        let ([u, v], h) = (self.d, &self.over.hessian);
+        let half = Interval::point(0.5);
+        self.value
+            + self.at[0] * u
+            + self.at[1] * v
+            + half * (h[0][0] * u.powi(2) + h[1][1] * v.powi(2))
+            + h[0][1] * (u * v)
+    }
+
+    /// `∇φ`'s component along the fixed chart direction `e` over `X` by
+    /// the mean-value form, `∇φ(m)·e + (e·∇²φ(X))·(X − m)`: the Hessian is
+    /// applied to `e` before the box's width is read, so what its rows
+    /// share of `X − m` cancels. Sound where `∇φ` is continuous over `X`:
+    /// where a knot inside `X` breaks the second derivatives, the Hessian
+    /// hulls each span's.
+    pub(crate) fn mean_value_along(&self, e: [Interval; 2]) -> Interval {
+        let h = &self.over.hessian;
+        let turned = |l: usize| e[0] * h[0][l] + e[1] * h[1][l];
+        self.at[0] * e[0] + self.at[1] * e[1] + turned(0) * self.d[0] + turned(1) * self.d[1]
     }
 }
 
@@ -268,7 +407,7 @@ fn krawczyk_split(
     x: [Interval; 2],
     splits: u32,
 ) -> Option<Krawczyk> {
-    let AboutMiddle { m, at, over, d } = AboutMiddle::of(jets, phi, x, splits);
+    let AboutMiddle { m, at, over, d, .. } = AboutMiddle::of(jets, phi, x, splits);
     let certified = |i: &Interval| i.is_certified();
     if !(at.iter().all(certified) && over.hessian.iter().flatten().all(certified)) {
         return None;
@@ -290,12 +429,16 @@ fn krawczyk_split(
     if !k.iter().all(certified) {
         return None;
     }
-    let inside = (0..2).all(|i| x[i].lo() < k[i].lo() && k[i].hi() < x[i].hi());
-    let meet = |i: usize| (x[i].lo().max(k[i].lo()), x[i].hi().min(k[i].hi()));
-    if (0..2).any(|i| meet(i).0 > meet(i).1) {
+    let (mut inside, mut meet) = (true, [(0.0, 0.0); 2]);
+    for (m, (x, k)) in meet.iter_mut().zip(x.iter().zip(&k)) {
+        let (x, k) = (x.ends()?, k.ends()?);
+        inside &= x.lo() < k.lo() && k.hi() < x.hi();
+        *m = (x.lo().max(k.lo()), x.hi().min(k.hi()));
+    }
+    if meet.iter().any(|m| m.0 > m.1) {
         return Some(Krawczyk::Empty);
     }
-    Some(Krawczyk::Meet([range(meet(0))?, range(meet(1))?], inside))
+    Some(Krawczyk::Meet([range(meet[0])?, range(meet[1])?], inside))
 }
 
 /// What a critical point decided Zero is.
@@ -371,7 +514,7 @@ impl Isolated {
 /// zero proved alone in a cut box (`K` strictly inside it) is `x`'s only
 /// one, and a cut that empties proves `x` holds none. Over the box it
 /// contracts to, `φ` in metres is decided against the band
-/// (`spline_critical_value`), and where it is decided zero the Hessian's
+/// (`NurbsSectionRead::CriticalValue`), and where it is decided zero the Hessian's
 /// determinant decides a touch (positive) or a node (negative).
 pub(crate) fn isolate(jets: &Jets<'_>, phi: &ImplicitForm, x: UvRect, band: Band) -> Isolated {
     isolate_split(jets, phi, x, 1, band)
@@ -408,8 +551,8 @@ fn isolate_split(
             Some(Krawczyk::Empty) => return Isolated::NoZero,
             Some(Krawczyk::Meet(next, inside)) => (next, inside),
         };
-        let narrower = next[0].hi() - next[0].lo() < b[0].hi() - b[0].lo()
-            || next[1].hi() - next[1].lo() < b[1].hi() - b[1].lo();
+        let side = |i: Interval| i.ends().map_or(f64::NAN, |i| i.hi() - i.lo());
+        let narrower = side(next[0]) < side(b[0]) || side(next[1]) < side(b[1]);
         proved |= inside;
         b = next;
         if !narrower {
@@ -437,18 +580,19 @@ fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band)
     if !at.value.is_certified() {
         return undecided;
     }
-    let margin =
-        match decide_magnitude_reported("spline_critical_value", Margin::of(at.ceiling), band) {
-            Ok((Magnitude::Zero, margin)) => margin,
-            Ok((Magnitude::Positive, _)) => return Isolated::Past,
-            Err(why) => return Isolated::InBand(at_mid, why),
-        };
+    let margin = match decide_magnitude_reported(
+        NurbsSectionRead::CriticalValue,
+        Margin::of(at.ceiling),
+        band,
+    ) {
+        Ok((Magnitude::Zero, margin)) => margin,
+        Ok((Magnitude::Positive, _)) => return Isolated::Past,
+        Err(why) => return Isolated::InBand(at_mid, why.erased()),
+    };
     let det = at.hessian[0][0] * at.hessian[1][1] - at.hessian[0][1] * at.hessian[1][0];
-    let kind = if !det.is_certified() {
-        return undecided;
-    } else if det.lo() > 0.0 {
+    let kind = if certified_lo(det) > 0.0 {
         Kind::Touch
-    } else if det.hi() < 0.0 {
+    } else if certified_hi(det) < 0.0 {
         Kind::Node
     } else {
         return undecided;
@@ -464,7 +608,9 @@ fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band)
 /// How many of the band's escalations, through each axis's chart units
 /// per metre, the box about a chain's end reaches that a node is looked
 /// for in (D9): room for the Krawczyk operator about a node the end is
-/// at, and no measure of that, which is ε in space ([`within`]).
+/// at, and no measure of that, which is ε in space ([`within`]). On a
+/// side of the wall it is as many of ε, or of the end's Newton step where
+/// that is longer ([`located`]).
 pub(crate) const NODE_END_SEED: f64 = 4.0;
 
 /// How many parts along each axis the node box's `∇²φ` is read over
@@ -476,6 +622,17 @@ pub(crate) const NODE_END_SEED: f64 = 4.0;
 /// `work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`.
 pub(crate) const NODE_BOX_SPLITS: u32 = 8;
 
+/// **Whether every point of `node` stands within ε of every point of
+/// `end`** in space, in metres (C2's node end): a node read in a box is
+/// read at the box's farthest. A distance that does not certify is not
+/// within ε. The ℝ³ chain's reading (`super::certify`'s `cube_ends`).
+pub(crate) fn stands_within(node: Box3, end: Box3, band: Band) -> bool {
+    let squares =
+        [node.x - end.x, node.y - end.y, node.z - end.z].map(|c| Certification::powi(c, 2));
+    let far = Certification::sqrt(squares[0] + squares[1] + squares[2]);
+    far.ends().is_some_and(|far| far.hi() <= band.zero())
+}
+
 /// The most a node box's Hessians may differ from the end's, as a share
 /// of it ([`alone_in`]).
 const NODE_SIDE_TURN: f64 = 0.5;
@@ -484,10 +641,6 @@ const NODE_SIDE_TURN: f64 = 0.5;
 pub(crate) struct NodeEnd {
     /// The end on the wall's chart.
     end: (f64, f64),
-    /// `∇φ` at the end, where the node was read at the end alone
-    /// ([`end_at_side`]) and is still to be placed over its box
-    /// ([`stands_at`]); `None` where a box about the end holds it.
-    unplaced: Option<[Interval; 2]>,
     /// Each axis's chart units per metre.
     unit: (f64, f64),
     /// The most the end span may reach from the end, in metres:
@@ -504,17 +657,21 @@ pub(crate) struct NodeEnd {
 /// to be at one.
 ///
 /// An end is at a node that stands within ε of it, in metres along the
-/// wall between the two, whatever the wall's speed does there:
+/// wall between the two, whatever the wall's speed does there. Every end
+/// answered yes had that distance read, over a box that holds both
+/// ([`within`]):
 ///
 /// - Where the box of [`NODE_END_SEED`] escalations about `end` lies
 ///   strictly inside `domain`, the one zero of `∇φ` in it is decided a
-///   node ([`decide`]), and the box it is read in stands within ε of the
-///   end ([`within`]).
+///   node ([`decide`]), and it is measured to over the box it is read in.
 /// - Where it does not, the end is on a side or a corner of the wall, or
-///   nearer one than the box, and the zero may lie past it, where there
-///   is no wall: the end is read one order down, at the end itself
-///   ([`end_at_side`]), its Newton step at most ε in space,
-///   and its box places the node ([`stands_at`]).
+///   nearer one than the box, and the zero may lie past it. The end is
+///   read one order down, at the end itself ([`end_at_side`]), and the
+///   node is found and measured to on the wall carried past the side
+///   ([`located`]). A node that may stand past the side is no point of the
+///   wall, and the end stands for it only where the wall itself is within
+///   ε, over the widest box the node has, of one whose node is the end
+///   ([`opens_within`]).
 ///
 /// A chain whose end stands farther than that from the node, or at no
 /// node, has no node end.
@@ -526,23 +683,39 @@ pub(crate) fn node_end(
 ) -> Option<NodeEnd> {
     let seed = NODE_END_SEED * band.escalate();
     let seeded = about(end, (seed * unit.0, seed * unit.1));
-    let (at, unplaced) = if strictly_inside(seeded, domain) {
+    let inside = strictly_inside(seeded, domain);
+    let (at, side) = if inside {
         let at = decide(jets, phi, seeded, band).filter(|d| d.kind == Kind::Node)?;
         if !within(jets, end, at.last, band) {
             return None;
         }
         (at, None)
     } else {
-        let read = end_at_side(jets, phi, (end, domain), band)?;
-        if read.step.hi() > band.zero() {
+        // The first-order distance, read at the end alone, says no before
+        // the wall is carried.
+        let read = end_at_side(jets, phi, (end, domain), band)
+            .filter(|read| certified_hi(read.step) <= band.zero())?;
+        let node = located(&Carried(jets), phi, (end, &read, unit), band)?;
+        if !within(&Carried(jets), end, node, band) {
             return None;
         }
-        (read.at, Some(read.gradient))
+        let on_the_wall = (0..2).all(|i| {
+            let (lo, hi) = [domain.u, domain.v][i];
+            lo <= certified_lo(node[i]) && certified_hi(node[i]) <= hi
+        });
+        (read.at, (!on_the_wall).then_some(read.gradient))
     };
     let reach_cap = super::certify::NODE_BOX_REACH * settle_reach(jets, phi, &at, unit, band)?;
+    if let Some(gradient) = side {
+        let metres = super::certify::NODE_BOX_REACH * reach_cap;
+        let widest = about(end, (metres * unit.0, metres * unit.1));
+        let x = super::one_arc::meet(widest, domain)?;
+        if !opens_within(jets, phi, (end, gradient, x), band) {
+            return None;
+        }
+    }
     Some(NodeEnd {
         end,
-        unplaced,
         unit,
         reach_cap,
         hessian: at.hessian.map(|row| row.map(mid)),
@@ -586,8 +759,8 @@ pub(crate) struct SideEnd {
 /// step by its rounding alone.
 ///
 /// This places no node: how far the wall runs to `∇φ`'s zero is not read
-/// at the end, where the wall may be slow and fast beside it. The node's
-/// box places it ([`stands_at`]).
+/// at the end, where the wall may be slow and fast beside it
+/// ([`located`]).
 pub(crate) fn end_at_side(
     jets: &Jets<'_>,
     phi: &ImplicitForm,
@@ -635,80 +808,93 @@ fn moved(jets: &Jets<'_>, x: [Interval; 2], [du, dv]: [Interval; 2]) -> Option<I
 fn within(jets: &Jets<'_>, end: (f64, f64), x: [Interval; 2], band: Band) -> bool {
     let e = [Interval::point(end.0), Interval::point(end.1)];
     let held = core::array::from_fn(|i| Interval::hull(x[i], e[i]));
-    moved(jets, held, [held[0] - e[0], held[1] - e[1]]).is_some_and(|far| far.hi() <= band.zero())
+    moved(jets, held, [held[0] - e[0], held[1] - e[1]])
+        .is_some_and(|far| certified_hi(far) <= band.zero())
 }
 
-/// **Whether the critical point the box `x` reads is at the chain's
-/// end**, for an end on a side of the wall: `x` the part of the end's box
-/// on the wall, proved to hold at most one ([`alone_in`]), `y` the
-/// inverse of the end's Hessian and `gradient` `∇φ` at the end.
-///
-/// With `e` the end, every zero of `∇φ` in `x` lies in
-/// `K = e − Y·∇φ(e) + (I − Y·∇²φ(x))·(x − e)`, the Krawczyk operator
-/// about `e`. Two things are asked:
-///
-/// - `K` lies strictly inside every side of `x` that is not a side of the
-///   wall, so the critical point `x` reads is not one farther along the
-///   wall than `x` reaches: it is in `x`, or past the wall's own side,
-///   where the wall has no point.
-/// - Where `K` meets `x`, `x` is cut to `K ∩ x` and read again, at most
-///   [`KRAWCZYK_ROUNDS`] times, and all of what is left stands within ε
-///   of the end along the wall ([`within`]).
-///
-/// So a node on the wall in `x` stands within ε of the end, whatever the
-/// wall's speeds do between them.
-fn stands_at(
+/// **Whether the wall's tilt off its partner at `end` opens at most ε
+/// over the box `x`**, in metres, `gradient` `∇φ` there: `φ` less its
+/// linear part about the end differs from `φ` by at most
+/// `|φ_u|·|u − u₀| + |φ_v|·|v − v₀|` over `x`. A wall that near this one
+/// all over the box has its node at the end itself.
+fn opens_within(
     jets: &Jets<'_>,
     phi: &ImplicitForm,
-    (end, y, gradient): ((f64, f64), [[f64; 2]; 2], [Interval; 2]),
-    (x, domain): ([Interval; 2], UvRect),
+    (end, gradient, x): ((f64, f64), [Interval; 2], UvRect),
     band: Band,
 ) -> bool {
+    let (Some(u), Some(v)) = (range(x.u), range(x.v)) else {
+        return false;
+    };
+    let mut opens = Interval::point(0.0);
+    for (g, side, at) in [(gradient[0], u, end.0), (gradient[1], v, end.1)] {
+        let Some(part) = (g * (side - Interval::point(at))).ends() else {
+            return false;
+        };
+        opens = opens + Interval::from_bounds(0.0, part.mag());
+    }
+    let Some(opens) = opens.ends() else {
+        return false;
+    };
+    let (at, phi) = seated_jet(jets, phi, (u, v), JetOrder::Point);
+    let p = at.point;
+    let over = phi.framed(super::enclose::Box3 {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+    });
+    phi.ceiling_metres(opens.hi(), over) <= band.zero()
+}
+
+/// **Where the node of a chain's end on a side stands**, on the wall
+/// `jets` carries past its sides ([`Carried`]): a box that holds one zero
+/// of `∇φ` and only it, `read` what the end itself reads.
+///
+/// With `e` the end, `δ` its Newton step and `d` the larger of `δ` and ε,
+/// per axis in the chart speeds' metres, the zeros of `∇φ` in the box `B`
+/// of half-width [`NODE_END_SEED`]`·d` about `e` lie in
+/// `K = e − δ + (I − Y·∇²φ(B))·(B − e)`, the Krawczyk operator about `e`.
+/// Where `K` lies strictly inside `B`, `B` holds one, and `B` is cut to
+/// `K` and read again while that narrows it, at most [`KRAWCZYK_ROUNDS`]
+/// times. `None` where it is not, or where a crease crosses `B`.
+///
+/// It is the only node the end's box can hold on the wall: over that box
+/// `‖I − Y·∇²φ‖ ≤ ½` ([`alone_in`]), which puts a zero in it within
+/// `2·|δ|` of the end, inside `B`.
+fn located(
+    jets: &Jets<'_>,
+    phi: &ImplicitForm,
+    (end, read, unit): ((f64, f64), &SideEnd, (f64, f64)),
+    band: Band,
+) -> Option<[Interval; 2]> {
+    let y = inverse2(read.at.hessian.map(|row| row.map(mid)))?;
+    let step = newton(y, read.gradient);
+    let (du, dv) = step[0].ends().zip(step[1].ends())?;
+    let d = NODE_END_SEED * (du.mag() / unit.0).max(dv.mag() / unit.1).max(band.zero());
+    let b = about(end, (d * unit.0, d * unit.1));
+    if !jets.smooth_in(UvWindow::new(b.u.0, b.u.1, b.v.0, b.v.1)?) {
+        return None;
+    }
     let e = [Interval::point(end.0), Interval::point(end.1)];
-    let step = newton(y, gradient);
-    let sides = [domain.u, domain.v];
-    // The box from the end to all that is left of `x`: convex, and it
-    // holds the segment from the end to any zero left.
-    let mut held = x;
+    let mut held = [range(b.u)?, range(b.v)?];
     for round in 0..KRAWCZYK_ROUNDS {
-        let over = hessian_over(
-            jets,
-            phi,
-            held,
-            if round == 0 { NODE_BOX_SPLITS } else { 1 },
-        );
-        let turn = turn(y, over.hessian);
+        let turn = turn(y, hessian_over(jets, phi, held, 1).hessian);
         let k: [Interval; 2] = core::array::from_fn(|i| {
             e[i] - step[i] + turn[i][0] * (held[0] - e[0]) + turn[i][1] * (held[1] - e[1])
         });
-        if !k.iter().all(|k| k.is_certified()) {
-            return false;
+        let mut inside = true;
+        for (held, k) in held.iter().zip(&k) {
+            let (held, k) = held.ends().zip(k.ends())?;
+            inside &= held.lo() < k.lo() && k.hi() < held.hi();
         }
-        if round == 0
-            && !(0..2).all(|i| {
-                (x[i].lo() <= sides[i].0 || x[i].lo() < k[i].lo())
-                    && (x[i].hi() >= sides[i].1 || k[i].hi() < x[i].hi())
-            })
-        {
-            return false;
+        if !inside {
+            // Proved in the first round, or not at all.
+            return (round > 0).then_some(held);
         }
-        let mut next = held;
-        for i in 0..2 {
-            let (lo, hi) = (held[i].lo().max(k[i].lo()), held[i].hi().min(k[i].hi()));
-            // No zero on the wall in the box: the critical point is past
-            // the wall's side.
-            if lo > hi {
-                return true;
-            }
-            next[i] = Interval::from_bounds(lo.min(e[i].lo()), hi.max(e[i].hi()));
-        }
-        let narrower = (0..2).any(|i| next[i].hi() - next[i].lo() < held[i].hi() - held[i].lo());
-        held = next;
-        if !narrower {
-            break;
-        }
+        // The operator is about `e`, so what is read next holds it.
+        held = core::array::from_fn(|i| Interval::hull(k[i], e[i]));
     }
-    within(jets, end, held, band)
+    Some(held)
 }
 
 /// `I − Y·h`: how far the Hessians `h` turn from the one `y` inverts.
@@ -730,15 +916,9 @@ fn turn(y: [[f64; 2]; 2], h: [[Interval; 2]; 2]) -> [[Interval; 2]; 2] {
 ///
 /// Every matrix of `∇²φ(x)` is then invertible, so `∇φ` is one-to-one on
 /// `x` and has at most one zero there; and none is definite, `H` being
-/// indefinite. Where no box about the end has placed the node, that zero
-/// is asked to stand at the end ([`stands_at`]).
-fn alone_in(
-    jets: &Jets<'_>,
-    phi: &ImplicitForm,
-    node: &NodeEnd,
-    (x, domain): (UvRect, UvRect),
-    band: Band,
-) -> bool {
+/// indefinite. Where the node was found from the end ([`located`]), that
+/// zero, if the wall holds it, is the node found.
+fn alone_in(jets: &Jets<'_>, phi: &ImplicitForm, node: &NodeEnd, x: UvRect) -> bool {
     let window = UvWindow::new(x.u.0, x.u.1, x.v.0, x.v.1);
     if !window.is_some_and(|w| jets.smooth_in(w)) {
         return false;
@@ -749,20 +929,17 @@ fn alone_in(
     let over = hessian_over(jets, phi, [bu, bv], NODE_BOX_SPLITS).hessian;
     let turned = turn(y, over);
     let unit = [node.unit.0, node.unit.1];
-    let near = (0..2).all(|i| {
+    (0..2).all(|i| {
         let mut row = Interval::point(0.0);
         for j in 0..2 {
             // Entry `(i, j)` carries axis `j`'s chart units to axis `i`'s.
             let c = turned[i][j] * Interval::point(unit[j]) / Interval::point(unit[i]);
-            if !c.is_certified() {
+            let Some(c) = c.ends() else {
                 return false;
-            }
-            row = row + Interval::from_bounds(0.0, c.lo().abs().max(c.hi().abs()));
+            };
+            row = row + Interval::from_bounds(0.0, c.mag());
         }
-        row.is_certified() && row.hi() <= NODE_SIDE_TURN
-    });
-    near && node.unplaced.is_none_or(|gradient| {
-        stands_at(jets, phi, (node.end, y, gradient), ([bu, bv], domain), band)
+        certified_hi(row) <= NODE_SIDE_TURN
     })
 }
 
@@ -813,8 +990,7 @@ pub(crate) fn node_box(
             .decided()
             .is_some_and(|d| d.kind == Kind::Node)
     } else {
-        super::one_arc::meet(held, domain)
-            .is_some_and(|x| alone_in(jets, phi, node, (x, domain), band))
+        super::one_arc::meet(held, domain).is_some_and(|x| alone_in(jets, phi, node, x))
     };
     alone.then_some(half)
 }
@@ -857,7 +1033,8 @@ fn settle_reach(
 mod side_rows {
     use geom::{NurbsSurface, Surface};
     use geom_core::spline::KnotVector;
-    use geom_core::{Band, Bounds as _, Point3, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Point3, Tol, Vec3};
 
     use super::{alone_in, node_end};
     use crate::ssi::enclose::NurbsBoxes;
@@ -883,14 +1060,10 @@ mod side_rows {
             &jets,
             &form,
             &node,
-            (
-                UvRect {
-                    u: (0.0, u),
-                    v: (0.0, v),
-                },
-                unit,
-            ),
-            band,
+            UvRect {
+                u: (0.0, u),
+                v: (0.0, v),
+            },
         )
     }
 
@@ -1005,8 +1178,7 @@ mod side_rows {
     /// **An end's distance from its node is read over the wall between
     /// them.** Each corner of [`past`] reads a node, the Newton step there
     /// within ε, and the node stands farther than ε along the row, the
-    /// wall having sped up on the way: no box about the corner is the
-    /// node's, whether it reaches the node or stops short of it.
+    /// wall having sped up on the way: the corner is at no node.
     #[test]
     fn a_node_past_where_the_wall_speeds_up_is_not_its_ends() {
         let band = Band::linear(Tol::witness()).expect("a band");
@@ -1021,37 +1193,36 @@ mod side_rows {
                     .expect("the corner reads a node")
                     .step;
                 assert!(step.hi() <= band.zero(), "{far} ε off: the step {step:?}");
-                let node = node_end(jets, &form, (at, charted.speeds().pad(1.0), domain), band)
-                    .expect("the corner reads a node");
-                let mut reach = node.reach_cap;
-                for _ in 0..40 {
-                    let half = super::node_box(jets, &form, (&node, domain, reach), band);
-                    assert!(half.is_none(), "{far} ε off, reach {reach}: {half:?}");
-                    reach *= 0.5;
-                }
+                let node = node_end(jets, &form, (at, charted.speeds().pad(1.0), domain), band);
+                assert!(node.is_none(), "{far} ε off, and the corner is at it");
             }
         }
     }
 
-    /// The certificate a trace mints ([`crate::ssi::certify::certify_located`])
-    /// of the whole row `v = 0` of [`speeding_up`]'s wall against
-    /// `partner`, a chain of one span.
-    fn traced(
-        partner: &Surface<f64>,
-        (p, node): (f64, f64),
-    ) -> Result<crate::ssi::certify::SsiCertificate<f64>, crate::ssi::certify::Located> {
-        use crate::ssi::certify::{Lane, Limbs, certify_located};
-        use geom_core::Point2;
-        let wall = speeding_up(p, node);
-        let charted = crate::ssi::ChartedNurbs::mint(&wall).expect("the wall mints");
-        let carrier = geom::NurbsCurve3::new(
+    /// The row `v = 0` of a wall whose row is `(p·u + u², 0, 0)`.
+    fn row(p: f64) -> geom::NurbsCurve3<f64> {
+        geom::NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
             [0.0, 0.5 * p, p + 1.0]
                 .map(|x| Point3::new(x, 0.0, 0.0))
                 .to_vec(),
             vec![1.0; 3],
         )
-        .unwrap();
+        .unwrap()
+    }
+
+    /// The certificate a trace mints ([`crate::ssi::certify::certify_located`])
+    /// of the whole row `v = 0` ([`row`]) of `wall` against `partner`, a
+    /// chain of one span.
+    fn traced(
+        partner: &Surface<f64>,
+        wall: &NurbsSurface<f64>,
+        p: f64,
+    ) -> Result<crate::ssi::certify::SsiCertificate, crate::ssi::certify::Located> {
+        use crate::ssi::certify::{Lane, Limbs, certify_located};
+        use geom_core::Point2;
+        let charted = crate::ssi::ChartedNurbs::mint(wall).expect("the wall mints");
+        let carrier = row(p);
         let pcurve = geom::NurbsCurve2::new(
             KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
             vec![Point2::new(0.0, 0.0), Point2::new(1.0, 0.0)],
@@ -1081,13 +1252,140 @@ mod side_rows {
         let eps = Band::linear(Tol::witness()).expect("a band").zero();
         for partner in partners() {
             for (far, at) in past(eps) {
-                let got = traced(&partner, at);
+                let got = traced(&partner, &speeding_up(at.0, at.1), at.0);
                 assert!(got.is_err(), "the node {far} ε along the edge: {got:?}");
             }
-            let near = traced(&partner, (1.0, 0.5 * eps));
+            let near = traced(&partner, &speeding_up(1.0, 0.5 * eps), 1.0);
             assert!(near.is_ok(), "the node ε/2 along the edge: {near:?}");
-            let off = traced(&partner, (1.0, 30.0 * eps));
+            let off = traced(&partner, &speeding_up(1.0, 30.0 * eps), 1.0);
             assert!(off.is_err(), "the node 30 ε along the edge: {off:?}");
+        }
+    }
+
+    /// The wall `(p·u + u², W·v, W·m·(v·(u − node) + a·v²))`, `W = 0.3`,
+    /// over `u ∈ [0, 1]` and `v ∈ [from, 1]`, `from` 0 or −1. It meets
+    /// `z = 0` along its row `v = 0` and along `u = node − a·v`, which
+    /// cross at `u = node`: for `node < 0`, past the side `u = 0`, where
+    /// the second line enters the wall at `v = node/a`.
+    fn skew(p: f64, node: f64, (m, a, from): (f64, f64, f64)) -> NurbsSurface<f64> {
+        let w = 0.3;
+        // `v` and `v²` over `[from, 1]` in Bernstein form.
+        let (first, second) = if from == 0.0 {
+            ([0.0, 0.5, 1.0], [0.0, 0.0, 1.0])
+        } else {
+            ([-1.0, 0.0, 1.0], [1.0, -1.0, 1.0])
+        };
+        let control = [(0.0, 0.0), (0.5 * p, 0.5), (p + 1.0, 1.0)]
+            .into_iter()
+            .flat_map(|(x, u)| {
+                core::array::from_fn::<_, 3, _>(|j| {
+                    let z = w * m * ((u - node) * first[j] + a * second[j]);
+                    Point3::new(x, w * first[j], z)
+                })
+            })
+            .collect();
+        NurbsSurface::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            KnotVector::clamped(vec![from, from, from, 1.0, 1.0, 1.0], 2).unwrap(),
+            control,
+            vec![1.0; 9],
+        )
+        .unwrap()
+    }
+
+    /// The shapes [`skew`] is read at, `(a, from)`: the second line along
+    /// the side's own direction, across it on a corner, and on a side.
+    const SKEWS: [(f64, f64); 5] = [
+        (0.0, 0.0),
+        (-1.0, 0.0),
+        (-0.2, 0.0),
+        (1.0, -1.0),
+        (-1.0, -1.0),
+    ];
+
+    /// Whether the certificate has a node at the row's start.
+    fn starts_at_a_node(tube: &crate::ssi::SsiTube) -> bool {
+        matches!(tube, crate::ssi::SsiTube::Chart { nodes, .. } if nodes[0].is_some())
+    }
+
+    /// **An end is no node's that stands past the wall's side farther than
+    /// ε from it**, on a wall slow or at rest at the side as on a fast one:
+    /// a trace of the row refuses, or certifies the end as an arc's. On
+    /// the fast wall the node ε/2 past certifies as the end's.
+    #[test]
+    fn a_trace_reads_no_node_farther_past_the_side_than_eps() {
+        let eps = Band::linear(Tol::witness()).expect("a band").zero();
+        let r = eps.sqrt();
+        let [plane, _] = partners();
+        for (a, from) in SKEWS {
+            let at = |p, node| traced(&plane, &skew(p, node, (0.2, a, from)), p);
+            let near = at(1.0, -0.5 * eps).expect("the node ε/2 past the side");
+            assert!(starts_at_a_node(&near.tube), "a {a} from {from}: {near:?}");
+            for (p, node) in [
+                (1.0, -30.0 * eps),
+                (r, -0.5 * r),
+                (0.01 * r, -50.0 * r),
+                (1e-5, -0.5 * eps / 1e-5),
+                (0.0, -0.05),
+                (0.0, -0.5),
+                (0.0, -20.0 * r),
+            ] {
+                if let Ok(c) = at(p, node) {
+                    assert!(
+                        !starts_at_a_node(&c.tube),
+                        "a {a} from {from} p {p} node {node}: {c:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **The edge certificate at rest reads the same**: on a wall slow at
+    /// its side, `∛ε` metres a unit, whose node is ε/2 past it, the second
+    /// line enters the wall `0.15·∛ε⁻¹` ε from the end, and the edge along
+    /// the row refuses.
+    #[test]
+    fn an_edge_at_rest_reads_no_node_off_a_second_arc_beside_its_end() {
+        let band = Band::linear(Tol::witness()).expect("a band");
+        let eps = band.zero();
+        let [plane, _] = partners();
+        let at = |p: f64, node: f64| {
+            crate::edge_nurbs::plane_nurbs_limbs(
+                &geom::Curve3::Nurbs(std::sync::Arc::new(row(p))),
+                (0.0, 1.0),
+                &plane,
+                &skew(p, node, (0.2, -1.0, 0.0)),
+                geom_core::test_support::fixture_lever(2.0 * (p + 1.0)),
+                band,
+            )
+        };
+        let near = at(1.0, -0.5 * eps).expect("the node ε/2 past a fast wall's side");
+        assert!(starts_at_a_node(&near.tube), "{near:?}");
+        let slow = eps.cbrt();
+        let off = at(slow, -0.5 * eps / slow);
+        assert!(off.is_err(), "{off:?}");
+    }
+
+    /// **Past the side the node is measured to on the wall carried on**,
+    /// and not by how near the wall is to one whose node is the end: the
+    /// row at rest at the side, its node `far` ε past it along the row,
+    /// and the wall so nearly level that the two walls stand within ε all
+    /// over the node's box.
+    #[test]
+    fn a_level_walls_node_past_its_side_is_measured_to() {
+        let band = Band::linear(Tol::witness()).expect("a band");
+        let [plane, _] = partners();
+        let form = ImplicitForm::of(&plane).expect("a plane's form");
+        let at = |far: f64| {
+            let wall = skew(0.0, -(far * band.zero()).sqrt(), (1e-5, 0.0, 0.0));
+            let charted = crate::ssi::ChartedNurbs::mint(&wall).expect("the wall mints");
+            let jets = charted.boxes();
+            let end = ((0.0, 0.0), charted.speeds().pad(1.0), jets.domain());
+            node_end(jets, &form, end, band).is_some()
+        };
+        assert!(at(0.01), "a hundredth of ε past the side");
+        for far in [1.5, 4.0, 9.0] {
+            assert!(!at(far), "{far} ε past the side");
         }
     }
 }
@@ -1097,7 +1395,8 @@ mod side_rows {
 mod translation_rows {
     use geom::{NurbsSurface, Surface};
     use geom_core::spline::KnotVector;
-    use geom_core::{Bounds, Interval, Point3, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Tol, Vec3};
 
     use super::read;
     use crate::ssi::enclose::JetOrder;

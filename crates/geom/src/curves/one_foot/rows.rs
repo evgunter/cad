@@ -2,7 +2,7 @@
 //! feet known exactly: the enclosure it proves holds the exact foot, and
 //! a dual's foot is its base's.
 
-use geom_core::{Band, Interval, Point3, Vec3};
+use geom_core::{Band, Dual64, DualInterval, Interval, Point3, Vec3};
 
 use super::{FootSearch, StoresFoot, search};
 use crate::Curve3;
@@ -117,13 +117,7 @@ where
             geom_core::tolerance::SESSION_BOX_EXTENT,
         )
     });
-    let speed_hi = |a: f64, b: f64| {
-        carrier
-            .speed_hi_between_at(a, b)
-            .structure_bracket()
-            .unwrap()
-            .1
-    };
+    let speed_hi = |a: f64, b: f64| carrier.speed_hi_between_at(a, b).unasked_ends().unwrap().1;
     let speed = match found {
         FootSearch::Root(found) => speed_hi(found.bracket().0, found.bracket().1),
         _ => f64::NAN,
@@ -204,7 +198,8 @@ fn the_admitted_foots_enclosure_holds_the_exact_foot() {
 /// re-enters the base's value with a zero tangent, or solves its own.
 #[test]
 fn a_dual_foot_is_its_bases_bit_for_bit() {
-    use geom_core::{Bounds, Dual, Dual64, DualInterval};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Dual, Dual64, DualInterval};
     let base = cubic();
     let q = Point3::new(1.40625, 0.5, 0.0);
     let want = -3.0 / (3.0 * 0.375 - 9.5625);
@@ -248,15 +243,17 @@ fn a_dual_foot_is_its_bases_bit_for_bit() {
 /// `f64` and at `Interval`, over every case, the search records no
 /// verdict of its own on the enclosing log and still finds its foot,
 /// where its route run outside the scope records some (`proved` at
-/// `Interval`, `curve_foot_bracket`). Red where the search's route runs
+/// `Interval`, `FootRead::Bracket`). Red where the search's route runs
 /// on the log. It pins the verdicts' half of the scope alone: no route
 /// leaves an escalation live today, so a search read under plain
 /// `unlogged` passes it too (ledger row F55).
 #[test]
 fn the_searchs_route_is_off_the_verdict_log() {
-    fn route(log: &geom_core::k_stats::Recorded) -> Vec<&'static str> {
+    fn route(log: &geom_core::k_stats::Recorded) -> Vec<geom_core::Predicate> {
         let names = log.verdicts.iter().map(|v| v.predicate);
-        names.filter(|p| p.starts_with("curve_foot_")).collect()
+        names
+            .filter(|&p| <crate::FootRead as geom_core::Decision>::of(p).is_some())
+            .collect()
     }
     fn at<V: StoresFoot + geom_core::Decide<Value = V>>(case: &Case, scalar: &str) -> usize
     where
@@ -270,7 +267,7 @@ fn the_searchs_route_is_off_the_verdict_log() {
         );
         assert_eq!(
             route(log.recorded()),
-            Vec::<&str>::new(),
+            Vec::<geom_core::Predicate>::new(),
             "{} at {scalar}",
             case.what
         );
@@ -335,74 +332,80 @@ fn periodic(centre: f64) -> Curve3<f64> {
     Curve3::Periodic(std::sync::Arc::new(loop_.unwrap()))
 }
 
-/// **Many feet on one spline restrict its net no more than one does**:
-/// from a fresh carrier each, eight feet along it take the restrictions
-/// the first takes, at `f64` and at `Interval`, on a clamped spline of
-/// uneven weights and on a periodic one. At `f64` the first takes its
-/// carrier's one cover, which its rounding scale is read off; at
+/// **Many feet on one spline read its net no more than one does**: from
+/// a fresh carrier each, eight feet along it take the restrictions the
+/// first takes and cut its speed pieces as often, at `f64`, at
+/// `Interval` and at a dual over each, on a clamped spline of uneven
+/// weights and on a periodic one. Over `f64` the first takes its
+/// carrier's one cover, which its rounding scale is read off; over
 /// `Interval`, where a bracket is proved, no foot takes one. Red where
-/// the scale is not held with the carrier.
+/// the scale is not held with the carrier, or at a dual the value view
+/// that holds it.
 #[test]
-fn many_feet_on_a_spline_restrict_its_net_no_more_than_one() {
-    use geom_core::spline::restrictions::taken_by;
-    fn at<V: StoresFoot + geom_core::Decide<Value = V>>(
-        make: &dyn Fn() -> Curve3<f64>,
-        covers: bool,
-        what: &str,
-    ) where
-        Curve3<V>: Clone,
-    {
+fn many_feet_on_a_spline_read_its_net_no_more_than_one() {
+    use crate::curves::nurbs::speed_cuts;
+    use geom_core::spline::restrictions;
+    fn at<V: StoresFoot>(make: &dyn Fn() -> Curve3<f64>, covers: bool, what: &str) {
+        let v = |x: f64| geom_core::lift::Lift::<f64, V>::of(&geom_core::lift::Embed, x);
         let stated = make();
         let (lo, hi) = stated.domain();
         let feet = |count: u32| {
             let carrier: Curve3<V> = make().fixture_at(geom_core::lift::Embed);
             let on = |k: u32| lo + (hi - lo) * (f64::from(k) + 0.5) / 8.0;
-            let (taken, ()) = taken_by(|| {
-                for k in 0..count {
-                    let t = on(k);
-                    let q = stated.eval(t).map(|x| x + 1e-3);
-                    let v =
-                        |x: f64| geom_core::lift::Lift::<f64, V>::of(&geom_core::lift::Embed, x);
-                    let foot = carrier.settle_foot(
-                        q.map(v),
-                        v(t + 1e-3),
-                        None,
-                        band(),
-                        geom_core::tolerance::SESSION_BOX_EXTENT,
-                    );
-                    assert!(
-                        matches!(foot, super::Settled::Admitted { .. }),
-                        "{what}, foot {k}: {foot:?}"
-                    );
-                }
+            let (restricted, (cut, ())) = restrictions::taken_by(|| {
+                speed_cuts::taken_by(|| {
+                    for k in 0..count {
+                        let t = on(k);
+                        let q = stated.eval(t).map(|x| x + 1e-3);
+                        let foot = carrier.settle_foot(
+                            q.map(v),
+                            v(t + 1e-3),
+                            None,
+                            band(),
+                            geom_core::tolerance::SESSION_BOX_EXTENT,
+                        );
+                        assert!(
+                            matches!(foot, super::Settled::Admitted { .. }),
+                            "{what}, foot {k}: {foot:?}"
+                        );
+                    }
+                })
             });
-            taken
+            (restricted, cut)
         };
         let (one, many) = (feet(1), feet(8));
-        assert!(
-            many <= one,
-            "{what}: eight feet took {many} restrictions, one took {one}"
+        assert_eq!(
+            many, one,
+            "{what}: the restrictions and the speed cuts of eight feet, and of one"
         );
+        assert!(one.1 > 0, "{what}: the count sees a foot's speed bound");
         let carrier: Curve3<V> = make().fixture_at(geom_core::lift::Embed);
-        let (covered, _) = taken_by(|| carrier.cover_over_at(lo, hi).unwrap());
+        let (covered, _) =
+            restrictions::taken_by(|| carrier.value_view().cover_over_at(lo, hi).unwrap());
         assert!(covered > 0, "{what}: the count sees a cover's restrictions");
         assert_eq!(
-            one >= covered,
+            one.0 >= covered,
             covers,
-            "{what}: one foot took {one} restrictions, a cover {covered}"
+            "{what}: one foot took {} restrictions, a cover {covered}",
+            one.0
         );
     }
     let clamped = || {
         spline(
-            24,
+            9,
             |s| [s, (0.7 * s).sin(), 0.1 * s],
             |i| [1.0, 2.5, 0.4][i % 3],
         )
     };
     at::<f64>(&clamped, true, "clamped, f64");
     at::<Interval>(&clamped, false, "clamped, Interval");
-    at::<f64>(&|| periodic(0.0), true, "periodic, f64");
-    at::<Interval>(&|| periodic(0.0), false, "periodic, Interval");
+    at::<Dual64>(&clamped, true, "clamped, Dual64");
+    at::<DualInterval>(&clamped, false, "clamped, DualInterval");
+    let looped = || periodic(0.0);
+    at::<f64>(&looped, true, "periodic, f64");
+    at::<Interval>(&looped, false, "periodic, Interval");
+    at::<Dual64>(&looped, true, "periodic, Dual64");
+    at::<DualInterval>(&looped, false, "periodic, DualInterval");
 }
 
 /// The scale `carrier`'s search reads ([`super::Reads::far`]).

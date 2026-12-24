@@ -10,10 +10,10 @@
 use crate::fixture;
 
 use editor_core::{
-    Attr, AttrKind, BranchCertification, CancelToken, Dimension, DocEdit, EntityKind, EvalOptions,
-    ExprPath, Formula, FreeVar, MetaValue, Node, PersistError, ProfileDoc, ProfileProgram,
-    RecipeNodeId, Rgba8, RoleSeg, SlotId, StableName, VarName, WitnessDatum, apply, evaluate, load,
-    save,
+    AttrKind, CancelToken, Dimension, DocEdit, EntityKind, EvalOptions, ExprPath, Formula, FreeVar,
+    Node, PersistError, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName,
+    VarName, appearance::Attr, appearance::Rgba8, apply, evaluate, load, meta::MetaValue, save,
+    witness::BranchCertification, witness::WitnessDatum,
 };
 use fixture::{desc, insert, len, on_frame};
 use geom_core::Tol;
@@ -563,7 +563,11 @@ fn attack_all_fourteen_edit_variants_round_trip() {
             &EvalOptions::default(),
             Tol::witness(),
         );
-        format!("{:?}|{:?}|{:?}", ev.order, ev.nodes, ev.appearance)
+        let held: Vec<_> = ev
+            .stands()
+            .map(|(id, stand)| (id, stand, ev.node_error(id)))
+            .collect();
+        format!("{:?}|{:?}|{:?}", ev.order, held, ev.appearance)
     };
     assert_eq!(fp(&doc), fp(&loaded), "evaluation fingerprint");
     // Canonical bytes.
@@ -798,13 +802,13 @@ fn duplicate_keys_refuse_in_every_map() {
 #[test]
 fn duplicate_keys_refuse_in_verdict_summaries() {
     let json = r#"{"nodes":{"0:0000000000000000":{"status":"Ok","populations":{"p":[1,0,0],"p":[0,1,0]}}}}"#;
-    let r: Result<editor_core::VerdictSummary, _> = serde_json::from_str(json);
+    let r: Result<editor_core::resolve::VerdictSummary, _> = serde_json::from_str(json);
     let e = r
         .expect_err("duplicate population key must refuse")
         .to_string();
     assert!(e.contains("duplicate verdict population key"), "{e}");
     let json = r#"{"nodes":{"0:0000000000000000":{"status":"Ok","populations":{}},"0:0000000000000000":{"status":"Failed","populations":{}}}}"#;
-    let r: Result<editor_core::VerdictSummary, _> = serde_json::from_str(json);
+    let r: Result<editor_core::resolve::VerdictSummary, _> = serde_json::from_str(json);
     let e = r
         .expect_err("duplicate summary node key must refuse")
         .to_string();

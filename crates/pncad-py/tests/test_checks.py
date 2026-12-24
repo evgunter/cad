@@ -798,6 +798,50 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
             self.assertEqual(carried.via, [instance])
             self.assertEqual(carried.pin, pncad.content_pin(part))
             self.assertIn("leaves a coincidence of its own unproven", str(finding))
+            self.assertIn("in its part, ", finding.headline)
+            self.assertLess(len(finding.headline.split()), len(str(finding).split()))
+            self.assertNotIn("margin", finding.headline)
+
+    def test_a_finding_says_which_face_of_a_copy_it_means(self):
+        """A part's block resting on this document's: the finding says the
+        copy's face in the part's words, from the report alone, and so does
+        the assertion that would quiet it. Red if either says "a face" of
+        the copy, which tells no face from another."""
+        part = Doc("pncad-checks-copy-part")
+        placed(
+            part,
+            slab(part, 0.25, 0.75, 0.25, 0.75),
+            Frame.translation((0 * m, 0 * m, 0 * m)),
+        )
+        assemble_world_copies(part)
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        store = Workspace(str(directory))
+        store.create(part)
+        outer = Doc("pncad-checks-copy")
+        lower = slab(outer, 0.0, 1.0)
+        placed(outer, lower, Frame.translation((0 * m, 0 * m, 0 * m)))
+        instance = outer.insert(
+            Node.instantiate_part(DocRef(part.id, pncad.content_pin(part)), outer.world)
+        )
+        placed(outer, instance, Frame.translation((0 * m, 0 * m, 1 * m)))
+        assemble_world_copies(outer)
+        cfg = ChecksConfig(
+            connectedness=Advisory.Off,
+            at_rest=Severity.Off,
+            unproven_coincidence=Advisory.Warn,
+        )
+        report = run_checks(outer, evaluate(outer, resolver=store), cfg)
+        said = [str(report)]
+        for finding in report.findings:
+            said += [finding.headline, str(finding)]
+            quieting = finding.evidence.quieting
+            if quieting is not None:
+                said.append(str(quieting))
+        about = [words for words in said if "copy of" in words]
+        self.assertTrue(about, f"the premise: a finding on the copy: {said}")
+        for words in about:
+            self.assertNotIn("copy of a face", words)
 
 
 class TestAProfileJunctionTheDoorDecides(unittest.TestCase):

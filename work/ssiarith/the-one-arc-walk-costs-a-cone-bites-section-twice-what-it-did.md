@@ -4,7 +4,7 @@ kind: issue
 title: The ℝ³ one-arc walk costs a marched section's tube certificates about twice what it did on 12-14: twelve seconds of a 1e-12 cone bite's forty-four
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: E
 ---
 
@@ -42,3 +42,37 @@ The same row, each tree timed twice in alternation on an idle machine. "Readings
 For PR 9541's part: a narrowed box is read where two crossings may be one (`distinct`) and where a link asks whether a crossing lies in the next box. Narrow only a crossing whose box as first found leaves one of those open, instead of every crossing found. For the rest: time one box's reading at the two trees, then bisect `ssi/enclose.rs`. No verdict should move.
 
 Reproduce: `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --ignore-default-filter -E 'test(=cone_operand_rows::the_bite_rides_the_carried_cone_cylinder_section)'`.
+
+## 2026-12-23: the same walk on a ball and a cylinder, by instructions (SECT lane)
+
+ball ∪ rod (a unit ball and `cyl(0.1, 0, r 0.3, z −2..2)`), default ε,
+`--release`, callgrind, `one_arc_r3` inclusive in 10⁹ instructions. Every
+tree in the table was built. The walk asks 1,988 faces for two walks and
+3,976 for four.
+
+| tree | walks | instructions |
+|---|---|---|
+| `fa2c927896`, first parent of PR 7776's merge | 2 | 0.47 |
+| `1ca93cd852`, PR 7776's merge (12-10) | 4 | 2.23 |
+| `78165e506` (12-14) | 4 | 2.23 |
+| `907fb945c5`, first parent of PR 9325's merge | 4 | 2.23 |
+| `c7aaae1b81`, PR 9325's merge (12-14) | 4 | 4.51 |
+| `f0cd2bba0`, first parent of PR 9541's merge | 4 | 4.52 |
+| `65a5874e5`, PR 9541's merge | 4 | 6.16 |
+| main `e2082bc52` (12-23) | 4 | 6.16 |
+
+- **The dearer reading this row could name no merge for is here too**,
+  2.23 → 4.52 at the same count of faces. **It is
+  PR 9325**, whose two sides differ by all of it. Of the 2.29, 2.14 is in
+  `ssi::enclose::implicit_enclosure` (1.17 → 3.31), and 1.36 of that is
+  `Radial::over`, the cylinder's form that PR added. The cone bite's own
+  row was not timed on those two trees.
+- PR 7776's step is before this row's first tree. It added the second pair
+  of walks, the narrow rung's, which has its own row:
+  `a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube`.
+
+## 2026-12-23: re-banded P1
+
+A blocker of `work/sect/a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build.md` (P1), which is parked on it: 17 % of the main thread's instructions
+of ball ∪ rod once PRs 9957 and 9707 are in (that row's 2026-12-23
+section). (SECT orchestrator)

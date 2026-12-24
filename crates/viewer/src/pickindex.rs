@@ -75,7 +75,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::resolve::RimNameFault;
 use pncad::document::{
-    Doc, Evaluation, Frame, ProfileProgram, RecipeNodeId, Said, Say, Speaker, VarId,
+    Doc, Evaluation, Frame, ProfileProgram, RecipeNodeId, Said, Say, Sentence, Speaker, VarId,
 };
 use pncad::geom_core::{Affine3, Point3, Tol};
 use pncad::prelude::StableName;
@@ -1422,8 +1422,8 @@ pub struct PickIndex {
     outside: BTreeSet<(RecipeNodeId, u32)>,
     /// The drawn bodies that are stand-ins
     /// ([`crate::world::Picture::stands_in_for`]), by node and body,
-    /// each with the reader with no value it stands in for.
-    stand_ins: BTreeMap<(RecipeNodeId, u32), RecipeNodeId>,
+    /// each with the readers with no value it stands in for.
+    stand_ins: BTreeMap<(RecipeNodeId, u32), Vec<RecipeNodeId>>,
     /// The standing of the run this index was built from, which its
     /// picture reads.
     run_standing: crate::world::RunStanding,
@@ -1538,8 +1538,9 @@ impl PickIndex {
                         if picture.is_outside(node, body) {
                             outside.insert((node, body));
                         }
-                        if let Some(reader) = picture.stands_in_for(node, body) {
-                            stand_ins.insert((node, body), reader);
+                        let readers = picture.stands_in_for(node, body);
+                        if !readers.is_empty() {
+                            stand_ins.insert((node, body), readers);
                         }
                         parts.push(part);
                     }
@@ -1734,6 +1735,18 @@ impl PickIndex {
         &self.parts
     }
 
+    /// **The one body this picture draws of `node`**, or `None` where it
+    /// draws none or several: what a node picked whole in the graph says
+    /// of a body.
+    pub fn only_body_of(&self, node: RecipeNodeId) -> Option<crate::nodes::DrawnBody> {
+        let mut drawn = self.parts().iter().filter(|part| part.node() == node);
+        let only = drawn.next()?;
+        drawn
+            .next()
+            .is_none()
+            .then(|| crate::nodes::DrawnBody::new(node, only.body()))
+    }
+
     /// **Whether the drawn body `body` of `node` is outside the
     /// product** — one the product slot does not reach, which the
     /// picture tints.
@@ -1754,21 +1767,21 @@ impl PickIndex {
         shown.first()?.first().copied()
     }
 
-    /// **The reader with no value the drawn body `body` of `node`
-    /// stands in for**, if it is a stand-in, which the picture marks.
-    pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Option<RecipeNodeId> {
-        self.stand_ins.get(&(node, body)).copied()
+    /// **What the drawn body `body` of `node` stands in for**, if it is
+    /// a stand-in, which the picture marks.
+    pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Option<InPlace<'_>> {
+        let readers = self.stand_ins.get(&(node, body))?;
+        Some(InPlace { node, readers })
     }
 
-    /// **Each node a drawn body stands in for, beside the node that
-    /// body is**: `(stand-in, reader)`, once per pair, in node order.
-    pub fn stand_in_pairs(&self) -> Vec<(RecipeNodeId, RecipeNodeId)> {
-        let pairs: BTreeSet<(RecipeNodeId, RecipeNodeId)> = self
-            .stand_ins
+    /// **The stand-ins `display` shows**, in node order: the bodies of a
+    /// node that stand in for the same readers are one.
+    pub fn shown_in_place(&self, display: &DisplayView) -> BTreeSet<InPlace<'_>> {
+        self.stand_ins
             .iter()
-            .map(|(&(node, _), &reader)| (node, reader))
-            .collect();
-        pairs.into_iter().collect()
+            .filter(|&(&(node, body), _)| !display.hides(node, body))
+            .map(|(&(node, _), readers)| InPlace { node, readers })
+            .collect()
     }
 
     /// **The standing of the run this index was built from**: the one
@@ -1989,7 +2002,7 @@ impl PickIndex {
     /// where the picture draws them: what a label over the picture stands
     /// clear of. The boxes are measured off the meshes once per index,
     /// when first asked for.
-    pub fn drawn_boxes(&self, display: &DisplayView) -> Vec<DrawnBoxes> {
+    pub fn drawn_boxes(&self, display: &DisplayView) -> Vec<DrawnBoxes<'_>> {
         let boxes = self
             .face_boxes
             .get_or_init(|| self.parts.iter().enumerate().map(face_boxes).collect());
@@ -2001,6 +2014,7 @@ impl PickIndex {
                 let map = drawn(display, part);
                 DrawnBoxes {
                     space: self.spaces.get(&part.node()).copied(),
+                    stands_in: self.stands_in_for(part.node(), part.body()),
                     faces: faces
                         .iter()
                         .map(|face| FaceBox {
@@ -2065,35 +2079,45 @@ impl PickIndex {
     }
 
     /// **The loops that bound the patch `id`, where they are drawn**, each
-    /// as its points in no order: its outline, and one for each hole in it.
-    /// Two that share a point are one.
-    pub fn patch_loops(&self, id: u32, display: &DisplayView) -> Vec<Vec<Point3<f64>>> {
+    /// as its sides in no order, a side running the way the triangle it is
+    /// of does: its outline, and one for each hole in it. Two that share a
+    /// point are one.
+    pub fn patch_loops(&self, id: u32, display: &DisplayView) -> Vec<Vec<[Point3<f64>; 2]>> {
         let Some((part, triangles)) = self.patch_triangles(id, display) else {
             return Vec::new();
         };
-        // A side one triangle alone has is on the patch's boundary.
-        let mut sides: BTreeMap<[u32; 2], usize> = BTreeMap::new();
+        // A side one triangle alone has is on the patch's boundary: `None`
+        // for one that two have.
+        let mut sides: BTreeMap<[u32; 2], Option<[u32; 2]>> = BTreeMap::new();
         for &[a, b, c] in triangles {
             for [p, q] in [[a, b], [b, c], [c, a]] {
-                *sides.entry([p.min(q), p.max(q)]).or_default() += 1;
+                sides
+                    .entry([p.min(q), p.max(q)])
+                    .and_modify(|side| *side = None)
+                    .or_insert(Some([p, q]));
             }
         }
-        let mut loops: Vec<BTreeSet<u32>> = Vec::new();
-        for (side, _) in sides.into_iter().filter(|&(_, on)| on == 1) {
+        let mut loops: Vec<(BTreeSet<u32>, Vec<[u32; 2]>)> = Vec::new();
+        for side in sides.into_values().flatten() {
             let (met, apart): (Vec<_>, Vec<_>) = loops
                 .into_iter()
-                .partition(|points| side.iter().any(|at| points.contains(at)));
+                .partition(|(points, _)| side.iter().any(|at| points.contains(at)));
             loops = apart;
-            loops.push(met.into_iter().flatten().chain(side).collect());
+            let mut joined = (BTreeSet::from(side), vec![side]);
+            for (points, sides) in met {
+                joined.0.extend(points);
+                joined.1.extend(sides);
+            }
+            loops.push(joined);
         }
         let drawn = placement(display, part);
+        let at = |i: u32| part.mesh().positions.get(i as usize).copied().map(&drawn);
         loops
             .into_iter()
-            .map(|points| {
-                points
+            .map(|(_, sides)| {
+                sides
                     .into_iter()
-                    .filter_map(|i| part.mesh().positions.get(i as usize).copied())
-                    .map(&drawn)
+                    .filter_map(|[p, q]| Some([at(p)?, at(q)?]))
                     .collect()
             })
             .collect()
@@ -2127,6 +2151,25 @@ impl PickIndex {
             let drawn = placement(display, part);
             part.mesh().positions.iter().map(|&at| drawn(at)).collect()
         })
+    }
+
+    /// **What takes `source`'s space to where the drawn part `copy` stands**,
+    /// in the part's own space, where the part is a copy of `source`, a node
+    /// and a body of its value, at any depth: a copy has its source's own
+    /// coordinates, so it is the copy's frame over the source's. `None`
+    /// where the picture does not draw `copy`, or `eval`, the evaluation
+    /// this index was built from, holds no such source.
+    pub fn copy_carry(
+        &self,
+        eval: &Evaluation<f64>,
+        copy: (RecipeNodeId, u32),
+        source: (RecipeNodeId, u32),
+    ) -> Option<Affine3<f64>> {
+        let part = self.part_of(copy.0, copy.1)?;
+        let (var, at) = eval.body_read_of(source.0, source.1)?;
+        let source = eval.read_body(var, at).ok()?.ok()?;
+        let back = composed_map(source).map(|map| map.inverse());
+        Some(crate::scene::composed(in_space_of(part), back).unwrap_or_else(Affine3::identity))
     }
 
     /// **The middle of `node`'s drawing**, in its space's coordinates: of
@@ -2363,9 +2406,9 @@ impl PickIndex {
         let PatchId { node, body, patch } = self.ids.key_of(id).expect("a drawn patch");
         let error = UnnamedEntity {
             node,
-            entity: editor_core::EntityRef {
+            entity: editor_core::names::EntityRef {
                 body,
-                key: editor_core::EntityKey::Face(pncad::topo::FaceKey::default()),
+                key: editor_core::names::EntityKey::Face(pncad::topo::FaceKey::default()),
             },
         };
         self.patches.unname(node, body, patch, error);
@@ -3543,6 +3586,35 @@ fn placement(display: &DisplayView, part: &NodePick) -> impl Fn(Point3<f64>) -> 
     }
 }
 
+impl PickIndex {
+    /// The corners of what is drawn in `spaces`, each part as `display`
+    /// draws it; none of what it hides.
+    pub(crate) fn corners_in_spaces(
+        &self,
+        display: &DisplayView,
+        spaces: &[VarId],
+    ) -> Vec<Point3<f64>> {
+        self.parts()
+            .iter()
+            .filter(|part| {
+                !display.hides(part.node(), part.body())
+                    && self
+                        .spaces
+                        .get(&part.node())
+                        .is_some_and(|space| spaces.contains(space))
+            })
+            .flat_map(|part| {
+                part.mesh()
+                    .positions
+                    .iter()
+                    .copied()
+                    .map(placement(display, part))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+}
+
 /// **Where an inserted space is drawn, clear of what is drawn**: the
 /// display frame that steps `space`'s drawn bodies past everything else
 /// drawn along [`crate::combine::STEP_DIRECTION`] by
@@ -3643,12 +3715,45 @@ fn drawn_target<'a>(display: &DisplayView, part: &'a NodePick) -> PickTarget<'a>
     part.target().drawn(display.display_map(part.node()))
 }
 
+/// **A node drawn in place of those that read it and have no value**
+/// ([`PickIndex::stands_in_for`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct InPlace<'a> {
+    /// The node whose body is drawn.
+    pub node: RecipeNodeId,
+    /// The readers with no value, in document order; never empty.
+    pub readers: &'a [RecipeNodeId],
+}
+
+impl InPlace<'_> {
+    /// **The stand-in, said**: what the picture shows, and in place of
+    /// what. `None` where `doc` holds the node, or all it stands in for,
+    /// no longer.
+    #[must_use]
+    pub fn said(self, doc: &Doc<ProfileProgram>) -> Option<Sentence> {
+        doc.node(self.node)?;
+        let by = Speaker::of(doc);
+        let readers: Vec<Sentence> = (self.readers.iter())
+            .filter(|&&reader| doc.node(reader).is_some())
+            .map(|&reader| pncad::document::sentence!(by.node(reader)))
+            .collect();
+        if readers.is_empty() {
+            return None;
+        }
+        let mut said = pncad::document::sentence!("showing ", by.node(self.node), " in place of ");
+        said.append(crate::nodes::listed_sentences(readers));
+        Some(said)
+    }
+}
+
 /// **One drawn body as the boxes about its faces**
 /// ([`PickIndex::drawn_boxes`]).
 #[derive(Debug, Clone)]
-pub struct DrawnBoxes {
+pub struct DrawnBoxes<'a> {
     /// The space it stands in, `None` where it is in none.
     pub space: Option<VarId>,
+    /// What it stands in for, where it is a stand-in.
+    pub stands_in: Option<InPlace<'a>>,
     /// Per face, a box holding it, where the picture draws it.
     pub faces: Vec<FaceBox>,
 }
@@ -4694,9 +4799,9 @@ mod tests {
         assert!(named > 0, "the plate draws named vertices");
         let unnamed = UnnamedEntity {
             node: copy,
-            entity: editor_core::EntityRef {
+            entity: editor_core::names::EntityRef {
                 body: 0,
-                key: editor_core::EntityKey::Vertex(pncad::topo::VertexKey::default()),
+                key: editor_core::names::EntityKey::Vertex(pncad::topo::VertexKey::default()),
             },
         };
         for _ in 0..2 {

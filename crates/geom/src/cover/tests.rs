@@ -12,11 +12,13 @@ use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom_core::scalar_map::Included as _;
 use std::sync::Arc;
 
-use geom_core::{Band, Bounds, Dual, Interval, KnotVector, Point3, Real, Sym, UnitVec3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Dual, Interval, KnotVector, Point3, Real, Sym, UnitVec3, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 use super::{
-    Around, BoxAxes, Core, Cover, Covered, Entity, Lattice, ParamWindow, Site, Uncovered, Unknown,
+    Around, BoxAxes, Core, Cover, CoverSpan, Covered, Entity, Lattice, ParamWindow, Site,
+    Uncovered, Unknown,
 };
 use crate::curves::NurbsCurve3;
 use crate::{Conic, Curve3, Frame, Line, Surface, SurfaceKind};
@@ -93,7 +95,7 @@ fn band() -> Band {
 }
 
 fn unit_at<T: geom_core::Decide>(v: Vec3<T>) -> UnitVec3<T> {
-    UnitVec3::new(v, "cover_test_axis", band()).unwrap()
+    UnitVec3::new(v, geom_core::test_support::StandIn::Reading, band()).unwrap()
 }
 
 /// The angle of `p·cos t + q·sin t`'s crest, and its trough's.
@@ -788,8 +790,16 @@ fn trim_rows(part: Trim, label: &str) {
             if part != Trim::Chart {
                 break;
             }
-            let u = (!zone).then(|| ParamWindow::new(u0, u1));
-            let iu = (!zone).then(|| ParamWindow::new(iv(u0), iv(u1)));
+            let u = if zone {
+                CoverSpan::Whole
+            } else {
+                ParamWindow::new(u0, u1).into()
+            };
+            let iu = if zone {
+                CoverSpan::Whole
+            } else {
+                ParamWindow::new(iv(u0), iv(u1)).into()
+            };
             check(&Case {
                 name: format!("torus patch (zone {zone}) #{case}"),
                 at_f64: Cover::patch(
@@ -1226,7 +1236,7 @@ fn a_negative_radius_occupies_what_its_magnitude_or_its_locus_names() {
     let patch = Cover::patch(
         &Frame::new(o, z, x),
         (3.0, -1.0),
-        None,
+        CoverSpan::Whole,
         ParamWindow::new(0.0, FRAC_PI_2),
     )
     .unwrap();
@@ -1329,7 +1339,7 @@ fn a_non_finite_datum_builds_no_cover() {
         Cover::patch(
             &Frame::new(o, z, x),
             (3.0, 1.0),
-            None,
+            CoverSpan::Whole,
             ParamWindow::new(0.0, f64::INFINITY)
         )
         .is_none(),
@@ -1482,11 +1492,10 @@ fn an_ellipses_nearest_distance_reads_its_annulus() {
         geom_core::Size::fixture(2.0),
         geom_core::Size::fixture(1.0),
     ));
-    let whole = ParamWindow::new(0.0, TAU);
-    let f = ellipse.cover_over(whole).unwrap();
+    let f = ellipse.cover().unwrap();
     let i = ellipse
         .fixture_at(geom_core::lift::Stated(iv))
-        .cover_over(ParamWindow::new(iv(0.0), iv(TAU)))
+        .cover()
         .unwrap();
     for (what, q) in [
         ("above the centre", frame.origin() + Vec3::unit_z()),
@@ -1986,7 +1995,7 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
     let patch = Cover::patch(
         &frame,
         (2.0, 0.5),
-        Some(ParamWindow::new(0.0, 1.0)),
+        ParamWindow::new(0.0, 1.0),
         ParamWindow::new(0.0, 1.0),
     )
     .unwrap();
@@ -2204,7 +2213,7 @@ fn an_arcs_cover_reads_no_farther_than_its_whole_conics_piece() {
             frame: ellipse.frame(),
             semi_u: ellipse.semi_u(),
             semi_v: ellipse.semi_v(),
-            window: ParamWindow::new(0.0, TAU),
+            span: CoverSpan::Whole,
         }))
         .distance_range(&site)
         .1;
@@ -2423,23 +2432,30 @@ fn a_far_sections_cover_holds_its_stored_arc() {
         // An enclosure misses nothing: the bar is the rounding of the
         // oracle's own last difference.
         let exact = u * (anchor - Point3::origin()).norm();
-        let m = |x: Interval| 0.5 * (Bounds::lo(x) + Bounds::hi(x));
+        let m = |x: Interval| {
+            0.5 * (geom_core::test_support::RawEnds::lo(x)
+                + geom_core::test_support::RawEnds::hi(x))
+        };
         let centre = Point3::new(m(imid.x), m(imid.y), m(imid.z));
-        let spread = Bounds::hi((imid - ipt(centre)).norm());
+        let spread = geom_core::test_support::RawEnds::hi((imid - ipt(centre)).norm());
         for k in 0..=64 {
             let t = -half + 2.0 * half * f64::from(k) / 64.0;
             let p = stored_arc::point(stored, (a, b), t);
-            let out = stored_arc::from(p, centre).norm() - spread - Bounds::hi(iradius);
+            let out = stored_arc::from(p, centre).norm()
+                - spread
+                - geom_core::test_support::RawEnds::hi(iradius);
             let d = stored_arc::from(p, site_at).norm();
             assert!(
-                out <= exact && Bounds::lo(inear) - d <= exact && d - Bounds::hi(ifar) <= exact,
+                out <= exact
+                    && geom_core::test_support::RawEnds::lo(inear) - d <= exact
+                    && d - geom_core::test_support::RawEnds::hi(ifar) <= exact,
                 "a {a:e}: the Interval cover holds the stored point at {t:e}: ball {out:e}, \
                  distance {d:e} in [{inear:?}, {ifar:?}]"
             );
             for (dir, sup) in dirs.iter().zip(isupports) {
                 let h = stored_arc::from(p, Point3::origin()).dot(*dir);
                 assert!(
-                    h - Bounds::hi(sup) <= exact,
+                    h - geom_core::test_support::RawEnds::hi(sup) <= exact,
                     "a {a:e}: the Interval support holds the stored point at {t:e}: {h:e} past {sup:?}"
                 );
             }
@@ -2457,6 +2473,7 @@ fn a_far_sections_cover_holds_its_stored_arc() {
 pub(crate) mod gauge_rows;
 mod held_arc_rows;
 mod held_arc_sweep;
+mod whole_span_rows;
 
 /// **A crest beside the anchor of a far arc-held ellipse reads at the
 /// arc's scale, from both sides.** Along a direction a hair off the
@@ -2556,7 +2573,9 @@ fn a_borrowed_conic_and_each_direction_door_read_the_conic() {
     ) -> ConicRead {
         (
             k.extent_along(w, o, d),
-            k.cover_over(ParamWindow::new(-0.2, 0.9)).unwrap().ball(),
+            k.cover_over(ParamWindow::new(-0.2, 0.9).into())
+                .unwrap()
+                .ball(),
             [k.axis(), k.plane_basis().0, k.plane_basis().1],
         )
     }

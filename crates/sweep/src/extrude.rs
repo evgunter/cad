@@ -100,6 +100,7 @@
 //! is read off the body — by step 4's wedge, and by tier 3, which holds
 //! a jet-determinate wedge 0 legal.
 
+use geom_core::decision::Escalation;
 use topo::construction::Construct;
 
 use geom::Curve3;
@@ -115,14 +116,14 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::swept;
 use crate::swept::{
-    CapEnd, Collapsed, CosurfaceNames, Placing, SweptChord, Unit3, cap_plane, decide,
+    CapEnd, Collapsed, CosurfaceRows, Placing, SweptChord, Unit3, cap_plane, decide,
     face_surface_key, placed_segment_spec, sketch_direction,
 };
 
 /// The predicate names this verb's cosurface decision reports under
 /// (the side walls of an extrusion: planes from lines, cylinders from
 /// arcs).
-const SIDE_COSURFACE: CosurfaceNames = crate::rows::SIDE_COSURFACE;
+const SIDE_COSURFACE: CosurfaceRows = crate::swept::SIDE_COSURFACE;
 
 /// How far (and which way) to extrude — the operation's second input.
 #[derive(Clone, Copy, Debug)]
@@ -438,7 +439,7 @@ pub enum ExtrudeError {
     /// arc's wall is a cylinder whose radius witness
     /// ([`geom::Radius::new`]) is minted on the run's band, the band the
     /// profile's own gate decided that radius positive on
-    /// (`arc_radius`), so the mint refusing is a kernel defect and not a
+    /// (`profile::Gate::ArcRadius`), so the mint refusing is a kernel defect and not a
     /// limit of the input. Carries no recourse: there is nothing the
     /// caller can change.
     WallInvariant {
@@ -664,6 +665,15 @@ impl<T: Real> SweptChord<T> for WallSeg<T> {
     fn kind(&self) -> swept::Traversed<T> {
         self.chord.kind
     }
+    fn with_seg(self, f: impl FnOnce(swept::SweptSeg<T>) -> swept::SweptSeg<T>) -> Self {
+        Self {
+            chord: f(self.chord),
+            ..self
+        }
+    }
+    fn seg(&self) -> &swept::SweptSeg<T> {
+        &self.chord
+    }
 }
 
 /// **Which way an extrusion runs, decided once** from what the user
@@ -788,6 +798,25 @@ fn extruded_strut_spec<T: Real>(
     }
 }
 
+geom_core::decisions! {
+    /// What an extrude decides of its sweep vector.
+    pub enum ExtrusionRead {
+        /// The travel along the sketch normal, whose sign orients the
+        /// sweep.
+        NormalComponent,
+        /// The vector's part in the sketch plane, zero for a normal
+        /// extrusion.
+        Obliquity,
+    }
+}
+
+/// An [`ExtrusionRead`] in band, as the extrude's refusal.
+fn extrusion_escalated(escalation: Escalation<ExtrusionRead>) -> ExtrudeError {
+    ExtrudeError::ExtrusionEscalated {
+        source: escalation.erased(),
+    }
+}
+
 /// **A depth along one side of a sketch plane, decided**
 /// ([`Extrusion::Distance`]): the extrusion vector along `normal`'s side,
 /// its length the depth decided positive, and its course.
@@ -803,8 +832,8 @@ fn depth_sweep<T: Decide>(
     normal: Vec3<T>,
     band: Band,
 ) -> Result<(Vec3<T>, T, Course<T>), ExtrudeError> {
-    let decided = swept::decide_reported("extrusion_normal_component", Margin::of(depth), band)
-        .map_err(|source| ExtrudeError::ExtrusionEscalated { source })?;
+    let decided = swept::decide_reported(ExtrusionRead::NormalComponent, Margin::of(depth), band)
+        .map_err(extrusion_escalated)?;
     match (decided.sign, side) {
         (Sign::Zero, _) => Err(ExtrudeError::DegenerateExtrusion),
         (Sign::Negative, _) => Err(ExtrudeError::NegativeDepth {
@@ -837,13 +866,8 @@ pub(crate) fn loop_runs<T: Decide>(
     let mut runs = Vec::with_capacity(profile.loops().len());
     for (li, lp) in profile.loops().iter().enumerate() {
         let segs = wall_segments(lp, reverse);
-        if profile::is_full_turn(&segs) {
-            runs.push(Collapsed {
-                members: vec![vec![0]],
-                canonical: vec![vec![segs[0].chord.canonical_segment]],
-                joins: vec![swept::Join::Corner],
-                segs,
-            });
+        if profile::validate::is_full_turn(&segs) {
+            runs.push(Collapsed::whole(segs[0]));
             continue;
         }
         let pair = swept::cosurface_pairs(
@@ -857,15 +881,7 @@ pub(crate) fn loop_runs<T: Decide>(
                 source,
             },
         )?;
-        runs.push(swept::collapse_runs(
-            &segs,
-            &swept::joins(&segs, &pair),
-            |seg, next| WallSeg {
-                chord: seg.chord.continued(&next.chord),
-                ..seg
-            },
-            |seg| seg.chord.canonical_segment,
-        ));
+        runs.push(swept::collapse_runs(&segs, &pair));
     }
     Ok(runs)
 }
@@ -1070,8 +1086,8 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         Extrusion::Distance { depth, side } => depth_sweep(depth, side, normal, band)?,
         Extrusion::Vector(v) => {
             let nc = v.dot(normal);
-            let sign = decide("extrusion_normal_component", Margin::of(nc), band)
-                .map_err(|source| ExtrudeError::ExtrusionEscalated { source })?;
+            let sign = decide(ExtrusionRead::NormalComponent, Margin::of(nc), band)
+                .map_err(extrusion_escalated)?;
             let reverse = match sign {
                 Sign::Zero => return Err(ExtrudeError::DegenerateExtrusion),
                 Sign::Positive => false,
@@ -1083,15 +1099,21 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
             // normal is subtracted back out of it, and a coordinate its
             // expression proves zero is spelled zero: over a box the
             // products of a boxed rise with the frame's components cancel
-            // in the expression and not in the value.
+            // in the expression and not in the value. The Zeros such a
+            // coordinate rested on are the vector's and the frame's, and
+            // `lean` still reads both.
             let (su, sv) = (place.u().get(), place.v().get());
             let spelled = |c: T| match c.expression().and_then(Expression::proves_zero) {
                 Some(_) => T::zero(),
                 None => c,
             };
             let (a, b) = (spelled(v.dot(su)), spelled(v.dot(sv)));
-            match decide("extrusion_obliquity", Margin::norm2(Vec2::new(a, b)), band)
-                .map_err(|source| ExtrudeError::ExtrusionEscalated { source })?
+            match decide(
+                ExtrusionRead::Obliquity,
+                Margin::norm2(Vec2::new(a, b)),
+                band,
+            )
+            .map_err(extrusion_escalated)?
             {
                 Sign::Zero => {}
                 Sign::Positive | Sign::Negative => return Err(ExtrudeError::ObliqueExtrusion),
@@ -1538,7 +1560,10 @@ mod tests {
     #[test]
     fn an_extrude_escalation_ends_by_its_decisions_kind() {
         use crate::swept::undecided_fixtures::{LEVER, SIZED, expected, readings};
-        for name in ["extrusion_normal_component", "extrusion_obliquity"] {
+        for name in [
+            ExtrusionRead::NormalComponent.key(),
+            ExtrusionRead::Obliquity.key(),
+        ] {
             for (source, text) in readings(name).into_iter().zip(expected(
                 "whether the extrusion leaves the sketch plane",
                 SIZED,
@@ -1550,10 +1575,13 @@ mod tests {
                 );
             }
         }
-        for (source, text) in readings("side_planes_cosurface").into_iter().zip(expected(
-            "whether the walls meeting at loop 0 vertex 4 share one surface",
-            LEVER,
-        )) {
+        for (source, text) in readings(crate::swept::CosurfaceRead::SidePlanes.key())
+            .into_iter()
+            .zip(expected(
+                "whether the walls meeting at loop 0 vertex 4 share one surface",
+                LEVER,
+            ))
+        {
             let err = ExtrudeError::CosurfaceEscalated {
                 loop_index: 0,
                 vertex_index: 4,
@@ -1616,7 +1644,7 @@ mod tests {
             source: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("extrusion_normal_component"),
+                predicate: Some(ExtrusionRead::NormalComponent.key()),
                 terminal_sliver: false,
             },
         }

@@ -4,6 +4,8 @@ kind: issue
 title: Eight text readers spell the #[cfg(test)] rule themselves
 status: open
 opened: 2026-11-10
+priority: P4
+cost: M
 ---
 
 Filed from PR 6694's delta review (NOTE 6). Eight guards that read
@@ -52,3 +54,5 @@ Its feature-name rule (`test-support`, or a name ending `-testing`) is
 also a second copy of the one `scripts/gates/test-features-dev-only.sh`
 keeps off shipped dependency edges. The count went up by one reader and
 one copied rule. Whoever unifies the rule should take both.
+
+- 2026-12-17: `crates/editor-core/tests/node_standing.rs`'s reader (`shipped`) is deleted with its census (branch `ciw/node-standing-is-a-type`).

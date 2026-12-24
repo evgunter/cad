@@ -45,7 +45,7 @@ mod driven {
     /// The node the selection stands on: itself, or the body of a face or
     /// an edge.
     fn selected(d: &Driver) -> Option<RecipeNodeId> {
-        d.session().selection().node()
+        d.session().selection().node(d.session().doc())
     }
 
     fn noun(d: &Driver) -> Option<&'static str> {
@@ -206,7 +206,11 @@ mod driven {
         open(&mut d, ToolKind::Boolean);
         // The graph's boxes: the body as a member, then the failed one.
         click(&mut d, "Extrude");
-        assert!(d.shows("member 1: Extrude"), "the premise: {}", d.dump());
+        assert!(
+            d.shows("member 1: Fillet 1; member 2: Extrude"),
+            "the premise, after the blend it opened on: {}",
+            d.dump()
+        );
         click(&mut d, "Fillet 1 failed");
         click(&mut d, "radius…");
         assert!(!d.shows("Commit boolean"), "the tool is left: {}", d.dump());
@@ -315,10 +319,15 @@ mod driven {
         assert!(taken.is_empty(), "the second tap edited: {taken:?}");
     }
 
-    /// Place opened over the block, and a point of its Close where the
-    /// block's Delete comes to stand once it closes.
+    /// Place opened over the block's profile, which it does not take and
+    /// so opens empty, and a point of its Close where the profile's Delete
+    /// comes to stand once it closes.
     fn where_close_covers_delete(d: &mut Driver) -> egui::Pos2 {
-        let delete = d.find("Delete", 0).expect("the block's Delete");
+        click(d, "Fit");
+        click(d, "Profile 1");
+        let delete = d
+            .find("Delete and 1 dependent feature", 0)
+            .expect("the profile's Delete");
         open(d, ToolKind::Place);
         let close = d.find("Close", 0).expect("a way out");
         assert!(
@@ -326,10 +335,7 @@ mod driven {
             "the premise: over Delete, {close} on {delete}"
         );
         // Midway, over both: a button is some 20 points tall.
-        egui::pos2(
-            delete.x.max(close.x - 10.0),
-            f32::midpoint(close.y, delete.y),
-        )
+        egui::pos2(close.x, f32::midpoint(close.y, delete.y))
     }
 
     /// **The time runs from the release**: a button acts on it, however
@@ -457,6 +463,8 @@ mod driven {
         let mut d = a_block("one-editor-review-picture");
         let block = selected(&d).expect("the block");
         let at = on_the_body(&mut d, block);
+        // The block whole, so the tool opens on it with no face picked.
+        click(&mut d, "Extrude 1");
         open(&mut d, ToolKind::Shell);
         click_at(&mut d, at);
         let one = d.dump();
@@ -468,6 +476,7 @@ mod driven {
             d.dump()
         );
         click(&mut d, "Cancel");
+        click(&mut d, "Extrude 1");
         open(&mut d, ToolKind::Shell);
         d.move_to(at);
         for _ in 0..2 {
@@ -540,6 +549,7 @@ mod driven {
         click(&mut d, "Extrude");
         click(&mut d, "Reads (Profile 2)");
         click(&mut d, "Re-pick tool…");
+        click(&mut d, "Fit");
         click(&mut d, "Profile 1");
         click(&mut d, "Undo");
         assert!(!d.shows("Commit re-pick"), "closed: {}", d.dump());
@@ -558,6 +568,9 @@ mod driven {
     fn a_double_click_on_a_menus_entry_picks_nothing_behind_it() {
         let zoomed_in = |label: &str| {
             let mut d = a_block(label);
+            // Selected, a profile is no member: the tool opens on none.
+            click(&mut d, "Fit");
+            click(&mut d, "Profile 1");
             let middle = d.in_viewport(0.5, 0.5).expect("a viewport");
             d.scroll(middle, egui::vec2(0.0, 1500.0)).expect("zooms");
             click(&mut d, "Combine");

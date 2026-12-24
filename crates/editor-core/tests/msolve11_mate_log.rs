@@ -17,12 +17,13 @@
 
 use crate::fixture;
 use editor_core::Dimension;
+use editor_core::{NodeStanding, Stand};
 
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CancelToken, CapEnd, Coord, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, Mate,
-    MateRef, Node, NodeErrorKind, NodeResult, Operand, ProfileDoc, RecipeNodeId, RoleSeg,
-    SitedFace, SitedRef, StableName, TargetAxis, VarId, evaluate,
+    MateRef, Node, NodeErrorKind, Operand, ProfileDoc, RecipeNodeId, RoleSeg, SitedFace, SitedRef,
+    StableName, TargetAxis, VarId, evaluate,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{in_copy, insert, len, on_frame};
@@ -218,20 +219,23 @@ impl Scene {
 
 /// The verdict log a node's row carries.
 fn log(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<geom_core::k_stats::Verdict> {
-    match ev.result(node) {
-        Some(NodeResult::Ok(v)) => v.verdicts.to_vec(),
+    match ev.usable(node) {
+        Ok(v) => v.verdicts.to_vec(),
         other => panic!("node {} did not evaluate: {other:?}", node.0),
     }
 }
 
 /// The mate fault a placement's row carries, panicking on any other.
 fn mate_fault(ev: &Evaluation<f64>, placement: RecipeNodeId) -> editor_core::MateFault {
-    match ev.result(placement) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(ev, placement) {
+        Some(e) => match &e.kind {
             NodeErrorKind::Mate(fault) => (**fault).clone(),
             other => panic!("expected a mate refusal, got {other:?}"),
         },
-        other => panic!("expected the placement to fail, got {other:?}"),
+        None => panic!(
+            "expected the placement to fail, got {:?}",
+            ev.stand(placement)
+        ),
     }
 }
 
@@ -243,15 +247,15 @@ fn mate_fault(ev: &Evaluation<f64>, placement: RecipeNodeId) -> editor_core::Mat
 /// by a rest and three values against the base.
 ///
 /// - Each placement's chart is on its own log: its unit-norm checks
-///   (`pose_unit_norm`), which the chart decides where it mints its mated
+///   (`topo::PoseQueryRead::UnitNorm`), which the chart decides where it mints its mated
 ///   and across directions (`Chart::sides`, `Chart::charted`), and its
-///   least turn's pole verdict (`mate_chart_pole`), which every turn
+///   least turn's pole verdict (`MateRead::ChartPole`), which every turn
 ///   decides, the identity included (`RigidMotion::least_turn`): a
 ///   decision the fold's chart made lands on the row of the placement
 ///   that folded, since only that placement's evaluation logs to it.
 /// - Neither placement's slides decide anything: each moves along its
 ///   chart's own axis (`value::settle`), so no line between two slides
-///   is minted (`mate_axes_parallel`) on either log.
+///   is minted (`MateRead::AxesParallel`) on either log.
 ///
 /// *Breaks if* a placement's decision lands on another node's row, or a
 /// placement re-decides what the copy it reads decided.
@@ -267,12 +271,14 @@ fn each_decision_is_on_the_log_of_the_node_that_made_it() {
     let on = |got: &[&str], p: &str| got.contains(&p);
     for (what, got) in [("cap", &cap_log), ("other block", &other_log)] {
         assert!(
-            on(got, "pose_unit_norm") && on(got, "mate_chart_pole"),
+            on(got, topo::PoseQueryRead::UnitNorm.key())
+                && on(got, editor_core::mate::MateRead::ChartPole.key()),
             "the {what} charts its values on its own log, its turn's pole verdict with them: {got:?}"
         );
     }
     assert!(
-        !on(&other_log, "mate_axes_parallel") && !on(&cap_log, "mate_axes_parallel"),
+        !on(&other_log, editor_core::mate::MateRead::AxesParallel.key())
+            && !on(&cap_log, editor_core::mate::MateRead::AxesParallel.key()),
         "no slide mints a line: {other_log:?}, cap {cap_log:?}"
     );
 }
@@ -313,7 +319,9 @@ fn a_reused_placement_carries_the_log_a_fresh_one_does() {
     );
     let fresh_log = log(&fresh, s.cap);
     assert!(
-        fresh_log.iter().any(|v| v.predicate == "pose_unit_norm"),
+        fresh_log
+            .iter()
+            .any(|v| v.predicate == topo::PoseQueryRead::UnitNorm.key()),
         "the fold charts the cap's values: {fresh_log:?}"
     );
     assert_eq!(
@@ -385,9 +393,12 @@ fn a_lever_out_of_range_refuses_typed_through_the_fold() {
     );
     let said = fault.to_string();
     assert!(said.contains(geom_core::RANGE_RECOURSE), "{said}");
-    let escalations = match ev.result(s.other) {
-        Some(NodeResult::Ok(v)) => v.escalations.to_vec(),
-        Some(NodeResult::Failed(e)) => e.escalations.to_vec(),
+    let escalations = match (
+        ev.usable(s.other),
+        crate::fixture::own_failure(&ev, s.other),
+    ) {
+        (Ok(v), _) => v.escalations.to_vec(),
+        (_, Some(e)) => e.escalations.to_vec(),
         _ => Vec::new(),
     };
     assert!(
@@ -490,9 +501,9 @@ fn a_member_reads_index_that_does_not_evaluate_is_refused_at_the_read() {
     rest_on_part(&mut s, part);
     let ev = fixture::run(&s.doc, &s.opts);
     assert!(
-        matches!(ev.result(s.cap), Some(NodeResult::Ok(_))),
+        ev.usable(s.cap).is_ok(),
         "the index reads the named member at which = 0: {:?}",
-        ev.result(s.cap)
+        ev.stand(s.cap)
     );
 
     let (doc, _) = fixture::step(
@@ -506,8 +517,8 @@ fn a_member_reads_index_that_does_not_evaluate_is_refused_at_the_read() {
     let ev = fixture::run(&s.doc, &s.opts);
     assert!(
         matches!(
-            ev.result(part),
-            Some(NodeResult::Failed(e)) if matches!(
+            crate::fixture::own_failure(&ev, part),
+            Some(e) if matches!(
                 e.kind,
                 NodeErrorKind::Expr {
                     slot: editor_core::SlotId::Index {
@@ -519,20 +530,20 @@ fn a_member_reads_index_that_does_not_evaluate_is_refused_at_the_read() {
             )
         ),
         "the read fails on its own index: {:?}",
-        ev.result(part)
+        ev.stand(part)
     );
     assert!(
-        matches!(ev.result(s.pattern), Some(NodeResult::Members(_))),
+        matches!(ev.stand(s.pattern), Ok(Stand::Family(_))),
         "the family below it is healthy: {:?}",
-        ev.result(s.pattern)
+        ev.stand(s.pattern)
     );
     assert!(
         matches!(
-            ev.result(s.cap),
-            Some(NodeResult::Poisoned { through }) if *through == part
+            ev.usable(s.cap),
+            Err(NodeStanding::Poisoned { through, .. }) if through == part
         ),
         "the cap is poisoned through the read: {:?}",
-        ev.result(s.cap)
+        ev.stand(s.cap)
     );
 }
 
@@ -551,8 +562,8 @@ fn a_member_reads_index_outside_its_family_is_refused_at_the_read() {
     let part = s.insert(node);
     rest_on_part(&mut s, part);
     let ev = fixture::run(&s.doc, &s.opts);
-    let Some(NodeResult::Failed(failed)) = ev.result(part) else {
-        panic!("the evaluation fails the read: {:?}", ev.result(part));
+    let Some(failed) = crate::fixture::own_failure(&ev, part) else {
+        panic!("the evaluation fails the read: {:?}", ev.stand(part));
     };
     assert!(
         matches!(
@@ -565,11 +576,11 @@ fn a_member_reads_index_outside_its_family_is_refused_at_the_read() {
     );
     assert!(
         matches!(
-            ev.result(s.cap),
-            Some(NodeResult::Poisoned { through }) if *through == part
+            ev.usable(s.cap),
+            Err(NodeStanding::Poisoned { through, .. }) if through == part
         ),
         "the cap is poisoned through the read: {:?}",
-        ev.result(s.cap)
+        ev.stand(s.cap)
     );
 }
 
@@ -625,8 +636,8 @@ fn a_box_run_over_an_overconstrained_bundle_refuses_at_its_witness() {
     )
     .expect("the parameter boxes");
     let ev = fixture::run(&derived.doc, &s.opts);
-    let Some(NodeResult::Failed(added)) = ev.result(s.other) else {
-        panic!("the placement refuses: {:?}", ev.result(s.other));
+    let Some(added) = crate::fixture::own_failure(&ev, s.other) else {
+        panic!("the placement refuses: {:?}", ev.stand(s.other));
     };
     assert!(
         matches!(

@@ -37,7 +37,7 @@
 //! and an upstream edit that strands one is a typed refusal on the
 //! node's badge rather than a silent shrink. That is a property of the
 //! COMMITTED node, so the tool's job is to say so before the commit
-//! ([`FREEZE_NOTE`], which the panel shows) and to hand the
+//! ([`FREEZE_NOTE`], in a fold of the panel) and to hand the
 //! canonicalizing constructor a set the user actually chose.
 //!
 //! # What the survival step does, and why it is not a #217 breach
@@ -121,6 +121,23 @@ vocabulary! {
     pub const ALL;
 }
 
+impl BlendKindChoice {
+    /// **What the blend does to an edge and what a person would use it
+    /// for**, in one sentence: its hover in the form's row.
+    pub fn meaning(self) -> &'static str {
+        match self {
+            Self::Fillet => {
+                "Rounds the edge to a radius: for an edge that is handled, or an inside \
+                 corner that carries load."
+            }
+            Self::Chamfer => {
+                "Cuts the edge off flat, the same distance back on both faces: for a \
+                 lead-in, or an edge that must not be sharp."
+            }
+        }
+    }
+}
+
 /// **The size a blend is inserted at**: a quarter
 /// ([`crate::sketch::SCALED_SHARE`]) of the shortest edge
 /// of the body it blends (`shortest`, metres), written in `unit` at one
@@ -135,15 +152,36 @@ vocabulary! {
 ///
 /// A size whose figure is not finite in `unit`.
 pub fn default_size(unit: LengthUnit, shortest: Option<f64>) -> Result<Formula, DimensionError> {
+    share_of_edge(crate::sketch::SCALED_SHARE, unit, shortest)
+}
+
+/// `share` of the edge `shortest` (metres), written in `unit` at one
+/// figure rounded down; a millimetre, at its nearest figure, where no
+/// edge is to hand.
+///
+/// # Errors
+///
+/// A size whose figure is not finite in `unit`.
+pub(crate) fn share_of_edge(
+    share: f64,
+    unit: LengthUnit,
+    shortest: Option<f64>,
+) -> Result<Formula, DimensionError> {
     const MILLIMETRE: f64 = 0.001;
     use crate::props::{Rounding, one_figure_length};
     match shortest
-        .map(|edge| crate::sketch::SCALED_SHARE * edge)
+        .map(|edge| share * edge)
         .filter(|size| size.is_finite() && *size > 0.0)
     {
         Some(size) => one_figure_length(size, unit, Rounding::Down),
         None => one_figure_length(MILLIMETRE, unit, Rounding::Nearest),
     }
+}
+
+/// `count` held edges in words: "1 edge", "2 edges".
+pub(crate) fn edges_said(count: usize) -> String {
+    let noun = if count == 1 { "edge" } else { "edges" };
+    format!("{count} {noun}")
 }
 
 /// A typed tool event the chrome renders — every state change, or
@@ -377,6 +415,10 @@ pub struct BlendTool {
     target: Option<HeldTarget>,
     edges: BTreeSet<StableName>,
     rims: BTreeSet<BTreeSet<StableName>>,
+    /// The edges came as names alone ([`BlendTool::holding`]), so which
+    /// of them are one drawn circle is still to be read
+    /// ([`BlendTool::group`]).
+    ungrouped: bool,
 }
 
 /// The body the held edges are on, and its node as the document last
@@ -392,6 +434,57 @@ impl BlendTool {
     /// A tool holding nothing.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// **A tool holding the edges `names` of `target`**, as a stored
+    /// blend reads them; nothing held where there are none. Which of
+    /// them are one circle is read off the first index that draws the
+    /// body ([`Self::group`]).
+    pub(crate) fn holding(
+        doc: &Doc<ProfileProgram>,
+        target: DrawnBody,
+        names: impl IntoIterator<Item = StableName>,
+    ) -> Self {
+        let mut tool = Self::new();
+        tool.edges.extend(names);
+        if !tool.edges.is_empty() {
+            tool.fix(doc, target);
+            tool.ungrouped = true;
+        }
+        tool
+    }
+
+    /// **The rims of edges held by name alone** ([`Self::holding`]),
+    /// read off `index` once, where it draws their body: a circle the
+    /// body holds as several arcs is then one pick, as if clicked. A
+    /// circle of which some arc is not held stays arcs, each a pick.
+    pub(crate) fn group(&mut self, index: &PickIndex) {
+        let Some(target) = self.target().filter(|_| self.ungrouped) else {
+            return;
+        };
+        if index
+            .edge_names_in(target.node(), target.body())
+            .named
+            .is_empty()
+        {
+            return;
+        }
+        self.ungrouped = false;
+        for name in &self.edges {
+            let edge = EdgeSelection {
+                name: name.clone(),
+                node: target.node(),
+                body: target.body(),
+            };
+            // An edge the index cannot answer for is a pick of its own,
+            // and lets go as one.
+            if let Ok(whole) = index.whole_edge(&edge) {
+                let rim: BTreeSet<StableName> = whole.into_iter().collect();
+                if rim.len() > 1 && rim.is_subset(&self.edges) {
+                    self.rims.insert(rim);
+                }
+            }
+        }
     }
 
     /// The body the held edges are on, once a pick has fixed it.
@@ -648,6 +741,7 @@ impl BlendTool {
         self.fix(doc, target);
         self.rims = rims;
         self.edges = edges;
+        self.ungrouped = false;
         None
     }
 
@@ -694,10 +788,12 @@ impl BlendTool {
             target,
             edges,
             rims,
+            ungrouped,
         } = self;
         *target = None;
         edges.clear();
         rims.clear();
+        *ungrouped = false;
     }
 
     /// Release the target when the last edge leaves, keeping the

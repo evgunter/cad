@@ -20,7 +20,7 @@ use crate::common;
 use std::path::{Path, PathBuf};
 
 use common::asm;
-use pncad::document::{Doc, DocumentId, Node, NodeResult, RecipeNodeId, SlotId};
+use pncad::document::{Doc, DocumentId, Node, NodeStanding, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::display::{AdmissionFault, DisplayFault};
@@ -715,7 +715,9 @@ fn failed_badge(path: &Path, node: RecipeNodeId, tol: Tol) -> String {
     };
     assert_eq!(row.status.badge(), "FAILED");
     let evaluation = session.evaluation().expect("a result landed");
-    let Some(NodeResult::Failed(error)) = evaluation.result(node) else {
+    let (Err(NodeStanding::Failed { .. }), Some(error)) =
+        (evaluation.usable(node), evaluation.node_error(node))
+    else {
         panic!("the evaluation should report the instance as failed");
     };
     assert_eq!(
@@ -1742,7 +1744,7 @@ fn an_instances_part_row_names_its_file_and_is_no_link() {
     let instance = common::instance_in(&mut session, bench.post.id);
     let files = session.part_files();
     let doc = session.committed_doc();
-    let reads = viewer::relations::relations(doc, &doc.read_index(), instance, files).reads;
+    let reads = viewer::relations::relations(doc, doc.read_index(), instance, files).reads;
     let part = reads
         .iter()
         .find(|row| row.seat == viewer::relations::Seat::Part)
@@ -1795,7 +1797,7 @@ fn an_instances_own_copy_side_links_nowhere_either_way() {
     let [shelf] = owners[..] else {
         panic!("one instance reads its own copy: {owners:?}")
     };
-    let related = relations(doc, &index, shelf, session.part_files());
+    let related = relations(doc, index, shelf, session.part_files());
     assert!(
         related.reads.iter().any(|row| row
             .entries

@@ -66,7 +66,7 @@
 
 use geom_core::interval::{dot, norm_sq};
 use geom_core::spline::Span;
-use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Real, SpanLocate};
+use geom_core::{Bounds, CertifiedBounds, Ends, Interval, Point3, Real, SpanLocate};
 
 use crate::surfaces::{NurbsSurface, SurfaceProjection, SurfaceProjectionRun, SurfaceWindow};
 
@@ -169,7 +169,8 @@ struct KnotCell {
     side: (bool, bool),
 }
 
-/// One direction's nonempty spans.
+/// One direction's nonempty spans. A knot that does not certify bounds
+/// its span at no finite place, so the span is held rather than dropped.
 fn knot_cells<T: CertifiedBounds>(knots: &geom_core::spline::Knots<T>) -> Vec<KnotCell> {
     let degree = knots.degree();
     let runs: Vec<(Interval, usize)> = knots
@@ -181,7 +182,8 @@ fn knot_cells<T: CertifiedBounds>(knots: &geom_core::spline::Knots<T>) -> Vec<Kn
         .filter_map(|pair| {
             let ((k0, m0), (k1, m1)) = (pair[0], pair[1]);
             last += m0;
-            let (a, b) = (Bounds::lo(k0), Bounds::hi(k1));
+            let a = k0.ends().map_or(f64::NEG_INFINITY, Ends::lo);
+            let b = k1.ends().map_or(f64::INFINITY, Ends::hi);
             (a < b).then_some(KnotCell {
                 span: last - 1,
                 a,
@@ -219,24 +221,26 @@ enum Held {
 }
 
 /// The largest gap along an axis between `p` and the box `[lo, hi]`,
-/// read downward: a lower bound on the distance from `p` to the box.
+/// read downward: a lower bound on the distance from `p` to the box,
+/// zero along an axis `p` does not certify on.
 fn gap(p: [Interval; 3], lo: [f64; 3], hi: [f64; 3]) -> f64 {
     (0..3)
         .map(|k| {
-            let below = Bounds::lo(point(lo[k]) - p[k]);
-            let above = Bounds::lo(p[k] - point(hi[k]));
+            let least = |x: Interval| x.ends().map_or(0.0, Ends::lo);
+            let below = least(point(lo[k]) - p[k]);
+            let above = least(p[k] - point(hi[k]));
             below.max(above).max(0.0)
         })
         .fold(0.0, f64::max)
 }
 
 /// The box of enclosed points: its lower and upper corners, `None`
-/// where a coordinate is not finite.
+/// where a coordinate does not certify or is not finite.
 fn bounding(points: impl Iterator<Item = [Interval; 3]>) -> Option<([f64; 3], [f64; 3])> {
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for q in points {
         for c in 0..3 {
-            let (a, b) = (Bounds::lo(q[c]), Bounds::hi(q[c]));
+            let (a, b) = q[c].ends()?.pair();
             if !(a.is_finite() && b.is_finite()) {
                 return None;
             }
@@ -384,10 +388,12 @@ fn proved(net: &[Vec<Hom>], target: [Interval; 3], su: (bool, bool), sv: (bool, 
     let htt = [0, 1, 2].map(|c| (gtt[c] - two * ht[c] * wt - h[c] * wtt) / w);
     // A partial that keeps a sign: the distance falls toward one end of
     // that direction all over the cell, and a foot can only be clamped
-    // to that end, where it is a side.
-    let falls_to_no_side = |f: Interval, (low, high): (bool, bool)| {
-        (Bounds::lo(f) > 0.0 && !low) || (Bounds::hi(f) < 0.0 && !high)
-    };
+    // to that end, where it is a side. An enclosure that does not
+    // certify, here and below, proves nothing.
+    let positive = |f: Interval| f.ends().is_some_and(|f| f.lo() > 0.0);
+    let negative = |f: Interval| f.ends().is_some_and(|f| f.hi() < 0.0);
+    let falls_to_no_side =
+        |f: Interval, (low, high): (bool, bool)| (positive(f) && !low) || (negative(f) && !high);
     if falls_to_no_side(dot(&h, &hs), su) || falls_to_no_side(dot(&h, &ht), sv) {
         return Proved::Empty;
     }
@@ -395,8 +401,8 @@ fn proved(net: &[Vec<Hom>], target: [Interval; 3], su: (bool, bool), sv: (bool, 
     let h12 = dot(&hs, &ht) + dot(&h, &hst);
     let h22 = norm_sq(&ht) + dot(&h, &htt);
     let det = h11 * h22 - h12.powi(2);
-    let convex = Bounds::lo(det) > 0.0 && Bounds::lo(h11) > 0.0;
-    let regular = Bounds::lo(det) > 0.0 || Bounds::hi(det) < 0.0;
+    let convex = positive(det) && positive(h11);
+    let regular = positive(det) || negative(det);
     let sided = su.0 || su.1 || sv.0 || sv.1;
     if convex || (regular && !sided) {
         Proved::One
@@ -437,7 +443,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         let target = [lift(p.x), lift(p.y), lift(p.z)];
         if target
             .iter()
-            .any(|c| !(Bounds::lo(*c).is_finite() && Bounds::hi(*c).is_finite()))
+            .any(|c| !c.ends().is_some_and(|c| c.mag().is_finite()))
         {
             return Err(SurfaceInversionRefusal::NotFinite);
         }
@@ -545,9 +551,8 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             // How far the cell runs in space along each chart direction:
             // its net's longest control polygon that way, which is no
             // shorter than any of its iso-curves.
-            let point = |k: usize, l: usize| {
-                cartesian(&net[k][l]).map(|x| crate::mid_param(Bounds::lo(x), Bounds::hi(x)))
-            };
+            let point =
+                |k: usize, l: usize| cartesian(&net[k][l]).map(|x| x.middle().unwrap_or(f64::NAN));
             let step = |a: [f64; 3], b: [f64; 3]| {
                 (0..3).map(|c| (a[c] - b[c]).powi(2)).sum::<f64>().sqrt()
             };
@@ -589,7 +594,10 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                         .feet
                         .iter()
                         .any(|f| (f.u - foot.u).abs() <= same.0 && (f.v - foot.v).abs() <= same.1);
-                    if Bounds::lo(foot.distance) <= radius && !known {
+                    // A distance that does not certify is not known to
+                    // pass the radius: the foot is kept.
+                    let past = foot.distance.ends().is_some_and(|d| d.lo() > radius);
+                    if !past && !known {
                         out.feet.push(*foot);
                     }
                 }

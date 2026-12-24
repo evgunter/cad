@@ -53,3 +53,12 @@ is not known.
 - **PR 9656's own delta**, measured against main at `cc6194288e`, where the pins held: +8 `symbolic` on the ladder and +2 on the bracket's leaf at both budgets, plus `frozen` +1 at 64 terms. These are the fillet seams' touches, decided at `Sym` and proved `Zero` instead of being decided at `Interval` outside the tally. No verdict moved.
 - **The pins PR 9656 takes:** 1638; `[1437, 2166, 0, 4]`; `[1435, 2168, 0, 21]`.
 - **Still open:** which merge between `cc6194288e` and `8c379f2334` moved main is not known.
+
+**2026-12-23 (BOXFINISH, off the nightly's attribution, run 51255719130):
+the next move's range is named.** At ε 1e-12 both rows pass at
+`7f9639f55c` and fail at `6b695d2796`, 41 first-parent commits later. The
+kernel merges in that range that could move a count are PR 9839 (a chart's
+arm read outward), PR 9695 (a cone's arm per piece), PR 9775 (an extent
+gate's straddle) and PR 9827 (a section run through a junction). Which of
+them is not known. The deletion lane reads both rows as red on main at
+`7c533224af` too.

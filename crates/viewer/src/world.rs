@@ -14,7 +14,7 @@
 //! is drawn as its pieces: each operand it reads is drawn as itself,
 //! where it stands. Which readers have a value is the landed run's
 //! ([`RunStanding`]): a body some reader with no value reads is drawn,
-//! and is a **stand-in** for that reader
+//! and is a **stand-in** for every such reader
 //! ([`Picture::stands_in_for`]).
 //! What this derives is the picture only: the product stays the slot the
 //! document writes, and nothing here re-enters the model.
@@ -33,8 +33,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    Doc, Evaluation, Node, Operand, PortKind, ProfileProgram, RecipeNodeId, VarDef, VarId, VarKind,
-    eval_var_count,
+    Doc, Evaluation, KeptMember, Node, Operand, PortKind, ProfileProgram, RecipeNodeId, VarDef,
+    VarId, VarKind,
 };
 
 use crate::seatclass::{self, SeatClass};
@@ -154,7 +154,7 @@ fn taken_by(
 /// names**, one per member of `reader` in its member order (one for a
 /// reader evaluated once): each member's index values, the read's
 /// indices evaluated in that member's environment, found among the
-/// family's own ([`Doc::member_envs`], the evaluator's enumeration).
+/// family's own ([`Doc::members`], the evaluator's enumeration).
 /// `None` where a count, an index or a member does not evaluate: that
 /// read refuses at evaluation, and is taken to read the family whole.
 pub(crate) fn members_read(
@@ -163,27 +163,23 @@ pub(crate) fn members_read(
     family: RecipeNodeId,
     at: &[VarId],
 ) -> Option<Vec<u32>> {
-    let members = members_of(doc, family)?;
-    let reader_reach = doc.node_reach(reader);
-    let chain = reader_reach.chain()?;
-    let envs = if chain.is_empty() {
-        vec![doc.var_env::<f64>()]
-    } else {
-        doc.member_envs::<f64>(chain)
-            .map(|member| member.map(|member| member.env))
-            .collect::<Result<Vec<_>, _>>()
-            .ok()?
+    let members = doc.members(family)?;
+    let position = |reader: Option<&KeptMember>| {
+        let values = at
+            .iter()
+            .map(|&index| doc.count_at(index, reader))
+            .collect::<Option<Vec<i64>>>()?;
+        // Members are listed in the order of their index values.
+        let position = members
+            .binary_search_by(|member| member.at.cmp(&values))
+            .ok()?;
+        u32::try_from(position).ok()
     };
-    envs.iter()
-        .map(|env| {
-            let values = at
-                .iter()
-                .map(|&index| eval_var_count(index, env).ok())
-                .collect::<Option<Vec<i64>>>()?;
-            let position = members.iter().position(|member| *member == values)?;
-            u32::try_from(position).ok()
-        })
-        .collect()
+    if doc.node_reach(reader).chain()?.is_empty() {
+        return Some(vec![position(None)?]);
+    }
+    let readers = doc.members(reader)?.iter();
+    readers.map(|reader| position(Some(reader))).collect()
 }
 
 /// **The members of the family `family`, by their index values**: one
@@ -193,18 +189,12 @@ pub(crate) fn members_read(
 /// members in. `None` for a node evaluated once, and where a count does
 /// not evaluate, which refuses the node at evaluation.
 pub fn members_of(doc: &Doc<ProfileProgram>, family: RecipeNodeId) -> Option<Vec<Vec<i64>>> {
-    let reach = doc.node_reach(family);
-    let chain = reach.chain()?;
-    if chain.is_empty() {
-        return None;
-    }
-    doc.member_envs::<f64>(chain)
-        .map(|member| member.map(|member| member.at).ok())
-        .collect()
+    let members = doc.members(family)?.iter();
+    Some(members.map(|member| member.at.clone()).collect())
 }
 
 /// **How many bodies `node` builds**, read off the recipe: a split's
-/// two halves, a family's members ([`Doc::member_envs`]), one body
+/// two halves, a family's members ([`Doc::members`]), one body
 /// otherwise. `None` where a count does not evaluate, which refuses the
 /// node at evaluation.
 pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<u32> {
@@ -214,7 +204,7 @@ pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Optio
     if doc.node_reach(node).chain()?.is_empty() {
         return Some(1);
     }
-    u32::try_from(members_of(doc, node)?.len()).ok()
+    u32::try_from(doc.members(node)?.len()).ok()
 }
 
 /// **The reads the node `id` takes bodies by**, each resolved to what
@@ -605,14 +595,20 @@ impl Picture {
         !self.product.iter().any(|piece| piece.draws(node, body))
     }
 
-    /// **The reader with no value body `body` of `node` stands in for**,
-    /// the first in document order where several read it; `None` for
-    /// a body no such reader reads.
-    pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Option<RecipeNodeId> {
-        self.stand_ins
-            .iter()
-            .find(|stand_in| stand_in.node == node && stand_in.covers.covers(body))
-            .map(|stand_in| stand_in.reader)
+    /// **The readers with no value body `body` of `node` stands in for**,
+    /// in document order, each once; empty for a body no such reader
+    /// reads.
+    pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Vec<RecipeNodeId> {
+        let mut readers = Vec::new();
+        for stand_in in &self.stand_ins {
+            if stand_in.node == node
+                && stand_in.covers.covers(body)
+                && !readers.contains(&stand_in.reader)
+            {
+                readers.push(stand_in.reader);
+            }
+        }
+        readers
     }
 
     /// **Which bodies of `node` the drawings cover**, by body index, or
@@ -902,6 +898,88 @@ pub fn carried_through(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Vec<Vec
 /// pattern's rule.
 pub fn repeats(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
     doc.repeats_source(placement)
+}
+
+/// **The body `node` stands on, where the picture draws it**: the body
+/// whose face the profile it is swept from is drawn on
+/// ([`pncad::document::DrawnOn`]), or, where something with one body has
+/// been made of that body since (a fillet, a union), what was made of it
+/// last. What was cut with it holds none of it ([`seatclass::keeps_matter`]),
+/// and a copy placed of it is another body, so neither is what was made of it.
+///
+/// `None` wherever that body is not itself drawn ([`Picture::of`]): it is
+/// drawn as its copies, or went into something through a copy, or was cut
+/// away, or `standing` leaves it without a value. The picture asked is the
+/// document's, whatever the person shows or hides over it: a body hidden to
+/// see behind it is still there to be joined, and one shown inside a union
+/// is still in that union.
+///
+/// `None` too for a node swept from no profile on a face, for one member of
+/// a family (the read does not say which drawn body it is), where the body
+/// went into several things or into one that leaves several, and where it
+/// is in `node` or in something made of `node` already.
+pub fn stands_on(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    node: RecipeNodeId,
+) -> Option<crate::nodes::DrawnBody> {
+    let rows = |at: RecipeNodeId, of: fn(pncad::document::OperandSlot) -> bool| {
+        doc.node(at)
+            .into_iter()
+            .flat_map(Node::operand_rows)
+            .filter(move |&(seat, _)| of(seat))
+            .flat_map(|(_, var)| doc.read_ports(var))
+    };
+    let on =
+        rows(node, |seat| seatclass::class(seat) == SeatClass::Shape).find_map(|(shape, _)| {
+            match doc.node(shape) {
+                Some(Node::Profile(profile)) => profile.on.as_ref(),
+                _ => None,
+            }
+        })?;
+    let VarDef::Pose(pncad::document::pose::PoseDef::FaceChart { face, .. }) =
+        doc.var(on.frame)?.def()
+    else {
+        return None;
+    };
+    let VarDef::Select(face) = doc.var(*face)?.def() else {
+        return None;
+    };
+    if face.body.is_indexed() {
+        return None;
+    }
+    let [mut under] = doc.read_ports(face.body.read)[..] else {
+        return None;
+    };
+    // What each made is downstream of what it read, so the walk ends.
+    loop {
+        let made: BTreeSet<RecipeNodeId> = doc
+            .ids()
+            .into_iter()
+            .filter(|&id| doc.node(id).is_some_and(|at| !at.makes_a_copy()))
+            .filter(|&id| rows(id, seatclass::keeps_matter).any(|read| read == under))
+            .collect();
+        match made.into_iter().collect::<Vec<_>>()[..] {
+            [] => break,
+            [only] => {
+                let body = doc.read_of_node(only)?;
+                if doc.var(body)?.kind() != VarKind::Body {
+                    return None;
+                }
+                under = doc.defined_by(body)?;
+            }
+            _ => return None,
+        }
+    }
+    let (at, port) = under;
+    let body = u32::from(port);
+    let drawn = !standing.lacks(at)
+        && Picture::of(doc, standing)
+            .drawn
+            .iter()
+            .any(|drawn| drawn.draws(at, body));
+    (drawn && !at_and_after(doc, [&node]).contains(&at))
+        .then(|| crate::nodes::DrawnBody::new(at, body))
 }
 
 /// **What `node` is built on**: everything it reads as a body, at any

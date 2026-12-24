@@ -206,8 +206,8 @@ fn the_face_is_read_through_the_body_the_ray_met_and_not_the_feature() {
         body: 0,
     };
     assert_eq!(
-        picked.feature(),
-        cube,
+        picked.feature(session.committed_doc()),
+        Some(cube),
         "the flat is still the extrude's face"
     );
     assert_ne!(
@@ -224,7 +224,7 @@ fn the_face_is_read_through_the_body_the_ray_met_and_not_the_feature() {
     assert!(
         ev.value(boss).is_some(),
         "the boss on the shrunk flat evaluated: {:?}",
-        ev.result(boss)
+        ev.stand(boss)
     );
 }
 
@@ -456,6 +456,7 @@ fn a_drawn_profiles_face_re_picks_and_the_boss_moves_with_it() {
     let (low, _) = z(&common::drawn::corners(&mut session, boss));
     assert!(low >= HEIGHT - 1e-12, "on the top: {low}");
 
+    crate::re_pick_holds_its_read::assert_opens_on_what_it_reads(&session, &["frame"]);
     let mut tools = viewer::tools::Tools::new();
     tools.open_repick(
         viewer::combine::RepickTool::aimed(
@@ -485,7 +486,7 @@ fn a_drawn_profiles_face_re_picks_and_the_boss_moves_with_it() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("a face is held");
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

@@ -412,7 +412,7 @@ fn u_cutter_tie(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
 /// Build and evaluate that fixture. `label` is the derived document's
 /// id, so two rows of this file do not share one.
 fn u_cutter_tied_face(label: &str) -> UCutterTie {
-    use editor_core::Entry;
+    use editor_core::names::Entry;
 
     let (doc, sub) = u_cutter_tie(ProfileDoc::empty_derived(label, Tol::witness()));
     let ev = eval(&doc);
@@ -545,7 +545,7 @@ fn a_frameless_carrier(
     ev: &editor_core::Evaluation<f64>,
     kind: EntityKind,
 ) -> (RecipeNodeId, StableName) {
-    let nodes: Vec<RecipeNodeId> = ev.nodes.keys().copied().collect();
+    let nodes: Vec<RecipeNodeId> = ev.stands().map(|(id, _)| id).collect();
     nodes
         .into_iter()
         .flat_map(|node| {
@@ -629,7 +629,7 @@ struct BodyIndexSweep {
 /// pinned is that the two rungs stay at zero and that the sweep is not
 /// vacuous.
 fn sweep_the_corpus_for_body_index_rungs() -> BodyIndexSweep {
-    use editor_core::{EntityRef, Entry};
+    use editor_core::{names::EntityRef, names::Entry};
 
     let mut out = BodyIndexSweep {
         reached: Vec::new(),
@@ -638,7 +638,7 @@ fn sweep_the_corpus_for_body_index_rungs() -> BodyIndexSweep {
     };
     for doc in crate::corpus::documents() {
         let ev = eval(&doc.doc);
-        let nodes: Vec<RecipeNodeId> = ev.nodes.keys().copied().collect();
+        let nodes: Vec<RecipeNodeId> = ev.stands().map(|(id, _)| id).collect();
         // Each output variable's table (NAMES N1), a split's halves two.
         let reads = nodes.into_iter().flat_map(|node| {
             ev.named_outputs(node)
@@ -821,7 +821,7 @@ fn the_reachable_ladder_is_driven_through_its_doors() {
         (
             "a face whose carrier is a NURBS patch",
             InterrogateError::Readback(ReadbackError::NoCanonicalFrame {
-                carrier: "nurbs surface",
+                carrier: topo::CarrierKind::Surface(geom::SurfaceKind::Nurbs),
             }),
             face_frame(&loft_ev, face_frameless_at, &face_frameless),
         ),
@@ -833,7 +833,7 @@ fn the_reachable_ladder_is_driven_through_its_doors() {
     let second_readback_payload = (
         "an edge whose carrier is a NURBS curve",
         InterrogateError::Readback(ReadbackError::NoCanonicalFrame {
-            carrier: "nurbs curve",
+            carrier: topo::CarrierKind::Curve(geom::CurveKind::Nurbs),
         }),
         edge_frame(&loft_ev, edge_frameless_at, &edge_frameless),
     );

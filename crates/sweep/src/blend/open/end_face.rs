@@ -14,7 +14,7 @@
 //! plane–plane fillet, the ruled band) an arc about the spine's
 //! crossing, of a circle of the band's radius where the spine is
 //! perpendicular to `C` and of an ellipse where it is oblique — the
-//! kind `fillet3_cap_transverse` picked ([`EndSection`]).
+//! kind `BlendDecision::CapTransverse` picked ([`EndSection`]).
 //!
 //! The carve, per end:
 //!
@@ -43,6 +43,7 @@ use geom::Surface;
 use geom_brep::EdgeCurveSpec;
 use geom_core::UnitVec3;
 use geom_core::k_stats::TestSite;
+use geom_core::scalar_map::resting_on;
 use geom_core::{Band, Bounds, Decide, InfSpeed, Margin, Point3, Real, Sign, Tol, Vec3};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite};
@@ -109,7 +110,7 @@ impl<T: Decide + Bounds> EndCut<T> {
     /// `along` to the stored end plane; nothing is sampled. `along` is
     /// transverse to the plane by the battery's classification of this
     /// end (independent face normals at the vertex, read by
-    /// `fillet3_corner_independence` on a planar band's corner and on a
+    /// `BlendDecision::CornerIndependence` on a planar band's corner and on a
     /// ruled band's tilted cap, or a cap perpendicular to a cylinder
     /// band's spine), so the quotient is total.
     ///
@@ -166,7 +167,7 @@ impl<T: Decide + Bounds> EndCut<T> {
             let placed = placed.ok_or_else(unbuilt)?;
             let turn = (foot_a - center).cross(foot_b - center);
             let backward = match placed.conic() {
-                Some(conic) => turn.dot(conic.axis()).hi() < 0.0,
+                Some(conic) => turn.dot(conic.axis()).ends().ok_or_else(unbuilt)?.hi() < 0.0,
                 None => return Err(unbuilt()),
             };
             Ok(EndCurve::Round(if backward {
@@ -184,7 +185,7 @@ impl<T: Decide + Bounds> EndCut<T> {
         };
         let curve = match (section, spine) {
             (EndSection::Chord, _) => EndCurve::Chord,
-            (EndSection::Circle, Some((spine, radius, u_ref))) => {
+            (EndSection::Circle(square), Some((spine, radius, u_ref))) => {
                 let center = carry(spine);
                 // The band's own seam reference points at `face_a`'s
                 // trimline (`arms`), so laid into the cap it points at
@@ -193,11 +194,14 @@ impl<T: Decide + Bounds> EndCut<T> {
                     carrier_frame_refused(BlendSite::Joint { vertex }, EntityId::Vertex(vertex)),
                 )?;
                 debug_assert!(
-                    (foot_a - center).dot(frame.u_ref()).lo() > 0.0,
+                    (foot_a - center)
+                        .dot(frame.u_ref())
+                        .ends()
+                        .is_none_or(|x| x.lo() > 0.0),
                     "the band's seam reference points at face_a's foot"
                 );
                 let circle = Curve3::Circle(geom::Circle::new(frame, radius.size()));
-                round(Some(circle), center)?
+                round(Some(resting_on(&circle, square)), center)?
             }
             (EndSection::Ellipse(ellipse), Some((spine, ..))) => {
                 let center = carry(spine);
@@ -603,7 +607,7 @@ impl<T: Decide + Bounds> CapSliver<T> {
         // the candidate would spread over the segment and read `G` over
         // all of it. A skipped candidate can only raise the reading, and
         // never past the ends.
-        let over = |x: T, y: T| (y.lo() > 0.0 || y.hi() < 0.0).then(|| x / y);
+        let over = |x: T, y: T| y.ends().filter(|y| y.mig() > 0.0).map(|_| x / y);
         // Both ends, though a clamped crossing would reach either: they
         // are what soundness against `S` reads, so no skipped quotient
         // may lose one.
@@ -978,7 +982,7 @@ impl<T: Decide + Bounds> CapSliver<T> {
                     )
                 };
                 let (ta, tb) = arc_window(arc, foot_a, None, foot_b).ok_or_else(backward)?;
-                if (tb - ta).lo() <= 0.0 {
+                if !(tb - ta).ends().is_some_and(|x| x.lo() > 0.0) {
                     return Err(backward());
                 }
                 let frame = SectionFrame { shape };
@@ -1076,7 +1080,7 @@ pub(in crate::blend) fn foot_param<T: Decide + Bounds>(
 /// the second foot must lie on that piece: the two feet in order along
 /// the rim,
 /// each nearer its own cut-off's vertex, apart by a margin
-/// (`fillet3_cut_off_feet`, the span between them metered into meters
+/// (`BlendDecision::CutOffFeet`, the span between them metered into meters
 /// as `topo`'s edge split meters its interior test) decided definitely
 /// positive. Feet that cross or coincide refuse typed here, naming the
 /// shared rim; feet apart only within the band escalate.
@@ -1141,7 +1145,7 @@ pub(in crate::blend) fn shared_rims_clear<T: Decide + Bounds>(
 }
 
 /// **Two of a band's feet in order and definitely apart along `edge`**
-/// (`fillet3_cut_off_feet`): the one decision behind every feet-order
+/// (`BlendDecision::CutOffFeet`): the one decision behind every feet-order
 /// meter, two cut-offs' feet on a shared rim ([`shared_rims_clear`]) and
 /// a straight link's two feet beside a junction
 /// ([`crate::blend::junction::feet_clear`]). `margin` is the separation
@@ -1413,7 +1417,8 @@ mod poly_rows;
 mod tests {
     use super::{CapSliver, CycleReading, Exact, SectionFrame, SliverBoundary};
     use geom::Curve3;
-    use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
     use topo::{EdgeKey, FaceKey};
 
     /// A sliver enclosure about the origin in the `z = 0` plane, spelled
@@ -1963,7 +1968,7 @@ mod tests {
     }
 
     /// **Two crossed feet on a shared ARC read their distance along it**
-    /// (`fillet3_cut_off_feet`): the parameter span metered at the
+    /// (`BlendDecision::CutOffFeet`): the parameter span metered at the
     /// carrier's speed, which on a circle of radius one half is that
     /// radius. On the top rim arc from azimuth 0 to 120° of a cylinder
     /// of radius 0.5, the foot beside the 0° vertex stands at 80° and

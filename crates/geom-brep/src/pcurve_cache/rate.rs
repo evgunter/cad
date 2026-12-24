@@ -215,7 +215,10 @@ impl<T: SpanLocate> Pcurve<T> {
         t1: T,
         side: Option<geom::ParamSide>,
     ) -> Result<ChartWindow<T>, NoSpeedBound> {
-        match (t0.structure_bracket(), t1.structure_bracket()) {
+        match (
+            t0.structure_ends().map(geom_core::Ends::pair),
+            t1.structure_ends().map(geom_core::Ends::pair),
+        ) {
             (Some((a, _)), Some((_, b))) if a.is_finite() && b.is_finite() && a <= b => {}
             _ => return Err(NoSpeedBound::NotASpan),
         }
@@ -286,7 +289,10 @@ impl<T: SpanLocate> Pcurve<T> {
     /// `NoClosedForm` for an arc rim, a spiric, a focal section, a
     /// projected, general or fitted image.
     pub fn second_rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSecondRate> {
-        match (t0.structure_bracket(), t1.structure_bracket()) {
+        match (
+            t0.structure_ends().map(geom_core::Ends::pair),
+            t1.structure_ends().map(geom_core::Ends::pair),
+        ) {
             (Some((a, _)), Some((_, b))) if a.is_finite() && b.is_finite() && a <= b => {}
             _ => return Err(NoSecondRate::NotASpan),
         }
@@ -393,8 +399,12 @@ fn spiric_rate_box<T: SpanLocate>(
     if !regime {
         return Err(NoSpeedBound::OffRegime);
     }
-    let geom::SpiricWindow { f: (fa, fb), sin } =
-        geom::spiric_window(major, minor, offset, (t0, t1));
+    let geom::SpiricWindow { f: (fa, fb), sin } = geom::spiric_window(
+        major,
+        minor,
+        offset,
+        &geom::curves::boxes::ArcWindow::new(t0, t1),
+    );
     let f = (fa.min(fb), fa.max(fb));
     let cos = trig_range(T::one(), T::zero(), t0, t1);
     let rho = (major + minor * cos.0, major + minor * cos.1);
@@ -464,7 +474,10 @@ fn net2_rate_box<T: SpanLocate>(
     t1: T,
     side: Option<geom::ParamSide>,
 ) -> Result<ChartWindow<T>, NoSpeedBound> {
-    let (Some((a, _)), Some((_, b))) = (t0.structure_bracket(), t1.structure_bracket()) else {
+    let (Some((a, _)), Some((_, b))) = (
+        t0.structure_ends().map(geom_core::Ends::pair),
+        t1.structure_ends().map(geom_core::Ends::pair),
+    ) else {
         return Err(NoSpeedBound::NotASpan);
     };
     let (lo, hi) = image.domain();

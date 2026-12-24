@@ -1,103 +1,53 @@
-//! **The row registry of topo's funnel bundles**: every bundle of
-//! predicate rows a reader in this crate decides under, held here alone.
+//! **The row bundles of topo's funnels**: every bundle of decisions a
+//! reader in this crate decides under, held here alone.
 //!
-//! As geom-brep's registry (`geom_brep::rows`) holds the bundles of its
-//! doors, this one holds topo's: the ray walk's ([`ParityRows`],
-//! [`SegmentRows`]), the pieced arc's ([`ArcRows`]), a loop boundary's
-//! ([`BoundaryRows`]), the wedge reading's ([`WedgeNames`]), the point-in-
-//! solid ray's ([`RayRows`]). A bundle's rows key its reader's `k_stats` stream and
-//! its ledger row, so two readers sharing a name would merge their
-//! samples. Hence:
+//! The ray walk's ([`ParityRows`], [`SegmentRows`]), the pieced arc's
+//! ([`ArcRows`]), a loop boundary's ([`BoundaryRows`]), the wedge
+//! reading's ([`WedgeNames`]), the point-in-solid ray's ([`RayRows`]) and
+//! a conic's ([`ConicRows`]). Each is generic over the family it names,
+//! so a reader handed a caller's bundle refuses in that caller's
+//! [`geom_core::Escalation`].
 //!
 //! - **The bundle types live here, their fields private to this
 //!   module**, read through their accessors: no code outside this module
 //!   builds one field by field.
 //! - **Every reader's bundle is a `const` here**, named for its reader.
-//! - **[`ROSTER`] lists every const's names, derived**: the consts are
-//!   given to [`geom_core::row_registry!`], which builds the roster from
-//!   exactly them and fails this crate's build on a name used twice
-//!   ([`geom_core::rows::first_shared_in`]); the test-only consts are a
-//!   second invocation with a roster of their own. editor-core's
-//!   tree-wide test walks this roster with every other crate's.
 //!
-//! **Not here, and why.** A carrier of a name minted elsewhere is a
-//! plain site in a wrapper, not a bundle: [`RoleNames::one`] (one caller's
-//! name at both ends), `props::SignNames` (two `RoleNames`, each a const
-//! of its reader's), and `geom_core::period::TurnRows::exact` /
-//! `::bounded` called with a passed-in name. Their uniqueness is the
-//! plain-site census's question
-//! (`work/onecopy/plain-predicate-sites-have-no-tree-wide-census.md`).
-//! A reader minting its own two role names (check 7's [`PLUS_V`]) or its
-//! own conic rows ([`ConicRows`]) is a bundle here.
+//! The volume's sign (`props::role_walk`) is decided under one name its
+//! caller passes as text, check 7's or point containment's: a plain site,
+//! not a bundle.
+
+use crate::census::CensusRead;
+use crate::chart_region::ChartRegionRead;
+use crate::contain::ContainRead;
+use crate::containment::LoopRead;
+use crate::ruled_region::RuledRegionRead;
+use crate::side_reader::SideAtInfinityRead;
+use crate::solid_contain::SolidPointRead;
+use crate::sphere_region::SphereRegionRead;
+use crate::torus_region::TorusRegionRead;
+use crate::validate::AtRestRead;
 
 /// **A loop boundary's conic rows**: the turn row a conic arc's span is
 /// read against a period under, and the straddle row an ellipse's span
 /// escalation carries where its two readings straddle the band. Read as
 /// a [`geom_core::period::TurnRows`] ([`Self::rows`]); minted only here.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct ConicRows(geom_core::period::TurnRows<&'static str>);
+pub(crate) struct ConicRows<N>(geom_core::period::TurnRows<N, N>);
 
-impl ConicRows {
+impl<N: geom_core::Decision> ConicRows<N> {
     /// The rows for the span's turn and its straddle. Private: a reader
     /// names its rows at a const below.
-    const fn bounded(turn: &'static str, straddle: &'static str) -> Self {
-        Self(geom_core::period::TurnRows::registered(turn, straddle))
+    const fn bounded(turn: N, straddle: N) -> Self {
+        Self(geom_core::period::TurnRows::straddling(turn, straddle))
     }
+}
 
+impl<N: Copy> ConicRows<N> {
     /// The rows, as the period door reads them.
     #[must_use]
-    pub(crate) const fn rows(self) -> geom_core::period::TurnRows<&'static str> {
+    pub(crate) const fn rows(self) -> geom_core::period::TurnRows<N, N> {
         self.0
-    }
-
-    /// Every row the bundle names, for the roster.
-    #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 2] {
-        [self.0.turn(), self.0.straddle()]
-    }
-}
-
-/// **The names a role read decides under**: the bracket's high end (and
-/// an exact volume) under `high`, its low end under `low`. Its fields are
-/// private here. A reader with two names of its own (check 7's) is a
-/// const below; [`Self::one`] is the door for one name at both ends,
-/// which a caller's own name passes through (a plain site, not a bundle:
-/// its uniqueness is the plain-site census's).
-#[derive(Clone, Copy, Debug)]
-pub struct RoleNames {
-    /// The name the high end, and an exact volume, are decided under.
-    high: &'static str,
-    /// The name the low end is decided under.
-    low: &'static str,
-}
-
-impl RoleNames {
-    /// One name for both ends: every decision but check 7's, which keeps
-    /// its two historical names ([`PLUS_V`]).
-    #[must_use]
-    pub const fn one(name: &'static str) -> Self {
-        Self {
-            high: name,
-            low: name,
-        }
-    }
-
-    /// The high end's name.
-    #[must_use]
-    pub const fn high(&self) -> &'static str {
-        self.high
-    }
-
-    /// The low end's name.
-    #[must_use]
-    pub const fn low(&self) -> &'static str {
-        self.low
-    }
-
-    /// Every row the bundle names, for the roster.
-    #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 2] {
-        [self.high, self.low]
     }
 }
 
@@ -112,46 +62,40 @@ impl RoleNames {
 /// the classes and their measured residue. A new `ParityRows` value is
 /// a roster change and belongs in that document.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct ParityRows {
+pub(crate) struct ParityRows<N> {
     /// A segment's own length — the degeneracy gate. Zero ⇒ the
     /// segment is null scaffolding and the point distance is measured
     /// exactly (the foot division below would poison on it, `w·e/0`);
     /// a certified-short-but-nonzero segment is a genuine sliver and
     /// escalates like any in-band comparison.
-    segment: &'static str,
+    segment: N,
     /// The distance from `q` to a closed segment — perpendicular at
     /// an interior foot, endpoint otherwise. Zero ⇒ on the boundary.
-    boundary: &'static str,
+    boundary: N,
     /// A vertex's signed offset from the ray line. Zero ⇒ grazing ⇒
     /// next ray.
-    side: &'static str,
+    side: N,
     /// A straddling segment's crossing advance along the ray. Zero
     /// would be a crossing at `q` itself, contradicting the boundary
     /// pre-pass ⇒ next ray.
-    advance: &'static str,
+    advance: N,
 }
 
-impl ParityRows {
+impl<N: Copy> ParityRows<N> {
     /// The `side` row.
     #[must_use]
-    pub(crate) const fn side(&self) -> &'static str {
+    pub(crate) const fn side(&self) -> N {
         self.side
     }
 
     /// The `advance` row.
     #[must_use]
-    pub(crate) const fn advance(&self) -> &'static str {
+    pub(crate) const fn advance(&self) -> N {
         self.advance
     }
 
-    /// Every row the bundle names, for the roster.
-    #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 4] {
-        [self.segment, self.boundary, self.side, self.advance]
-    }
-
     /// The two rows of a segment's boundary reading.
-    pub(crate) const fn segment_rows(&self) -> SegmentRows {
+    pub(crate) const fn segment_rows(&self) -> SegmentRows<N> {
         SegmentRows {
             segment: self.segment,
             boundary: self.boundary,
@@ -164,159 +108,133 @@ impl ParityRows {
 /// mints no `side` or `advance`. A new value is a roster change, as a
 /// [`ParityRows`] value is.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct SegmentRows {
+pub(crate) struct SegmentRows<N> {
     /// As [`ParityRows::segment`].
-    segment: &'static str,
+    segment: N,
     /// As [`ParityRows::boundary`].
-    boundary: &'static str,
+    boundary: N,
 }
 
-impl SegmentRows {
+impl<N: Copy> SegmentRows<N> {
     /// The `segment` row.
     #[must_use]
-    pub(crate) const fn segment(&self) -> &'static str {
+    pub(crate) const fn segment(&self) -> N {
         self.segment
     }
 
     /// The `boundary` row.
     #[must_use]
-    pub(crate) const fn boundary(&self) -> &'static str {
+    pub(crate) const fn boundary(&self) -> N {
         self.boundary
-    }
-
-    /// Every row the bundle names, for the roster.
-    #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 2] {
-        [self.segment, self.boundary]
     }
 }
 
 /// The rows a caller reads a pieced edge's boundary under — its own,
 /// per carrier, so each population stays separable in the telemetry.
 #[derive(Clone, Copy)]
-pub(crate) struct ArcRows {
+pub(crate) struct ArcRows<N> {
     /// The distance from the point to either end of the arc.
-    end: &'static str,
+    end: N,
     /// A piece's ball's clearance from the point.
-    clear: &'static str,
+    clear: N,
     /// The distance from the point to a point of the arc in the ball.
-    on: &'static str,
+    on: N,
     /// A piece's ball's radius: within the band's coincidence threshold
     /// the piece is a point, and is not halved again.
-    leaf: &'static str,
+    leaf: N,
 }
 
-impl ArcRows {
+impl<N: Copy> ArcRows<N> {
     /// The `end` row.
     #[must_use]
-    pub(crate) const fn end(&self) -> &'static str {
+    pub(crate) const fn end(&self) -> N {
         self.end
     }
 
     /// The `clear` row.
     #[must_use]
-    pub(crate) const fn clear(&self) -> &'static str {
+    pub(crate) const fn clear(&self) -> N {
         self.clear
     }
 
     /// The `on` row.
     #[must_use]
-    pub(crate) const fn on(&self) -> &'static str {
+    pub(crate) const fn on(&self) -> N {
         self.on
     }
 
     /// The `leaf` row.
     #[must_use]
-    pub(crate) const fn leaf(&self) -> &'static str {
+    pub(crate) const fn leaf(&self) -> N {
         self.leaf
-    }
-
-    /// Every row the bundle names, for the roster.
-    #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 4] {
-        [self.end, self.clear, self.on, self.leaf]
     }
 }
 
 /// The predicate names one caller of [`wedge_holds_named`](crate::validate::wedge_holds_named) decides its
 /// four signs under, so each question's K samples stay its own.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct WedgeNames {
+pub(crate) struct WedgeNames<N> {
     /// Whether the direction leaves the wedge's first bound inward.
-    after_leaving: &'static str,
+    after_leaving: N,
     /// Whether it lies short of the second bound.
-    before_arriving: &'static str,
+    before_arriving: N,
     /// Whether the wedge turns under or over a half turn.
-    turn: &'static str,
+    turn: N,
     /// Whether a wedge of no turn is straight or a cusp.
-    straight: &'static str,
+    straight: N,
     /// Where a sign read at both bounds of its arm straddles the band
     /// ([`geom_brep::decide_at_lever`]). Recorded only where an arm is
     /// known from both sides; a caller whose reaches are all exact names
     /// a row that never records, and says so at its site.
-    straddle: &'static str,
+    straddle: N,
     /// A direction's side of a bound it leaves along, one order down
     /// ([`geom_brep::parting`]); recorded only where both carry a bend.
-    bend: &'static str,
+    bend: N,
     /// [`Self::bend`]'s straddle.
-    bend_straddle: &'static str,
+    bend_straddle: N,
 }
 
-impl WedgeNames {
+impl<N: Copy> WedgeNames<N> {
     /// The `after_leaving` row.
     #[must_use]
-    pub(crate) const fn after_leaving(&self) -> &'static str {
+    pub(crate) const fn after_leaving(&self) -> N {
         self.after_leaving
     }
 
     /// The `before_arriving` row.
     #[must_use]
-    pub(crate) const fn before_arriving(&self) -> &'static str {
+    pub(crate) const fn before_arriving(&self) -> N {
         self.before_arriving
     }
 
     /// The `turn` row.
     #[must_use]
-    pub(crate) const fn turn(&self) -> &'static str {
+    pub(crate) const fn turn(&self) -> N {
         self.turn
     }
 
     /// The `straight` row.
     #[must_use]
-    pub(crate) const fn straight(&self) -> &'static str {
+    pub(crate) const fn straight(&self) -> N {
         self.straight
     }
 
     /// The `straddle` row.
     #[must_use]
-    pub(crate) const fn straddle(&self) -> &'static str {
+    pub(crate) const fn straddle(&self) -> N {
         self.straddle
     }
 
     /// The `bend` row.
     #[must_use]
-    pub(crate) const fn bend(&self) -> &'static str {
+    pub(crate) const fn bend(&self) -> N {
         self.bend
     }
 
     /// The `bend_straddle` row.
     #[must_use]
-    pub(crate) const fn bend_straddle(&self) -> &'static str {
+    pub(crate) const fn bend_straddle(&self) -> N {
         self.bend_straddle
-    }
-
-    /// Every row the bundle names, for the roster.
-    #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 7] {
-        [
-            self.after_leaving,
-            self.before_arriving,
-            self.turn,
-            self.straight,
-            self.straddle,
-            self.bend,
-            self.bend_straddle,
-        ]
     }
 }
 
@@ -325,103 +243,85 @@ impl WedgeNames {
 /// it ([`crate::side_reader::AIMED_ROWS`]), so the reader of the side at infinity, which
 /// every at-rest gate runs, logs apart from point containment.
 #[derive(Clone, Copy)]
-pub(crate) struct RayRows {
-    advance: &'static str,
-    denom: &'static str,
-    clearance: &'static str,
-    beside: &'static str,
-    order: &'static str,
-    vertex: &'static str,
-    edge: &'static str,
-    edge_span: &'static str,
-    winding: &'static str,
-    represents: &'static str,
-    reaches: &'static str,
+pub(crate) struct RayRows<N> {
+    advance: N,
+    denom: N,
+    clearance: N,
+    beside: N,
+    order: N,
+    vertex: N,
+    edge: N,
+    edge_span: N,
+    winding: N,
+    represents: N,
+    reaches: N,
 }
 
-impl RayRows {
+impl<N: Copy> RayRows<N> {
     /// The `advance` row.
     #[must_use]
-    pub(crate) const fn advance(&self) -> &'static str {
+    pub(crate) const fn advance(&self) -> N {
         self.advance
     }
 
     /// The `denom` row.
     #[must_use]
-    pub(crate) const fn denom(&self) -> &'static str {
+    pub(crate) const fn denom(&self) -> N {
         self.denom
     }
 
     /// The `clearance` row.
     #[must_use]
-    pub(crate) const fn clearance(&self) -> &'static str {
+    pub(crate) const fn clearance(&self) -> N {
         self.clearance
     }
 
     /// The `beside` row.
     #[must_use]
-    pub(crate) const fn beside(&self) -> &'static str {
+    pub(crate) const fn beside(&self) -> N {
         self.beside
     }
 
     /// The `order` row.
     #[must_use]
-    pub(crate) const fn order(&self) -> &'static str {
+    pub(crate) const fn order(&self) -> N {
         self.order
     }
 
     /// The `vertex` row.
     #[must_use]
-    pub(crate) const fn vertex(&self) -> &'static str {
+    pub(crate) const fn vertex(&self) -> N {
         self.vertex
     }
 
     /// The `edge` row.
     #[must_use]
-    pub(crate) const fn edge(&self) -> &'static str {
+    pub(crate) const fn edge(&self) -> N {
         self.edge
     }
 
     /// The `edge_span` row.
     #[must_use]
-    pub(crate) const fn edge_span(&self) -> &'static str {
+    pub(crate) const fn edge_span(&self) -> N {
         self.edge_span
     }
 
     /// The `winding` row.
     #[must_use]
-    pub(crate) const fn winding(&self) -> &'static str {
+    pub(crate) const fn winding(&self) -> N {
         self.winding
     }
 
     /// The `represents` row.
     #[must_use]
-    pub(crate) const fn represents(&self) -> &'static str {
+    pub(crate) const fn represents(&self) -> N {
         self.represents
     }
 
     /// The `reaches` row.
     #[must_use]
-    pub(crate) const fn reaches(&self) -> &'static str {
+    pub(crate) const fn reaches(&self) -> N {
         self.reaches
-    }
-
-    /// Every row the bundle names, for the roster.
-    #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 11] {
-        [
-            self.advance,
-            self.denom,
-            self.clearance,
-            self.beside,
-            self.order,
-            self.vertex,
-            self.edge,
-            self.edge_span,
-            self.winding,
-            self.represents,
-            self.reaches,
-        ]
     }
 }
 
@@ -429,375 +329,467 @@ impl RayRows {
 /// ([`ray_walk::on_segment`](crate::ray_walk::on_segment)'s two), a conic edge's, a spiric edge's and
 /// a spline edge's.
 #[derive(Clone, Copy)]
-pub(crate) struct BoundaryRows {
+pub(crate) struct BoundaryRows<N: 'static> {
     /// A straight edge's rows.
-    line: &'static ParityRows,
+    line: &'static ParityRows<N>,
     /// A conic edge's rows.
-    conic: ConicRows,
+    conic: ConicRows<N>,
     /// A spiric edge's rows.
-    spiric: ArcRows,
+    spiric: ArcRows<N>,
     /// A spline edge's rows.
-    spline: ArcRows,
+    spline: ArcRows<N>,
 }
 
-impl BoundaryRows {
+impl<N: Copy + 'static> BoundaryRows<N> {
     /// The `line` rows, a bundle registered on its own.
     #[must_use]
-    pub(crate) const fn line(&self) -> &'static ParityRows {
+    pub(crate) const fn line(&self) -> &'static ParityRows<N> {
         self.line
     }
 
     /// The `conic` rows.
     #[must_use]
-    pub(crate) const fn conic(&self) -> ConicRows {
+    pub(crate) const fn conic(&self) -> ConicRows<N> {
         self.conic
     }
 
     /// The `spiric` rows.
     #[must_use]
-    pub(crate) const fn spiric(&self) -> ArcRows {
+    pub(crate) const fn spiric(&self) -> ArcRows<N> {
         self.spiric
     }
 
     /// The `spline` rows.
     #[must_use]
-    pub(crate) const fn spline(&self) -> ArcRows {
+    pub(crate) const fn spline(&self) -> ArcRows<N> {
         self.spline
     }
+}
 
-    /// Every row the bundle names, for the roster: its conic, spiric and
-    /// spline rows (its `line` rows are a bundle registered on their own).
-    #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 10] {
-        let (s, p) = (self.spiric.names(), self.spline.names());
-        [
-            self.conic.0.turn(),
-            self.conic.0.straddle(),
-            s[0],
-            s[1],
-            s[2],
-            s[3],
-            p[0],
-            p[1],
-            p[2],
-            p[3],
-        ]
+// ------------------------------------------------- the ray walk
+
+/// The chart region's polygon walk (`chart_region`): chart-space
+/// margins, metered apart from the 3-D loop's, though the walk is one.
+pub(crate) const CHART_REGION: ParityRows<ChartRegionRead> = ParityRows {
+    segment: ChartRegionRead::Segment,
+    boundary: ChartRegionRead::Boundary,
+    side: ChartRegionRead::Side,
+    advance: ChartRegionRead::Advance,
+};
+
+/// The point-in-loop walk (`containment`).
+pub(crate) const POINT_IN_LOOP: ParityRows<LoopRead> = ParityRows {
+    segment: LoopRead::PolygonSegment,
+    boundary: LoopRead::PolygonBoundary,
+    side: LoopRead::PolygonSide,
+    advance: LoopRead::PolygonAdvance,
+};
+
+/// The point-in-arc-loop walk's line edges (`containment`).
+pub(crate) const ARC_LOOP: ParityRows<LoopRead> = ParityRows {
+    segment: LoopRead::Segment,
+    boundary: LoopRead::Boundary,
+    side: LoopRead::Side,
+    advance: LoopRead::Advance,
+};
+
+/// The Boolean's contact pre-pass's line edges (`contain`): it
+/// reads `segment` and `boundary` alone, so `side` and `advance` are
+/// never minted.
+pub(crate) const CONTACT_EDGE: ParityRows<ContainRead> = ParityRows {
+    segment: ContainRead::EdgeLength,
+    boundary: ContainRead::Edge,
+    side: ContainRead::EdgeSide,
+    advance: ContainRead::EdgeAdvance,
+};
+
+/// A ruled region's line edge (`ruled_region`).
+pub(crate) const RULED_REGION_LINE: SegmentRows<RuledRegionRead> = SegmentRows {
+    segment: RuledRegionRead::EdgeLength,
+    boundary: RuledRegionRead::Edge,
+};
+
+// ------------------------------------------------- loop boundaries
+
+/// The point-in-arc-loop walk's boundary rows (`containment`).
+pub(crate) const ARC_LOOP_WALK: BoundaryRows<LoopRead> = BoundaryRows {
+    line: &ARC_LOOP,
+    conic: ConicRows::bounded(LoopRead::ConicSpan, LoopRead::ConicStraddle),
+    spiric: ArcRows {
+        end: LoopRead::SpiricEnd,
+        clear: LoopRead::SpiricClear,
+        on: LoopRead::SpiricOn,
+        leaf: LoopRead::SpiricLeaf,
+    },
+    spline: ArcRows {
+        end: LoopRead::SplineEnd,
+        clear: LoopRead::SplineClear,
+        on: LoopRead::SplineOn,
+        leaf: LoopRead::SplineLeaf,
+    },
+};
+
+/// The Boolean's contact pre-pass's boundary rows (`contain`).
+pub(crate) const CONTACT: BoundaryRows<ContainRead> = BoundaryRows {
+    line: &CONTACT_EDGE,
+    conic: ConicRows::bounded(ContainRead::ArcSpan, ContainRead::ArcStraddle),
+    spiric: ArcRows {
+        end: ContainRead::SpiricEnd,
+        clear: ContainRead::SpiricClear,
+        on: ContainRead::SpiricOn,
+        leaf: ContainRead::SpiricLeaf,
+    },
+    spline: ArcRows {
+        end: ContainRead::SplineEnd,
+        clear: ContainRead::SplineClear,
+        on: ContainRead::SplineOn,
+        leaf: ContainRead::SplineLeaf,
+    },
+};
+
+/// A torus region's oval edge (`torus_region`).
+pub(crate) const TORUS_REGION_SPIRIC: ArcRows<TorusRegionRead> = ArcRows {
+    end: TorusRegionRead::SpiricEnd,
+    clear: TorusRegionRead::SpiricClear,
+    on: TorusRegionRead::SpiricOn,
+    leaf: TorusRegionRead::SpiricLeaf,
+};
+
+/// A torus region's circle edge (`torus_region`).
+pub(crate) const TORUS_REGION_CONIC: ConicRows<TorusRegionRead> =
+    ConicRows::bounded(TorusRegionRead::ArcSpan, TorusRegionRead::ArcStraddle);
+
+/// A sphere region's boundary reading (`sphere_region`).
+pub(crate) const SPHERE_REGION_CONIC: ConicRows<SphereRegionRead> =
+    ConicRows::bounded(SphereRegionRead::ArcSpan, SphereRegionRead::ArcStraddle);
+
+/// A sphere region's spline edge (`sphere_region`).
+pub(crate) const SPHERE_REGION_SPLINE: ArcRows<SphereRegionRead> = ArcRows {
+    end: SphereRegionRead::SplineEnd,
+    clear: SphereRegionRead::SplineClear,
+    on: SphereRegionRead::SplineOn,
+    leaf: SphereRegionRead::SplineLeaf,
+};
+
+/// A torus region's spline edge (`torus_region`).
+pub(crate) const TORUS_REGION_SPLINE: ArcRows<TorusRegionRead> = ArcRows {
+    end: TorusRegionRead::SplineEnd,
+    clear: TorusRegionRead::SplineClear,
+    on: TorusRegionRead::SplineOn,
+    leaf: TorusRegionRead::SplineLeaf,
+};
+
+/// A ruled region's spline edge (`ruled_region`).
+pub(crate) const RULED_REGION_SPLINE: ArcRows<RuledRegionRead> = ArcRows {
+    end: RuledRegionRead::SplineEnd,
+    clear: RuledRegionRead::SplineClear,
+    on: RuledRegionRead::SplineOn,
+    leaf: RuledRegionRead::SplineLeaf,
+};
+
+/// A ruled region's conic edge (`ruled_region`).
+pub(crate) const RULED_REGION_CONIC: ConicRows<RuledRegionRead> =
+    ConicRows::bounded(RuledRegionRead::ArcSpan, RuledRegionRead::ArcStraddle);
+
+/// The census's edge-face crossing, a conic arc's span read by
+/// `containment::carrier_loop` (`census`).
+pub(crate) const EF_CROSS_CONIC: ConicRows<CensusRead> =
+    ConicRows::bounded(CensusRead::CrossArcSpan, CensusRead::CrossArcStraddle);
+
+// ------------------------------------------------- wedges
+
+// What the engines decide a wedge under. An engine is a leaf
+// (`[topo.homes]`, `crates/topo/README.md`), so the names its bundle
+// here holds are declared here too.
+
+geom_core::decisions! {
+    /// Which side of the other solid a corner or a ring falls on.
+    pub enum FateRead {
+        /// Which side of the other solid a corner leaves to.
+        Corner,
+        /// That side's two readings disagree.
+        CornerStraddle,
+        /// The direction leaves the first bound inward.
+        WedgeAfterLeaving,
+        /// The direction is short of the second bound.
+        WedgeBeforeArriving,
+        /// The corner turns under or over a half turn.
+        WedgeTurn,
+        /// A corner of no turn is straight, or a spike.
+        WedgeStraight,
+        /// A side read at its arm's two bounds disagrees.
+        WedgeStraddle,
+        /// A direction along a bound leaves it to one side.
+        WedgeBend,
+        /// That side read at its arm's two bounds disagrees.
+        WedgeBendStraddle,
     }
 }
 
-geom_core::row_registry! {
-    /// **Every registered bundle's rows**, one entry per const below,
-    /// derived from the consts given here, so none can be left out of it.
-    pub const ROSTER;
-
-    // ------------------------------------------------- the ray walk
-
-    /// The chart region's polygon walk (`chart_region`): chart-space
-    /// margins, metered apart from the 3-D loop's, though the walk is one.
-    pub(crate) const CHART_REGION: ParityRows = ParityRows {
-        segment: "chart_region_segment",
-        boundary: "chart_region_boundary",
-        side: "chart_region_side",
-        advance: "chart_region_advance",
-    };
-
-    /// The point-in-loop walk (`containment`).
-    pub(crate) const POINT_IN_LOOP: ParityRows = ParityRows {
-        segment: "point_in_loop_segment",
-        boundary: "point_in_loop_boundary",
-        side: "point_in_loop_side",
-        advance: "point_in_loop_advance",
-    };
-
-    /// The point-in-arc-loop walk's line edges (`containment`).
-    pub(crate) const ARC_LOOP: ParityRows = ParityRows {
-        segment: "point_in_arc_loop_segment",
-        boundary: "point_in_arc_loop_boundary",
-        side: "point_in_arc_loop_side",
-        advance: "point_in_arc_loop_advance",
-    };
-
-    /// The Boolean's contact pre-pass's line edges (`contain`): it
-    /// reads `segment` and `boundary` alone, so `side` and `advance` are
-    /// never minted.
-    pub(crate) const CONTACT_EDGE: ParityRows = ParityRows {
-        segment: "bool_contact_edge_length",
-        boundary: "bool_contact_edge",
-        side: "bool_contact_edge_side",
-        advance: "bool_contact_edge_advance",
-    };
-
-    /// A ruled region's line edge (`ruled_region`).
-    pub(crate) const RULED_REGION_LINE: SegmentRows = SegmentRows {
-        segment: "bool_ruled_region_edge_length",
-        boundary: "bool_ruled_region_edge",
-    };
-
-    // ------------------------------------------------- loop boundaries
-
-    /// The point-in-arc-loop walk's boundary rows (`containment`).
-    pub(crate) const ARC_LOOP_WALK: BoundaryRows = BoundaryRows {
-        line: &ARC_LOOP,
-        conic: ConicRows::bounded(
-            "point_in_arc_loop_conic_span",
-            "point_in_arc_loop_conic_straddle",
-        ),
-        spiric: ArcRows {
-            end: "point_in_arc_loop_spiric_end",
-            clear: "point_in_arc_loop_spiric_clear",
-            on: "point_in_arc_loop_spiric_on",
-            leaf: "point_in_arc_loop_spiric_leaf",
-        },
-        spline: ArcRows {
-            end: "point_in_arc_loop_spline_end",
-            clear: "point_in_arc_loop_spline_clear",
-            on: "point_in_arc_loop_spline_on",
-            leaf: "point_in_arc_loop_spline_leaf",
-        },
-    };
-
-    /// The Boolean's contact pre-pass's boundary rows (`contain`).
-    pub(crate) const CONTACT: BoundaryRows = BoundaryRows {
-        line: &CONTACT_EDGE,
-        conic: ConicRows::bounded("bool_contact_arc_span", "bool_contact_arc_straddle"),
-        spiric: ArcRows {
-            end: "bool_contact_spiric_end",
-            clear: "bool_contact_spiric_clear",
-            on: "bool_contact_spiric",
-            leaf: "bool_contact_spiric_leaf",
-        },
-        spline: ArcRows {
-            end: "bool_contact_spline_end",
-            clear: "bool_contact_spline_clear",
-            on: "bool_contact_spline",
-            leaf: "bool_contact_spline_leaf",
-        },
-    };
-
-    /// A torus region's oval edge (`torus_region`).
-    pub(crate) const TORUS_REGION_SPIRIC: ArcRows = ArcRows {
-        end: "bool_torus_region_spiric_end",
-        clear: "bool_torus_region_spiric_clear",
-        on: "bool_torus_region_spiric_on",
-        leaf: "bool_torus_region_spiric_leaf",
-    };
-
-    /// A torus region's circle edge (`torus_region`).
-    pub(crate) const TORUS_REGION_CONIC: ConicRows =
-        ConicRows::bounded("bool_torus_region_arc_span", "bool_torus_region_arc_straddle");
-
-    /// A sphere region's boundary reading (`sphere_region`).
-    pub(crate) const SPHERE_REGION_CONIC: ConicRows =
-        ConicRows::bounded("bool_sphere_region_arc_span", "bool_sphere_region_arc_straddle");
-
-    /// A sphere region's spline edge (`sphere_region`).
-    pub(crate) const SPHERE_REGION_SPLINE: ArcRows = ArcRows {
-        end: "bool_sphere_region_spline_end",
-        clear: "bool_sphere_region_spline_clear",
-        on: "bool_sphere_region_spline_on",
-        leaf: "bool_sphere_region_spline_leaf",
-    };
-
-    /// A torus region's spline edge (`torus_region`).
-    pub(crate) const TORUS_REGION_SPLINE: ArcRows = ArcRows {
-        end: "bool_torus_region_spline_end",
-        clear: "bool_torus_region_spline_clear",
-        on: "bool_torus_region_spline_on",
-        leaf: "bool_torus_region_spline_leaf",
-    };
-
-    /// A ruled region's spline edge (`ruled_region`).
-    pub(crate) const RULED_REGION_SPLINE: ArcRows = ArcRows {
-        end: "bool_ruled_region_spline_end",
-        clear: "bool_ruled_region_spline_clear",
-        on: "bool_ruled_region_spline_on",
-        leaf: "bool_ruled_region_spline_leaf",
-    };
-
-    /// A ruled region's conic edge (`ruled_region`).
-    pub(crate) const RULED_REGION_CONIC: ConicRows =
-        ConicRows::bounded("bool_ruled_region_arc_span", "bool_ruled_region_arc_straddle");
-
-    /// The census's edge-face crossing, a conic arc's span read by
-    /// `containment::carrier_loop` (`census`).
-    pub(crate) const EF_CROSS_CONIC: ConicRows =
-        ConicRows::bounded("pm_census_ef_cross_arc_span", "pm_census_ef_cross_arc_straddle");
-
-    // ------------------------------------------------- wedges
-
-    /// The split's cone-corner reading (`splitting::section_cones`).
-    pub(crate) const CONE_CORNER: WedgeNames = WedgeNames {
-        after_leaving: "split_cone_corner_after_leaving",
-        before_arriving: "split_cone_corner_before_arriving",
-        turn: "split_cone_corner_turn",
-        straight: "split_cone_corner_straight",
-        straddle: "split_cone_corner_straddle",
-        bend: "split_cone_corner_bend",
-        bend_straddle: "split_cone_corner_bend_straddle",
-    };
-
-    /// The census's overlap-corner reading (`census::corners_meet`).
-    pub(crate) const OVERLAP_CORNER: WedgeNames = WedgeNames {
-        after_leaving: "pm_census_overlap_corner_after_leaving",
-        before_arriving: "pm_census_overlap_corner_before_arriving",
-        turn: "pm_census_overlap_corner_turn",
-        straight: "pm_census_overlap_corner_straight",
-        straddle: "pm_census_overlap_corner_straddle",
-        bend: "pm_census_overlap_corner_bend",
-        bend_straddle: "pm_census_overlap_corner_bend_straddle",
-    };
-
-    /// The census's line-wedge reading (`census::strictly_inside`): tier 3's
-    /// pinch-corner reading, asked of a line's wedges under names of its
-    /// own, so the K stream keeps the two questions apart. Its `straddle`
-    /// never records: `strictly_inside` hands only exact departures, so no
-    /// sign is read at two bounds; it names the row only because every
-    /// `WedgeNames` carries one.
-    pub(crate) const LINE_WEDGE: WedgeNames = WedgeNames {
-        after_leaving: "pm_census_wedge_after_leaving",
-        before_arriving: "pm_census_wedge_before_arriving",
-        turn: "pm_census_wedge_turn",
-        straight: "pm_census_wedge_straight",
-        straddle: "pm_census_wedge_straddle",
-        bend: "pm_census_wedge_bend",
-        bend_straddle: "pm_census_wedge_bend_straddle",
-    };
-
-    /// The parting's pass of a face's loops an edge ending at a vertex they
-    /// pass more than once leaves into (`boolean::slit::pass_into`).
-    pub(crate) const RIDER_PASS: WedgeNames = WedgeNames {
-        after_leaving: "bool_rider_pass_after_leaving",
-        before_arriving: "bool_rider_pass_before_arriving",
-        turn: "bool_rider_pass_turn",
-        straight: "bool_rider_pass_straight",
-        straddle: "bool_rider_pass_straddle",
-        bend: "bool_rider_pass_bend",
-        bend_straddle: "bool_rider_pass_bend_straddle",
-    };
-
-    /// The cut's fate corners (`boolean::fate`, `boolean::overlap`).
-    pub(crate) const FATE_CORNER: WedgeNames = WedgeNames {
-        after_leaving: "bool_fate_corner_after_leaving",
-        before_arriving: "bool_fate_corner_before_arriving",
-        turn: "bool_fate_corner_turn",
-        straight: "bool_fate_corner_straight",
-        straddle: "bool_fate_corner_side_straddle",
-        bend: "bool_fate_corner_bend",
-        bend_straddle: "bool_fate_corner_bend_straddle",
-    };
-
-    /// Tier 3's pinch-corner reading (`validate::wedge_holds_tied`).
-    pub(crate) const PINCH_CORNER: WedgeNames = WedgeNames {
-        after_leaving: "pinch_corner_after_leaving",
-        before_arriving: "pinch_corner_before_arriving",
-        turn: "pinch_corner_turn",
-        straight: "pinch_corner_straight",
-        straddle: "pinch_corner_straddle",
-        bend: "pinch_corner_bend",
-        bend_straddle: "pinch_corner_bend_straddle",
-    };
-
-    // ------------------------------------------------- rays through a solid
-
-    /// A schedule ray through a solid (`solid_contain`).
-    pub(crate) const SCHEDULE_RAY: RayRows = RayRows {
-        advance: "bool_point_in_solid_advance",
-        denom: "bool_point_in_solid_denom",
-        clearance: "bool_point_in_solid_clearance",
-        beside: "bool_point_in_solid_beside",
-        order: "bool_point_in_solid_order",
-        vertex: "bool_point_in_solid_vertex",
-        edge: "bool_point_in_solid_edge",
-        edge_span: "bool_point_in_solid_edge_span",
-        winding: "bool_point_in_solid_winding",
-        represents: "bool_point_in_solid_met_edge_represents",
-        reaches: "bool_point_in_solid_met_edge_reaches",
-    };
-
-    /// An aimed ray to infinity (`side_reader::side_at_infinity`).
-    pub(crate) const AIMED_RAY: RayRows = RayRows {
-        advance: "side_at_infinity_advance",
-        denom: "side_at_infinity_denom",
-        clearance: "side_at_infinity_clearance",
-        beside: "side_at_infinity_beside",
-        order: "side_at_infinity_order",
-        vertex: "side_at_infinity_vertex",
-        edge: "side_at_infinity_edge",
-        edge_span: "side_at_infinity_edge_span",
-        winding: "side_at_infinity_winding",
-        represents: "side_at_infinity_met_edge_represents",
-        reaches: "side_at_infinity_met_edge_reaches",
-    };
-
-    // ------------------------------------------------- role reads
-
-    /// Check 7's names (`validate`): the bracket's high end under
-    /// `positive_volume`, the refusal this check has always made, and its
-    /// low end under `positive_volume_enclosure`.
-    pub const PLUS_V: RoleNames = RoleNames {
-        high: "positive_volume",
-        low: "positive_volume_enclosure",
-    };
-}
-
-#[cfg(test)]
-geom_core::row_registry! {
-    /// The test-only bundles' rows, checked with the shipped roster in a
-    /// test build: a test reader's names are distinct from every shipped
-    /// reader's too.
-    const TEST_ROSTER;
-
-    // ------------------------------------------------- test-only readers
-
-    /// The ray walk's own rows (`ray_walk`'s tests).
-    pub(crate) const TEST_RAY_WALK: ParityRows = ParityRows {
-        segment: "test_ray_walk_segment",
-        boundary: "test_ray_walk_boundary",
-        side: "test_ray_walk_side",
-        advance: "test_ray_walk_advance",
-    };
-
-    /// The spline arc's own rows (`spline_arc`'s tests).
-    pub(crate) const TEST_SPLINE_ARC: ArcRows = ArcRows {
-        end: "test_spline_end",
-        clear: "test_spline_clear",
-        on: "test_spline_on",
-        leaf: "test_spline_leaf",
-    };
-
-    /// The spiric arc's own rows (`spiric_arc`'s tests).
-    pub(crate) const TEST_SPIRIC_ARC: ArcRows = ArcRows {
-        end: "test_spiric_end",
-        clear: "test_spiric_clear",
-        on: "test_spiric_on",
-        leaf: "test_spiric_leaf",
-    };
-
-    /// The spline arc fuzz's rows (`spline_arc::fuzz`).
-    pub(crate) const FUZZ_SPLINE_ARC: ArcRows = ArcRows {
-        end: "fuzz_spline_end",
-        clear: "fuzz_spline_clear",
-        on: "fuzz_spline_on",
-        leaf: "fuzz_spline_leaf",
-    };
-
-    /// The spiric arc fuzz's rows (`spiric_arc::fuzz`).
-    pub(crate) const FUZZ_SPIRIC_ARC: ArcRows = ArcRows {
-        end: "fuzz_spiric_end",
-        clear: "fuzz_spiric_clear",
-        on: "fuzz_spiric_on",
-        leaf: "fuzz_spiric_leaf",
-    };
-}
-
-#[cfg(test)]
-mod roster_rows {
-    use super::{ROSTER, TEST_ROSTER};
-
-    /// **The shipped and test-only rosters together name every row once.**
-    #[test]
-    fn every_registered_row_is_named_once() {
-        let all: Vec<&[&str]> = ROSTER.iter().chain(TEST_ROSTER).copied().collect();
-        assert_eq!(geom_core::rows::first_shared_in(&all), None);
+geom_core::decisions! {
+    /// How an edge riding a face is cut into it.
+    pub enum SlitRead {
+        /// Which side of a pole a cut closes on.
+        ClosePoleSide,
+        /// Which side of a rider a wall leaves to.
+        RiderWallSide,
+        /// A wall is in the plane the rider rides.
+        RiderWallCoplanar,
+        /// A rider is on the curved face.
+        RiderOnCurved,
+        /// The direction leaves the first bound inward.
+        PassAfterLeaving,
+        /// The direction is short of the second bound.
+        PassBeforeArriving,
+        /// The corner turns under or over a half turn.
+        PassTurn,
+        /// A corner of no turn is straight, or a spike.
+        PassStraight,
+        /// A side read at its arm's two bounds disagrees.
+        PassStraddle,
+        /// A direction along a bound leaves it to one side.
+        PassBend,
+        /// That side read at its arm's two bounds disagrees.
+        PassBendStraddle,
+        /// That side read at its reach's two bounds disagrees.
+        RiderWallSideStraddle,
+        /// Which way a wall tangent to a curved face bends off it
+        /// across the line.
+        RiderWallBendAcross,
+        /// That bend read at its reach's two bounds disagrees.
+        RiderWallBendAcrossStraddle,
+        /// Which side of a closed edge's plane an outline point is
+        /// on.
+        ClosedDisc,
+        /// Two crossings along one edge are in order.
+        PartingOrder,
+        /// Two crossings of undecided order are at one point.
+        PartingOnePoint,
+        /// The order's two bounds disagree.
+        PartingStraddle,
     }
 }
+
+geom_core::decisions! {
+    /// What a split's rules read of a corner on the plane.
+    pub enum SplitRuleRead {
+        /// The corner's face has an extent.
+        Extent,
+        /// A tangent corner parts from the plane at second order.
+        Osculation,
+        /// The direction leaves the first bound inward.
+        ConeCornerAfterLeaving,
+        /// The direction is short of the second bound.
+        ConeCornerBeforeArriving,
+        /// The corner turns under or over a half turn.
+        ConeCornerTurn,
+        /// A corner of no turn is straight, or a spike.
+        ConeCornerStraight,
+        /// A side read at its arm's two bounds disagrees.
+        ConeCornerStraddle,
+        /// A direction along a bound leaves it to one side.
+        ConeCornerBend,
+        /// That side read at its arm's two bounds disagrees.
+        ConeCornerBendStraddle,
+    }
+}
+
+/// The split's cone-corner reading (`splitting::section_cones`).
+pub(crate) const CONE_CORNER: WedgeNames<SplitRuleRead> = WedgeNames {
+    after_leaving: SplitRuleRead::ConeCornerAfterLeaving,
+    before_arriving: SplitRuleRead::ConeCornerBeforeArriving,
+    turn: SplitRuleRead::ConeCornerTurn,
+    straight: SplitRuleRead::ConeCornerStraight,
+    straddle: SplitRuleRead::ConeCornerStraddle,
+    bend: SplitRuleRead::ConeCornerBend,
+    bend_straddle: SplitRuleRead::ConeCornerBendStraddle,
+};
+
+/// The census's overlap-corner reading (`census::corners_meet`).
+pub(crate) const OVERLAP_CORNER: WedgeNames<CensusRead> = WedgeNames {
+    after_leaving: CensusRead::OverlapCornerAfterLeaving,
+    before_arriving: CensusRead::OverlapCornerBeforeArriving,
+    turn: CensusRead::OverlapCornerTurn,
+    straight: CensusRead::OverlapCornerStraight,
+    straddle: CensusRead::OverlapCornerStraddle,
+    bend: CensusRead::OverlapCornerBend,
+    bend_straddle: CensusRead::OverlapCornerBendStraddle,
+};
+
+/// The census's line-wedge reading (`census::strictly_inside`): tier 3's
+/// pinch-corner reading, asked of a line's wedges under names of its
+/// own, so the K stream keeps the two questions apart. Its `straddle`
+/// never records: `strictly_inside` hands only exact departures, so no
+/// sign is read at two bounds; it names the row only because every
+/// `WedgeNames` carries one.
+pub(crate) const LINE_WEDGE: WedgeNames<CensusRead> = WedgeNames {
+    after_leaving: CensusRead::WedgeAfterLeaving,
+    before_arriving: CensusRead::WedgeBeforeArriving,
+    turn: CensusRead::WedgeTurn,
+    straight: CensusRead::WedgeStraight,
+    straddle: CensusRead::WedgeStraddle,
+    bend: CensusRead::WedgeBend,
+    bend_straddle: CensusRead::WedgeBendStraddle,
+};
+
+/// The parting's pass of a face's loops an edge ending at a vertex they
+/// pass more than once leaves into (`boolean::slit::pass_into`).
+pub(crate) const RIDER_PASS: WedgeNames<SlitRead> = WedgeNames {
+    after_leaving: SlitRead::PassAfterLeaving,
+    before_arriving: SlitRead::PassBeforeArriving,
+    turn: SlitRead::PassTurn,
+    straight: SlitRead::PassStraight,
+    straddle: SlitRead::PassStraddle,
+    bend: SlitRead::PassBend,
+    bend_straddle: SlitRead::PassBendStraddle,
+};
+
+/// The cut's fate corners (`boolean::fate`, `boolean::overlap`).
+pub(crate) const FATE_CORNER: WedgeNames<FateRead> = WedgeNames {
+    after_leaving: FateRead::WedgeAfterLeaving,
+    before_arriving: FateRead::WedgeBeforeArriving,
+    turn: FateRead::WedgeTurn,
+    straight: FateRead::WedgeStraight,
+    straddle: FateRead::WedgeStraddle,
+    bend: FateRead::WedgeBend,
+    bend_straddle: FateRead::WedgeBendStraddle,
+};
+
+/// Tier 3's pinch-corner reading (`validate::wedge_holds_tied`).
+pub(crate) const PINCH_CORNER: WedgeNames<AtRestRead> = WedgeNames {
+    after_leaving: AtRestRead::PinchCornerAfterLeaving,
+    before_arriving: AtRestRead::PinchCornerBeforeArriving,
+    turn: AtRestRead::PinchCornerTurn,
+    straight: AtRestRead::PinchCornerStraight,
+    straddle: AtRestRead::PinchCornerStraddle,
+    bend: AtRestRead::PinchCornerBend,
+    bend_straddle: AtRestRead::PinchCornerBendStraddle,
+};
+
+// ------------------------------------------------- rays through a solid
+
+/// A schedule ray through a solid (`solid_contain`).
+pub(crate) const SCHEDULE_RAY: RayRows<SolidPointRead> = RayRows {
+    advance: SolidPointRead::Advance,
+    denom: SolidPointRead::Denom,
+    clearance: SolidPointRead::Clearance,
+    beside: SolidPointRead::Beside,
+    order: SolidPointRead::Order,
+    vertex: SolidPointRead::Vertex,
+    edge: SolidPointRead::Edge,
+    edge_span: SolidPointRead::EdgeSpan,
+    winding: SolidPointRead::Winding,
+    represents: SolidPointRead::MetEdgeRepresents,
+    reaches: SolidPointRead::MetEdgeReaches,
+};
+
+/// An aimed ray to infinity (`side_reader::side_at_infinity`).
+pub(crate) const AIMED_RAY: RayRows<SideAtInfinityRead> = RayRows {
+    advance: SideAtInfinityRead::Advance,
+    denom: SideAtInfinityRead::Denom,
+    clearance: SideAtInfinityRead::Clearance,
+    beside: SideAtInfinityRead::Beside,
+    order: SideAtInfinityRead::Order,
+    vertex: SideAtInfinityRead::Vertex,
+    edge: SideAtInfinityRead::Edge,
+    edge_span: SideAtInfinityRead::EdgeSpan,
+    winding: SideAtInfinityRead::Winding,
+    represents: SideAtInfinityRead::MetEdgeRepresents,
+    reaches: SideAtInfinityRead::MetEdgeReaches,
+};
+
+#[cfg(test)]
+geom_core::decisions! {
+    /// What the test-only readers of a boundary decide under.
+    pub(crate) enum TestRead {
+        /// A test reading.
+        RayWalkRead,
+        /// A test reading.
+        RayWalkSegment,
+        /// A test reading.
+        RayWalkBoundary,
+        /// A test reading.
+        RayWalkSide,
+        /// A test reading.
+        RayWalkAdvance,
+        /// A test reading.
+        SplineEnd,
+        /// A test reading.
+        SplineClear,
+        /// A test reading.
+        SplineOn,
+        /// A test reading.
+        SplineLeaf,
+        /// A test reading.
+        SpiricEnd,
+        /// A test reading.
+        SpiricClear,
+        /// A test reading.
+        SpiricOn,
+        /// A test reading.
+        SpiricLeaf,
+        /// A test reading.
+        FuzzSplineEnd,
+        /// A test reading.
+        FuzzSplineClear,
+        /// A test reading.
+        FuzzSplineOn,
+        /// A test reading.
+        FuzzSplineLeaf,
+        /// A test reading.
+        FuzzSpiricEnd,
+        /// A test reading.
+        FuzzSpiricClear,
+        /// A test reading.
+        FuzzSpiricOn,
+        /// A test reading.
+        FuzzSpiricLeaf,
+    }
+}
+
+// ------------------------------------------------- test-only readers
+
+/// The ray walk's own rows (`ray_walk`'s tests).
+#[cfg(test)]
+pub(crate) const TEST_RAY_WALK: ParityRows<TestRead> = ParityRows {
+    segment: TestRead::RayWalkSegment,
+    boundary: TestRead::RayWalkBoundary,
+    side: TestRead::RayWalkSide,
+    advance: TestRead::RayWalkAdvance,
+};
+
+/// The spline arc's own rows (`spline_arc`'s tests).
+#[cfg(test)]
+pub(crate) const TEST_SPLINE_ARC: ArcRows<TestRead> = ArcRows {
+    end: TestRead::SplineEnd,
+    clear: TestRead::SplineClear,
+    on: TestRead::SplineOn,
+    leaf: TestRead::SplineLeaf,
+};
+
+/// The spiric arc's own rows (`spiric_arc`'s tests).
+#[cfg(test)]
+pub(crate) const TEST_SPIRIC_ARC: ArcRows<TestRead> = ArcRows {
+    end: TestRead::SpiricEnd,
+    clear: TestRead::SpiricClear,
+    on: TestRead::SpiricOn,
+    leaf: TestRead::SpiricLeaf,
+};
+
+/// The spline arc fuzz's rows (`spline_arc::fuzz`).
+#[cfg(test)]
+pub(crate) const FUZZ_SPLINE_ARC: ArcRows<TestRead> = ArcRows {
+    end: TestRead::FuzzSplineEnd,
+    clear: TestRead::FuzzSplineClear,
+    on: TestRead::FuzzSplineOn,
+    leaf: TestRead::FuzzSplineLeaf,
+};
+
+/// The spiric arc fuzz's rows (`spiric_arc::fuzz`).
+#[cfg(test)]
+pub(crate) const FUZZ_SPIRIC_ARC: ArcRows<TestRead> = ArcRows {
+    end: TestRead::FuzzSpiricEnd,
+    clear: TestRead::FuzzSpiricClear,
+    on: TestRead::FuzzSpiricOn,
+    leaf: TestRead::FuzzSpiricLeaf,
+};

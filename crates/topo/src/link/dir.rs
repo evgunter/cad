@@ -19,6 +19,12 @@ use super::*;
 /// a line edge's far vertex, which one reader takes (`rest::on_carrier`);
 /// every reading of it is decided at both bounds of its reaches together
 /// ([`metric::settle_at_sides`]).
+///
+/// It carries where its rays leave ([`Leaves`]), as offsets from the
+/// cone's point. Two things of a gathered cone read against each other
+/// are read as if both left one point, so a decision between them charges
+/// the distance between the points they leave, and an extent read at one
+/// of the points and used at another widens by it ([`Dir::extent_at`]).
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) struct Dir<T: Real> {
     /// `Σ wᵢ·ûᵢ`.
@@ -35,6 +41,92 @@ pub(crate) struct Dir<T: Real> {
     extent: geom_brep::LeverBounds<T>,
     /// A line edge's far vertex, where the direction is one.
     far: Option<Point3<T>>,
+    /// Where its rays leave: the cone's point, but for a corner standing
+    /// off it ([`Dir::leaving`]) and what is drawn from its rays.
+    leaves: Leaves<T>,
+}
+
+/// **Where a direction's rays leave**: the cone's point, a corner's own,
+/// or, for a direction drawn between rays of two of these (a parity arc's
+/// crossing), somewhere between the two. The weight it is drawn at is a
+/// quotient of two offsets read at the band's scale, so what is charged is
+/// the farther of the two and never the weight's own point.
+///
+/// Two directions are known to leave one point where they are of one
+/// corner, or both of the cone's point: which corner a ray is of is
+/// structure. Two corners whose points read alike are charged the distance
+/// they read apart: nothing where one vertex is known exactly, and up to
+/// its width where it is known to a box, though both be faces of it, which
+/// over-charges.
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub(crate) enum Leaves<T: Real> {
+    /// The cone's point.
+    Cone,
+    /// The point of the face corner of this index (`Cone::gathered`'s
+    /// order), at this offset from the cone's. A corner is one face's, so
+    /// the corners of two faces at one vertex are two points here, the
+    /// distance between them what the two offsets read.
+    Corner(usize, Vec3<T>),
+    /// Between the points at these two offsets.
+    Between(Vec3<T>, Vec3<T>),
+}
+
+impl<T: Decide> Leaves<T> {
+    /// The one point the rays leave, by its offset; `None` between two.
+    fn point(self) -> Option<Vec3<T>> {
+        match self {
+            Self::Cone => Some(Vec3::zero()),
+            Self::Corner(_, at) => Some(at),
+            Self::Between(..) => None,
+        }
+    }
+
+    /// The farthest a ray leaves from the point at offset `at`.
+    pub(super) fn from(self, at: Vec3<T>) -> T {
+        match self {
+            Self::Cone => at.norm(),
+            Self::Corner(_, a) => (a - at).norm(),
+            Self::Between(a, b) => (a - at).norm().max((b - at).norm()),
+        }
+    }
+
+    /// The farthest a ray of `self` leaves from one of `other`: nothing
+    /// where the two are one point.
+    fn apart(self, other: Self) -> T {
+        if self.same(other) {
+            return T::zero();
+        }
+        match other {
+            Self::Cone => self.from(Vec3::zero()),
+            Self::Corner(_, b) => self.from(b),
+            Self::Between(b, c) => self.from(b).max(self.from(c)),
+        }
+    }
+
+    /// Whether the two are one point: both the cone's, or one corner's.
+    fn same(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Cone, Self::Cone) => true,
+            (Self::Corner(i, _), Self::Corner(j, _)) => i == j,
+            _ => false,
+        }
+    }
+
+    /// Where a direction drawn between the two leaves.
+    ///
+    /// # Panics
+    ///
+    /// Where one is itself drawn between two points: three points have no
+    /// place here, and no reader draws from a parity arc's crossing.
+    fn between(self, other: Self) -> Self {
+        if self.same(other) {
+            return self;
+        }
+        match (self.point(), other.point()) {
+            (Some(a), Some(b)) => Self::Between(a, b),
+            _ => unreachable!("a direction is drawn from an arc's crossing"),
+        }
+    }
 }
 
 impl<T: Decide> Dir<T> {
@@ -45,6 +137,60 @@ impl<T: Decide> Dir<T> {
             spread: geom_brep::Spread::of_reach(reach),
             extent: reach,
             far: None,
+            leaves: Leaves::Cone,
+        }
+    }
+
+    /// **This ray, a ray of the cone's corner `k`, leaving the corner's
+    /// point at offset `from` from the cone's**
+    /// ([`super::Cone::gathered`]). Its extent is its own, read from there.
+    pub(super) fn leaving(self, k: usize, from: Vec3<T>) -> Self {
+        Self {
+            leaves: Leaves::Corner(k, from),
+            ..self
+        }
+    }
+
+    /// Where its rays leave.
+    pub(super) fn leaves(self) -> Leaves<T> {
+        self.leaves
+    }
+
+    /// **The distance between the points `self` and `x` leave**, what a
+    /// decision between the two charges: zero where they leave one point.
+    pub(super) fn apart(self, x: Self) -> T {
+        self.leaves.apart(x.leaves)
+    }
+
+    /// **This ray read from `from`, used as one leaving `at`**: its extent
+    /// widened by the distance between the two
+    /// ([`geom_brep::LeverBounds::widened`]), known from both sides whatever
+    /// the two points read. It keeps no far vertex, the line's far point not
+    /// lying along it from `at`. `boolean::sectors::line_fans` parts one solid's
+    /// half-planes by the other's edge so.
+    pub(crate) fn moved(self, from: Point3<T>, at: Point3<T>) -> Self {
+        Self::one(self.unit(), self.extent.widened((from - at).norm()))
+    }
+
+    /// **This direction's extent, used by one leaving where `x` does**:
+    /// widened by the distance between the points the two leave
+    /// ([`geom_brep::LeverBounds::widened`]), as it is where the two leave
+    /// one point ([`Leaves`]).
+    pub(super) fn extent_at(self, x: Self) -> geom_brep::LeverBounds<T> {
+        if self.leaves.same(x.leaves) {
+            self.extent
+        } else {
+            self.extent.widened(self.apart(x))
+        }
+    }
+
+    /// **This direction at another extent**, leaving where it leaves: a
+    /// parity arc's reference or far end at the probe's extent or out at
+    /// its own ([`super::picture::Picture::carried`]).
+    pub(super) fn at_extent(self, extent: geom_brep::LeverBounds<T>) -> Self {
+        Self {
+            leaves: self.leaves,
+            ..Self::one(self.unit(), extent)
         }
     }
 
@@ -98,7 +244,10 @@ impl<T: Decide> Dir<T> {
     /// For a ray, a bound of weight one: it keeps no far vertex and remakes
     /// its spread from its extent, so a drawn direction's sum is not kept.
     pub(crate) fn opposite(self) -> Self {
-        Self::one(self.unit().reversed(), self.extent)
+        Self {
+            leaves: self.leaves,
+            ..Self::one(self.unit().reversed(), self.extent)
+        }
     }
 
     /// **A direction of a face's half or whole tangent plane**, read at
@@ -135,9 +284,8 @@ impl<T: Decide> Dir<T> {
     }
 
     /// **The unit `u` carried to an extent another direction or a wedge
-    /// holds**: a parity arc's reference or far end at the probe's extent
-    /// or out at its own ([`super::picture::Picture::carried`]), an axis
-    /// read at the ray it is read against (`rest::on_carrier`).
+    /// holds**: an axis read at the ray it is read against
+    /// (`rest::on_carrier`).
     pub(crate) fn carried_to(u: UnitVec3<T>, extent: geom_brep::LeverBounds<T>) -> Self {
         Self::one(u, extent)
     }
@@ -160,6 +308,7 @@ impl<T: Decide> Dir<T> {
             spread,
             extent,
             far: None,
+            leaves: a.leaves.between(b.leaves),
         })
     }
 
@@ -228,15 +377,13 @@ impl<T: Decide> Dir<T> {
     }
 }
 
-impl<T: Real> Dir<T> {}
-
 impl<T: Decide> Dir<T> {
     /// **This direction's side of the plane through the cone's point of
     /// unit normal `n`**, at its own extent: `Σ wᵢ(ûᵢ·n) / Σ(wᵢ / lᵢ)`,
     /// with no division by the sum's norm.
-    pub(crate) fn side(
+    pub(crate) fn side<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         n: Vec3<T>,
         rd: Reading<T>,
     ) -> Result<Sign, metric::Refusal> {
@@ -249,9 +396,9 @@ impl<T: Decide> Dir<T> {
     /// **`x` against the line of `self`, in the direction of the unit
     /// `across`** (`m × û` for a turn, `û` for a lead): `x`'s offset along
     /// `across` at the lesser of the two extents, the stretch both run.
-    pub(super) fn against(
+    pub(super) fn against<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         across: Vec3<T>,
         x: Self,
         rd: Reading<T>,
@@ -265,9 +412,9 @@ impl<T: Decide> Dir<T> {
     /// **`x`'s side of the ray along `self`**, in the plane of unit
     /// normal `m`: Positive to its left about `m`, at the lesser of the
     /// two extents.
-    pub(crate) fn turn(
+    pub(crate) fn turn<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         m: Vec3<T>,
         x: Self,
         rd: Reading<T>,
@@ -277,9 +424,9 @@ impl<T: Decide> Dir<T> {
 
     /// **Whether `x` leads ahead along `self` or behind**, at the lesser of
     /// the two extents.
-    pub(crate) fn ahead(
+    pub(crate) fn ahead<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         x: Self,
         rd: Reading<T>,
     ) -> Result<Sign, metric::Refusal> {

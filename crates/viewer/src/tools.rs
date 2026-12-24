@@ -47,7 +47,7 @@ use pncad::select::SplitHalf;
 use crate::blend::{BlendEvent, BlendTool};
 use crate::combine::{
     AssertionEvent, AssertionTool, BooleanTool, LoftTool, MirrorTool, PartTool, PatternTool,
-    PlaneEvent, RepickEvent, RepickTool, SplitTool,
+    PlaneEvent, PlaneSeats, RepickEvent, RepickTool, SplitTool,
 };
 use crate::offer::{DropWhy, Dropped, Editor, Lost, LostPick};
 use crate::onface::{OnFaceEvent, OnFaceTool};
@@ -178,6 +178,19 @@ impl ToolKind {
         match self {
             Self::ProfileOnFace => format!("{}…", self.commit()),
             _ => format!("{}…", capitalised(&self.name())),
+        }
+    }
+
+    /// What [`Self::button`] says on hover, for a tool whose name does not
+    /// say what is made in it: mates are made in the placement editor, and
+    /// a person looks for them by that word.
+    pub fn hover(self) -> Option<&'static str> {
+        match self {
+            Self::Place => Some(
+                "place a copy of a body, and set where it stands: mates to other parts, \
+                 offsets and turns",
+            ),
+            _ => None,
         }
     }
 
@@ -346,6 +359,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
+        | SessionOp::DeclareInto { .. }
         | SessionOp::RenameVar { .. }
         | SessionOp::DeleteVar { .. }
         | SessionOp::BeginGesture { .. }
@@ -616,7 +630,7 @@ impl ToolNotice {
 /// **Which tool is open, and its state** — one variant per kind, so
 /// the open tool is a single value rather than one optional value per
 /// tool, and "two tools open" has no spelling.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum OpenTool {
     /// The Place tool: the placement editor.
     Place(PlacementEditor),
@@ -804,6 +818,125 @@ impl OpenTool {
         })
     }
 
+    /// **Whether this tool has a use for what `selection` picks**: what
+    /// [`Tools::open_on`] opens on. Narrower than what a click seats: a
+    /// profile clicked is seated as a boolean's member, for the commit to
+    /// refuse in words, while a tool opened with that profile left selected
+    /// opens empty. It is asked by the kind a seat wants
+    /// ([`crate::seats::Seat::wants`]), and of nothing the person picks.
+    ///
+    /// The re-pick tool and the profile-on-a-face tool answer `false`:
+    /// each opens on what it was opened for ([`Tools::open_repick`], and
+    /// the create bar's own latch).
+    fn has_a_use_for(&self, doc: &Doc<ProfileProgram>, selection: &Selection) -> bool {
+        use crate::seats::{Seat, has_a_use};
+        let seats = |seat: Seat| has_a_use(doc, selection, seat.wants());
+        let plane = || match selection {
+            Selection::Face(_) => true,
+            Selection::Variable(var) => doc.var(*var).is_some_and(|var| {
+                matches!(
+                    var.kind(),
+                    pncad::document::VarKind::Plane | pncad::document::VarKind::Frame
+                )
+            }),
+            Selection::Node(node) => datum_frame(doc, *node).is_some(),
+            Selection::None | Selection::Body(_) | Selection::Edge(_) | Selection::Vertex(_) => {
+                false
+            }
+        };
+        match self {
+            Self::Place(_) => PlacementEditor::opens_on(doc, selection),
+            Self::Boolean(_) => seats(Seat::Member),
+            Self::Pattern(_) => seats(Seat::PatternBody),
+            Self::Part(_) => seats(Seat::PartInstance),
+            Self::Loft(_) => seats(Seat::LoftSection),
+            Self::Split(_) => plane() || seats(Seat::SplitTarget),
+            Self::Mirror(_) => plane() || seats(Seat::MirrorBody),
+            Self::Assertion(_) => seats(Seat::AssertedFirst),
+            Self::Blend(_) => selection.edge().is_some(),
+            Self::Shell(_) => match selection {
+                Selection::Face(_) => true,
+                Selection::Node(_) => seats(Seat::ShelledBody),
+                // The insert reads one body of several by its open faces'
+                // names, and with none open reads the first.
+                Selection::Body(_)
+                | Selection::None
+                | Selection::Edge(_)
+                | Selection::Vertex(_)
+                | Selection::Variable(_) => false,
+            },
+            Self::Repick(_) | Self::ProfileOnFace(_) => false,
+        }
+    }
+
+    /// **The pick the tool opened on, let go of where `pick` is the same
+    /// thing**, the picks after it closed up, so that feeding `pick` next
+    /// seats it once, where the person picked it. Answers whether it was.
+    /// Only a tool whose picks add up needs it: every other replaces what
+    /// a seat held, or takes an entity picked again as let go of.
+    fn repicks(&mut self, opened_on: &Selection, pick: &Selection) -> bool {
+        let Some(node) = opened_on.seat_node().filter(|_| same_body(opened_on, pick)) else {
+            return false;
+        };
+        match self {
+            Self::Boolean(tool) => tool.drop_pick(node),
+            Self::Loft(tool) => tool.drop_pick(node),
+            // Two faces of one body are two things to measure between.
+            Self::Assertion(tool) => {
+                (opened_on == pick || opened_on.face().is_none()) && tool.drop_pick(node)
+            }
+            Self::Place(_)
+            | Self::Split(_)
+            | Self::Mirror(_)
+            | Self::Pattern(_)
+            | Self::Part(_)
+            | Self::Blend(_)
+            | Self::Shell(_)
+            | Self::Repick(_)
+            | Self::ProfileOnFace(_) => false,
+        }
+    }
+
+    /// **The set of edges or faces it holds**, each as the pick of it, which
+    /// a second click lets go of; empty for a tool that holds no set.
+    fn set(&self) -> Vec<Selection> {
+        let edges = |tool: &BlendTool| {
+            let held = tool.held_edges();
+            (held.iter())
+                .flat_map(|held| {
+                    held.names.iter().map(|name| {
+                        Selection::Edge(crate::session::EdgeSelection {
+                            name: name.clone(),
+                            node: held.node,
+                            body: held.body,
+                        })
+                    })
+                })
+                .collect()
+        };
+        let faces = |tool: &crate::shelltool::ShellTool| {
+            (tool.picks().iter().cloned())
+                .map(Selection::Face)
+                .collect()
+        };
+        match self {
+            Self::Blend(tool) => edges(tool),
+            Self::Shell(tool) => faces(tool),
+            Self::Repick(tool) => (tool.edges().map(edges))
+                .or(tool.faces().map(faces))
+                .unwrap_or_default(),
+            Self::Place(_)
+            | Self::Boolean(_)
+            | Self::Split(_)
+            | Self::Pattern(_)
+            | Self::Part(_)
+            | Self::Mirror(_)
+            | Self::Assertion(_)
+            | Self::Loft(_)
+            | Self::ProfileOnFace(_) => Vec::new(),
+        }
+    }
+
     /// Which kind this is — the vocabulary the rules that do not need
     /// the tool's own state are addressed in.
     pub fn kind(&self) -> ToolKind {
@@ -822,6 +955,17 @@ impl OpenTool {
             Self::ProfileOnFace(_) => ToolKind::ProfileOnFace,
         }
     }
+}
+
+/// Whether two selections are on one body: one whose body is not said, as
+/// a node picked in the graph, is on any of its node's.
+fn same_body(a: &Selection, b: &Selection) -> bool {
+    a.seat_node().is_some()
+        && a.seat_node() == b.seat_node()
+        && match (a.seat_body(), b.seat_body()) {
+            (Some(a), Some(b)) => a == b,
+            (None, _) | (_, None) => true,
+        }
 }
 
 /// **The one guard every seated tool's pick shares.** A seated tool
@@ -866,6 +1010,9 @@ fn on_body_pick(selection: &Selection, pick: impl FnOnce(RecipeNodeId, Option<u3
 pub struct Tools {
     /// The open tool; written by `Self::swap` alone.
     open: Option<OpenTool>,
+    /// What the open tool was opened on ([`Self::open_on`]), `None` for
+    /// one opened holding nothing or for what it was opened for.
+    opened_on: Option<OpenedOn>,
     /// The boolean tool the open placement editor was opened from
     /// ([`Self::edit_in_the_way`]), its picks and operation with it: open
     /// again when the editor closes.
@@ -876,6 +1023,12 @@ pub struct Tools {
     /// The tools left holding what goes with them, and why, not yet said
     /// ([`Self::take_dropped`]).
     left: Vec<(Left, DropWhy)>,
+    /// The picks last fed that a row of the open placement editor took
+    /// ([`Self::take_answered`]).
+    answered: Vec<Selection>,
+    /// The edges and faces of a set just let go of
+    /// ([`Self::take_let_go`]).
+    let_go: Vec<Selection>,
     /// The kind of the mate row a datum being made opens its editor with
     /// ([`Self::awaiting_datum`]).
     datum_kind: Option<pncad::document::VarKind>,
@@ -885,6 +1038,30 @@ pub struct Tools {
     /// Whether a person asked for what the pane edits since the last frame
     /// ([`Self::show`]).
     asked: bool,
+}
+
+/// **What a tool was opened on** ([`Tools::open_on`]).
+#[derive(Clone, Debug, PartialEq)]
+struct OpenedOn {
+    /// The selection as the tool opened.
+    selection: Selection,
+    /// How far it has got.
+    stage: Stage,
+}
+
+/// How far what a tool was opened on has got ([`OpenedOn`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    /// Not fed yet: [`Tools::feed_drawn`] feeds it first.
+    Waiting,
+    /// Offered rather than fed, since the pick would write to the
+    /// document ([`Tools::place_offered`]): the tool holds nothing.
+    Offered,
+    /// Fed, and nothing picked since: what the tool holds is the
+    /// selection, which stays, so no work of the person's goes with it.
+    Alone,
+    /// The person has picked since.
+    PickedSince,
 }
 
 /// **What the Properties pane edits**: one thing, so a click has one
@@ -908,10 +1085,13 @@ impl Default for Edited {
 impl Edited {
     /// The node whose own values the pane edits: the selection's, and
     /// none under a tool.
-    pub fn node(&self) -> Option<RecipeNodeId> {
+    pub fn node(
+        &self,
+        doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ) -> Option<RecipeNodeId> {
         match self {
             Self::Tool(_) => None,
-            Self::Selection(selection) => selection.node(),
+            Self::Selection(selection) => selection.node(doc),
         }
     }
 }
@@ -951,6 +1131,120 @@ impl Tools {
         );
     }
 
+    /// **Open one tool on what is selected**: [`Self::open`], and
+    /// `selection` is its first pick where it has a use for it
+    /// ([`OpenTool::has_a_use_for`]). It is fed as a click on it is, by the
+    /// next [`Self::feed_drawn`] and ahead of that frame's own picks, and
+    /// where it is not taken the tool is as [`Self::open`] leaves it.
+    ///
+    /// Every tool opened by its kind opens so, whichever kind. A tool
+    /// opened for something keeps that instead: a boolean tool that was
+    /// waiting comes back as it was, and [`Self::open_repick`],
+    /// [`Self::open_placement`] and [`Self::open_assertion`] hand over
+    /// what they hold.
+    ///
+    /// **Opening a tool writes nothing to the document.** The Place tool's
+    /// first pick of a body is its commit as well, so a body it is opened
+    /// on is offered on a press instead ([`Self::place_offered`]).
+    ///
+    /// **What it was opened on is not a pick the person made**: closing
+    /// the tool with that alone held loses nothing (`Self::lost`), and a
+    /// later click on the same thing in a tool whose picks add up seats it
+    /// once, where that click would have (`OpenTool::repicks`). In a tool
+    /// where a second click lets go of what a first took (a blend's edge, a
+    /// shell's face), a click on what it opened on lets go of it: the panel
+    /// and the picture show it held.
+    pub fn open_on(&mut self, kind: ToolKind, selection: &Selection) {
+        let waiting = kind == ToolKind::Boolean && self.aside.is_some();
+        self.open(kind);
+        if !waiting && self.open.is_some() && *selection != Selection::None {
+            self.opened_on = Some(OpenedOn {
+                selection: selection.clone(),
+                stage: Stage::Waiting,
+            });
+        }
+    }
+
+    /// Whether the open tool was opened on a selection it has not been
+    /// fed yet, which the next [`Self::feed_drawn`] does.
+    pub fn opening(&self) -> bool {
+        self.opened_on
+            .as_ref()
+            .is_some_and(|on| on.stage == Stage::Waiting)
+    }
+
+    /// Whether the open tool holds only what it was opened on, or, for the
+    /// re-pick tool, what its slot reads, however it came to hold that.
+    fn untouched(&self) -> bool {
+        if let Some(tool) = self.repick() {
+            return tool.holds_its_read();
+        }
+        self.opened_on
+            .as_ref()
+            .is_some_and(|on| on.stage != Stage::PickedSince)
+    }
+
+    /// **Every pick of the open tool dropped**, and with them what it was
+    /// opened on: what is picked next is picked as in a tool opened empty.
+    /// Only a tool holding a list has a way to; for another it does nothing.
+    pub fn clear_picks(&mut self) {
+        let before = self.open.clone();
+        match &mut self.open {
+            Some(OpenTool::Boolean(tool)) => tool.clear(),
+            Some(OpenTool::Loft(tool)) => tool.clear(),
+            Some(OpenTool::Blend(tool)) => tool.clear(),
+            Some(OpenTool::Shell(tool)) => tool.clear(),
+            Some(OpenTool::Repick(tool)) => {
+                if !tool.clear() {
+                    return;
+                }
+            }
+            None
+            | Some(
+                OpenTool::Place(_)
+                | OpenTool::Part(_)
+                | OpenTool::Assertion(_)
+                | OpenTool::Split(_)
+                | OpenTool::Pattern(_)
+                | OpenTool::Mirror(_)
+                | OpenTool::ProfileOnFace(_),
+            ) => return,
+        }
+        self.lets_go_of(before.as_ref());
+        self.opened_on = None;
+    }
+
+    /// Notes what the open tool's set holds no more of what `before` held.
+    fn lets_go_of(&mut self, before: Option<&OpenTool>) {
+        let held = self.open.as_ref().map(OpenTool::set).unwrap_or_default();
+        let before = before.map(OpenTool::set).unwrap_or_default();
+        self.let_go
+            .extend(before.into_iter().filter(|pick| !held.contains(pick)));
+    }
+
+    /// **The edges and faces a second click, or `Clear picks`, let go of
+    /// since last asked**, handed over: one that is the selection too gives
+    /// way to its body, or its mark would pass for a held one's.
+    pub(crate) fn take_let_go(&mut self) -> Vec<Selection> {
+        core::mem::take(&mut self.let_go)
+    }
+
+    /// The person made a choice of the open tool's picks.
+    fn picked(&mut self) {
+        if let Some(on) = &mut self.opened_on {
+            on.stage = Stage::PickedSince;
+        }
+    }
+
+    /// **What leaving `tool` for `why` loses the person**: what it lets
+    /// go of ([`OpenTool::leaving_loses`]), but for the picks of a tool
+    /// that is `untouched` ([`Self::open_on`]), which nobody made. A
+    /// change made from there is the person's.
+    fn lost(tool: &OpenTool, untouched: bool, why: DropWhy, landed: Landed<'_>) -> Option<Lost> {
+        tool.leaving_loses(why, landed)
+            .filter(|lost| !untouched || matches!(lost, Lost::Changes { .. }))
+    }
+
     /// **What the open tool holds**, said as it kept it: the same for as
     /// long as it holds the same, whatever lands meanwhile.
     pub fn holding(&self) -> Option<Lost> {
@@ -968,9 +1262,11 @@ impl Tools {
             Some(OpenTool::Place(_)) => None,
             _ => self.aside.take(),
         };
-        let open = self.swap(next);
-        for tool in open.into_iter().chain(waiting.map(OpenTool::Boolean)) {
-            match tool.leaving_loses(why, None) {
+        let untouched = self.untouched();
+        let open = self.swap(next).map(|tool| (tool, untouched));
+        let waiting = waiting.map(|tool| (OpenTool::Boolean(tool), false));
+        for (tool, untouched) in open.into_iter().chain(waiting) {
+            match Self::lost(&tool, untouched, why, None) {
                 Some(Lost::Picks { .. }) => self.left.push((Left::Picks(Box::new(tool)), why)),
                 Some(changes @ Lost::Changes { .. }) => {
                     self.left.push((Left::Changes(changes), why));
@@ -982,6 +1278,7 @@ impl Tools {
 
     /// `next` open in place of what was, which is handed back.
     fn swap(&mut self, next: Option<OpenTool>) -> Option<OpenTool> {
+        self.opened_on = None;
         let was = core::mem::replace(&mut self.open, next);
         if let Some(OpenTool::ProfileOnFace(tool)) = &was {
             self.on_face_rest = tool.clone().at_rest();
@@ -1008,7 +1305,7 @@ impl Tools {
         let open = self
             .open
             .as_ref()
-            .and_then(|tool| tool.leaving_loses(DropWhy::Closed, landed));
+            .and_then(|tool| Self::lost(tool, self.untouched(), DropWhy::Closed, landed));
         let waiting = match way {
             Way::Close | Way::Open(ToolKind::Boolean | ToolKind::Place) => None,
             Way::Open(_) | Way::Leave => self
@@ -1086,7 +1383,9 @@ impl Tools {
     }
 
     /// **Open the re-pick tool on `tool`'s slot**, closing whatever was
-    /// open: the reads row's `re-pick` button.
+    /// open: the reads row's `re-pick` button. What it holds as it opens
+    /// is what the slot reads ([`RepickTool::reading`]), which nobody
+    /// picked here: closing it loses nothing while it holds that.
     pub fn open_repick(&mut self, tool: RepickTool) {
         self.show();
         self.put(Some(OpenTool::Repick(tool)), DropWhy::ToolOpened);
@@ -1278,6 +1577,15 @@ impl Tools {
         }
     }
 
+    /// **The body and the plane the open split or mirror tool holds**.
+    pub fn plane_seats(&self) -> Option<&PlaneSeats> {
+        match &self.open {
+            Some(OpenTool::Split(tool)) => Some(tool.body_and_plane()),
+            Some(OpenTool::Mirror(tool)) => Some(tool.body_and_plane()),
+            _ => None,
+        }
+    }
+
     /// The open mirror tool, by reference (the read-door rule on
     /// [`Tools`]).
     pub fn mirror(&self) -> Option<&MirrorTool> {
@@ -1305,13 +1613,44 @@ impl Tools {
         }
     }
 
-    /// The open blend tool, mutably — the door the all-edges
-    /// affordance loads its set through, that being a tool-state
-    /// operation and not a document edit.
-    pub fn blend_mut(&mut self) -> Option<&mut BlendTool> {
+    /// **The set of edges the open tool holds**: the blend tool's, or the
+    /// re-pick tool's at a blend's edges. The picture lights it, and
+    /// `Select all edges` loads it, whichever it is.
+    pub fn edges(&self) -> Option<&BlendTool> {
+        match &self.open {
+            Some(OpenTool::Blend(tool)) => Some(tool),
+            Some(OpenTool::Repick(tool)) => tool.edges(),
+            _ => None,
+        }
+    }
+
+    /// [`Self::edges`], mutably — the door the all-edges affordance loads
+    /// its set through, that being a tool-state operation and not a
+    /// document edit.
+    pub fn edges_mut(&mut self) -> Option<&mut BlendTool> {
+        self.picked();
         match &mut self.open {
             Some(OpenTool::Blend(tool)) => Some(tool),
+            Some(OpenTool::Repick(tool)) => tool.edges_mut(),
             _ => None,
+        }
+    }
+
+    /// The list of faces the open tool holds: the shell tool's, or the
+    /// re-pick tool's at a shell's open faces.
+    pub fn faces(&self) -> Option<&ShellTool> {
+        self.shell()
+            .or_else(|| self.repick().and_then(RepickTool::faces))
+    }
+
+    /// **A notice of the edges the open tool holds**
+    /// ([`Self::edges_mut`]), as the tool that holds them says it.
+    pub fn edges_notice(&self, event: crate::blend::BlendEvent) -> ToolNotice {
+        match self.repick() {
+            Some(tool) => {
+                ToolNotice::Repick(crate::combine::RepickEvent::Blend(event), tool.name())
+            }
+            None => ToolNotice::Blend(event),
         }
     }
 
@@ -1324,28 +1663,10 @@ impl Tools {
         }
     }
 
-    /// The open shell tool, mutably: the door its `Clear picks` drops
-    /// the body and faces through, a tool-state operation.
-    pub fn shell_mut(&mut self) -> Option<&mut ShellTool> {
-        match &mut self.open {
-            Some(OpenTool::Shell(tool)) => Some(tool),
-            _ => None,
-        }
-    }
-
     /// The open loft tool, by reference (the read-door rule on
     /// [`Tools`]: it holds a list).
     pub fn loft(&self) -> Option<&LoftTool> {
         match &self.open {
-            Some(OpenTool::Loft(tool)) => Some(tool),
-            _ => None,
-        }
-    }
-
-    /// The open loft tool, mutably — the door its `Clear picks` drops
-    /// the held sections through, a tool-state operation.
-    pub fn loft_mut(&mut self) -> Option<&mut LoftTool> {
-        match &mut self.open {
             Some(OpenTool::Loft(tool)) => Some(tool),
             _ => None,
         }
@@ -1568,7 +1889,10 @@ impl Tools {
         self.put(None, DropWhy::DocumentMoved);
         let Self {
             open: _,
+            opened_on: _,
             aside: _,
+            answered: _,
+            let_go: _,
             on_face_rest: _,
             left,
             datum_kind: _,
@@ -1640,6 +1964,10 @@ impl Tools {
     /// that one (`crate::seats`). The commit door still owns the
     /// verdict.
     ///
+    /// **What the tool was opened on comes first** ([`Self::open_on`]),
+    /// as if clicked, where the tool takes it. A pick of the body that
+    /// one stands on goes ahead of it (`Self::stood_on`).
+    ///
     /// `#[must_use]`: the notices ARE the refusal — dropping them is
     /// how a declined pick becomes a click that silently did nothing,
     /// which is the bug this return value exists to prevent.
@@ -1666,81 +1994,167 @@ impl Tools {
         ops: &[SessionOp],
     ) -> Vec<ToolNotice> {
         let mut notices = Vec::new();
+        self.answered.clear();
+        // What a re-picked blend read came as names: its circles are read
+        // off the first picture that draws its body, before a pick is.
+        if let (Ok(index), Some(OpenTool::Repick(tool))) = (index, &mut self.open)
+            && let Some(edges) = tool.edges_mut()
+        {
+            edges.group(index);
+        }
+        if self.opening()
+            && let Some(OpenedOn { selection, .. }) = self.opened_on.take()
+            && self
+                .open
+                .as_ref()
+                .is_some_and(|tool| tool.has_a_use_for(doc, &selection))
+        {
+            let offered =
+                self.placement().is_some() && PlacementEditor::places(doc, &selection).is_some();
+            let (taken, said) = if offered {
+                (true, Vec::new())
+            } else {
+                self.feed_pick(doc, index, landed, &selection)
+            };
+            if taken {
+                notices.extend(said);
+                let stage = if offered {
+                    Stage::Offered
+                } else {
+                    Stage::Alone
+                };
+                self.opened_on = Some(OpenedOn { selection, stage });
+            }
+        }
         for op in ops {
             // select-pick: admitted — the tool table's arm, and `Tools::feed` reading picks
             let SessionOp::Select(selection) = op else {
                 continue;
             };
-            match &mut self.open {
-                None => {}
-                Some(OpenTool::Place(tool)) => {
-                    let event = match selection {
-                        Selection::Face(face) => tool.pick_drawn(doc, landed, face.clone()),
-                        Selection::Edge(edge) => tool.pick_drawn(doc, landed, edge.clone()),
-                        Selection::Vertex(vertex) => tool.pick_drawn(doc, landed, vertex.clone()),
-                        // A graph pick opens the editor; once it is open,
-                        // a datum picked whole is a far side.
-                        Selection::Node(node) => tool.pick_node(doc, *node),
-                        Selection::None | Selection::Variable(_) => None,
-                    };
-                    notices.extend(event.map(ToolNotice::Place));
-                }
-                Some(OpenTool::Blend(tool)) => {
-                    if let Some(edge) = selection.edge() {
-                        notices.extend(tool.pick(doc, edge, index).map(ToolNotice::Blend));
+            if let Some(under) = self.stood_on(doc, landed, selection) {
+                self.pick_under(doc, under);
+                continue;
+            }
+            let before = self.open.clone();
+            let again = match (&self.opened_on, &mut self.open) {
+                (Some(on), Some(tool)) => tool.repicks(&on.selection, selection),
+                _ => false,
+            };
+            let edited = self.placement().is_some_and(|tool| tool.door().is_some());
+            let (taken, said) = self.feed_pick(doc, index, landed, selection);
+            notices.extend(said);
+            self.lets_go_of(before.as_ref());
+            if taken && edited {
+                self.answered.push(selection.clone());
+            }
+            match (taken, again) {
+                (true, true) => self.opened_on = None,
+                (true, false) => self.picked(),
+                (false, true) => self.open = before,
+                // Picked again where a pick replaces what a seat held: the
+                // same is held, and now the person picked it.
+                (false, false) => {
+                    if (self.opened_on.as_ref()).is_some_and(|on| {
+                        on.selection == *selection || same_body(&on.selection, selection)
+                    }) {
+                        self.picked();
                     }
                 }
-                Some(OpenTool::Boolean(tool)) => {
-                    on_body_pick(selection, |node, body| tool.pick_at(doc, node, body));
-                }
-                Some(OpenTool::Split(tool)) => {
-                    notices.extend(tool.feed(doc, selection).map(ToolNotice::Split));
-                }
-                Some(OpenTool::Pattern(tool)) => {
-                    on_body_pick(selection, |node, body| tool.pick_at(doc, node, body));
-                }
-                Some(OpenTool::Part(tool)) => {
-                    on_body_pick(selection, |node, body| tool.pick_at(doc, node, body));
-                }
-                Some(OpenTool::Mirror(tool)) => {
-                    notices.extend(tool.feed(doc, selection).map(ToolNotice::Mirror));
-                }
-                Some(OpenTool::Loft(tool)) => {
-                    on_node_pick(selection, |node| tool.pick(doc, node));
-                }
-                // A face opens; a graph pick is the body alone, for the
-                // sealed hollow.
-                Some(OpenTool::Shell(tool)) => match selection {
-                    Selection::Face(face) => {
-                        notices.extend(tool.pick(doc, face).map(ToolNotice::Shell));
-                    }
-                    Selection::Node(node) => {
-                        notices.extend(tool.pick_body(doc, *node).map(ToolNotice::Shell));
-                    }
-                    Selection::Edge(_)
-                    | Selection::Vertex(_)
-                    | Selection::None
-                    | Selection::Variable(_) => {}
-                },
-                Some(OpenTool::Repick(tool)) => {
-                    let name = tool.name();
-                    notices.extend(
-                        tool.feed(doc, selection, index)
-                            .map(|event| ToolNotice::Repick(event, name)),
-                    );
-                }
-                Some(OpenTool::ProfileOnFace(tool)) => {
-                    notices.extend(tool.pick(doc, selection).map(ToolNotice::OnFace));
-                }
-                Some(OpenTool::Assertion(tool)) => match selection.face() {
-                    Some(face) => tool.seat_face(doc, face.clone()),
-                    None => on_node_pick(selection, |node| {
-                        notices.extend(tool.seat_body(doc, node).map(ToolNotice::Assertion));
-                    }),
-                },
             }
         }
         notices
+    }
+
+    /// **The picks last fed that a row of the open placement editor
+    /// took** ([`Self::feed_drawn`]), handed over: each answers its row,
+    /// and leaves the selection as it is.
+    pub(crate) fn take_answered(&mut self) -> Vec<Selection> {
+        core::mem::take(&mut self.answered)
+    }
+
+    /// One pick fed to the open tool ([`Self::feed_drawn`]): whether the
+    /// tool took it, which is whether it holds something else than it did,
+    /// and what it says.
+    fn feed_pick(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        index: Result<&PickIndex, NotIndexed>,
+        landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>,
+        selection: &Selection,
+    ) -> (bool, Vec<ToolNotice>) {
+        let before = self.open.clone();
+        let mut notices = Vec::new();
+        match &mut self.open {
+            None => {}
+            Some(OpenTool::Place(tool)) => {
+                let event = match selection {
+                    Selection::Face(face) => tool.pick_drawn(doc, landed, face.clone()),
+                    Selection::Edge(edge) => tool.pick_drawn(doc, landed, edge.clone()),
+                    Selection::Vertex(vertex) => tool.pick_drawn(doc, landed, vertex.clone()),
+                    // A graph pick opens the editor; once it is open,
+                    // a datum picked whole is a far side.
+                    Selection::Node(node) => tool.pick_node(doc, *node),
+                    Selection::Body(body) => tool.pick_body(doc, *body),
+                    Selection::None | Selection::Variable(_) => None,
+                };
+                notices.extend(event.map(ToolNotice::Place));
+            }
+            Some(OpenTool::Blend(tool)) => {
+                if let Some(edge) = selection.edge() {
+                    notices.extend(tool.pick(doc, edge, index).map(ToolNotice::Blend));
+                }
+            }
+            Some(OpenTool::Boolean(tool)) => {
+                on_body_pick(selection, |node, body| tool.pick_at(doc, node, body));
+            }
+            Some(OpenTool::Split(tool)) => {
+                notices.extend(tool.feed(doc, selection).map(ToolNotice::Split));
+            }
+            Some(OpenTool::Pattern(tool)) => {
+                on_body_pick(selection, |node, body| tool.pick_at(doc, node, body));
+            }
+            Some(OpenTool::Part(tool)) => {
+                on_body_pick(selection, |node, body| tool.pick_at(doc, node, body));
+            }
+            Some(OpenTool::Mirror(tool)) => {
+                notices.extend(tool.feed(doc, selection).map(ToolNotice::Mirror));
+            }
+            Some(OpenTool::Loft(tool)) => {
+                on_node_pick(selection, |node| tool.pick(doc, node));
+            }
+            // A face opens; a graph pick is the body alone, for the
+            // sealed hollow.
+            Some(OpenTool::Shell(tool)) => match selection {
+                Selection::Face(face) => {
+                    notices.extend(tool.pick(doc, face).map(ToolNotice::Shell));
+                }
+                Selection::Node(node) => {
+                    notices.extend(tool.pick_body(doc, *node).map(ToolNotice::Shell));
+                }
+                Selection::Body(_)
+                | Selection::Edge(_)
+                | Selection::Vertex(_)
+                | Selection::None
+                | Selection::Variable(_) => {}
+            },
+            Some(OpenTool::Repick(tool)) => {
+                let name = tool.name();
+                notices.extend(
+                    tool.feed(doc, selection, index)
+                        .map(|event| ToolNotice::Repick(event, name)),
+                );
+            }
+            Some(OpenTool::ProfileOnFace(tool)) => {
+                notices.extend(tool.pick(doc, selection).map(ToolNotice::OnFace));
+            }
+            Some(OpenTool::Assertion(tool)) => match selection.face() {
+                Some(face) => tool.seat_face(doc, face.clone()),
+                None => on_node_pick(selection, |node| {
+                    notices.extend(tool.seat_body(doc, node).map(ToolNotice::Assertion));
+                }),
+            },
+        }
+        (self.open != before, notices)
     }
 
     /// **The open tool's held nodes, spoken again from `doc`**, the
@@ -1797,6 +2211,7 @@ impl Tools {
     /// split picked alone ([`crate::seats::Seats::choose_half`]); a
     /// no-op for a tool without body seats.
     pub fn choose_half(&mut self, seat: usize, half: SplitHalf) {
+        self.picked();
         match &mut self.open {
             None
             | Some(
@@ -1817,6 +2232,97 @@ impl Tools {
         }
     }
 
+    /// **The Place of the body the Place tool was opened on**, offered as
+    /// a press until something is picked: the body, and the space it goes
+    /// into.
+    pub fn place_offered(
+        &self,
+        doc: &Doc<ProfileProgram>,
+    ) -> Option<(pncad::document::Operand, pncad::document::VarId)> {
+        let on = self.opened_on.as_ref()?;
+        (on.stage == Stage::Offered && self.placement().is_some())
+            .then(|| PlacementEditor::places(doc, &on.selection))
+            .flatten()
+    }
+
+    /// The offer of [`Self::place_offered`] taken, as a pick of the body:
+    /// [`Self::take_place`] answers its op.
+    pub fn take_place_offered(&mut self, doc: &Doc<ProfileProgram>) {
+        if self.place_offered(doc).is_none() {
+            return;
+        }
+        if let (Some(on), Some(OpenTool::Place(tool))) = (&self.opened_on, &mut self.open) {
+            tool.place_picked(doc, &on.selection);
+        }
+        self.picked();
+    }
+
+    /// **What the open boolean tool's one pick stands on**, offered as the
+    /// other ([`BooleanTool::stands_on`]).
+    pub fn stands_on(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        standing: &crate::world::RunStanding,
+    ) -> Option<crate::nodes::DrawnBody> {
+        self.boolean()?.stands_on(doc, standing)
+    }
+
+    /// **Whether the one pick held is the tool's own**: what it opened on
+    /// ([`Self::open_on`]), and nothing picked since.
+    pub fn holds_its_own_pick(&self) -> bool {
+        self.opened_on
+            .as_ref()
+            .is_some_and(|on| on.stage == Stage::Alone)
+    }
+
+    /// **Whether a click on the body offered would make a subtraction's
+    /// one pick the body removed** ([`Self::stood_on`]): until then the
+    /// pick, the tool's own, has no role, since a click on any other body
+    /// keeps it.
+    pub fn click_turns(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        standing: &crate::world::RunStanding,
+    ) -> bool {
+        self.holds_its_own_pick()
+            && (self.boolean())
+                .is_some_and(|tool| tool.operation() == pncad::topo::BooleanOp::Subtract)
+            && self.stands_on(doc, standing).is_some()
+    }
+
+    /// **The body the boolean tool's own pick stands on, where `selection`
+    /// picks it**: a click on it is the offer of [`Self::stands_on`] taken,
+    /// so the two ways of picking that body seat it alike. `None` once the
+    /// person has picked: their order is what they said.
+    fn stood_on(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>,
+        selection: &Selection,
+    ) -> Option<crate::nodes::DrawnBody> {
+        if !self.holds_its_own_pick() {
+            return None;
+        }
+        let node = selection.seat_node()?;
+        let standing = landed.map_or_else(crate::world::RunStanding::healthy, |(_, run)| {
+            crate::world::RunStanding::of(run)
+        });
+        self.stands_on(doc, &standing).filter(|under| {
+            under.node() == node
+                && selection
+                    .seat_body()
+                    .is_none_or(|body| body == under.body())
+        })
+    }
+
+    /// The offer of [`Self::stands_on`] taken ([`BooleanTool::pick_under`]).
+    pub fn pick_under(&mut self, doc: &Doc<ProfileProgram>, under: crate::nodes::DrawnBody) {
+        self.picked();
+        if let Some(OpenTool::Boolean(tool)) = &mut self.open {
+            tool.pick_under(doc, under);
+        }
+    }
+
     /// **The members pick `seat` of the open boolean tool reads**: one
     /// member by its index values (`Some`), or every member again
     /// (`None`), where it reads a family nothing copies
@@ -1824,6 +2330,7 @@ impl Tools {
     /// row's one door. A no-op for every other tool, whose seats read a
     /// family whole.
     pub fn choose_members(&mut self, seat: usize, at: Option<Vec<i64>>) {
+        self.picked();
         match &mut self.open {
             None
             | Some(
@@ -1880,7 +2387,15 @@ impl Tools {
             .on_face_rest
             .reconcile(doc, None)
             .map(ToolNotice::OnFace);
+        // What a tool was opened on is no pick lost ([`Self::lost`]). What
+        // the placement editor says is of the draft, not of a pick. What
+        // the re-pick tool opened on is what a node reads, so a part of it
+        // that is gone is news.
+        let seed = self.untouched() && self.placement().is_none() && self.repick().is_none();
         let mut notices = self.reconcile_open(doc, landed);
+        if seed {
+            notices.clear();
+        }
         notices.extend(waiting);
         notices.extend(rested);
         notices
@@ -1901,23 +2416,26 @@ impl Tools {
                 let Some(landed) = landed else {
                     return Vec::new();
                 };
-                // The draft goes with a bundle that changed or a
-                // placement that went: where that loses something, the
-                // loss is what is said of it.
+                // The draft goes with a placement that changed or went:
+                // where that loses something, the loss is what is said of
+                // it. A placement that changed with nothing held is read
+                // again and nothing said: every change to the document is
+                // the person's own, and the editor shows it.
                 let held = tool.closing_loses().cloned();
                 let mut events = tool.reconcile(doc, landed);
-                if let Some(said) = held {
-                    events.retain(|event| {
-                        let why = match event {
-                            PlacementEvent::Reloaded { .. } => DropWhy::DocumentMoved,
-                            PlacementEvent::PlacementGone { .. } => DropWhy::NodeGone,
-                            _ => return true,
-                        };
+                events.retain(|event| {
+                    let why = match event {
+                        PlacementEvent::Reloaded { .. } => DropWhy::DocumentMoved,
+                        PlacementEvent::PlacementGone { .. } => DropWhy::NodeGone,
+                        _ => return true,
+                    };
+                    if let Some(said) = &held {
                         self.left
-                            .push((Left::Changes(placement_changes(&said)), why));
-                        false
-                    });
-                }
+                            .push((Left::Changes(placement_changes(said)), why));
+                        return false;
+                    }
+                    !matches!(event, PlacementEvent::Reloaded { .. })
+                });
                 return events.into_iter().map(ToolNotice::Place).collect();
             }
             OpenTool::Boolean(tool) => tool.reconcile(doc),

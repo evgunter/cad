@@ -67,8 +67,14 @@ mod a_lifted_direction_encloses_a_unit;
 mod a_line_records_its_stride;
 #[path = "a_radius_is_decided_before_it_is_read.rs"]
 mod a_radius_is_decided_before_it_is_read;
+#[path = "a_segment_names_the_zero_its_verb_chose_it_on.rs"]
+mod a_segment_names_the_zero_its_verb_chose_it_on;
 #[path = "a_stored_line_reaches_its_end.rs"]
 mod a_stored_line_reaches_its_end;
+#[path = "a_thin_loop_is_read_by_its_gaps.rs"]
+mod a_thin_loop_is_read_by_its_gaps;
+#[path = "a_third_corner_is_read_from_any_start.rs"]
+mod a_third_corner_is_read_from_any_start;
 #[path = "arc_fillet.rs"]
 mod arc_fillet;
 #[path = "arc_leg_full_turn.rs"]
@@ -103,6 +109,8 @@ mod review_fillet_attr_r2_probes;
 mod review_fillet_overrun_nearest_fit_r1_probes;
 #[path = "review_fillet_overrun_nearest_fit_r2_probes.rs"]
 mod review_fillet_overrun_nearest_fit_r2_probes;
+#[path = "two_arcs_beside_a_shallow_crossing.rs"]
+mod two_arcs_beside_a_shallow_crossing;
 
 #[path = "bool12_probes.rs"]
 mod bool12_probes;
@@ -138,6 +146,8 @@ mod fillet_overrun_nearest_fit;
 mod fillet_recourse_followability;
 #[path = "fillet_stored_tangency.rs"]
 mod fillet_stored_tangency;
+#[path = "gate_endings.rs"]
+mod gate_endings;
 #[path = "gate_kinds_followed.rs"]
 mod gate_kinds_followed;
 #[path = "generic_replay.rs"]
@@ -178,8 +188,6 @@ mod r2_bool9_review_probes;
 mod raw_door_census;
 #[path = "recorded_directions.rs"]
 mod recorded_directions;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "review_fillet_recourse_arm_r2_probes.rs"]
 mod review_fillet_recourse_arm_r2_probes;
 #[path = "unclosed_chain_review.rs"]

@@ -74,8 +74,8 @@
 //! candidates ([`Stored`], [`Candidates`]), at every scalar: a reader that
 //! decides where the crossing stands decides for every candidate
 //! (`geom-core` README, DL5.2), within the reach, or as a face's trim does,
-//! of the span's part about the crossing, which holds them all
-//! ([`Stored::near`], [`Stored::until`]).
+//! of the span's stretch about the crossing, which holds them all
+//! ([`Stored::part_about`], [`Stored::until`]).
 //!
 //! - a side that is not built refuses, typed
 //!   ([`StoreRefusal::NotBuilt`]): a line against a spline chart at a
@@ -88,6 +88,14 @@ use geom_core::{Band, Decide, Dual, Interval, Point3, Sym};
 use super::carrier_distance::Between;
 use super::{Door, Place, Proposal};
 use crate::curve_pair::Span;
+
+geom_core::decisions! {
+    /// Whether a stored crossing's tangent can be carried.
+    pub enum LiftRead {
+        /// The residual's slope at the crossing is not zero.
+        Slope,
+    }
+}
 
 /// Why the door stored nothing.
 #[derive(Clone, Copy, Debug)]
@@ -270,11 +278,14 @@ pub trait StoresCrossing: Decide + sealed::Sealed {
     }
 }
 
-/// A boundary member of a face, for [`stored_beside`].
+/// What a span meets, for [`stored_beside`]: a boundary member of a face,
+/// or, for a boundary edge's own parameter, the span that meets it.
 #[derive(Clone, Copy)]
 pub enum Member<'a, T: geom_core::Real> {
-    /// An edge's span.
-    Edge(&'a Span<'a, T>),
+    /// An edge's span, and the parameter on it where the meeting stands:
+    /// the one the reading that found the meeting holds. Nothing here
+    /// checks it.
+    Edge(&'a Span<'a, T>, T),
     /// A vertex's point.
     Vertex(Point3<T>),
 }
@@ -286,26 +297,25 @@ pub enum Member<'a, T: geom_core::Real> {
 /// of its own (`curve_pair::polish`). So the tangent is read here, from the
 /// equation the place solves: the span's point over the member's nearest
 /// one is square to the member and to their common normal, or, at a vertex,
-/// to the span. The member's own parameter does not enter, since that
-/// normal is square to the member too. Where the two meet exactly the
+/// to the span. How the member's own parameter moves does not enter, since
+/// that normal is square to the member too; where it stands does, and it
+/// comes in with the member, since a search for it can end on another of
+/// the member's branches. Where the two meet exactly the
 /// tangent is the model's; where they pass within the band of each other it
 /// is the closest pair's to first order in that gap.
 ///
 /// # Errors
 ///
 /// [`StoresCrossing::lifted`]'s, where the two are parallel at a dual.
-pub fn stored_beside<T: StoresCrossing + geom::StoresFoot>(
+pub fn stored_beside<T: StoresCrossing>(
     t: T,
     span: &Span<'_, T>,
     member: Member<'_, T>,
-    band: Band,
 ) -> Result<T, StoreRefusal> {
-    let (a, da) = span.carrier().ders1(t);
+    let da = span.carrier().deriv(t);
     let (b, square) = match member {
         Member::Vertex(v) => (v, da),
-        Member::Edge(edge) => {
-            let (e0, e1) = edge.params();
-            let u = edge.foot(a, geom::mid_param(e0, e1), band).seed();
+        Member::Edge(edge, u) => {
             let (b, db) = edge.carrier().ders1(u);
             (b, db.cross(da.cross(db)))
         }
@@ -363,23 +373,6 @@ impl<T: Decide> Stored<T> {
         self.t
     }
 
-    /// **The part of `span` a feature of `surface` one with this crossing
-    /// is met on**, for a reader choosing which features to read: every
-    /// point of the span joined to the crossing within twice the band's
-    /// escalation of the surface, and possibly more
-    /// ([`super::stretch::near_surface`]). So a feature the span meets
-    /// nowhere on it is not one with the crossing. One it does meet there
-    /// may not be either: the span may have left the surface and come back
-    /// between ([`Self::until`]).
-    ///
-    /// It is read from the stored parameter alone. Every other candidate's
-    /// point the door's check admits is on the surface, on the one run the
-    /// search closed on, so this part holds it.
-    #[must_use]
-    pub fn near(&self, span: &Span<'_, T>, surface: &Surface<T>, band: Band) -> (T, T) {
-        super::stretch::near_surface(span, surface, self.t, band)
-    }
-
     /// **Whether the span stays on `surface` from this crossing to its
     /// point at `s`** ([`Between`]): a feature of the surface met there is
     /// one meeting with the crossing only where it does (`geom-core`'s
@@ -389,7 +382,60 @@ impl<T: Decide> Stored<T> {
     pub fn until(&self, span: &Span<'_, T>, surface: &Surface<T>, s: T, band: Band) -> Between {
         super::carrier_distance::between(surface, span.carrier(), (self.t, s), band)
     }
+
+    /// **A part of `span` about this crossing that holds every feature of
+    /// `surface` one meeting with it**, for a reader choosing which features
+    /// to read. Each end is the span's, or a point of it decided off the
+    /// surface: past that point the span has left, so a feature met there is
+    /// another crossing's. One met on the part may be too: the part says
+    /// nothing of the way there.
+    ///
+    /// The points asked double away from the crossing, and the first decided
+    /// off is the end.
+    ///
+    /// **No answer rests on where an end lands.** A meeting past an end is
+    /// one that [`Self::until`] drops, since the end is a point off on the
+    /// way to it: the part leaves out only what its reader would. The
+    /// readings are therefore a choice, off every record of the node, the
+    /// symbolic one too (`k_stats::trial`, ledger row F60), and one left
+    /// undecided ends nothing. Nor are they samples of the K
+    /// statistics: how near the band one falls is set by the doubling, not by
+    /// the model.
+    ///
+    /// **The record does feel the length.** What the reader asks on the part
+    /// is logged, and the part's length is in some of it: a line pair's
+    /// margin holds half their overlap (`EdgePairPose::Parallel`), and a
+    /// member far off a short part is pruned where a longer one reads it
+    /// (`topo::CarrierTouchRead::EdgeClear`). The points halve from the span's end, so
+    /// that length turns on where the span ends
+    /// (`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).
+    #[must_use]
+    pub fn part_about(&self, span: &Span<'_, T>, surface: &Surface<T>, band: Band) -> (T, T) {
+        let (t0, t1) = super::ascending(span.params());
+        let asked = [t0, t1].map(|end| {
+            let halves = std::iter::successors(Some(end), |&s| Some(geom::mid_param(self.t, s)));
+            halves.take(PART_HALVINGS).collect::<Vec<T>>()
+        });
+        // Only which point is the end leaves the trial, so nothing that its
+        // dropped record names does.
+        let found = geom_core::k_stats::trial(&[PART_TRIAL], || {
+            asked.each_ref().map(|points| {
+                points.iter().rposition(|&s| {
+                    super::carrier_distance::off(surface, span.carrier().eval(s), band)
+                })
+            })
+        });
+        let end = |points: &[T], found: Option<usize>, end| found.map_or(end, |i| points[i]);
+        (end(&asked[0], found[0], t0), end(&asked[1], found[1], t1))
+    }
 }
+
+/// The word that names the mint scope of [`Stored::part_about`]'s trial.
+const PART_TRIAL: u64 = 0x5041_5254_4142_4f55;
+
+/// How many points [`Stored::part_about`] asks at most each way: the first
+/// of them on a span a kilometre long is two nanometres from the crossing.
+const PART_HALVINGS: usize = 40;
 
 impl<T: StoresCrossing> Place<T> {
     /// **The place as a body stores it**: a solved root as it is, and a
@@ -499,7 +545,7 @@ where
         // parameter unit, no length the run's band could be held against, so
         // it is decided as a sign under the enclosure's own band.
         match geom_core::k_stats::decide(
-            "curve_face_lift_slope",
+            LiftRead::Slope,
             geom_core::Margin::sign_of(slope),
             Band::enclosure_sign(),
         ) {
@@ -507,7 +553,7 @@ where
                 Ok(Self::new(self.value, held.deriv.map(|d| -(d / slope))))
             }
             Ok(geom_core::Sign::Zero) => Err(StoreRefusal::FlatSlope(None)),
-            Err(diag) => Err(StoreRefusal::FlatSlope(Some(diag))),
+            Err(diag) => Err(StoreRefusal::FlatSlope(Some(diag.erased()))),
         }
     }
 }

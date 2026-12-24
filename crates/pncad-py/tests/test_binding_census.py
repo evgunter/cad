@@ -1,10 +1,10 @@
 """The Python-side census of the façade's curated surface, as a TEST.
 
 The Rust façade has one of these already:
-`crates/pncad/tests/all.rs::every_document_layer_root_export_is_carried_or_listed`
-makes the document layer's growth fail LOUDLY at the façade — every
-`editor-core` root export is either carried by a `pub use` list or
-named in `NOT_CARRIED` with the family it belongs to. Python had no
+`scripts/gates/facade-carries-every-root-export.sh` makes the document
+layer's growth fail LOUDLY at the façade — every `editor-core` root
+export is carried by a `pub use` list, and a name the façade does not
+carry is interior, reached by its module path. Python had no
 equivalent. `tests/test_stubs.py` compares the `.pyi` against the
 compiled module name for name, which catches stub DRIFT and nothing
 else: a door curated into the Rust façade and never spelled in Python
@@ -173,8 +173,7 @@ rather than carrying one in prose.
 WHAT THIS DOES NOT CLAIM
 ------------------------
 - Not that each `NOT_BOUND` entry is individually argued. They are
-  argued BY FAMILY, in that constant's docstring, the way `NOT_CARRIED`
-  argues its own.
+  argued BY FAMILY, in that constant's docstring.
 - Not that the `gap:` families are decisions. They are OWED WORK, and
   each entry names the id that owns it.
 - Not that a cited id is the RIGHT owner. The cross-doc check asks
@@ -717,6 +716,10 @@ BOUND_AS = {
     # outcome up in place, answering its `Measured`.
     "measure": "Doc.measure",
     "MeasureOutcome": "Doc.measure",
+    # A measure of two entities asked with no node of its own: Python
+    # writes the measure and reads its output, and the number is the
+    # same one, since the two ask the kernel by one door.
+    "entity_measure": ("Doc.measure", "Evaluation.reading"),
     # A measured value outside an assertion is read through
     # `Evaluation.reading`, which raises the refusal rather than
     # answering it.
@@ -1064,6 +1067,10 @@ BOUND_AS = {
     # exclusions — ellipse, helix, open arcs — each land here when
     # their follow-up does.
     "PromotedCurveKind": "CurvePromotion.kind",
+    # `ReadbackError::NoCanonicalFrame`'s payload, at the same rule: the
+    # kind of the carrier that stores no frame, as text ("nurbs
+    # surface") at the exception's `carrier`, `None` on every other arm.
+    "CarrierKind": "ReadbackError.carrier",
     # THE OP FAMILIES' REFUSALS, at the same spelling and under the
     # same rule, applied at the carrier that holds the most of them.
     # `EvaluationError.kind` says WHICH DOOR refused (`revolve`,
@@ -2074,8 +2081,8 @@ FAMILIES: dict[str, str] = {
 #:   `surface_census.rs` is where each reason is written and decayed. A
 #:   PERFORMANCE door — "evaluate this in parallel" — would be a new
 #:   unit and a new entry, not this one.
-#: - *Recourse sentences.* `CONTACT_RECOURSE`, `SEL_PLANE_DISTANCE`
-#:   and `REGENERATE_RECOURSE` are the prose a Rust refusal cites;
+#: - *Recourse sentences.* `CONTACT_RECOURSE` and
+#:   `REGENERATE_RECOURSE` are the prose a Rust refusal cites;
 #:   Python's refusals carry theirs in the exception's message.
 #:
 #:   `UNDER_RECOURSE` left this bullet at LIB-G18b and is bound
@@ -2564,6 +2571,9 @@ NOT_BOUND = {
     # carry, and writes one as a `NodeId` or a `Var` argument.
     "SlotKind": SHAPE,
     "OperandSlot": SHAPE,
+    # A slot's dimension as its document answers it: Python reads it off
+    # a refusal, as `EditError.expected` beside `.found`.
+    "SlotDimension": SHAPE,
     # A union's or an intersect's members argument: Python writes it as
     # a sequence of operands or as one family read (`Node.union`'s
     # `members`), and the kernel's two arms are those two shapes.
@@ -2642,8 +2652,19 @@ NOT_BOUND = {
     # The pair an id is: Python reads it whole through the same repr,
     # and orders nothing by it.
     "MintId": SHAPE,
+    # The words a button says each of an overlap's faces by, told apart: a
+    # window's labels. Python reads the faces themselves, each by its copy
+    # and its name (`InterferenceFinding.faces`).
+    "faces_apart": SHAPE,
     "HeldNodes": SHAPE,
     "held_by": SHAPE,
+    # Whose ids a name is in, from the node it was read at, and what a
+    # sentence keeps to go on saying it: the speaker's own reading, which
+    # every spoken message has made already.
+    "held_within": SHAPE,
+    "PassedOn": SHAPE,
+    "SiteSpeaker": SHAPE,
+    "Spelled": SHAPE,
     # The name tables a speaker says names within: the binding speaks
     # each door's message itself, so the table it scopes by is its own.
     "NameTables": SHAPE,
@@ -2692,11 +2713,6 @@ NOT_BOUND = {
     "node_text": SHAPE,
     "var_text": SHAPE,
     "VarDef": f"{GAP}: B-VAR-ID a variable's minted identity",
-    # The names a deciding predicate's decisions are recorded under:
-    # each `Settle` constructor fixes its own, which its docstring
-    # gives, so a Python caller states the question and not the name.
-    "SignNames": SHAPE,
-    "RoleNames": SHAPE,
     "VarRef": f"{GAP}: B-VAR-ID a variable's minted identity",
     "node_kind_noun": SHAPE,
     # A direction refusal before it is spelled as a node error: which
@@ -2862,8 +2878,12 @@ NOT_BOUND = {
     # name's text refuses with, its words and place in the message.
     "NameTextError": SHAPE,
     "NodeError": SHAPE,
-    "NodeResult": SHAPE,
-    # A family of members, which is no one value (`NodeResult::Members`),
+    # What stands for a node that built, a value or a family
+    # (`Evaluation::stand`): Python reads a node through
+    # `Evaluation.value`, which answers a value or a family's bodies and
+    # members, never as a result shape of its own.
+    "Stand": SHAPE,
+    # A family of members, which is no one value (`Stand::Family`),
     # and the family of bodies a port of it yields, one place per member
     # (`FamilyResult::bodies`): Python reads a family through a variable's
     # bodies and members, never as a result shape of its own.
@@ -2920,8 +2940,9 @@ NOT_BOUND = {
     "RolePath": SHAPE,
     "RoleSeg": SHAPE,
     "RunLine": SHAPE,
-    "ASSERT_BOUND": SHAPE,
-    "SEL_PLANE_DISTANCE": SHAPE,
+    # The names their readings are decided under.
+    "AssertionRead": SHAPE,
+    "SelectionRead": SHAPE,
     # A crossing's sense: a field of a `RoleSeg`, the inside of a name,
     # for `RoleSeg`'s reason.
     "Sense": SHAPE,
@@ -3089,6 +3110,7 @@ NOT_BOUND = {
     # itself behind a door.
     "Reached": INTERIOR,
     "MemberEnv": INTERIOR,
+    "KeptMember": INTERIOR,
     # A document's binders read once (D10 `[repetition]`), the memo a
     # pass that spells many list entries reads (`Binders::spell`): no
     # value a Python caller holds.
@@ -4071,6 +4093,9 @@ MEMBERS_BOUND_AS = {
     "CarriedInterference::route": "CarriedInterference.of",
     "CarriedCoincidence::route": "CarriedCoincidence.of",
     "CarriedCoincidence::doc": "CarriedCoincidence.finding",
+    # A carried overlap's bodies are said from the part's document too,
+    # in the row that carries it.
+    "CarriedInterference::doc": "CheckFinding.headline",
     "DocEdit::SetProduct": "Doc.set_product",
     # A mate's sense and orientation, held together where its kind
     # fixes a direction: Python's `Mate` reads them as its own `sense`
@@ -4153,6 +4178,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::Pcurve": "ValidationFinding.variant",
     "ValidationError::RingMeetsOuter": "ValidationFinding.variant",
     "ValidationError::RingContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingContactUnread": "ValidationFinding.variant",
     "ValidationError::RingOutsideOuter": "ValidationFinding.variant",
     "ValidationError::RingNestingUndecided": "ValidationFinding.variant",
     "ValidationError::CycleOffFaceSide": "ValidationFinding.variant",
@@ -4160,6 +4186,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingPairContactUnread": "ValidationFinding.variant",
     "ValidationError::RingInsideRing": "ValidationFinding.variant",
     "ValidationError::RingPairNestingUndecided": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
@@ -4244,14 +4271,13 @@ MEMBERS_BOUND_AS = {
     "DocEdit::SetStructuralParam": "DocEdit.bind_v_degree_param",
     # THE RUST RUN'S OWN FIELDS, under a Python class that is a different
     # type: `pncad.pyi`'s `Evaluation` is the binding's captured
-    # (document, evaluation) pair. Four of its ten fields carry names
+    # (document, evaluation) pair. Four of its public fields carry names
     # the pair spells anyway (`order`, `recomputed`, `reused`,
     # `part_evaluations`); these are the rest. `prior_refused` is the
     # `PriorRefusal` entry's sentence in `NOT_BOUND` — the fact reaches
     # Python as `reused` being 0 with every node recomputed.
     "Evaluation::document": "Doc.id",
     "Evaluation::prior_refused": "Evaluation.reused",
-    "Evaluation::nodes": "Evaluation.value",
     # The run's variable bindings are what `reading` evaluates over.
     "Evaluation::env": "Evaluation.reading",
     "Evaluation::outcome": "Evaluation.canceled",

@@ -29,25 +29,25 @@
 //! The six, in C8's order — see `battery` for each one's margin,
 //! its units, and its lever arm — after the link-level decisions that
 //! resolve each requested edge (its wedge, its arm, and whether its
-//! ball exists at all: `fillet3_ball_room` at a rim,
-//! `fillet3_knife_room` at a knife, so no predicate below reads an arm
+//! ball exists at all: `BlendDecision::BallRoom` at a rim,
+//! `BlendDecision::KnifeRoom` at a knife, so no predicate below reads an arm
 //! whose ball has no centre):
 //!
-//! 1. [`radius_headroom`] — `fillet3_radius_headroom`
-//! 2. [`face_clearance`] — `fillet3_face_clearance`; its
+//! 1. [`radius_headroom`] — `BlendDecision::RadiusHeadroom`
+//! 2. [`face_clearance`] — `BlendDecision::FaceClearance`; its
 //!    reach arm (`reach`), every band against every face of the body,
 //!    needs the plan's feet and runs in the surgery after 6, before any
 //!    mutation
-//! 3. [`spine_regularity`] — `fillet3_spine_regularity` on a
-//!    circular spine, `blend_cylinder_radius` on a straight one
-//! 4. [`chain_g1`] — `fillet3_chain_g1`
+//! 3. [`spine_regularity`] — `BlendDecision::SpineRegularity` on a
+//!    circular spine, `geom::RadiusMint::BlendCylinder` on a straight one
+//! 4. [`chain_g1`] — `BlendDecision::ChainG1`
 //! 5. the edge's wedge read whole (`topo::edge_wedge`) — at every
-//!    station `dihedral_wedge` and on a corner `dihedral_sign`, on a
-//!    tangency `material_wedge_side` and the end `material_cusp_side`,
+//!    station `geom_brep::WedgeRead::Wedge` and on a corner `geom_brep::WedgeRead::Sign`, on a
+//!    tangency `geom_brep::WedgeRead::MaterialSide` and the end `geom_brep::WedgeRead::CuspSide`,
 //!    the sign and the end read as choices
-//! 6. [`corner_independence`] — `fillet3_corner_independence`; and,
+//! 6. [`corner_independence`] — `BlendDecision::CornerIndependence`; and,
 //!    at a RULED link's end, [`cap_transverse`] —
-//!    `fillet3_cap_transverse`, the same predicate's classification of
+//!    `BlendDecision::CapTransverse`, the same predicate's classification of
 //!    the termination a ruled band has (a plane cap, not a corner):
 //!    the picker of its section there, a circle or an ellipse
 //!
@@ -85,7 +85,7 @@
 //!
 //! Beside them sits one **routing** decision, which is not a validity
 //! predicate and is named apart for that reason:
-//! `fillet3_support_coaxiality`, the departure of a CURVED support pair
+//! `BlendDecision::SupportCoaxiality`, the departure of a CURVED support pair
 //! from the shared axis (or shared ruling) its arm's spine is derived
 //! from, in meters at the link's own lever arm. Every other fact a
 //! curved arm needs — the surface kinds, the nappe, the material side —
@@ -95,22 +95,16 @@
 //! pair that is not coaxial has a spine that is neither line nor circle
 //! and belongs to the canal unit.
 //!
-//! # Why `fillet3_*` and not S2's `fillet_*`
+//! # Why the battery's decisions are its own family
 //!
-//! S2's seven `fillet_*` predicates are a **profile-plane**
-//! corner-fitting family: their margins are 2-D leg setbacks and
-//! offset-carrier intersections over a profile loop, and
-//! `ProfileError`'s escalated arm dispatches its recourse sentence by
-//! matching `Indeterminate::predicate` against those exact names.
-//! This unit's predicates measure different quantities (3-D normal
-//! curvature headroom, face extents, spine curvature, dihedral
-//! convexity sign, trihedral independence) over a different input
-//! (a `Body`'s edges). Sharing the prefix would (a) route a 3-D
-//! escalation into a 2-D recourse sentence at the first name
-//! collision, and (b) fuse two unrelated corpora in the K-report's
-//! per-family buckets, which is precisely the analysis the K funnel
-//! exists to keep separable. So: a NEW family, `fillet3_*`, the `3`
-//! reading "the three-dimensional battery".
+//! profile's `Gate` has fillet decisions too: a **profile-plane**
+//! corner-fitting family, whose margins are 2-D leg setbacks and
+//! offset-carrier intersections over a profile loop. [`BlendDecision`]'s
+//! measure different quantities (3-D normal curvature headroom, face
+//! extents, spine curvature, dihedral convexity sign, trihedral
+//! independence) over a different input (a `Body`'s edges), so they are
+//! a closed type of their own: a 3-D escalation cannot take a 2-D
+//! recourse sentence, and the K-report's per-family buckets stay two.
 //!
 //! # Scope (OQ6, decided at #85)
 //!
@@ -130,7 +124,7 @@
 //! RULED band — a straight edge between a cylinder and a plane or
 //! cylinder sharing its ruling — cut off at its plane end faces the
 //! same way, the circle or the ellipse picked by
-//! `fillet3_cap_transverse` at the link's own extent.
+//! `BlendDecision::CapTransverse` at the link's own extent.
 //! Out, refused typed: every other band end ([`BlendError::UnbuiltEnd`],
 //! one tag per reason, each carrying its own site), a corner whose edges
 //! round both ways where the face the two that round alike share leans
@@ -159,6 +153,7 @@ pub mod surgery;
 mod trihedron;
 
 use core::fmt;
+use geom_core::decision::Escalation;
 
 use geom_brep::recourse::{
     Classified, LeverOnly, RefusedArm, RefusedSide, SizedDecision, SizedPass,
@@ -265,180 +260,148 @@ geom_brep::ended_by_write!(BlendRefusal);
 
 impl core::error::Error for BlendRefusal {}
 
-/// **The question a blend gate asks**, closed (D4 ¶1 (i)): one variant
-/// per `k_stats` predicate whose verdict a [`BlendError`] reports. A
-/// refusal's subject and its one ending are exhaustive matches over
-/// this type, so a gate cannot escalate without naming the decision
-/// whose levers its reader is handed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BlendDecision {
-    /// `fillet3_size`: the request's radius or setback is a size the
-    /// band decides positive, read at the door before any predicate
-    /// that quotes it ([`BlendError::Size`]'s definite arm).
-    Size,
-    /// `fillet3_radius_headroom`: the ball fits inside the tightest bend
-    /// of a support face.
-    RadiusHeadroom,
-    /// `fillet3_face_clearance`: a support face survives the setbacks on
-    /// its sides.
-    FaceClearance,
-    /// `fillet3_spine_regularity`: the ball's centre path does not fold.
-    SpineRegularity,
-    /// `fillet3_chain_g1`: two links meet tangentially. Passes only at
-    /// zero; between two plane–plane links a definite reading is a turn,
-    /// where the chain breaks into two ends rather than refusing.
-    ChainG1,
-    /// `fillet3_chain_arm`: a link is long enough to measure an angle
-    /// over, gating [`Self::ChainG1`]. Its words also state a requested
-    /// edge's wedge arm that escalated ([`Self::of_wedge`]): the same
-    /// question of the link, which the fold asks under its own arm gate.
-    ChainArm,
-    /// `dihedral_sign`: the edge is convex, concave, or neither at its
-    /// lever, each corner's sign as the edge's wedge fold decides it
-    /// (`topo::edge_wedge`). The blend builds from it, so it reads it as
-    /// a choice; its words also state the fold's class step
-    /// ([`Self::of_wedge`]).
-    ConvexitySign,
-    /// `material_wedge_side`: an edge whose faces meet smoothly is a
-    /// smooth seam or a cusp or slit ([`geom_brep::MATERIAL_PAIRING`]).
-    MaterialSide,
-    /// `tangent_second_order`: whether the two faces of an edge that
-    /// meet smoothly along it curve apart there or share their
-    /// curvature — the fold's bend rung ([`Self::of_wedge`]).
-    LinkBend,
-    /// `material_cusp_side`: a cusp's or slit's end, which side of the
-    /// edge its material lies on, each station's end as the edge's wedge
-    /// fold decides it (`topo::edge_wedge`). The end picks which side the
-    /// ball rests on, so the blend reads it as a choice. Passes on either
-    /// definite sign: a cusp's ball rests in the material, a slit's in
-    /// the void.
-    KnifeEnd,
-    /// `fillet3_knife_room`: a cusp's or slit's supports open wide
-    /// enough for the ball, whose centre lies where their offsets
-    /// cross away from the edge.
-    KnifeRoom,
-    /// `fillet3_ball_room`: a rim's supports leave the ball a path along
-    /// it, its centre running where their offsets cross.
-    BallRoom,
-    /// `fillet3_ring_clearance`: a trimline clears a ring or edge in its
-    /// support face.
-    RingClearance,
-    /// `fillet3_contact_cap_ring`: which face a contact's end arcs leave
-    /// of a self-touching cap is the cap and which the loop round the
-    /// void it encloses, each read by the turn of its outer loop about
-    /// the cap's plane against the source cap's.
-    ContactCapRing,
-    /// `fillet3_contact_caps_one_plane`: a line contact's two caps at an
-    /// end are one plane over both their extents. One reading per end,
-    /// of each cap's term: the touch's distance from the cap's plane and
-    /// the sine of the cap's tilt off square, levered at the larger of
-    /// the two caps' reaches from the touch. The reading is the sum of the
-    /// two terms where the caps lie on two stored surfaces, and the larger
-    /// where they lie on one. Zero puts every point of either cap within
-    /// the band of the other's plane. Passes only at zero.
-    ContactCapsOnePlane,
-    /// `fillet3_support_coaxiality`: a curved support pair shares the
-    /// axis or ruling its arm is derived from. Passes only at zero.
-    SupportCoaxiality,
-    /// `dihedral_arm`: the must-carry rule's first-order arm gate at a
-    /// contact edge the surgery is about to describe — whether the
-    /// edge is [`geom_brep::DIHEDRAL_ARM_CLAUSE`]. Decided in
-    /// `geom_brep` (`must_carry_over_edge`), whose in-band verdict names
-    /// the rung ([`geom_brep::WedgeRung::Arm`]).
-    ContactArm,
-    /// `dihedral_wedge`: the must-carry rule's first-order wedge at a
-    /// contact edge — whether the faces meet smoothly or at an angle.
-    /// The surgery routes only smooth joins here, so it passes only at
-    /// zero: a wedge decided transverse refutes the routing.
-    ContactWedge,
-    /// `wedge_chart_span`: whether the band meets a face it touches along
-    /// all of a contact edge as it meets it at the stations the
-    /// must-carry rule reads ([`geom_brep::WedgeRung::Span`]). No bound
-    /// the kernel holds carries the stations' class across the edge: a
-    /// limit of the kernel, which no move of the blend reaches.
-    ContactSpan,
-    /// `tangent_second_order`: the must-carry rule's second-order
-    /// separation at a contact edge, read once every station is
-    /// smooth first-order ([`geom_brep::WedgeRung::Bend`]).
-    ContactSecondOrder,
-    /// `fillet3_corner_independence`: a uniform trivalent corner's three
-    /// support normals are independent.
-    CornerIndependence,
-    /// `fillet3_cap_transverse`: the kind a cylinder band's plane end
-    /// face — a ruled link's cap, or a plane–plane fillet's cut-off —
-    /// cuts from it: a circle at zero, where the face is perpendicular
-    /// to its spine, an ellipse at a definite departure. It escalates
-    /// in band.
-    CapTransverse,
-    /// `fillet3_cut_off_feet`: two cut-offs at the two ends of one rim
-    /// put their feet on it in order and definitely apart, so the
-    /// second split lands on the piece the first leaves; and a straight
-    /// link's two ends, one of them a junction, put theirs in order on
-    /// each trimline, so the chord between them runs forward.
-    CutOffFeet,
-    /// `fillet3_turn_feet_gap`: at a turn, how far apart the two bands'
-    /// feet on the unrequested edge stand, signed by which is further.
-    /// Zero (with the chord) lands the mitre on that edge; definite
-    /// (with the chord) is the overrun.
-    TurnFeetGap,
-    /// `fillet3_turn_overrun_chord`: at a turn, the overrun's one new
-    /// short edge, from the mitre's end on the near band's trimline to
-    /// the far band's foot, signed as the gap.
-    TurnOverrunChord,
-    /// `fillet3_turn_feet`: a turn's gap and chord decided on different
-    /// sides of the band — the two feet neither one point nor clearly
-    /// apart. Reported through the straddle door, never decided itself.
-    TurnFeet,
-    /// `cylinder_cylinder_section`: a filleted turn's two cylinders
-    /// meet in the two ellipses whose one in the trihedron's plane of
-    /// symmetry is the mitre. Decided in `geom-brep` (the radii equal,
-    /// the axes not parallel, the axes coplanar), whose in-band verdict
-    /// is reported as this decision.
-    MitreSection,
-    /// `fillet3_carrier_frame`: a band's or a patch's surface has a
-    /// frame, its axis a definite direction and its seam reference
-    /// definitely off that axis ([`geom_core::RigidMotion::from_aim_and_reference`],
-    /// [`geom_core::RigidMotion::from_axis_and_reference`]). Each mint is
-    /// reached past the gates that rule its degenerate input out, so a
-    /// definite zero is the surgery contradicting itself
-    /// ([`BlendError::SurgeryInvariant`]) and only the band refuses here.
-    CarrierFrame,
+geom_core::decisions! {
+    /// **The question a blend gate asks**, closed (D4 ¶1 (i)): one variant
+    /// per `k_stats` predicate whose verdict a [`BlendError`] reports. A
+    /// refusal's subject and its one ending are exhaustive matches over
+    /// this type, so a gate cannot escalate without naming the decision
+    /// whose levers its reader is handed.
+    pub enum BlendDecision {
+        /// `BlendDecision::Size`: the request's radius or setback is a size the
+        /// band decides positive, read at the door before any predicate
+        /// that quotes it ([`BlendError::Size`]'s definite arm).
+        Size,
+        /// `BlendDecision::RadiusHeadroom`: the ball fits inside the tightest bend
+        /// of a support face.
+        RadiusHeadroom,
+        /// `BlendDecision::FaceClearance`: a support face survives the setbacks on
+        /// its sides.
+        FaceClearance,
+        /// `BlendDecision::SpineRegularity`: the ball's centre path does not fold.
+        SpineRegularity,
+        /// `BlendDecision::ChainG1`: two links meet tangentially. Passes only at
+        /// zero; between two plane–plane links a definite reading is a turn,
+        /// where the chain breaks into two ends rather than refusing.
+        ChainG1,
+        /// `BlendDecision::ChainArm`: a link is long enough to measure an angle
+        /// over, gating [`Self::ChainG1`]. Its words also state a requested
+        /// edge's wedge arm that escalated ([`Self::of_wedge`]): the same
+        /// question of the link, which the fold asks under its own arm gate.
+        ChainArm,
+        /// `geom_brep::WedgeRead::Sign`: the edge is convex, concave, or neither at its
+        /// lever, each corner's sign as the edge's wedge fold decides it
+        /// (`topo::edge_wedge`). The blend builds from it, so it reads it as
+        /// a choice; its words also state the fold's class step
+        /// ([`Self::of_wedge`]).
+        ConvexitySign,
+        /// `geom_brep::WedgeRead::MaterialSide`: an edge whose faces meet smoothly is a
+        /// smooth seam or a cusp or slit ([`geom_brep::MATERIAL_PAIRING`]).
+        MaterialSide,
+        /// `geom_brep::WedgeRead::SecondOrder`: whether the two faces of an edge that
+        /// meet smoothly along it curve apart there or share their
+        /// curvature — the fold's bend rung ([`Self::of_wedge`]).
+        LinkBend,
+        /// `geom_brep::WedgeRead::CuspSide`: a cusp's or slit's end, which side of the
+        /// edge its material lies on, each station's end as the edge's wedge
+        /// fold decides it (`topo::edge_wedge`). The end picks which side the
+        /// ball rests on, so the blend reads it as a choice. Passes on either
+        /// definite sign: a cusp's ball rests in the material, a slit's in
+        /// the void.
+        KnifeEnd,
+        /// `BlendDecision::KnifeRoom`: a cusp's or slit's supports open wide
+        /// enough for the ball, whose centre lies where their offsets
+        /// cross away from the edge.
+        KnifeRoom,
+        /// `BlendDecision::BallRoom`: a rim's supports leave the ball a path along
+        /// it, its centre running where their offsets cross.
+        BallRoom,
+        /// `BlendDecision::RingClearance`: a trimline clears a ring or edge in its
+        /// support face.
+        RingClearance,
+        /// `BlendDecision::ContactCapRing`: which face a contact's end arcs leave
+        /// of a self-touching cap is the cap and which the loop round the
+        /// void it encloses, each read by the turn of its outer loop about
+        /// the cap's plane against the source cap's.
+        ContactCapRing,
+        /// `BlendDecision::ContactCapsOnePlane`: a line contact's two caps at an
+        /// end are one plane over both their extents. One reading per end,
+        /// of each cap's term: the touch's distance from the cap's plane and
+        /// the sine of the cap's tilt off square, levered at the larger of
+        /// the two caps' reaches from the touch. The reading is the sum of the
+        /// two terms where the caps lie on two stored surfaces, and the larger
+        /// where they lie on one. Zero puts every point of either cap within
+        /// the band of the other's plane. Passes only at zero.
+        ContactCapsOnePlane,
+        /// `BlendDecision::SupportCoaxiality`: a curved support pair shares the
+        /// axis or ruling its arm is derived from. Passes only at zero.
+        SupportCoaxiality,
+        /// `geom_brep::WedgeRead::Arm`: the must-carry rule's first-order arm gate at a
+        /// contact edge the surgery is about to describe — whether the
+        /// edge is [`geom_brep::DIHEDRAL_ARM_CLAUSE`]. Decided in
+        /// `geom_brep` (`must_carry_over_edge`), whose in-band verdict names
+        /// the rung ([`geom_brep::WedgeRung::Arm`]).
+        ContactArm,
+        /// `geom_brep::WedgeRead::Wedge`: the must-carry rule's first-order wedge at a
+        /// contact edge — whether the faces meet smoothly or at an angle.
+        /// The surgery routes only smooth joins here, so it passes only at
+        /// zero: a wedge decided transverse refutes the routing.
+        ContactWedge,
+        /// `geom_brep::WedgeChartRead::Span`: whether the band meets a face it touches along
+        /// all of a contact edge as it meets it at the stations the
+        /// must-carry rule reads ([`geom_brep::WedgeRung::Span`]). No bound
+        /// the kernel holds carries the stations' class across the edge: a
+        /// limit of the kernel, which no move of the blend reaches.
+        ContactSpan,
+        /// `geom_brep::WedgeRead::SecondOrder`: the must-carry rule's second-order
+        /// separation at a contact edge, read once every station is
+        /// smooth first-order ([`geom_brep::WedgeRung::Bend`]).
+        ContactSecondOrder,
+        /// `BlendDecision::CornerIndependence`: a uniform trivalent corner's three
+        /// support normals are independent.
+        CornerIndependence,
+        /// `BlendDecision::CapTransverse`: the kind a cylinder band's plane end
+        /// face — a ruled link's cap, or a plane–plane fillet's cut-off —
+        /// cuts from it: a circle at zero, where the face is perpendicular
+        /// to its spine, an ellipse at a definite departure. It escalates
+        /// in band.
+        CapTransverse,
+        /// `BlendDecision::CutOffFeet`: two cut-offs at the two ends of one rim
+        /// put their feet on it in order and definitely apart, so the
+        /// second split lands on the piece the first leaves; and a straight
+        /// link's two ends, one of them a junction, put theirs in order on
+        /// each trimline, so the chord between them runs forward.
+        CutOffFeet,
+        /// `BlendDecision::TurnFeetGap`: at a turn, how far apart the two bands'
+        /// feet on the unrequested edge stand, signed by which is further.
+        /// Zero (with the chord) lands the mitre on that edge; definite
+        /// (with the chord) is the overrun.
+        TurnFeetGap,
+        /// `BlendDecision::TurnOverrunChord`: at a turn, the overrun's one new
+        /// short edge, from the mitre's end on the near band's trimline to
+        /// the far band's foot, signed as the gap.
+        TurnOverrunChord,
+        /// `BlendDecision::TurnFeet`: a turn's gap and chord decided on different
+        /// sides of the band — the two feet neither one point nor clearly
+        /// apart. Reported through the straddle door, never decided itself.
+        TurnFeet,
+        /// `cylinder_cylinder_section`: a filleted turn's two cylinders
+        /// meet in the two ellipses whose one in the trihedron's plane of
+        /// symmetry is the mitre. Decided in `geom-brep` (the radii equal,
+        /// the axes not parallel, the axes coplanar), whose in-band verdict
+        /// is reported as this decision.
+        MitreSection,
+        /// `BlendDecision::CarrierFrame`: a band's or a patch's surface has a
+        /// frame, its axis a definite direction and its seam reference
+        /// definitely off that axis ([`geom_core::RigidMotion::from_aim_and_reference`],
+        /// [`geom_core::RigidMotion::from_axis_and_reference`]). Each mint is
+        /// reached past the gates that rule its degenerate input out, so a
+        /// definite zero is the surgery contradicting itself
+        /// ([`BlendError::SurgeryInvariant`]) and only the band refuses here.
+        CarrierFrame,
+    }
 }
 
 impl BlendDecision {
-    /// Every decision, for the suites that read the closed set.
-    #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: [Self; 28] = [
-        Self::Size,
-        Self::RadiusHeadroom,
-        Self::FaceClearance,
-        Self::SpineRegularity,
-        Self::ChainG1,
-        Self::ChainArm,
-        Self::ConvexitySign,
-        Self::MaterialSide,
-        Self::LinkBend,
-        Self::KnifeEnd,
-        Self::KnifeRoom,
-        Self::BallRoom,
-        Self::RingClearance,
-        Self::ContactCapRing,
-        Self::ContactCapsOnePlane,
-        Self::SupportCoaxiality,
-        Self::ContactArm,
-        Self::ContactWedge,
-        Self::ContactSpan,
-        Self::ContactSecondOrder,
-        Self::CornerIndependence,
-        Self::CapTransverse,
-        Self::CutOffFeet,
-        Self::TurnFeetGap,
-        Self::TurnOverrunChord,
-        Self::TurnFeet,
-        Self::MitreSection,
-        Self::CarrierFrame,
-    ];
-
     /// The wording of the rung an edge's wedge fold escalated at
     /// ([`BlendError::WedgeUnsettled`]).
     pub const fn of_wedge(rung: geom_brep::WedgeRung) -> Self {
@@ -467,38 +430,39 @@ impl BlendDecision {
         }
     }
 
-    /// The `k_stats` name the decision is metered under.
+    /// **The key the decision's verdict is metered under**: this type's
+    /// own where the blend decides it, and the key of the rung that
+    /// decided it where the verdict is geom-brep's and the blend reads it.
     #[must_use]
-    pub fn predicate(self) -> &'static str {
+    pub const fn predicate(self) -> &'static str {
         match self {
-            Self::Size => "fillet3_size",
-            Self::RadiusHeadroom => "fillet3_radius_headroom",
-            Self::FaceClearance => "fillet3_face_clearance",
-            Self::SpineRegularity => "fillet3_spine_regularity",
-            Self::ChainG1 => "fillet3_chain_g1",
-            Self::ChainArm => "fillet3_chain_arm",
-            Self::ConvexitySign => geom_brep::DIHEDRAL_SIGN,
-            Self::MaterialSide => "material_wedge_side",
-            Self::LinkBend => geom_brep::TANGENT_SECOND_ORDER,
-            Self::KnifeEnd => geom_brep::MATERIAL_CUSP_SIDE,
-            Self::KnifeRoom => "fillet3_knife_room",
-            Self::BallRoom => "fillet3_ball_room",
-            Self::RingClearance => "fillet3_ring_clearance",
-            Self::SupportCoaxiality => "fillet3_support_coaxiality",
-            Self::ContactArm => "dihedral_arm",
-            Self::ContactWedge => geom_brep::DIHEDRAL_WEDGE,
-            Self::ContactSpan => "wedge_chart_span",
-            Self::ContactSecondOrder => geom_brep::TANGENT_SECOND_ORDER,
-            Self::CornerIndependence => "fillet3_corner_independence",
-            Self::CapTransverse => "fillet3_cap_transverse",
-            Self::ContactCapRing => "fillet3_contact_cap_ring",
-            Self::ContactCapsOnePlane => "fillet3_contact_caps_one_plane",
-            Self::CutOffFeet => "fillet3_cut_off_feet",
-            Self::TurnFeetGap => "fillet3_turn_feet_gap",
-            Self::TurnOverrunChord => "fillet3_turn_overrun_chord",
-            Self::TurnFeet => "fillet3_turn_feet",
+            Self::ConvexitySign => geom_brep::WedgeRead::Sign.key(),
+            Self::MaterialSide => geom_brep::WedgeRead::MaterialSide.key(),
+            Self::LinkBend | Self::ContactSecondOrder => geom_brep::WedgeRead::SecondOrder.key(),
+            Self::KnifeEnd => geom_brep::WedgeRead::CuspSide.key(),
+            Self::ContactArm => geom_brep::WedgeRead::Arm.key(),
+            Self::ContactWedge => geom_brep::WedgeRead::Wedge.key(),
+            Self::ContactSpan => geom_brep::WedgeChartRead::Span.key(),
             Self::MitreSection => "cylinder_cylinder_section",
-            Self::CarrierFrame => "fillet3_carrier_frame",
+            Self::Size
+            | Self::RadiusHeadroom
+            | Self::FaceClearance
+            | Self::SpineRegularity
+            | Self::ChainG1
+            | Self::ChainArm
+            | Self::KnifeRoom
+            | Self::BallRoom
+            | Self::RingClearance
+            | Self::ContactCapRing
+            | Self::ContactCapsOnePlane
+            | Self::SupportCoaxiality
+            | Self::CornerIndependence
+            | Self::CapTransverse
+            | Self::CutOffFeet
+            | Self::TurnFeetGap
+            | Self::TurnOverrunChord
+            | Self::TurnFeet
+            | Self::CarrierFrame => self.key(),
         }
     }
 
@@ -692,13 +656,13 @@ impl BlendDecision {
     /// pairing's, `cos θ · arm` over the folded arm (a length: an arm too
     /// short to read a side over), or, where the tolerance the pairing
     /// would offer leaves the smooth verdict's wedge in band, the wedge
-    /// `sin θ · arm` it re-quotes under `material_pairing_wedge`
+    /// `sin θ · arm` it re-quotes under `geom_brep::WedgeRead::PairingWedge`
     /// (`geom_brep::Tangency::pairing`). A smaller tolerance
     /// decides that one positive, and reads the edge as a crease.
     fn sized_on(self, arm: &RefusedArm<'_>) -> Option<(&'static str, SizedPass)> {
         match (self, arm) {
             (Self::MaterialSide, RefusedArm::Undecided(source))
-                if source.predicate == Some("material_pairing_wedge") =>
+                if source.predicate == Some(geom_brep::WedgeRead::PairingWedge.key()) =>
             {
                 Some(("wedge opening", SizedPass::Positive))
             }
@@ -746,6 +710,15 @@ impl BlendDecision {
     }
 }
 
+/// `escalation` reported at `site`: its decision is the one that asked.
+fn escalated(site: BlendSite, escalation: Escalation<BlendDecision>) -> BlendError {
+    BlendError::Escalated {
+        site,
+        decision: escalation.decision(),
+        source: escalation.erased(),
+    }
+}
+
 /// The one classification funnel of this module (the crate pattern):
 /// [`geom_core::k_stats::decide`] under `decision`'s own name, with an
 /// escalation reported at `site` as that decision's.
@@ -755,12 +728,7 @@ pub(crate) fn classify<T: Decide>(
     margin: Margin<T>,
     band: Band,
 ) -> Result<Sign, BlendError> {
-    let name = decision.predicate();
-    geom_core::k_stats::decide(name, margin, band).map_err(|source| BlendError::Escalated {
-        site,
-        decision,
-        source,
-    })
+    geom_core::k_stats::decide(decision, margin, band).map_err(|e| escalated(site, e))
 }
 
 /// **A carrier-frame mint's refusal, at `site` holding `at`**
@@ -797,14 +765,7 @@ pub(crate) fn classify_reported<T: Decide>(
     margin: Margin<T>,
     band: Band,
 ) -> Result<geom_core::Decided, BlendError> {
-    let name = decision.predicate();
-    geom_core::k_stats::decide_reported(name, margin, band).map_err(|source| {
-        BlendError::Escalated {
-            site,
-            decision,
-            source,
-        }
-    })
+    geom_core::k_stats::decide_reported(decision, margin, band).map_err(|e| escalated(site, e))
 }
 
 /// **Two readings of one decision that disagree**: `lower` decided
@@ -820,11 +781,10 @@ pub(crate) fn straddle(
     upper: geom_core::Decided,
     band: Band,
 ) -> BlendError {
-    BlendError::Escalated {
+    escalated(
         site,
-        decision,
-        source: geom_core::k_stats::straddle(decision.predicate(), lower, upper, band),
-    }
+        geom_core::k_stats::straddle(decision, lower, upper, band),
+    )
 }
 
 /// [`classify`] gated on a definitely positive margin
@@ -837,17 +797,10 @@ pub(crate) fn classify_positive<T: Decide>(
     margin: Margin<T>,
     band: Band,
 ) -> Result<(), BlendError> {
-    let name = decision.predicate();
-    geom_core::k_stats::decide_positive(name, margin, band).map_err(|source| {
-        BlendError::Escalated {
-            site,
-            decision,
-            source,
-        }
-    })
+    geom_core::k_stats::decide_positive(decision, margin, band).map_err(|e| escalated(site, e))
 }
 
-/// A margin one of the battery's `fillet3_*` predicates classified
+/// A margin one of the battery's [`BlendDecision`]s classified
 /// **definitely**, carried with what the classifier saw, the band it
 /// was judged against, and the sign it decided.
 ///
@@ -947,7 +900,7 @@ pub enum PairMiss {
     Kinds,
     /// The pair's kinds have a row, whose spine needs the two supports
     /// to share one axis of revolution or one ruling, and
-    /// `fillet3_support_coaxiality` decided their departure from it
+    /// `BlendDecision::SupportCoaxiality` decided their departure from it
     /// nonzero.
     NotCoaxial(ClassifiedMargin),
 }
@@ -1073,7 +1026,7 @@ pub enum ContactUnbuilt {
     /// An end does not run into one plane face per side that stops
     /// there, a cap is
     /// decided oblique to the line, or the two caps are decided not one
-    /// plane over their extent (`fillet3_contact_caps_one_plane`). Caps
+    /// plane over their extent (`BlendDecision::ContactCapsOnePlane`). Caps
     /// that pass are one plane whichever stored planes they wear.
     Caps,
     /// A piece the contact touches is a piece of another meet in the
@@ -1085,14 +1038,13 @@ pub enum ContactUnbuilt {
     /// it), where the rim is not split; or a seam of a wall running on
     /// past an end stands between the line and a foot of the band's trim
     /// across it, or within the tolerance of that foot
-    /// (`fillet3_ring_clearance`).
+    /// (`BlendDecision::RingClearance`).
     Foot,
     /// Making a support one face again merges it across an edge another
     /// contact's record holds a touch on, and that record cannot be read
-    /// on the merged face (a touch along a line of a cylinder's face by
-    /// another cylinder's edge is not recorded). Where two contacts each
-    /// hold the other's edge (pieces in a row, every seam on a touch),
-    /// each refuses so, and neither builds first.
+    /// on the merged face: a ball resting on the seam merged away touches
+    /// the merged wall at a point. A line's record is read again there, so
+    /// pieces in a row, every seam on a touch, blend in any order.
     Held,
 }
 
@@ -1122,7 +1074,7 @@ impl ContactUnbuilt {
             Self::Held => {
                 "would merge a support across an edge another contact's record holds, and that \
                  record cannot be read on the merged face; blend that contact first, or, where it \
-                 refuses the same way, draw a piece with its seam off the touch"
+                 refuses too, draw a piece with its seam off the touch"
             }
             Self::Foot => {
                 "has a band foot, or its touch's end, on a vertex of a support's rim (a seam within \
@@ -1161,7 +1113,7 @@ pub enum UnbuiltEnd {
     DependentNormals {
         /// The vertex the band ends at.
         vertex: VertexKey,
-        /// `|det(n₁, n₂, n₃)|·r`, as `fillet3_corner_independence`
+        /// `|det(n₁, n₂, n₃)|·r`, as `BlendDecision::CornerIndependence`
         /// decided it; `None` where the corner ball's chart found its
         /// feet dependent instead, whose frame door reports no reading.
         margin: Option<ClassifiedMargin>,
@@ -1198,7 +1150,7 @@ pub enum UnbuiltEnd {
         /// The edge both feet stand on.
         edge: EdgeKey,
         /// The feet's separation in metres, negative where they cross,
-        /// as `fillet3_cut_off_feet` decided it: along a straight link's
+        /// as `BlendDecision::CutOffFeet` decided it: along a straight link's
         /// trimline, the distance from the first foot to the second; on
         /// a rim two cut-offs share, the parameter span between them
         /// times the rim carrier's speed floor, whose size bounds the
@@ -1343,11 +1295,11 @@ pub const END_FACE_CURVED: &str = "a straight blend would have to stop against a
 /// only a fillet caller ever reads this sentence.
 pub const FILLET3_RADIUS_RECOURSE: &str =
     "reduce the fillet radius, or blend a support with more curvature headroom";
-/// The lever of `fillet3_size`: a radius or setback the run's tolerance
+/// The lever of `BlendDecision::Size`: a radius or setback the run's tolerance
 /// cannot tell from zero builds no band, so the way out is a larger one.
 pub const FILLET3_SIZE_RECOURSE: &str = "supply a larger radius or setback";
 /// The recourse for a contact edge whose second-order separation the
-/// must-carry rule finds in band (`tangent_second_order` at the
+/// must-carry rule finds in band (`geom_brep::WedgeRead::SecondOrder` at the
 /// surgery's description pass). The margin the rule meters is
 /// `|κ_rel|·arm²/2` with `arm = min(curvature arm of either surface,
 /// the edge's extent)`, so the blend radius levers it three ways, and
@@ -1373,7 +1325,7 @@ pub const FILLET3_CONTACT_RECOURSE: &str = "change the radius: larger on a plane
      band; smaller on one curving the band's way (past the margin's peak), or on a slim \
      corner arc, which builds conventionally; or blend a larger feature";
 /// The recourse for a contact edge whose first-order arm the must-carry
-/// rule finds in band (`dihedral_arm`, `BlendDecision::ContactArm`):
+/// rule finds in band (`geom_brep::WedgeRead::Arm`, `BlendDecision::ContactArm`):
 /// the arm is the shorter of the edge's extent and its faces' radii of
 /// curvature, and the band's radius is one of those radii and sets a
 /// corner arc's extent.
@@ -1381,7 +1333,7 @@ pub const FILLET3_CONTACT_ARM_RECOURSE: &str = "enlarge the radius, or blend a l
      every edge where the band touches a face is clearly longer than the tolerance and no face \
      curves tightly beside it";
 /// The recourse for a contact edge whose first-order wedge the
-/// must-carry rule finds in band (`dihedral_wedge`,
+/// must-carry rule finds in band (`geom_brep::WedgeRead::Wedge`,
 /// `BlendDecision::ContactWedge`): the band is built tangent to the
 /// faces it touches, so a wedge it cannot call smooth is the
 /// construction's precision against the faces' own.
@@ -1538,9 +1490,9 @@ pub const FILLET3_MIXED_CORNER_RECOURSE: &str = "blend the edge that rounds the 
      or the two that round alike where the face they share is square to it; where that face is \
      square and all are flat, blend all three, or bevel that edge with one other; it cannot round \
      with one other (a band would stop mid-run)";
-/// The lever of a turn's two readings (`fillet3_turn_feet_gap`,
-/// `fillet3_turn_overrun_chord`, and their straddle
-/// `fillet3_turn_feet`): in band, the two bands' feet on the third
+/// The lever of a turn's two readings (`BlendDecision::TurnFeetGap`,
+/// `BlendDecision::TurnOverrunChord`, and their straddle
+/// `BlendDecision::TurnFeet`): in band, the two bands' feet on the third
 /// edge are neither one point nor clearly apart, so the way out is one
 /// point, clearly apart, or the corner patch, which the third edge
 /// requested alongside builds. A chamfer's foot stands `d / sin φ` down
@@ -1551,12 +1503,12 @@ pub const FILLET3_TURN_RECOURSE: &str = "make the two bands' feet on the vertex'
      (equal face angles beside that edge, or for a chamfer supplementary ones), move them clearly \
      apart (a larger setback, or a more asymmetric corner), or request that edge too, which builds \
      the corner patch";
-/// The lever of `fillet3_cap_transverse`: its in-band arm is the one
+/// The lever of `BlendDecision::CapTransverse`: its in-band arm is the one
 /// refusal, between the two kinds it builds, so the way out is either
 /// kind, plainly.
 pub const FILLET3_CAP_TILT_RECOURSE: &str = "square the end face to the edge, where the band ends \
      in a circle, or tilt it clearly off square, where the band ends in an ellipse";
-/// The lever of `fillet3_carrier_frame`: the band's or patch's axis or
+/// The lever of `BlendDecision::CarrierFrame`: the band's or patch's axis or
 /// seam direction is a difference that nearly cancels, which happens
 /// only where its supports nearly take a configuration the gates before
 /// it refuse (faces nearly opposed or nearly parallel, a rim nearly on
@@ -1564,7 +1516,7 @@ pub const FILLET3_CAP_TILT_RECOURSE: &str = "square the end face to the edge, wh
 pub const FILLET3_CARRIER_FRAME_RECOURSE: &str = "move the faces the blend rounds clearly off \
      meeting edge-on, back to back or along one line, so the band's surface has an axis and a \
      seam it can read";
-/// The lever of `fillet3_corner_independence`, in band and on its
+/// The lever of `BlendDecision::CornerIndependence`, in band and on its
 /// decided arm ([`UnbuiltEnd::DependentNormals`]) alike.
 ///
 /// The corner it is read at is already trivalent and requested as some
@@ -1608,7 +1560,7 @@ pub const FILLET3_SEAM_VERTEX_RECOURSE: &str = "request the rim whole, every arc
 /// "Whole" is load-bearing: where ONE face carries every arc of the rim,
 /// the rim must be that face's whole outer cycle. A ring of that face does
 /// not disqualify it, provided the band's trim contains the ring, which the
-/// surgery meters under `fillet3_ring_clearance`
+/// surgery meters under `BlendDecision::RingClearance`
 /// (`ring_clearance_forms::the_bosss_top_outer_rim_carves_on_a_ringed_host`).
 /// `blend_recourse_followability` follows the clause to a carve.
 pub const FILLET3_ASSEMBLY_RECOURSE: &str = "blend chains of plane\u{2013}plane links, or of such \
@@ -1664,7 +1616,7 @@ pub const FILLET3_INSIDE_RECOURSE: &str = "delete the feature, which the band's 
 ///
 /// The sentence names the KINDS and then the FAMILIES, in the order the
 /// door tests them: kind membership first, then the shared-axis or
-/// shared-ruling hypothesis (`fillet3_support_coaxiality`). Leading with
+/// shared-ruling hypothesis (`BlendDecision::SupportCoaxiality`). Leading with
 /// the symmetry would endorse a coaxial torus–plane rim, which is
 /// refused on kind. The admitted PAIRS stay in the one roster
 /// [`arm_roster`], which the payload carries where the kinds are the
@@ -1691,7 +1643,7 @@ pub const CONTACT_UNBUILT_RECOURSE: &str = "fillet a line contact between two sm
      between them";
 
 /// **The recourse where a line contact's two caps at an end are not one
-/// plane** (`fillet3_contact_caps_one_plane` in band): a cap's plane
+/// plane** (`BlendDecision::ContactCapsOnePlane` in band): a cap's plane
 /// misses the touch, or is tilted off square by an angle its reach from
 /// the touch makes a distance.
 pub const CONTACT_CAPS_ONE_PLANE_RECOURSE: &str = "end both touching pieces flush, in one plane \
@@ -1699,7 +1651,7 @@ pub const CONTACT_CAPS_ONE_PLANE_RECOURSE: &str = "end both touching pieces flus
      fillet the edge between them";
 
 /// **The recourse where a self-touching cap's two faces are not told
-/// apart** (`fillet3_contact_cap_ring` in band): the void the touching
+/// apart** (`BlendDecision::ContactCapRing` in band): the void the touching
 /// pieces enclose at the contact's end is too thin to read which way
 /// its loop turns.
 pub const CONTACT_CAP_RING_RECOURSE: &str = "widen the void the touching pieces enclose at the \
@@ -1737,7 +1689,7 @@ pub enum BlendSizeRefusal {
     /// The number is no size ([`geom_core::Size::given`]): a zero, a
     /// negative, NaN or an unbounded value, told as given.
     Size(geom_core::SizeRefusal),
-    /// A size the band decides zero (`fillet3_size`): its reading, and
+    /// A size the band decides zero (`BlendDecision::Size`): its reading, and
     /// the band it was judged by.
     Band(ClassifiedMargin),
 }
@@ -1783,7 +1735,7 @@ pub enum BlendError {
         face: FaceKey,
         /// `(1 − r·κ)·r`, meters, `κ` the face's hardest bend toward
         /// the ball (the headroom at lever arm `r`), as
-        /// `fillet3_radius_headroom` classified it.
+        /// `BlendDecision::RadiusHeadroom` classified it.
         margin: ClassifiedMargin,
         /// The blend radius, meters — the lever arm. A bare `f64`
         /// deliberately, as [`BlendError::Size`]'s told value
@@ -1809,7 +1761,7 @@ pub enum BlendError {
         /// The face whose survival is uncertified.
         face: FaceKey,
         /// `gap − setback_here − setback_there`, meters, as
-        /// `fillet3_face_clearance` classified it.
+        /// `BlendDecision::FaceClearance` classified it.
         margin: ClassifiedMargin,
         /// The straight-line gap between the two boundary features,
         /// meters — the MEASUREMENT, in the shape its scalar reports
@@ -1845,7 +1797,7 @@ pub enum BlendError {
         /// The convexity of the chain whose band reaches it: which of
         /// the two things the band does to the material there.
         chain: Convexity,
-        /// The clearance in meters, as `fillet3_face_clearance`
+        /// The clearance in meters, as `BlendDecision::FaceClearance`
         /// classified it: the depth of a point of the face's boundary
         /// inside the band's material, or a lower bound on the face's
         /// clearance from a region enclosing it, as `bounded` says.
@@ -1882,14 +1834,14 @@ pub enum BlendError {
         /// contact whose crescent is one.
         meet: Meet,
         /// The reading the refusal was decided on, meters: the room
-        /// `fillet3_knife_room` decided Zero or negative.
+        /// `BlendDecision::KnifeRoom` decided Zero or negative.
         margin: ClassifiedMargin,
         /// Why the knife is not built.
         refusal: KnifeRefusal,
     },
     /// **No ball of this radius rolls along a rim touching both
     /// supports**: their offsets, where the ball's centre would run, do
-    /// not cross (`fillet3_ball_room` decided Zero or negative). Past
+    /// not cross (`BlendDecision::BallRoom` decided Zero or negative). Past
     /// the room no ball rests on both; at its Zero one does, but only
     /// where its path has shrunk to a point (a spine of radius zero).
     /// A ball inside a sphere and on the plane through its centre is
@@ -1899,7 +1851,7 @@ pub enum BlendError {
         /// Where the faces meet whose ball does not exist.
         meet: Meet,
         /// The offsets' room, meters ([`arms::offset_room`],
-        /// [`arms::plane_sphere_room`]), as `fillet3_ball_room`
+        /// [`arms::plane_sphere_room`]), as `BlendDecision::BallRoom`
         /// classified it.
         margin: ClassifiedMargin,
         /// The fillet radius, meters — the REQUEST quantity, a bare
@@ -1909,9 +1861,9 @@ pub enum BlendError {
     /// **Predicate 3**: the spine (the rolling-ball centre locus, an
     /// offset locus) folds on itself at this radius.
     SpineIrregular {
-        /// `(1 − r·κ_spine)·r`, meters, as `fillet3_spine_regularity`
+        /// `(1 − r·κ_spine)·r`, meters, as `BlendDecision::SpineRegularity`
         /// classified it on a circular spine; on a straight spine, `r`
-        /// as `blend_cylinder_radius` classified it.
+        /// as `geom::RadiusMint::BlendCylinder` classified it.
         margin: ClassifiedMargin,
         /// The blend radius, meters — the lever arm, and the REQUEST
         /// quantity, so a bare `f64` for the reason
@@ -1925,7 +1877,7 @@ pub enum BlendError {
     ChainNotG1 {
         /// The junction vertex.
         vertex: VertexKey,
-        /// `sin θ · arm`, meters, as `fillet3_chain_g1` classified it.
+        /// `sin θ · arm`, meters, as `BlendDecision::ChainG1` classified it.
         /// The polarity is inverted here: a definitely POSITIVE margin
         /// is the corner this refuses on, and only a `Zero` one passes.
         margin: ClassifiedMargin,
@@ -1941,7 +1893,7 @@ pub enum BlendError {
     /// [`BlendError::KnifeEdge`].)
     ///
     /// No fixture reaches this arm through a `Body`: a sign flip between
-    /// two links implies the kink predicate 4 (`fillet3_chain_g1`)
+    /// two links implies the kink predicate 4 (`BlendDecision::ChainG1`)
     /// refuses first over the same chain. The arm is kept because that
     /// order is a property of the battery and not of the geometry: a
     /// chain resolved without the G1 screen would reach here.
@@ -1951,9 +1903,9 @@ pub enum BlendError {
         /// Meters; positive = convex. This is the link's OWN
         /// classified margin, the one its convexity was decided from
         /// when the link resolved (`chain::Link::convexity_margin`):
-        /// `((n₊ × n₋)·τ̂)·arm` under `dihedral_sign` at the
+        /// `((n₊ × n₋)·τ̂)·arm` under `geom_brep::WedgeRead::Sign` at the
         /// fold's first station on a crease, and on a knife link the end's
-        /// levered sagitta under `material_cusp_side` (a cusp convex, a slit
+        /// levered sagitta under `geom_brep::WedgeRead::CuspSide` (a cusp convex, a slit
         /// concave) — the reading whose sign is the disagreement,
         /// carried from the decision rather than re-derived at the
         /// refusal.
@@ -1979,7 +1931,7 @@ pub enum BlendError {
         /// The edge that rounds the other way.
         odd: EdgeKey,
         /// The face's lean off square to the odd edge, `|n̂ × τ̂|` at the
-        /// odd link's extent, as `fillet3_cap_transverse` decided it.
+        /// odd link's extent, as `BlendDecision::CapTransverse` decided it.
         margin: ClassifiedMargin,
     },
     /// The link's support pair has no analytic blend arm in the
@@ -2056,7 +2008,7 @@ pub enum BlendError {
     /// **The band's size is not one the run can build**: the request's
     /// radius or setback refused at the one mint, as given
     /// ([`geom_core::Size::given`]), or a size the band decides zero
-    /// (`fillet3_size`, [`BlendDecision::Size`]), at the door before
+    /// (`BlendDecision::Size`, [`BlendDecision::Size`]), at the door before
     /// anything resolves. A zero, a negative (at an enclosure scalar, an
     /// enclosure at or below zero at every point), NaN and a size under
     /// the band's zero are invalid input (D2 addendum row 1); a size
@@ -2067,9 +2019,9 @@ pub enum BlendError {
     ///
     /// It is refused at the door because a size the band cannot tell
     /// from zero LEVERS the margins that quote it into false facts about
-    /// the body: `fillet3_radius_headroom`'s `r − r²/arm` saturates at
+    /// the body: `BlendDecision::RadiusHeadroom`'s `r − r²/arm` saturates at
     /// `r` on a plane, so a sub-band radius reads as one that exceeds a
-    /// plane's curvature headroom, and `fillet3_corner_independence`'s
+    /// plane's curvature headroom, and `BlendDecision::CornerIndependence`'s
     /// `|det(n₁,n₂,n₃)|·d` collapses with `d`, so a cube corner whose
     /// normals are exactly orthonormal reads as dependent. The arms also
     /// build their conics from the size and from sums of it, which no
@@ -2194,7 +2146,7 @@ pub enum BlendError {
         detail: &'static str,
     },
     /// **The surgery's ring carry-through check**
-    /// (`fillet3_ring_clearance`): a ring of a support face sits
+    /// (`BlendDecision::RingClearance`): a ring of a support face sits
     /// within (or in band of) a blend trimline, so splitting the face
     /// along that trimline would consume the ring's feature instead
     /// of carrying it through — or a cycle of an end face that a
@@ -2221,7 +2173,7 @@ pub enum BlendError {
         /// edge — which of the two things the blend does to the part
         /// of the face it lies in, and so which sentence renders.
         chain: Convexity,
-        /// The clearance in meters, as `fillet3_ring_clearance`
+        /// The clearance in meters, as `BlendDecision::RingClearance`
         /// classified it — of the ring from the trimline on a support,
         /// of the edge from the region enclosing the sliver on a cap:
         /// definitely negative, or decided Zero — which is the ring or
@@ -2259,8 +2211,8 @@ pub enum BlendError {
         /// The convexity of the chain whose band holds it: whether the
         /// band removes that material or fills it.
         chain: Convexity,
-        /// How deep inside, as `fillet3_face_clearance` (a face in a
-        /// reach) or `fillet3_ring_clearance` (a ring in a sliver)
+        /// How deep inside, as `BlendDecision::FaceClearance` (a face in a
+        /// reach) or `BlendDecision::RingClearance` (a ring in a sliver)
         /// classified it: definitely negative, its size a lower bound on
         /// the depth of every face and cycle read inside, each from its
         /// own region's boundary.
@@ -2293,7 +2245,7 @@ pub enum BlendError {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum KnifeRefusal {
     /// The supports' offsets do not cross away from the edge at this
-    /// radius (`fillet3_knife_room`), so the ball is not defined there.
+    /// radius (`BlendDecision::KnifeRoom`), so the ball is not defined there.
     NoRoom {
         /// The fillet radius, meters — the REQUEST quantity, a bare
         /// `f64` for the reason [`BlendError::RadiusHeadroom`]'s is.
@@ -3315,13 +3267,17 @@ mod recourse_tests {
     /// [`BlendDecision`], from the closed set itself.
     fn seeds() -> Vec<BlendError> {
         let band = Band::new(1e-9, 1e-6).expect("a band");
-        let decided = |predicate, m: f64, sign| ClassifiedMargin {
-            predicate,
+        let decided = |decision: BlendDecision, m: f64, sign| ClassifiedMargin {
+            predicate: decision.predicate(),
             reading: MarginDiag::value(m),
             band,
             sign,
         };
-        let coaxiality = decided("fillet3_support_coaxiality", 1e-3, Sign::Positive);
+        let coaxiality = decided(
+            crate::blend::BlendDecision::SupportCoaxiality,
+            1e-3,
+            Sign::Positive,
+        );
         let mut seeds = vec![
             BlendError::Band(BandError::Empty {
                 zero: 1.0,
@@ -3332,12 +3288,20 @@ mod recourse_tests {
             },
             BlendError::RadiusHeadroom {
                 face: FaceKey::default(),
-                margin: decided("fillet3_radius_headroom", -1e-3, Sign::Negative),
+                margin: decided(
+                    crate::blend::BlendDecision::RadiusHeadroom,
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 radius: 0.5,
             },
             BlendError::FaceClearanceUncertified {
                 face: FaceKey::default(),
-                margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
+                margin: decided(
+                    crate::blend::BlendDecision::FaceClearance,
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 gap: MarginDiag::value(0.2),
                 fit: Some(Box::new(super::ClearanceFit {
                     size: None,
@@ -3351,7 +3315,11 @@ mod recourse_tests {
             },
             BlendError::FaceClearanceUncertified {
                 face: FaceKey::default(),
-                margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
+                margin: decided(
+                    crate::blend::BlendDecision::FaceClearance,
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 gap: MarginDiag::value(0.2),
                 fit: Some(Box::new(super::ClearanceFit {
                     size: None,
@@ -3366,13 +3334,21 @@ mod recourse_tests {
             BlendError::FaceClearance {
                 at: EntityId::Face(FaceKey::default()),
                 chain: Convexity::Convex,
-                margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
+                margin: decided(
+                    crate::blend::BlendDecision::FaceClearance,
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 bounded: false,
             },
             BlendError::FaceClearance {
                 at: EntityId::Face(FaceKey::default()),
                 chain: Convexity::Concave,
-                margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
+                margin: decided(
+                    crate::blend::BlendDecision::FaceClearance,
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 bounded: true,
             },
             BlendError::WedgeUnsettled {
@@ -3403,32 +3379,44 @@ mod recourse_tests {
             },
             BlendError::KnifeEdge {
                 meet: crate::blend::Meet::Edge(EdgeKey::default()),
-                margin: decided("fillet3_knife_room", -1e-3, Sign::Negative),
+                margin: decided(
+                    crate::blend::BlendDecision::KnifeRoom,
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 refusal: KnifeRefusal::NoRoom { radius: 1.2 },
             },
             BlendError::BallDoesNotFit {
                 meet: crate::blend::Meet::Edge(EdgeKey::default()),
-                margin: decided("fillet3_ball_room", -0.2, Sign::Negative),
+                margin: decided(crate::blend::BlendDecision::BallRoom, -0.2, Sign::Negative),
                 radius: 0.6,
             },
             BlendError::SpineIrregular {
-                margin: decided("fillet3_spine_regularity", -1e-3, Sign::Negative),
+                margin: decided(
+                    crate::blend::BlendDecision::SpineRegularity,
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 radius: 0.5,
             },
             BlendError::ChainNotG1 {
                 vertex: VertexKey::default(),
-                margin: decided("fillet3_chain_g1", 1e-3, Sign::Positive),
+                margin: decided(crate::blend::BlendDecision::ChainG1, 1e-3, Sign::Positive),
                 arm: MarginDiag::value(0.5),
             },
             BlendError::ConvexitySignFlip {
                 edge: EdgeKey::default(),
-                margin: decided(geom_brep::DIHEDRAL_SIGN, -1e-3, Sign::Negative),
+                margin: decided(BlendDecision::ConvexitySign, -1e-3, Sign::Negative),
                 chain: Convexity::Convex,
             },
             BlendError::ObliqueMixedCorner {
                 vertex: VertexKey::default(),
                 odd: EdgeKey::default(),
-                margin: decided("fillet3_cap_transverse", 1e-3, Sign::Positive),
+                margin: decided(
+                    crate::blend::BlendDecision::CapTransverse,
+                    1e-3,
+                    Sign::Positive,
+                ),
             },
             BlendError::SpineUnsupported {
                 meet: crate::blend::Meet::Edge(EdgeKey::default()),
@@ -3473,11 +3461,7 @@ mod recourse_tests {
                 ),
             },
             BlendError::Size {
-                refusal: BlendSizeRefusal::Band(decided(
-                    BlendDecision::Size.predicate(),
-                    1e-12,
-                    Sign::Zero,
-                )),
+                refusal: BlendSizeRefusal::Band(decided(BlendDecision::Size, 1e-12, Sign::Zero)),
             },
             BlendError::ComputedSize {
                 at: EntityId::Edge(EdgeKey::default()),
@@ -3526,19 +3510,31 @@ mod recourse_tests {
             BlendError::RingClearance {
                 face: FaceKey::default(),
                 chain: Convexity::Convex,
-                margin: decided("fillet3_ring_clearance", -1e-3, Sign::Negative),
+                margin: decided(
+                    crate::blend::BlendDecision::RingClearance,
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 bounded: false,
             },
             BlendError::RingClearance {
                 face: FaceKey::default(),
                 chain: Convexity::Concave,
-                margin: decided("fillet3_ring_clearance", -1e-3, Sign::Negative),
+                margin: decided(
+                    crate::blend::BlendDecision::RingClearance,
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 bounded: false,
             },
             BlendError::WhollyInside {
                 at: EntityId::Face(FaceKey::default()),
                 chain: Convexity::Convex,
-                margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
+                margin: decided(
+                    crate::blend::BlendDecision::FaceClearance,
+                    -1e-3,
+                    Sign::Negative,
+                ),
             },
             BlendError::Op {
                 site: "strut mev",
@@ -3553,16 +3549,20 @@ mod recourse_tests {
                 },
             },
         ];
-        seeds.extend(BlendDecision::ALL.map(|decision| BlendError::Escalated {
-            site: BlendSite::Chain,
-            decision,
-            source: Indeterminate {
-                margin: MarginDiag::value(0.0),
-                band,
-                predicate: Some(decision.predicate()),
-                terminal_sliver: false,
-            },
-        }));
+        seeds.extend(
+            BlendDecision::ALL
+                .iter()
+                .map(|&decision| BlendError::Escalated {
+                    site: BlendSite::Chain,
+                    decision,
+                    source: Indeterminate {
+                        margin: MarginDiag::value(0.0),
+                        band,
+                        predicate: Some(decision.predicate()),
+                        terminal_sliver: false,
+                    },
+                }),
+        );
         let (vertex, edge) = (VertexKey::default(), EdgeKey::default());
         seeds.extend(
             [
@@ -3573,13 +3573,21 @@ mod recourse_tests {
                 },
                 UnbuiltEnd::DependentNormals {
                     vertex,
-                    margin: Some(decided("fillet3_corner_independence", 1e-12, Sign::Zero)),
+                    margin: Some(decided(
+                        crate::blend::BlendDecision::CornerIndependence,
+                        1e-12,
+                        Sign::Zero,
+                    )),
                 },
                 // Above the floor at this band's K, so the tolerance is
                 // offered rather than named out of reach.
                 UnbuiltEnd::DependentNormals {
                     vertex,
-                    margin: Some(decided("fillet3_corner_independence", 5e-10, Sign::Zero)),
+                    margin: Some(decided(
+                        crate::blend::BlendDecision::CornerIndependence,
+                        5e-10,
+                        Sign::Zero,
+                    )),
                 },
                 UnbuiltEnd::Seam { vertex },
                 UnbuiltEnd::Indeterminate { vertex },
@@ -3587,11 +3595,15 @@ mod recourse_tests {
                 UnbuiltEnd::FootInsideAFace { vertex },
                 UnbuiltEnd::FeetCross {
                     edge,
-                    margin: decided("fillet3_cut_off_feet", -1e-3, Sign::Negative),
+                    margin: decided(
+                        crate::blend::BlendDecision::CutOffFeet,
+                        -1e-3,
+                        Sign::Negative,
+                    ),
                 },
                 UnbuiltEnd::FeetCross {
                     edge,
-                    margin: decided("fillet3_cut_off_feet", 1e-12, Sign::Zero),
+                    margin: decided(crate::blend::BlendDecision::CutOffFeet, 1e-12, Sign::Zero),
                 },
                 UnbuiltEnd::RunOut {
                     vertex,
@@ -3773,7 +3785,7 @@ mod recourse_tests {
                 face: FaceKey::default(),
                 chain,
                 margin: ClassifiedMargin {
-                    predicate: "fillet3_ring_clearance",
+                    predicate: crate::blend::BlendDecision::RingClearance.key(),
                     reading: MarginDiag::value(-1e-3),
                     band: Band::new(1e-9, 1e-6).expect("a band"),
                     sign: Sign::Negative,
@@ -3796,7 +3808,7 @@ mod recourse_tests {
                 face: FaceKey::default(),
                 chain: Convexity::Convex,
                 margin: ClassifiedMargin {
-                    predicate: "fillet3_ring_clearance",
+                    predicate: crate::blend::BlendDecision::RingClearance.key(),
                     reading: MarginDiag::value(-1e-3),
                     band: Band::new(1e-9, 1e-6).expect("a band"),
                     sign: Sign::Negative,
@@ -3881,7 +3893,7 @@ mod recourse_tests {
     /// **A carrier frame's refusal is its decision's**, fed the
     /// degenerate input at the two mint doors every private band seam
     /// routes through (`arms::frame_about`, `arms::frame_along`): a
-    /// residual in band escalates `fillet3_carrier_frame`; a zero axis
+    /// residual in band escalates `BlendDecision::CarrierFrame`; a zero axis
     /// or a non-finite reference is the surgery's own invariant. A
     /// corner chart's, at the same doors, is the corner independence's.
     #[test]
@@ -3900,7 +3912,10 @@ mod recourse_tests {
                 decision: BlendDecision::CarrierFrame,
                 source,
                 ..
-            } => assert_eq!(source.predicate, Some("fillet3_carrier_frame")),
+            } => assert_eq!(
+                source.predicate,
+                Some(crate::blend::BlendDecision::CarrierFrame.key())
+            ),
             other => panic!("an in-band seam escalates the carrier frame: {other:?}"),
         }
         let clear = super::arms::frame_about(o, aim, Vec3::new(1.0, 0.0, 1.0), band)

@@ -965,7 +965,7 @@ mod review_probes {
         // through; the authored twist is +160, and that is what the
         // stored geometry has to say.
         let turn = signed_angle(flat_tip.v, tip.v, tip.n);
-        let want = deg(160.0);
+        let want: f64 = deg(160.0);
         assert!(
             (turn - want).abs() < 1e-9,
             "blade roll {turn} rad, wanted {want} (the authored twist, SIGN included)"
@@ -1139,10 +1139,10 @@ mod review_probes {
         for (i, (_, a)) in segs.iter().enumerate() {
             let c = a.dot(bud_axis);
             assert!(
-                (c - deg(5.0).cos()).abs() < 1e-12,
+                (c - deg::<f64>(5.0).cos()).abs() < 1e-12,
                 "bud segment {i}: axis leans {} rad, wanted {}",
                 c.acos(),
-                deg(5.0)
+                deg::<f64>(5.0)
             );
         }
         // A third of a turn apart, measured across the bud axis.
@@ -1150,7 +1150,7 @@ mod review_probes {
         for (i, j) in [(0, 1), (1, 2), (2, 0)] {
             let c = across(segs[i].1).dot(across(segs[j].1));
             assert!(
-                (c - deg(120.0).cos()).abs() < 1e-12,
+                (c - deg::<f64>(120.0).cos()).abs() < 1e-12,
                 "bud segments {i},{j}: {} rad apart round the axis",
                 c.acos()
             );
@@ -1211,7 +1211,7 @@ mod review_probes {
             // is what makes their bisector the segment's own place.
             let sp = halves[0].dot(halves[1]).acos();
             assert!(
-                (sp - deg(156.0)).abs() < 1e-9,
+                (sp - deg::<f64>(156.0)).abs() < 1e-9,
                 "bud segment {i}: wedge spans {sp} rad"
             );
             let place = (halves[0] + halves[1]).normalize();
@@ -1250,7 +1250,7 @@ mod review_probes {
             // nowhere near it — the achiral star reads -156, the
             // mirror-image pinwheel -66 — so this is the handedness,
             // pinned.
-            let want = deg(360.0) - deg(90.0) - deg(156.0);
+            let want = deg::<f64>(360.0) - deg::<f64>(90.0) - deg::<f64>(156.0);
             assert!(
                 (lean - want).abs() < deg(0.05),
                 "bud segment {i}: leans {} deg off its own place, wanted {} \
@@ -1499,7 +1499,7 @@ mod review_probes {
         // Measured while re-deriving this probe, and worth knowing
         // before anyone reads the four-station row as the whole story:
         // at four, five, six and eight stations the blade meets a
-        // DIFFERENT wall first — `nurbs_span_meter` escalating inside
+        // DIFFERENT wall first — `geom_brep::CertifyRead::NurbsSpanMeter` escalating inside
         // the Euler assembly (#222's meter) — from 3.0 rad upward, so
         // the build side of the per-slab wall is not reachable at the
         // same station count as its refusal side in this scene. Both
@@ -1812,7 +1812,8 @@ mod verbs_gate_r1_probes {
         // The weld disc, sampled: its own plane's two in-plane
         // directions are ±y and the perpendicular to the end tangent.
         let e2 = {
-            let n = pncad::geom_core::Vec3::new(deg(22.0).sin(), 0.0, -deg(22.0).cos());
+            let n =
+                pncad::geom_core::Vec3::new(deg::<f64>(22.0).sin(), 0.0, -deg::<f64>(22.0).cos());
             n.normalize()
         };
         let e1 = pncad::geom_core::Vec3::new(0.0, 1.0, 0.0);

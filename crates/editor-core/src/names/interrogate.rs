@@ -203,7 +203,10 @@ impl InterrogateError {
     /// each node as `doc` holds it now ([`crate::Doc::spoken`]). The door
     /// reads an evaluation alone, so the refusal holds ids, never a label.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::doc::Doc<P>,
+    ) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }
@@ -332,6 +335,50 @@ pub fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     kind: crate::VarKind,
     tol: geom_core::Tol,
 ) -> Result<Result<Option<crate::pose::PoseValue<T>>, crate::NodeErrorKind>, InterrogateError> {
+    let (body, ent) = entity_in(ev, at, name)?;
+    Ok(crate::eval::entity_pose(body, ent.key, kind, tol))
+}
+
+/// **What does `measure` read between the two entities I selected?** —
+/// the number a [`crate::Node::Measure`] over them evaluates to, by the
+/// evaluator's own read at the same tolerance, in the order given.
+///
+/// What an authoring surface asks before a measure is written: whether
+/// the pair has a reading at all, and what it is.
+///
+/// The two are entities of one space, as the edit door holds a
+/// measure's references to be
+/// ([`Doc::space_of`](crate::Doc::space_of)): an evaluation does not say
+/// which space a body is in, so the caller asks the document.
+///
+/// # Errors
+///
+/// The outer refusal is a name's, as [`entity_pose`]'s, the first's
+/// before the second's. The inner one is the measure's, unaltered: what
+/// its node would fail with, two planes that are not parallel
+/// ([`crate::NodeErrorKind::MeasureNotParallel`]) among them.
+#[allow(clippy::type_complexity)]
+pub fn entity_measure<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    ev: &Evaluation<T>,
+    measure: crate::PairMeasure,
+    [(a, a_name), (b, b_name)]: [(crate::At, &StableName); 2],
+    tol: geom_core::Tol,
+) -> Result<Result<T, crate::NodeErrorKind>, InterrogateError> {
+    let cells = [entity_in(ev, a, a_name)?, entity_in(ev, b, b_name)?];
+    Ok(crate::eval::measure_between(measure, cells, tol))
+}
+
+/// The face, edge or vertex `name` names in the table `at` names, and
+/// the body it is in.
+///
+/// # Errors
+///
+/// As [`face_frame`]'s, for a name of any kind but a whole body's.
+fn entity_in<'e, T: topo::AtRestPolicy + Decide>(
+    ev: &'e Evaluation<T>,
+    at: impl Into<crate::At>,
+    name: &StableName,
+) -> Result<(&'e crate::eval::Framed<T>, crate::names::EntityRef), InterrogateError> {
     let (var, table) = table_at(ev, at)?;
     let keyed = match name.kind {
         EntityKind::Face => key_in::<topo::FaceKey>(table, name).map(|(i, k)| (i, k.entity())),
@@ -339,9 +386,9 @@ pub fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         EntityKind::Vertex => key_in::<topo::VertexKey>(table, name).map(|(i, k)| (i, k.entity())),
         EntityKind::Body => return Err(InterrogateError::WholeBody),
     };
-    let (index, key) = keyed.map_err(|refusal| refusal.at(name.kind))?;
-    let body = ev.read_body(var, index)??;
-    Ok(crate::eval::entity_pose(body, key, kind, tol))
+    let (body, key) = keyed.map_err(|refusal| refusal.at(name.kind))?;
+    let framed = ev.read_body(var, body)??;
+    Ok((framed, crate::names::EntityRef { body, key }))
 }
 
 /// **What kind of carrier is the edge I selected?** — the named
@@ -645,7 +692,7 @@ pub(crate) fn member_value<'e, T: topo::AtRestPolicy + Decide>(
     member: &[u32],
 ) -> Option<(crate::VarId, u32, &'e crate::eval::NodeValue<T>)> {
     let (var, _) = table_at(ev, at).ok()?;
-    let members = &ev.result(ev.read_port(var)?.0)?.family()?.members;
+    let members = &ev.stand(ev.read_port(var)?.0).ok()?.family()?.members;
     let place = members.position(member)?;
     Some((var, u32::try_from(place).ok()?, &members.members[place].1))
 }
@@ -667,7 +714,8 @@ pub fn member_entity<T: topo::AtRestPolicy + Decide>(
     };
     let (node, port) = ev.read_port(var)?;
     let (values, own) = ev
-        .result(node)?
+        .stand(node)
+        .ok()?
         .family()?
         .members
         .members
@@ -874,9 +922,9 @@ pub(crate) fn node_output_body<T: topo::AtRestPolicy + Decide>(
 ) -> Result<Result<&crate::eval::Framed<T>, InterrogateError>, NodeStanding> {
     match ev.usable(at) {
         Ok(value) => Ok(output_body(&value.payload, index)),
-        Err(NodeStanding::Members { node }) => match ev.result(node) {
-            Some(crate::eval::NodeResult::Members(family)) => Ok(family_output_body(family, index)),
-            _ => unreachable!("a `Members` standing is a `Members` result"),
+        Err(NodeStanding::Members { node }) => match ev.stand(node) {
+            Ok(crate::eval::Stand::Family(family)) => Ok(family_output_body(family, index)),
+            _ => unreachable!("a `Members` standing stands as a family"),
         },
         Err(standing) => Err(standing),
     }
