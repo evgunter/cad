@@ -1,0 +1,216 @@
+diff --git a/crates/geom/tests/a_spline_runs_back_on_every_knot_vector.rs b/crates/geom/tests/a_spline_runs_back_on_every_knot_vector.rs
+new file mode 100644
+index 000000000..a4fbe4639
+--- /dev/null
++++ b/crates/geom/tests/a_spline_runs_back_on_every_knot_vector.rs
+@@ -0,0 +1,197 @@
++//! **`NurbsCurve3::reversed` over the knot vectors its own row leaves
++//! out.** That row (`curves::tests::a_spline_carrier_runs_the_same_locus_back`)
++//! reads one rational quadratic with one simple interior knot, at `f64`.
++//! Here: degrees one to four, interior knots at every multiplicity the
++//! door admits, a domain that starts, ends or passes a knot at a zero of
++//! either sign, random positive weights, at `f64` and at the interval
++//! scalar. For each: the knots are the source's negated and read back
++//! bit for bit (a zero as `+0.0`), the net and the weights are the
++//! source's read back bit for bit, the result is what the validating
++//! door builds from those parts, it reads at `−t` what the source reads
++//! at `t`, and run back twice it is the source by value.
++#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++
++use core::num::NonZeroUsize;
++
++use geom::NurbsCurve3;
++use geom_core::spline::{Knots, SpanLocate};
++use geom_core::{Bounds, Interval, Point3};
++
++/// A small deterministic generator: the rows are a fixed family.
++struct Lcg(u64);
++
++impl Lcg {
++    fn next(&mut self) -> f64 {
++        self.0 = self
++            .0
++            .wrapping_mul(6_364_136_223_846_793_005)
++            .wrapping_add(1_442_695_040_888_963_407);
++        #[allow(clippy::cast_precision_loss)]
++        let unit = (self.0 >> 11) as f64 / (1u64 << 53) as f64;
++        unit
++    }
++}
++
++/// The breakpoints and multiplicities of a clamped vector of `degree`:
++/// `interior` breakpoints stepped unevenly from `lo`.
++fn runs(rng: &mut Lcg, degree: usize, lo: f64, interior: usize) -> Vec<(f64, usize)> {
++    let mut at = lo;
++    let mut out = vec![(lo, degree + 1)];
++    for _ in 0..interior {
++        at += 0.05 + rng.next() * 1.7;
++        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
++        let m = 1 + (rng.next() * degree as f64) as usize;
++        out.push((at, m.min(degree)));
++    }
++    at += 0.05 + rng.next() * 1.7;
++    out.push((at, degree + 1));
++    out
++}
++
++fn curve<T: SpanLocate>(
++    runs: &[(f64, usize)],
++    degree: usize,
++    control: &[[f64; 3]],
++    weights: &[f64],
++) -> NurbsCurve3<T> {
++    let knots = Knots::new(
++        runs.iter()
++            .map(|&(k, m)| (T::from_f64(k), NonZeroUsize::new(m).unwrap()))
++            .collect(),
++        degree,
++    )
++    .unwrap();
++    NurbsCurve3::new(
++        knots,
++        control
++            .iter()
++            .map(|p| Point3::new(T::from_f64(p[0]), T::from_f64(p[1]), T::from_f64(p[2])))
++            .collect(),
++        weights.iter().map(|&w| T::from_f64(w)).collect(),
++    )
++    .unwrap()
++}
++
++fn bits<T: Bounds>(x: T) -> (u64, u64) {
++    (x.lo().to_bits(), x.hi().to_bits())
++}
++
++fn check<T: Bounds>(what: &str, c: &NurbsCurve3<T>, slack: f64) {
++    // The memos are read before the reversal: none may travel with it.
++    let _ = c.speed_lower_bound();
++    let back = c.reversed();
++    let (lo, hi) = c.domain();
++    assert_eq!(back.domain(), (0.0 - hi, 0.0 - lo), "{what}: the domain");
++    let (k, kb) = (c.knot_values().values(), back.knot_values().values());
++    assert_eq!(k.len(), kb.len(), "{what}");
++    for (i, (&a, &b)) in k.iter().rev().zip(kb).enumerate() {
++        assert_eq!(bits(T::zero() - a), bits(b), "{what}: knot {i}");
++        assert!(
++            b.lo().to_bits() != (-0.0_f64).to_bits(),
++            "{what}: knot {i} is a negative zero"
++        );
++    }
++    for (i, (a, b)) in c.control().iter().rev().zip(back.control()).enumerate() {
++        assert_eq!(
++            [bits(a.x), bits(a.y), bits(a.z)],
++            [bits(b.x), bits(b.y), bits(b.z)],
++            "{what}: control {i}"
++        );
++    }
++    for (i, (&a, &b)) in c.weights().iter().rev().zip(back.weights()).enumerate() {
++        assert_eq!(bits(a), bits(b), "{what}: weight {i}");
++    }
++    // The validating door on the same parts builds the same curve, and
++    // bounds its speed alike: the structural door skipped no state.
++    let checked = NurbsCurve3::new(
++        back.knot_values().clone(),
++        back.control().to_vec(),
++        back.weights().to_vec(),
++    )
++    .unwrap_or_else(|e| panic!("{what}: the reversed parts are no curve: {e}"));
++    assert!(
++        checked.same_values(&back, |a, b| bits(a) == bits(b)),
++        "{what}: the validating door builds another curve"
++    );
++    assert_eq!(
++        bits(checked.speed_lower_bound().get()),
++        bits(back.speed_lower_bound().get()),
++        "{what}: the speed bound"
++    );
++    for s in [0.0, 1e-9, 0.13, 0.5, 0.77, 1.0 - 1e-9, 1.0] {
++        let t = lo + (hi - lo) * s;
++        let (p, d) = (c.eval(T::from_f64(t)), c.deriv(T::from_f64(t)));
++        let (q, e) = (
++            back.eval(T::from_f64(0.0 - t)),
++            back.deriv(T::from_f64(0.0 - t)),
++        );
++        let gap = (q - p).norm().hi().abs();
++        assert!(gap <= slack, "{what}: {gap:e} apart at {t}");
++        let turn = (e + d).norm().hi().abs();
++        assert!(
++            turn <= slack * 1e3,
++            "{what}: tangents {turn:e} apart at {t}"
++        );
++    }
++    let twice = back.reversed();
++    assert!(
++        twice.same_values(c, |a, b| a.lo() == b.lo() && a.hi() == b.hi()),
++        "{what}: twice is not the source"
++    );
++    assert!(
++        twice
++            .control()
++            .iter()
++            .zip(c.control())
++            .all(|(a, b)| [bits(a.x), bits(a.y), bits(a.z)] == [bits(b.x), bits(b.y), bits(b.z)]),
++        "{what}: twice moved a control bit"
++    );
++}
++
++#[test]
++fn a_spline_runs_back_on_every_knot_vector_at_both_scalars() {
++    let mut rng = Lcg(0x5EED_10227);
++    let mut rows = 0;
++    for degree in 1..=4 {
++        for interior in 0..=5 {
++            for lo in [0.0, -0.0, -3.7, 2.5, -1.0] {
++                let mut r = runs(&mut rng, degree, lo, interior);
++                // A vector ending at a zero, and one with a zero inside.
++                if lo == -1.0 {
++                    let last = r.len() - 1;
++                    let shift = if interior % 2 == 0 {
++                        r[last].0
++                    } else {
++                        r[last / 2].0
++                    };
++                    for run in &mut r {
++                        run.0 -= shift;
++                    }
++                    if r.windows(2).any(|w| w[0].0 >= w[1].0) {
++                        continue;
++                    }
++                }
++                let n = r.iter().map(|x| x.1).sum::<usize>() - degree - 1;
++                let control: Vec<[f64; 3]> = (0..n)
++                    .map(|_| [0, 1, 2].map(|_| rng.next() * 20.0 - 10.0))
++                    .collect();
++                for rational in [false, true] {
++                    let weights: Vec<f64> = (0..n)
++                        .map(|_| {
++                            if rational {
++                                0.2 + rng.next() * 4.8
++                            } else {
++                                1.0
++                            }
++                        })
++                        .collect();
++                    let what = format!("degree {degree}, runs {r:?}, rational {rational}");
++                    check::<f64>(&what, &curve(&r, degree, &control, &weights), 1e-10);
++                    check::<Interval>(&what, &curve(&r, degree, &control, &weights), 1e-6);
++                    rows += 1;
++                }
++            }
++        }
++    }
++    assert!(rows > 200, "the family is read: {rows} rows");
++}
+diff --git a/crates/geom/tests/all.rs b/crates/geom/tests/all.rs
+index 6ddce4ae8..5d63dafc8 100644
+--- a/crates/geom/tests/all.rs
++++ b/crates/geom/tests/all.rs
+@@ -232,6 +232,8 @@ mod surfaces_value_views;
+ test_utils::every_suite_file_is_aggregated!();
+ #[path = "a_scaled_knot_vector_keeps_its_curve.rs"]
+ mod a_scaled_knot_vector_keeps_its_curve;
++#[path = "a_spline_runs_back_on_every_knot_vector.rs"]
++mod a_spline_runs_back_on_every_knot_vector;
+ #[path = "curves/n3r2_c24_meter.rs"]
+ mod curves_n3r2_c24_meter;
+ #[path = "curves/n3r2_probes.rs"]

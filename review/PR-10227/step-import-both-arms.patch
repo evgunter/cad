@@ -1,0 +1,211 @@
+diff --git a/crates/step-import/tests/a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs b/crates/step-import/tests/a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs
+index 5c6cbd25a..0819913ae 100644
+--- a/crates/step-import/tests/a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs
++++ b/crates/step-import/tests/a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs
+@@ -5,8 +5,14 @@
+ //! cylinder section, which import marches in a sense of its own. Where
+ //! the printed arc runs against the march, the edge takes the built
+ //! spline run back (`geom::NurbsCurve3::reversed`), on a negative
+-//! domain. Which statement that is follows from the march, so the file
+-//! states the arc each way in turn.
++//! domain.
++//!
++//! Which way the march runs beside the printed arc does not follow from
++//! the way the file prints it: the pair is read in the order of the
++//! edge's two uses, which turns with the printed arc. It follows from
++//! the side of the drum the wedge stands on. So the wedge is stated
++//! outside the drum, where both statements of the arc take the spline
++//! run back, and inside it, where both keep the march's own sense.
+ #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+ 
+ use geom::Curve3;
+@@ -24,8 +30,9 @@ const TO: f64 = 1.0;
+ /// declared 1e-5 mm of the section.
+ const SPANS: usize = 8;
+ 
+-/// A STEP data section under construction, one entity a line.
+-struct Text(Vec<String>);
++/// A STEP data section under construction, one entity a line, and
++/// whether each face's loop is written turned round.
++struct Text(Vec<String>, bool);
+ 
+ impl Text {
+     fn add(&mut self, body: String) -> usize {
+@@ -65,6 +72,11 @@ impl Text {
+ 
+     fn face(&mut self, edges: &[(usize, bool)], surface: usize, along: bool) -> usize {
+         let flag = |b: bool| if b { ".T." } else { ".F." };
++        let mut edges = edges.to_vec();
++        if self.1 {
++            edges.reverse();
++            edges.iter_mut().for_each(|use_of| use_of.1 = !use_of.1);
++        }
+         let uses: Vec<String> = edges
+             .iter()
+             .map(|&(e, f)| {
+@@ -123,21 +135,25 @@ fn section_spline(t: &mut Text, from: f64, to: f64) -> usize {
+ 
+ /// The wedge on its drum, bounded by the planes `x = x(TO)` and
+ /// `y = y(FROM)`, its section arc stated against the peg's azimuth where
+-/// `against`.
+-fn wedge(against: bool) -> String {
+-    let mut t = Text(Vec::new());
++/// `against`. Where `inside`, the wedge is the peg's part under the
++/// drum's wall instead, down to the plane of the drum's axis: the same
++/// faces seen from their other side, so every loop is turned round, the
++/// struts run down, and the cap and the drum face outward the other way.
++fn wedge(against: bool, inside: bool) -> String {
++    let mut t = Text(Vec::new(), inside);
++    let far = if inside { 0.0 } else { TOP };
+     let (x, z) = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+     let (mx, my) = ([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]);
+     let (from, to) = (section(FROM).0, section(TO).0);
+     let corner = [to[0], from[1], from[2]];
+     let feet = [from, to, corner];
+-    let tops = feet.map(|[px, py, _]| [px, py, TOP]);
++    let tops = feet.map(|[px, py, _]| [px, py, far]);
+ 
+     let wall_frame = t.frame([0.0; 3], z, x);
+     let wall = t.add(format!("CYLINDRICAL_SURFACE('',#{wall_frame},{PEG:?})"));
+     let drum_frame = t.frame([0.0; 3], x, z);
+     let drum = t.add(format!("CYLINDRICAL_SURFACE('',#{drum_frame},{DRUM:?})"));
+-    let cap_frame = t.frame([0.0, 0.0, TOP], z, x);
++    let cap_frame = t.frame([0.0, 0.0, far], z, x);
+     let cap = t.add(format!("PLANE('',#{cap_frame})"));
+     let x_side = t.frame(corner, mx, z);
+     let x_side = t.add(format!("PLANE('',#{x_side})"));
+@@ -146,7 +162,8 @@ fn wedge(against: bool) -> String {
+ 
+     let low = feet.map(|p| t.vertex(p));
+     let high = tops.map(|p| t.vertex(p));
+-    let struts = [0, 1, 2].map(|i| t.segment((low[i], feet[i]), high[i], z));
++    let away = if inside { [0.0, 0.0, -1.0] } else { z };
++    let struts = [0, 1, 2].map(|i| t.segment((low[i], feet[i]), high[i], away));
+     let arc = if against {
+         let spline = section_spline(&mut t, TO, FROM);
+         t.edge(low[1], low[0], spline)
+@@ -195,11 +212,11 @@ fn wedge(against: bool) -> String {
+             y_side,
+             true,
+         ),
+-        t.face(&[(rim, true), (x_top, true), (y_top, true)], cap, true),
++        t.face(&[(rim, true), (x_top, true), (y_top, true)], cap, !inside),
+         t.face(
+             &[(arc, against), (ruling, false), (hoop, false)],
+             drum,
+-            false,
++            inside,
+         ),
+     ];
+ 
+@@ -244,13 +261,14 @@ fn wedge(against: bool) -> String {
+ }
+ 
+ /// The wedge's volume, `∫ (√(PEG² − y²) − x(TO))·(TOP − √(DRUM² − y²)) dy`
+-/// from `y(FROM)` to `y(TO)`, by Simpson's rule in the azimuth.
+-fn volume_mm3() -> f64 {
++/// from `y(FROM)` to `y(TO)`, by Simpson's rule in the azimuth; inside
++/// the drum its height is `√(DRUM² − y²)`.
++fn volume_mm3(inside: bool) -> f64 {
+     let n = 400;
+     let h = (TO - FROM) / f64::from(n);
+     let f = |k: i32| {
+         let [x, _, z] = section(FROM + h * f64::from(k)).0;
+-        (x - PEG * TO.cos()) * (TOP - z) * x
++        (x - PEG * TO.cos()) * if inside { z } else { TOP - z } * x
+     };
+     let inner: f64 = (1..n)
+         .map(|k| if k % 2 == 1 { 4.0 } else { 2.0 } * f(k))
+@@ -258,17 +276,23 @@ fn volume_mm3() -> f64 {
+     (f(0) + inner + f(n)) * h / 3.0
+ }
+ 
+-/// **Both statements of the wedge import to one body**: the file's
+-/// census, the wedge's volume and the arc's own sense, on a spline run
+-/// back.
++/// **Each statement of each wedge imports**: the file's census, the
++/// wedge's volume, the arc from its start vertex to its end one, and the
++/// carrier run back exactly where the wedge stands outside the drum.
+ #[test]
+ fn a_section_edge_imports_in_either_sense() {
+-    let run_back = [false, true].map(|against| {
+-        let what = if against { "against" } else { "along" };
+-        let StepImport::Solid { body, .. } =
+-            import_step(&wedge(against), &ImportOptions::default(), Tol::witness())
+-                .unwrap_or_else(|e| panic!("{what}: {}", e.render()))
+-        else {
++    for (inside, against) in [(false, false), (false, true), (true, false), (true, true)] {
++        let what = format!(
++            "{} the drum, the arc printed {}",
++            if inside { "inside" } else { "outside" },
++            if against { "against" } else { "along" }
++        );
++        let StepImport::Solid { body, .. } = import_step(
++            &wedge(against, inside),
++            &ImportOptions::default(),
++            Tol::witness(),
++        )
++        .unwrap_or_else(|e| panic!("{what}: {}", e.render())) else {
+             panic!("{what}: a solid was expected")
+         };
+         assert_eq!(
+@@ -287,28 +311,46 @@ fn a_section_edge_imports_in_either_sense() {
+         )
+         .unwrap_or_else(|e| panic!("{what}: {}", e.render(geom_brep::recourse::Reading::AtRest)))
+         .enclosure;
+-        let (got, want) = (measured.volume * 1e9, volume_mm3());
++        let (got, want) = (measured.volume * 1e9, volume_mm3(inside));
+         assert!(
+             (got - want).abs() <= measured.volume_pad.mul_add(1e9, 1e-9 * want),
+             "{what}: volume {got} mm³ against {want}, pad {} m³",
+             measured.volume_pad
+         );
++        assert!(
++            measured.volume_pad <= 1e-6 * measured.volume,
++            "{what}: a pad of {} m³ is no measurement of {} m³",
++            measured.volume_pad,
++            measured.volume
++        );
+         let splines: Vec<_> = body
+             .edges()
+-            .filter_map(|(_, e)| body.get_curve_geom(e.curve)?.certified())
+-            .filter_map(|c| match c.carrier() {
+-                Curve3::Nurbs(n) => Some((n.domain(), c.params())),
++            .filter_map(|(key, e)| Some((key, body.get_curve_geom(e.curve)?.certified()?)))
++            .filter_map(|(key, c)| match c.carrier() {
++                Curve3::Nurbs(n) => Some((key, c, n.domain())),
+                 _ => None,
+             })
+             .collect();
+-        let [((lo, _), (t0, t1))] = splines[..] else {
+-            panic!("{what}: the arc is the one marched spline: {splines:?}")
++        let [(key, arc, (lo, hi))] = splines[..] else {
++            panic!("{what}: the arc is the one marched spline")
+         };
+-        assert!(t0 < t1, "{what}: the edge runs forward on its carrier");
+-        lo < 0.0
+-    });
+-    assert!(
+-        run_back.contains(&true),
+-        "the fixture reaches the reversal: a carrier on a negative domain"
+-    );
++        // The carrier's own parameters at the edge's two vertices: a
++        // carrier left running against its edge reads them the other
++        // way round.
++        let (start, end) = body.edge_vertices(key).unwrap();
++        let point = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
++        let (t0, t1) = arc.params();
++        for (t, at, which) in [(t0, point(start), "start"), (t1, point(end), "end")] {
++            let gap = (arc.carrier().eval(t) - at).norm();
++            assert!(
++                gap < 1e-9,
++                "{what}: the arc's {which} stands {gap:e} m off its vertex"
++            );
++        }
++        assert_eq!(
++            lo < 0.0 && hi <= 0.0,
++            !inside,
++            "{what}: the carrier's domain is ({lo}, {hi})"
++        );
++    }
+ }

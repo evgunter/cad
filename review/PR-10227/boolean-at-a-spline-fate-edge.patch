@@ -1,0 +1,421 @@
+diff --git a/crates/sweep/tests/all.rs b/crates/sweep/tests/all.rs
+index a026ee012..653d04de4 100644
+--- a/crates/sweep/tests/all.rs
++++ b/crates/sweep/tests/all.rs
+@@ -1704,3 +1704,5 @@ mod separation_reads_turned_directions;
+ mod the_walk_cuts_where_its_cells_read;
+ #[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
+ mod two_curved_rims_tangent_at_a_vertex_alone;
++#[path = "review_fate_cut_spline_run_back.rs"]
++mod review_fate_cut_spline_run_back;
+diff --git a/crates/sweep/tests/review_fate_cut_spline_run_back.rs b/crates/sweep/tests/review_fate_cut_spline_run_back.rs
+new file mode 100644
+index 000000000..6c4907e7c
+--- /dev/null
++++ b/crates/sweep/tests/review_fate_cut_spline_run_back.rs
+@@ -0,0 +1,405 @@
++//! Review probe: a fate cut (`topo::boolean::fate`) whose kept edge is a
++//! spline, run back.
++#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++
++use std::panic::{AssertUnwindSafe, catch_unwind};
++
++use geom_core::{Point2, Tol};
++use profile::{ProfileLoop, RawLoop};
++use sweep::test_support::{brick, finished, stacked_at};
++use topo::{AtRestBody, BooleanResult, validate, validate_closed, validate_geometric};
++
++fn tol() -> Tol {
++    Tol::witness()
++}
++
++fn variant(s: &str) -> String {
++    s.split(['(', '{', ' ']).next().unwrap_or("").to_owned()
++}
++
++/// A body's face surface kinds and edge carrier kinds; each spline edge
++/// with its carrier's domain and its own interval.
++fn describe(what: &str, body: &topo::Body<f64>) {
++    let mut faces = std::collections::BTreeMap::<String, usize>::new();
++    for (k, _) in body.faces() {
++        let s = body
++            .face_surface(k)
++            .map_or("?".to_owned(), |s| variant(&format!("{s:?}")));
++        *faces.entry(s).or_default() += 1;
++    }
++    let mut edges = std::collections::BTreeMap::<String, usize>::new();
++    let mut splines = Vec::new();
++    for (k, _) in body.edges() {
++        let Some(c) = body.edge(k).and_then(|e| e.certified()) else {
++            *edges.entry("uncertified".to_owned()).or_default() += 1;
++            continue;
++        };
++        let kind = variant(&format!("{:?}", c.carrier()));
++        *edges.entry(kind).or_default() += 1;
++        let (t0, t1) = c.params();
++        match c.carrier() {
++            geom::Curve3::Nurbs(n) => {
++                let (p, q) = (c.carrier().eval(t0), c.carrier().eval(t1));
++                splines.push(format!(
++                    "  spline edge: domain {:?} params ({t0}, {t1}) from ({:.4},{:.4},{:.4}) to ({:.4},{:.4},{:.4})",
++                    n.domain(),
++                    p.x, p.y, p.z, q.x, q.y, q.z
++                ));
++            }
++            geom::Curve3::Periodic(_) => {
++                splines.push(format!("  periodic edge: params ({t0}, {t1})"));
++            }
++            _ => {}
++        }
++    }
++    eprintln!("DESCRIBE {what}: faces {faces:?} edges {edges:?}");
++    for s in splines {
++        eprintln!("{s}");
++    }
++}
++
++/// The wavy loft (`spline_subtract_intersect_census`): 2 × 2 squares at
++/// `z = 0, 1, 2, 3` offset `∓0.3` in x, `V = 12`.
++fn wavy() -> topo::Body<f64> {
++    let a = 0.3;
++    let sections: Vec<Vec<ProfileLoop<f64>>> = [-a, a, -a, a]
++        .into_iter()
++        .map(|dx| {
++            vec![ProfileLoop::polygon(
++                [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
++                    .into_iter()
++                    .map(|(x, y)| Point2::new(dx + x, y)),
++            )]
++        })
++        .collect();
++    sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0, 3.0]), 2, tol())
++        .expect("the wavy loft skins")
++        .body
++        .into_body()
++}
++
++fn bk(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
++    finished("a brick", brick::<f64>(x, y, z, tol()), tol())
++}
++
++/// One op's outcome: its volume, or `None` where it refused or panicked.
++fn run(
++    what: &str,
++    op: &str,
++    x: &AtRestBody<f64>,
++    y: &AtRestBody<f64>,
++) -> Option<(f64, f64)> {
++    eprintln!("RUN {what} / {op}: begins");
++    let got = catch_unwind(AssertUnwindSafe(|| match op {
++        "∪" => topo::union(x, y, tol()),
++        "∩" => topo::intersect(x, y, tol()),
++        _ => topo::subtract(x, y, tol()),
++    }));
++    let got = match got {
++        Err(_) => {
++            eprintln!("RUN {what} / {op}: PANICKED in the op");
++            return None;
++        }
++        Ok(Err(e)) => {
++            eprintln!("RUN {what} / {op}: refused: {e:?}");
++            eprintln!("RUN {what} / {op}: refusal text: {e}");
++            return None;
++        }
++        Ok(Ok(r)) => r,
++    };
++    let BooleanResult::Body(out) = got else {
++        eprintln!("RUN {what} / {op}: empty");
++        return Some((0.0, 0.0));
++    };
++    let body: &topo::Body<f64> = &out.body;
++    let t1 = validate(body);
++    let t2 = validate_closed(body);
++    let t3 = catch_unwind(AssertUnwindSafe(|| validate_geometric(body, tol())));
++    eprintln!("RUN {what} / {op}: tiers 1 {t1:?} 2 {t2:?} 3 {t3:?}");
++    describe(&format!("{what} / {op}"), body);
++    let m = catch_unwind(AssertUnwindSafe(|| {
++        topo::test_support::volume_at(what, &out.body, tol(), 1e-6)
++    }));
++    match m {
++        Ok(m) => {
++            eprintln!(
++                "RUN {what} / {op}: V = {} ± {:e}",
++                m.volume, m.volume_pad
++            );
++            Some((m.volume, m.volume_pad))
++        }
++        Err(_) => {
++            eprintln!("RUN {what} / {op}: the measure panicked");
++            None
++        }
++    }
++}
++
++fn six(what: &str, o: &AtRestBody<f64>, b: &AtRestBody<f64>) {
++    for (op, x, y) in [
++        ("∪", o, b),
++        ("∩", o, b),
++        ("∖", o, b),
++    ] {
++        run(&format!("{what} O,B"), op, x, y);
++        run(&format!("{what} B,O"), op, y, x);
++    }
++}
++
++fn half_wavy() -> AtRestBody<f64> {
++    let t = tol();
++    let w = finished("the wavy loft", wavy(), t);
++    describe("wavy", &w);
++    let cut = bk((-3.0, 3.0), (0.0, 3.0), (-1.0, 4.0));
++    let BooleanResult::Body(out) = topo::intersect(&w, &cut, t).expect("the half cuts") else {
++        panic!("empty half")
++    };
++    describe("half wavy", &out.body);
++    out.body
++}
++
++#[test]
++fn f1_half_wavy_flush_inside() {
++    let h = half_wavy();
++    // Same side, the brick's y = 0 face holding the half's whole face.
++    six("flush-thin", &h, &bk((-3.0, 3.0), (0.0, 0.5), (-1.0, 4.0)));
++}
++
++#[test]
++fn f1_half_wavy_touching() {
++    let h = half_wavy();
++    six("touch", &h, &bk((-3.0, 3.0), (-1.0, 0.0), (-1.0, 4.0)));
++}
++
++#[test]
++fn f1_half_wavy_partial() {
++    let h = half_wavy();
++    six("flush-partial", &h, &bk((0.0, 3.0), (0.0, 0.5), (0.5, 2.5)));
++    six("touch-partial", &h, &bk((0.0, 3.0), (-1.0, 0.0), (0.5, 2.5)));
++}
++
++#[test]
++fn f1_half_wavy_corner_to_corner() {
++    let h = half_wavy();
++    // The brick's corners at the half's z = 0 corners (x = −1.3, 0.7).
++    six("flush-corner", &h, &bk((-1.3, 3.0), (0.0, 0.5), (0.0, 3.0)));
++    six("touch-corner", &h, &bk((-1.3, 3.0), (-1.0, 0.0), (0.0, 3.0)));
++}
++
++#[test]
++fn f2_half_wavy_against_the_whole() {
++    let h = half_wavy();
++    let w = finished("the wavy loft", wavy(), tol());
++    six("half-vs-whole", &h, &w);
++}
++
++fn moved_z(b: &topo::Body<f64>, dz: f64) -> topo::Body<f64> {
++    topo::transform_rigid(
++        b,
++        &geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, dz)).unwrap(),
++    )
++    .unwrap()
++}
++
++/// The drum `r = 2`, `|z| ≤ 2`, less a bore `r = 1` along `y`.
++fn bored_drum() -> AtRestBody<f64> {
++    use crate::common::germ_pair::{cyl, spin};
++    let t = tol();
++    let drum = finished("drum", cyl(2.0, 2.0), t);
++    let bore = finished(
++        "bore",
++        spin(&cyl(1.0, 3.0), geom_core::Vec3::unit_x(), core::f64::consts::FRAC_PI_2),
++        t,
++    );
++    let BooleanResult::Body(out) = topo::subtract(&drum, &bore, t).expect("the bore cuts") else {
++        panic!("empty")
++    };
++    describe("bored drum", &out.body);
++    let m = topo::test_support::volume_at("bored drum", &out.body, t, 1e-6);
++    eprintln!("bored drum V = {} ± {:e}", m.volume, m.volume_pad);
++    out.body
++}
++
++#[test]
++fn f3_bored_drum_coaxial_taller() {
++    use crate::common::germ_pair::cyl;
++    let a = bored_drum();
++    six("drum-taller", &a, &finished("B", cyl(2.0, 3.0), tol()));
++}
++
++#[test]
++fn f3_bored_drum_coaxial_band() {
++    use crate::common::germ_pair::cyl;
++    let a = bored_drum();
++    six("drum-band", &a, &finished("B", cyl(2.0, 0.5), tol()));
++}
++
++#[test]
++fn f3_bored_drum_coaxial_shifted() {
++    use crate::common::germ_pair::cyl;
++    let a = bored_drum();
++    six(
++        "drum-shifted",
++        &a,
++        &finished("B", moved_z(&cyl(2.0, 2.0), 2.5), tol()),
++    );
++}
++
++#[test]
++fn f3_bored_drum_same() {
++    use crate::common::germ_pair::cyl;
++    let a = bored_drum();
++    six("drum-same", &a, &finished("B", cyl(2.0, 2.0), tol()));
++}
++
++#[test]
++fn f4_lofted_cylinder_cap_flush() {
++    let t = tol();
++    let l = finished("lofted cylinder", sweep::test_support::lofted_cylinder(2.0, t), t);
++    describe("lofted cylinder", &l);
++    // The brick's z = 0 face holds the loft's bottom cap; then its corner
++    // on the cap's rim circle's inside.
++    six("lcyl-flush", &l, &bk((-3.0, 3.0), (-3.0, 3.0), (0.0, 0.5)));
++    six("lcyl-touch-partial", &l, &bk((0.0, 3.0), (-3.0, 3.0), (-1.0, 0.0)));
++}
++
++/// The ball `r = 2` less a rod `r = 0.5` along `y` through `(0.5, ·, 0.3)`.
++fn bored_ball() -> AtRestBody<f64> {
++    let t = tol();
++    let ball = finished(
++        "ball",
++        sweep::test_support::ball_poled_z(2.0, geom_core::Vec3::new(0.0, 0.0, 0.0), t),
++        t,
++    );
++    let rod = {
++        use crate::common::germ_pair::{cyl, spin};
++        let along_y = spin(
++            &cyl(0.5, 3.0),
++            geom_core::Vec3::unit_x(),
++            core::f64::consts::FRAC_PI_2,
++        );
++        finished(
++            "rod",
++            topo::transform_rigid(
++                &along_y,
++                &geom_core::RigidMotion::translation(geom_core::Vec3::new(0.5, 0.0, 0.3))
++                    .unwrap(),
++            )
++            .unwrap(),
++            t,
++        )
++    };
++    let BooleanResult::Body(out) = topo::subtract(&ball, &rod, t).expect("the bore cuts") else {
++        panic!("empty")
++    };
++    describe("bored ball", &out.body);
++    out.body
++}
++
++#[test]
++fn f5_bored_ball_against_the_ball() {
++    let t = tol();
++    let a = bored_ball();
++    let ball = finished(
++        "ball",
++        sweep::test_support::ball_poled_z(2.0, geom_core::Vec3::new(0.0, 0.0, 0.0), t),
++        t,
++    );
++    six("ball-same", &a, &ball);
++}
++
++#[test]
++fn f7_two_wavy_lofts_wall_to_wall() {
++    let t = tol();
++    let w = finished("wavy", wavy(), t);
++    let shift = |d: [f64; 3]| {
++        finished(
++            "wavy moved",
++            topo::transform_rigid(
++                &wavy(),
++                &geom_core::RigidMotion::translation(geom_core::Vec3::new(d[0], d[1], d[2]))
++                    .unwrap(),
++            )
++            .unwrap(),
++            t,
++        )
++    };
++    six("wavy-wall-offset-y", &w, &shift([2.0, 0.5, 0.0]));
++    six("wavy-overlap-y", &w, &shift([0.0, 0.5, 0.0]));
++}
++
++fn start_point(body: &topo::Body<f64>, he: topo::HalfEdgeKey) -> geom_core::Point3<f64> {
++    let v = body.get_half_edge(he).unwrap().start;
++    *body.get_point(body.get_vertex(v).unwrap().point).unwrap()
++}
++
++/// **What `along_spec` states for a spline, given to the edge door
++/// directly**: a brick's top face divided from corner to corner along a
++/// rational spline lying in it, once in the spline's own sense and once
++/// run back (the reversed carrier over the negated interval), under the
++/// chart description `EdgeCurve::restated_in_chart` states (no image).
++/// The door refuses both: a spline carrier under a chart description
++/// with no stated image is `CertifyError::Unimplemented`.
++#[test]
++fn g_the_edge_door_refuses_a_spline_chord_under_a_derived_chart_image_in_either_sense() {
++    use topo::construction::{Construct, FaceSurface, MefSite};
++    let t = tol();
++    let p = geom_core::Point3::new;
++    let net = geom::NurbsCurve3::new(
++        geom_core::spline::KnotVector::clamped(vec![0.5, 0.5, 0.5, 0.7, 3.0, 3.0, 3.0], 2)
++            .unwrap(),
++        vec![p(0.0, 0.0, 1.0), p(1.5, 0.2, 1.0), p(1.8, 1.2, 1.0), p(2.0, 2.0, 1.0)],
++        vec![1.0, 2.0, 0.5, 1.0],
++    )
++    .unwrap();
++    let forward = geom::Curve3::Nurbs(std::sync::Arc::new(net));
++    for along in [true, false] {
++        let mut body = brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), t);
++        let face = body
++            .faces()
++            .map(|(f, _)| f)
++            .find(|&f| {
++                topo::face_normal::face_outward_normal(&body, f).is_some_and(|n| n.vec().z > 0.5)
++            })
++            .unwrap();
++        let chart = body.get_face(face).unwrap().surface;
++        let topo::LoopBoundary::Cycle { first } =
++            body.get_loop(body.get_face(face).unwrap().outer).unwrap().boundary
++        else {
++            panic!("the top's outer loop is a cycle")
++        };
++        let at = |body: &topo::Body<f64>, q: geom_core::Point3<f64>| {
++            body.loop_cycle(first)
++                .unwrap()
++                .into_iter()
++                .find(|&he| start_point(body, he).distance(q) < 1e-9)
++                .unwrap()
++        };
++        let (carrier, t0, t1) = if along {
++            (forward.clone(), 0.5, 3.0)
++        } else {
++            (forward.reversed(), -3.0, -0.5)
++        };
++        let (from, to) = (carrier.eval(t0), carrier.eval(t1));
++        assert!(from.distance(if along { p(0.0, 0.0, 1.0) } else { p(2.0, 2.0, 1.0) }) < 1e-12);
++        let spec = geom_brep::EdgeCurveSpec {
++            description: geom_brep::EdgeDescriptionSpec::chart(chart),
++            carrier,
++            param_start: t0,
++            param_end: t1,
++        };
++        let (he1, he2) = (at(&body, from), at(&body, to));
++        let got = body.mef(MefSite::Chords { he1, he2 }, spec, FaceSurface::Inherit, t);
++        eprintln!("DOOR along={along}: {:?}", got.as_ref().map(|_| "built"));
++        assert!(
++            matches!(
++                got,
++                Err(topo::EulerOpError::DescriptionUncertified {
++                    error: geom_brep::CertifyError::Unimplemented,
++                    ..
++                })
++            ),
++            "along={along}: {got:?}"
++        );
++    }
++}
