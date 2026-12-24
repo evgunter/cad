@@ -2096,3 +2096,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 **PR 10363:** the cap is out; a burner is one pair, 65,535 splits, 155 to 175 s in an unoptimised build. Three kinds of real body are being timed.
 
 2026-12-24 11:14Z **Merge 5 at e3995c3746:** of the 60 PRs with code it brings in, 48 are in whole and 12 have 1 to 29 lines settled another way (table in the body). Summed test time at default ε against the old tip: topo 19.4 → 28.9 min, sweep 191 → 161, both beside other builds; topo is timed again, quieter. The font-readers link is main's and filed twice.
+
+2026-12-24 11:18Z **PR 10466 costs the spline census test nothing:** 3,602.5 s of CPU against 3,602.3 at the merge base, side by side on a quiet machine. The cone test has no verdict on either build yet; both stop at two hours.
