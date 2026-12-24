@@ -2291,7 +2291,8 @@ pub enum KnifeRefusal {
 /// The lever a requested edge's stations that disagree leave its reader
 /// ([`BlendError::WedgeUnsettled`]), where the disagreement is first-order
 /// ([`geom_brep::MixedStations::ending`], which ends any other with no
-/// recourse): a class that changes along it is an edge neither at a
+/// recourse), or is a crossing whose samples read smooth
+/// (`Contrary { crossing: true }`), a joint a hair off tangent: a class that changes along it is an edge neither at a
 /// definite angle nor definitely tangent, and a sign that changes is a
 /// turn no ball rolls through.
 const fn mixed_recourse(stations: geom_brep::MixedStations) -> &'static str {
@@ -2942,6 +2943,15 @@ impl BlendError {
                 )
             }
             Self::WedgeUnsettled {
+                wedge: UnsettledWedge::Mixed(geom_brep::MixedStations::Contrary { crossing: true }),
+                ..
+            } => write!(
+                f,
+                "whether the requested edge's faces meet at a corner or run on smoothly is \
+                 undecided: they lean apart by less than their width shows. Recourse: \
+                 {FILLET3_WEDGE_RECOURSE}"
+            ),
+            Self::WedgeUnsettled {
                 wedge: UnsettledWedge::Mixed(stations),
                 ..
             } => write!(
@@ -3391,7 +3401,14 @@ mod recourse_tests {
             BlendError::WedgeUnsettled {
                 wedge: UnsettledWedge::Mixed(stations),
                 ..
-            } if !stations.is_first_order() => Recourse::None,
+            } if !stations.is_first_order()
+                && !matches!(
+                    stations,
+                    geom_brep::MixedStations::Contrary { crossing: true }
+                ) =>
+            {
+                Recourse::None
+            }
             BlendError::WedgeUnsettled {
                 wedge: UnsettledWedge::Mixed(stations),
                 ..

@@ -579,7 +579,10 @@ fn trio_convexity_sign() {
         wedge: UnsettledWedge::InBand(escalation),
     };
     let text = escalated.render(geom_brep::recourse::Reading::Build);
-    assert!(text.contains("meet at a definite angle"), "{text}");
+    assert!(
+        text.contains(sweep::blend::FILLET3_WEDGE_RECOURSE),
+        "{text}"
+    );
 }
 
 #[test]

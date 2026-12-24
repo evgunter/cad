@@ -460,6 +460,38 @@ fn an_undecided_joint_refuses_the_reader_of_its_class_alone() {
     }
 }
 
+/// **The refusal's way out is one**: the same line and arc with the joint
+/// turned to a corner fillets there.
+#[test]
+fn a_joint_turned_to_a_corner_fillets() {
+    let tol = Tol::witness();
+    let (l, r) = (0.05_f64, 0.05_f64);
+    let joint = Point2::new(0.0, l);
+    let centre = Point2::new(-r, l);
+    let arc = Arc2 {
+        centre,
+        radius: r,
+        sweep: 0.7,
+    };
+    let (sin, cos) = arc.sweep.sin_cos();
+    let far = Point2::new(centre.x + r * cos, centre.y + r * sin);
+    let profile = Profile::new(
+        SketchPlane::xy(),
+        vec![ProfileLoop::new(vec![
+            (Point2::new(-0.02, 0.0), Segment::Line),
+            (joint, Segment::Arc(arc)),
+            (far, Segment::Line),
+            (Point2::new(-0.3, 0.0), Segment::Line),
+        ])],
+    )
+    .validate(tol)
+    .unwrap();
+    let body = extruded(&profile, tol).unwrap();
+    let edge = joints(&body, joint)[0];
+    sweep::blend::fillet_edges(&body, &[edge], 1e-3, tol)
+        .unwrap_or_else(|e| panic!("a corner fillets: {e}"));
+}
+
 /// The sketch turned about an axis past its reach: a whole turn, and a part
 /// of one with its two caps.
 fn turned((sketches, quanta): (&[Sketch], &[f64]), revolution: Revolution<f64>, tol: Tol) {
