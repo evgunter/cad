@@ -471,12 +471,6 @@ constant, and the crates' tests. None found is small: each hands its stop to
 a refusal or a value that other readers share. They are left for unit 6.
 
 - **One stop says both, in a refusal:**
-  - `pair_section/gap.rs`, `GAP_FINEST` with the width, both told as the floor;
-    and `GAP_CELLS` is asked before the floor;
-  - `curve_face/line_patch.rs`, `CELL_DEPTH` with the extent, both
-    `Unsettled::Floor`, though `Unsettled::Exhausted` exists;
-  - `chart_singularity.rs`, `SAMPLED_DEPTH` with the resolved length, both
-    "unclear";
   - `topo/chain_parity.rs`, `PIECE_DEPTH` with the box, both `Within` where the
     piece meets the point.
 - **One `None`, `false` or undecided for both:** `topo/spline_region.rs`
@@ -487,8 +481,8 @@ a refusal or a value that other readers share. They are left for unit 6.
   `EDGE_PIECES`, three times).
 - **An enclosure is answered with at either stop**, so a refusal made from it
   later cannot tell: `pcurve_cache.rs`'s touch rounds (`TOUCH_ROUNDS`,
-  `TOUCH_WORK`), `pcurve_cache/speed.rs` (`HALVING_DEPTH`, `PART_RESTRICTIONS`),
-  and `line_patch.rs`'s `narrowed`.
+  `TOUCH_WORK`), and `pcurve_cache/speed.rs` (`HALVING_DEPTH`,
+  `PART_RESTRICTIONS`).
 - **A budget under a floor's name:** `editor-core` `range.rs`'s `Unproven::Floor`
   can hold a `Depth` budget, and `topo`'s clearance docs call their depth budget
   a depth floor.
@@ -496,10 +490,48 @@ a refusal or a value that other readers share. They are left for unit 6.
   (`least_distance`) reads an exhausted depth as a stall, and ends as
   `BandGap`. An injectivity pair at its depth budget is `Uncertified`. Mending
   either can move a verdict, so neither is a change of words.
-- **One edge's certificate and one arc's reading:** `geom-brep`'s
-  `edge_wedge.rs` (`SPAN_HALVINGS` or the walk's `SPAN_STATIONS`, both told as
-  the rung's margin, in the band), and `topo/spline_arc.rs`'s `short_of_as`
-  (`MAX_DEPTH` with an end that is not short, both `false`).
-- **A spent count told as a broken reading:** `SsiError::CellBudget` under a
-  pair's whole reading is `SectionError::Unaccounted`, which aborts
-  (`pair_section.rs`, `whole_reading_refused`).
+- **One arc's reading:** `topo/spline_arc.rs`'s `short_of_as` (`MAX_DEPTH`
+  with an end that is not short, both `false`).
+
+## Units 5 and 6: a stop says whether it was the floor or the cap
+
+### Part G: `geom-brep`
+
+No question answers anything else than it did. A search that ends at both says
+the floor. A spent cap holds its token and stands as `Refusal::Unsettled`.
+
+| Site | The floor | The cap | What is said now |
+|---|---|---|---|
+| `pair_section/gap.rs` | a cell whose reach is no more than a quarter of the band's zero, or `GAP_FINEST`, the grid the stations are numbered on | `GAP_CELLS` (`gap_cells`), asked after the floor | the floor keeps its cell's margin (`GapRefusal::Undecided`); the cap is `GapRefusal::Spent`, and `Spent` on both poses, `SectionError::Spent` and `SsiError::SectionSpent` above. The three `*GapBudget` decisions are gone |
+| `curve_face/line_patch.rs` | a cell no wider than half the band's zero, `Unsettled::Floor` | `CELL_DEPTH` (`patch_halvings`) and `CELL_VISITS` (`patch_cells`) | `Unsettled::Spent`. A cell with a side in the band's gap keeps its margin at either stop |
+| `line_patch.rs`, `CLOSE_DEPTH` | the count itself: past an `f64`'s resolution of a cell | none | its docs say it is a floor |
+| `line_patch.rs`, `narrowed` | | | nothing: its rectangle goes to trim placement, which casts another ray where it cannot place it, and no refusal is made from it |
+| `chart_singularity.rs` | a span no longer than half the band's zero, or `SAMPLED_DEPTH`, below every carrier's resolution | the bisections (`sampled_carrier_cuts`) | `Unread::Carrier` holds a `CarrierUnread`: `Floor`, `Spent`, or `NoSpeedBound`. STEP import tells a spent one as `BuildSpent` |
+| `edge_wedge.rs` | **none**: a shorter span turns less, so its bound rises to its station's own sine, which is read definite | `SPAN_HALVINGS` and `SPAN_STATIONS` | `WedgeRung::Span` as before, and `WedgeEscalation::ran_out` gives the cap where the turn was bounded. A turn that was never bounded stays unread: no cut is known to bound it |
+| `whole_reading_refused` | the cell's own, asked first in each cell | `SsiError::CellBudget` | `SectionError::Spent`, with `section_search_cells` |
+
+- **The bodies that end there.** The gap: nearly coaxial tori at a tight ε (the
+  cap). The patch: a flank pinched to its tip, at 1 m (the floor), 10⁹ m
+  (both), 10¹⁰ m (the halvings), and a bowl touched by a line (the cells). The
+  sampled carrier: an ellipse of 10⁷ m past a pole (the cap). The wedge: a
+  spline wall leaning off a cylinder along an arc they share, at a sine of 0.03
+  (the stations) and 0.003 (the halvings). No body is known for the gap's floor
+  and cap together, nor for the carrier's: rows on the loops have them, with a
+  smaller cap.
+- **Why no wedge verdict moves.** Tier 3 leaves an edge unmarked, with no
+  finding, wherever the rung is `Span`, and the rim's routing reads the rung
+  too. The rung is as it was, and the cap is held beside it.
+- **Left as it is, on purpose:** `spline_implicit.rs`'s `crossing_refused`
+  tells a `CellBudget` beside a point decided in the band as `Pinched`. The
+  surfaces do meet within the band there, and more cells would not part them.
+- **Tier 3 leaves a carrier that spent its cap unchecked, and says nothing**
+  (`Undecided::of`). It did before.
+- **For part T:** `CarryRefusal::March(CellBudget)` gives no `ran_out`, so
+  `topo`'s `section_cert.rs` tells it as `Section::Intractable`.
+- **Filed:**
+  `doors-that-keep-only-a-wedge-escalations-margin-tell-an-uncarried-span-as-in-band`.
+- **Found beside these, in `geom-brep`, and not done:** `chart_singularity.rs`'s
+  loop walk (`WALK_DEPTH` and `WALK_BUDGET`, both an unread loop, standing
+  `Limit`); `pair_section/ruling.rs`'s `coverage` (`COVERAGE_DEPTH` and its
+  cells, both the uncovered cell); and `pcurve_cache/spline_incidence.rs`
+  (`CELL_VISITS` and a cell at its floor, both unsettled).
