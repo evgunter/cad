@@ -260,11 +260,11 @@ struct Overlay<'a, T: topo::AtRestPolicy + Decide> {
 }
 
 impl<'a, T: topo::AtRestPolicy + Decide> Overlay<'a, T> {
-    fn new(results: &'a BTreeMap<RecipeNodeId, NodeResult<T>>) -> Self {
+    fn new(results: &'a super::results::Settled<T>) -> Self {
         let mut poisoned = BTreeMap::new();
         let mut families = Vec::new();
         for (&id, result) in results {
-            match result {
+            match &**result {
                 NodeResult::Failed(_) => {
                     poisoned.insert(id, NodeResult::Poisoned { through: id });
                 }
@@ -318,7 +318,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
     env: &crate::expr::VarEnv<T>,
     id: RecipeNodeId,
     chain: &[VarId],
-    results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
+    results: &super::results::Settled<T>,
     prior: super::FamilyPrior<'_, T>,
     cancel: &super::CancelToken,
     op_env: &super::wire::OpEnv<'_, T>,
@@ -765,7 +765,7 @@ mod tests {
             panic!("a family of three evaluates");
         };
         let id = held.node;
-        let results = BTreeMap::from([(id, NodeResult::Members(Arc::clone(&held)))]);
+        let results = BTreeMap::from([(id, Arc::new(NodeResult::Members(Arc::clone(&held))))]);
         let overlay = Overlay::new(&results);
         for at in 0..3 {
             let over = overlay.at(&BTreeMap::from([(k, at)]));
@@ -812,7 +812,7 @@ mod tests {
         let at = |n: u64| RecipeNodeId::new(1, n);
         let values: Vec<RecipeNodeId> = (0..64).map(at).collect();
         let failed = at(64);
-        let mut results: BTreeMap<RecipeNodeId, NodeResult<f64>> = values
+        let mut results: crate::eval::results::Settled<f64> = values
             .iter()
             .map(|&id| {
                 let value = NodeValue::hand_built(
@@ -820,12 +820,12 @@ mod tests {
                     crate::names::FragmentGroups::default(),
                     Vec::new(),
                 );
-                (id, NodeResult::Ok(value))
+                (id, Arc::new(NodeResult::Ok(value)))
             })
             .collect();
         results.insert(
             failed,
-            NodeResult::Failed(NodeError {
+            Arc::new(NodeResult::Failed(NodeError {
                 node: failed,
                 kind: NodeErrorKind::MissingInput { input: failed },
                 escalations: Arc::new(Vec::new()),
@@ -833,9 +833,9 @@ mod tests {
                 marks: std::sync::Arc::default(),
                 sym: Arc::default(),
                 keys: None,
-            }),
+            })),
         );
-        results.insert(held.node, NodeResult::Members(Arc::clone(&held)));
+        results.insert(held.node, Arc::new(NodeResult::Members(Arc::clone(&held))));
         let overlay = Overlay::new(&results);
         for member in 0..3 {
             let over = overlay.at(&BTreeMap::from([(k, member)]));
@@ -853,7 +853,7 @@ mod tests {
                     panic!("member {member} reads {id:?}");
                 };
                 assert!(
-                    std::ptr::eq(read, base),
+                    std::ptr::eq(read, &**base),
                     "member {member} reads {id:?} as the base's own entry"
                 );
             }

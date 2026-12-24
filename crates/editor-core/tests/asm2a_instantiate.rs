@@ -19,11 +19,12 @@ use crate::fixture;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, ContentPin, DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation,
     Frame, Node, NodeErrorKind, PartFault, PartResolver, ProductErrorKind, ProfileDoc,
     RecipeNodeId, RecordMispairing, ResolveFailure, ResolveFault, RoleSeg, StableName, content_pin,
-    evaluate, load, product_named, save,
+    load, product_named, save,
 };
 use fixture::{insert, len, on_frame, scl, square, step};
 use geom_core::Tol;
@@ -307,7 +308,7 @@ fn a_node_the_record_refused_inside_a_part_is_refused_at_the_dual_inside_it() {
     let cancel = CancelToken::new();
     let mut record = evaluate::<f64>(&doc, None, &cancel, &opts.of_record(), Tol::witness());
     let dual = |record: &Evaluation<f64>| {
-        editor_core::evaluate_recorded::<geom_core::Dual64>(
+        editor_core::test_support::evaluate_recorded::<geom_core::Dual64>(
             &doc,
             None,
             record,
@@ -351,7 +352,7 @@ fn a_node_the_record_refused_inside_a_part_is_refused_at_the_dual_inside_it() {
         allowance: geom_core::test_support::work_factor(2),
         ..opts.clone()
     };
-    let mispaired = editor_core::evaluate_recorded::<geom_core::Dual64>(
+    let mispaired = editor_core::test_support::evaluate_recorded::<geom_core::Dual64>(
         &doc,
         None,
         &record,
@@ -381,7 +382,7 @@ fn an_instance_of_a_part_the_record_never_built_is_refused_before_entering_it() 
     let cancel = CancelToken::new();
     let mut record = evaluate::<f64>(&doc, None, &cancel, &opts.of_record(), Tol::witness());
     assert!(record.forget_part(doc_ref, Tol::witness()));
-    let bound = editor_core::evaluate_recorded::<geom_core::Dual64>(
+    let bound = editor_core::test_support::evaluate_recorded::<geom_core::Dual64>(
         &doc,
         None,
         &record,
@@ -447,7 +448,7 @@ fn a_dual_part_whose_resolver_answers_the_pin_with_other_content_is_mispaired() 
         resolver: Some(Arc::new(PinBlind(BTreeMap::from([(other.id(), other)])))),
         ..EvalOptions::default()
     };
-    let bound = editor_core::evaluate_recorded::<geom_core::Dual64>(
+    let bound = editor_core::test_support::evaluate_recorded::<geom_core::Dual64>(
         &doc,
         None,
         &record,
@@ -491,7 +492,7 @@ fn a_prior_part_row_of_other_content_than_the_records_is_not_reused() {
     let dual = |doc: &ProfileDoc,
                 prior: Option<&Evaluation<geom_core::Dual64>>,
                 record: &Evaluation<f64>| {
-        editor_core::evaluate_recorded::<geom_core::Dual64>(
+        editor_core::test_support::evaluate_recorded::<geom_core::Dual64>(
             doc,
             prior,
             record,
@@ -556,7 +557,7 @@ fn an_unmoved_instance_is_not_a_memo_hit_where_its_part_row_was_rebuilt() {
     let dual = |prior: Option<&Evaluation<geom_core::Dual64>>,
                 record: &Evaluation<f64>,
                 opts: &EvalOptions| {
-        editor_core::evaluate_recorded::<geom_core::Dual64>(
+        editor_core::test_support::evaluate_recorded::<geom_core::Dual64>(
             &doc,
             prior,
             record,
@@ -649,7 +650,7 @@ fn a_stopped_run_joins_no_rows_of_another_build_of_a_part() {
         &[first_ref, second_ref],
         &opts,
     );
-    let dual = |prior: Option<&Evaluation<geom_core::Dual64>>,
+    let dual = |prior: Option<&dyn editor_core::PriorRun<geom_core::Dual64>>,
                 record: &Evaluation<f64>,
                 opts: &EvalOptions,
                 cancel: &CancelToken| {
@@ -664,7 +665,8 @@ fn a_stopped_run_joins_no_rows_of_another_build_of_a_part() {
     };
     let go = CancelToken::new();
     let honest = evaluate::<f64>(&doc, None, &go, &opts.of_record(), Tol::witness());
-    let before = dual(None, &honest, &opts, &go);
+    let whole = "nothing stops the run";
+    let before = dual(None, &honest, &opts, &go).expect(whole);
     assert!(before.usable(ids[0]).is_ok(), "it places the first part");
 
     // Both parts answered otherwise, so both are read again.
@@ -684,13 +686,14 @@ fn a_stopped_run_joins_no_rows_of_another_build_of_a_part() {
         at: second_ref.id,
         cancel: cancel.clone(),
     }));
-    let stopped = dual(Some(&before), &other_record, &stopping, &cancel);
-    assert_eq!(stopped.outcome, editor_core::EvalOutcome::Canceled);
+    let stopped = dual(Some(&before), &other_record, &stopping, &cancel)
+        .expect_err("the run is cancelled while it reads the second part");
+    assert_eq!(stopped.halted(), Some(editor_core::Halted::Canceled));
     assert!(stopped.stands().next().is_none(), "it placed neither");
 
-    let next = dual(Some(&stopped), &other_record, &other_opts, &go);
+    let next = dual(Some(&stopped), &other_record, &other_opts, &go).expect(whole);
     assert_eq!(next.part_evaluations, 1, "the first part is carried");
-    let fresh = dual(None, &other_record, &other_opts, &go);
+    let fresh = dual(None, &other_record, &other_opts, &go).expect(whole);
     assert!(fresh.usable(ids[0]).is_ok());
     assert_eq!(
         format!("{:?}", next.stand(ids[0])),
@@ -1979,7 +1982,7 @@ fn a_symbolic_run_builds_a_part_and_the_door_leaves_a_row_on_one_unreplayed() {
     };
     let ((), _) = editor_core::coincide::with_replay_session(symbols, |o| {
         let ev: editor_core::Evaluation<geom_core::Sym<f64>> =
-            editor_core::evaluate(&doc, None, &CancelToken::new(), o, Tol::witness());
+            editor_core::test_support::evaluate(&doc, None, &CancelToken::new(), o, Tol::witness());
         assert!(
             ev.value(union).is_some(),
             "the union over two part instances builds at Sym: {:?}",
@@ -2067,11 +2070,6 @@ fn a_run_canceled_in_the_census_places_nothing() {
     let (doc, ids) = assembly("asm2a-census-cancel-asm", &[a, b]);
 
     let whole = run(&doc, &with_resolver(store.clone()));
-    assert_eq!(
-        whole.outcome,
-        editor_core::EvalOutcome::Completed,
-        "uncanceled, the run completes"
-    );
     for &id in &ids {
         assert!(
             whole.value(id).is_some(),
@@ -2089,15 +2087,21 @@ fn a_run_canceled_in_the_census_places_nothing() {
         resolver: Some(resolver.clone()),
         ..EvalOptions::default()
     };
-    let canceled = evaluate::<f64>(&doc, None, &cancel, &opts, Tol::witness());
+    let canceled = editor_core::test_support::evaluate_to_a_stop::<f64>(
+        &doc,
+        None,
+        &cancel,
+        &opts,
+        Tol::witness(),
+    );
     assert_eq!(
         resolver.resolved.load(std::sync::atomic::Ordering::Relaxed),
         1,
         "the census stopped before its second part"
     );
     assert_eq!(
-        canceled.outcome,
-        editor_core::EvalOutcome::Canceled,
+        canceled.halted(),
+        Some(editor_core::Halted::Canceled),
         "the token fired in the census pass"
     );
     assert!(

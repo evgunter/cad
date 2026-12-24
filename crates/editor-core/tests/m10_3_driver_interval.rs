@@ -62,10 +62,11 @@ use editor_core::drive::{
     BudgetKind, DEFAULT_MAX_DEPTH, Deciding, DriveConfig, DriveRefusal, FlipEvidence, ReasonClass,
     RefusalReason, SymbolicDials, Turn, VerdictVector, drive,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeErrorKind, ProfileDoc, ProfileProgram, VarName, evaluate,
-    expr::ParamValue, resolve::RunStatus,
+    LoopProgram, Node, NodeErrorKind, ProfileDoc, ProfileProgram, VarName, expr::ParamValue,
+    resolve::RunStatus,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Sym, Tol};

@@ -39,11 +39,13 @@ pub(crate) mod schedule;
 mod site;
 pub(crate) mod slots;
 pub(crate) mod store;
+mod underway;
 pub(crate) use results::Results;
 mod wire;
 pub(crate) use wire::Arrivals;
 pub(crate) use wire::DECISION_WORDS;
 pub use wire::EvalRead;
+pub(crate) use wire::no_body;
 pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
@@ -61,6 +63,8 @@ pub use framed::{Framed, Held};
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
 pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 pub(crate) use topo::Seat;
+use underway::Left;
+pub use underway::{Halted, NotStanding, Owed, PriorRun, Underway};
 pub use wire::DirectionRefusal;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -85,7 +89,10 @@ use geom_core::Tol;
 
 /// The result DAG (F2 verbatim, spec D2): a deterministic order plus a
 /// per-node result map, with the run's epoch, the id of the document
-/// it is OF, its outcome, and the D4-acceptance recompute counters.
+/// it is OF, and the D4-acceptance recompute counters.
+///
+/// **Every node of the document has its result here.** A run that has
+/// not got that far, or stopped before it did, is an [`Underway`].
 #[derive(Debug)]
 pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// This evaluation's identity token (spec D5) — the caller's
@@ -132,8 +139,8 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// every node carries one refusal the run raised up front — a
     /// tolerance conflict, a parameter box or a seed its scalar cannot
     /// carry — and its `env` is the nominal one, not what it was asked
-    /// to bind. Such a run reports [`EvalOutcome::Completed`], so this
-    /// is the one place that says it is no build.
+    /// to bind. Such a run is an evaluation like any other, so this is the
+    /// one place that says it is no build.
     pub(crate) whole_refusal: bool,
     /// **The prior this run was handed and took nothing from**
     /// ([`PriorRefusal`]): one of another document (DI3), or one that ran
@@ -141,22 +148,21 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// no key hashes. The run then had NO memo: every node recomputed,
     /// no part row was carried, and [`Evaluation::reused`] is zero.
     ///
-    /// `evaluate` is total (it returns no `Result`) and [`EvalOutcome`]
-    /// is completed, canceled or exhausted, so the refusal is recorded on the
-    /// value the caller already reads rather than pushed into an
-    /// outcome arm that would mean something else. `None` is both "no
+    /// A prior refused stops nothing, so the refusal is recorded on the
+    /// value the caller already reads and is no error of the run's:
+    /// `evaluate`'s error is a run that stopped. `None` is both "no
     /// prior" and "a prior this run could read".
     pub prior_refused: Option<PriorRefusal>,
     /// Deterministic topological order of the live nodes (spec D2:
     /// a pure function of the document; Kahn's algorithm, ties to the
-    /// lesser id, the node inserted first). Always the FULL order, even when
-    /// canceled — order is data, not schedule.
+    /// lesser id, the node inserted first): order is data, not
+    /// schedule.
     pub order: Vec<RecipeNodeId>,
-    /// Per-node results. On cancelation or exhaustion this holds the
-    /// completed prefix only. Held inside the evaluator: a reader outside
-    /// it reads a node through [`Self::usable`], [`Self::stand`],
-    /// [`Self::stands`] or [`Self::node_error`].
-    pub(in crate::eval) nodes: BTreeMap<RecipeNodeId, NodeResult<T>>,
+    /// Per-node results, one for every node of [`Self::order`]. Held
+    /// inside the evaluator: a reader outside it reads a node through
+    /// [`Self::usable`], [`Self::stand`], [`Self::stands`] or
+    /// [`Self::node_error`].
+    pub(in crate::eval) nodes: results::Settled<T>,
     /// **What each failed profile wrote**, beside its refusal in
     /// [`Self::nodes`] ([`Self::written`]); filled by profile evaluation
     /// alone. **Not persisted.**
@@ -164,8 +170,6 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// The outlines that are only unfinished and that nothing reads
     /// ([`Self::unfinished`]). **Not persisted.**
     pub(crate) unfinished: BTreeSet<RecipeNodeId>,
-    /// Completed, canceled or exhausted (spec D5's typed partial result).
-    pub outcome: EvalOutcome,
     /// How many nodes actually ran their op this evaluation (spec D4's
     /// acceptance counter: the downstream cone of an edit).
     pub recomputed: usize,
@@ -217,15 +221,11 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     sym_table: Option<u64>,
     /// The parts this run entered and evaluated, carried for the run
     /// that names it as its prior.
-    parts: parts::Carried<T>,
-    /// **What the runs before a run that stopped short left**, for the
-    /// run that names it as its own prior ([`Unreached`]). `None` on a
-    /// run that completed, and on one that had no prior to read.
-    unreached: Option<Unreached<T>>,
+    parts: Arc<parts::Carried<T>>,
     /// **The nominal `f64` evaluation this run built beside itself**, for
     /// a clearance's verifier or a profile's traces, at a lane that is
     /// not that evaluation: the prior of the one the next run builds.
-    rebuild: Option<Box<Evaluation<f64>>>,
+    rebuild: Option<Arc<underway::Ran<f64>>>,
     /// The resolver this run crossed the document seam with: what a
     /// replay of the same document at another scalar resolves its parts
     /// through ([`Self::resolver`]). Asserted unwind-safe: the evaluation
@@ -233,83 +233,6 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// unwind across an evaluation can interrupt the resolver or leave
     /// the evaluation's own state torn.
     resolver: Option<std::panic::AssertUnwindSafe<Arc<dyn crate::part::PartResolver>>>,
-}
-
-/// **The rest of a stopped run's memo**: what the runs before it left
-/// that it did not reach, and the part rows of them all. A run the next
-/// edit stops answers for a prefix alone, and the next run may read a
-/// node as the stopped one did (the edit was elsewhere), or as the last
-/// completed one did (the edit was undone), so both are offered and the
-/// node's own keys choose.
-///
-/// It is the memo's alone: no reader of the evaluation sees it, whose
-/// nodes are the ones it reached.
-///
-/// **It holds the results of nodes deleted since**, until a run
-/// completes: undoing the deletion before then finds them. So it is
-/// bounded by the distinct nodes of the documents run since the last
-/// completed one, and not by how many runs stopped, each node holding
-/// its newest result and the completed run's.
-#[derive(Debug)]
-struct Unreached<T: topo::AtRestPolicy + Decide> {
-    /// The newest result of each node the run did not reach, of the runs
-    /// that stopped since one completed.
-    stopped: BTreeMap<RecipeNodeId, NodeResult<T>>,
-    /// The results of the last run that completed, or, where none has, of
-    /// the first run.
-    completed: Arc<BTreeMap<RecipeNodeId, NodeResult<T>>>,
-    parts: parts::Carried<T>,
-}
-
-impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
-    /// **The node's results as the next run's memo holds them**, newest
-    /// first: this run's, and where it stopped short, those of the runs
-    /// before it ([`Unreached`]). Each is served at its own keys.
-    fn remembered(&self, id: RecipeNodeId) -> impl Iterator<Item = &NodeResult<T>> {
-        let before = self.unreached.as_ref();
-        self.nodes
-            .get(&id)
-            .or_else(|| before?.stopped.get(&id))
-            .into_iter()
-            .chain(before.and_then(|before| before.completed.get(&id)))
-    }
-
-    /// The part rows its remembered results were built over.
-    fn remembered_parts(&self) -> &parts::Carried<T> {
-        self.unreached
-            .as_ref()
-            .map_or(&self.parts, |unreached| &unreached.parts)
-    }
-
-    /// **What a run that stopped at `nodes` leaves of this, its prior**:
-    /// `None` where the two hold different builds of one part, since an
-    /// instance's keys name its part by reference alone and a row could
-    /// then answer for a value built over the other.
-    fn unreached_by(
-        &self,
-        nodes: &BTreeMap<RecipeNodeId, NodeResult<T>>,
-        parts: &parts::Carried<T>,
-    ) -> Option<Unreached<T>> {
-        let parts = parts.beside(self.remembered_parts())?;
-        let Some(before) = &self.unreached else {
-            return Some(Unreached {
-                stopped: BTreeMap::new(),
-                completed: Arc::new(self.nodes.clone()),
-                parts,
-            });
-        };
-        Some(Unreached {
-            stopped: before
-                .stopped
-                .iter()
-                .chain(&self.nodes)
-                .filter(|(id, _)| !nodes.contains_key(id))
-                .map(|(&id, result)| (id, result.clone()))
-                .collect(),
-            completed: Arc::clone(&before.completed),
-            parts,
-        })
-    }
 }
 
 impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
@@ -341,7 +264,6 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// **Whether the run refused before building anything**: every node
     /// carries the one refusal the run raised up front (a tolerance
     /// conflict, a parameter box or a seed its scalar cannot carry).
-    /// Such a run still reports [`EvalOutcome::Completed`].
     #[must_use]
     pub fn refused_whole(&self) -> bool {
         self.whole_refusal
@@ -615,47 +537,44 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     ///
     /// As [`Self::usable`], but never [`NodeStanding::Members`].
     pub fn stand(&self, id: RecipeNodeId) -> Result<Stand<'_, T>, NodeStanding> {
-        stand_in(self.nodes.get(&id), id, || self.absent(id))
+        stand_in(self.result(id), id, || self.absent(id))
     }
 
-    /// **Every node this run holds a result for, and what stands for
-    /// it** ([`Self::stand`]), in id order: a node the run did not reach
-    /// is absent, so no item is [`NodeStanding::NotEvaluated`] or
-    /// [`NodeStanding::NotInDocument`]. A failed node's own error is
+    /// **Every node, and what stands for it** ([`Self::stand`]), in id
+    /// order; no item is [`NodeStanding::NotInDocument`]. A failed node's own error is
     /// [`Self::node_error`]'s.
     pub fn stands(
         &self,
     ) -> impl Iterator<Item = (RecipeNodeId, Result<Stand<'_, T>, NodeStanding>)> + '_ {
-        self.nodes.iter().map(|(&id, result)| {
-            (
-                id,
-                stand_in(Some(result), id, || {
-                    unreachable!("a held entry is never absent")
-                }),
-            )
-        })
+        stands_of(&self.nodes)
     }
 
-    /// Why `id`, which this run holds no result for, holds none.
+    /// Every node of the document has its result, so an id without one is
+    /// not of it.
+    ///
+    /// # Panics
+    ///
+    /// For a node of the document that a run of some readers alone was
+    /// not asked for ([`ReadEvaluation::into_evaluation`]).
     fn absent(&self, id: RecipeNodeId) -> NodeStanding {
-        if self.order.contains(&id) {
-            NodeStanding::NotEvaluated { node: id }
-        } else {
-            NodeStanding::NotInDocument { node: id }
-        }
+        assert!(
+            !self.order.contains(&id),
+            "a node is read that nothing asked this run for: {id:?}"
+        );
+        NodeStanding::NotInDocument { node: id }
     }
 
     /// **The node's value, or its standing** — the one read every door
-    /// that needs a node's value makes, so the three ways to have none
+    /// that needs a node's value makes, so the ways to have none
     /// are spelled once, here, and a door's refusal carries the
     /// [`NodeStanding`] rather than re-spelling it.
     ///
     /// # Errors
     ///
-    /// The node's [`NodeStanding`]: no result in this evaluation,
+    /// The node's [`NodeStanding`]: not in the document, a family,
     /// failed, or poisoned through its nearest failed ancestor.
     pub fn usable(&self, id: RecipeNodeId) -> Result<&NodeValue<T>, NodeStanding> {
-        usable_in(self.nodes.get(&id), id, || self.absent(id))
+        usable_in(self.result(id), id, || self.absent(id))
     }
 
     /// **Whether two nodes' bodies are in different spaces** (D10
@@ -689,7 +608,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// has no entry at all. A reader outside the evaluator reads
     /// [`Evaluation::stand`] and [`Evaluation::node_error`] instead.
     pub(in crate::eval) fn result(&self, id: RecipeNodeId) -> Option<&NodeResult<T>> {
-        self.nodes.get(&id)
+        self.nodes.get(&id).map(|result| &**result)
     }
 
     /// **What the failed profile `id` wrote** ([`WrittenLoops`]), kept
@@ -791,9 +710,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// failed node). `None` for a node that succeeded or has no entry.
     pub fn node_error(&self, id: RecipeNodeId) -> Option<&NodeError> {
         match self.usable(id) {
-            Ok(_) | Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
-                None
-            }
+            Ok(_) | Err(NodeStanding::NotInDocument { .. }) => None,
             // Every `through` names a `Failed` entry (the poison
             // propagation writes nothing else there); answering `None`
             // on a broken invariant is fail-honest — the caller sees
@@ -812,13 +729,6 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
 /// door.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NodeStanding {
-    /// The node is in this evaluation's order but has no result: the
-    /// run was canceled, or ran out of its member budget, before it
-    /// reached the node.
-    NotEvaluated {
-        /// The node.
-        node: RecipeNodeId,
-    },
     /// The id is not a node of the document this evaluation ran over.
     NotInDocument {
         /// The id asked about.
@@ -877,8 +787,7 @@ impl NodeStanding {
     #[must_use]
     pub fn node(self) -> RecipeNodeId {
         match self {
-            Self::NotEvaluated { node }
-            | Self::NotInDocument { node }
+            Self::NotInDocument { node }
             | Self::Members { node }
             | Self::Failed { node }
             | Self::Poisoned { node, .. } => node,
@@ -890,10 +799,7 @@ impl NodeStanding {
     pub fn through(self) -> Option<RecipeNodeId> {
         match self {
             Self::Poisoned { through, .. } => Some(through),
-            Self::NotEvaluated { .. }
-            | Self::NotInDocument { .. }
-            | Self::Members { .. }
-            | Self::Failed { .. } => None,
+            Self::NotInDocument { .. } | Self::Members { .. } | Self::Failed { .. } => None,
         }
     }
 
@@ -905,7 +811,7 @@ impl NodeStanding {
     pub fn failed_node(self) -> Option<RecipeNodeId> {
         match self {
             Self::Failed { node } | Self::Poisoned { through: node, .. } => Some(node),
-            Self::NotEvaluated { .. } | Self::NotInDocument { .. } | Self::Members { .. } => None,
+            Self::NotInDocument { .. } | Self::Members { .. } => None,
         }
     }
 
@@ -946,18 +852,6 @@ impl crate::spoken::Say for NodeStanding {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         use crate::sentence::Recourse;
         match *self {
-            Self::NotEvaluated { node } => say!(
-                f,
-                by.node(node),
-                format_args!(
-                    " has no result in this evaluation: the run stopped before it reached \
-                 the node, canceled or out of its member budget. {}",
-                    Recourse(format_args!(
-                        "re-evaluate the document to completion; where it ran out, {}",
-                        crate::sentence::RAISE_THE_MEMBER_BUDGET
-                    ))
-                )
-            ),
             Self::NotInDocument { node } => say!(
                 f,
                 by.node(node),
@@ -1046,29 +940,6 @@ pub(in crate::eval) fn usable_in<T: topo::AtRestPolicy + Decide>(
 pub(crate) struct Payload<T> {
     /// The expressions' values.
     pub(crate) values: Vec<T>,
-}
-
-/// Whether the evaluation ran to completion (spec D5).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EvalOutcome {
-    /// Every scheduled node has a result.
-    Completed,
-    /// The cancel token was observed set at a yield point; `nodes`
-    /// holds the completed prefix.
-    Canceled,
-    /// The run's member budget ([`EvalOptions::member_budget`]) ran out
-    /// at admission: `nodes` holds the completed prefix, the nodes
-    /// before `at` in [`Evaluation::order`], and `at` and every node
-    /// after it hold no result. Running out is the run's, not a fault of
-    /// `at`; the recourse is a larger budget or a smaller count.
-    Exhausted {
-        /// The family whose listing crossed the budget.
-        at: RecipeNodeId,
-        /// The listing steps the families before `at` were charged.
-        held: u64,
-        /// The budget the run was given.
-        budget: u64,
-    },
 }
 
 /// One node's outcome (F2 verbatim, spec D2), as the evaluator holds
@@ -1750,20 +1621,20 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         tol: Tol,
         node: RecipeNodeId,
     ) -> bool {
-        self.parts.plant_refusal((part, tol.eps().to_bits()), node)
+        Arc::make_mut(&mut self.parts).plant_refusal((part, tol.eps().to_bits()), node)
     }
 
     /// **This run, holding no build of the part `part` names**, as a run
     /// that never entered it: a dual bound to it refuses every instance of
     /// that part before the part is entered. `false` where it held none.
     pub fn forget_part(&mut self, part: crate::DocRef, tol: Tol) -> bool {
-        self.parts.forget((part, tol.eps().to_bits()))
+        Arc::make_mut(&mut self.parts).forget((part, tol.eps().to_bits()))
     }
 
     /// **The node's value, to doctor in place**: `None` where the node
     /// holds no one value.
     pub fn value_mut(&mut self, id: RecipeNodeId) -> Option<&mut NodeValue<T>> {
-        match self.nodes.get_mut(&id)? {
+        match Arc::make_mut(self.nodes.get_mut(&id)?) {
             NodeResult::Ok(value) => Some(value),
             NodeResult::Members(_) | NodeResult::Failed(_) | NodeResult::Poisoned { .. } => None,
         }
@@ -1774,7 +1645,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     pub fn values_mut(&mut self) -> impl Iterator<Item = (RecipeNodeId, &mut NodeValue<T>)> {
         self.nodes
             .iter_mut()
-            .filter_map(|(&id, result)| match result {
+            .filter_map(|(&id, result)| match Arc::make_mut(result) {
                 NodeResult::Ok(value) => Some((id, value)),
                 NodeResult::Members(_) | NodeResult::Failed(_) | NodeResult::Poisoned { .. } => {
                     None
@@ -1785,19 +1656,14 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// **A failure planted in this run** at `error.node`, as the run
     /// would leave it had the node itself refused with `error`.
     pub fn plant_failure(&mut self, error: NodeError) {
-        self.nodes.insert(error.node, NodeResult::Failed(error));
+        self.nodes
+            .insert(error.node, Arc::new(NodeResult::Failed(error)));
     }
 
     /// **A value planted in this run** at `id`, as the run would leave
     /// it had the node built `value`.
     pub fn plant_value(&mut self, id: RecipeNodeId, value: NodeValue<T>) {
-        self.nodes.insert(id, NodeResult::Ok(value));
-    }
-
-    /// **This run, holding no result for `id`**, as a run that stopped
-    /// before it. `false` where it held none.
-    pub fn forget_node(&mut self, id: RecipeNodeId) -> bool {
-        self.nodes.remove(&id).is_some()
+        self.nodes.insert(id, Arc::new(NodeResult::Ok(value)));
     }
 }
 
@@ -1813,9 +1679,9 @@ impl Evaluation<f64> {
         nodes: BTreeMap<RecipeNodeId, NodeValue<f64>>,
         tol: Tol,
     ) -> Self {
-        let nodes: BTreeMap<RecipeNodeId, NodeResult<f64>> = nodes
+        let nodes: results::Settled<f64> = nodes
             .into_iter()
-            .map(|(id, value)| (id, NodeResult::Ok(value)))
+            .map(|(id, value)| (id, Arc::new(NodeResult::Ok(value))))
             .collect();
         let reads = nodes
             .keys()
@@ -1836,7 +1702,6 @@ impl Evaluation<f64> {
             nodes,
             written: BTreeMap::new(),
             unfinished: BTreeSet::new(),
-            outcome: EvalOutcome::Completed,
             reused: 0,
             part_evaluations: 0,
             appearance: AppearanceResolution::default(),
@@ -1846,8 +1711,7 @@ impl Evaluation<f64> {
             spaces: Arc::default(),
             parts_sym: Vec::new(),
             sym_table: geom_core::sym::table(),
-            parts: parts::Carried::none(),
-            unreached: None,
+            parts: Arc::new(parts::Carried::none()),
             rebuild: None,
             resolver: None,
         }
@@ -4516,9 +4380,6 @@ pub(crate) mod leaf {
         pub measure: Option<MeasureRead>,
         /// The assertion node's verdict, projected onto the numeric channel.
         pub assertion: Option<crate::measure::AssertionVerdict<geom_core::Interval>>,
-        /// How the replay stopped short, where it did: what it read is
-        /// then of a prefix, and a consumer refuses rather than read it.
-        pub stopped: Option<super::Stopped>,
     }
 
     /// **Replays one leaf on `lane` and reads back what `want` asks for** —
@@ -4530,6 +4391,11 @@ pub(crate) mod leaf {
     /// session would be deciding, per file, which build it is reading —
     /// which is exactly the drift that made a perfectly good verdict
     /// report as "not of this build".
+    ///
+    /// # Errors
+    ///
+    /// How the replay stopped short, where it did: there is nothing to
+    /// read.
     #[expect(
         clippy::disallowed_methods,
         reason = "handoff: a replayed leaf's results are handed to their consumers at the lane's interval; no margin is decided on them here, and the range a measure reports is `a-reported-measures-range-over-a-box-is-its-values-bracket`'s"
@@ -4541,14 +4407,13 @@ pub(crate) mod leaf {
         cancel: &CancelToken,
         want: LeafRequest,
         tol: geom_core::Tol,
-    ) -> LeafReadback {
+    ) -> Result<LeafReadback, super::Stopped> {
         let (out, _) =
             geom_core::sym::with_session_retry(lane.budget, lane.rules, lane.retry, || {
                 let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
-                    evaluate(doc, None, cancel, opts, tol);
-                read_leaf(doc, &ev, want, |v: geom_core::Sym<geom_core::Interval>| {
-                    v.value()
-                })
+                    evaluate(doc, None, cancel, opts, tol)?;
+                let project = |v: geom_core::Sym<geom_core::Interval>| v.value();
+                Ok(read_leaf(doc, &ev, want, project))
             });
         out
     }
@@ -4588,11 +4453,8 @@ pub(crate) mod leaf {
         let (out, _) =
             geom_core::sym::with_session_retry(lane.budget, lane.rules, lane.retry, || {
                 let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
-                    evaluate(doc, None, cancel, opts, tol);
-                match super::Stopped::of(ev.outcome) {
-                    Some(stopped) => Err(stopped),
-                    None => Ok(read.at(&ev, topo::ClearanceLane::certified())),
-                }
+                    evaluate(doc, None, cancel, opts, tol)?;
+                Ok(read.at(&ev, topo::ClearanceLane::certified()))
             });
         out
     }
@@ -4607,10 +4469,7 @@ pub(crate) mod leaf {
         want: LeafRequest,
         project: impl Fn(T) -> geom_core::Interval,
     ) -> LeafReadback {
-        let mut out = LeafReadback {
-            stopped: super::Stopped::of(ev.outcome),
-            ..LeafReadback::default()
-        };
+        let mut out = LeafReadback::default();
         if want.keys {
             out.keys = ev
                 .order
@@ -4741,7 +4600,7 @@ pub struct EvalOptions {
     /// value bound while a family's members are listed, memo-served or
     /// not. Families are charged at admission in the schedule's order,
     /// before anything is built; the first whose charge passes what
-    /// remains stops the run as [`EvalOutcome::Exhausted`]. The budget
+    /// remains stops the run as [`Halted::Exhausted`]. The budget
     /// enters no key: a run under it is the same run at any budget.
     /// [`DEFAULT_MEMBER_BUDGET`] by default.
     pub member_budget: u64,
@@ -4855,7 +4714,7 @@ impl Stop {
 
 /// **An evaluation a door ran stopped short of its schedule**: canceled
 /// by its caller, or out of its member budget. The door refuses with it
-/// rather than read a prefix as an answer.
+/// rather than read what had settled as an answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stopped {
     /// The caller's token was canceled.
@@ -4865,18 +4724,6 @@ pub enum Stopped {
         /// The budget it ran out of.
         budget: u64,
     },
-}
-
-impl Stopped {
-    /// How a run with `outcome` stopped, `None` where it completed.
-    #[must_use]
-    pub fn of(outcome: EvalOutcome) -> Option<Self> {
-        match outcome {
-            EvalOutcome::Completed => None,
-            EvalOutcome::Canceled => Some(Self::Canceled),
-            EvalOutcome::Exhausted { budget, .. } => Some(Self::Exhausted { budget }),
-        }
-    }
 }
 
 impl core::fmt::Display for Stopped {
@@ -5175,22 +5022,13 @@ pub fn evaluate_running_pass_two<T: OwnRecord>(
     doc: &Doc<ProfileProgram>,
     opts: &EvalOptions,
     tol: Tol,
-) -> Evaluation<T> {
-    let mut ev = evaluate_at_descent(
-        doc,
-        None,
-        Prior::None,
-        &CancelToken::new(),
-        opts,
-        None,
-        None,
-        PassTwo::Run,
-        tol,
-    );
-    if opts.pin {
-        ev.pin = Some(crate::persist::content_pin(doc, tol));
-    }
-    ev
+) -> Result<Evaluation<T>, Underway<T>> {
+    let request = Request {
+        pass_two: PassTwo::Run,
+        ..Request::default()
+    };
+    let ran = evaluate_at_descent(doc, request, &CancelToken::new(), opts, tol);
+    pinned(doc, opts, ran, tol)
 }
 
 /// The interval lane's solve: a refusal quotes an enclosure's midpoint,
@@ -5501,7 +5339,8 @@ fn probe_env<'e, T: EvalScalar>(
 /// **[`crate::mate::solve_document`] at a run's own scalar** — a box
 /// run's poses enclosing each copy's over the box, a seed run's
 /// carrying their tangents — under `opts`, whose box or seed the run
-/// reads, and `cancel` cancels. Here, at the evaluation seam, because
+/// reads, and `cancel` cancels: a placement the run stopped before has
+/// no answer. Here, at the evaluation seam, because
 /// it reads an evaluation at a run's scalar.
 pub fn solve_document_at<T>(
     doc: &Doc<ProfileProgram>,
@@ -5512,7 +5351,8 @@ pub fn solve_document_at<T>(
 where
     T: crate::mate::SolveScalar + OwnRecord,
 {
-    let evaluation = evaluate::<T>(doc, None, cancel, opts, tol);
+    let evaluation = evaluate::<T>(doc, None, cancel, opts, tol)
+        .unwrap_or_else(|stopped| stopped.settled_alone());
     crate::mate::SolvedPoses::of(doc, &evaluation)
 }
 
@@ -5729,18 +5569,6 @@ impl PriorSeat {
             table,
         }
     }
-
-    fn of_run<T: topo::AtRestPolicy + Decide>(prior: &Evaluation<T>) -> Self {
-        Self {
-            document: prior.document,
-            #[cfg(any(test, feature = "test-support"))]
-            twist: prior.lane.twist,
-            symbols: prior.lane.symbols,
-            boolean_sweep: prior.boolean_sweep,
-            refused_at: None,
-            table: prior.sym_table,
-        }
-    }
 }
 
 /// **What an evaluation holds for one pinned version**
@@ -5905,35 +5733,48 @@ where
 /// allowance aside where the record refused nothing, that built
 /// something. A record that is not refuses every node
 /// ([`NodeErrorKind::RecordMispaired`], naming the first input it read
-/// otherwise). A record that did not complete built nothing at the
-/// nodes it never reached, so those are refused too.
+/// otherwise).
+///
+/// # Errors
+///
+/// As [`evaluate`]: the run as far as it got, where it stopped.
 pub fn evaluate_recorded<T>(
     doc: &Doc<ProfileProgram>,
-    prior: Option<&Evaluation<T>>,
+    prior: Option<&dyn PriorRun<T>>,
     record: &Evaluation<T::Record>,
     cancel: &CancelToken,
     opts: &EvalOptions,
     tol: Tol,
-) -> Evaluation<T>
+) -> Result<Evaluation<T>, Underway<T>>
 where
     T: BoundToRecord,
 {
     let binding = RecordBinding::of(doc, record, opts, tol);
-    let mut ev = evaluate_at_descent(
+    let left = prior.map(|prior| prior.left());
+    let request = Request {
+        prior: Prior::run(left.as_ref()),
+        record: Some(binding.as_ref()),
+        ..Request::default()
+    };
+    pinned(
         doc,
-        None,
-        Prior::run(prior),
-        cancel,
         opts,
-        None,
-        Some(binding.as_ref()),
-        PassTwo::SkippedAtF64,
+        evaluate_at_descent(doc, request, cancel, opts, tol),
         tol,
-    );
-    if opts.pin {
-        ev.pin = Some(crate::persist::content_pin(doc, tol));
-    }
-    ev
+    )
+}
+
+/// `ran`, its document's content pin recorded where `opts` asks for it.
+fn pinned<T: topo::AtRestPolicy + Decide>(
+    doc: &Doc<ProfileProgram>,
+    opts: &EvalOptions,
+    ran: Result<Evaluation<T>, Underway<T>>,
+    tol: Tol,
+) -> Result<Evaluation<T>, Underway<T>> {
+    ran.map(|mut ev| {
+        ev.pin = opts.pin.then(|| crate::persist::content_pin(doc, tol));
+        ev
+    })
 }
 
 /// **A dual evaluation bound to no record**: [`evaluate_recorded`]'s run
@@ -5946,18 +5787,8 @@ pub(crate) fn evaluate_unbound<T: BoundToRecord>(
     cancel: &CancelToken,
     opts: &EvalOptions,
     tol: Tol,
-) -> Evaluation<T> {
-    evaluate_at_descent(
-        doc,
-        None,
-        Prior::run(None),
-        cancel,
-        opts,
-        None,
-        None,
-        PassTwo::SkippedAtF64,
-        tol,
-    )
+) -> Result<Evaluation<T>, Underway<T>> {
+    evaluate_at_descent(doc, Request::default(), cancel, opts, tol)
 }
 
 /// **Whether `record` is a build of the input a dual run of `doc` at
@@ -6060,7 +5891,7 @@ impl RecordBinding {
         let refused_any = record
             .nodes
             .values()
-            .any(|r| matches!(r, NodeResult::Failed(_)))
+            .any(|r| matches!(**r, NodeResult::Failed(_)))
             || parts::refused_any(&parts);
         if refused_any && !refusals_hold_at(record.allowance, opts.allowance) {
             return Err(RecordMispairing::Options);
@@ -6068,17 +5899,9 @@ impl RecordBinding {
         let failed = record
             .nodes
             .iter()
-            .filter(|(_, r)| matches!(r, NodeResult::Failed(_)))
+            .filter(|(_, r)| matches!(***r, NodeResult::Failed(_)))
             .map(|(&id, _)| id);
-        // A record that did not complete built nothing past its prefix.
-        let unreached = record
-            .order
-            .iter()
-            .filter(|_| record.outcome != EvalOutcome::Completed)
-            .filter(|id| !record.nodes.contains_key(id))
-            .copied();
         let refused = failed
-            .chain(unreached)
             .chain(Self::partless(doc, &parts, tol.eps().to_bits()))
             .collect();
         Ok(Self { refused, parts })
@@ -6150,7 +5973,7 @@ pub(crate) enum Memo<'a, T: topo::AtRestPolicy + Decide, R> {
     None,
     /// An earlier result: an evaluation for a run, its value for a node,
     /// served where its keys are this run's. A node of a run that stopped
-    /// short may have two ([`Evaluation::remembered`]), the newer first.
+    /// short may have two ([`Left::remembered`]), the newer first.
     Held(&'a R, Option<&'a R>),
     /// A drive's store, at this leaf's box.
     Store(&'a store::NodeStore<T>, &'a crate::analysis::ParamBox),
@@ -6165,7 +5988,7 @@ impl<T: topo::AtRestPolicy + Decide, R> Clone for Memo<'_, T, R> {
 impl<T: topo::AtRestPolicy + Decide, R> Copy for Memo<'_, T, R> {}
 
 /// The memo a run is handed.
-pub(crate) type Prior<'a, T> = Memo<'a, T, Evaluation<T>>;
+pub(crate) type Prior<'a, T> = Memo<'a, T, Left<'a, T>>;
 
 /// The memo one node of a run is handed.
 pub(crate) type NodePrior<'a, T> = Memo<'a, T, NodeValue<T>>;
@@ -6193,14 +6016,14 @@ impl<'a, T: topo::AtRestPolicy + Decide, R> Memo<'a, T, R> {
 }
 
 impl<'a, T: topo::AtRestPolicy + Decide> Prior<'a, T> {
-    fn run(prior: Option<&'a Evaluation<T>>) -> Self {
+    fn run(prior: Option<&'a Left<'a, T>>) -> Self {
         prior.map_or(Self::None, |prior| Self::Held(prior, None))
     }
 
     fn seat(&self) -> Option<PriorSeat> {
         match self {
             Self::None => None,
-            Self::Held(prior, _) => Some(PriorSeat::of_run(prior)),
+            Self::Held(prior, _) => Some(prior.seat),
             Self::Store(store, _) => Some(*store.seat()),
         }
     }
@@ -6210,7 +6033,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> Prior<'a, T> {
     /// in each replay.
     fn parts(&self) -> Option<&'a parts::Carried<T>> {
         match self {
-            Self::Held(prior, _) => Some(prior.remembered_parts()),
+            Self::Held(prior, _) => Some(prior.parts()),
             Self::None | Self::Store(..) => None,
         }
     }
@@ -6227,27 +6050,21 @@ pub(crate) fn evaluate_served<T: OwnRecord>(
     cancel: &CancelToken,
     opts: &EvalOptions,
     tol: Tol,
-) -> Evaluation<T> {
+) -> Result<Evaluation<T>, Underway<T>> {
     let opts = EvalOptions {
         param_box: Some(Arc::clone(box_)),
         ..opts.clone()
     };
-    evaluate_at_descent(
-        doc,
-        None,
-        Prior::Store(store, box_),
-        cancel,
-        &opts,
-        None,
-        None,
-        PassTwo::SkippedAtF64,
-        tol,
-    )
+    let request = Request {
+        prior: Prior::Store(store, box_),
+        ..Request::default()
+    };
+    evaluate_at_descent(doc, request, cancel, &opts, tol)
 }
 
-/// Evaluates the document (spec D2–D6): a TOTAL function — every
-/// failure is a per-node typed result, never a top-level error or a
-/// panic.
+/// Evaluates the document (spec D2–D6). Every failure is a per-node typed
+/// result, never a top-level error or a panic, so the evaluation holds a
+/// result for every node of the document.
 ///
 /// `prior` is the memo (spec D4): nodes whose content key matches the
 /// prior evaluation reuse the prior value without re-running the op;
@@ -6259,43 +6076,42 @@ pub(crate) fn evaluate_served<T: OwnRecord>(
 /// `cancel` is checked between nodes on the serial walk, between
 /// levels on the level schedule, and before each member of a family
 /// ([`members::eval_family`]) — spec D5's cooperative yield points; a
-/// canceled run returns the completed prefix with
-/// [`EvalOutcome::Canceled`], a family canceled part-way holding no
-/// result. Handed on as a prior, a run that stopped short serves what it
-/// finished and what the runs before it left, each at its own keys. A
-/// `parallel` request runs as the serial walk, and is checked between
-/// nodes, while a symbolic session or shape report is installed
-/// ([`EvalOptions::parallel`]).
+/// family canceled part-way holds no result. A `parallel` request runs as
+/// the serial walk, and is checked between nodes, while a symbolic
+/// session or shape report is installed ([`EvalOptions::parallel`]).
 ///
 /// A scalar that is not its own build of record, a dual, evaluates
 /// through [`evaluate_recorded`] instead (DUAL-DESIGN DL3): `T` is
 /// bounded on [`OwnRecord`], so no dual evaluation is record-free.
+///
+/// # Errors
+///
+/// The run as far as it got, where it stopped before its last node: it
+/// was canceled, or its member budget ran out ([`Underway::halted`]).
+/// Handed on as a prior, it serves what it finished and what the runs
+/// before it left, each at its own keys.
 pub fn evaluate<T>(
     doc: &Doc<ProfileProgram>,
-    prior: Option<&Evaluation<T>>,
+    prior: Option<&dyn PriorRun<T>>,
     cancel: &CancelToken,
     opts: &EvalOptions,
     tol: Tol,
-) -> Evaluation<T>
+) -> Result<Evaluation<T>, Underway<T>>
 where
     T: OwnRecord,
 {
     counters::evaluation();
-    let mut ev = evaluate_at_descent(
+    let left = prior.map(|prior| prior.left());
+    let request = Request {
+        prior: Prior::run(left.as_ref()),
+        ..Request::default()
+    };
+    pinned(
         doc,
-        None,
-        Prior::run(prior),
-        cancel,
         opts,
-        None,
-        None,
-        PassTwo::SkippedAtF64,
+        evaluate_at_descent(doc, request, cancel, opts, tol),
         tol,
-    );
-    if opts.pin {
-        ev.pin = Some(crate::persist::content_pin(doc, tol));
-    }
-    ev
+    )
 }
 
 /// **What some nodes of a document read, evaluated, and nothing else of
@@ -6303,25 +6119,46 @@ where
 /// reads, directly or through others, holds the result [`evaluate`]
 /// gives it.
 ///
-/// A type of its own because it is no [`Evaluation`] of the document: a
-/// door that reads one would take the nodes left out for nodes a stopped
-/// run never reached.
+/// A type of its own because it is no [`Evaluation`] of the document,
+/// which holds a result for every node.
 #[derive(Debug)]
-pub struct ReadEvaluation<T: topo::AtRestPolicy + Decide>(Evaluation<T>);
+pub struct ReadEvaluation<T: topo::AtRestPolicy + Decide>(
+    /// Its nodes those asked for and what they read; its order the
+    /// document's.
+    Evaluation<T>,
+);
 
 impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
-    /// [`Evaluation::stand`].
+    /// [`Evaluation::stand`], of a node asked for.
     ///
     /// # Errors
     ///
-    /// The node's [`NodeStanding`]. A node nothing asked for reads is
-    /// [`NodeStanding::NotEvaluated`]; so is an id the document lacks,
-    /// which this run does not tell apart.
+    /// The node's [`NodeStanding`].
+    ///
+    /// # Panics
+    ///
+    /// When nothing asked for `id`, a node of the document.
     pub fn stand(&self, id: RecipeNodeId) -> Result<Stand<'_, T>, NodeStanding> {
-        self.0.stand(id).map_err(|standing| match standing {
-            NodeStanding::NotInDocument { node } => NodeStanding::NotEvaluated { node },
-            held => held,
-        })
+        self.asked(id);
+        self.0.stand(id)
+    }
+
+    /// **What stands for each node the run evaluated**, by id
+    /// ([`Evaluation::stands`]): those asked for and what they read.
+    pub fn stands(
+        &self,
+    ) -> impl Iterator<Item = (RecipeNodeId, Result<Stand<'_, T>, NodeStanding>)> + '_ {
+        self.0.stands()
+    }
+
+    /// **This, for a door that takes an evaluation**: it reads the nodes
+    /// asked for, and what those read, and no others.
+    ///
+    /// The evaluation answers for those alone: asked what stands for
+    /// another node of the document, it panics, as [`Self::stand`] does.
+    #[must_use]
+    pub fn into_evaluation(self) -> Evaluation<T> {
+        self.0
     }
 
     /// The run of the nodes asked for, for the name tables a speaker
@@ -6335,30 +6172,22 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         self.0.node_error(id)
     }
 
-    /// [`Evaluation::outcome`], of the nodes asked for and what they
-    /// read: a member budget is charged for those alone.
-    pub fn outcome(&self) -> EvalOutcome {
-        self.0.outcome
-    }
-
     /// [`Evaluation::prior_refused`].
     pub fn prior_refused(&self) -> Option<PriorRefusal> {
         self.0.prior_refused
     }
 
     /// **The check every read below makes**, for a reader that asked for
-    /// every node it reads: a completed run holds a result for each node
-    /// asked for, so one it holds none for was left out of the ask, and
-    /// answering its absence would pass a reader's mistake off as the
-    /// document's.
+    /// every node it reads: this holds a result for each node asked for,
+    /// so one it holds none for was left out of the ask, and answering its
+    /// absence would pass a reader's mistake off as the document's.
     ///
     /// # Panics
     ///
-    /// When nothing asked for `id` in a completed run.
+    /// When nothing asked for `id`, a node of the document.
     fn asked(&self, id: RecipeNodeId) {
         assert!(
-            self.0.outcome != EvalOutcome::Completed
-                || !matches!(self.0.usable(id), Err(NodeStanding::NotEvaluated { .. })),
+            self.0.nodes.contains_key(&id) || !self.0.order.contains(&id),
             "a node is read that nothing asked this run for: {id:?}"
         );
     }
@@ -6368,12 +6197,6 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         if let Some((at, _)) = self.0.read_port(var) {
             self.asked(at);
         }
-    }
-
-    /// [`Evaluation::usable`], of a node asked for ([`Self::asked`]).
-    pub(crate) fn usable(&self, id: RecipeNodeId) -> Result<&NodeValue<T>, NodeStanding> {
-        self.asked(id);
-        self.0.usable(id)
     }
 
     /// [`Stand::coincidences`], of a node asked for
@@ -6434,30 +6257,31 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
 /// document, whichever readers it was asked for. The rebuild's memo is
 /// the rebuild `prior` built. [`EvalOptions::pin`] records nothing here:
 /// this is no build of record.
+///
+/// # Errors
+///
+/// As [`evaluate`], of the nodes asked for and what they read: a member
+/// budget is charged for those alone.
 pub fn evaluate_reads<T>(
     doc: &Doc<ProfileProgram>,
     readers: &[RecipeNodeId],
-    prior: Option<&ReadEvaluation<T>>,
+    prior: Option<&dyn PriorRun<T>>,
     cancel: &CancelToken,
     opts: &EvalOptions,
     tol: Tol,
-) -> ReadEvaluation<T>
+) -> Result<ReadEvaluation<T>, Underway<T>>
 where
     T: OwnRecord,
 {
     counters::evaluation();
     let scope = crate::doc::with_ancestors(doc, readers);
-    ReadEvaluation(evaluate_at_descent(
-        doc,
-        Some(&scope),
-        Prior::run(prior.map(|prior| &prior.0)),
-        cancel,
-        opts,
-        None,
-        None,
-        PassTwo::SkippedAtF64,
-        tol,
-    ))
+    let left = prior.map(|prior| prior.left());
+    let request = Request {
+        scope: Some(&scope),
+        prior: Prior::run(left.as_ref()),
+        ..Request::default()
+    };
+    evaluate_at_descent(doc, request, cancel, opts, tol).map(ReadEvaluation)
 }
 
 /// **Whether an `f64` lane over the nominal takes the first pass's
@@ -6491,21 +6315,43 @@ pub(crate) fn evaluate_nested<T>(
     record: Option<Result<&RecordBinding, &RecordMispairing>>,
     pin: &crate::ident::ContentPin,
     tol: Tol,
-) -> Evaluation<T>
+) -> Result<Evaluation<T>, Underway<T>>
 where
     T: EvalScalar,
 {
-    evaluate_at_descent(
-        doc,
-        None,
-        Prior::None,
-        cancel,
-        opts,
-        Some((reached, pin)),
+    let request = Request {
+        reached: Some((reached, pin)),
         record,
-        PassTwo::SkippedAtF64,
-        tol,
-    )
+        ..Request::default()
+    };
+    evaluate_at_descent(doc, request, cancel, opts, tol)
+}
+
+/// **What a run is asked for beyond its document and options**: by
+/// default every node, over no memo and bound to no record, its parts
+/// its own to enter.
+struct Request<'a, T: topo::AtRestPolicy + Decide> {
+    /// The nodes to run, holding every node its own read; `None` for the
+    /// document's.
+    scope: Option<&'a BTreeSet<RecipeNodeId>>,
+    prior: Prior<'a, T>,
+    /// The parts of a document that is itself a part, entered by the
+    /// descent, and the pin it was reached by.
+    reached: Option<(parts::Reached<T>, &'a crate::ident::ContentPin)>,
+    record: Option<Result<&'a RecordBinding, &'a RecordMispairing>>,
+    pass_two: PassTwo,
+}
+
+impl<T: topo::AtRestPolicy + Decide> Default for Request<'_, T> {
+    fn default() -> Self {
+        Self {
+            scope: None,
+            prior: Prior::None,
+            reached: None,
+            record: None,
+            pass_two: PassTwo::SkippedAtF64,
+        }
+    }
 }
 
 /// Whether `doc` was recorded at the process's ε — the D4 door below.
@@ -6515,32 +6361,34 @@ pub(crate) fn recorded_at_process_eps<P>(doc: &Doc<P>, tol: Tol) -> bool {
     doc.epsilon().to_bits() == tol.eps().to_bits()
 }
 
-#[allow(clippy::too_many_arguments)] // the run-tolerance witness and the descent's two seams
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, whole: each node of a level runs under a frame of its own, spliced onto its node; the nominal and midpoint f64 evaluations built beside a leaf are dropped (their log is the witness's, not the leaf's)"
 )]
 fn evaluate_at_descent<T>(
     doc: &Doc<ProfileProgram>,
-    scope: Option<&BTreeSet<RecipeNodeId>>,
-    prior: Prior<'_, T>,
+    request: Request<'_, T>,
     cancel: &CancelToken,
     opts: &EvalOptions,
-    reached: Option<(parts::Reached<T>, &crate::ident::ContentPin)>,
-    record: Option<Result<&RecordBinding, &RecordMispairing>>,
-    pass_two: PassTwo,
     tol: Tol,
-) -> Evaluation<T>
+) -> Result<Evaluation<T>, Underway<T>>
 where
     T: EvalScalar,
 {
+    let Request {
+        scope,
+        prior,
+        reached,
+        record,
+        pass_two,
+    } = request;
     // The memo's own door: a prior is a prior OF a document (DI3), and
     // node ids are minted per document, so an evaluation of another
     // document can collide on them and be mined for hits that are
     // about other geometry; and it is a prior UNDER the options an op
     // reads and no key hashes ([`PriorRefusal::Options`]). Refused
     // HERE, once, before the schedule is even built, which is what
-    // makes the per-node lookup below ([`Evaluation::remembered`]) and
+    // makes the per-node lookup below ([`Left::remembered`]) and
     // the part rows carried from the prior
     // (`parts::PartStore::enter`) reads of a run this one could have
     // been, rather than a check repeated per node.
@@ -6563,7 +6411,13 @@ where
     // ε — otherwise every predicate below would silently decide at
     // the wrong tolerance. Refuse loudly, per node, staying total.
     if !recorded_at_process_eps(doc, tol) {
-        return refuse_tolerance_conflict(doc, sched, opts, prior_refused, tol);
+        return Ok(refuse_tolerance_conflict(
+            doc,
+            sched,
+            opts,
+            prior_refused,
+            tol,
+        ));
     }
     // The lane environment, built ONCE and shared by every reader
     // below (slot evaluation, the lift's second pass, the two profile
@@ -6580,7 +6434,16 @@ where
     };
     let env = match env {
         Ok(env) => env,
-        Err(source) => return refuse_param_box(doc, sched, opts, prior_refused, source, tol),
+        Err(source) => {
+            return Ok(refuse_param_box(
+                doc,
+                sched,
+                opts,
+                prior_refused,
+                source,
+                tol,
+            ));
+        }
     };
     // The E4 seeding rides the SAME environment (a seed is a separate
     // act on the environment the box door built, never a property of the
@@ -6589,7 +6452,9 @@ where
     // here, before any node runs; an empty seeding leaves it as built.
     let env = match crate::analysis::seed_env(doc, env, &opts.seeding) {
         Ok(env) => env,
-        Err(source) => return refuse_seed(doc, sched, opts, prior_refused, source, tol),
+        Err(source) => {
+            return Ok(refuse_seed(doc, sched, opts, prior_refused, source, tol));
+        }
     };
     // The build of record's pairing, once the run's own up-front doors
     // have passed: a dual bound to a record that is not a build of this
@@ -6598,9 +6463,14 @@ where
         None => None,
         Some(Ok(binding)) => Some(binding),
         Some(Err(mispairing)) => {
-            return refuse_every_node(doc, sched, opts, prior_refused, tol, || {
-                NodeErrorKind::RecordMispaired(mispairing.clone())
-            });
+            return Ok(refuse_every_node(
+                doc,
+                sched,
+                opts,
+                prior_refused,
+                tol,
+                || NodeErrorKind::RecordMispaired(mispairing.clone()),
+            ));
         }
     };
     // The NOMINAL environment, built beside the lane one and carried
@@ -6624,7 +6494,10 @@ where
     let asserts_clearance = T::clearance_lane().is_some() && doc_asserts_a_clearance(doc);
     // Its memo is the rebuild the prior built.
     let rebuilt = match prior {
-        Prior::Held(prior, _) => prior.rebuild.as_deref(),
+        Prior::Held(prior, _) => prior.rebuild.map(|rebuilt| match rebuilt {
+            Ok(whole) => underway::left(whole),
+            Err(stopped) => underway::left(stopped),
+        }),
         Prior::None | Prior::Store(..) => None,
     };
     let nominal_ev = ((doc_reads_a_trace(doc) || (asserts_clearance && opts.param_box.is_none()))
@@ -6640,21 +6513,17 @@ where
             remedies: false,
             ..opts.clone()
         };
+        let request = Request {
+            scope,
+            prior: Prior::run(rebuilt.as_ref()),
+            ..Request::default()
+        };
         geom_core::k_stats::detached(|| {
-            evaluate_at_descent::<f64>(
-                doc,
-                scope,
-                Prior::run(rebuilt),
-                cancel,
-                &nominal_opts,
-                None,
-                None,
-                PassTwo::SkippedAtF64,
-                tol,
-            )
+            evaluate_at_descent::<f64>(doc, request, cancel, &nominal_opts, tol)
         })
         .0
-    });
+    })
+    .map(Arc::new);
     // Over a box, a clearance's pairs are verified at the box's
     // midpoint, which is a point of the box where the nominal need not
     // be: an `f64` evaluation there, built once.
@@ -6671,18 +6540,12 @@ where
                 remedies: false,
                 ..opts.clone()
             };
+            let request = Request {
+                scope,
+                ..Request::default()
+            };
             let ev = geom_core::k_stats::detached(|| {
-                evaluate_at_descent::<f64>(
-                    doc,
-                    scope,
-                    Prior::None,
-                    cancel,
-                    &midpoint_opts,
-                    None,
-                    None,
-                    PassTwo::SkippedAtF64,
-                    tol,
-                )
+                evaluate_at_descent::<f64>(doc, request, cancel, &midpoint_opts, tol)
             })
             .0;
             (ev, crate::clearance::witness_point(leaf))
@@ -6690,19 +6553,15 @@ where
     let witness = match (&midpoint_ev, &nominal_ev) {
         _ if !asserts_clearance => None,
         (Some((ev, param)), _) => Some(wire::Witnessing {
-            results: results::Results::of(&ev.nodes),
+            results: results::Results::of(settled_of(ev)),
             param: param.clone(),
         }),
         (None, Some(ev)) => Some(wire::Witnessing {
-            results: results::Results::of(&ev.nodes),
+            results: results::Results::of(settled_of(ev)),
             param: crate::clearance::ParamWitness::nominal(),
         }),
         (None, None) => None,
     };
-    // The parts, entered before anything below reads one: handed down
-    // by the descent below the top, and entered here at the top, in
-    // one serial pass that reuses what the prior carried (`parts`
-    // module docs).
     // Which indices each node reaches, read once off the recipe: a node
     // reaching any is evaluated once per member of them ([`members`]).
     let chains = chains_of(doc, &sched.order);
@@ -6788,7 +6647,7 @@ where
     // ahead of its keys, and no op reads.
     let beside = nominal_ev
         .as_ref()
-        .map(|ev| results::Results::of(&ev.nodes));
+        .map(|ev| results::Results::of(settled_of(ev)));
     let op_env = wire::OpEnv {
         #[cfg(any(test, feature = "test-support"))]
         twist: opts.computing_twist,
@@ -6804,15 +6663,38 @@ where
         },
         mints,
     };
-    let mut nodes: BTreeMap<RecipeNodeId, NodeResult<T>> = BTreeMap::new();
-    let mut written: BTreeMap<RecipeNodeId, Arc<WrittenLoops>> = BTreeMap::new();
-    let mut recomputed = 0usize;
-    let mut reused = 0usize;
-    let mut outcome = if admitted.is_err() {
-        EvalOutcome::Canceled
-    } else {
-        EvalOutcome::Completed
-    };
+    // What each node reads, of the nodes this run schedules.
+    let upstream: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = (sched.reads.iter())
+        .filter(|(id, _)| scope.is_none_or(|scope| scope.contains(id)))
+        .map(|(&id, reads)| (id, reads.clone()))
+        .collect();
+    let mut underway = Underway::start(
+        underway::Of {
+            epoch: opts.epoch,
+            document: doc.id(),
+            tolerance: tolerance_of(tol),
+            lane: RunLane::of(opts),
+            boolean_sweep: opts.boolean_sweep,
+            allowance: opts.allowance,
+            prior_refused,
+            upstream,
+            order,
+            env: env.clone(),
+            reads: Arc::new(doc.output_ports()),
+            sourced: Arc::new(doc.source_ports()),
+            spaces: Arc::new(doc.spaces()),
+            sym_table: geom_core::sym::table(),
+            rebuild: nominal_ev.clone(),
+            resolver: opts.resolver.clone().map(std::panic::AssertUnwindSafe),
+        },
+        // Cycle leftovers (unreachable through `apply`): typed refusals.
+        (sched.unschedulable.iter())
+            .map(|&id| (id, Arc::new(refused(id, NodeErrorKind::UnschedulableCycle))))
+            .collect(),
+        entry.carried,
+        (entry.built, entry.evaluations),
+    );
+    let mut halted = admitted.is_err().then_some(Halted::Canceled);
 
     // The level schedule runs only where a decision is thread-portable
     // (`geom_core::sym::decisions_are_thread_portable`): under an
@@ -6829,8 +6711,8 @@ where
         // a schedule-shaped sequence.
         let mut recordings: BTreeMap<RecipeNodeId, geom_core::k_stats::Detached> = BTreeMap::new();
         for level in &sched.levels {
-            if outcome == EvalOutcome::Canceled || cancel.is_canceled() {
-                outcome = EvalOutcome::Canceled;
+            if halted.is_some() || cancel.is_canceled() {
+                halted = Some(Halted::Canceled);
                 break;
             }
             // A level runs the nodes before the crossing node in
@@ -6860,7 +6742,7 @@ where
                         &env,
                         id,
                         &chains,
-                        &nodes,
+                        underway.settled(),
                         prior,
                         cancel,
                         (&op_env, beside.as_ref()),
@@ -6871,12 +6753,8 @@ where
             for (&id, (step, recording)) in level.iter().zip(results) {
                 recordings.insert(id, recording);
                 match step {
-                    Ok(step) => {
-                        bookkeep(&step, &mut recomputed, &mut reused);
-                        written.extend(step.written.map(|loops| (id, loops)));
-                        nodes.insert(id, step.result);
-                    }
-                    Err(Canceled) => outcome = EvalOutcome::Canceled,
+                    Ok(step) => underway.settles(id, step),
+                    Err(Canceled) => halted = Some(Halted::Canceled),
                 }
             }
         }
@@ -6887,8 +6765,8 @@ where
         }
     } else {
         for &id in &sched.order {
-            if outcome == EvalOutcome::Canceled || cancel.is_canceled() {
-                outcome = EvalOutcome::Canceled;
+            if halted.is_some() || cancel.is_canceled() {
+                halted = Some(Halted::Canceled);
                 break;
             }
             if !admission.admits(id) {
@@ -6901,7 +6779,7 @@ where
                     &env,
                     id,
                     &chains,
-                    &nodes,
+                    underway.settled(),
                     prior,
                     cancel,
                     (&op_env, beside.as_ref()),
@@ -6909,87 +6787,64 @@ where
                 ),
             };
             let Ok(step) = step else {
-                outcome = EvalOutcome::Canceled;
+                halted = Some(Halted::Canceled);
                 break;
             };
-            bookkeep(&step, &mut recomputed, &mut reused);
-            written.extend(step.written.map(|loops| (id, loops)));
-            nodes.insert(id, step.result);
+            underway.settles(id, step);
         }
     }
 
-    if outcome == EvalOutcome::Completed
-        && let Some(exhausted) = admission.exhausted()
-    {
-        outcome = exhausted;
-    }
-
-    // Cycle leftovers (unreachable through `apply`): typed refusals.
-    for &id in &sched.unschedulable {
-        if outcome == EvalOutcome::Completed {
-            nodes.insert(
-                id,
-                NodeResult::Failed(NodeError {
-                    node: id,
-                    kind: NodeErrorKind::UnschedulableCycle,
-                    escalations: Arc::new(Vec::new()),
-                    verdicts: Arc::default(),
-                    marks: Arc::default(),
-                    sym: Arc::default(),
-                    keys: None,
-                }),
-            );
-        }
-    }
-
-    // Appearance resolution (M4 PR 7): a total post-pass over the
-    // result DAG — canceled prefixes resolve what completed and report
-    // the rest as typed losses carrying their standing.
-    let resolved_appearance = resolve_appearance(doc, &order, &nodes);
-    let unreached = match prior {
-        Prior::Held(prior, _) if outcome != EvalOutcome::Completed => {
-            prior.unreached_by(&nodes, &entry.carried)
-        }
-        Prior::Held(..) | Prior::None | Prior::Store(..) => None,
+    let halted = halted.or_else(|| admission.exhausted());
+    let left = match prior {
+        Prior::Held(prior, _) => Some(*prior),
+        Prior::None | Prior::Store(..) => None,
     };
-    let unfinished = (nodes.iter())
-        .filter(|(_, result)| match (result.value(), result.error()) {
-            (Some(value), _) => value.payload.is_empty_outline(),
-            (None, refused) => refused.is_some_and(|e| e.kind.is_unfinished()),
-        })
-        .map(|(&id, _)| id)
-        .filter(|&id| doc.read_by(id).is_empty())
-        .collect();
-    Evaluation {
-        epoch: opts.epoch,
-        document: doc.id(),
-        pin: None,
-        tolerance: tolerance_of(tol),
-        lane: RunLane::of(opts),
-        boolean_sweep: opts.boolean_sweep,
-        allowance: opts.allowance,
-        whole_refusal: false,
-        prior_refused,
-        order,
-        nodes,
-        written,
-        unfinished,
-        outcome,
-        recomputed,
-        reused,
-        part_evaluations: entry.evaluations,
-        appearance: resolved_appearance,
-        env,
-        reads: Arc::new(doc.output_ports()),
-        sourced: Arc::new(doc.source_ports()),
-        spaces: Arc::new(doc.spaces()),
-        parts_sym: entry.built,
-        sym_table: geom_core::sym::table(),
-        parts: entry.carried,
-        unreached,
-        rebuild: nominal_ev.map(Box::new),
-        resolver: opts.resolver.clone().map(std::panic::AssertUnwindSafe),
+    // Appearance resolution (M4 PR 7) is a total post-pass over the
+    // result DAG.
+    underway.ends(
+        halted,
+        left,
+        |id| doc.read_by(id).is_empty(),
+        |order, nodes| resolve_appearance(doc, order, nodes),
+    )
+}
+
+/// What stands for each of `nodes`, by id.
+fn stands_of<T: topo::AtRestPolicy + Decide>(
+    nodes: &results::Settled<T>,
+) -> impl Iterator<Item = (RecipeNodeId, Result<Stand<'_, T>, NodeStanding>)> + '_ {
+    nodes.iter().map(|(&id, result)| {
+        (
+            id,
+            stand_in(Some(&**result), id, || {
+                unreachable!("a held entry is never absent")
+            }),
+        )
+    })
+}
+
+/// The results a run settled, whole or stopped.
+fn settled_of<T: topo::AtRestPolicy + Decide>(ran: &underway::Ran<T>) -> &results::Settled<T> {
+    match ran {
+        Ok(whole) => &whole.nodes,
+        Err(stopped) => stopped.settled(),
     }
+}
+
+/// `node` refused as `kind` before anything of it ran.
+fn refused<T: topo::AtRestPolicy + Decide>(
+    node: RecipeNodeId,
+    kind: NodeErrorKind,
+) -> NodeResult<T> {
+    NodeResult::Failed(NodeError {
+        node,
+        kind,
+        escalations: Arc::default(),
+        verdicts: Arc::default(),
+        marks: Arc::default(),
+        sym: Arc::default(),
+        keys: None,
+    })
 }
 
 /// **What evaluation makes of a node's reach** ([`chains_of`]): the
@@ -7132,8 +6987,8 @@ impl<'o> Admission<'o> {
         })
     }
 
-    fn exhausted(&self) -> Option<EvalOutcome> {
-        self.crossed.map(|crossed| EvalOutcome::Exhausted {
+    fn exhausted(&self) -> Option<Halted> {
+        self.crossed.map(|crossed| Halted::Exhausted {
             at: self.order[crossed],
             held: self.held,
             budget: self.budget,
@@ -7240,22 +7095,9 @@ where
 {
     let mut order = sched.order;
     order.extend(sched.unschedulable.iter().copied());
-    let nodes: BTreeMap<RecipeNodeId, NodeResult<T>> = order
+    let nodes: results::Settled<T> = order
         .iter()
-        .map(|&id| {
-            (
-                id,
-                NodeResult::Failed(NodeError {
-                    node: id,
-                    kind: kind(),
-                    escalations: Arc::new(Vec::new()),
-                    verdicts: Arc::default(),
-                    marks: Arc::default(),
-                    sym: Arc::default(),
-                    keys: None,
-                }),
-            )
-        })
+        .map(|&id| (id, Arc::new(refused(id, kind()))))
         .collect();
     let resolved_appearance = resolve_appearance(doc, &order, &nodes);
     Evaluation {
@@ -7272,7 +7114,6 @@ where
         nodes,
         written: BTreeMap::new(),
         unfinished: BTreeSet::new(),
-        outcome: EvalOutcome::Completed,
         recomputed: 0,
         reused: 0,
         part_evaluations: 0,
@@ -7283,8 +7124,7 @@ where
         spaces: Arc::new(doc.spaces()),
         parts_sym: Vec::new(),
         sym_table: geom_core::sym::table(),
-        parts: parts::Carried::none(),
-        unreached: None,
+        parts: Arc::new(parts::Carried::none()),
         rebuild: None,
         resolver: opts.resolver.clone().map(std::panic::AssertUnwindSafe),
     }
@@ -7344,19 +7184,19 @@ fn tolerance_of(tol: Tol) -> geom_core::Tolerance {
 
 /// The document's appearance store against one evaluation's results:
 /// every node of `order` — which covers every live node — answers its
-/// name table or its standing through [`usable_in`], so a node the
-/// order does not hold is one the document does not have.
+/// name table or its standing through [`usable_in`].
 fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
     doc: &Doc<ProfileProgram>,
     order: &[RecipeNodeId],
-    nodes: &BTreeMap<RecipeNodeId, NodeResult<T>>,
+    nodes: &results::Settled<T>,
 ) -> AppearanceResolution {
     let states: BTreeMap<RecipeNodeId, appearance::NodeState<'_>> = order
         .iter()
         .map(|&id| {
             // A family's tables are the families of bodies its ports
             // gather, through the one door, as a value's are its outputs'.
-            if let Some(NodeResult::Members(family)) = nodes.get(&id) {
+            let result = nodes.get(&id).map(|result| &**result);
+            if let Some(NodeResult::Members(family)) = result {
                 let tables = family
                     .ports()
                     .iter()
@@ -7367,9 +7207,7 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
                     .collect();
                 return (id, Ok(tables));
             }
-            let state = usable_in(nodes.get(&id), id, || NodeStanding::NotEvaluated {
-                node: id,
-            });
+            let state = usable_in(result, id, || NodeStanding::NotInDocument { node: id });
             (
                 id,
                 state.map(|v| {
@@ -7408,7 +7246,7 @@ fn eval_any<T>(
     env: &crate::expr::VarEnv<T>,
     id: RecipeNodeId,
     chains: &BTreeMap<RecipeNodeId, Chained>,
-    results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
+    results: &results::Settled<T>,
     prior: Prior<'_, T>,
     cancel: &CancelToken,
     (op_env, beside): (&wire::OpEnv<'_, T>, Option<&results::Results<'_, f64>>),
@@ -7429,7 +7267,7 @@ where
         Prior::Held(p, _) => Some(p)
             .filter(|p| {
                 parts::instantiated(doc, id)
-                    .is_none_or(|part| op_env.parts.carried_from(p.remembered_parts(), &part, tol))
+                    .is_none_or(|part| op_env.parts.carried_from(p.parts(), &part, tol))
             })
             .map(|p| p.remembered(id)),
         Prior::None | Prior::Store(..) => None,
@@ -7587,24 +7425,6 @@ struct NodeStep<T: topo::AtRestPolicy + Decide> {
     /// What a failed profile wrote, kept beside its refusal in the
     /// evaluation's side table ([`Evaluation::written`]).
     written: Option<Arc<WrittenLoops>>,
-}
-
-fn bookkeep<T: topo::AtRestPolicy + Decide>(
-    step: &NodeStep<T>,
-    recomputed: &mut usize,
-    reused: &mut usize,
-) {
-    match &step.result {
-        NodeResult::Ok(_) | NodeResult::Members(_) | NodeResult::Failed(_) => {
-            if step.reused {
-                *reused += 1;
-            } else {
-                counters::node_run();
-                *recomputed += 1;
-            }
-        }
-        NodeResult::Poisoned { .. } => {}
-    }
 }
 
 /// **The mint scope of one node's evaluation**
@@ -7947,10 +7767,7 @@ where
     }
     let stands = match upstream_stands(doc, (id, node), results) {
         Ok(stands) => stands,
-        Err(
-            NodeStanding::NotEvaluated { node: input }
-            | NodeStanding::NotInDocument { node: input },
-        ) => {
+        Err(NodeStanding::NotInDocument { node: input }) => {
             return fail(bracket, NodeErrorKind::MissingInput { input });
         }
         Err(NodeStanding::Failed { node: through } | NodeStanding::Poisoned { through, .. }) => {
@@ -11519,6 +11336,7 @@ pub mod testing {
                 &crate::EvalOptions::default(),
                 tol,
             )
+            .unwrap_or_else(|run| crate::test_support::stopped(&run))
         }
 
         /// The results held.
@@ -11615,7 +11433,7 @@ pub mod testing {
                     opts: &crate::EvalOptions,
                     tol: geom_core::Tol,
                 ) -> crate::Evaluation<Self> {
-                    crate::evaluate(doc, prior, cancel, opts, tol)
+                    crate::test_support::evaluate(doc, prior, cancel, opts, tol)
                 }
             }
         )*};
@@ -11636,7 +11454,7 @@ pub mod testing {
             opts: &crate::EvalOptions,
             tol: geom_core::Tol,
         ) -> crate::Evaluation<Self> {
-            crate::evaluate(doc, prior, cancel, opts, tol)
+            crate::test_support::evaluate(doc, prior, cancel, opts, tol)
         }
     }
 

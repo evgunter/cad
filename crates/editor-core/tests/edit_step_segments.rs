@@ -54,10 +54,11 @@ use std::collections::BTreeSet;
 use crate::corpus;
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CanonicalSegment, CapEnd, EvalOptions, Evaluation, Formula, LoopProgram, Node,
     ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
-    StepSegmentsError, ValuePayload, WrittenAt, evaluate, names::EntityKey, names::Entry,
+    StepSegmentsError, ValuePayload, WrittenAt, names::EntityKey, names::Entry,
 };
 use fixture::{insert, len, len2, on_frame, tol};
 use geom_core::Point2;
