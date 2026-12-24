@@ -174,8 +174,8 @@
 //!   rows' stored readings of that vertex along the line, and across
 //!   it, the hull of the two rows' held values. Nothing compares them;
 //!   two certified checks bound them: each row's envelope
-//!   (`pcurve_envelope`, within ε of its carrier over its span) and the
-//!   edge certificate's end pins (`carrier_endpoint_start` / `_end`,
+//!   (`geom_brep::EnvelopeRead::Envelope`, within ε of its carrier over its span) and the
+//!   edge certificate's end pins (`geom_brep::CertifyRead::EndpointStart` / `_end`,
 //!   within ε of the vertex), so the two readings map within `4ε` of
 //!   one another in metres. The same bound is what a cover reader leans
 //!   on where an image stops short of its corner ([`Use::image`]): the
@@ -405,95 +405,193 @@ use geom_core::{Band, Bounds, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
 use crate::cell_region::Ball;
 use crate::clearance::{CertificateArm, EngineRefusal, SharedCell, Which};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
-use crate::tied_vertex::{TIED_VERTEX_NORMAL, parting_along};
+use crate::tied_vertex::{TiedVertexRead, parting_along};
 use crate::validate::decide;
 
-/// The funnel site of a presented face's side that lies on the shared
-/// cell: the separator over that side, metres. `Zero` is "the side lies
-/// on the separator at the run's tolerance"; anything else fails the
-/// arm.
-pub(crate) const SELF_INTERSECTION_ON_SHARED: &str = "self_intersection_on_shared";
-/// The funnel site of what the one-chart reading of a sphere concedes
-/// ([`one_sphere_meets_on_shared`]), metres: how far from the vertex or
-/// the row two faces share a meeting it reads past may lie. `Zero` is
-/// "within the run's tolerance"; anything else concedes nothing.
-pub(crate) const SELF_INTERSECTION_CHART_CONCESSION: &str = "self_intersection_chart_concession";
-/// The funnel site of a separator's sign over a presented face, metres.
-/// It carries two quantities: where a side is shared, the sine of the
-/// angle at which the face leaves the separator across it, levered at
-/// the reach of the faces the pair shares that cell between
-/// ([`extent_of`]); where none is, the separator's value, a distance.
-pub(crate) const SELF_INTERSECTION_DEPARTURE: &str = "self_intersection_departure";
+geom_core::decisions! {
+    /// Whether two presented faces keep apart but where they share an
+    /// edge or a vertex.
+    pub enum InjectiveRead {
+        /// A shared side is on the separator.
+        ///
+        /// A presented face's side that lies on the shared cell:
+        /// the separator over that side, metres. `Zero` is "the
+        /// side lies on the separator at the run's tolerance";
+        /// anything else fails the arm.
+        OnShared,
+        /// A meeting is read past at a cell two faces of one sphere
+        /// share.
+        ///
+        /// What the one-chart reading of a sphere concedes
+        /// ([`one_sphere_meets_on_shared`]), metres: how far from the
+        /// vertex or the row two faces share a meeting it reads past
+        /// may lie. `Zero` is "within the run's tolerance"; anything
+        /// else concedes nothing.
+        ChartConcession,
+        /// A face leaves the separator to its own side.
+        ///
+        /// A separator's sign over a presented face, metres. It
+        /// carries two quantities: where a side is shared, the sine
+        /// of the angle at which the face leaves the separator
+        /// across it, levered at the reach of the faces the pair
+        /// shares that cell between ([`extent_of`]); where none is,
+        /// the separator's value, a distance.
+        Departure,
+        /// Which side of the separator a face leaves to.
+        DepartureSide,
+        /// A graph's edge advances along its axis.
+        ///
+        /// The graph arm's monotone edges ([`graph_slope`]): the
+        /// rate at which the graph's own edge, over its piece, and
+        /// a run's other edge, over its reach from the vertex
+        /// ([`graph_run`]), advance along the projection's first
+        /// axis, read for its sign alone; and a corner's place
+        /// along that axis against a run's junction's two roots
+        /// ([`Psi::corner_value`]), read for its sign alone.
+        Graph,
+        /// A cell stays inside its edge's ends.
+        Span,
+        /// A corner's sides touch along one line.
+        ///
+        /// A face's corner in a cell. Its sides are signs
+        /// (`[topology.tiers]`' first kind, [`enclosure_sign_as`]),
+        /// each an edge touching a line through the corner's vertex
+        /// there alone, read at order one: at a corner of two line
+        /// edges, each edge off the line along the ray into the
+        /// face (`present_plane`'s `ray_inside`: the corner is
+        /// neither a spike nor a slit); at a strip's end, the
+        /// corner's one line edge off the other's line; at a line
+        /// meeting a curve, the line edge off the line along the
+        /// second axis ([`present_vertex_corner`]). Its distances,
+        /// in metres, are decided past the band (the second kind),
+        /// each a piece clear of a separator: the base's points off
+        /// a cap's line, and a strip middle's cap height over its
+        /// base. Also at the band: whether a two-line corner is
+        /// decided acute, so refused or cut (`pieces`'
+        /// `in_quadrant`), two curves' lean ([`curves_lean`]), two
+        /// lines' turn ([`straight_through`]) and a closed edge's
+        /// join ([`join_smooth`]).
+        Corner,
+        /// Which nappe a vertex is on.
+        Nappe,
+        /// Two carriers at a node lie in one pencil.
+        ///
+        /// A pencil's residual at a node ([`one_pencil`]), metres:
+        /// one carrier's quadric less the other's and the product of
+        /// the pencil's two planes, over the first carrier's radius.
+        /// `Zero` is "one pencil to within the band". A lens's pencil
+        /// decides its sagitta at `InjectiveRead::SecondOrder`.
+        Pencil,
+        /// Two faces at a shared edge fold to a cusp.
+        Cusp,
+        /// Two tangent faces part at second order.
+        SecondOrder,
+        /// Two faces at a tangent edge overlap only within the band.
+        ///
+        /// The depth beside a tangent edge read by the quadric
+        /// ([`quadric`]), metres: how far the two faces' first derivatives
+        /// off the separator on the edge could carry them past it, each
+        /// onto its other side, before their bends overtake, the two
+        /// summed. `Zero` is conceded.
+        EndDepth,
+        /// A projected chart is one-to-one.
+        ///
+        /// The monotone arm ([`monotone`]): the sign of the least
+        /// eigenvalue of the symmetric part of the projected
+        /// chart's Jacobian over the rectangle taken to the unit
+        /// square, read off its enclosure (a sign, not a side).
+        Monotone,
+        /// Two cells at a collapsed side part.
+        ///
+        /// A spline face's two cells at its collapsed side
+        /// ([`parted_at_collapse`]): the blow-up `D` of each cell
+        /// against a plane through the side's point, `D·n`, the
+        /// order-one rate at which the cell leaves the plane from
+        /// the vertex, read for its sign alone.
+        CollapseSide,
+        /// A chart is one-to-one at a collapsed side.
+        ///
+        /// The monotone arm at a collapsed side
+        /// ([`monotone_blown`]): the turn, the determinant of the
+        /// hulls of `S_t` and `S_tr` over the rectangle grown to
+        /// the side, projected on a plane, read for its sign alone
+        /// (a sign, not a side).
+        CollapseMonotone,
+        /// A chart curve advances along its column.
+        ///
+        /// A curved presentation's columns ([`column_advance`]):
+        /// the sign of a chart curve's rate along the column axis
+        /// over one of its pieces, or of a straight other edge's
+        /// step along it ([`line_onward`]), read off its enclosure
+        /// (a sign, not a side). One sign over every piece reads
+        /// the curve as a graph over that axis; a straight edge's
+        /// must be the way the run goes.
+        Column,
+        /// A curved corner is convex.
+        ///
+        /// A curved corner's convexity: the sign of the rate at
+        /// which the corner's other edge leaves the edge read
+        /// through the vertex toward that edge's face side, off the
+        /// line or off the curve's graph, read off its enclosure: a
+        /// side, the other edge touching that line or graph at the
+        /// vertex alone and read at order one. Only a definite
+        /// `Positive` reads the corner convex, by the read edge
+        /// alone; a definite `Negative` is a reflex corner;
+        /// anything else, or a reflex corner, is read only as one
+        /// run of the two edges ([`present_corner`]), or by
+        /// nothing.
+        CornerDeparts,
+        /// Two points read at one vertex are one.
+        ///
+        /// A corner's vertex: an upper bound, in metres, on how far
+        /// apart two points read at one vertex lie —
+        /// [`on_vertex`]'s, the image's travel along the chart
+        /// segment between the other edge's end and the read edge's
+        /// point (the chart's partials over the rectangle applied
+        /// to that segment), and [`chord_on`]'s, the distance
+        /// between two vertices' stored points and each end of a
+        /// line edge off another's line. Only a definite `Zero`
+        /// reads them as one point ([`one_vertex`]) — one of the
+        /// presentation's ε concessions (the module docs list
+        /// them).
+        CornerVertex,
+        /// A corner's other edge stays within a depth of the
+        /// separator.
+        ///
+        /// A corner's depth ([`bends_onto_face`],
+        /// `crate::order_two::depth_within`): how far a corner's
+        /// other edge, tangent to the separator at the vertex,
+        /// could stand on the side its bend turns away from beside
+        /// the vertex, times the chart's speed (an upper bound),
+        /// metres. Only a definite `Zero` reads the edge on its
+        /// bend's side — one of the presentation's ε concessions
+        /// (the module docs list them).
+        CornerDepth,
+        /// A corner's other edge bends onto its face.
+        ///
+        /// A corner's bend ([`bends_onto_face`]): the sign of the
+        /// second derivative of the other edge's height off the
+        /// separator over the piece at the vertex, oriented so the
+        /// face's side is positive, read off its enclosure
+        /// ([`enclosure_sign_as`]).
+        CornerBend,
+        /// An edge advances from a straight corner.
+        ///
+        /// A straight angle ([`straight_angle`]): the sign of an
+        /// edge's advance from a corner's vertex along the axis the
+        /// read edge runs on, read off its enclosure
+        /// ([`enclosure_sign_as`]): the other edge's, to tell
+        /// whether it leaves along the read edge's continuation,
+        /// and the read line's own (`present_line_corner`'s
+        /// `line_away`).
+        CornerStraight,
+    }
+}
+
 /// What a face lifted with no tier-3 verdict is, to a touching pair's
 /// refusal ([`departure`]).
 pub(crate) const NO_VERDICT: &str = "read with no tier-3 verdict, which a touching pair's \
                                      certificate reads";
-/// The funnel site of one face's own side of a separator: the sine at
-/// which it leaves it, read for its sign alone ([`Departs`]).
-pub(crate) const SELF_INTERSECTION_DEPARTURE_SIDE: &str = "self_intersection_departure_side";
-/// The funnel site of the graph arm's monotone edges ([`graph_slope`]):
-/// the rate at which the graph's own edge, over its piece, and a run's
-/// other edge, over its reach from the vertex ([`graph_run`]), advance
-/// along the projection's first axis, read for its sign alone; and a
-/// corner's place along that axis against a run's junction's two roots
-/// ([`Psi::corner_value`]), read for its sign alone.
-pub(crate) const SELF_INTERSECTION_GRAPH: &str = "self_intersection_graph";
-/// The funnel site of a planar presentation's reach along its edge:
-/// how far inside the edge's two ends the cell's extent stays, metres.
-pub(crate) const SELF_INTERSECTION_SPAN: &str = "self_intersection_span";
-/// The funnel site of a face's corner in a cell. Its sides are signs
-/// (`[topology.tiers]`' first kind, [`enclosure_sign_as`]), each an edge
-/// touching a line through the corner's vertex there alone, read at
-/// order one: at a corner of two line edges, each edge off the line
-/// along the ray into the face (`present_plane`'s `ray_inside`: the
-/// corner is neither a spike nor a slit); at a strip's end, the corner's
-/// one line edge off the other's line; at a line meeting a curve, the
-/// line edge off the line along the second axis ([`present_vertex_corner`]).
-/// Its distances, in metres, are decided past the band (the second
-/// kind), each a piece clear of a separator: the base's points off a
-/// cap's line, and a strip middle's cap height over its base. Also at
-/// the band: whether a two-line corner is decided acute, so refused or
-/// cut (`pieces`' `in_quadrant`), two curves' lean ([`curves_lean`]), two
-/// lines' turn ([`straight_through`]) and a closed edge's join
-/// ([`join_smooth`]).
-pub(crate) const SELF_INTERSECTION_CORNER: &str = "self_intersection_corner";
-/// The funnel site of a cone face's nappe: a vertex's signed height
-/// along the axis from the apex, metres. Its sign is the nappe.
-pub(crate) const SELF_INTERSECTION_NAPPE: &str = "self_intersection_nappe";
-/// The funnel site of a pencil's residual at a node ([`one_pencil`]),
-/// metres: one carrier's quadric less the other's and the product of the
-/// pencil's two planes, over the first carrier's radius. `Zero` is "one
-/// pencil to within the band". A lens's pencil decides its sagitta at
-/// [`SELF_INTERSECTION_SECOND_ORDER`].
-pub(crate) const SELF_INTERSECTION_PENCIL: &str = "self_intersection_pencil";
-/// The funnel site of a wedge-0/2π shared edge: the length of the sum of
-/// the two faces' unit outward normals at the shared side's middle,
-/// times the ball's reach, metres. `Zero` is opposed normals.
-pub(crate) const SELF_INTERSECTION_CUSP: &str = "self_intersection_cusp";
-/// The funnel site of the second-order arm: a relative curvature's
-/// sagitta at tier 3's run, `κ_rel·run²/2`, metres; only a definite
-/// `Positive` certifies ([`curves_off`]).
-pub(crate) const SELF_INTERSECTION_SECOND_ORDER: &str = "self_intersection_second_order";
-/// The funnel site of the depth beside a tangent edge read by the quadric
-/// ([`quadric`]), metres: how far a face's first derivative off the
-/// separator on the edge could carry it onto the other face's side before
-/// its bend overtakes. `Zero` is conceded.
-pub(crate) const SELF_INTERSECTION_END_DEPTH: &str = "self_intersection_end_depth";
-/// The funnel site of the monotone arm ([`monotone`]): the sign of the
-/// least eigenvalue of the symmetric part of the projected chart's
-/// Jacobian over the rectangle taken to the unit square, read off its
-/// enclosure (a sign, not a side).
-pub(crate) const SELF_INTERSECTION_MONOTONE: &str = "self_intersection_monotone";
-/// The funnel site of a spline face's two cells at its collapsed side
-/// ([`parted_at_collapse`]): the blow-up `D` of each cell against a plane
-/// through the side's point, `D·n`, the order-one rate at which the cell
-/// leaves the plane from the vertex, read for its sign alone.
-pub(crate) const SELF_INTERSECTION_COLLAPSE_SIDE: &str = "self_intersection_collapse_side";
-/// The funnel site of the monotone arm at a collapsed side
-/// ([`monotone_blown`]): the turn, the determinant of the hulls of `S_t`
-/// and `S_tr` over the rectangle grown to the side, projected on a plane,
-/// read for its sign alone (a sign, not a side).
-pub(crate) const SELF_INTERSECTION_COLLAPSE_MONOTONE: &str = "self_intersection_collapse_monotone";
 
 // ------------------------------------------------- the lifted boundary
 
@@ -2124,7 +2222,7 @@ fn blown_jet(
 /// side, which is `x`. `D` is read as the hull of `S_t` over the cell
 /// grown to the side, which holds it ([`blown_jet`]). Each sign is the
 /// order-one reading of the plane's value along the cell leaving the
-/// vertex ([`SELF_INTERSECTION_COLLAPSE_SIDE`]), read off its enclosure;
+/// vertex (`InjectiveRead::CollapseSide`), read off its enclosure;
 /// `n` is the difference of the two hulls' middle headings, a choice the
 /// signs then decide.
 fn parted_at_collapse(
@@ -2144,8 +2242,8 @@ fn parted_at_collapse(
         return false;
     };
     let n = lift(n);
-    enclosure_sign_as(dx.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Positive)
-        && enclosure_sign_as(dy.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Negative)
+    enclosure_sign_as(dx.dot(n), InjectiveRead::CollapseSide) == Some(Sign::Positive)
+        && enclosure_sign_as(dy.dot(n), InjectiveRead::CollapseSide) == Some(Sign::Negative)
 }
 
 /// **The chart leaves its collapsed side at no first order at the
@@ -2183,7 +2281,7 @@ fn unled_at_collapse(
 /// **A spline face one-to-one over `rect` but at its collapsed side**:
 /// `turn`, the determinant of the hulls of `S_t` and `S_tr` over `rect`
 /// grown to the side ([`blown_jet`]), projected on a plane `(c, e)`, is
-/// decided one sign ([`SELF_INTERSECTION_COLLAPSE_MONOTONE`]).
+/// decided one sign (`InjectiveRead::CollapseMonotone`).
 ///
 /// The proof, for `p = (t₁, r₁)` and `q = (t₂, r₂)` in the grown
 /// rectangle, along `(t₁, r₁) → (t₂, r₁) → (t₂, r₂)`, which stays in it:
@@ -2218,7 +2316,7 @@ fn monotone_blown(
     };
     let (c, e) = (lift(c), lift(e));
     let turn = st.dot(c) * str_.dot(e) - st.dot(e) * str_.dot(c);
-    enclosure_sign_as(turn, SELF_INTERSECTION_COLLAPSE_MONOTONE) == Some(Sign::Positive)
+    enclosure_sign_as(turn, InjectiveRead::CollapseMonotone) == Some(Sign::Positive)
 }
 
 /// **The monotone arm at a collapsed side** ([`monotone_blown`]), for a
@@ -2752,7 +2850,11 @@ fn oriented(v: Vec3<f64>, toward: Vec3<f64>) -> Option<Vec3<f64>> {
     }
 }
 
-fn interval_sign_as(x: Interval, row: &'static str, band: Band) -> Option<Sign> {
+fn interval_sign_as<N: geom_core::decision::Names>(
+    x: Interval,
+    row: N,
+    band: Band,
+) -> Option<Sign> {
     definite_as(row, Margin::of(x), band)
 }
 
@@ -2764,13 +2866,17 @@ fn interval_sign_as(x: Interval, row: &'static str, band: Band) -> Option<Sign> 
 /// reading that is zero on the body as stored holds zero here however it
 /// rounds, and one that does not certify is refused by [`Interval`]'s own
 /// check before any sign is read.
-fn enclosure_sign_as(x: Interval, row: &'static str) -> Option<Sign> {
+fn enclosure_sign_as<N: geom_core::decision::Names>(x: Interval, row: N) -> Option<Sign> {
     definite_as(row, Margin::sign_of(x), Band::enclosure_sign())
 }
 
 /// A margin's definite sign at `row`, or `None` where it is zero, in
 /// band or does not certify.
-fn definite_as(row: &'static str, margin: Margin<Interval>, band: Band) -> Option<Sign> {
+fn definite_as<N: geom_core::decision::Names>(
+    row: N,
+    margin: Margin<Interval>,
+    band: Band,
+) -> Option<Sign> {
     match decide(row, margin, band) {
         Ok(s @ (Sign::Positive | Sign::Negative)) => Some(s),
         _ => None,
@@ -2815,7 +2921,7 @@ impl Departs {
 /// that a nearby body would read the other side of this separator is
 /// answered by the band on the sum, which no choice of separator moves.
 fn departing(sine: Interval) -> Option<Departs> {
-    enclosure_sign_as(sine, SELF_INTERSECTION_DEPARTURE_SIDE).map(|s| Departs::At(s, sine.abs()))
+    enclosure_sign_as(sine, InjectiveRead::DepartureSide).map(|s| Departs::At(s, sine.abs()))
 }
 
 /// **Whether a pair parts by more than the band**: the two faces' sines
@@ -2872,7 +2978,7 @@ fn parts(
     };
     let sum = rates.into_iter().fold(at(0.0), |a, b| a + b);
     definite_as(
-        SELF_INTERSECTION_DEPARTURE,
+        InjectiveRead::Departure,
         Margin::levered(sum * lipschitz, extent),
         band,
     ) == Some(Sign::Positive)
@@ -2991,7 +3097,7 @@ fn cornered(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: Band) -> O
 /// **Whether a face curves off a separator by more than the band**: the
 /// least magnitude of its relative curvature over its rectangle
 /// ([`curving`]), as a sagitta at `extent`, decided past the band at
-/// [`SELF_INTERSECTION_SECOND_ORDER`]. An enclosure that holds zero has
+/// `InjectiveRead::SecondOrder`. An enclosure that holds zero has
 /// least magnitude zero, so the sign is decided apart by the same
 /// reading, either sign: off a tangent edge the face parts from `ψ`
 /// to whichever side it curves. `extent` is tier
@@ -3002,7 +3108,7 @@ fn curves_off(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> b
         return false;
     };
     definite_as(
-        SELF_INTERSECTION_SECOND_ORDER,
+        InjectiveRead::SecondOrder,
         Margin::sagitta(kappa.abs(), extent),
         band,
     ) == Some(Sign::Positive)
@@ -3011,16 +3117,20 @@ fn curves_off(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> b
 /// **What the second-order arm at a tangent edge read** ([`second_order_edge`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum EndRead {
-    /// Some face's carrier parts the other's every piece: certified.
+    /// A separator parts the two faces: one's carrier, which every piece of
+    /// the other curves off, or the quadric between two spline faces.
+    /// Certified.
     Parted,
     /// Not decided here; a smaller cell may decide it (an enclosure that
     /// is not one sign, a cylinder's wide cell whose `sin² + cos²`
     /// encloses to zero).
     Undecided,
-    /// No depth decides it: neither face has an analytic carrier and the
-    /// quadric between them does not part them at a point of the edge, or
-    /// is not read there ([`between_splines`]); or the pair has no run to
-    /// lever at.
+    /// No smaller cell decides it, by the separators this arm has: neither
+    /// face has an analytic carrier, and the quadric between them does not
+    /// part them at a point of the edge or is not read there
+    /// ([`between_splines`]); or the pair has no run to lever at. It does not
+    /// say that the faces do not part ([`quadric`]'s docs, on what fails at a
+    /// point).
     Never,
 }
 
@@ -3097,7 +3207,7 @@ fn second_order_edge(
         between_splines(
             (x.surface, px),
             (y.surface, py),
-            (edge, classes),
+            (edge, &ends, classes),
             extent,
             band,
         )
@@ -3110,16 +3220,21 @@ fn second_order_edge(
 /// ([`quadric::parted`]), each presented by one rectangle with one side
 /// along `edge` ([`tangent_along`]).
 ///
-/// [`EndRead::Never`] where a face is no spline, meets the edge along a
-/// curve of its chart, or holds only the edge's end vertex: some smaller
-/// cell there meets it so at every depth
-/// (`work/embedsmooth/the-quadric-between-two-splines-reads-an-end-only-along-a-side.md`).
+/// [`EndRead::Never`] where a face is no spline, or some cell at every depth
+/// is one the quadric does not read
+/// (`work/embedsmooth/the-quadric-between-two-splines-reads-an-end-only-along-a-side.md`):
+/// - the face meets the edge along a curve of its chart;
+/// - the cell's zero is a corner at an end vertex of the edge, that vertex
+///   alone or the edge and another shared edge that meets it there. Every
+///   cell of the face that holds the vertex is one again, and so is some
+///   pair of cells both holding it.
+///
 /// A face not presented so in this cell for any other reason is left to a
 /// smaller one.
 fn between_splines(
     (x, px): (&Surface<Interval>, &Result<Presentation<'_>, Unpresented>),
     (y, py): (&Surface<Interval>, &Result<Presentation<'_>, Unpresented>),
-    (edge, classes): (EdgeKey, &EdgeClasses),
+    (edge, ends, classes): (EdgeKey, &[VertexKey], &EdgeClasses),
     extent: Lever<Interval>,
     band: Band,
 ) -> EndRead {
@@ -3129,7 +3244,11 @@ fn between_splines(
     let (Ok(Presentation::Of(qx)), Ok(Presentation::Of(qy))) = (px, py) else {
         return EndRead::Undecided;
     };
-    let unread = |p: &Presented<'_>| matches!(p.zero, Zero::Curve(..) | Zero::Point(..));
+    let unread = |p: &Presented<'_>| match &p.zero {
+        Zero::Curve(..) | Zero::Corner(..) => p.zero.along(edge),
+        Zero::Point(_, _, v) => ends.contains(v),
+        Zero::None | Zero::Side(..) | Zero::Past(..) | Zero::Through(..) => false,
+    };
     if unread(qx) || unread(qy) {
         return EndRead::Never;
     }
@@ -3362,7 +3481,7 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 /// 4. For every arm of one against every arm of the other, the second's
 ///    height over the first along the parting has a second derivative
 ///    decided strictly toward `toward`, its sagitta at the tie's arm past
-///    the band ([`SELF_INTERSECTION_SECOND_ORDER`]). A common point lies
+///    the band (`InjectiveRead::SecondOrder`). A common point lies
 ///    on an arm of each; two arms on the vertex's two sides along the ray
 ///    meet only at it, and two on one side are a pair step 4 read, so by
 ///    Taylor's theorem the two sides meet only at the vertex, but within
@@ -3486,7 +3605,7 @@ fn sides_parted(
         && x.bends.iter().all(|bx| {
             y.bends.iter().all(|by| {
                 definite_as(
-                    SELF_INTERSECTION_SECOND_ORDER,
+                    InjectiveRead::SecondOrder,
                     Margin::sagitta((by - bx) * toward, tie.arm),
                     band,
                 ) == Some(Sign::Positive)
@@ -3530,7 +3649,7 @@ fn opening(x: &TiedSide, y: &TiedSide, toward: Interval, band: Band) -> Option<I
     let steep = x.steep.max(y.steep);
     let shift = |t: &TiedSide| t.off.abs() / t.sine;
     let excess = (y.lean - x.lean) * toward - steep * (shift(x) + shift(y));
-    (enclosure_sign_as(excess, SELF_INTERSECTION_DEPARTURE_SIDE) == Some(Sign::Positive))
+    (enclosure_sign_as(excess, InjectiveRead::DepartureSide) == Some(Sign::Positive))
         .then_some(excess)
 }
 
@@ -3810,11 +3929,11 @@ fn side_on(psi: &Psi, p: &Presented<'_>, s: Side, band: Band, distance: bool) ->
 }
 
 fn is_zero(x: Interval, band: Band) -> bool {
-    zero_at(SELF_INTERSECTION_ON_SHARED, x, band)
+    zero_at(InjectiveRead::OnShared, x, band)
 }
 
 /// Whether `x`, in metres, is decided zero at the funnel site `site`.
-fn zero_at(site: &'static str, x: Interval, band: Band) -> bool {
+fn zero_at(site: InjectiveRead, x: Interval, band: Band) -> bool {
     matches!(decide(site, Margin::of(x), band), Ok(Sign::Zero))
 }
 
@@ -6160,8 +6279,7 @@ pub(crate) fn one_sphere_meets_on_shared(
     if ![ra.0, ra.1, rb.0, rb.1].into_iter().all(ordered) {
         return false;
     }
-    let conceded =
-        |angle: Interval| zero_at(SELF_INTERSECTION_CHART_CONCESSION, radius * angle, band);
+    let conceded = |angle: Interval| zero_at(InjectiveRead::ChartConcession, radius * angle, band);
     meets_on_shared((fa, fb), (ra, rb), &conceded, &mut off).is_some()
 }
 
@@ -7020,7 +7138,7 @@ fn lines_within(
 /// **A cone face's nappe** ([`nappe`]) **and its cone's apex**; `None`
 /// on any other surface, or where the nappe is not decided. The nappe is
 /// the question's own reading of the face's vertices at its `band`
-/// (`SELF_INTERSECTION_NAPPE`), and the apex is the cone's own point:
+/// (`InjectiveRead::Nappe`), and the apex is the cone's own point:
 /// neither is read from the verdict, which keeps an apex only as the
 /// key of a vertex check 6 placed on it.
 fn face_nappe(
@@ -8116,7 +8234,7 @@ fn nappe(b: &Boundary, apex: Point3<Interval>, axis: Vec3<Interval>, band: Band)
     let mut signs = b
         .vertices
         .values()
-        .filter_map(|&q| interval_sign_as((q - apex).dot(axis), SELF_INTERSECTION_NAPPE, band));
+        .filter_map(|&q| interval_sign_as((q - apex).dot(axis), InjectiveRead::Nappe, band));
     let first = signs.next()?;
     signs.all(|s| s == first).then_some(first == Sign::Positive)
 }
@@ -10047,13 +10165,13 @@ fn present_plane<'a>(
     // **A distance decided past the band** (`[topology.tiers]`' second
     // kind): a piece clear of a separator, in metres, at `site`.
     let positive =
-        |x: Interval, site: &'static str| interval_sign_as(x, site, band) == Some(Sign::Positive);
+        |x: Interval, site: InjectiveRead| interval_sign_as(x, site, band) == Some(Sign::Positive);
     // **A side, read by its sign alone** (the first kind,
-    // [`enclosure_sign_as`]) at `SELF_INTERSECTION_CORNER`: an edge that
+    // [`enclosure_sign_as`]) at `InjectiveRead::Corner`: an edge that
     // touches a line through the corner's vertex there alone, read at
     // order one.
     let leans_in =
-        |x: Interval| enclosure_sign_as(x, SELF_INTERSECTION_CORNER) == Some(Sign::Positive);
+        |x: Interval| enclosure_sign_as(x, InjectiveRead::Corner) == Some(Sign::Positive);
     // **The face's part of the cell where the face is convex there**: the
     // intersection of the half-planes of the line edges the cell holds,
     // read inside a parallelogram `R` two of whose sides lie on one edge
@@ -10077,7 +10195,7 @@ fn present_plane<'a>(
     // points' height along `f`'s face normal in metres, linear in `x` and
     // read in the base's own frame: the base, which does not meet `f`,
     // stands clear of `f`'s line, a distance decided past the band
-    // ([`positive`] at `SELF_INTERSECTION_CORNER`). The height is `None` where it does
+    // ([`positive`] at `InjectiveRead::Corner`). The height is `None` where it does
     // not certify (its run along `x` not decided); each caller decides
     // that the cap's line stands above the base.
     let capped = |f: usize,
@@ -10088,7 +10206,7 @@ fn present_plane<'a>(
         let ((x0, y0), (x1, y1)) = (coords(o, a, bv, pf), coords(o, a, bv, qf));
         let nf = toward_face([qf.x - pf.x, qf.y - pf.y], orientation);
         let base = lean(nf, [o.x - pf.x, o.y - pf.y]) + x * lean(nf, a);
-        if !positive(base, SELF_INTERSECTION_CORNER) {
+        if !positive(base, InjectiveRead::Corner) {
             return Err(Unpresented::Local(None));
         }
         let h = y0 + (y1 - y0) / (x1 - x0) * (x - x0);
@@ -10099,10 +10217,10 @@ fn present_plane<'a>(
     // in the cell.
     //
     // **A strip's middle**: the cell holds no vertex, and the cell's reach
-    // along each line stays inside its ends (`SELF_INTERSECTION_SPAN`, the
+    // along each line stays inside its ends (`InjectiveRead::Span`, the
     // cap's asked before its leans). The cap's line stands above the base
     // over the reach, its height times the base's length decided positive
-    // at `SELF_INTERSECTION_CORNER`, and the base stands on the cap's face
+    // at `InjectiveRead::Corner`, and the base stands on the cap's face
     // side there, so the face's part of the cell lies between them, under
     // the cap's height.
     let along = |e: usize, cap: Option<usize>| -> Result<Presentation<'a>, Unpresented> {
@@ -10125,13 +10243,13 @@ fn present_plane<'a>(
                 let lf2 = af[0].powi(2) + af[1].powi(2);
                 let xf = ((cell_u - pf.x) * af[0] + (cell_v - pf.y) * af[1]) / lf2;
                 let lf = lf2.sqrt();
-                if !positive((xf * lf).min((at(1.0) - xf) * lf), SELF_INTERSECTION_SPAN) {
+                if !positive((xf * lf).min((at(1.0) - xf) * lf), InjectiveRead::Span) {
                     return Err(Unpresented::Local(None));
                 }
                 let Some(h) = capped(f, (p, a, bv), x)? else {
                     return Err(Unpresented::Local(None));
                 };
-                if !positive(h * len, SELF_INTERSECTION_CORNER) {
+                if !positive(h * len, InjectiveRead::Corner) {
                     return Err(Unpresented::Local(None));
                 }
                 certified_hi(h).min(certified_hi(y))
@@ -10145,7 +10263,7 @@ fn present_plane<'a>(
             return Ok(Presentation::Vacuous);
         }
         let inside = (x * len).min((at(1.0) - x) * len);
-        if !positive(inside, SELF_INTERSECTION_SPAN) {
+        if !positive(inside, InjectiveRead::Span) {
             return Err(Unpresented::Local(None));
         }
         let zero = if near_edges.contains(&e) {
@@ -10356,7 +10474,7 @@ fn present_plane<'a>(
             return Ok(Presentation::Vacuous);
         }
         let la = (a[0].powi(2) + a[1].powi(2)).sqrt();
-        if !positive((at(1.0) - x) * la, SELF_INTERSECTION_SPAN) {
+        if !positive((at(1.0) - x) * la, InjectiveRead::Span) {
             return Err(Unpresented::Local(None));
         }
         // A capped end's side runs to the cap's height, which its key
@@ -10399,14 +10517,14 @@ fn present_plane<'a>(
         // the open quadrant of the other edge and its toward-face normal,
         // off the other's line on its face side and forward along it,
         // each a distance in metres decided past the band at
-        // [`SELF_INTERSECTION_CORNER`]. The interior angle is then in
+        // `InjectiveRead::Corner`. The interior angle is then in
         // `(0, π/2)`. These are the edges' own vectors' cross and dot
         // products, which do not cancel at an acute corner. A corner not
         // so decided (within the band of a spike or a right angle, or
         // obtuse, or reflex) is the sector's below.
         let in_quadrant = |e: [Interval; 2], n: [Interval; 2], w: [Interval; 2]| {
-            positive(lean(n, w), SELF_INTERSECTION_CORNER)
-                && positive(lean(e, w), SELF_INTERSECTION_CORNER)
+            positive(lean(n, w), InjectiveRead::Corner)
+                && positive(lean(e, w), InjectiveRead::Corner)
         };
         let acute = in_quadrant(a, n1, bv) && in_quadrant(bv, n2, a);
         // The cell stays short of each edge's far end, measured along
@@ -10417,7 +10535,7 @@ fn present_plane<'a>(
         let short_of_the_far_end = |e: [Interval; 2]| {
             let l = length(e);
             let along = ((cell_u - o.x) * e[0] + (cell_v - o.y) * e[1]) / l;
-            positive(l - along, SELF_INTERSECTION_SPAN)
+            positive(l - along, InjectiveRead::Span)
         };
         // A piece's zero: its edge where the pair shares it, else the
         // vertex where the pair shares that, else none. An off-edge
@@ -10594,7 +10712,7 @@ fn present_plane<'a>(
             if !(x.is_certified() && y.is_certified()) {
                 return Err(Unpresented::Local(None));
             }
-            if !positive((at(1.0) - x) * l, SELF_INTERSECTION_SPAN) {
+            if !positive((at(1.0) - x) * l, InjectiveRead::Span) {
                 return Err(Unpresented::Local(None));
             }
             if certified_hi(x) <= 0.0 || certified_hi(y) <= 0.0 {
@@ -10694,7 +10812,7 @@ fn present_plane<'a>(
     //
     // The frame is `e2`'s vector from `vtx` and its toward-face normal,
     // `x` running back along `e1` below zero; the cell's reach stays
-    // short of both far ends (`SELF_INTERSECTION_SPAN`), so the side
+    // short of both far ends (`InjectiveRead::Span`), so the side
     // lies on the two edges. Where both are shared it is their side. Where
     // one is, the side runs past the shared edge onto the other
     // ([`Zero::Past`]), read only against a partner whose zero is on the
@@ -10718,7 +10836,7 @@ fn present_plane<'a>(
             ..
         } = two_edges(e1, e2, vtx).ok()?;
         let dot = to1[0] * a[0] + to1[1] * a[1];
-        if enclosure_sign_as(-dot, SELF_INTERSECTION_CORNER) != Some(Sign::Positive) {
+        if enclosure_sign_as(-dot, InjectiveRead::Corner) != Some(Sign::Positive) {
             return None;
         }
         let read = || -> Result<Presentation<'a>, Unpresented> {
@@ -10736,8 +10854,8 @@ fn present_plane<'a>(
             if certified_hi(y) <= 0.0 {
                 return Ok(Presentation::Vacuous);
             }
-            if !(positive((at(1.0) - x) * len, SELF_INTERSECTION_SPAN)
-                && positive(x * len + len1, SELF_INTERSECTION_SPAN))
+            if !(positive((at(1.0) - x) * len, InjectiveRead::Span)
+                && positive(x * len + len1, InjectiveRead::Span))
             {
                 return Err(Unpresented::Local(None));
             }
@@ -10837,7 +10955,7 @@ fn present_plane<'a>(
             }
             thin |= !leans
                 .iter()
-                .any(|&l| positive(l * Interval::from_f64(0.5), SELF_INTERSECTION_SPAN));
+                .any(|&l| positive(l * Interval::from_f64(0.5), InjectiveRead::Span));
         }
         if !thin {
             return None;
@@ -10974,14 +11092,6 @@ fn present_plane<'a>(
 }
 
 // ------------------------------------------------ the curved presentation
-
-/// The funnel site of a curved presentation's columns ([`column_advance`]):
-/// the sign of a chart curve's rate along the column axis over one of its
-/// pieces, or of a straight other edge's step along it ([`line_onward`]),
-/// read off its enclosure (a sign, not a side). One sign over every piece
-/// reads the curve as a graph over that axis; a straight edge's must be
-/// the way the run goes.
-pub(crate) const SELF_INTERSECTION_COLUMN: &str = "self_intersection_column";
 
 /// How many halvings place a curved presentation's run on its columns'
 /// two ends.
@@ -14223,34 +14333,12 @@ fn wedge_advances(piece: &Piece<'_>, c: Corner, band: Band) -> Option<bool> {
 
 // -------------------------------------------------- the curved corner
 
-/// The funnel site of a curved corner's convexity: the sign of the rate
-/// at which the corner's other edge leaves the edge read through the
-/// vertex toward that edge's face side, off the line or off the curve's
-/// graph, read off its enclosure: a side, the other edge touching that
-/// line or graph at the vertex alone and read at order one. Only a
-/// definite `Positive` reads the corner convex, by the read edge alone;
-/// a definite `Negative` is a reflex corner; anything else, or a reflex
-/// corner, is read only as one run of the two edges ([`present_corner`]),
-/// or by nothing.
-pub(crate) const SELF_INTERSECTION_CORNER_DEPARTS: &str = "self_intersection_corner_departs";
-
-/// The funnel site of a corner's vertex: an upper bound, in metres, on
-/// how far apart two points read at one vertex lie — [`on_vertex`]'s,
-/// the image's travel along the chart segment between the other edge's
-/// end and the read edge's point (the chart's partials over the rectangle
-/// applied to that segment), and [`chord_on`]'s, the distance between
-/// two vertices' stored points and each end of a line edge off another's
-/// line. Only a definite `Zero` reads them as one point ([`one_vertex`])
-/// — one of the presentation's ε concessions (the module docs list
-/// them).
-pub(crate) const SELF_INTERSECTION_CORNER_VERTEX: &str = "self_intersection_corner_vertex";
-
 /// **Two points `gap` metres apart, enclosed, are one vertex**: `gap`'s
 /// upper end within the band, decided at
-/// [`SELF_INTERSECTION_CORNER_VERTEX`].
+/// `InjectiveRead::CornerVertex`.
 fn one_vertex(gap: Interval, band: Band) -> bool {
     matches!(
-        decide(SELF_INTERSECTION_CORNER_VERTEX, Margin::of(gap), band),
+        decide(InjectiveRead::CornerVertex, Margin::of(gap), band),
         Ok(Sign::Zero)
     )
 }
@@ -14300,27 +14388,6 @@ fn on_vertex(a: [Interval; 2], b: [Interval; 2], (fu, fv, _): RectJet, band: Ban
     one_vertex((fu * (a[0] - b[0]) + fv * (a[1] - b[1])).norm(), band)
 }
 
-/// The funnel site of a corner's depth ([`bends_onto_face`],
-/// `crate::order_two::depth_within`): how far a corner's other edge, tangent
-/// to the separator at the vertex, could stand on the side its bend turns
-/// away from beside the vertex, times the chart's speed (an upper bound),
-/// metres. Only a definite `Zero` reads the edge on its bend's side — one
-/// of the presentation's ε concessions (the module docs list them).
-pub(crate) const SELF_INTERSECTION_CORNER_DEPTH: &str = "self_intersection_corner_depth";
-
-/// The funnel site of a corner's bend ([`bends_onto_face`]): the sign of
-/// the second derivative of the other edge's height off the separator over
-/// the piece at the vertex, oriented so the face's side is positive, read
-/// off its enclosure ([`enclosure_sign_as`]).
-pub(crate) const SELF_INTERSECTION_CORNER_BEND: &str = "self_intersection_corner_bend";
-
-/// The funnel site of a straight angle ([`straight_angle`]): the sign of an
-/// edge's advance from a corner's vertex along the axis the read edge runs
-/// on, read off its enclosure ([`enclosure_sign_as`]): the other edge's, to
-/// tell whether it leaves along the read edge's continuation, and the read
-/// line's own (`present_line_corner`'s `line_away`).
-pub(crate) const SELF_INTERSECTION_CORNER_STRAIGHT: &str = "self_intersection_corner_straight";
-
 /// **The corner's other edge bends onto the face's side, read at order
 /// two** ([`crate::order_two`]). Its height η off the separator (the read
 /// edge's curve continued past the vertex), against `s ≥ 0`, the
@@ -14334,9 +14401,9 @@ pub(crate) const SELF_INTERSECTION_CORNER_STRAIGHT: &str = "self_intersection_co
 /// which must be an upper bound on the chart's speed along η over the
 /// reach. Asked only where `rate` holds zero (the first order cannot sign
 /// the piece at the vertex, and no smaller piece holding the vertex
-/// changes that, [`SELF_INTERSECTION_CORNER_DEPARTS`]); true where `bend` is
-/// decided positive ([`SELF_INTERSECTION_CORNER_BEND`]) and the depth is
-/// decided within ε ([`SELF_INTERSECTION_CORNER_DEPTH`]). A bend not decided
+/// changes that, `InjectiveRead::CornerDeparts`); true where `bend` is
+/// decided positive (`InjectiveRead::CornerBend`) and the depth is
+/// decided within ε (`InjectiveRead::CornerDepth`). A bend not decided
 /// onto the face asks no depth.
 fn bends_onto_face(
     rate: Interval,
@@ -14344,15 +14411,15 @@ fn bends_onto_face(
     metres_per_unit: f64,
     band: Band,
 ) -> bool {
-    if enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS).is_some() {
+    if enclosure_sign_as(rate, InjectiveRead::CornerDeparts).is_some() {
         return false;
     }
     let bend = bend();
-    if enclosure_sign_as(bend, SELF_INTERSECTION_CORNER_BEND) != Some(Sign::Positive) {
+    if enclosure_sign_as(bend, InjectiveRead::CornerBend) != Some(Sign::Positive) {
         return false;
     }
     crate::order_two::depth_within(
-        SELF_INTERSECTION_CORNER_DEPTH,
+        InjectiveRead::CornerDepth,
         rate,
         certified_lo(bend),
         metres_per_unit,
@@ -14363,14 +14430,14 @@ fn bends_onto_face(
 
 /// **A corner's other edge leaves along the read edge's continuation**: its
 /// `advance` from the vertex along the axis the read edge runs on is decided
-/// `onward` ([`SELF_INTERSECTION_CORNER_STRAIGHT`]), the way the read edge
+/// `onward` (`InjectiveRead::CornerStraight`), the way the read edge
 /// came to the vertex. One leaving the other way runs back along the read
 /// edge's own ray: a tied vertex, tier 3's, which the order-two reading does
 /// not read. The one test of all three readers ([`leaves_line`],
 /// [`leaving`], [`leaves_curve`]), each handing in its edge's advance at the
 /// vertex.
 fn straight_angle(advance: Interval, onward: Sign) -> bool {
-    enclosure_sign_as(advance, SELF_INTERSECTION_CORNER_STRAIGHT) == Some(onward)
+    enclosure_sign_as(advance, InjectiveRead::CornerStraight) == Some(onward)
 }
 
 /// **The curve read through a corner, at the vertex and over the columns**:
@@ -14404,7 +14471,7 @@ impl Jet {
 /// `slope_at_end` encloses `g′` at the other edge's end, and `second` encloses `g″`
 /// (`(τ_a·κ_b − τ_b·κ_a)/τ_a³`, `κ` its second derivative over `ts`);
 /// `orient` turns η onto the face's side (the face's side times the sign
-/// of `τ_a`, decided at [`SELF_INTERSECTION_COLUMN`] over the columns and
+/// of `τ_a`, decided at `InjectiveRead::Column` over the columns and
 /// at the vertex alike).
 ///
 /// `slope_at_end` is a true enclosure of `g′` where the other edge ends:
@@ -14614,7 +14681,7 @@ fn join_of(
 /// curve leaves its start and arrives at its end along one direction in
 /// the surface's metric, the sine between the two, times the chord from
 /// the start to the curve's point half its span on, decided `Zero`
-/// ([`SELF_INTERSECTION_CORNER`]), and the two not opposed. It is one
+/// (`InjectiveRead::Corner`), and the two not opposed. It is one
 /// value of the edge, the same at every depth. G1 says nothing of where
 /// the ends are: that the curve's end is its start is the edge's
 /// `ends == [v, v]` ([`join_of`]), the stored vertex lying off the
@@ -14650,7 +14717,7 @@ fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
     // uncertified, which `decide` refuses.
     certified_lo(d0.dot(d1)) > 0.0
         && matches!(
-            decide(SELF_INTERSECTION_CORNER, Margin::of(sine * chord), band),
+            decide(InjectiveRead::Corner, Margin::of(sine * chord), band),
             Ok(Sign::Zero)
         )
 }
@@ -15538,7 +15605,7 @@ fn alone_run(
             return false;
         };
         curves_lean(s, b, v, [(e, &ce), (o, &co)])
-            .is_some_and(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, band).is_none())
+            .is_some_and(|lean| interval_sign_as(lean, InjectiveRead::Corner, band).is_none())
     };
     let opposed = away_product(e, o, v).is_some_and(|p| certified_hi(p) < 0.0);
     charted && conic(e) && conic(o) && under_a_turn(o) && opposed && undecided()
@@ -15798,7 +15865,7 @@ fn runs_through(surface: &Surface<Interval>) -> bool {
 }
 
 /// **How the next edge `o` leans off the curve `e` at their vertex `v`**
-/// ([`curves_lean`], decided at [`SELF_INTERSECTION_CORNER`]).
+/// ([`curves_lean`], decided at `InjectiveRead::Corner`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Lean {
     /// By a decided amount: a corner of the two at first order.
@@ -15825,12 +15892,10 @@ fn corner_lean(
     };
     let (ce, co) = (chart(e)?, chart(o)?);
     let lean = curves_lean(s, b, v, [(e, &ce), (o, &co)])?;
-    Some(
-        match interval_sign_as(lean, SELF_INTERSECTION_CORNER, band) {
-            Some(_) => Lean::Decided,
-            None => Lean::Undecided,
-        },
-    )
+    Some(match interval_sign_as(lean, InjectiveRead::Corner, band) {
+        Some(_) => Lean::Decided,
+        None => Lean::Undecided,
+    })
 }
 
 /// The whole turns, per chart axis, that move `x` nearest `to`: zero on
@@ -16073,7 +16138,7 @@ fn leaving_edge(
             band,
         )
     };
-    let leaves = match enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS) {
+    let leaves = match enclosure_sign_as(rate, InjectiveRead::CornerDeparts) {
         Some(Sign::Positive) => Leaves::Face,
         Some(Sign::Negative) => Leaves::Reflex,
         _ if at_order_two() => Leaves::Face,
@@ -16174,14 +16239,14 @@ fn toward(up: bool) -> Sign {
 }
 
 /// **A rate along the column axis, decided as a run's pieces' advance
-/// is** ([`SELF_INTERSECTION_COLUMN`]): the one decision of how a
+/// is** (`InjectiveRead::Column`): the one decision of how a
 /// corner's other edge runs across the columns, straight
 /// ([`line_advances`]) or a curve's piece: the rate's sign, read off
 /// its enclosure ([`enclosure_sign_as`]), a sign that is not a side. One
 /// strict sign over what it is read on carries that the edge crosses
 /// each column once.
 fn column_advance(rate: Interval) -> Option<Sign> {
-    enclosure_sign_as(rate, SELF_INTERSECTION_COLUMN)
+    enclosure_sign_as(rate, InjectiveRead::Column)
 }
 
 /// **A straight other edge advances along the column axis `toward` one
@@ -16311,7 +16376,7 @@ fn leaves_curve(
                 let hb = h.rate(b, t);
                 enclosure_sign_as(
                     (hb * tau_a - ha * tau_b) * at(side) * away,
-                    SELF_INTERSECTION_CORNER_DEPARTS,
+                    InjectiveRead::CornerDeparts,
                 )
             }
             // One straight-angle test, over the piece: its advance decided
@@ -16365,7 +16430,7 @@ struct Onward {
 /// **A straight edge run on from the vertex across the columns `a`**
 /// ([`present_corner`], "one run through the vertex"): its advance along
 /// the column axis is decided, `onward` or not, as a curve's pieces are
-/// ([`SELF_INTERSECTION_COLUMN`]), and its far end lies past the
+/// (`InjectiveRead::Column`), and its far end lies past the
 /// columns' far end. `Structural` where it does not advance that way,
 /// which no smaller cell changes; `Local` where it ends inside the
 /// columns.
@@ -16650,7 +16715,7 @@ fn present_line_corner<'a>(
     let vm = lift(at_vertex.pick((i0, i1)));
     // The line's way from the vertex along its moving axis, where decided:
     // none at a lens, whose line runs from the vertex both ways.
-    let line_away = match enclosure_sign_as(vm_far - vm, SELF_INTERSECTION_CORNER_STRAIGHT) {
+    let line_away = match enclosure_sign_as(vm_far - vm, InjectiveRead::CornerStraight) {
         _ if c.lens => None,
         way => way,
     };
@@ -17212,8 +17277,7 @@ fn rise_from_vertex(
     // A piece is read alike at either order the walk asks.
     let read = |t: Interval, _| {
         let run = h.rate(Axis::U, t) * away * at(along);
-        enclosure_sign_as(run, SELF_INTERSECTION_CORNER_DEPARTS)
-            .filter(|s| *s == Sign::Positive)?;
+        enclosure_sign_as(run, InjectiveRead::CornerDeparts).filter(|s| *s == Sign::Positive)?;
         let slope = certified_hi(h.rate(Axis::V, t) * away / run);
         if !slope.is_finite() {
             return None;
@@ -17299,7 +17363,7 @@ fn chord_on(
         l.eval(other)
     })?);
     let away = |x: Interval| x - xv;
-    let opposite = enclosure_sign_as(away(far_x) * away(xe), SELF_INTERSECTION_CORNER);
+    let opposite = enclosure_sign_as(away(far_x) * away(xe), InjectiveRead::Corner);
     (opposite == Some(Sign::Negative)).then_some((f, w))
 }
 
@@ -17495,10 +17559,10 @@ fn present_vertex_corner<'a>(
         let end = LensVertex::tied(b, v, vc, (e.key, o.key), [End::of(e, v), Some(end)])?;
         let across = jet.du * n[0] + jet.dv * n[1];
         let past = (end.tie.parting_dir * at(end.past)).dot(across);
-        (enclosure_sign_as(past, SELF_INTERSECTION_DEPARTURE_SIDE) == Some(Sign::Positive))
+        (enclosure_sign_as(past, InjectiveRead::DepartureSide) == Some(Sign::Positive))
             .then_some(())
     };
-    match enclosure_sign_as(side, SELF_INTERSECTION_CORNER) {
+    match enclosure_sign_as(side, InjectiveRead::Corner) {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) if horn().is_none() => {
             return Err(Unpresented::Structural(Stuck::at(v)));
@@ -17567,7 +17631,7 @@ fn curves_corner_in(
     };
     let (he, hf) = (harmonic(re)?, harmonic(rf)?);
     let lean = curves_lean(surface, b, v, [(re, &he), (rf, &hf)])?;
-    interval_sign_as(lean, SELF_INTERSECTION_CORNER, band)?;
+    interval_sign_as(lean, InjectiveRead::Corner, band)?;
     Some(if re.key <= rf.key {
         (v, [e, f], [he, hf])
     } else {
@@ -17688,7 +17752,7 @@ fn tangent_away(c: &ChartCurve, end: End, t: Interval) -> [Interval; 2] {
 /// (positive turning as the chart's `u` to `v`), times the shorter of
 /// the two edges' chords. Every quantity is an interval over the edges'
 /// parameters at `v` ([`end_param`]), so it is one value of the corner,
-/// the same at every depth. It is what [`SELF_INTERSECTION_CORNER`]
+/// the same at every depth. It is what `InjectiveRead::Corner`
 /// decides: [`curves_corner`] that the corner is read at all,
 /// [`present_curves_corner`] which sector is the face, and [`reading`]
 /// that a curve beside a curve has a first-order corner. `None` where
@@ -17784,7 +17848,7 @@ fn present_curves_corner<'a>(
         -1.0
     };
     let side = b.orientation().to_interior(traversed);
-    match interval_sign_as(lean * at(side), SELF_INTERSECTION_CORNER, band) {
+    match interval_sign_as(lean * at(side), InjectiveRead::Corner, band) {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
         _ => return Err(Unpresented::Local(None)),
@@ -18515,7 +18579,7 @@ fn walls_read(
 /// vertex, on the copy through it, over each of which the curve's
 /// height above the line — zero at the vertex — strictly grows: its
 /// rate on the held axis, read by its sign alone off its enclosure over
-/// the piece at [`SELF_INTERSECTION_CORNER_DEPARTS`]
+/// the piece at `InjectiveRead::CornerDeparts`
 /// ([`enclosure_sign_as`]). A strictly growing height that starts at
 /// zero is strictly on the face's side, which is the fact, and neither
 /// the piece's width nor `reach`'s speed multiplies the rate, so a
@@ -18582,7 +18646,7 @@ fn leaves_line(
         straight_angle(h.rate(held.other(), at(t_v)) * at(end.away()), way.flip())
     });
     let read = |t: Interval, order| match order {
-        AtOrder::First => enclosure_sign_as(h.rate(held, t) * up, SELF_INTERSECTION_CORNER_DEPARTS),
+        AtOrder::First => enclosure_sign_as(h.rate(held, t) * up, InjectiveRead::CornerDeparts),
         AtOrder::Two => (straight
             && bends_onto_face(
                 rate,
@@ -18794,7 +18858,7 @@ fn lens_parts(
     let face = at(face.signum());
     !ends.is_empty()
         && ends.iter().all(|end| {
-            enclosure_sign_as(end.past.dot(n) * face, SELF_INTERSECTION_DEPARTURE_SIDE)
+            enclosure_sign_as(end.past.dot(n) * face, InjectiveRead::DepartureSide)
                 == Some(Sign::Positive)
                 && lens_bends(carrier, n, end.t, end.leaving, face, end.arm, band)
         })
@@ -19009,7 +19073,7 @@ fn lens_runs(
 /// (`leaving`, the carrier's derivative there) not decided off the face
 /// (`face`, `±1`) at the tie's `arm`, and its relative curvature
 /// `H″ / (|n|·|C′|²)` decided strictly toward the face, its sagitta at
-/// `arm` past the band ([`SELF_INTERSECTION_SECOND_ORDER`]).
+/// `arm` past the band (`InjectiveRead::SecondOrder`).
 fn lens_bends(
     carrier: &Curve3<Interval>,
     n: Vec3<Interval>,
@@ -19022,19 +19086,12 @@ fn lens_bends(
     let size = n.norm();
     let slope = n.dot(leaving) / (size * leaving.norm()) * face;
     let off = matches!(
-        decide(
-            SELF_INTERSECTION_ON_SHARED,
-            Margin::levered(slope, arm),
-            band
-        ),
+        decide(InjectiveRead::OnShared, Margin::levered(slope, arm), band),
         Ok(Sign::Negative) | Err(_)
     );
     let bend = n.dot(carrier.deriv2(t)) / (size * carrier.deriv(t).norm_squared()) * face;
-    !off && definite_as(
-        SELF_INTERSECTION_SECOND_ORDER,
-        Margin::sagitta(bend, arm),
-        band,
-    ) == Some(Sign::Positive)
+    !off && definite_as(InjectiveRead::SecondOrder, Margin::sagitta(bend, arm), band)
+        == Some(Sign::Positive)
 }
 
 /// **The order [`walk_from_vertex`] asks a piece's side at**: first,
@@ -21103,7 +21160,7 @@ impl Psi {
                     return Some(off(root));
                 };
                 let onward = |q: Point3<Interval>| {
-                    enclosure_sign_as(t.dot(p - q) * at(j.onward), SELF_INTERSECTION_GRAPH)
+                    enclosure_sign_as(t.dot(p - q) * at(j.onward), InjectiveRead::Graph)
                 };
                 Some(match (onward(j.from), onward(j.onto)) {
                     (Some(Sign::Negative), Some(Sign::Negative)) => off(root),
@@ -22143,7 +22200,7 @@ impl On {
 /// misses it by a rounding.
 ///
 /// A face's own carrier (`on` `None`, the carrier arm) is read over the
-/// side (`SELF_INTERSECTION_ON_SHARED`).
+/// side (`InjectiveRead::OnShared`).
 ///
 /// **A side that runs past the shared cell** ([`Zero::Past`]) is read
 /// as a side only `against` another presentation whose zero set is on
@@ -22197,12 +22254,8 @@ fn sign_on(
         departing(rate / (grad_norm * p.leaving(s).norm()))
     };
     match &p.zero {
-        Zero::None => interval_sign_as(
-            centred(psi, p, p.x, p.y)?,
-            SELF_INTERSECTION_DEPARTURE,
-            band,
-        )
-        .map(Departs::Clear),
+        Zero::None => interval_sign_as(centred(psi, p, p.x, p.y)?, InjectiveRead::Departure, band)
+            .map(Departs::Clear),
         Zero::Side(s, a) => {
             if !zero_on(*s, a, false) {
                 return None;
@@ -22584,7 +22637,7 @@ fn passes(
         let s = psi
             .value(x.surface.point_eval(su, sv))
             .filter(|s| s.is_certified())?;
-        match decide(SELF_INTERSECTION_DEPARTURE, Margin::of(s), band) {
+        match decide(InjectiveRead::Departure, Margin::of(s), band) {
             Ok(Sign::Positive) => Some((true, certified_lo(s))),
             Ok(Sign::Negative) => Some((false, certified_hi(s))),
             _ => None,
@@ -22760,7 +22813,7 @@ fn met_from(
         };
         let v = value(s).filter(|v| v.is_certified()).ok_or(())?;
         if matches!(
-            decide(SELF_INTERSECTION_DEPARTURE, Margin::of(v), band),
+            decide(InjectiveRead::Departure, Margin::of(v), band),
             Ok(Sign::Positive | Sign::Negative)
         ) {
             continue;
@@ -22940,8 +22993,9 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///
 /// Everywhere else a pair that would split splits, as the arm says: the
 /// arm, or the first-order separators in a smaller cell, may part it.
-/// The arm itself refuses at once where the edge it reads has no
-/// analytic carrier on either face or no run ([`EndRead::Never`]).
+/// The arm itself refuses at once where no smaller cell can bring what it
+/// reads: no run, or two faces with no analytic carrier that the quadric
+/// between them does not part or read there ([`EndRead::Never`]).
 ///
 /// **That refusal fires on no body today**: a fail-closed defence, not a
 /// reading. Tier 3 keeps a tie only where the funnel decided its sagitta
@@ -23146,7 +23200,7 @@ fn opens_at_vertex(p: &Piece<'_>, q: &Piece<'_>, v: VertexKey, band: Band) -> Op
     }
     let (dir_p, dir_q) = (cp.edges[f_p].1, cq.edges[f_q].1);
     // Only the message's "no crossing begins there" reads this side.
-    enclosure_sign_as(cp.n.dot(dir_q), SELF_INTERSECTION_DEPARTURE_SIDE)?;
+    enclosure_sign_as(cp.n.dot(dir_q), InjectiveRead::DepartureSide)?;
     let e = cp.rims[on_e];
     let slot = |f: &Piece<'_>| f.boundary.edges.iter().position(|r| r.key == e.key);
     let lever = extent_of(
@@ -23197,12 +23251,12 @@ fn opens_at_vertex(p: &Piece<'_>, q: &Piece<'_>, v: VertexKey, band: Band) -> Op
         }
     }
     let within = match decide(
-        SELF_INTERSECTION_DEPARTURE,
+        InjectiveRead::Departure,
         Margin::levered(bound, lever),
         band,
     ) {
         Ok(sign) => sign == Sign::Zero,
-        Err(read) => crate::validate::in_band(&read),
+        Err(read) => crate::validate::in_band(&read.erased()),
     };
     within.then_some(cq.edges[f_q].0)
 }
@@ -23288,8 +23342,8 @@ impl<'r> PlaneCorner<'r> {
     fn turn(&self) -> (Option<Sign>, Option<Sign>) {
         let [(_, arrive), (_, leave)] = self.edges;
         (
-            enclosure_sign_as(self.n.dot(leave.cross(arrive)), SELF_INTERSECTION_CORNER),
-            enclosure_sign_as(arrive.dot(leave), SELF_INTERSECTION_CORNER),
+            enclosure_sign_as(self.n.dot(leave.cross(arrive)), InjectiveRead::Corner),
+            enclosure_sign_as(arrive.dot(leave), InjectiveRead::Corner),
         )
     }
 }
@@ -23370,9 +23424,9 @@ fn first_order(
     let extent = extent_of(x, y, near);
     // An end: no first-order separator parts two faces that leave an
     // edge in one tangent plane to one side; the second-order arm reads
-    // it, or a smaller cell may. Where neither face has a carrier it
-    // reads, or a face is stuck, no depth does, and the pair refuses
-    // naming the edge at once.
+    // it, or a smaller cell may. Where no smaller cell does
+    // ([`EndRead::Never`]), or a face is stuck, the pair refuses naming the
+    // edge at once.
     if let Some(&(edge, _)) = classes
         .iter()
         .find(|(_, class)| matches!(class, Some(crate::EdgeClass::End(_))))
@@ -24086,10 +24140,7 @@ fn turn_read(psi: &Psi, sep: &Piece<'_>, side: Sign) -> Option<geom_brep::Convex
     let jet = sep.surface.point_jet(u, v);
     let outward =
         crate::face_normal::chart_outward_normal(jet.du.cross(jet.dv), sep.boundary.sense).vec();
-    let along = enclosure_sign_as(
-        psi.rate(jet.point, outward),
-        SELF_INTERSECTION_DEPARTURE_SIDE,
-    )?;
+    let along = enclosure_sign_as(psi.rate(jet.point, outward), InjectiveRead::DepartureSide)?;
     Some(if side == along {
         geom_brep::Convexity::Concave
     } else {
@@ -24277,7 +24328,7 @@ fn unsigned_by_row(
 /// on one line through its vertex**, as the chart's clips read it: two
 /// coordinate lines holding one axis, or on a plane two line carriers
 /// whose directions' cross product is not decided off zero at
-/// [`SELF_INTERSECTION_CORNER`]. A straight wall with no line or
+/// `InjectiveRead::Corner`. A straight wall with no line or
 /// coordinate-line reading is taken as on the line, so such a corner is
 /// left to the walk.
 fn straight_through(s: &Surface<Interval>, b: &Boundary, c: Corner, band: Band) -> bool {
@@ -24289,7 +24340,7 @@ fn straight_through(s: &Surface<Interval>, b: &Boundary, c: Corner, band: Band) 
         Surface::Plane { .. } => match (&e.arc, &o.arc) {
             (Some((Curve3::Line(l), _)), Some((Curve3::Line(m), _))) => {
                 let turn = l.dir.get().cross(m.dir.get()).norm();
-                interval_sign_as(turn, SELF_INTERSECTION_CORNER, band).is_none()
+                interval_sign_as(turn, InjectiveRead::Corner, band).is_none()
             }
             _ => true,
         },
@@ -24449,7 +24500,7 @@ fn one_pencil(residual: &Quadratic, r: Interval, parts: &[&Presented<'_>], band:
     parts.iter().all(|q| {
         matches!(
             decide(
-                SELF_INTERSECTION_PENCIL,
+                InjectiveRead::Pencil,
                 Margin::of(residual.over(q.whole()) / r),
                 band
             ),
@@ -24698,7 +24749,7 @@ pub(crate) enum Unsided {
 ///   coefficients are enclosed from the stored carriers and planes, read
 ///   over each presentation's image, and over `sep`'s radius (`Q_sep` is
 ///   `sep`'s carrier in metres times `ρ + r ≥ r`, `ρ` the distance from
-///   its axis) is decided within the band at [`SELF_INTERSECTION_PENCIL`].
+///   its axis) is decided within the band at `InjectiveRead::Pencil`.
 ///   Where it is not, the carriers are not one pencil to within the
 ///   band: the node has opened or crosses, and the pencil reads nothing.
 /// - **The parting** ([`curves_off`], the second-order arm's sagitta at
@@ -24863,7 +24914,7 @@ fn pencil<'p>(
         };
         // `t` lies in the face's corner: each plane's sign along it is the
         // sign it was read on the face.
-        let along_t = |dot: Interval| enclosure_sign_as(dot, SELF_INTERSECTION_DEPARTURE_SIDE);
+        let along_t = |dot: Interval| enclosure_sign_as(dot, InjectiveRead::DepartureSide);
         if along_t(dot_e) != Some(side_e) || along_t(dot_f) != Some(side_f) {
             continue;
         }
@@ -24995,7 +25046,7 @@ fn narrowest_axes([arc, own]: [Vec3<Interval>; 2], straight: bool) -> [Vec3<Inte
 /// quadrant holds this one, so where this reads no sign none does.
 fn quadrant_is_signed(m: Vec3<Interval>, edges: [Vec3<Interval>; 2], straight: bool) -> bool {
     let [a, b] = narrowest_axes(edges, straight)
-        .map(|t| enclosure_sign_as(m.dot(t), SELF_INTERSECTION_DEPARTURE_SIDE));
+        .map(|t| enclosure_sign_as(m.dot(t), InjectiveRead::DepartureSide));
     a.is_some() && a == b
 }
 
@@ -25094,7 +25145,7 @@ fn arc_pencil<'p>(
         // is under a straight angle already, for its face is presented
         // against that arc read alone, its own edge decided onto its side.
         let beside =
-            along.map(|t| enclosure_sign_as(plane_e.1.dot(t), SELF_INTERSECTION_DEPARTURE_SIDE));
+            along.map(|t| enclosure_sign_as(plane_e.1.dot(t), InjectiveRead::DepartureSide));
         return (beside[0].is_some()
             && beside[0] == beside[1]
             && tangent_at_the_node(&read[0].0[0], &read[0].0[1], band))
@@ -25170,7 +25221,7 @@ fn arc_pencil<'p>(
             continue;
         };
         let parts = parting_along(from_sep, tie.arm, normal);
-        if definite_as(TIED_VERTEX_NORMAL, parts, band) != Some(side) {
+        if definite_as(TiedVertexRead::Normal, parts, band) != Some(side) {
             continue;
         }
         let read = match held_to_turns(classes, |k| k == edge.key, &carrier, sep, side) {
@@ -26586,7 +26637,7 @@ impl RunReach {
 /// **A graph's edge's slope over the parameters it is read over, where
 /// it advances along `t`**: `advance` is `t·c′` there and `rise` `m·c′`
 /// (both turned by the way the parameter runs), the advance decided
-/// positive for its sign alone at [`SELF_INTERSECTION_GRAPH`], the slope
+/// positive for its sign alone at `InjectiveRead::Graph`, the slope
 /// `rise / advance`; `None` where it does not advance. Its one home: the
 /// graph's own edge ([`graphs_of`]) and a run's other edge
 /// ([`graph_run`]).
@@ -26618,7 +26669,7 @@ impl RunReach {
 /// shorter along the edge than the band, would leave the premise
 /// undecided at every depth however steep the edge.
 fn graph_slope(advance: Interval, rise: Interval) -> Option<Interval> {
-    (enclosure_sign_as(advance, SELF_INTERSECTION_GRAPH) == Some(Sign::Positive))
+    (enclosure_sign_as(advance, InjectiveRead::Graph) == Some(Sign::Positive))
         .then(|| rise / advance)
 }
 
@@ -26643,7 +26694,7 @@ fn cusp(
     let ny = py.shared_normal(geom_brep::FaceSense::of_same_sense(y_sense))?;
     let gap = lift(nx + ny).norm() * x.ball.reach();
     if !matches!(
-        decide(SELF_INTERSECTION_CUSP, Margin::of(gap), band),
+        decide(InjectiveRead::Cusp, Margin::of(gap), band),
         Ok(Sign::Zero)
     ) {
         return None;
@@ -26693,7 +26744,7 @@ pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)
     let half = at(0.5);
     let p12 = (m12 + m21) * half;
     let least = (m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt();
-    enclosure_sign_as(least, SELF_INTERSECTION_MONOTONE) == Some(Sign::Positive)
+    enclosure_sign_as(least, InjectiveRead::Monotone) == Some(Sign::Positive)
 }
 
 /// **One face's sign against a separator at a stated extent**, as the
@@ -34996,7 +35047,7 @@ mod presentation_rows {
     }
 
     /// **A piece's side stays short of its edge's far end**
-    /// (`SELF_INTERSECTION_SPAN`, the second span read). The three
+    /// (`InjectiveRead::Span`, the second span read). The three
     /// quadrants from `+x` round to `-y`, rims 4 long, rim 1 (`+x`)
     /// shared. A cell on the face side near rim 1's far end is short of
     /// that end measured along the edge, so the first read passes; but
@@ -42664,7 +42715,7 @@ mod presentation_rows {
         let certified = lean(&row(iv0(-1.0))).expect("a certified lean");
         assert!(
             certified.is_certified()
-                && interval_sign_as(certified, SELF_INTERSECTION_CORNER, band()).is_none(),
+                && interval_sign_as(certified, InjectiveRead::Corner, band()).is_none(),
             "a straight angle, undecided: {certified:?}"
         );
         let refused = lean(&row(trv(-1.0)));
@@ -55748,14 +55799,14 @@ mod presentation_rows {
             "x + y = 1.2 crosses the iso between its ends, which read -0.2: {crossed:?}"
         );
         assert_eq!(
-            interval_sign_as(crossed, SELF_INTERSECTION_DEPARTURE, band()),
+            interval_sign_as(crossed, InjectiveRead::Departure, band()),
             None,
             "mixed"
         );
         let half = plane_psi((1.0, 0.0, 0.0), (0.5, 0.0, 0.0));
         let beside = on_iso(&half, &wall, (0.0, 0.1));
         assert_eq!(
-            interval_sign_as(beside, SELF_INTERSECTION_DEPARTURE, band()),
+            interval_sign_as(beside, InjectiveRead::Departure, band()),
             Some(Sign::Positive),
             "the cell's piece of the iso is beyond x = 0.5, which the whole iso crosses: \
              {beside:?}"
@@ -55764,7 +55815,7 @@ mod presentation_rows {
         assert_eq!(
             interval_sign_as(
                 on_iso(&below, &wall, cell),
-                SELF_INTERSECTION_DEPARTURE,
+                InjectiveRead::Departure,
                 band()
             ),
             Some(Sign::Positive),
@@ -65031,7 +65082,7 @@ mod rate_rows {
                 let v = Vec3::new(0.8, 0.6, 0.0);
                 let rate = psi.rate(boxed(q, h), v.map(iv0));
                 assert!(
-                    interval_sign_as(rate, SELF_INTERSECTION_DEPARTURE, band()).is_none(),
+                    interval_sign_as(rate, InjectiveRead::Departure, band()).is_none(),
                     "{what} {name}: a sign read over a box holding the axis"
                 );
             }

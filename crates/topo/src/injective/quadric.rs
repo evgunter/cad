@@ -31,41 +31,62 @@
 //! `ψ ≥ −δ − r·s + m·s²/2 ≥ −δ − r²/(2m)`,
 //!
 //! `δ` the greatest `|ψ|` on `Z`, `r` the greatest `|ψ_s|` on `Z`, and `m`
-//! the least magnitude of `ψ_ss` over the rectangle. Four things are
-//! decided:
+//! the least magnitude of `ψ_ss` over the rectangle. With `d = r²/(2m)` the
+//! face's depth, four things are decided:
 //! - **the bend is one strict sign over the rectangle**, its sagitta at
 //!   tier 3's run past the band ([`super::curves_off`]): the whole cell,
 //!   and not only its part near the edge, bends one way;
-//! - **the depth** `r²/(2m)` is within ε
-//!   ([`super::SELF_INTERSECTION_END_DEPTH`]);
-//! - **the edge's own height** `δ` is within ε. It is of third order in the
-//!   cell's length on a curved edge, and nothing on a straight one whose
-//!   faces keep their normal, so a smaller cell reads a smaller one;
-//! - **the two faces bend to opposite sides.**
+//! - **the two faces bend to opposite sides**;
+//! - **the two depths summed** are within ε ([`InjectiveRead::EndDepth`]);
+//! - **the edge's two heights summed**, one off each face, are within ε. A
+//!   height is of third order in the cell's length on a curved edge, and
+//!   nothing on a straight one whose faces keep their normal, so a smaller
+//!   cell reads a smaller one.
 //!
-//! So a common point of the two parts off the edge lies within `δ` and the
-//! depth of `ψ`'s zero set on both faces, the concession
-//! `docs/DESIGN.md` `[topology.tiers]` makes beside a tangency.
+//! **What is conceded is one ε for the pair, and not one for each face.** At
+//! a common point off the edge the first face has `ψ ≥ −δ₁ − d₁` and the
+//! second `ψ ≤ δ₂ + d₂`, so the faces overlap across `ψ` by at most
+//! `(d₁ + d₂) + (δ₁ + δ₂)`. The depths are what the first order leaves
+//! beside a tangency, which `docs/DESIGN.md` `[topology.tiers]` concedes
+//! within ε. The heights are the shared edge's own error, held within ε
+//! apart from them (`crates/topo/README.md`, "The embedding question").
 //!
 //! **Taylor's theorem steps over no jump of the first derivative**, so a
-//! chart with a crease in it is not read ([`smooth`]).
+//! cell with a crease inside it is not read ([`Beside::smooth`]). A crease
+//! off the edge is left behind by a smaller cell, and one across the edge by
+//! a cut on its line: a cell that ends on a crease reads its own side's
+//! derivatives alone ([`geom_brep::spline_jet`]). So a crease is never a
+//! reason to refuse at once.
 //!
 //! **What fails at a point fails in every cell that holds it.** The same
-//! reading over `q` alone is asked first ([`parted`]): where the faces'
-//! relative curvature there is not past the band, no choice of `ψ` bends
-//! both off it by more, and the pair refuses at once.
+//! reading over `q` alone is asked first ([`parted`]), and where it fails
+//! the pair refuses at once. Two things can fail there:
+//! - the faces do not leave the edge in one tangent plane to within the
+//!   depth;
+//! - their relative curvature `Δκ` is too small for **this separator**.
+//!   Each face has to bend past the band off `ψ`, and the two bend off it by
+//!   `Δκ` between them, so no choice of `ψ` serves where `Δκ`'s sagitta at
+//!   the run is under twice the band. A face's own carrier, off which the
+//!   other bends by all of `Δκ`, would part a pair between one band and
+//!   two. So a refusal here is a limit of the quadric, and does not say that
+//!   the faces do not part.
+//!
+//! **Why the quadric is not a [`super::Psi`].** A `Psi` is read off a
+//! presentation's own enclosures, whose width over a cell is the bend times
+//! the cell's: enough for a sign, and never for a depth within ε. Every
+//! reading here takes the face's jet in the quadric's own frame, and the
+//! edge's by Taylor's theorem along it ([`Quadric::on_edge`]), so
+//! [`super::curving`] and the readers of a `Psi` would each need a second
+//! path for it.
 
 use geom::SurfaceJet;
-use geom_brep::JetFrame;
+use geom_brep::{JetFrame, SplineRect};
 use geom_core::{Band, Bounds as _, Interval, Lever, Point3, Real as _, Sign, Vec3};
 
 use super::{
-    Axis, EndRead, Map, Partials, Presented, SELF_INTERSECTION_END_DEPTH, Side, Surface, at,
-    curves_off, is_zero, iv, lift, pmid, unit, vmid,
+    Axis, EndRead, InjectiveRead, Map, Partials, Presented, Side, Surface, at, curves_off, is_zero,
+    iv, lift, pmid, unit, vmid, zero_at,
 };
-
-/// A box of a presentation's parameters.
-type Rect = ((f64, f64), (f64, f64));
 
 /// **The separator**: `ψ = ν − ½·(tt·τ² + 2·tb·τβ + bb·β²)`, `(τ, β, ν)`
 /// a point's coordinates in the frame `(t, b, n)` about `q` (the module
@@ -79,6 +100,18 @@ pub(super) struct Quadric {
     pub(super) bb: Interval,
 }
 
+/// **How a face stands off the separator** ([`Quadric::off`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Off {
+    /// The side it bends to.
+    pub(super) side: Sign,
+    /// The greatest `|ψ|` on its edge, metres.
+    height: Interval,
+    /// How far its rate on the edge could carry it past `ψ` before its bend
+    /// overtakes, metres.
+    depth: Interval,
+}
+
 /// A face's part beside the edge: its presentation, and the one side of it
 /// that holds the edge.
 #[derive(Clone, Copy)]
@@ -89,7 +122,7 @@ pub(super) struct Beside<'p, 'a> {
 
 impl Beside<'_, '_> {
     /// The side at its parameter `c` as a box.
-    fn point(&self, c: f64) -> Rect {
+    fn point(&self, c: f64) -> SplineRect {
         self.p.side_box(self.side, (c, c))
     }
 
@@ -104,32 +137,56 @@ impl Beside<'_, '_> {
         self.p.image(x, y)
     }
 
+    /// The whole cell.
+    fn whole(self) -> (Self, SplineRect) {
+        (self, (self.p.x, self.p.y))
+    }
+
     /// The face's partials at the side's parameter `c`, as numbers.
-    fn numbers(&self, c: f64) -> Partials<Vec3<f64>> {
-        let (x, y) = self.point(c);
-        let j = self.p.partials(x, y);
-        Partials {
+    fn numbers(&self, c: f64) -> Option<Partials<Vec3<f64>>> {
+        let world = JetFrame::about(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let j = Partials::of(&self.jet(&world, self.point(c))?);
+        Some(Partials {
             x: vmid(j.x),
             y: vmid(j.y),
             xx: vmid(j.xx),
             xy: vmid(j.xy),
             yy: vmid(j.yy),
+        })
+    }
+
+    /// The net, where the face is a spline presented in its own chart.
+    fn net(&self) -> Option<&geom::NurbsSurface<Interval>> {
+        match (&self.p.map, self.p.surface) {
+            (Map::Chart, Surface::Nurbs(net)) => Some(net),
+            _ => None,
         }
     }
 
-    /// **The face's jet over a box, in `frame`** ([`geom_brep::spline_jet`]),
-    /// its width the box's: `None` off a spline chart's own coordinates.
-    fn jet(&self, frame: &JetFrame, (x, y): Rect) -> Option<SurfaceJet<Interval>> {
-        match (&self.p.map, self.p.surface) {
-            (Map::Chart, Surface::Nurbs(net)) => geom_brep::spline_jet(net, frame, x, y),
-            _ => None,
-        }
+    /// **The face's jet over a box, in `frame`, from inside its cell**
+    /// ([`geom_brep::spline_jet`]), its width the box's.
+    fn jet(&self, frame: &JetFrame, r: SplineRect) -> Option<SurfaceJet<Interval>> {
+        geom_brep::spline_jet(self.net()?, frame, r, self.whole().1)
+    }
+
+    /// **Whether the chart is C¹ inside the cell**, so Taylor's theorem
+    /// holds along its lines with the second derivative's hull.
+    fn smooth(&self) -> bool {
+        self.net()
+            .is_some_and(|net| geom_brep::spline_is_c1_in(net, self.whole().1))
     }
 }
 
 /// **A face's second fundamental form toward `n`** in the axes `(t, b)`:
 /// `[II(t,t), II(t,b), II(b,b)]` off its chart's partials, in whatever
-/// chart. Not finite where the chart is not regular there.
+/// chart. Not finite where the chart is not regular there. (`geom_brep`'s
+/// own forms are along the chart's axes, toward the chart's own normal, and
+/// serve that crate's curvature bounds; the two faces' have to be read in one
+/// pair of axes toward one normal to be averaged.)
 fn form(j: &Partials<Vec3<f64>>, n: Vec3<f64>, t: Vec3<f64>, b: Vec3<f64>) -> [f64; 3] {
     // The chart's velocities in the axes are the columns of `J`; its
     // inverse's columns are the axes in the chart.
@@ -143,24 +200,12 @@ fn form(j: &Partials<Vec3<f64>>, n: Vec3<f64>, t: Vec3<f64>, b: Vec3<f64>) -> [f
     [of(along, along), of(along, across), of(across, across)]
 }
 
-/// **Whether a surface's chart is C¹**, so Taylor's theorem holds along
-/// its lines with the second derivative's hull: its knots hold no crease
-/// run. Only a spline surface is asked.
-fn smooth(surface: &Surface<Interval>) -> bool {
-    match surface {
-        Surface::Nurbs(s) => [s.knot_values_u(), s.knot_values_v()]
-            .iter()
-            .all(|k| k.structure().crease_runs().next().is_none()),
-        _ => false,
-    }
-}
-
 impl Quadric {
     /// **The mean of the two faces' osculating paraboloids** at the point
     /// of the edge at `x`'s side parameter `cx` and `y`'s `cy`. `None`
     /// where a face is not regular there or their normals are square.
     pub(super) fn between(x: Beside<'_, '_>, cx: f64, y: Beside<'_, '_>, cy: f64) -> Option<Self> {
-        let (jx, jy) = (x.numbers(cx), y.numbers(cy));
+        let (jx, jy) = (x.numbers(cx)?, y.numbers(cy)?);
         let (nx, ny) = (unit(jx.x.cross(jx.y))?, unit(jy.x.cross(jy.y))?);
         // The normals as one line: which way it points decides nothing.
         let n = unit(if nx.dot(ny) < 0.0 { nx - ny } else { nx + ny })?;
@@ -236,9 +281,10 @@ impl Quadric {
         Some((height, self.rate(cm, jm.along(across)) + turn * step))
     }
 
-    /// **The side of `ψ` the face bends to over the box `r`**, whose one
-    /// side on the edge is `f.side`'s: `Some` where the module docs' first
-    /// three decisions hold there.
+    /// **How the face stands off `ψ` over the box `r`**, whose one side on
+    /// the edge is `f.side`'s: `Some` where its bend there is one strict sign
+    /// past the band. What it concedes is decided with the other face's
+    /// ([`Self::parts`]).
     ///
     /// The derivatives on the edge are read on the edge ([`Self::on_edge`]).
     /// A spline's rates over the whole rectangle ([`Presented::jet`]) hold
@@ -246,16 +292,12 @@ impl Quadric {
     /// the cell's width, and the depth read off it never comes within ε.
     pub(super) fn off(
         &self,
-        f: Beside<'_, '_>,
-        r: Rect,
+        (f, r): (Beside<'_, '_>, SplineRect),
         extent: Lever<Interval>,
         band: Band,
-    ) -> Option<Sign> {
+    ) -> Option<Off> {
         let axis = f.side.axis();
         let (height, rate) = self.on_edge(f, f.along().of(r))?;
-        if !is_zero(height, band) {
-            return None;
-        }
         let jet = f.jet(&self.frame, r)?;
         let c = jet.point - Point3::origin();
         let j = Partials::of(&jet);
@@ -269,41 +311,52 @@ impl Quadric {
         // and an enclosure holding zero has none.
         let ends = bend.ends()?;
         let least = ends.lo().abs().min(ends.hi().abs());
-        crate::order_two::depth_within(SELF_INTERSECTION_END_DEPTH, rate, least, 1.0, band)?;
-        Some(if ends.lo() > 0.0 {
-            Sign::Positive
-        } else {
-            Sign::Negative
+        Some(Off {
+            side: if ends.lo() > 0.0 {
+                Sign::Positive
+            } else {
+                Sign::Negative
+            },
+            height: at(height.ends()?.mag()),
+            depth: crate::order_two::depth(rate.ends()?.mag(), least, 1.0)?,
         })
     }
 
-    /// **Whether the two faces bend off `ψ` to opposite sides**, each over
-    /// its own box.
+    /// **Whether `ψ` parts the two faces**, each over its own box: they bend
+    /// off it to opposite sides, and their depths, and their heights, are
+    /// each within ε summed (the module docs).
     pub(super) fn parts(
         &self,
-        (x, rx): (Beside<'_, '_>, Rect),
-        (y, ry): (Beside<'_, '_>, Rect),
+        x: (Beside<'_, '_>, SplineRect),
+        y: (Beside<'_, '_>, SplineRect),
         extent: Lever<Interval>,
         band: Band,
     ) -> bool {
-        let off = |f, r| self.off(f, r, extent, band);
-        off(x, rx)
-            .zip(off(y, ry))
-            .is_some_and(|(a, b)| a == super::flip(b))
+        self.off(x, extent, band)
+            .zip(self.off(y, extent, band))
+            .is_some_and(|(a, b)| {
+                a.side == super::flip(b.side)
+                    && is_zero(a.height + b.height, band)
+                    && zero_at(InjectiveRead::EndDepth, a.depth + b.depth, band)
+            })
     }
 }
 
 /// **A parameter of each side at one point of the edge**: a middle or an
 /// end of one side that the other passes too ([`Presented::place`]). Two
 /// stretches of one edge that meet hold an end of one of them in common.
-/// Which point is found decides nothing: the separator is chosen there.
+///
+/// The separator is chosen there, so which point is found decides nothing of
+/// what a certificate says. It can decide whether a pair refuses at once or
+/// splits: a pair that fails at one point of the edge and not at another
+/// refuses at once where the first is found.
 fn common(x: Beside<'_, '_>, y: Beside<'_, '_>, band: Band) -> Option<(f64, f64)> {
     let stops = |f: Beside<'_, '_>| {
         let (lo, hi) = f.p.span(f.side);
         [geom::mid_param(lo, hi), lo, hi]
     };
     let on = |from: Beside<'_, '_>, c: f64, to: Beside<'_, '_>| {
-        let ray = lift(unit(from.numbers(c).along(from.along()))?);
+        let ray = lift(unit(from.numbers(c)?.along(from.along()))?);
         to.p.place(to.side, from.image(c), ray, band)
     };
     let (sx, sy) = (stops(x), stops(y));
@@ -316,18 +369,20 @@ fn common(x: Beside<'_, '_>, y: Beside<'_, '_>, band: Band) -> Option<(f64, f64)
 
 /// **Two spline faces beside a tangent edge, read by the quadric between
 /// them** (the module docs). [`EndRead::Never`] where the point the
-/// separator is chosen at is not parted, a chart has a crease, or a face is
-/// presented off its chart's own coordinates: every cell that holds the
-/// point reads the same.
+/// separator is chosen at is not parted, or a face is presented off its
+/// chart's own coordinates: every cell that holds the point reads the same.
+/// A cell with a crease inside it is left to a smaller one.
 pub(super) fn parted(
     x: Beside<'_, '_>,
     y: Beside<'_, '_>,
     extent: Lever<Interval>,
     band: Band,
 ) -> EndRead {
-    let read = |f: Beside<'_, '_>| matches!(f.p.map, Map::Chart) && smooth(f.p.surface);
-    if !(read(x) && read(y)) {
+    if x.net().is_none() || y.net().is_none() {
         return EndRead::Never;
+    }
+    if !(x.smooth() && y.smooth()) {
+        return EndRead::Undecided;
     }
     let Some((cx, cy)) = common(x, y, band) else {
         return EndRead::Undecided;
@@ -336,9 +391,8 @@ pub(super) fn parted(
         return EndRead::Undecided;
     };
     if !psi.parts((x, x.point(cx)), (y, y.point(cy)), extent, band) {
-        return EndRead::Never;
-    }
-    if psi.parts((x, (x.p.x, x.p.y)), (y, (y.p.x, y.p.y)), extent, band) {
+        EndRead::Never
+    } else if psi.parts(x.whole(), y.whole(), extent, band) {
         EndRead::Parted
     } else {
         EndRead::Undecided

@@ -247,13 +247,14 @@ enclosure holds zero, witness 2 read by the depth, and `cusp` /
 `crates/topo/src/injective/quadric.rs`: the mean of the two faces'
 osculating paraboloids at a point of the shared edge, asked where tier 3
 classed the edge an end and neither face has a carrier. Each face is held
-to its own side by its bend over the whole cell, with the edge's height
-off the quadric and the depth of the rate there each within ε. The lune
+to its own side by its bend over the whole cell. The pair is conceded one
+ε for the two faces' depths together, and one for the edge's two heights
+off the quadric. The lune
 loft (`a_cusp_loft_passes_with_its_nurbs_seam_unjudged`'s body and its
 editor twin) reads `Embedded`.
 
 It waits on neither row named above: the depth is read by main's
-`order_two::depth_within`, and the bend keeps the sagitta at tier 3's run
+`order_two::depth`, and the bend keeps the sagitta at tier 3's run
 (`curves_off`), which PR 8634 would replace by its sign alone.
 
 **Left of this row:**
@@ -265,5 +266,5 @@ It waits on neither row named above: the depth is read by main's
   to, the crease's turn and tier 3's tie or neither, is not settled: PR
   9191 says no gate on the turn is needed.
 - **`cusp`, `Outcome::Cusp` and `CUSP_DEPTH`** retire after a census.
-- **An end met along a chart curve or at its end vertex alone** has its
+- **An end met along a chart curve or at a corner on its vertex** has its
   own row, `the-quadric-between-two-splines-reads-an-end-only-along-a-side`.
