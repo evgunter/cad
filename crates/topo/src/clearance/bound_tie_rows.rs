@@ -125,7 +125,7 @@ fn the_one_sided_reading_turns_at_the_bands_zero() {
         let what = format!("{fails:?} fails, margin {margin:?}");
         let scope = Bracket::open();
         let got = decide_one_sided(
-            "clearance_margin",
+            geom_core::test_support::StandIn::Reading,
             Interval::from_bounds(margin.0, margin.1),
             fails,
             band,
