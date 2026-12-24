@@ -11808,6 +11808,17 @@ thread_local! {
         const { core::cell::RefCell::new(None) };
 }
 
+/// Clears [`OFF_POSED_FACE`] as [`walked`] ends, by a panic too.
+#[cfg(test)]
+struct PosedFacesOff;
+
+#[cfg(test)]
+impl Drop for PosedFacesOff {
+    fn drop(&mut self) {
+        OFF_POSED_FACE.set(None);
+    }
+}
+
 /// **The gate's walk over one pair of posed faces of one body**, each its
 /// carrier, its boundary and its window: the injectivity question under
 /// `budgets` and the gate's stall policy. No body stands behind them, so `off`
@@ -11821,6 +11832,7 @@ pub(crate) fn walked(
     band: Band,
 ) -> BoundReport<()> {
     OFF_POSED_FACE.set(Some(off));
+    let _cleared = PosedFacesOff;
     let body = Body::<f64>::default();
     let pair = (faces[0].0, faces[1].0);
     let of = faces
@@ -11848,11 +11860,9 @@ pub(crate) fn walked(
         band,
         budgets,
     };
-    let report = sweep.run_at(AtStall::Walks, &windows, &windows, true, |_| {
+    sweep.run_at(AtStall::Walks, &windows, &windows, true, |_| {
         Err("no witness is sought".into())
-    });
-    OFF_POSED_FACE.set(None);
-    report
+    })
 }
 
 #[cfg(test)]

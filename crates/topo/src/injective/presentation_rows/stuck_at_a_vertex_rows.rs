@@ -449,68 +449,87 @@ fn a_disc_fifty_bands_in_radius_is_parted_by_a_cell_a_band_wide() {
 }
 
 /// **A vertex a chart collapses a line to has no one place in it**
-/// ([`chart_point_at`]): the apex of a cone, two rulings of it leaving at
-/// azimuths 0 and 2, seen from a cell between them; and the same two rulings'
-/// far end on the cone, which has one. Red if the end of the first ruling is
-/// taken for the apex, which would ask a cell at another azimuth.
+/// ([`chart_point_at`]), two edges leaving it at azimuths 0 and 2 and the cell
+/// between them: a cone's apex; the same with the rulings' stored end a
+/// rounding short of it, at `v = 1e-17`; and a sphere's pole, where the chart's
+/// speed at the stored latitude `π/2` encloses past zero by a rounding. The far
+/// end of the first edge has a place on each. Red if the first edge's end is
+/// taken for the vertex, which would ask a cell at another azimuth, or if the
+/// collapse is read off the chart's speed.
 #[test]
-fn an_apex_has_no_one_chart_point() {
+fn a_collapsed_vertex_has_no_one_chart_point() {
+    let frame = geom::Frame::new(
+        origin(),
+        Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+        Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+    );
     let cone = Surface::Cone {
-        frame: geom::Frame::new(
-            origin(),
-            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-        ),
+        frame,
         half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
     };
-    let ruling = |n: u64, far: u64, u: f64| {
-        let end = cone.point_eval(u, 1.0);
-        let dir = geom_core::UnitVec3::chord(end - origin()).0;
-        let long = (end - origin()).norm();
-        Rim {
-            key: edge(n),
-            arc: Some(geom_brep::RunEdge::new(
-                Curve3::line(origin(), dir),
-                (iv0(0.0), long),
-            )),
-            ends: [vertex(1), vertex(far)],
-            uses: vec![Use {
-                plus: true,
-                image: Some([p2((u, 0.0)), p2((u, 1.0))]),
-                iso: Some(Iso {
-                    held: Axis::U,
-                    at: iv0(u),
-                    full: false,
-                }),
-                curve: None,
-            }],
-            ..Rim::bare()
-        }
+    let sphere = Surface::Sphere {
+        frame,
+        radius: geom::Radius::fixture(iv0(1.0), Tol::witness()),
     };
-    let rims = vec![ruling(2, 12, 0.0), ruling(3, 13, 2.0)];
-    let points = [
-        (1, origin()),
-        (12, cone.point_eval(0.0, 1.0)),
-        (13, cone.point_eval(2.0, 1.0)),
-    ];
-    let b = walled(rims, &points, geom_brep::FaceSense::ALONG);
-    let local = at_the_corner();
-    let (u, v) = ((0.9, 1.1), (0.0, 0.1));
-    let piece = Piece {
-        toward: None,
-        face: face(1),
-        surface: &cone,
-        whole: false,
-        boundary: &b,
-        u,
-        v,
-        local: &local,
-        ball: chart_ball(&cone, u, v),
-    };
-    assert_eq!(chart_point_at(&piece, vertex(1), band()), None, "the apex");
-    let far = chart_point_at(&piece, vertex(12), band()).expect("a place on the cone");
-    assert!(
-        far[0].abs() < 1e-12 && (far[1] - 1.0).abs() < 1e-12,
-        "{far:?}"
-    );
+    for (what, s, near, far) in [
+        ("the apex", &cone, 0.0, 1.0),
+        ("the apex, a rounding off", &cone, 1e-17, 1.0),
+        ("the pole", &sphere, FRAC_PI_2, 0.5),
+    ] {
+        let line = |n: u64, u: f64| {
+            let (p, q) = (s.point_eval(u, near), s.point_eval(u, far));
+            let long = (q - p).norm();
+            Rim {
+                key: edge(n),
+                // A chord of the meridian on the sphere: nothing here reads it
+                // off its ends.
+                arc: Some(geom_brep::RunEdge::new(
+                    Curve3::line(p, geom_core::UnitVec3::chord(q - p).0),
+                    (iv0(0.0), long),
+                )),
+                ends: [vertex(1), vertex(n + 10)],
+                uses: vec![Use {
+                    plus: true,
+                    image: Some([p2((u, near)), p2((u, far))]),
+                    iso: Some(Iso {
+                        held: Axis::U,
+                        at: iv0(u),
+                        full: false,
+                    }),
+                    curve: None,
+                }],
+                ..Rim::bare()
+            }
+        };
+        let points = [
+            (1, s.point_eval(0.0, near)),
+            (12, s.point_eval(0.0, far)),
+            (13, s.point_eval(2.0, far)),
+        ];
+        let b = walled(
+            vec![line(2, 0.0), line(3, 2.0)],
+            &points,
+            geom_brep::FaceSense::ALONG,
+        )
+        .with_singular(&[vertex(1)]);
+        let local = at_the_corner();
+        let (u, v) = ((0.9, 1.1), (near.min(far), near.max(far)));
+        let piece = Piece {
+            toward: None,
+            face: face(1),
+            surface: s,
+            whole: false,
+            boundary: &b,
+            u,
+            v,
+            local: &local,
+            ball: chart_ball(s, u, v),
+        };
+        assert_eq!(chart_point_at(&piece, vertex(1), band()), None, "{what}");
+        let at = chart_point_at(&piece, vertex(12), band()).expect("a place on the chart");
+        assert!(
+            at[0].abs() < 1e-12 && (at[1] - far).abs() < 1e-12,
+            "{what}, its far end: {at:?}"
+        );
+    }
 }

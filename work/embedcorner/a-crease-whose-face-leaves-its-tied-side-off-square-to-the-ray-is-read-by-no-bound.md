@@ -46,7 +46,7 @@ pair is asked of it only where it reads the vertex
 (`injective::tied_at_a_limit`), and there the lean along the ray is levered at
 the tie's arm. Asked at every cell instead, the pair took 9,769 splits and
 158 s to refuse. They are `Embedded` since PR 10363, which asks a pair stuck
-together in a cell a few bands wide before it refuses
+together in a cell the band's width before it refuses
 (`injective::parted_in_a_smaller`), and `sweep`'s
 `two_rods_leaning_along_the_rims_tangent_are_embedded` holds that. So no body
 known here is refused for the narrowing alone. Two pockets were refused in
