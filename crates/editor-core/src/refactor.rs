@@ -2623,7 +2623,7 @@ pub fn remap_name(
 
 /// **[`remap_name`], keeping a part's names as they are**: a copy
 /// carries its source's names, so a name read in a copy of an instance
-/// holds its part's node, step and section ids. Each level that is a
+/// holds its part's node, step, section and strut ids. Each level that is a
 /// part's where it is read (`read`, in the source) crosses verbatim, the
 /// maps not asked; every other level's ids map.
 ///
@@ -2646,7 +2646,7 @@ pub(crate) fn remap_name_keeping<P: crate::program::ProfilePayload>(
         Ok(read.parts_level(level).then(|| level.name.clone()))
     })
 }
-/// The five maps a carry rewrites a name's ids through.
+/// The maps a carry rewrites a name's ids through.
 type NameMaps<'a> = (
     &'a NodeMap,
     &'a StepMap,
@@ -2807,7 +2807,7 @@ impl SegRewrite for Landing<'_> {
         Ok(s)
     }
 
-    /// And so do its struts'.
+    /// And so do its struts' ids.
     fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
         Ok(s)
     }

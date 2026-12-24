@@ -153,12 +153,13 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::skin::{
     PathCarry, ProfileRefusal, RimCurve, Section, SectionLoop, SkinError, WallGrid, body_walls,
-    check_counts, check_degree, compatible_strips, loft_curves, on_stations, swept_curves,
-    validate_at_t, validate_guided, validate_loft,
+    check_counts, check_degree, compatible_strips, loft_curves, on_stations, section_sides,
+    station_sides, swept_curves, validate_at_t, validate_guided, validate_loft,
 };
 use crate::strut::{LoftMatch, RimPiece, Struts, cut_sections, resolve};
 use crate::swept::{
-    CapEnd, SweptSeg, cap_plane, describe_face_rim_at_rest, face_surface_key, placed_segment_spec,
+    CapEnd, SweptKind, SweptSeg, cap_plane, describe_face_rim_at_rest, face_surface_key,
+    placed_segment_spec,
 };
 
 /// Everything [`loft_body`]/[`sweep_body`] built, keyed — the
@@ -1081,9 +1082,14 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
     /// functions of them, and one wider than a point gives walls and
     /// caps that enclose its family.
     fn in_t(&self, canonical: Vec<ValidatedProfile<T>>) -> Result<Lofted<T, Body<T>>, LoftError> {
-        let struts = resolve(&canonical, self.matching, self.tol).map_err(LoftError::Skin)?;
+        let sides = match self.sections {
+            SectionsAtT::Swept(_) => station_sides(&canonical[0], canonical.len()),
+            SectionsAtT::Loops(_) | SectionsAtT::Validated(_) => section_sides(&canonical),
+        }
+        .map_err(LoftError::Skin)?;
+        let struts = resolve(&sides, self.matching, self.tol).map_err(LoftError::Skin)?;
         rims::admit(&struts, canonical.len(), self.v_degree)?;
-        let stretches = cut_sections(&canonical, &struts);
+        let stretches = cut_sections(&sides, &struts);
         let curves = match self.sections {
             SectionsAtT::Swept(_) => swept_curves(&stretches[0], self.places),
             SectionsAtT::Loops(_) | SectionsAtT::Validated(_) => {
@@ -1332,9 +1338,9 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
         // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
         //   place: a crease value of the compatible strip's u knots (the sections' sub-arc
         //   breaks k/m and a line's 0 and 1, unioned), where a line section is cut
-        profile::SegmentKind::Line { .. } => cuts.iter().map(|&u| T::from_f64(u)).collect(),
-        profile::SegmentKind::Arc { .. } if cuts.is_empty() => Vec::new(),
-        profile::SegmentKind::Arc { arc, turn, .. } => {
+        SweptKind::Line { .. } => cuts.iter().map(|&u| T::from_f64(u)).collect(),
+        SweptKind::Arc { .. } if cuts.is_empty() => Vec::new(),
+        SweptKind::Arc { arc, turn, .. } => {
             // The skin decided the sub-arc count over the sweep's bracket
             // (`segment_curve`) before this arc reached a wall, so a
             // sweep with no bracket here is the two disagreeing.
@@ -2191,6 +2197,7 @@ fn loop_all<T: Decide, L: SectionLoop<T>>(lp: &L, holds: impl Fn(T) -> bool + Co
         && lp.stored_segments().all(|s| match s {
             profile::Segment::Line => true,
             profile::Segment::Arc(arc) => arc_all(&arc, holds),
+            profile::Segment::Ellipse(ellipse) => ellipse_all(&ellipse, holds),
         })
 }
 
@@ -2204,6 +2211,9 @@ fn profile_all<T: Real>(profile: &ValidatedProfile<T>, holds: impl Fn(T) -> bool
                     && match &s.kind {
                         profile::SegmentKind::Line { .. } => true,
                         profile::SegmentKind::Arc { arc, .. } => arc_all(arc, holds),
+                        profile::SegmentKind::Ellipse { ellipse, .. } => {
+                            ellipse_all(ellipse, holds)
+                        }
                     }
             })
     })
@@ -2215,6 +2225,14 @@ fn point_all<T: Real>(p: &Point2<T>, holds: impl Fn(T) -> bool) -> bool {
 
 fn arc_all<T: Real>(arc: &geom_core::Arc2<T>, holds: impl Fn(T) -> bool + Copy) -> bool {
     point_all(&arc.centre, holds) && holds(arc.radius) && holds(arc.sweep)
+}
+
+fn ellipse_all<T: Real>(e: &geom_core::Ellipse2<T>, holds: impl Fn(T) -> bool + Copy) -> bool {
+    let u = e.principal.get();
+    point_all(&e.centre, holds)
+        && [u.x, u.y, e.semi_u, e.semi_v, e.sweep]
+            .into_iter()
+            .all(holds)
 }
 
 /// **The path-swept body** (§10.4 as a solid): places rigid copies of
@@ -2326,8 +2344,9 @@ pub(crate) fn f64_body_held_as_points<
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
     let matching = LoftMatch::InOrder;
     let (canonical, _) = validate_loft(sections, places, v_degree, tol).map_err(LoftError::Skin)?;
-    let struts = resolve(&canonical, &matching, tol).map_err(LoftError::Skin)?;
-    let stretches = cut_sections(&canonical, &struts);
+    let sides = section_sides(&canonical).map_err(LoftError::Skin)?;
+    let struts = resolve(&sides, &matching, tol).map_err(LoftError::Skin)?;
+    let stretches = cut_sections(&sides, &struts);
     let curves = loft_curves(&stretches, places).map_err(LoftError::Skin)?;
     let (walls, params, pinned) = loft_walls(places, &stretches, &curves, v_degree, None, tol)?;
     let held_places = crate::test_support::lift_places::<T>(places, tol);
@@ -2356,8 +2375,9 @@ pub(crate) fn f64_body_held_as_points<
         .into_iter()
         .map(geom_core::test_support::fixture::<T>)
         .collect();
-    let struts = resolve(&held, &LoftMatch::InOrder, tol).map_err(LoftError::Skin)?;
-    let stretches = cut_sections(&held, &struts);
+    let sides = section_sides(&held).map_err(LoftError::Skin)?;
+    let struts = resolve(&sides, &LoftMatch::InOrder, tol).map_err(LoftError::Skin)?;
+    let stretches = cut_sections(&sides, &struts);
     assemble(
         &held_places,
         walls,

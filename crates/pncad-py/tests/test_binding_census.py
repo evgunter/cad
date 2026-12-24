@@ -727,6 +727,11 @@ BOUND_AS = {
     # The run's member budget's one default is what `evaluate`'s
     # `member_budget=None` runs under.
     "DEFAULT_MEMBER_BUDGET": "evaluate",
+    # What a run lets a question spend: Python states its factor, as
+    # `evaluate`'s `work_factor=`. The cap a refused node reached is one
+    # value, `EvaluationError.capped`.
+    "WorkAllowance": "evaluate",
+    "Capped": "ReachedCap",
     # How a run a door ran stopped: a Python evaluation records its own
     # as `Evaluation.canceled` / `Evaluation.exhausted`, and a door that
     # refuses as stopped crosses it as its refusal's `"stopped"` (or
@@ -1156,6 +1161,8 @@ BOUND_AS = {
     # `SectionIdFault` is what `EditError::SectionIdsRefused` carries,
     # and its arms cross at the carrier's second word.
     "SectionIdFault": "EditError.inner_variant",
+    # `StrutIdFault` is the same for `EditError::StrutIdsRefused`.
+    "StrutIdFault": "EditError.inner_variant",
     # `LoftFault` is what `EditError::LoftShape` carries, and its arms
     # cross at the carrier's second word.
     "LoftFault": "EditError.inner_variant",
@@ -1339,25 +1346,13 @@ BOUND_AS = {
     # A loft's later section: `Node.loft`'s `then` entries, a profile
     # and its `StationMove`s.
     "LoftSection": "Node.loft",
+    # A strut of a match: a `LoftMatch.struts` entry, its ends and the id
+    # it keeps.
+    "LoftStrut": "LoftMatch.struts",
     "PinRefusal": "EditError.variant",
     # What a frame fails to be a placement crosses as the refusal of
     # the door that met it, on `EditError.variant`.
     "FrameFault": "EditError.variant",
-    # THE SHELL DOOR'S OWN REFUSAL, curated at `pncad::document`
-    # beside the two `CheckEvidence` arms that carry it, and its
-    # discriminant is the word those arms publish: `band`, `props`,
-    # `escalated`, `zero_volume`, `straddles`, `ray_in_band`, `corner`, `ray`
-    # or `sign_unresolved`.
-    # `CheckEvidence.reason`
-    # is the same refusal's sentence — the kernel's own prose — and
-    # this is the branchable half beside it, so a caller stops
-    # substring-matching the sentence to learn which shell refusal
-    # escalated the count.
-    #
-    # Its own fields do not cross: which shell, and the mass-properties
-    # failure under `props`, are the shell door's vocabulary and this
-    # entry claims the discriminant and nothing more.
-    "ShellClassifyError": "CheckEvidence.inner_variant",
     # THE TIER-3′ CENSUS VOCABULARY, at the one door on this surface
     # whose discriminant crosses in a SEQUENCE.
     #
@@ -1569,6 +1564,7 @@ BOUND_AS = {
     "NodeMap": "SplitOutcome.node_map",
     "StepMap": "SplitOutcome.step_map",
     "SectionMap": "SplitOutcome.section_map",
+    "StrutMap": "SplitOutcome.strut_map",
     # A profile's pieces cross as opaque text, one per canonical
     # segment, which is what the role-name doors take.
     "ProfilePieces": "Doc.pieces",
@@ -2069,7 +2065,8 @@ FAMILIES: dict[str, str] = {
 #:   note the memo was never a field of it (`prior` is `evaluate`'s
 #:   own second argument, bound as `prior=`) — and its
 #:   `member_budget=`, the run's member budget, whose running out is
-#:   `Evaluation.exhausted`. Its other fields are stated rather than
+#:   `Evaluation.exhausted`; and its `allowance`, bound as
+#:   `work_factor=`, whose running out is `EvaluationError.capped`. Its other fields are stated rather than
 #:   waved, each with its reason in the Rust roster: `epoch` is minted
 #:   per run and is not a caller's choice; `parallel` and
 #:   `boolean_sweep` are runtime switches the kernel documents as
@@ -2576,6 +2573,8 @@ NOT_BOUND = {
     # sentence (which carries the regenerate recourse for a file from
     # before sections were minted); no Python door writes a save's ids.
     "SectionIdBreak": SHAPE,
+    # The same for the ids of its match's struts.
+    "StrutIdBreak": SHAPE,
     "OutputPort": SHAPE,
     "PortKind": SHAPE,
     # An operand's address and what it admits: Python names a refused
@@ -2745,6 +2744,11 @@ NOT_BOUND = {
     # corner it names on `EvaluationError.place` (`PathPlace`), and its
     # prose the failure's own `str()`.
     "PathSweepRefusal": SHAPE,
+    # `NodeErrorKind::LoftStrut`'s and `Skin`'s payloads: the fault crosses
+    # as `EvaluationError.inner_kind`, and which section, strut and piece in
+    # the failure's own `str()`.
+    "StrutFault": SHAPE,
+    "SkinSection": SHAPE,
     # `SnapshotError::InputList`'s payload: which of a node's own list
     # or designation rules a file broke. It crosses as its carrier does,
     # `PersistError.inner_variant == "input_list"` with the sentence in
@@ -4143,6 +4147,7 @@ MEMBERS_BOUND_AS = {
     # failure_count`, one `variant` each (`crates/pncad-py/src/
     # validation.rs`).
     "ValidationError::OutsideSessionBox": "ValidationFinding.variant",
+    "ValidationError::PastRoundingReach": "ValidationFinding.variant",
     "ValidationError::SessionBoxUnshown": "ValidationFinding.variant",
     "ValidationError::SessionBoxUncovered": "ValidationFinding.variant",
     "ValidationError::Band": "ValidationFinding.variant",

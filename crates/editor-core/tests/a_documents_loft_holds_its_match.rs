@@ -663,7 +663,7 @@ fn the_edit_door_refuses_a_match_its_sections_cannot_hold() {
         Tol::witness(),
     );
     assert_eq!(
-        fault(preminted.err().expect("the door refuses")),
+        fault(preminted.map(|_| ()).expect_err("the door refuses")),
         StrutIdFault::Preminted
     );
 }
@@ -690,7 +690,8 @@ fn a_file_holds_the_match() {
     let refused = editor_core::load(&without, Tol::witness()).expect_err("no match is assumed");
     assert!(refused.to_string().contains("matching"), "{refused}");
 
-    let rows: [(&dyn Fn(&mut serde_json::Value), StrutIdBreak); 3] = [
+    type Change<'a> = &'a dyn Fn(&mut serde_json::Value);
+    let rows: [(Change<'_>, StrutIdBreak); 3] = [
         (
             &|l| {
                 l["matching"]["struts"][1]

@@ -1308,14 +1308,17 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
                         band(vf + vb),
                     );
                 }
-                (Err(topo::BooleanError::Escalated { diag, .. }), Some(predicate)) => {
+                (other, want) => {
+                    let read = other.as_ref().err().and_then(topo::BooleanError::escalated);
+                    let (Some((_, diag)), Some(predicate)) = (read, want) else {
+                        panic!(
+                            "{what}: {}, read {:?}",
+                            want.map_or("builds".to_string(), |p| format!("escalates at {p}")),
+                            other.map(|_| ())
+                        );
+                    };
                     assert_eq!(diag.predicate, Some(predicate), "{what}: {diag:?}");
                 }
-                (other, _) => panic!(
-                    "{what}: {}, read {:?}",
-                    refusal.map_or("builds".to_string(), |p| format!("escalates at {p}")),
-                    other.map(|_| ())
-                ),
             }
         }
     }

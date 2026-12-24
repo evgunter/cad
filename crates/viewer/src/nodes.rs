@@ -2789,13 +2789,17 @@ fn repair_of(id: RecipeNodeId, ev: &Evaluation<f64>) -> Option<RecipeNodeId> {
 /// **Which node an evaluation error names whose own slot refused**,
 /// as against a node the words mention as evidence or as the input
 /// the failing node chose. No kind names one: each arm says why.
+///
+/// Read off the refusal itself ([`NodeErrorKind::raised`]): a member's
+/// names what that member's own refusal names, and a fold step's what
+/// the step's does.
 fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
-    match kind {
+    match kind.raised() {
         // A mate refusal is the placement's: the pose that did not
         // evaluate is carried in its own node's words (module header).
         NodeErrorKind::Mate(_) => None,
-        // A member's refusal names what that member's own refusal names.
-        NodeErrorKind::MemberRefused { source, .. } => repair_named(source),
+        // Never raised: each quotes the refusal read here.
+        NodeErrorKind::MemberRefused { .. } | NodeErrorKind::FoldStep { .. } => None,
         // The named input evaluated to a legal value that the failing
         // node's own choice does not fit — a family the operand does
         // not take, an empty body or split side, an index outside the
@@ -2839,9 +2843,6 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::SelectResolve { .. }
         | NodeErrorKind::MeasureRefUnreadable { .. }
         | NodeErrorKind::Naming(_) => None,
-        // The member names the step that refused, not the node to
-        // repair: the refusal is the union's.
-        NodeErrorKind::FoldStep { .. } => None,
         // Name no node beside the failing one.
         NodeErrorKind::Expr { .. }
         | NodeErrorKind::PoseRead { .. }
