@@ -148,6 +148,14 @@ fn unread_in_chart(b: &Boundary, v: VertexKey) -> Boundary {
     }
 }
 
+/// A plane's frame; no other chart has a turn.
+fn plane_frame(surface: &Surface<Interval>) -> Option<&geom::Frame<Interval>> {
+    match surface {
+        Surface::Plane { frame } => Some(frame),
+        _ => None,
+    }
+}
+
 /// **`piece`'s part of a plane face, read over a turned axis** (the module
 /// docs), where its stored chart reads none of it: the cell holds one vertex,
 /// two of its `walls` end there, and one of the two is curved. `None` where
@@ -160,9 +168,7 @@ pub(super) fn present<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<Presentation<'a>> {
-    let Surface::Plane { frame } = piece.surface else {
-        return None;
-    };
+    let frame = plane_frame(piece.surface)?;
     let [v] = piece.local.vertices.as_slice() else {
         return None;
     };
@@ -178,9 +184,7 @@ fn over<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<Presentation<'a>> {
-    let Surface::Plane { frame } = piece.surface else {
-        return None;
-    };
+    let frame = plane_frame(piece.surface)?;
     let axis = frame.u_ref() * turn.c + frame.v_ref() * turn.s;
     let surface = Surface::Plane {
         frame: geom::Frame::new(frame.origin(), frame.axis(), axis),
