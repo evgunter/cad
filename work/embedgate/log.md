@@ -2325,3 +2325,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 15:17Z **PR 10264: its one review is in, APPROVE-WITH-FIXES**, no unsound certificate; eight points sent (a false paragraph on lenses, one constructor for "near one edge" that PR 10663 will share, two stale arguments, a row or a word for the vertex filter). Then one push on a main with PR 10220.
 
 2026-12-24 15:17Z **PR 10518's two reviews are drawn and queued on the shared review machine** (H; draw committed first), ahead of PR 10586. The joint review of PRs 10578 and 10599 started at 15:16Z.
+
+2026-12-24 15:18Z **PR 10524 (merge 5):** all twelve points written, the gate's 94a70baffee merged in; not to wait for all 1,040 slow rows, since the census lane runs the whole slow set after it lands. New reds beyond the six: the curved loft's shell (budget), a zigzag revolved about its axis (no answer in 40 min, P2), and two barrel rows whose cut half doesn't finish.
