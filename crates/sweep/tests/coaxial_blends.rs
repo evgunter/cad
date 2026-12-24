@@ -1133,3 +1133,272 @@ fn a_chamfers_room_does_not_come_back_once_it_is_lost() {
     }
     assert!(lost_somewhere > 100, "the sample reaches the stops");
 }
+
+mod pairs {
+    use super::*;
+
+    fn halves(profile: &[(f64, f64, f64)], n: u32) -> Body<f64> {
+        if n == 1 {
+            return body::<f64>(profile).body;
+        }
+        let half = |turn: f64| {
+            let corners = profile.iter().map(|&(x, y, b)| (Point2::new(x, y), b));
+            let turn = sweep::Revolution::Partial(turn);
+            keyed::revolved_about_y_at::<f64>(corners.collect(), turn, tol()).body
+        };
+        let pi = core::f64::consts::PI;
+        sweep::test_support::realized(topo::BooleanOp::Union, &half(pi), &half(-pi), tol())
+    }
+
+    /// The edges of the circle through `at` about the axis.
+    fn rim(part: &Body<f64>, at: (f64, f64)) -> Vec<EdgeKey> {
+        let on = |v| {
+            let p = topo::readback::vertex_point(part, v).unwrap();
+            (p.x.hypot(p.z) - at.0).abs() < 1e-9 && (p.y - at.1).abs() < 1e-9
+        };
+        topo::query::all_edges(part)
+            .into_iter()
+            .filter(|&e| {
+                let (a, b) = part.edge_vertices(e).unwrap();
+                on(a) && on(b)
+            })
+            .collect()
+    }
+
+    fn count(b: &Body<f64>) -> (usize, usize, usize) {
+        (b.faces().count(), b.edges().count(), b.vertices().count())
+    }
+
+    fn compare(
+        what: &str,
+        part: &Body<f64>,
+        rims: &[Vec<EdgeKey>],
+        verb: Verb,
+        size: f64,
+        dv: f64,
+    ) -> Result<(), String> {
+        let all = rims.concat();
+        let whole = |b: &Body<f64>, what: &str| -> Result<f64, String> {
+            validate_geometric(b, tol()).map_err(|e| format!("{what}: tier3 {e:?}"))?;
+            meshes(b);
+            Ok(volume(b))
+        };
+        let v0 = volume(part);
+        let one = blended(part, &all, verb, size).map_err(|e| format!("one call: {e}"))?;
+        assert_naming_totality(part, &one, &all, what);
+        let v1 = whole(&one.body, "one")?;
+        let mut reversed = all.clone();
+        reversed.reverse();
+        let r = blended(part, &reversed, verb, size).map_err(|e| format!("reversed: {e}"))?;
+        if count(&r.body) != count(&one.body) || (volume(&r.body) - v1).abs() > 1e-11 {
+            return Err("order of request changes the body".into());
+        }
+        if (v1 - v0 - dv).abs() > 1e-10 {
+            return Err(format!("one call moved {} want {dv}", v1 - v0));
+        }
+        for order in [false, true] {
+            let mut rims = rims.to_vec();
+            if order {
+                rims.reverse();
+            }
+            let mut b = part.clone();
+            for r in &rims {
+                b = Body::clone(
+                    &blended(&b, r, verb, size)
+                        .map_err(|e| format!("calls: {e}"))?
+                        .body,
+                );
+            }
+            let v2 = whole(&b, "two")?;
+            if count(&b) != count(&one.body) || (v2 - v1).abs() > 1e-11 {
+                return Err(format!(
+                    "calls {:?} {v2} one {:?} {v1}",
+                    count(&b),
+                    count(&one.body)
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn said(rows: Vec<(String, Result<(), String>)>) {
+        let t: Vec<String> = rows
+            .into_iter()
+            .map(|(w, r)| {
+                format!(
+                    "PAIR {w}: {}",
+                    r.map_or_else(|e| e.chars().take(300).collect(), |()| "SAME".into())
+                )
+            })
+            .collect();
+        panic!("\n{}", t.join("\n"));
+    }
+
+    /// A post with a torus wall, `bulge` its arc, out of a plate's top at
+    /// `y = 0`: its foot a plate rim, its top a flat's rim.
+    fn post(bulge: f64, n: u32, round: bool) -> (Body<f64>, Vec<(f64, f64, f64)>) {
+        // the arc from (a, -0.2) to (b, 1): split where it crosses y = 0
+        let (p, q) = ((1.0f64, -0.2f64), (0.9f64, 1.0f64));
+        let turn = 4.0 * bulge.atan();
+        let (cx, cy) = (q.0 - p.0, q.1 - p.1);
+        let h = 0.5 / (turn / 2.0).tan();
+        let c = (0.5 * (p.0 + q.0) - cy * h, 0.5 * (p.1 + q.1) + cx * h);
+        let r = (p.0 - c.0).hypot(p.1 - c.1);
+        let s = if p.0 > c.0 { 1.0 } else { -1.0 };
+        let foot = (c.0 + s * (r * r - c.1 * c.1).sqrt(), 0.0);
+        let at = |x: (f64, f64)| (x.1 - c.1).atan2(x.0 - c.0);
+        let mut rest = at(q) - at(foot);
+        while rest > core::f64::consts::PI {
+            rest -= core::f64::consts::TAU;
+        }
+        while rest < -core::f64::consts::PI {
+            rest += core::f64::consts::TAU;
+        }
+        let profile = vec![
+            (0.0, -0.5, 0.0),
+            (2.0, -0.5, 0.0),
+            (2.0, 0.0, 0.0),
+            (foot.0, 0.0, (rest / 4.0).tan()),
+            (q.0, q.1, 0.0),
+            (0.0, 1.0, 0.0),
+        ];
+        let post = halves(
+            &[
+                (0.0, p.1, 0.0),
+                (p.0, p.1, bulge),
+                (q.0, q.1, 0.0),
+                (0.0, 1.0, 0.0),
+            ],
+            n,
+        );
+        let plate = if round {
+            body::<f64>(&[
+                (0.0, -0.5, 0.0),
+                (2.0, -0.5, 0.0),
+                (2.0, 0.0, 0.0),
+                (0.0, 0.0, 0.0),
+            ])
+            .body
+        } else {
+            let sq = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+            let at = geom_core::RigidMotion::axes_zx(Point3::new(0.0, -0.5, 0.0));
+            sweep::test_support::extruded(
+                profile::SketchPlane::from_frame(at),
+                vec![profile::test_support::bulge_loop(
+                    sq.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec(),
+                )],
+                0.5,
+                tol(),
+            )
+        };
+        (
+            sweep::test_support::realized(topo::BooleanOp::Union, &plate, &post, tol()),
+            profile,
+        )
+    }
+
+    #[test]
+    fn q1_posts() {
+        let mut rows = Vec::new();
+        for (deg, n, round) in [
+            (40.0, 1, true),
+            (-40.0, 1, true),
+            (40.0, 2, true),
+            (-40.0, 2, true),
+            (40.0, 1, false),
+            (-40.0, 1, false),
+            (40.0, 2, false),
+            (-40.0, 2, false),
+        ] {
+            let made = std::panic::catch_unwind(|| post(arc(deg), n, round));
+            let Ok((part, profile)) = made else {
+                rows.push((
+                    format!("post {deg} {n} {round}"),
+                    Err("does not union".into()),
+                ));
+                continue;
+            };
+            let foot = rim(&part, (profile[3].0, 0.0));
+            let top = rim(&part, (profile[4].0, 1.0));
+            for verb in [Verb::Fillet, Verb::Chamfer] {
+                let dv: f64 = [3, 4]
+                    .map(|i| oracle::blend(&profile, i, verb, 0.08).moves)
+                    .iter()
+                    .sum();
+                let what = format!(
+                    "post {deg} round {round} arcs {}+{} {verb:?}",
+                    foot.len(),
+                    top.len()
+                );
+                let got = std::panic::catch_unwind(|| {
+                    compare(&what, &part, &[foot.clone(), top.clone()], verb, 0.08, dv)
+                })
+                .unwrap_or_else(|_| Err("panicked".into()));
+                rows.push((what, got));
+            }
+        }
+        said(rows);
+    }
+
+    #[test]
+    fn q2_flat_bands_between_others() {
+        let mut rows = Vec::new();
+        for (part, _) in flattened() {
+            let i = part.corners[0].0;
+            for with in [vec![i - 1, i], vec![i, i + 1], vec![i - 1, i, i + 1]] {
+                for n in [1, 2] {
+                    let made = std::panic::catch_unwind(|| halves(&part.profile, n));
+                    let Ok(b) = made else {
+                        rows.push((format!("{} {n}", part.name), Err("does not build".into())));
+                        continue;
+                    };
+                    let rims: Vec<_> = with
+                        .iter()
+                        .map(|&k| rim(&b, (part.profile[k].0, part.profile[k].1)))
+                        .collect();
+                    let dv: f64 = with
+                        .iter()
+                        .map(|&k| oracle::blend(&part.profile, k, Verb::Chamfer, 0.07).moves)
+                        .sum();
+                    let what = format!("{} {with:?} of {n} arcs {}", part.name, rims[0].len());
+                    let got = std::panic::catch_unwind(|| {
+                        compare(&what, &b, &rims, Verb::Chamfer, 0.07, dv)
+                    })
+                    .unwrap_or_else(|_| Err("panicked".into()));
+                    rows.push((what, got));
+                }
+            }
+        }
+        said(rows);
+    }
+
+    #[test]
+    fn q3_every_neighbouring_pair() {
+        let mut rows = Vec::new();
+        for part in parts() {
+            for w in part.corners.windows(2).filter(|w| w[1].0 == w[0].0 + 1) {
+                for n in [1, 2] {
+                    let made = std::panic::catch_unwind(|| halves(&part.profile, n));
+                    let Ok(b) = made else {
+                        rows.push((format!("{} {n}", part.name), Err("does not build".into())));
+                        continue;
+                    };
+                    for verb in [Verb::Fillet, Verb::Chamfer] {
+                        let ks = [w[0].0, w[1].0];
+                        let rims = ks.map(|k| rim(&b, (part.profile[k].0, part.profile[k].1)));
+                        let dv: f64 = ks
+                            .map(|k| oracle::blend(&part.profile, k, verb, 0.08).moves)
+                            .iter()
+                            .sum();
+                        let what = format!("{} {ks:?} arcs {} {verb:?}", part.name, rims[0].len());
+                        let got =
+                            std::panic::catch_unwind(|| compare(&what, &b, &rims, verb, 0.08, dv))
+                                .unwrap_or_else(|_| Err("panicked".into()));
+                        rows.push((what, got));
+                    }
+                }
+            }
+        }
+        said(rows);
+    }
+}
