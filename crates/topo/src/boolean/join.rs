@@ -193,7 +193,6 @@ use crate::validate::decide;
 use geom_core::Tol;
 use geom_core::k_stats::{AttemptEnd, Ended, checking, read_in_turn};
 use geom_core::ladder::{Climb, FreeOf, Rung, Undecided, argmin_decided, climb_agreeing};
-use geom_core::scalar_map::MapScalar as _;
 
 geom_core::decisions! {
     /// How the germs of a section are paired across a face.
@@ -3819,10 +3818,7 @@ fn carried_foot<T: crate::props::AtRestPolicy>(
                 "a germ's site has its foot on another component than its branch names",
             ));
         }
-        let tangent = foot.tangent.map(Real::without_tangent);
-        let cos = germ.dir.dot(tangent) / tangent.norm();
-        let heading = Margin::levered(cos, section.lever().projected());
-        match decide(GermJoinRead::FootHeading, heading, band) {
+        match section.heading(GermJoinRead::FootHeading, &foot, germ.dir, band) {
             Ok(Sign::Positive) => Ok(GermFoot { foot, up: true }),
             Ok(Sign::Negative) => Ok(GermFoot { foot, up: false }),
             Ok(Sign::Zero) => Err(FootRefusal::Desync(

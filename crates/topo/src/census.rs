@@ -548,6 +548,15 @@ impl<T: Real> EdgeGeo<T> {
             dir: self.dir,
         })
     }
+
+    /// Its two ends as a body stores them; `None` for a segment no body
+    /// holds ([`segment`]). An edge of [`Geo`] always has both, so
+    /// [`lines_meeting`] joins every shared end; the type does not say so,
+    /// because the chain reads an edge and such a segment as one type.
+    fn stored_ends(&self) -> Option<[curved::StoredEnd<T>; 2]> {
+        let [start, stop] = self.points;
+        Some([(start?, self.p0), (stop?, self.p1)])
+    }
 }
 
 /// A part of a line, by its start and its length in the line's parameter;
@@ -1331,7 +1340,7 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         &geo,
         contacts,
         band,
-        (region, Reading::Record, Some(&declared)),
+        (region, Reading::Record, Among::Records(&declared)),
         &mut errors,
     );
     errors
@@ -1368,7 +1377,7 @@ struct Declared {
     /// orientations: what the conformal arms ask before reporting a
     /// pair as unrecorded. The record's own confirmation is the confirm
     /// pass's.
-    faces: BTreeSet<(FaceKey, FaceKey)>,
+    faces: TouchingFaces,
     /// **The confirmed face pairs**, both orientations: each recorded
     /// pair that confirms ([`Declared::confirm`]), and each planar pair
     /// the face-pair arm found ([`planar_face_pairs`]). A confirmed
@@ -2056,7 +2065,7 @@ fn pair_region_verified<T: crate::props::AtRestPolicy>(
 /// Whether the region door's refusal is of the whole question, so that no
 /// reading after it is asked: one that aborts a ladder
 /// ([`ChartRegionError::refusal`]).
-const fn ends_the_question(refusal: &ChartRegionError) -> bool {
+fn ends_the_question(refusal: &ChartRegionError) -> bool {
     refusal.refusal().is_err()
 }
 
@@ -3041,10 +3050,12 @@ pub(crate) struct CollinearOverlap<T: Real> {
 /// one line overlap whatever backs them, so a structural pair (one point
 /// key at each bound), a recorded pair and a partial overlap read alike.
 ///
-/// The pairs are read as pass 5 reads them ([`parallel_overlap`]): an
-/// in-band parallel reading is settled where the overlap reading
-/// definitely refuses an overlap, and is the pair's escalation
-/// otherwise.
+/// Every pair is read by the chain's [`parallel_overlap`], whichever reader
+/// pass 5 gives it ([`lines_meeting`]): an in-band parallel reading is settled where the
+/// overlap reading definitely refuses an overlap, and is the pair's
+/// escalation otherwise. *Not yet*: the table's reading of a pair on two
+/// records, whose runs of two lines at a shallow angle this misses
+/// (`work/onecopy/a-booleans-own-overlap-check-misses-a-run-that-pass-5-reports.md`).
 ///
 /// # Errors
 ///
@@ -7246,9 +7257,8 @@ fn pair_edge_edge<T: geom_brep::ScalarLanes>(
     let cells = (EntityId::Edge(ea.key), EntityId::Edge(eb.key));
     let sides = [ea.f_plus, ea.f_minus];
     let sides = (&sides[..], &[eb.f_plus, eb.f_minus][..]);
-    match ee_meeting(ea, eb, band, errors) {
-        Some(Some(Meeting::Cross(margin))) => {
-            let q = ee_cross_point(ea, eb);
+    match lines_meeting(body, ea, eb, band, errors) {
+        Some(Some(Meeting::Cross(q, margin))) => {
             declared.confine(
                 body,
                 geo,
@@ -7258,7 +7268,7 @@ fn pair_edge_edge<T: geom_brep::ScalarLanes>(
                 band,
                 errors,
                 |errors| {
-                    ee_crossing_lane(body, geo, declared, ea, eb, margin, band, errors);
+                    ee_crossing_lane(body, geo, declared, (ea, eb), (q, margin), band, errors);
                 },
             );
         }
@@ -7300,16 +7310,67 @@ fn pair_edge_edge<T: geom_brep::ScalarLanes>(
 }
 
 /// Where two line edges' interiors meet.
-enum Meeting<T> {
-    /// At one point strictly inside both spans, with the reading of
-    /// the Zero that made the lines meet.
-    Cross(MarginDiag),
-    /// Along `[lo, hi]` of the first edge's span, with the reading of
-    /// the Zero that put the two on one line.
+enum Meeting<T: Real> {
+    /// At this one point strictly inside both spans, with the Zero it was
+    /// decided by: the lines' gap ([`ee_meeting`]), or the point's
+    /// distance from the first edge ([`curved::segments_meeting`]). Every
+    /// reader of the crossing takes this point and computes none.
+    Cross(Point3<T>, MarginDiag),
+    /// Along `[lo, hi]` of the first edge's span, with the Zero it was
+    /// decided by: the reading that put the two on one line
+    /// ([`ee_meeting`]), or the run's own ([`curved::segments_meeting`]).
     Overlap((T, T), MarginDiag),
 }
 
-/// How two line edges' interiors meet: through the parallel screen
+/// **How two line edges' interiors meet**: `Some(Some(_))` where they do,
+/// `Some(None)` where they do not, `None` where a decision escalated or a
+/// reading refused (pushed).
+///
+/// **The one place that says which pair goes to which reader.** Two edges
+/// on different plane records are two curves to the curve-pair table, read
+/// as pass 5′ reads a pair with a curve ([`curved::segments_meeting`]). Two on one record are no curve
+/// pair (C5, `crates/geom-brep/README.md`, "Two curves"), and are read by
+/// the chain ([`ee_meeting`]), as segments no body holds are, which have no
+/// record ([`interiors_meet`]).
+fn lines_meeting<T: geom::StoresFoot>(
+    body: &Body<T>,
+    ea: &EdgeGeo<T>,
+    eb: &EdgeGeo<T>,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Option<Option<Meeting<T>>> {
+    if on_one_plane_record(body, ea, eb) {
+        return ee_meeting(ea, eb, band, errors);
+    }
+    let met = curved::segments_meeting(body, ea, eb, band, errors)?;
+    Some(met.map(|met| {
+        if met.overlap {
+            // The table names a run by a point of it and not by its ends,
+            // so the span is read here, off the edges' own.
+            Meeting::Overlap(ee_overlap_span(ea, eb), met.margin)
+        } else {
+            Meeting::Cross(met.point, met.margin)
+        }
+    }))
+}
+
+/// Whether a face of each edge lies on one plane record: the surface key,
+/// and never two records of one plane.
+fn on_one_plane_record<T: Real>(body: &Body<T>, ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> bool {
+    let record = |f: FaceKey| {
+        let key = body.get_face(f)?.surface;
+        matches!(body.get_surface(key), Ok(geom::Surface::Plane { .. })).then_some(key)
+    };
+    let of_b = [eb.f_plus, eb.f_minus].map(record);
+    [ea.f_plus, ea.f_minus]
+        .into_iter()
+        .filter_map(record)
+        .any(|key| of_b.contains(&Some(key)))
+}
+
+/// How two segments' interiors meet by the chain of readings that the
+/// pairs on one plane record take ([`lines_meeting`]), and the segments no
+/// body holds: through the parallel screen
 /// ([`parallel_reading`]) to the crossing ([`crossing_reading`]) or the
 /// collinear overlap ([`collinear_overlap`]). `Some(Some(_))` where
 /// they meet, `Some(None)` where they do not, `None` where a decision
@@ -7322,7 +7383,9 @@ fn ee_meeting<T: Decide>(
 ) -> Option<Option<Meeting<T>>> {
     let mut screen = Vec::new();
     match parallel_reading(ea, eb, band, &mut screen) {
-        Some(false) => Some(crossing_reading(ea, eb, band, errors)?.map(Meeting::Cross)),
+        Some(false) => Some(
+            crossing_reading(ea, eb, band, errors)?.map(|(q, margin)| Meeting::Cross(q, margin)),
+        ),
         Some(true) => Some(
             collinear_overlap(ea, eb, band, errors)?
                 .map(|(span, margin)| Meeting::Overlap(span, margin)),
@@ -7416,9 +7479,9 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **Where pass 5 reads line edges `a` and `b` overlapping along a
-/// length**, the middle of their run: [`parallel_overlap`], the reading pass 5 and
-/// [`collinear_overlaps`] make of a pair, read in key order
+/// **Where line edges `a` and `b` overlap along a length**, the middle of
+/// their run: [`parallel_overlap`], the reading [`collinear_overlaps`] makes
+/// of a pair, read in key order
 /// ([`ordered`]) so it answers one way for the pair whichever is named
 /// first. It is meaningful only beside a decided sense: two edges near
 /// the band's length read parallel at any angle, so tier 3 asks it only
@@ -7944,8 +8007,11 @@ fn both_enclose<T: Real>([lo_a, hi_a]: [T; 2], [lo_b, hi_b]: [T; 2]) -> [T; 2] {
     [lo_a.max(lo_b), hi_a.min(hi_b)]
 }
 
-/// The crossing point of two edges whose lines meet: the one point the
-/// crossing lane reports and the touch analysis reads.
+/// The point of `ea`'s line nearest `eb`'s, for a reader that has two edges
+/// known to cross and no reading of where: the touch analysis of a crossing
+/// named by its edges alone ([`TouchSite::EdgeCross`]), and
+/// [`segment_cross_point`]. A reader that has the crossing
+/// ([`Meeting::Cross`]) takes its point from it.
 fn ee_cross_point<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Point3<T> {
     ee_lines_closest(ea, eb).point
 }
@@ -7975,18 +8041,17 @@ fn span_mid<T: Real>(ea: &EdgeGeo<T>, span: (T, T)) -> Point3<T> {
 /// spans: the lines' closest point is strictly interior to each
 /// (`CensusRead::EdgesSpan`) and the lines meet there (`CensusRead::EdgesGap`),
 /// each read off its enclosure ([`ee_lines_closest`]).
-/// `Some(Some(margin))` a crossing, with the reading of the Zero that
-/// made the lines meet; `Some(None)` none; `None` where a decision
+/// `Some(Some(_))` a crossing, at the closest point, with the reading of
+/// the Zero that made the lines meet; `Some(None)` none; `None` where a decision
 /// escalated (pushed). Either reading's definite no settles the pair
 /// whatever the other reads, and an escalation is pushed only where
-/// none did. The crossing lane and the confirm pass of an edge-edge
-/// record ask this one question.
+/// none did. The chain's half that answers a crossing ([`ee_meeting`]).
 fn crossing_reading<T: Decide>(
     ea: &impl Closest<T>,
     eb: &EdgeGeo<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
-) -> Option<Option<MarginDiag>> {
+) -> Option<Option<(Point3<T>, MarginDiag)>> {
     let closest = ea.closest(eb);
     let mut held = Vec::new();
     for reach in closest.reach.into_iter().flatten() {
@@ -7998,7 +8063,7 @@ fn crossing_reading<T: Decide>(
     }
     match gap_reading(closest.gap, band) {
         Ok(None) => Some(None),
-        Ok(Some(margin)) if held.is_empty() => Some(Some(margin)),
+        Ok(Some(margin)) if held.is_empty() => Some(Some((closest.point, margin))),
         Ok(Some(_)) => {
             errors.extend(held);
             None
@@ -8083,9 +8148,10 @@ fn gap_reading<T: Decide>(gap: [T; 2], band: Band) -> Result<Option<MarginDiag>,
         .map_err(Escalation::erased)
 }
 
-/// A crossing strictly inside both spans ([`crossing_reading`];
-/// endpoint events are pass-1/2 findings), with the margin that made
-/// the lines meet: backed by its edge-edge record, or by a declared
+/// A crossing strictly inside both spans ([`Meeting::Cross`];
+/// endpoint events are pass-1/2 findings), at the point `q` the pair's
+/// reading placed it, with the margin that decided it
+/// ([`lines_meeting`]): backed by its edge-edge record, or by a declared
 /// pair at the unified strength ([`ee_cross_backed`]), or a hard
 /// finding, with the side verdict NAMED in the witness when a
 /// region-holding pair refused it.
@@ -8094,16 +8160,14 @@ fn ee_crossing_lane<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
-    ea: &EdgeGeo<T>,
-    eb: &EdgeGeo<T>,
-    margin: MarginDiag,
+    (ea, eb): (&EdgeGeo<T>, &EdgeGeo<T>),
+    (q, margin): (Point3<T>, MarginDiag),
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) {
     if declared.ee_recorded(ea.key, eb.key) {
         return;
     }
-    let q = ee_cross_point(ea, eb);
     match ee_cross_backed(body, geo, declared, ea, eb, q, band, errors) {
         CrossingBacking::Backed => {}
         CrossingBacking::Unanswered => {
@@ -8381,8 +8445,8 @@ impl Answer for SharedRun {
 /// (pushed). The span is read before the gap, and the gap
 /// where the two run side by side ([`overlap_gap`]); either one's
 /// definite no settles the pair whatever the other reads, and an
-/// escalation is pushed only where neither did. The collinear lane and
-/// the confirm pass of an edge-edge record ask this one question.
+/// escalation is pushed only where neither did. The chain's half that
+/// answers an overlap ([`parallel_overlap`], [`ee_meeting`]).
 ///
 /// **It is one question of the reader door** (`CensusRead::EdgesShareRun`),
 /// recorded as its answer ([`SharedRun`]). The spans' comparisons and the
@@ -11984,7 +12048,7 @@ enum TouchSite {
     /// Two edges crossing at one point interior to both
     /// ([`CensusContact::EdgeEdgeCross`]). The finding exists only
     /// where the pass-5 sweep decided the two lines meet
-    /// (`CensusRead::EdgesGap`, in band escalated there), so the two edges
+    /// ([`lines_meeting`], in band escalated there), so the two edges
     /// always span one plane: a beam's bottom edge over a support's top
     /// edge, or two ridges crossed edge on edge. The touch is the
     /// crossing point, and the two links are the edges' two faces
@@ -14655,14 +14719,13 @@ pub(crate) const TRIM_OUTSIDE_THE_CONTAINMENT_DOOR: crate::contact::ContactReach
 /// declaration must have a geometric witness — dead keys, equal keys,
 /// and coincidence-free records are stale, typed.
 /// `reading` says what each record is read for ([`Reading`]), and
-/// `beside` the records it stands among, which bound a curve touch's ends
-/// (none for a pair asked alone, [`RecordConfirm::meets`]).
+/// `beside` the records it stands among ([`Among`]).
 fn confirm_records<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
     contacts: &ContactRecords,
     band: Band,
-    (region, reading, beside): (Option<T::RegionLane>, Reading, Option<&Declared>),
+    (region, reading, beside): (Option<T::RegionLane>, Reading, Among<'_>),
     errors: &mut Vec<ValidationError>,
 ) {
     for kind in contacts.kinds() {
@@ -14729,6 +14792,10 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 ///   whose bounds that pass reads).
 /// - **A straight edge on a cylinder or a cone** is confirmed along its
 ///   own line ([`confirm_line_in_curved_face`]).
+/// - **An edge whose wall a face–face record beside this one holds
+///   against the face** is read where it meets the line the two are
+///   tangent along ([`point::edge_on_tangent_line`]), where they derive
+///   one and it meets it.
 /// - **Otherwise** the touch is read where the record holds a point of
 ///   the edge's interior: a conventional vertex, inside the face
 ///   ([`confirm_vertex_on_face`]'s two readings), or else the point
@@ -14745,7 +14812,7 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
     (edge, face): (EdgeKey, FaceKey),
-    (band, reading, beside): (Band, Reading, Option<&Declared>),
+    (band, reading, beside): (Band, Reading, Among<'_>),
     errors: &mut Vec<ValidationError>,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
@@ -14802,9 +14869,17 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
             return;
         }
     }
-    let read = match (point::edge_face(body, edge, face, band, errors), line) {
+    let sides = body.proven_edge(edge).record();
+    let on_line = [sides.he_plus, sides.he_minus]
+        .into_iter()
+        .filter_map(|h| body.face_of_half_edge(h))
+        .filter(|&wall| beside.faces().contains(&(wall, face)))
+        .find_map(|wall| point::edge_on_tangent_line(body, edge, (wall, face), band, errors));
+    let touch = on_line.unwrap_or_else(|| point::edge_face(body, edge, face, band, errors));
+    let read = match (touch, line) {
         (point::Read::Lies, Some(e)) => {
-            confirm_line_in_curved_face(body, geo, e, face, (band, reading, beside), errors)
+            let among = (band, reading, beside.records());
+            confirm_line_in_curved_face(body, geo, e, face, among, errors)
         }
         (point::Read::Lies, None) => point::lies_in_face(body, edge, face, band, errors),
         (read, _) => read,
@@ -14961,6 +15036,39 @@ fn walls_stand_still<T: Real>(body: &Body<T>, e: &EdgeGeo<T>) -> bool {
                 | geom::Surface::Cone { .. }))
         )
     })
+}
+
+/// The face pairs that face–face records name, each in both orders.
+pub(crate) type TouchingFaces = BTreeSet<(FaceKey, FaceKey)>;
+
+/// **What a record is confirmed beside.**
+#[derive(Clone, Copy)]
+enum Among<'r> {
+    /// Every record its body holds. They bound a curve touch's ends.
+    Records(&'r Declared),
+    /// For a pair asked alone ([`RecordConfirm::meets`]), the face pairs
+    /// recorded as touching. A curve touch's ends are not asked for: the
+    /// other records are not placed yet, and the gate that reads the
+    /// finished list asks ([`confirm_records`]).
+    Faces(&'r TouchingFaces),
+}
+
+impl<'r> Among<'r> {
+    /// The face pairs recorded as touching.
+    fn faces(self) -> &'r TouchingFaces {
+        match self {
+            Self::Records(declared) => &declared.faces,
+            Self::Faces(faces) => faces,
+        }
+    }
+
+    /// The records that bound a curve touch's ends, where they are known.
+    fn records(self) -> Option<&'r Declared> {
+        match self {
+            Self::Records(declared) => Some(declared),
+            Self::Faces(_) => None,
+        }
+    }
 }
 
 /// **What a record's confirm asks**: whether a record's claim holds,
@@ -15325,9 +15433,8 @@ fn confirm_vertex_on_edge<T: geom::StoresFoot>(
 
 /// One edge-edge record's witness: both edges live, and
 /// their interiors meet — crossing inside both spans, or overlapping
-/// along a positive length — by the edge-edge lanes' own decisions on
-/// two lines, and the curved lane's ([`curved::interiors_meeting`])
-/// where either is not one. Where `reading` asks ([`Reading::Sides`]),
+/// along a positive length — by the one reading of the pair
+/// ([`edges_meet`]). Where `reading` asks ([`Reading::Sides`]),
 /// an overlap it confirms has its two material wedges read as pass 5
 /// and pass 5′ read them ([`ee_overlap_sides`],
 /// [`curved_overlap_sides`]): the record answers
@@ -15375,8 +15482,8 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
     }
 }
 
-/// Whether two line edges' interiors meet, crossing or overlapping
-/// ([`ee_meeting`]). `None` where a decision escalated (pushed).
+/// Whether the interiors of two segments no body holds meet, crossing or
+/// overlapping ([`ee_meeting`]). `None` where a decision escalated (pushed).
 fn interiors_meet<T: Decide>(
     ea: &impl Closest<T>,
     eb: &EdgeGeo<T>,
@@ -15506,8 +15613,11 @@ pub(crate) fn line_passes<T: Real>(
 
 /// **A record's confirm pass, one pair at a time**: whether two cells'
 /// interiors meet in `body`, decided as [`confirm_records`]
-/// decides a record of them, so a record placed by this answer is one
-/// the census confirms. The body is read once, at [`Self::of`]. The
+/// decides a record of them, beside the face pairs it is handed
+/// ([`TouchingFaces`]). The carry hands it every pair of two faces'
+/// pieces, more than it records, so the gate, which reads beside the
+/// records themselves, may still refuse a record placed by this answer.
+/// The body is read once, at [`Self::of`]. The
 /// chart-region door is the caller's, as at every census door: without
 /// it a face–face pair is outside the confirm's lanes.
 pub(crate) struct RecordConfirm<'b, T: crate::props::AtRestPolicy> {
@@ -15551,14 +15661,18 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
         read_of(errors)
     }
 
-    /// Whether a record of `pair` is confirmed: `Ok(false)` where the
-    /// census reads it stale.
+    /// Whether a record of `pair` is confirmed beside records of `faces`
+    /// touching: `Ok(false)` where the census reads it stale.
     ///
     /// # Errors
     ///
     /// The first finding that is not staleness: an escalated decision,
     /// or a pair outside the census's lanes.
-    pub(crate) fn meets(&self, pair: crate::Contact) -> Result<bool, ValidationError> {
+    pub(crate) fn meets(
+        &self,
+        pair: crate::Contact,
+        faces: &TouchingFaces,
+    ) -> Result<bool, ValidationError> {
         let one: ContactRecords = core::iter::once(crate::coincidence::Cited::new(
             pair,
             crate::coincidence::Cites::decided(0),
@@ -15570,9 +15684,26 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
             &self.geo,
             &one,
             self.band,
-            (self.region, Reading::Record, None),
+            (self.region, Reading::Record, Among::Faces(faces)),
             &mut errors,
         );
+        read_of(errors)
+    }
+
+    /// [`Self::meets`] of `edge` and `face`, for a row that asks it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::meets`].
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn edge_face_meets(
+        &self,
+        at: (EdgeKey, FaceKey),
+        faces: &TouchingFaces,
+    ) -> Result<bool, ValidationError> {
+        let mut errors = Vec::new();
+        let among = (self.band, Reading::Record, Among::Faces(faces));
+        confirm_edge_face(self.body, &self.geo, at, among, &mut errors);
         read_of(errors)
     }
 
@@ -15595,8 +15726,8 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
 /// carry ([`RecordConfirm::edges_meet`], the boolean's placement, whose
 /// door takes the margin it read) read a recorded or minted pair through
 /// it. The census's own sweeps over pairs no record names (pass 5 and
-/// 5′) read the lanes for discovery, not through it. Two lines meet by the
-/// edge–edge lanes' own decisions ([`ee_meeting`]), and any pair holding
+/// 5′) read the lanes for discovery, not through it. Two lines meet as
+/// pass 5 reads them ([`lines_meeting`]), and any pair holding
 /// a curve by the curved lane's ([`curved::interior_meetings`]). The
 /// pair is read in canonical key order whatever order it is asked in, so
 /// a reading at the band's edge is one reading of the pair
@@ -15628,33 +15759,40 @@ fn edges_meet<T: geom::StoresFoot>(
         return read(EdgesMeeting::Nowhere);
     }
     let mut errors = Vec::new();
-    let finding = |errors: Vec<ValidationError>| {
-        EdgesUnread::Finding(
-            errors
-                .into_iter()
-                .next()
-                .unwrap_or_else(|| unreachable!("a lane that answers nothing pushes its finding")),
-        )
-    };
     if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
-        return match ee_meeting(ex, ey, band, &mut errors) {
-            Some(Some(Meeting::Cross(margin))) => read(EdgesMeeting::Point(PointMeeting {
-                margin,
-                #[cfg(any(test, feature = "test-support"))]
-                point: ee_cross_point(ex, ey),
+        return match lines_meeting(body, ex, ey, band, &mut errors) {
+            // A found crossing is the one point, whatever the table refused
+            // after it, so `NotOne` has nothing to say here. A point's
+            // distance from a line is convex along another line, so what one
+            // segment has in the band of the other is one stretch, and holds
+            // the crossing. A refusal leaves open whether an end in that
+            // stretch takes the crossing
+            // (`work/restfront/the-census-drops-what-a-curved-pair-could-not-read-past-a-found-meeting.md`),
+            // and never a second meeting of the interiors.
+            Some(Some(Meeting::Cross(at, margin))) => {
                 #[cfg(not(any(test, feature = "test-support")))]
-                scalar: core::marker::PhantomData,
-            })),
+                let _ = at;
+                read(EdgesMeeting::Point(PointMeeting {
+                    margin,
+                    #[cfg(any(test, feature = "test-support"))]
+                    point: at,
+                    #[cfg(not(any(test, feature = "test-support")))]
+                    scalar: core::marker::PhantomData,
+                }))
+            }
+            // Two lines meet nowhere but on their run, whatever end of it
+            // is left undecided
+            // ([`geom_brep::curve_pair::Meetings::undecided`]).
             Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along {
                 run: Run::Lines(span),
                 alone: true,
             }),
             Some(None) => read(EdgesMeeting::Nowhere),
-            None => Err(finding(errors)),
+            None => Err(first_finding(errors)),
         };
     }
     match curved::interior_meetings(body, (x, y), asked, band, &mut errors) {
-        None => Err(finding(errors)),
+        None => Err(first_finding(errors)),
         Some((mut all, settled)) => match all.first() {
             None => read(EdgesMeeting::Nowhere),
             // The run is listed first, by each point read inside both, and
@@ -15678,6 +15816,44 @@ fn edges_meet<T: geom::StoresFoot>(
             }
             Some(_) => Err(EdgesUnread::NotOne),
         },
+    }
+}
+
+/// The finding a lane that answered nothing pushed.
+fn first_finding(errors: Vec<ValidationError>) -> EdgesUnread {
+    EdgesUnread::Finding(
+        errors
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| unreachable!("a lane that answers nothing pushes its finding")),
+    )
+}
+
+/// **Whether two edges between the same two points are one path between
+/// them.** Two straight ones are. Any other pair is where the curved lane
+/// finds a run they share ([`curved::interior_meetings`]), so the halves
+/// of a circle are not.
+///
+/// # Errors
+///
+/// [`EdgesUnread::Finding`] for a decision that escalated or an edge the
+/// lane does not read; [`EdgesUnread::NotOne`] where it finds no run and
+/// did not settle that what it found is all of their meeting.
+pub(crate) fn edges_are_one_path<T: geom::StoresFoot>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    band: Band,
+) -> Result<bool, EdgesUnread> {
+    if edge_is_line(body, a) && edge_is_line(body, b) {
+        return Ok(true);
+    }
+    let [x, y] = ordered(a, b);
+    let mut errors = Vec::new();
+    match curved::interior_meetings(body, (x, y), MeetingAsked::Whether, band, &mut errors) {
+        None => Err(first_finding(errors)),
+        Some((all, _)) if all.iter().any(|m| m.overlap) => Ok(true),
+        Some((_, true)) => Ok(false),
+        Some((_, false)) => Err(EdgesUnread::NotOne),
     }
 }
 
@@ -15725,8 +15901,7 @@ pub(crate) struct PointMeeting<T: Real> {
     /// meeting takes (the boolean's door, which cites it).
     pub(crate) margin: MarginDiag,
     /// Where they meet, for a test's reading of the pair alone
-    /// ([`crate::test_support::edges_meet_at_a_point`]): for two lines,
-    /// the first's point nearest the second's line.
+    /// ([`crate::test_support::edges_meet_at_a_point`]).
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) point: Point3<T>,
     #[cfg(not(any(test, feature = "test-support")))]
@@ -15779,11 +15954,12 @@ pub fn line_segments_overlap<T: Decide>(
         .ok_or_else(|| escalation_pushed(errors))
 }
 
-/// **Whether two straight segments that share nothing meet**, read as the census
-/// reads two line edges no record covers: an end of each on an end of
+/// **Whether two straight segments that share nothing meet**, by the chain
+/// the census reads two line edges on one plane record by
+/// ([`lines_meeting`]): an end of each on an end of
 /// the other (pass 1's `CensusRead::VertexVertex`), an end of each on the
-/// other's interior (pass 2's reading), then the interiors (pass 5's,
-/// [`ee_meeting`]). `Ok(false)` is the census's "apart": every reading
+/// other's interior (pass 2's reading), then the interiors
+/// ([`ee_meeting`]). `Ok(false)` is the census's "apart": every reading
 /// decided the pair's distance definitely positive.
 ///
 /// # Errors
@@ -16403,6 +16579,15 @@ enum PlanarProbe<'g, T: Real> {
 /// share material ([`corners_meet`]). Where the interiors meet, a point
 /// of the meeting's boundary is one of the three, so `Ok(false)` is a
 /// certificate that they do not.
+///
+/// **Two sides whose lines cross can read as a run** ([`Meeting::Overlap`]),
+/// which is no crossing, and the certificate stands without it. The two are
+/// then within the zero of each other over the whole of their overlap, and
+/// each end of that overlap is a corner of one face, within the zero of the
+/// other's side. What the faces share beside the run is no wider there than
+/// the zero, or it goes on past one of those corners, or it lies on the
+/// wide side of both lines: in the last two that corner's cone shares it
+/// with the other face, and the corner is a probe of its own.
 fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -16443,8 +16628,9 @@ fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
                     }
                 }
             }
-            PlanarProbe::Sides(ea, eb) => match ee_meeting(ea, eb, band, &mut read) {
-                Some(Some(Meeting::Cross(_))) => Ok(true),
+            PlanarProbe::Sides(ea, eb) => match lines_meeting(body, ea, eb, band, &mut read) {
+                Some(Some(Meeting::Cross(..))) => Ok(true),
+                // A run's corners answer for it (above).
                 Some(Some(Meeting::Overlap(..)) | None) => Ok(false),
                 None => Err(InteriorsUnread::Undecided),
             },
@@ -18762,13 +18948,15 @@ mod tests {
     /// the two planes meet along the x axis. Each face's crossing edge
     /// runs through the origin at an angle `φ` to that axis, so its ends
     /// stand `φ·sin α = ε/2` off the other plane: both edges lie in both
-    /// planes at the band, the two edges cross past the band, and the
-    /// dihedral is past it by orders. The pair is declared. Its carrier
-    /// screens (the dihedral last) refuse it silently, so the crossing is
-    /// the plain hard finding and the confirm pass reports the declaration
-    /// contradicted; the first pose's findings are pinned whole. Three
-    /// poses per row, `sin α` scaled by `2/K` so every pose holds at any
-    /// `K`.
+    /// planes at the band, and the dihedral is past it by orders. The pair
+    /// is declared. Its carrier screens (the dihedral last) refuse it
+    /// silently, and the confirm pass reports the declaration contradicted.
+    /// Three poses, `sin α` scaled by `2/K` so each holds at any `K`:
+    /// - the first's edges part to `2Kε` at their ends, so they cross past
+    ///   the band: the plain hard finding, the whole list pinned;
+    /// - the other two's part to just under `Kε` and to `2Kε/3`, so each
+    ///   end stands in the gap off the other edge. The pair is undecided by
+    ///   that offset, a finding of its own, and no crossing is claimed.
     #[test]
     fn a_transverse_declared_pair_holds_no_crossing_its_edges_hug() {
         use crate::test_support_fixtures::{
@@ -18841,14 +19029,40 @@ mod tests {
             );
             let errors = crate::validate_pseudomanifold(&body, &records, tol).unwrap_err();
             let pair = [ea.key, eb.key];
-            assert!(
-                errors.iter().any(|e| matches!(e,
+            let crossed = errors.iter().any(|e| {
+                matches!(e,
                     ValidationError::UnrecordedContact {
                         contact: CensusContact::EdgeEdgeCross { a, b, side: None },
                         ..
-                    } if [*a, *b] == pair || [*b, *a] == pair)),
-                "{what}: the crossing is the plain hard finding: {errors:?}"
+                    } if [*a, *b] == pair || [*b, *a] == pair)
+            });
+            assert_eq!(crossed, f == 0.25, "{what}: the crossing: {errors:?}");
+            assert!(
+                errors
+                    .iter()
+                    .any(|e| matches!(e, ValidationError::ContactContradicted { .. })),
+                "{what}: the declaration is contradicted: {errors:?}"
             );
+            let mut of_pair = Vec::new();
+            let met = lines_meeting(&body, ea, eb, band, &mut of_pair);
+            if f == 0.25 {
+                assert!(matches!(met, Some(Some(Meeting::Cross(..)))) && of_pair.is_empty());
+            } else {
+                let [ValidationError::CensusEscalated { cause }] = of_pair.as_slice() else {
+                    panic!("{what}: the pair is one escalation: {of_pair:?}")
+                };
+                assert!(met.is_none(), "{what}");
+                assert_eq!(
+                    cause.predicate,
+                    Some(geom_brep::curve_pair::EdgePairPose::Offset.erased()),
+                    "{what}"
+                );
+                assert!(
+                    errors.iter().any(|e| matches!(e,
+                        ValidationError::CensusEscalated { cause: c } if c == cause)),
+                    "{what}: pass 5 reports it: {errors:?}"
+                );
+            }
             if f == 0.25 {
                 // The first pose's findings, whole: what the census reads
                 // there, the hard findings and every escalation by name.
@@ -18879,7 +19093,10 @@ mod tests {
                 found.sort();
                 let mut want: Vec<String> = [
                     ["escalated topo::ContainRead::Edge"; 4].as_slice(),
-                    ["escalated topo::CensusRead::EdgesSpan"; 4].as_slice(),
+                    // Two of the solids' side edges overlap by `20ε`, `ε/2`
+                    // off each other's lines at the ends: a run, whose middle
+                    // is `10ε` from a corner of each.
+                    &["escalated topo::ContainRead::Vertex"],
                     // The merge base reads a vertex-on-edge contact here,
                     // the vertex standing in band off the edge: the edge's
                     // halves now carry that offset as their gap, and the
@@ -25768,8 +25985,10 @@ mod point_touch {
             })
             .and_then(|(k, _)| keys.face(k))
             .expect("the brick's face x = x");
-        RecordConfirm::of(&body, Band::linear(tol).unwrap(), None)
-            .meets(crate::Contact::new(&body, Cell::Edge(rim), Cell::Face(side)).unwrap())
+        RecordConfirm::of(&body, Band::linear(tol).unwrap(), None).meets(
+            crate::Contact::new(&body, Cell::Edge(rim), Cell::Face(side)).unwrap(),
+            &TouchingFaces::new(),
+        )
     }
 
     /// Touching at a point of the arc's interior, inside the face: the
@@ -26230,7 +26449,7 @@ mod curved_edge_edge {
     }
 }
 
-/// Pass 5's edge pairs read as segments ([`ee_meeting`]), never by
+/// Pairs read as segments by the chain ([`ee_meeting`]), never by
 /// their lines alone: JOIN's near-tangent census witnesses, by their
 /// exact coordinates, at the band they were measured in.
 #[cfg(test)]
@@ -29544,7 +29763,7 @@ mod edges_meet_rows {
                 band(),
                 &mut errors,
             ) {
-                Some(Some(Meeting::Cross(_))) => "point",
+                Some(Some(Meeting::Cross(..))) => "point",
                 Some(Some(Meeting::Overlap(..))) => "along",
                 Some(None) => "nowhere",
                 None => "escalated",
@@ -29732,6 +29951,81 @@ mod edges_meet_rows {
             "an unsettled meeting names no point: {}",
             said(read, |e| if e == arc { "arc" } else { "line" })
         );
+        assert!(
+            matches!(
+                super::edges_are_one_path(&body, (arc, chord), band()),
+                Err(EdgesUnread::NotOne)
+            ),
+            "nor says whether the two are one path"
+        );
+    }
+
+    /// **One path, another, and neither known are three answers**
+    /// ([`super::edges_are_one_path`]): the two halves of a circle are two
+    /// paths, one half twice is one, in either order, and a pair with a key
+    /// the body does not hold is not read.
+    #[test]
+    fn the_halves_of_a_circle_are_two_paths_and_a_half_twice_is_one() {
+        use core::f64::consts::PI;
+        let circle = geom::Curve3::<f64>::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let mut body = Body::<f64>::new();
+        let half = lone(&mut body, &circle, (0.0, PI));
+        let again = lone(&mut body, &circle, (0.0, PI));
+        let other = lone(&mut body, &circle, (PI, 2.0 * PI));
+        let read = |a, b| super::edges_are_one_path(&body, (a, b), band());
+        for (a, b, one) in [(half, again, true), (half, other, false)] {
+            assert_eq!(read(a, b).unwrap(), one);
+            assert_eq!(read(b, a).unwrap(), one);
+        }
+        assert!(read(half, EdgeKey::default()).is_err());
+    }
+
+    /// **A crossing is where the reading placed it.** Two lone edges
+    /// at `0.03` radians, each coordinate a box `3ε/1000` wide: the point a
+    /// record's reading names is the one the table gives, narrower than the
+    /// zero. The lines' closest point, computed again from the edges, is
+    /// wider than that, asserted, so the row is red where a reader computes
+    /// its own.
+    #[test]
+    fn a_crossing_is_where_the_reading_placed_it() {
+        use geom_core::{Interval, test_support::RawEnds as _};
+        let half = 1.5e-3 * eps();
+        let at = |x: f64, y: f64| {
+            let near = |c: f64| Interval::from_bounds(c - half, c + half);
+            Point3::new(near(x), near(y), near(0.0))
+        };
+        let mut body = Body::<Interval>::new();
+        let mut edge = |p: Point3<Interval>, q: Point3<Interval>| {
+            let born = body.mvfs(p, geom_brep::FaceSense::ALONG).unwrap();
+            let site = MevSite::Lone {
+                r#loop: born.r#loop,
+            };
+            body.mev(site, q, EdgeCurveSpec::line_between(p, q), Tol::witness())
+                .unwrap()
+                .edge
+        };
+        let (sin, cos) = 0.03f64.sin_cos();
+        let a = edge(at(-0.1, 0.0), at(0.1, 0.0));
+        let b = edge(at(-0.1 * cos, -0.1 * sin), at(0.1 * cos, 0.1 * sin));
+        let geo = snapshot(&body);
+        let width = |p: Point3<Interval>| {
+            [p.x, p.y, p.z]
+                .map(|c| c.hi() - c.lo())
+                .into_iter()
+                .fold(0.0, f64::max)
+        };
+        let again = super::ee_cross_point(geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
+        assert!(width(again) > eps(), "computed again: {}", width(again));
+        let read = edges_meet(&body, &geo, (a, b), MeetingAsked::Whole, band()).unwrap();
+        let EdgesMeeting::Point(met) = read.meeting else {
+            panic!("the two cross at a point");
+        };
+        assert!(width(met.point) < eps(), "as read: {}", width(met.point));
     }
 
     /// **The confirm and the carry read a pair through [`edges_meet`]
@@ -29749,6 +30043,8 @@ mod edges_meet_rows {
         };
         let lanes = [
             "ee_meeting(",
+            "lines_meeting(",
+            "segments_meeting(",
             "interior_meeting",
             "interiors_meeting(",
             "interior_meetings(",
@@ -29778,4 +30074,344 @@ mod edges_meet_rows {
             );
         }
     }
+}
+
+/// **Two line edges whose lines cross at a shallow angle, within the
+/// band's zero of each other over the whole of a definitely positive
+/// overlap, share a run** at each reader of [`lines_meeting`]: pass 5, a
+/// record's confirm and the planar interiors' reading. The lines' one
+/// crossing point lies strictly inside both spans, and is no crossing: the
+/// whole overlap is within the zero, so it is one meeting, and the ends
+/// come first (C5, `crates/geom-brep/README.md`).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod shallow_runs {
+    use geom_core::{Band, Tol};
+
+    use super::{
+        CensusContact, EdgesMeeting, FaceKey, Facing, Meeting, MeetingAsked, ValidationError,
+        edges_meet, ee_meeting, lines_meeting, on_edge_interior_reading, on_one_plane_record,
+        planar_face, planar_interiors_meet, snapshot,
+    };
+    use crate::ContactRecords;
+    use crate::body::Body;
+    use crate::entity::EdgeKey;
+    use crate::test_support_fixtures::{
+        FaceGeometry, describe_as_intersections, identity_map, prism_ops,
+    };
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// Two prisms in one body, `z` the second's span: the first's top is
+    /// `[-1, 1] × [-1, 0]` at `z = 0`, and the second reaches `depth` from
+    /// the line `y = 0`, on the far side of it where that is positive. Its
+    /// near side leaves at `angle`
+    /// from a corner `overlap` zeros short of the first's corner `(1, 0)`,
+    /// and crosses `y = 0` at `at` of the overlap. Returns the body, the
+    /// two tops and the first's edge along `y = 0` at its top.
+    fn pair(
+        (angle, overlap, at): (f64, f64, f64),
+        depth: f64,
+        z: (f64, f64),
+    ) -> (Body<f64>, [FaceKey; 2], EdgeKey) {
+        let tol = Tol::witness();
+        let run = overlap * band().zero();
+        let (sin, cos) = angle.sin_cos();
+        let (x, y) = (1.0 - run, -angle.tan() * at * run);
+        let corner = |u: f64, v: f64| (x + u * cos - v * sin, y + u * sin + v * cos);
+        let near = [(-1.0, -1.0), (1.0, -1.0), (1.0, 0.0), (-1.0, 0.0)];
+        let mut far = [(0.0, 0.0), (0.5, 0.0), (0.5, depth), (0.0, depth)];
+        if depth < 0.0 {
+            far.reverse();
+        }
+        let far = far.map(|(u, v)| corner(u, v));
+        let mut body = Body::new();
+        let low = prism_ops(
+            &mut body,
+            &near,
+            (-1.0, 0.0),
+            identity_map,
+            FaceGeometry::Certified,
+            tol,
+        );
+        let high = prism_ops(
+            &mut body,
+            &far,
+            z,
+            identity_map,
+            FaceGeometry::Certified,
+            tol,
+        );
+        describe_as_intersections(&mut body, tol);
+        let along = snapshot(&body)
+            .edges
+            .iter()
+            .find(|e| [e.p0, e.p1].iter().all(|p| p.y == 0.0 && p.z == 0.0))
+            .expect("the first top's edge along y = 0")
+            .key;
+        (body, [low.seed.face, high.seed.face], along)
+    }
+
+    /// The second prism's edge along its near side at `z = 0`.
+    fn near_side(body: &Body<f64>, along: EdgeKey) -> EdgeKey {
+        let geo = snapshot(body);
+        let of = geo.line_edge(along).unwrap();
+        let mut near = geo.edges.iter().filter(|e| {
+            e.key != along
+                && (e.len - 0.5).abs() < 1e-3
+                && [e.p0, e.p1].iter().all(|p| p.z == 0.0)
+                && e.dir.get().dot(of.dir.get()).abs() > 0.9
+                && e.p0.y.abs().min(e.p1.y.abs()) < 0.1
+        });
+        let found = near.next().expect("the second prism's near side").key;
+        assert!(near.next().is_none(), "one near side");
+        found
+    }
+
+    /// The pose of the first two rows: an overlap of thirty zeros, crossed
+    /// at a milliradian in its middle, so the lines are `0.015` zeros apart
+    /// at its ends.
+    const SHALLOW: (f64, f64, f64) = (1e-3, 30.0, 0.5);
+
+    /// **An end in the band's gap off the other line leaves the body
+    /// undecided**, at any caller. The table refuses the pair in either
+    /// order. Where it placed nothing, the
+    /// reading pushes its finding, the record's reading is that finding, and
+    /// the interiors of the tops never read apart. Where it placed the
+    /// crossing first, the crossing is the answer, and the end's own passes
+    /// read the end: so the body is undecided by that end's own finding, and
+    /// stays so with the two faces declared a contact, which can answer for
+    /// the crossing. The table's other refusal past a found crossing has no
+    /// end in the gap, and no pass reads it
+    /// (`work/restfront/the-census-drops-what-a-curved-pair-could-not-read-past-a-found-meeting.md`).
+    /// Red where a refusal is taken for "no meeting", and where an end in
+    /// the gap is no pass's.
+    #[test]
+    fn an_end_in_the_gap_off_the_other_line_leaves_the_body_undecided() {
+        let tol = Tol::witness();
+        // The body refuses with an end's own finding, one of `owed`.
+        let undecided = |body: &Body<f64>, owed: &[ValidationError], records: &ContactRecords| {
+            let errors = crate::validate_pseudomanifold(body, records, tol)
+                .expect_err("an end in the gap leaves the body undecided");
+            let cause = |e: &ValidationError| match e {
+                ValidationError::CensusEscalated { cause } => Some(*cause),
+                _ => None,
+            };
+            owed.iter()
+                .any(|o| cause(o).is_some() && errors.iter().any(|e| cause(e) == cause(o)))
+        };
+        for (pose, crosses) in [
+            ((12.0, 0.1, 0.1), false),
+            ((45.0, 0.02, 1.5), false),
+            ((80.0, 0.02, 0.3), false),
+            ((25.0, 0.1, 0.5), true),
+            ((45.0, 0.1, 0.3), true),
+        ] {
+            let (overlap, angle, at): (f64, f64, f64) = pose;
+            let pose = (angle, overlap, at);
+            for (depth, z) in [(0.3, (0.0, 1.0)), (-0.3, (0.0, 1.0)), (-0.3, (-1.0, 0.0))] {
+                let what = format!("{pose:?}, depth {depth}, z {z:?}");
+                let (body, [ta, tb], a) = pair(pose, depth, z);
+                let b = near_side(&body, a);
+                let geo = snapshot(&body);
+                let (ea, eb) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
+                for (x, y) in [(ea, eb), (eb, ea)] {
+                    let (cx, cy) = (x.carrier(), y.carrier());
+                    let table = geom_brep::curve_pair::meet(
+                        &geom_brep::curve_pair::Span::new(&cx, (0.0, x.len)),
+                        &geom_brep::curve_pair::Span::new(&cy, (0.0, y.len)),
+                        band(),
+                    );
+                    assert!(table.is_err(), "{what}: the table refuses: {table:?}");
+                    let mut errors = Vec::new();
+                    let read = lines_meeting(&body, x, y, band(), &mut errors);
+                    match read {
+                        None => assert!(!crosses && !errors.is_empty(), "{what}: {errors:?}"),
+                        Some(Some(Meeting::Cross(..))) => assert!(crosses, "{what}: a crossing"),
+                        Some(_) => panic!("{what}: a refusal reads as an answer"),
+                    }
+                }
+                assert_eq!(
+                    edges_meet(&body, &geo, (a, b), MeetingAsked::Whole, band()).is_ok(),
+                    crosses,
+                    "{what}: the record's reading"
+                );
+                let mut owed = Vec::new();
+                for (q, e) in [(ea.p0, eb), (ea.p1, eb), (eb.p0, ea), (eb.p1, ea)] {
+                    on_edge_interior_reading(q, e, band(), &mut owed);
+                }
+                assert!(!owed.is_empty(), "{what}: an end in the gap");
+                assert!(
+                    undecided(&body, &owed, &ContactRecords::default()),
+                    "{what}"
+                );
+                if z.0 == 0.0 {
+                    let foot = [eb.f_plus, eb.f_minus]
+                        .into_iter()
+                        .find(|&f| {
+                            let corners = super::face_vertices(&body, f);
+                            corners.iter().all(|v| geo.vmap[v].z == 0.0)
+                        })
+                        .expect("the second prism's face at z = 0");
+                    let cells = (crate::Cell::Face(ta), crate::Cell::Face(foot));
+                    let mut records = ContactRecords::default();
+                    records.push(crate::Cited::new(
+                        crate::Contact::of(cells.0, cells.1).unwrap(),
+                        crate::Cites::decided(0),
+                    ));
+                    assert!(undecided(&body, &owed, &records), "{what}, declared");
+                } else {
+                    let (fa, fb) = (
+                        planar_face(&geo, ta).unwrap(),
+                        planar_face(&geo, tb).unwrap(),
+                    );
+                    let read = planar_interiors_meet(&body, &geo, fa, fb, Facing::Same, band());
+                    assert_ne!(read, Ok(false), "{what}: the tops");
+                }
+            }
+        }
+    }
+
+    /// **Pass 5 reports the run as an overlap**, and no crossing. The chain
+    /// the pairs on one plane record take reads this pair a crossing,
+    /// asserted, so the row is red where pass 5 reads it.
+    #[test]
+    fn pass_5_reports_a_shallow_run_as_an_overlap() {
+        let (body, _, a) = pair(SHALLOW, 0.3, (0.0, 1.0));
+        let b = near_side(&body, a);
+        let geo = snapshot(&body);
+        let (ea, eb) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
+        assert!(!on_one_plane_record(&body, ea, eb), "two plane records");
+        assert!(
+            matches!(
+                ee_meeting(ea, eb, band(), &mut Vec::new()),
+                Some(Some(Meeting::Cross(..)))
+            ),
+            "the chain reads a crossing"
+        );
+        let errors =
+            crate::validate_pseudomanifold(&body, &ContactRecords::default(), Tol::witness())
+                .unwrap_err();
+        let of_pair = |x: EdgeKey, y: EdgeKey| [x, y] == [a, b] || [y, x] == [a, b];
+        let found = |overlap: bool| {
+            errors.iter().any(|e| match e {
+                ValidationError::UnrecordedContact { contact, .. } => match *contact {
+                    CensusContact::EdgeEdgeOverlap { a, b } => overlap && of_pair(a, b),
+                    CensusContact::EdgeEdgeCross { a, b, .. } => !overlap && of_pair(a, b),
+                    _ => false,
+                },
+                _ => false,
+            })
+        };
+        assert!(found(true), "the run is an unrecorded overlap: {errors:?}");
+        assert!(!found(false), "and no crossing: {errors:?}");
+    }
+
+    /// **A pair on one plane record is read by the chain**: the shallow
+    /// pair with its two coplanar tops on one surface key reads a crossing
+    /// through [`lines_meeting`], where the same pair on two keys reads the
+    /// run. Red where the routing sends it to the table.
+    #[test]
+    fn a_pair_on_one_plane_record_keeps_the_chain() {
+        let (mut body, [ta, tb], a) = pair(SHALLOW, 0.3, (-1.0, 0.0));
+        let b = near_side(&body, a);
+        let read = |body: &Body<f64>| {
+            let geo = snapshot(body);
+            let (ea, eb) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
+            let mut errors = Vec::new();
+            let met = lines_meeting(body, ea, eb, band(), &mut errors);
+            assert!(errors.is_empty(), "{errors:?}");
+            (on_one_plane_record(body, ea, eb), met.unwrap())
+        };
+        assert!(matches!(read(&body), (false, Some(Meeting::Overlap(..)))));
+        body.faces[tb].surface = body.faces[ta].surface;
+        assert!(matches!(read(&body), (true, Some(Meeting::Cross(..)))));
+    }
+
+    /// **A record's confirm reads the run along the edges**, not at a
+    /// point, so it reads the sides a record never answers for.
+    #[test]
+    fn a_record_of_a_shallow_run_is_read_along_it() {
+        let (body, _, a) = pair(SHALLOW, 0.3, (0.0, 1.0));
+        let b = near_side(&body, a);
+        let read = edges_meet(&body, &snapshot(&body), (a, b), MeetingAsked::Whole, band())
+            .expect("the pair reads");
+        assert!(
+            matches!(read.meeting, EdgesMeeting::Along { alone: true, .. }),
+            "the pair meets along a run and nowhere else"
+        );
+    }
+
+    /// **A run hides no interior two tops share.** The second prism lies on
+    /// the first's side of the line, so the tops share a strip thirty zeros
+    /// wide, and their two near sides, whose lines cross inside both spans,
+    /// share a run. The run is no crossing, and the corners on it read the
+    /// strip. Red where the reading answers "apart" once the sides cross
+    /// nowhere.
+    #[test]
+    fn a_shallow_run_hides_no_shared_interior() {
+        let (body, [ta, tb], a) = pair(SHALLOW, -0.3, (-1.0, 0.0));
+        let b = near_side(&body, a);
+        let geo = snapshot(&body);
+        let (ea, eb) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
+        assert!(
+            matches!(
+                lines_meeting(&body, ea, eb, band(), &mut Vec::new()),
+                Some(Some(Meeting::Overlap(..)))
+            ),
+            "the near sides share a run"
+        );
+        let (fa, fb) = (
+            planar_face(&geo, ta).unwrap(),
+            planar_face(&geo, tb).unwrap(),
+        );
+        for (x, y) in [(fa, fb), (fb, fa)] {
+            let read = planar_interiors_meet(&body, &geo, x, y, Facing::Same, band());
+            assert_eq!(read, Ok(true), "the tops share a strip past the band");
+        }
+    }
+}
+
+/// **[`on_one_plane_record`] asks for one surface key**: two edges of one
+/// face are on one record, two edges of a block that share no face are
+/// not, and two coplanar tops of two blocks are two records.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[test]
+fn one_plane_record_is_one_surface_key() {
+    let tol = geom_core::Tol::witness();
+    let block = |x: f64| {
+        let square = [(x, 0.0), (x + 1.0, 0.0), (x + 1.0, 1.0), (x, 1.0)];
+        crate::test_support_fixtures::prism_z::<f64>(&square, 0.0, 1.0, tol)
+    };
+    let (one, two) = (block(0.0), block(3.0));
+    let mut body = one.body;
+    crate::graft_disjoint_all_keyed(&mut body, &two.body).unwrap();
+    let geo = snapshot(&body);
+    let edge = |p: [f64; 3], q: [f64; 3]| {
+        let of = |[x, y, z]: [f64; 3]| Point3::new(x, y, z);
+        let ends = [(of(p), of(q)), (of(q), of(p))];
+        geo.edges
+            .iter()
+            .find(|e| {
+                ends.iter()
+                    .any(|&(p, q)| e.p0.equals_exactly(p) && e.p1.equals_exactly(q))
+            })
+            .unwrap()
+    };
+    let top = edge([0.0, 0.0, 1.0], [1.0, 0.0, 1.0]);
+    let across = edge([0.0, 1.0, 1.0], [1.0, 1.0, 1.0]);
+    let skew = edge([0.0, 1.0, 0.0], [0.0, 1.0, 1.0]);
+    let other_block = edge([3.0, 1.0, 1.0], [4.0, 1.0, 1.0]);
+    assert!(
+        on_one_plane_record(&body, top, across),
+        "one top's two edges"
+    );
+    assert!(!on_one_plane_record(&body, top, skew), "no face of both");
+    assert!(
+        !on_one_plane_record(&body, top, other_block),
+        "one plane, two records"
+    );
 }
