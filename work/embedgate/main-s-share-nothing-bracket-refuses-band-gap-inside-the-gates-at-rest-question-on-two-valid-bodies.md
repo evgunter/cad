@@ -59,6 +59,16 @@ It keeps each side's rule in its own questions. It does not merge the two.
   was the reason main's bracket refuses at the stall: the gate measured
   its notch ask at 1,669 s on the pair budget.
 
+## What the shell's cavity names
+
+`AtStall::WalksAndNames` is the cavity question's now (`embedded_cavity`). It
+walks on exactly as the at-rest gate does. Where its walk is then stopped by a
+budget, and the pair that spent that budget is one whose bracket stalled, it
+refuses `BandGap` with that bracket, as main does, and not the budget. So a
+cavity that stands off a face within the band is refused in main's words
+(`shell_cavity_embedded::a_cavity_the_engine_cannot_certify_refuses_uncertified`),
+after the walk's time and not at once. The at-rest gate still names the budget.
+
 ## The question
 
 Should one bracket have one stall rule? If so, which: refuse at the

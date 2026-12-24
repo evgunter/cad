@@ -589,11 +589,10 @@ fn a_one_face_torus_cuts_cavity_holds_across_its_meridian() {
 /// radius 0.3 whose centre is 0.6 off the middle, dilated until the ball
 /// stands off the eroded wall, at one point, by the middle of the run's
 /// band. The gap is in the band whatever the certificate learns to read.
-/// The two faces share nothing, and the cavity's question walks on where
-/// their bracket stalls in the band, so it names the depth it ran out of and
-/// not the gap
-/// (`work/embedgate/main-s-share-nothing-bracket-refuses-band-gap-inside-the-gates-at-rest-question-on-two-valid-bodies.md`).
-/// Red if a cavity left undecided is inserted, or names another bound.
+/// The two faces share nothing. The cavity's question walks on where their
+/// bracket stalls in the band, and names that gap once its walk has come to
+/// nothing on the pair. Red if a cavity left undecided is inserted, or if the
+/// walk's own bound is named.
 #[test]
 fn a_cavity_the_engine_cannot_certify_refuses_uncertified() {
     let band = geom_core::Band::linear(tol()).expect("the run's band");
@@ -610,10 +609,7 @@ fn a_cavity_the_engine_cannot_certify_refuses_uncertified() {
         matches!(
             got,
             Err(ShellError::CavityUncertified {
-                refusal: topo::clearance::EngineRefusal::Budget {
-                    stop: topo::clearance::CellBudget::Depth { .. },
-                    ..
-                },
+                refusal: topo::clearance::EngineRefusal::BandGap { near: None, .. },
             })
         ),
         "a gap of {gap:e} m, in the band: {:?}",
